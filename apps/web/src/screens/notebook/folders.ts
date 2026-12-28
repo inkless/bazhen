@@ -1,4 +1,4 @@
-import { ALL } from "../list/ProjectSwitch.tsx";
+import { EVERY } from "../../shell/project.tsx";
 
 /** Whose files are shown: every one's, those of the project of that name, or those in none. */
 export type Picked = "all" | "none" | { readonly project: string };
@@ -24,8 +24,8 @@ const PROJECT = "project:";
 
 /** What the switch of projects calls what is `picked`. */
 export const idOf = (picked: Picked) =>
-  typeof picked === "object" ? `${PROJECT}${picked.project}` : picked === "all" ? ALL : picked;
+  typeof picked === "object" ? `${PROJECT}${picked.project}` : picked === "all" ? EVERY.id : picked;
 
 /** What the switch's `id` picks. */
 export const pickedBy = (id: string): Picked =>
-  id === ALL ? "all" : id === "none" ? "none" : { project: id.slice(PROJECT.length) };
+  id === EVERY.id ? "all" : id === "none" ? "none" : { project: id.slice(PROJECT.length) };

@@ -255,8 +255,9 @@ test("a key switches to the project at its place, typing nothing in the terminal
   await page.keyboard.down("Control");
   await page.keyboard.down("Shift");
   const held = page.locator(".project-held > li");
-  await expect(held.first()).toContainText(birch);
-  await expect(held.nth(1)).toContainText(aspen);
+  await expect(held.first()).toContainText("All projects");
+  await expect(held.nth(1)).toContainText(birch);
+  await expect(held.nth(2)).toContainText(aspen);
   await page.keyboard.press("Digit1");
   await expect(held).toHaveCount(0);
   await page.keyboard.up("Shift");
@@ -285,10 +286,41 @@ test("a key switches to the project at its place, typing nothing in the terminal
   // Its dialog lists them as the keys go, by what the daemon last pushed.
   await switcher.click();
   const dialog = page.getByRole("dialog", { name: "Switch project" });
-  await expect(dialog.getByRole("listitem").first()).toContainText(aspen);
+  await expect(dialog.getByRole("listitem").nth(1)).toContainText(aspen);
   await page.keyboard.press("Control+Shift+Digit1");
   await expect(dialog).toHaveCount(0);
   await expect(switcher).toHaveAccessibleName(`Project: ${aspen} 1 agent`);
+  for (const name of [aspen, birch]) await post(page, `/v1/projects/${name}/forget`, {});
+});
+
+test("Mod+0 shows all projects' agents, which Mod+↓ goes through from one project to the next, over a reload too", async ({
+  page,
+}) => {
+  const [aspenDir, birchDir] = [projectDir("aspen"), projectDir("birch")];
+  const aspen = await makeFirst(page, aspenDir);
+  const birch = await makeFirst(page, birchDir);
+  const { agentId: inAspen } = await launchProbeIn(page, aspenDir);
+  const { agentId: inBirch } = await launchProbeIn(page, birchDir);
+  await page.goto(appPage(`/agents/${inBirch}`));
+  const rail = page.getByRole("navigation", { name: "Rail" });
+  const agentIn = (project: string) =>
+    rail.getByRole("list", { name: project, exact: true }).locator("[data-agent]");
+  const switcher = page.getByRole("banner").getByRole("button", { name: /^Project: / });
+  const terminal = page.getByRole("textbox", { name: "Terminal input" });
+  await expect(switcher).toHaveAccessibleName(`Project: ${birch} 1 agent`);
+  await terminal.focus();
+
+  await page.keyboard.press("Control+Shift+Digit0");
+  await expect(switcher).toHaveAccessibleName(/^Project: All projects /);
+  await expect(page).toHaveURL(new RegExp(`/agents/${inBirch}$`));
+  await expect(agentIn(birch)).toHaveAttribute("data-agent", inBirch);
+  await expect(agentIn(aspen)).toHaveAttribute("data-agent", inAspen);
+  await page.keyboard.press("Control+Shift+ArrowDown");
+  await expect(page).toHaveURL(new RegExp(`/agents/${inAspen}$`));
+  await expect(terminal).toBeFocused();
+
+  await page.reload();
+  await expect(switcher).toHaveAccessibleName(/^Project: All projects /);
   for (const name of [aspen, birch]) await post(page, `/v1/projects/${name}/forget`, {});
 });
 

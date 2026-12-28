@@ -257,6 +257,7 @@ function StartForm({
   onRead,
   isAside,
   project: startsIn,
+  asksProject = false,
 }: Starting) {
   const [directory, setDirectory] = useState("");
   const { read: launchers, readAgain: readLaunchersAgain } = useLaunchers(isOpen);
@@ -293,7 +294,10 @@ function StartForm({
   };
   const { projects } = useProjects();
   const listed = useProjectRows();
-  const project = useProjectChoice(startsIn ?? projects.find(({ isNone }) => isNone));
+  const none = projects.find(({ isNone }) => isNone);
+  const project = useProjectChoice(startsIn ?? (asksProject ? undefined : none));
+  /** Whether the project is still to be chosen: there is nothing to start in before. */
+  const isUnchosen = asksProject && project.choice === undefined;
   const cwd = project.folder ?? directory.trim();
   /** Whether Directory takes focus as it is drawn: not when it is back for another project. */
   const [takesFocus, setTakesFocus] = useState(project.isNone);
@@ -302,7 +306,7 @@ function StartForm({
   const [hasRead, setHasRead] = useState(false);
   const { preset } = presetChoice;
   const isUsable = startWith.problem === null;
-  const canStart = cwd !== "" && isUsable;
+  const canStart = !isUnchosen && cwd !== "" && isUsable;
   const preview = useStartPreview(isOpen ? cwd : "", project.project);
   const defaultName = preview.name;
   /** Each harness has conversations of its own in each folder, so one picked holds there alone. */
@@ -362,7 +366,7 @@ function StartForm({
     model === null ? null : `model: ${modelLabel(model, modelsOf(startWith, models))}`,
     mode === null ? null : `permissions: ${modeName(harness, mode)}`,
     continued === null ? null : "past conversation",
-    cwd || "no directory yet",
+    isUnchosen ? "no project yet" : cwd || "no directory yet",
   ];
   return (
     <Dialog
@@ -403,7 +407,8 @@ function StartForm({
       <form id={`${id}-form`} className="start-agent" onSubmit={submit} onChange={forgetRefusal}>
         <ProjectField
           choices={projects}
-          current={project.choice ?? projects.find(({ isNone }) => isNone)}
+          current={project.choice ?? (isUnchosen ? undefined : none)}
+          isAsked={asksProject}
           isDisabled={pending}
           onChoose={(choice) => {
             setTakesFocus(false);
@@ -419,7 +424,7 @@ function StartForm({
               : null
           }
         />
-        {project.folder === undefined ? (
+        {isUnchosen ? null : project.folder === undefined ? (
           <FolderField
             id={`${id}-directory`}
             label="Directory"

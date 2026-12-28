@@ -1,7 +1,13 @@
 import type { AppKey } from "@bazhen/protocol/web";
 import type { PaletteGroup, PaletteItem } from "@bazhen/web-ui/CommandPalette.tsx";
 import type { PaletteScope } from "@bazhen/web-ui/palette-scope.ts";
-import { APP_KEY_TABLE, type AppAction, chordFor, isProjectAction } from "../keys/table.ts";
+import {
+  ALL_ACTION,
+  APP_KEY_TABLE,
+  type AppAction,
+  chordFor,
+  isProjectAction,
+} from "../keys/table.ts";
 import { saidAgent } from "../../subjects/agent-name.tsx";
 import type { NamedFile } from "../../subjects/notebook.ts";
 import { bare, type Fit, foundByName, placedBy } from "../../subjects/place.ts";
@@ -207,6 +213,8 @@ function actionItems(sources: GoToSources, query: string): PaletteItem[] {
       row.action !== "goto" &&
       // It closes the shell focus is in, and Go to has taken focus.
       row.action !== "shell.close" &&
+      // The projects are listed as such, and so are all of them.
+      row.action !== ALL_ACTION &&
       !isProjectAction(row.action) &&
       sources.actions.has(row.action) &&
       hit(row.label),

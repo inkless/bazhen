@@ -3,12 +3,12 @@ import { act, createElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { AppKeysProvider } from "../../shell/keys/AppKeys.tsx";
 import { appKeyHandlers } from "../../shell/keys/listen.ts";
-import { ProjectsProvider } from "../../shell/project.tsx";
+import { EVERY, ProjectsProvider } from "../../shell/project.tsx";
 import { rowsBody } from "../../shell/projects.fixture.ts";
 import { navigate } from "../../shell/router.tsx";
 import type { Route } from "../../shell/routes.ts";
 import { presetsAnswer } from "../../subjects/presets.fixture.ts";
-import { fleetBody } from "../fleet/fleet.fixture.ts";
+import { fleetBody, wireAgent } from "../fleet/fleet.fixture.ts";
 import { mounted } from "../needs-you/needs.fixture.ts";
 import { ShellKeys } from "./ShellKeys.tsx";
 import { shellsBody, wireId, wireShell } from "./shells.fixture.ts";
@@ -22,20 +22,32 @@ afterEach(() => {
 });
 
 const AGENT: Route = { name: "agent", id: wireId("agent", 1) };
+/** The page of an agent the fleet doesn't list. */
+const ENDED: Route = { name: "agent", id: wireId("agent", 7) };
 const shell = (n: number): Route => ({ name: "shell", id: wireId("term", n) });
 const at = (n: number) => `/shells/${wireId("term", n)}`;
 const done = () => ({ eventIds: [], terminalId: wireId("term", 9) });
 
-/** The keys on the page of `route`, in the project larkspur, over a client that answers as `answer` says. */
-function keysOn(route: Route, answer: () => unknown = done) {
+/**
+ * The keys on the page of `route`, in the project larkspur or with all `shown`, over a client that
+ * answers as `answer` says. Agent 1 is live in the project fern.
+ */
+function keysOn(route: Route, answer: () => unknown = done, shown: string = wireId("proj", 1)) {
   navigate(route);
   const page = mount((path) => (path === "/v1/presets" ? presetsAnswer([]) : answer()));
+  page.host.stored.set("bazhen.project", shown);
   const handlers = appKeyHandlers(() => undefined);
   const keys = createElement(AppKeysProvider, { handlers }, createElement(ShellKeys));
   page.render(createElement(ProjectsProvider, null, keys));
   act(() => {
-    page.fake.view(page.fake.subOf("agents"), fleetBody([]));
-    page.fake.view(page.fake.subOf("work.projects"), rowsBody([[1, "larkspur"]]));
+    page.fake.view(page.fake.subOf("agents"), fleetBody([wireAgent(1, { project: "fern" })]));
+    page.fake.view(
+      page.fake.subOf("work.projects"),
+      rowsBody([
+        [1, "larkspur"],
+        [2, "fern"],
+      ]),
+    );
   });
   const list = (...rows: ReturnType<typeof wireShell>[]) =>
     act(() => page.fake.view(page.fake.subOf("shells"), shellsBody(rows)));
@@ -74,11 +86,22 @@ describe("ShellKeys", () => {
   );
 
   it("opens a standalone shell from an agent's page with its own key alone", async () => {
-    const { asked } = keysOn(AGENT);
+    const { asked } = keysOn(ENDED);
     const left = await press("Backslash");
     const before = asked();
     const taken = await pressT();
     expect([left[0], before, taken, asked()]).toEqual([false, [], [true, at(9)], [OPENED]]);
+  });
+
+  it("opens one in the open agent's project folder while all projects are shown, and else at home", async () => {
+    const { asked } = keysOn(AGENT, done, EVERY.id);
+    await pressT();
+    act(() => navigate({ name: "tasks" }));
+    await pressT();
+    expect(asked()).toEqual([
+      ["/v1/shells", { cwd: "/made/fern" }],
+      ["/v1/shells", {}],
+    ]);
   });
 
   it("opens one shell however fast the keys are pressed", async () => {

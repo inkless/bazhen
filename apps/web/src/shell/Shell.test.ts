@@ -674,8 +674,13 @@ describe("the shell's top bar", () => {
 });
 
 /** The dialog the shell is handed, as far as it matters here: whether it is open, and on what. */
-const StartDialog = ({ isOpen, project }: Starting) =>
-  isOpen && createElement("output", { className: "starting" }, project?.name ?? "none");
+const StartDialog = ({ isOpen, project, asksProject }: Starting) =>
+  isOpen &&
+  createElement(
+    "output",
+    { className: "starting" },
+    project?.name ?? (asksProject ? "asks" : "none"),
+  );
 /** A dialog that takes focus and gives it back, whose button says an agent started. */
 function RealDialog({ onStarted, ...opening }: Starting) {
   const go: ButtonProps = {
@@ -777,6 +782,12 @@ describe("the start form while the person reads what presets say", () => {
     ]);
   });
 });
+
+/** Picks all projects in the switcher. */
+function showAll(container: HTMLElement) {
+  act(() => container.querySelector<HTMLElement>(".project-switcher button")?.click());
+  act(() => document.querySelector<HTMLElement>("[role=dialog] .project-row")?.click());
+}
 
 /** A form that takes focus and gives it back, whose button says willow was made. */
 function MakingForm({ onMade, ...opening }: Making) {
@@ -998,6 +1009,20 @@ describe("starting an agent from the shell", () => {
     add();
     found.push(startingIn());
     expect(found).toEqual(["none", "lark", "none", "lark"]);
+  });
+
+  it("opens the dialog on the open agent's project while all are shown, and else has it ask", () => {
+    resize(1280, 800);
+    const headed = createElement(Headed);
+    const { container, fake } = openShell("/settings", SCREENS, headed, StartDialog);
+    listOneAgent(fake);
+    showAll(container);
+    const add = () => act(() => press(container, ".bz-shell-rail header button", "+ Agent"));
+    add();
+    const found = [startingIn()];
+    openPage({ name: "agent", id: wireId("agent", 1) });
+    add();
+    expect([...found, startingIn()]).toEqual(["asks", "lark"]);
   });
 
   it("puts focus on the new agent's page once started, not back on + Agent", async () => {

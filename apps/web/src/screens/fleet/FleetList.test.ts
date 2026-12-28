@@ -80,6 +80,16 @@ const press = (button: HTMLElement | null, by: string) =>
     button?.dispatchEvent(new PointerEvent("click", { ...pointer, detail: 1 }));
   });
 
+/** Each list in `container`: what names it, and its agents. */
+const listsIn = (container: HTMLElement) =>
+  [...container.querySelectorAll("ul")].map((list) => [
+    document.getElementById(list.getAttribute("aria-labelledby") ?? "")?.textContent,
+    [...list.querySelectorAll(".agent-line-title")].map((title) => title.textContent),
+  ]);
+
+/** The project an agent is under, by its label. */
+const byName = ({ project }: FleetRow) => ({ id: project ?? "", name: project ?? "" });
+
 const pin = (id: string) => fleetLine(id, { pinned: true });
 
 describe("FleetList", () => {
@@ -106,6 +116,29 @@ describe("FleetList", () => {
     show({ agents: [pin("b"), fleetLine("a")] });
     seen.push(ruled());
     expect(seen).toEqual([["@c"], [], [], []]);
+  });
+
+  it("puts each project's agents under its name and their number, and rules none of them off", () => {
+    const fern = { project: "fern" };
+    const agents = [pin("a"), fleetLine("b"), fleetLine("c", fern)];
+    const { container, texts } = draw({ agents, project: "All projects", groupOf: byName });
+    expect([texts(".fleet-list-head"), texts(".fleet-group-head"), listsIn(container)]).toEqual([
+      ["All projects3 agents"],
+      ["lark2", "fern1"],
+      [
+        ["lark", ["@a", "@b"]],
+        ["fern", ["@c"]],
+      ],
+    ]);
+  });
+
+  it("says that some agents are missing where it has all projects' too", () => {
+    const { texts } = draw({ agents: [fleetLine("a")], groupOf: byName, read: 1, liveCount: 3 });
+    expect([texts(".fleet-list-head"), texts(".fleet-group-head"), texts("p")]).toEqual([
+      ["lark1 shown"],
+      ["lark1"],
+      ["More may be live here: 1 of all projects' 3 live agents were read."],
+    ]);
   });
 
   it("counts an agent's age from its headline or its lamp, the later", () => {

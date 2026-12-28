@@ -19,9 +19,15 @@ type LineProps = {
   onOpen: (id: string) => void;
 };
 
+/** A project whose agents are under a heading of their own. */
+export type FleetGroup = { readonly id: string; readonly name: string };
+
 export type FleetListProps = LineProps & {
-  /** The project they are of. */
+  /** The project they are of, or what all of them are called. */
   project: string;
+  /** The project each is under a heading of, where they are of several; one function across draws. */
+  groupOf?: ((agent: FleetRow) => FleetGroup | undefined) | undefined;
+  /** Where they are of several projects, each one's follow another's. */
   agents: readonly FleetRow[];
   /** How many of all projects' live agents were read, of how many; null when that can't be read. */
   read: number;
@@ -30,9 +36,10 @@ export type FleetListProps = LineProps & {
   onRename: (agent: FleetRow, name: string) => Promise<string | null>;
 };
 
-/** The rail's agents: one project's live ones. */
+/** The rail's agents: the live ones of one project, or of all under a heading each. */
 export function FleetList({
   project,
+  groupOf,
   agents,
   read,
   liveCount,
@@ -64,34 +71,52 @@ export function FleetList({
     setKeyed(byKeyboard && isInside() && document.activeElement !== list);
   }, [keys, isKeyed]);
 
-  const rest = shown.lines.findIndex(({ pinned }) => !pinned);
-  const lines = (
-    <ul aria-labelledby={id}>
-      {shown.lines.map((line, at) => (
-        <li key={line.id} className={at > 0 && at === rest ? "fleet-list-rest" : undefined}>
-          {keys.renaming === line.id ? (
-            <div className="fleet-list-rename">
-              <RenameAgentForm
-                name={line.name ?? ""}
-                harness={line.harness}
-                onRename={(name) => onRename(line, name)}
-                onDone={keys.onRenamed}
+  const linesOf = (those: readonly FleetRow[], labelledBy: string) => {
+    const rest = those.findIndex(({ pinned }) => !pinned);
+    return (
+      <ul aria-labelledby={labelledBy}>
+        {those.map((line, at) => (
+          <li key={line.id} className={at > 0 && at === rest ? "fleet-list-rest" : undefined}>
+            {keys.renaming === line.id ? (
+              <div className="fleet-list-rename">
+                <RenameAgentForm
+                  name={line.name ?? ""}
+                  harness={line.harness}
+                  onRename={(name) => onRename(line, name)}
+                  onDone={keys.onRenamed}
+                />
+              </div>
+            ) : (
+              <AgentLine
+                line={line}
+                preset={definitionOf(line, lineProps.presets)}
+                delta={since(changedAt(line), lineProps.now)}
+                current={line.id === lineProps.current}
+                tabStop={line.id === keys.stop}
+                onOpen={lineProps.onOpen}
               />
+            )}
+          </li>
+        ))}
+      </ul>
+    );
+  };
+  const drawn =
+    groupOf === undefined
+      ? linesOf(shown.lines, id)
+      : [...Map.groupBy(shown.lines, (line) => groupOf(line)?.id ?? "")].map(([group, those]) => {
+          const [first] = those;
+          const headed = `${id}-${group}`;
+          return (
+            <div key={group} className="fleet-group">
+              <div className="fleet-group-head">
+                <h3 id={headed}>{first && groupOf(first)?.name}</h3>
+                <span className="fleet-list-count">{those.length}</span>
+              </div>
+              {linesOf(those, headed)}
             </div>
-          ) : (
-            <AgentLine
-              line={line}
-              preset={definitionOf(line, lineProps.presets)}
-              delta={since(changedAt(line), lineProps.now)}
-              current={line.id === lineProps.current}
-              tabStop={line.id === keys.stop}
-              onOpen={lineProps.onOpen}
-            />
-          )}
-        </li>
-      ))}
-    </ul>
-  );
+          );
+        });
 
   return (
     <section
@@ -130,7 +155,7 @@ export function FleetList({
         )}
         <RailHead isEmpty={isEmpty} />
       </header>
-      {shown.lines.length > 0 && lines}
+      {shown.lines.length > 0 && drawn}
       {isEmpty && (
         <div className="fleet-list-empty">
           <p className="fleet-list-note">No agents yet.</p>

@@ -10,17 +10,17 @@ import { useAppBindings } from "./keys/AppKeys.tsx";
 import { listenForHold } from "./keys/hold.ts";
 import { behindModal } from "./keys/listen.ts";
 import { chordFor, projectActionAt } from "./keys/table.ts";
-import { type Project, useProjects, useSwitchProject } from "./project.tsx";
+import { type Shown, useProjects, useSwitchProject } from "./project.tsx";
 import { ProjectList } from "./ProjectList.tsx";
 import "./project-switcher.css";
 
 /** What it says on each of the two buttons that open the form. */
 const NEW_PROJECT = "+ New project";
 
-const agentsWord = ({ agents }: Project) => (agents.length === 1 ? " agent" : " agents");
+const agentsWord = ({ agents }: Shown) => (agents.length === 1 ? " agent" : " agents");
 
 /** How many of its agents need the person, a number alone on screen and in words to a reader. */
-function Needs({ project }: { project: Project }) {
+function Needs({ project }: { project: Shown }) {
   const needs = project.agents.filter((agent) => agent.needsYou).length;
   if (needs === 0) return null;
   return (
@@ -32,7 +32,7 @@ function Needs({ project }: { project: Project }) {
 }
 
 /** The key that switches to a project at its place, as it is bound now. */
-function PlaceKey({ project }: { project: Project }) {
+function PlaceKey({ project }: { project: Shown }) {
   const { keys } = useAppBindings();
   const action = projectActionAt(project.place);
   const chord = action && chordFor(action, keys);
@@ -43,7 +43,7 @@ function PlaceKey({ project }: { project: Project }) {
   );
 }
 
-const agentsIn = (project: Project) => (
+const agentsIn = (project: Shown) => (
   <span className="project-row-agents">
     {project.agents.length === 0
       ? "No agents yet"
@@ -51,9 +51,9 @@ const agentsIn = (project: Project) => (
   </span>
 );
 
-const needsIn = (project: Project) => <Needs project={project} />;
+const needsIn = (project: Shown) => <Needs project={project} />;
 
-const needsAndKeyOf = (project: Project) => (
+const needsAndKeyOf = (project: Shown) => (
   <>
     <Needs project={project} />
     <PlaceKey project={project} />
@@ -64,8 +64,7 @@ const needsAndKeyOf = (project: Project) => (
  * The projects that have a key, each with it, while Mod alone is held. The same is in the
  * switcher's dialog, so a screen reader, whose own keys may hold Mod, isn't told of it.
  */
-function HeldProjects({ current }: { current: Project }) {
-  const { projects } = useProjects();
+function HeldProjects({ offered, shown }: { offered: readonly Shown[]; shown: Shown }) {
   const { keys } = useAppBindings();
   const [isHeld, setHeld] = useState(false);
   useEffect(
@@ -77,7 +76,7 @@ function HeldProjects({ current }: { current: Project }) {
       ),
     [],
   );
-  const keyed = projects.filter(({ place }) => {
+  const keyed = offered.filter(({ place }) => {
     const action = projectActionAt(place);
     return action !== undefined && chordFor(action, keys) !== undefined;
   });
@@ -88,7 +87,7 @@ function HeldProjects({ current }: { current: Project }) {
         <li
           key={project.id}
           className="project-row picks"
-          aria-current={project.id === current.id ? "true" : undefined}
+          aria-current={project.id === shown.id ? "true" : undefined}
         >
           <span className="project-row-name">{project.name}</span>
           <Needs project={project} />
@@ -129,9 +128,10 @@ export interface ProjectSwitcherProps {
 }
 
 /**
- * The current project, and the way to another or to a new one. A compact window, which shows no
- * title, says there which computer it is of, where the person named it. With no project and no agent at all,
- * it is the way to make the first project; it draws nothing until that is known.
+ * What the rail shows, a project or all of them, and the way to another or to a new one. A compact
+ * window, which shows no title, says there which computer it is of, where the person named it. With
+ * no project and no agent at all, it is the way to make the first project; it draws nothing until
+ * that is known.
  */
 export function ProjectSwitcher({
   isCompact,
@@ -139,7 +139,8 @@ export function ProjectSwitcher({
   onOpenChange: setOpen,
   onNew,
 }: ProjectSwitcherProps) {
-  const { projects, current } = useProjects();
+  const { projects, all, shown } = useProjects();
+  const offered = all === undefined ? projects : [all, ...projects];
   const { computer } = useConnection();
   const switchTo = useSwitchProject(!isCompact);
   const button = useRef<HTMLButtonElement>(null);
@@ -149,12 +150,12 @@ export function ProjectSwitcher({
     button.current?.focus();
     onNew?.();
   };
-  const choose = (project: Project) => {
+  const choose = (project: Shown) => {
     flushSync(() => setOpen(false));
     button.current?.focus();
     switchTo(project);
   };
-  if (current === undefined) return null;
+  if (shown === undefined) return null;
   if (
     onNew !== undefined &&
     projects.every(({ isNone, agents }) => isNone && agents.length === 0)
@@ -180,16 +181,16 @@ export function ProjectSwitcher({
         <span className="visually-hidden">Project: </span>
         <span className="project-switcher-name">
           {isCompact && computer !== null && `${computer}: `}
-          {current.name}
+          {shown.name}
         </span>{" "}
         <span className="project-switcher-count">
-          {current.agents.length}
-          <span className="visually-hidden">{agentsWord(current)}</span>
+          {shown.agents.length}
+          <span className="visually-hidden">{agentsWord(shown)}</span>
         </span>{" "}
-        <Needs project={current} />
+        <Needs project={shown} />
         <Icon name="chevron-down" size="sm" />
       </Button>
-      {!isCompact && <HeldProjects current={current} />}
+      {!isCompact && <HeldProjects offered={offered} shown={shown} />}
       <Dialog
         title="Switch project"
         isOpen={isOpen}
@@ -203,8 +204,8 @@ export function ProjectSwitcher({
         }
       >
         <ProjectList
-          projects={projects}
-          current={current.id}
+          projects={offered}
+          current={shown.id}
           onChoose={choose}
           isFilterFocused
           under={agentsIn}

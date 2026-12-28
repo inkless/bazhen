@@ -3,13 +3,9 @@ import { Dialog } from "@bazhen/web-ui/Dialog.tsx";
 import { Icon } from "@bazhen/web-ui/Icon.tsx";
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { EVERY } from "../../shell/project.tsx";
 import { ProjectList } from "../../shell/ProjectList.tsx";
 import { isTouch } from "../../terminal/font-size.ts";
-
-/** What stands for every project, which is no project's id. */
-export const ALL = "all";
-
-const EVERY = { id: ALL, name: "All projects" };
 
 export type ProjectSwitchProps = {
   /** What its dialog asks, as it changes the page alone: "Show tasks of". */

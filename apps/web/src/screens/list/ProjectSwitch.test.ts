@@ -3,7 +3,8 @@ import { act, createElement, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { openSwitch, switchTo, switchedTo } from "./project-switch.fixture.ts";
-import { ALL, ProjectSwitch } from "./ProjectSwitch.tsx";
+import { EVERY } from "../../shell/project.tsx";
+import { ProjectSwitch } from "./ProjectSwitch.tsx";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -53,23 +54,23 @@ describe("ProjectSwitch", () => {
   });
 
   it("picks one, closes, and gives focus back to its button", () => {
-    const { element, picked } = draw([LARK, FERN], ALL);
+    const { element, picked } = draw([LARK, FERN], EVERY.id);
     expect(switchedTo()).toBe("All projects");
     switchTo("fern");
     switchTo("All projects");
-    expect([picked, switchedTo(), dialog()]).toEqual([["2", ALL], "All projects", null]);
+    expect([picked, switchedTo(), dialog()]).toEqual([["2", EVERY.id], "All projects", null]);
     expect(document.activeElement).toBe(element.querySelector("button"));
   });
 
   it("leaves the filter alone where the keyboard would cover the list", async () => {
     vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(pointer: coarse)" }));
-    draw([LARK, FERN], ALL);
+    draw([LARK, FERN], EVERY.id);
     openSwitch();
     await frame();
     expect(document.activeElement).toBe(dialog());
   });
 
   it("is not there where there is one project", () => {
-    expect(draw([LARK], ALL).element.textContent).toBe("");
+    expect(draw([LARK], EVERY.id).element.textContent).toBe("");
   });
 });

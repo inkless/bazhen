@@ -9,16 +9,17 @@ import type { Place } from "./places.ts";
 
 /**
  * Opens standalone shells, one at a time, and goes to each. `place` is where one opens unless
- * another place is asked for: the current project's folder, or home. A refusal is said in a toast.
+ * another place is asked for: the folder of the current project, or of the open agent's while all
+ * are shown, or home. A refusal is said in a toast.
  */
 export function useNewShell() {
-  const { current } = useProjects();
+  const { startsIn } = useProjects();
   const actions = useShellActions();
   const lastRoom = useLastRoom();
   const toast = useToast();
   const flying = useRef(false);
   const [opening, setOpening] = useState(false);
-  const place: Place = current?.folder || undefined;
+  const place: Place = startsIn?.folder || undefined;
   const openIn = (find: () => Place | Promise<Place>) => {
     if (flying.current) return;
     flying.current = true;

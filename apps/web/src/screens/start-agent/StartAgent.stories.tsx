@@ -89,7 +89,7 @@ function Pressed({ selectors, children }: { selectors: string; children: ReactNo
 }
 
 /** The dialog, once the projects are read where they will be: it opens on the current one. */
-function Dialog({ isServed }: { isServed: boolean }) {
+function Dialog({ isServed, asks }: { isServed: boolean; asks: boolean }) {
   const { isRead, current } = useProjects();
   if (isServed && !isRead) return null;
   return (
@@ -99,16 +99,22 @@ function Dialog({ isServed }: { isServed: boolean }) {
       onStarted={() => undefined}
       onRead={() => undefined}
       isAside={false}
-      project={current}
+      project={asks ? undefined : current}
+      asksProject={asks}
     />
   );
 }
 
-const Opened = ({ serve, answer: answered = answer }: Pick<FakeAppProps, "serve" | "answer">) => (
+type OpenedProps = Pick<FakeAppProps, "serve" | "answer"> & {
+  /** Whether it asks for the project, as it does with all of them shown and no agent open. */
+  asks?: boolean;
+};
+
+const Opened = ({ serve, answer: answered = answer, asks = false }: OpenedProps) => (
   <FakeApp answer={answered} presets={null} {...(serve === undefined ? {} : { serve })}>
     <ProjectsProvider>
       <Overlaid>
-        <Dialog isServed={serve !== undefined} />
+        <Dialog isServed={serve !== undefined} asks={asks} />
       </Overlaid>
     </ProjectsProvider>
   </FakeApp>
@@ -135,6 +141,9 @@ export const Projects = () => (
     <Opened serve={serveFolders} />
   </Pressed>
 );
+
+/** Asking for the project first: the list is open, and Start waits for one. */
+export const AsksProject = () => <Opened serve={serveFolders} asks />;
 
 const serveLong = serving([
   [1, "lark", "/home/ana/.local/share/bazhen/notebook/projects/field-notes"],

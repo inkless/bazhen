@@ -33,17 +33,19 @@ const WILLOW = { id: wireId("proj", 3), name: "willow", folder: "/willow" };
 const read: (string | undefined)[] = [];
 
 /**
- * The dialog, open, two buttons that open it again, on no project and on the current one, and one
- * that has just made a project.
+ * The dialog, open, three buttons that open it again, on no project, on the current one and asking
+ * for one, and one that has just made a project.
  */
 function Opened() {
   const [isOpen, setOpen] = useState(true);
   const [isAside, setAside] = useState(false);
   const { current, add } = useProjects();
   const [project, setProject] = useState<Project | undefined>();
-  const opener = (label: string, on: Project | undefined) => {
+  const [asksProject, setAsks] = useState(false);
+  const opener = (label: string, on: Project | undefined, asks = false) => {
     const onClick = () => {
       setProject(on);
+      setAsks(asks);
       setOpen(true);
     };
     return createElement("button", { type: "button", onClick }, label);
@@ -51,6 +53,7 @@ function Opened() {
   const dialog = createElement(StartAgent, {
     isOpen,
     project,
+    asksProject,
     isAside,
     onRead: (key) => {
       read.push(key);
@@ -67,6 +70,7 @@ function Opened() {
     null,
     opener("Again", undefined),
     opener("Beside", current),
+    opener("Asking", undefined, true),
     createElement("button", { type: "button", onClick: () => add(WILLOW) }, "Just made"),
     createElement("button", { type: "button", onClick: () => setAside(false) }, "Back to it"),
     dialog,
@@ -216,6 +220,9 @@ const waitsOn = () => document.querySelector('.start-agent-wait[role="status"]')
 const projectRows = () => [
   ...document.querySelectorAll<HTMLButtonElement>(".start-agent-project li > button"),
 ];
+
+/** What the form says of the folder it starts in. */
+const startsWhere = () => document.querySelector(".start-agent-where")?.textContent;
 
 /** Chooses the project whose row starts with `name`. */
 async function choose(name: string) {
@@ -1298,6 +1305,46 @@ describe("StartAgent", () => {
         expect.objectContaining(body),
       ),
       "Project: No project",
+    ]);
+  });
+
+  it("asks for the project first, its list open, and can't start until one is chosen", async () => {
+    const { fake, launches } = open(() => STARTED);
+    fleet(fake, [["lark", [1]]]);
+    await press("Cancel");
+    await press("Asking");
+    const asked = [
+      button("Project: ")?.textContent,
+      projectRows().length,
+      button("Start")?.disabled,
+      field("Directory"),
+      summary()?.includes("no project yet"),
+    ];
+    await act(async () => projectRows()[0]?.click());
+    const chosen = [button("Project: ")?.textContent, projectRows().length, startsWhere()];
+    await press("Start");
+    expect([asked, chosen, launches().map((l) => l.body)]).toEqual([
+      ["Project: Choose a project", 2, true, undefined, true],
+      ["Project: lark", 0, expect.stringContaining("Starts in /made/lark")],
+      [expect.objectContaining({ cwd: "/made/lark", project: "lark" })],
+    ]);
+  });
+
+  it("asks for a directory once No project is the one chosen", async () => {
+    const { fake } = open(() => STARTED);
+    fleet(fake, [["lark", [1]]]);
+    await press("Cancel");
+    await press("Asking");
+    const unasked = field("Directory");
+    await act(async () => projectRows()[1]?.click());
+    const before = button("Start")?.disabled;
+    type("Directory", "~/src/lark");
+    const after = button("Start")?.disabled;
+    expect([unasked, button("Project: ")?.textContent, before, after]).toEqual([
+      undefined,
+      "Project: No project",
+      true,
+      false,
     ]);
   });
 

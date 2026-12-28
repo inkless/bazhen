@@ -38,6 +38,7 @@ A terminal's text is at most 256 bytes. At most 200 actions and 200 terminal cho
 | `shortcuts`                                     | Shows the shortcut list                                                   |
 | `fleet.toggle`, `details.toggle`, `dock.toggle` | Shows or hides the list of agents, Details, or the shells beside an agent |
 | `agent.previous`, `agent.next`, `agent.last`    | Goes to the agent before or after, or back to the last one shown          |
+| `"project.all"`                                 | Shows the agents of all projects together. No key on a Mac                |
 | `"project.1"` to `"project.9"`                  | Switches to the project at that place in your order                       |
 | `shell.new`                                     | Opens a shell beside the agent shown, or a standalone one elsewhere       |
 | `shell.standalone`                              | Opens a standalone shell from any page                                    |

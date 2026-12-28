@@ -23,9 +23,9 @@ afterEach(() => {
 
 const nothing = () => undefined;
 
-/** The current project's name, as the rail would head its list. */
+/** The name of what the rail shows, as it would head its list. */
 function Current() {
-  return createElement("h2", null, useProjects().current?.name);
+  return createElement("h2", null, useProjects().shown?.name);
 }
 
 /** Go to over fake stores, closed until `open` says otherwise. */
@@ -326,6 +326,7 @@ describe("LiveGoTo", () => {
     twoProjects();
     type("!");
     expect(listed()).toEqual([
+      ["All projects", "3 agents · active now"],
       ["lark", "1 agent · active now"],
       ["fern", "2 agents · active now"],
       ["No project", "No agents"],
@@ -339,6 +340,16 @@ describe("LiveGoTo", () => {
     expect([current(), window.location.pathname]).toEqual([
       "fern",
       `/agents/${wireId("agent", 2)}`,
+    ]);
+  });
+
+  it("shows all projects once they are picked, and keeps the page", () => {
+    twoProjects();
+    type("!");
+    pick("All projects");
+    expect([current(), window.location.pathname]).toEqual([
+      "All projects",
+      `/agents/${wireId("agent", 1)}`,
     ]);
   });
 
