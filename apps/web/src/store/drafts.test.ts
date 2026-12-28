@@ -1,7 +1,7 @@
 import type { NeedRow } from "@bazhen/protocol/web";
 import { describe, expect, it } from "vitest";
 import type { Unpaired } from "../client/pass.ts";
-import { DISMISSED_MS, type Drafts, createDrafts } from "./drafts.ts";
+import { CARRIED_KEY, DISMISSED_MS, type Drafts, createDrafts } from "./drafts.ts";
 
 const asked = (id: string): NeedRow => ({
   actions: ["reply", "dismiss"],
@@ -29,10 +29,24 @@ const asked = (id: string): NeedRow => ({
 const a = asked("a");
 const b = asked("b");
 
-/** The drafts over a client that `unpair` has refused, with what they left for later. */
-function made() {
+/** A tab's storage, over its pages; with no `room` it drops what it is given. */
+function tab(room = true) {
+  const items = new Map<string, string>();
+  const storage = {
+    read: (key: string) => items.get(key) ?? null,
+    write: (key: string, value: string | null) => {
+      if (value === null) items.delete(key);
+      else if (room) items.set(key, value);
+    },
+  };
+  return { items, storage };
+}
+
+/** The drafts of a page in the tab `storage` is of, over a client that `unpair` has refused, with what they left for later. */
+function made(storage = tab().storage) {
   const refused: ((why: Unpaired) => void)[] = [];
   const waits: { run: () => void; ms: number }[] = [];
+  const leaves: (() => void)[] = [];
   const drafts = createDrafts(
     {
       onUnpaired: (listener) => {
@@ -41,9 +55,12 @@ function made() {
       },
     },
     (run, ms) => waits.push({ run, ms }),
+    { storage, onLeave: (pack) => leaves.push(pack) },
   );
   return {
     drafts,
+    /** The page goes, as in a reload. */
+    leave: () => leaves.forEach((pack) => pack()),
     waits,
     unpair: (why: Unpaired = "removed") => refused.forEach((listener) => listener(why)),
     /** The oldest wait ends. */
@@ -206,5 +223,85 @@ describe("createDrafts", () => {
     drafts.leave("a");
     pass();
     expect([during, drafts.of("a")]).toEqual(["main", undefined]);
+  });
+});
+
+describe("the words of a page that goes", () => {
+  it("are the next page's once they were to be carried, and stay in no storage", () => {
+    const { items, storage } = tab();
+    const before = made(storage);
+    before.drafts.write(a, "main");
+    before.drafts.enter(a);
+    before.drafts.write(b, "the second");
+    before.drafts.putAway("b");
+    const isCarried = before.drafts.carry();
+    const whileShown = items.size;
+    before.drafts.write(a, "main, please");
+    before.leave();
+    const between = items.size;
+    const next = made(storage);
+    expect({ isCarried, whileShown, between, after: items.size }).toEqual({
+      isCarried: true,
+      whileShown: 0,
+      between: 1,
+      after: 0,
+    });
+    expect([next.drafts.of("a"), next.drafts.of("b"), held(next.drafts)]).toEqual([
+      { row: a, text: "main, please", typing: false, outcome: "none", putAway: false },
+      { row: b, text: "the second", typing: false, outcome: "none", putAway: true },
+      ["a"],
+    ]);
+  });
+
+  it("go with it where nothing asked to carry them, or there are none", () => {
+    const { items, storage } = tab();
+    const unasked = made(storage);
+    unasked.drafts.write(a, "main");
+    unasked.leave();
+    const wordless = made(storage);
+    wordless.drafts.enter(a);
+    const isCarried = wordless.drafts.carry();
+    wordless.leave();
+    expect([items.size, isCarried]).toEqual([0, true]);
+  });
+
+  it("stay behind for an item that was dismissed", () => {
+    const { storage } = tab();
+    const before = made(storage);
+    before.drafts.write(a, "main");
+    before.drafts.write(b, "the second");
+    before.drafts.dismiss("a");
+    before.drafts.carry();
+    before.leave();
+    const next = made(storage).drafts;
+    expect([next.of("a"), next.of("b")?.text]).toEqual([undefined, "the second"]);
+  });
+
+  it("can't be carried where the tab has no room for them, which is said", () => {
+    const { items, storage } = tab(false);
+    const { drafts, leave } = made(storage);
+    drafts.write(a, "main");
+    const isCarried = drafts.carry();
+    leave();
+    expect([isCarried, items.size, drafts.of("a")?.text]).toEqual([false, 0, "main"]);
+  });
+
+  it.each([
+    ["no JSON", "{", []],
+    ["no list", "{}", []],
+    [
+      "a draft of no item",
+      JSON.stringify([
+        { row: null, text: "x" },
+        { row: b, text: "y" },
+      ]),
+      ["b"],
+    ],
+    ["a draft of no words", JSON.stringify([{ row: a }, { row: b, text: "" }]), []],
+  ])("are erased though they can't be read: %s", (_, left, kept) => {
+    const { items, storage } = tab();
+    items.set(CARRIED_KEY, left);
+    const { drafts } = made(storage);
+    expect([held(drafts), items.size]).toEqual([kept, 0]);
   });
 });

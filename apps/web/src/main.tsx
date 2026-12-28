@@ -44,6 +44,7 @@ const browserEnv = (): Omit<ClientEnv, keyof Shown> & Bare => ({
   },
   newKey: () => crypto.randomUUID(),
   protocol: pageProtocol,
+  build: document.querySelector<HTMLMetaElement>('meta[name="bazhen-build"]')?.content ?? null,
   log: (message, detail) => console.warn(message, detail),
 });
 

@@ -164,8 +164,9 @@ impl Shared {
                 runtimes: Vec::new(),
                 page: None,
                 daemon_id: store.host().cloned(),
-                // Read as they are asked.
+                // Each read as it is asked.
                 computer_name: None,
+                build: None,
                 store: None,
             }),
             stop,
@@ -415,8 +416,8 @@ fn hostname() -> String {
 /// goes to the human's clients alone.
 pub(crate) const UNREADABLE: &str = "a connection of its own can't read it";
 
-/// The daemon's health, with its runtime's read as it is asked, and why the store can't be opened
-/// where it can't.
+/// The daemon's health, with its runtime's and the served page's build read as it is asked, and why
+/// the store can't be opened where it can't.
 async fn health(
     State(shared): State<Shared>,
     caller: Option<Extension<callers::Caller>>,
@@ -429,17 +430,21 @@ async fn health(
         .computer_name
         .clone_from(&shared.live.now().computer_name);
     let store = shared.store.clone();
+    let web = shared.web.clone();
     let agent = callers::caller_of(caller).is_some();
-    health.store = match tokio::task::spawn_blocking(move || store.unreadable()).await {
-        Ok(unreadable) => unreadable.map(|unreadable| StoreHealth {
-            unreadable: if agent {
-                UNREADABLE.to_owned()
-            } else {
-                unreadable
-            },
-        }),
+    let read = move || (store.unreadable(), web.and_then(|bundle| bundle.build()));
+    let (unreadable, build) = match tokio::task::spawn_blocking(read).await {
+        Ok(read) => read,
         Err(err) => return internal(&crate::joined::said(&err)),
     };
+    health.build = build;
+    health.store = unreadable.map(|unreadable| StoreHealth {
+        unreadable: if agent {
+            UNREADABLE.to_owned()
+        } else {
+            unreadable
+        },
+    });
     axum::Json(health).into_response()
 }
 

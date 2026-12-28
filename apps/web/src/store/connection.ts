@@ -9,15 +9,19 @@ import type { Unpaired } from "../client/pass.ts";
  * pairs, which is `connecting` once more. `stillRefused`: it is unpaired though its last code was
  * taken, so another code won't help by itself. `unpairedAs`: why it is unpaired, as far as this page
  * knows. `anotherBuild`: the daemon speaks another protocol than this page, as its health last
- * answered. `served`: the address the daemon serves the app at on its own computer, once its health
- * said it. `computer`: what the person calls the daemon's computer, as its health last answered; null
- * where they don't say.
+ * answered. `newPage`: the build of the page the daemon serves, where this one is out of date, as its
+ * health last answered. `checking`: how the link was before the socket just opened, until the
+ * daemon's health has said what it serves; null at any other time. `served`: the address the daemon
+ * serves the app at on its own computer, once its health said it. `computer`: what the person calls
+ * the daemon's computer, as its health last answered; null where they don't say.
  */
 export interface Connection {
   readonly link: "connecting" | "unreached" | "up" | "down" | "unpaired";
   readonly stillRefused: boolean;
   readonly unpairedAs: Unpaired;
   readonly anotherBuild: boolean;
+  readonly newPage: string | null;
+  readonly checking: "unreached" | "down" | null;
   readonly served: string | null;
   readonly computer: string | null;
 }
@@ -47,6 +51,8 @@ export function createConnection(client: Client): ConnectionStore {
     stillRefused: false,
     unpairedAs: "new",
     anotherBuild: false,
+    newPage: null,
+    checking: null,
     served: null,
     computer: null,
   };
@@ -60,6 +66,8 @@ export function createConnection(client: Client): ConnectionStore {
       changed.stillRefused === state.stillRefused &&
       changed.unpairedAs === state.unpairedAs &&
       changed.anotherBuild === state.anotherBuild &&
+      changed.newPage === state.newPage &&
+      changed.checking === state.checking &&
       changed.served === state.served &&
       changed.computer === state.computer
     )
@@ -70,9 +78,10 @@ export function createConnection(client: Client): ConnectionStore {
   const unlisten = [
     client.onUp(() => {
       codeTaken = false;
-      set({ link: "up", stillRefused: false });
+      const checking = state.link === "down" || state.link === "unreached" ? state.link : null;
+      set({ link: "up", stillRefused: false, checking });
     }),
-    client.onDown(() => set(downFrom(state.link))),
+    client.onDown(() => set({ ...downFrom(state.link), checking: null })),
     client.onUnpaired((unpairedAs) =>
       set({ link: "unpaired", stillRefused: codeTaken, unpairedAs }),
     ),
@@ -81,6 +90,8 @@ export function createConnection(client: Client): ConnectionStore {
       if (state.link === "unpaired") set({ link: "connecting", stillRefused: false });
     }),
     client.onAnotherBuild((anotherBuild) => set({ anotherBuild })),
+    client.onNewPage((newPage) => set({ newPage })),
+    client.onChecked(() => set({ checking: null })),
     client.onServed((served) => set({ served })),
     client.onComputer((computer) => set({ computer })),
   ];

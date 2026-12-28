@@ -67,6 +67,12 @@ pub struct HealthResponse {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(with = "String", length(min = 1, max = COMPUTER_NAME_MAX)))]
     pub computer_name: Option<String>,
+    /// The build of the web client the daemon serves, which names its files' content: a page of
+    /// another one is out of date. Absent where none is served, where the build isn't the one the
+    /// daemon started with, whose page may not fit this daemon, and from an older daemon.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "String"))]
+    pub build: Option<String>,
     /// The store, where it can't be opened, as when its files were removed from under the daemon;
     /// absent while it opens, and from an older daemon.
     #[serde(default, skip_serializing_if = "Option::is_none")]

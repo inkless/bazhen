@@ -2,6 +2,7 @@ import optimizeLocales from "@react-aria/optimize-locales-plugin";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
 import {
+  buildIdentity,
   closeOnSigint,
   daemonProxy,
   leaveOut,
@@ -54,6 +55,7 @@ export default defineConfig(({ mode }) => ({
     protocolIdentity(),
     leaveOut(UNUSED),
     shipLicences(),
+    ...(mode === "gallery" ? [] : [buildIdentity()]),
     ...(mode === "gallery" ? [galleryHome()] : []),
   ],
   // The dev server lowers styles as the build does. Left to the browser, a colour with a value per

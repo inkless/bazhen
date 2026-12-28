@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, posix, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import webConfig from "../apps/web/vite.config.ts";
 import { SHIPPED_NOTICE, SYMBOLS_FILE, TEXT_FACES, textFile } from "./terminal-font.ts";
 import { fontFolders, licenceOut, pinOf } from "./tokens.ts";
-import { LICENCES, packageOf } from "./vite-plugins.ts";
+import { BUILD_ID, LICENCES, buildIdentity, packageOf } from "./vite-plugins.ts";
 import { WEB_PUBLIC, webPublicDir } from "./web-public.ts";
 
 type Vite = typeof import("../apps/web/node_modules/vite/dist/node/index.js");
@@ -27,7 +27,17 @@ interface Built {
   readonly files: string[];
   /** The licences it ships. */
   readonly licences: string;
+  /** What its page and its file say it is. */
+  readonly names: readonly [page: string | undefined, file: string];
 }
+
+/** What the page and the file of the build in `outDir` say it is. */
+const namesIn = (outDir: string): Built["names"] => [
+  /<meta name="bazhen-build" content="([^"]*)"/.exec(
+    readFileSync(join(outDir, "index.html"), "utf8"),
+  )?.[1],
+  readFileSync(join(outDir, BUILD_ID), "utf8").trim(),
+];
 
 /** An app's production build, from its own config, as `make web-build` makes apps/web's. */
 async function build(app: string, config: Config): Promise<Built> {
@@ -50,6 +60,7 @@ async function build(app: string, config: Config): Promise<Built> {
       f.split("\\").join("/"),
     ),
     licences: readFileSync(join(outDir, LICENCES), "utf8"),
+    names: namesIn(outDir),
   };
 }
 
@@ -131,6 +142,50 @@ describe.each(APP_NAMES)("apps/%s's build", (app) => {
 
 it("apps/web's page links its icon from the root", () => {
   expect(built("web").urls).toContain("/icon.svg");
+});
+
+it("apps/web's build names itself the same in its page as in the file the daemon reads", () => {
+  const [page, file] = built("web").names;
+  expect(page).toMatch(/^[0-9a-f]{64}$/);
+  expect(file).toBe(page);
+});
+
+/** What a small app of `files` is named, built where the one before was, as a checkout's is. */
+async function nameOf(files: Readonly<Record<string, string>>): Promise<string> {
+  const vite: unknown = await import(
+    new URL("../apps/web/node_modules/vite/dist/node/index.js", import.meta.url).href
+  );
+  if (!isVite(vite)) throw new Error("apps/web's vite isn't Vite's Node API");
+  const root = join(scratch, "small");
+  mkdirSync(root, { recursive: true });
+  for (const [name, text] of Object.entries(files)) writeFileSync(join(root, name), text);
+  const outDir = join(root, "dist");
+  await vite.build({
+    configFile: false,
+    root,
+    logLevel: "silent",
+    plugins: [buildIdentity()],
+    build: { outDir, emptyOutDir: true },
+  });
+  return namesIn(outDir)[1];
+}
+
+it("names a build by what it holds: another script or style is another build", async () => {
+  const small = {
+    "index.html":
+      '<!doctype html><html><head><link rel="stylesheet" href="/a.css"></head>' +
+      '<body><script type="module" src="/main.js"></script></body></html>',
+    "a.css": "body { color: red }",
+    "main.js": 'import("./later.js").then(({ say }) => say());',
+    "later.js": 'export const say = () => console.log("one");',
+  };
+  const names = [
+    await nameOf(small),
+    await nameOf(small),
+    await nameOf({ ...small, "a.css": "body { color: blue }" }),
+    await nameOf({ ...small, "later.js": 'export const say = () => console.log("two");' }),
+  ];
+  expect(names.map((name) => names.indexOf(name))).toEqual([0, 0, 2, 3]);
 });
 
 /** The scripts of the build named `name`, before its hash. */

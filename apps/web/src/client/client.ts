@@ -65,6 +65,8 @@ export interface ClientEnv {
   newKey(): string;
   /** The protocol this page was built for. */
   protocol: string;
+  /** The build this page is of; null where it is of none, as on the dev server. */
+  build: string | null;
   log(message: string, detail?: unknown): void;
 }
 
@@ -130,6 +132,16 @@ export interface Client {
   onPaired(listener: () => void): () => void;
   /** Whether the daemon speaks another protocol than this page's, each time its health answers. */
   onAnotherBuild(listener: (another: boolean) => void): () => void;
+  /**
+   * The build of the page the daemon serves, where it isn't this page's, or null where it is or the
+   * daemon names none, each time its health answers: before `onAnotherBuild`.
+   */
+  onNewPage(listener: (build: string | null) => void): () => void;
+  /**
+   * The daemon's health answered or failed since the socket opened, or `CHECK_MS` went by: what
+   * `onNewPage` and `onAnotherBuild` have to say of this connection, they have said by now.
+   */
+  onChecked(listener: () => void): () => void;
   /** Where the daemon serves the app on its own computer, each time its health says it. */
   onServed(listener: (address: string) => void): () => void;
   /** What the person calls the daemon's computer, or null, each time its health answers. */
@@ -156,6 +168,8 @@ export const LAST_RETRY_MS = 30_000;
 export const STEADY_MS = 10_000;
 /** The code the daemon closes a socket with when it cut the device, or it went past its limits. */
 export const POLICY_CLOSE = 1008;
+/** How long the daemon's health has to answer before the page goes on without its word. */
+export const CHECK_MS = 1_000;
 /** How often the client looks at the clock, to notice that the machine slept. */
 export const WATCH_MS = 5_000;
 /** How much later than due a watch may fire, while the page stays shown, before the machine slept. */
@@ -204,6 +218,8 @@ export function createClient(env: ClientEnv): Client {
   const unpaired: Listeners<Unpaired> = new Set();
   const paired: Listeners<void> = new Set();
   const anotherBuild: Listeners<boolean> = new Set();
+  const newPage: Listeners<string | null> = new Set();
+  const checked: Listeners<void> = new Set();
   const served: Listeners<string> = new Set();
   const computer: Listeners<string | null> = new Set();
 
@@ -219,6 +235,8 @@ export function createClient(env: ClientEnv): Client {
   let retry: number | null = null;
   let heartbeat: number | null = null;
   let steady: number | null = null;
+  /** Ends the wait for the health asked as the socket opened. */
+  let check: number | null = null;
   let watch: number | null = null;
   let watchDue = 0;
   /** Whether the daemon's health was asked since the socket was last up. */
@@ -316,14 +334,17 @@ export function createClient(env: ClientEnv): Client {
    * Asks the daemon's health: tells whether it is another build, and through `request` that this browser
    * isn't paired, which a socket's upgrade is told but the page can't see.
    */
-  function probe(down = false): void {
+  function probe(down = false): Promise<void> {
     /** A probe while the socket is down counts once it reached the daemon, whatever it said. */
     const reached = () => {
       if (down && !up) probedDown = true;
     };
-    request("/v1/health", undefined, bodyOf(HealthResponse)).then(
+    return request("/v1/health", undefined, bodyOf(HealthResponse)).then(
       (health) => {
         reached();
+        const { build } = health;
+        const isNew = env.build !== null && build !== undefined && build !== env.build;
+        tell(newPage, isNew ? build : null);
         tell(anotherBuild, health.protocolId !== env.protocol);
         if (health.page !== undefined) tell(served, health.page);
         tell(computer, health.computerName ?? null);
@@ -334,6 +355,19 @@ export function createClient(env: ClientEnv): Client {
         env.log("the daemon's health couldn't be read", err);
       },
     );
+  }
+
+  /** Asks the health of the daemon a socket just opened to, and says once its word is in. */
+  function checkOpened(): void {
+    const id = socketId;
+    const done = () => {
+      if (id !== socketId || check === null) return;
+      env.clearTimeout(check);
+      check = null;
+      tell(checked, undefined);
+    };
+    check = env.setTimeout(done, CHECK_MS);
+    void probe().then(done);
   }
 
   function send(frame: ViewClientFrame): void {
@@ -381,7 +415,7 @@ export function createClient(env: ClientEnv): Client {
         }, STEADY_MS);
         sendVisibility();
         beat();
-        probe();
+        checkOpened();
         tell(ups, undefined);
       },
       message(data) {
@@ -390,7 +424,7 @@ export function createClient(env: ClientEnv): Client {
       close(code) {
         if (!mine()) return;
         lost();
-        if ((!opened || code === POLICY_CLOSE) && !probedDown) probe(true);
+        if ((!opened || code === POLICY_CLOSE) && !probedDown) void probe(true);
       },
     });
   }
@@ -398,8 +432,8 @@ export function createClient(env: ClientEnv): Client {
   /** The socket closed or was dropped: tell the store, and try again after the backoff. */
   function lost(): void {
     socket = null;
-    for (const timer of [heartbeat, steady]) if (timer !== null) env.clearTimeout(timer);
-    heartbeat = steady = null;
+    for (const timer of [heartbeat, steady, check]) if (timer !== null) env.clearTimeout(timer);
+    heartbeat = steady = check = null;
     if (up || !saidDown) {
       up = false;
       saidDown = true;
@@ -499,10 +533,12 @@ export function createClient(env: ClientEnv): Client {
     onUnpaired: adder(unpaired),
     onPaired: adder(paired),
     onAnotherBuild: adder(anotherBuild),
+    onNewPage: adder(newPage),
+    onChecked: adder(checked),
     onServed: adder(served),
     onComputer: adder(computer),
     checkPairing() {
-      if (up || !probedDown) probe(!up);
+      if (up || !probedDown) void probe(!up);
     },
     tryNow: woke,
     isUp: () => up,
@@ -522,10 +558,10 @@ export function createClient(env: ClientEnv): Client {
       stopped = true;
       for (const stop of unlisten) stop();
       unlisten = [];
-      for (const timer of [retry, heartbeat, steady, watch]) {
+      for (const timer of [retry, heartbeat, steady, check, watch]) {
         if (timer !== null) env.clearTimeout(timer);
       }
-      retry = heartbeat = steady = watch = null;
+      retry = heartbeat = steady = check = watch = null;
       for (const end of waits) end();
       const old = socket;
       socket = null;

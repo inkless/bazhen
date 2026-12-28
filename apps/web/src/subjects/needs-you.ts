@@ -145,6 +145,12 @@ export function useDraft(id: string) {
   return { draft, drafts };
 }
 
+/**
+ * What has the tab's next page take over the words half typed here, before a reload; it answers
+ * false where they would be lost.
+ */
+export const useCarryWords = (): (() => boolean) => useStores().drafts.carry;
+
 /** Tells the drafts what is open, so the words of a dismissal since undone are kept. */
 export function useDraftsSeeOpen(needs: NeedsYou | undefined): void {
   const { drafts } = useStores();

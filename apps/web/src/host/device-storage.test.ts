@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deviceStorageOf } from "./device-storage.ts";
+import { deviceStorageOf, tabStorageOf } from "./device-storage.ts";
 
 const refuse = () => {
   throw new DOMException("site data is blocked", "SecurityError");
@@ -8,12 +8,12 @@ const refuse = () => {
 /** A window that keeps what it is given in `items`. */
 function keeping() {
   const items = new Map<string, string>();
-  const localStorage = {
+  const kept = {
     getItem: (key: string) => items.get(key) ?? null,
     setItem: (key: string, value: string) => void items.set(key, value),
     removeItem: (key: string) => void items.delete(key),
   };
-  return { items, win: { localStorage } };
+  return { items, kept, win: { localStorage: kept } };
 }
 
 /** A window whose storage can't even be reached. */
@@ -24,7 +24,8 @@ const blocked = {
 };
 
 /** A window whose storage is there, and refuses each call. */
-const refusing = { localStorage: { getItem: refuse, setItem: refuse, removeItem: refuse } };
+const refused = { getItem: refuse, setItem: refuse, removeItem: refuse };
+const refusing = { localStorage: refused };
 
 describe("this device's storage", () => {
   it("reads back what it stored, and nothing once a key is forgotten", () => {
@@ -46,5 +47,23 @@ describe("this device's storage", () => {
       storage.write("bazhen.k", null);
     }).not.toThrow();
     expect(storage.read("bazhen.k")).toBeNull();
+  });
+});
+
+describe("a tab's storage", () => {
+  it("keeps what it is given apart from the device's, and finds nothing where it is blocked", () => {
+    const device = keeping();
+    const tab = keeping();
+    const win = { ...device.win, sessionStorage: tab.kept };
+    const storage = tabStorageOf(win);
+    storage.write("bazhen.k", "v");
+    const none = tabStorageOf({ sessionStorage: refused });
+    none.write("bazhen.k", "v");
+    expect([storage.read("bazhen.k"), tab.items.size, device.items.size, none.read("k")]).toEqual([
+      "v",
+      1,
+      0,
+      null,
+    ]);
   });
 });

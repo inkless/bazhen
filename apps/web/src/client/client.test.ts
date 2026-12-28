@@ -1,6 +1,7 @@
 import { HealthStatus, VISIBILITY_HEARTBEAT_MS } from "@bazhen/protocol/web";
 import { describe, expect, it } from "vitest";
 import {
+  CHECK_MS,
   FIRST_RETRY_MS,
   LAST_RETRY_MS,
   POLICY_CLOSE,
@@ -12,7 +13,7 @@ import {
   createClient,
 } from "./client.ts";
 import { type FileContent, ProblemError, UNREACHABLE } from "./http.ts";
-import { PAGE, fakePage, healthOf } from "./page.fixture.ts";
+import { BUILD, PAGE, fakePage, healthOf } from "./page.fixture.ts";
 
 /** The codes a socket closes with: the daemon going away, and a connection that failed. */
 const AWAY = 1001;
@@ -558,6 +559,76 @@ describe("createClient's build check", () => {
   });
 });
 
+/** What the client says over a connection for each of `builds`, for a page of the build `own`. */
+async function saidOf(own: string | null, builds: readonly (string | undefined)[]) {
+  let health = healthOf(PAGE);
+  const fake = fakePage(() => health);
+  const client = createClient({ ...fake.env, build: own });
+  const said: unknown[] = [];
+  client.onNewPage((build) => said.push(build));
+  client.start();
+  for (const build of builds) {
+    health = healthOf(PAGE, undefined, undefined, build);
+    fake.last().events.open();
+    await settle();
+    fake.last().events.close(AWAY);
+    fake.advance(FIRST_RETRY_MS);
+  }
+  return said;
+}
+
+describe("createClient's word of the page the daemon serves", () => {
+  it("names a build that isn't this page's, and none once it is, or the daemon names none", async () => {
+    expect(await saidOf(BUILD, [BUILD, "next", undefined, "next", BUILD])).toEqual([
+      null,
+      "next",
+      null,
+      "next",
+      null,
+    ]);
+  });
+
+  it("names none to a page that is of no build itself", async () => {
+    expect(await saidOf(null, ["next"])).toEqual([null]);
+  });
+
+  it("comes before word of another protocol, and both before it says it has checked", async () => {
+    const fake = fakePage(() => healthOf("another", undefined, undefined, "next"));
+    const client = createClient(fake.env);
+    const said: string[] = [];
+    client.onUp(() => said.push("up"));
+    client.onNewPage(() => said.push("page"));
+    client.onAnotherBuild(() => said.push("protocol"));
+    client.onChecked(() => said.push("checked"));
+    client.start();
+    fake.last().events.open();
+    await settle();
+    fake.advance(CHECK_MS);
+    expect(said).toEqual(["up", "page", "protocol", "checked"]);
+  });
+
+  it("says it has checked once a health that doesn't come was waited for, and of no socket gone since", async () => {
+    const fake = fakePage();
+    const env = { ...fake.env, fetch: () => new Promise<Response>(() => undefined) };
+    const client = createClient(env);
+    let checks = 0;
+    client.onChecked(() => checks++);
+    client.start();
+    fake.last().events.open();
+    fake.advance(CHECK_MS - 1);
+    const seen = [checks];
+    fake.advance(1);
+    seen.push(checks);
+    fake.last().events.close(AWAY);
+    fake.advance(FIRST_RETRY_MS);
+    fake.last().events.open();
+    fake.last().events.close(AWAY);
+    fake.advance(CHECK_MS);
+    seen.push(checks);
+    expect(seen).toEqual([0, 1, 1]);
+  });
+});
+
 describe("createClient's word of where the daemon serves the app", () => {
   it("is given each time its health says it, and not where it doesn't", async () => {
     let health = healthOf(PAGE);
@@ -893,9 +964,10 @@ describe("createClient's reconnect", () => {
     fake.sleep(THROTTLED_MS * 2);
     fake.show(true);
     fake.last().events.open();
+    // The heartbeat, the wait for a steady socket, the one for its health, and the watch.
     const running = fake.timers();
     client.stop();
-    expect([running, fake.timers()]).toEqual([3, 0]);
+    expect([running, fake.timers()]).toEqual([4, 0]);
   });
 
   it("ignores what a socket it replaced says afterwards", () => {

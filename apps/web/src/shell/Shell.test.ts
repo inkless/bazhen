@@ -751,6 +751,20 @@ describe("the start form while the person reads what presets say", () => {
     expect(now()).toEqual(["shown", "/tasks"]);
   });
 
+  it("holds back the line that Bazhen was updated, whose reload would lose what is in it", () => {
+    resize(1280, 800);
+    const { container, fake } = openShell("/tasks", READS, createElement(Headed), ReadingDialog);
+    const line = () => container.querySelector("main > [role=status]")?.textContent;
+    act(() => fake.newPage("next"));
+    const seen = [line()];
+    act(() => press(container, ".bz-shell-rail header button", "+ Agent"));
+    act(() => press(container, "button", "Read it"));
+    seen.push(line());
+    openPage({ name: "settings" });
+    seen.push(line());
+    expect(seen).toEqual(["Bazhen was updated.Reload", "", "Bazhen was updated.Reload"]);
+  });
+
   it("is dropped once the person goes anywhere else", () => {
     const container = reading();
     openPage({ name: "settings" });

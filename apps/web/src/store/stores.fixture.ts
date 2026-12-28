@@ -78,6 +78,8 @@ export function fakeStores(
   const unpaireds = new Set<(why: Unpaired) => void>();
   const paireds = new Set<() => void>();
   const builds = new Set<(another: boolean) => void>();
+  const newPages = new Set<(build: string | null) => void>();
+  const checkeds = new Set<() => void>();
   const serveds = new Set<(address: string) => void>();
   const computers = new Set<(name: string | null) => void>();
   let keys = 0;
@@ -132,6 +134,8 @@ export function fakeStores(
     onUnpaired: listen(unpaireds),
     onPaired: listen(paireds),
     onAnotherBuild: listen(builds),
+    onNewPage: listen(newPages),
+    onChecked: listen(checkeds),
     onServed: listen(serveds),
     onComputer: listen(computers),
     checkPairing: () => undefined,
@@ -170,6 +174,9 @@ export function fakeStores(
   });
   const connection = createConnection(client);
   const stored = new Map<string, string>();
+  /** What the tab stores for its next page, and whether it has no room for any. */
+  const tab = new Map<string, string>();
+  const tabIsFull = { now: false };
   /** What the page draws its theme on: a light device's, which keeps nothing. */
   const page = themeStore({
     storage: { read: () => null, write: () => undefined },
@@ -200,7 +207,16 @@ export function fakeStores(
       { addEventListener: () => undefined },
       client,
     ),
-    drafts: createDrafts(client, (run, ms) => void globalThis.setTimeout(run, ms)),
+    drafts: createDrafts(client, (run, ms) => void globalThis.setTimeout(run, ms), {
+      storage: {
+        read: (key) => tab.get(key) ?? null,
+        write: (key, value) => {
+          if (value === null || tabIsFull.now) tab.delete(key);
+          else tab.set(key, value);
+        },
+      },
+      onLeave: () => undefined,
+    }),
     theme: createThemeChoice(client, page, log),
     log,
   };
@@ -211,6 +227,7 @@ export function fakeStores(
     sent,
     reads,
     tried,
+    tabIsFull,
     logged,
     details,
     opened,
@@ -221,8 +238,19 @@ export function fakeStores(
       tell({ type: "gone", sub, gen: opened(sub).gen, reason }),
     view: (sub: number, body: ViewBody, at = 1) =>
       tell({ type: "view", sub, gen: opened(sub).gen, at, body }),
-    /** The socket opens again, as the client tells. */
-    up: say(ups),
+    /** The socket opens again and the daemon's health has answered, as the client tells. */
+    up: () => {
+      say(ups)();
+      say(checkeds)();
+    },
+    /** The socket opens again, and the daemon's health is still to come. */
+    open: say(ups),
+    /** The daemon's health came, or was waited for long enough. */
+    checked: say(checkeds),
+    /** The daemon's health names `build` as the one it serves, another than the page's, or none. */
+    newPage: (build: string | null) => {
+      for (const listener of newPages) listener(build);
+    },
     /** The socket drops, as the client tells. */
     down: say(downs),
     /** The daemon refuses this browser, as the client tells. */

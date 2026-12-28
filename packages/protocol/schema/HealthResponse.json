@@ -5,6 +5,9 @@
     "appVersion": {
       "type": "string"
     },
+    "build": {
+      "type": "string"
+    },
     "computerName": {
       "maxLength": 64,
       "minLength": 1,

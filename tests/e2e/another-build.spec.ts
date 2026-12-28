@@ -1,5 +1,6 @@
 import type { Page, WebSocketRoute } from "@playwright/test";
-import { appPage, expect, screen, test } from "./page.ts";
+import { dropRaised, raiseApproval } from "./needs.ts";
+import { appPage, daemonHome, expect, launch, screen, test, uniqueName } from "./page.ts";
 import { closeOpenedShells, input, run, shell } from "./shell-page.ts";
 import { answerPatched } from "./support/state-route.ts";
 
@@ -9,6 +10,7 @@ const MISMATCH = "This page and Bazhen are different builds.";
 const mismatch = (page: Page) => page.getByText(MISMATCH);
 
 test.afterEach(({ page }) => closeOpenedShells(page));
+test.afterEach(() => dropRaised());
 
 /** Answers `/v1/health` as the daemon does, but as another build's once `upgraded()`. */
 async function answerHealth(page: Page, upgraded: () => boolean): Promise<void> {
@@ -72,6 +74,97 @@ test("a page asks to be reloaded when the restarted daemon refuses its terminal'
   upgraded = true;
   await Promise.all(sockets.map((ws) => ws.close()));
   await expect(mismatch(page)).toBeVisible();
+});
+
+/**
+ * Has the page be of the build `first`, as a built one's meta says and the dev server's doesn't, and
+ * the daemon's health name the same; the answer has both be of another from then on. A script puts
+ * the meta in: Chromium keeps a page that a test answers itself from the machine's own sockets.
+ */
+async function serveBuild(page: Page, first: string): Promise<(build: string) => Promise<void>> {
+  let served = first;
+  const loadAs = (build: string) =>
+    page.addInitScript(`globalThis.bazhenBuild = ${JSON.stringify(build)};`);
+  await loadAs(first);
+  await page.addInitScript(`new MutationObserver((_, observer) => {
+    if (document.head === null) return;
+    observer.disconnect();
+    const meta = document.createElement("meta");
+    Object.assign(meta, { name: "bazhen-build", content: globalThis.bazhenBuild });
+    document.head.append(meta);
+  }).observe(document, { childList: true, subtree: true });`);
+  await page.route("**/v1/health", (route) =>
+    answerPatched(route, (health) => ({ ...health, build: served })),
+  );
+  return async (build) => {
+    await loadAs(build);
+    served = build;
+  };
+}
+
+const line = (page: Page) =>
+  page.getByRole("main").getByRole("status").filter({ hasText: "Bazhen was updated." });
+
+/** Each height the banner's place has had, from now on. */
+const watchHeights = (page: Page) =>
+  page.evaluate(`{
+    globalThis.bannerHeights = [];
+    const sized = new ResizeObserver(([entry]) => bannerHeights.push(entry.contentRect.height));
+    sized.observe(document.querySelector(".bz-shell-banner-slot"));
+  }`);
+const heightsOf = (page: Page) => page.evaluate<number[]>("bannerHeights");
+
+for (const size of [
+  { width: 1280, height: 800 },
+  { width: 390, height: 844 },
+]) {
+  test(`a page says in one row that Bazhen was updated once it is back, in the place of the banner before it, and leaves focus in the terminal, ${String(size.width)} wide`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(size);
+    const update = await serveBuild(page, "one");
+    const sockets = await passSockets(page);
+    const id = await shell(page);
+    await watchHeights(page);
+    await expect.poll(() => heightsOf(page)).toEqual([0]);
+    await update("two");
+    await Promise.all(sockets.map((ws) => ws.close()));
+    await expect(line(page)).toBeVisible();
+    await expect(input(page)).toBeFocused();
+    // One height for both banners: the terminal under them shrinks once.
+    const height = (await line(page).boundingBox())?.height;
+    expect(await heightsOf(page)).toEqual([0, height]);
+    expect(height).toBeLessThan(40);
+
+    await line(page).getByRole("button", { name: "Close" }).click();
+    await expect(line(page)).toHaveCount(0);
+    await expect(input(page)).toBeFocused();
+    await run(page, "echo still-here");
+    await expect.poll(() => screen(page, id)).toMatch(/^still-here$/m);
+  });
+}
+
+test("the reload of an updated Bazhen brings half-written words in Needs you to the new page, and stores none", async ({
+  page,
+}) => {
+  test.slow();
+  const agentId = await launch(page, uniqueName("needs"));
+  const { id } = await raiseApproval(daemonHome(), agentId, "ship carried");
+  const update = await serveBuild(page, "one");
+  const sockets = await passSockets(page);
+  await page.goto(appPage("/needs-you"));
+  const card = page.locator(`[data-need="${id}"]`);
+  await card.getByRole("button", { name: "Deny with a reason" }).click();
+  const box = card.getByRole("textbox", { name: "Your reason" });
+  await box.fill("Not on ma");
+  await update("two");
+  await Promise.all(sockets.map((ws) => ws.close()));
+  const loaded = page.waitForEvent("load");
+  await line(page).getByRole("button", { name: "Reload" }).click();
+  await loaded;
+  await expect(box).toHaveValue("Not on ma");
+  await expect(line(page)).toHaveCount(0);
+  expect(await page.evaluate("sessionStorage.length")).toBe(0);
 });
 
 test("a shell opens and is typed in, in the system's theme, when the browser blocks site data", async ({

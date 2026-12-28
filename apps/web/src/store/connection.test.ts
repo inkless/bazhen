@@ -20,6 +20,8 @@ const at = (link: string, anotherBuild = false) => ({
   stillRefused: false,
   unpairedAs: "new",
   anotherBuild,
+  newPage: null,
+  checking: null,
   served: null,
   computer: null,
 });
@@ -121,6 +123,42 @@ describe("createConnection", () => {
       at("up"),
       { ...at("up"), served: address },
       { ...at("down"), served: address },
+    ]);
+  });
+
+  it("keeps the build of a newer page until the daemon serves this page's again", () => {
+    const seen = steps(
+      (f) => f.newPage("next"),
+      (f) => f.down(),
+      (f) => f.newPage(null),
+    );
+    expect(seen.map(({ link, newPage }) => [link, newPage])).toEqual([
+      ["up", null],
+      ["up", "next"],
+      ["down", "next"],
+      ["down", null],
+    ]);
+  });
+
+  it("is checking a daemon it reached again, by how the link stood, until its health is in or it drops", () => {
+    const cut = steps(
+      (f) => f.open(),
+      (f) => f.down(),
+      (f) => f.open(),
+      (f) => f.checked(),
+      (f) => f.down(),
+      (f) => f.open(),
+      (f) => f.down(),
+    );
+    expect(cut.map(({ link, checking }) => [link, checking])).toEqual([
+      ["up", null],
+      ["up", null],
+      ["down", null],
+      ["up", "down"],
+      ["up", null],
+      ["down", null],
+      ["up", "down"],
+      ["down", null],
     ]);
   });
 
