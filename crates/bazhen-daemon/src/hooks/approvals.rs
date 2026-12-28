@@ -148,7 +148,8 @@ pub(crate) struct Served {
 pub(crate) struct Entry {
     pub(crate) agent: AgentId,
     pub(crate) key: ToolKey,
-    /// The session whose hook asked it, whose turn or next prompt settles it.
+    /// The session whose hook asked it, whose turn or next prompt settles it, unless it outlives
+    /// those.
     pub(crate) session: Option<String>,
     pub(crate) use_id: Option<String>,
     /// The held request it answers; none for a question only the TUI takes, or an approval whose
@@ -160,6 +161,16 @@ pub(crate) struct Entry {
     pub(crate) clock: Option<Clock>,
     /// While the approver is asked and no item is open yet: what ends its run as this goes.
     pub(crate) asking: Option<DropGuard>,
+}
+
+impl Entry {
+    /// Whether it still waits as its agent takes another prompt or starts a new session: a
+    /// subagent's, while its hook is held. Claude Code keeps a background subagent waiting through
+    /// both. It may not say that one was stopped, but it ends the hook then, which ends the item.
+    /// With no hook held nothing would tell of that, so such an item goes with the prompt.
+    pub(crate) fn outlives_its_turn(&self) -> bool {
+        !self.key.main_agent() && matches!(self.responder, Some(Responder::Hook { .. }))
+    }
 }
 
 #[derive(Debug, Default)]

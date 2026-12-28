@@ -6,6 +6,8 @@
 //! - `[[fake:slow:<ms>]]`: a short text reply, sent `<ms>` milliseconds late.
 //! - `[[fake:agent]]`: an Agent tool call that starts a background subagent, whose own reply comes
 //!   8 s late, so it outlives the turn that started it.
+//! - `[[fake:agent:<command>]]`: the same, of a subagent whose reply is a Bash tool call running
+//!   `<command>`.
 //! - `[[fake:error]]`: an API error Claude Code doesn't retry, ending the turn in `StopFailure`.
 //! - `[[fake:ask]]`: an `AskUserQuestion` tool call, one question with two choices.
 //! - `[[fake:send:<to>:<text>]]`: a `SendMessage` of `<text>` to the session named `<to>`, after the
@@ -184,10 +186,16 @@ fn answer(request: &Value) -> Answer {
             input,
         };
     }
-    if !continuing && latest.contains("[[fake:agent]]") {
+    let runs = markers(&latest, "agent").pop();
+    let subagents = if latest.contains("[[fake:agent]]") {
+        Some(SUBAGENT_PROMPT.to_owned())
+    } else {
+        runs.map(|command| format!("A background task. [[fake:bash:{command}]]"))
+    };
+    if let Some(prompt) = subagents.filter(|_| !continuing) {
         let input = json!({
             "description": "Background task",
-            "prompt": SUBAGENT_PROMPT,
+            "prompt": prompt,
             "subagent_type": "general-purpose",
         });
         return Answer::Tool {
@@ -441,6 +449,17 @@ mod tests {
                     json!({
                         "description": "Background task",
                         "prompt": SUBAGENT_PROMPT,
+                        "subagent_type": "general-purpose",
+                    }),
+                ),
+            ),
+            (
+                vec![user(&json!("[[fake:agent:echo hi]]"))],
+                (
+                    Some("Agent"),
+                    json!({
+                        "description": "Background task",
+                        "prompt": "A background task. [[fake:bash:echo hi]]",
                         "subagent_type": "general-purpose",
                     }),
                 ),
