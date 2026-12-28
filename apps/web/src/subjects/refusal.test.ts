@@ -14,11 +14,11 @@ describe("refusalOf", () => {
       refusalOf(new Error("away")),
       refusalOf(null),
     ]).toEqual([
-      { code: "busy", busy, fields: [] },
-      { code: "busy", busy: [], fields: [] },
-      { code: "unavailable", busy: [], fields: [] },
-      { code: undefined, busy: [], fields: [] },
-      { code: undefined, busy: [], fields: [] },
+      { code: "busy", busy, fields: [], closing: null },
+      { code: "busy", busy: [], fields: [], closing: null },
+      { code: "unavailable", busy: [], fields: [], closing: null },
+      { code: undefined, busy: [], fields: [], closing: null },
+      { code: undefined, busy: [], fields: [], closing: null },
     ]);
   });
 
@@ -28,5 +28,12 @@ describe("refusalOf", () => {
       (said) => refusalOf({ problem: { code: "invalid_request", fields: said } }).fields,
     );
     expect(read).toEqual([fields, []]);
+  });
+
+  it("reads what finishes a close that stands, and none from what isn't words", () => {
+    const read = ["Bazhen goes on.", true].map(
+      (closing) => refusalOf({ problem: { code: "unavailable", closing } }).closing,
+    );
+    expect(read).toEqual(["Bazhen goes on.", null]);
   });
 });

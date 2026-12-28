@@ -50,6 +50,7 @@ use self::reports::new_shell_token;
 use self::retype::{PendingRetypes, Typing};
 use crate::agents::lifecycle::{Doing, Subject, unconfirmed_words, unservable_words};
 use crate::budget::{Budget, Counts, TerminalLimit};
+use crate::stays::Stays;
 use crate::terminals::{
     Event, Exit, Kind, NewTerminal, Recorded, ShellsFound, TerminalError, Terminals,
 };
@@ -91,6 +92,10 @@ pub(crate) enum ShellError {
     ServerUnconfirmed(String),
     #[error("{0}")]
     NeedsRestart(String),
+    /// A close already recorded couldn't be finished for `why`: it stands, and `stays` says what
+    /// finishes it.
+    #[error("{why}. {stays}")]
+    Closing { why: Box<Self>, stays: Stays },
     /// The runtime could not act just now; the command can be repeated.
     #[error("{0}")]
     Unavailable(String),
@@ -320,8 +325,8 @@ pub(crate) struct Shells {
     retypes: PendingRetypes,
     /// What handles the shells' reports, each to its end.
     keeper: self::reports::Keeper,
-    /// The shells the start's reconcile read and couldn't yet settle, by id, tried again each
-    /// tick, and what the last try of them said.
+    /// The shells the start's reconcile read and couldn't yet settle, and those a close since left
+    /// closing, by id, tried again each tick, and what the last try of them said.
     unreconciled: Mutex<reconcile::Unreconciled>,
     /// The holders of ended shells whose close failed, each tried again after a backoff and said
     /// once.
@@ -1175,8 +1180,11 @@ impl Shells {
                         .await?,
                 );
             }
-            if found.state != TerminalState::Lost && !ended {
-                self.end(&found, force).await?;
+            if found.state != TerminalState::Lost
+                && !ended
+                && let Err(err) = self.end(&found, force).await
+            {
+                return Err(self.unfinished(&found.id, err));
             }
             // A create with no clear answer may have left a holder, which the sweep ends now.
             if ended {
@@ -1189,7 +1197,35 @@ impl Shells {
                 })],
             }
         };
-        self.finish(&found.id, key, &request, last).await
+        let closing = matches!(&last, Last::Record { .. }) && found.state != TerminalState::Failed;
+        let finished = self.finish(&found.id, key, &request, last).await;
+        finished.map_err(|err| {
+            if closing {
+                self.unfinished(&found.id, err)
+            } else {
+                err
+            }
+        })
+    }
+
+    /// The answer to a close of shell `id` that is recorded but failed for `err`: it stands, and is
+    /// tried again each tick. A failure of the daemon's own is told in the log alone.
+    fn unfinished(&self, id: &TerminalId, err: ShellError) -> ShellError {
+        self.try_again(id);
+        let (why, stays) = match err {
+            ShellError::Closing { .. } => return err,
+            ShellError::Internal(why) => {
+                tracing::error!("bazhen: shell {id}: couldn't finish closing it: {why}");
+                let said =
+                    format!("Bazhen couldn't finish closing shell {id} just now; its log says why");
+                (ShellError::Unavailable(said), Stays::Retried)
+            }
+            err => (err, Stays::Answers),
+        };
+        ShellError::Closing {
+            why: Box::new(why),
+            stays,
+        }
     }
 
     /// Refuses a close while something other than its shell runs in any running one of `shells`,
@@ -1279,9 +1315,14 @@ impl Shells {
             self.sweep_strays_soon();
             return Ok(());
         }
-        Err(ShellError::ServerUnconfirmed(format!(
-            "shell {id} may have started, and {why}; close it again shortly, or with force to record it closed anyway"
-        )))
+        Err(ShellError::Closing {
+            why: Box::new(ShellError::ServerUnconfirmed(format!(
+                "shell {id} may have started, and {why}"
+            ))),
+            stays: Stays::AnswersOrUnstarted {
+                shell: Some(id.clone()),
+            },
+        })
     }
 
     /// Ends the shell's terminal where `terminal` says it runs.
@@ -1302,7 +1343,14 @@ impl Shells {
                 self.sweep_strays_soon();
                 Ok(())
             }
-            Err(cause) => Err(from_runtime(found.id.as_str(), Doing::Close, cause)),
+            Err(cause) => {
+                let stays = Stays::after(Some(&found.id), &cause);
+                let why = from_runtime(found.id.as_str(), Doing::Closing, cause);
+                Err(ShellError::Closing {
+                    why: Box::new(why),
+                    stays,
+                })
+            }
         }
     }
 
@@ -1685,11 +1733,11 @@ impl Shells {
             .await
             .map_err(|cause| {
                 if cause.forceable() {
-                    Unended::Again(from_runtime(id, Doing::Close, cause))
+                    Unended::Again(from_runtime(id, Doing::Closing, cause))
                 } else {
                     Unended::Never {
                         state: TerminalState::Closing,
-                        err: from_runtime(id, Doing::Close, cause),
+                        err: from_runtime(id, Doing::Closing, cause),
                     }
                 }
             })?;
@@ -2641,9 +2689,12 @@ pub(crate) mod tests {
             h.shells.close(&id, &forced, None).await.unwrap();
             assert_eq!(
                 unreached,
-                Err(ShellError::Unavailable(format!(
-                    "could not reach the environment running shell {id}: the fake is unreachable"
-                )))
+                Err(ShellError::Closing {
+                    why: Box::new(ShellError::Unavailable(format!(
+                        "could not reach the environment running shell {id}: the fake is unreachable"
+                    ))),
+                    stays: Stays::Answers,
+                })
             );
             assert_eq!(
                 (left, h.state_of(&id)),
@@ -2794,9 +2845,14 @@ pub(crate) mod tests {
             let dismissed = h.shells.close(&id, &forced, None).await;
             assert_eq!(
                 unproved,
-                Err(ShellError::ServerUnconfirmed(format!(
-                    "shell {id} may have started, and nothing yet proves no holder started it; close it again shortly, or with force to record it closed anyway"
-                )))
+                Err(ShellError::Closing {
+                    why: Box::new(ShellError::ServerUnconfirmed(format!(
+                        "shell {id} may have started, and nothing yet proves no holder started it"
+                    ))),
+                    stays: Stays::AnswersOrUnstarted {
+                        shell: TerminalId::parse(&id),
+                    },
+                })
             );
             assert_eq!(
                 (left, dismissed.is_ok(), h.state_of(&id)),

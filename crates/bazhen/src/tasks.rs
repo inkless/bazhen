@@ -60,6 +60,8 @@ pub(crate) enum Stop {
     Unreadable(String),
     /// The daemon's state says the command can't be made, as for an agent it doesn't have.
     Refused(String),
+    /// What was asked for stands, and the daemon has yet to finish it.
+    Unfinished(String),
     Call(Failed),
 }
 
@@ -283,6 +285,10 @@ pub(crate) fn run(
         Err(Stop::Unreadable(message) | Stop::Refused(message)) => {
             out.err(&message);
             Ok(Exit::Failed)
+        }
+        Err(Stop::Unfinished(message)) => {
+            out.err(&message);
+            Ok(Exit::TimedOut)
         }
         Err(Stop::Call(failed)) => Err(failed),
     }

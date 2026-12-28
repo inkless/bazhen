@@ -1,6 +1,6 @@
 import type { BusyShell } from "@bazhen/protocol/web";
 import { createElement, useCallback, useEffect, useRef, useState } from "react";
-import { failedFor, useToast } from "../../shell/toasts.tsx";
+import { failedFor, stillClosing, useToast } from "../../shell/toasts.tsx";
 import {
   type AgentCard,
   type SeenAgent,
@@ -42,6 +42,7 @@ type Command = {
  * Commands one agent, once at a time: `pending` lasts until the agent has moved, as a second press
  * before then would name the generation the first one replaced. A refusal is said in a toast, with
  * a try again under the same key; it outlives the panel, which may be put away meanwhile. A close
+ * that stands, though it couldn't be finished yet, is said as that, with nothing to try. A close
  * refused for programs the person wasn't shown has no try again, as it would be refused again:
  * `found` has them, for the next close to show and confirm. Neither has a start refused as its
  * launcher wasn't as the person saw it: `onLauncherChanged` is told, to read it and show it again.
@@ -83,7 +84,8 @@ export function useAgentCommands(
       said.current = null;
       const { generation } = latest.current.agent;
       const label = agentLabel(latest.current.agent, false);
-      const failed = failedFor(command.label, createElement(AgentLabel, { label }));
+      const whom = createElement(AgentLabel, { label });
+      const failed = failedFor(command.label, whom);
       const from = placeOf(latest.current.agent);
       setSent({ from, state: "flying" });
       command.run(command.key).then(
@@ -94,8 +96,12 @@ export function useAgentCommands(
         (error: unknown) => {
           flying.current = false;
           setSent(null);
-          const { code, busy } = refusalOf(error);
+          const { code, busy, closing } = refusalOf(error);
           if (code === "server_unconfirmed") setUnconfirmed(generation);
+          if (closing !== null) {
+            said.current = show(...stillClosing(whom, closing));
+            return;
+          }
           if (code === "busy" && busy.length > 0) {
             const rows = latest.current.shells;
             // Those found before stay: the daemon names only the ones a close didn't confirm.

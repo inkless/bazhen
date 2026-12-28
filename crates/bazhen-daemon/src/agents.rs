@@ -57,6 +57,7 @@ use crate::launchers::Found;
 use crate::layer::{Naming, PlaceAsked, ToldNow, Worktree};
 use crate::pairing::random_bytes;
 use crate::shells::{RUNTIME, ShellError, resolve_directory};
+use crate::stays::Stays;
 use crate::terminals::{Kind, NewTerminal, TerminalError, Terminals};
 use crate::tokens::AgentTokens;
 use crate::turns::Turns;
@@ -123,6 +124,10 @@ pub(crate) enum AgentError {
     /// It is at work, or may be, and stopping it wasn't confirmed.
     #[error("{0}")]
     AtWork(String),
+    /// A close already recorded couldn't be finished for `why`: it stands, and `stays` says what
+    /// finishes it.
+    #[error("{why}. {stays}")]
+    Closing { why: Box<Self>, stays: Stays },
     /// A step on the agent's linked shells, answered as the shells' own.
     #[error(transparent)]
     Shells(ShellError),

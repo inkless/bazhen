@@ -7,18 +7,21 @@ use std::thread::sleep;
 use std::time::Duration;
 
 use bazhen_protocol::agents::{
-    Agent, AgentCommandResponse, CallerResponse, CloseAgentRequest, HarnessId, LaunchAgentRequest,
-    LaunchAgentResponse, LauncherStarted, LaunchersResponse, ListedLauncher, PastSessionsResponse,
-    PermissionMode, RelaunchAgentRequest, RemoteSessionsResponse, RemoteStart, RespawnAgentRequest,
-    RestartAgentRequest, Signal, SignalAgentRequest, StartDetail, StateSnapshot, typed,
+    Agent, AgentCommandResponse, AgentState, CallerResponse, CloseAgentRequest, HarnessId,
+    LaunchAgentRequest, LaunchAgentResponse, LauncherStarted, LaunchersResponse, ListedLauncher,
+    PastSessionsResponse, PermissionMode, RelaunchAgentRequest, RemoteSessionsResponse,
+    RemoteStart, RespawnAgentRequest, RestartAgentRequest, Signal, SignalAgentRequest, StartDetail,
+    StateSnapshot, typed,
 };
+use bazhen_protocol::ids::AgentId;
 use bazhen_protocol::names::{
     LauncherName, NameOrNone, PAST_SESSION_ID_RULE, PastSessionId, Preset,
 };
+use bazhen_protocol::shells::Shell;
 use serde::Serialize;
 
 use crate::args::Parsed;
-use crate::call::{CALL, Daemon, Failed, START};
+use crate::call::{CALL, Daemon, Failed, START, closes_within};
 use crate::fmt::{encode_uri_component, printable};
 use crate::out::Out;
 use crate::target::without_at;
@@ -116,6 +119,10 @@ pub(crate) fn answer(step: Step<String>, usage_text: &str, out: &mut Out) -> Res
             out.err(&message);
             Ok(Exit::Failed)
         }
+        Err(Stop::Unfinished(message)) => {
+            out.err(&message);
+            Ok(Exit::TimedOut)
+        }
         Err(Stop::Call(failed)) => Err(failed),
     }
 }
@@ -157,6 +164,15 @@ impl Command {
         )
     }
 
+    /// How long the command may take on the agent `id`: a close ends its shells too.
+    fn within(self, state: &StateSnapshot, id: &AgentId) -> Duration {
+        match self {
+            Self::Close { .. } => closes_within(1 + open_beside(state, id)),
+            _ if self.starts() => START,
+            _ => CALL,
+        }
+    }
+
     /// Sends the command for the agent `id`, at `generation`, as `idempotency_key`, a start with
     /// the digest of the launcher the person was shown.
     fn send(
@@ -166,9 +182,9 @@ impl Command {
         generation: u64,
         idempotency_key: String,
         launcher_digest: Option<String>,
+        within: Duration,
     ) -> Step<AgentCommandResponse> {
         let path = |action: &str| format!("/v1/agents/{}/{action}", encode_uri_component(id));
-        let within = if self.starts() { START } else { CALL };
         let sent = match self {
             Self::Close {
                 force,
@@ -183,7 +199,7 @@ impl Command {
                     confirm_busy: confirm_busy.then_some(true),
                     confirmed_busy: None,
                 },
-                CALL,
+                within,
             ),
             Self::Respawn => daemon.post(
                 &path("respawn"),
@@ -221,7 +237,7 @@ impl Command {
                     generation,
                     signal,
                 },
-                CALL,
+                within,
             ),
         };
         Ok(sent?)
@@ -283,13 +299,20 @@ fn verb(p: &Parsed, daemon: &Daemon, out: &mut Out) -> Step<Said> {
         generation,
         idempotency_key.clone(),
         digest.clone(),
+        command.within(&state, &agent.id),
     ) {
         Err(Stop::Call(Failed::NotRunning)) if command.starts() => {
             let sent = (id, generation, idempotency_key, digest);
             return unanswered(daemon, command, sent, json);
         }
+        Err(Stop::Call(Failed::NotRunning)) if matches!(command, Command::Close { .. }) => {
+            let r = close_unanswered(daemon, command, id, generation, idempotency_key)?;
+            return said(command, agent, &r, json);
+        }
         sent => sent.map_err(|stop| match command {
-            Command::Close { confirm_busy, .. } => how_to_close_busy(stop, confirm_busy),
+            Command::Close { confirm_busy, .. } => {
+                how_to_close_busy(still_closing(stop), confirm_busy)
+            }
             Command::Restart { confirm_busy } => confirming_busy(
                 stop,
                 confirm_busy,
@@ -351,6 +374,55 @@ pub(crate) fn show_first(launcher: &ListedLauncher, out: &mut Out) {
     }
 }
 
+/// How many shells beside the agent `id` a close of it ends too.
+fn open_beside(state: &StateSnapshot, id: &AgentId) -> usize {
+    let beside = |s: &&Shell| s.linked_agent_id.as_ref() == Some(id) && !s.state.ended();
+    state.shells.iter().filter(beside).count()
+}
+
+/// What a close whose call ended unanswered came to, sent for the agent `id` at `generation`: the
+/// first answer, asked for again by its key, once the agent and its shells are closed. Until then
+/// it says where the close stands, which the daemon goes on with whether or not its caller waits.
+fn close_unanswered(
+    daemon: &Daemon,
+    command: Command,
+    id: &str,
+    generation: u64,
+    idempotency_key: String,
+) -> Step<AgentCommandResponse> {
+    let state: StateSnapshot = daemon.get("/v1/state", CALL)?;
+    let agent = find(&state, id)?;
+    let label = label(agent);
+    Err(Stop::Unfinished(match agent.state {
+        AgentState::Closed if open_beside(&state, &agent.id) == 0 => {
+            return command.send(daemon, id, generation, idempotency_key, None, CALL);
+        }
+        AgentState::Closed => format!(
+            "{label} is closed, but not all its shells yet. Bazhen finishes that by itself once \
+             their terminals answer."
+        ),
+        AgentState::Closing => closing_still(&label, "agents", id),
+        _ => close_not_begun(&label, "agents"),
+    }))
+}
+
+/// What is said of a close that the daemon has recorded and not finished: `noun` are what `id` is
+/// one of, as the command line names them.
+pub(crate) fn closing_still(label: &str, noun: &str, id: &str) -> String {
+    format!(
+        "{label} is still closing. Bazhen finishes the close by itself once the terminal answers. \
+         To wait for it: bazhen {noun} wait {id} ended"
+    )
+}
+
+/// What is said of a close the daemon hasn't answered, and nothing shows it began.
+pub(crate) fn close_not_begun(label: &str, noun: &str) -> String {
+    format!(
+        "Bazhen hasn't answered yet, and may still close {label}. bazhen {noun} shows where it \
+         stands."
+    )
+}
+
 /// Where a start whose call ended unanswered left the agent `id`, sent at `generation`: the
 /// daemon runs a command to its end whether or not its caller waits.
 fn unanswered(
@@ -371,7 +443,7 @@ fn unanswered(
     // failed records no key and would run again, and one queued behind the agent's turn may yet
     // run: neither is sent again, nor called failed.
     if agent.generation.is_some_and(|g| g > generation) {
-        let r = command.send(daemon, id, generation, idempotency_key, digest)?;
+        let r = command.send(daemon, id, generation, idempotency_key, digest, START)?;
         return said(command, agent, &r, json);
     }
     let asked = match command {
@@ -706,6 +778,18 @@ fn compact_window(given: &str) -> Step<u32> {
             },
             Ok,
         )
+}
+
+/// A close the daemon recorded but couldn't finish yet is no refusal: it says what the daemon says
+/// of it, in its words alone.
+pub(crate) fn still_closing(stop: Stop) -> Stop {
+    match stop {
+        Stop::Call(Failed::Rejected(rejection)) => match rejection.closing() {
+            Some(said) => Stop::Unfinished(said),
+            None => Stop::Call(Failed::Rejected(rejection)),
+        },
+        stop => stop,
+    }
 }
 
 /// A close refused as `busy` names what runs; unless it `confirmed` that, say how to end it.

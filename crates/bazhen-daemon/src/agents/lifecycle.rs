@@ -23,6 +23,7 @@ use serde::Serialize;
 use super::{AgentError, Agents, Preparing};
 use crate::layer::OnCloses;
 use crate::mail::{Handing, Queued};
+use crate::stays::Stays;
 use crate::terminals::{Recorded, TerminalError};
 
 /// The request as the idempotency key keeps it, as `JSON.stringify` writes
@@ -251,7 +252,10 @@ pub(crate) fn ended(
 /// its answer uses.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Doing {
+    /// Asking whether a shell may be closed, before its close is recorded.
     Close,
+    /// Finishing a close already recorded, which stands however this goes.
+    Closing,
     Signal,
     /// A respawn or a relaunch.
     Start,
@@ -279,21 +283,21 @@ impl Doing {
     /// The agent, as the command would have left it: "closed".
     const fn done(self) -> &'static str {
         match self {
-            Self::Close => "closed",
+            Self::Close | Self::Closing => "closed",
             Self::Signal => "signalled",
             Self::Start => "started again",
             Self::Unlink => "unlinked",
         }
     }
 
-    /// What may be done once its holder's process has ended. A shell is restarted where an agent
-    /// is relaunched.
-    const fn after(self, subject: Subject) -> &'static str {
+    /// What may be done once its holder's process has ended, or nothing for a close, which is
+    /// finished then without being asked. A shell is restarted where an agent is relaunched.
+    const fn after(self, subject: Subject) -> Option<&'static str> {
         match (subject, self) {
-            (Subject::Agent, Self::Close) => "close it again, or relaunch it",
-            (Subject::Agent, _) => "relaunch it",
-            (Subject::Shell, Self::Close) => "close it again, or restart it",
-            (Subject::Shell, _) => "restart it, or close it",
+            (_, Self::Closing) => None,
+            (Subject::Agent, _) => Some("relaunch it"),
+            (Subject::Shell, Self::Close) => Some("close it again, or restart it"),
+            (Subject::Shell, _) => Some("restart it, or close it"),
         }
     }
 }
@@ -311,12 +315,14 @@ pub(crate) fn unservable_words(
         || "its holder".to_owned(),
         |pid| format!("its holder, pid {pid},"),
     );
+    let then = doing
+        .after(subject)
+        .map_or_else(String::new, |then| format!(". Once it has, {then}."));
     format!(
-        "{} {id}'s terminal runs on a holder that speaks only {}, which this version of Bazhen doesn't, so it can't be {} from here: {holder} keeps running until its process is ended. Once it has, {}.",
+        "{} {id}'s terminal runs on a holder that speaks only {}, which this version of Bazhen doesn't, so it can't be {} from here: {holder} keeps running until its process is ended{then}",
         subject.noun(),
         protocol.join(", "),
         doing.done(),
-        doing.after(subject),
     )
 }
 
@@ -327,6 +333,9 @@ pub(crate) fn unconfirmed_words(subject: Subject, id: &str, doing: Doing) -> Str
     match doing {
         Doing::Close => format!(
             "{noun} {id}'s terminal is no longer where it ran, but what ran it may still be running it; close it with force to record it closed anyway"
+        ),
+        Doing::Closing => format!(
+            "{noun} {id}'s terminal is no longer where it ran, but what ran it may still be running it"
         ),
         Doing::Signal | Doing::Start | Doing::Unlink => format!(
             "{noun} {id}'s terminal is no longer where it ran, but what ran it may still be running it, so it can't be {}; close it, and if its close is refused the same way, close it with force to record it closed",
@@ -371,6 +380,25 @@ pub(crate) fn from_runtime(id: &str, doing: Doing, cause: TerminalError) -> Agen
         | TerminalError::Unreadable { .. }) => AgentError::Unavailable(format!(
             "could not reach the environment running agent {id}: {other}"
         )),
+    }
+}
+
+/// The answer to a close of agent `id` that is recorded but failed for `err`, with nothing yet
+/// that says so: it stands. A failure of the daemon's own is told in the log alone.
+fn unfinished(id: &str, err: AgentError) -> AgentError {
+    let (why, stays) = match err {
+        AgentError::Closing { .. } => return err,
+        AgentError::Internal(why) => {
+            tracing::error!("bazhen: agent {id}: couldn't finish closing it: {why}");
+            let said =
+                format!("Bazhen couldn't finish closing agent {id} just now; its log says why");
+            (AgentError::Unavailable(said), Stays::Retried)
+        }
+        err => (err, Stays::Answers),
+    };
+    AgentError::Closing {
+        why: Box::new(why),
+        stays,
     }
 }
 
@@ -464,9 +492,9 @@ impl Agents {
         }
     }
 
-    /// Ends an agent and its terminal. `closing` is recorded before the terminal is touched; if
-    /// the runtime can't be reached the agent stays closing, and the same command finishes it
-    /// later. A lost agent's terminal is already gone, so it closes without the runtime. The events
+    /// Ends an agent and its terminal. `closing` is recorded before the terminal is touched, and
+    /// never taken back: whatever fails after it, the agent stays closing, as the answer says, and
+    /// the watch finishes it, or the same command does. A lost agent's terminal is already gone, so it closes without the runtime. The events
     /// say it came from the agent `by`, or the human for none; whether an agent may is the caller's
     /// to check.
     pub(crate) async fn close(
@@ -515,13 +543,29 @@ impl Agents {
                     .await?,
             )
         };
+        self.finish_close(&found, closing, (key, &request), force, by)
+            .await
+            .map_err(|err| unfinished(id, err))
+    }
+
+    /// The rest of a close once `closing`, its event, is recorded: ends the terminal `found` names,
+    /// then records the agent closed, with the answer to the request's key.
+    async fn finish_close(
+        &self,
+        found: &AgentTerminal,
+        closing: Option<u64>,
+        (key, request): (&str, &str),
+        force: bool,
+        by: Option<&AgentId>,
+    ) -> Result<AgentCommandResponse, AgentError> {
+        let agent = found.agent_id.clone();
         if found.state != AgentState::Lost {
-            self.end(&found, force).await?;
+            self.end(found, force).await?;
         }
         self.stopped(&agent).await?;
         let (closed, deps, asker) = (agent.clone(), self.closing(), asker(by));
         let (response, mail) = self
-            .finish_with(&agent, key, &request, move |w| {
+            .finish_with(&agent, key, request, move |w| {
                 let mut ids: Vec<u64> = closing.into_iter().collect();
                 let recorded = record_closed(w, &deps, &closed, &asker)?;
                 ids.extend(recorded.ids);
@@ -599,9 +643,12 @@ impl Agents {
             );
             return Ok(());
         }
-        Err(AgentError::ServerUnconfirmed(format!(
-            "agent {id}'s terminal {terminal} may have started, and {why}; close it again shortly, or with force to record it closed anyway"
-        )))
+        Err(AgentError::Closing {
+            why: Box::new(AgentError::ServerUnconfirmed(format!(
+                "agent {id}'s terminal {terminal} may have started, and {why}"
+            ))),
+            stays: Stays::AnswersOrUnstarted { shell: None },
+        })
     }
 
     /// Closes the agent's terminal where `terminal` says it runs.
@@ -621,7 +668,14 @@ impl Agents {
                 );
                 Ok(())
             }
-            Err(cause) => Err(from_runtime(found.agent_id.as_str(), Doing::Close, cause)),
+            Err(cause) => {
+                let stays = Stays::after(None, &cause);
+                let why = from_runtime(found.agent_id.as_str(), Doing::Closing, cause);
+                Err(AgentError::Closing {
+                    why: Box::new(why),
+                    stays,
+                })
+            }
         }
     }
 
@@ -912,7 +966,7 @@ mod tests {
             .unwrap();
         let first_closing = before as u64 + 1;
         assert!(
-            matches!(&refused, Err(AgentError::Unavailable(m)) if m.starts_with(&format!("could not reach the environment running agent {id}"))),
+            matches!(&refused, Err(AgentError::Closing { why, stays: Stays::Answers }) if matches!(&**why, AgentError::Unavailable(m) if m.starts_with(&format!("could not reach the environment running agent {id}")))),
             "{refused:?}"
         );
         assert_eq!(
@@ -953,9 +1007,12 @@ mod tests {
             ),
             (
                 Err(AgentError::Conflict(format!("agent {id} is starting"))),
-                Err(AgentError::Conflict(format!(
-                    "agent {id}'s terminal is not the one recorded; its holder has changed"
-                ))),
+                Err(AgentError::Closing {
+                    why: Box::new(AgentError::Conflict(format!(
+                        "agent {id}'s terminal is not the one recorded; its holder has changed"
+                    ))),
+                    stays: Stays::Answers,
+                }),
                 Ok(()),
                 Some("agent.closed".to_owned())
             )
@@ -1101,7 +1158,7 @@ mod tests {
 
     #[test]
     fn words_a_runtime_failure_for_the_command_it_failed() {
-        let worded = [Doing::Close, Doing::Signal, Doing::Start].map(|doing| {
+        let worded = [Doing::Closing, Doing::Signal, Doing::Start].map(|doing| {
             let unservable = TerminalError::Unservable {
                 protocol: vec!["holder/2.0".to_owned()],
                 holder_pid: Some(42),
@@ -1123,7 +1180,7 @@ mod tests {
             )
         );
         assert!(
-            [Doing::Close, Doing::Start]
+            [Doing::Closing, Doing::Start]
                 .map(predates)
                 .iter()
                 .all(|answer| matches!(answer, AgentError::Unavailable(_))),
@@ -1131,9 +1188,10 @@ mod tests {
         );
         let unservable = |done: &str, after: &str| {
             format!(
-                "agent agent_x's terminal runs on a holder that speaks only holder/2.0, which this version of Bazhen doesn't, so it can't be {done} from here: its holder, pid 42, keeps running until its process is ended. Once it has, {after}."
+                "agent agent_x's terminal runs on a holder that speaks only holder/2.0, which this version of Bazhen doesn't, so it can't be {done} from here: its holder, pid 42, keeps running until its process is ended{after}"
             )
         };
+        let relaunch = ". Once it has, relaunch it.";
         let unconfirmed = |done: &str| {
             format!(
                 "agent agent_x's terminal is no longer where it ran, but what ran it may still be running it, so it can't be {done}; close it, and if its close is refused the same way, close it with force to record it closed"
@@ -1143,11 +1201,11 @@ mod tests {
             worded,
             [
                 [
-                    unservable("closed", "close it again, or relaunch it"),
-                    "agent agent_x's terminal is no longer where it ran, but what ran it may still be running it; close it with force to record it closed anyway".to_owned(),
+                    unservable("closed", ""),
+                    "agent agent_x's terminal is no longer where it ran, but what ran it may still be running it".to_owned(),
                 ],
-                [unservable("signalled", "relaunch it"), unconfirmed("signalled")],
-                [unservable("started again", "relaunch it"), unconfirmed("started again")],
+                [unservable("signalled", relaunch), unconfirmed("signalled")],
+                [unservable("started again", relaunch), unconfirmed("started again")],
             ]
         );
     }

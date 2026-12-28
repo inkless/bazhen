@@ -47,6 +47,9 @@ that whole session, and so does respawning it, for what the old program left beh
 
 A respawn ends the old program's session in the same way while the new program starts.
 
+If a close can't be finished at once, the agent or shell stays closing. Bazhen finishes the close by
+itself once the terminal answers, after a restart of Bazhen too.
+
 ### What keeps running after you close a terminal
 
 Like closing a tmux pane or a terminal emulator's window, a close leaves running what isn't in

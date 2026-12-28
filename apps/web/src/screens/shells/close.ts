@@ -1,5 +1,5 @@
 import { type ReactNode, useCallback, useRef } from "react";
-import { failedFor, useToast } from "../../shell/toasts.tsx";
+import { failedFor, stillClosing, useToast } from "../../shell/toasts.tsx";
 import { refusalOf } from "../../subjects/refusal.ts";
 import { type SeenShell, useShellActions } from "../../subjects/shells.ts";
 import { failureOf } from "../needs-you/NeedRowView.tsx";
@@ -8,8 +8,9 @@ import { failureOf } from "../needs-you/NeedRowView.tsx";
 type Answers = (error: unknown) => { answer: string | null } | undefined;
 
 /**
- * Runs the person's actions on a shell. A failure its `answers` has nothing for is said in a toast,
- * which the next action takes away, and rejects.
+ * Runs the person's actions on a shell. A close that stands is said in a toast and gives null, as
+ * one that is done. A failure its `answers` has nothing for is said in one too, and rejects. The
+ * next action takes the toast away.
  */
 export function useShellAttempts() {
   const { show, close } = useToast();
@@ -21,6 +22,11 @@ export function useShellAttempts() {
         await act();
         return null;
       } catch (error) {
+        const { closing } = refusalOf(error);
+        if (closing !== null) {
+          said.current = show(...stillClosing(whom, closing));
+          return null;
+        }
         const known = answers(error);
         if (known !== undefined) return known.answer;
         said.current = show(failedFor(what, whom), {

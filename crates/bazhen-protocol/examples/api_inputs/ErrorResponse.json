@@ -253,5 +253,13 @@
         "any": [1]
       }
     }
+  },
+  {
+    "name": "a close that stands",
+    "wire": {
+      "error": "unavailable",
+      "message": "could not reach it. It stays closing. Bazhen finishes the close by itself once the terminal answers.",
+      "closing": "Bazhen finishes the close by itself once the terminal answers."
+    }
   }
 ]

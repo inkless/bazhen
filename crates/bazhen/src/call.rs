@@ -22,6 +22,9 @@ pub(crate) const CALL: Duration = Duration::from_secs(5);
 /// How long a call that starts a harness may take: the daemon answers once the harness is set
 /// up, and a cold Codex app-server starts, and picks up the threads bound to it, first.
 pub const START: Duration = Duration::from_secs(60);
+/// How long a close may take for each terminal it ends: seven seconds where its program won't exit,
+/// and three for what an agent left running in its harness's server.
+const CLOSE_EACH: Duration = Duration::from_secs(10);
 /// How long a daemon that is up takes to answer its health.
 const PROBE: Duration = Duration::from_secs(2);
 /// How much longer than the daemon may hold a wait the call is given to come back.
@@ -90,10 +93,25 @@ impl Rejection {
     }
 }
 
+impl Rejection {
+    /// What the daemon said of a close it recorded but couldn't finish yet, which stands; none for
+    /// any other refusal, after which nothing was done.
+    pub(crate) fn closing(&self) -> Option<String> {
+        let body = bazhen_json::from_slice(self.body.as_bytes()).ok()?;
+        body.get("closing")?.as_str().and_then(|_| self.said())
+    }
+}
+
 impl std::fmt::Display for Rejection {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}: HTTP {}: {}", self.path, self.status, self.body)
     }
+}
+
+/// How long a close of `terminals`, which the daemon ends one by one, may take.
+pub(crate) fn closes_within(terminals: usize) -> Duration {
+    let each = u32::try_from(terminals).unwrap_or(u32::MAX);
+    CLOSE_EACH.saturating_mul(each).saturating_add(CALL)
 }
 
 /// Why a WebSocket didn't open.

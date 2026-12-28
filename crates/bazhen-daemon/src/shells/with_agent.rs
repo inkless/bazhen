@@ -13,6 +13,7 @@ use rustix::process::Pid;
 
 use super::{ShellError, Shells};
 use crate::agents::AgentError;
+use crate::stays::Stays;
 
 impl Shells {
     /// Closes `agent` with `close`, and its linked shells with it. It is refused while a shell
@@ -46,7 +47,7 @@ impl Shells {
         let response = close.await?;
         self.settle_with_agent(agent)
             .await
-            .map_err(AgentError::Shells)?;
+            .map_err(|err| AgentError::Shells(unread(agent, err)))?;
         Ok(response)
     }
 
@@ -183,11 +184,19 @@ impl Shells {
         if unsettled.is_empty() {
             return Ok(());
         }
-        Err(ShellError::Unavailable(format!(
-            "agent {agent} closed, but its shells {} could not be closed; close it again to \
-             finish",
-            unsettled.join(", ")
-        )))
+        let (said, stays) = match unsettled.as_slice() {
+            [one] => (format!("its shell {one} hasn't yet"), Stays::Answers),
+            all => (
+                format!("its shells {} haven't yet", all.join(", ")),
+                Stays::ShellsAnswer,
+            ),
+        };
+        Err(ShellError::Closing {
+            why: Box::new(ShellError::Unavailable(format!(
+                "agent {agent} closed, but {said}"
+            ))),
+            stays,
+        })
     }
 
     /// Closes a shell its agent's close takes, recorded closing before anything ends.
@@ -214,6 +223,21 @@ impl Shells {
         )
         .await?;
         Ok(())
+    }
+}
+
+/// The answer to a close of `agent` that closed it, but whose shells couldn't be read for `err`:
+/// each tick closes them. A failure of the daemon's own is told in the log alone.
+fn unread(agent: &str, err: ShellError) -> ShellError {
+    let ShellError::Internal(why) = err else {
+        return err;
+    };
+    tracing::error!("bazhen: agent {agent} closed, but its shells couldn't be: {why}");
+    ShellError::Closing {
+        why: Box::new(ShellError::Unavailable(format!(
+            "agent {agent} closed, but Bazhen couldn't close its shells just now; its log says why"
+        ))),
+        stays: Stays::ShellsRetried,
     }
 }
 
@@ -507,12 +531,16 @@ mod tests {
                 .await
                 .unwrap();
             assert_eq!(
-                (unsettled, left, [&first, &second].map(|id| h.state_of(id))),
                 (
-                    Err(AgentError::Shells(ShellError::Unavailable(format!(
-                        "agent {live} closed, but its shells {first}, {second} could not be \
-                         closed; close it again to finish"
-                    )))),
+                    unsettled.map(drop).map_err(|err| err.to_string()),
+                    left,
+                    [&first, &second].map(|id| h.state_of(id))
+                ),
+                (
+                    Err(format!(
+                        "agent {live} closed, but its shells {first}, {second} haven't yet. They \
+                         stay closing. Bazhen finishes that by itself once their terminals answer."
+                    )),
                     [Some(TerminalState::Closing), Some(TerminalState::Closing)],
                     [Some(TerminalState::Closed), Some(TerminalState::Closed)],
                 )

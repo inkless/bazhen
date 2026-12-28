@@ -17,6 +17,7 @@ const timeouts = (add: (queue: ReturnType<typeof toastQueue>) => void) => {
 describe("toast", () => {
   it("closes a toast with nothing to act on after its timeout", () => {
     expect(timeouts((q) => toast("Copied", {}, q))).toEqual([TOAST_TIMEOUT]);
+    expect(timeouts((q) => toast("Still closing", { timeout: 9000 }, q))).toEqual([9000]);
   });
 
   it("keeps a toast with an action until it is closed", () => {

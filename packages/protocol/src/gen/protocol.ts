@@ -957,7 +957,7 @@ export type DismissNoticeResponse = z.infer<typeof DismissNoticeResponse>;
 export const Environment = z.object({ host: z.string().default(""), id: z.string().regex(new RegExp("^env_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), kind: EnvironmentKind });
 export type Environment = z.infer<typeof Environment>;
 
-export const ErrorResponse = z.object({ busy: z.array(BusyShell).optional(), error: ErrorCode, fields: z.array(FieldRefused).optional(), message: z.string() });
+export const ErrorResponse = z.object({ busy: z.array(BusyShell).optional(), closing: z.string().optional(), error: ErrorCode, fields: z.array(FieldRefused).optional(), message: z.string() });
 export type ErrorResponse = z.infer<typeof ErrorResponse>;
 
 export const EscalateRequest = z.object({ idempotencyKey: IdempotencyKey, options: z.array(z.string()).optional(), summary: z.string().trim().min(1) });

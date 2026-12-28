@@ -27,8 +27,9 @@ use serde::de::DeserializeOwned;
 use crate::agents::elsewhere::Listing;
 use crate::agents::{AgentError, Agents};
 use crate::callers::{Caller, CallerProcess, caller_of};
-use crate::routes::{PathId, Shared, fail, internal};
+use crate::routes::{PathId, Shared, fail, fail_closing, internal};
 use crate::shells::ShellError;
+use crate::stays::Stays;
 
 /// The protocol's error for an agent's failure.
 pub(crate) fn refusal(err: &AgentError) -> Response {
@@ -56,10 +57,26 @@ pub(crate) fn refusal(err: &AgentError) -> Response {
         AgentError::Forbidden(_) => (StatusCode::FORBIDDEN, ErrorCode::Forbidden),
         AgentError::LauncherChanged(_) => (StatusCode::CONFLICT, ErrorCode::LauncherChanged),
         AgentError::AtWork(_) => (StatusCode::CONFLICT, ErrorCode::Busy),
+        AgentError::Closing { why, stays } => {
+            let (status, code) = still_closing(why);
+            return fail_closing(status, code, &err.to_string(), stays);
+        }
         AgentError::Internal(_) => return internal(err),
         AgentError::Shells(err) => return crate::shell_routes::refusal(err),
     };
     fail(status, code, &err.to_string())
+}
+
+/// The status and code of a close that stands, by why it wasn't finished.
+fn still_closing(why: &AgentError) -> (StatusCode, ErrorCode) {
+    match why {
+        AgentError::Conflict(_) | AgentError::Idempotency(_) => {
+            (StatusCode::CONFLICT, ErrorCode::Conflict)
+        }
+        AgentError::ServerUnconfirmed(_) => (StatusCode::CONFLICT, ErrorCode::ServerUnconfirmed),
+        AgentError::NeedsRestart(_) => (StatusCode::CONFLICT, ErrorCode::NeedsRestart),
+        _ => (StatusCode::SERVICE_UNAVAILABLE, ErrorCode::Unavailable),
+    }
 }
 
 /// The agents, where this daemon runs any.
@@ -375,8 +392,9 @@ pub(crate) async fn close(
     .await
 }
 
-/// Why agent `id`'s close was refused, as the agent that asked for it is told: where the way on is
-/// to confirm the close, force it or end a process, which are the human's, it is to ask them.
+/// Why agent `id`'s close was refused, or stands unfinished, as the agent that asked for it is
+/// told: where the way on is to confirm the close, force it or end a process, which are the
+/// human's, it is to ask them.
 fn as_told_an_agent(id: &str, err: AgentError) -> AgentError {
     match err {
         // Not as busy, which a client answers by confirming.
@@ -389,9 +407,21 @@ fn as_told_an_agent(id: &str, err: AgentError) -> AgentError {
                 programs.join(", ")
             ))
         }
-        AgentError::ServerUnconfirmed(_)
-        | AgentError::NeedsRestart(_)
-        | AgentError::Shells(ShellError::ServerUnconfirmed(_) | ShellError::NeedsRestart(_)) => {
+        AgentError::Closing { why, .. }
+            if matches!(
+                *why,
+                AgentError::ServerUnconfirmed(_) | AgentError::NeedsRestart(_)
+            ) =>
+        {
+            AgentError::Closing {
+                why: Box::new(AgentError::ServerUnconfirmed(format!(
+                    "agent {id} stays closing, and nothing shows yet that all it runs has ended"
+                ))),
+                stays: Stays::AsksHuman,
+            }
+        }
+        // Its shells, read before anything was recorded.
+        AgentError::Shells(ShellError::ServerUnconfirmed(_) | ShellError::NeedsRestart(_)) => {
             AgentError::ServerUnconfirmed(format!(
                 "nothing shows that all agent {id} runs has ended, which only the human can \
                  settle: ask them to close the agent"
@@ -887,6 +917,10 @@ mod tests {
 
     #[test]
     fn answers_each_failure_with_its_status_and_code() {
+        let stands = |why| AgentError::Closing {
+            why: Box::new(why),
+            stays: Stays::Answers,
+        };
         let limit = crate::budget::TerminalLimit {
             message: "4 terminals are open".to_owned(),
             open: 4,
@@ -923,6 +957,8 @@ mod tests {
             }),
             AgentError::Shells(ShellError::Unavailable("x".to_owned())),
             AgentError::Shells(ShellError::Conflict("x".to_owned())),
+            stands(AgentError::NeedsRestart("x".to_owned())),
+            stands(AgentError::Unavailable("x".to_owned())),
         ]
         .map(|err| {
             let response = refusal(&err);
@@ -960,6 +996,8 @@ mod tests {
                 (409, code("busy")),
                 (503, code("unavailable")),
                 (409, code("conflict")),
+                (409, code("needs_restart")),
+                (503, code("unavailable")),
             ]
         );
     }

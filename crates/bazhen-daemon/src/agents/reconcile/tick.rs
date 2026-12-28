@@ -220,7 +220,7 @@ impl Agents {
             .terminals
             .close(&found.terminal)
             .await
-            .map_err(|cause| Unsettled::Failed(from_runtime(id.as_str(), Doing::Close, cause)))?;
+            .map_err(|cause| Unsettled::Failed(from_runtime(id.as_str(), Doing::Closing, cause)))?;
         self.stopped(id).await?;
         let mail = {
             let (id, deps) = (id.clone(), self.closing());

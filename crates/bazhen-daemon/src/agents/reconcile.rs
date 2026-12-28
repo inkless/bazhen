@@ -1474,7 +1474,7 @@ mod tests {
                 true
             };
             (
-                matches!(refused, Err(AgentError::ServerUnconfirmed(_))),
+                matches!(&refused, Err(AgentError::Closing { why, stays: crate::stays::Stays::AnswersOrUnstarted { shell: None } }) if matches!(**why, AgentError::ServerUnconfirmed(_))),
                 left,
                 ended,
                 state(&f, &agent),

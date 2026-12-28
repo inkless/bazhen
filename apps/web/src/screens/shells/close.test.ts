@@ -43,4 +43,30 @@ describe("useShellClose", () => {
     await close();
     expect([before, toasts()]).toEqual([1, 0]);
   });
+
+  it("says a close that stands in the daemon's words, as no failure, and takes it as done", async () => {
+    const stays = "it can't be reached. It stays closing.";
+    const page = mount(() =>
+      Promise.reject(
+        Object.assign(new Error(stays), {
+          problem: { code: "unavailable", message: stays, closing: "Bazhen goes on." },
+        }),
+      ),
+    );
+    const seen: ReturnType<typeof useShellClose>[] = [];
+    const Probe = () => {
+      seen.push(useShellClose(useShellAttempts()));
+      return null;
+    };
+    page.render(createElement(Probe));
+    const came: unknown[] = [];
+    await act(async () => came.push(await seen.at(-1)?.(SHELL, null)));
+    expect([
+      came,
+      document
+        .querySelector(".toast")
+        ?.textContent?.includes(`larkspur is still closing. Bazhen goes on.`),
+      document.querySelectorAll(".toast-failure").length,
+    ]).toEqual([[null], true, 0]);
+  });
 });

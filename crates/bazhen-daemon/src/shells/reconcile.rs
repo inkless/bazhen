@@ -25,8 +25,8 @@ use super::{
 use crate::agents::lifecycle::Doing;
 use crate::terminals::{FoundShell, ShellsFound, TerminalError};
 
-/// The shells a start read and couldn't settle yet, and what the last try of them said, so a
-/// failure that lasts is said once.
+/// The shells a start read and couldn't settle yet, those a close since left closing, and what the
+/// last try of them said, so a failure that lasts is said once.
 #[derive(Debug, Default)]
 pub(crate) struct Unreconciled {
     kept: BTreeSet<String>,
@@ -63,6 +63,15 @@ impl Unsettled {
             Self::Again(super::from_runtime(id, doing, cause))
         } else {
             Self::Never(super::from_runtime(id, doing, cause))
+        }
+    }
+
+    /// The same, of a shell read in `state`: a close that is recorded stands, so its shell is tried
+    /// again until what runs it has ended.
+    fn of_a_shell_in(self, state: TerminalState) -> Self {
+        match self {
+            Self::Never(err) if state == TerminalState::Closing => Self::Again(err),
+            unsettled => unsettled,
         }
     }
 }
@@ -114,15 +123,25 @@ impl Shells {
         Ok(())
     }
 
-    /// Tries again each shell the start's reconcile couldn't settle, and each this daemon's start
-    /// left opening past its deadline, saying once when the last of them is.
+    /// Tries the shell `id` again each tick until it is settled: its close is recorded, and failed.
+    pub(super) fn try_again(&self, id: &TerminalId) {
+        self.unreconciled
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .kept
+            .insert(id.as_str().to_owned());
+    }
+
+    /// Tries again each shell the start's reconcile couldn't settle, each a close since left
+    /// closing, and each this daemon's start left opening past its deadline, saying once when the
+    /// last of them is.
     pub(crate) async fn reconcile_again(&self) {
         self.sweep_abandoned().await;
         if self.unreconciled_ids().is_empty() {
             return;
         }
         if self.settle_kept().await {
-            tracing::info!("bazhen: reconcile: settled the shells it couldn't at start");
+            tracing::info!("bazhen: reconcile: settled the shells it couldn't before");
         }
     }
 
@@ -224,9 +243,9 @@ impl Shells {
     /// Settles the kept shells it can, keeping the rest, and says what the last try didn't.
     /// Whether none is left.
     async fn settle_kept(&self) -> bool {
-        let tried = self
-            .try_kept(self.unreconciled_ids(), &self.abandoned_ids())
-            .await;
+        let ids = self.unreconciled_ids();
+        let asked: BTreeSet<String> = ids.iter().cloned().collect();
+        let tried = self.try_kept(ids, &self.abandoned_ids()).await;
         let mut unreconciled = self
             .unreconciled
             .lock()
@@ -236,7 +255,9 @@ impl Shells {
                 tracing::warn!("bazhen: reconcile: {said}");
             }
         }
-        unreconciled.kept = tried.kept;
+        // One a close left closing meanwhile wasn't tried: it is kept for the next tick.
+        unreconciled.kept.retain(|id| !asked.contains(id));
+        unreconciled.kept.extend(tried.kept);
         let Unreconciled {
             kept, abandoned, ..
         } = &mut *unreconciled;
@@ -321,10 +342,10 @@ impl Shells {
                     continue;
                 }
             };
-            match self
+            let settled = self
                 .settle_now(&shell.id, found, abandoned.contains(id))
-                .await
-            {
+                .await;
+            match settled.map_err(|err| err.of_a_shell_in(shell.state)) {
                 Ok(()) => {}
                 Err(Unsettled::Again(err)) => {
                     tried.kept.insert(id.to_owned());
@@ -389,7 +410,7 @@ impl Shells {
                 .terminals
                 .close(&terminal)
                 .await
-                .map_err(|cause| Unsettled::of(id.as_str(), Doing::Close, cause))?;
+                .map_err(|cause| Unsettled::of(id.as_str(), Doing::Closing, cause))?;
             return Ok(self
                 .record(id, Actor::System, gone_from(shell.state))
                 .await
@@ -481,7 +502,7 @@ impl Shells {
                 .terminals
                 .close(&found.terminal)
                 .await
-                .map_err(|cause| Unsettled::of(id.as_str(), Doing::Close, cause))?;
+                .map_err(|cause| Unsettled::of(id.as_str(), Doing::Closing, cause))?;
         } else if !self.unstarted(id).await {
             return Err(Unsettled::Unproven);
         }
@@ -1472,7 +1493,7 @@ mod tests {
                     h.state_of(&id),
                     h.events_of(&id).len(),
                     said.times("reconcile: could not settle shell"),
-                    said.times("reconcile: settled the shells it couldn't at start")
+                    said.times("reconcile: settled the shells it couldn't before")
                 ),
                 (Some(TerminalState::Closed), closed, 0, 1)
             );
@@ -1496,7 +1517,7 @@ mod tests {
             assert_eq!(
                 (
                     said.times("reconcile: could not read environment"),
-                    said.times("reconcile: settled the shells it couldn't at start")
+                    said.times("reconcile: settled the shells it couldn't before")
                 ),
                 (1, 1)
             );
@@ -1544,6 +1565,113 @@ mod tests {
                     said.times(&format!("reconcile: can't settle shell {id}"))
                 ),
                 (Some(TerminalState::Closing), 1, 1)
+            );
+        });
+    }
+
+    /// A user's close of `id`, answered whether it was refused.
+    async fn close_fails(h: &Harness, id: &str, key: &str) -> bool {
+        let close = bazhen_protocol::shells::CloseShellRequest {
+            idempotency_key: key.to_owned(),
+            generation: 0,
+            confirm_busy: Some(true),
+            confirmed_program: None,
+            force: None,
+        };
+        h.shells.close(id, &close, None).await.is_err()
+    }
+
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn tries_again_each_tick_only_the_shell_a_close_left_closing_saying_why_once() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        let h = setup(100);
+        let said = Said::default();
+        let _logging = said.logging();
+        runtime().block_on(async {
+            let nobodys = h.open("a").await.unwrap();
+            let left = h.open("b").await.unwrap();
+            h.fake.set(|state| state.fail_closes = true);
+            let failed = close_fails(&h, &left, "c").await;
+            let asked = Arc::new(std::sync::Mutex::new(Vec::new()));
+            let seen = Arc::clone(&asked);
+            *h.fake.on_close.lock().unwrap() =
+                Some(crate::terminals::fake::OnClose(Box::new(move |id| {
+                    seen.lock().unwrap().push(id.to_owned());
+                })));
+            h.shells.reconcile_again().await;
+            h.shells.reconcile_again().await;
+            let told = said.times(&format!("reconcile: could not settle shell {left}"));
+            h.fake.set(|state| state.fail_closes = false);
+            h.shells.reconcile_again().await;
+            h.shells.reconcile_again().await;
+            assert_eq!(
+                (failed, told, asked.lock().unwrap().clone()),
+                (true, 1, vec![left.clone(); 3])
+            );
+            assert_eq!(
+                [h.state_of(&left), h.state_of(&nobodys)],
+                [Some(TerminalState::Closed), Some(TerminalState::Running)]
+            );
+        });
+    }
+
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn records_closed_a_shell_left_closing_on_a_changed_holder_once_that_has_ended() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        let h = setup(100);
+        runtime().block_on(async {
+            let id = h.open("open").await.unwrap();
+            h.fake.set(|state| {
+                state.closes_refused = Some(TerminalError::Stale("another runs it".to_owned()));
+            });
+            let failed = close_fails(&h, &id, "c").await;
+            h.shells.reconcile_again().await;
+            let while_it_runs = h.state_of(&id);
+            h.fake.set(|state| {
+                state.running.remove(&id);
+            });
+            h.shells.reconcile_again().await;
+            assert_eq!(
+                (failed, while_it_runs, h.state_of(&id)),
+                (
+                    true,
+                    Some(TerminalState::Closing),
+                    Some(TerminalState::Closed)
+                )
+            );
+        });
+    }
+
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn keeps_for_the_next_tick_a_shell_a_close_left_closing_while_one_tried_the_others() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        let h = setup(100);
+        runtime().block_on(async {
+            let tried = h.open("a").await.unwrap();
+            let since = h.open("b").await.unwrap();
+            h.fake.set(|state| state.fail_closes = true);
+            let first = close_fails(&h, &tried, "c").await;
+            let held = Held::shut();
+            h.fake
+                .set(|state| state.hold_inventory = Some(held.clone()));
+            let shells = Arc::clone(&h.shells);
+            let trying = tokio_util::task::TaskTracker::new()
+                .spawn(async move { shells.reconcile_again().await });
+            held.reached().await;
+            let second = close_fails(&h, &since, "d").await;
+            h.fake.set(|state| {
+                state.fail_closes = false;
+                state.hold_inventory = None;
+            });
+            held.go.add_permits(1);
+            trying.await.unwrap();
+            h.shells.reconcile_again().await;
+            assert_eq!(
+                (first, second, h.state_of(&since)),
+                (true, true, Some(TerminalState::Closed))
             );
         });
     }

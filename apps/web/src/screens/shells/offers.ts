@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { navigateFromHere } from "../../shell/router.tsx";
-import { useToast } from "../../shell/toasts.tsx";
+import { stillClosing, useToast } from "../../shell/toasts.tsx";
 import { refusalOf } from "../../subjects/refusal.ts";
 import {
   type HowOpened,
@@ -123,6 +123,12 @@ export function useOffers(
           }
           if (offer === "force-close" && unconfirmed(error)) {
             land(id);
+            return;
+          }
+          const { closing } = refusalOf(error);
+          if (closing !== null) {
+            land(id);
+            show(...stillClosing(label, closing));
             return;
           }
           if (offer === "force-close") {

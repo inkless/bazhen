@@ -22,6 +22,9 @@
       },
       "type": "array"
     },
+    "closing": {
+      "type": "string"
+    },
     "error": {
       "enum": [
         "invalid_request",

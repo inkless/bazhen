@@ -22,11 +22,13 @@ describe("refusal", () => {
       refusal(503, said("unavailable")),
       refusal(409, JSON.stringify({ error: "busy", message: "vim is running", busy })),
       refusal(400, JSON.stringify({ error: "invalid_request", message: "no folder", fields })),
+      refusal(503, JSON.stringify({ error: "unavailable", message: "it stays", closing: "later" })),
     ]).toEqual([
       { code: "conflict", message: "it said conflict", retryable: false },
       { code: "unavailable", message: "it said unavailable", retryable: true },
       { code: "busy", message: "vim is running", retryable: false, busy },
       { code: "invalid_request", message: "no folder", retryable: false, fields },
+      { code: "unavailable", message: "it stays", retryable: true, closing: "later" },
     ]);
   });
 

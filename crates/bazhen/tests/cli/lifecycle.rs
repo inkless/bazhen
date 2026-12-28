@@ -8,7 +8,7 @@ use std::time::Duration;
 use bazhen::bazhen_protocol::agents;
 use serde_json::{Value, json};
 
-use crate::support::fixtures::{AGENT, OTHER, agent, snapshot};
+use crate::support::fixtures::{AGENT, OTHER, agent, shell, snapshot};
 use crate::support::{KEY, Ran, Res, Scene, Terminal, masked};
 
 const TERM: &str = "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d";
@@ -1175,5 +1175,114 @@ fn refuses_a_malformed_lifecycle_command_as_usage() -> Res<()> {
         );
     }
     assert_eq!(s.daemon.routes(), Vec::<String>::new());
+    Ok(())
+}
+
+/// Past the 5 s an ordinary call gets: a program that won't exit holds its close this long.
+const SLOW_CLOSE: Duration = Duration::from_secs(6);
+
+/// Exit 5, with `said` alone.
+fn unfinished(said: String) -> Ran {
+    Ran {
+        code: 5,
+        stdout: String::new(),
+        stderr: said + "\n",
+    }
+}
+
+#[test]
+fn waits_for_a_close_as_long_as_its_terminal_may_take() -> Res<()> {
+    let s = Scene::new()?;
+    holding(&s, &[running()], &[7])?;
+    s.daemon.answer_late::<agents::AgentCommandResponse>(
+        &format!("POST /v1/agents/{AGENT}/close"),
+        SLOW_CLOSE,
+        json!({ "agentId": AGENT, "eventIds": [7] }),
+    )?;
+    assert_eq!(
+        s.bazhen(&["agents", "close", "reviewer"])?,
+        ok(format!("closed reviewer ({AGENT})\n"))
+    );
+    Ok(())
+}
+
+#[test]
+fn says_a_close_that_stands_in_the_daemons_words_alone_and_exits_as_a_wait_that_ran_out() -> Res<()>
+{
+    let s = Scene::new()?;
+    holding(&s, &[running()], &[7])?;
+    let stays = "could not reach it. It stays closing.";
+    s.daemon.fail(
+        &format!("POST /v1/agents/{AGENT}/close"),
+        503,
+        json!({ "error": "unavailable", "message": stays, "closing": "It goes on." }),
+    )?;
+    assert_eq!(
+        s.bazhen(&["agents", "close", "reviewer"])?,
+        unfinished(stays.to_owned())
+    );
+    Ok(())
+}
+
+#[test]
+fn says_where_a_close_the_daemon_never_answered_stands() -> Res<()> {
+    let s = Scene::new()?;
+    let close = format!("POST /v1/agents/{AGENT}/close");
+    let label = format!("reviewer ({AGENT})");
+    let mut ran = Vec::new();
+    for state in ["closing", "running", "closed"] {
+        s.daemon
+            .answer_after_cutting::<agents::AgentCommandResponse>(
+                &close,
+                json!({ "agentId": AGENT, "eventIds": [7] }),
+            )?;
+        let now = json!({ "state": state, "generation": 3, "terminalId": TERM });
+        then_reads(&s, &agent(AGENT, "reviewer", now))?;
+        ran.push(s.bazhen(&["agents", "close", "reviewer"])?);
+    }
+    assert_eq!(
+        ran,
+        [
+            unfinished(format!(
+                "{label} is still closing. Bazhen finishes the close by itself once the terminal \
+                 answers. To wait for it: bazhen agents wait {AGENT} ended"
+            )),
+            unfinished(format!(
+                "Bazhen hasn't answered yet, and may still close {label}. bazhen agents shows \
+                 where it stands."
+            )),
+            ok(format!("closed {label}\n")),
+        ]
+    );
+    sent_again(&s, &close)
+}
+
+#[test]
+fn says_an_agent_closed_whose_shells_are_not_when_the_daemon_never_answered() -> Res<()> {
+    let s = Scene::new()?;
+    s.daemon.cut(&format!("POST /v1/agents/{AGENT}/close"));
+    let beside = shell(
+        "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c71",
+        json!({ "linkedAgentId": AGENT, "state": "closing" }),
+    );
+    let closed = agent(
+        AGENT,
+        "reviewer",
+        json!({ "state": "closed", "generation": 3, "terminalId": TERM }),
+    );
+    s.daemon.answer_each::<agents::StateSnapshot>(
+        "GET /v1/state",
+        vec![
+            snapshot(json!({ "agents": [running()] })),
+            snapshot(json!({ "agents": [closed], "shells": [beside] })),
+        ],
+    )?;
+    assert_eq!(
+        s.bazhen(&["agents", "close", "reviewer"])?,
+        unfinished(format!(
+            "reviewer ({AGENT}) is closed, but not all its shells yet. Bazhen finishes that by \
+             itself once their terminals answer."
+        ))
+    );
     Ok(())
 }
