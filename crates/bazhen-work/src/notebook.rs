@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use bazhen_client::sha256;
+use bazhen_daemon::layer::Skips;
 use bazhen_protocol::ids::kind;
 use bazhen_protocol::names::in_name_characters;
 use bazhen_protocol::short_ids::Named;
@@ -85,6 +86,35 @@ pub(crate) fn whole(now: &Snapshot, dir: &Path) -> bool {
     }
 }
 
+/// The folders that tools fill with files nobody wrote, by their names. Those that start with a dot,
+/// as `.venv`, are hidden already. One that holds what was built, as `dist`, isn't one: a page made
+/// for the human may be in it.
+const FILLED: [&str; 4] = ["__pycache__", "node_modules", "target", "venv"];
+
+/// Whether `dir`, a path below the notebook, is called as a folder that a tool fills.
+fn called_filled(dir: &Path) -> bool {
+    let name = dir.file_name().and_then(|name| name.to_str());
+    name.is_some_and(|name| FILLED.contains(&name))
+}
+
+/// Whether `dir`, a path below the notebook, is a folder that a tool fills. A project's or a task's
+/// never is, whatever it is called, nor an agent's own beside those of others.
+fn filled(now: &Snapshot, dir: &Path) -> bool {
+    if !called_filled(dir) {
+        return false;
+    }
+    let above = dir.parent().unwrap_or(dir);
+    // The folders in any other are called after what they are of.
+    whole(now, above) || matches!(parts(above).as_deref(), Some([] | ["projects", _]))
+}
+
+/// Which folders are left out of the notebook, by the presets in the folder `config`.
+pub(crate) fn skips(config: &Path) -> Skips {
+    let config = crate::config::at(config);
+    // Asked of every folder there is, and the presets are read from the disk: by its name first.
+    Skips::new(move |dir| called_filled(dir) && filled(&config.current(), dir))
+}
+
 /// The folder whose files `file`, a path below the notebook, is shown among: the highest it lies in
 /// that is [`whole`], or else the one it lies directly in.
 pub(crate) fn folder_of<'a>(now: &Snapshot, file: &'a Path) -> &'a Path {
@@ -142,6 +172,35 @@ mod tests {
                 Path::new(folder),
                 "{file}"
             );
+        }
+    }
+
+    #[test]
+    fn a_folder_a_tool_fills_is_told_by_its_name_but_a_project_s_a_task_s_or_an_agent_s_never() {
+        let dir = TempDir::try_new("folder-filled").unwrap();
+        let now = with_preset(&dir, "leads/{{name}}");
+        for (dir, is_filled) in [
+            ("projects/p/tasks/LK-214/node_modules", true),
+            ("projects/p/tasks/LK-214/app/target", true),
+            ("projects/p/tasks/LK-214/make/__pycache__", true),
+            ("projects/p/node_modules", true),
+            ("projects/p/research/venv", true),
+            ("projects/p/leads/target/target", true),
+            ("tasks/T-3/venv", true),
+            ("node_modules", true),
+            ("mine/target", true),
+            ("projects/target", false),
+            ("projects/p/tasks/target", false),
+            ("tasks/target", false),
+            ("projects/p/leads/target", false),
+            ("tasks/leads/venv", false),
+            ("projects/p/tasks/LK-214/dist", false),
+            ("projects/p/tasks/LK-214/Target", false),
+            ("projects/p/tasks/LK-214/targets", false),
+            ("projects/p/tasks/LK-214/node_modules/react", false),
+            ("", false),
+        ] {
+            assert_eq!(filled(&now, Path::new(dir)), is_filled, "{dir}");
         }
     }
 

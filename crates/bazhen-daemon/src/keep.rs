@@ -16,6 +16,8 @@ use jiff::{Timestamp, Zoned};
 use tokio::time::MissedTickBehavior;
 use tokio_util::sync::CancellationToken;
 
+use crate::layer::Skips;
+
 /// How often the files are looked through.
 const EVERY: Duration = Duration::from_mins(1);
 /// How long a file is left alone before it is copied, so one still being written isn't.
@@ -178,17 +180,19 @@ fn fits(part: &str, name: &str) -> bool {
 type Seen = HashMap<PathBuf, (SystemTime, u64)>;
 
 /// Looks through the files under `root` now and every minute after until `stop`, by the rules
-/// `rules` answers each time, and says in the log what can't be kept, once for as long as it lasts.
+/// `rules` answers each time, in no folder that `skips` leaves out, and says in the log what can't be
+/// kept, once for as long as it lasts.
 pub(crate) async fn every_minute(
     stop: CancellationToken,
     root: PathBuf,
     rules: impl Fn() -> Arc<[Rule]>,
+    skips: Skips,
 ) {
     let mut ticks = tokio::time::interval(EVERY);
     ticks.set_missed_tick_behavior(MissedTickBehavior::Delay);
     let (mut said, mut seen, mut last) = (BTreeSet::new(), Seen::new(), rules());
     while stop.run_until_cancelled(ticks.tick()).await.is_some() {
-        let (root, rules) = (root.clone(), rules());
+        let (root, rules, skips) = (root.clone(), rules(), skips.clone());
         if rules != last {
             seen.clear();
             last = Arc::clone(&rules);
@@ -198,6 +202,7 @@ pub(crate) async fn every_minute(
             keep(
                 &root,
                 &rules,
+                &skips,
                 &before,
                 SystemTime::now(),
                 &TimeZone::system(),
@@ -220,6 +225,7 @@ pub(crate) async fn every_minute(
 fn keep(
     root: &Path,
     rules: &[Rule],
+    skips: &Skips,
     before: &Seen,
     now: SystemTime,
     zone: &TimeZone,
@@ -228,7 +234,7 @@ fn keep(
     if rules.is_empty() {
         return (problems, seen);
     }
-    // Links and folders whose name starts with a dot aren't gone into.
+    // Links, folders whose name starts with a dot and those left out aren't gone into.
     let mut folders = vec![PathBuf::new()];
     while let Some(folder) = folders.pop() {
         let parts: Vec<&str> = folder.iter().filter_map(|part| part.to_str()).collect();
@@ -243,8 +249,11 @@ fn keep(
             let (Ok(kind), Ok(name)) = (entry.file_type(), entry.file_name().into_string()) else {
                 continue;
             };
-            if kind.is_dir() && !name.starts_with('.') {
-                folders.push(folder.join(name));
+            if kind.is_dir() {
+                let within = folder.join(&name);
+                if !name.starts_with('.') && !skips.has(&within) {
+                    folders.push(within);
+                }
             } else if kind.is_file() {
                 let path = folder.join(&name);
                 let named = rules.iter().filter(|rule| rule.names(&parts, &name));
@@ -432,6 +441,7 @@ mod tests {
     struct Served {
         dir: TempDir,
         rule: Rule,
+        skips: Skips,
         seen: Seen,
     }
 
@@ -440,6 +450,7 @@ mod tests {
             Self {
                 dir: TempDir::new("keep"),
                 rule: rule(when),
+                skips: Skips::default(),
                 seen: Seen::new(),
             }
         }
@@ -463,8 +474,14 @@ mod tests {
         /// Looks through the files at `now`: what couldn't be kept.
         fn look(&mut self, now: u64) -> Vec<String> {
             let rules = std::slice::from_ref(&self.rule);
-            let (problems, seen) =
-                keep(self.dir.path(), rules, &self.seen, at(now), &TimeZone::UTC);
+            let (problems, seen) = keep(
+                self.dir.path(),
+                rules,
+                &self.skips,
+                &self.seen,
+                at(now),
+                &TimeZone::UTC,
+            );
             self.seen = seen;
             problems.into_iter().collect()
         }
@@ -633,6 +650,19 @@ mod tests {
     }
 
     #[test]
+    fn keeps_nothing_in_a_folder_left_out_or_below_it() {
+        let mut served = Served::new(When::Daily);
+        served.skips = Skips::new(|folder| folder == Path::new("a/heap"));
+        for folder in ["a", "a/heap", "a/heap/b", "heap"] {
+            served.write(&format!("{folder}/notes.md"), "a", TEN);
+        }
+        assert_eq!(served.look(TEN + 10 * MINUTE), Vec::<String>::new());
+        let kept = ["a", "a/heap", "a/heap/b", "heap"]
+            .map(|folder| served.copies(&format!("{folder}/old")).len());
+        assert_eq!(kept, [1, 0, 0, 1]);
+    }
+
+    #[test]
     fn says_a_file_is_too_large_to_keep_and_keeps_the_others() {
         let mut served = Served::new(When::Daily);
         let most = usize::try_from(FILE_MAX).unwrap();
@@ -672,9 +702,12 @@ mod tests {
         let rules = Arc::new(Mutex::new(Arc::from([rule(When::Daily)])));
         let (now, stop) = (Arc::clone(&rules), CancellationToken::new());
         let kept = paused().block_on(async {
-            let looking = every_minute(stop.clone(), served.dir.path().to_owned(), move || {
-                Arc::clone(&now.lock().unwrap())
-            });
+            let looking = every_minute(
+                stop.clone(),
+                served.dir.path().to_owned(),
+                move || Arc::clone(&now.lock().unwrap()),
+                Skips::default(),
+            );
             let mut looking = std::pin::pin!(looking);
             let mut kept = Vec::new();
             for wait in [EVERY / 2, EVERY] {

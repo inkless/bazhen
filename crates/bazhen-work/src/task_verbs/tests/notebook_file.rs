@@ -190,3 +190,52 @@ fn says_no_such_file_alike_of_one_missing_one_outside_a_link_and_a_folder() {
     }
     assert_eq!(read(&f, "notes/plan.md").0, 200);
 }
+
+#[test]
+fn opens_a_file_in_a_folder_a_tool_fills_and_says_there_is_more_in_there() {
+    let f = fixture();
+    given(&f);
+    for name in ["plan.md", "app/node_modules/a/readme.md", "app/view.md"] {
+        write(&f, &format!("projects/repo/tasks/T-1/{name}"));
+    }
+    let at = |name: &str| {
+        let folder = folder(&f, &format!("projects/repo/tasks/T-1/{name}"));
+        (folder["files"].clone(), folder["more"].clone())
+    };
+    assert_eq!(
+        [at("plan.md"), at("app/node_modules/a/readme.md")],
+        [
+            (json!(["plan.md", "app/view.md"]), json!(false)),
+            (
+                json!(["plan.md", "app/view.md", "app/node_modules/a/readme.md"]),
+                json!(true)
+            ),
+        ]
+    );
+}
+
+#[test]
+fn refuses_a_hidden_file_a_link_and_one_outside_in_a_folder_a_tool_fills_as_in_any() {
+    let f = fixture();
+    for path in ["a.md", ".env", ".bin/a.md"] {
+        write(&f, &format!("notes/node_modules/{path}"));
+    }
+    let root = notebook(&f);
+    let outside = root.parent().unwrap();
+    std::fs::write(outside.join("secret.md"), "SECRET").unwrap();
+    let within = root.join("notes/node_modules");
+    symlink(outside.join("secret.md"), within.join("link.md")).unwrap();
+    symlink(outside, within.join("up")).unwrap();
+    for path in [
+        ".env",
+        ".bin/a.md",
+        "link.md",
+        "up/secret.md",
+        "../../../secret.md",
+        "%2e%2e/%2e%2e/%2e%2e/secret.md",
+    ] {
+        let answer = read(&f, &format!("notes/node_modules/{path}"));
+        assert_eq!(refused(&answer), (404, "no such file".to_owned()), "{path}");
+    }
+    assert_eq!(read(&f, "notes/node_modules/a.md").0, 200);
+}

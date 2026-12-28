@@ -842,8 +842,13 @@ pub(crate) fn brought(
         .map_err(refused)?
         .unwrap_or_else(layer::Reminds::nothing);
     layer::Places::of(store, layers).map_err(refused)?;
-    let folders = layer::folders(layers, served, bazhen_fs_trust::beneath_supported().is_ok())
-        .map_err(refused)?;
+    let folders = layer::folders(
+        layers,
+        served,
+        config,
+        bazhen_fs_trust::beneath_supported().is_ok(),
+    )
+    .map_err(refused)?;
     let views = crate::views::Views::of(store, layers).map_err(refused)?;
     let words = (told, mail, reminds, folders);
     Ok((routes, open, agents, (waits, views), words))
@@ -922,6 +927,7 @@ async fn listen(
     let rules: layer::KeptBy = Arc::new(live.clone().keeping());
     let (told, mail, reminds, folders) = words;
     let folders = folders.kept_by(Arc::clone(&rules));
+    let skips = folders.skips();
     let brought = (open, waits, (told, mail, reminds, folders));
     let mut shared =
         shared(startup, &serving, &store, &stop, brought, live).with_on_items(on_items);
@@ -983,6 +989,7 @@ async fn listen(
         token.clone(),
         PathBuf::from(&startup.paths.notebook),
         move || rules(),
+        skips,
     ));
     tracker.spawn(retention::every_hour(token.clone(), move || {
         let (store, stop) = (store.clone(), retiring.clone());

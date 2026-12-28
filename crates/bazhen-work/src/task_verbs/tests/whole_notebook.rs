@@ -104,6 +104,47 @@ fn lists_every_folder_of_the_notebook_with_the_task_or_project_it_is_of() {
 }
 
 #[test]
+fn leaves_out_the_folders_tools_fill_here_and_in_a_task_s_own_list_and_a_search() {
+    let f = fixture();
+    made(&f, "c1", "b");
+    for (folder, file) in [
+        ("projects/repo/tasks/T-9", "plan.md"),
+        ("projects/repo/tasks/T-9/node_modules/a", "readme.md"),
+        ("tasks/T-1", "notes.md"),
+        ("tasks/T-1/venv/lib", "readme.md"),
+    ] {
+        write(&f, folder, file);
+    }
+    let listed = all(&f);
+    let files = |listed: &Value| -> Vec<Value> {
+        let files = listed["files"].as_array().unwrap().iter();
+        files.map(|file| file["path"].clone()).collect()
+    };
+    let mut everywhere: Vec<Value> = (listed["folders"].as_array().unwrap().iter())
+        .flat_map(files)
+        .collect();
+    everywhere.sort_by_key(ToString::to_string);
+    let get = |path: &str| send(&f, &router(&f, true), "GET", path, None).1;
+    let own = get("/v1/tasks/T-1/files");
+    let found = get("/v1/search?find=readme");
+    assert_eq!(
+        (
+            json!(everywhere),
+            &listed["more"],
+            files(&own),
+            &own["more"]
+        ),
+        (
+            json!(["notes.md", "plan.md"]),
+            &json!(false),
+            vec![json!("notes.md")],
+            &json!(false)
+        )
+    );
+    assert_eq!(found["results"], json!([]), "{found}");
+}
+
+#[test]
 fn lists_the_whole_notebook_to_the_human_alone() {
     assert!(!AGENT_OPEN.iter().any(|(_, path)| *path == "/notebook"));
 }

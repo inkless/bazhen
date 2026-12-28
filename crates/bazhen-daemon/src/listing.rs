@@ -3,8 +3,8 @@
 //! gone through the nearest folders first.
 //!
 //! Each folder is opened as `/v1/files` opens a file, by a walk no link can turn, and read by that
-//! handle. Only plain files are listed, by names a path can hold: a link, a hidden name and one that
-//! isn't UTF-8 are left out. One that route refuses for who may write to it is listed all the same,
+//! handle. Only plain files are listed, by names a path can hold: a link, a hidden name, one that
+//! isn't UTF-8 and what is in a folder the layers leave out aren't. One that route refuses for who may write to it is listed all the same,
 //! as it tells the human why.
 
 use std::collections::VecDeque;
@@ -17,10 +17,11 @@ use std::time::{Duration, SystemTime};
 use bazhen_fs_trust::open_beneath;
 use bazhen_protocol::edge::MAX_SAFE_INTEGER;
 use bazhen_protocol::folders::{FolderFile, FolderFiles};
-use rustix::fs::{AtFlags, Dir, FileType, Stat, statat};
+use rustix::fs::{AtFlags, Dir, FileType, Stat, fstat, statat};
 use rustix::io::Errno;
 
 use crate::keep::{Rule, copied_from, copies_beside};
+use crate::layer::Skips;
 use crate::web::plain_name;
 
 /// The most of one folder.
@@ -70,14 +71,22 @@ pub enum Reach {
     Whole,
 }
 
+/// What the files under the folder served are told by.
+#[derive(Clone, Copy)]
+pub(crate) struct By<'a> {
+    /// What old versions are kept by, which tells the files that hold them.
+    pub(crate) rules: &'a [Rule],
+    /// Which folders are left out.
+    pub(crate) skips: &'a Skips,
+}
+
 /// A list as it is made.
 struct Listing<'a> {
     /// The folder listed, below the one served.
     top: &'a Path,
     reach: Reach,
     first: &'a [&'a str],
-    /// What old versions are kept by, which tells the files that hold them.
-    rules: &'a [Rule],
+    by: By<'a>,
     most: Most,
     looked: usize,
     listed: FolderFiles,
@@ -85,8 +94,8 @@ struct Listing<'a> {
 
 /// The files in the folder at `below`, plain names under `root`, or in `root` itself where it is
 /// empty, as far as `reach` says; `root` is by its canonical path. Those in its top named in `first`
-/// come before the rest, by name, and those that hold old versions kept by `rules` are marked. None
-/// where the folder isn't there, or something else is in its place.
+/// come before the rest, by name, and those that hold old versions are marked, both `by` what is
+/// given. None where the folder isn't there, or something else is in its place.
 ///
 /// # Errors
 ///
@@ -97,11 +106,27 @@ pub(crate) fn list(
     below: &Path,
     reach: Reach,
     first: &[&str],
-    rules: &[Rule],
+    by: By<'_>,
 ) -> io::Result<FolderFiles> {
-    let mut listing = Listing::of(below, reach, first, rules);
+    let mut listing = Listing::of(below, reach, first, by);
     listing.look(root)?;
     Ok(listing.listed)
+}
+
+/// The plain file at `path` as a list of the folder at `top`, which it is below, has it, both plain
+/// names under `root`, also where such a list leaves it out for its folder. None for a hidden name, where
+/// no such file is there, or only through a link.
+pub(crate) fn one(root: &Path, top: &Path, path: &Path, by: By<'_>) -> Option<FolderFile> {
+    if !path
+        .iter()
+        .all(|name| name.to_str().is_some_and(plain_name))
+    {
+        return None;
+    }
+    let stat = fstat(open_beneath(root, path).ok()?).ok()?;
+    let mut listing = Listing::of(top, Reach::Whole, &[], by);
+    listing.file(path.strip_prefix(top).ok()?, &stat);
+    listing.listed.files.pop()
 }
 
 /// Every file below `root`, by folder: `whole` says of a folder whether all below it is one, and one
@@ -118,7 +143,7 @@ pub(crate) fn everything(
     root: &Path,
     whole: impl Fn(&Path) -> bool,
     first: &[&str],
-    rules: &[Rule],
+    by: By<'_>,
     now: SystemTime,
     goes_on: impl Fn() -> bool,
 ) -> io::Result<Everything> {
@@ -129,7 +154,7 @@ pub(crate) fn everything(
             all.more = true;
             return Ok(all);
         }
-        let mut listing = Listing::of(&at, Reach::Own, first, rules);
+        let mut listing = Listing::of(&at, Reach::Own, first, by);
         // It may hold a folder for each piece of work, so more are looked at than in a whole one.
         listing.most = Most {
             files: FOLDER.files.min(left.files),
@@ -155,7 +180,7 @@ pub(crate) fn everything(
             all.more = true;
             break;
         }
-        let mut listing = Listing::of(&at, Reach::Whole, first, rules);
+        let mut listing = Listing::of(&at, Reach::Whole, first, by);
         listing.most = Most {
             files: FOLDER.files.min(left.files),
             looked: FOLDER.looked.min(left.looked),
@@ -221,12 +246,12 @@ fn absent(err: &io::Error) -> bool {
 
 impl<'a> Listing<'a> {
     /// One of the folder at `top`, with nothing looked at yet.
-    fn of(top: &'a Path, reach: Reach, first: &'a [&'a str], rules: &'a [Rule]) -> Self {
+    fn of(top: &'a Path, reach: Reach, first: &'a [&'a str], by: By<'a>) -> Self {
         Self {
             top,
             reach,
             first,
-            rules,
+            by,
             most: FOLDER,
             looked: 0,
             listed: FolderFiles::default(),
@@ -260,7 +285,7 @@ impl<'a> Listing<'a> {
             self.within(root, folders);
             return Ok(VecDeque::new());
         }
-        let beside = copies_beside(self.rules, self.top);
+        let beside = copies_beside(self.by.rules, self.top);
         let there = |at: &PathBuf| {
             at.iter()
                 .next()
@@ -354,6 +379,9 @@ impl<'a> Listing<'a> {
                     continue;
                 }
             }
+            if self.by.skips.has(&self.top.join(&path)) {
+                continue;
+            }
             if path.components().count() <= DEPTH {
                 folders.push_back(path);
             } else {
@@ -371,7 +399,7 @@ impl<'a> Listing<'a> {
             return;
         }
         let whole = self.top.join(path);
-        let original = copied_from(self.rules, &whole);
+        let original = copied_from(self.by.rules, &whole);
         if !self.holds(path, original.as_deref()) {
             return;
         }
@@ -428,6 +456,16 @@ mod tests {
         root: PathBuf,
     }
 
+    /// Leaves out each folder called `heap`, but one directly in `p/tasks`.
+    fn skips() -> Skips {
+        Skips::new(|folder| folder.ends_with("heap") && folder.parent() != Some("p/tasks".as_ref()))
+    }
+
+    /// No old versions, and what `skips` leaves out.
+    const fn by(skips: &Skips) -> By<'_> {
+        By { rules: &[], skips }
+    }
+
     impl Served {
         fn new() -> Self {
             let dir = TempDir::new("listed");
@@ -452,7 +490,10 @@ mod tests {
                 Path::new("t"),
                 Reach::Whole,
                 &["plan.md", "notes.md"],
-                &[rule],
+                By {
+                    rules: &[rule],
+                    skips: &skips(),
+                },
             )
             .unwrap()
         }
@@ -542,7 +583,13 @@ mod tests {
         let rule = Rule::new("**/plan.md", "old/{date}.md", crate::keep::When::Daily).unwrap();
         let rules = [rule];
         let listed = |below: &str, reach| {
-            let listed = list(&served.root, Path::new(below), reach, &[], &rules).unwrap();
+            let listed = {
+                let by = By {
+                    rules: &rules,
+                    skips: &skips(),
+                };
+                list(&served.root, Path::new(below), reach, &[], by).unwrap()
+            };
             assert!(!listed.more);
             let files = listed.files.into_iter();
             files.map(|file| file.address).collect::<Vec<_>>()
@@ -561,9 +608,10 @@ mod tests {
 
     #[test]
     fn tells_a_size_and_a_time_the_wire_can_t_carry_as_the_nearest_it_can() {
+        let none = Skips::default();
         let served = Served::new();
         served.write(&["a"]);
-        let mut listing = Listing::of(Path::new("t"), Reach::Whole, &[], &[]);
+        let mut listing = Listing::of(Path::new("t"), Reach::Whole, &[], by(&none));
         let top = File::open(served.root.join("t")).unwrap();
         let mut stat = listing.stat(&top, "a").unwrap();
         for (size, time) in [(1, -1), (i64::MAX, i64::MAX)] {
@@ -630,12 +678,13 @@ mod tests {
 
     #[test]
     fn goes_into_no_link_put_in_the_place_of_a_folder_it_saw_and_says_so() {
+        let none = Skips::default();
         let served = Served::new();
         served.write(&["kept/in.md"]);
         fs::create_dir(served.root.join("beyond")).unwrap();
         fs::write(served.root.join("beyond/secret.md"), "s").unwrap();
         symlink(served.root.join("beyond"), served.root.join("t/swapped")).unwrap();
-        let mut listing = Listing::of(Path::new("t"), Reach::Whole, &[], &[]);
+        let mut listing = Listing::of(Path::new("t"), Reach::Whole, &[], by(&none));
         let seen = VecDeque::from(["swapped", "kept"].map(PathBuf::from));
         listing.within(&served.root, seen);
         let listed = listing.listed;
@@ -645,12 +694,19 @@ mod tests {
 
     #[test]
     fn lists_nothing_for_a_folder_that_isn_t_there_or_has_something_else_in_its_place() {
+        let none = Skips::default();
         let served = Served::new();
         served.write(&["file"]);
         symlink(served.root.join("t"), served.root.join("link")).unwrap();
         let _socket = UnixListener::bind(served.root.join("socket")).unwrap();
         for below in ["none", "none/t", "link", "t/file", "t/file/x", "socket"] {
-            let listed = list(&served.root, Path::new(below), Reach::Whole, &["file"], &[]);
+            let listed = list(
+                &served.root,
+                Path::new(below),
+                Reach::Whole,
+                &["file"],
+                by(&none),
+            );
             assert_eq!(listed.unwrap(), FolderFiles::default(), "{below}");
         }
     }
@@ -713,6 +769,7 @@ mod tests {
 
     #[test]
     fn counts_each_entry_it_looks_at_also_those_it_leaves_out() {
+        let none = Skips::default();
         // macOS takes no name that isn't UTF-8.
         let kinds: &[&[u8]] = if cfg!(target_os = "macos") {
             &[b"a", b"."]
@@ -733,7 +790,7 @@ mod tests {
             let listed = served.list();
             assert_eq!((listed.files.len(), listed.more), (1, true), "{kind:?}");
 
-            let mut listing = Listing::of(Path::new("t"), Reach::Whole, &[], &[]);
+            let mut listing = Listing::of(Path::new("t"), Reach::Whole, &[], by(&none));
             let top = File::open(served.root.join("t")).unwrap();
             let mut folders = VecDeque::new();
             listing.folder(&top, Path::new(""), &mut folders).unwrap();
@@ -774,7 +831,10 @@ mod tests {
             &served.root,
             whole,
             &["plan.md"],
-            &[rule],
+            By {
+                rules: &[rule],
+                skips: &skips(),
+            },
             now,
             || true,
         )
@@ -851,13 +911,23 @@ mod tests {
 
     #[test]
     fn goes_no_further_once_told_and_says_there_may_be_more() {
+        let none = Skips::default();
         let served = notebook(&["a", "p/new/a", "p/still/a"]);
         let now = SystemTime::now();
         dated(&served, "p/still", now - Duration::from_hours(1));
         let after = |folders: usize| {
             let left = std::cell::Cell::new(folders);
             let goes_on = || left.replace(left.get().saturating_sub(1)) > 0;
-            let all = everything(EVERYTHING, &served.root, whole, &[], &[], now, goes_on).unwrap();
+            let all = everything(
+                EVERYTHING,
+                &served.root,
+                whole,
+                &[],
+                by(&none),
+                now,
+                goes_on,
+            )
+            .unwrap();
             let listed = all.folders.into_iter().map(|(at, _)| at);
             (listed.collect::<Vec<_>>(), all.more)
         };
@@ -874,19 +944,21 @@ mod tests {
 
     #[test]
     fn says_which_folder_a_whole_list_stopped_in() {
+        let none = Skips::default();
         let served = notebook(&["p/new/a", "p/new/b"]);
         let most = Most {
             files: 1,
             looked: 100,
         };
         let now = SystemTime::now();
-        let all = everything(most, &served.root, whole, &[], &[], now, || true).unwrap();
+        let all = everything(most, &served.root, whole, &[], by(&none), now, || true).unwrap();
         let listed = all.folders.first().unwrap();
         assert_eq!((listed.1.files.len(), listed.1.more), (1, true));
     }
 
     #[test]
     fn one_folder_past_its_own_limit_takes_no_other_s_place() {
+        let none = Skips::default();
         let served = notebook(&["p/still/a"]);
         let many: Vec<String> = (0..=FOLDER.files).map(|n| format!("p/new/{n}")).collect();
         fs::create_dir(served.root.join("p/new")).unwrap();
@@ -895,7 +967,10 @@ mod tests {
         }
         let now = SystemTime::now();
         dated(&served, "p/still", now - Duration::from_hours(1));
-        let all = everything(EVERYTHING, &served.root, whole, &[], &[], now, || true).unwrap();
+        let all = everything(EVERYTHING, &served.root, whole, &[], by(&none), now, || {
+            true
+        })
+        .unwrap();
         let folders = all.folders.iter();
         let counts: Vec<_> = folders
             .map(|(at, listed)| (at.to_str().unwrap(), listed.files.len(), listed.more))
@@ -966,5 +1041,77 @@ mod tests {
         let closed = folders(all_of(&served, EVERYTHING, now));
         fs::set_permissions(&kept, Permissions::from_mode(0o755)).unwrap();
         assert_eq!(closed, (vec!["beyond".to_owned()], true));
+    }
+
+    #[test]
+    fn a_folder_left_out_takes_no_other_file_s_place_and_isn_t_said_to_be_missing() {
+        let served = Served::new();
+        served.write(&[
+            "plan.md",
+            "app/heap/a.md",
+            "app/view.md",
+            "heap/b.md",
+            "z/heap.md",
+        ]);
+        for i in 0..FOLDER.looked {
+            fs::write(served.root.join(format!("t/heap/{i}")), "").unwrap();
+        }
+        assert_eq!(
+            (served.paths(), served.list().more),
+            (
+                ["plan.md", "app/view.md", "z/heap.md"]
+                    .map(str::to_owned)
+                    .into(),
+                false
+            )
+        );
+    }
+
+    #[test]
+    fn a_whole_list_leaves_out_a_folder_by_where_it_is_and_not_by_its_name_alone() {
+        let served = notebook(&[
+            "p/a.md",
+            "p/heap/b.md",
+            "p/tasks/heap/plan.md",
+            "p/tasks/heap/heap/c.md",
+        ]);
+        assert_eq!(
+            all_of(&served, EVERYTHING, SystemTime::now()),
+            (
+                told(&[("p", &["a.md"]), ("p/tasks/heap", &["plan.md"])]),
+                false
+            )
+        );
+    }
+
+    #[test]
+    fn tells_one_file_as_a_list_would_also_in_a_folder_left_out_but_no_hidden_one_and_no_link() {
+        let served = Served::new();
+        served.write(&["plan.md", "heap/a b.md", "heap/.env", "heap/.git/config"]);
+        fs::write(served.root.join("beyond.md"), "s").unwrap();
+        symlink(&served.root, served.root.join("t/heap/up")).unwrap();
+        symlink("plan.md", served.root.join("t/link.md")).unwrap();
+        let skips = skips();
+        let one = |path: &str| {
+            let (top, path) = (Path::new("t"), Path::new(path));
+            one(&served.root, top, path, by(&skips))
+        };
+        assert_eq!(one("t/plan.md"), served.list().files.into_iter().next());
+        assert_eq!(
+            one("t/heap/a b.md").map(|file| (file.path, file.address, file.bytes)),
+            Some(("heap/a b.md".to_owned(), "t/heap/a%20b.md".to_owned(), 11))
+        );
+        for none in [
+            "t/heap/.env",
+            "t/heap/.git/config",
+            "t/heap/up/beyond.md",
+            "t/link.md",
+            "t/../beyond.md",
+            "beyond.md",
+            "t/heap",
+            "t/none.md",
+        ] {
+            assert_eq!(one(none), None, "{none}");
+        }
     }
 }
