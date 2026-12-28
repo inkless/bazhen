@@ -20,6 +20,7 @@ mod codex_modes;
 mod codex_past;
 mod codex_stops;
 mod codex_threads;
+mod computer_line;
 #[cfg(target_os = "linux")]
 mod computers;
 mod config_reload;

@@ -3,8 +3,8 @@
 
 use std::path::Path;
 
-use bazhen_daemon::layer::{MailWording, WordMail};
-use bazhen_work_config::AgentMail;
+use bazhen_daemon::layer::{MailWording, PeerPlace, WordMail};
+use bazhen_work_config::{AgentMail, MailPlace};
 
 /// What words agents' mail to each other from the config folder `config`: each wording reads the
 /// folder once, as it is taken, and words from that copy.
@@ -16,8 +16,10 @@ pub(crate) fn word(config: &Path) -> WordMail {
             now.agent_mail(&AgentMail {
                 from: mail.from.as_str(),
                 name: mail.name,
-                harness: mail.harness,
-                cwd: mail.cwd,
+                place: match mail.place {
+                    PeerPlace::Here { harness, cwd } => MailPlace::Here { harness, cwd },
+                    PeerPlace::Away { on } => MailPlace::Away { on },
+                },
                 body: mail.body,
             })
         })
@@ -28,7 +30,7 @@ pub(crate) fn word(config: &Path) -> WordMail {
 mod tests {
     use std::path::PathBuf;
 
-    use bazhen_daemon::layer::{AgentId, PeerMail};
+    use bazhen_daemon::layer::{AgentId, ComputerName, PeerMail};
 
     use super::*;
 
@@ -51,11 +53,19 @@ mod tests {
         let mail = PeerMail {
             from: &from,
             name: "ada",
-            harness: "codex",
-            cwd: "/w",
+            place: PeerPlace::Here {
+                harness: "codex",
+                cwd: "/w",
+            },
             body: "hi",
         };
         let own = word.now().word(&mail);
+        let mac = ComputerName::parse("mac").unwrap();
+        let away = word.now().word(&PeerMail {
+            place: PeerPlace::Away { on: &mac },
+            ..mail
+        });
+        assert!(away.contains("on the computer mac)"), "{away}");
         std::fs::create_dir_all(config.join("prompts")).unwrap();
         std::fs::write(
             config.join("prompts/agent-mail.md"),

@@ -770,6 +770,11 @@ impl Daemon {
         events::outcome(&self.local(), path, headers)
     }
 
+    /// How the daemon answers an upgrade of `path` over HTTP.
+    pub(crate) fn http_outcome(&self, path: &str) -> Res<Outcome> {
+        events::outcome(&self.tcp(), path, &[])
+    }
+
     /// The event stream over HTTP, as a browser opens it, from the daemon's own origin unless
     /// `upgrade` names another: the stream, or the status it was refused with.
     pub(crate) fn events(

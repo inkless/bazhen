@@ -22,14 +22,22 @@ pub(crate) fn mail() -> crate::layer::WordMail {
 /// The shipped wording of one agent's message to another, as `mail` gives it.
 fn word(mail: &crate::layer::PeerMail<'_>) -> String {
     use bazhen_protocol::text::{literal, quote_note};
-    let (from, cwd) = (mail.from, literal(mail.cwd));
+
+    use crate::layer::PeerPlace;
+    let from = mail.from;
+    let (place, to) = match mail.place {
+        PeerPlace::Here { harness, cwd } => {
+            (format!("{harness}, {}", literal(cwd)), from.to_string())
+        }
+        PeerPlace::Away { on } => (format!("on the computer {on}"), format!("{from} --on {on}")),
+    };
     let sender = if mail.name.is_empty() {
-        format!("agent {from} ({}, {cwd})", mail.harness)
+        format!("agent {from} ({place})")
     } else {
-        format!("{} ({from}, {}, {cwd})", mail.name, mail.harness)
+        format!("{} ({from}, {place})", mail.name)
     };
     format!(
-        "From {sender}. If it needs an answer: bazhen agents send {from} \"<answer>\"\n\n\
+        "From {sender}. If it needs an answer: bazhen agents send {to} \"<answer>\"\n\n\
          Its message, each line quoted:\n{}",
         quote_note(mail.body)
     )

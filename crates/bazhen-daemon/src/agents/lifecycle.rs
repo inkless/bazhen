@@ -741,6 +741,7 @@ mod tests {
                             words: None,
                             composed: Some(false),
                             answers: None,
+                            away: None,
                         }),
                     })
                 })

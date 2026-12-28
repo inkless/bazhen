@@ -13,7 +13,7 @@ mod template;
 mod yaml;
 
 pub use reader::Config;
-pub use snapshot::{AgentMail, Snapshot};
+pub use snapshot::{AgentMail, MailPlace, Snapshot};
 pub use template::{Kind, Refused, Template};
 
 #[cfg(test)]

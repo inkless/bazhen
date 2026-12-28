@@ -2,7 +2,7 @@
 //! files, and the text each prompt composes.
 
 use bazhen_core::presets::PresetBook;
-use bazhen_protocol::names::{AgentName, Preset};
+use bazhen_protocol::names::{AgentName, ComputerName, Preset};
 use bazhen_protocol::presets::{FOLDER, NAME, PartOf, PresetProblem};
 use bazhen_protocol::text::{literal, quote_note};
 
@@ -141,19 +141,26 @@ impl Snapshot {
         let AgentMail {
             from,
             name,
-            harness,
-            cwd,
+            place,
             body,
         } = *mail;
-        let cwd = literal(cwd);
+        // Where an answer goes, as the command that sends it takes it.
+        let (place, to) = match place {
+            MailPlace::Here { harness, cwd } => {
+                (format!("{harness}, {}", literal(cwd)), from.to_owned())
+            }
+            MailPlace::Away { on } => {
+                (format!("on the computer {on}"), format!("{from} --on {on}"))
+            }
+        };
         let sender = if name.is_empty() {
-            format!("agent {from} ({harness}, {cwd})")
+            format!("agent {from} ({place})")
         } else {
-            format!("{name} ({from}, {harness}, {cwd})")
+            format!("{name} ({from}, {place})")
         };
         self.agent_mail.render(&[
             ("sender", &sender),
-            ("from", from),
+            ("from", &to),
             ("message", &quote_note(body)),
         ])
     }
@@ -166,10 +173,30 @@ pub struct AgentMail<'a> {
     pub from: &'a str,
     /// The sender's name; empty for an agent from before agents had names.
     pub name: &'a str,
-    pub harness: &'a str,
-    /// The folder the sender was started in.
-    pub cwd: &'a str,
+    pub place: MailPlace<'a>,
     pub body: &'a str,
+}
+
+/// Where the sender of a message is.
+#[derive(Clone, Copy)]
+pub enum MailPlace<'a> {
+    Here {
+        harness: &'a str,
+        /// The folder the sender was started in.
+        cwd: &'a str,
+    },
+    /// On another computer, which goes by this name here.
+    Away { on: &'a ComputerName },
+}
+
+/// By its harness or its computer: its folder may name what a person typed.
+impl std::fmt::Debug for MailPlace<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Here { harness, .. } => harness,
+            Self::Away { on } => on.as_str(),
+        })
+    }
 }
 
 /// Its words are the sender's, and its folder may name what a person typed: it shows the sender
@@ -178,7 +205,7 @@ impl std::fmt::Debug for AgentMail<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("AgentMail")
             .field("from", &self.from)
-            .field("harness", &self.harness)
+            .field("place", &self.place)
             .field("body", &self.body.len())
             .finish_non_exhaustive()
     }

@@ -151,6 +151,8 @@ pub(crate) struct Shared {
     pub(crate) presence: Arc<crate::presence::Presence>,
     /// The human's views open on `/v1/views`, which a pass keeps up to date.
     pub(crate) views: Arc<crate::views::Views>,
+    /// The lines to other computers that stand.
+    pub(crate) lines: crate::away::Lines,
 }
 
 impl Shared {
@@ -201,6 +203,7 @@ impl Shared {
             ),
             presence: Arc::default(),
             views: Arc::default(),
+            lines: crate::away::Lines::default(),
             layer_waits: crate::layer::WaitKinds::default(),
             agent_open: Arc::from([]),
         }
@@ -616,11 +619,12 @@ pub(crate) fn upgrading(headers: &HeaderMap) -> bool {
 
 /// The routes an upgrade is served on. An upgrade to any other API route is refused 404 alone, as
 /// one to a path no route serves is.
-const UPGRADE_ROUTES: [&str; 4] = [
+const UPGRADE_ROUTES: [&str; 5] = [
     "/v1/events",
     "/v1/terminals/{id}/stream",
     "/v1/views",
     "/v1/pass/computer",
+    "/v1/computers/line",
 ];
 
 /// A layer's routes, each refusing an upgrade as the core's that serve none do, an agent as the
@@ -771,6 +775,8 @@ fn core_routes(on: On) -> Listed {
         .socket_only("/pass/desktop", post(paired::desktop_pass))
         // Nor does another computer's, which ssh let in to run a command that asks here.
         .socket_only("/pass/computer", get(crate::computer::passes))
+        // Whoever holds a line speaks for another computer's agents, so only a login here may.
+        .socket_only("/computers/line", get(crate::away::dialled))
         .both("/devices", get(paired::list))
         .both("/devices/{id}/revoke", post(paired::revoke))
         // How a browser pairs. A caller on the socket is the owner already.
@@ -2045,6 +2051,7 @@ mod tests {
                 "/pairing/codes",
                 "/pass/desktop",
                 "/pass/computer",
+                "/computers/line",
                 "/hooks",
                 "/hooks/ack",
                 "/shells/{id}/report",
