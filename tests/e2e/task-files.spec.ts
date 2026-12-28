@@ -708,6 +708,132 @@ test("opens a picture a page links to over that page, which one step back leaves
   await finish();
 });
 
+/** The 28 pictures of a page as heavy as one with a screenshot of every screen, and that page, which links to each. */
+async function shotsOf(page: Page): Promise<Files> {
+  const picture = await pictureOf(page, 1600, 1000);
+  // What comes after a picture's end is passed over.
+  const shot = Buffer.concat([picture, Buffer.alloc(60_000, 7)]);
+  const names = Array.from({ length: 28 }, (_, i) => `shots/${i}.png`);
+  const links = names.map((name) => `<p><a href="${name}"><img src="${name}" alt="${name}"></a>`);
+  return {
+    ...Object.fromEntries(names.map((name) => [name, shot])),
+    "shots.html":
+      // Each whole in the narrowest pane, or a click would scroll to it first.
+      "<style>p a { display: block; width: 300px } img { display: block; width: 100%; height: 190px }</style>" +
+      `<h1>The shots</h1><a href="#low">Down</a>${links.slice(0, 20).join("")}` +
+      `<h2 id="low">Lower</h2>${links.slice(20).join("")}`,
+  };
+}
+
+/** Clicks `shot`, a picture in a page's frame, and closes what opens over the page in each way, `ways` of them. */
+async function openAndClose(page: Page, shot: Locator, ways = 4) {
+  const over = page.getByRole("dialog");
+  const closings = [
+    () => over.getByRole("button", { name: "Close" }).click(),
+    () => page.goBack(),
+    () => page.keyboard.press("Escape"),
+    () => page.mouse.click(4, 300),
+  ];
+  // This brings it into sight as a click would.
+  await shot.hover();
+  const url = page.url();
+  const before = await top(shot);
+  for (const close of closings.slice(0, ways)) {
+    await shot.click();
+    await expect(over).toBeVisible();
+    // The page is there under it already.
+    await expect(shot).toBeInViewport();
+    await close();
+    await expect(over).toHaveCount(0);
+    await expect(shot).toBeInViewport();
+    expect(await top(shot)).toBe(before);
+    await expect(page).toHaveURL(url);
+  }
+}
+
+test("a heavy page stays where it was under each picture opened over it, whatever the history holds", async ({
+  page,
+}) => {
+  const { shortId, finish } = await taskWith(page, await shotsOf(page));
+  const drawn = page.frameLocator("iframe");
+  const shot = drawn.getByRole("link", { name: "shots/3.png" });
+  const settings = page.getByRole("link", { name: "Settings", exact: true });
+  await page.goto(appPage(`/tasks/${shortId}`));
+  await page.getByRole("link", { name: "shots.html" }).click();
+  await shot.scrollIntoViewIfNeeded();
+  await openAndClose(page, shot);
+
+  // The step the browser adds takes the place of the one ahead, so the history is no longer for it.
+  await page.reload();
+  await shot.scrollIntoViewIfNeeded();
+  await openAndClose(page, shot);
+  await page.reload();
+  await settings.click();
+  await expect(page).toHaveURL(appPage("/settings"));
+  await page.goBack();
+  await shot.scrollIntoViewIfNeeded();
+  await openAndClose(page, shot);
+
+  // Nor at the most steps a browser keeps.
+  await page.reload();
+  await page.evaluate(
+    "for (let i = 0; i < 60; i += 1) window.history.pushState(window.history.state, '')",
+  );
+  await page.reload();
+  expect(await page.evaluate("window.history.length")).toBe(50);
+  await shot.scrollIntoViewIfNeeded();
+  await openAndClose(page, shot);
+  await finish();
+});
+
+test("a picture opens over its page after a jump in it and back, and once for two clicks", async ({
+  page,
+}) => {
+  const { shortId, finish } = await taskWith(page, await shotsOf(page));
+  const drawn = page.frameLocator("iframe");
+  const over = page.getByRole("dialog");
+  const shot = drawn.getByRole("link", { name: "shots/0.png" });
+  await page.goto(appPage(`/tasks/${shortId}`));
+  await page.getByRole("link", { name: "shots.html" }).click();
+  await drawn.getByRole("link", { name: "Down" }).click();
+  await expect(drawn.getByRole("heading", { name: "Lower" })).toBeInViewport();
+  await page.evaluate("window.history.back()");
+  await expect(drawn.getByRole("heading", { name: "The shots" })).toBeInViewport();
+  await openAndClose(page, shot);
+
+  // The second lands on the page or beside the picture, which closes it.
+  await shot.dblclick();
+  await page.waitForTimeout(500);
+  if ((await over.count()) > 0) await page.keyboard.press("Escape");
+  await expect(over).toHaveCount(0);
+  await expect(shot).toBeInViewport();
+  await expect(page).toHaveURL(pageOf(shortId, "shots.html"));
+
+  // Gone elsewhere at once, the person stays there.
+  await shot.click({ noWaitAfter: true });
+  await page.evaluate(`document.querySelector('a[href="/settings"]').click()`);
+  await page.waitForTimeout(500);
+  await expect(page).toHaveURL(appPage("/settings"));
+  await finish();
+});
+
+test("a page beside an agent's terminal stays under a picture opened over it", async ({ page }) => {
+  const { agentId, shortId, title, finish } = await taskWith(page, await shotsOf(page));
+  const details = page.getByRole("complementary", { name: "Details" });
+  await page.goto(appPage(`/agents/${agentId}`));
+  await details
+    .getByRole("region", { name: title })
+    .getByRole("link", { name: "shots.html" })
+    .click();
+  await expect(page).toHaveURL(besideAgent(agentId, shortId, "shots.html"));
+  await page.reload();
+  const shot = page.frameLocator("iframe").getByRole("link", { name: "shots/1.png" });
+  await shot.scrollIntoViewIfNeeded();
+  await page.evaluate("window.history.pushState(window.history.state, ''); window.history.back()");
+  await openAndClose(page, shot, 2);
+  await finish();
+});
+
 /** A server outside the app, at `url`, and what it was asked for. */
 async function outside() {
   const asked: string[] = [];
@@ -1102,8 +1228,10 @@ const HEAVY: Readonly<Record<string, string>> = {
 };
 
 test("shows an HTML file that would hold the app up as its text", async ({ page }) => {
-  const { taskId, finish } = await taskWith(page, HEAVY);
-  for (const [path, text] of Object.entries(HEAVY)) {
+  // The last is all words from there on, so the app couldn't tell whether the browser emptied it.
+  const files = { ...HEAVY, "words.html": "<p>Hi</p><plaintext>there" };
+  const { taskId, finish } = await taskWith(page, files);
+  for (const [path, text] of Object.entries(files)) {
     await page.goto(appPage(`/tasks/${taskId}/files/${path}`));
     await expect(page.locator(".reader-text")).toHaveText(text);
     await expect(page.getByText("It can't be drawn here as a page")).toBeVisible();

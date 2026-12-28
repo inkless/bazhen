@@ -1,9 +1,9 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
-import { useGoTo, useOver } from "../../shell/router.tsx";
+import { currentOver, useGoTo, useOver } from "../../shell/router.tsx";
 import { type Route, pathOf } from "../../shell/routes.ts";
 import { isPicture } from "./files.ts";
 import { startingAt } from "./framed.ts";
-import { leavingBy } from "./leaving.ts";
+import { type Left, leavingFrom } from "./leaving.ts";
 import {
   type InPage,
   type InPages,
@@ -25,7 +25,12 @@ export type FrameProps = {
 
 const ALL_LISTED = () => true;
 
-const watchLeaving = leavingBy(window.history);
+/**
+ * Whether the browser puts a page of its own in a frame whose way it blocks. Only Chromium does, and
+ * only it has this property, which `startingAt` draws such a page again by. Were it wrong, a click
+ * would be waited for in vain and still go on, or the page be drawn again without its step undone.
+ */
+const doesEmpty = () => CSS.supports("scroll-initial-target", "nearest");
 
 /** What is drawn of the file at `path`, with its pictures in it, and what is said of the others. */
 type Ready = { readonly path: string; readonly html: string; readonly without: string | null };
@@ -45,7 +50,8 @@ export function Frame({ page, path, pictures, isListed = ALL_LISTED }: FrameProp
   const [start, setStart] = useState<string | null>(null);
   const follow = useCallback(
     (to: Route, left: Left) => {
-      goTo(to, "into");
+      // One more click may come through before the picture stands over the page.
+      if (currentOver() === undefined) goTo(to, "into");
       const isOver = to.name === "notebook-file" && isPicture(to.path);
       // A page that stays under a picture is drawn again only where the browser didn't bring it back.
       // Else it is for a link to the page itself. Another frame in place of one that still holds the
@@ -56,6 +62,7 @@ export function Frame({ page, path, pictures, isListed = ALL_LISTED }: FrameProp
     },
     [goTo],
   );
+  const drawAgain = useCallback(() => setEmptied((n) => n + 1), []);
   useEffect(() => {
     if (pictures === undefined) return undefined;
     let isGone = false;
@@ -96,6 +103,7 @@ export function Frame({ page, path, pictures, isListed = ALL_LISTED }: FrameProp
           title={`${path}, as a page`}
           links={page.links}
           onFollow={follow}
+          onEmptied={drawAgain}
         />
       </Fragment>
     </>
@@ -107,10 +115,9 @@ type ClosedProps = {
   title: string;
   links: ReadonlyMap<string, Route>;
   onFollow: (to: Route, left: Left) => void;
+  /** The browser emptied the frame for no click that is known of. */
+  onEmptied: () => void;
 };
-
-/** How a click left the page: as it was, or emptied by the browser and brought back by a step, or not. */
-type Left = "whole" | "back" | "empty";
 
 /**
  * What the frame may do: open a site its page links to in a tab of its own, by a click, as nothing in
@@ -124,9 +131,11 @@ const SANDBOX = "allow-popups allow-popups-to-escape-sandbox";
  * app so, and `onFollow` takes the person there. Only an address the app gave a link of this page
  * counts.
  */
-function Closed({ html, title, links, onFollow }: ClosedProps) {
-  const [leaving] = useState(watchLeaving);
+function Closed({ html, title, links, onFollow, onEmptied }: ClosedProps) {
   const frame = useRef<HTMLIFrameElement>(null);
+  const [leaving] = useState(() =>
+    leavingFrom({ history: window.history, doesEmpty: doesEmpty(), onEmptied }),
+  );
   const over = useOver();
   const wasOver = useRef(over);
   useEffect(() => {
@@ -135,24 +144,33 @@ function Closed({ html, title, links, onFollow }: ClosedProps) {
     // What was clicked in it had the focus, which nothing outside can give back to that alone.
     if (isClosed) frame.current?.focus({ preventScroll: true });
   }, [over]);
+  // The page may be drawn again while a click is on its way, which goes on all the same.
+  const latest = useRef(onFollow);
+  useEffect(() => {
+    latest.current = onFollow;
+  }, [onFollow]);
+  useEffect(() => leaving.stop, [leaving]);
   useEffect(() => {
     const onBlocked = ({ blockedURI }: SecurityPolicyViolationEvent) => {
       const to = links.get(blockedURI);
       if (to === undefined) return;
-      leaving.leave((wasEmptied) => {
-        // `framed` has every page hold one frame.
-        const isBack = frame.current?.contentWindow?.length === 1;
-        onFollow(to, wasEmptied ? (isBack ? "back" : "empty") : "whole");
-      });
+      leaving.leave((left) => latest.current(to, left));
     };
     document.addEventListener("securitypolicyviolation", onBlocked);
     window.addEventListener("popstate", leaving.onMove);
     return () => {
       document.removeEventListener("securitypolicyviolation", onBlocked);
       window.removeEventListener("popstate", leaving.onMove);
-      leaving.stop();
     };
-  }, [links, leaving, onFollow]);
+  }, [links, leaving]);
+  const onLoad = () => {
+    if (frame.current === null) return;
+    // `framed` has every page hold one frame, and what the browser puts in its place holds none.
+    const isEmpty = frame.current.contentWindow?.length === 0;
+    // That is grey with a sad face. Unlike hiding the frame, this leaves it the focus.
+    frame.current.style.opacity = isEmpty ? "0" : "";
+    leaving.onLoad(isEmpty);
+  };
   return (
     <iframe
       ref={frame}
@@ -160,7 +178,7 @@ function Closed({ html, title, links, onFollow }: ClosedProps) {
       title={title}
       sandbox={SANDBOX}
       srcDoc={html}
-      onLoad={leaving.onLoad}
+      onLoad={onLoad}
     />
   );
 }
