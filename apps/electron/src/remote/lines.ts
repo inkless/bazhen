@@ -40,10 +40,19 @@ export type Said =
 const HIDDEN =
   /[\p{Cc}\p{Cs}\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2064\u2066-\u2069\ufeff\u{e0000}-\u{e007f}]/u;
 
-/** `text`, which came from outside, as one line to show, no longer than `most` characters. */
+/** What else draws as nothing, but for the two that say how the sign before them is drawn. */
+const BLANK = /(?![\ufe0e\ufe0f])[\u2800\p{Default_Ignorable_Code_Point}]/u;
+
+/**
+ * `text`, which came from outside, as one line to show, no longer than `most` characters. It is
+ * empty where nothing of it shows.
+ */
 export function shownLine(text: string, most: number): string {
   const line = text.replaceAll(/\s+/g, " ");
-  const characters = Array.from(line).filter((character) => !HIDDEN.test(character));
+  const characters = Array.from(line).filter(
+    (character) => !HIDDEN.test(character) && !BLANK.test(character),
+  );
+  if (!characters.some((character) => /[^\s\ufe0e\ufe0f]/.test(character))) return "";
   const cut = characters.length > most ? [...characters.slice(0, most - 1), "…"] : characters;
   return cut.join("").trim();
 }

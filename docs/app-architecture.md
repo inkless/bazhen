@@ -243,7 +243,8 @@ One build runs in a tab and in Electron. Everything that differs sits behind one
 `Host`, made at startup and handed down with the stores. The browser's column is
 `browserHost()`, but for key bindings and deep links, which wait for the shell's router; the
 Electron column is _(planned)_: today's window has no bridge, so the page in it runs on
-`browserHost()` too, and main does what it can from outside (§6, _Today_):
+`browserHost()` too, and main does what it can from outside (§6, _Today_). A page of another computer
+never gets one:
 
 | Capability              | Browser                                               | Electron                                                  |
 | ----------------------- | ----------------------------------------------------- | --------------------------------------------------------- |
@@ -285,7 +286,19 @@ and no message from the page:
   adds to the API requests of the window's own page. The page reaches neither the socket nor the
   pass. The route is the socket's alone and refuses agents as `/v1/pairing/codes` does. No list shows
   the window as a device, and none removes it.
-- It opens no other computer's Bazhen, also not through a forwarded port: that is for a browser.
+- It opens the Bazhen of the person's other computers too, each a page of its own in a view of its
+  own, one in sight at a time, over their own `ssh` ([remote.md](remote.md#the-desktop-app-on-another-computer)).
+  Such a page has a partition of its own (`persist:<daemon id>`), no preload and no bridge, reaches its
+  own address alone, and can ask main for nothing. Main lets a request of its go only to that
+  address, with a proxy that leads nowhere behind that check, adds the pass to it only while main
+  itself holds the listener there, and opens a link of its in the browser only while it is in sight.
+  Main adds a sandbox policy to its page's headers (`page-rules.ts`), gives the keyboard only to the
+  page shown, never from another program unless the person asked, and takes its title and colour ten
+  times a second at most.
+- The strip that switches between them, the form that adds one and the notices are pages of main's
+  own, with no script and nothing to load. What a person presses there is a link of the scheme
+  `bazhen-app:`, which main follows and lets no page go to. This computer's page may ask by one for the
+  form, and knows that it may by a mark in its user agent; no other computer's page may.
 - The page runs in Chromium's sandbox, in an isolated context, held to that origin. Links and pages
   elsewhere go to the browser, http(s) only, and a redirect elsewhere is refused. A file of the
   notebook at its own address goes to the browser too, as it would take Bazhen's place. The page may
@@ -367,8 +380,8 @@ socket, so the app launched normally is the human. Launched from inside an agent
 would be that agent, which can open no stream.
 
 **Processes and baseline.** Main (windows, the Mac's menu, tray, notifications, deep links,
-proving and starting the daemon), one sandboxed renderer per window, a preload bridge of about
-eight typed calls. No Node in the renderer and no PTY in Electron. Context isolation, sandbox,
+proving and starting the daemon), one sandboxed renderer per page, a preload bridge of about
+eight typed calls for this computer's page alone. No Node in the renderer and no PTY in Electron. Context isolation, sandbox,
 navigation and redirects pinned to the daemon's origin, new windows denied, http(s) links to the
 OS browser, a permission handler allowing notifications and clipboard writes, every IPC message's
 sender frame checked, and fuses in release builds. Starting the daemon is main's alone, never the

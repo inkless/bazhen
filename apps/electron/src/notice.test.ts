@@ -6,7 +6,7 @@ const htmlOf = (url: string) => decodeURIComponent(url.slice(url.indexOf(",") + 
 describe("noticePage", () => {
   it("runs no script, loads nothing and sends nothing", () => {
     expect(htmlOf(noticePage("absent"))).toContain(
-      `content="default-src 'none'; style-src 'unsafe-inline'; form-action 'none'"`,
+      `content="default-src 'none'; style-src 'unsafe-inline'; font-src data:; form-action 'none'"`,
     );
   });
 

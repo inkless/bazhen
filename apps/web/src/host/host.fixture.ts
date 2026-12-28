@@ -69,6 +69,7 @@ export function fakeHost(
       return Promise.resolve();
     },
     download: () => undefined,
+    addComputer: () => undefined,
   };
   return { host, notified, badges, names, copied, opened, stored, page, show };
 }

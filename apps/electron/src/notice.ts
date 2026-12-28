@@ -1,4 +1,4 @@
-import { LOOK } from "./look.ts";
+import { asking, escaped, isOwn, ownPage } from "./own-page.ts";
 
 /** Why Bazhen's page isn't shown. */
 export type Says = "absent" | "older" | "stopped" | "stopping";
@@ -34,45 +34,51 @@ ${commands("bazhen stop", "bazhen start")}
   },
 };
 
-const PREFIX = "data:text/html;charset=utf-8,";
-
-const colour = (name: keyof typeof LOOK.light) =>
-  `light-dark(${LOOK.light[name]}, ${LOOK.dark[name]})`;
-
 const STYLE = `
-:root { color-scheme: light dark; font: 14px/1.5 system-ui, sans-serif; }
-body { margin: 0; min-height: 100vh; display: grid; place-items: center;
-  background: ${colour("bg")}; color: ${colour("text")}; }
+body { display: grid; place-items: center; }
 main { width: min(360px, 100vw - 48px); }
-h1 { margin: 0 0 16px; font-size: 18px; font-weight: 600; line-height: 1.35; text-wrap: balance; }
-p { margin: 0; color: ${colour("muted")}; }
+h1 { text-wrap: balance; overflow-wrap: anywhere; }
+p { overflow-wrap: anywhere; }
 pre { width: fit-content; margin: 8px 0 16px; padding: 4px 10px; border-radius: 6px;
   background: color-mix(in srgb, currentColor 8%, transparent);
-  font: 13px/1.5 ui-monospace, monospace; }`;
+  font: 13px/1.5 ui-monospace, monospace; }
+nav { margin-top: 16px; }`;
 
-/** The address of the app's own page for `what`. It holds no script, no link and no form. */
-export function noticePage(what: Says): string {
-  const { says, how } = NOTICES[what];
-  const html = `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; form-action 'none'">
-<title>Bazhen</title>
-<style>${STYLE}</style>
-</head>
-<body>
-<main>
-<h1>${says}</h1>
-${how}
-</main>
-</body>
-</html>`;
-  return PREFIX + encodeURIComponent(html);
+const page = ({ says, how }: Notice) => ownPage(`<main>\n<h1>${says}</h1>\n${how}\n</main>`, STYLE);
+
+/** The address of the app's own page for `what`. It holds no script. */
+export const noticePage = (what: Says): string => page(NOTICES[what]);
+
+/** Why the page of another computer isn't shown. */
+export type OtherSays =
+  | { readonly kind: "connecting" }
+  /** `why` is told in part by the other computer. */
+  | { readonly kind: "away"; readonly why: string }
+  | { readonly kind: "stopped"; readonly why: string; readonly isRemoved: boolean }
+  | { readonly kind: "page"; readonly what: "stopped" | "stopping" };
+
+const link = (to: string, says: string) =>
+  `<nav><a class="button" href="${asking(to)}">${says}</a></nav>`;
+
+/** The address of the app's own page for the computer called `name`. */
+export function otherNoticePage(name: string, what: OtherSays): string {
+  const called = escaped(name);
+  if (what.kind === "page") return page(NOTICES[what.what]);
+  if (what.kind === "connecting") return page({ says: `Connecting to ${called}…`, how: "" });
+  const why = `<p>${escaped(what.why)}</p>`;
+  if (what.kind === "away") {
+    return page({
+      says: `${called} can't be reached.`,
+      how: `${why}\n<p>It is tried again by itself.</p>\n${link("again", "Try now")}`,
+    });
+  }
+  return what.isRemoved
+    ? page({
+        says: `This app was removed on ${called}.`,
+        how: `${why}\n${link("renew", "Add it again")}`,
+      })
+    : page({ says: `${called} can't be opened.`, how: `${why}\n${link("again", "Try again")}` });
 }
 
-/**
- * Whether `url` is a notice of ours: main alone opens a data: address in the window, as Chromium
- * lets no page go to one.
- */
-export const isNotice = (url: string): boolean => url.startsWith(PREFIX);
+/** Whether `url` is a notice of ours. */
+export const isNotice = isOwn;

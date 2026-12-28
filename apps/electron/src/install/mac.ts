@@ -30,7 +30,7 @@ export function installOnMac(parts: Parts, applications: string, run: Run = runs
   replaceFolder(bundle, (fresh) => {
     copyFolder(join(parts.electron, "Electron.app"), fresh);
     const contents = join(fresh, "Contents");
-    addApp(parts.app, join(contents, "Resources"));
+    addApp(parts, join(contents, "Resources"));
     copyFileSync(join(parts.app, "bazhen.icns"), join(contents, "Resources", "bazhen.icns"));
     const plist = join(contents, "Info.plist");
     for (const [key, value] of Object.entries(SAYS)) {

@@ -10,6 +10,7 @@ const PARTS: Parts = {
   app: APP,
   electron: join(APP, "node_modules", "electron", "dist"),
   icon: join(APP, "..", "web", "public", "icon.svg"),
+  font: join(APP, "..", "..", "design", "fonts", "geist"),
 };
 
 /** Where this system keeps one person's apps, and how one gets there and goes. */

@@ -1,6 +1,16 @@
-import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import {
+  chmodSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { createHash } from "node:crypto";
+import { once } from "node:events";
 import { type IncomingMessage, type Server, createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -16,6 +26,9 @@ import {
 
 const APP = fileURLToPath(new URL("../../apps/electron", import.meta.url));
 const PROGRAM = join(APP, "node_modules/electron/dist/electron");
+const STAND_IN_SSH = fileURLToPath(new URL("ssh.mjs", import.meta.url));
+const BESIDE_IT = fileURLToPath(new URL("alone.mjs", import.meta.url));
+const NEIGHBOUR = fileURLToPath(new URL("neighbour.mjs", import.meta.url));
 const DISPOSABLE = "/etc/bazhen-disposable-host";
 
 /** Throws unless this host exists to be thrown away: elsewhere the windows open on someone's desktop. */
@@ -31,24 +44,46 @@ export interface DesktopOptions {
   session: "x11" | "wayland";
 }
 
+/** Which daemon this computer's is. */
+export const HOME_ID = `host_${"0".repeat(32)}`;
+
 /** A page of Bazhen's stand-in, and what the server was asked for. */
 export interface StandIn {
   readonly origin: string;
   readonly host: string;
   readonly asked: string[];
+  /** The passes its API was shown. */
+  readonly shown: (string | undefined)[];
   /** Has its API refuse whoever doesn't show `pass`; null lets all in. */
   admit(pass: string | null): void;
+  /** Has its pages end with `html` from now on. */
+  adds(html: string): void;
+  /** Has what takes a device off its list send whoever asks on to `url`. */
+  sendsOn(url: string): void;
   close(): Promise<void>;
 }
 
 /** A small server in the daemon's place, whose every path is a page but `/away`, which leaves. */
 export async function standIn(options: { port?: number; away?: string } = {}): Promise<StandIn> {
   const asked: string[] = [];
+  const shown: (string | undefined)[] = [];
   let admitted: string | null = null;
+  let added = "";
+  let elsewhere: string | null = null;
   const isLetIn = ({ headers }: IncomingMessage) =>
     admitted === null || headers.authorization === `Bearer ${admitted}`;
   const server = createServer((request, response) => {
     if (request.url?.startsWith("/v1/") === true) {
+      if (request.url !== "/v1/health") shown.push(request.headers.authorization);
+      if (request.url.startsWith("/v1/devices")) {
+        asked.push(request.url);
+        if (elsewhere !== null && request.url.endsWith("/revoke")) {
+          response.writeHead(307, { location: elsewhere }).end();
+          return;
+        }
+        response.end(JSON.stringify({ devices: [], thisDevice: "dev_app" }));
+        return;
+      }
       response.writeHead(isLetIn(request) ? 200 : 401).end();
       return;
     }
@@ -58,7 +93,7 @@ export async function standIn(options: { port?: number; away?: string } = {}): P
       return;
     }
     response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
-    response.end(PAGE);
+    response.end(PAGE + added);
   });
   server.on("upgrade", (request: IncomingMessage, socket: Duplex) => {
     const accept = createHash("sha1")
@@ -75,8 +110,15 @@ export async function standIn(options: { port?: number; away?: string } = {}): P
     origin: `http://127.0.0.1:${port}`,
     host: `127.0.0.1:${port}`,
     asked,
+    shown,
     admit(pass) {
       admitted = pass;
+    },
+    adds(html) {
+      added = html;
+    },
+    sendsOn(url) {
+      elsewhere = url;
     },
     close: () => closed(server),
   };
@@ -101,6 +143,7 @@ const PAGE = `<!doctype html>
 <style>:root { color-scheme: light dark } body { font: 16px/1.5 sans-serif; margin: 24px }</style>
 <h1>Stand-in</h1>
 <textarea aria-label="Terminal" rows="4" cols="60"></textarea>
+<a href="bazhen-app:add">Add a computer</a>
 <iframe title="A file" sandbox="" srcdoc="<p>written into the page</p>"></iframe>
 <script>
   window.keys = [];
@@ -122,6 +165,20 @@ export interface Desktop {
   pagePid(): Promise<number>;
 }
 
+/** What the stand-in for ssh finds at another computer. */
+export interface Elsewhere {
+  readonly daemonId: string;
+  readonly name?: string;
+  /** Where its Bazhen serves its page. */
+  readonly port: number;
+  readonly pass: string;
+  readonly refused?: { readonly code: string; readonly message: string };
+  /** Nothing answers there. */
+  readonly isGone?: boolean;
+  /** How long it takes to answer, in milliseconds. */
+  readonly takes?: number;
+}
+
 /** Starts the app and tells of its windows, in a home of the test's own. */
 export interface Launcher {
   /** Starts the app, or the one installed at `program`, beside a daemon whose page is at `page`, or none. */
@@ -136,6 +193,19 @@ export interface Launcher {
   stopDaemon(): Promise<void>;
   /** Installs the app for the test's own home, or removes it, and gives that home's data folder. */
   installer(what: "install" | "remove"): string;
+  /** Has ssh reach `computer` by `destination` from now on. */
+  other(destination: string, computer: Elsewhere): void;
+  /** What the app said to the other computers so far, each line as it was. */
+  toldOthers(): string;
+  /** The folder the app keeps its data in. */
+  readonly data: string;
+  /**
+   * Starts the app with no Playwright in it, which answers a page's dialogs and takes its downloads
+   * before the app is asked. Gives what became of each download so far.
+   */
+  alone(): () => readonly string[];
+  /** Starts another program with a window, and gives what has it take the keyboard. */
+  neighbour(): Promise<() => void>;
   /** Starts the app once more beside the running one and waits for that start to end. */
   again(): { readonly status: number | null; readonly said: string };
 }
@@ -149,6 +219,8 @@ declare global {
   var went: string[];
   /** In the app: how often a page's process ended, once a test asks for it. */
   var ended: number;
+  /** In the app: what it drew of a page's colour and title, once a test asks for it. */
+  var drawn: { colours: string[]; titles: string[] };
   /** In the stand-in's page: the chords it was given. */
   var keys: string[];
 }
@@ -159,12 +231,25 @@ export const test = playwrightTest.extend<DesktopOptions & { desktop: Launcher }
     const home = mkdtempSync(join(tmpdir(), "bazhen-desktop-"));
     const run = join(home, "run");
     mkdirSync(join(run, "bazhen"), { recursive: true });
+    const bin = join(home, "bin");
+    mkdirSync(bin);
+    copyFileSync(STAND_IN_SSH, join(bin, "ssh.mjs"));
+    writeFileSync(
+      join(bin, "ssh"),
+      `#!/bin/sh\nexec "${process.execPath}" "${bin}/ssh.mjs" "$@"\n`,
+    );
+    chmodSync(join(bin, "ssh"), 0o755);
+    writeFileSync(join(bin, "said"), "");
     let health = "";
     let daemon: Server | null = null;
     let pass: string | null = null;
     let asks = 0;
     const startDaemon = async (page: string) => {
-      health = JSON.stringify({ status: "ok", protocolId: "a", ...(page !== "older" && { page }) });
+      health = JSON.stringify({
+        status: "ok",
+        protocolId: "a",
+        ...(page !== "older" && { page, daemonId: HOME_ID, computerName: "PC" }),
+      });
       if (daemon !== null) return;
       const started = createServer((asked, answer) => {
         if (asked.url !== "/v1/pass/desktop") {
@@ -188,19 +273,25 @@ export const test = playwrightTest.extend<DesktopOptions & { desktop: Launcher }
       ...displayOf(session),
       HOME: home,
       LANG: "C.UTF-8",
-      PATH: process.env["PATH"] ?? "",
+      PATH: `${bin}:${process.env["PATH"] ?? ""}`,
       XDG_CONFIG_HOME: join(home, "config"),
       // The test's own, as the daemon's socket is in it.
       XDG_RUNTIME_DIR: run,
       XDG_SESSION_TYPE: session,
     };
     const started: ElectronApplication[] = [];
+    const ends: (() => Promise<unknown>)[] = [];
     await use({
       daemon: startDaemon,
       gives(next) {
         pass = next;
       },
       asks: () => asks,
+      other(destination, computer) {
+        writeFileSync(join(bin, `${destination}.json`), JSON.stringify(computer));
+      },
+      toldOthers: () => readFileSync(join(bin, "said"), "utf8"),
+      data: join(home, "config", "Bazhen"),
       stopDaemon,
       async launch(page, program) {
         if (page !== undefined) await startDaemon(page);
@@ -217,6 +308,39 @@ export const test = playwrightTest.extend<DesktopOptions & { desktop: Launcher }
         if (page?.startsWith("http:") === true) await window.waitForURL(`${page}/`);
         return desktop(app, window);
       },
+      alone() {
+        const child = spawn(PROGRAM, ["-r", BESIDE_IT, APP], {
+          env,
+          stdio: ["pipe", "pipe", "inherit"],
+        });
+        const ended = once(child, "exit");
+        ends.push(() => {
+          child.stdin.end();
+          return ended;
+        });
+        let said = "";
+        child.stdout.setEncoding("utf8").on("data", (more: string) => {
+          said += more;
+        });
+        return () => said.split("\n").filter((line) => line !== "");
+      },
+      async neighbour() {
+        const child = spawn(PROGRAM, [`--user-data-dir=${join(home, "neighbour")}`, NEIGHBOUR], {
+          env,
+          stdio: ["pipe", "pipe", "inherit"],
+        });
+        const ended = once(child, "exit");
+        ends.push(() => {
+          child.stdin.end();
+          return ended;
+        });
+        let said = "";
+        child.stdout.setEncoding("utf8").on("data", (more: string) => {
+          said += more;
+        });
+        await expect.poll(() => said).toContain("ready");
+        return () => void child.stdin.write("\n");
+      },
       again() {
         const { status, stderr, error } = spawnSync(PROGRAM, [APP], { env, encoding: "utf8" });
         if (error !== undefined) throw error;
@@ -230,6 +354,7 @@ export const test = playwrightTest.extend<DesktopOptions & { desktop: Launcher }
       },
     });
     for (const app of started) await app.close();
+    for (const end of ends) await end();
     await stopDaemon();
     rmSync(home, { recursive: true, force: true });
   },
@@ -256,8 +381,7 @@ async function desktop(app: ElectronApplication, page: Page): Promise<Desktop> {
     page,
     opened: async () => (await recorded()).opened,
     counts: async () => (await recorded()).counts,
-    pagePid: () =>
-      app.evaluate(({ webContents }) => webContents.getAllWebContents()[0]?.getOSProcessId() ?? 0),
+    pagePid: () => app.evaluate(({ webContents }) => webContents.fromId(1)?.getOSProcessId() ?? 0),
   };
 }
 

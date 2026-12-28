@@ -1,9 +1,11 @@
-import { WebContentsView, shell } from "electron";
-import { findPage } from "./find.ts";
+import { type Session, WebContentsView, shell } from "electron";
+import { type Home, findPage } from "./find.ts";
 import { follow } from "./follow.ts";
 import { whereTo } from "./navigation.ts";
-import { isNotice, noticePage } from "./notice.ts";
+import { noticePage } from "./notice.ts";
+import { type Asked, askedBy, isOwn } from "./own-page.ts";
 import { isApi, passFrom, withPass } from "./pass.ts";
+import { type Clock, newest } from "./newest.ts";
 import { mayUse } from "./permissions.ts";
 import { zoomedBy } from "./zoom.ts";
 
@@ -16,14 +18,51 @@ const NOTIFIED_ROUTE = "/needs-you";
 const LOOK_EVERY_MS = 2_000;
 /** The origin while no page of Bazhen's is shown, which no address has. */
 const NOWHERE = "";
+/**
+ * What this computer's own page finds in its browser's name, and no other computer's: it may ask
+ * the app to add one.
+ */
+const HOME_MARK = "BazhenComputers/1";
+
+const CLOCK: Clock = {
+  now: () => performance.now(),
+  after: (ms, run) => void setTimeout(run, ms),
+};
 
 /** What a page tells the window it is in. */
 export interface Tells {
   titled(title: string): void;
   /** The page's own ground, or null where it says none. */
   coloured(colour: string | null): void;
+  /** Another page came into its view, which has the keyboard only if the window gives it. */
+  came(): void;
   /** It went where a click on one of its notifications takes it. */
   notified(): void;
+  /** A link of the app's own was followed, in this computer's page or in one of the app's. */
+  asked(asked: Asked): void;
+}
+
+/** What differs from one computer's page to another's. */
+export interface Side {
+  /** What it keeps things in: null for the app's own, which this computer's page has. */
+  readonly session: Session | null;
+  readonly spellcheck: boolean;
+  /** Whether the page may have the browser's own `alert`, `confirm` and `prompt`. */
+  readonly mayInterrupt: boolean;
+  /** Whether Bazhen's page may ask the app for something. The app's own pages always may. */
+  readonly mayAsk: boolean;
+  /** Whether it may open the person's browser now. */
+  mayOpenOutside(): boolean;
+  /** The pass to add to what the page asks at its own address. */
+  pass(): string | null;
+  /** The page was refused. */
+  refused(origin: string): void;
+  /** The page couldn't be loaded. */
+  failed(): void;
+  /** The page's process ended. */
+  stopped(): void;
+  /** The page does nothing but tell the app its title or its colour again. */
+  flooded(): void;
 }
 
 function openOutside(url: string): void {
@@ -33,14 +72,10 @@ function openOutside(url: string): void {
 }
 
 /**
- * The page of one computer's Bazhen, in a view of its own: here that of the daemon on `socket`, the
- * person's own, whose id is `uid`. The page gets what it gets in a browser and no more: main reads
- * its title, its colour and its address, and it can ask main for nothing.
+ * A view for one computer's page. The page gets what it gets in a browser and no more: main reads
+ * its title, its colour and its address, and it can ask main for nothing but what `side` lets it.
  */
-export function openPage(
-  { socket, uid, spellcheck }: { socket: string; uid: number; spellcheck: boolean },
-  tells: Tells,
-): WebContentsView {
+export function pageView(side: Side, tells: Tells) {
   let origin = NOWHERE;
   /** Where in Bazhen the page was last, to open it there again. */
   let route = "/";
@@ -52,7 +87,11 @@ export function openPage(
       contextIsolation: true,
       nodeIntegration: false,
       webviewTag: false,
-      spellcheck,
+      // The window gives the keyboard to the page it shows, and a page takes it from no other.
+      focusOnNavigation: false,
+      spellcheck: side.spellcheck,
+      disableDialogs: !side.mayInterrupt,
+      ...(side.session !== null && { session: side.session }),
     },
   });
   const page = view.webContents;
@@ -61,25 +100,8 @@ export function openPage(
     // A load that fails is `did-fail-load`'s to answer, below.
     page.loadURL(url).catch(() => undefined);
   };
-  const following = follow({
-    now: () => performance.now(),
-    open: (at) => {
-      origin = at;
-      load(`${origin}${route}`);
-    },
-    say: (what) => {
-      origin = NOWHERE;
-      leavesNotice = true;
-      load(noticePage(what));
-    },
-  });
-  const pass = passFrom(socket, () => performance.now());
-  const look = async () => {
-    const found = await findPage(socket, uid);
-    if (typeof found === "object") await pass.check(found.page);
-    if (page.isDestroyed()) return;
-    following.found(found);
-    setTimeout(() => void look(), LOOK_EVERY_MS);
+  const outside = (url: string) => {
+    if (side.mayOpenOutside()) openOutside(url);
   };
 
   page.session.setPermissionRequestHandler((_page, permission, answer, details) => {
@@ -92,16 +114,16 @@ export function openPage(
   page.session.webRequest.onBeforeSendHeaders(({ url, frame, requestHeaders }, send) => {
     // The page's own requests alone: a frame in it shows a file, which asks for nothing.
     const isPages = frame?.parent === null && isApi(url, origin);
-    send({ requestHeaders: isPages ? withPass(requestHeaders, pass.held()) : requestHeaders });
+    send({ requestHeaders: isPages ? withPass(requestHeaders, side.pass()) : requestHeaders });
   });
   page.session.webRequest.onCompleted(({ url, statusCode }) => {
-    if (statusCode === 401 && isApi(url, origin)) void pass.refused(origin);
+    if (statusCode === 401 && isApi(url, origin)) side.refused(origin);
   });
 
   page.setWindowOpenHandler(({ url }) => {
     const place = whereTo(url, origin);
     if (place === "window") load(url);
-    if (place === "browser") openOutside(url);
+    if (place === "browser") outside(url);
     return { action: "deny" };
   });
   page.on("will-frame-navigate", (event) => {
@@ -110,22 +132,26 @@ export function openPage(
     const place = whereTo(event.url, origin);
     if (place === "window") return;
     event.preventDefault();
-    if (place === "browser" && event.isMainFrame) openOutside(event.url);
+    if (!event.isMainFrame) return;
+    const asked = askedBy(event.url);
+    // By what is in the window, not by `getURL`, which may name a page that is only on its way.
+    if (asked !== null && (side.mayAsk || isOwn(page.mainFrame.url))) tells.asked(asked);
+    else if (place === "browser") outside(event.url);
   });
   page.on("will-redirect", (event) => {
     if (whereTo(event.url, origin) === "window") return;
     event.preventDefault();
     // Whatever sends the window elsewhere isn't Bazhen, which never does.
-    if (event.isMainFrame) following.failed();
+    if (event.isMainFrame) side.failed();
   });
 
   page.on("did-fail-load", (_event, code, _why, _url, isMainFrame) => {
-    if (isMainFrame && code !== ABORTED) following.failed();
+    if (isMainFrame && code !== ABORTED) side.failed();
   });
   page.on("render-process-gone", () => {
     // Where it was may be what stopped it.
     route = "/";
-    following.stopped();
+    side.stopped();
   });
   const cameTo = (url: string) => {
     const { origin: at, pathname, search, hash } = new URL(url);
@@ -133,7 +159,8 @@ export function openPage(
   };
   page.on("did-navigate", (_event, url) => {
     cameTo(url);
-    if (!leavesNotice || isNotice(url)) return;
+    tells.came();
+    if (!leavesNotice || isOwn(url)) return;
     leavesNotice = false;
     // Or going back would leave Bazhen for the notice.
     page.navigationHistory.clear();
@@ -158,9 +185,68 @@ export function openPage(
   // This window has no such key, and Electron would refuse the close without asking.
   page.on("will-prevent-unload", (event) => event.preventDefault());
 
-  page.on("did-change-theme-color", (_event, colour) => tells.coloured(colour));
-  page.on("page-title-updated", (_event, title) => tells.titled(title));
+  const floods = () => {
+    if (origin !== NOWHERE && !page.isDestroyed()) side.flooded();
+  };
+  const coloured = newest(CLOCK, (colour: string | null) => tells.coloured(colour), floods);
+  const titled = newest(CLOCK, (title: string) => tells.titled(title), floods);
+  page.on("did-change-theme-color", (_event, colour) => coloured(colour));
+  page.on("page-title-updated", (_event, title) => titled(title));
 
+  return {
+    view,
+    /** Opens Bazhen's page at `at`, where in it the page was last. */
+    open: (at: string) => {
+      origin = at;
+      load(`${origin}${route}`);
+    },
+    /** Shows `notice`, a page of the app's own, in its place. */
+    say: (notice: string) => {
+      origin = NOWHERE;
+      leavesNotice = true;
+      load(notice);
+    },
+  };
+}
+
+/** The page of the daemon on `socket`, this computer's and the person's own, whose id is `uid`. */
+export function openHome(
+  { socket, uid, spellcheck }: { socket: string; uid: number; spellcheck: boolean },
+  tells: Tells & { found(home: Home): void },
+): WebContentsView {
+  const pass = passFrom(socket, () => performance.now());
+  const { view, open, say } = pageView(
+    {
+      session: null,
+      spellcheck,
+      mayInterrupt: true,
+      mayAsk: true,
+      mayOpenOutside: () => true,
+      pass: pass.held,
+      refused: (origin) => void pass.refused(origin),
+      failed: () => following.failed(),
+      stopped: () => following.stopped(),
+      flooded: () => following.stopped(),
+    },
+    tells,
+  );
+  const page = view.webContents;
+  page.setUserAgent(`${page.getUserAgent()} ${HOME_MARK}`);
+  const following = follow({
+    now: () => performance.now(),
+    open,
+    say: (what) => say(noticePage(what)),
+  });
+  const look = async () => {
+    const found = await findPage(socket, uid);
+    if (typeof found === "object") {
+      tells.found(found);
+      await pass.check(found.page);
+    }
+    if (page.isDestroyed()) return;
+    following.found(found);
+    setTimeout(() => void look(), LOOK_EVERY_MS);
+  };
   void look();
   return view;
 }

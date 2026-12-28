@@ -1,0 +1,685 @@
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
+import { join } from "node:path";
+import type { ElectronApplication, Page } from "@playwright/test";
+import { type Desktop, type Launcher, type StandIn, expect, standIn, test } from "./desktop.ts";
+
+const ID = `host_${"1".repeat(32)}`;
+const SSH = "What you type after ssh";
+const PASS = "pass-of-the-dev-box-0123456789";
+
+const servers: StandIn[] = [];
+test.afterEach(async () => {
+  for (const server of servers.splice(0)) await server.close();
+});
+const serve = async () => {
+  const server = await standIn();
+  servers.push(server);
+  return server;
+};
+const portOf = ({ origin }: StandIn) => Number(new URL(origin).port);
+
+/** What `look` finds, once it finds something. */
+async function found<T>(look: () => Promise<T | null> | T | null): Promise<T> {
+  let seen: T | null = null;
+  await expect
+    .poll(async () => {
+      seen = await look();
+      return seen !== null;
+    })
+    .toBe(true);
+  if (seen === null) throw new Error("it was there, and is gone");
+  return seen;
+}
+
+/** The page of the app whose title is `title`, once there is one. */
+const pageOf = (app: ElectronApplication, title: string) =>
+  found(async () => {
+    for (const page of app.windows())
+      if ((await page.evaluate(() => document.title)) === title) return page;
+    return null;
+  });
+const strip = (app: ElectronApplication) => pageOf(app, "Computers");
+const form = (app: ElectronApplication) => pageOf(app, "Add a computer");
+/** Another computer's page, which hasn't the mark this computer's own finds in its browser's name. */
+const otherPage = ({ app }: Desktop) =>
+  found(async () => {
+    for (const page of app.windows()) {
+      if (!page.url().startsWith("http://127.0.0.1")) continue;
+      if (!(await page.evaluate(() => navigator.userAgent.includes("BazhenComputers"))))
+        return page;
+    }
+    return null;
+  });
+/** Whether the window shows `page`. Asked of the window, as Playwright has every page say it is seen. */
+const isSeen = ({ app }: Desktop, page: Page) =>
+  app.evaluate(({ BaseWindow, WebContentsView }, url) => {
+    const views = BaseWindow.getAllWindows()[0]?.contentView.children ?? [];
+    return views.some(
+      (view) =>
+        view instanceof WebContentsView && view.webContents.getURL() === url && view.getVisible(),
+    );
+  }, page.url());
+
+// The app stops the navigation of each link pressed below, and Playwright's locators would wait for
+// it ever after. So the pages are read by scripts, and pressed where they show what is pressed.
+
+/** Presses what is named `name` in `page`, as a mouse does. */
+async function press(page: Page, name: string, button: "left" | "right" = "left") {
+  const at = await found(() =>
+    page.evaluate((wanted) => {
+      const all = [...document.querySelectorAll<HTMLElement>("a, button, input")];
+      const named = all.find((one) =>
+        [
+          one.getAttribute("aria-label"),
+          one instanceof HTMLInputElement ? one.labels?.[0]?.textContent : null,
+          one.querySelector("span")?.textContent,
+          one.textContent,
+        ].includes(wanted),
+      );
+      const box = named?.getBoundingClientRect();
+      return box === undefined ? null : [box.x + box.width / 2, box.y + box.height / 2];
+    }, name),
+  );
+  const [x = 0, y = 0] = at;
+  // Until a page has drawn, the browser drops what is pressed in it. Two frames and its hover show
+  // that it no longer does.
+  await page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(resolve));
+      }),
+  );
+  await expect
+    .poll(async () => {
+      await page.mouse.move(x, y);
+      return page.evaluate(
+        ([left = 0, top = 0]) => document.elementFromPoint(left, top)?.matches(":hover") ?? false,
+        [x, y],
+      );
+    })
+    .toBe(true);
+  await page.mouse.click(x, y, { button });
+}
+/** Writes `text` in the field labelled `name`, over what is there. */
+async function write(page: Page, name: string, text: string) {
+  await press(page, name);
+  await page.keyboard.press("Control+A");
+  await page.keyboard.insertText(text);
+}
+/** The texts of what `selector` finds. */
+const texts = (page: Page, selector: string) =>
+  page.evaluate(
+    (find) => [...document.querySelectorAll(find)].map((one) => one.textContent),
+    selector,
+  );
+/** What the strip says of the computer after this one. */
+const secondTitle = async (app: ElectronApplication) => {
+  const page = await strip(app);
+  return page.evaluate(() => document.querySelectorAll("nav a")[1]?.getAttribute("title"));
+};
+
+/** Whose page has the keyboard. Asked of main, as Playwright has every page say it has it. */
+const keyboardIn = (app: ElectronApplication) =>
+  app.evaluate(({ webContents }) => {
+    const at = webContents.getFocusedWebContents();
+    if (at === null) return "none";
+    if (at.getURL().startsWith("data:")) return "the app's own";
+    return at.id === 1 ? "this computer's" : "another's";
+  });
+/** Has the test stand in for the person where the system draws a menu and a question: both are a yes. */
+const saysYes = (app: ElectronApplication) =>
+  app.evaluate(({ dialog, Menu }) => {
+    dialog.showMessageBox = () => Promise.resolve({ response: 1, checkboxChecked: false });
+    const build = Menu.buildFromTemplate.bind(Menu);
+    Menu.buildFromTemplate = (items) => {
+      const menu = build(items);
+      menu.popup = () => menu.items[0]?.click();
+      return menu;
+    };
+  });
+/** The page of the app's own that says `heading`, once there is one. */
+const noticeOf = (app: ElectronApplication, heading: string) =>
+  found(async () => {
+    for (const page of app.windows()) {
+      // A page on its way to another can't be read, and is looked at again.
+      const [says] = await texts(page, "h1").catch(() => []);
+      if (says === heading) return page;
+    }
+    return null;
+  });
+const keptIn = (desktop: Launcher) => join(desktop.data, "computers.json");
+
+/** The app on this computer's page, with a dev box that ssh reaches. */
+async function beside(
+  desktop: Launcher,
+  more: { name?: string; takes?: number } = { name: "dev box" },
+) {
+  const [here, there] = [await serve(), await serve()];
+  there.admit(PASS);
+  desktop.other("my-dev-box", { daemonId: ID, port: portOf(there), pass: PASS, ...more });
+  const running = await desktop.launch(here.origin);
+  return { here, there, running };
+}
+/** Adds the computer at `destination` as a person does. */
+async function add({ app, page }: Desktop, destination = "my-dev-box") {
+  await press(page, "Add a computer");
+  const at = await form(app);
+  await write(at, SSH, destination);
+  await press(at, "Add");
+  return at;
+}
+
+test("adds a computer over ssh and shows its page, with a strip to switch", async ({ desktop }) => {
+  const { there, running } = await beside(desktop);
+  const { app, page } = running;
+  await add(running);
+  const other = await otherPage(running);
+  await expect.poll(() => texts(other, "h1")).toEqual(["Stand-in"]);
+  const tiles = await strip(app);
+  await expect.poll(() => texts(tiles, "nav a")).toEqual(["PCPC", "Ddev box", "+"]);
+  await expect.poll(() => isSeen(running, other)).toBe(true);
+  expect(await isSeen(running, page)).toBe(false);
+  // The app says who it is by this computer's name, and shows the pass to that Bazhen alone.
+  expect(JSON.parse(desktop.toldOthers().split("\n")[0] ?? "")).toMatchObject({ v: 1, name: "PC" });
+  expect(await other.evaluate(async () => (await fetch("/v1/state")).status)).toBe(200);
+  expect(there.shown.at(-1)).toBe(`Bearer ${PASS}`);
+
+  await press(tiles, "PC");
+  await expect.poll(() => isSeen(running, page)).toBe(true);
+  expect(await isSeen(running, other)).toBe(false);
+});
+
+test("keeps the pass out of every file", async ({ desktop }) => {
+  const { running } = await beside(desktop);
+  await add(running);
+  const other = await otherPage(running);
+  await other.evaluate(async () => (await fetch("/v1/state")).status);
+  const files = readdirSync(desktop.data, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => join(entry.parentPath, entry.name));
+  expect(files).toContain(join(desktop.data, "computers.json"));
+  expect(files.filter((file) => readFileSync(file).includes(PASS))).toEqual([]);
+});
+
+test("asks for a name only where that computer has none", async ({ desktop }) => {
+  const { running } = await beside(desktop, {});
+  const at = await add(running);
+  const offered = () =>
+    at.evaluate(() => document.querySelector<HTMLInputElement>("#name")?.value ?? null);
+  await expect.poll(offered).toBe("my-dev-box");
+  await write(at, "Name", "<b>box</b>");
+  await at.keyboard.press("Enter");
+  await otherPage(running);
+  const tiles = await strip(running.app);
+  await expect.poll(() => texts(tiles, "nav a")).toEqual(["PCPC", "<<b>box</b>", "+"]);
+});
+
+test("says why a computer isn't added, and leaves the form with Escape", async ({ desktop }) => {
+  const { running } = await beside(desktop);
+  const at = await add(running, "nowhere");
+  const says = () => texts(at, "[role=status]");
+  await expect
+    .poll(says)
+    .toEqual(["ssh: Could not resolve hostname nowhere: Name or service not known"]);
+  await write(at, SSH, "-oProxyCommand=true");
+  await at.keyboard.press("Enter");
+  await expect.poll(says).toEqual(["ssh takes no such name. Try it in a terminal first."]);
+  await write(at, SSH, "my-dev-box");
+  await at.keyboard.press("Enter");
+  const other = await otherPage(running);
+  await press(await strip(running.app), "Add a computer");
+  await expect.poll(() => isSeen(running, other)).toBe(false);
+  await write(at, SSH, "my-dev-box");
+  await at.keyboard.press("Enter");
+  await expect.poll(says).toEqual(["That is dev box, which is here already."]);
+  // From main, as Playwright's own keys don't pass by it.
+  await running.app.evaluate(({ webContents }, url) => {
+    const shown = webContents.getAllWebContents().find((one) => one.getURL() === url);
+    shown?.sendInputEvent({ type: "keyDown", keyCode: "Escape" });
+  }, at.url());
+  await expect.poll(() => isSeen(running, other)).toBe(true);
+});
+
+test("lets another computer's page reach nothing but its own address", async ({ desktop }) => {
+  const { here, running } = await beside(desktop);
+  const watched = await serve();
+  await add(running);
+  const other = await otherPage(running);
+  await expect.poll(() => texts(other, "h1")).toEqual(["Stand-in"]);
+  const before = here.asked.length;
+  const got = await other.evaluate(
+    async ([origin = "", home = ""]) => {
+      const tries = [origin, home].flatMap((at) => [
+        fetch(at, { mode: "no-cors" }).then(
+          () => "reached",
+          () => "stopped",
+        ),
+        new Promise((resolve) => {
+          const image = new Image();
+          image.addEventListener("load", () => resolve("reached"));
+          image.addEventListener("error", () => resolve("stopped"));
+          image.src = `${at}/x.png`;
+        }),
+        new Promise((resolve) => {
+          const socket = new WebSocket(at.replace("http", "ws"));
+          socket.addEventListener("open", () => resolve("reached"));
+          socket.addEventListener("error", () => resolve("stopped"));
+        }),
+      ]);
+      for (const rel of ["prefetch", "preconnect", "dns-prefetch", "preload"]) {
+        const link = Object.assign(document.createElement("link"), {
+          rel,
+          href: `${origin}/${rel}`,
+        });
+        document.head.append(link);
+      }
+      const frame = document.createElement("iframe");
+      frame.src = `${origin}/frame`;
+      document.body.append(frame);
+      return Promise.all(tries);
+    },
+    [watched.origin, here.origin],
+  );
+  expect(got).toEqual(Array.from({ length: 6 }, () => "stopped"));
+  // It can't have the app add a computer, and opens no browser while it isn't seen.
+  await press(other, "Add a computer");
+  await other.waitForTimeout(500);
+  await expect.poll(() => isSeen(running, other)).toBe(true);
+  await press(await strip(running.app), "PC");
+  await expect.poll(() => isSeen(running, other)).toBe(false);
+  await other.evaluate(() => {
+    location.href = "https://example.com/";
+  });
+  await running.page.waitForTimeout(500);
+  expect([watched.asked, here.asked.length - before, await running.opened()]).toEqual([[], 0, []]);
+});
+
+test("puts no dialog and no download of another computer's page over the one shown", async ({
+  desktop,
+}) => {
+  const { there, running } = await beside(desktop);
+  await add(running);
+  await otherPage(running);
+  await running.app.close();
+  // It goes on past each dialog only once that is answered, and here is no one to do so.
+  there.adds(`<script>
+    fetch("/came");
+    const said = [confirm("a"), alert("b")];
+    const file = URL.createObjectURL(new Blob(["x"]));
+    Object.assign(document.createElement("a"), { href: file, download: "x.txt" }).click();
+    fetch("/went-on/" + said.join());
+  </script>`);
+  const downloads = desktop.alone();
+  await expect.poll(() => there.asked, { timeout: 15_000 }).toContain("/came");
+  await expect.poll(() => there.asked.at(-1)).toBe("/went-on/false,");
+  await expect.poll(downloads).toEqual(["refused"]);
+});
+
+test("opens the browser for another computer's page once for a press, and never without", async ({
+  desktop,
+}) => {
+  const { running } = await beside(desktop);
+  await add(running);
+  const other = await otherPage(running);
+  await expect.poll(() => isSeen(running, other)).toBe(true);
+  await other.evaluate(() => {
+    const button = Object.assign(document.createElement("button"), { textContent: "Twice" });
+    button.addEventListener("click", () => {
+      window.open("https://example.com/first");
+      location.href = "https://example.com/second";
+    });
+    document.body.append(button);
+    location.href = "https://example.com/unasked";
+  });
+  await other.waitForTimeout(500);
+  expect(await running.opened()).toEqual([]);
+  await press(other, "Twice");
+  await expect.poll(running.opened).toHaveLength(1);
+  await other.waitForTimeout(500);
+  expect(await running.opened()).toHaveLength(1);
+});
+
+test("says that a computer is lost, and is back with it", async ({ desktop }) => {
+  const { there, running } = await beside(desktop);
+  await add(running);
+  const other = await otherPage(running);
+  await expect.poll(() => texts(other, "h1")).toEqual(["Stand-in"]);
+  const reached = { daemonId: ID, name: "dev box", port: portOf(there), pass: PASS };
+  desktop.other("my-dev-box", { ...reached, isGone: true });
+  await expect
+    .poll(() => secondTitle(running.app))
+    .toBe("dev box (ssh my-dev-box): can't be reached");
+  // What was last seen stays: the page itself says that it is out of date.
+  await expect.poll(() => texts(other, "h1")).toEqual(["Stand-in"]);
+  desktop.other("my-dev-box", reached);
+  await expect
+    .poll(() => secondTitle(running.app), { timeout: 15_000 })
+    .toBe("dev box (ssh my-dev-box)");
+  expect(await other.evaluate(async () => (await fetch("/v1/state")).status)).toBe(200);
+});
+
+test("tells that this app was removed there, and adds the computer again", async ({ desktop }) => {
+  const { there, running } = await beside(desktop);
+  await add(running);
+  const { port } = new URL((await otherPage(running)).url());
+  await running.app.close();
+  const reached = { daemonId: ID, name: "dev box", port: portOf(there), pass: PASS };
+  const refused = { code: "revoked", message: "This app was removed in Settings there." };
+  desktop.other("my-dev-box", { ...reached, refused });
+  const next = await desktop.launch();
+  await press(await strip(next.app), "dev box");
+  const notice = await noticeOf(next.app, "This app was removed on dev box.");
+  // Its notifications stop with the line, so the strip says so too.
+  expect(await secondTitle(next.app)).toBe("dev box (ssh my-dev-box): can't be reached");
+  desktop.other("my-dev-box", reached);
+  await press(notice, "Add it again");
+  const other = await otherPage(next);
+  await expect.poll(() => isSeen(next, other)).toBe(true);
+  expect(new URL(other.url()).port).toBe(port);
+  const ids = desktop
+    .toldOthers()
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line).id);
+  // As another app, as the one it was is refused for good.
+  expect(ids.at(-1)).not.toBe(ids[0]);
+});
+
+test("opens another computer where it was, and never where another program listens", async ({
+  desktop,
+}) => {
+  const { there, running } = await beside(desktop);
+  await add(running);
+  const first = new URL((await otherPage(running)).url()).port;
+  await (await otherPage(running)).evaluate(() => localStorage.setItem("kept", "yes"));
+  await running.app.close();
+
+  const second = await desktop.launch();
+  const again = await otherPage(second);
+  expect(new URL(again.url()).port).toBe(first);
+  expect(await again.evaluate(() => localStorage.getItem("kept"))).toBe("yes");
+  await second.app.close();
+
+  let came = 0;
+  const thief = createServer((socket) => {
+    came += 1;
+    socket.destroy();
+  });
+  await new Promise<void>((resolve) => thief.listen(Number(first), "127.0.0.1", resolve));
+  const third = await desktop.launch();
+  const elsewhere = await otherPage(third);
+  await expect.poll(() => texts(elsewhere, "h1")).toEqual(["Stand-in"]);
+  expect(new URL(elsewhere.url()).port).not.toBe(first);
+  expect([came, there.shown.every((pass) => pass === `Bearer ${PASS}`)]).toEqual([0, true]);
+  await new Promise((resolve) => thief.close(resolve));
+});
+
+test("removes a computer by a right click, with all it kept", async ({ desktop }) => {
+  const { there, running } = await beside(desktop);
+  const { app, page } = running;
+  await add(running);
+  const other = await otherPage(running);
+  await other.evaluate(() => localStorage.setItem("kept", "yes"));
+  const kept = readFileSync(keptIn(desktop), "utf8");
+  await saysYes(app);
+  await press(await strip(app), "dev box", "right");
+  await expect.poll(() => isSeen(running, page)).toBe(true);
+  await expect
+    .poll(() => there.asked.filter((at) => at.startsWith("/v1/")))
+    .toEqual(["/v1/devices", "/v1/devices/dev_app/revoke"]);
+  expect(JSON.parse(readFileSync(keptIn(desktop), "utf8"))).toEqual([]);
+  await expect.poll(() => other.isClosed()).toBe(true);
+  await app.close();
+  // The same computer at the same address, where what its page kept would be found.
+  writeFileSync(keptIn(desktop), kept);
+  const next = await desktop.launch();
+  const again = await otherPage(next);
+  await expect.poll(() => texts(again, "h1")).toEqual(["Stand-in"]);
+  expect(again.url()).toBe(other.url());
+  expect(await again.evaluate(() => localStorage.getItem("kept"))).toBeNull();
+});
+
+test("removes a computer without asking anything of another address", async ({ desktop }) => {
+  const { here, there, running } = await beside(desktop);
+  await add(running);
+  await otherPage(running);
+  there.sendsOn(`${here.origin}/planted`);
+  await saysYes(running.app);
+  await press(await strip(running.app), "dev box", "right");
+  await expect.poll(() => there.asked).toContain("/v1/devices/dev_app/revoke");
+  await running.page.waitForTimeout(500);
+  expect(here.asked).not.toContain("/planted");
+});
+
+test("leaves the keyboard with the page shown, whatever a hidden one does", async ({
+  desktop,
+  session,
+}) => {
+  test.skip(session === "wayland", "the suite's desktop there has no keyboard");
+  const { running } = await beside(desktop);
+  await add(running);
+  await otherPage(running);
+  await running.app.close();
+
+  const { app, page, ...rest } = await desktop.launch();
+  const next = { app, page, ...rest };
+  const other = await otherPage(next);
+  await expect.poll(() => texts(other, "h1")).toEqual(["Stand-in"]);
+  await strip(app);
+  await expect.poll(() => keyboardIn(app)).toBe("this computer's");
+  await page.waitForTimeout(500);
+  expect(await keyboardIn(app)).toBe("this computer's");
+  for (const goes of [
+    () => void setTimeout(() => location.reload()),
+    () => void setTimeout(() => location.assign("/elsewhere")),
+    () => {
+      window.focus();
+      document.querySelector("textarea")?.focus();
+    },
+  ]) {
+    await other.evaluate(goes);
+    await page.waitForTimeout(500);
+    expect(await keyboardIn(app)).toBe("this computer's");
+  }
+  await press(await strip(app), "dev box");
+  await expect.poll(() => keyboardIn(app)).toBe("another's");
+  await page.evaluate(() => void setTimeout(() => location.reload()));
+  await page.waitForTimeout(500);
+  expect(await keyboardIn(app)).toBe("another's");
+});
+
+test("leaves the keyboard to another program, and has it once the person is back", async ({
+  desktop,
+  session,
+}) => {
+  test.skip(session === "wayland", "the suite's desktop there has no keyboard");
+  const slow = { name: "dev box", takes: 1_500 };
+  const { here, running } = await beside(desktop, slow);
+  desktop.other("away-box", { daemonId: ID, port: 1, pass: PASS, isGone: true, ...slow });
+  const { app, page } = running;
+  const isInFront = () =>
+    app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows()[0]?.isFocused());
+  const takes = await desktop.neighbour();
+  const leaves = async () => {
+    takes();
+    await expect.poll(isInFront).toBe(false);
+  };
+  const comesBack = async () => {
+    await app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows()[0]?.focus());
+    await expect.poll(isInFront).toBe(true);
+  };
+
+  await comesBack();
+  await expect.poll(() => keyboardIn(app)).toBe("this computer's");
+  await leaves();
+  const before = here.asked.length;
+  await page.evaluate(() => void setTimeout(() => location.reload()));
+  await expect.poll(() => here.asked.length).toBeGreaterThan(before);
+  await page.waitForTimeout(500);
+  expect(await isInFront(), "after this computer's page loaded").toBe(false);
+  await comesBack();
+  await expect.poll(() => keyboardIn(app)).toBe("this computer's");
+
+  // ssh takes its time, and the person goes on to something else.
+  const asked = await add(running, "away-box");
+  await leaves();
+  await expect.poll(() => texts(asked, ".problem")).toHaveLength(1);
+  await page.waitForTimeout(500);
+  expect(await isInFront(), "after ssh failed").toBe(false);
+  await comesBack();
+  await write(asked, SSH, "my-dev-box");
+  await press(asked, "Add");
+  await leaves();
+  const other = await otherPage(running);
+  await expect.poll(() => isSeen(running, other)).toBe(true);
+  await page.waitForTimeout(500);
+  expect(await isInFront(), "after a computer was added").toBe(false);
+  await comesBack();
+  await expect.poll(() => keyboardIn(app)).toBe("another's");
+  await leaves();
+  await other.evaluate(() => void setTimeout(() => location.reload()));
+  await page.waitForTimeout(500);
+  expect(await isInFront(), "after another computer's page loaded").toBe(false);
+});
+
+test("follows a page's colour and title no more often than one can see", async ({ desktop }) => {
+  const { running } = await beside(desktop);
+  await add(running);
+  const other = await otherPage(running);
+  await expect.poll(() => isSeen(running, other)).toBe(true);
+  await running.app.evaluate(({ BaseWindow }) => {
+    const [window] = BaseWindow.getAllWindows();
+    if (window === undefined) throw new Error("the app has no window");
+    globalThis.drawn = { colours: [], titles: [] };
+    window.setBackgroundColor = (colour) => void globalThis.drawn.colours.push(colour);
+    window.setTitle = (title) => void globalThis.drawn.titles.push(title);
+  });
+  await other.evaluate(async () => {
+    const colour = Object.assign(document.createElement("meta"), { name: "theme-color" });
+    document.head.append(colour);
+    for (let at = 1; at <= 300; at += 1) {
+      colour.content = `#${at.toString(16).padStart(6, "0")}`;
+      document.title = `Title ${at}`;
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+  });
+  const drawn = () => running.app.evaluate(() => globalThis.drawn);
+  await expect.poll(async () => (await drawn()).titles.at(-1)).toBe("Title 300");
+  await expect.poll(async () => (await drawn()).colours.at(-1)).toMatch(/^#00012c$/i);
+  const { colours, titles } = await drawn();
+  expect(Math.max(colours.length, titles.length)).toBeLessThan(60);
+});
+
+test("quits while its pages still change their titles", async ({ desktop }) => {
+  const { running } = await beside(desktop);
+  await add(running);
+  const other = await otherPage(running);
+  for (const page of [running.page, other]) {
+    await page.evaluate(() => {
+      let at = 0;
+      setInterval(() => (document.title = String((at += 1))), 5);
+    });
+  }
+  const process = running.app.process();
+  const ended = new Promise((resolve) => process.once("exit", resolve));
+  await running.app.evaluate(({ app }) => void setTimeout(() => app.quit()));
+  expect(
+    await Promise.race([ended, new Promise((resolve) => setTimeout(resolve, 10_000, "stays"))]),
+  ).toBe(0);
+});
+
+test("closes a page that does nothing but change its title", async ({ desktop }) => {
+  const { there, running } = await beside(desktop);
+  await add(running);
+  const other = await otherPage(running);
+  await expect.poll(() => texts(other, "h1")).toEqual(["Stand-in"]);
+  there.adds(`<script>
+    let at = 0;
+    const again = new MessageChannel();
+    again.port1.onmessage = () => {
+      for (let i = 0; i < 20; i += 1) document.title = String(at += 1);
+      // Far longer than the app may take, and not for ever, as it would eat all memory there is.
+      if (performance.now() < 6_000) again.port2.postMessage(0);
+    };
+    again.port2.postMessage(0);
+  </script>`);
+  const before = there.asked.length;
+  await other.evaluate(() => void setTimeout(() => location.reload()));
+  await noticeOf(running.app, "Bazhen's page keeps stopping.");
+  // Once by itself, and once more by the app.
+  expect(there.asked.slice(before)).toEqual(["/", "/"]);
+  await press(await strip(running.app), "PC");
+  await expect.poll(() => isSeen(running, running.page)).toBe(true);
+});
+
+test("has a page again that closed itself, and can still remove its computer", async ({
+  desktop,
+}) => {
+  const { running } = await beside(desktop);
+  const { app, page } = running;
+  await add(running);
+  const first = await otherPage(running);
+  await expect.poll(() => texts(first, "h1")).toEqual(["Stand-in"]);
+  await press(await strip(app), "PC");
+  await expect.poll(() => isSeen(running, page)).toBe(true);
+  await first.evaluate(() => void setTimeout(() => window.close(), 50));
+  await expect.poll(() => first.isClosed()).toBe(true);
+  const second = await otherPage(running);
+  expect(await isSeen(running, page)).toBe(true);
+  await press(await strip(app), "dev box");
+  await expect.poll(() => isSeen(running, second)).toBe(true);
+  // One that does so again at once isn't opened for ever.
+  await second.evaluate(() => void setTimeout(() => window.close(), 50));
+  const notice = await noticeOf(app, "Bazhen's page keeps stopping.");
+  await expect.poll(() => isSeen(running, notice)).toBe(true);
+  await saysYes(app);
+  await press(await strip(app), "dev box", "right");
+  await expect.poll(() => isSeen(running, page)).toBe(true);
+  expect(JSON.parse(readFileSync(keptIn(desktop), "utf8"))).toEqual([]);
+});
+
+test("lets another computer's page print nothing and show no video of its own window", async ({
+  desktop,
+}) => {
+  const { running } = await beside(desktop);
+  await add(running);
+  const other = await otherPage(running);
+  await expect.poll(() => isSeen(running, other)).toBe(true);
+  await other.evaluate(() => {
+    const button = Object.assign(document.createElement("button"), { textContent: "Leave" });
+    const leave = async () => {
+      const said: string[] = [];
+      addEventListener("beforeprint", () => said.push("printed"));
+      window.print();
+      const canvas = document.createElement("canvas");
+      canvas.getContext("2d")?.fillRect(0, 0, 9, 9);
+      const video = Object.assign(document.createElement("video"), { muted: true });
+      video.srcObject = canvas.captureStream();
+      await video.play();
+      await video.requestPictureInPicture().then(
+        () => said.push("a video"),
+        () => said.push("no video"),
+      );
+      await navigator.serviceWorker.register("/worker.js").then(
+        () => said.push("a worker"),
+        // The stand-in has no script there, which would be another reason.
+        ({ message }: Error) =>
+          said.push(message.includes("Content Security Policy") ? "no worker" : message),
+      );
+      button.textContent = said.join();
+    };
+    button.addEventListener("click", () => void leave());
+    document.body.append(button);
+  });
+  await press(other, "Leave");
+  await expect.poll(() => texts(other, "button")).toEqual(["no video,no worker"]);
+});
+
+test("tells two computers of one name apart in the strip", async ({ desktop }) => {
+  const { running } = await beside(desktop, { name: "PC" });
+  await add(running);
+  await otherPage(running);
+  const tiles = await strip(running.app);
+  await expect.poll(() => texts(tiles, "nav a")).toEqual(["PCPChere", "PCPCmy-dev-box", "+"]);
+});

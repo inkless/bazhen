@@ -159,6 +159,14 @@ describe("a line to show", () => {
     const shown = shownLine(text, 40);
     expect(shown).toBe("Permission [31mdenied (publickey). aaaa…");
   });
+
+  it("is empty where nothing of it shows", () => {
+    const blank = ["\u3164", "\u034f\u00ad", "\u2800 ", "\ufe0f"].map((text) =>
+      shownLine(text, 40),
+    );
+    expect(blank).toEqual(["", "", "", ""]);
+    expect(shownLine("P\u00adC \u{1f5a5}\ufe0f", 40)).toBe("PC \u{1f5a5}\ufe0f");
+  });
 });
 
 describe("the app's line", () => {

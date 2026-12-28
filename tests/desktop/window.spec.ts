@@ -428,7 +428,7 @@ test(
     const { app, page } = running;
     // Playwright tells a page it has the focus whatever the window does, so main is asked.
     const hasKeys = () =>
-      app.evaluate(({ webContents }) => webContents.getAllWebContents()[0]?.isFocused() ?? false);
+      app.evaluate(({ webContents }) => webContents.fromId(1)?.isFocused() ?? false);
     await expect.poll(hasKeys).toBe(true);
     await page.getByRole("textbox", { name: "Terminal" }).focus();
     await app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows()[0]?.hide());
@@ -535,7 +535,7 @@ test("opens a page again that stopped, and lets the notice stand when it stops a
   await app.evaluate(({ webContents }) => {
     globalThis.went = [];
     globalThis.ended = 0;
-    const shown = webContents.getAllWebContents()[0];
+    const shown = webContents.fromId(1);
     shown?.on("did-navigate", (_event, url) => {
       globalThis.went.push(decodeURIComponent(url));
     });

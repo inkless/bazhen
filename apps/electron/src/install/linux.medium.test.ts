@@ -20,6 +20,8 @@ describe("installOnLinux", () => {
       "applications/io.github.bazhen.app.desktop",
       "bazhen-desktop/bazhen-desktop",
       "bazhen-desktop/link",
+      "bazhen-desktop/resources/app/Geist-OFL.txt",
+      "bazhen-desktop/resources/app/Geist-Variable.woff2",
       "bazhen-desktop/resources/app/dist/main.js",
       "bazhen-desktop/resources/app/package.json",
       "icons/hicolor/scalable/apps/io.github.bazhen.app.svg",

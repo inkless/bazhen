@@ -18,7 +18,7 @@ export function installOnLinux(parts: Parts, share: string): string {
   replaceFolder(folder, (fresh) => {
     copyFolder(parts.electron, fresh);
     renameSync(join(fresh, "electron"), join(fresh, PROGRAM));
-    addApp(parts.app, join(fresh, "resources"));
+    addApp(parts, join(fresh, "resources"));
   });
   mkdirSync(dirname(icon), { recursive: true });
   copyFileSync(parts.icon, icon);
