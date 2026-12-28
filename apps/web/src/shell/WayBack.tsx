@@ -6,7 +6,7 @@ import type { Route } from "./routes.ts";
 
 /** The way from a page back to the one it was opened from, or up to what it is part of, first in its head. */
 export const WayBack = ({ to, children }: { to: Route; children: ReactNode }) => (
-  <RouteLink to={to} className="bz-way-back">
+  <RouteLink to={to} going="back" className="bz-way-back">
     <Way>{children}</Way>
   </RouteLink>
 );

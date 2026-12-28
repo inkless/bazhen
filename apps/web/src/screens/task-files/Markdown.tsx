@@ -235,7 +235,13 @@ function Picture({ token, ...props }: Drawing & { token: Tokens.Image }) {
   return (
     <span className="md-picture">
       {"Picture: "}
-      {props.isWithinLink ? shows : <RouteLink to={route}>{shows}</RouteLink>}
+      {props.isWithinLink ? (
+        shows
+      ) : (
+        <RouteLink to={route} going="into">
+          {shows}
+        </RouteLink>
+      )}
       {WHY[picture.is]}
     </span>
   );
@@ -249,7 +255,12 @@ function Link({ token, ...props }: Drawing & { token: Tokens.Link }) {
   const href = withCharacters(token.href);
   const to = destinationOf(href);
   if (to !== null) {
-    if ("route" in to) return <RouteLink to={to.route}>{words}</RouteLink>;
+    if ("route" in to)
+      return (
+        <RouteLink to={to.route} going="into">
+          {words}
+        </RouteLink>
+      );
     return (
       <a href={to.outside} target="_blank" rel="noopener noreferrer">
         {words}
@@ -266,5 +277,11 @@ function Link({ token, ...props }: Drawing & { token: Tokens.Link }) {
     );
   }
   const route = routeOf(token.href, props);
-  return route === undefined ? words : <RouteLink to={route}>{words}</RouteLink>;
+  return route === undefined ? (
+    words
+  ) : (
+    <RouteLink to={route} going="into">
+      {words}
+    </RouteLink>
+  );
 }

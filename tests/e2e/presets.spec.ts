@@ -66,6 +66,9 @@ test("an agent's Details lead to the text it got, and that leads back", async ({
   const shared = main.getByRole("group").filter({ hasText: "Shared by every preset" });
   await expect(shared.locator("mark").first()).toHaveText("the project's folder");
 
+  await main.getByRole("link", { name: "Lead" }).click();
+  await expect(page).toHaveURL(/\/presets\/lead$/);
+  await page.reload();
   await main.getByRole("link", { name: `agent ${name}` }).click();
   await expect(page).toHaveURL(new RegExp(`/agents/${agentId}$`));
   await expect(details.getByRole("link", { name: "Worker" })).toBeVisible();

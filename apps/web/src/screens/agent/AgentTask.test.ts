@@ -215,6 +215,19 @@ describe("AgentTask", () => {
     expect(document.activeElement).toBe(link("plan.md"));
   });
 
+  it("goes back from a file to the one whose link opened it, and from there to Details", async () => {
+    const files = [fileAt("plan.md"), fileAt("shot.txt")];
+    const texts = { "plan.md": "See [the shot](shot.txt).", "shot.txt": "A shot" };
+    const page = await inShort({}, { files, texts });
+    await page.follow("plan.md");
+    await page.follow("the shot");
+    const back = page.link("Back to plan.md")?.getAttribute("href");
+    await page.follow("Back to plan.md");
+    const first = window.location.pathname;
+    await page.follow("Back");
+    expect([back, first, window.location.pathname]).toEqual([PLAN, PLAN, AGENT]);
+  });
+
   it("says in Details' own place that the open file is gone, and leads back, or to the notebook", async () => {
     const files = [fileAt("plan.md")];
     const page = await inShort({}, { files, texts: { "plan.md": "Step one" } });

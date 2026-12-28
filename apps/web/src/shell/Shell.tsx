@@ -718,7 +718,7 @@ function Frame({
       : () => {
           const from = parseRoute(readingFrom);
           setReadingFrom(undefined);
-          if (from !== undefined) navigate(from);
+          if (from !== undefined) navigate(from, { going: "back" });
         };
   const openNew = NewProject && (() => setNewOpen(true));
   const leaveNew: Making["onMade"] = (project) => {

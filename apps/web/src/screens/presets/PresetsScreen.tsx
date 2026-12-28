@@ -11,16 +11,18 @@ import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
 import { type ReactNode, useId } from "react";
 import { useHost } from "../../host/hooks.ts";
 import { PageHead } from "../../shell/PageHead.tsx";
-import { RouteLink } from "../../shell/router.tsx";
+import { RouteLink, useCameFrom } from "../../shell/router.tsx";
 import { pathOf, type Route, type StartsPage } from "../../shell/routes.ts";
 import { ScrollPane } from "../../shell/ScrollPane.tsx";
 import type { SizeClass } from "../../shell/Shell.tsx";
 import { useStartForm } from "../../shell/start-form.ts";
 import { WayBack, WayBackButton } from "../../shell/WayBack.tsx";
+import { AgentLabel } from "../../subjects/agent-name.tsx";
 import { usePresets } from "../../subjects/presets.ts";
 import { useStartTexts } from "../../subjects/start-texts.ts";
 import { harnessName } from "../agent/agent.ts";
 import { failureOf } from "../needs-you/NeedRowView.tsx";
+import { useNameOf } from "../page-name.ts";
 import { Fold, Mark, Told } from "./Told.tsx";
 import { grouped } from "./verbs.ts";
 import "./presets.css";
@@ -226,11 +228,21 @@ function Body({ show, texts, presets, missing }: BodyProps) {
   return <PresetPage key={show.key} text={text} preset={preset} worktree={texts.worktree} />;
 }
 
-/** The way back: to the start form where the person came from it, or else to Settings. */
+/**
+ * The way back: to the start form where the person came from it, or else to the page they came to
+ * these from, or to Settings where they came by an address.
+ */
 function Back() {
   const toForm = useStartForm();
+  const from = useCameFrom();
+  const name = useNameOf(from);
   if (toForm !== null) return <WayBackButton onPress={toForm}>Start an agent</WayBackButton>;
-  return <WayBack to={{ name: "settings" }}>Settings</WayBack>;
+  if (from === undefined) return <WayBack to={{ name: "settings" }}>Settings</WayBack>;
+  return (
+    <WayBack to={from}>
+      <AgentLabel label={name ?? "Back"} />
+    </WayBack>
+  );
 }
 
 interface TodaysTextProps {

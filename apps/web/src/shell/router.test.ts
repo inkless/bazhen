@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
+import { array, assert, constantFrom, property, tuple } from "fast-check";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   LinksTaken,
@@ -52,11 +53,8 @@ const click = (link: HTMLElement, init: MouseEventInit = {}) =>
     link.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, ...init }));
   });
 
-/** Where the page at `to`, put in place of the one opened from `from`, says it came from. */
-const cameFrom = (from: Route, to: Route) => {
-  navigate(from);
-  navigate({ name: "shell", id: "gone" });
-  navigateInstead(to);
+/** Where the page says it came from. */
+function cameFromNow(): Route | undefined {
   const seen: (Route | undefined)[] = [];
   const root = createRoot(document.createElement("div"));
   roots.push(root);
@@ -65,7 +63,16 @@ const cameFrom = (from: Route, to: Route) => {
     return null;
   };
   act(() => root.render(createElement(Reader)));
+  act(() => root.unmount());
   return seen.at(-1);
+}
+
+/** Where the page at `to`, put in place of the one opened from `from`, says it came from. */
+const cameFrom = (from: Route, to: Route) => {
+  navigate(from);
+  navigate({ name: "shell", id: "gone" });
+  navigateInstead(to);
+  return cameFromNow();
 };
 
 describe("navigateInstead", () => {
@@ -80,7 +87,7 @@ describe("navigateInstead", () => {
     const settings: Route = { name: "settings" };
     expect([cameFrom(settings, { name: "tasks" }), cameFrom(settings, settings)]).toEqual([
       settings,
-      undefined,
+      { name: "tasks" },
     ]);
   });
 });
@@ -89,6 +96,29 @@ describe("navigateInstead", () => {
 const entry = (): unknown => window.history.state;
 
 const file = (path: string): Route => ({ name: "notebook-file", path });
+
+const PLACES: readonly Route[] = [
+  { name: "needs-you" },
+  { name: "settings" },
+  { name: "presets" },
+  { name: "presets", show: { of: "preset", key: "lead" } },
+  { name: "agent", id: "a" },
+  { name: "agent", id: "a", file: "x.md" },
+  { name: "agent", id: "b" },
+  file("a.md"),
+  file("b.md"),
+];
+const GOINGS = ["on", "into", "back"] as const;
+
+/** The paths passed by following each way back to its end, the page's own first. */
+function passedBack(): string[] {
+  const passed = [window.location.pathname];
+  for (let from = cameFromNow(); from !== undefined && passed.length < 50; from = cameFromNow()) {
+    navigate(from, { going: "back" });
+    passed.push(window.location.pathname);
+  }
+  return passed;
+}
 
 describe("the router", () => {
   it("keeps where the notebook was opened from through its files, and only through them", () => {
@@ -101,10 +131,54 @@ describe("the router", () => {
     window.history.replaceState(null, "", "/notebook/a.md");
     navigate(file("b.md"));
     expect([kept, after, entry()]).toEqual([
-      { from: "/tasks/LK-214" },
-      { from: "/notebook/tasks/LK-214/notes.md" },
+      { from: "/tasks/LK-214", before: ["/needs-you"] },
+      {
+        from: "/notebook/tasks/LK-214/notes.md",
+        before: ["/needs-you", "/tasks/LK-214"],
+      },
       null,
     ]);
+  });
+
+  it("reads an entry kept before it held more than one place, and one of another make as none", () => {
+    window.history.replaceState({ from: "/tasks" }, "", "/settings");
+    navigate({ name: "presets" });
+    const old = entry();
+    window.history.replaceState({ from: "/tasks", before: "x" }, "", "/settings");
+    navigate({ name: "presets" });
+    const odd = entry();
+    window.history.replaceState({ before: ["/tasks"] }, "", "/settings");
+    navigate({ name: "presets" });
+    expect([old, odd, entry()]).toEqual([
+      { from: "/settings", before: ["/tasks"] },
+      { from: "/settings", before: ["/tasks"] },
+      { from: "/settings" },
+    ]);
+  });
+
+  it("takes a page for the same whatever stands behind its path", () => {
+    window.history.replaceState(null, "", "/needs-you/?row=1#x");
+    navigate({ name: "settings" });
+    const first = entry();
+    navigate({ name: "needs-you" });
+    navigate({ name: "settings" });
+    expect([first, entry()]).toEqual([{ from: "/needs-you" }, { from: "/needs-you" }]);
+  });
+
+  it("goes back by ways back to an end, past no page twice, however the person moved", () => {
+    const moves = array(tuple(constantFrom(...PLACES), constantFrom(...GOINGS)), {
+      maxLength: 40,
+    });
+    assert(
+      property(moves, (made) => {
+        window.history.replaceState(null, "", "/");
+        for (const [to, going] of made) navigate(to, { going });
+        const passed = passedBack();
+        expect(passed.length).toBeLessThanOrEqual(21);
+        expect(new Set(passed).size).toBe(passed.length);
+      }),
+      { numRuns: 1_000 },
+    );
   });
 
   it("tells each reader each route the page moves to", () => {

@@ -733,6 +733,13 @@ describe("the start form while the person reads what presets say", () => {
     expect(now()).toEqual(["shown", "/tasks"]);
   });
 
+  it("is back by its way back with none of the pages read behind it", () => {
+    const container = reading();
+    openPage({ name: "presets", show: { of: "text" } });
+    act(() => press(container, "button", "To the form"));
+    expect([now(), window.history.state]).toEqual([["shown", "/tasks"], null]);
+  });
+
   it("is back where the browser goes back to where it was opened", () => {
     reading();
     act(() => {

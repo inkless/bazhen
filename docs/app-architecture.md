@@ -425,8 +425,11 @@ no route.
 **The notebook's files.** Each file of the notebook has one page, at its path there, whichever task or
 agent it is of: `NotebookFileScreen.tsx`, in the centre, with the files of its folder beside it. The
 daemon says which folder that is (`GET /v1/notebook/*path`), so the page knows no folder's name. A task's
-page lists what its folder holds, and each opens there. Back names the page the person came from and
-returns to it, however many files they read since; by the file's address alone it goes to its task. In a
+page lists what its folder holds, and each opens there. Back names the page the person came to the
+notebook from and returns to it, however many files they picked in the list since. From a file opened
+by a link in another it names that one, which in Markdown is scrolled to where it was left; an HTML
+page's frame is closed to the app, so it starts at its top. By the file's address alone it goes to its
+task. In a
 room too narrow for the list beside it, the file's name opens the list.
 
 Agents write these files, so what one holds is never trusted. The reader (`Reader.tsx`) opens only a file
@@ -510,8 +513,7 @@ tabs at its foot: Needs you, Fleet, the agent or shell opened last, and Tasks, w
 task's page too and goes from it to the list. Settings takes the agent's tab while it is open.
 A screen can go without the rail (`noRail`), as Settings does: there no size with a top bar has the
 rail, its drawer or its button, and its key does nothing. Settings has a
-link back instead, to the page it was opened from, which `navigate` keeps with the history entry, or
-home. The shell hands a screen with Details what shows and hides them, through `DetailsContext`, for
+link back instead, to the page it was opened from, or home. The shell hands a screen with Details what shows and hides them, through `DetailsContext`, for
 it to draw on its terminal's line with `DetailsButton`. That line runs over the screen and Details
 both, so its buttons stay where they are as a panel opens: the shell has a place for it, which the
 screen fills with `ScreenLine`. In a compact window an agent's screen draws its Details as the last
@@ -529,6 +531,14 @@ pane of its own, so its head and the banner stay in view. The pane is the shell'
 per screen: a labelled region that takes focus, as Page Down and Space scroll only what holds focus
 or contains it. A screen that doesn't fill the centre, such as an empty state, scrolls with it. A
 compact window's tab fills the frame beside the tabs the same way.
+
+**Ways back.** `navigate` keeps with each history entry the pages behind it, so a reload and the
+browser's Back and Forward have them too, and a way back leads to the last (`useCameFrom`). A link or a
+key puts the page left behind the next one; a page already behind moves to the end, so none is there
+twice. A way back (`going: "back"`) takes the page it leads to with only what was behind that, so each
+press leaves fewer and no two pages lead to each other. Pages looked through side by side, those of what
+agents start with, the notebook's files and one agent's, aren't behind each other, but for a file
+opened by a link in one (`going: "into"`).
 
 **Focus, keys and overlays.** `shell/` owns the app's key registry (`shell/keys/`), names the regions (top bar, rail,
 centre, Details, dock, toasts) as landmarks F6 moves between, and mounts one overlay root and the

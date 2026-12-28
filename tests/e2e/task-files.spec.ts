@@ -507,7 +507,10 @@ test("follows a link from one task's folder into another's, and back to where it
   await expect(page).toHaveURL(pageOf(other.shortId, "notes.md"));
   const files = page.getByRole("navigation", { name: "Files beside it" });
   await expect(files.getByText(other.shortId, { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Back to plan.md" }).click();
+  await expect(page).toHaveURL(pageOf(shortId, "plan.md"));
   await expect(page.getByRole("link", { name: `Back to ${shortId}` })).toBeVisible();
+  await page.getByRole("link", { name: "theirs" }).click();
   await files.getByRole("link", { name: "Go to the task" }).click();
   await expect(page).toHaveURL(new RegExp(`/tasks/${other.shortId}$`));
   await other.finish();
@@ -569,7 +572,7 @@ test("shows the pictures beside a page in it, and asks no one outside for any", 
       `# The plan\n\n![How it looks](files/look.png)\n\n![Cut short](files/cut.png)\n\n` +
       `![Far away](${server.url}/markdown.png)\n`,
     "files/page.html":
-      `<img src="look.png" srcset="${server.url}/set 2x" alt="How it looks">` +
+      `<a href="look.png"><img src="look.png" srcset="${server.url}/set 2x" alt="How it looks"></a>` +
       `<img src="cut.png" alt="Cut short"><img src="${server.url}/html.png" alt="Far away">`,
     "files/look.png": PNG,
     "files/cut.png": PNG.subarray(0, 20),
@@ -592,6 +595,11 @@ test("shows the pictures beside a page in it, and asks no one outside for any", 
   await page.request.get(`${server.url}/heard`);
   expect(server.asked().asked).toEqual(["/heard"]);
   server.close();
+  await look.click();
+  await expect(page.getByText("2 × 1 pixels")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Back to page.html" })).toBeVisible();
+  await page.goBack();
+  await expect(look).toBeVisible();
   await page.goBack();
   await plan.getByRole("link", { name: "Cut short" }).click();
   await expect(page.getByText("This picture is damaged, so it can't be shown.")).toBeVisible();
@@ -802,11 +810,20 @@ test("follows a click from an HTML file to another of the notebook, or to a page
   await drawn.getByRole("link", { name: "Theirs", exact: true }).click();
   await expect(heading("The shots")).toBeVisible();
   await expect(page).toHaveURL(pageOf(other.shortId, "shots.html"));
-  await expect(page.getByRole("link", { name: `Back to ${shortId}` })).toBeVisible();
   // Once is enough, though the browser added a step of its own as it blocked the frame.
   await page.goBack();
   await expect(page).toHaveURL(pageOf(shortId, "page.html"));
   await expect(heading("The page")).toBeVisible();
+
+  // The page's own way back is a step on to the browser, which goes back over it and forth.
+  await page.goForward();
+  await page.getByRole("link", { name: "Back to page.html" }).click();
+  await expect(heading("The page")).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(pageOf(other.shortId, "shots.html"));
+  await page.goForward();
+  await expect(heading("The page")).toBeVisible();
+  await expect(page.getByRole("link", { name: `Back to ${shortId}` })).toBeVisible();
 
   // A jump within the page is a step too, and not the one to take back.
   await drawn.getByRole("link", { name: "Down" }).click();

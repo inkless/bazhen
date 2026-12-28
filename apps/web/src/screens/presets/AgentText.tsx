@@ -3,6 +3,7 @@ import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
 import { SegmentedControl } from "@bazhen/web-ui/SegmentedControl.tsx";
 import { useState } from "react";
 import { useHost } from "../../host/hooks.ts";
+import { useCameFrom } from "../../shell/router.tsx";
 import type { SizeClass } from "../../shell/Shell.tsx";
 import { WayBack } from "../../shell/WayBack.tsx";
 import { useAgent } from "../../subjects/agent.ts";
@@ -113,6 +114,9 @@ interface AgentTextProps {
 export function AgentText({ id, size }: AgentTextProps) {
   const [shown, setShown] = useState<"got" | "today">("got");
   const agent = useAgent(id);
+  const from = useCameFrom();
+  // With the file that was open there.
+  const back = from?.name === "agent" && from.id === id ? from : ({ name: "agent", id } as const);
   const card = (agent.status !== "loading" && agent.data?.card) || null;
   const { onShown } = useHost();
   const { read, readAgain } = useAgentTold(id, onShown, card?.generation ?? null);
@@ -134,7 +138,7 @@ export function AgentText({ id, size }: AgentTextProps) {
       title={name}
       size={size}
       back={
-        <WayBack to={{ name: "agent", id }}>
+        <WayBack to={back}>
           <AgentLabel label={label} />
         </WayBack>
       }
