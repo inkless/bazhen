@@ -47,26 +47,30 @@ export function foldersRead(top: Top, open: ReadonlySet<string>): readonly strin
 
 type ReadLevel = Levels["levels"] extends ReadonlyMap<string, infer One> ? One : never;
 
+const READING = { status: "reading" } as const;
+
 /** Whether the folder is known to hold nothing, or not to be there. */
 const hasNoRows = (read: ReadLevel | undefined) =>
   read?.status === "ready"
     ? read.data.rows.length === 0
     : read?.status === "failed" && read.code === "not_found";
 
-/** Whether there is anything at a tree's top: read, not yet, or why that isn't known. */
+/**
+ * Whether there is anything at a tree's top, or why that isn't known. It is being read until every
+ * folder that stands there is: one that came later would push the others down, under a pointer.
+ */
 export function standingOf(
   top: Top,
   levels: Levels["levels"],
 ): "reading" | "nothing" | "something" | { readonly why: string } {
   const isProjects = (row: NotebookRow) => top.at === "" && row.address === PROJECTS;
-  let isReading = false;
-  for (const path of topsOf(top)) {
-    const read = levels.get(path);
-    if (read === undefined || read.status === "reading") isReading = true;
-    else if (read.data?.rows.some((row) => !isProjects(row))) return "something";
-    else if (read.status === "failed" && read.code !== "not_found") return { why: read.message };
+  const reads = topsOf(top).map((path) => levels.get(path) ?? READING);
+  if (reads.some(({ status }) => status === "reading")) return "reading";
+  for (const read of reads) {
+    if ("data" in read && read.data?.rows.some((row) => !isProjects(row))) return "something";
+    if (read.status === "failed" && read.code !== "not_found") return { why: read.message };
   }
-  return isReading ? "reading" : "nothing";
+  return "nothing";
 }
 
 export type TreeOf = {
@@ -79,7 +83,7 @@ export type TreeOf = {
   say?: (file: NonNullable<NotebookRow["file"]>) => string;
 };
 
-const note = (path: string, label: string): PageTreeRow => ({
+export const note = (path: string, label: string): PageTreeRow => ({
   is: "note",
   id: `${path}//note`,
   label,

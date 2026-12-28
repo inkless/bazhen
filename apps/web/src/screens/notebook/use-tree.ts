@@ -1,10 +1,18 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useLevels } from "../../subjects/notebook-level.ts";
 import { isMissing } from "../agent/agent.ts";
 import { since } from "../fleet/line.ts";
 import { sizeOf } from "../task-files/files.ts";
 import { useNotebookChoices } from "./choices.tsx";
-import { folderId, foldersRead, standingOf, type Top, type TreeOf, treeRows } from "./tree.ts";
+import {
+  folderId,
+  foldersRead,
+  note,
+  standingOf,
+  type Top,
+  type TreeOf,
+  treeRows,
+} from "./tree.ts";
 
 export type TreeAsked = {
   top: Top;
@@ -30,11 +38,17 @@ export function useTree({ top: { at, without }, open, place, now }: TreeAsked) {
         : ({ bytes, modifiedAt }) => `${sizeOf(bytes)} · ${since(modifiedAt, now)}`,
     [now],
   );
-  const rows = useMemo(
-    () => treeRows({ top, levels, open, place, ...(say && { say }) }),
-    [top, levels, open, place, say],
-  );
   const isRead = asked.every((path) => (levels.get(path)?.status ?? "reading") !== "reading");
+  // What was open is drawn at once, as a row that came later would push those below it down, under a
+  // pointer. A folder opened after that says itself that it is loading.
+  const [drawn, setDrawn] = useState<Top | null>(null);
+  if (isRead && drawn !== top) setDrawn(top);
+  const isDrawn = isRead || drawn === top;
+  const rows = useMemo(
+    () =>
+      isDrawn ? treeRows({ top, levels, open, place, ...(say && { say }) }) : [note(at, "Loading")],
+    [isDrawn, at, top, levels, open, place, say],
+  );
   const gone = useMemo(() => {
     const isGone = (path: string) => {
       const read = levels.get(path);
@@ -42,7 +56,8 @@ export function useTree({ top: { at, without }, open, place, now }: TreeAsked) {
     };
     return asked.map(folderId).filter((id) => open.has(id) && isGone(id.slice(0, -1)));
   }, [asked, open, levels]);
-  return { rows, standing: standingOf(top, levels), own: levels.get(at), isRead, gone, ...ways };
+  const standing = isDrawn ? standingOf(top, levels) : "reading";
+  return { rows, standing, own: levels.get(at), isRead, gone, ...ways };
 }
 
 export type LiveTree = ReturnType<typeof useTree>;

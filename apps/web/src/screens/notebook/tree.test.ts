@@ -189,6 +189,12 @@ describe("standingOf", () => {
     );
   });
 
+  it("is being read while the projects are, which stand before what is read already", () => {
+    expect(standingOf(ALL, read({ "": [folderRow("projects"), folderRow("tasks")] }))).toBe(
+      "reading",
+    );
+  });
+
   it("has nothing where the folder isn't there, and says any other reason", () => {
     const why = { status: "failed", message: "why" } as const;
     const missing = new Map([["p", { ...why, code: "not_found" }]]);

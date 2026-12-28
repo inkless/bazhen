@@ -479,6 +479,40 @@ describe("NotebookScreen", () => {
     expect(pane?.scrollTop).toBe(900);
   });
 
+  it("draws the tree once all that was open in it is read, so no row moves under a pointer", async () => {
+    const late = new Map<string, Promise<void>>();
+    const holdUp = (at: string) => {
+      const { promise, resolve } = Promise.withResolvers<void>();
+      late.set(`/v1/notebook-level?at=${encodeURIComponent(at)}`, promise);
+      return async () => {
+        resolve();
+        await settle();
+      };
+    };
+    const readProjects = holdUp("projects");
+    await open({
+      levels: async (path) => {
+        await late.get(path);
+        return levelsOf(shelf)(path);
+      },
+    });
+    await pick("larkspur", "All projects");
+    await showing("Folders");
+    // What stands below the projects is read already.
+    expect(rowsOf()).toEqual([]);
+    await readProjects();
+    expect(rowsOf()).toEqual(["larkspur", "quince", "reading"]);
+
+    const readQuince = holdUp("projects/quince");
+    await pressRow("quince");
+    expect(rowsOf()).toContain("Loading");
+    await showing("Latest");
+    await showing("Folders");
+    expect(rowsOf()).toEqual([]);
+    await readQuince();
+    expect(rowsOf()).toEqual(["larkspur", "quince", "plan.md", "reading"]);
+  });
+
   it("offers to list the folders again where it couldn't", async () => {
     const { element, fake } = await open({
       levels: () => Promise.reject(new Error("the disk is gone")),

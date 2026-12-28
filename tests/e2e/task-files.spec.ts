@@ -668,15 +668,19 @@ test("comes back to the folders at their place, with all that was shown, and mar
   await page.getByRole("radio", { name: "Folders" }).check({ force: true });
   const tree = page.getByRole("treegrid", { name: "Folders" });
   const row = (name: string) => tree.getByRole("row", { name: new RegExp(`^${name}`) });
-  /** Brings a row into sight by the keys, which is drawn only there. */
+  const pane = `document.querySelector(".notebook-tree").closest(".bz-scroll-pane")`;
+  /** Scrolls on until a row is in sight, as it is drawn only there, and from the top again at the end. */
   const to = async (name: string) => {
     await expect(async () => {
-      await page.keyboard.press("PageDown");
-      await expect(row(name)).toBeInViewport({ timeout: 200 });
+      await page.evaluate(`{
+        const pane = ${pane};
+        const isAtEnd = pane.scrollTop + pane.clientHeight >= pane.scrollHeight - 1;
+        pane.scrollTo(0, isAtEnd ? 0 : pane.scrollTop + pane.clientHeight / 2);
+      }`);
+      await expect(row(name)).toBeInViewport({ ratio: 1, timeout: 200 });
     }).toPass();
   };
   // Every other test's projects stand before what is in none.
-  await tree.getByRole("row").first().focus();
   await to("tasks");
   await row("tasks").click();
   await to(`${shortId} ${title}`);
