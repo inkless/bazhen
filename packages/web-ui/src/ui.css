@@ -1069,6 +1069,118 @@ pre {
   background: var(--color-surface-selected-hover);
 }
 
+/* Pages in their folders. The tree gives each row its height and place (PageTree.tsx), and a level is
+   set in by one step. */
+.page-tree {
+  --page-tree-step: var(--space-14);
+
+  outline: none;
+}
+
+.page-tree-row {
+  block-size: 100%;
+  border-radius: var(--radius-m);
+  color: var(--color-text);
+  font: var(--typography-body);
+  letter-spacing: var(--typography-body-letter-spacing);
+  cursor: pointer;
+}
+
+.page-tree-row > [role="gridcell"] {
+  block-size: 100%;
+}
+
+.page-tree-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  box-sizing: border-box;
+  block-size: 100%;
+  padding-inline: calc(var(--space-6) + (var(--tree-item-level) - 1) * var(--page-tree-step))
+    var(--space-8);
+  outline: none;
+  color: inherit;
+  text-decoration: none;
+}
+
+.page-tree-line > .icon,
+.page-tree-chevron {
+  flex: none;
+  color: var(--color-text-muted);
+}
+
+.page-tree-chevron {
+  display: flex;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: inherit;
+}
+
+.page-tree-name {
+  flex: 1;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.page-tree-lead {
+  margin-inline-end: var(--space-8);
+  font-variant-numeric: tabular-nums;
+}
+
+.page-tree-aside {
+  flex: none;
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* What only says something stands where the rows it speaks of have their names. */
+.page-tree-row:is([data-is="note"], [data-is="action"]) > [role="gridcell"] > .page-tree-line {
+  margin-inline-start: calc(var(--size-icon-sm) + var(--space-6));
+}
+
+.page-tree-row[data-is="action"] {
+  color: var(--color-link);
+}
+
+.page-tree-row:is([data-is="note"], [data-is="off"]) {
+  color: var(--color-text-muted);
+  cursor: default;
+}
+
+.page-tree-row:not([data-is="note"], [data-is="off"]):hover {
+  background: var(--color-surface-hover);
+}
+
+.page-tree-row[data-current] {
+  background: var(--selection-ground);
+  font: var(--typography-body-strong);
+  letter-spacing: var(--typography-body-strong-letter-spacing);
+}
+
+.page-tree-row[data-current]:hover {
+  background: var(--color-surface-selected-hover);
+}
+
+.page-tree-row[data-focus-visible] {
+  outline: var(--focus-ring-width) var(--focus-ring-style) var(--color-focus-ring);
+  outline-offset: calc(-1 * var(--focus-ring-width));
+}
+
+@media (forced-colors: active) {
+  .page-tree-row[data-current] {
+    outline: var(--focus-ring-width) solid Highlight;
+    outline-offset: calc(-1 * var(--focus-ring-width));
+  }
+
+  .page-tree-row[data-current][data-focus-visible] {
+    outline: calc(3 * var(--focus-ring-width)) double Highlight;
+    outline-offset: calc(-1 * var(--focus-ring-width));
+  }
+}
+
 /* One row: the tabs give way, and what follows them doesn't. */
 .tab-bar {
   position: relative;
@@ -1925,6 +2037,10 @@ pre {
   touch-action: none;
 }
 
+.resize-edge[data-side="end"] {
+  inset-inline: auto calc(-1 * var(--resize-edge-before));
+}
+
 .resize-edge[data-side="top"] {
   inset-block: -4px auto;
   inset-inline: 0;
@@ -1947,6 +2063,10 @@ pre {
   inline-size: var(--focus-ring-width);
 }
 
+.resize-edge[data-side="end"] > .resize-edge-line {
+  inset-inline: auto 3px;
+}
+
 .resize-edge[data-side="top"] > .resize-edge-line {
   inset-block: 3px auto;
   inset-inline: 0;
@@ -1966,6 +2086,10 @@ pre {
 @media (pointer: coarse) {
   .resize-edge-line {
     inset-inline-start: 13px;
+  }
+
+  .resize-edge[data-side="end"] > .resize-edge-line {
+    inset-inline-end: 13px;
   }
 
   .resize-edge-grip {
