@@ -345,6 +345,8 @@ fn keeps_an_agents_labels_until_it_goes() {
 #[test]
 fn finds_the_latest_closed_items_by_an_index_not_by_reading_every_item() {
     let upgraded = crate::fixture::upgrades_through("2026-12-14-attention-closed-order");
+    // The query reads columns that later ones added.
+    drop(crate::Store::open(&upgraded.path).unwrap());
     let db = Connection::open(&upgraded.path).unwrap();
     let plan: Vec<String> = db
         .prepare(&format!(

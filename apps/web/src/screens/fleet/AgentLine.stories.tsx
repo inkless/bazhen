@@ -76,6 +76,18 @@ export const Running = () => (
   />
 );
 
+/** Those on another computer: at work, waiting for the person, and out of reach. */
+export const Remote = () => (
+  <Rail
+    lines={[
+      fleetLine("LK-203"),
+      fleetLine("LK-211", { remote: true, harness: "opencode" }),
+      fleetLine("LK-212", { remote: true, harness: "opencode", needsYou: true }),
+      fleetLine("LK-213", { remote: true, harness: "opencode", activity: "unknown" }),
+    ]}
+  />
+);
+
 /** The states of an agent's life around running, the last two ended and drawn dimmed. */
 export const Lifecycle = () => (
   <Rail

@@ -51,6 +51,30 @@ describe("AgentFacts", () => {
     ]);
   });
 
+  it("says of one on another computer where it works there, and why that can't be reached", () => {
+    const remote = { folder: "/workspace/app" };
+    const away = "devbox's command ended.";
+    const agent = { launcher: "devbox", harness: "opencode", remote, away } as const;
+    const { box } = draw(AgentFacts, agentDetails({ agent }));
+    const said = new Map(
+      [...box.querySelectorAll("dt")].map((dt) => [
+        dt.textContent,
+        dt.nextElementSibling?.textContent,
+      ]),
+    );
+    expect([
+      box.querySelector("dd .remote-tag")?.closest("dd")?.previousElementSibling?.textContent,
+      said.get("No connection"),
+      said.get("Harness"),
+      said.get("Directory"),
+    ]).toEqual([
+      "Name",
+      away,
+      "devbox · opencode · opus",
+      "/workspace/app, on devboxBazhen sees only this agent's own session there.",
+    ]);
+  });
+
   it("says which project it is in, and the tokens its context holds beside how full it is", () => {
     const { box } = draw(AgentFacts, agentDetails());
     const said = new Map(

@@ -18,6 +18,7 @@ const row = (n: number, project: string, needsYou: boolean): AgentListRow => ({
   shells: { total: 0, busy: 0 },
   startOverdueAt: null,
   startPhase: null,
+  remote: false,
   headline: null,
   stateChangedAt: "2026-12-20T10:00:00.000Z",
   contextUsedPercent: null,

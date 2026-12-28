@@ -26,6 +26,8 @@ export type RestartAgentProps = {
   label: string;
   /** What it last said it is doing; null when it has said nothing. */
   activity: ActivityValue | null;
+  /** What it is doing goes on without it, on another computer, so a restart ends nothing. */
+  isRemote: boolean;
   launcher: ListedLauncher | null;
   isDisabled: boolean;
   /** A restart that asked nothing was refused as something would stop, so it is asked now. */
@@ -40,6 +42,7 @@ export type RestartAgentProps = {
 export function RestartAgent({
   label,
   activity,
+  isRemote,
   launcher,
   isDisabled,
   isRefused,
@@ -49,7 +52,7 @@ export function RestartAgent({
   const [isAsking, setAsking] = useState(false);
   const [isSent, setSent] = useState(false);
   if (isSent && !isDisabled) setSent(false);
-  const ends = endedByRestart(activity);
+  const ends = isRemote ? null : endedByRestart(activity);
   const restart = (confirmed: boolean) => {
     setSent(true);
     onRestart(confirmed);

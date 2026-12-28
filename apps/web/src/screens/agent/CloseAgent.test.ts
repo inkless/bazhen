@@ -13,6 +13,7 @@ const closing = (over: Pick<CloseAgentProps, "onClose">): CloseAgentProps => ({
   shells: SHELLS,
   unlisted: 0,
   found: [],
+  isRemote: false,
   isDisabled: false,
   ...over,
 });
@@ -41,6 +42,13 @@ describe("CloseAgent", () => {
     again({ ...closing({ onClose: () => undefined }), unlisted: 4 });
     seen.push(said());
     expect(seen).toEqual([[], ["4 more of its shells close too."]]);
+  });
+
+  it("says of one on another computer that what it is doing there goes on", () => {
+    draw(CloseAgent, { ...closing({ onClose: () => undefined }), isRemote: true });
+    press("Close…");
+    const words = document.querySelector("[role=alertdialog] p, [role=dialog] p")?.textContent;
+    expect(words).toContain("what it is doing there goes on");
   });
 
   it("confirms ending only the programs it showed as it opened", () => {

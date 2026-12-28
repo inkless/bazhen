@@ -50,6 +50,7 @@ const agent = (n: number, over: object = {}) => ({
   pinned: false,
   startOverdueAt: null,
   startPhase: null,
+  remote: false,
   headline: null,
   stateChangedAt: "2026-12-20T10:00:00.000Z",
   contextUsedPercent: 41,

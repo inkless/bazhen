@@ -54,6 +54,25 @@ export const Dark = () => <Wells wells={LAMPS.map((agent) => ({ agent, theme: "d
 /** The same lamps in the light theme. */
 export const Light = () => <Wells wells={LAMPS.map((agent) => ({ agent, theme: "light" }))} />;
 
+const REMOTE = agentSummary({
+  label: "@lark-10",
+  harness: "opencode",
+  launcher: "devbox",
+  project: null,
+  cwd: "/workspace/app",
+  remote: true,
+});
+
+/** Those on another computer, at work and out of reach, in both themes. */
+export const Remote = () => (
+  <Wells
+    wells={[
+      { agent: REMOTE, theme: "dark" },
+      { agent: { ...REMOTE, label: "@lark-11", activity: "unknown" }, theme: "light" },
+    ]}
+  />
+);
+
 /** An agent with no name, called by its project. */
 export const Nameless = () => (
   <Wells wells={[{ agent: agentSummary({ label: "lark (3f9a2c)" }), theme: "dark" }]} />

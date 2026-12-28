@@ -17,6 +17,7 @@ export const Asked = () => (
         shells={SHELLS}
         unlisted={2}
         found={[{ terminalId: "term_far", program: "cargo test" }]}
+        isRemote={false}
         isDisabled={false}
         onClose={() => undefined}
       />

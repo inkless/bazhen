@@ -35,6 +35,7 @@ export const pageAgent = (id: string, over: Partial<TaskPageAgent> = {}): TaskPa
   needsYou: false,
   headline: { text: "Writing the merge step's tests; two of five pass.", at: ago(12) },
   startPhase: null,
+  remote: false,
   labels: {},
   ...over,
 });

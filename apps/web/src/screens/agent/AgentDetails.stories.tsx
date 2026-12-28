@@ -125,6 +125,24 @@ export const ThroughLauncher = () => (
   />
 );
 
+/** One on another computer, which can't be reached. */
+export const Remote = () => (
+  <Panel
+    {...agentDetails({
+      agent: {
+        harness: "opencode",
+        launcher: "devbox",
+        model: "some-provider/some-model",
+        remote: { folder: "/workspace/app" },
+        away: "devbox's command ended: the way to that computer is closed. Bazhen keeps trying.",
+        context: null,
+      },
+      activity: "unknown",
+      isRemote: true,
+    })}
+  />
+);
+
 /** One whose terminal can be opened from a terminal window too. */
 export const Attachable = () => (
   <FakeApp>

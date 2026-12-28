@@ -10,6 +10,8 @@ export type TerminalHeadProps = {
   name: string;
   /** The name as it is read out, where that isn't as it is drawn. */
   said?: string;
+  /** What stands beside its name, whole. */
+  tag?: ReactNode;
   /** What it is and where it works, cut to one line. */
   subtitle: string;
   /** Which other view drives the terminal, as the terminal says it; nothing when this one does. */
@@ -26,6 +28,7 @@ export const TerminalHead = ({
   word,
   name,
   said = name,
+  tag,
   subtitle,
   driven = null,
   drivenRef,
@@ -36,6 +39,7 @@ export const TerminalHead = ({
     <h1 className="terminal-head-name" aria-label={`${said}, ${word}`}>
       {name}
     </h1>
+    {tag}
     <p className="terminal-head-sub" title={subtitle}>
       {subtitle}
     </p>

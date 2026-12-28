@@ -153,6 +153,34 @@ fn shows_each_agents_latest_signal_with_its_age_and_its_headline_under_it() -> R
 }
 
 #[test]
+fn names_the_folder_of_an_agent_on_another_computer_there_and_says_when_that_is_out_of_reach()
+-> Res<()> {
+    let s = Scene::new()?;
+    let remote = json!({ "folder": "/workspace/app" });
+    let mut away = working(125, 30);
+    away["remote"] = remote.clone();
+    away["activity"]["value"] = json!("unknown");
+    state(
+        &s,
+        json!({ "agents": [
+        agent(AGENT, "there", json!({ "remote": remote })),
+        agent(OTHER, "away", quiet(away)),
+    ] }),
+    )?;
+    let listed = s.bazhen(&["agents"])?;
+    let for_a_program: Value = serde_json::from_str(&s.bazhen(&["agents", "--json"])?.stdout)?;
+    assert_eq!(
+        listed.stdout,
+        format!(
+            "there  {AGENT}  codex  running  bazhen  /workspace/app  remote\n\
+             away  {OTHER}  codex  running  no connection 2m  bazhen  /workspace/app  remote\n"
+        )
+    );
+    assert_eq!(for_a_program[0]["remote"], remote);
+    Ok(())
+}
+
+#[test]
 fn prints_a_dash_for_the_project_of_an_agent_in_none() -> Res<()> {
     let s = Scene::new()?;
     s.daemon.takes(Some(AGENT))?;
@@ -234,7 +262,7 @@ fn json_gives_a_program_each_live_agents_signal_listening_headline_tasks_and_ope
         printed,
         json!([{
             "id": AGENT, "name": "dev-27", "harness": "codex", "state": "running", "project": "bazhen",
-            "cwd": "/work", "launchedBy": OTHER,
+            "cwd": "/work", "remote": null, "launchedBy": OTHER,
             "signal": { "value": "working", "source": "native", "ageSeconds": null },
             "listening": true,
             "headline": { "text": "Halfway through the tests.", "taskId": TASK, "shortId": "LK-214", "ageSeconds": null },
@@ -264,6 +292,7 @@ fn json_is_indented_by_two_spaces_with_nulls_for_what_an_agent_lacks_and_an_empt
         field("state", "\"running\""),
         field("project", "\"bazhen\""),
         field("cwd", "\"/work\""),
+        field("remote", "null"),
         field("launchedBy", "null"),
         field("signal", "null"),
         field("listening", "false"),

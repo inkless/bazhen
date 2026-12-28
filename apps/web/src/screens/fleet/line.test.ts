@@ -10,7 +10,7 @@ describe("lampOf", () => {
   it("shows a running agent by what its harness last reported", () => {
     expect(
       ActivityValue.options.map((activity) =>
-        lampOf({ state: "running", activity, needsYou: false, startPhase: null }),
+        lampOf({ state: "running", activity, needsYou: false, startPhase: null, remote: false }),
       ),
     ).toEqual([
       { lamp: "working", word: "working" },
@@ -25,18 +25,24 @@ describe("lampOf", () => {
   });
 
   it("shows a running agent its harness hasn't reported on as idle", () => {
-    expect(lampOf({ state: "running", activity: null, needsYou: false, startPhase: null })).toEqual(
-      {
-        lamp: "idle",
-        word: "idle",
-      },
-    );
+    expect(
+      lampOf({
+        state: "running",
+        activity: null,
+        needsYou: false,
+        startPhase: null,
+        remote: false,
+      }),
+    ).toEqual({
+      lamp: "idle",
+      word: "idle",
+    });
   });
 
   it("shows an agent that isn't running by its state, whatever it last reported", () => {
     expect(
       AgentState.options.map((state) =>
-        lampOf({ state, activity: "working", needsYou: false, startPhase: null }),
+        lampOf({ state, activity: "working", needsYou: false, startPhase: null, remote: false }),
       ),
     ).toEqual([
       { lamp: "starting", word: "starting" },
@@ -50,8 +56,23 @@ describe("lampOf", () => {
     ]);
   });
 
+  it("says of a running one elsewhere that its computer can't be reached, but not over its asking", () => {
+    const line = { state: "running", activity: "unknown", startPhase: null, remote: true } as const;
+    expect([
+      lampOf({ ...line, needsYou: false }),
+      lampOf({ ...line, needsYou: true }),
+      lampOf({ ...line, needsYou: false, state: "exited" }),
+      lampOf({ ...line, needsYou: false, activity: "working" }),
+    ]).toEqual([
+      { lamp: "idle", word: "no connection" },
+      { lamp: "needs-you", word: "needs you" },
+      { lamp: "idle", word: "exited" },
+      { lamp: "working", word: "working" },
+    ]);
+  });
+
   it("shows an agent whose launcher starts its server as starting", () => {
-    const line = { state: "starting", activity: null, needsYou: false } as const;
+    const line = { state: "starting", activity: null, needsYou: false, remote: false } as const;
     expect(lampOf({ ...line, startPhase: "launching" })).toEqual({
       lamp: "starting",
       word: "starting",
@@ -59,7 +80,7 @@ describe("lampOf", () => {
   });
 
   it("shows a starting agent as installing while its start is, unless it needs you", () => {
-    const line = { activity: null, startPhase: "installing" } as const;
+    const line = { activity: null, startPhase: "installing", remote: false } as const;
     expect([
       lampOf({ ...line, state: "starting", needsYou: false }),
       lampOf({ ...line, state: "starting", needsYou: true }),
@@ -74,7 +95,7 @@ describe("lampOf", () => {
   it("shows an agent that needs you as that, whatever its report, until it has ended", () => {
     expect(
       AgentState.options.map((state) =>
-        lampOf({ state, activity: "working", needsYou: true, startPhase: null }),
+        lampOf({ state, activity: "working", needsYou: true, startPhase: null, remote: false }),
       ),
     ).toEqual([
       { lamp: "needs-you", word: "needs you" },
@@ -91,7 +112,13 @@ describe("lampOf", () => {
 
 describe("an agent that has gone", () => {
   it("shows that it has ended, whatever it last reported or waited on", () => {
-    const gone = { state: "ended", activity: "working", needsYou: true, startPhase: null } as const;
+    const gone = {
+      state: "ended",
+      activity: "working",
+      needsYou: true,
+      startPhase: null,
+      remote: false,
+    } as const;
     expect([lampOf(gone), ended(gone.state)]).toEqual([{ lamp: "idle", word: "ended" }, true]);
   });
 });

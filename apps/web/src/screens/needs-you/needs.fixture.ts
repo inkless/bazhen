@@ -54,6 +54,7 @@ export function needRow(id: string, over: Partial<NeedRow> = {}): NeedRow {
     actions: [],
     ...agentOf("api"),
     answersInTerminal: false,
+    agentPlace: "here",
     closeText: null,
     closedAt: null,
     detail: null,

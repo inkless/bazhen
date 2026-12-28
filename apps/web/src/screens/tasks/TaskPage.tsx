@@ -34,7 +34,15 @@ import "./task-page.css";
 /** What the page says of an agent on the task: the fleet view's row. */
 export type TaskPageAgent = Pick<
   AgentListRow,
-  "id" | "label" | "state" | "startPhase" | "activity" | "needsYou" | "headline" | "labels"
+  | "id"
+  | "label"
+  | "state"
+  | "startPhase"
+  | "activity"
+  | "needsYou"
+  | "headline"
+  | "labels"
+  | "remote"
 >;
 
 /** A task whose own row this build could read. */

@@ -715,6 +715,12 @@ pub struct FleetAgent {
     pub state: AgentState,
     pub project: String,
     pub cwd: String,
+    /// Where it works, when that isn't this computer: `cwd` is then only its folder here.
+    #[cfg_attr(
+        feature = "schema",
+        schemars(with = "crate::schema::Required<RemoteWork>")
+    )]
+    pub remote: Option<RemoteWork>,
     #[cfg_attr(
         feature = "schema",
         schemars(with = "crate::schema::Required<AgentId>")

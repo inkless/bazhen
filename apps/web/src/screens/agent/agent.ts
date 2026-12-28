@@ -11,7 +11,7 @@ import { presetOf } from "../../subjects/presets.ts";
 import type { FleetLine } from "../fleet/line.ts";
 
 /** What the head says of an agent: its lamp's facts, what it is called, and where and as what it works. */
-export type AgentSummary = Pick<FleetLine, "activity" | "needsYou"> & {
+export type AgentSummary = Pick<FleetLine, "activity" | "needsYou" | "remote"> & {
   /** The key of the preset it was started from; null for none. */
   preset: string | null;
   state: AgentState;
@@ -121,17 +121,27 @@ export function openTerminal(card: ReadAgent["card"]): { id: string; generation:
 export const waitsOn = (activity: Activity | null | undefined): string | null =>
   activity?.value === "waiting_input" ? (activity.detail ?? null) : null;
 
+/** Why the computer a running agent works on can't be reached; null for one here, or while it can. */
+export const awayFrom = (
+  { state, remote }: Pick<ReadAgent["card"], "state" | "remote">,
+  activity: Activity | null | undefined,
+): string | null =>
+  remote !== null && state === "running" && activity?.value === "unknown"
+    ? (activity.detail ?? "It isn't known why.")
+    : null;
+
 /** What the head says of an agent its view shows, in the project named `project`, or in none. */
 export function summaryOf(
   { card, live, attentionCount }: ReadAgent,
   project: string | null,
 ): AgentSummary {
-  const { state, cwd, harness, launcher, starting } = card;
+  const { state, harness, launcher, starting, remote } = card;
   return {
     label: agentLabel(card, false),
     state,
     preset: presetOf(card),
-    cwd,
+    cwd: remote?.folder ?? card.cwd,
+    remote: remote !== null,
     harness,
     launcher,
     starting,

@@ -72,6 +72,7 @@ const FLEET = {
         pinned: false,
         startOverdueAt: null,
         startPhase: null,
+        remote: false,
         stateChangedAt: at(0),
       },
     ],

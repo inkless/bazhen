@@ -538,6 +538,20 @@
                   "null"
                 ]
               },
+              "agentPlace": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "here",
+                      "elsewhere"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "agentShortLabel": {
                 "type": [
                   "string",
@@ -814,6 +828,7 @@
               "agentId",
               "agentLabel",
               "agentShortLabel",
+              "agentPlace",
               "project",
               "summary",
               "summaryCut",

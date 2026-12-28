@@ -8,6 +8,7 @@
       "state": "running",
       "project": "bazhen",
       "cwd": "/work",
+      "remote": { "folder": "/workspace/app", "box": "one", "session": "ses_1" },
       "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "signal": {
         "value": "limited",
@@ -47,6 +48,7 @@
       "state": "starting",
       "project": "p",
       "cwd": "/w",
+      "remote": { "folder": "/workspace/app", "later": 1 },
       "launchedBy": null,
       "signal": null,
       "listening": false,
@@ -64,6 +66,7 @@
       "state": "running",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": {
         "value": "working",
@@ -85,6 +88,7 @@
       "state": "starting",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": null,
       "listening": false,
@@ -102,6 +106,7 @@
       "state": "starting",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": null,
       "listening": false,
@@ -119,6 +124,7 @@
       "state": "starting",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": null,
       "listening": false,
@@ -136,6 +142,7 @@
       "state": "starting",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": null,
       "listening": false,
@@ -153,6 +160,7 @@
       "state": "running",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": null,
       "listening": false,
@@ -170,6 +178,7 @@
       "state": "exited",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": null,
       "listening": false,
@@ -187,6 +196,7 @@
       "state": "unknown",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": null,
       "listening": false,
@@ -204,6 +214,7 @@
       "state": "lost",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": null,
       "listening": false,
@@ -221,6 +232,7 @@
       "state": "closing",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": null,
       "listening": false,
@@ -238,6 +250,7 @@
       "state": "closed",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": null,
       "listening": false,
@@ -255,6 +268,7 @@
       "state": "failed",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": null,
       "listening": false,
@@ -272,6 +286,7 @@
       "state": "running",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": {
         "value": "working",
@@ -293,6 +308,7 @@
       "state": "running",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": {
         "value": "waiting_input",
@@ -314,6 +330,7 @@
       "state": "running",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": {
         "value": "needs_approval",
@@ -335,6 +352,7 @@
       "state": "running",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": {
         "value": "idle",
@@ -356,6 +374,7 @@
       "state": "running",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": {
         "value": "done",
@@ -377,6 +396,7 @@
       "state": "running",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": {
         "value": "failed",
@@ -398,6 +418,7 @@
       "state": "running",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": {
         "value": "limited",
@@ -419,6 +440,7 @@
       "state": "running",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": {
         "value": "unknown",
@@ -440,6 +462,7 @@
       "state": "running",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": {
         "value": "working",
@@ -461,6 +484,7 @@
       "state": "running",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": {
         "value": "working",
@@ -482,6 +506,7 @@
       "state": "running",
       "project": "bazhen",
       "cwd": "/work",
+      "remote": null,
       "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "signal": {
         "value": "limited",
@@ -519,6 +544,7 @@
       "state": "running",
       "project": "bazhen",
       "cwd": "/work",
+      "remote": null,
       "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "signal": {
         "value": "limited",
@@ -556,6 +582,7 @@
       "state": "running",
       "project": "bazhen",
       "cwd": "/work",
+      "remote": null,
       "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "signal": {
         "value": "limited",
@@ -593,6 +620,7 @@
       "state": "running",
       "project": "bazhen",
       "cwd": "/work",
+      "remote": null,
       "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "signal": {
         "value": "limited",
@@ -630,6 +658,7 @@
       "state": "running",
       "project": "bazhen",
       "cwd": "/work",
+      "remote": null,
       "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "signal": {
         "value": "limited",
@@ -667,6 +696,7 @@
       "state": "running",
       "project": "bazhen",
       "cwd": "/work",
+      "remote": null,
       "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "signal": {
         "value": "limited",
@@ -704,6 +734,7 @@
       "state": "running",
       "project": "bazhen",
       "cwd": "/work",
+      "remote": null,
       "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "signal": {
         "value": "limited",
@@ -741,6 +772,7 @@
       "state": "running",
       "project": "bazhen",
       "cwd": "/work",
+      "remote": null,
       "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "signal": {
         "value": "limited",
@@ -793,6 +825,7 @@
       "state": "starting",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": null,
       "listening": false,
@@ -813,6 +846,7 @@
       "state": "running",
       "project": "p",
       "cwd": "/w",
+      "remote": null,
       "launchedBy": null,
       "signal": {
         "value": "working",

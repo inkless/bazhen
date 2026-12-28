@@ -95,6 +95,33 @@
     "project": {
       "type": "string"
     },
+    "remote": {
+      "anyOf": [
+        {
+          "properties": {
+            "box": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "folder": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "session": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "folder"
+          ],
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "signal": {
       "anyOf": [
         {
@@ -199,6 +226,7 @@
     "state",
     "project",
     "cwd",
+    "remote",
     "launchedBy",
     "signal",
     "listening",

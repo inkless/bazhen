@@ -40,6 +40,7 @@ const OPEN = [
     ...agentOf("docs", "docs"),
     summary: "Edit README.md",
     answersInTerminal: true,
+    agentPlace: "here",
     openedAt: "2026-12-20T08:30:00Z",
   }),
   needRow("undelivered", {

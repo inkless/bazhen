@@ -139,6 +139,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/AgentPageLists.json"),
     ),
     (
+        "AgentPlace.json",
+        include_str!("../../../../packages/protocol/schema/AgentPlace.json"),
+    ),
+    (
         "AgentShell.json",
         include_str!("../../../../packages/protocol/schema/AgentShell.json"),
     ),

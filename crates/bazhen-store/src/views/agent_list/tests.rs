@@ -865,6 +865,22 @@ fn says_an_agent_is_pinned_until_it_is_unpinned_or_closed() {
 }
 
 #[test]
+fn says_an_agent_works_on_another_computer_when_its_launch_did() {
+    let said = ["", r#","remote":{"folder":"/workspace/app"}"#].map(|remote| {
+        let mut f = Appended::new("agents-remote");
+        f.append(AgentChange::Launched(
+            serde_json::from_str(&format!(
+                r#"{{"environmentId":"{}","harness":"opencode","project":"p","cwd":"/","terminalId":null{remote}}}"#,
+                id("env", 1)
+            ))
+            .unwrap(),
+        ));
+        f.row().remote
+    });
+    assert_eq!(said, [false, true]);
+}
+
+#[test]
 fn reads_a_pinned_agent_before_one_that_needs_the_human_when_it_cannot_read_all() {
     let f = Fixture::new("agents-pinned-limit");
     let pinned = f.agent(1, 1, "p", "running", 1);

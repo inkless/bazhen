@@ -22,6 +22,7 @@ export type FleetLine = Pick<
   | "contextUsedPercent"
   | "model"
   | "pinned"
+  | "remote"
 > & { state: LineState };
 
 /** An agent's state, or that it has ended with how not known yet. */
@@ -50,6 +51,9 @@ const BY_PHASE: Readonly<Record<StartPhase, Lamped>> = {
 
 const NEEDS_YOU: Lamped = { lamp: "needs-you", word: "needs you" };
 
+/** One whose computer can't be reached: what it does there isn't known. */
+const NO_CONNECTION: Lamped = { lamp: "idle", word: "no connection" };
+
 const BY_ACTIVITY: Readonly<Record<ActivityValue, Lamped>> = {
   working: { lamp: "working", word: "working" },
   waiting_input: NEEDS_YOU,
@@ -68,11 +72,12 @@ const BY_ACTIVITY: Readonly<Record<ActivityValue, Lamped>> = {
  * harness last reported.
  */
 export function lampOf(
-  line: Pick<FleetLine, "state" | "activity" | "needsYou" | "startPhase">,
+  line: Pick<FleetLine, "state" | "activity" | "needsYou" | "startPhase" | "remote">,
 ): Lamped {
   if (line.needsYou && !ended(line.state)) return NEEDS_YOU;
   if (line.state === "starting" && line.startPhase !== null) return BY_PHASE[line.startPhase];
   if (line.state !== "running") return BY_STATE[line.state];
+  if (line.remote && line.activity === "unknown") return NO_CONNECTION;
   return BY_ACTIVITY[line.activity ?? "idle"];
 }
 

@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { agentSummary, wireCard, wireId, wireLive } from "./agent.fixture.ts";
-import { openTerminal, subtitleOf, summaryOf, waitsOn, withoutTerminal } from "./agent.ts";
+import {
+  awayFrom,
+  openTerminal,
+  subtitleOf,
+  summaryOf,
+  waitsOn,
+  withoutTerminal,
+} from "./agent.ts";
 
 describe("subtitleOf", () => {
   it("names an agent's role, project and harness", () => {
@@ -17,6 +24,25 @@ describe("subtitleOf", () => {
     expect(subtitleOf(agentSummary({ preset: null, project: null, harness: "codex" }))).toBe(
       "Plain · No project · /home/ada/src/lark · Codex",
     );
+  });
+});
+
+describe("awayFrom", () => {
+  const observed = { source: "native", confidence: 1, observedAt: "2026-12-20T10:00:00Z" } as const;
+  const unknown = { ...observed, value: "unknown" } as const;
+  const there = { state: "running", remote: { folder: "/workspace/app" } } as const;
+
+  it("says why only of one running elsewhere that can't be reached", () => {
+    const detail = "devbox's command ended.";
+    const said = [
+      awayFrom(there, { ...unknown, detail }),
+      awayFrom(there, unknown),
+      awayFrom(there, { ...observed, value: "working", detail }),
+      awayFrom({ ...there, state: "exited" }, { ...unknown, detail }),
+      awayFrom({ ...there, remote: null }, { ...unknown, detail }),
+      awayFrom(there, null),
+    ];
+    expect(said).toEqual([detail, "It isn't known why.", null, null, null, null]);
   });
 });
 
@@ -43,6 +69,13 @@ describe("summaryOf", () => {
       (name) => summaryOf({ ...rest, messageCount: 0, card: wireCard({ name }) }, null).label,
     );
     expect(labels).toEqual(["@LK-214", `lark (${wireId("agent", 1).slice(-6)})`]);
+  });
+
+  it("gives one on another computer by its folder there", () => {
+    const rest = { live: wireLive(), attentionCount: 0, shells: [], shellCount: 0 };
+    const card = wireCard({ project: "", remote: { folder: "/workspace/app" } });
+    const { cwd, remote } = summaryOf({ ...rest, messageCount: 0, card }, null);
+    expect([cwd, remote]).toEqual(["/workspace/app", true]);
   });
 
   it("takes the agent's role from its label", () => {

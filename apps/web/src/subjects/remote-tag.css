@@ -1,0 +1,11 @@
+/* In the colour of the text it stands in, so it reads on a page as over a terminal, its outline
+   quieter than its word. */
+.remote-tag {
+  flex: none;
+  padding-inline: var(--space-4);
+  border: var(--stroke-hairline) solid color-mix(in srgb, currentcolor 40%, transparent);
+  border-radius: var(--radius-s);
+  font: var(--typography-caption);
+  letter-spacing: var(--typography-caption-letter-spacing);
+  white-space: nowrap;
+}

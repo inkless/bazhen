@@ -21,6 +21,7 @@ export function fleetLine(id: string, over: Partial<FleetRow> = {}): FleetRow {
     needsYou: false,
     pinned: false,
     startPhase: null,
+    remote: false,
     labels: { role: "worker" },
     headline: { text: "Writing the merge step's tests; two of five pass.", at: ago(12) },
     stateChangedAt: ago(240),
@@ -37,6 +38,7 @@ export const wireAgent = (n: number, over: Partial<AgentListRow> = {}): AgentLis
   shells: { total: 0, busy: 0 },
   startOverdueAt: null,
   startPhase: null,
+  remote: false,
   ...over,
 });
 

@@ -1,11 +1,12 @@
 import { Meter } from "@bazhen/web-ui/Meter.tsx";
-import type { AgentState, AgentToldResponse, HarnessId } from "@bazhen/protocol/web";
+import type { AgentState, AgentToldResponse, HarnessId, RemoteWork } from "@bazhen/protocol/web";
 import type { ReactNode } from "react";
 import { RouteLink } from "../../shell/router.tsx";
 import { taskRoute } from "../../shell/routes.ts";
 import { AgentLabel } from "../../subjects/agent-name.tsx";
 import type { Answer } from "../../subjects/start-texts.ts";
 import { AttachCommand } from "../attach/AttachCommand.tsx";
+import { RemoteTag } from "../../subjects/RemoteTag.tsx";
 import { contextTone, since } from "../fleet/line.ts";
 import { harnessName, presetName } from "./agent.ts";
 import { type ContextUse, contextSaid } from "./context.ts";
@@ -43,6 +44,10 @@ export type AgentFactsProps = {
     context: ContextUse | null;
     lastStartedAt: string | null;
     cwd: string;
+    /** Where it works, when that isn't this computer. */
+    remote: RemoteWork | null;
+    /** Why that computer can't be reached; null while it can. */
+    away: string | null;
     /** Opens its terminal in the person's own terminal window; null when it can't be attached to. */
     attachCommand: string | null;
   };
@@ -112,13 +117,17 @@ export function AgentFacts({ agent, now, onRename, onPin }: AgentFactsProps) {
     <dl className="agent-facts">
       <Fact name="Name">
         {onRename === undefined ? (
-          <span className="agent-name-shown">
-            <AgentLabel label={agent.label} />
+          <span className="agent-actions">
+            <span className="agent-name-shown">
+              <AgentLabel label={agent.label} />
+            </span>
+            {agent.remote !== null && <RemoteTag />}
           </span>
         ) : (
           <RenameAgent
             name={agent.name}
             called={agent.label}
+            isRemote={agent.remote !== null}
             harness={agent.harness}
             onRename={onRename}
             pinned={agent.pinned}
@@ -126,6 +135,7 @@ export function AgentFacts({ agent, now, onRename, onPin }: AgentFactsProps) {
           />
         )}
       </Fact>
+      {agent.away !== null && <Fact name="No connection">{agent.away}</Fact>}
       {agent.waitsOn !== null && <Fact name="Needs you">{agent.waitsOn}</Fact>}
       {agent.tasks.map((task) => (
         <Fact key={task.taskId} name="Task">
@@ -161,7 +171,13 @@ export function AgentFacts({ agent, now, onRename, onPin }: AgentFactsProps) {
         <Fact name="Running">{since(lastStartedAt, now)}</Fact>
       )}
       <Fact name="Directory">
-        <span className="agent-cwd">{agent.cwd}</span>
+        <span className="agent-cwd">{agent.remote?.folder ?? agent.cwd}</span>
+        {agent.remote !== null && (
+          <>
+            {`, on ${agent.launcher ?? "another computer"}`}
+            <div className="agent-note">Bazhen sees only this agent&apos;s own session there.</div>
+          </>
+        )}
       </Fact>
       {agent.attachCommand !== null && (
         <Fact name="Attach">

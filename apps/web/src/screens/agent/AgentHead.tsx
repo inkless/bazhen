@@ -1,4 +1,5 @@
 import { saidAgent } from "../../subjects/agent-name.tsx";
+import { RemoteTag } from "../../subjects/RemoteTag.tsx";
 import { lampOf } from "../fleet/line.ts";
 import { TerminalHead, type TerminalHeadProps } from "../terminal-head/TerminalHead.tsx";
 import { type AgentSummary, subtitleOf } from "./agent.ts";
@@ -17,6 +18,7 @@ export function AgentHead({ agent, driven = null, drivenRef, action }: AgentHead
       word={word}
       name={agent.label}
       said={saidAgent(agent.label)}
+      tag={agent.remote && <RemoteTag />}
       subtitle={subtitleOf(agent)}
       driven={driven}
       drivenRef={drivenRef}

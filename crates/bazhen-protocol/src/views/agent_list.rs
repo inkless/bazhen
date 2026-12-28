@@ -115,6 +115,8 @@ pub struct AgentListRow {
     /// Its project, cut as [`ROW_TEXT_MAX_BYTES`] says.
     pub project: String,
     pub harness: HarnessId,
+    /// Whether it works on another computer.
+    pub remote: bool,
     pub state: AgentState,
     /// What it is doing, as its harness last said; none once its process is replaced or ends.
     #[cfg_attr(

@@ -46,6 +46,7 @@ const AGENT = {
   pinned: false,
   startOverdueAt: null,
   startPhase: null,
+  remote: false,
   contextUsedPercent: null,
   model: null,
   labels: { role: "worker" },

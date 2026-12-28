@@ -5,6 +5,7 @@ import { Meter } from "@bazhen/web-ui/Meter.tsx";
 import { LAMP_TONES } from "@bazhen/web-ui/tone.ts";
 import { memo, useId } from "react";
 import { saidAgent } from "../../subjects/agent-name.tsx";
+import { RemoteTag } from "../../subjects/RemoteTag.tsx";
 import { type FleetLine, contextTone, ended, lampOf, presetNameOf } from "./line.ts";
 import { PresetIcon } from "./PresetIcon.tsx";
 
@@ -24,8 +25,8 @@ export type AgentLineProps = {
 
 /**
  * One agent in the fleet, at a glance: its lamp, its preset's icon if that has one, its name, how long
- * since it last said something new, its headline, its preset, the model it runs on, and how full its
- * context is.
+ * since it last said something new, its headline, its preset, that it works on another computer, the
+ * model it runs on, and how full its context is.
  * Its button's label is the name it shows, then its state in words, so what a speech user reads off
  * the line names it; the button stretches over the whole line, and the preset, the headline, the model
  * and the context are its description. The context in words is hidden, as the meter is named on its
@@ -46,6 +47,7 @@ export const AgentLine = memo(function AgentLine({
   const described = [
     line.pinned ? `${id}-pinned` : null,
     presetName === null ? null : `${id}-preset`,
+    line.remote ? `${id}-remote` : null,
     line.headline === null ? null : `${id}-headline`,
     line.model === null ? null : `${id}-model`,
     context === null ? null : `${id}-context`,
@@ -97,13 +99,19 @@ export const AgentLine = memo(function AgentLine({
             </span>
           </span>
         )}
+        {line.remote && <RemoteTag id={`${id}-remote`} />}
         {(line.model !== null || context !== null) && (
           <span className="agent-line-figures">
-            {line.model !== null && (
-              <span className="agent-line-model" id={`${id}-model`}>
-                {line.model}
-              </span>
-            )}
+            {line.model !== null &&
+              (line.remote ? (
+                <span className="agent-line-part">
+                  <span id={`${id}-model`}>{line.model}</span>
+                </span>
+              ) : (
+                <span className="agent-line-model" id={`${id}-model`}>
+                  {line.model}
+                </span>
+              ))}
             {context !== null && (
               <span className="agent-line-context">
                 <span hidden id={`${id}-context`}>

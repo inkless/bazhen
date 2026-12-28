@@ -47,6 +47,7 @@ const AGENTS = [
     harness: "codex",
     state: "starting",
     startPhase: "installing",
+    remote: false,
     headline: null,
   }),
 ];

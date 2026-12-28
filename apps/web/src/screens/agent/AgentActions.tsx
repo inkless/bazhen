@@ -21,6 +21,8 @@ export type AgentActionsProps = Pick<
   isReadingLauncher: boolean;
   /** Why its launcher couldn't be read, so what a start runs isn't shown; null when it could. */
   launcherUnread: string | null;
+  /** It works on another computer, where what it is doing goes on without its terminal here. */
+  isRemote: boolean;
   /** Whether its harness can pick its last session up again. */
   resumable: boolean;
   /** One is on its way, so none can be sent until the agent has moved. */
@@ -48,6 +50,7 @@ export function AgentActions({
   isReadingLauncher,
   launcherUnread,
   resumable,
+  isRemote,
   pending,
   closeUnconfirmed,
   restartRefused,
@@ -61,7 +64,8 @@ export function AgentActions({
   const closable = commands.includes("close");
   const starts = (["respawn", "restart", "relaunch"] as const).filter((c) => commands.includes(c));
   if (!closable && starts.length === 0) return null;
-  const restartsAtOnce = commands.includes("restart") && endedByRestart(activity) === null;
+  const restartsAtOnce =
+    commands.includes("restart") && (isRemote || endedByRestart(activity) === null);
   const seen = launcher?.digest ?? null;
   return (
     <div className="agent-actions">
@@ -74,6 +78,7 @@ export function AgentActions({
         <RestartAgent
           label={agent.label}
           activity={activity}
+          isRemote={isRemote}
           launcher={launcher}
           isDisabled={pending || isReadingLauncher}
           isRefused={restartRefused}
@@ -114,6 +119,7 @@ export function AgentActions({
           shells={shells}
           unlisted={unlisted}
           found={found}
+          isRemote={isRemote}
           isDisabled={pending}
           onClose={onClose}
         />

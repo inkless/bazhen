@@ -40,6 +40,7 @@
               "busy": 0
             },
             "startPhase": "installing",
+            "remote": false,
             "startOverdueAt": "2026-12-14T10:00:04.000Z",
             "headline": {
               "text": "Fleet view: builder and tests",
@@ -67,6 +68,7 @@
               "busy": 1
             },
             "startPhase": null,
+            "remote": false,
             "startOverdueAt": null,
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
@@ -89,6 +91,7 @@
               "busy": 0
             },
             "startPhase": null,
+            "remote": false,
             "startOverdueAt": null,
             "headline": {
               "text": "Fleet view: builder and tests",
@@ -116,6 +119,7 @@
               "busy": 1
             },
             "startPhase": null,
+            "remote": false,
             "startOverdueAt": null,
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
@@ -138,6 +142,7 @@
               "busy": 0
             },
             "startPhase": null,
+            "remote": false,
             "startOverdueAt": null,
             "headline": {
               "text": "Fleet view: builder and tests",
@@ -165,6 +170,7 @@
               "busy": 1
             },
             "startPhase": null,
+            "remote": false,
             "startOverdueAt": null,
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
@@ -187,6 +193,7 @@
               "busy": 0
             },
             "startPhase": null,
+            "remote": false,
             "startOverdueAt": null,
             "headline": {
               "text": "Fleet view: builder and tests",
@@ -214,6 +221,7 @@
               "busy": 1
             },
             "startPhase": null,
+            "remote": false,
             "startOverdueAt": null,
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
@@ -236,6 +244,7 @@
               "busy": 0
             },
             "startPhase": null,
+            "remote": false,
             "startOverdueAt": null,
             "headline": {
               "text": "Fleet view: builder and tests",
@@ -293,6 +302,7 @@
               "busy": 0
             },
             "startPhase": "launching",
+            "remote": false,
             "startOverdueAt": "2026-12-14T10:00:04.000Z",
             "headline": {
               "text": "Fleet view: builder and tests",
@@ -359,6 +369,7 @@
               }
             },
             "startPhase": null,
+            "remote": false,
             "startOverdueAt": "2026-12-14T10:00:04.000Z",
             "headline": {
               "text": "Fleet view: builder and tests",
@@ -395,6 +406,7 @@
               }
             },
             "startPhase": null,
+            "remote": false,
             "startOverdueAt": null,
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
@@ -423,6 +435,7 @@
               }
             },
             "startPhase": null,
+            "remote": false,
             "startOverdueAt": null,
             "headline": {
               "text": "Fleet view: builder and tests",
@@ -459,6 +472,7 @@
               }
             },
             "startPhase": null,
+            "remote": false,
             "startOverdueAt": null,
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
@@ -487,6 +501,7 @@
               }
             },
             "startPhase": null,
+            "remote": false,
             "startOverdueAt": null,
             "headline": {
               "text": "Fleet view: builder and tests",
@@ -523,6 +538,7 @@
               }
             },
             "startPhase": null,
+            "remote": false,
             "startOverdueAt": null,
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
@@ -551,6 +567,7 @@
               }
             },
             "startPhase": null,
+            "remote": false,
             "startOverdueAt": null,
             "headline": {
               "text": "Fleet view: builder and tests",
@@ -587,6 +604,7 @@
               }
             },
             "startPhase": null,
+            "remote": false,
             "startOverdueAt": null,
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
@@ -615,6 +633,7 @@
               }
             },
             "startPhase": null,
+            "remote": false,
             "startOverdueAt": null,
             "headline": {
               "text": "Fleet view: builder and tests",
@@ -686,6 +705,7 @@
               "busy": 0
             },
             "startPhase": "installing",
+            "remote": false,
             "startOverdueAt": "2026-12-14T10:00:04.000Z",
             "headline": {
               "text": "Fleet view: builder and tests",
@@ -713,6 +733,7 @@
               "busy": 1
             },
             "startPhase": null,
+            "remote": false,
             "startOverdueAt": null,
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
@@ -735,6 +756,7 @@
               "busy": 0
             },
             "startPhase": null,
+            "remote": false,
             "startOverdueAt": null,
             "headline": {
               "text": "Fleet view: builder and tests",
@@ -762,6 +784,7 @@
               "busy": 1
             },
             "startPhase": null,
+            "remote": false,
             "startOverdueAt": null,
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
@@ -784,6 +807,7 @@
               "busy": 0
             },
             "startPhase": null,
+            "remote": false,
             "startOverdueAt": null,
             "headline": {
               "text": "Fleet view: builder and tests",
@@ -811,6 +835,7 @@
               "busy": 1
             },
             "startPhase": null,
+            "remote": false,
             "startOverdueAt": null,
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
@@ -833,6 +858,7 @@
               "busy": 0
             },
             "startPhase": null,
+            "remote": false,
             "startOverdueAt": null,
             "headline": {
               "text": "Fleet view: builder and tests",
@@ -860,6 +886,7 @@
               "busy": 1
             },
             "startPhase": null,
+            "remote": false,
             "startOverdueAt": null,
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
@@ -882,6 +909,7 @@
               "busy": 0
             },
             "startPhase": null,
+            "remote": false,
             "startOverdueAt": null,
             "headline": {
               "text": "Fleet view: builder and tests",

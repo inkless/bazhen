@@ -2,7 +2,8 @@ use bazhen_protocol::ids::{AgentId, AttentionId};
 use bazhen_protocol::mail::{ApprovalDetailField, AttentionAction, AttentionKind};
 use bazhen_protocol::mail_events::AttentionClosedReason;
 use bazhen_protocol::views::{
-    CLOSED_MAX, DETAIL_COMMAND_MAX_BYTES, NeedRow, NeedsYouArgs, NeedsYouView, OPEN_SHOWN, Tone,
+    AgentPlace, CLOSED_MAX, DETAIL_COMMAND_MAX_BYTES, NeedRow, NeedsYouArgs, NeedsYouView,
+    OPEN_SHOWN, Tone,
 };
 
 use crate::attention::raised;
@@ -639,6 +640,33 @@ fn marks_only_an_open_approval_or_question_with_nothing_to_do_here_as_answered_i
     assert_eq!(
         [&held, &approval, &question, &failed, &closed].map(|id| marked(id)),
         [false, true, true, false, false]
+    );
+}
+
+#[test]
+fn marks_the_items_open_and_closed_of_an_agent_on_another_computer() {
+    let f = Fixture::new("remote");
+    let [here, there] =
+        [1, 2].map(|n| f.agent(n, Some(if n == 1 { "here" } else { "there" }), "running"));
+    f.sql(&format!(
+        r#"UPDATE agent_sessions SET remote = '{{"folder":"/workspace/app"}}' WHERE id = '{there}'"#
+    ));
+    let local = f.item(1, &here, "question", 1);
+    let open = f.item(2, &there, "question", 2);
+    let closed = f.item(3, &there, "question", 3);
+    f.close_item(&closed, Some("answered_in_tui"), 4);
+    let view = f.owner(20);
+    assert_eq!(
+        [
+            row(&view.lists.open, &local).agent_place,
+            row(&view.lists.open, &open).agent_place,
+            row(&view.lists.closed, &closed).agent_place,
+        ],
+        [
+            Some(AgentPlace::Here),
+            Some(AgentPlace::Elsewhere),
+            Some(AgentPlace::Elsewhere)
+        ]
     );
 }
 
