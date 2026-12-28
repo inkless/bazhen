@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use super::{NeedRow, stepped};
 use crate::agents::{
     Activity, Agent, AgentCommand, AgentState, ExitStatus, ExternalRef, HarnessId, Headline,
-    PermissionMode, StartDetail, Usage,
+    PermissionMode, RemoteWork, StartDetail, Usage,
 };
 use crate::ids::{AgentId, EnvironmentId, ObservedId, TerminalId};
 use crate::names::{Effort, LabelWord, LauncherName, ModelName};
@@ -172,6 +172,8 @@ pub struct AgentCard {
         schemars(with = "crate::schema::Required<LauncherName>")
     )]
     pub launcher: Option<LauncherName>,
+    #[serde(default)]
+    pub remote: Option<RemoteWork>,
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Labels"))]
     pub labels: BTreeMap<LabelWord, LabelWord>,
     pub prompt_changed: bool,
@@ -269,6 +271,7 @@ impl AgentCard {
             compact_window_tokens,
             permission_mode,
             launcher,
+            remote,
             labels,
             prompt_changed,
             start_requested_at,
@@ -309,6 +312,7 @@ impl AgentCard {
             compact_window_tokens,
             permission_mode,
             launcher,
+            remote,
             labels,
             prompt_changed,
             start_requested_at,

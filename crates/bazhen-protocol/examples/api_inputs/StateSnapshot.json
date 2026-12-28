@@ -7422,5 +7422,120 @@
       "attention": [],
       "messages": []
     }
+  },
+  {
+    "name": "example 2, at work elsewhere",
+    "wire": {
+      "epoch": "e0",
+      "eventId": 0,
+      "environments": [
+        {
+          "id": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "kind": "opencode-server"
+        }
+      ],
+      "agents": [
+        {
+          "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "harness": "opencode",
+          "project": "p",
+          "cwd": "/w",
+          "state": "exited",
+          "terminalId": null,
+          "generation": null,
+          "externalRef": null,
+          "exit": {
+            "type": "unknown"
+          },
+          "needsRestart": null,
+          "model": null,
+          "permissionMode": null,
+          "effort": null,
+          "remote": {
+            "folder": "/work/app",
+            "box": "a",
+            "session": "ses_1"
+          }
+        }
+      ],
+      "attention": [],
+      "messages": []
+    }
+  },
+  {
+    "name": "example 2, at work elsewhere, on no box it names",
+    "wire": {
+      "epoch": "e0",
+      "eventId": 0,
+      "environments": [
+        {
+          "id": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "kind": "opencode-server"
+        }
+      ],
+      "agents": [
+        {
+          "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "harness": "opencode",
+          "project": "p",
+          "cwd": "/w",
+          "state": "exited",
+          "terminalId": null,
+          "generation": null,
+          "externalRef": null,
+          "exit": {
+            "type": "unknown"
+          },
+          "needsRestart": null,
+          "model": null,
+          "permissionMode": null,
+          "effort": null,
+          "remote": {
+            "folder": "/work/app",
+            "later": 1
+          }
+        }
+      ],
+      "attention": [],
+      "messages": []
+    }
+  },
+  {
+    "name": "example 2, at work on this computer",
+    "wire": {
+      "epoch": "e0",
+      "eventId": 0,
+      "environments": [
+        {
+          "id": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "kind": "opencode-server"
+        }
+      ],
+      "agents": [
+        {
+          "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "harness": "codex",
+          "project": "p",
+          "cwd": "/w",
+          "state": "exited",
+          "terminalId": null,
+          "generation": null,
+          "externalRef": null,
+          "exit": {
+            "type": "unknown"
+          },
+          "needsRestart": null,
+          "model": null,
+          "permissionMode": null,
+          "effort": null,
+          "remote": null
+        }
+      ],
+      "attention": [],
+      "messages": []
+    }
   }
 ]

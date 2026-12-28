@@ -273,6 +273,25 @@ pub struct ExternalRef {
     pub id: String,
 }
 
+/// Where an agent works whose session is on an opencode server elsewhere: its folder and its box
+/// are there, not on this computer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "RemoteWork", rename_all = "camelCase")]
+pub struct RemoteWork {
+    /// The session's folder there.
+    #[cfg_attr(feature = "schema", schemars(length(min = 1)))]
+    pub folder: String,
+    /// The computer it is on, where the launcher's command names one: no other is taken for it.
+    #[serde(rename = "box", default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "String", length(min = 1)))]
+    pub on: Option<String>,
+    /// The session its launch picked; absent when it began one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "String", length(min = 1)))]
+    pub session: Option<String>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
@@ -521,6 +540,9 @@ pub struct Agent {
     /// harness's own command.
     #[serde(default)]
     pub launcher: Option<LauncherName>,
+    /// Where it works, when that isn't this computer; null when it is, where `cwd` is its folder.
+    #[serde(default)]
+    pub remote: Option<RemoteWork>,
     /// What the layer that launched it labelled it with, each label's value by its key; none for
     /// one launched through no layer.
     #[serde(default)]
@@ -1281,6 +1303,7 @@ crate::object::objects!(
     Environment,
     ExitStatus,
     ExternalRef,
+    RemoteWork,
     Activity,
     UsageLimit,
     Usage,

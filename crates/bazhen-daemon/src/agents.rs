@@ -1785,6 +1785,7 @@ fn record<A, E>(
                 permission_mode: launch.permission_mode,
                 launcher,
                 launcher_digest: launcher_digest.filter(|_| launch.by_person),
+                remote: None,
             }),
         })
         .map_err(AgentError::from)?;

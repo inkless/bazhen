@@ -102,6 +102,7 @@ struct AgentRow {
     compact_window: Option<u32>,
     permission_mode: Option<String>,
     launcher: Option<String>,
+    remote: Option<String>,
     terminal_id: Option<String>,
     generation: Option<u64>,
     external_ref: Option<String>,
@@ -129,7 +130,7 @@ pub(crate) const AGENT_ROWS: &str =
                 AND type IN ('agent.launched', 'agent.respawn_requested',
                              'agent.relaunch_requested'))) END,
            (SELECT ts FROM events WHERE id = a.last_started_event_id), a.model,
-           a.permission_mode, a.launcher, a.compact_window, a.effort
+           a.permission_mode, a.launcher, a.compact_window, a.effort, a.remote
          FROM agent_sessions a LEFT JOIN terminals t ON t.id = a.terminal_id
          LEFT JOIN activity_latest s ON s.agent_session_id = a.id
          LEFT JOIN agent_notes n ON n.event_id = (
@@ -210,6 +211,7 @@ fn agents_where(
                 launcher: row.get(26)?,
                 compact_window: row.get(27)?,
                 effort: row.get(28)?,
+                remote: row.get(29)?,
             })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -331,6 +333,10 @@ fn agent(
         compact_window_tokens: row.compact_window,
         permission_mode: row.permission_mode.map(word).transpose()?,
         launcher: launcher.clone(),
+        remote: row
+            .remote
+            .map(|text| serde_json::from_str(&text))
+            .transpose()?,
         labels,
         // A restart files again the prompt the agent was launched with, so none differs.
         prompt_changed: false,

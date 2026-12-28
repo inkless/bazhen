@@ -298,6 +298,7 @@
             "compactWindowTokens": 300000,
             "permissionMode": null,
             "launcher": "gateway",
+            "remote": null,
             "labels": {
               "role": "reviewer"
             },
@@ -655,6 +656,7 @@
             "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
+            "remote": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -902,6 +904,7 @@
             "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
+            "remote": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -1126,6 +1129,7 @@
             "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
+            "remote": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -1342,6 +1346,7 @@
             "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
+            "remote": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -1573,6 +1578,7 @@
             "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
+            "remote": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -1812,6 +1818,7 @@
             "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
+            "remote": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -2025,6 +2032,7 @@
             "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
+            "remote": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -2214,6 +2222,7 @@
             "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
+            "remote": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -2403,6 +2412,7 @@
             "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
+            "remote": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -2592,6 +2602,7 @@
             "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
+            "remote": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -2781,6 +2792,7 @@
             "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
+            "remote": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -3032,6 +3044,7 @@
             "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
+            "remote": null,
             "labels": {
               "role": "reviewer"
             },
@@ -3309,6 +3322,7 @@
             "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
+            "remote": null,
             "labels": {
               "role": "reviewer"
             },
@@ -3586,6 +3600,7 @@
             "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
+            "remote": null,
             "labels": {
               "role": "reviewer"
             },
@@ -3863,6 +3878,7 @@
             "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
+            "remote": null,
             "labels": {
               "role": "reviewer"
             },
@@ -4140,6 +4156,7 @@
             "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
+            "remote": null,
             "labels": {
               "role": "reviewer"
             },
@@ -4420,6 +4437,7 @@
             "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
+            "remote": null,
             "labels": {
               "role": "reviewer"
             },
@@ -4699,6 +4717,7 @@
             "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
+            "remote": null,
             "labels": {
               "role": "reviewer"
             },
@@ -4978,6 +4997,7 @@
             "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
+            "remote": null,
             "labels": {
               "role": "reviewer"
             },
@@ -5261,6 +5281,7 @@
             "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
+            "remote": null,
             "labels": {
               "role": "reviewer"
             },
@@ -5536,6 +5557,7 @@
             "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
+            "remote": null,
             "labels": {
               "role": "reviewer"
             },
@@ -5803,6 +5825,7 @@
             "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
+            "remote": null,
             "labels": {
               "role": "reviewer"
             },
@@ -6068,6 +6091,7 @@
             "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
+            "remote": null,
             "labels": {
               "role": "reviewer"
             },
@@ -6331,6 +6355,7 @@
             "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
+            "remote": null,
             "labels": {
               "role": "reviewer"
             },
@@ -6569,6 +6594,7 @@
             "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
+            "remote": null,
             "labels": {
               "role": "reviewer"
             },
@@ -6779,6 +6805,7 @@
             "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
+            "remote": null,
             "labels": {
               "role": "reviewer"
             },
@@ -6989,6 +7016,7 @@
             "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
+            "remote": null,
             "labels": {
               "role": "reviewer"
             },
@@ -7199,6 +7227,7 @@
             "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
+            "remote": null,
             "labels": {
               "role": "reviewer"
             },
@@ -7409,6 +7438,7 @@
             "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
+            "remote": null,
             "labels": {
               "role": "reviewer"
             },
@@ -7557,6 +7587,7 @@
             "compactWindowTokens": null,
             "permissionMode": "ask",
             "launcher": null,
+            "remote": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -7679,6 +7710,7 @@
             "compactWindowTokens": null,
             "permissionMode": "acceptEdits",
             "launcher": null,
+            "remote": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -7801,6 +7833,7 @@
             "compactWindowTokens": null,
             "permissionMode": "plan",
             "launcher": null,
+            "remote": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -7923,6 +7956,7 @@
             "compactWindowTokens": null,
             "permissionMode": "auto",
             "launcher": null,
+            "remote": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -8045,6 +8079,7 @@
             "compactWindowTokens": null,
             "permissionMode": "readOnly",
             "launcher": null,
+            "remote": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -8167,6 +8202,7 @@
             "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
+            "remote": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -8292,6 +8328,7 @@
             "compactWindowTokens": null,
             "permissionMode": "readOnly",
             "launcher": null,
+            "remote": null,
             "labels": {
               "task": "task_1",
               "work.role": "dev"
@@ -8417,6 +8454,7 @@
             "compactWindowTokens": null,
             "permissionMode": "readOnly",
             "launcher": null,
+            "remote": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -8873,6 +8911,7 @@
             "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
+            "remote": null,
             "labels": {
               "role": "reviewer"
             },
@@ -9271,6 +9310,7 @@
             "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
+            "remote": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -9566,6 +9606,7 @@
             "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
+            "remote": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -9830,6 +9871,7 @@
             "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
+            "remote": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -10091,6 +10133,7 @@
             "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
+            "remote": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -10372,6 +10415,7 @@
             "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
+            "remote": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -10661,6 +10705,7 @@
             "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
+            "remote": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -10919,6 +10964,7 @@
             "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
+            "remote": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -11153,6 +11199,7 @@
             "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
+            "remote": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -11387,6 +11434,7 @@
             "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
+            "remote": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -11621,6 +11669,7 @@
             "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
+            "remote": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -11855,6 +11904,7 @@
             "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
+            "remote": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -12194,6 +12244,7 @@
             "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
+            "remote": null,
             "labels": {
               "role": "reviewer"
             },
@@ -12562,6 +12613,7 @@
             "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
+            "remote": null,
             "labels": {
               "role": "reviewer"
             },
@@ -12930,6 +12982,7 @@
             "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
+            "remote": null,
             "labels": {
               "role": "reviewer"
             },
@@ -13298,6 +13351,7 @@
             "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
+            "remote": null,
             "labels": {
               "role": "reviewer"
             },
@@ -13666,6 +13720,7 @@
             "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
+            "remote": null,
             "labels": {
               "role": "reviewer"
             },
@@ -14037,6 +14092,7 @@
             "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
+            "remote": null,
             "labels": {
               "role": "reviewer"
             },
@@ -14407,6 +14463,7 @@
             "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
+            "remote": null,
             "labels": {
               "role": "reviewer"
             },
@@ -14777,6 +14834,7 @@
             "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
+            "remote": null,
             "labels": {
               "role": "reviewer"
             },
@@ -15151,6 +15209,7 @@
             "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
+            "remote": null,
             "labels": {
               "role": "reviewer"
             },
@@ -15512,6 +15571,7 @@
             "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
+            "remote": null,
             "labels": {
               "role": "reviewer"
             },
@@ -15865,6 +15925,7 @@
             "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
+            "remote": null,
             "labels": {
               "role": "reviewer"
             },
@@ -16211,6 +16272,7 @@
             "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
+            "remote": null,
             "labels": {
               "role": "reviewer"
             },
@@ -16555,6 +16617,7 @@
             "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
+            "remote": null,
             "labels": {
               "role": "reviewer"
             },
@@ -16869,6 +16932,7 @@
             "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
+            "remote": null,
             "labels": {
               "role": "reviewer"
             },
@@ -17155,6 +17219,7 @@
             "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
+            "remote": null,
             "labels": {
               "role": "reviewer"
             },
@@ -17441,6 +17506,7 @@
             "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
+            "remote": null,
             "labels": {
               "role": "reviewer"
             },
@@ -17727,6 +17793,7 @@
             "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
+            "remote": null,
             "labels": {
               "role": "reviewer"
             },
@@ -18013,6 +18080,7 @@
             "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
+            "remote": null,
             "labels": {
               "role": "reviewer"
             },
@@ -18194,6 +18262,7 @@
             "compactWindowTokens": null,
             "permissionMode": "ask",
             "launcher": null,
+            "remote": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -18346,6 +18415,7 @@
             "compactWindowTokens": null,
             "permissionMode": "acceptEdits",
             "launcher": null,
+            "remote": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -18498,6 +18568,7 @@
             "compactWindowTokens": null,
             "permissionMode": "plan",
             "launcher": null,
+            "remote": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -18650,6 +18721,7 @@
             "compactWindowTokens": null,
             "permissionMode": "auto",
             "launcher": null,
+            "remote": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -18802,6 +18874,7 @@
             "compactWindowTokens": null,
             "permissionMode": "readOnly",
             "launcher": null,
+            "remote": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -18954,6 +19027,7 @@
             "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
+            "remote": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -19109,6 +19183,7 @@
             "compactWindowTokens": null,
             "permissionMode": "readOnly",
             "launcher": null,
+            "remote": null,
             "labels": {
               "task": "task_1",
               "work.role": "dev"
@@ -19264,6 +19339,7 @@
             "compactWindowTokens": null,
             "permissionMode": "readOnly",
             "launcher": null,
+            "remote": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -19478,6 +19554,7 @@
             "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
+            "remote": null,
             "labels": {
               "role": "reviewer"
             },
@@ -19664,6 +19741,7 @@
             "compactWindowTokens": null,
             "permissionMode": "ask",
             "launcher": null,
+            "remote": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -19787,6 +19865,395 @@
             "compactWindowTokens": null,
             "permissionMode": null,
             "launcher": null,
+            "remote": null,
+            "labels": {},
+            "promptChanged": false,
+            "startRequestedAt": null,
+            "starting": null,
+            "lastStartedAt": null
+          }
+        ],
+        "live": [
+          {
+            "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "activity": null,
+            "usage": null,
+            "listening": false
+          }
+        ],
+        "shells": [],
+        "attention": [],
+        "observed": []
+      }
+    }
+  },
+  {
+    "name": "example 36, at work elsewhere",
+    "wire": {
+      "fields": {
+        "observedCount": 3,
+        "attentionCount": 1,
+        "shellCount": 2
+      },
+      "lists": {
+        "agent": [
+          {
+            "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "name": "",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "harness": "opencode",
+            "project": "p",
+            "cwd": "/w",
+            "state": "exited",
+            "terminalId": null,
+            "terminalState": null,
+            "generation": null,
+            "externalRef": null,
+            "exit": {
+              "type": "unknown"
+            },
+            "theme": "dark",
+            "themes": [
+              "dark"
+            ],
+            "attachCommand": null,
+            "commands": [],
+            "resumable": false,
+            "canOpenShell": false,
+            "launchedBy": null,
+            "launcher": null,
+            "compactWindowTokens": null,
+            "launchedByLabel": null,
+            "headline": null,
+            "needsRestart": null,
+            "model": null,
+            "permissionMode": null,
+            "labels": {},
+            "promptChanged": false,
+            "starting": null,
+            "startRequestedAt": null,
+            "lastStartedAt": null,
+            "effort": null,
+            "remote": {
+              "folder": "/work/app",
+              "box": "a",
+              "session": "ses_1"
+            }
+          }
+        ],
+        "live": [
+          {
+            "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "activity": null,
+            "usage": null,
+            "listening": false
+          }
+        ],
+        "shells": [],
+        "attention": [],
+        "observed": []
+      }
+    },
+    "parsed": {
+      "fields": {
+        "observedCount": 3,
+        "attentionCount": 1,
+        "shellCount": 2
+      },
+      "lists": {
+        "agent": [
+          {
+            "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "name": "",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "harness": "opencode",
+            "project": "p",
+            "cwd": "/w",
+            "state": "exited",
+            "terminalId": null,
+            "terminalState": null,
+            "generation": null,
+            "externalRef": null,
+            "exit": {
+              "type": "unknown"
+            },
+            "theme": "dark",
+            "themes": [
+              "dark"
+            ],
+            "attachCommand": null,
+            "commands": [],
+            "resumable": false,
+            "canOpenShell": false,
+            "launchedBy": null,
+            "launchedByLabel": null,
+            "headline": null,
+            "needsRestart": null,
+            "model": null,
+            "effort": null,
+            "compactWindowTokens": null,
+            "permissionMode": null,
+            "launcher": null,
+            "remote": {
+              "folder": "/work/app",
+              "box": "a",
+              "session": "ses_1"
+            },
+            "labels": {},
+            "promptChanged": false,
+            "startRequestedAt": null,
+            "starting": null,
+            "lastStartedAt": null
+          }
+        ],
+        "live": [
+          {
+            "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "activity": null,
+            "usage": null,
+            "listening": false
+          }
+        ],
+        "shells": [],
+        "attention": [],
+        "observed": []
+      }
+    }
+  },
+  {
+    "name": "example 36, at work elsewhere, on no box it names",
+    "wire": {
+      "fields": {
+        "observedCount": 3,
+        "attentionCount": 1,
+        "shellCount": 2
+      },
+      "lists": {
+        "agent": [
+          {
+            "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "name": "",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "harness": "opencode",
+            "project": "p",
+            "cwd": "/w",
+            "state": "exited",
+            "terminalId": null,
+            "terminalState": null,
+            "generation": null,
+            "externalRef": null,
+            "exit": {
+              "type": "unknown"
+            },
+            "theme": "dark",
+            "themes": [
+              "dark"
+            ],
+            "attachCommand": null,
+            "commands": [],
+            "resumable": false,
+            "canOpenShell": false,
+            "launchedBy": null,
+            "launcher": null,
+            "compactWindowTokens": null,
+            "launchedByLabel": null,
+            "headline": null,
+            "needsRestart": null,
+            "model": null,
+            "permissionMode": null,
+            "labels": {},
+            "promptChanged": false,
+            "starting": null,
+            "startRequestedAt": null,
+            "lastStartedAt": null,
+            "effort": null,
+            "remote": {
+              "folder": "/work/app",
+              "later": 1
+            }
+          }
+        ],
+        "live": [
+          {
+            "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "activity": null,
+            "usage": null,
+            "listening": false
+          }
+        ],
+        "shells": [],
+        "attention": [],
+        "observed": []
+      }
+    },
+    "parsed": {
+      "fields": {
+        "observedCount": 3,
+        "attentionCount": 1,
+        "shellCount": 2
+      },
+      "lists": {
+        "agent": [
+          {
+            "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "name": "",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "harness": "opencode",
+            "project": "p",
+            "cwd": "/w",
+            "state": "exited",
+            "terminalId": null,
+            "terminalState": null,
+            "generation": null,
+            "externalRef": null,
+            "exit": {
+              "type": "unknown"
+            },
+            "theme": "dark",
+            "themes": [
+              "dark"
+            ],
+            "attachCommand": null,
+            "commands": [],
+            "resumable": false,
+            "canOpenShell": false,
+            "launchedBy": null,
+            "launchedByLabel": null,
+            "headline": null,
+            "needsRestart": null,
+            "model": null,
+            "effort": null,
+            "compactWindowTokens": null,
+            "permissionMode": null,
+            "launcher": null,
+            "remote": {
+              "folder": "/work/app"
+            },
+            "labels": {},
+            "promptChanged": false,
+            "startRequestedAt": null,
+            "starting": null,
+            "lastStartedAt": null
+          }
+        ],
+        "live": [
+          {
+            "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "activity": null,
+            "usage": null,
+            "listening": false
+          }
+        ],
+        "shells": [],
+        "attention": [],
+        "observed": []
+      }
+    }
+  },
+  {
+    "name": "example 36, at work on this computer",
+    "wire": {
+      "fields": {
+        "observedCount": 3,
+        "attentionCount": 1,
+        "shellCount": 2
+      },
+      "lists": {
+        "agent": [
+          {
+            "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "name": "",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "harness": "codex",
+            "project": "p",
+            "cwd": "/w",
+            "state": "exited",
+            "terminalId": null,
+            "terminalState": null,
+            "generation": null,
+            "externalRef": null,
+            "exit": {
+              "type": "unknown"
+            },
+            "theme": "dark",
+            "themes": [
+              "dark"
+            ],
+            "attachCommand": null,
+            "commands": [],
+            "resumable": false,
+            "canOpenShell": false,
+            "launchedBy": null,
+            "launcher": null,
+            "compactWindowTokens": null,
+            "launchedByLabel": null,
+            "headline": null,
+            "needsRestart": null,
+            "model": null,
+            "permissionMode": null,
+            "labels": {},
+            "promptChanged": false,
+            "starting": null,
+            "startRequestedAt": null,
+            "lastStartedAt": null,
+            "effort": null,
+            "remote": null
+          }
+        ],
+        "live": [
+          {
+            "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "activity": null,
+            "usage": null,
+            "listening": false
+          }
+        ],
+        "shells": [],
+        "attention": [],
+        "observed": []
+      }
+    },
+    "parsed": {
+      "fields": {
+        "observedCount": 3,
+        "attentionCount": 1,
+        "shellCount": 2
+      },
+      "lists": {
+        "agent": [
+          {
+            "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "name": "",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "harness": "codex",
+            "project": "p",
+            "cwd": "/w",
+            "state": "exited",
+            "terminalId": null,
+            "terminalState": null,
+            "generation": null,
+            "externalRef": null,
+            "exit": {
+              "type": "unknown"
+            },
+            "theme": "dark",
+            "themes": [
+              "dark"
+            ],
+            "attachCommand": null,
+            "commands": [],
+            "resumable": false,
+            "canOpenShell": false,
+            "launchedBy": null,
+            "launchedByLabel": null,
+            "headline": null,
+            "needsRestart": null,
+            "model": null,
+            "effort": null,
+            "compactWindowTokens": null,
+            "permissionMode": null,
+            "launcher": null,
+            "remote": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,

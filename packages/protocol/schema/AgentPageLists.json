@@ -311,6 +311,34 @@
           "promptChanged": {
             "type": "boolean"
           },
+          "remote": {
+            "anyOf": [
+              {
+                "properties": {
+                  "box": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "folder": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "session": {
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "folder"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "resumable": {
             "type": "boolean"
           },

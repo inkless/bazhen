@@ -1371,6 +1371,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/RemoteRefusal.json"),
     ),
     (
+        "RemoteWork.json",
+        include_str!("../../../../packages/protocol/schema/RemoteWork.json"),
+    ),
+    (
         "RemoveWorktreeRequest.json",
         include_str!("../../../../packages/protocol/schema/RemoveWorktreeRequest.json"),
     ),

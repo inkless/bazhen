@@ -402,6 +402,9 @@ fn launched(
     if let Some(launcher) = &payload.launcher {
         set("launcher", text(launcher.as_str()))?;
     }
+    if let Some(remote) = &payload.remote {
+        set("remote", text(serde_json::to_string(remote)?))?;
+    }
     started_through(tx, id, payload.launcher_digest.as_deref())?;
     delivered_prompt(tx, id, payload.prompt_hash.as_deref())?;
     if let Some(ordinal) = payload.name_ordinal {
@@ -995,6 +998,27 @@ mod tests {
             .map(|a| a.effort.as_ref().map(|e| e.as_str().to_owned()))
             .collect();
         assert_eq!(named, [None, Some("xhigh".to_owned())]);
+    }
+
+    #[test]
+    fn snapshots_an_agent_with_where_its_launch_says_it_works_and_nothing_for_one_here() {
+        let dir = TempDir::new("agent-remote");
+        let mut store = running(&dir, 1);
+        let remote = r#"{"folder":"/work/app","box":"a","session":"ses_1"}"#;
+        let launched = format!(
+            r#"launched {{"environmentId":"{ENV}","harness":"opencode","project":"p","cwd":"/","terminalId":null,"launcher":"devbox","remote":{remote}}}"#
+        );
+        append(&mut store, &agent(2), &launched).unwrap();
+        let agents = store
+            .reads()
+            .snapshot_with_agents(&crate::testing::view(), &Unknowing, None)
+            .unwrap()
+            .agents;
+        let works: Vec<_> = agents
+            .iter()
+            .map(|a| a.remote.as_ref().map(|r| serde_json::to_string(r).unwrap()))
+            .collect();
+        assert_eq!(works, [None, Some(remote.to_owned())]);
     }
 
     #[test]

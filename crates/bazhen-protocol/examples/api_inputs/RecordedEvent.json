@@ -5225,6 +5225,59 @@
     }
   },
   {
+    "name": ".(type=agent.launched).payload.effort = \"high\", at work elsewhere",
+    "wire": {
+      "type": "agent.launched",
+      "payload": {
+        "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "harness": "opencode",
+        "project": "bazhen",
+        "cwd": "/work",
+        "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+        "name": "dev-27",
+        "nameOrdinal": 3,
+        "runtime": "holder",
+        "promptHash": "9f86d081",
+        "compactWindowTokens": 200000,
+        "model": "opus",
+        "permissionMode": "ask",
+        "effort": "high",
+        "remote": {
+          "folder": "/work/app",
+          "box": "a",
+          "session": "ses_1"
+        }
+      }
+    }
+  },
+  {
+    "name": ".(type=agent.launched).payload.effort = \"high\", at work elsewhere, on no box it names",
+    "wire": {
+      "type": "agent.launched",
+      "payload": {
+        "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "harness": "opencode",
+        "project": "bazhen",
+        "cwd": "/work",
+        "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+        "name": "dev-27",
+        "nameOrdinal": 3,
+        "runtime": "holder",
+        "promptHash": "9f86d081",
+        "compactWindowTokens": 200000,
+        "model": "opus",
+        "permissionMode": "ask",
+        "effort": "high",
+        "remote": {
+          "folder": "/work/app",
+          "later": 1
+        }
+      }
+    }
+  },
+  {
     "name": "mail from a named agent of another computer",
     "wire": {
       "type": "mailbox.queued",

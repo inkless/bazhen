@@ -182,6 +182,10 @@ const PAST_THE_GOLDEN: &[(&str, &str)] = &[
         "2026-12-28-device-here-dropped",
         "keeps_every_device_as_it_was_but_for_where_it_was_paired",
     ),
+    (
+        "2026-12-28-agent-remote",
+        "reads_agents_from_before_remote_ones_as_at_work_on_this_computer",
+    ),
 ];
 
 const MIGRATION_TESTS: &str = include_str!("migrations/tests.rs");

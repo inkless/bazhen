@@ -1942,6 +1942,7 @@ pub(crate) mod tests {
                             permission_mode: None,
                             launcher: None,
                             launcher_digest: None,
+                            remote: None,
                         }),
                     })?;
                     Ok(())

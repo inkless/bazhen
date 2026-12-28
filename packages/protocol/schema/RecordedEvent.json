@@ -143,6 +143,26 @@
             "promptHash": {
               "type": "string"
             },
+            "remote": {
+              "properties": {
+                "box": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "folder": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "session": {
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "folder"
+              ],
+              "type": "object"
+            },
             "runtime": {
               "minLength": 1,
               "type": "string"
