@@ -90,6 +90,9 @@ launcher = "gateway" # example: one of your [launchers], for that harness
 file = "~/bin/notify" # absolute, or under your home as ~/
 time_limit_seconds = 10 # 1 to 120
 
+[computers.mac] # example: another computer whose agents yours may write to, once you press Connect; see messages.md
+ssh = "my-mac" # what you type after ssh to get there
+
 [launchers.gateway] # example: see "Launchers"
 tool = "claude-code" # or "codex"
 command = ["my-wrapper", "claude"] # the program and its first arguments

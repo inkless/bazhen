@@ -5,7 +5,11 @@
 //! grows only where a reader of the version before would misread a line, and the prefix, `v` and
 //! `refused` with its `message` never change, so either side can always say why it goes no further.
 
+mod printed;
+
 use serde::{Deserialize, Serialize};
+
+pub use self::printed::{PRINTED_BEFORE_MAX, Printed, TooMuch};
 
 use crate::ids::HostId;
 use crate::notices::PassResponse;
@@ -21,6 +25,38 @@ pub const APP_ID_DIGITS: usize = 32;
 #[must_use]
 pub fn is_app_id(id: &str) -> bool {
     id.len() == APP_ID_DIGITS && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+/// The most characters of what stands for a computer after `ssh`.
+pub const DESTINATION_MAX: usize = 255;
+
+/// [`is_destination`] as the schema says it, but for its length.
+#[cfg(any(test, feature = "schema"))]
+pub(crate) const DESTINATION_PATTERN: &str = r"^(?:ssh:\/\/(?:[A-Za-z0-9_\.][A-Za-z0-9_\.-]*@)?[A-Za-z0-9_\.:\[][A-Za-z0-9_\.:\[\]-]*|(?:[A-Za-z0-9_\.][A-Za-z0-9_\.-]*@)?[A-Za-z0-9_\.:\[][A-Za-z0-9_\.:\[\]%-]*)$";
+
+/// Whether `text` may stand for a computer after `ssh`: a name of the person's own config, `host`,
+/// `user@host` or `ssh://user@host:port`, and never what ssh reads as an option. A `%` is for a plain
+/// address alone, as in `fe80::1%eth0`: ssh decodes one in an `ssh://` name.
+#[must_use]
+pub fn is_destination(text: &str) -> bool {
+    let word = |b: u8| b.is_ascii_alphanumeric() || b == b'_' || b == b'.';
+    let (host, is_url) = match text.strip_prefix("ssh://") {
+        Some(rest) => (rest, true),
+        None => (text, false),
+    };
+    let (user, host) = match host.split_once('@') {
+        Some((user, host)) => (Some(user), host),
+        None => (None, host),
+    };
+    let starts = |part: &str, more: &[u8]| {
+        part.bytes()
+            .next()
+            .is_some_and(|b| word(b) || more.contains(&b))
+    };
+    let user =
+        user.is_none_or(|user| starts(user, b"") && user.bytes().all(|b| word(b) || b == b'-'));
+    let inside = |b: u8| word(b) || b":[]-".contains(&b) || (b == b'%' && !is_url);
+    text.len() <= DESTINATION_MAX && user && starts(host, b":[") && host.bytes().all(inside)
 }
 
 /// A line of the command's, after its prefix: one of the three, beside the version it is in.
@@ -171,6 +207,57 @@ mod tests {
         );
         let shown = format!("{asked:?} {given:?}");
         assert!(shown.contains("PC") && !shown.contains("s3cret"), "{shown}");
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn the_schema_s_pattern_takes_exactly_what_may_stand_after_ssh(
+            text in r"(ssh://)?([a_.-]{1,2}@)?[a:.\[-]?[a:\]%@/é\n-]{0,3}",
+        ) {
+            let pattern = regex_automata::meta::Regex::new(DESTINATION_PATTERN).unwrap();
+            proptest::prop_assert_eq!(pattern.is_match(&text), is_destination(&text), "{}", text);
+        }
+    }
+
+    /// The desktop app's own rule for the same text (`isDestination`), by its own cases.
+    #[test]
+    fn takes_what_a_person_types_after_ssh_and_never_what_it_reads_as_an_option() {
+        for good in [
+            "my-mac",
+            "mac",
+            "me@my-mac",
+            "a.b_c@10.0.0.2",
+            "fe80::1%eth0",
+            "[fe80::1]",
+            "ssh://me@my-mac:2222",
+            "ssh://[fe80::1]:22",
+            &"a".repeat(DESTINATION_MAX),
+        ] {
+            assert!(is_destination(good), "{good}");
+        }
+        for bad in [
+            "",
+            "-oProxyCommand=x",
+            "me@-oProxyCommand=x",
+            "-me@my-mac",
+            "@my-mac",
+            "me@",
+            "me@you@my-mac",
+            "my mac",
+            "my-mac;x",
+            "my-mac\n",
+            "$(x)",
+            "m\u{e4}c",
+            "a/b",
+            "%h",
+            "ssh://",
+            "ssh://-x",
+            "ssh://my%2dmac",
+            "ssh://my-mac/x",
+            &"a".repeat(DESTINATION_MAX + 1),
+        ] {
+            assert!(!is_destination(bad), "{bad}");
+        }
     }
 
     #[test]

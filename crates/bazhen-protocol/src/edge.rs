@@ -16,6 +16,7 @@ use crate::agents::{
     PinAgentRequest, REMOTE_FOLDER_MAX, RelaunchAgentRequest, RenameAgentRequest,
     RespawnAgentRequest, RestartAgentRequest, SignalAgentRequest, is_remote_session,
 };
+use crate::computers::ConnectComputerRequest;
 use crate::daemon::EnvRefreshRequest;
 use crate::ids::kind::Task;
 use crate::mail::{
@@ -27,7 +28,7 @@ use crate::mail_events::ApprovalDecision;
 use crate::names::NameOrNone;
 use crate::notices::{DEVICE_NAME_MAX, DismissNoticeRequest, PAIRING_CODE_TYPED_MAX, PairRequest};
 use crate::programs::{ConfirmProgramRequest, SwitchApproverRequest, is_digest};
-use crate::remote::{ComputerPassRequest, is_app_id};
+use crate::remote::{ComputerPassRequest, is_app_id, is_destination};
 use crate::shells::{
     CloseShellRequest, OpenShellRequest, RenameShellRequest, RestartShellRequest,
     SHELL_NAME_MAX_CHARS, ShellDecline, ShellPrompt, ShellReport, UnlinkShellRequest,
@@ -703,6 +704,16 @@ impl EdgeCheck for DismissNoticeRequest {
 impl EdgeCheck for ConfirmProgramRequest {
     fn checked(self) -> Result<Self, Refused> {
         holds(is_digest(&self.digest), "digest is 64 lowercase hex digits")?;
+        Ok(self)
+    }
+}
+
+impl EdgeCheck for ConnectComputerRequest {
+    fn checked(self) -> Result<Self, Refused> {
+        holds(
+            is_destination(&self.ssh),
+            "ssh is what stands for a computer after ssh",
+        )?;
         Ok(self)
     }
 }

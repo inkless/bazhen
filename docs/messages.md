@@ -40,8 +40,19 @@ Waits of hours are untried.
 
 ## An agent on another computer
 
-Two of your computers' Bazhens can carry messages between their agents. There is no way to connect two
-yet, so for now these commands find no other computer.
+Two of your computers' Bazhens can carry messages between their agents, over your own `ssh`. On one of
+the two, name the other in `config.toml`, by what you type after `ssh`, and reload:
+
+```toml
+[computers.mac]
+ssh = "my-mac"
+```
+
+It does nothing until you press Connect for it in Settings, under Messages to other computers. An agent can
+write that file, so Connect is for that name and that `ssh` alone, and a change of either asks again. One
+entry is enough for both ways: the other computer needs `ssh` to let this one in, and a Bazhen that runs. Each
+computer goes by the `[computer] name` of its own `config.toml`, else by what you named it here, else by its
+host's name.
 
 ```sh
 bazhen agents --on mac                          # who is open there
@@ -49,11 +60,32 @@ bazhen agents send ada --on mac "It builds here."
 ```
 
 `--on` works with `--wait` and `--reply` too. The command says where the message is once the other computer
-has it, or after 5 s: with the agent, on its way, or waiting here because that computer can't be reached.
-One that waits goes by itself later, so don't send it again. One the other computer won't take is refused
+has it, or after 5 s: with the agent, on its way, or waiting here, and why. One that waits goes by itself
+later, so don't send it again. Where it waits for you, as `ssh` isn't let in there or one of the two Bazhens is
+older, its sender is told so once. One the other computer won't take is refused
 with the reason, and exits 4. Only messages cross: every other command refuses `--on`.
 
 An agent sees the names of the other computers and of the agents open there, not how a computer is reached.
+What `ssh` said when it failed is in Settings alone.
+
+**When it tries again.** At once when Bazhen starts, when this computer wakes, when you press Try again, and,
+but where the table says otherwise, when an agent writes to one there. After that:
+
+| The other computer                                                        | is tried again                                                                                                                  |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| can't be reached, or runs no Bazhen just now                              | after 1 s, then up to every 60 s, while a message waits for it or Settings is open; else every 15 minutes, as a try may wake it |
+| ended the connection itself, as its Bazhen starts again                   | after 1 s, then up to every 60 s, for 10 minutes while none runs there; then as in the first row                                |
+| doesn't let `ssh` in, has a key `ssh` doesn't know, or has no `bazhen`    | every 15 minutes; for a new message only where the last try is over a minute old                                                |
+| has a Bazhen of another version, or refuses this one                      | every 15 minutes, also when a new message is written                                                                            |
+| answers as another Bazhen than you connected, as after a new installation | not before you accept that one in Settings                                                                                      |
+
+[Remote](remote.md#how-bazhen-runs-your-ssh) has how `ssh` is run and what it needs.
+
+**Taking it back.** Disconnect in Settings, or taking the entry out of `config.toml`, ends the connection and gives
+up the messages that wait for that computer; each sender is told. So does accepting another Bazhen in its
+place. A computer that connects to this one by itself is listed there too, and can be forgotten while it isn't
+connected; to keep it out, take its key off this computer. Of two that say the same name only one gets in: give
+the other its own, or forget the one that is gone.
 
 ## Claude Code
 

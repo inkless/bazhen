@@ -26,7 +26,7 @@ use bazhen_protocol::agents::{
     RestartAgentRequest, SignalAgentRequest, StateSnapshot,
 };
 use bazhen_protocol::changes::AgentChangesResponse;
-use bazhen_protocol::computers::ComputersResponse;
+use bazhen_protocol::computers::{ComputersResponse, ConnectComputerRequest};
 use bazhen_protocol::daemon::{
     ApplyConfigResponse, DoctorResponse, EnvRefreshRequest, EnvRefreshResponse, ErrorResponse,
     HealthResponse, ReloadConfigResponse, StopResponse,
@@ -81,11 +81,11 @@ use bazhen_protocol::theme::{
 use bazhen_protocol::time::timestamp_ms;
 use bazhen_protocol::told::AgentToldResponse;
 use bazhen_protocol::views::{
-    AgentArgs, AgentListArgs, AgentListView, AgentNamesArgs, AgentNamesView, AgentPage, ConfigArgs,
-    ConfigView, KeysArgs, KeysView, NeedsYouArgs, NeedsYouView, ProgramsArgs, ProgramsView,
-    RecentFoldersArgs, RecentFoldersView, ReopenNeedRequest, ReopenNeedResponse, ShellArgs,
-    ShellListArgs, ShellListView, ShellPage, ThemeArgs, ThemeView, ViewClientFrame, ViewResponse,
-    ViewServerFrame,
+    AgentArgs, AgentListArgs, AgentListView, AgentNamesArgs, AgentNamesView, AgentPage,
+    ComputersArgs, ComputersView, ConfigArgs, ConfigView, KeysArgs, KeysView, NeedsYouArgs,
+    NeedsYouView, ProgramsArgs, ProgramsView, RecentFoldersArgs, RecentFoldersView,
+    ReopenNeedRequest, ReopenNeedResponse, ShellArgs, ShellListArgs, ShellListView, ShellPage,
+    ThemeArgs, ThemeView, ViewClientFrame, ViewResponse, ViewServerFrame,
 };
 use bazhen_protocol::waits::{AgentCondition, ShellCondition, WaitRequest, WaitResponse};
 use bazhen_protocol::wire;
@@ -143,6 +143,7 @@ const MESSAGES: &[Message] = &[
     ),
     message("DismissAttentionResponse", read::<DismissAttentionResponse>),
     message("ConfirmProgramRequest", at_edge::<ConfirmProgramRequest>),
+    message("ConnectComputerRequest", at_edge::<ConnectComputerRequest>),
     message("SwitchApproverRequest", at_edge::<SwitchApproverRequest>),
     message("SwitchApproverResponse", read::<SwitchApproverResponse>),
     message("DismissNoticeRequest", at_edge::<DismissNoticeRequest>),
@@ -248,6 +249,8 @@ const MESSAGES: &[Message] = &[
     message("ComputersResponse", read::<ComputersResponse>),
     message("ConfigArgs", read::<ConfigArgs>),
     message("ConfigView", read::<ConfigView>),
+    message("ComputersArgs", read::<ComputersArgs>),
+    message("ComputersView", read::<ComputersView>),
     message("ProgramsArgs", read::<ProgramsArgs>),
     message("ProgramsView", read::<ProgramsView>),
     message("RecentFoldersArgs", read::<RecentFoldersArgs>),

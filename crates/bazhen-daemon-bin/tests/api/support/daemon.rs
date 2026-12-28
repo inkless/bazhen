@@ -80,7 +80,7 @@ impl Builds {
         })
     }
 
-    /// The release builds `make test-fleet` makes first.
+    /// The release builds `make test-fleet` and `make test-computers` make first.
     #[cfg(target_os = "linux")]
     pub(super) fn released() -> Res<Self> {
         let target = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target");
@@ -255,6 +255,12 @@ impl Daemon {
     /// A daemon laid out on a fresh home, never started.
     pub(crate) fn unstarted() -> Res<Self> {
         Self::prepared(&[])
+    }
+
+    /// As `unstarted`, on the release builds, where a suite makes no others.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn released() -> Res<Self> {
+        Self::prepared_from(&Builds::released()?, &[])
     }
 
     /// A daemon laid out on a fresh home, with `env` over its environment, not yet started.

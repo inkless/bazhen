@@ -6,6 +6,7 @@ use bazhen_protocol::agents::{
     SignalAgentRequest,
 };
 use bazhen_protocol::away::MailLine;
+use bazhen_protocol::computers::ConnectComputerRequest;
 use bazhen_protocol::daemon::EnvRefreshRequest;
 use bazhen_protocol::edge::{
     EdgeCheck, MAX_SAFE_INTEGER, edge, hook_refusal_logged, is_object, object,
@@ -119,6 +120,7 @@ fuzz_target!(|body: &[u8]| {
     settled::<RenameAgentRequest>(body);
     settled::<DismissNoticeRequest>(body);
     settled::<ConfirmProgramRequest>(body);
+    settled::<ConnectComputerRequest>(body);
     settled::<SwitchApproverRequest>(body);
     settled::<PairRequest>(body);
     settled::<ComputerPassRequest>(body);

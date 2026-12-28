@@ -21,8 +21,8 @@ use bazhen_protocol::names::LauncherName;
 
 use crate::config::check::read;
 use crate::config::{
-    ApproverSettings, Config, InvalidConfig, NamedLaunchers, NamedPrograms, RemindAt, Settings,
-    notebook_of, regular_config_bytes,
+    ApproverSettings, Config, InvalidConfig, NamedComputers, NamedLaunchers, NamedPrograms,
+    RemindAt, Settings, notebook_of, regular_config_bytes,
 };
 use crate::keep::Rule;
 use crate::keys::KEYS;
@@ -36,6 +36,8 @@ pub(crate) struct InForce {
     /// Whether there was a config file.
     pub(crate) found: bool,
     pub(crate) programs: NamedPrograms,
+    /// The other computers the file names, each used only as the human connected it.
+    pub(crate) computers: NamedComputers,
     /// The human's key bindings, as they are served.
     pub(crate) keys: Arc<KeysResponse>,
     pub(crate) launchers: Launchers,
@@ -60,6 +62,7 @@ impl InForce {
         Self {
             found,
             programs: config.programs.clone(),
+            computers: config.computers.clone(),
             keys: Arc::new(config.keys.served()),
             launchers,
             approver: config.approver.clone(),
@@ -107,9 +110,16 @@ impl InForce {
             .into_iter()
             .filter(|name| now.get(*name) != was.get(*name))
             .map(|name| format!("programs.{name}"));
+        let (now, was) = (&self.computers.named, &before.computers.named);
+        let computers: BTreeSet<_> = now.keys().chain(was.keys()).collect();
+        let computers = computers
+            .into_iter()
+            .filter(|name| now.get(*name) != was.get(*name))
+            .map(|name| format!("computers.{name}"));
         let launchers = self.launchers.changed(&before.launchers);
         named(&single)
             .chain(programs)
+            .chain(computers)
             .chain(launchers.iter().map(launcher))
             .collect()
     }
@@ -338,6 +348,7 @@ fn waiting(config: &Config, settings: &Settings) -> impl Iterator<Item = String>
         remind_at: _,
         shorten_at: _,
         programs: _,
+        computers: _,
         keys: _,
         launchers: _,
         approver: _,
@@ -424,6 +435,8 @@ async fn applied(shared: Shared) -> Result<ApplyConfigResponse, String> {
         .map_err(|err| crate::joined::said(&err))?;
     // No event says it, and the open pages show the programs and what of the file doesn't count.
     shared.hooks.approvals.nudge.nudge();
+    // Nor what dials the computers it names.
+    shared.lines.settle();
     Ok(answer)
 }
 

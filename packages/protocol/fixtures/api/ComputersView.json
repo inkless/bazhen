@@ -1,0 +1,4527 @@
+[
+  {
+    "name": "example 1",
+    "wire": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:box",
+            "name": "box",
+            "called": null,
+            "ssh": "me@box",
+            "state": "unconfirmed",
+            "problem": null,
+            "isConnectedTo": false,
+            "computerId": null,
+            "host": null,
+            "held": null,
+            "said": null,
+            "since": null,
+            "waiting": 0,
+            "instead": null
+          },
+          {
+            "id": "entry:lab",
+            "name": "lab",
+            "called": null,
+            "ssh": null,
+            "state": "unusable",
+            "problem": "its ssh isn't what stands for a computer after ssh",
+            "isConnectedTo": false,
+            "computerId": null,
+            "host": null,
+            "held": null,
+            "said": null,
+            "since": null,
+            "waiting": 0,
+            "instead": null
+          },
+          {
+            "id": "entry:old",
+            "name": "old",
+            "called": null,
+            "ssh": "old-2",
+            "state": "changed",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e",
+            "host": "old.local",
+            "held": null,
+            "said": null,
+            "since": null,
+            "waiting": 1,
+            "instead": null
+          },
+          {
+            "id": "entry:pi",
+            "name": "pi",
+            "called": null,
+            "ssh": "pi",
+            "state": "connecting",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": null,
+            "host": null,
+            "held": null,
+            "said": null,
+            "since": null,
+            "waiting": 0,
+            "instead": null
+          },
+          {
+            "id": "entry:mac",
+            "name": "mac",
+            "called": "work-mac",
+            "ssh": "my-mac",
+            "state": "connected",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "Work-Mac.local",
+            "held": null,
+            "said": null,
+            "since": null,
+            "waiting": 0,
+            "instead": null
+          },
+          {
+            "id": "host:host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e",
+            "name": "tablet",
+            "called": null,
+            "ssh": null,
+            "state": "connected",
+            "problem": null,
+            "isConnectedTo": false,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e",
+            "host": "tablet",
+            "held": null,
+            "said": null,
+            "since": null,
+            "waiting": 0,
+            "instead": null
+          },
+          {
+            "id": "host:host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": null,
+            "called": null,
+            "ssh": null,
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": false,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "tablet",
+            "held": null,
+            "said": null,
+            "since": null,
+            "waiting": 0,
+            "instead": null
+          },
+          {
+            "id": "entry:c0",
+            "name": "c0",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "connecting",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          },
+          {
+            "id": "entry:c1",
+            "name": "c1",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "unreachable",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          },
+          {
+            "id": "entry:c2",
+            "name": "c2",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "not_running",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          },
+          {
+            "id": "entry:c3",
+            "name": "c3",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "no_bazhen",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          },
+          {
+            "id": "entry:c4",
+            "name": "c4",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "no_ssh",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          },
+          {
+            "id": "entry:c5",
+            "name": "c5",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "not_let_in",
+            "said": "me@c: Permission denied (publickey).",
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          },
+          {
+            "id": "entry:c6",
+            "name": "c6",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "host_unknown",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          },
+          {
+            "id": "entry:c7",
+            "name": "c7",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "older_here",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          },
+          {
+            "id": "entry:c8",
+            "name": "c8",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "older_there",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          },
+          {
+            "id": "entry:c9",
+            "name": "c9",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "another_computer",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": {
+              "id": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e",
+              "name": "mac",
+              "host": "mac.local"
+            }
+          },
+          {
+            "id": "entry:c10",
+            "name": "c10",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "name_taken",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          },
+          {
+            "id": "entry:c11",
+            "name": "c11",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "refused",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          },
+          {
+            "id": "entry:c12",
+            "name": "c12",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "not_connected",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          }
+        ],
+        "turnedAway": [
+          {
+            "id": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "mac",
+            "host": "mac.local",
+            "why": "name_taken",
+            "at": "2026-12-28T12:00:00.000Z"
+          },
+          {
+            "id": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e",
+            "name": null,
+            "host": "...",
+            "why": "no_name",
+            "at": "2026-12-28T12:00:00.000Z"
+          }
+        ]
+      }
+    },
+    "parsed": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:box",
+            "name": "box",
+            "called": null,
+            "ssh": "me@box",
+            "state": "unconfirmed",
+            "problem": null,
+            "isConnectedTo": false,
+            "computerId": null,
+            "host": null,
+            "held": null,
+            "said": null,
+            "since": null,
+            "waiting": 0,
+            "instead": null
+          },
+          {
+            "id": "entry:lab",
+            "name": "lab",
+            "called": null,
+            "ssh": null,
+            "state": "unusable",
+            "problem": "its ssh isn't what stands for a computer after ssh",
+            "isConnectedTo": false,
+            "computerId": null,
+            "host": null,
+            "held": null,
+            "said": null,
+            "since": null,
+            "waiting": 0,
+            "instead": null
+          },
+          {
+            "id": "entry:old",
+            "name": "old",
+            "called": null,
+            "ssh": "old-2",
+            "state": "changed",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e",
+            "host": "old.local",
+            "held": null,
+            "said": null,
+            "since": null,
+            "waiting": 1,
+            "instead": null
+          },
+          {
+            "id": "entry:pi",
+            "name": "pi",
+            "called": null,
+            "ssh": "pi",
+            "state": "connecting",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": null,
+            "host": null,
+            "held": null,
+            "said": null,
+            "since": null,
+            "waiting": 0,
+            "instead": null
+          },
+          {
+            "id": "entry:mac",
+            "name": "mac",
+            "called": "work-mac",
+            "ssh": "my-mac",
+            "state": "connected",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "Work-Mac.local",
+            "held": null,
+            "said": null,
+            "since": null,
+            "waiting": 0,
+            "instead": null
+          },
+          {
+            "id": "host:host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e",
+            "name": "tablet",
+            "called": null,
+            "ssh": null,
+            "state": "connected",
+            "problem": null,
+            "isConnectedTo": false,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e",
+            "host": "tablet",
+            "held": null,
+            "said": null,
+            "since": null,
+            "waiting": 0,
+            "instead": null
+          },
+          {
+            "id": "host:host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": null,
+            "called": null,
+            "ssh": null,
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": false,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "tablet",
+            "held": null,
+            "said": null,
+            "since": null,
+            "waiting": 0,
+            "instead": null
+          },
+          {
+            "id": "entry:c0",
+            "name": "c0",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "connecting",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          },
+          {
+            "id": "entry:c1",
+            "name": "c1",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "unreachable",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          },
+          {
+            "id": "entry:c2",
+            "name": "c2",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "not_running",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          },
+          {
+            "id": "entry:c3",
+            "name": "c3",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "no_bazhen",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          },
+          {
+            "id": "entry:c4",
+            "name": "c4",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "no_ssh",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          },
+          {
+            "id": "entry:c5",
+            "name": "c5",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "not_let_in",
+            "said": "me@c: Permission denied (publickey).",
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          },
+          {
+            "id": "entry:c6",
+            "name": "c6",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "host_unknown",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          },
+          {
+            "id": "entry:c7",
+            "name": "c7",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "older_here",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          },
+          {
+            "id": "entry:c8",
+            "name": "c8",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "older_there",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          },
+          {
+            "id": "entry:c9",
+            "name": "c9",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "another_computer",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": {
+              "id": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e",
+              "name": "mac",
+              "host": "mac.local"
+            }
+          },
+          {
+            "id": "entry:c10",
+            "name": "c10",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "name_taken",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          },
+          {
+            "id": "entry:c11",
+            "name": "c11",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "refused",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          },
+          {
+            "id": "entry:c12",
+            "name": "c12",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "not_connected",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          }
+        ],
+        "turnedAway": [
+          {
+            "id": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "mac",
+            "host": "mac.local",
+            "why": "name_taken",
+            "at": "2026-12-28T12:00:00.000Z"
+          },
+          {
+            "id": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e",
+            "name": null,
+            "host": "...",
+            "why": "no_name",
+            "at": "2026-12-28T12:00:00.000Z"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc",
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:box",
+            "name": "box",
+            "called": null,
+            "ssh": "me@box",
+            "state": "unconfirmed",
+            "problem": null,
+            "isConnectedTo": false,
+            "computerId": null,
+            "host": null,
+            "held": null,
+            "said": null,
+            "since": null,
+            "waiting": 0,
+            "instead": null,
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          {
+            "id": "entry:lab",
+            "name": "lab",
+            "called": null,
+            "ssh": null,
+            "state": "unusable",
+            "problem": "its ssh isn't what stands for a computer after ssh",
+            "isConnectedTo": false,
+            "computerId": null,
+            "host": null,
+            "held": null,
+            "said": null,
+            "since": null,
+            "waiting": 0,
+            "instead": null,
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          {
+            "id": "entry:old",
+            "name": "old",
+            "called": null,
+            "ssh": "old-2",
+            "state": "changed",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e",
+            "host": "old.local",
+            "held": null,
+            "said": null,
+            "since": null,
+            "waiting": 1,
+            "instead": null,
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          {
+            "id": "entry:pi",
+            "name": "pi",
+            "called": null,
+            "ssh": "pi",
+            "state": "connecting",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": null,
+            "host": null,
+            "held": null,
+            "said": null,
+            "since": null,
+            "waiting": 0,
+            "instead": null,
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          {
+            "id": "entry:mac",
+            "name": "mac",
+            "called": "work-mac",
+            "ssh": "my-mac",
+            "state": "connected",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "Work-Mac.local",
+            "held": null,
+            "said": null,
+            "since": null,
+            "waiting": 0,
+            "instead": null,
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          {
+            "id": "host:host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e",
+            "name": "tablet",
+            "called": null,
+            "ssh": null,
+            "state": "connected",
+            "problem": null,
+            "isConnectedTo": false,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e",
+            "host": "tablet",
+            "held": null,
+            "said": null,
+            "since": null,
+            "waiting": 0,
+            "instead": null,
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          {
+            "id": "host:host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": null,
+            "called": null,
+            "ssh": null,
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": false,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "tablet",
+            "held": null,
+            "said": null,
+            "since": null,
+            "waiting": 0,
+            "instead": null,
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          {
+            "id": "entry:c0",
+            "name": "c0",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "connecting",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null,
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          {
+            "id": "entry:c1",
+            "name": "c1",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "unreachable",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null,
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          {
+            "id": "entry:c2",
+            "name": "c2",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "not_running",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null,
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          {
+            "id": "entry:c3",
+            "name": "c3",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "no_bazhen",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null,
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          {
+            "id": "entry:c4",
+            "name": "c4",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "no_ssh",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null,
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          {
+            "id": "entry:c5",
+            "name": "c5",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "not_let_in",
+            "said": "me@c: Permission denied (publickey).",
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null,
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          {
+            "id": "entry:c6",
+            "name": "c6",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "host_unknown",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null,
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          {
+            "id": "entry:c7",
+            "name": "c7",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "older_here",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null,
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          {
+            "id": "entry:c8",
+            "name": "c8",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "older_there",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null,
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          {
+            "id": "entry:c9",
+            "name": "c9",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "another_computer",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": {
+              "id": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e",
+              "name": "mac",
+              "host": "mac.local",
+              "fieldFromANewerDaemon": {
+                "any": [
+                  1
+                ]
+              }
+            },
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          {
+            "id": "entry:c10",
+            "name": "c10",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "name_taken",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null,
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          {
+            "id": "entry:c11",
+            "name": "c11",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "refused",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null,
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          {
+            "id": "entry:c12",
+            "name": "c12",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "not_connected",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null,
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          }
+        ],
+        "turnedAway": [
+          {
+            "id": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "mac",
+            "host": "mac.local",
+            "why": "name_taken",
+            "at": "2026-12-28T12:00:00.000Z",
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          {
+            "id": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e",
+            "name": null,
+            "host": "...",
+            "why": "no_name",
+            "at": "2026-12-28T12:00:00.000Z",
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          }
+        ],
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:box",
+            "name": "box",
+            "called": null,
+            "ssh": "me@box",
+            "state": "unconfirmed",
+            "problem": null,
+            "isConnectedTo": false,
+            "computerId": null,
+            "host": null,
+            "held": null,
+            "said": null,
+            "since": null,
+            "waiting": 0,
+            "instead": null
+          },
+          {
+            "id": "entry:lab",
+            "name": "lab",
+            "called": null,
+            "ssh": null,
+            "state": "unusable",
+            "problem": "its ssh isn't what stands for a computer after ssh",
+            "isConnectedTo": false,
+            "computerId": null,
+            "host": null,
+            "held": null,
+            "said": null,
+            "since": null,
+            "waiting": 0,
+            "instead": null
+          },
+          {
+            "id": "entry:old",
+            "name": "old",
+            "called": null,
+            "ssh": "old-2",
+            "state": "changed",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e",
+            "host": "old.local",
+            "held": null,
+            "said": null,
+            "since": null,
+            "waiting": 1,
+            "instead": null
+          },
+          {
+            "id": "entry:pi",
+            "name": "pi",
+            "called": null,
+            "ssh": "pi",
+            "state": "connecting",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": null,
+            "host": null,
+            "held": null,
+            "said": null,
+            "since": null,
+            "waiting": 0,
+            "instead": null
+          },
+          {
+            "id": "entry:mac",
+            "name": "mac",
+            "called": "work-mac",
+            "ssh": "my-mac",
+            "state": "connected",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "Work-Mac.local",
+            "held": null,
+            "said": null,
+            "since": null,
+            "waiting": 0,
+            "instead": null
+          },
+          {
+            "id": "host:host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e",
+            "name": "tablet",
+            "called": null,
+            "ssh": null,
+            "state": "connected",
+            "problem": null,
+            "isConnectedTo": false,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e",
+            "host": "tablet",
+            "held": null,
+            "said": null,
+            "since": null,
+            "waiting": 0,
+            "instead": null
+          },
+          {
+            "id": "host:host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": null,
+            "called": null,
+            "ssh": null,
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": false,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "tablet",
+            "held": null,
+            "said": null,
+            "since": null,
+            "waiting": 0,
+            "instead": null
+          },
+          {
+            "id": "entry:c0",
+            "name": "c0",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "connecting",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          },
+          {
+            "id": "entry:c1",
+            "name": "c1",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "unreachable",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          },
+          {
+            "id": "entry:c2",
+            "name": "c2",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "not_running",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          },
+          {
+            "id": "entry:c3",
+            "name": "c3",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "no_bazhen",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          },
+          {
+            "id": "entry:c4",
+            "name": "c4",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "no_ssh",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          },
+          {
+            "id": "entry:c5",
+            "name": "c5",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "not_let_in",
+            "said": "me@c: Permission denied (publickey).",
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          },
+          {
+            "id": "entry:c6",
+            "name": "c6",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "host_unknown",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          },
+          {
+            "id": "entry:c7",
+            "name": "c7",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "older_here",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          },
+          {
+            "id": "entry:c8",
+            "name": "c8",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "older_there",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          },
+          {
+            "id": "entry:c9",
+            "name": "c9",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "another_computer",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": {
+              "id": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e",
+              "name": "mac",
+              "host": "mac.local"
+            }
+          },
+          {
+            "id": "entry:c10",
+            "name": "c10",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "name_taken",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          },
+          {
+            "id": "entry:c11",
+            "name": "c11",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "refused",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          },
+          {
+            "id": "entry:c12",
+            "name": "c12",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "not_connected",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          }
+        ],
+        "turnedAway": [
+          {
+            "id": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "mac",
+            "host": "mac.local",
+            "why": "name_taken",
+            "at": "2026-12-28T12:00:00.000Z"
+          },
+          {
+            "id": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e",
+            "name": null,
+            "host": "...",
+            "why": "no_name",
+            "at": "2026-12-28T12:00:00.000Z"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "example 2",
+    "wire": {
+      "fields": {
+        "problem": "[computers] isn't a table",
+        "mayAct": false,
+        "calledThere": null
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:c",
+            "name": "c",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "another_computer",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 0,
+            "instead": {
+              "id": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e",
+              "name": null,
+              "host": "mac.local"
+            }
+          }
+        ],
+        "turnedAway": []
+      }
+    },
+    "parsed": {
+      "fields": {
+        "problem": "[computers] isn't a table",
+        "mayAct": false,
+        "calledThere": null
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:c",
+            "name": "c",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "another_computer",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 0,
+            "instead": {
+              "id": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e",
+              "name": null,
+              "host": "mac.local"
+            }
+          }
+        ],
+        "turnedAway": []
+      }
+    }
+  },
+  {
+    "name": "example 2, with a field no version defines in each of its objects",
+    "wire": {
+      "fields": {
+        "problem": "[computers] isn't a table",
+        "mayAct": false,
+        "calledThere": null,
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:c",
+            "name": "c",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "another_computer",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 0,
+            "instead": {
+              "id": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e",
+              "name": null,
+              "host": "mac.local",
+              "fieldFromANewerDaemon": {
+                "any": [
+                  1
+                ]
+              }
+            },
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          }
+        ],
+        "turnedAway": [],
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "fields": {
+        "problem": "[computers] isn't a table",
+        "mayAct": false,
+        "calledThere": null
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:c",
+            "name": "c",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "another_computer",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 0,
+            "instead": {
+              "id": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e",
+              "name": null,
+              "host": "mac.local"
+            }
+          }
+        ],
+        "turnedAway": []
+      }
+    }
+  },
+  {
+    "name": "example 3",
+    "wire": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:c0",
+            "name": "c0",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "connecting",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          }
+        ],
+        "turnedAway": []
+      }
+    },
+    "parsed": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:c0",
+            "name": "c0",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "connecting",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          }
+        ],
+        "turnedAway": []
+      }
+    }
+  },
+  {
+    "name": "example 3, with a field no version defines in each of its objects",
+    "wire": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc",
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:c0",
+            "name": "c0",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "connecting",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null,
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          }
+        ],
+        "turnedAway": [],
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:c0",
+            "name": "c0",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "connecting",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          }
+        ],
+        "turnedAway": []
+      }
+    }
+  },
+  {
+    "name": "example 4",
+    "wire": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:c1",
+            "name": "c1",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "unreachable",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          }
+        ],
+        "turnedAway": []
+      }
+    },
+    "parsed": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:c1",
+            "name": "c1",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "unreachable",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          }
+        ],
+        "turnedAway": []
+      }
+    }
+  },
+  {
+    "name": "example 4, with a field no version defines in each of its objects",
+    "wire": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc",
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:c1",
+            "name": "c1",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "unreachable",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null,
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          }
+        ],
+        "turnedAway": [],
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:c1",
+            "name": "c1",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "unreachable",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          }
+        ],
+        "turnedAway": []
+      }
+    }
+  },
+  {
+    "name": "example 5",
+    "wire": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:c2",
+            "name": "c2",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "not_running",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          }
+        ],
+        "turnedAway": []
+      }
+    },
+    "parsed": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:c2",
+            "name": "c2",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "not_running",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          }
+        ],
+        "turnedAway": []
+      }
+    }
+  },
+  {
+    "name": "example 5, with a field no version defines in each of its objects",
+    "wire": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc",
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:c2",
+            "name": "c2",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "not_running",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null,
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          }
+        ],
+        "turnedAway": [],
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:c2",
+            "name": "c2",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "not_running",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          }
+        ],
+        "turnedAway": []
+      }
+    }
+  },
+  {
+    "name": "example 6",
+    "wire": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:c3",
+            "name": "c3",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "no_bazhen",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          }
+        ],
+        "turnedAway": []
+      }
+    },
+    "parsed": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:c3",
+            "name": "c3",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "no_bazhen",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          }
+        ],
+        "turnedAway": []
+      }
+    }
+  },
+  {
+    "name": "example 6, with a field no version defines in each of its objects",
+    "wire": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc",
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:c3",
+            "name": "c3",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "no_bazhen",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null,
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          }
+        ],
+        "turnedAway": [],
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:c3",
+            "name": "c3",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "no_bazhen",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          }
+        ],
+        "turnedAway": []
+      }
+    }
+  },
+  {
+    "name": "example 7",
+    "wire": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:c4",
+            "name": "c4",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "no_ssh",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          }
+        ],
+        "turnedAway": []
+      }
+    },
+    "parsed": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:c4",
+            "name": "c4",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "no_ssh",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          }
+        ],
+        "turnedAway": []
+      }
+    }
+  },
+  {
+    "name": "example 7, with a field no version defines in each of its objects",
+    "wire": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc",
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:c4",
+            "name": "c4",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "no_ssh",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null,
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          }
+        ],
+        "turnedAway": [],
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:c4",
+            "name": "c4",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "no_ssh",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          }
+        ],
+        "turnedAway": []
+      }
+    }
+  },
+  {
+    "name": "example 8",
+    "wire": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:c5",
+            "name": "c5",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "not_let_in",
+            "said": "me@c: Permission denied (publickey).",
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          }
+        ],
+        "turnedAway": []
+      }
+    },
+    "parsed": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:c5",
+            "name": "c5",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "not_let_in",
+            "said": "me@c: Permission denied (publickey).",
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          }
+        ],
+        "turnedAway": []
+      }
+    }
+  },
+  {
+    "name": "example 8, with a field no version defines in each of its objects",
+    "wire": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc",
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:c5",
+            "name": "c5",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "not_let_in",
+            "said": "me@c: Permission denied (publickey).",
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null,
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          }
+        ],
+        "turnedAway": [],
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:c5",
+            "name": "c5",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "not_let_in",
+            "said": "me@c: Permission denied (publickey).",
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          }
+        ],
+        "turnedAway": []
+      }
+    }
+  },
+  {
+    "name": "example 9",
+    "wire": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:c6",
+            "name": "c6",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "host_unknown",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          }
+        ],
+        "turnedAway": []
+      }
+    },
+    "parsed": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:c6",
+            "name": "c6",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "host_unknown",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          }
+        ],
+        "turnedAway": []
+      }
+    }
+  },
+  {
+    "name": "example 9, with a field no version defines in each of its objects",
+    "wire": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc",
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:c6",
+            "name": "c6",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "host_unknown",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null,
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          }
+        ],
+        "turnedAway": [],
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:c6",
+            "name": "c6",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "host_unknown",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          }
+        ],
+        "turnedAway": []
+      }
+    }
+  },
+  {
+    "name": "example 10",
+    "wire": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:c7",
+            "name": "c7",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "older_here",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          }
+        ],
+        "turnedAway": []
+      }
+    },
+    "parsed": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:c7",
+            "name": "c7",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "older_here",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          }
+        ],
+        "turnedAway": []
+      }
+    }
+  },
+  {
+    "name": "example 10, with a field no version defines in each of its objects",
+    "wire": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc",
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:c7",
+            "name": "c7",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "older_here",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null,
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          }
+        ],
+        "turnedAway": [],
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:c7",
+            "name": "c7",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "older_here",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          }
+        ],
+        "turnedAway": []
+      }
+    }
+  },
+  {
+    "name": "example 11",
+    "wire": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:c8",
+            "name": "c8",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "older_there",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          }
+        ],
+        "turnedAway": []
+      }
+    },
+    "parsed": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:c8",
+            "name": "c8",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "older_there",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          }
+        ],
+        "turnedAway": []
+      }
+    }
+  },
+  {
+    "name": "example 11, with a field no version defines in each of its objects",
+    "wire": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc",
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:c8",
+            "name": "c8",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "older_there",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null,
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          }
+        ],
+        "turnedAway": [],
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:c8",
+            "name": "c8",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "older_there",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          }
+        ],
+        "turnedAway": []
+      }
+    }
+  },
+  {
+    "name": "example 12",
+    "wire": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:c10",
+            "name": "c10",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "name_taken",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          }
+        ],
+        "turnedAway": []
+      }
+    },
+    "parsed": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:c10",
+            "name": "c10",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "name_taken",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          }
+        ],
+        "turnedAway": []
+      }
+    }
+  },
+  {
+    "name": "example 12, with a field no version defines in each of its objects",
+    "wire": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc",
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:c10",
+            "name": "c10",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "name_taken",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null,
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          }
+        ],
+        "turnedAway": [],
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:c10",
+            "name": "c10",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "name_taken",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          }
+        ],
+        "turnedAway": []
+      }
+    }
+  },
+  {
+    "name": "example 13",
+    "wire": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:c11",
+            "name": "c11",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "refused",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          }
+        ],
+        "turnedAway": []
+      }
+    },
+    "parsed": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:c11",
+            "name": "c11",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "refused",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          }
+        ],
+        "turnedAway": []
+      }
+    }
+  },
+  {
+    "name": "example 13, with a field no version defines in each of its objects",
+    "wire": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc",
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:c11",
+            "name": "c11",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "refused",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null,
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          }
+        ],
+        "turnedAway": [],
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:c11",
+            "name": "c11",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "refused",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          }
+        ],
+        "turnedAway": []
+      }
+    }
+  },
+  {
+    "name": "example 14",
+    "wire": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:c12",
+            "name": "c12",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "not_connected",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          }
+        ],
+        "turnedAway": []
+      }
+    },
+    "parsed": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:c12",
+            "name": "c12",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "not_connected",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          }
+        ],
+        "turnedAway": []
+      }
+    }
+  },
+  {
+    "name": "example 14, with a field no version defines in each of its objects",
+    "wire": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc",
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:c12",
+            "name": "c12",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "not_connected",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null,
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          }
+        ],
+        "turnedAway": [],
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:c12",
+            "name": "c12",
+            "called": null,
+            "ssh": "c",
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "c",
+            "held": "not_connected",
+            "said": null,
+            "since": "2026-12-28T12:00:00.000Z",
+            "waiting": 2,
+            "instead": null
+          }
+        ],
+        "turnedAway": []
+      }
+    }
+  },
+  {
+    "name": "example 15",
+    "wire": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:box",
+            "name": "box",
+            "called": null,
+            "ssh": "me@box",
+            "state": "unconfirmed",
+            "problem": null,
+            "isConnectedTo": false,
+            "computerId": null,
+            "host": null,
+            "held": null,
+            "said": null,
+            "since": null,
+            "waiting": 0,
+            "instead": null
+          }
+        ],
+        "turnedAway": []
+      }
+    },
+    "parsed": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:box",
+            "name": "box",
+            "called": null,
+            "ssh": "me@box",
+            "state": "unconfirmed",
+            "problem": null,
+            "isConnectedTo": false,
+            "computerId": null,
+            "host": null,
+            "held": null,
+            "said": null,
+            "since": null,
+            "waiting": 0,
+            "instead": null
+          }
+        ],
+        "turnedAway": []
+      }
+    }
+  },
+  {
+    "name": "example 15, with a field no version defines in each of its objects",
+    "wire": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc",
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:box",
+            "name": "box",
+            "called": null,
+            "ssh": "me@box",
+            "state": "unconfirmed",
+            "problem": null,
+            "isConnectedTo": false,
+            "computerId": null,
+            "host": null,
+            "held": null,
+            "said": null,
+            "since": null,
+            "waiting": 0,
+            "instead": null,
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          }
+        ],
+        "turnedAway": [],
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:box",
+            "name": "box",
+            "called": null,
+            "ssh": "me@box",
+            "state": "unconfirmed",
+            "problem": null,
+            "isConnectedTo": false,
+            "computerId": null,
+            "host": null,
+            "held": null,
+            "said": null,
+            "since": null,
+            "waiting": 0,
+            "instead": null
+          }
+        ],
+        "turnedAway": []
+      }
+    }
+  },
+  {
+    "name": "example 16",
+    "wire": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:lab",
+            "name": "lab",
+            "called": null,
+            "ssh": null,
+            "state": "unusable",
+            "problem": "its ssh isn't what stands for a computer after ssh",
+            "isConnectedTo": false,
+            "computerId": null,
+            "host": null,
+            "held": null,
+            "said": null,
+            "since": null,
+            "waiting": 0,
+            "instead": null
+          }
+        ],
+        "turnedAway": []
+      }
+    },
+    "parsed": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:lab",
+            "name": "lab",
+            "called": null,
+            "ssh": null,
+            "state": "unusable",
+            "problem": "its ssh isn't what stands for a computer after ssh",
+            "isConnectedTo": false,
+            "computerId": null,
+            "host": null,
+            "held": null,
+            "said": null,
+            "since": null,
+            "waiting": 0,
+            "instead": null
+          }
+        ],
+        "turnedAway": []
+      }
+    }
+  },
+  {
+    "name": "example 16, with a field no version defines in each of its objects",
+    "wire": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc",
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:lab",
+            "name": "lab",
+            "called": null,
+            "ssh": null,
+            "state": "unusable",
+            "problem": "its ssh isn't what stands for a computer after ssh",
+            "isConnectedTo": false,
+            "computerId": null,
+            "host": null,
+            "held": null,
+            "said": null,
+            "since": null,
+            "waiting": 0,
+            "instead": null,
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          }
+        ],
+        "turnedAway": [],
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:lab",
+            "name": "lab",
+            "called": null,
+            "ssh": null,
+            "state": "unusable",
+            "problem": "its ssh isn't what stands for a computer after ssh",
+            "isConnectedTo": false,
+            "computerId": null,
+            "host": null,
+            "held": null,
+            "said": null,
+            "since": null,
+            "waiting": 0,
+            "instead": null
+          }
+        ],
+        "turnedAway": []
+      }
+    }
+  },
+  {
+    "name": "example 17",
+    "wire": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:old",
+            "name": "old",
+            "called": null,
+            "ssh": "old-2",
+            "state": "changed",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e",
+            "host": "old.local",
+            "held": null,
+            "said": null,
+            "since": null,
+            "waiting": 1,
+            "instead": null
+          }
+        ],
+        "turnedAway": []
+      }
+    },
+    "parsed": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:old",
+            "name": "old",
+            "called": null,
+            "ssh": "old-2",
+            "state": "changed",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e",
+            "host": "old.local",
+            "held": null,
+            "said": null,
+            "since": null,
+            "waiting": 1,
+            "instead": null
+          }
+        ],
+        "turnedAway": []
+      }
+    }
+  },
+  {
+    "name": "example 17, with a field no version defines in each of its objects",
+    "wire": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc",
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:old",
+            "name": "old",
+            "called": null,
+            "ssh": "old-2",
+            "state": "changed",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e",
+            "host": "old.local",
+            "held": null,
+            "said": null,
+            "since": null,
+            "waiting": 1,
+            "instead": null,
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          }
+        ],
+        "turnedAway": [],
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:old",
+            "name": "old",
+            "called": null,
+            "ssh": "old-2",
+            "state": "changed",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e",
+            "host": "old.local",
+            "held": null,
+            "said": null,
+            "since": null,
+            "waiting": 1,
+            "instead": null
+          }
+        ],
+        "turnedAway": []
+      }
+    }
+  },
+  {
+    "name": "example 18",
+    "wire": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:pi",
+            "name": "pi",
+            "called": null,
+            "ssh": "pi",
+            "state": "connecting",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": null,
+            "host": null,
+            "held": null,
+            "said": null,
+            "since": null,
+            "waiting": 0,
+            "instead": null
+          }
+        ],
+        "turnedAway": []
+      }
+    },
+    "parsed": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:pi",
+            "name": "pi",
+            "called": null,
+            "ssh": "pi",
+            "state": "connecting",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": null,
+            "host": null,
+            "held": null,
+            "said": null,
+            "since": null,
+            "waiting": 0,
+            "instead": null
+          }
+        ],
+        "turnedAway": []
+      }
+    }
+  },
+  {
+    "name": "example 18, with a field no version defines in each of its objects",
+    "wire": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc",
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:pi",
+            "name": "pi",
+            "called": null,
+            "ssh": "pi",
+            "state": "connecting",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": null,
+            "host": null,
+            "held": null,
+            "said": null,
+            "since": null,
+            "waiting": 0,
+            "instead": null,
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          }
+        ],
+        "turnedAway": [],
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:pi",
+            "name": "pi",
+            "called": null,
+            "ssh": "pi",
+            "state": "connecting",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": null,
+            "host": null,
+            "held": null,
+            "said": null,
+            "since": null,
+            "waiting": 0,
+            "instead": null
+          }
+        ],
+        "turnedAway": []
+      }
+    }
+  },
+  {
+    "name": "example 19",
+    "wire": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:mac",
+            "name": "mac",
+            "called": "work-mac",
+            "ssh": "my-mac",
+            "state": "connected",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "Work-Mac.local",
+            "held": null,
+            "said": null,
+            "since": null,
+            "waiting": 0,
+            "instead": null
+          }
+        ],
+        "turnedAway": []
+      }
+    },
+    "parsed": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:mac",
+            "name": "mac",
+            "called": "work-mac",
+            "ssh": "my-mac",
+            "state": "connected",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "Work-Mac.local",
+            "held": null,
+            "said": null,
+            "since": null,
+            "waiting": 0,
+            "instead": null
+          }
+        ],
+        "turnedAway": []
+      }
+    }
+  },
+  {
+    "name": "example 19, with a field no version defines in each of its objects",
+    "wire": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc",
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:mac",
+            "name": "mac",
+            "called": "work-mac",
+            "ssh": "my-mac",
+            "state": "connected",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "Work-Mac.local",
+            "held": null,
+            "said": null,
+            "since": null,
+            "waiting": 0,
+            "instead": null,
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          }
+        ],
+        "turnedAway": [],
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "entry:mac",
+            "name": "mac",
+            "called": "work-mac",
+            "ssh": "my-mac",
+            "state": "connected",
+            "problem": null,
+            "isConnectedTo": true,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "Work-Mac.local",
+            "held": null,
+            "said": null,
+            "since": null,
+            "waiting": 0,
+            "instead": null
+          }
+        ],
+        "turnedAway": []
+      }
+    }
+  },
+  {
+    "name": "example 20",
+    "wire": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "host:host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e",
+            "name": "tablet",
+            "called": null,
+            "ssh": null,
+            "state": "connected",
+            "problem": null,
+            "isConnectedTo": false,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e",
+            "host": "tablet",
+            "held": null,
+            "said": null,
+            "since": null,
+            "waiting": 0,
+            "instead": null
+          }
+        ],
+        "turnedAway": []
+      }
+    },
+    "parsed": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "host:host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e",
+            "name": "tablet",
+            "called": null,
+            "ssh": null,
+            "state": "connected",
+            "problem": null,
+            "isConnectedTo": false,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e",
+            "host": "tablet",
+            "held": null,
+            "said": null,
+            "since": null,
+            "waiting": 0,
+            "instead": null
+          }
+        ],
+        "turnedAway": []
+      }
+    }
+  },
+  {
+    "name": "example 20, with a field no version defines in each of its objects",
+    "wire": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc",
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "host:host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e",
+            "name": "tablet",
+            "called": null,
+            "ssh": null,
+            "state": "connected",
+            "problem": null,
+            "isConnectedTo": false,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e",
+            "host": "tablet",
+            "held": null,
+            "said": null,
+            "since": null,
+            "waiting": 0,
+            "instead": null,
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          }
+        ],
+        "turnedAway": [],
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "host:host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e",
+            "name": "tablet",
+            "called": null,
+            "ssh": null,
+            "state": "connected",
+            "problem": null,
+            "isConnectedTo": false,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e",
+            "host": "tablet",
+            "held": null,
+            "said": null,
+            "since": null,
+            "waiting": 0,
+            "instead": null
+          }
+        ],
+        "turnedAway": []
+      }
+    }
+  },
+  {
+    "name": "example 21",
+    "wire": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "host:host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": null,
+            "called": null,
+            "ssh": null,
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": false,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "tablet",
+            "held": null,
+            "said": null,
+            "since": null,
+            "waiting": 0,
+            "instead": null
+          }
+        ],
+        "turnedAway": []
+      }
+    },
+    "parsed": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "host:host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": null,
+            "called": null,
+            "ssh": null,
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": false,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "tablet",
+            "held": null,
+            "said": null,
+            "since": null,
+            "waiting": 0,
+            "instead": null
+          }
+        ],
+        "turnedAway": []
+      }
+    }
+  },
+  {
+    "name": "example 21, with a field no version defines in each of its objects",
+    "wire": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc",
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "host:host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": null,
+            "called": null,
+            "ssh": null,
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": false,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "tablet",
+            "held": null,
+            "said": null,
+            "since": null,
+            "waiting": 0,
+            "instead": null,
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          }
+        ],
+        "turnedAway": [],
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [
+          {
+            "id": "host:host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": null,
+            "called": null,
+            "ssh": null,
+            "state": "away",
+            "problem": null,
+            "isConnectedTo": false,
+            "computerId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "host": "tablet",
+            "held": null,
+            "said": null,
+            "since": null,
+            "waiting": 0,
+            "instead": null
+          }
+        ],
+        "turnedAway": []
+      }
+    }
+  },
+  {
+    "name": "example 22",
+    "wire": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [],
+        "turnedAway": [
+          {
+            "id": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "mac",
+            "host": "mac.local",
+            "why": "name_taken",
+            "at": "2026-12-28T12:00:00.000Z"
+          }
+        ]
+      }
+    },
+    "parsed": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [],
+        "turnedAway": [
+          {
+            "id": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "mac",
+            "host": "mac.local",
+            "why": "name_taken",
+            "at": "2026-12-28T12:00:00.000Z"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "example 22, with a field no version defines in each of its objects",
+    "wire": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc",
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "lists": {
+        "computers": [],
+        "turnedAway": [
+          {
+            "id": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "mac",
+            "host": "mac.local",
+            "why": "name_taken",
+            "at": "2026-12-28T12:00:00.000Z",
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          }
+        ],
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [],
+        "turnedAway": [
+          {
+            "id": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "mac",
+            "host": "mac.local",
+            "why": "name_taken",
+            "at": "2026-12-28T12:00:00.000Z"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "example 23",
+    "wire": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [],
+        "turnedAway": [
+          {
+            "id": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e",
+            "name": null,
+            "host": "...",
+            "why": "no_name",
+            "at": "2026-12-28T12:00:00.000Z"
+          }
+        ]
+      }
+    },
+    "parsed": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [],
+        "turnedAway": [
+          {
+            "id": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e",
+            "name": null,
+            "host": "...",
+            "why": "no_name",
+            "at": "2026-12-28T12:00:00.000Z"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "example 23, with a field no version defines in each of its objects",
+    "wire": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc",
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "lists": {
+        "computers": [],
+        "turnedAway": [
+          {
+            "id": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e",
+            "name": null,
+            "host": "...",
+            "why": "no_name",
+            "at": "2026-12-28T12:00:00.000Z",
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          }
+        ],
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "fields": {
+        "problem": null,
+        "mayAct": true,
+        "calledThere": "pc"
+      },
+      "lists": {
+        "computers": [],
+        "turnedAway": [
+          {
+            "id": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e",
+            "name": null,
+            "host": "...",
+            "why": "no_name",
+            "at": "2026-12-28T12:00:00.000Z"
+          }
+        ]
+      }
+    }
+  }
+]

@@ -1327,3 +1327,38 @@ fn reads_agents_from_before_remote_ones_as_at_work_on_this_computer() {
     let launch = store.reads().agent_launch("agent_1").unwrap().unwrap();
     assert_eq!(launch.remote, None);
 }
+
+#[test]
+fn keeps_every_computer_known_and_no_sender_told_from_before_either_was_kept() {
+    let upgrade = "2026-12-28-computers-forgotten";
+    crate::fixture::upgrades_through("2026-12-28-computers-forgotten");
+    let before = MIGRATIONS.iter().position(|m| m.name == upgrade).unwrap();
+    let dir = crate::testing::TempDir::new("computers-forgotten");
+    let path = dir.db("bazhen.db");
+    drop(crate::Store::open_with(&path, MIGRATIONS.get(..before).unwrap()).unwrap());
+    let db = Connection::open(&path).unwrap();
+    db.execute_batch(
+        "INSERT INTO events (host_id, ts, type, entity_type, entity_id, actor, payload)
+           SELECT id, 't', 'x', 'x', 'x', 'system', '{}' FROM host;
+         INSERT INTO environments (id, kind, created_event_id) VALUES ('env_1', 'local', 1);
+         INSERT INTO agent_sessions (id, environment_id, harness, project, cwd, state, name,
+             created_event_id, updated_event_id)
+           VALUES ('agent_1', 'env_1', 'codex', 'p', '/w', 'running', 'ada', 1, 1);
+         INSERT INTO computers (id, name, host, greeted_at) VALUES ('host_2', 'Mac', 'mac', 't');
+         INSERT INTO away_sent (id, computer_id, computer_name, from_agent_id, sent_to, text,
+             state, created_event_id, updated_event_id)
+           VALUES ('msg_1', 'host_2', 'mac', 'agent_1', 'bob', 'hi', 'waiting', 1, 1);",
+    )
+    .unwrap();
+    drop(db);
+    let store = crate::Store::open(&path).unwrap();
+    assert_eq!(
+        crate::fixture::rows(
+            &store.db,
+            "SELECT c.name, c.forgotten_at, s.text, s.told FROM computers c
+             JOIN away_sent s ON s.computer_id = c.id",
+            ()
+        ),
+        [serde_json::json!({ "name": "Mac", "forgotten_at": null, "text": "hi", "told": 0 })]
+    );
+}

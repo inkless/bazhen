@@ -457,6 +457,13 @@ impl Views {
             .copied()
     }
 
+    /// Whether some app has the view named `name` open.
+    pub(crate) fn is_open(&self, name: &str) -> bool {
+        let hub = self.hub();
+        let mut instances = hub.instances.iter();
+        instances.any(|(key, instance)| key.name == name && !instance.subs.is_empty())
+    }
+
     fn hub(&self) -> MutexGuard<'_, Hub> {
         self.hub.lock().unwrap_or_else(PoisonError::into_inner)
     }

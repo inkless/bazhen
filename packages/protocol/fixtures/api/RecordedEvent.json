@@ -9882,5 +9882,137 @@
         "state": "refused"
       }
     }
+  },
+  {
+    "name": "a message sent to another computer, given up as disconnected",
+    "wire": {
+      "type": "message.away_moved",
+      "payload": {
+        "state": "refused",
+        "refused": "disconnected"
+      }
+    },
+    "parsed": {
+      "type": "message.away_moved",
+      "payload": {
+        "refused": "disconnected",
+        "state": "refused"
+      }
+    }
+  },
+  {
+    "name": "a message sent to another computer, given up as disconnected, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "message.away_moved",
+      "payload": {
+        "state": "refused",
+        "refused": "disconnected",
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "type": "message.away_moved",
+      "payload": {
+        "refused": "disconnected",
+        "state": "refused"
+      }
+    }
+  },
+  {
+    "name": "a message sent to another computer, given up as removed",
+    "wire": {
+      "type": "message.away_moved",
+      "payload": {
+        "state": "refused",
+        "refused": "removed"
+      }
+    },
+    "parsed": {
+      "type": "message.away_moved",
+      "payload": {
+        "refused": "removed",
+        "state": "refused"
+      }
+    }
+  },
+  {
+    "name": "a message sent to another computer, given up as removed, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "message.away_moved",
+      "payload": {
+        "state": "refused",
+        "refused": "removed",
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "type": "message.away_moved",
+      "payload": {
+        "refused": "removed",
+        "state": "refused"
+      }
+    }
+  },
+  {
+    "name": "a message sent to another computer, given up as replaced",
+    "wire": {
+      "type": "message.away_moved",
+      "payload": {
+        "state": "refused",
+        "refused": "replaced"
+      }
+    },
+    "parsed": {
+      "type": "message.away_moved",
+      "payload": {
+        "refused": "replaced",
+        "state": "refused"
+      }
+    }
+  },
+  {
+    "name": "a message sent to another computer, given up as replaced, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "message.away_moved",
+      "payload": {
+        "state": "refused",
+        "refused": "replaced",
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "type": "message.away_moved",
+      "payload": {
+        "refused": "replaced",
+        "state": "refused"
+      }
+    }
   }
 ]

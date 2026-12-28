@@ -90,6 +90,12 @@ shorten_at = "300k"
 file = "~/gone.sh"
 [programs.kept]
 file = "~/kept.sh"
+[computers.gone]
+ssh = "gone"
+[computers.moved]
+ssh = "there"
+[computers.kept]
+ssh = "kept"
 [launchers.gone]
 tool = "claude-code"
 command = ["gone"]
@@ -107,6 +113,10 @@ desktop = false
 file = "~/kept.sh"
 [programs.new]
 file = "~/new.sh"
+[computers.moved]
+ssh = "elsewhere"
+[computers.kept]
+ssh = "kept"
 [launchers.kept]
 tool = "claude-code"
 command = ["kept", "now"]
@@ -125,6 +135,8 @@ fn puts_every_setting_that_counts_at_once_into_force_and_names_those_that_change
                 "notifications.desktop",
                 "programs.gone",
                 "programs.new",
+                "computers.gone",
+                "computers.moved",
                 "launchers.gone",
                 "launchers.kept",
             ],

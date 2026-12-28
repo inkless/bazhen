@@ -7654,5 +7654,125 @@
         "any": [1]
       }
     }
+  },
+  {
+    "name": "a message sent to another computer, given up as disconnected",
+    "wire": {
+      "id": 4700,
+      "ts": "2026-11-16T12:00:00.000Z",
+      "type": "message.away_moved",
+      "entityType": "message",
+      "entityId": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "actor": "system",
+      "causationId": null,
+      "correlationId": null,
+      "payload": {
+        "state": "refused",
+        "refused": "disconnected"
+      }
+    }
+  },
+  {
+    "name": "a message sent to another computer, given up as disconnected, with a field no version defines in each of its objects",
+    "wire": {
+      "id": 4700,
+      "ts": "2026-11-16T12:00:00.000Z",
+      "type": "message.away_moved",
+      "entityType": "message",
+      "entityId": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "actor": "system",
+      "causationId": null,
+      "correlationId": null,
+      "payload": {
+        "state": "refused",
+        "refused": "disconnected",
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "a message sent to another computer, given up as removed",
+    "wire": {
+      "id": 4700,
+      "ts": "2026-11-16T12:00:00.000Z",
+      "type": "message.away_moved",
+      "entityType": "message",
+      "entityId": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "actor": "system",
+      "causationId": null,
+      "correlationId": null,
+      "payload": {
+        "state": "refused",
+        "refused": "removed"
+      }
+    }
+  },
+  {
+    "name": "a message sent to another computer, given up as removed, with a field no version defines in each of its objects",
+    "wire": {
+      "id": 4700,
+      "ts": "2026-11-16T12:00:00.000Z",
+      "type": "message.away_moved",
+      "entityType": "message",
+      "entityId": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "actor": "system",
+      "causationId": null,
+      "correlationId": null,
+      "payload": {
+        "state": "refused",
+        "refused": "removed",
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "a message sent to another computer, given up as replaced",
+    "wire": {
+      "id": 4700,
+      "ts": "2026-11-16T12:00:00.000Z",
+      "type": "message.away_moved",
+      "entityType": "message",
+      "entityId": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "actor": "system",
+      "causationId": null,
+      "correlationId": null,
+      "payload": {
+        "state": "refused",
+        "refused": "replaced"
+      }
+    }
+  },
+  {
+    "name": "a message sent to another computer, given up as replaced, with a field no version defines in each of its objects",
+    "wire": {
+      "id": 4700,
+      "ts": "2026-11-16T12:00:00.000Z",
+      "type": "message.away_moved",
+      "entityType": "message",
+      "entityId": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "actor": "system",
+      "causationId": null,
+      "correlationId": null,
+      "payload": {
+        "state": "refused",
+        "refused": "replaced",
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
   }
 ]

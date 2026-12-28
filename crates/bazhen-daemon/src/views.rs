@@ -7,6 +7,7 @@
 //! What the views log is a view's name, its args key, the viewer's class, counts, sizes and an
 //! error's kind.
 
+mod computers;
 mod config;
 mod hub;
 mod keys;
@@ -20,10 +21,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bazhen_protocol::views::{
-    AGENT, AGENT_LIST, AGENT_NAMES, AgentArgs, AgentListArgs, AgentNamesArgs, BodyError, CONFIG,
-    ConfigArgs, JsonObject, KEYS, KeysArgs, NEEDS_YOU, NeedsYouArgs, PROGRAMS, ProgramsArgs,
-    RECENT_FOLDERS, RecentFoldersArgs, SHELL, SHELL_LIST, ShellArgs, ShellListArgs, THEME,
-    ThemeArgs, ThemeFields, ThemeLists, ThemeView, ViewBody,
+    AGENT, AGENT_LIST, AGENT_NAMES, AgentArgs, AgentListArgs, AgentNamesArgs, BodyError, COMPUTERS,
+    CONFIG, ComputersArgs, ConfigArgs, JsonObject, KEYS, KeysArgs, NEEDS_YOU, NeedsYouArgs,
+    PROGRAMS, ProgramsArgs, RECENT_FOLDERS, RecentFoldersArgs, SHELL, SHELL_LIST, ShellArgs,
+    ShellListArgs, THEME, ThemeArgs, ThemeFields, ThemeLists, ThemeView, ViewBody,
 };
 use bazhen_store::{AgentSources, AgentView, Kinds, Owner, Reader, Reads, ViewError, ViewerClass};
 use serde::Serialize;
@@ -124,6 +125,11 @@ const CORE: &[Spec] = &[
         build: Build::Core(config::build),
     },
     Spec {
+        name: COMPUTERS,
+        args: canonical::<ComputersArgs>,
+        build: Build::Core(computers::build),
+    },
+    Spec {
         name: PROGRAMS,
         args: canonical::<ProgramsArgs>,
         build: Build::Core(programs::build),
@@ -173,6 +179,8 @@ pub(crate) struct Inputs {
     kinds: Arc<Kinds>,
     keys: Arc<Keys>,
     programs: Arc<crate::programs::Programs>,
+    live: crate::in_force::Live,
+    lines: crate::away::Lines,
     applier: Option<Arc<crate::in_force::Applier>>,
     own: Option<Arc<crate::approver::Own>>,
     host: Arc<str>,
@@ -197,6 +205,8 @@ impl Inputs {
             kinds,
             keys: Arc::default(),
             programs: Arc::default(),
+            live: crate::in_force::Live::default(),
+            lines: crate::away::Lines::default(),
             applier: None,
             own: None,
             host: Arc::from("testhost"),
@@ -213,6 +223,8 @@ impl Inputs {
             kinds,
             keys: Arc::clone(&shared.keys),
             programs: Arc::clone(&shared.programs),
+            live: shared.live.clone(),
+            lines: shared.lines.clone(),
             applier: shared.applier.clone(),
             own: shared.own.clone(),
             host: Arc::clone(&shared.host),

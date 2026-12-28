@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::ids::AgentId;
+use crate::ids::{AgentId, HostId};
 use crate::names::{AgentName, ComputerName};
 
 /// `GET /v1/computers`: every other computer that has a name to write to it by.
@@ -41,4 +41,31 @@ pub struct ComputerAgent {
     pub name: Option<AgentName>,
 }
 
-crate::object::objects!(ComputersResponse, Computer, ComputerAgent);
+/// `POST /v1/computers/:name/connect`, from a paired device: `ssh` is the entry's as the human read
+/// it, and anything changed since is a conflict.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "ConnectComputerRequest")]
+pub struct ConnectComputerRequest {
+    #[cfg_attr(
+        feature = "schema",
+        schemars(regex(pattern = crate::remote::DESTINATION_PATTERN))
+    )]
+    pub ssh: String,
+    /// The Bazhen the human was shown that answers there in the place of the one connected, which
+    /// they accept.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::nullable::optional"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "HostId"))]
+    pub accepts: Option<HostId>,
+}
+
+crate::object::objects!(
+    ComputersResponse,
+    Computer,
+    ComputerAgent,
+    ConnectComputerRequest,
+);

@@ -124,6 +124,8 @@ fn sent(
         event_ids: vec![event],
     };
     w.answered(key, &kept, &response)?;
+    // Before the sender is answered: what it asks next finds the computer being tried.
+    lines.written_to(&computer);
     Ok(response)
 }
 

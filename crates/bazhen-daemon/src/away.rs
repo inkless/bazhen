@@ -3,15 +3,21 @@
 //! other has it, takes what the other sends once, and says where that stands. So a line cut
 //! anywhere, or a daemon that ends, loses no message and doubles none.
 
+mod dial;
+mod dials;
 mod line;
 mod list;
 mod send;
+pub(crate) mod settings;
+mod ssh;
 #[cfg(test)]
 mod tests;
+mod told;
+mod tries;
 
 use std::collections::HashMap;
 use std::pin::pin;
-use std::sync::{Arc, Mutex as StdMutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex as StdMutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
 use axum::Extension;
@@ -21,12 +27,15 @@ use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade, close_code};
 use axum::response::Response;
 use bazhen_protocol::away::{AwayAgent, MAIL_AGENTS_MAX, MAIL_LINE_MAX_BYTES};
 use bazhen_protocol::ids::{AgentId, HostId};
+use bazhen_protocol::mail::AwayHeld;
 use bazhen_protocol::names::AgentRef;
+use bazhen_protocol::views::{TURNED_AWAY_SHOWN, TurnedAwayRow};
 use futures_util::{SinkExt, StreamExt};
-use tokio::sync::watch;
+use tokio::sync::{Notify, watch};
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
+pub(crate) use self::dial::follow;
 pub(crate) use self::list::{Elsewhere, elsewhere, list};
 pub(crate) use self::send::send;
 use crate::accept::Held;
@@ -93,6 +102,11 @@ async fn over(socket: WebSocket, shared: &Shared) {
     socket::end(ending, heard, writing, by).await;
 }
 
+/// `at` as every time is written that is stored or shown.
+fn written(at: jiff::Timestamp) -> String {
+    format!("{at:.3}")
+}
+
 /// Whether `to` names `agent`, by its id or its name.
 fn is(agent: &AwayAgent, to: &AgentRef) -> bool {
     let name = agent.name.as_ref();
@@ -107,7 +121,13 @@ pub(crate) struct Lines(Arc<Registry>);
 #[derive(Debug, Default)]
 struct Registry {
     standing: StdMutex<Standing>,
+    /// The computers this one connects to. Never held together with `standing`.
+    dials: StdMutex<Vec<dials::Dial>>,
+    /// Those that dialled this one and weren't let in, the newest first.
+    turned: StdMutex<Vec<TurnedAwayRow>>,
     changes: watch::Sender<u64>,
+    /// Told as what the human connected, or the config file, may have changed.
+    settles: Notify,
 }
 
 #[derive(Debug, Default)]
@@ -117,24 +137,38 @@ struct Standing {
     stood: u64,
 }
 
-/// The computers connected at one moment, each with the agents open there where it has said.
+/// The computers connected at one moment, each with the agents open there where it has said; and why
+/// each other one isn't that this computer connects to.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub(crate) struct Connected(HashMap<HostId, Option<Arc<[AwayAgent]>>>);
+pub(crate) struct Connected {
+    up: HashMap<HostId, Option<Arc<[AwayAgent]>>>,
+    held: HashMap<HostId, AwayHeld>,
+}
 
 impl Connected {
     /// The one computer `id`, with `agents` open there.
     #[cfg(test)]
     pub(crate) fn one(id: &HostId, agents: Option<&[AwayAgent]>) -> Self {
-        Self([(id.clone(), agents.map(Arc::from))].into())
+        Self {
+            up: [(id.clone(), agents.map(Arc::from))].into(),
+            held: HashMap::new(),
+        }
     }
 
     pub(crate) fn has(&self, computer: &HostId) -> bool {
-        self.0.contains_key(computer)
+        self.up.contains_key(computer)
+    }
+
+    /// Why this computer isn't connected to `computer`; none where it is, or where only that one
+    /// connects to this.
+    pub(crate) fn held(&self, computer: &HostId) -> Option<AwayHeld> {
+        let held = self.held.get(computer).copied();
+        held.filter(|_| !self.has(computer))
     }
 
     /// The agents open on `computer`, as it said last; none with no line to it, or before it said.
     pub(crate) fn agents(&self, computer: &HostId) -> Option<&[AwayAgent]> {
-        self.0.get(computer)?.as_deref()
+        self.up.get(computer)?.as_deref()
     }
 
     /// Whether the agent `id` is known not to be open on `computer`: not while that hasn't said, or
@@ -151,10 +185,46 @@ struct Up {
     nth: u64,
     /// Whether this computer dialled it.
     ours: bool,
-    /// Cancelled as another line takes its place.
-    over: CancellationToken,
+    /// Told as this line is to end.
+    over: Ends,
     /// The agents open there; none until it has said.
     agents: Option<Arc<[AwayAgent]>>,
+}
+
+/// Why a line that stands is to end here.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Over {
+    /// Another between the two took its place.
+    Replaced,
+    /// The human disconnected that computer, or it was taken out of the config file.
+    Disconnected,
+    /// It is to begin again, as what is said when one does has changed.
+    Anew,
+}
+
+/// Tells a line once that it is to end, and why.
+#[derive(Debug, Clone, Default)]
+struct Ends {
+    token: CancellationToken,
+    why: Arc<OnceLock<Over>>,
+}
+
+impl Ends {
+    fn tell(&self, why: Over) {
+        // The first reason stays.
+        let _ = self.why.set(why);
+        self.token.cancel();
+    }
+
+    #[cfg(test)]
+    fn is_told(&self) -> bool {
+        self.token.is_cancelled()
+    }
+
+    async fn told(&self) -> Over {
+        self.token.cancelled().await;
+        self.why.get().copied().unwrap_or(Over::Replaced)
+    }
 }
 
 /// A line's place among those that stand, which it leaves as it is dropped.
@@ -163,7 +233,7 @@ struct Place {
     lines: Lines,
     computer: HostId,
     nth: u64,
-    over: CancellationToken,
+    over: Ends,
 }
 
 impl Lines {
@@ -184,10 +254,59 @@ impl Lines {
     /// The computers connected now. A wait takes this before it reads the store: what a computer
     /// said before it told who is open there, or before its line ended, is in what is read then.
     pub(crate) fn connected(&self) -> Connected {
+        // Read first: a try that comes to a line in between has both, and the line counts.
+        let held = self.held();
         let standing = self.standing();
         let agents = |up: &Up| up.agents.clone();
         let lines = standing.lines.iter();
-        Connected(lines.map(|(id, up)| (id.clone(), agents(up))).collect())
+        Connected {
+            up: lines.map(|(id, up)| (id.clone(), agents(up))).collect(),
+            held,
+        }
+    }
+
+    /// What the human connected, or the config file, may have changed: whoever dials looks again.
+    pub(crate) fn settle(&self) {
+        self.0.settles.notify_one();
+    }
+
+    async fn to_settle(&self) {
+        self.0.settles.notified().await;
+    }
+
+    fn turned(&self) -> MutexGuard<'_, Vec<TurnedAwayRow>> {
+        let turned = self.0.turned.lock();
+        turned.unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Those that dialled this computer and weren't let in, the newest first.
+    pub(crate) fn turned_away(&self) -> Vec<TurnedAwayRow> {
+        self.turned().clone()
+    }
+
+    /// Keeps that the computer `row` tells of wasn't let in, each once.
+    fn turn_away(&self, row: TurnedAwayRow) {
+        {
+            let mut turned = self.turned();
+            turned.retain(|other| other.id != row.id);
+            turned.insert(0, row);
+            turned.truncate(TURNED_AWAY_SHOWN);
+        }
+        self.changed();
+    }
+
+    /// Ends the line to `computer`, if one stands, for `why`.
+    fn end(&self, computer: &HostId, why: Over) {
+        if let Some(up) = self.standing().lines.get(computer) {
+            up.over.tell(why);
+        }
+    }
+
+    /// Ends every line that stands, for `why`.
+    fn end_all(&self, why: Over) {
+        for up in self.standing().lines.values() {
+            up.over.tell(why);
+        }
     }
 
     /// The place of a new line to `computer`, `ours` if this computer, `me`, dialled it; none where
@@ -201,11 +320,11 @@ impl Lines {
             if up.ours != ours && !lower_dialled {
                 return None;
             }
-            up.over.cancel();
+            up.over.tell(Over::Replaced);
         }
         standing.stood += 1;
         let nth = standing.stood;
-        let over = CancellationToken::new();
+        let over = Ends::default();
         let up = Up {
             nth,
             ours,
@@ -214,6 +333,7 @@ impl Lines {
         };
         standing.lines.insert(computer.clone(), up);
         drop(standing);
+        self.turned().retain(|other| other.id != *computer);
         self.changed();
         Some(Place {
             lines: self.clone(),

@@ -26,6 +26,7 @@ use crate::shells::tests::Said;
 use crate::testing::pull;
 
 mod asked;
+mod dials;
 
 type Fixture = crate::testing::Daemon;
 
@@ -127,14 +128,14 @@ fn connect(f: &Fixture, link: &str) {
 
 fn connects(f: &Fixture, link: &str, accepts: Option<HostId>) -> bool {
     let link = name(link);
-    f.runtime
-        .block_on(
-            f.shared
-                .store
-                .run(move |s| s.connect_computer(&link, "my-host", accepts.as_ref())),
-        )
+    let connected = f
+        .runtime
+        .block_on(f.shared.store.run(move |s| {
+            s.write_durable(|w| w.connect_computer(&link, "my-host", accepts.as_ref()))
+        }))
         .unwrap()
-        .unwrap()
+        .unwrap();
+    matches!(connected, bazhen_store::Connected::Yes { .. })
 }
 
 fn dialling(link: &str) -> Side {
@@ -1061,11 +1062,11 @@ fn keeps_one_line_the_dialler_s_newest_and_of_two_diallers_the_lower_id_s() {
         let lines = Lines::default();
         let first = lines.stand(me, other, !lower_is_ours).unwrap();
         let again = lines.stand(me, other, !lower_is_ours).unwrap();
-        assert!(first.over.is_cancelled() && !again.over.is_cancelled());
+        assert!(first.over.is_told() && !again.over.is_told());
         let lowers = lines.stand(me, other, lower_is_ours).unwrap();
-        assert!(again.over.is_cancelled());
+        assert!(again.over.is_told());
         assert!(lines.stand(me, other, !lower_is_ours).is_none());
-        assert!(!lowers.over.is_cancelled());
+        assert!(!lowers.over.is_told());
         // One that lost its place leaves the one that has it alone.
         lowers.has(Vec::new());
         first.has(vec![AwayAgent {

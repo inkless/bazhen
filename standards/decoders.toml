@@ -124,6 +124,7 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 # rule can't tell such text apart. A target is crates/<crate>/fuzz/fuzz_targets/<target>.rs, and
 # must call the function.
 [FUZZED_DECODERS]
+"crates/bazhen-protocol/src/remote/printed.rs::Printed::take" = "printed"
 "crates/bazhen-client/src/framing.rs::reply_end" = "framing"
 "crates/bazhen-client/src/framing.rs::Framing::end_of" = "framing"
 "crates/bazhen-client/src/framing.rs::is_truncated" = "framing"
@@ -1611,6 +1612,25 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen/src/remote/mail.rs::talk" = """\
   reads the daemon's frames through tungstenite and prints each as it came; the bytes it reads \
   itself only wake it"""
+"crates/bazhen-daemon/src/away/ssh.rs::lines" = """\
+  reads what is printed on the other computer, and hands it to Printed::take, fuzzed, and its lines \
+  to line::hear"""
+"crates/bazhen-daemon/src/away/ssh.rs::hear" = """\
+  keeps the last COMPLAINT_MAX bytes ssh wrote of its own; parses none"""
+"crates/bazhen-daemon/src/away/ssh.rs::Call::hear" = "hands ssh's own words to ssh::hear"
+"crates/bazhen-daemon/src/away/ssh.rs::Call::carries" = """\
+  runs the talk beside Call::hear; reads nothing itself"""
+"crates/bazhen-daemon/src/away/ssh.rs::Call::ends" = """\
+  waits for ssh to end beside Call::hear; reads nothing itself"""
+"crates/bazhen-daemon/src/away/ssh.rs::Call::went" = """\
+  compares the last lines ssh wrote with what OpenSSH says as it is refused, and shows one, cut, as \
+  text; parses none"""
+"crates/bazhen-daemon/src/away/settings.rs::connect" = """\
+  hands the body to edge, which the edge target fuzzes; reads nothing itself"""
+"crates/bazhen-protocol/src/remote/printed.rs::Printed::add" = "reached only through Printed::take, fuzzed"
+"crates/bazhen-protocol/src/remote/printed.rs::Printed::meant" = "reached only through Printed::take, fuzzed"
+"crates/bazhen-protocol/src/remote/printed.rs::text" = "reached only through Printed::take, fuzzed"
+"crates/bazhen-protocol/src/remote/printed.rs::Printed::fmt" = "writes how much it holds; reads nothing"
 "crates/bazhen-client/src/sha256.rs::sha256" = """\
   a hash of the run directory's path, which the caller made from its own settings; it reads its \
   input as data only"""

@@ -567,10 +567,16 @@ mod tests {
             text: "#!s3cret".to_owned(),
         };
         store.confirm_program(&program, &device).unwrap();
+        let computer = bazhen_store::OtherComputer {
+            id: bazhen_protocol::ids::HostId::mint(1, [1; 16]),
+            name: None,
+            host: "s3cret".to_owned(),
+        };
+        store.write(|w| w.computer_greeted(&computer)).unwrap();
     }
 
     /// Two agents launched on `f`'s stub, the first's rows holding `s3cret`, and a program
-    /// confirmed that does; the inputs a pass reads them through, and the first agent.
+    /// confirmed and another computer that do; the inputs a pass reads them through, and the first agent.
     async fn secret_agents(f: &Fixture) -> (Arc<Inputs>, String) {
         let one = f.launch(request("k-1")).await.unwrap().agent_id;
         let two = f.launch(request("k-2")).await.unwrap().agent_id;
@@ -673,6 +679,7 @@ mod tests {
                                WHERE id = 'term_01900000000070008000000000000001';
                              UPDATE attention_items SET summary = 's3cret again';
                              UPDATE program_confirmations SET file = '/s3cret again';
+                             UPDATE computers SET host = 's3cret again';
                              UPDATE agent_sessions SET name = 's3cret again', cwd = '/s3cret again'
                                WHERE name = 's3cret';",
                         )

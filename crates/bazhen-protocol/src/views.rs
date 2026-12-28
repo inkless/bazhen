@@ -24,6 +24,7 @@ use crate::mail::{ApprovalDetail, AskedQuestion, AttentionAction};
 mod agent;
 mod agent_list;
 mod agent_names;
+mod computers;
 mod programs;
 mod recent_folders;
 mod shell;
@@ -46,6 +47,10 @@ mod config;
 mod keys;
 mod theme;
 
+pub use computers::{
+    COMPUTER_TEXT_MAX_BYTES, COMPUTERS, ComputerInstead, ComputerRow, ComputerState, ComputersArgs,
+    ComputersFields, ComputersLists, ComputersView, TURNED_AWAY_SHOWN, TurnedAway, TurnedAwayRow,
+};
 pub use config::{
     CONFIG, CONFIG_SHOWN, ConfigArgs, ConfigFields, ConfigLists, ConfigMistake, ConfigView,
     ConfigWaiting,

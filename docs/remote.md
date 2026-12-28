@@ -149,6 +149,10 @@ puts the file aside as `computers.json.unread` before it writes a new one.
 
 ### How Bazhen runs your ssh
 
+This is how the app opens another computer's Bazhen. The daemon runs `ssh` the same way to carry
+[messages between agents](messages.md#an-agent-on-another-computer), but that it opens no forward, not
+even your config's, and tries again at times of its own, which that page has.
+
 The app runs the `ssh` you have, with your own `~/.ssh/config`, keys and agent, which Bazhen neither reads
 nor changes. So a computer can be added once `ssh <name>` gets in from a terminal without asking
 anything:
@@ -201,6 +205,23 @@ A destination has letters, digits and `._-:[]` alone, with one `@` at most, and 
 with `-`. Only a plain address may hold a `%`, as in `fe80::1%eth0`. The app adds
 `SSH_ASKPASS_REQUIRE=never` to the environment, which OpenSSH knows since 8.4. The command ends as its
 input is closed, and `ssh` with the command: nothing sends either a signal.
+
+The daemon runs it for messages, this instead:
+
+```
+ssh -T -o IgnoreUnknown=* -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10
+    -o ServerAliveInterval=5 -o ServerAliveCountMax=2
+    -o ForwardAgent=no -o ForwardX11=no -o Tunnel=no
+    -o PermitLocalCommand=no -o RemoteCommand=none
+    -o ControlMaster=no -o ControlPath=none
+    -o ClearAllForwardings=yes -o SessionType=default -o StdinNull=no
+    -o ForkAfterAuthentication=no -o LogLevel=INFO
+    -- <destination>
+    'command -v bazhen > /dev/null && exec bazhen remote mail; exec "$SHELL" -lc "exec bazhen remote mail"'
+```
+
+It gives `ssh` the environment agents get, without what starts with `BAZHEN_`, and with
+`SSH_ASKPASS_REQUIRE=never` too.
 
 </details>
 

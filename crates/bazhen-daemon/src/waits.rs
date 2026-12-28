@@ -16,7 +16,7 @@ use bazhen_protocol::daemon::ErrorCode;
 use bazhen_protocol::edge::edge;
 use bazhen_protocol::ids::{AgentId, DeviceId, MessageId};
 use bazhen_protocol::mail::{
-    AwayMail, Message, MessageCondition, WaitMessagesRequest, WaitMessagesResponse,
+    AwayHeld, AwayMail, Message, MessageCondition, WaitMessagesRequest, WaitMessagesResponse,
 };
 use bazhen_protocol::mail_events::AwayState;
 use bazhen_store::AwaySent;
@@ -504,10 +504,10 @@ async fn mail(
                 && value.away.iter().all(|m| m.state.settled())
         }
         // One to an agent here arrived as it was sent.
-        MessageCondition::Arrived => value
-            .away
-            .iter()
-            .all(|m| m.state != AwayState::Waiting || !m.connected),
+        MessageCondition::Arrived => value.away.iter().all(|m| {
+            let may_go = m.connected || m.held == Some(AwayHeld::Connecting);
+            m.state != AwayState::Waiting || !may_go
+        }),
     };
     Ok(Judged { done, value })
 }
@@ -520,6 +520,7 @@ fn away(id: &MessageId, sent: &AwaySent, connected: &Connected) -> AwayMail {
         state: sent.state,
         refused: sent.refused,
         connected: connected.has(&sent.computer),
+        held: connected.held(&sent.computer),
     }
 }
 

@@ -1,6 +1,7 @@
 //! One end of a line to another computer's Bazhen, over anything that carries lines both ways.
 //!
-//! Each side greets first. Then it asks after what the other has already, and sends what it isn't
+//! Each side greets first, the one that dialled as the other has: what it greets may be no Bazhen
+//! until then. Then it asks after what the other has already, and sends what it isn't
 //! known to have, oldest first, a few at a time. It looks at the store again after each commit, so
 //! what is written while the line stands comes after what waited, and what moved is said.
 //!
@@ -24,15 +25,16 @@ use bazhen_protocol::mail::MessageSender;
 use bazhen_protocol::mail_events::{AwayRefused, AwayState};
 use bazhen_protocol::names::{AgentName, ComputerName};
 use bazhen_protocol::remote::RemoteRefusal;
+use bazhen_protocol::views::{COMPUTER_TEXT_MAX_BYTES, TurnedAway, TurnedAwayRow};
 use bazhen_store::{NewMail, OtherComputer, Taken, Unnamed, Writer as StoreWriter};
 use futures_util::{Sink, SinkExt, Stream, StreamExt};
 use tokio::sync::mpsc;
 use tokio::time::{Instant, MissedTickBehavior};
 
-use super::{Place, SILENT_FOR};
+use super::{Over, Place, SILENT_FOR, told};
 use crate::agents::Agents;
 use crate::layer::{MailWording, PeerMail, PeerPlace};
-use crate::mail::{Queued, Sending, bazhen, queue, queue_written};
+use crate::mail::{Queued, Sending, queue_written};
 use crate::routes::Shared;
 
 /// The most messages said and not yet answered. More would only wait on the way, where a cut
@@ -44,6 +46,8 @@ pub(super) const UNSENT_MAX: usize = 2 * WINDOW * MAIL_LINE_MAX_BYTES;
 const CODE_LOGGED_MAX: usize = 40;
 /// How long the last lines may take to go out once a line ends.
 const LAST_WORDS: Duration = Duration::from_secs(5);
+/// How often the end that dialled says it is there.
+const HERE_EVERY: Duration = Duration::from_secs(15);
 /// How long the other side has to greet.
 const GREETS_WITHIN: Duration = SILENT_FOR;
 
@@ -62,6 +66,16 @@ pub(crate) struct Side {
 }
 
 impl Side {
+    /// The end that dialled the computer the human connected as `link`.
+    pub(crate) fn dialling(link: ComputerName) -> Self {
+        Self {
+            link: Some(link),
+            here_every: Some(HERE_EVERY),
+            silent_for: Some(SILENT_FOR),
+            unsent_max: UNSENT_MAX,
+        }
+    }
+
     pub(crate) fn dialled() -> Self {
         Self {
             link: None,
@@ -85,6 +99,8 @@ pub(crate) enum Ended {
     OtherVersion(u32),
     /// This daemon stops.
     Stopping,
+    /// It is to begin again, as what is said when one does has changed here.
+    Anew,
     /// The other end won't go on.
     TheyRefused(RemoteRefusal),
     /// This end won't, and said so.
@@ -105,6 +121,7 @@ impl std::fmt::Display for Ended {
                 "its lines are of version {theirs}, and this Bazhen's of {MAIL_LINE_VERSION}"
             ),
             Self::Stopping => f.write_str("this daemon stops"),
+            Self::Anew => f.write_str("it is to begin again"),
             // Their words stay out of the log, quoted or not: a code says enough.
             Self::TheyRefused(why) => {
                 let code: String = why.code.chars().take(CODE_LOGGED_MAX).collect();
@@ -257,9 +274,15 @@ async fn talk<E>(
         tokio::select! {
             // A line that is there to read is read before its silence is looked at.
             biased;
-            () = talk.place.over.cancelled() => {
-                return Ended::Refused(refusal("connected_already", "another line took its place"));
-            }
+            why = talk.place.over.told() => return match why {
+                Over::Replaced => {
+                    Ended::Refused(refusal("connected_already", "another line took its place"))
+                }
+                Over::Disconnected => {
+                    Ended::Refused(refusal("disconnected", "the human disconnected this computer"))
+                }
+                Over::Anew => Ended::Anew,
+            },
             () = tick(here.as_mut()) => talk.say(|line| line.here = Some(true)),
             line = hear(&mut lines) => {
                 heard = Instant::now();
@@ -347,6 +370,28 @@ fn unnamed(why: Unnamed) -> RemoteRefusal {
     }
 }
 
+/// Keeps for the human that `computer`, which dialled this one, wasn't let in, and `why`.
+fn turn_away(shared: &Shared, computer: &OtherComputer, why: Unnamed) {
+    let shown = |text: &str| crate::views::row_text(text, COMPUTER_TEXT_MAX_BYTES);
+    shared.lines.turn_away(TurnedAwayRow {
+        id: computer.id.clone(),
+        name: computer.name.as_deref().map(shown),
+        host: shown(&computer.host),
+        why: match why {
+            Unnamed::Taken => TurnedAway::NameTaken,
+            Unnamed::Nameless => TurnedAway::NoName,
+        },
+        at: super::written(jiff::Timestamp::now()),
+    });
+}
+
+/// Why a computer that greeted isn't recorded.
+enum Unrecorded {
+    /// It dialled this one, and can't be told by a name.
+    Unnamed(Unnamed),
+    Refused(RemoteRefusal),
+}
+
 /// Records the computer that greeted, as the one the human connected as `link` where this end
 /// dialled it. One that is refused isn't recorded, but where another was connected: then the link
 /// keeps which one it was, for the human to accept.
@@ -354,18 +399,19 @@ fn record(
     w: &StoreWriter<'_>,
     computer: &OtherComputer,
     link: Option<&ComputerName>,
-) -> rusqlite::Result<Result<(), RemoteRefusal>> {
+) -> rusqlite::Result<Result<(), Unrecorded>> {
+    let refused = |code, why| Ok(Err(Unrecorded::Refused(refusal(code, why))));
     let computers = w.reads().computers()?;
     let Some(name) = link else {
         if let Err(why) = computers.called(computer) {
-            return Ok(Err(unnamed(why)));
+            return Ok(Err(Unrecorded::Unnamed(why)));
         }
         w.computer_greeted(computer)?;
         return Ok(Ok(()));
     };
     let Some(link) = computers.links.iter().find(|link| link.name.is(name)) else {
         let why = "the human connected no computer by that name";
-        return Ok(Err(refusal("not_connected", why)));
+        return refused("not_connected", why);
     };
     if link
         .computer
@@ -374,7 +420,7 @@ fn record(
     {
         w.link_answered_by_another(name, computer)?;
         let why = "another Bazhen answers there than the one that was connected";
-        return Ok(Err(refusal("another_computer", why)));
+        return refused("another_computer", why);
     }
     w.computer_greeted(computer)?;
     w.link_answered(name, &computer.id)?;
@@ -406,7 +452,10 @@ impl<'a> Talk<'a> {
             }),
             ..MailLine::new()
         };
-        say(says, &greeting);
+        let dialled = side.link.is_none();
+        if dialled {
+            say(says, &greeting);
+        }
         let first = tokio::time::timeout(GREETS_WITHIN, hear(lines))
             .await
             .map_err(|_| Ended::Silent)??;
@@ -414,25 +463,33 @@ impl<'a> Talk<'a> {
             let why = refusal("no_greeting", "the first line is no greeting");
             return Err(Ended::Refused(why));
         };
+        if !dialled {
+            say(says, &greeting);
+        }
         if theirs.daemon_id == me {
             let why = refusal("itself", "that is this same Bazhen");
             return Err(Ended::Refused(why));
         }
         let computer = theirs.daemon_id.clone();
         let link = side.link.clone();
+        let greeted = OtherComputer {
+            id: theirs.daemon_id,
+            name: theirs.name,
+            host: theirs.host,
+        };
+        let of = greeted.clone();
         let recorded = shared
             .store
-            .run(move |store| {
-                let computer = OtherComputer {
-                    id: theirs.daemon_id,
-                    name: theirs.name,
-                    host: theirs.host,
-                };
-                store.write(|w| record(w, &computer, link.as_ref()))
-            })
+            .run(move |store| store.write(|w| record(w, &of, link.as_ref())))
             .await
             .map_err(|_| Ended::Stopping)?;
-        recorded.map_err(failed)?.map_err(Ended::Refused)?;
+        recorded.map_err(failed)?.map_err(|why| match why {
+            Unrecorded::Unnamed(why) => {
+                turn_away(shared, &greeted, why);
+                Ended::Refused(unnamed(why))
+            }
+            Unrecorded::Refused(why) => Ended::Refused(why),
+        })?;
         let place = shared
             .lines
             .stand(&me, &computer, side.link.is_some())
@@ -440,12 +497,15 @@ impl<'a> Talk<'a> {
                 let why = "a line between the two stands already";
                 Ended::Refused(refusal("connected_already", why))
             })?;
+        if let Some(link) = &side.link {
+            shared.lines.stood(link, &computer);
+        }
         Ok(Self {
             shared,
             agents,
             says,
             place,
-            dialled: side.link.is_none(),
+            dialled,
             nameless_logged: false,
             computer,
             said: HashSet::new(),
@@ -573,9 +633,14 @@ impl<'a> Talk<'a> {
                     let took = store.write_durable(|w| {
                         // Read each time: the human may have connected another by its name since,
                         // and an answer to it would go there.
-                        let on = match w.reads().computers()?.called_by_id(&computer) {
+                        let computers = w.reads().computers()?;
+                        let on = match computers.called_by_id(&computer) {
                             Ok(on) => on,
-                            Err(why) => return Ok(Err(why)),
+                            Err(why) => {
+                                let mut known = computers.known.into_iter();
+                                let whose = known.find(|other| other.id == computer);
+                                return Ok(Err((why, whose)));
+                            }
                         };
                         let from = Origin {
                             computer: &computer,
@@ -598,7 +663,12 @@ impl<'a> Talk<'a> {
                 .await
                 .map_err(|_| Ended::Stopping)?
                 .map_err(failed)?
-                .map_err(|why| Ended::Refused(unnamed(why)))?
+                .map_err(|(why, whose)| {
+                    if let Some(whose) = whose {
+                        turn_away(self.shared, &whose, why);
+                    }
+                    Ended::Refused(unnamed(why))
+                })?
         };
         self.say(|line| {
             line.took = Some(match took {
@@ -646,7 +716,7 @@ impl<'a> Talk<'a> {
                     };
                     let why = AwayRefused::of(&why.code);
                     if w.away_untaken(&computer, &of, why)? {
-                        tell_refused(w, &agents, &of, why, &mut fresh)?;
+                        told::refused(w, &agents, &of, why, &mut fresh)?;
                     }
                     Ok::<_, Sending>(())
                 })?;
@@ -808,27 +878,5 @@ fn untaken(code: &str) -> &'static str {
         "agent_gone" => "that agent is closed",
         "no_mail" => "that agent takes no messages",
         _ => "it wasn't taken",
-    }
-}
-
-/// Tells the sender of `id` that it wasn't taken, and `why`. The other end's own words are never
-/// among Bazhen's: whoever is there could have written them. A sender that takes no more mail isn't
-/// told.
-fn tell_refused(
-    w: &StoreWriter<'_>,
-    agents: &Agents,
-    id: &MessageId,
-    why: AwayRefused,
-    fresh: &mut Vec<Queued>,
-) -> Result<(), Sending> {
-    let Some(sent) = w.reads().away_sent(id)? else {
-        return Ok(());
-    };
-    let (to, on) = (&sent.to, &sent.on);
-    let why = why.why(to.as_str(), on);
-    let note = format!("Your message {id} to {to} on the computer {on} didn't arrive: {why}.");
-    match queue(w, agents.harnesses(), &sent.from, bazhen(&note), fresh) {
-        Ok(_) | Err(Sending::Gone { .. } | Sending::NoAgent(_) | Sending::Remote(_)) => Ok(()),
-        Err(err) => Err(err),
     }
 }

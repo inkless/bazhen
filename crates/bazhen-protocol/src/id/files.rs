@@ -279,6 +279,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/AvailableTaskRow.json"),
     ),
     (
+        "AwayHeld.json",
+        include_str!("../../../../packages/protocol/schema/AwayHeld.json"),
+    ),
+    (
         "AwayMail.json",
         include_str!("../../../../packages/protocol/schema/AwayMail.json"),
     ),
@@ -379,6 +383,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/ComputerAgent.json"),
     ),
     (
+        "ComputerInstead.json",
+        include_str!("../../../../packages/protocol/schema/ComputerInstead.json"),
+    ),
+    (
         "ComputerName.json",
         include_str!("../../../../packages/protocol/schema/ComputerName.json"),
     ),
@@ -387,8 +395,32 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/ComputerPassRequest.json"),
     ),
     (
+        "ComputerRow.json",
+        include_str!("../../../../packages/protocol/schema/ComputerRow.json"),
+    ),
+    (
+        "ComputerState.json",
+        include_str!("../../../../packages/protocol/schema/ComputerState.json"),
+    ),
+    (
+        "ComputersArgs.json",
+        include_str!("../../../../packages/protocol/schema/ComputersArgs.json"),
+    ),
+    (
+        "ComputersFields.json",
+        include_str!("../../../../packages/protocol/schema/ComputersFields.json"),
+    ),
+    (
+        "ComputersLists.json",
+        include_str!("../../../../packages/protocol/schema/ComputersLists.json"),
+    ),
+    (
         "ComputersResponse.json",
         include_str!("../../../../packages/protocol/schema/ComputersResponse.json"),
+    ),
+    (
+        "ComputersView.json",
+        include_str!("../../../../packages/protocol/schema/ComputersView.json"),
     ),
     (
         "ConfigArgs.json",
@@ -421,6 +453,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
     (
         "ConfirmProgramRequest.json",
         include_str!("../../../../packages/protocol/schema/ConfirmProgramRequest.json"),
+    ),
+    (
+        "ConnectComputerRequest.json",
+        include_str!("../../../../packages/protocol/schema/ConnectComputerRequest.json"),
     ),
     (
         "Containment.json",
@@ -1905,6 +1941,14 @@ pub(super) const FILES: &[(&str, &str)] = &[
     (
         "TuiTheme.json",
         include_str!("../../../../packages/protocol/schema/TuiTheme.json"),
+    ),
+    (
+        "TurnedAway.json",
+        include_str!("../../../../packages/protocol/schema/TurnedAway.json"),
+    ),
+    (
+        "TurnedAwayRow.json",
+        include_str!("../../../../packages/protocol/schema/TurnedAwayRow.json"),
     ),
     (
         "UnaskedVerb.json",

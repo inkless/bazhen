@@ -98,6 +98,7 @@ const ROUTES: &[(&str, &str, bool)] = &[
     ("EnvRefreshRequest", "/v1/daemon/env", false),
     ("PairRequest", "/v1/pairing", true),
     ("ConfirmProgramRequest", "/v1/programs/notify/confirm", true),
+    ("ConnectComputerRequest", "/v1/computers/mac/connect", true),
     ("SwitchApproverRequest", "/v1/approver", false),
 ];
 

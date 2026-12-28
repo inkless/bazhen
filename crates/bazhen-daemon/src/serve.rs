@@ -1053,6 +1053,16 @@ async fn let_go(
     ));
     if let Some(commands) = commands {
         crate::channels::start(shared, commands, tracker, shared.stop.token());
+        let (doctor, started) = (shared.doctor.clone(), commands.env().clone());
+        let env = move || {
+            let settled = doctor.as_ref();
+            settled.map_or_else(|| started.clone(), |settled| settled.current.agents())
+        };
+        tracker.spawn(crate::away::follow(
+            shared.clone(),
+            Arc::new(env),
+            shared.stop.token().clone(),
+        ));
     }
     crate::mail::resume_queued(shared).await;
 }
@@ -2386,6 +2396,10 @@ mod tests {
         ]);
         let mut agents = to.clone();
         agents.insert("FROM_RC".to_owned(), "1".to_owned());
+        // What each ssh to another computer is given from now on.
+        let now = shared.doctor.as_ref().unwrap().current.agents();
+        let theirs = agents.iter().map(|(n, v)| (n.into(), v.into())).collect();
+        assert_eq!(now, theirs);
         assert_eq!(
             (
                 status,
