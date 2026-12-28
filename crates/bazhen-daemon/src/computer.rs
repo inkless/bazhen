@@ -37,6 +37,8 @@ const UNNAMED: &str = "Another computer";
 /// Who asks on a stream, once it has said so.
 struct Asking {
     app_id_hash: String,
+    /// What it said it is called.
+    name: String,
     device: DeviceId,
     hold: Hold,
 }
@@ -124,9 +126,12 @@ async fn follow<E>(
             };
             let app_id_hash = sha256_hex(&asked.id);
             match &asking {
-                Some(asking) if asking.app_id_hash == app_id_hash => {}
-                Some(_) => return close(close_code::INVALID, "another app asked on this stream"),
-                None => match device_of(shared, app_id_hash, &asked.name).await {
+                Some(asking) if asking.app_id_hash != app_id_hash => {
+                    return close(close_code::INVALID, "another app asked on this stream");
+                }
+                Some(asking) if asking.name == asked.name => {}
+                // The first time, or under a new name, which its device takes.
+                _ => match device_of(shared, app_id_hash, asked.name).await {
                     Ok(Some(device)) => asking = Some(device),
                     Ok(None) => return close(close_code::POLICY, ""),
                     Err(err) => return failed(&*err),
@@ -163,14 +168,14 @@ async fn sent(mut sink: Pin<&mut impl Sink<Message>>, message: Message, within: 
     )
 }
 
-/// The device the app whose id hashes to `app_id_hash` is, made as it first asks, with a hold on
-/// this stream; none for one revoked.
+/// The device the app whose id hashes to `app_id_hash` is, made as it first asks and called what it
+/// `said`, with a hold on this stream; none for one revoked.
 async fn device_of(
     shared: &Shared,
     app_id_hash: String,
-    name: &str,
+    said: String,
 ) -> Result<Option<Asking>, Box<dyn std::error::Error + Send + Sync>> {
-    let name = printable_name(name).unwrap_or_else(|| UNNAMED.to_owned());
+    let name = printable_name(&said).unwrap_or_else(|| UNNAMED.to_owned());
     let hash = app_id_hash.clone();
     let found = shared
         .store
@@ -180,6 +185,7 @@ async fn device_of(
         Computer::Revoked => None,
         Computer::Device(device) => Some(Asking {
             app_id_hash,
+            name: said,
             hold: shared
                 .pairing
                 .holds
@@ -274,7 +280,11 @@ mod tests {
 
     impl App {
         fn ask(&self, id: &str) {
-            let asks = serde_json::json!({ "id": id, "name": "PC" });
+            self.ask_as(id, "PC");
+        }
+
+        fn ask_as(&self, id: &str, name: &str) {
+            let asks = serde_json::json!({ "id": id, "name": name });
             self.says.send(Message::text(asks.to_string())).unwrap();
         }
 
@@ -321,6 +331,25 @@ mod tests {
                 [&first, &second].map(|p| daemon.whose(p)),
                 [itself.clone(), itself]
             );
+        });
+    }
+
+    #[test]
+    fn calls_a_device_what_its_app_said_last_on_the_stream_it_has_or_another() {
+        let daemon = daemon();
+        run(async {
+            let mut app = daemon.open();
+            let mut names = Vec::new();
+            for name in ["PC", "Desk"] {
+                app.ask_as(APP, name);
+                app.next().await.unwrap();
+                names.extend(daemon.devices().into_iter().map(|device| device.name));
+            }
+            let mut again = daemon.open();
+            again.ask_as(APP, "Hall");
+            again.next().await.unwrap();
+            names.extend(daemon.devices().into_iter().map(|device| device.name));
+            assert_eq!(names, ["PC", "Desk", "Hall"]);
         });
     }
 

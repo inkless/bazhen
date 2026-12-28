@@ -243,8 +243,9 @@ impl Store {
         Ok(id)
     }
 
-    /// The device of the desktop app on another computer whose id's hash is `app_id_hash`, made and
-    /// called `name` the first time it asks, which an event says; later times record nothing.
+    /// The device of the desktop app on another computer whose id's hash is `app_id_hash`, made the
+    /// first time it asks, which an event says. It is called `name` from then on, as its person may
+    /// have named that computer since; one revoked stays as it was.
     ///
     /// # Errors
     ///
@@ -257,14 +258,22 @@ impl Store {
         let known = self
             .db
             .query_row(
-                "SELECT id, revoked_at IS NOT NULL FROM devices WHERE app_id_hash = ?",
+                "SELECT id, revoked_at IS NOT NULL, name FROM devices WHERE app_id_hash = ?",
                 [app_id_hash],
-                |row| Ok((device_id(row, 0)?, row.get(1)?)),
+                |row| Ok((device_id(row, 0)?, row.get(1)?, row.get::<_, String>(2)?)),
             )
             .optional()?;
         match known {
-            Some((_, true)) => return Ok(Computer::Revoked),
-            Some((id, false)) => return Ok(Computer::Device(id)),
+            Some((_, true, _)) => return Ok(Computer::Revoked),
+            Some((id, false, called)) => {
+                if called != name {
+                    self.db.execute(
+                        "UPDATE devices SET name = ?1 WHERE id = ?2",
+                        (name, id.as_str()),
+                    )?;
+                }
+                return Ok(Computer::Device(id));
+            }
             None => {}
         }
         self.write(|w| {
@@ -840,9 +849,10 @@ mod tests {
                 d.origin.clone(),
             )
         };
+        // The first as its app calls it now, which no event says.
         assert_eq!(
             listed.iter().map(of).collect::<Vec<_>>(),
-            vec![(DeviceKind::Computer, "PC".to_owned(), None, None); 2]
+            ["Renamed", "PC"].map(|name| (DeviceKind::Computer, name.to_owned(), None, None))
         );
         let row = store.reads().device(&id).unwrap().unwrap();
         assert_eq!((row.here, row.has_lapsed(i64::MAX)), (false, false));
@@ -857,8 +867,9 @@ mod tests {
         };
         store.revoke_device(id.as_str()).unwrap();
         let after = store.reads().latest_event_id().unwrap();
-        let asked = [(); 2].map(|()| store.computer_device("h1", "PC").unwrap());
+        let asked = ["PC", "Renamed"].map(|name| store.computer_device("h1", name).unwrap());
         assert_eq!(asked, [Computer::Revoked, Computer::Revoked]);
+        assert_eq!(store.reads().device(&id).unwrap().unwrap().name, "PC");
         assert_eq!(store.reads().devices().unwrap(), []);
         assert_eq!(store.reads().latest_event_id().unwrap(), after);
     }
