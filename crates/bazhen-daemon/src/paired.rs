@@ -1343,6 +1343,50 @@ mod tests {
         );
     }
 
+    /// sshd's own process holds the socket of what an `ssh -L` forwards. Where it can be read, a
+    /// browser there pairs as one nobody is seen to hold the socket of: as a device from elsewhere.
+    /// A browser on this computer needs no code.
+    #[test]
+    fn asks_a_browser_through_sshd_to_pair_and_lets_it_in_as_a_device_from_elsewhere() {
+        let daemon = over_a_store(false);
+        let router = |name| {
+            let shared = Shared {
+                peers: crate::peer::held_by(name),
+                ..daemon.shared.clone()
+            };
+            let gate = Gate {
+                allow: guard::allowlists(7900, &[], &[]),
+                pairing_required: false,
+            };
+            crate::testing::from_port_1000(http_router(shared, gate))
+        };
+        let (sshd, firefox) = (router("sshd-session"), router("firefox"));
+        let page = Page::at(&sshd, HOST, OWN);
+        assert_eq!(
+            [page.state(""), Page::at(&firefox, HOST, OWN).state("")],
+            [told("unpaired"), IN]
+        );
+        let upgrade = [
+            ("host", HOST),
+            ("origin", OWN),
+            ("connection", "upgrade"),
+            ("upgrade", "websocket"),
+        ];
+        assert_eq!(send(&sshd, "GET", "/v1/views", &upgrade, None).status, 401);
+        let (pass, _) = page.paired(&Browser::new(), &daemon.code());
+        assert_eq!(
+            [page.state(&pass), daemon.elsewhere().state(&pass)],
+            [IN, IN]
+        );
+        let (on_the_host, _) = daemon.paired();
+        let shown = [("host", HOST), ("authorization", on_the_host.as_str())];
+        let answer = send(&sshd, "GET", "/v1/state", &shown, None);
+        assert_eq!(
+            (answer.status, &answer.body["message"]),
+            (401, &json!(UNPAIRED_FROM_HERE))
+        );
+    }
+
     /// Where whoever is looked at is told to try again, one that shows the pass of a device paired
     /// from elsewhere is answered: nobody looked. One paired here is looked at.
     #[test]

@@ -50,15 +50,17 @@ pub const LINE_TRIES: usize = 8;
 /// made back to back.
 pub const FIRST_PAUSE: Duration = Duration::from_millis(1);
 
-/// The process at the other end of a connection, the session it is in (`None` for one led from
-/// outside the daemon's PID namespace, which no terminal the daemon runs can lead), what its line
-/// says of Codex (`codex_of`) with the session its app-server is in, and every ancestor it has,
-/// nearest first, through init or the first process of its PID namespace, each with its name: read
-/// with its parent and its start, so it is the name of the process the walk named, as `ps -o comm`
-/// shows it. Init's isn't read, so it is empty.
+/// The process at the other end of a connection, its own name, the session it is in (`None` for one
+/// led from outside the daemon's PID namespace, which no terminal the daemon runs can lead), what
+/// its line says of Codex (`codex_of`) with the session its app-server is in, and every ancestor it
+/// has, nearest first, through init or the first process of its PID namespace, each with its name:
+/// read with its parent and its start, so it is the name of the process the walk named, as
+/// `ps -o comm` shows it. Init's isn't read, so it is empty.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Peer {
     pub pid: Pid,
+    /// As `ps -o comm` shows it, lossily.
+    pub name: String,
     pub session: Option<Pid>,
     pub codex_server: Option<Pid>,
     pub codex_server_session: Option<Pid>,
@@ -76,6 +78,7 @@ impl Peer {
         let names = vec![String::new(); ancestors.len()];
         Self {
             pid,
+            name: String::new(),
             session: Some(pid),
             codex_server: None,
             codex_server_session: None,
@@ -83,6 +86,15 @@ impl Peer {
             ancestors,
             names,
         }
+    }
+
+    /// Whether this is sshd's own process, the one that opens what an `ssh -L` forwards: by its
+    /// name, `sshd`, or since OpenSSH 9.8 that of a program sshd is split into, as `sshd-session`.
+    /// A command run over ssh has sshd among its ancestors, and is no sshd. Any process may take
+    /// such a name, so it may only ever cost a caller rights, never give it one.
+    #[must_use]
+    pub fn is_sshd(&self) -> bool {
+        self.name == "sshd" || self.name.starts_with("sshd-")
     }
 }
 
@@ -329,6 +341,7 @@ fn of_pinned(pid: Pid, accepted: u64, pinned: Option<u64>) -> Result<Peer, Refus
         line_of(pid, step, own_args, own_environ, own_session, thread::sleep)?;
     let peer = Peer {
         pid,
+        name: name_of(pid)?,
         session: bazhen_pid::session(Some(pid))?,
         codex_server: codex.server,
         codex_server_session: codex.server_session,
@@ -387,6 +400,7 @@ fn candidate_by(
     };
     let line = line_of(pid, pinned, own_args, environ, own_session, thread::sleep);
     let session = bazhen_pid::session(Some(pid));
+    let name = name_of(pid);
     if moved.get() || !step(pid).is_ok_and(|now| now.started == candidate.started) {
         return Err(Refused::Changed(
             "a process that may hold the caller's socket went while it was read",
@@ -395,6 +409,7 @@ fn candidate_by(
     let (ancestors, names, codex) = line?;
     Ok(Peer {
         pid,
+        name: name?,
         session: session?,
         codex_server: codex.server,
         codex_server_session: codex.server_session,
@@ -1065,6 +1080,7 @@ mod tests {
     fn prints_one_line_of_the_pid_the_session_no_codex_server_no_withholding_and_each_ancestor() {
         let peer = Peer {
             pid: pid(50),
+            name: "curl".to_owned(),
             session: Some(pid(45)),
             codex_server: None,
             codex_server_session: None,
@@ -1076,9 +1092,33 @@ mod tests {
     }
 
     #[test]
+    fn knows_sshds_own_process_by_its_name_and_no_other_nor_a_command_under_it() {
+        let named = |name: &str| {
+            let peer = Peer {
+                name: name.to_owned(),
+                names: strings(&["sshd-session", "sshd", ""]),
+                ..Peer::unmarked(pid(50), vec![pid(40), pid(30), pid(1)])
+            };
+            peer.is_sshd()
+        };
+        assert_eq!(["sshd", "sshd-session", "sshd-auth"].map(named), [true; 3]);
+        assert_eq!(
+            ["", "ssh", "ssh-agent", "sshdx", "my-sshd", "socat", "curl"].map(named),
+            [false; 7]
+        );
+    }
+
+    #[test]
+    fn names_the_process_it_reads_beside_its_ancestors() {
+        let comm = name_of(getpid()).unwrap();
+        assert_eq!(of_pid(getpid(), now()).unwrap().name, comm);
+    }
+
+    #[test]
     fn prints_0_for_a_session_led_from_outside_the_namespace() {
         let peer = Peer {
             pid: pid(50),
+            name: "curl".to_owned(),
             session: None,
             codex_server: Some(pid(40)),
             codex_server_session: None,
@@ -1093,6 +1133,7 @@ mod tests {
     fn prints_the_codex_server_and_its_session_before_the_ancestors() {
         let peer = Peer {
             pid: pid(50),
+            name: "curl".to_owned(),
             session: Some(pid(50)),
             codex_server: Some(pid(40)),
             codex_server_session: Some(pid(30)),
@@ -1107,6 +1148,7 @@ mod tests {
     fn prints_1_after_the_codex_server_and_its_session_for_a_withheld_environment() {
         let peer = Peer {
             pid: pid(50),
+            name: "curl".to_owned(),
             session: Some(pid(45)),
             codex_server: None,
             codex_server_session: None,

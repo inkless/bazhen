@@ -144,6 +144,7 @@ fn peer_on(line: &[(i32, &str)]) -> Peer {
     let pid = |pid: i32| Pid::from_raw(pid).unwrap();
     Peer {
         pid: pid(9000),
+        name: String::new(),
         session: None,
         codex_server: None,
         codex_server_session: None,

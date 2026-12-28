@@ -67,6 +67,7 @@ pub(super) mod tests {
     fn peer(line: &[(i32, &str)]) -> Peer {
         Peer {
             pid: Pid::from_raw(2).unwrap(),
+            name: String::new(),
             session: None,
             codex_server: None,
             codex_server_session: None,

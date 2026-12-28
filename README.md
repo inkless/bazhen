@@ -1399,14 +1399,14 @@ browser is refused over HTTP what it is refused on the socket, and the refusal n
 read and the agent's terminal it was started from. A browser first started from an agent's
 terminal, as `xdg-open` starts one for a dev server or a login step when no browser is running, is
 that agent's until you restart it outside Bazhen. A connection that another user's process holds,
-such as a proxy's, must pair, and so must one forwarded by `ssh -L`, whose `sshd` can't be read. A
-browser paired from elsewhere proves itself with its own key, and the daemon then looks at no
-process ([docs/remote.md](docs/remote.md#pairing)). One paired on this computer shows its key and is
-told by its process as well. Where the daemon can't tell who holds a socket (`/proc` mounted with
-`subset=pid`, which hides `/proc/net`; a daemon in another PID namespace; or, on macOS, libproc
-describing sockets in a layout it doesn't read), every API
-request over HTTP but a paired browser's from elsewhere is refused: the daemon warns at start, and `bazhen doctor` shows
-`HTTP callers: unidentified`.
+such as a proxy's, must pair, and so must one forwarded by `ssh -L`, whose `sshd` can't be read or,
+on a Mac, is known by its name. A browser paired from elsewhere proves itself with its own key, and
+the daemon then looks at no process ([docs/remote.md](docs/remote.md#pairing)). One paired on this
+computer shows its key and is told by its process as well. Where the daemon can't tell who holds a
+socket (`/proc` mounted with `subset=pid`, which hides `/proc/net`; a daemon in another PID
+namespace; or, on macOS, libproc describing sockets in a layout it doesn't read), every API request
+over HTTP but a paired browser's from elsewhere is refused: the daemon warns at start, and
+`bazhen doctor` shows `HTTP callers: unidentified`.
 
 These checks catch an agent's ordinary and accidental calls, not a determined agent's. Agents run
 as you, the same user, so an agent that does any of these looks like you to Bazhen:

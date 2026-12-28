@@ -81,6 +81,15 @@ jobs:
           make build-notify ARGS="$RUNNER_TEMP/notify"
           test -x "$RUNNER_TEMP/notify/Bazhen.app/Contents/MacOS/bazhen-notify"
           test -f "$RUNNER_TEMP/notify/Bazhen.app/Contents/Resources/AppIcon.icns"
+      # The tests of what `ssh -L` carries to the daemon need an sshd laid out as a Mac's own, which
+      # only root starts. One of the slices runs them, and which one changes as tests are added. With
+      # none started, those tests fail by themselves, and every other still runs.
+      - name: Start an sshd on 127.0.0.1 for the tests that reach the daemon through one
+        if: matrix.partition
+        continue-on-error: true
+        run: |
+          config=$(sudo tests/computers/mac-sshd.sh "$(id -un)")
+          echo "BZ_SSH_CONFIG=$config" >> "$GITHUB_ENV"
       # Cargo builds one job per core, and GitHub hands out two kinds of macOS runner: a 3-core,
       # 7 GiB M1, where capped's 6G clamps to half the machine, 3.5 GiB, and a faster one with more
       # cores and at least 8 GiB, where the cap is half the machine, up to 6 GiB. Three jobs on the
