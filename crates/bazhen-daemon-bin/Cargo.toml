@@ -10,6 +10,10 @@ license.workspace = true
 name = "bazhen-daemon"
 path = "src/main.rs"
 
+[features]
+# bazhen-daemon's, for the program that carries it.
+packed-page = ["bazhen-daemon/packed-page"]
+
 [dependencies]
 bazhen-daemon = { workspace = true }
 bazhen-panic = { workspace = true }

@@ -2228,9 +2228,9 @@ mod tests {
         (
             "crates/bazhen-daemon-bin/tests/api/page.rs",
             "join(\"../../apps/web/dist\")",
-            "the build the suite makes first, in the one job that runs it: what a change to the \
-             client could break of its packing, scripts/web-build.medium.test.ts holds, which runs \
-             on every change",
+            "the build the suite makes first, and its pack, in the one job that runs it: of a change \
+             to the client alone, scripts/web-build.medium.test.ts holds the packing, on every \
+             change, and the e2e job checks the page it builds for kills",
         ),
         (
             "crates/bazhen-daemon-bin/tests/api/page.rs",

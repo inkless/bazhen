@@ -19,6 +19,19 @@ use flate2::read::GzDecoder;
 /// The first line of a pack this reads.
 const VERSION: &str = "bazhen page 1";
 
+/// The build in this program. The file is empty in the repository, and so is this; only
+/// scripts/build-daemon-packed.sh puts the web build there, for as long as it builds a daemon.
+const PAGE: &[u8] = if cfg!(feature = "packed-page") {
+    include_bytes!("../../page.pack")
+} else {
+    &[]
+};
+
+const _: () = assert!(
+    cfg!(debug_assertions) || !cfg!(feature = "packed-page") || !PAGE.is_empty(),
+    "a release that carries its page is built by `make build-daemon-packed`, which puts it there"
+);
+
 /// A packed build, as the rest of the daemon has it.
 pub(crate) trait Packed: fmt::Debug + Send + Sync {
     /// Whether it holds a page to serve.
@@ -27,6 +40,16 @@ pub(crate) trait Packed: fmt::Debug + Send + Sync {
     fn file(&self, path: &str) -> Option<(&'static str, Body)>;
     /// The name the build gives itself: a hash in hex.
     fn build(&self) -> Option<String>;
+}
+
+/// The build this program carries, if it was built with one.
+pub(crate) fn in_program() -> Option<Arc<dyn Packed>> {
+    carried(PAGE)
+}
+
+/// The build `packed` is, unless it is empty.
+fn carried(packed: &'static [u8]) -> Option<Arc<dyn Packed>> {
+    (!packed.is_empty()).then(|| read(packed))
 }
 
 /// The packed build `packed` is.
@@ -195,6 +218,13 @@ pub(super) mod tests {
             [pack.has_page(), pack.unpacked("/assets/a.js").is_some()],
             [true, false]
         );
+    }
+
+    #[test]
+    fn a_program_carries_no_page_unless_a_release_put_one_there() {
+        let held = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/page.pack")).unwrap();
+        assert_eq!((held.len(), in_program().is_none()), (0, true));
+        assert_eq!(carried(b"x").map(|pack| pack.has_page()), Some(false));
     }
 
     #[test]

@@ -678,6 +678,8 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-daemon/src/web.rs::build_name" = """\
   the bytes of the web build's own build-id file, from the folder bundled read it in or from the \
   daemon's pack: taken only as the 64 hex digits of a hash"""
+"crates/bazhen-daemon/src/web/packed.rs::carried" = """\
+  hands the pack the daemon was built with to read, if there is one"""
 "crates/bazhen-daemon/src/web/packed.rs::read" = """\
   hands the pack the daemon was built with to Pack::new"""
 "crates/bazhen-daemon/src/web/packed.rs::Pack::new" = """\

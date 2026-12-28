@@ -10,6 +10,10 @@ license.workspace = true
 # The parts a test of the daemon, or of a layer it serves, builds the daemon from (src/testing.rs).
 # On in this crate's own tests, through its dev-dependency on itself; off as it ships.
 testing = ["tokio/test-util"]
+# The page in the program itself, as an installed daemon has it: only `make build-daemon-packed`
+# builds one, from the web build it has checked. In any other build page.pack is empty, and the
+# daemon serves its checkout's build.
+packed-page = []
 
 [dependencies]
 axum = { workspace = true }

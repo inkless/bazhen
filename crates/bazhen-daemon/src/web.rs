@@ -50,7 +50,8 @@ const HEADERS: [(&str, &str); 3] = [
     ("content-security-policy", "frame-ancestors 'none'"),
 ];
 
-/// Where `make build` leaves the web client: `apps/web/dist` in the checkout whose
+/// The web client: the build this program carries, or else, in a checkout, where `make build` leaves
+/// it: `apps/web/dist` in the checkout whose
 /// `target/<profile>` this binary runs from, served only while no one but `uid` can change it.
 ///
 /// Whoever else could write what the page serves would run their script on the daemon's own
@@ -91,6 +92,9 @@ pub(crate) enum State {
 
 impl Bundle {
     pub(crate) fn of(exe: &Path, uid: u32) -> Self {
+        if let Some(pack) = packed::in_program() {
+            return Self::carried(exe, pack);
+        }
         let checkout = exe
             .ancestors()
             .nth(3)
@@ -111,7 +115,7 @@ impl Bundle {
     }
 
     /// The build `pack` holds, which the daemon that runs from `program` carries.
-    pub(crate) fn carried(program: &Path, pack: Arc<dyn Packed>) -> Self {
+    fn carried(program: &Path, pack: Arc<dyn Packed>) -> Self {
         Self {
             checkout: PathBuf::new(),
             dist: PathBuf::new(),

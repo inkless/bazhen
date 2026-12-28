@@ -19,9 +19,15 @@ const ALWAYS: [(&str, &str); 3] = [
     ("content-security-policy", "frame-ancestors 'none'"),
 ];
 
+/// The web build of this checkout, and beside it as `dist.pack` the same in one file, which
+/// `make build-daemon-packed` checked and built the daemon with.
+fn dist() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/web/dist")
+}
+
 /// Each file of the web build, by its path from the build's root.
 fn built() -> Res<BTreeMap<String, Vec<u8>>> {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/web/dist");
+    let root = dist();
     let (mut folders, mut files) = (vec![root.clone()], BTreeMap::new());
     while let Some(folder) = folders.pop() {
         for entry in fs::read_dir(&folder).map_err(|e| format!("{}: {e}", folder.display()))? {
@@ -111,6 +117,13 @@ fn serves_the_build(daemon: &Daemon, program: &Path) -> Res<()> {
     Ok(())
 }
 
+/// Whether `program` holds the pack that was checked, whole and byte for byte.
+fn holds_the_checked_pack(program: &Path) -> Res<bool> {
+    let pack = fs::read(dist().with_extension("pack"))?;
+    let held = fs::read(program)?;
+    Ok(!pack.is_empty() && held.windows(pack.len()).any(|bytes| bytes == pack))
+}
+
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn a_daemon_that_carries_its_page_serves_it_from_a_folder_of_programs_alone() {
@@ -119,6 +132,7 @@ fn a_daemon_that_carries_its_page_serves_it_from_a_folder_of_programs_alone() {
     daemon.restart().unwrap();
     let program = daemon.binary().to_path_buf();
     assert!(!daemon.home.join("apps").exists());
+    assert!(holds_the_checked_pack(&program).unwrap());
     serves_the_build(&daemon, &program).unwrap();
 }
 
@@ -135,6 +149,7 @@ fn it_serves_its_page_as_well_where_root_owns_the_programs_and_their_folder() {
         [&folder, &program].map(|path| fs::metadata(path).unwrap().uid()),
         [0, 0]
     );
+    assert!(holds_the_checked_pack(&program).unwrap());
     let mut daemon = Daemon::released_at(&program).unwrap();
     daemon.restart().unwrap();
     serves_the_build(&daemon, &program).unwrap();
