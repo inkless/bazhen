@@ -1,4 +1,7 @@
-import { appPage, expect, launch, test, uniqueName, newContext } from "./page.ts";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { workDir } from "./env.ts";
+import { appPage, expect, launch, makeProject, newContext, test, uniqueName } from "./page.ts";
 import { actOf, startOn } from "./tasks.ts";
 
 test("the Tasks screen moves a task as an agent takes it and it is finished, and leads to that agent", async ({
@@ -105,5 +108,47 @@ test("a tap on a phone leads from what goes on now to every task, and to one fou
   const found = phone.getByRole("region", { name: "In the name" });
   await found.getByRole("link", { name: title }).tap();
   await expect(phone).toHaveURL(new RegExp(`/tasks/${shortId}$`));
+  await context.close();
+});
+
+test("on a phone the Tasks screen shows the tasks of the project picked, and its head stays still", async ({
+  browser,
+  page,
+}) => {
+  await launch(page);
+  const act = actOf(page);
+  const [lark, fern] = [uniqueName("lark"), uniqueName("fern")];
+  for (const project of [lark, fern]) {
+    const folder = join(workDir(), project);
+    mkdirSync(folder);
+    await makeProject(page, folder);
+    await act("/v1/tasks", { title: `Water ${project}`, brief: "Daily.", project });
+  }
+  const context = await newContext(browser, {
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 390, height: 844 },
+  });
+  const phone = await context.newPage();
+  await phone.goto(appPage("/tasks"));
+  const available = phone.getByRole("region", { name: "Available" });
+  const button = phone.getByRole("main").getByRole("button", { name: /^Project: / });
+  const pick = async (name: string) => {
+    const closed = await button.boundingBox();
+    await button.tap();
+    const option = phone.getByRole("option", { name, exact: true });
+    await expect(option).toBeVisible();
+    expect(await button.boundingBox()).toEqual(closed);
+    await option.tap();
+    await expect(phone.getByRole("listbox")).toHaveCount(0);
+    await expect(button).toHaveText(`Project: ${name}`);
+  };
+
+  await pick("All projects");
+  await expect(available).toContainText(`Water ${lark}`);
+  await expect(available).toContainText(`Water ${fern}`);
+  await pick(lark);
+  await expect(available).toContainText(`Water ${lark}`);
+  await expect(available).not.toContainText(`Water ${fern}`);
   await context.close();
 });

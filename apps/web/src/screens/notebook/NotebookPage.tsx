@@ -147,7 +147,6 @@ export function NotebookPage({
       choice={
         <>
           <ProjectSwitch
-            title="Show files of"
             projects={projectsOf(known, seen, picked).map((one) => ({
               id: idOf(one),
               name: one === "none" ? NO_PROJECT : one.project,

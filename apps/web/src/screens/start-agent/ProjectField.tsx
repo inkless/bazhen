@@ -1,6 +1,6 @@
 import { Select, type SelectChoice } from "@bazhen/web-ui/Select.tsx";
 import { type Project, projectName } from "../../shell/project.tsx";
-import { foundByName } from "../../subjects/place.ts";
+import { PROJECT_FILTER } from "../../subjects/place.ts";
 
 /** What choosing `project` means: a folder of this computer to give, or the agents it has. */
 function noteOf({ isNone, agents }: Project, isRemote: boolean): string | null {
@@ -12,13 +12,6 @@ function noteOf({ isNone, agents }: Project, isRemote: boolean): string | null {
 interface ProjectChoice extends SelectChoice {
   readonly project: Project;
 }
-
-const FILTER = {
-  label: "Filter projects",
-  find: (choices: readonly ProjectChoice[], typed: string) =>
-    foundByName(choices, typed, ({ label }) => label),
-  none: "No project matches.",
-};
 
 export interface ProjectFieldProps {
   /** The projects and No project, in the person's order. */
@@ -44,7 +37,7 @@ export function ProjectField({
 }: ProjectFieldProps) {
   return (
     <div className="start-agent-project">
-      <Select
+      <Select<ProjectChoice>
         label="Project"
         showLabel
         choices={choices.map((project) => ({
@@ -55,7 +48,7 @@ export function ProjectField({
         }))}
         selected={current?.id ?? null}
         placeholder={isAsked ? "Choose a project" : projectName("")}
-        filter={FILTER}
+        filter={PROJECT_FILTER}
         isDisabled={isDisabled}
         defaultOpen={isAsked}
         onSelect={({ project }) => onChoose(project)}

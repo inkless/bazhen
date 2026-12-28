@@ -5,6 +5,16 @@
   min-height: 0;
 }
 
+/* A long name is cut in the button; the list has it whole. */
+.list-page-project {
+  display: flex;
+  min-inline-size: 0;
+}
+
+.list-page-project .select-chosen {
+  max-inline-size: 320px;
+}
+
 .list-page-search-room {
   block-size: var(--size-control);
 }
@@ -26,7 +36,7 @@
 
 @media (width < 600px) {
   /* Beside the title, however long the project's name is, which is cut. */
-  .list-page > .bz-page-head > .project-switcher {
+  .list-page > .bz-page-head > .list-page-project {
     flex: 1 1 0;
   }
 

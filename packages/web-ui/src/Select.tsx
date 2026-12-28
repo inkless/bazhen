@@ -119,8 +119,8 @@ export function Select<Choice extends SelectChoice>({
   }, [defaultOpen, button]);
   const [hasFilter, setHasFilter] = useState(filter !== undefined);
   const [typed, setTyped] = useState("");
-  /** The list's height before anything was typed, which it keeps, so the field over it stays put. */
-  const [height, setHeight] = useState<number | null>(null);
+  /** The list's size before anything was typed, which it keeps, so it and the field over it stay put. */
+  const [size, setSize] = useState({});
   /** One that can't be used was pressed, for which React Aria closes the list as for any other. */
   const wasRefused = useRef(false);
   /** Whether the keys have moved through the list since it opened or was last narrowed. */
@@ -137,7 +137,7 @@ export function Select<Choice extends SelectChoice>({
     if (!opens) return;
     setHasFilter(filter !== undefined);
     setTyped("");
-    setHeight(null);
+    setSize({});
     hasStepped.current = false;
   };
   const choose = (choice: Choice) => {
@@ -160,7 +160,7 @@ export function Select<Choice extends SelectChoice>({
     <ListBox
       ref={list}
       className="select-list"
-      style={height === null ? {} : { blockSize: height }}
+      style={size}
       renderEmptyState={() => <p className="select-none">{narrows ? filter.none : ""}</p>}
     >
       {shown.map((choice) => (
@@ -213,7 +213,10 @@ export function Select<Choice extends SelectChoice>({
           <Autocomplete
             inputValue={typed}
             onInputChange={(value) => {
-              if (typed === "") setHeight(list.current?.offsetHeight ?? null);
+              if (typed === "" && list.current !== null) {
+                const { offsetWidth, offsetHeight } = list.current;
+                setSize({ inlineSize: offsetWidth, blockSize: offsetHeight });
+              }
               hasStepped.current = false;
               setTyped(value);
             }}

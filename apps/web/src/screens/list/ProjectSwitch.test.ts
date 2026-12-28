@@ -7,6 +7,8 @@ import { EVERY } from "../../shell/project.tsx";
 import { ProjectSwitch } from "./ProjectSwitch.tsx";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+// happy-dom's document isn't an instance of its window's Document, by which React Aria looks for focus.
+Object.assign(globalThis, { Document: document.constructor });
 
 let unmount = () => {};
 afterEach(() => {
@@ -29,7 +31,7 @@ function draw(projects: readonly (typeof LARK)[], first: string) {
       picked.push(id);
       select(id);
     };
-    return createElement(ProjectSwitch, { title: "Show tasks of", projects, selected, onSelect });
+    return createElement(ProjectSwitch, { projects, selected, onSelect });
   }
   act(() => root.render(createElement(Switch)));
   unmount = () => {
@@ -39,9 +41,9 @@ function draw(projects: readonly (typeof LARK)[], first: string) {
   return { element, picked };
 }
 
-const dialog = () => document.querySelector("[role=dialog]");
+const list = () => document.querySelector("[role=listbox]");
 
-/** Lets a dialog that opens or closes move focus, which it does a frame later. */
+/** Lets a list that opens or closes move focus, which it does some frames later. */
 const frame = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)));
 
 describe("ProjectSwitch", () => {
@@ -49,25 +51,37 @@ describe("ProjectSwitch", () => {
     draw([LARK, NONE, FERN], "2");
     expect(switchedTo()).toBe("fern");
     expect(openSwitch()).toEqual(["All projects", "lark", "No project", "fern"]);
-    expect(dialog()?.querySelector("h2")?.textContent).toBe("Show tasks of");
-    expect(dialog()?.querySelector("[aria-current]")?.textContent).toBe("fern");
+    expect(list()?.querySelector("[aria-selected=true]")?.textContent).toBe("fern");
   });
 
-  it("picks one, closes, and gives focus back to its button", () => {
+  it("picks one, closes, and gives focus back to its button", async () => {
     const { element, picked } = draw([LARK, FERN], EVERY.id);
     expect(switchedTo()).toBe("All projects");
     switchTo("fern");
+    await frame();
     switchTo("All projects");
-    expect([picked, switchedTo(), dialog()]).toEqual([["2", EVERY.id], "All projects", null]);
+    await frame();
+    expect([picked, switchedTo(), list()]).toEqual([["2", EVERY.id], "All projects", null]);
     expect(document.activeElement).toBe(element.querySelector("button"));
   });
 
   it("leaves the filter alone where the keyboard would cover the list", async () => {
-    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(pointer: coarse)" }));
-    draw([LARK, FERN], EVERY.id);
-    openSwitch();
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query === "(pointer: coarse)",
+      addEventListener: () => undefined,
+    }));
+    const { element } = draw([LARK, FERN], EVERY.id);
+    // As a finger presses: a click alone is a screen reader's.
+    const touch = { bubbles: true, pointerType: "touch", width: 20, height: 20, detail: 1 };
+    const button = element.querySelector("button");
+    act(() => {
+      button?.dispatchEvent(new PointerEvent("pointerdown", touch));
+      button?.dispatchEvent(new PointerEvent("pointerup", touch));
+      button?.dispatchEvent(new MouseEvent("click", touch));
+    });
     await frame();
-    expect(document.activeElement).toBe(dialog());
+    const filter = document.querySelector(".select-filter input");
+    expect([document.activeElement === filter, list()?.isConnected]).toEqual([false, true]);
   });
 
   it("is not there where there is one project", () => {

@@ -207,7 +207,6 @@ export function ProjectSwitcher({
           projects={offered}
           current={shown.id}
           onChoose={choose}
-          isFilterFocused
           under={agentsIn}
           aside={isCompact ? needsIn : needsAndKeyOf}
         />
