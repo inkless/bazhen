@@ -249,16 +249,22 @@ fn shows_mail_a_turn_took_while_its_agent_was_exited_as_delivered_after_a_respaw
         let first = queue["result"]["data"][0]["id"].as_str();
         let first = first.ok_or_else(|| format!("nothing queued: {queue}"))?;
         let first = json!({ "threadId": thread, "queuedSubmissionId": first });
-        // Resumed each time, as Codex unloads it again soon after each client hangs up.
-        wait_within("the queue started", UP, || {
-            daemon.codex_request("thread/resume", &on_it)?;
-            let started = daemon.codex_request("thread/queue/start", &first)?;
-            Ok(started.get("result").is_some())
+        // Codex refuses a resume while it closes the thread, and never answers a start it is sent
+        // then. A client whose resume it took keeps the thread loaded.
+        let mut client = daemon.codex_client()?;
+        wait_within("the thread resumed", UP, || {
+            let resumed = client.request("thread/resume", &on_it)?;
+            Ok(resumed.get("result").is_some())
         })?;
+        let started = client.request("thread/queue/start", &first)?;
+        if started.get("result").is_none() {
+            return Err(format!("the queue wasn't started: {started}").into());
+        }
         wait_within("the turn that takes the mail", UP, || {
             let last = model.requests().pop().unwrap_or_default();
             Ok(last.contains("mail-taken-unseen"))
         })?;
+        drop(client);
         daemon.message_becomes(&unseen, MailboxState::QueuedInCodex, UP)?;
         let again = json!({ "generation": shown.generation.unwrap_or_default() });
         let status = daemon.agent_verb(agent, "respawn", "respawn unseen", again)?;

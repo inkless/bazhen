@@ -166,7 +166,10 @@ impl Reply {
 
 /// A read that outran its bound, said as one. Linux reports it as `WouldBlock`, "Resource
 /// temporarily unavailable", which reads as a resource limit the test hit.
-fn unanswered(error: io::Error, within: Duration) -> Box<dyn std::error::Error + Send + Sync> {
+pub(super) fn unanswered(
+    error: io::Error,
+    within: Duration,
+) -> Box<dyn std::error::Error + Send + Sync> {
     match error.kind() {
         io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut => {
             format!("no answer within {within:?}").into()
