@@ -244,9 +244,24 @@ impl Approvals {
         tools.remove(at).map(|(_, use_id)| use_id)
     }
 
-    /// Forgets the calls `agent` started, as a turn's end, a new prompt or a new session does.
+    /// Forgets the calls `agent` started, as a turn's end or a new session does.
     pub(crate) fn forget_tools(&self, agent: &AgentId) {
         self.registry().tools.remove(agent);
+    }
+
+    /// Forgets the calls `agent` started in turns other than `prompt`'s, as that prompt does.
+    pub(crate) fn forget_tools_before(&self, agent: &AgentId, prompt: Option<&str>) {
+        if let Some(tools) = self.registry().tools.get_mut(agent) {
+            tools.retain(|(key, _)| of_turn(key, prompt));
+        }
+    }
+
+    /// Whether a request `agent` asked in the turn of `prompt` is open.
+    pub(crate) fn asks_in_turn(&self, agent: &AgentId, prompt: Option<&str>) -> bool {
+        self.registry()
+            .open
+            .values()
+            .any(|entry| &entry.agent == agent && of_turn(&entry.key, prompt))
     }
 
     pub(crate) fn opened(&self, id: AttentionId, entry: Entry) {
@@ -538,6 +553,12 @@ impl Approvals {
             }
         }
     }
+}
+
+/// Whether the call under `key` was made in the turn of `prompt`. One of the two without a prompt's
+/// id says nothing of that, so it isn't.
+pub(crate) fn of_turn(key: &ToolKey, prompt: Option<&str>) -> bool {
+    prompt.is_some() && key.prompt_id.as_deref() == prompt
 }
 
 fn served_by(entry: &Entry, server: &ServerId) -> bool {

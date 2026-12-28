@@ -728,6 +728,118 @@ fn settles_the_requests_a_turn_a_subagent_or_a_session_ends_and_no_others() {
     );
 }
 
+/// `payload` in the turn of the prompt `prompt`.
+fn in_turn(mut payload: Value, prompt: &str) -> Value {
+    payload["prompt_id"] = json!(prompt);
+    payload
+}
+
+/// A request to run `command`, asked in the turn of the prompt `prompt`.
+fn request(command: &str, prompt: &str) -> Value {
+    in_turn(
+        event(call(command, None), "PermissionRequest", None),
+        prompt,
+    )
+}
+
+#[test]
+fn keeps_a_request_open_and_its_agent_waiting_past_a_prompt_of_the_turn_that_asked_it() {
+    let f = fixture();
+    let (open, doing, allowed) = runtime().block_on(async {
+        let (held, id) = asked(&f, request("ls", "prompt-1")).await;
+        let beside = in_turn(prompt("session-1"), "prompt-1");
+        posted(&f, "UserPromptSubmit", &beside).await;
+        let open = (open_items(&f) == [id.clone()], held.is_finished());
+        let doing = f.doing().pop().map(|doing| doing[0].clone());
+        answered(&f, id.as_str(), "k", "allow").await;
+        (open, doing, behavior(reply(held).await))
+    });
+    assert_eq!(
+        (open, doing, allowed, reasons(&f)),
+        (
+            (true, false),
+            Some(json!("needs_approval")),
+            Some("allow".to_owned()),
+            vec!["answered".to_owned()]
+        )
+    );
+}
+
+#[test]
+fn settles_a_request_by_a_prompt_of_another_turn_or_of_none_it_names() {
+    let settled = [
+        in_turn(prompt("session-1"), "prompt-2"),
+        prompt("session-1"),
+    ]
+    .map(|next| {
+        let f = fixture();
+        runtime().block_on(async {
+            let (held, _) = asked(&f, request("ls", "prompt-1")).await;
+            posted(&f, "UserPromptSubmit", &next).await;
+            let quiet = reply(held).await;
+            let doing = f.doing().pop().map(|doing| doing[0].clone());
+            (quiet, doing, reasons(&f))
+        })
+    });
+    let answered = (
+        Some(("0".to_owned(), String::new())),
+        Some(json!("working")),
+        vec!["answered_in_tui".to_owned()],
+    );
+    assert_eq!(settled, [answered.clone(), answered]);
+}
+
+#[test]
+fn settles_a_request_asked_after_a_prompt_of_its_turn_by_its_call_ending() {
+    let f = fixture();
+    let open = runtime().block_on(async {
+        let of = |name, use_id| in_turn(event(call("ls", None), name, use_id), "prompt-1");
+        posted(&f, "PreToolUse", &of("PreToolUse", Some("toolu_1"))).await;
+        let beside = in_turn(prompt("session-1"), "prompt-1");
+        posted(&f, "UserPromptSubmit", &beside).await;
+        let (held, _) = asked(&f, of("PermissionRequest", None)).await;
+        posted(&f, "PostToolUse", &of("PostToolUse", Some("toolu_1"))).await;
+        let open = open_items(&f);
+        held.abort();
+        open
+    });
+    assert_eq!(
+        (open, reasons(&f)),
+        (vec![], vec!["answered_in_tui".to_owned()])
+    );
+}
+
+#[test]
+fn settles_only_the_request_answered_of_two_a_prompt_of_their_turn_came_beside() {
+    let f = fixture();
+    let (after_prompt, left) = runtime().block_on(async {
+        let started = |command, use_id| {
+            in_turn(
+                event(call(command, None), "PreToolUse", Some(use_id)),
+                "prompt-1",
+            )
+        };
+        posted(&f, "PreToolUse", &started("a", "toolu_a")).await;
+        posted(&f, "PreToolUse", &started("b", "toolu_b")).await;
+        let (first, _) = asked(&f, request("a", "prompt-1")).await;
+        let (second, second_id) = asked(&f, request("b", "prompt-1")).await;
+        let beside = in_turn(prompt("session-1"), "prompt-1");
+        posted(&f, "UserPromptSubmit", &beside).await;
+        let after_prompt = open_items(&f).len();
+        let ran = event(call("a", None), "PostToolUse", Some("toolu_a"));
+        posted(&f, "PostToolUse", &in_turn(ran, "prompt-1")).await;
+        let answered = reply(first).await.is_some();
+        let left = (
+            answered,
+            open_items(&f) == [second_id.clone()],
+            f.shared.hooks.approvals.held(&second_id),
+        );
+        second.abort();
+        (after_prompt, left)
+    });
+    assert_eq!((after_prompt, left), (2, (true, true, true)));
+}
+
 /// What the agent was doing, and each close, from the question it last waited on.
 fn since_waiting(f: &Fixture) -> Vec<String> {
     let story: Vec<String> = f
