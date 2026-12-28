@@ -1,9 +1,14 @@
-//! The one theme: what the human chose for every page and terminal, and what terminals look like.
+//! The one theme: what the human chose for every page and terminal, light or dark and in whose
+//! colours, and what terminals look like.
+
+mod colours;
 
 use serde::{Deserialize, Serialize};
 
 use crate::ids::TerminalId;
 use crate::shells::TuiTheme;
+
+pub use colours::Colours;
 
 /// What the human chose, the same on every device: light, dark, or each device's own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -52,6 +57,25 @@ pub struct ChooseThemeRequest {
     pub theme: Theme,
 }
 
+impl Colours {
+    /// The colours `text` names, as a row records them.
+    pub fn parse(text: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|colours| colours.as_str() == text)
+    }
+}
+
+/// `POST /v1/theme/colours`: the colours of every page and terminal from now on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "ChooseColoursRequest", rename_all = "camelCase")]
+pub struct ChooseColoursRequest {
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::IdempotencyKey"))]
+    pub idempotency_key: String,
+    pub colours: Colours,
+}
+
 /// `POST /v1/theme/look`: the look of the page the human is using, which terminals take under
 /// `System`. Under a chosen light or dark it changes nothing.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -71,4 +95,9 @@ pub struct ThemeResponse {
     pub kept: Vec<TerminalId>,
 }
 
-crate::object::objects!(ChooseThemeRequest, PageLookRequest, ThemeResponse);
+crate::object::objects!(
+    ChooseThemeRequest,
+    ChooseColoursRequest,
+    PageLookRequest,
+    ThemeResponse
+);

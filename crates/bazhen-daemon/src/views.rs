@@ -460,6 +460,7 @@ fn theme(
         fields: ThemeFields {
             theme: themed.chosen,
             look: themed.look,
+            colours: reads.drawn()?.colours,
         },
         lists: ThemeLists {},
     })

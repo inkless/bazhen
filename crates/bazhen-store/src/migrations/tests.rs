@@ -1107,3 +1107,23 @@ fn revokes_the_browsers_paired_by_a_cookie_and_keeps_what_points_to_them() {
     let stray = "UPDATE program_confirmations SET device_id = 'dev_none'";
     assert!(store.db.execute(stray, ()).is_err());
 }
+
+#[test]
+fn draws_a_theme_chosen_before_colours_were_in_bazhens_own() {
+    let upgrade = "2026-12-27-theme-colours";
+    crate::fixture::upgrades_through("2026-12-27-theme-colours");
+    let dir = crate::testing::TempDir::new("theme-colours");
+    let path = dir.db("bazhen.db");
+    let before = MIGRATIONS.iter().position(|m| m.name == upgrade).unwrap();
+    drop(crate::Store::open_with(&path, MIGRATIONS.get(..before).unwrap()).unwrap());
+    let db = Connection::open(&path).unwrap();
+    db.execute_batch("UPDATE theme SET chosen = 'light', look = 'light'")
+        .unwrap();
+    drop(db);
+    let store = crate::Store::open(&path).unwrap();
+    let expected = crate::Drawn {
+        look: bazhen_protocol::shells::TuiTheme::Light,
+        colours: bazhen_protocol::theme::Colours::Bazhen,
+    };
+    assert_eq!(store.reads().drawn().unwrap(), expected);
+}

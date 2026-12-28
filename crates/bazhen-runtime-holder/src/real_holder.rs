@@ -168,6 +168,7 @@ fn sleeping(generation: u64, cwd: &str) -> ProcessLaunch {
         env: BTreeMap::new(),
         generation: Generation::new(generation).unwrap(),
         theme: None,
+        palette: None,
     }
 }
 

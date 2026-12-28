@@ -283,6 +283,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/ChangedFile.json"),
     ),
     (
+        "ChooseColoursRequest.json",
+        include_str!("../../../../packages/protocol/schema/ChooseColoursRequest.json"),
+    ),
+    (
         "ChooseProjectPrefixRequest.json",
         include_str!("../../../../packages/protocol/schema/ChooseProjectPrefixRequest.json"),
     ),
@@ -309,6 +313,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
     (
         "Codex.json",
         include_str!("../../../../packages/protocol/schema/Codex.json"),
+    ),
+    (
+        "Colours.json",
+        include_str!("../../../../packages/protocol/schema/Colours.json"),
     ),
     (
         "CommandSocket.json",
@@ -673,6 +681,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
     (
         "HolderOk.json",
         include_str!("../../../../packages/protocol/schema/HolderOk.json"),
+    ),
+    (
+        "HolderPalette.json",
+        include_str!("../../../../packages/protocol/schema/HolderPalette.json"),
     ),
     (
         "HolderPasteRequest.json",

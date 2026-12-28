@@ -318,7 +318,7 @@ fn says_ready_only_once_its_socket_answers_with_who_it_is() {
     assert_eq!((hello.size.cols.get(), hello.size.rows.get()), (80, 24));
     assert_eq!(hello.sized, Some(false));
     assert!(hello.writer);
-    assert_eq!(hello.version.as_str(), "1.8");
+    assert_eq!(hello.version.as_str(), "1.9");
 }
 
 #[test]

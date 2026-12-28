@@ -565,6 +565,7 @@ mod tests {
                 cwd: "/".to_owned(),
                 env: std::collections::BTreeMap::new(),
                 theme: None,
+                colours: bazhen_protocol::theme::Colours::Bazhen,
                 cols: None,
                 rows: None,
                 generation: 0,

@@ -4,6 +4,13 @@
   "properties": {
     "fields": {
       "properties": {
+        "colours": {
+          "enum": [
+            "bazhen",
+            "gruvbox"
+          ],
+          "type": "string"
+        },
         "look": {
           "enum": [
             "light",
@@ -22,7 +29,8 @@
       },
       "required": [
         "theme",
-        "look"
+        "look",
+        "colours"
       ],
       "type": "object"
     },

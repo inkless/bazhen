@@ -169,6 +169,19 @@ const REQUESTS: &[Entry] = &[
         Id(req::SET_THEME, 21, r#"{"theme":null}"#),
     ),
     One(
+        "set-theme with its palette",
+        Valid,
+        Id(req::SET_THEME, 91, SET_THEME_WITH_PALETTE),
+    ),
+    One(
+        "respawn with its palette",
+        Valid,
+        Respawn(
+            92,
+            &[("theme", Some(r#""dark""#)), ("palette", Some(PALETTE))],
+        ),
+    ),
+    One(
         "paste, marked, beyond ASCII",
         Valid,
         Paste(74, 3, "echo 你好 'a  b' Å", true),
@@ -470,6 +483,29 @@ const REQUESTS: &[Entry] = &[
         "respawn with its theme as a one-key object",
         Refused,
         Respawn(73, &[("theme", Some(r#"{"light":null}"#))]),
+    ),
+    One(
+        "set-theme with a palette of one colour",
+        Refused,
+        Id(
+            req::SET_THEME,
+            93,
+            r#"{"theme":"dark","palette":{"text":[1,2,3],"background":[4,5,6],"ansi":[[7,8,9]]}}"#,
+        ),
+    ),
+    One(
+        "set-theme with a palette past a byte",
+        Refused,
+        Id(
+            req::SET_THEME,
+            94,
+            r#"{"theme":"dark","palette":{"text":[256,2,3],"background":[4,5,6],"ansi":[]}}"#,
+        ),
+    ),
+    One(
+        "set-theme with its palette null, as optional is never null",
+        Refused,
+        Id(req::SET_THEME, 95, r#"{"theme":"dark","palette":null}"#),
     ),
     One(
         "set-theme with no theme, as nullable is never missing",
@@ -1322,12 +1358,17 @@ enum Spec {
     Listed,
 }
 
+/// A palette, no two of its colours the same.
+const PALETTE: &str = r#"{"text":[235,219,178],"background":[29,32,33],"ansi":[[0,0,255],[1,2,254],[2,4,253],[3,6,252],[4,8,251],[5,10,250],[6,12,249],[7,14,248],[8,16,247],[9,18,246],[10,20,245],[11,22,244],[12,24,243],[13,26,242],[14,28,241],[15,30,240]]}"#;
+const SET_THEME_WITH_PALETTE: &str = r#"{"theme":"dark","palette":{"text":[235,219,178],"background":[29,32,33],"ansi":[[0,0,255],[1,2,254],[2,4,253],[3,6,252],[4,8,251],[5,10,250],[6,12,249],[7,14,248],[8,16,247],[9,18,246],[10,20,245],[11,22,244],[12,24,243],[13,26,242],[14,28,241],[15,30,240]]}}"#;
+
 const SPAWN_SPECS: &[(&str, Spec, SpecIntent)] = &[
     ("every field", Spec::Edited(&[]), SpecIntent::Canonical),
     (
-        "no theme, history or containment, which defaults",
+        "no theme, palette, history or containment, which defaults",
         Spec::Edited(&[
             ("theme", None),
+            ("palette", None),
             ("historyLines", None),
             ("containment", None),
         ]),
@@ -1411,6 +1452,11 @@ const SPAWN_SPECS: &[(&str, Spec, SpecIntent)] = &[
         SpecIntent::Invalid,
     ),
     (
+        "palette as a list",
+        Spec::Edited(&[("palette", Some("[]"))]),
+        SpecIntent::Invalid,
+    ),
+    (
         "theme null",
         Spec::Edited(&[("theme", Some("null"))]),
         SpecIntent::Invalid,
@@ -1458,6 +1504,7 @@ fn spawn_spec() -> Vec<(&'static str, String)> {
     spec.extend(process_spec());
     spec.extend(owned(&[
         ("theme", r#""dark""#),
+        ("palette", PALETTE),
         ("historyLines", "5000"),
         ("containment", r#"{"memoryMax":134217728,"swapMax":0}"#),
     ]));

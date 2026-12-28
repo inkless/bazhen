@@ -941,8 +941,8 @@ mod tests {
 
     use super::*;
     use crate::body::{
-        Bounded, SetTagsRequest, SetThemeRequest, Signal, SubscribeFrom, TagName, TagValue, Tags,
-        Theme, VersionText, Versions,
+        Bounded, Palette, Rgb, SetTagsRequest, SetThemeRequest, Signal, SubscribeFrom, TagName,
+        TagValue, Tags, Theme, VersionText, Versions,
     };
 
     /// Every frame `chunks` hold. Each frame the decoder returns must move its cursor on: one that
@@ -1407,11 +1407,19 @@ mod tests {
             }),
             (
                 id(),
-                prop::option::of(prop::sample::select(vec![Theme::Light, Theme::Dark]))
+                prop::option::of(prop::sample::select(vec![Theme::Light, Theme::Dark])),
+                prop::option::of(any::<([u8; 3], [u8; 3], [[u8; 3]; 16])>()).prop_map(|given| {
+                    let rgb = |[r, g, b]: [u8; 3]| Rgb(r, g, b);
+                    given.map(|(text, background, ansi)| Palette {
+                        text: rgb(text),
+                        background: rgb(background),
+                        ansi: ansi.map(rgb),
+                    })
+                })
             )
-                .prop_map(|(id, theme)| Request::SetTheme {
+                .prop_map(|(id, theme, palette)| Request::SetTheme {
                     id,
-                    body: SetThemeRequest { theme }
+                    body: SetThemeRequest { theme, palette }
                 }),
             (id(), count(), "[ -~]{0,32}", any::<bool>()).prop_map(
                 |(id, generation, text, brackets)| Request::Paste {

@@ -1,7 +1,7 @@
 //! The one theme: what the human chose for every page and terminal, and what terminals look like.
 
 use bazhen_protocol::shells::TuiTheme;
-use bazhen_protocol::theme::Theme;
+use bazhen_protocol::theme::{Colours, Theme};
 use rusqlite::types::Type;
 
 use crate::Writer;
@@ -15,7 +15,32 @@ pub struct Themed {
     pub look: TuiTheme,
 }
 
+/// How terminals are drawn, and new ones start.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Drawn {
+    /// Light or dark.
+    pub look: TuiTheme,
+    /// Whose light or dark, as pages are drawn in too.
+    pub colours: Colours,
+}
+
 impl Reads<'_> {
+    /// How terminals are drawn.
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s, and for a row that names no colours.
+    pub fn drawn(self) -> rusqlite::Result<Drawn> {
+        let colours = self.0.query_row("SELECT colours FROM theme", (), |row| {
+            Colours::parse(&row.get::<_, String>(0)?).ok_or_else(|| {
+                let why = "it names no colours".into();
+                rusqlite::Error::FromSqlConversionFailure(0, Type::Text, why)
+            })
+        })?;
+        let look = self.themed()?.look;
+        Ok(Drawn { look, colours })
+    }
+
     /// The theme as it stands.
     ///
     /// # Errors
@@ -51,6 +76,17 @@ impl Writer<'_> {
         self.reads().themed()
     }
 
+    /// Records that the human chose `colours`, in which the theme stays light or dark as it is.
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s.
+    pub fn choose_colours(&self, colours: Colours) -> rusqlite::Result<()> {
+        self.connection()
+            .execute("UPDATE theme SET colours = ?", [colours.as_str()])?;
+        Ok(())
+    }
+
     /// Records that the page the human is using looks as `look`, which only `System` has terminals
     /// take.
     ///
@@ -73,6 +109,28 @@ mod tests {
     use super::*;
     use crate::testing::TempDir;
     use crate::{AppendError, Store};
+
+    #[test]
+    fn keeps_the_colours_chosen_apart_from_light_and_dark() {
+        let dir = TempDir::new("theme-colours");
+        let mut store = Store::open(&dir.db("a.db")).unwrap();
+        let first = store.reads().drawn().unwrap();
+        let chosen = store.write(|w| {
+            w.choose_theme(Theme::Light)?;
+            w.choose_colours(Colours::Gruvbox)?;
+            let light = w.reads().drawn()?;
+            w.choose_theme(Theme::Dark)?;
+            Ok::<_, AppendError>([light, w.reads().drawn()?])
+        });
+        let gruvbox = |look| Drawn {
+            look,
+            colours: Colours::Gruvbox,
+        };
+        assert_eq!(
+            (first.colours, chosen.unwrap()),
+            (Colours::Bazhen, [gruvbox(Light), gruvbox(Dark)])
+        );
+    }
 
     enum Said {
         Chose(Theme),

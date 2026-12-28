@@ -147,7 +147,10 @@ printf 'P2\r\n'"
     let first = answers(&output_until(&socket, 0, "P1\r\n").unwrap()).unwrap();
     let theme = Request::SetTheme {
         id: writer.id(),
-        body: SetThemeRequest { theme: None },
+        body: SetThemeRequest {
+            theme: None,
+            palette: None,
+        },
     };
     writer.ok_to(&theme, &mut Vec::new()).unwrap();
     let resize = writer.resize(100, 30).unwrap();

@@ -455,6 +455,12 @@ fn a_spawn_spec_gives_back_every_field_it_was_read_with() {
         process.theme.map(bazhen_holder_proto::body::Theme::as_str),
         json["theme"].as_str()
     );
+    assert_eq!(
+        process
+            .palette
+            .map(|palette| serde_json::to_value(palette).unwrap()),
+        json.get("palette").cloned()
+    );
     assert_eq!(spec.terminal_id.as_str(), json["terminalId"]);
     assert_eq!(spec.socket.as_ref(), json["socket"]);
     assert_eq!(

@@ -1,15 +1,17 @@
-//! The one theme, on the terminals that are running, shells' and agents': what the human chose, or
-//! the look of the page they are using, is recorded, then each terminal's holder answers its
-//! programs in it, telling one that asked, and the store records it, which has every page showing
-//! the terminal repaint.
+//! The one theme, on the terminals that are running, shells' and agents': what the human chose,
+//! light or dark and in whose colours, or the look of the page they are using, is recorded, then
+//! each terminal's holder answers its programs in it, telling one that asked, and the store records
+//! it, which has every page showing the terminal repaint.
 
 use std::sync::{Arc, PoisonError};
 
 use bazhen_protocol::events::TerminalThemeChanged;
 use bazhen_protocol::ids::TerminalId;
-use bazhen_protocol::shells::{TerminalState, TuiTheme};
-use bazhen_protocol::theme::{ChooseThemeRequest, PageLookRequest, ThemeResponse};
-use bazhen_store::{Actor, TerminalChange, Themed, Writer as StoreWriter};
+use bazhen_protocol::shells::TerminalState;
+use bazhen_protocol::theme::{
+    ChooseColoursRequest, ChooseThemeRequest, PageLookRequest, ThemeResponse,
+};
+use bazhen_store::{Actor, Drawn, TerminalChange, Writer as StoreWriter};
 use futures_util::future::try_join_all;
 
 use super::{ShellError, Shells, asked, recorded};
@@ -29,6 +31,17 @@ impl Shells {
         self.draw_in(&req.idempotency_key, &request, change).await
     }
 
+    /// Has every page and terminal drawn in the colours chosen, light or dark as they are, and says
+    /// which terminals kept their old ones.
+    pub(crate) async fn choose_colours(
+        self: &Arc<Self>,
+        req: &ChooseColoursRequest,
+    ) -> Result<ThemeResponse, ShellError> {
+        let (request, colours) = (asked("colours", None, req)?, req.colours);
+        let change = move |w: &StoreWriter<'_>| w.choose_colours(colours);
+        self.draw_in(&req.idempotency_key, &request, change).await
+    }
+
     /// Has the terminals look as the page in use does, unless a light or dark is chosen, and says
     /// which kept their old look.
     pub(crate) async fn use_page_look(
@@ -45,11 +58,11 @@ impl Shells {
     /// came, so the last one is what every terminal ends in; one repeated under its key changes
     /// nothing. The look is recorded before the terminals are read, so a shell opened meanwhile
     /// either is among them or starts in it.
-    async fn draw_in(
+    async fn draw_in<T>(
         self: &Arc<Self>,
         key: &str,
         request: &str,
-        change: impl FnOnce(&StoreWriter<'_>) -> rusqlite::Result<Themed> + Send + 'static,
+        change: impl FnOnce(&StoreWriter<'_>) -> rusqlite::Result<T> + Send + 'static,
     ) -> Result<ThemeResponse, ShellError> {
         let _turn = self.deps.turns.take(THEME).await;
         let (first_key, first) = (key.to_owned(), request.to_owned());
@@ -57,8 +70,8 @@ impl Shells {
             if let Some(prior) = w.replay::<ThemeResponse>(&first_key, &first)? {
                 return Ok(Err(prior));
             }
-            let look = change(w)?.look;
-            Ok(Ok((look, w.reads().themed_terminals()?)))
+            change(w)?;
+            Ok(Ok((w.reads().drawn()?, w.reads().themed_terminals()?)))
         });
         let (look, terminals) = match begun.await? {
             Ok(begun) => begun,
@@ -110,8 +123,8 @@ impl Shells {
                 .unwrap_or_else(PoisonError::into_inner)
                 .remove(&id);
             let drawn = async {
-                let themed = shells.deps.store.run(|s| s.reads().themed());
-                shells.draw(&id, &turn, themed.await??.look).await
+                let look = shells.deps.store.run(|s| s.reads().drawn());
+                shells.draw(&id, &turn, look.await??).await
             };
             if let Err(err) = drawn.await {
                 tracing::warn!("bazhen: terminal {id} keeps its theme: {err}");
@@ -119,14 +132,18 @@ impl Shells {
         });
     }
 
-    /// Draws one terminal in `theme`, with its `turn` held: its id if it kept its old one. One still
-    /// opening is started in what is recorded here. A running one's holder is told even when the
-    /// record has the theme already, as an earlier try may have reached one and not the other.
+    /// Draws one terminal in `theme` of `colours`, with its `turn` held: its id if it kept its old
+    /// one. One still opening is started in what is recorded here. A running one's holder is told
+    /// even when the record has the theme already, as an earlier try may have reached one and not
+    /// the other.
     async fn draw(
         &self,
         id: &str,
         turn: &str,
-        theme: TuiTheme,
+        Drawn {
+            look: theme,
+            colours,
+        }: Drawn,
     ) -> Result<Option<TerminalId>, ShellError> {
         let read = id.to_owned();
         let found = self.deps.store.run(move |s| s.reads().terminal(&read));
@@ -143,7 +160,8 @@ impl Shells {
                 let Some(terminal) = recorded(&found) else {
                     return Ok(Some(found.id));
                 };
-                if let Err(cause) = self.deps.terminals.set_theme(&terminal, theme).await {
+                let set = self.deps.terminals.set_theme(&terminal, theme, colours);
+                if let Err(cause) = set.await {
                     tracing::warn!("bazhen: terminal {id} keeps its theme: {cause}");
                     return Ok(Some(found.id));
                 }
@@ -162,8 +180,8 @@ impl Shells {
 mod tests {
     use std::time::Duration;
 
-    use bazhen_protocol::shells::TuiTheme::{Dark, Light};
-    use bazhen_protocol::theme::Theme;
+    use bazhen_protocol::shells::TuiTheme::{self, Dark, Light};
+    use bazhen_protocol::theme::{Colours, Theme};
 
     use super::*;
     use crate::agents::tests::{Fixture, request, stubbed};
@@ -207,6 +225,30 @@ mod tests {
                 [(Some(Light), Some(Light)); 2]
             );
             assert!(done.kept.is_empty(), "{:?}", done.kept);
+        });
+    }
+
+    fn colouring(key: &str, colours: Colours) -> ChooseColoursRequest {
+        ChooseColoursRequest {
+            idempotency_key: key.to_owned(),
+            colours,
+        }
+    }
+
+    #[test]
+    fn draws_every_running_shell_in_the_colours_chosen_light_or_dark_as_it_was() {
+        let h = setup(100);
+        runtime().block_on(async {
+            let before = h.open("a").await.unwrap();
+            h.shells.choose_theme(&choosing("t", Light)).await.unwrap();
+            let gruvbox = colouring("c", Colours::Gruvbox);
+            let done = h.shells.choose_colours(&gruvbox).await.unwrap();
+            let after = h.open("b").await.unwrap();
+            let shown = [&before, &after].map(|id| (h.fake.spec_of(id).colours, h.drawn(id)));
+            assert_eq!(shown, [(Colours::Gruvbox, (Some(Light), Some(Light))); 2]);
+            assert!(done.kept.is_empty(), "{:?}", done.kept);
+            h.shells.choose_theme(&choosing("d", Dark)).await.unwrap();
+            assert_eq!(h.fake.spec_of(&before).colours, Colours::Gruvbox);
         });
     }
 
@@ -258,7 +300,10 @@ mod tests {
             h.shells.choose_theme(&choosing("t1", Dark)).await.unwrap();
             let terminal = recorded(&h.shell(&id).unwrap()).unwrap();
             let runtime = &h.shells.deps.terminals;
-            runtime.set_theme(&terminal, Light).await.unwrap();
+            runtime
+                .set_theme(&terminal, Light, Colours::Bazhen)
+                .await
+                .unwrap();
             assert_eq!(h.drawn(&id), (Some(Light), Some(Dark)));
             h.shells.choose_theme(&choosing("t2", Dark)).await.unwrap();
             assert_eq!(h.drawn(&id), (Some(Dark), Some(Dark)));
@@ -429,7 +474,7 @@ mod tests {
             let inputs = crate::views::Inputs::bare(h.store.kinds());
             let shown = crate::views::built(&reader, "theme", &inputs, &serde_json::json!({}));
             let expected = serde_json::json!({
-                "fields": { "theme": "light", "look": "light" }, "lists": {}
+                "fields": { "theme": "light", "look": "light", "colours": "bazhen" }, "lists": {}
             });
             assert_eq!(serde_json::to_value(shown.unwrap()).unwrap(), expected);
             assert!(nudge.was_nudged());

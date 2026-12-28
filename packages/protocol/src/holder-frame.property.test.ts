@@ -23,6 +23,13 @@ const dimension = fc.nat({ max: 1000 });
 const pid = fc.integer({ min: 1, max: 2 ** 31 - 1 });
 const text = fc.string({ unit: "binary", maxLength: 32 });
 const tags = fc.dictionary(fc.string({ minLength: 1, maxLength: 8 }), text);
+const channel = fc.nat({ max: 255 });
+const rgb = fc.tuple(channel, channel, channel);
+const palette = fc.record({
+  text: rgb,
+  background: rgb,
+  ansi: fc.array(rgb, { minLength: 16, maxLength: 16 }),
+});
 const exit = fc.oneof(
   fc.record({ type: fc.constant("exited" as const), code: fc.integer({ min: -255, max: 255 }) }),
   fc.record({ type: fc.constant("signalled" as const), signal: fc.constant("SIGTERM") }),
@@ -73,7 +80,10 @@ const request: fc.Arbitrary<HolderRequest> = fc.oneof(
   fc.record({
     type: fc.constant("set-theme" as const),
     id,
-    body: fc.record({ theme: fc.constantFrom("light" as const, "dark" as const, null) }),
+    body: fc.record(
+      { theme: fc.constantFrom("light" as const, "dark" as const, null), palette },
+      { requiredKeys: ["theme"] },
+    ),
   }),
   fc.oneof(
     fc.record({

@@ -168,6 +168,7 @@ pub(crate) fn replace_child(socket: &Path, argv: &[&str]) -> Res<u64> {
                         env: Env::new(BTreeMap::new())?,
                         generation: Generation::new(exited.generation.get() + 1)?,
                         theme: None,
+                        palette: None,
                     };
                     let respawn = Request::Respawn {
                         id: RequestId(3),

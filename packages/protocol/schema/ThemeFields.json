@@ -2,6 +2,13 @@
   "$id": "ThemeFields",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
+    "colours": {
+      "enum": [
+        "bazhen",
+        "gruvbox"
+      ],
+      "type": "string"
+    },
     "look": {
       "enum": [
         "light",
@@ -20,7 +27,8 @@
   },
   "required": [
     "theme",
-    "look"
+    "look",
+    "colours"
   ],
   "type": "object"
 }

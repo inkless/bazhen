@@ -17,7 +17,9 @@ use bazhen_protocol::shells::{
     CloseShellRequest, OpenShellRequest, RenameShellRequest, RestartShellRequest,
     ShellCommandResponse, ShellDecline, ShellPrompt, ShellReport, UnlinkShellRequest,
 };
-use bazhen_protocol::theme::{ChooseThemeRequest, PageLookRequest, ThemeResponse};
+use bazhen_protocol::theme::{
+    ChooseColoursRequest, ChooseThemeRequest, PageLookRequest, ThemeResponse,
+};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
@@ -86,6 +88,10 @@ fn restart_request(body: &[u8]) -> Result<RestartShellRequest, ShellError> {
 
 fn unlink_request(body: &[u8]) -> Result<UnlinkShellRequest, ShellError> {
     checked(parsed::<UnlinkShellRequest>(body, "shell's unlink")?)
+}
+
+fn colours_request(body: &[u8]) -> Result<ChooseColoursRequest, ShellError> {
+    checked(parsed::<ChooseColoursRequest>(body, "colours")?)
 }
 
 fn theme_request(body: &[u8]) -> Result<ChooseThemeRequest, ShellError> {
@@ -227,6 +233,17 @@ pub(crate) async fn choose_theme(State(shared): State<Shared>, body: Bytes) -> R
         let req = theme_request(&body)?;
         shells_of(&shared)?
             .completing(move |shells| async move { shells.choose_theme(&req).await })
+            .await
+    };
+    themed(drawn.await)
+}
+
+/// `POST /v1/theme/colours`.
+pub(crate) async fn choose_colours(State(shared): State<Shared>, body: Bytes) -> Response {
+    let drawn = async {
+        let req = colours_request(&body)?;
+        shells_of(&shared)?
+            .completing(move |shells| async move { shells.choose_colours(&req).await })
             .await
     };
     themed(drawn.await)

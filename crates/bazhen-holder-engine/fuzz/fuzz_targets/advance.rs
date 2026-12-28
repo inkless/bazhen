@@ -26,6 +26,7 @@ fuzz_target!(|input: &[u8]| {
         engine.set_colours(Some(Colours {
             text: grey(*rows),
             background: grey(*history),
+            ansi: (rows & 0x80 != 0).then(|| [grey(*cols); 16]),
         }));
     }
     let mut now = size(*cols, *rows);

@@ -817,6 +817,7 @@ fn core_routes(on: On) -> Listed {
         )
         .both("/shells", post(shell_routes::open))
         .both("/theme", post(shell_routes::choose_theme))
+        .both("/theme/colours", post(shell_routes::choose_colours))
         .both("/theme/look", post(shell_routes::use_page_look))
         .both("/shells/{id}/close", post(shell_routes::close))
         .both("/shells/{id}/restart", post(shell_routes::restart))

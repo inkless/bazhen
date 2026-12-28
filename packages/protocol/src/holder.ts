@@ -36,7 +36,7 @@ import { ProtocolVersion } from "./version.ts";
  * This is the version this codec implements, and the one its `hello` claims: a test holds it to
  * bazhen-holder-proto's, so a bump there fails until the codec speaks what the bump adds.
  */
-export const HOLDER_PROTOCOL_VERSION = "1.8";
+export const HOLDER_PROTOCOL_VERSION = "1.9";
 
 /**
  * The frame limits, the most history lines and the error codes `error` carries are
@@ -239,6 +239,21 @@ export type HolderSignal = z.infer<typeof HolderSignal>;
 export const HolderTheme = z.enum(["light", "dark"]);
 export type HolderTheme = z.infer<typeof HolderTheme>;
 
+/** A colour's red, green and blue. */
+const Rgb = z.tuple([z.int().min(0).max(255), z.int().min(0).max(255), z.int().min(0).max(255)]);
+
+/**
+ * The colours a terminal is drawn in, over its theme's own: what a program that asks is told, the
+ * first sixteen of the palette (OSC 4) too, and that they changed, if it asked to be told so. Since
+ * 1.9; a holder before it ignores them.
+ */
+export const HolderPalette = z.object({
+  text: Rgb,
+  background: Rgb,
+  ansi: z.array(Rgb).length(16),
+});
+export type HolderPalette = z.infer<typeof HolderPalette>;
+
 /** How a child ended: with a code, by a signal named as in `SIGTERM`, or in a way not known. */
 export const HolderExitStatus = z.discriminatedUnion("type", [
   z.object({ type: z.literal("exited"), code: z.int() }),
@@ -266,6 +281,7 @@ export const HolderProcessSpec = z.object({
   ),
   generation: Count,
   theme: HolderTheme.optional(),
+  palette: HolderPalette.optional(),
 });
 export type HolderProcessSpec = z.infer<typeof HolderProcessSpec>;
 
@@ -343,7 +359,10 @@ export const HolderSetTagsRequest = z.object({ tags: HolderTags });
 export type HolderSetTagsRequest = z.infer<typeof HolderSetTagsRequest>;
 
 /** Null is a terminal with no theme, which is told dark, as at spawn. */
-export const HolderSetThemeRequest = z.object({ theme: HolderTheme.nullable() });
+export const HolderSetThemeRequest = z.object({
+  theme: HolderTheme.nullable(),
+  palette: HolderPalette.optional(),
+});
 export type HolderSetThemeRequest = z.infer<typeof HolderSetThemeRequest>;
 
 /**

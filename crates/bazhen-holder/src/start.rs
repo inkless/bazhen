@@ -33,7 +33,7 @@ use rustix::process::{Pid, getpid, setsid};
 use thiserror::Error;
 
 use crate::child::Reaper;
-use crate::engine::{self, Screen, Walled};
+use crate::engine::{self, Look, Screen, Walled};
 use crate::holder::Holder;
 use crate::pty::{self, Pty, SpawnError, WindowSize};
 use crate::ring::{RING_BYTES, Ring};
@@ -250,7 +250,10 @@ fn serve(
         engine::engine,
         engine_size,
         HistoryRows(history),
-        spec.theme,
+        Look {
+            theme: spec.theme,
+            palette: spec.palette,
+        },
     );
     let screen = Screen::new(Ring::new(RING_BYTES), engine);
     let holder = Holder::new(pty, reaper, child, spec.generation, screen).in_cgroup(cgroup);

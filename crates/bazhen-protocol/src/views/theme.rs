@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::shells::TuiTheme;
-use crate::theme::Theme;
+use crate::theme::{Colours, Theme};
 
 /// The view of the theme.
 pub const THEME: &str = "theme";
@@ -31,6 +31,8 @@ pub struct ThemeFields {
     /// What terminals are drawn in and new ones start in: under `system`, the look of the page last
     /// used.
     pub look: TuiTheme,
+    /// Whose colours every page and terminal is drawn in.
+    pub colours: Colours,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

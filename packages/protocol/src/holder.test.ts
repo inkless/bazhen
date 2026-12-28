@@ -37,6 +37,12 @@ const spawnSpec = {
   theme: "dark",
 };
 
+const palette = {
+  text: [235, 219, 178],
+  background: [29, 32, 33],
+  ansi: Array.from({ length: 16 }, (_, i) => [i, i, i]),
+};
+
 const hello = {
   version: "1.0",
   protocol: ["1.0"],
@@ -248,6 +254,18 @@ const broken: [string, z.ZodType, unknown, unknown][] = [
     { signal: "SIGSTOP" },
   ],
   ["a theme left out instead of null", HolderSetThemeRequest, { theme: null }, {}],
+  [
+    "a palette of fifteen colours",
+    HolderSetThemeRequest,
+    { theme: "dark", palette },
+    { theme: "dark", palette: { ...palette, ansi: palette.ansi.slice(1) } },
+  ],
+  [
+    "a palette's colour past a byte",
+    HolderSetThemeRequest,
+    { theme: "dark", palette },
+    { theme: "dark", palette: { ...palette, text: [256, 0, 0] } },
+  ],
   ...(
     [
       ["a paste of Enter", "make\r", true],

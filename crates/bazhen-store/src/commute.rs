@@ -184,6 +184,7 @@ const BUILDS_ON: &[(&str, &str)] = &[
     ("2026-12-27-mailbox-answers", "2026-12-13-mailbox-words"),
     ("2026-12-27-device-keys", "2026-11-25-device-forwarded"),
     ("2026-12-27-device-keys", "2026-12-25-device-origin"),
+    ("2026-12-27-theme-colours", "2026-12-26-theme"),
 ];
 
 /// The shape of a database that ran `migrations`, with `last`, if given, run after all the others
