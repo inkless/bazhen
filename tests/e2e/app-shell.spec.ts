@@ -87,14 +87,24 @@ test("colors picked in Settings are drawn on every open page, and before a reloa
   await other.goto(appPage());
   await page.goto(`${appPage()}/settings`);
   await page.getByRole("radiogroup", { name: "Colors" }).getByText("Gruvbox").click();
-  const ground = "background-color";
-  await expect(page.locator("body")).toHaveCSS(ground, "rgb(29, 32, 33)");
+  // #1d2021, as the stylesheet spells it.
+  const ground = "oklch(0.2408 0.0049 219.67)";
+  await expect(page.locator("body")).toHaveCSS("background-color", ground);
   await expect(other.locator("html")).toHaveAttribute("data-colors", "gruvbox");
-  await expect(other.locator("body")).not.toHaveCSS(ground, "rgb(29, 32, 33)");
-  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute(
-    "content",
-    "rgb(29, 32, 33)",
-  );
+  await expect(other.locator("body")).not.toHaveCSS("background-color", ground);
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute("content", ground);
+  // What a field says while it is empty, which the browser draws in a grey of its own unless told.
+  await other.goto(`${appPage()}/tasks`);
+  const hint = await other
+    .getByRole("searchbox", { name: "Search tasks and their pages" })
+    .evaluate((field) => {
+      const view = field.ownerDocument.defaultView;
+      const drawn = view?.getComputedStyle(field, "::placeholder").color;
+      field.style.color = "var(--color-text-muted)";
+      return [drawn, view?.getComputedStyle(field).color];
+    });
+  expect(hint[0]).toBeDefined();
+  expect(hint[0]).toBe(hint[1]);
   // With the app's module never loading, only the page's head can have set it.
   await page.route("**/src/main.tsx", (route) => route.abort());
   await page.reload();

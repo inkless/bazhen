@@ -51,6 +51,11 @@ body {
   letter-spacing: var(--typography-body-letter-spacing);
 }
 
+/* The browser's own grey is no theme's, and is under 4.5:1 on a dark ground. */
+::placeholder {
+  color: var(--color-text-muted);
+}
+
 /* The browser's `bolder` lands on 700 or 900, off the scale's 400, 650 and 750. */
 b,
 strong,
@@ -728,10 +733,6 @@ pre {
   color: var(--color-text);
   font: var(--typography-field);
   letter-spacing: var(--typography-field-letter-spacing);
-}
-
-.command-palette-input::placeholder {
-  color: var(--color-text-muted);
 }
 
 .command-palette-head > .button {
