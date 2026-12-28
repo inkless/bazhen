@@ -4090,6 +4090,13 @@
         "alpha": 0.32,
         "hex": "#2d363a"
       },
+      "color-backdrop-picture": {
+        "l": 0.2965,
+        "c": 0.0134,
+        "h": 239.04,
+        "alpha": 0.8,
+        "hex": "#272e33"
+      },
       "color-paper": {
         "l": 1,
         "c": 0,
@@ -4578,6 +4585,13 @@
         "h": 0,
         "alpha": 0.5,
         "hex": "#000000"
+      },
+      "color-backdrop-picture": {
+        "l": 0.2965,
+        "c": 0.0134,
+        "h": 239.04,
+        "alpha": 0.8,
+        "hex": "#272e33"
       },
       "color-paper": {
         "l": 1,
@@ -5068,6 +5082,13 @@
         "alpha": 0.32,
         "hex": "#2d363a"
       },
+      "color-backdrop-picture": {
+        "l": 0.2965,
+        "c": 0.0134,
+        "h": 239.04,
+        "alpha": 0.8,
+        "hex": "#272e33"
+      },
       "color-paper": {
         "l": 1,
         "c": 0,
@@ -5556,6 +5577,13 @@
         "h": 0,
         "alpha": 0.5,
         "hex": "#000000"
+      },
+      "color-backdrop-picture": {
+        "l": 0.2965,
+        "c": 0.0134,
+        "h": 239.04,
+        "alpha": 0.8,
+        "hex": "#272e33"
       },
       "color-paper": {
         "l": 1,
@@ -6046,6 +6074,13 @@
         "alpha": 0.32,
         "hex": "#2a373c"
       },
+      "color-backdrop-picture": {
+        "l": 0.2673,
+        "c": 0.0486,
+        "h": 219.82,
+        "alpha": 0.8,
+        "hex": "#002b36"
+      },
       "color-paper": {
         "l": 1,
         "c": 0,
@@ -6534,6 +6569,13 @@
         "h": 0,
         "alpha": 0.5,
         "hex": "#000000"
+      },
+      "color-backdrop-picture": {
+        "l": 0.2673,
+        "c": 0.0486,
+        "h": 219.82,
+        "alpha": 0.8,
+        "hex": "#002b36"
       },
       "color-paper": {
         "l": 1,
@@ -7024,6 +7066,13 @@
         "alpha": 0.32,
         "hex": "#2a373c"
       },
+      "color-backdrop-picture": {
+        "l": 0.2673,
+        "c": 0.0486,
+        "h": 219.82,
+        "alpha": 0.8,
+        "hex": "#002b36"
+      },
       "color-paper": {
         "l": 1,
         "c": 0,
@@ -7512,6 +7561,13 @@
         "h": 0,
         "alpha": 0.5,
         "hex": "#000000"
+      },
+      "color-backdrop-picture": {
+        "l": 0.2673,
+        "c": 0.0486,
+        "h": 219.82,
+        "alpha": 0.8,
+        "hex": "#002b36"
       },
       "color-paper": {
         "l": 1,
@@ -8002,6 +8058,13 @@
         "alpha": 0.32,
         "hex": "#303142"
       },
+      "color-backdrop-picture": {
+        "l": 0.2429,
+        "c": 0.0304,
+        "h": 283.91,
+        "alpha": 0.8,
+        "hex": "#1e1e2e"
+      },
       "color-paper": {
         "l": 1,
         "c": 0,
@@ -8490,6 +8553,13 @@
         "h": 0,
         "alpha": 0.5,
         "hex": "#000000"
+      },
+      "color-backdrop-picture": {
+        "l": 0.2429,
+        "c": 0.0304,
+        "h": 283.91,
+        "alpha": 0.8,
+        "hex": "#1e1e2e"
       },
       "color-paper": {
         "l": 1,
@@ -8980,6 +9050,13 @@
         "alpha": 0.32,
         "hex": "#303142"
       },
+      "color-backdrop-picture": {
+        "l": 0.2429,
+        "c": 0.0304,
+        "h": 283.91,
+        "alpha": 0.8,
+        "hex": "#1e1e2e"
+      },
       "color-paper": {
         "l": 1,
         "c": 0,
@@ -9468,6 +9545,13 @@
         "h": 0,
         "alpha": 0.5,
         "hex": "#000000"
+      },
+      "color-backdrop-picture": {
+        "l": 0.2429,
+        "c": 0.0304,
+        "h": 283.91,
+        "alpha": 0.8,
+        "hex": "#1e1e2e"
       },
       "color-paper": {
         "l": 1,
@@ -9958,6 +10042,13 @@
         "alpha": 0.32,
         "hex": "#35314b"
       },
+      "color-backdrop-picture": {
+        "l": 0.2134,
+        "c": 0.0255,
+        "h": 291.13,
+        "alpha": 0.8,
+        "hex": "#191724"
+      },
       "color-paper": {
         "l": 1,
         "c": 0,
@@ -10446,6 +10537,13 @@
         "h": 0,
         "alpha": 0.5,
         "hex": "#000000"
+      },
+      "color-backdrop-picture": {
+        "l": 0.2134,
+        "c": 0.0255,
+        "h": 291.13,
+        "alpha": 0.8,
+        "hex": "#191724"
       },
       "color-paper": {
         "l": 1,
@@ -10936,6 +11034,13 @@
         "alpha": 0.32,
         "hex": "#35314b"
       },
+      "color-backdrop-picture": {
+        "l": 0.2134,
+        "c": 0.0255,
+        "h": 291.13,
+        "alpha": 0.8,
+        "hex": "#191724"
+      },
       "color-paper": {
         "l": 1,
         "c": 0,
@@ -11424,6 +11529,13 @@
         "h": 0,
         "alpha": 0.5,
         "hex": "#000000"
+      },
+      "color-backdrop-picture": {
+        "l": 0.2134,
+        "c": 0.0255,
+        "h": 291.13,
+        "alpha": 0.8,
+        "hex": "#191724"
       },
       "color-paper": {
         "l": 1,
@@ -11914,6 +12026,13 @@
         "alpha": 0.32,
         "hex": "#0d235f"
       },
+      "color-backdrop-picture": {
+        "l": 0.2263,
+        "c": 0.0214,
+        "h": 280.49,
+        "alpha": 0.8,
+        "hex": "#1a1b26"
+      },
       "color-paper": {
         "l": 1,
         "c": 0,
@@ -12402,6 +12521,13 @@
         "h": 0,
         "alpha": 0.5,
         "hex": "#000000"
+      },
+      "color-backdrop-picture": {
+        "l": 0.2263,
+        "c": 0.0214,
+        "h": 280.49,
+        "alpha": 0.8,
+        "hex": "#1a1b26"
       },
       "color-paper": {
         "l": 1,
@@ -12892,6 +13018,13 @@
         "alpha": 0.32,
         "hex": "#0d235f"
       },
+      "color-backdrop-picture": {
+        "l": 0.2263,
+        "c": 0.0214,
+        "h": 280.49,
+        "alpha": 0.8,
+        "hex": "#1a1b26"
+      },
       "color-paper": {
         "l": 1,
         "c": 0,
@@ -13380,6 +13513,13 @@
         "h": 0,
         "alpha": 0.5,
         "hex": "#000000"
+      },
+      "color-backdrop-picture": {
+        "l": 0.2263,
+        "c": 0.0214,
+        "h": 280.49,
+        "alpha": 0.8,
+        "hex": "#1a1b26"
       },
       "color-paper": {
         "l": 1,

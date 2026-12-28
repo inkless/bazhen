@@ -555,6 +555,14 @@
     },
     "paper": {
       "$value": "{color.white}"
+    },
+    "backdrop-picture": {
+      "$value": {
+        "colorSpace": "oklch",
+        "components": [0.2134, 0.0255, 291.13],
+        "alpha": 0.8,
+        "hex": "#191724"
+      }
     }
   }
 }
