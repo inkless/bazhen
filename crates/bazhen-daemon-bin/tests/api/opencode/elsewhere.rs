@@ -97,7 +97,8 @@ impl There {
 
     /// What a start asked for with `remote` and `more` is answered.
     fn answers(&self, key: &str, remote: &Value, more: Value) -> Res<Reply> {
-        let who = json!({ "harness": "opencode", "idempotencyKey": key });
+        let cwd = self.daemon.work();
+        let who = json!({ "harness": "opencode", "idempotencyKey": key, "cwd": cwd });
         let asked = with(self.asks(remote, more)?, who);
         self.daemon
             .call_within("POST", "/v1/agents", Some(&asked), UP)
@@ -315,7 +316,9 @@ fn says_the_way_is_gone_and_restarted_meanwhile_joins_its_session_once_it_is_bac
         wait_within("a new process", UP, || {
             Ok(there.daemon.agent_pid(agent).is_ok_and(|now| now != before))
         })?;
-        let away = there.daemon.doing(agent)?;
+        there
+            .daemon
+            .doing_becomes(agent, ActivityValue::Unknown, UP)?;
         there.way.lead(&there.far);
         there.daemon.agent_shows(&launched, "the first words")?;
         say(
@@ -324,11 +327,11 @@ fn says_the_way_is_gone_and_restarted_meanwhile_joins_its_session_once_it_is_bac
             &launched,
             "the second words",
         )?;
-        Ok((detail, restarted, away))
+        Ok((detail, restarted))
     };
-    let (detail, restarted, away) = shown(&there.daemon, run()).unwrap();
+    let (detail, restarted) = shown(&there.daemon, run()).unwrap();
     assert!(detail.is_some_and(|why| !why.is_empty()));
-    assert_eq!((restarted, away), (200, Some(ActivityValue::Unknown)));
+    assert_eq!(restarted, 200);
     let both = ["the first words", "the second words"];
     assert_ne!(asked(&there.far.model, &both), [""; 0]);
 }
@@ -377,7 +380,10 @@ fn is_all_done_by_command_by_an_agent_in_auto_and_by_no_other() {
         assert_ne!(one.code, Some(0), "{one:?}");
     }
     assert!(did.iter().all(|one| one.code == Some(0)), "{did:?}");
-    let listed: Vec<bool> = did.iter().map(|one| one.stdout.contains("there")).collect();
+    let listed: Vec<bool> = did
+        .iter()
+        .map(|one| one.stdout.contains("agent_"))
+        .collect();
     assert_eq!(listed[..3], [false, true, true], "{did:?}");
 }
 
