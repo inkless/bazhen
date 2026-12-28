@@ -129,7 +129,7 @@ export type ClientEventFrame = z.infer<typeof ClientEventFrame>;
 export const ClosedFrom = z.object({ id: z.string().regex(new RegExp("^dev_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), name: z.string() });
 export type ClosedFrom = z.infer<typeof ClosedFrom>;
 
-export const Colours = z.enum(["bazhen", "gruvbox"]);
+export const Colours = z.enum(["bazhen", "gruvbox", "everforest", "solarized", "catppuccin", "rose-pine", "tokyo-night"]);
 export type Colours = z.infer<typeof Colours>;
 
 export const CommandSocket = z.enum(["passes", "enterprise", "mdm", "system", "managedConfig", "unknown", "unread"]);

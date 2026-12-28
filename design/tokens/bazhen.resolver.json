@@ -5,17 +5,33 @@
   "description": "Bazhen's design tokens. Each platform's code is generated from them (make tokens).",
   "$extensions": {
     "me.guangda.bazhen": {
-      "themes": { "bazhen": "Bazhen", "gruvbox": "Gruvbox" }
+      "themes": {
+        "bazhen": "Bazhen",
+        "gruvbox": "Gruvbox",
+        "everforest": "Everforest",
+        "solarized": "Solarized",
+        "catppuccin": "Catppuccin",
+        "rose-pine": "Rosé Pine",
+        "tokyo-night": "Tokyo Night"
+      }
     }
   },
   "sets": {
     "primitives": {
       "description": "Raw colour scales. Only other tokens alias them; no platform output names one.",
-      "sources": [{ "$ref": "primitives.tokens.json" }]
+      "sources": [
+        {
+          "$ref": "primitives.tokens.json"
+        }
+      ]
     },
     "base": {
       "description": "Semantic colour in light, standard contrast, and every one-tier category.",
-      "sources": [{ "$ref": "base.tokens.json" }]
+      "sources": [
+        {
+          "$ref": "base.tokens.json"
+        }
+      ]
     }
   },
   "modifiers": {
@@ -23,21 +39,179 @@
       "description": "The page's scheme and contrast, together: a modifier can't depend on another's context (Resolver Module 2025.10, 4.1.5.1), and more contrast differs by scheme. Another theme is these four again with its name before them, for the same reason.",
       "contexts": {
         "light": [],
-        "dark": [{ "$ref": "modes/dark.tokens.json" }],
-        "light-more-contrast": [{ "$ref": "modes/more-contrast-light.tokens.json" }],
-        "dark-more-contrast": [
-          { "$ref": "modes/dark.tokens.json" },
-          { "$ref": "modes/more-contrast-dark.tokens.json" }
+        "dark": [
+          {
+            "$ref": "modes/dark.tokens.json"
+          }
         ],
-        "gruvbox-light": [{ "$ref": "themes/gruvbox/light.tokens.json" }],
-        "gruvbox-dark": [{ "$ref": "themes/gruvbox/dark.tokens.json" }],
+        "light-more-contrast": [
+          {
+            "$ref": "modes/more-contrast-light.tokens.json"
+          }
+        ],
+        "dark-more-contrast": [
+          {
+            "$ref": "modes/dark.tokens.json"
+          },
+          {
+            "$ref": "modes/more-contrast-dark.tokens.json"
+          }
+        ],
+        "gruvbox-light": [
+          {
+            "$ref": "themes/gruvbox/light.tokens.json"
+          }
+        ],
+        "gruvbox-dark": [
+          {
+            "$ref": "themes/gruvbox/dark.tokens.json"
+          }
+        ],
         "gruvbox-light-more-contrast": [
-          { "$ref": "themes/gruvbox/light.tokens.json" },
-          { "$ref": "themes/gruvbox/light-more-contrast.tokens.json" }
+          {
+            "$ref": "themes/gruvbox/light.tokens.json"
+          },
+          {
+            "$ref": "themes/gruvbox/light-more-contrast.tokens.json"
+          }
         ],
         "gruvbox-dark-more-contrast": [
-          { "$ref": "themes/gruvbox/dark.tokens.json" },
-          { "$ref": "themes/gruvbox/dark-more-contrast.tokens.json" }
+          {
+            "$ref": "themes/gruvbox/dark.tokens.json"
+          },
+          {
+            "$ref": "themes/gruvbox/dark-more-contrast.tokens.json"
+          }
+        ],
+        "everforest-light": [
+          {
+            "$ref": "themes/everforest/light.tokens.json"
+          }
+        ],
+        "everforest-dark": [
+          {
+            "$ref": "themes/everforest/dark.tokens.json"
+          }
+        ],
+        "everforest-light-more-contrast": [
+          {
+            "$ref": "themes/everforest/light.tokens.json"
+          },
+          {
+            "$ref": "themes/everforest/light-more-contrast.tokens.json"
+          }
+        ],
+        "everforest-dark-more-contrast": [
+          {
+            "$ref": "themes/everforest/dark.tokens.json"
+          },
+          {
+            "$ref": "themes/everforest/dark-more-contrast.tokens.json"
+          }
+        ],
+        "solarized-light": [
+          {
+            "$ref": "themes/solarized/light.tokens.json"
+          }
+        ],
+        "solarized-dark": [
+          {
+            "$ref": "themes/solarized/dark.tokens.json"
+          }
+        ],
+        "solarized-light-more-contrast": [
+          {
+            "$ref": "themes/solarized/light.tokens.json"
+          },
+          {
+            "$ref": "themes/solarized/light-more-contrast.tokens.json"
+          }
+        ],
+        "solarized-dark-more-contrast": [
+          {
+            "$ref": "themes/solarized/dark.tokens.json"
+          },
+          {
+            "$ref": "themes/solarized/dark-more-contrast.tokens.json"
+          }
+        ],
+        "catppuccin-light": [
+          {
+            "$ref": "themes/catppuccin/light.tokens.json"
+          }
+        ],
+        "catppuccin-dark": [
+          {
+            "$ref": "themes/catppuccin/dark.tokens.json"
+          }
+        ],
+        "catppuccin-light-more-contrast": [
+          {
+            "$ref": "themes/catppuccin/light.tokens.json"
+          },
+          {
+            "$ref": "themes/catppuccin/light-more-contrast.tokens.json"
+          }
+        ],
+        "catppuccin-dark-more-contrast": [
+          {
+            "$ref": "themes/catppuccin/dark.tokens.json"
+          },
+          {
+            "$ref": "themes/catppuccin/dark-more-contrast.tokens.json"
+          }
+        ],
+        "rose-pine-light": [
+          {
+            "$ref": "themes/rose-pine/light.tokens.json"
+          }
+        ],
+        "rose-pine-dark": [
+          {
+            "$ref": "themes/rose-pine/dark.tokens.json"
+          }
+        ],
+        "rose-pine-light-more-contrast": [
+          {
+            "$ref": "themes/rose-pine/light.tokens.json"
+          },
+          {
+            "$ref": "themes/rose-pine/light-more-contrast.tokens.json"
+          }
+        ],
+        "rose-pine-dark-more-contrast": [
+          {
+            "$ref": "themes/rose-pine/dark.tokens.json"
+          },
+          {
+            "$ref": "themes/rose-pine/dark-more-contrast.tokens.json"
+          }
+        ],
+        "tokyo-night-light": [
+          {
+            "$ref": "themes/tokyo-night/light.tokens.json"
+          }
+        ],
+        "tokyo-night-dark": [
+          {
+            "$ref": "themes/tokyo-night/dark.tokens.json"
+          }
+        ],
+        "tokyo-night-light-more-contrast": [
+          {
+            "$ref": "themes/tokyo-night/light.tokens.json"
+          },
+          {
+            "$ref": "themes/tokyo-night/light-more-contrast.tokens.json"
+          }
+        ],
+        "tokyo-night-dark-more-contrast": [
+          {
+            "$ref": "themes/tokyo-night/dark.tokens.json"
+          },
+          {
+            "$ref": "themes/tokyo-night/dark-more-contrast.tokens.json"
+          }
         ]
       },
       "default": "light"
@@ -46,34 +220,120 @@
       "description": "Hit sizes for a pointer (fine) or a finger (coarse).",
       "contexts": {
         "fine": [],
-        "coarse": [{ "$ref": "modes/coarse.tokens.json" }]
+        "coarse": [
+          {
+            "$ref": "modes/coarse.tokens.json"
+          }
+        ]
       },
       "default": "fine"
     },
     "motion": {
       "contexts": {
         "full": [],
-        "reduced": [{ "$ref": "modes/reduced-motion.tokens.json" }]
+        "reduced": [
+          {
+            "$ref": "modes/reduced-motion.tokens.json"
+          }
+        ]
       },
       "default": "full"
     },
     "terminal": {
       "description": "The terminal's own palette, chosen apart from the page's scheme: a light and a dark set for each theme.",
       "contexts": {
-        "light": [{ "$ref": "terminal/light.tokens.json" }],
-        "dark": [{ "$ref": "terminal/dark.tokens.json" }],
-        "gruvbox-light": [{ "$ref": "themes/gruvbox/terminal-light.tokens.json" }],
-        "gruvbox-dark": [{ "$ref": "themes/gruvbox/terminal-dark.tokens.json" }]
+        "light": [
+          {
+            "$ref": "terminal/light.tokens.json"
+          }
+        ],
+        "dark": [
+          {
+            "$ref": "terminal/dark.tokens.json"
+          }
+        ],
+        "gruvbox-light": [
+          {
+            "$ref": "themes/gruvbox/terminal-light.tokens.json"
+          }
+        ],
+        "gruvbox-dark": [
+          {
+            "$ref": "themes/gruvbox/terminal-dark.tokens.json"
+          }
+        ],
+        "everforest-light": [
+          {
+            "$ref": "themes/everforest/terminal-light.tokens.json"
+          }
+        ],
+        "everforest-dark": [
+          {
+            "$ref": "themes/everforest/terminal-dark.tokens.json"
+          }
+        ],
+        "solarized-light": [
+          {
+            "$ref": "themes/solarized/terminal-light.tokens.json"
+          }
+        ],
+        "solarized-dark": [
+          {
+            "$ref": "themes/solarized/terminal-dark.tokens.json"
+          }
+        ],
+        "catppuccin-light": [
+          {
+            "$ref": "themes/catppuccin/terminal-light.tokens.json"
+          }
+        ],
+        "catppuccin-dark": [
+          {
+            "$ref": "themes/catppuccin/terminal-dark.tokens.json"
+          }
+        ],
+        "rose-pine-light": [
+          {
+            "$ref": "themes/rose-pine/terminal-light.tokens.json"
+          }
+        ],
+        "rose-pine-dark": [
+          {
+            "$ref": "themes/rose-pine/terminal-dark.tokens.json"
+          }
+        ],
+        "tokyo-night-light": [
+          {
+            "$ref": "themes/tokyo-night/terminal-light.tokens.json"
+          }
+        ],
+        "tokyo-night-dark": [
+          {
+            "$ref": "themes/tokyo-night/terminal-dark.tokens.json"
+          }
+        ]
       },
       "default": "dark"
     }
   },
   "resolutionOrder": [
-    { "$ref": "#/sets/primitives" },
-    { "$ref": "#/sets/base" },
-    { "$ref": "#/modifiers/theme" },
-    { "$ref": "#/modifiers/input" },
-    { "$ref": "#/modifiers/motion" },
-    { "$ref": "#/modifiers/terminal" }
+    {
+      "$ref": "#/sets/primitives"
+    },
+    {
+      "$ref": "#/sets/base"
+    },
+    {
+      "$ref": "#/modifiers/theme"
+    },
+    {
+      "$ref": "#/modifiers/input"
+    },
+    {
+      "$ref": "#/modifiers/motion"
+    },
+    {
+      "$ref": "#/modifiers/terminal"
+    }
   ]
 }

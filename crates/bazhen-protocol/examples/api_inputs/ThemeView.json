@@ -33,6 +33,61 @@
     }
   },
   {
+    "name": "example 4",
+    "wire": {
+      "fields": {
+        "theme": "dark",
+        "look": "dark",
+        "colours": "everforest"
+      },
+      "lists": {}
+    }
+  },
+  {
+    "name": "example 5",
+    "wire": {
+      "fields": {
+        "theme": "dark",
+        "look": "dark",
+        "colours": "solarized"
+      },
+      "lists": {}
+    }
+  },
+  {
+    "name": "example 6",
+    "wire": {
+      "fields": {
+        "theme": "dark",
+        "look": "dark",
+        "colours": "catppuccin"
+      },
+      "lists": {}
+    }
+  },
+  {
+    "name": "example 7",
+    "wire": {
+      "fields": {
+        "theme": "dark",
+        "look": "dark",
+        "colours": "rose-pine"
+      },
+      "lists": {}
+    }
+  },
+  {
+    "name": "example 8",
+    "wire": {
+      "fields": {
+        "theme": "dark",
+        "look": "dark",
+        "colours": "tokyo-night"
+      },
+      "lists": {}
+    }
+  },
+  {
     "name": "example 1, with a field no version defines in each of its objects",
     "wire": {
       "fields": {
