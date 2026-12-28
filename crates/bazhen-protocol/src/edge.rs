@@ -516,6 +516,14 @@ fn launcher_digest(digest: Option<&str>) -> Result<(), Refused> {
 /// where the agent works.
 pub fn task_launch(launch: &Launch) -> Result<(), Refused> {
     holds(launch.cwd.as_deref() != Some(""), LAUNCH_CWD_RULE)?;
+    holds(
+        launch.started_from.as_deref() != Some(""),
+        "launch.startedFrom is a path",
+    )?;
+    holds(
+        launch.started_from.is_none() || (launch.cwd.is_none() && launch.worktree_of.is_none()),
+        "a launch takes startedFrom without cwd and worktreeOf, which say where the agent starts",
+    )?;
     let said = [
         launch.worktree.is_some(),
         launch.worktree_of.is_some(),
@@ -1165,6 +1173,35 @@ mod tests {
             [
                 None,
                 Some("launcherDigest is 64 lowercase hex digits".to_owned())
+            ]
+        );
+    }
+
+    #[test]
+    fn a_launch_says_where_whoever_asks_is_only_where_nothing_else_says_where_it_starts() {
+        let verdict = |more: Value| {
+            let mut launch = json!({ "harness": "codex", "startedFrom": "/w" });
+            for (key, value) in more.as_object().unwrap() {
+                launch[key] = value.clone();
+            }
+            let task =
+                json!({ "idempotencyKey": KEY, "title": "t", "brief": "b", "launch": launch });
+            verdict::<CreateTaskRequest>(&task).err()
+        };
+        let twice = "a launch takes startedFrom without cwd and worktreeOf, which say where the \
+                     agent starts";
+        assert_eq!(
+            [
+                verdict(json!({})),
+                verdict(json!({ "startedFrom": "" })),
+                verdict(json!({ "cwd": "/v" })),
+                verdict(json!({ "worktreeOf": "LK-214" })),
+            ],
+            [
+                None,
+                Some("launch.startedFrom is a path".to_owned()),
+                Some(twice.to_owned()),
+                Some(twice.to_owned()),
             ]
         );
     }

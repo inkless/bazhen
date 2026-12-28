@@ -193,8 +193,8 @@ const MODEL: &str = "the model to start it on, as its harness names it";
 const WORKTREE: &str = "give the agent a git worktree of its own, whatever its project says";
 const NO_WORKTREE: &str = "start the agent in the folder itself, not in a git worktree";
 const IN: &str = "the task whose worktree the agent starts in, as to review its work; without dir";
-const DIR: &str =
-    "the full path of the folder the agent starts in, any there is; yours unless given";
+const DIR: &str = "the full path of the folder the agent starts in, any there is; unless given, yours, or for a \
+     task of a project yours isn't part of, that project's";
 const FROM: &str = "the task whose commit the agent's new worktree starts from; main unless given";
 const TIMEOUT: &str = "how long to wait, in whole seconds; 60 unless given";
 

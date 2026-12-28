@@ -137,6 +137,21 @@ impl Worktrees {
         }))
     }
 
+    /// Whether `at` is in `folder`, or in a git worktree of a repository that is in it, or that it
+    /// is in. What git can't say of a folder counts as no.
+    pub(crate) async fn belongs(&self, at: &str, folder: &str) -> bool {
+        let home = real(folder);
+        let within = |path: &str| Path::new(path).starts_with(&home);
+        if within(&real(at)) {
+            return true;
+        }
+        let Ok(Some(main)) = self.git.main_of(at).await else {
+            return false;
+        };
+        within(&real(&main))
+            || matches!(self.git.main_of(folder).await, Ok(Some(other)) if other == main)
+    }
+
     /// Does `step`, answering what there is to say of the agent's folder.
     pub(crate) async fn take(&self, step: Step) -> Result<String, String> {
         let done = match step {

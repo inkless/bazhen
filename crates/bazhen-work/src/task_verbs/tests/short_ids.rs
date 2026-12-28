@@ -57,7 +57,7 @@ fn gives_each_task_the_next_number_of_its_project_however_it_is_made_and_answers
         &f,
         Some(&lead),
         "d",
-        &json!({ "parentTaskId": parent, "launch": { "harness": "claude-code" } }),
+        &json!({ "parentTaskId": parent, "launch": { "harness": "claude-code", "cwd": "~/repo" } }),
     );
     assert_eq!(part.0, 200, "{}", part.1);
     let under = asks(&f, None, "e", &json!({ "parentTaskId": parent }));
@@ -226,11 +226,11 @@ fn answers_a_start_repeated_by_its_task_s_other_id_as_it_first_did() {
     let (task, _) = makes(&f, Some(&lead), "a");
     let (open, _) = makes(&f, Some(&lead), "b");
     let parts = |key: &str, id: &str| {
-        let launch = json!({ "harness": "claude-code" });
+        let launch = json!({ "harness": "claude-code", "cwd": "~/repo" });
         let more = json!({ "parentTaskId": id, "launch": launch });
         asks(&f, Some(&lead), key, &more)
     };
-    let starts = |id: &str| start_as(&f, Some(&lead), id, "s", &json!({}));
+    let starts = |id: &str| start_as(&f, Some(&lead), id, "s", &json!({ "cwd": "~/repo" }));
     let started = [
         ["lr-1", "LR-1", &task].map(|id| parts("d", id)),
         [&task, "lr-1", "LR-1"].map(|id| parts("e", id)),

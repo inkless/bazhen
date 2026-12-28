@@ -101,6 +101,40 @@ fn each_task_has_a_worktree_its_agents_share_and_a_reviewer_joins_it() -> Res<()
     Ok(())
 }
 
+/// Whoever starts it is in the folder of another project, and names none.
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_task_started_from_another_projects_folder_has_a_worktree_of_its_own_projects_repository()
+-> Res<()> {
+    bazhen_test_signal::require_sandbox()?;
+    let model = FakeAnthropic::start()?;
+    let daemon = Daemon::start_with(&[("ANTHROPIC_BASE_URL", model.url())])?;
+    let work = daemon.work();
+    let other = daemon.home.join("other").display().to_string();
+    fs::create_dir(&other)?;
+    for of in [&work, &other] {
+        repository(of)?;
+    }
+    daemon.make_work_project("app")?;
+    let made = daemon.bazhen(&["projects", "add", "lark", &other])?;
+    assert_eq!(made.code, Some(0), "{}", made.out());
+    let task = ["create", "--title", "t", "--brief", "b"];
+    let (starter, _) = starts(&daemon, None, &[&task[..], &["--dir", &work]].concat())?;
+    let in_lark = [&["tasks"], &task[..], &["--project", "lark"]].concat();
+    for by in [None, Some(starter.id())] {
+        let open = daemon.bazhen(&in_lark)?.out();
+        let open = printed_after(&open, "created ")?;
+        let (agent, told) = starts(&daemon, by, &["start", &open])?;
+        let folder = daemon.shown_agent(agent.id())?.cwd;
+        assert!(
+            folder.ends_with(&format!("/worktrees/{open}/other")),
+            "{folder}"
+        );
+        assert!(told.contains("the folder of the project lark"), "{told}");
+    }
+    Ok(())
+}
+
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn an_agent_takes_anothers_worktree_away_once_that_one_is_closed_whoever_launched_it() -> Res<()> {

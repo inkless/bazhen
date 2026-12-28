@@ -393,3 +393,173 @@ fn a_worktree_that_can_t_be_made_fails_the_start_naming_the_way_without_and_leav
         "{said}"
     );
 }
+
+/// A fixture with two repositories in its home, `~/repo`, the project of its agents, and `~/other`,
+/// the project `lark`, and an open task of `lark` that nobody is on.
+fn with_a_task_of_another_project() -> (Fixture, PathBuf, String) {
+    let (f, home) = in_a_repository();
+    let other = home.join("other");
+    repository(&other);
+    with_project(&f, "lark", other.to_str().unwrap());
+    let task = made_in(&f, "c", "lark");
+    (f, home, task)
+}
+
+/// A task the human made in `project`.
+fn made_in(f: &Fixture, key: &str, project: &str) -> String {
+    let body = json!({ "idempotencyKey": key, "title": "t", "brief": "b", "project": project });
+    let made = create_as(f, None, &body);
+    assert_eq!(made.0, 200, "{}", made.1);
+    made.1["taskId"].as_str().unwrap().to_owned()
+}
+
+/// Where in `home` the agent of `task` works that `by` starts on it from `from`, naming no folder,
+/// and the first line of what the answer says of it.
+fn starts_from(
+    (f, home): (&Fixture, &Path),
+    by: Option<&AgentId>,
+    task: &str,
+    from: &Path,
+) -> (PathBuf, String) {
+    let body = match by {
+        None => json!({ "startedFrom": from }),
+        Some(agent) => {
+            moved_to(f, agent, from);
+            json!({})
+        }
+    };
+    let started = start_as(f, by, task, &format!("s-{task}-{}", by.is_some()), &body);
+    assert_eq!(started.0, 200, "{}", started.1);
+    let said = started.1["notice"].as_str().unwrap_or_default();
+    let said = said.lines().next().unwrap_or_default().to_owned();
+    let at = folder(f, &started);
+    (at.strip_prefix(home).unwrap().to_owned(), said)
+}
+
+#[test]
+fn a_start_from_outside_its_task_s_project_is_in_that_project_s_folder_and_says_so() {
+    let (f, home, task) = with_a_task_of_another_project();
+    let second = made_in(&f, "c2", "lark");
+    let repo = home.join("repo");
+    let said = format!(
+        "Started from {}, the folder of the project lark, as {} isn't part of it: --dir names \
+         another.",
+        home.join("other").display(),
+        repo.display()
+    );
+    let person = starts_from((&f, &home), None, &task, &repo);
+    let agent = starts_from((&f, &home), Some(&f.peer), &second, &repo);
+    let tree = |task: &str| Path::new("worktrees").join(f.called(task)).join("other");
+    assert_eq!(
+        [person, agent],
+        [(tree(&task), said.clone()), (tree(&second), said)]
+    );
+}
+
+#[test]
+fn a_new_task_s_agent_starts_in_the_folder_of_the_project_the_task_is_made_in() {
+    let (f, home, _) = with_a_task_of_another_project();
+    let mut body = launching("w", "worker", None);
+    body["project"] = json!("lark");
+    body["launch"]["startedFrom"] = json!("~/repo");
+    let answer = create_as(&f, None, &body);
+    let at = folder(&f, &answer);
+    assert!(at.starts_with(home.join("worktrees")), "{}", at.display());
+    assert!(at.ends_with("other"), "{}", at.display());
+}
+
+#[test]
+fn a_start_from_the_project_s_folder_or_a_worktree_of_its_repository_stays_where_it_is() {
+    let (f, home, task) = with_a_task_of_another_project();
+    let other = home.join("other");
+    let (below, beside) = (other.join("docs"), home.join("beside"));
+    std::fs::create_dir(&below).unwrap();
+    commit(&below, "page");
+    git(
+        &other,
+        &["worktree", "add", "--quiet", beside.to_str().unwrap()],
+    );
+    commit(&beside, "two");
+    let tasks = [
+        task,
+        made_in(&f, "c2", "lark"),
+        made_in(&f, "c3", "lark"),
+        made_in(&f, "c4", "lark"),
+    ];
+    let on = (&f, &*home);
+    let starts = [
+        starts_from(on, None, &tasks[0], &below),
+        starts_from(on, Some(&f.peer), &tasks[1], &below),
+        starts_from(on, None, &tasks[2], &beside),
+        starts_from(on, Some(&f.peer), &tasks[3], &beside),
+    ];
+    let within = ["other/docs", "other/docs", "other", "other"];
+    for ((task, (at, said)), within) in tasks.iter().zip(starts).zip(within) {
+        let tree = Path::new("worktrees").join(f.called(task)).join(within);
+        assert_eq!(at, tree);
+        assert!(!said.contains("--dir"), "{said}");
+    }
+}
+
+#[test]
+fn a_start_in_a_worktree_of_a_repository_below_the_project_s_folder_stays_there() {
+    let (f, home) = in_a_repository();
+    let all = home.join("all");
+    let (one, beside) = (all.join("one"), home.join("beside"));
+    repository(&one);
+    git(
+        &one,
+        &["worktree", "add", "--quiet", beside.to_str().unwrap()],
+    );
+    with_project(&f, "lark", all.to_str().unwrap());
+    let task = made_in(&f, "c", "lark");
+    let (at, said) = starts_from((&f, &home), None, &task, &beside);
+    assert_eq!(at, Path::new("worktrees").join(f.called(&task)).join("one"));
+    assert!(!said.contains("--dir"), "{said}");
+}
+
+#[test]
+fn a_folder_named_for_a_start_wins_over_its_task_s_project() {
+    let (f, home, task) = with_a_task_of_another_project();
+    let started = start(&f, &task, "s", &json!({}));
+    let tree = Path::new("worktrees").join(f.called(&task)).join("repo");
+    assert_eq!(folder(&f, &started), home.join(tree));
+    let notice = started.1["notice"].as_str().unwrap();
+    assert!(!notice.contains("--dir"), "{notice}");
+}
+
+#[test]
+fn refuses_a_start_whose_task_s_project_has_lost_its_folder_naming_dir_and_launching_nothing() {
+    let (f, home, task) = with_a_task_of_another_project();
+    std::fs::rename(home.join("other"), home.join("moved")).unwrap();
+    let before = agents(&f);
+    let refused = start_as(&f, None, &task, "s", &json!({ "startedFrom": "~/repo" }));
+    assert_eq!(
+        (refused.0, refused.1["message"].as_str(), agents(&f)),
+        (
+            400,
+            Some(
+                format!(
+                    "the folder of the project lark can't be started in: {} does not exist. Name \
+                     another with --dir",
+                    home.join("other").display()
+                )
+                .as_str()
+            ),
+            before
+        )
+    );
+}
+
+#[test]
+fn a_task_in_no_project_or_in_one_without_a_folder_starts_where_its_start_is() {
+    let (f, home) = in_a_repository();
+    with_project(&f, "bare", "");
+    let tasks = [made(&f, "c", "b"), made_in(&f, "c2", "bare")];
+    for task in tasks {
+        let (at, said) = starts_from((&f, &home), None, &task, &home.join("repo"));
+        let tree = Path::new("worktrees").join(f.called(&task)).join("repo");
+        assert_eq!(at, tree);
+        assert!(!said.contains("--dir"), "{said}");
+    }
+}

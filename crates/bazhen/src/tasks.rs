@@ -967,9 +967,10 @@ impl Verb<'_> {
         })
     }
 
-    /// The new agent `--launch` asks for, none without it. A person's starts where the command
-    /// runs unless `--dir` says where, and through a launcher only as they were shown it; an
-    /// agent's starts in that agent's own directory, which the daemon knows.
+    /// The new agent `--launch` asks for, none without it. Unless `--dir` says where it starts, the
+    /// daemon settles that from its task's project and from where a person runs the command, or an
+    /// agent's own directory, which it knows. A person's starts through a launcher only as they were
+    /// shown it.
     fn launch(&self, out: &mut Out) -> Step<Option<Launch>> {
         if self.has("name") {
             return usage(
@@ -1014,10 +1015,8 @@ impl Verb<'_> {
         }
         let (harness, through) = self.started_on(on, launcher.as_ref())?;
         let person = self.me()?.is_none();
-        let cwd = match self.value("dir") {
-            Some(dir) => Some(start_dir(dir)),
-            None => (person && !self.has("in")).then(|| start_dir(".")),
-        };
+        let cwd = self.value("dir").map(start_dir);
+        let here = person && cwd.is_none() && !self.has("in");
         let shown = through.as_ref().filter(|_| person);
         // A task on another computer is refused, so its launcher is about to run nothing.
         if let Some(launcher) = shown.filter(|launcher| !launcher.remote) {
@@ -1027,6 +1026,7 @@ impl Verb<'_> {
             harness,
             preset,
             cwd,
+            started_from: here.then(|| start_dir(".")),
             launcher_digest: shown.and_then(|launcher| launcher.digest.clone()),
             launcher: through.map(|launcher| launcher.name),
             model,

@@ -31,7 +31,7 @@ use super::{
     presets, task_of,
 };
 use crate::presets::preset_labels;
-use crate::store::projects::{gives_worktrees, labelled};
+use crate::store::projects::{folder_of, gives_worktrees, labelled};
 use crate::store::task_reads::TaskReads;
 use crate::store::tasks::{NewTask, create_task, project_of};
 use crate::task_mail::named;
@@ -78,6 +78,14 @@ pub struct StartTaskRequest {
     )]
     #[cfg_attr(feature = "schema", schemars(with = "String", length(min = 1)))]
     pub cwd: Option<String>,
+    /// Where whoever starts it is, in place of `cwd`, as a create's `launch.startedFrom`.
+    #[serde(
+        default,
+        deserialize_with = "bazhen_protocol::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "String", length(min = 1)))]
+    pub started_from: Option<String>,
     #[serde(
         default,
         deserialize_with = "bazhen_protocol::nullable::optional",
@@ -146,6 +154,7 @@ impl StartTaskRequest {
             harness: self.harness,
             preset: self.preset.clone(),
             cwd: self.cwd.clone(),
+            started_from: self.started_from.clone(),
             launcher: self.launcher.clone(),
             launcher_digest: self.launcher_digest.clone(),
             model: self.model.clone(),
@@ -267,9 +276,47 @@ struct Given {
 /// that agent's.
 struct Place {
     cwd: String,
+    /// The task's project, where nothing asked for `cwd` itself: the agent starts in its folder
+    /// unless `cwd` belongs to it.
+    home: Option<Home>,
     /// None for the launch's own, found by where it starts.
     project: Option<NameOrNone>,
     worktree: Worktree,
+}
+
+/// A project's name and folder.
+struct Home {
+    project: String,
+    folder: String,
+}
+
+impl Place {
+    /// This place, moved to the project's folder where its own doesn't belong to that project, and
+    /// what there is to say of the move. A project's folder that is gone refuses the start, which
+    /// would else work on that project's task in a folder of something else.
+    async fn at_home(self, core: &RouteCore) -> Result<(Self, Option<String>), Granting> {
+        let Some(home) = &self.home else {
+            return Ok((self, None));
+        };
+        if core.belongs(&self.cwd, &home.folder).await? {
+            return Ok((self, None));
+        }
+        let Home { project, folder } = home;
+        let cwd = core.folder(folder.clone()).await.map_err(|err| match err {
+            LaunchError::Refused(err) => Granting::Send(Undelivered::invalid(format!(
+                "the folder of the project {project} can't be started in: {err}. Name another \
+                     with --dir"
+            ))),
+            LaunchError::Unavailable => Granting::NoTerminals,
+            LaunchError::Also(never) => match never {},
+        })?;
+        let said = format!(
+            "Started from {cwd}, the folder of the project {project}, as {} isn't part of it: --dir \
+             names another.",
+            self.cwd
+        );
+        Ok((Self { cwd, ..self }, Some(said)))
+    }
 }
 
 impl Starting {
@@ -302,6 +349,7 @@ impl Starting {
             Ok(place) => place,
             Err(prior) => return Ok(prior),
         };
+        let (place, moved) = place.at_home(core).await?;
         let agent = this.agent(place, &presets)?;
         let (start, folders) = (Arc::clone(&this), core.folders());
         let launched = acting
@@ -326,10 +374,13 @@ impl Starting {
                 wrote: Some(response),
                 folder,
                 ..
-            }) => Ok(CreateTaskResponse {
-                notice: folder,
-                ..response
-            }),
+            }) => {
+                let said: Vec<String> = moved.into_iter().chain(folder).collect();
+                Ok(CreateTaskResponse {
+                    notice: (!said.is_empty()).then(|| said.join("\n")),
+                    ..response
+                })
+            }
             // A launch its key already made, by a request like this one that ran beside it: what
             // that request answered.
             Ok(LaunchedNamed { wrote: None, .. }) => acting
@@ -385,12 +436,29 @@ impl Starting {
             }
         };
         let worktree = self.worktree(gated)?;
+        let asked = self.launch.cwd.is_some() || self.launch.worktree_of.is_some();
+        let home = match &project {
+            Some(project) if !asked => folder_of(gated, project)?.map(|folder| Home {
+                project: project.clone(),
+                folder,
+            }),
+            _ => None,
+        };
+        let from = self
+            .launch
+            .cwd
+            .as_ref()
+            .or(self.launch.started_from.as_ref());
         let Some(by) = &self.caller else {
             let cwd = match &worktree {
                 // The launch finds it from the worktree.
                 Worktree::Of(_) => String::new(),
-                _ => self.launch.cwd.clone().ok_or_else(|| {
-                    Undelivered::invalid("say where the agent works, in launch.cwd".to_owned())
+                _ => from.cloned().ok_or_else(|| {
+                    Undelivered::invalid(
+                        "say where the agent works, in launch.cwd, or where you are, in \
+                         launch.startedFrom"
+                            .to_owned(),
+                    )
                 })?,
             };
             // No project's folder holds a worktree, so the launch can't find it from there.
@@ -403,6 +471,7 @@ impl Starting {
             };
             return Ok(Place {
                 cwd,
+                home,
                 project: project.map(NameOrNone::Name),
                 worktree,
             });
@@ -418,7 +487,8 @@ impl Starting {
             What::Open(_) => project.or(owns),
         };
         Ok(Place {
-            cwd: self.launch.cwd.clone().unwrap_or(own.cwd),
+            cwd: from.cloned().unwrap_or(own.cwd),
+            home,
             project: Some(project.map_or(NameOrNone::None, NameOrNone::Name)),
             worktree,
         })

@@ -205,6 +205,13 @@ pub(crate) const KNOWN_MISMATCHES: Known<'static> = &[
         LONE,
     ),
     (
+        "CreateTaskRequest",
+        "/launch/startedFrom",
+        "loneSurrogate",
+        OWNER_STRINGS,
+        LONE,
+    ),
+    (
         "DismissNoticeRequest",
         "/idempotencyKey",
         "loneSurrogate",
