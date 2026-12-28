@@ -55,7 +55,12 @@ export function ShellPane({
   );
   if (!hasTerminal(shell)) {
     return (
-      <section aria-label={shell.label} className="shell-well" data-terminal={shell.theme}>
+      <section
+        aria-label={shell.label}
+        className="shell-well"
+        data-shell-id={shell.id}
+        data-terminal={shell.theme}
+      >
         {over(null)}
       </section>
     );
@@ -65,6 +70,7 @@ export function ShellPane({
       terminalId={shell.id}
       generation={shell.generation}
       kind="shell"
+      keepsTyped={shell.state === "running" && !pending}
       theme={shell.theme}
       label={shell.label}
       head={over}

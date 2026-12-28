@@ -39,6 +39,8 @@ export const OPENING: ViewState = {
 export interface Look {
   readonly kind: TerminalKind;
   readonly theme: TuiTheme;
+  /** Whether what is typed before it is first attached waits for that. */
+  readonly keepsTyped: boolean;
   readonly colours: Colours;
   readonly keyMap: KeyMap;
   readonly settings: TerminalSettings;
@@ -110,6 +112,7 @@ function openView(
         {
           terminalId,
           kind: () => now.kind,
+          keepsTyped: () => now.keepsTyped,
           keyMap: () => now.keyMap,
           theme: now.theme,
           colours: now.colours,

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { navigate, navigateFromHere } from "./router.tsx";
+import { draw, isIn, key, point, told } from "./drawn-terminal.fixture.ts";
 import { focusTerminal, followPresses, inputOf } from "./terminal-focus.ts";
 
 let stop = () => {};
@@ -14,37 +15,6 @@ afterEach(() => {
   document.body.replaceChildren();
   window.history.replaceState(null, "", "/");
 });
-
-/** Draws the terminal `id` in a pane of `of`'s own, and gives its input. */
-function draw(id: string, of?: { agent: string }) {
-  const host = document.createElement("div");
-  host.className = "terminal-host";
-  host.dataset["terminalId"] = id;
-  const input = host.appendChild(document.createElement("textarea"));
-  input.className = "xterm-helper-textarea";
-  if (of === undefined) document.body.append(host);
-  else {
-    const room = document.createElement("div");
-    room.className = "agent-room";
-    room.dataset["agent"] = of.agent;
-    const pane = room.appendChild(document.createElement("div"));
-    pane.className = "docked-room-main";
-    pane.append(host);
-    document.body.append(room);
-  }
-  return input;
-}
-
-/** Lets the page's observers hear of what was drawn. */
-const told = () => new Promise<void>((resolve) => void setTimeout(resolve));
-
-const key = (type: string, code: string, more: KeyboardEventInit = {}) =>
-  new KeyboardEvent(type, { code, key: code, bubbles: true, cancelable: true, ...more });
-
-const point = (pointerType: string) =>
-  window.dispatchEvent(new PointerEvent("pointerdown", { pointerType }));
-
-const isIn = (input: HTMLElement) => document.activeElement === input;
 
 describe("focusTerminal", () => {
   it("focuses the terminal asked for once it is drawn, not another drawn before it", async () => {
@@ -109,6 +79,8 @@ describe("focusTerminal", () => {
   });
 });
 
+const repeat = () => key("keydown", "Enter", { repeat: true });
+
 /** The keys the terminal is sent, of those pressed after Enter opened it. */
 function sentAfterEnter(...events: KeyboardEvent[]) {
   const input = draw("one");
@@ -126,7 +98,6 @@ function sentAfterEnter(...events: KeyboardEvent[]) {
 
 describe("followPresses", () => {
   it("keeps the key that opened a terminal from it, its keypress and its repeats", () => {
-    const repeat = () => key("keydown", "Enter", { repeat: true });
     expect(sentAfterEnter(key("keypress", "Enter"), repeat(), repeat())).toEqual([]);
   });
 

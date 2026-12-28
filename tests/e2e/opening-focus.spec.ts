@@ -3,6 +3,7 @@ import { launchProbe } from "./probe.ts";
 import { workDir } from "./env.ts";
 import { appPage, expect, screen, test, newContext } from "./page.ts";
 import { closeLater, closeOpenedShells, input, openShell, probe, PROMPT } from "./shell-page.ts";
+import { routeStreams } from "./streams.ts";
 
 // Opening an agent or a shell puts focus in its terminal, and the key that opened it never reaches
 // the program: an agent may be asking a question that Enter answers.
@@ -28,6 +29,16 @@ async function attached(page: Page) {
     .toContain("key-probe ready");
 }
 
+/** Keeps each ask to open a shell from the daemon until the answered function is called. */
+async function holdOpens(page: Page) {
+  const { promise: held, resolve: answer } = Promise.withResolvers<void>();
+  await page.route("**/v1/shells", async (route) => {
+    await held;
+    await route.continue();
+  });
+  return answer;
+}
+
 /** Holds `key` down on what has focus: a press, then its repeats, once `drawn` holds. */
 async function hold(page: Page, key: string, drawn: () => Promise<void>) {
   await page.keyboard.down(key);
@@ -51,30 +62,31 @@ test("Enter held on a shell's line opens it and focuses its terminal, and sends 
   expect(received(before).match(/0d/g)).toHaveLength(1);
 });
 
-test("a new shell of the rail's takes focus, and none from someone who typed since", async ({
+test("a new shell of the rail's takes focus though Shift was pressed since, and none from someone who clicked elsewhere", async ({
   page,
 }) => {
   await page.goto(appPage("/tasks"));
   const made = rail(page).getByRole("button", { name: "New shell" });
-  const opened = async () => {
+  /** Presses New shell, does `act` before it is open, and gives the shell's input. */
+  const openAfter = async (act: () => Promise<void>) => {
+    const answer = await holdOpens(page);
+    const from = page.url();
+    await made.click();
+    await act();
+    answer();
+    await expect(page).not.toHaveURL(from);
     await expect(page).toHaveURL(/\/shells\/term_[0-9a-f]+$/);
-    closeLater(page.url().split("/").at(-1) ?? "");
-    await expect(input(page)).toBeAttached();
+    await page.unroute("**/v1/shells");
+    const id = page.url().split("/").at(-1) ?? "";
+    closeLater(id);
+    await expect(inputOf(page, id)).toBeAttached();
+    return inputOf(page, id);
   };
-  await made.click();
-  await opened();
-  await expect(input(page)).toBeFocused();
+  await expect(await openAfter(() => page.keyboard.press("Shift"))).toBeFocused();
   await page.getByRole("banner").getByRole("link", { name: "Tasks", exact: true }).click();
-  const { promise: held, resolve: answer } = Promise.withResolvers<void>();
-  await page.route("**/v1/shells", async (route) => {
-    await held;
-    await route.continue();
-  });
-  await made.click();
-  await page.keyboard.press("Shift");
-  answer();
-  await opened();
-  await expect(input(page)).not.toBeFocused();
+  await expect(page).toHaveURL(/\/tasks$/);
+  const other = await openAfter(() => page.getByRole("main").click({ position: { x: 4, y: 4 } }));
+  await expect(other).not.toBeFocused();
 });
 
 /** The shell a key opened from the page at `from`, once it is typed in and at its prompt. */
@@ -120,6 +132,91 @@ test("a key opens a standalone shell to type in from any page, and others step b
   await page.keyboard.press("Control+Shift+BracketLeft");
   await expect(page).toHaveURL(new RegExp(`/shells/${second}$`));
   await expect(inputOf(page, second)).toBeFocused();
+});
+
+test("what is typed in a shell before it is attached reaches it, in order, once it is", async ({
+  page,
+}) => {
+  const id = await openShell(page, { cwd: workDir() });
+  const streams = await routeStreams(page);
+  await page.goto(appPage("/tasks"));
+  const release = streams.holdNew();
+  await rail(page).locator(`a[href="/shells/${id}"]`).click();
+  await expect(inputOf(page, id)).toBeFocused();
+  await expect.poll(() => streams.heldOnNewest()).toContain("attached");
+  await page.keyboard.type("echo one-");
+  release();
+  await page.keyboard.type("two");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => screen(page, id), { timeout: 15_000 }).toMatch(/^one-two\s*$/m);
+});
+
+for (const [where, chord] of [
+  ["a standalone shell", "Control+Shift+Alt+KeyT"],
+  ["a shell beside the agent", "Control+Shift+Backslash"],
+] as const) {
+  test(`what is typed right after the key for ${where} is its own, and none of it the agent's`, async ({
+    page,
+  }) => {
+    const program = await launchProbe(page);
+    await typing(own(page)).focus();
+    const before = program.mark();
+    const answer = await holdOpens(page);
+    const asked = page.waitForRequest("**/v1/shells");
+    await page.keyboard.press(chord);
+    await asked;
+    // Pressed again before it is open, it asks for no second one.
+    await page.keyboard.press(chord);
+    await page.keyboard.type("echo $((40 + 1))");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("echo one-");
+    const answered = page.waitForResponse("**/v1/shells");
+    answer();
+    const id = String(Reflect.get(Object(await (await answered).json()), "terminalId"));
+    closeLater(id);
+    await expect(inputOf(page, id)).toBeFocused();
+    await page.keyboard.type("two");
+    await page.keyboard.press("Enter");
+    // What is typed as the first runs is echoed before what it prints.
+    await expect
+      .poll(() => screen(page, id), { timeout: 15_000 })
+      .toMatch(/41\s*$[^]*^one-two\s*$/m);
+    // Focus is reported as it moves.
+    expect(program.received(before).replaceAll(/1b5b(?:49|4f)/g, "")).toBe("");
+  });
+}
+
+test("nothing typed for a shell that didn't open reaches the agent, nor the next shell", async ({
+  page,
+}) => {
+  const program = await launchProbe(page);
+  await typing(own(page)).focus();
+  const before = program.mark();
+  const { promise: held, resolve: refuse } = Promise.withResolvers<void>();
+  await page.route(
+    "**/v1/shells",
+    async (route) => {
+      await held;
+      await route.abort();
+    },
+    { times: 1 },
+  );
+  const asked = page.waitForRequest("**/v1/shells");
+  await page.keyboard.press("Control+Shift+Alt+KeyT");
+  await asked;
+  await page.keyboard.type("echo lost");
+  await page.keyboard.press("Enter");
+  refuse();
+  await expect(page.getByText("No new shell was opened.")).toBeVisible();
+
+  const from = page.url();
+  await page.keyboard.press("Control+Shift+Alt+KeyT");
+  const id = await madeFrom(page, from);
+  await page.keyboard.type("echo $((40 + 2))");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => screen(page, id)).toMatch(/^42\s*$/m);
+  expect(await screen(page, id)).not.toContain("lost");
+  expect(program.received(before).replaceAll(/1b5b(?:49|4f)/g, "")).toBe("");
 });
 
 test("in the desktop window a standalone shell opens on its new tab's key and closes on W, back to the one before", async ({
@@ -183,11 +280,7 @@ test("Enter held on an action of Go to never reaches the agent focus goes back t
   const program = await launchProbe(page);
   await typing(own(page)).focus();
   const before = program.mark();
-  const { promise: held, resolve: answer } = Promise.withResolvers<void>();
-  await page.route("**/v1/shells", async (route) => {
-    await held;
-    await route.continue();
-  });
+  const answer = await holdOpens(page);
   // By its key, so that closing it puts focus back in the terminal.
   await page.keyboard.press("Control+Shift+KeyK");
   const goTo = page.getByRole("dialog", { name: "Go to" });
@@ -195,13 +288,16 @@ test("Enter held on an action of Go to never reaches the agent focus goes back t
   await expect(goTo.locator('[data-key="action:shell.new"][data-focused]')).toBeVisible();
   // The shell isn't open yet, so the repeats come with focus back in the agent's terminal.
   await hold(page, "Enter", () => expect(typing(own(page))).toBeFocused());
+  // Pressed anew, a key is the shell's.
   await page.keyboard.press("z");
-  await expect.poll(() => program.received(before)).toMatch(/7a$/);
-  expect(program.received(before)).not.toContain("0d");
   answer();
   const made = dock(page).getByRole("tab");
   await expect(made).toHaveCount(1, { timeout: 15_000 });
-  closeLater((await made.getAttribute("data-key")) ?? "");
+  const id = (await made.getAttribute("data-key")) ?? "";
+  closeLater(id);
+  await expect.poll(() => screen(page, id), { timeout: 15_000 }).toMatch(/z\s*$/m);
+  // Focus is reported as it moves.
+  expect(program.received(before).replaceAll(/1b5b(?:49|4f)/g, "")).toBe("");
 });
 
 test("an agent's line keeps focus while the arrows move along the list", async ({ page }) => {

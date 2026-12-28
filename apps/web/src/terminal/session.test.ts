@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { withoutEventReports } from "@bazhen/protocol/web";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { StreamEnv } from "../client/terminal-stream.ts";
 import { fakeCanvas } from "./canvas.fixture.ts";
@@ -7,10 +8,11 @@ import { DEFAULT_KEY_MAP } from "./keymap.ts";
 import { lastRoomReader } from "./last-room.fixture.ts";
 import { COPY_HELD_MS } from "./pending-copy.ts";
 import { ROOM_HELD_MS } from "./room.ts";
-import { GRID_ARRIVES_MS, type SessionEvents, openSession } from "./session.ts";
+import { GRID_ARRIVES_MS, NOT_SENT, type SessionEvents, openSession } from "./session.ts";
 import { BUILT_IN, type TerminalSettings } from "./settings.ts";
 import { CLICK_SETTLES_MS, FOCUS_SETTLES_MS } from "./take-on-focus.ts";
 import { base64, fakeStreams } from "./terminal.fixture.ts";
+import { KEPT_FOR_MS, giveTyped, keepTyped } from "./typed-early.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -87,6 +89,7 @@ const open = (
   settings: TerminalSettings = BUILT_IN,
   events: SessionEvents = EVENTS,
   copy: Copy | null = null,
+  keepsTyped: () => boolean = () => true,
 ) =>
   openSession(
     host,
@@ -94,6 +97,7 @@ const open = (
     {
       terminalId: "term",
       kind: () => "shell",
+      keepsTyped,
       keyMap: () => DEFAULT_KEY_MAP,
       theme: "dark",
       colours: "bazhen",
@@ -446,7 +450,8 @@ it("leaves a terminal alone as its stream comes back, though focus came just bef
 it("takes over a terminal as it attaches, though a key was pressed before it could be sent", async () => {
   vi.useFakeTimers();
   const { host } = box(132, 43);
-  const session = open(fakeStreams(ON_A_PHONE), host);
+  // As in an agent's, which keeps no key until then.
+  const session = open(fakeStreams(ON_A_PHONE), host, BUILT_IN, EVENTS, null, () => false);
   session.focus();
   session.press("tab");
   await pass(FOCUS_SETTLES_MS * 2);
@@ -1011,4 +1016,200 @@ it("pastes only where the program takes a paste as one", async () => {
     false,
     ["a", "\u001B[200~b\nc\u001B[201~"],
   ]);
+});
+
+/** A shell whose daemon answers once `attach` is called, with what is typed in it meanwhile. */
+function openSlowly(
+  scene: Partial<Parameters<typeof fakeStreams>[0]> = {},
+  keepsTyped?: () => boolean,
+) {
+  vi.useFakeTimers();
+  const { host } = box(132, 43);
+  let visible = true;
+  const looks = new Set<() => void>();
+  const env = fakeStreams({ screen: "$ ", drivenFrom: null, ...scene });
+  const answers: (() => void)[] = [];
+  const losses: (() => void)[] = [];
+  const socket: StreamEnv["socket"] = (path, events) => {
+    losses.push(() => events.close(1006));
+    return env.socket(path, { ...events, open: () => void answers.push(() => events.open()) });
+  };
+  const notices: (string | null)[] = [];
+  const session = open(
+    {
+      ...env,
+      socket,
+      visible: () => visible,
+      onVisibility: (look) => {
+        looks.add(look);
+        return () => void looks.delete(look);
+      },
+    },
+    host,
+    BUILT_IN,
+    { ...EVENTS, notice: (said) => void notices.push(said) },
+    null,
+    keepsTyped,
+  );
+  session.focus();
+  const input = host.querySelector("textarea");
+  if (input === null) throw new Error("the terminal has no input");
+  return {
+    session,
+    input,
+    notices,
+    type: (text: string) => session.claude.type(text),
+    paste(text: string) {
+      const clipboardData = new DataTransfer();
+      clipboardData.setData("text/plain", text);
+      input.dispatchEvent(
+        new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }),
+      );
+    },
+    lose: () => losses.at(-1)?.(),
+    toBackground() {
+      visible = false;
+      for (const look of looks) look();
+      visible = true;
+      for (const look of looks) look();
+    },
+    async attach() {
+      await pass(0);
+      for (const answer of answers.splice(0)) answer();
+      await pass(10);
+    },
+    close() {
+      session.close();
+      vi.useRealTimers();
+    },
+  };
+}
+
+type SlowShell = ReturnType<typeof openSlowly>;
+
+/** What the program was sent, less the asks for the lease. */
+const typedIn = () =>
+  sent()
+    .filter((each) => each !== "<engage>")
+    .join("");
+
+it("sends what is typed in a shell before it is attached once it is, in order, before what follows", async () => {
+  const shell = openSlowly();
+  shell.type("ec");
+  shell.session.press("tab");
+  const before = typedIn();
+  await shell.attach();
+  shell.type("o");
+  const all = typedIn();
+  shell.close();
+  expect([before, all, shell.notices]).toEqual(["", "ec\to", []]);
+});
+
+it("takes a shell another view drives over once, with this window's size, as what was typed lands", async () => {
+  const shell = openSlowly(ON_A_PHONE);
+  shell.type("ls");
+  await shell.attach();
+  await pass(FOCUS_SETTLES_MS * 4);
+  const all = [...sent()];
+  shell.close();
+  expect([all, lastAsked()]).toEqual([["<engage>", "\x1b[I", "ls"], "132x43"]);
+});
+
+it("sends a paste as the shell asks for one by the time it is attached", async () => {
+  const shell = openSlowly({ screen: "\x1b[?2004h$ " });
+  shell.type("a");
+  shell.paste("one\ntwo");
+  shell.type("b");
+  await shell.attach();
+  const all = typedIn();
+  shell.close();
+  expect(all).toBe("a\x1b[200~one\rtwo\x1b[201~b");
+});
+
+it("sends no answer of its own to what the first screen asks a terminal, only what was typed", async () => {
+  // Where the cursor is, what the terminal is, its background, and to be told of focus.
+  const shell = openSlowly({ screen: "\x1b[6n\x1b[c\x1b]11;?\x07\x1b[?1004h$ " });
+  shell.type("ls");
+  await shell.attach();
+  const all = withoutEventReports(typedIn());
+  shell.close();
+  expect(all).toBe("ls");
+});
+
+it("drops all that waited too long for a shell, says so once it is attached, until the next key", async () => {
+  const shell = openSlowly();
+  shell.type("rm -r ");
+  await pass(KEPT_FOR_MS);
+  shell.type("build");
+  await shell.attach();
+  const said = [...shell.notices];
+  shell.type("x");
+  const all = typedIn();
+  shell.close();
+  expect([said, all, shell.notices]).toEqual([[NOT_SENT], "x", [NOT_SENT, null]]);
+});
+
+it.each([
+  ["its first connection is lost", async (shell: SlowShell) => shell.lose()],
+  [
+    "the person leaves it",
+    async ({ session }: SlowShell) => {
+      session.shown(false);
+      await pass(0);
+      session.shown(true);
+    },
+  ],
+  ["its page goes to the background", async (shell: SlowShell) => shell.toBackground()],
+])("drops what is typed in a shell before it is attached when %s", async (_, happen) => {
+  const shell = openSlowly();
+  shell.type("ls");
+  await happen(shell);
+  await pass(1_000);
+  await shell.attach();
+  shell.type("x");
+  const all = typedIn();
+  shell.close();
+  expect(all).toBe("x");
+});
+
+it("keeps what is typed in a shell moved on the page in one turn", async () => {
+  const shell = openSlowly();
+  shell.type("ls");
+  shell.session.shown(false);
+  shell.session.shown(true);
+  await shell.attach();
+  const all = typedIn();
+  shell.close();
+  expect(all).toBe("ls");
+});
+
+it.each([
+  ["for an agent's terminal", () => false],
+  [
+    "for a shell that has ended by the time it is attached",
+    vi.fn<() => boolean>(() => false).mockReturnValueOnce(true),
+  ],
+])("sends nothing typed before it is attached %s", async (_, keepsTyped) => {
+  const shell = openSlowly({}, keepsTyped);
+  shell.type("y");
+  await shell.attach();
+  const all = typedIn();
+  shell.close();
+  expect(all).toBe("");
+});
+
+it.each([
+  ["before it is attached", async () => undefined],
+  ["once it is attached", (shell: SlowShell) => shell.attach()],
+])("takes what was typed for it before it had focus, %s", async (_, first) => {
+  const shell = openSlowly();
+  await first(shell);
+  const typed = keepTyped(window);
+  typed.keep({ text: "l" });
+  giveTyped(shell.input, typed);
+  shell.type("s");
+  await shell.attach();
+  const all = typedIn();
+  shell.close();
+  expect(all).toBe("ls");
 });

@@ -29,6 +29,11 @@ export interface TerminalProps {
   readonly kind: TerminalKind;
   /** The terminal set its program was started for, which it is drawn in whatever the page's. */
   readonly theme: TuiTheme;
+  /**
+   * Whether what is typed before it is attached waits for that: only where it can answer nothing
+   * the person hasn't seen, as in a shell that runs.
+   */
+  readonly keepsTyped?: boolean;
   /** What a screen reader calls it. */
   readonly label: string;
   /** Draws the head above the well, placing who drives when that is another view. */
@@ -43,7 +48,15 @@ export const Terminal = (props: TerminalProps) => (
   <Shown key={`${props.terminalId}:${props.generation}`} {...props} />
 );
 
-function Shown({ terminalId, generation, kind, theme, label, head }: TerminalProps) {
+function Shown({
+  terminalId,
+  generation,
+  kind,
+  theme,
+  keepsTyped = false,
+  label,
+  head,
+}: TerminalProps) {
   const env = useStreams();
   const guardsClose = use(GuardsCloseContext);
   const settings = use(SettingsContext);
@@ -57,6 +70,7 @@ function Shown({ terminalId, generation, kind, theme, label, head }: TerminalPro
   const look = useRef({
     kind,
     theme,
+    keepsTyped,
     colours,
     keyMap,
     settings,
@@ -74,6 +88,7 @@ function Shown({ terminalId, generation, kind, theme, label, head }: TerminalPro
     look.current = {
       kind,
       theme,
+      keepsTyped,
       colours,
       keyMap,
       settings,
@@ -82,7 +97,7 @@ function Shown({ terminalId, generation, kind, theme, label, head }: TerminalPro
       leadOf,
     };
     view.current?.look(look.current);
-  }, [kind, theme, colours, keyMap, settings, hasBar, copy, leadOf]);
+  }, [kind, theme, keepsTyped, colours, keyMap, settings, hasBar, copy, leadOf]);
 
   // Before the page is painted, so a terminal shown again is there from the first frame.
   useLayoutEffect(() => {

@@ -36,6 +36,7 @@ afterEach(() => {
 
 const LOOK: Look = {
   kind: "shell",
+  keepsTyped: true,
   theme: "dark",
   colours: "bazhen",
   keyMap: DEFAULT_KEY_MAP,

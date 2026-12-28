@@ -11,6 +11,7 @@ import { currentBehind, entryOf, fileStands } from "./history-entry.ts";
 import { openFiles } from "./open-files.ts";
 import { parseRoute, pathOf, type Route, placeAt, type RouteOf } from "./routes.ts";
 import { focusOpened, pressesNow } from "./terminal-focus.ts";
+import type { TypeAhead } from "./type-ahead.ts";
 
 /** Calls `listener` whenever the page's path changes: back, forward, or `navigate`. */
 function subscribe(listener: () => void): () => void {
@@ -209,13 +210,16 @@ export function dropFile(id: string): void {
 /**
  * `navigate` for an answer that is yet to come: it goes only if the page is still where it was
  * when this was called, so nobody who has gone elsewhere since is taken away from there. Focus goes
- * along only if they have pressed nothing since.
+ * along only if they have pressed nothing since. `typed` is what they type meanwhile for the shell
+ * the answer gives.
  */
-export function navigateFromHere(): (route: Route) => void {
+export function navigateFromHere(typed?: TypeAhead): (route: Route) => void {
   const from = currentPath();
   const since = pressesNow();
   return (route) => {
-    if (currentPath() === from) navigate(route, { since });
+    if (currentPath() !== from) return typed?.stop();
+    if (route.name === "shell") typed?.for(route.id);
+    navigate(route, { since });
   };
 }
 
@@ -226,7 +230,8 @@ export function navigateFromHere(): (route: Route) => void {
 export function navigateInstead(route: Route): void {
   replaceWith(route);
   window.dispatchEvent(new PopStateEvent("popstate"));
-  focusOpened(route);
+  // Nothing typed is kept for it: that was meant for the one that is gone.
+  focusOpened(route, { since: pressesNow() });
 }
 
 /** A click the page should take in place: the main button, with no key that opens elsewhere. */

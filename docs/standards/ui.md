@@ -488,6 +488,13 @@ and scrolls to the rest, with Close keyboard always in sight beside them. A held
 the bar has no auto-repeat yet.
 Stacking goes by `--z-key-bar` and `--z-modal`; a terminal's host isolates xterm.js's own layers.
 
+What is typed for a shell that is being opened waits for it: from the press on in
+`apps/web/src/shell/type-ahead.ts`, which keeps it from whatever has focus still, and from focus
+until the view attaches in `apps/web/src/terminal/typed-early.ts`. A new way to open a shell calls
+`typeForShell` at the press and names the shell once it has its id. It is one shell's alone, is
+dropped whole after 3 seconds, and is never logged or stored. Nothing is kept for an agent's
+terminal, for a shell that is restarted, or once a connection is lost.
+
 A new widget (a menu, a combo box, a toast) is a new wrapper: import the React Aria component by
 name, style it from semantic tokens, and add the pairs it draws to the contrast test. Its
 translated strings ship for `en-US` only (`optimizeLocales` in `apps/web/vite.config.ts`); a
