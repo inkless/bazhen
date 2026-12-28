@@ -380,6 +380,16 @@ fn wrapped_status_line(hook: &str, user: Option<&UserStatusLine>) -> Js {
     Js::Object(line)
 }
 
+/// What the terminal shows for a wake, in place of "Stop hook feedback". It can't name the sender:
+/// Claude Code takes a line from the hook's own output only for its official marketplaces' plugins.
+/// This and [`WAKE_PREFIX`] are options Claude Code calls internal: a version without them, such as
+/// 2.1.96, ignores them and still wakes.
+const WAKE_LINE: &str = "📨 A message through Bazhen";
+
+/// What the model reads before the mail, in place of "Stop hook blocking error from command". It
+/// can't be empty.
+const WAKE_PREFIX: &str = "📨";
+
 /// The hooks a launch installs. The waiter runs asynchronously after every turn, at start and
 /// beside each permission request, and wakes an idle session when mail arrives (`asyncRewake`);
 /// Claude Code kills it at its [`WAITER_TIMEOUT_S`].
@@ -403,6 +413,8 @@ fn hooks(hook: &str) -> Js {
     };
     let mut waiter = run("wait", WAITER_TIMEOUT_S);
     waiter.push(("asyncRewake".to_owned(), Js::Bool(true)));
+    waiter.push(("rewakeSummary".to_owned(), string(WAKE_LINE)));
+    waiter.push(("rewakeMessage".to_owned(), string(WAKE_PREFIX)));
     // Reports that change nothing in the session run beside it, so no tool call waits on them.
     let report = |event: &str| {
         let mut r = run(event, HOOK_TIMEOUT_S);
