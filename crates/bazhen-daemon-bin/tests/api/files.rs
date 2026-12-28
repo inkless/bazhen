@@ -356,7 +356,8 @@ fn finds_a_folder_by_what_its_file_says_for_the_human_alone_at_an_address_that_o
     );
 }
 
-/// The folders beside `notes/`'s files that hold a copy with `text` in it.
+/// The folders beside `notes/`'s files that hold a copy with `text` in it. A name that begins with a
+/// dot is a copy the daemon is still writing, which gets its own name once it is whole.
 fn kept(root: &std::path::Path, text: &str) -> Res<Vec<String>> {
     let mut kept = Vec::new();
     for beside in ["handoffs", "old-decisions", "mine"] {
@@ -364,7 +365,11 @@ fn kept(root: &std::path::Path, text: &str) -> Res<Vec<String>> {
             continue;
         };
         for copy in copies {
-            if fs::read_to_string(copy?.path())?.contains(text) {
+            let copy = copy?;
+            if copy.file_name().as_encoded_bytes().starts_with(b".") {
+                continue;
+            }
+            if fs::read_to_string(copy.path())?.contains(text) {
                 kept.push(beside.to_owned());
             }
         }
