@@ -2590,6 +2590,7 @@ mod tests {
                 home: "/home/u".to_owned(),
                 read_file: Box::new(|_| None),
                 scan_transcript: Box::new(|_, _| false),
+                scan_transcript_back: Box::new(|_, _| false),
                 list_dir: Box::new(|_| Vec::new()),
                 now_ms: Box::new(|| 0),
                 daemon_socket: "/run/b.sock".to_owned(),

@@ -472,6 +472,7 @@ fn a_token_report_gives_its_latest_call_as_new_only_in_a_turn_seen_to_start_on_i
         let filled = Observed::Filled {
             tokens: 15,
             window: Some(258_400),
+            share: None,
         };
         vec![on(THREAD, Observed::Spent(spent)), on(THREAD, filled)]
     };
@@ -3506,6 +3507,7 @@ fn codex_is_on_the_server_in_the_users_codex_home_and_its_threads_reach_the_daem
         home: "/home/u".to_owned(),
         read_file: Box::new(|_| None),
         scan_transcript: Box::new(|_, _| false),
+        scan_transcript_back: Box::new(|_, _| false),
         list_dir: Box::new(|_| Vec::new()),
         now_ms: Box::new(|| 0),
         daemon_socket: "/run/bazhen.sock".to_owned(),

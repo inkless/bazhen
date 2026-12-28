@@ -29,7 +29,7 @@ use axum::response::{IntoResponse, Response};
 use bazhen_core::cost::Spent;
 use bazhen_harness::{
     Gate, HarnessId, Harnesses, Held, IngestContext, Key, Observed, Origin, Reply, Report,
-    ServerId, SessionRef, Settled, ToolInput, ToolKey,
+    ServerId, SessionRef, Settled, ThroughLauncher, ToolInput, ToolKey,
 };
 use bazhen_peer::Peer;
 use bazhen_protocol::agent_events::{CompactedHook, CompactedSign, ReadySign};
@@ -59,7 +59,7 @@ use crate::deny_after::Clock;
 use crate::layer::MemoryMoment;
 use crate::peer::{PeerRead, PeerSocket, root_of};
 use crate::readiness::{Reports, Sign, Signs, StatusLine};
-use crate::reminders::{self, Over};
+use crate::reminders::{self, Filled, Over};
 use crate::routes::{Shared, retry_soon};
 use crate::waits::judges::was_idle;
 use crate::writer::Writer;
@@ -675,6 +675,13 @@ fn not_served(binding: &AgentBinding) -> String {
     }
 }
 
+/// The launcher an agent was started through, as its harness reads its hooks by it.
+fn through_launcher(binding: &AgentBinding) -> Option<ThroughLauncher> {
+    binding.launcher.as_ref().map(|_| ThroughLauncher {
+        shortened_at: binding.compact_window_tokens.map(u64::from),
+    })
+}
+
 /// What the store says of `agent`, as its hooks are checked against it.
 async fn binding_of(store: &Writer, agent: &AgentId) -> Result<Option<AgentBinding>, String> {
     let id = agent.as_str().to_owned();
@@ -805,13 +812,8 @@ pub(crate) fn count_spent(
 
 /// Takes in that a hook on `session` said how many tokens `agent`'s context holds, and of what
 /// window of its model's, and reminds the agent when that calls for it.
-async fn filled_by(
-    shared: &Shared,
-    agent: &AgentId,
-    session: Option<&str>,
-    filled: (u64, Option<u64>),
-) {
-    if let Some(session) = session {
+async fn filled_by(shared: &Shared, agent: &AgentId, session: Option<&str>, fact: &Observed) {
+    if let (Some(session), Some(filled)) = (session, Filled::told(fact)) {
         let due = reminders::reading(shared, agent, session, filled).await;
         reminders::answer(shared, agent, due, Over::Mail).await;
     }
@@ -915,6 +917,7 @@ impl Hooks {
             offered: &offered,
             session: session.as_ref(),
             elsewhere: binding.elsewhere,
+            launcher: through_launcher(&binding),
         };
         let ingested = harness.ingest(report, &context);
         let origin = ingested.origin.clone().unwrap_or(Origin {
@@ -1072,8 +1075,8 @@ impl Hooks {
                     write(&shared.store, move |w| limits.usage(w, &agent, &usage, now)).await?;
                     continue;
                 }
-                Observed::Filled { tokens, window } => {
-                    filled_by(shared, agent, session, (*tokens, *window)).await;
+                Observed::Filled { .. } => {
+                    filled_by(shared, agent, session, &keyed.fact).await;
                     continue;
                 }
                 Observed::Activity(doing) => Change::Doing(doing.clone()),

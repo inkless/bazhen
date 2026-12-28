@@ -31,15 +31,29 @@ describe("AgentFacts", () => {
     expect(facts(box)).toEqual(["Name", "Harness", "Started as", "Started by", "Directory"]);
   });
 
-  it("names an agent's launcher before its harness, whose memory isn't reported through one", () => {
-    const agent = { launcher: "claude-gateway", model: "some-model", context: null };
+  it("names an agent's launcher before its harness, whose memory isn't known before its first answer", () => {
+    const unread = { context: null, tokensHeld: null };
+    const agent = { launcher: "claude-gateway", model: "some-model", ...unread };
     const { box } = draw(AgentFacts, agentDetails({ agent }));
     const said = [...box.querySelectorAll("dd")].map((dd) => dd.textContent);
     expect([facts(box).slice(2, 6), said[2], said[5]]).toEqual([
       ["Harness", "Started as", "Started by", "Context"],
       "claude-gateway · Claude Code · some-model",
-      "Not reported through a launcher",
+      "Not known yet",
     ]);
+  });
+
+  it("says why there is no percent through a launcher where none is to come", () => {
+    const why = [
+      { harness: "opencode", tokensHeld: null } as const,
+      { harness: "claude-code", tokensHeld: 142_400 } as const,
+    ].map((of) => {
+      const agent = { launcher: "some-launcher", context: null, ...of };
+      const { box } = draw(AgentFacts, agentDetails({ agent }));
+      const name = [...box.querySelectorAll("dt")].find((dt) => dt.textContent === "Context");
+      return name?.nextElementSibling?.textContent;
+    });
+    expect(why).toEqual(["Not reported by opencode", "142k tokens, of a size Bazhen doesn't know"]);
   });
 
   it("says what an agent waits on a person for, right under its name", () => {

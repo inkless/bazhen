@@ -5,7 +5,7 @@ use super::*;
 use crate::js::Js;
 use crate::{
     Gate, Given, HarnessActivity, Held, HookOutput, Key, Keyed, Launcher, LimitStop, Listed, Mail,
-    Observed, Origin, PAST_SESSIONS_MAX, Reply, SentMessage, ToolKey,
+    Observed, Origin, PAST_SESSIONS_MAX, Reply, SentMessage, ThroughLauncher, ToolKey,
 };
 use bazhen_core::cost::{Spend, Spent};
 use bazhen_protocol::agent_events::{CompactedSign, ReadySign};
@@ -51,6 +51,7 @@ fn deps(files: &[(&str, &str)], mode: Option<&str>) -> HarnessDeps {
         home: "/home/u".to_owned(),
         read_file: Box::new(move |path| files.get(path).cloned()),
         scan_transcript: Box::new(|_, _| false),
+        scan_transcript_back: Box::new(|_, _| false),
         list_dir: Box::new(|_| Vec::new()),
         now_ms: Box::new(|| 0),
         daemon_socket: "/run/bazhen.sock".to_owned(),
@@ -426,8 +427,7 @@ fn ingest_offered(event: &str, payload: &str, offered: &[String]) -> Ingested {
     let context = IngestContext {
         agent: Some(&agent),
         offered,
-        session: None,
-        elsewhere: false,
+        ..IngestContext::default()
     };
     harness.ingest(
         Report::Hook {
@@ -633,7 +633,7 @@ fn filled_in(context: &str) -> Vec<Observed> {
 }
 
 #[test]
-fn reads_the_tokens_the_context_holds_whether_the_share_is_of_the_window_or_of_the_size_to_compact_at()
+fn reads_the_tokens_the_context_holds_and_the_share_told_of_the_window_or_of_the_size_to_compact_at()
  {
     // 260,000 tokens of a window of a million, in a session that compacts at 400,000.
     let line = |share: u32| {
@@ -644,12 +644,15 @@ fn reads_the_tokens_the_context_holds_whether_the_share_is_of_the_window_or_of_t
             100 - share
         ))
     };
-    let filled = vec![Observed::Filled {
-        tokens: 260_000,
-        window: Some(1_000_000),
-    }];
+    let filled = |share| {
+        vec![Observed::Filled {
+            tokens: 260_000,
+            window: Some(1_000_000),
+            share: Some(share),
+        }]
+    };
     let (before_2_1_336, since) = (line(26), line(65));
-    assert_eq!((before_2_1_336, since), (filled.clone(), filled));
+    assert_eq!((before_2_1_336, since), (filled(26), filled(65)));
 }
 
 #[test]
@@ -670,8 +673,210 @@ fn tells_nothing_of_how_full_the_context_is_from_a_status_line_with_no_count_or_
             vec![],
             vec![Observed::Filled {
                 tokens: 7,
-                window: None
+                window: None,
+                share: None,
             }],
+        ]
+    );
+}
+
+/// What a hook of an agent on a launcher, which has Claude Code shorten it at `shortened_at`, says
+/// of how full its context is by a transcript of `lines`.
+fn filled_by_transcript(
+    event: &str,
+    payload: &str,
+    lines: &[&str],
+    launcher: impl Into<Option<ThroughLauncher>>,
+) -> Vec<Observed> {
+    let lines: Vec<String> = lines.iter().map(|&line| line.to_owned()).collect();
+    let mut d = deps(&[], None);
+    d.scan_transcript_back = Box::new(move |path, line| {
+        assert_eq!(path, "/c/s.jsonl");
+        lines.iter().rev().any(|each| line(each))
+    });
+    let agent = agent();
+    let context = IngestContext {
+        agent: Some(&agent),
+        launcher: launcher.into(),
+        ..IngestContext::default()
+    };
+    let payload = payload.as_bytes();
+    let read = ClaudeCode::new(d).ingest(Report::Hook { event, payload }, &context);
+    let how_full = |k: &Keyed| matches!(k.fact, Observed::Usage { .. } | Observed::Filled { .. });
+    let said: Vec<Keyed> = read.observed.into_iter().filter(how_full).collect();
+    assert!(said.iter().all(|k| k.gate == Gate::InSession), "{said:?}");
+    said.into_iter().map(|k| k.fact).collect()
+}
+
+const ON_TRANSCRIPT: &str =
+    r#"{"session_id":"s","transcript_path":"/c/s.jsonl","tool_use_id":"t"}"#;
+
+fn shortened_at(shortened_at: Option<u64>) -> ThroughLauncher {
+    ThroughLauncher { shortened_at }
+}
+
+/// A transcript's line of an answer by `model`, its request of 1,000 tokens beside `cached` ones.
+fn answered(model: &str, cached: u64) -> String {
+    format!(
+        r#"{{"type":"assistant","isSidechain":false,"message":{{"model":"{model}","usage":{{
+        "input_tokens":400,"cache_creation_input_tokens":600,"cache_read_input_tokens":{cached},
+        "output_tokens":70000}}}}}}"#
+    )
+}
+
+/// What says that a context holds `tokens`, `percent` of the size it is shortened at and `share` of
+/// it in full.
+fn says(tokens: u64, window: Option<u64>, of: Option<(f64, u8)>) -> Vec<Observed> {
+    let usage = Usage {
+        model: None,
+        effort: None,
+        context_used_percent: of.map(|(percent, _)| percent),
+        context_used_tokens: Some(tokens),
+        context_window_tokens: window,
+        limits: None,
+    };
+    vec![
+        Observed::Usage { usage, spent: None },
+        Observed::Filled {
+            tokens,
+            window,
+            share: of.map(|(_, share)| share),
+        },
+    ]
+}
+
+const MILLION: Option<u64> = Some(1_000_000);
+
+#[test]
+fn reads_how_full_a_launchers_agent_is_from_its_transcripts_last_answer_as_a_turn_or_a_call_ends() {
+    let (old, last) = (
+        answered("claude-opus-5-6", 9_000),
+        answered("claude-opus-5-6", 249_000),
+    );
+    let lines = [&old, &last, r#"{"type":"user","message":{}}"#, "{not json"];
+    let read = |event| filled_by_transcript(event, ON_TRANSCRIPT, &lines, shortened_at(None));
+    let full = says(250_000, MILLION, Some((63.0, 62)));
+    assert_eq!(
+        ["Stop", "StopFailure", "PostToolUse"].map(read),
+        [full.clone(), full.clone(), full]
+    );
+    assert_eq!(
+        ["PreToolUse", "UserPromptSubmit", "wait"].map(read),
+        [vec![], vec![], vec![]]
+    );
+}
+
+#[test]
+fn takes_the_share_of_the_size_a_launchers_agent_was_launched_with_over_its_models() {
+    let read = |model: &str, size| {
+        let line = answered(model, 99_000);
+        filled_by_transcript("Stop", ON_TRANSCRIPT, &[&line], shortened_at(size))
+    };
+    assert_eq!(
+        [
+            read("claude-opus-5-6", Some(200_000)),
+            read("claude-opus-5-6", Some(10_000_000)),
+            read("someone-elses", Some(200_000)),
+            read("someone-elses", Some(50_000)),
+            read("someone-elses", Some(0)),
+            read("someone-elses", None),
+        ],
+        [
+            says(100_000, MILLION, Some((50.0, 50))),
+            // No window takes more than it has.
+            says(100_000, MILLION, Some((10.0, 10))),
+            says(100_000, None, Some((50.0, 50))),
+            says(100_000, None, Some((100.0, 100))),
+            says(100_000, None, None),
+            says(100_000, None, None),
+        ]
+    );
+}
+
+#[test]
+fn counts_no_subagents_answer_nor_one_that_asked_the_model_nothing() {
+    let own = answered("claude-opus-5-6", 99_000);
+    let side = answered("claude-opus-5-6", 7_000).replace("false", "true");
+    let failed = r#"{"type":"assistant","message":{"model":"<synthetic>","usage":{"input_tokens":0,
+        "cache_creation_input_tokens":0,"cache_read_input_tokens":0}}}"#;
+    let quoted = r#"{"type":"user","message":{"usage":{"input_tokens":5}}}"#;
+    let lines = [
+        &own,
+        &side,
+        failed,
+        quoted,
+        r#"{"type":"assistant","message":{}}"#,
+    ];
+    let read = |payload| filled_by_transcript("PostToolUse", payload, &lines, shortened_at(None));
+    let subagents =
+        r#"{"session_id":"s","transcript_path":"/c/s.jsonl","tool_use_id":"t","agent_id":"a"}"#;
+    assert_eq!(
+        [read(ON_TRANSCRIPT), read(subagents)],
+        [says(100_000, MILLION, Some((25.0, 25))), vec![]]
+    );
+}
+
+#[test]
+fn says_nothing_by_an_answer_from_before_the_context_was_shortened() {
+    let (before, after) = (
+        answered("claude-opus-5-6", 359_000),
+        answered("claude-opus-5-6", 39_000),
+    );
+    let boundary = r#"{"type":"system","subtype":"compact_boundary"}"#;
+    let read = |lines: &[&str]| {
+        filled_by_transcript("PostToolUse", ON_TRANSCRIPT, lines, shortened_at(None))
+    };
+    assert_eq!(
+        [
+            read(&[&before, boundary]),
+            read(&[&before, boundary, &after])
+        ],
+        [vec![], says(40_000, MILLION, Some((10.0, 10)))]
+    );
+}
+
+#[test]
+fn reads_no_transcript_of_an_agent_on_no_launcher_or_of_a_hook_that_names_none() {
+    let line = answered("claude-opus-5-6", 99_000);
+    let read = |payload, launcher| filled_by_transcript("Stop", payload, &[&line], launcher);
+    assert_eq!(
+        [
+            read(ON_TRANSCRIPT, None),
+            read(r#"{"session_id":"s"}"#, Some(shortened_at(None))),
+            read(r#"{"transcript_path":"s.jsonl"}"#, Some(shortened_at(None))),
+        ],
+        [vec![], vec![], vec![]]
+    );
+}
+
+#[test]
+fn takes_no_count_a_transcript_gives_that_no_context_could_hold() {
+    let read = |counts: &str| {
+        let line = format!(
+            r#"{{"type":"assistant","message":{{"model":"claude-opus-5-6","usage":{{{counts}}}}}}}"#
+        );
+        filled_by_transcript("Stop", ON_TRANSCRIPT, &[&line], shortened_at(None))
+    };
+    let most = "9007199254740991";
+    let huge = format!(
+        r#""input_tokens":{most},"cache_creation_input_tokens":{most},"cache_read_input_tokens":{most}"#
+    );
+    assert_eq!(
+        [
+            read(&huge),
+            read(r#""input_tokens":1e300"#),
+            read(r#""input_tokens":-5,"cache_read_input_tokens":100000"#),
+            read(r#""input_tokens":"9","cache_read_input_tokens":null"#),
+            read(r#""input_tokens":100000001"#),
+            read(r#""input_tokens":100000000"#),
+        ],
+        [
+            vec![],
+            vec![],
+            says(100_000, MILLION, Some((25.0, 25))),
+            vec![],
+            vec![],
+            says(100_000_000, MILLION, Some((100.0, 100))),
         ]
     );
 }
@@ -726,7 +931,9 @@ fn reads_the_model_context_and_each_usage_limit_from_a_status_lines_input() {
             },
             Observed::Filled {
                 tokens: 125_400,
-                window: Some(1_000_000)
+                window: Some(1_000_000),
+                // Of 12.5: a share is told as passed only once it is.
+                share: Some(12),
             }
         ]
     );

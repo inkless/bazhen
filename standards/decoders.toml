@@ -394,7 +394,8 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   its visitor only collects; reached from a hook's payload through ClaudeCode::ingest, which the \
   ingest target fuzzes, from each line Claude Code prints when asked for its models through \
   ClaudeCode::models, which the models target fuzzes, and the same way from a Claude Code settings \
-  file's text and each transcript line is_conversation_entry reads through scan_transcript"""
+  file's text and each transcript line is_conversation_entry reads through scan_transcript, or \
+  context::read through scan_transcript_back, which the transcript_end target fuzzes"""
 "crates/bazhen-harness/src/lib.rs::ingest" = """\
   Harness::ingest's declaration, with no body: each adapter's implementation is listed with its \
   own fuzz target"""
@@ -481,6 +482,10 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-daemon/src/agents/transcript.rs::TranscriptReader::holds" = """\
   splits a file's bytes into lines at each newline, up to a fixed limit, and hands each as lossy \
   UTF-8 to the harness's is_conversation_entry, whose Js::parse is listed; a proptest holds the \
+  lines it hands on to a whole split of the same bytes, for any chunk size and limit"""
+"crates/bazhen-daemon/src/agents/transcript.rs::TranscriptReader::back" = """\
+  splits the last bytes of a file into lines at each newline, up to a fixed limit, and hands each \
+  as lossy UTF-8 to the harness's context::read, whose Js::parse is listed; a proptest holds the \
   lines it hands on to a whole split of the same bytes, for any chunk size and limit"""
 "crates/bazhen-daemon/src/mail.rs::send" = """\
   hands its body to edge::edge for SendMessageRequest, which the protocol's edge target fuzzes; \

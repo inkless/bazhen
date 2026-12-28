@@ -128,7 +128,7 @@ export const Lost = () => (
 export const ThroughLauncher = () => (
   <Panel
     {...agentDetails({
-      agent: { launcher: "claude-gateway", model: "some-model", context: null },
+      agent: { launcher: "claude-gateway", model: "some-model", context: null, tokensHeld: null },
       launcher: listedLauncher({ started: "changed" }),
     })}
   />
@@ -145,6 +145,7 @@ export const Remote = () => (
         remote: { folder: "/workspace/app" },
         away: "devbox's command ended: the way to that computer is closed. Bazhen keeps trying.",
         context: null,
+        tokensHeld: null,
       },
       activity: "unknown",
       isRemote: true,

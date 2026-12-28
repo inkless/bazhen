@@ -76,6 +76,7 @@ export function agentDetails(
       project: "lark",
       notes: null,
       context: contextUse(),
+      tokensHeld: 142_000,
       lastStartedAt: ago(7200),
       cwd: "/home/ada/src/lark",
       remote: null,

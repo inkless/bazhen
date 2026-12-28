@@ -29,6 +29,7 @@ fn deps(data: Option<&str>) -> HarnessDeps {
         home: "/home/u".to_owned(),
         read_file: Box::new(|_| None),
         scan_transcript: Box::new(|_, _| false),
+        scan_transcript_back: Box::new(|_, _| false),
         list_dir: Box::new(|_| Vec::new()),
         now_ms: Box::new(|| 0),
         daemon_socket: "/run/bazhen.sock".to_owned(),
@@ -285,9 +286,7 @@ fn read(event: &str, payload: &Value) -> Ingested {
         },
         &IngestContext {
             agent: Some(&agent),
-            offered: &[],
-            session: None,
-            elsewhere: false,
+            ..IngestContext::default()
         },
     )
 }
@@ -354,9 +353,8 @@ fn says_what_the_agent_does_and_that_it_went_over_to_another_session() {
         };
         let context = IngestContext {
             agent: Some(&agent),
-            offered: &[],
             session: Some(&bound),
-            elsewhere: false,
+            ..IngestContext::default()
         };
         harness.ingest(report, &context)
     };

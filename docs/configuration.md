@@ -132,8 +132,8 @@ names: whoever can change that program changes what runs.
 **An agent keeps its launcher** for every later start, and doesn't start while the launcher is gone from
 the file. An agent it starts gets the plain harness, unless that start names the launcher too.
 
-A Claude Code agent started through a launcher doesn't report its cost or how full its memory is, and
-isn't given Bazhen's light or dark theme.
+A Claude Code agent started through a launcher doesn't report its cost, and isn't given Bazhen's light or
+dark theme. How full its memory is [Bazhen reads from its conversation](presets.md#when-an-agents-memory-runs-out).
 
 With `tool = "opencode"`, a launcher leads to an opencode server on another computer instead, and has
 settings of its own: see [opencode on another computer](opencode-elsewhere.md).

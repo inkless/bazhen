@@ -759,15 +759,20 @@ fn usage_of(payload: &Js) -> Usage {
     }
 }
 
-/// How many tokens a status line's input says the context holds, of its model's window. The share
-/// it gives is no way to tell: since 2.1.336 it is of the size Claude Code compacts at. Zero is
-/// what it gives before the first response, and tells nothing of a session picked up again.
+/// How many tokens a status line's input says the context holds, of its model's window, and the
+/// share it gives: since 2.1.336 of the size Claude Code compacts at, before that of the window.
+/// Zero is what it gives before the first response, and tells nothing of a session picked up again.
 fn filled_of(payload: &Js) -> Option<Observed> {
     let context = payload.field("context_window")?;
     let number = |name| context.field(name).and_then(Js::as_number).and_then(count);
     Some(Observed::Filled {
         tokens: number("total_input_tokens").filter(|tokens| *tokens > 0)?,
         window: number("context_window_size").filter(|size| *size > 0),
+        share: context
+            .field("used_percentage")
+            .and_then(Js::as_number)
+            .filter(|share| (0.0..=100.0).contains(share))
+            .and_then(|share| format!("{:.0}", share.floor()).parse().ok()),
     })
 }
 

@@ -44,6 +44,7 @@ fn nothing() -> HarnessDeps {
         home: "/home/u".to_owned(),
         read_file: Box::new(|_| None),
         scan_transcript: Box::new(|_, _| false),
+        scan_transcript_back: Box::new(|_, _| false),
         list_dir: Box::new(|_| Vec::new()),
         now_ms: Box::new(|| 0),
         daemon_socket: String::new(),
@@ -62,9 +63,7 @@ fn held(claude: &dyn Harness) -> Option<Duration> {
     let agent = AgentId::parse("agent_0190a1b2c3d47abc8def0123456789a1")?;
     let context = IngestContext {
         agent: Some(&agent),
-        offered: &[],
-        session: None,
-        elsewhere: false,
+        ..IngestContext::default()
     };
     match claude.ingest(report, &context).reply {
         Reply::Hold(Held::Approval { wait_ms, .. }) => wait_ms.map(Duration::from_millis),

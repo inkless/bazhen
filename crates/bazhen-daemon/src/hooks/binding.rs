@@ -149,6 +149,7 @@ pub(super) mod tests {
             state: state.to_owned(),
             harness: "claude-code".to_owned(),
             launcher: None,
+            compact_window_tokens: None,
             environment: None,
             session: session.map(|id| ExternalRef {
                 environment_id: EnvironmentId::parse("env_01900000000070008000000000000009")

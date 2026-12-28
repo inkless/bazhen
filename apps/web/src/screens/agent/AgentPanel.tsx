@@ -114,6 +114,7 @@ function Panel({ agent, tasks: { held, last }, now, gone }: PanelProps) {
         project: projectNameOf(card.project),
         notes: notes === null ? null : { folder: notes, isEmpty },
         context: contextOf(card, live?.usage),
+        tokensHeld: live?.usage?.contextUsedTokens ?? null,
         lastStartedAt: card.lastStartedAt,
         cwd: card.cwd,
         remote: card.remote,

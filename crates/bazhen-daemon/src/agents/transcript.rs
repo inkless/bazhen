@@ -1,6 +1,6 @@
-//! Reads a harness session's transcript for the line it can be resumed from, the harness judging
-//! each line. The path is a hook's to name, so what is there is never trusted to be a file, nor to
-//! end.
+//! Reads a harness session's transcript for the line it can be resumed from, and from its end for
+//! how full its context is, the harness judging each line. The path is a hook's to name, so what is
+//! there is never trusted to be a file, nor to end.
 
 use std::collections::HashSet;
 use std::fs::File;
@@ -20,6 +20,8 @@ const LIMIT_BYTES: usize = 1024 * 1024;
 /// Reads transcripts, saying once for each path why one can't be read.
 pub(crate) struct TranscriptReader {
     chunk_bytes: usize,
+    /// How much is read at a time from the end back.
+    back_bytes: usize,
     limit_bytes: usize,
     warn: Box<dyn Fn(&str) + Send + Sync>,
     warned: Mutex<HashSet<String>>,
@@ -46,6 +48,7 @@ impl TranscriptReader {
     ) -> Self {
         Self {
             chunk_bytes: chunk_bytes.max(1),
+            back_bytes: chunk_bytes.max(1).saturating_mul(4),
             limit_bytes,
             warn,
             warned: Mutex::default(),
@@ -57,27 +60,47 @@ impl TranscriptReader {
     /// runs on past half the limit. A path that can't be read holds none; why is said once for
     /// each path, but for a file not there yet, which is how every session starts.
     pub(crate) fn scan(&self, path: &str, line: &mut dyn FnMut(&str) -> bool) -> bool {
-        // A FIFO there mustn't block the daemon, nor a terminal become the controlling terminal
-        // of the session the daemon leads.
-        let flags = (OFlags::NONBLOCK | OFlags::NOCTTY).bits().cast_signed();
-        let file = match std::fs::OpenOptions::new()
-            .read(true)
-            .custom_flags(flags)
-            .open(path)
-        {
-            Ok(file) => file,
-            Err(err) if err.kind() == ErrorKind::NotFound => return false,
-            Err(err) => return self.unreadable(path, &err.to_string()),
-        };
-        match file.metadata() {
-            Ok(meta) if meta.is_file() => {}
-            Ok(_) => return self.unreadable(path, "it isn't a regular file"),
-            Err(err) => return self.unreadable(path, &err.to_string()),
+        let read = regular(path).and_then(|file| file.map_or(Ok(false), |f| self.holds(&f, line)));
+        read.unwrap_or_else(|err| {
+            self.unreadable(path, "its session isn't offered to resume", &err)
+        })
+    }
+
+    /// Whether `line` says one of the transcript's complete lines, read from the last back, is the
+    /// one looked for. A line the limit cuts isn't judged. Why a path can't be read is said as
+    /// [`Self::scan`] says it.
+    pub(crate) fn scan_back(&self, path: &str, line: &mut dyn FnMut(&str) -> bool) -> bool {
+        let read = regular(path).and_then(|file| file.map_or(Ok(false), |f| self.back(&f, line)));
+        read.unwrap_or_else(|err| {
+            self.unreadable(path, "how full its agent's memory is isn't known", &err)
+        })
+    }
+
+    fn back(&self, file: &File, line: &mut dyn FnMut(&str) -> bool) -> std::io::Result<bool> {
+        let mut at = file.metadata()?.len();
+        let floor = at.saturating_sub(u64::try_from(self.limit_bytes).unwrap_or(u64::MAX));
+        let most = u64::try_from(self.back_bytes).unwrap_or(u64::MAX);
+        // What is read of the line whose start isn't yet, and whether that line has its end: what
+        // follows the last newline may be mid-write.
+        let mut open: Vec<u8> = Vec::new();
+        let mut ended = false;
+        while at > floor {
+            let from = at.saturating_sub(most).max(floor);
+            let mut chunk = vec![0; usize::try_from(at - from).unwrap_or(self.back_bytes)];
+            file.read_exact_at(&mut chunk, from)?;
+            at = from;
+            while let Some(newline) = chunk.iter().rposition(|&b| b == b'\n') {
+                let mut whole = chunk.split_off(newline);
+                whole.append(&mut open);
+                if ended && line(&String::from_utf8_lossy(whole.get(1..).unwrap_or_default())) {
+                    return Ok(true);
+                }
+                ended = true;
+            }
+            chunk.append(&mut open);
+            open = chunk;
         }
-        match self.holds(&file, line) {
-            Ok(holds) => holds,
-            Err(err) => self.unreadable(path, &err.to_string()),
-        }
+        Ok(at == 0 && ended && line(&String::from_utf8_lossy(&open)))
     }
 
     fn holds(&self, file: &File, line: &mut dyn FnMut(&str) -> bool) -> std::io::Result<bool> {
@@ -113,17 +136,37 @@ impl TranscriptReader {
         Ok(open.len() >= self.limit_bytes / 2)
     }
 
-    fn unreadable(&self, path: &str, why: &str) -> bool {
+    /// Says once of each path, and of each thing that comes `so` of it, why it can't be read.
+    fn unreadable(&self, path: &str, so: &str, why: &std::io::Error) -> bool {
+        let said = format!("the transcript {path} can't be read, so {so}: {why}");
         let first = self
             .warned
             .lock()
-            .map_or(true, |mut warned| warned.insert(path.to_owned()));
+            .map_or(true, |mut warned| warned.insert(format!("{so} {path}")));
         if first {
-            (self.warn)(&format!(
-                "the transcript {path} can't be read, so its session isn't offered to resume: {why}"
-            ));
+            (self.warn)(&said);
         }
         false
+    }
+}
+
+/// The regular file at `path`; none for one not there yet.
+fn regular(path: &str) -> std::io::Result<Option<File>> {
+    // A FIFO there mustn't block the daemon, nor a terminal become the controlling terminal of the
+    // session the daemon leads.
+    let flags = (OFlags::NONBLOCK | OFlags::NOCTTY).bits().cast_signed();
+    let opened = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(flags)
+        .open(path);
+    let file = match opened {
+        Err(err) if err.kind() == ErrorKind::NotFound => return Ok(None),
+        opened => opened?,
+    };
+    if file.metadata()?.is_file() {
+        Ok(Some(file))
+    } else {
+        Err(std::io::Error::other("it isn't a regular file"))
     }
 }
 
@@ -303,10 +346,70 @@ mod tests {
         );
     }
 
+    /// The lines `reader` hands on from the end of the transcript at `path`, up to `stop`, and what
+    /// it answers.
+    fn back(reader: &TranscriptReader, path: &Path, stop: Option<&str>) -> (Vec<String>, bool) {
+        let mut handed = Vec::new();
+        let found = reader.scan_back(path.to_str().unwrap(), &mut |line| {
+            handed.push(line.to_owned());
+            Some(line) == stop
+        });
+        (handed, found)
+    }
+
+    #[test]
+    fn reads_back_from_the_last_line_to_the_one_looked_for_past_one_still_being_written() {
+        let dir = TempDir::new("transcript-back");
+        let path = transcript(&dir, "first\nsecond\nthird\nhalf a li");
+        let read = |stop| back(&reader().reader, &path, stop);
+        let owned = |lines: &[&str]| lines.iter().map(|&l| l.to_owned()).collect::<Vec<_>>();
+        assert_eq!(
+            [read(Some("second")), read(None)],
+            [
+                (owned(&["third", "second"]), true),
+                (owned(&["third", "second", "first"]), false)
+            ]
+        );
+    }
+
+    #[test]
+    fn reads_back_nothing_from_a_fifo_or_a_file_not_there_and_says_so_of_the_fifo_once() {
+        let dir = TempDir::new("transcript-back");
+        let fifo = dir.path().join("fifo.jsonl");
+        let made = std::process::Command::new("mkfifo")
+            .arg(&fifo)
+            .status()
+            .unwrap();
+        assert!(made.success(), "mkfifo failed: {made}");
+        let r = reader();
+        let missing = dir.path().join("missing.jsonl");
+        let read = [&fifo, &fifo, &missing].map(|path| back(&r.reader, path, None));
+        assert_eq!(read, [(vec![], false), (vec![], false), (vec![], false)]);
+        let said = format!(
+            "the transcript {} can't be read, so how full its agent's memory is isn't known: it \
+             isn't a regular file",
+            fifo.display()
+        );
+        assert_eq!(r.warnings(), [said]);
+    }
+
     mod properties {
         use proptest::prelude::*;
 
         use super::*;
+
+        /// The lines wholly within the last `limit` of `bytes`, the last first, worked out whole.
+        fn expected_back(bytes: &[u8], limit: usize) -> Vec<String> {
+            let from = bytes.len().saturating_sub(limit);
+            let mut parts: Vec<&[u8]> = bytes.get(from..).unwrap().split(|&b| b == b'\n').collect();
+            parts.pop();
+            // One the limit may have cut.
+            if from > 0 && !parts.is_empty() {
+                parts.remove(0);
+            }
+            let text = |line: &&[u8]| String::from_utf8_lossy(line).into_owned();
+            parts.iter().rev().map(text).collect()
+        }
 
         /// What reading `bytes` with these limits hands on and answers, worked out whole: each
         /// line ended within the first `limit` bytes, and, once the limit is reached, whether
@@ -323,6 +426,22 @@ mod tests {
         }
 
         proptest! {
+            #[test]
+            fn hands_on_each_line_within_its_limit_of_the_end_last_first_whatever_its_reads_cut(
+                bytes in proptest::collection::vec(
+                    prop_oneof![Just(b'\n'), Just(b'a'), Just(0xff_u8), any::<u8>()],
+                    0..600,
+                ),
+                chunk in 1_usize..64,
+                limit in 1_usize..512,
+            ) {
+                let dir = TempDir::new("transcript-back-property");
+                let path = dir.path().join("t.jsonl");
+                std::fs::write(&path, &bytes).unwrap();
+                let reader = TranscriptReader::with_limits(Box::new(|_| {}), chunk, limit);
+                prop_assert_eq!(back(&reader, &path, None), (expected_back(&bytes, limit), false));
+            }
+
             #[test]
             fn hands_on_each_line_ended_within_its_limit_whatever_its_reads_cut(
                 bytes in proptest::collection::vec(

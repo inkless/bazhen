@@ -213,7 +213,7 @@ impl Hooks {
             }
             // What it calls for is read on the connection that told it, where a reminder goes
             // (`channels`).
-            if let Observed::Filled { tokens, window } = keyed.fact {
+            if let Observed::Filled { tokens, window, .. } = keyed.fact {
                 let (limits, now) = (Arc::clone(&self.limits), jiff::Timestamp::now());
                 write(&shared.store, move |w| {
                     limits.filled(w, &agent, (tokens, window), now)

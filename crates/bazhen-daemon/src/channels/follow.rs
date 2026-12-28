@@ -812,6 +812,7 @@ async fn tried(shared: &Shared, agent: &AgentId, watched: &Watched) -> Result<Tr
             offered: &[],
             session: session.as_ref(),
             elsewhere: false,
+            launcher: None,
         },
     );
     let fact = ingested.observed.into_iter().map(|keyed| keyed.fact).next();

@@ -46,7 +46,7 @@ pub use one_answer::{
 pub use past::{ListDir, Listed, PAST_SESSIONS_MAX, PAST_TITLE_MAX, PastSession};
 pub use report::{
     Gate, HarnessActivity, Held, IngestContext, Ingested, Key, Keyed, LimitStop, Observed, Origin,
-    Reply, Report, SentMessage, SessionKey, Settled, ToolKey,
+    Reply, Report, SentMessage, SessionKey, Settled, ThroughLauncher, ToolKey,
 };
 
 use bazhen_protocol::agents::{ActivityValue, ExternalRef, StartPhase};
@@ -661,7 +661,7 @@ pub enum Followed {
 /// Looks up one text by name, such as a variable in an environment or a file's text by its path.
 pub type Lookup = dyn Fn(&str) -> Option<String> + Send + Sync;
 
-/// Reads the transcript at a path, its first complete line first, until `line` says it is the one
+/// Reads the transcript at a path, one complete line after another, until `line` says it is the one
 /// looked for: whether one was. A path that can't be read holds none.
 pub type ScanTranscript = dyn Fn(&str, &mut dyn FnMut(&str) -> bool) -> bool + Send + Sync;
 
@@ -683,6 +683,9 @@ pub struct HarnessDeps {
     pub read_file: Box<Lookup>,
     /// Reads a session's transcript for a line it can be resumed from.
     pub scan_transcript: Box<ScanTranscript>,
+    /// Reads a session's transcript from its last complete line back, no further than a bound: how
+    /// full its context is stands near its end.
+    pub scan_transcript_back: Box<ScanTranscript>,
     /// The files of a folder, for a harness that keeps its conversations in one.
     pub list_dir: Box<ListDir>,
     /// The time in ms, for how long a transcript's answer stands.
@@ -864,6 +867,7 @@ mod tests {
             home: "/home/u".to_owned(),
             read_file: Box::new(|_| None),
             scan_transcript: Box::new(|_, _| false),
+            scan_transcript_back: Box::new(|_, _| false),
             list_dir: Box::new(|_| Vec::new()),
             now_ms: Box::new(|| 0),
             daemon_socket: "/run/b.sock".to_owned(),
