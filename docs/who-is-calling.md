@@ -16,6 +16,9 @@ shell says, not what that agent has.
 call, so this holds even when the process unsets its environment. Only a call made outside every agent's
 terminal is yours.
 
+A call on the daemon's socket whose process can't be read for sure is refused, or told to try again. It is
+never taken for yours.
+
 Each start of an agent also gets a token, in a file only you can read, which its `bazhen` commands and hooks
 present. A token shows only that the call comes from a process of yours: other agents can read the file too.
 One presented from an agent's terminal must be that agent's own.
@@ -90,14 +93,3 @@ A process that takes a caller's pid after it exits is told apart by its start ti
 caller within about 3 seconds of the connection. On macOS the socket may name the last process to use it
 rather than the one that connected, as XNU's source reads. That hasn't been checked on a Mac, nor how far
 the start time covers it there.
-
-## Without the peer reader
-
-`bazhen-peer` is what reads the calling process. `make build` builds it, and the daemon installs it at start.
-Without it the daemon warns, and `bazhen doctor` shows `peer reader: none`. Then:
-
-- a call from an agent that presents nothing passes as yours
-- one that presents another agent's token, which it can read, passes as that agent. A token of an agent that
-  is closed, lost or unknown is refused
-- a call that names a Codex thread and presents no token is refused, as are all of Bazhen's tools in Codex,
-  so a Codex agent can't reach the daemon at all
