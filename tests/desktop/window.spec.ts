@@ -136,6 +136,15 @@ test("opens a site linked to in a closed frame in the browser, however it is cli
     document.body.prepend(frame);
   }, other.origin);
   const link = page.frameLocator('[title="A page"]').getByRole("link", { name: "A site" });
+  // Until the browser has the new frame's picture, it gives a press there to the page around it.
+  // Playwright can't tell: its check of what a click hit is a listener in the frame, where scripts
+  // are off. The mouse's move goes the way of the click, and the frame's style shows it came.
+  await expect
+    .poll(async () => {
+      await link.hover();
+      return link.evaluate((element) => element.matches(":hover"));
+    })
+    .toBe(true);
   await link.click();
   await link.click({ modifiers: ["Control"] });
   await link.click({ modifiers: ["Shift"] });
