@@ -675,10 +675,10 @@ test("comes back to the folders at their place, with all that was shown, and mar
       await page.evaluate(`{
         const pane = ${pane};
         const isAtEnd = pane.scrollTop + pane.clientHeight >= pane.scrollHeight - 1;
-        pane.scrollTo(0, isAtEnd ? 0 : pane.scrollTop + pane.clientHeight / 2);
+        pane.scrollTo(0, isAtEnd ? 0 : pane.scrollTop + pane.clientHeight * 0.7);
       }`);
-      await expect(row(name)).toBeInViewport({ ratio: 1, timeout: 200 });
-    }).toPass();
+      await expect(row(name)).toBeInViewport({ ratio: 1, timeout: 100 });
+    }).toPass({ intervals: [0] });
   };
   // Every other test's projects stand before what is in none.
   await to("tasks");
@@ -693,8 +693,11 @@ test("comes back to the folders at their place, with all that was shown, and mar
   await expect(row("200.md").locator(":focus")).toHaveCount(1);
   await to("220.md");
   const top = async () => (await row("220.md").boundingBox())?.y;
+  // By the keys: a list lets no pointer at its rows for a moment after it was scrolled, and a click
+  // that waits for that scrolls it on.
+  await row("220.md").focus();
   const before = await top();
-  await row("220.md").click();
+  await page.keyboard.press("Enter");
   await expect(page).toHaveURL(pageOf(shortId, "many/220.md"));
 
   const files = page.getByRole("navigation", { name: "Files beside it" });
