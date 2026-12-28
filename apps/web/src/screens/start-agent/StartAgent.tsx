@@ -437,6 +437,7 @@ function StartForm({
           choices={projects}
           current={project.choice ?? (isUnchosen ? undefined : none)}
           isAsked={asksProject}
+          isRemote={remote !== null}
           isDisabled={pending}
           onChoose={(choice) => {
             setTakesFocus(false);

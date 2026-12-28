@@ -208,6 +208,21 @@ describe("RemoteFields", () => {
     ]);
   });
 
+  it("starts in no project with no word of a directory here", async () => {
+    const { launched } = await pick({ asksProject: true });
+    const offered = button("No project")?.textContent.trim();
+    await press("No project");
+    const waits = waitsForProject();
+    const directory = labelled("Directory");
+    await press("Start");
+    expect([offered, waits, directory, launched()]).toEqual([
+      "No project",
+      [false, false],
+      undefined,
+      [expect.objectContaining({ ...COMMON, remote: { folder: "/work/app" } })],
+    ]);
+  });
+
   it("starts on the folder, the model and the effort picked", async () => {
     const { launched } = await pick();
     await press("/work/api");
