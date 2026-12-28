@@ -2,7 +2,7 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { movedTo } from "./dragging.ts";
 import type { Computer } from "./remote/line.ts";
 import { isDestination } from "./remote/ssh.ts";
-import { shownLine } from "./remote/lines.ts";
+import { type Greeting, shownLine } from "./remote/lines.ts";
 
 /** The longest name a computer goes by here. */
 export const NAME_MAX = 64;
@@ -14,6 +14,21 @@ export interface Kept extends Computer {
    * the first time.
    */
   readonly door: number | null;
+  /** Whether the person named it here. Its own name, which it says at each greeting, then isn't taken. */
+  readonly isRenamed: boolean;
+}
+
+/** `computer` as it is known once it greeted: where its page is, and its name if it has one to take. */
+export function greetedAs(computer: Kept, { port, name }: Pick<Greeting, "port" | "name">): Kept {
+  const own = computer.isRenamed ? "" : shownLine(name ?? "", NAME_MAX);
+  return { ...computer, port, name: own || computer.name };
+}
+
+/** `computer` as the person named it, or with nothing typed left to go by its own name again. */
+export function namedAs(computer: Kept, typed: string): Kept {
+  const name = shownLine(typed, NAME_MAX);
+  if (name === "") return { ...computer, isRenamed: false };
+  return name === computer.name ? computer : { ...computer, name, isRenamed: true };
 }
 
 const isPort = (value: unknown): value is number =>
@@ -22,7 +37,15 @@ const isPort = (value: unknown): value is number =>
 /** The computer `value` tells of; null for one that isn't as the app wrote it. */
 function keptIn(value: unknown): Kept | null {
   if (typeof value !== "object" || value === null) return null;
-  const { destination, daemonId, port, appId, name, door }: Partial<Record<string, unknown>> = {
+  const {
+    destination,
+    daemonId,
+    port,
+    appId,
+    name,
+    door,
+    isRenamed,
+  }: Partial<Record<string, unknown>> = {
     ...value,
   };
   if (typeof destination !== "string" || !isDestination(destination)) return null;
@@ -30,7 +53,16 @@ function keptIn(value: unknown): Kept | null {
   if (typeof appId !== "string" || !/^[0-9a-f]{32}$/.test(appId)) return null;
   if (typeof name !== "string" || shownLine(name, NAME_MAX) === "") return null;
   if (!isPort(port) || !isPort(door)) return null;
-  return { destination, daemonId, port, appId, name: shownLine(name, NAME_MAX), door };
+  return {
+    destination,
+    daemonId,
+    port,
+    appId,
+    name: shownLine(name, NAME_MAX),
+    door,
+    // An app from before this was kept never said.
+    isRenamed: isRenamed === true,
+  };
 }
 
 /** What `file` keeps, and whether all of it could be read. */

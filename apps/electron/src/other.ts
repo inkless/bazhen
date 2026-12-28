@@ -1,5 +1,5 @@
 import { type Session, type WebContentsView, session } from "electron";
-import { type Kept, NAME_MAX } from "./computers.ts";
+import { type Kept, greetedAs } from "./computers.ts";
 import { follow } from "./follow.ts";
 import { leave } from "./leave.ts";
 import { otherNoticePage } from "./notice.ts";
@@ -8,7 +8,6 @@ import { type Tells, pageView } from "./page.ts";
 import { presses } from "./presses.ts";
 import { type Door, openDoor } from "./remote/door.ts";
 import { type State, type World, lineTo } from "./remote/line.ts";
-import { shownLine } from "./remote/lines.ts";
 
 /** How often a page that stopped, or didn't load, is opened again while the line is up. */
 const LOOK_EVERY_MS = 2_000;
@@ -135,8 +134,8 @@ export async function openOther(
   });
   const line = lineTo(computer, appName, world, {
     leads: door.leadTo,
-    greeted({ port, name }) {
-      const news = { port, name: shownLine(name ?? "", NAME_MAX) || computer.name };
+    greeted(greeting) {
+      const news = greetedAs(computer, greeting);
       if (news.port !== computer.port || news.name !== computer.name) keep(news);
     },
     stands(next) {
@@ -170,6 +169,12 @@ export async function openOther(
       isShown = isSeen;
       current.view.setVisible(isSeen);
       line.show(isSeen);
+    },
+    /** The person named it, or left it to go by its own name again. */
+    rename({ name, isRenamed }: Kept) {
+      keep({ name, isRenamed });
+      line.rename(name);
+      if (!hasPage) tell();
     },
     /** The person asked for it to be called now. */
     again: () => line.call(),

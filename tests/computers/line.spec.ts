@@ -267,6 +267,24 @@ describe("the line to a real Bazhen", () => {
     });
   });
 
+  it.each([
+    ["a key it doesn't take", /IdentityFile .*/, "IdentityFile /dev/null", "Permission denied ("],
+    [
+      "a computer nobody said yes to",
+      /UserKnownHostsFile .*/,
+      "UserKnownHostsFile /dev/null",
+      "Host key verification failed",
+    ],
+  ])("says why it isn't let in with %s, though the config keeps ssh quiet", async (...of) => {
+    const [, line, instead, why] = of;
+    const host = OTHER.replace(line, instead);
+    expect(host).not.toBe(OTHER);
+    configured(`Host quiet\n${host}  LogLevel QUIET\n`);
+    const world = openWorld(undefined);
+    ends.push(world.close);
+    expect(await greetingOf("quiet", world)).toEqual({ why: expect.stringContaining(why) });
+  });
+
   it("says that its key may open no connection there, and leads nowhere", async () => {
     const key = join(dir, "narrow");
     execFileSync("ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-C", "narrow", "-f", key]);

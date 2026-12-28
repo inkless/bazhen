@@ -32,11 +32,21 @@ async function found<T>(look: () => Promise<T | null> | T | null): Promise<T> {
   return seen;
 }
 
+/**
+ * What `read` finds in `page`, or null while the page leaves one document for the next, as one just
+ * added does: nothing can be read in it then.
+ */
+const readIn = <T>(page: Page, read: () => T): Promise<T | null> =>
+  page.evaluate(read).catch((error: unknown) => {
+    if (String(error).includes("Execution context was destroyed")) return null;
+    throw error;
+  });
+
 /** The page of the app whose title is `title`, once there is one. */
 const pageOf = (app: ElectronApplication, title: string) =>
   found(async () => {
     for (const page of app.windows())
-      if ((await page.evaluate(() => document.title)) === title) return page;
+      if ((await readIn(page, () => document.title)) === title) return page;
     return null;
   });
 const strip = (app: ElectronApplication) => pageOf(app, "Computers");
@@ -47,8 +57,8 @@ const otherPage = ({ app }: Desktop) =>
   found(async () => {
     for (const page of app.windows()) {
       if (!page.url().startsWith("http://127.0.0.1")) continue;
-      if (!(await page.evaluate(() => navigator.userAgent.includes("BazhenComputers"))))
-        return page;
+      const isMarked = await readIn(page, () => navigator.userAgent.includes("BazhenComputers"));
+      if (isMarked === false) return page;
     }
     return null;
   });
@@ -1057,6 +1067,8 @@ test("removes a computer that can't be reached from the page to manage them, by 
   await saysYes(app);
   // Alone, it has nowhere to be moved to.
   await list.keyboard.press("Tab");
+  expect(await focusIn(list)).toBe("Edit dev box");
+  await list.keyboard.press("Tab");
   expect(await focusIn(list)).toBe("Remove, dev box");
   await list.keyboard.press("Space");
   await expect.poll(() => texts(list, "h2")).toEqual(["PC"]);
@@ -1130,4 +1142,184 @@ test("comes back to the page to manage them from the form it opened", async ({ d
   await expect.poll(() => focusIn(list)).toBe("Add a computer");
   await press(list, "Done");
   await expect.poll(() => isSeen(running, page)).toBe(true);
+});
+
+/** What the window's own title is. */
+const windowTitle = (app: ElectronApplication) =>
+  app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows()[0]?.getTitle());
+/** What the form to edit a computer says under its last field. */
+const says = (page: Page) => texts(page, "[role=status]");
+
+test("renames a computer that can't be reached, for this app alone, and keeps that name", async ({
+  desktop,
+}) => {
+  const { here, there, running } = await beside(desktop);
+  await add(running);
+  await otherPage(running);
+  await running.app.close();
+  const reached = { daemonId: ID, port: portOf(there), pass: PASS, name: "dev box" };
+  desktop.other("my-dev-box", { ...reached, isGone: true });
+
+  const second = await desktop.launch();
+  const { app } = second;
+  const notice = await noticeOf(app, "dev box can't be reached.");
+  const page = await found(
+    () => app.windows().find((one) => one.url() === `${here.origin}/`) ?? null,
+  );
+  await press(page, "Manage computers");
+  const list = await manager(app);
+  await expect.poll(() => texts(list, "li:last-child .problem")).toEqual(["Can't be reached now"]);
+  await press(list, "Edit dev box");
+  await expect.poll(() => texts(list, "h1")).toEqual(["Edit dev box"]);
+  await expect
+    .poll(() => list.evaluate(() => document.activeElement?.getAttribute("name")))
+    .toBe("name");
+  await list.keyboard.press("Control+A");
+  await list.keyboard.insertText("basement");
+  await list.keyboard.press("Enter");
+  await expect.poll(() => texts(list, "h2")).toEqual(["PC", "basement"]);
+  await expect.poll(() => focusIn(list)).toBe("Edit basement");
+  const kept = () => JSON.parse(readFileSync(keptIn(desktop), "utf8"));
+  expect(kept()).toMatchObject([{ name: "basement", isRenamed: true }]);
+  await expect
+    .poll(() => texts(notice, "h1").catch(() => []))
+    .toEqual(["basement can't be reached."]);
+
+  // Its own name comes with each connection, and in its page's title.
+  desktop.other("my-dev-box", reached);
+  await press(await strip(app), "basement");
+  const other = await otherPage(second);
+  await expect.poll(() => texts(other, "h1")).toEqual(["Stand-in"]);
+  await other.evaluate(() => {
+    document.title = "(2) dev box · Bazhen";
+  });
+  await expect.poll(() => windowTitle(app)).toBe("(2) basement · Bazhen");
+  expect(await texts(await strip(app), "nav a span")).toEqual(["PC", "basement"]);
+  await app.close();
+
+  const third = await desktop.launch();
+  await expect.poll(async () => texts(await otherPage(third), "h1")).toEqual(["Stand-in"]);
+  expect(await texts(await strip(third.app), "nav a span")).toEqual(["PC", "basement"]);
+});
+
+test("has a computer go by its own name again once the person empties theirs", async ({
+  desktop,
+}) => {
+  const { there, running } = await beside(desktop);
+  const { app, page } = running;
+  await add(running);
+  await otherPage(running);
+  const names = async () => texts(await strip(app), "nav a span");
+  const renamed = async (to: string) => {
+    await press(await strip(app), "PC");
+    await press(page, "Manage computers");
+    const list = await manager(app);
+    await press(list, `Edit ${(await names())[1]}`);
+    await write(list, "Name", to);
+    await press(list, "Save");
+    await expect.poll(() => texts(list, "h1")).toEqual(["Manage computers"]);
+  };
+  await renamed("basement");
+  await renamed("");
+  // Its own is told by the next connection.
+  expect(await names()).toEqual(["PC", "basement"]);
+  const reached = { daemonId: ID, port: portOf(there), pass: PASS, name: "dev box" };
+  desktop.other("my-dev-box", { ...reached, isGone: true });
+  await expect.poll(() => secondTitle(app)).toContain("can't be reached");
+  desktop.other("my-dev-box", reached);
+  // One nobody looks at is called again only after a while, and at once as it is shown.
+  await press(await strip(app), "basement");
+  await expect.poll(names).toEqual(["PC", "dev box"]);
+});
+
+test("reaches a computer another way once the same Bazhen answers, with all its page kept", async ({
+  desktop,
+}) => {
+  const { there, running } = await beside(desktop);
+  const { app } = running;
+  await add(running);
+  const other = await otherPage(running);
+  await other.evaluate(() => localStorage.setItem("kept", "yes"));
+  const kept = () => JSON.parse(readFileSync(keptIn(desktop), "utf8"));
+  const before = kept();
+  const reached = { daemonId: ID, port: portOf(there), pass: PASS, name: "dev box" };
+  desktop.other("me@dev", { ...reached, takes: 300 });
+  await saysYes(app, "Edit");
+  await press(await strip(app), "dev box", "right");
+  const edit = await manager(app);
+  await write(edit, SSH, "me@dev");
+  await press(edit, "Save");
+  await expect.poll(() => says(edit)).toEqual(["Connecting…"]);
+  // Opened from the strip, it goes back to the page that was shown.
+  await expect.poll(() => isSeen(running, edit)).toBe(false);
+  expect(kept()).toEqual([{ ...before[0], destination: "me@dev" }]);
+  await expect.poll(() => other.isClosed()).toBe(true);
+  const again = await otherPage(running);
+  await expect.poll(() => texts(again, "h1")).toEqual(["Stand-in"]);
+  await expect.poll(() => isSeen(running, again)).toBe(true);
+  expect(again.url()).toBe(other.url());
+  expect(await again.evaluate(() => localStorage.getItem("kept"))).toBe("yes");
+  // Nothing was asked of it over the line it left.
+  expect(there.asked.filter((at) => at.startsWith("/v1/"))).toEqual([]);
+});
+
+test("changes nothing of a computer where another answers, or none", async ({ desktop }) => {
+  const { running } = await beside(desktop);
+  const { app, page } = running;
+  await add(running);
+  await addMac(desktop, app);
+  const stranger = { daemonId: `host_${"3".repeat(32)}`, port: 7900, pass: PASS };
+  desktop.other("a-stranger", stranger);
+  await press(await strip(app), "PC");
+  await press(page, "Manage computers");
+  const list = await manager(app);
+  await press(list, "Edit dev box");
+  const before = readFileSync(keptIn(desktop), "utf8");
+  await write(list, "Name", "basement");
+  for (const [to, why] of [
+    ["my-mac", "Mac answers there, not dev box."],
+    ["a-stranger", "Another Bazhen answers there, not dev box."],
+    [
+      "nowhere",
+      "ssh: Could not resolve hostname nowhere: Name or service not known. " +
+        "Try again once that computer is on, or remove it and add it again.",
+    ],
+    ["-oProxyCommand=true", "ssh takes no such name. Try it in a terminal first."],
+  ] as const) {
+    await write(list, SSH, to);
+    await list.keyboard.press("Enter");
+    await expect
+      .poll(() => says(list))
+      .toEqual([`Nothing was changed, and the old address is kept. ${why}`]);
+  }
+  expect(readFileSync(keptIn(desktop), "utf8")).toBe(before);
+  // Both fields hold what was typed, for another try.
+  const typed = () =>
+    list.evaluate(() => [...document.querySelectorAll("input")].map(({ value }) => value));
+  expect(await typed()).toEqual(["basement", "-oProxyCommand=true"]);
+  await escape(app, list);
+  await expect.poll(() => texts(list, "h2")).toEqual(["PC", "dev box", "Mac"]);
+  await expect.poll(() => focusIn(list)).toBe("Edit dev box");
+});
+
+test("keeps what is typed in the form while the computer it is about is lost", async ({
+  desktop,
+}) => {
+  const { there, running } = await beside(desktop);
+  const { app } = running;
+  await add(running);
+  const other = await otherPage(running);
+  await saysYes(app, "Edit");
+  await press(await strip(app), "dev box", "right");
+  const list = await manager(app);
+  await write(list, "Name", "half a na");
+  desktop.other("my-dev-box", { daemonId: ID, port: portOf(there), pass: PASS, isGone: true });
+  await expect.poll(() => secondTitle(app)).toContain("can't be reached");
+  await list.keyboard.insertText("me");
+  expect(await list.evaluate(() => document.querySelector<HTMLInputElement>("#name")?.value)).toBe(
+    "half a name",
+  );
+  await press(list, "Cancel");
+  await expect.poll(() => isSeen(running, other)).toBe(true);
+  expect(await texts(await strip(app), "nav a span")).toEqual(["PC", "dev box"]);
 });

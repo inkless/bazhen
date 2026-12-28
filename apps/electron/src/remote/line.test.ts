@@ -460,6 +460,19 @@ describe("why a call ended", () => {
   });
 });
 
+describe("the name a line speaks of", () => {
+  it("is the one the person gave last", () => {
+    const { line, last, state } = started();
+    line.rename("basement");
+    last().ends({ code: 127, complaint: "" });
+    expect(state()).toEqual({
+      kind: "stopped",
+      why: "Bazhen wasn't found on basement. Install it there first.",
+      isRemoved: false,
+    });
+  });
+});
+
 describe("the first word with a computer", () => {
   it("is its greeting alone: the app doesn't say who it is", async () => {
     const { world, last } = fakeWorld();
