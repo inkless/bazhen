@@ -1,0 +1,4 @@
+GET /api/fs/list?location%5Bdirectory%5D=%2Fa%20b HTTP/1.1
+Host: a
+Authorization: Basic b3BlbmNvZGU6c2VjcmV0
+

@@ -1,0 +1,30 @@
+#![no_main]
+
+use bazhen_opencode::{Folders, passed_on};
+use libfuzzer_sys::fuzz_target;
+
+const LOGIN: &str = "Basic b3BlbmNvZGU6c2VjcmV0";
+
+const FOLDERS: Folders<'_> = Folders {
+    here: "/a b",
+    there: "/work/c d",
+};
+
+// Any bytes at all, as a program on this machine could send them to the door: none is let in without
+// the login, and what is passed on holds one head, in which nobody else's login or address is left.
+fuzz_target!(|bytes: &[u8]| {
+    let at = ([127, 0, 0, 1], 9).into();
+    if let Some(on) = passed_on(bytes, LOGIN, at, Some(FOLDERS)) {
+        assert!(bytes.windows(LOGIN.len()).any(|w| w == LOGIN.as_bytes()));
+        let end = on.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
+        let head = std::str::from_utf8(&on[..end]).unwrap();
+        let named = |name: &str| {
+            head.split(['\r', '\n'])
+                .skip(1)
+                .filter(|line| line.to_ascii_lowercase().trim_start().starts_with(name))
+                .count()
+        };
+        assert_eq!((named("authorization:"), named("host:")), (0, 1));
+        assert!(!head.replace("\r\n", "").contains(['\r', '\n']));
+    }
+});

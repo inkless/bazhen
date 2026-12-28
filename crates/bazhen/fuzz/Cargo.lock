@@ -110,6 +110,7 @@ dependencies = [
  "base64",
  "bazhen-client",
  "bazhen-json",
+ "bazhen-protocol",
  "serde",
  "serde_json",
 ]

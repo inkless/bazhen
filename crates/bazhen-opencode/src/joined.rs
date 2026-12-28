@@ -1,0 +1,568 @@
+//! An agent's session on a server elsewhere, which its launcher's command finds.
+//!
+//! The way there comes and goes, and may lead to another computer when it is back, a copy of the
+//! right one even. So each time it is new two things are asked before anything goes there: what the
+//! command says names the computer, and whether the session is there.
+
+use std::fmt;
+use std::io;
+use std::net::SocketAddr;
+use std::process::{Command, ExitStatus};
+use std::sync::Arc;
+use std::sync::mpsc::{Sender, channel};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::StartError;
+use crate::api::{Api, ApiError, encoded};
+use crate::door;
+use crate::events::watch;
+use crate::find::{LINE_MAX, Word, find};
+use crate::gate::Gate;
+use crate::kin::Kin;
+use crate::models::{Offered, offered};
+use crate::plain::{is_plain, one_line};
+use crate::plan::Model;
+use crate::report::{Hook, Teller, opened};
+use crate::server::{given, password};
+use crate::state::{EVENTS, State, tell_each};
+use crate::version::joins;
+
+/// How long to wait before the server is looked for again: twice as long each time.
+const AGAIN: [Duration; 2] = [Duration::from_secs(1), Duration::from_secs(30)];
+
+/// How long the events may be silent: the server sends something every 15 seconds.
+const SILENCE: Duration = Duration::from_secs(20);
+
+/// How often a session is made before the start is given up. Each may leave an empty one.
+const MAKES: u32 = 5;
+
+/// The longest folder there.
+const FOLDER_MAX: usize = 4096;
+
+/// How many models are named when the one asked for isn't among them.
+const NAMED: usize = 20;
+
+/// One start on a server elsewhere.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Join {
+    /// opencode's program here, which shows the screen.
+    pub program: String,
+    /// The name of the launcher, for what a person is told.
+    pub launcher: String,
+    /// The launcher's command, which says where the server is.
+    pub server: Vec<String>,
+    /// What named the computer the session is on, when that is known; no other is taken.
+    #[serde(rename = "box", default)]
+    pub on: Option<String>,
+    /// The session to go on with; none, and one is made.
+    #[serde(default)]
+    pub session: Option<String>,
+    /// The folder there that a new session is in.
+    #[serde(default)]
+    pub folder: Option<String>,
+    /// The title a new session gets.
+    pub title: String,
+    /// The model a new session is on; none, and the settings there stand.
+    #[serde(default)]
+    pub model: Option<Model>,
+    /// How hard that model thinks, by one of the names opencode has for it.
+    #[serde(default)]
+    pub effort: Option<String>,
+    /// The hook client as a shell command, which gets the event appended.
+    #[serde(default)]
+    pub hook: Option<String>,
+}
+
+/// A title is a person's text, and the command may hold what is theirs: they show only their length.
+impl fmt::Debug for Join {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Join")
+            .field("program", &self.program)
+            .field("launcher", &self.launcher)
+            .field("server", &self.server.len())
+            .field("on", &self.on)
+            .field("session", &self.session)
+            .field("folder", &self.folder)
+            .field("title", &self.title.len())
+            .field("model", &self.model)
+            .field("effort", &self.effort)
+            .field("hook", &self.hook)
+            .finish()
+    }
+}
+
+/// Why no session was opened on a server elsewhere.
+#[derive(Debug)]
+pub enum JoinError {
+    /// The server can't be reached now, or isn't known to be the right one, for this reason.
+    Away(String),
+    /// The session was deleted there.
+    Gone(String),
+    /// The version there isn't one this works with.
+    Version(String),
+    /// A new session was given no folder, or one that isn't a path from the root.
+    Folder,
+    /// The folder isn't there.
+    NoFolder(String),
+    /// The server doesn't offer the model; with those it does.
+    NoModel { model: Model, offered: Vec<String> },
+    /// The model doesn't take the effort; with those it does.
+    NoEffort {
+        model: Model,
+        effort: String,
+        offered: Vec<String>,
+    },
+    /// No session could be made, for this reason.
+    NotMade(String),
+    /// The door for the screen couldn't be opened, or no password made for it.
+    Door(io::Error),
+    /// opencode's program here couldn't be run.
+    Program { program: String, source: io::Error },
+}
+
+impl fmt::Display for JoinError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let named = |all: &[String]| match all {
+            [] => "none".to_owned(),
+            all if all.len() > NAMED => {
+                let some = all.iter().take(NAMED).cloned().collect::<Vec<_>>();
+                format!("{} and {} more", some.join(", "), all.len() - NAMED)
+            }
+            all => all.join(", "),
+        };
+        match self {
+            Self::Away(why) | Self::NotMade(why) => f.write_str(why),
+            Self::Gone(id) => write!(f, "the session {id} was deleted there"),
+            Self::Version(found) => write!(
+                f,
+                "opencode there is {found}; Bazhen opens sessions on opencode 2 from 2.5.1 on"
+            ),
+            Self::Folder => f.write_str("a new session needs a folder there, from / on"),
+            Self::NoFolder(folder) => write!(f, "there is no folder {folder} there"),
+            Self::NoModel { model, offered } => {
+                write!(
+                    f,
+                    "there is no model {model} there; it has {}",
+                    named(offered)
+                )
+            }
+            Self::NoEffort {
+                model,
+                effort,
+                offered,
+            } => write!(
+                f,
+                "{model} takes no effort {effort} there; it takes {}",
+                named(offered)
+            ),
+            Self::Door(source) => write!(f, "cannot open a way for opencode's screen: {source}"),
+            Self::Program { program, source } => write!(f, "cannot run {program}: {source}"),
+        }
+    }
+}
+
+impl std::error::Error for JoinError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Door(source) | Self::Program { source, .. } => Some(source),
+            _ => None,
+        }
+    }
+}
+
+/// What a server elsewhere said, or why it said nothing, as one line.
+impl From<ApiError> for JoinError {
+    fn from(error: ApiError) -> Self {
+        Self::Away(one_line(&error.to_string(), LINE_MAX))
+    }
+}
+
+impl From<StartError> for JoinError {
+    fn from(error: StartError) -> Self {
+        Self::Away(one_line(&error.to_string(), LINE_MAX))
+    }
+}
+
+/// A server that was just seen to be there.
+pub(crate) struct There {
+    pub(crate) at: SocketAddr,
+    pub(crate) on: Option<String>,
+    /// The session asked for, as the server gives it.
+    session: Value,
+}
+
+/// Runs `server` and looks at what is there: the computer named `on`, where that is known, with
+/// `session`, where one is asked for.
+pub(crate) fn seek(
+    server: &[String],
+    on: Option<&str>,
+    session: Option<&str>,
+    apart: bool,
+    tell: &mut dyn FnMut(Word<'_>),
+) -> Result<There, JoinError> {
+    let found = find(server, apart, tell).map_err(JoinError::Away)?;
+    if on.is_some() && on != found.on.as_deref() {
+        return Err(JoinError::Away(
+            "its command leads to another box now".to_owned(),
+        ));
+    }
+    let api = Api::open_at(found.at);
+    let info = api.get("/api/info")?;
+    let version = info.get("version").and_then(Value::as_str);
+    if !version.is_some_and(joins) {
+        let version =
+            version.map_or_else(|| "of no version it names".to_owned(), |v| one_line(v, 40));
+        return Err(JoinError::Version(version));
+    }
+    let session = match session {
+        Some(id) => held(&api, id, on.is_some())?,
+        None => Value::Null,
+    };
+    Ok(There {
+        at: found.at,
+        on: found.on,
+        session,
+    })
+}
+
+/// The session `id` there. One that isn't was deleted, if the box `is_known` to be the right one.
+fn held(api: &Api, id: &str, is_known: bool) -> Result<Value, JoinError> {
+    match api.get(&format!("/api/session/{id}")) {
+        Ok(mut said) => {
+            let session = said.get_mut("data").map_or(Value::Null, Value::take);
+            if session.get("id").and_then(Value::as_str) == Some(id) {
+                Ok(session)
+            } else {
+                Err(JoinError::Away("it did not give the session".to_owned()))
+            }
+        }
+        Err(ApiError::Status { status: 404, .. }) if is_known => {
+            Err(JoinError::Gone(id.to_owned()))
+        }
+        Err(ApiError::Status { status: 404, .. }) => Err(JoinError::Away(format!(
+            "there is no session {id} there: it was deleted, or this is another box"
+        ))),
+        Err(error) => Err(error.into()),
+    }
+}
+
+/// Refuses a folder that isn't there: opencode makes a session in any, and says nothing.
+pub(crate) fn check_folder(api: &Api, folder: &str) -> Result<(), JoinError> {
+    if !is_folder(folder) {
+        return Err(JoinError::Folder);
+    }
+    match api.get(&format!(
+        "/api/location?location[directory]={}",
+        encoded(folder)
+    )) {
+        Ok(_) => Ok(()),
+        Err(ApiError::Status { status: 404, .. }) => Err(JoinError::NoFolder(folder.to_owned())),
+        Err(error) => Err(error.into()),
+    }
+}
+
+/// Whether `folder` is a whole path, which can stand among a command's words and in a line.
+pub(crate) fn is_folder(folder: &str) -> bool {
+    folder.starts_with('/') && is_plain(folder, FOLDER_MAX)
+}
+
+/// The models the server offers in `folder`, by names that can be shown and typed.
+pub(crate) fn plain_models(api: &Api, folder: &str) -> Result<Vec<Offered>, JoinError> {
+    let mut models = offered(api, Some(folder))?;
+    models.retain(|model| is_plain(&model.name, LINE_MAX));
+    for model in &mut models {
+        model.efforts.retain(|effort| is_plain(effort, LINE_MAX));
+    }
+    Ok(models)
+}
+
+fn check_model(plan: &Join, api: &Api, folder: &str) -> Result<(), JoinError> {
+    let Some(model) = &plan.model else {
+        return Ok(());
+    };
+    let all = plain_models(api, folder)?;
+    let name = model.to_string();
+    let Some(found) = all.iter().find(|one| one.name == name) else {
+        return Err(JoinError::NoModel {
+            model: model.clone(),
+            offered: all.into_iter().map(|one| one.name).collect(),
+        });
+    };
+    match &plan.effort {
+        Some(effort) if !found.efforts.contains(effort) => Err(JoinError::NoEffort {
+            model: model.clone(),
+            effort: effort.clone(),
+            offered: found.efforts.clone(),
+        }),
+        _ => Ok(()),
+    }
+}
+
+/// What the daemon is told of the agent, where there is a hook for it.
+#[derive(Clone, Default)]
+struct Report(Option<(Arc<Teller>, Sender<()>)>);
+
+impl Report {
+    /// Of the agent in `state`, from now until this program ends.
+    fn begin(hook: Option<&str>, state: State) -> Self {
+        let Some(hook) = hook.map(Hook::new) else {
+            return Self(None);
+        };
+        // Nothing here passes a request on to the daemon, or an answer back: they are given on the
+        // screen alone.
+        let (asks, _) = channel();
+        let (tell, changes) = channel();
+        opened(hook.clone(), &state.session);
+        let teller = Arc::new(Teller::new(hook, state, asks));
+        tell_each(Arc::clone(&teller), changes);
+        let holding = Arc::clone(&teller);
+        thread::spawn(move || holding.hold_for_nothing());
+        Self(Some((teller, tell)))
+    }
+
+    fn put(&self, state: State) {
+        if let Some((teller, changed)) = &self.0
+            && teller.put(state)
+        {
+            let _ = changed.send(());
+        }
+    }
+
+    fn away(&self, session: &str, on: Option<&str>, why: &str) {
+        self.put(State::away(session, on, why));
+    }
+}
+
+/// The waits between two looks for the server.
+struct Pauses(Duration);
+
+impl Pauses {
+    fn new() -> Self {
+        Self(AGAIN[0])
+    }
+
+    fn next(&mut self) -> Duration {
+        let now = self.0;
+        self.0 = AGAIN[1].min(now * 2);
+        now
+    }
+}
+
+/// The agent's session, once it was seen on the right server.
+struct Opened {
+    at: SocketAddr,
+    on: Option<String>,
+    session: String,
+    folder: Option<String>,
+}
+
+/// Opens the agent's session on the server its launcher's command finds, and shows it until its
+/// screen ends, whose end this gives back. It waits for a server that is away, before the screen is
+/// there and after. `tell` is given lines for the person until the screen comes.
+///
+/// # Errors
+///
+/// [`JoinError`] when the screen was never shown; never [`JoinError::Away`].
+pub fn join(plan: &Join, tell: &mut dyn FnMut(&str)) -> Result<ExitStatus, JoinError> {
+    let word = password().map_err(JoinError::Door)?;
+    let hook = plan.hook.as_deref();
+    let known = plan.session.as_deref();
+    let report = known.map_or_else(Report::default, |id| {
+        Report::begin(hook, State::away(id, plan.on.as_deref(), "connecting"))
+    });
+    let opened = first(plan, &report, tell)?;
+    let report = if known.is_some() {
+        report
+    } else {
+        Report::begin(hook, State::idle(&opened.session))
+    };
+    let gate = Arc::new(Gate::default());
+    let turn = gate.open(opened.at);
+    let folder = opened.folder.as_deref();
+    let address =
+        door::open(Arc::clone(&gate), &opened.session, folder, &word).map_err(JoinError::Door)?;
+    let mut screen = given(Command::new(&plan.program), &word);
+    screen.args(["--server", &address, "--session", &opened.session]);
+    let server = plan.server.clone();
+    thread::spawn(move || keep(&server, &gate, turn, &opened, &report));
+    screen.status().map_err(|source| JoinError::Program {
+        program: plan.program.clone(),
+        source,
+    })
+}
+
+/// Looks for the server until the session is open there.
+fn first(plan: &Join, report: &Report, tell: &mut dyn FnMut(&str)) -> Result<Opened, JoinError> {
+    let mut pauses = Pauses::new();
+    let mut makes = 0;
+    tell(&format!("Connecting to {}…", plan.launcher));
+    loop {
+        let why = match once(plan, &mut makes, tell) {
+            Err(JoinError::Away(why)) => why,
+            ended => return ended,
+        };
+        if makes >= MAKES {
+            return Err(JoinError::NotMade(format!(
+                "no session could be made there: {why}"
+            )));
+        }
+        if let Some(session) = &plan.session {
+            report.away(session, plan.on.as_deref(), &why);
+        }
+        let pause = pauses.next();
+        tell(&format!(
+            "{}: {why}\nTrying again in {} s.",
+            plan.launcher,
+            pause.as_secs()
+        ));
+        thread::sleep(pause);
+    }
+}
+
+/// One try to open the session.
+fn once(plan: &Join, makes: &mut u32, tell: &mut dyn FnMut(&str)) -> Result<Opened, JoinError> {
+    let mut said = |word: Word<'_>| match word {
+        Word::Said(line) => tell(line),
+        Word::Late => tell(&format!("{}'s command is still running…", plan.launcher)),
+    };
+    let on = plan.on.as_deref();
+    let (session, on) = if let Some(session) = &plan.session {
+        (session.clone(), plan.on.clone())
+    } else {
+        let there = seek(&plan.server, on, None, false, &mut said)?;
+        let session = make(plan, &Api::open_at(there.at), makes)?;
+        (session, there.on)
+    };
+    // The way may have changed since it was made, which then is on another server.
+    let there = match seek(
+        &plan.server,
+        on.as_deref(),
+        Some(&session),
+        false,
+        &mut said,
+    ) {
+        Err(JoinError::Gone(_)) if plan.session.is_none() => {
+            return Err(JoinError::Away(
+                "the session made there is not there any more".to_owned(),
+            ));
+        }
+        there => there?,
+    };
+    let folder = there.session.pointer("/location/directory");
+    let folder = folder.and_then(Value::as_str).filter(|it| is_folder(it));
+    Ok(Opened {
+        at: there.at,
+        on: there.on,
+        session,
+        folder: folder.map(str::to_owned),
+    })
+}
+
+/// Makes the plan's session under an id no try before had, so one left on another server is never
+/// taken for it.
+fn make(plan: &Join, api: &Api, makes: &mut u32) -> Result<String, JoinError> {
+    let folder = plan.folder.as_deref().ok_or(JoinError::Folder)?;
+    check_folder(api, folder)?;
+    check_model(plan, api, folder)?;
+    let random = password().map_err(JoinError::Door)?;
+    let id: String = "ses_".chars().chain(random.chars().take(26)).collect();
+    let mut session = json!({
+        "id": id,
+        "title": plan.title,
+        "location": { "directory": folder },
+    });
+    if let (Some(model), Some(fields)) = (&plan.model, session.as_object_mut()) {
+        let mut on = json!({ "providerID": model.provider, "id": model.id });
+        if let (Some(effort), Some(on)) = (&plan.effort, on.as_object_mut()) {
+            on.insert("variant".to_owned(), json!(effort));
+        }
+        fields.insert("model".to_owned(), on);
+    }
+    *makes += 1;
+    api.post("/api/session", &session)?;
+    Ok(id)
+}
+
+/// Follows the agent's session for as long as this program runs, and looks for the server again
+/// each time the way to it is lost. Ends only when the session was deleted.
+fn keep(server: &[String], gate: &Arc<Gate>, turn: u64, opened: &Opened, report: &Report) {
+    let (mut turn, mut on) = (turn, opened.on.clone());
+    let session = opened.session.as_str();
+    let api = Api::behind(Arc::clone(gate));
+    // One that is deleted ends with no other event.
+    let events = format!("{EVENTS}&types=session.deleted");
+    let mut kin = Kin::new(session);
+    let mut pauses = Pauses::new();
+    loop {
+        let began = Instant::now();
+        // However it ended, the server is asked who it is before anything goes there again.
+        let _ = watch(&api, &events, Some(SILENCE), &mut |_| {
+            let mut state = State::of(&api, session, kin.active(&api)?)?;
+            state.on.clone_from(&on);
+            report.put(state);
+            Ok(())
+        });
+        gate.lost(turn);
+        report.away(session, on.as_deref(), "the connection ended");
+        if began.elapsed() >= AGAIN[1] {
+            pauses = Pauses::new();
+        }
+        let there = loop {
+            thread::sleep(pauses.next());
+            let mut late = |word: Word<'_>| {
+                if matches!(word, Word::Late) {
+                    report.away(session, on.as_deref(), "its command is still running");
+                }
+            };
+            match seek(server, on.as_deref(), Some(session), true, &mut late) {
+                Ok(there) => break there,
+                Err(error) => {
+                    report.away(session, on.as_deref(), &error.to_string());
+                    if matches!(error, JoinError::Gone(_)) {
+                        return;
+                    }
+                }
+            }
+        };
+        on = there.on;
+        turn = gate.open(there.at);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn waits_twice_as_long_each_time_up_to_half_a_minute() {
+        let mut pauses = Pauses::new();
+        let waits: Vec<u64> = (0..7).map(|_| pauses.next().as_secs()).collect();
+        assert_eq!(waits, [1, 2, 4, 8, 16, 30, 30]);
+    }
+
+    #[test]
+    fn names_the_models_there_are_but_not_hundreds() {
+        let refused = |count: usize| {
+            JoinError::NoModel {
+                model: Model::parse("a/b").unwrap(),
+                offered: (0..count).map(|n| format!("m/{n}")).collect(),
+            }
+            .to_string()
+        };
+        assert_eq!(refused(2), "there is no model a/b there; it has m/0, m/1");
+        assert!(refused(25).ends_with("m/19 and 5 more"), "{}", refused(25));
+    }
+
+    #[test]
+    fn takes_only_a_whole_path_for_a_folder() {
+        assert!(is_folder("/workspace/an app"));
+        for refused in ["app", "~/app", "--help", "", "/a\u{1b}[2J"] {
+            assert!(!is_folder(refused), "{refused:?}");
+        }
+    }
+}

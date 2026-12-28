@@ -2,14 +2,25 @@
 //! alone, opens the agent's session on it, and shows opencode's screen. The server ends with it,
 //! as its input closes; nothing is sent a signal.
 //!
+//! Or it opens a session on a server elsewhere ([`join`]), which a launcher's own command finds. That
+//! server is others' too: only the agent's own session is made, read and shown there, and it goes on
+//! when this ends.
+//!
 //! It is a crate of its own so the program that runs it for each agent builds no async runtime or
 //! HTTP stack, and so its reading of what opencode answers can be fuzzed.
 
 mod answers;
 mod api;
+mod door;
 mod events;
+mod find;
+mod gate;
+mod joined;
+mod kin;
+mod look;
 mod mail;
 mod models;
+mod plain;
 mod plan;
 mod report;
 mod screen;
@@ -24,8 +35,12 @@ use std::process::{Command, ExitStatus};
 use std::sync::Arc;
 
 pub use api::{ApiError, answer};
+pub use door::{Folders, passed_on};
 pub use events::session_in;
-pub use models::models;
+pub use find::{Found, found_in};
+pub use joined::{Join, JoinError, join};
+pub use look::{Ask, Looked, Seen, look};
+pub use models::{Offered, models};
 pub use plan::{Effect, Model, Plan, Rule};
 use report::Hook;
 use server::Server;

@@ -207,7 +207,8 @@ fn turn(path: &str, waits: Waits, tell: &mut dyn FnMut(&str)) -> Result<File, St
     }
 }
 
-fn given(mut command: Command, password: &str) -> Command {
+/// `command` with `password` in its environment, for opencode to give or to ask for.
+pub(crate) fn given(mut command: Command, password: &str) -> Command {
     for name in PASSWORD_NAMES {
         command.env(name, password);
     }
@@ -215,7 +216,7 @@ fn given(mut command: Command, password: &str) -> Command {
 }
 
 /// 32 random bytes, in hex.
-fn password() -> std::io::Result<String> {
+pub(crate) fn password() -> std::io::Result<String> {
     let mut bytes = [0u8; 32];
     File::open("/dev/urandom")?.read_exact(&mut bytes)?;
     let mut text = String::new();
@@ -269,7 +270,11 @@ fn last(said: &mpsc::Receiver<String>) -> String {
 /// machine's own loopback. Any other isn't taken, since the password is sent to it.
 pub fn address_in(line: &str) -> Option<(String, SocketAddr)> {
     let said = bazhen_json::from_slice(line.as_bytes()).ok()?;
-    let url = said.get("url")?.as_str()?;
+    loopback(said.get("url")?.as_str()?)
+}
+
+/// The address `url` names, when that is plain HTTP on this machine's own loopback.
+pub(crate) fn loopback(url: &str) -> Option<(String, SocketAddr)> {
     let at: SocketAddr = url
         .strip_prefix("http://")?
         .trim_end_matches('/')

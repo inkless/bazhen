@@ -7,9 +7,10 @@
 use std::thread;
 use std::time::{Duration, Instant};
 
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::api::{Api, ApiError};
+use crate::api::{Api, ApiError, encoded};
 use crate::server::Server;
 use crate::{Plan, StartError, version};
 
@@ -20,7 +21,7 @@ const LOADED: Duration = Duration::from_secs(60);
 const PAUSE: Duration = Duration::from_millis(25);
 
 /// A model opencode offers.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct Offered {
     /// As `<provider>/<id>`.
     pub name: String,
@@ -38,7 +39,7 @@ pub fn models(program: &str, lock: &str) -> Result<Vec<Offered>, StartError> {
     let server = Server::start(program, lock, &mut |_| {})?;
     let api = server.api();
     version::check(&api)?;
-    offered(&api)
+    offered(&api, None)
 }
 
 /// Refuses a model the agent's server doesn't offer, and for a new session an effort that model
@@ -48,7 +49,7 @@ pub(crate) fn check(plan: &Plan, api: &Api) -> Result<(), StartError> {
         return Ok(());
     };
     let name = model.to_string();
-    let Some(found) = offered(api)?.into_iter().find(|it| it.name == name) else {
+    let Some(found) = offered(api, None)?.into_iter().find(|it| it.name == name) else {
         return Err(StartError::NoModel(model.clone()));
     };
     match &plan.effort {
@@ -63,9 +64,13 @@ pub(crate) fn check(plan: &Plan, api: &Api) -> Result<(), StartError> {
     }
 }
 
-fn offered(api: &Api) -> Result<Vec<Offered>, StartError> {
-    loaded(LOADED, || api.get("/api/plugin"))?;
-    let models = api.get("/api/model")?;
+/// What the server offers, in `folder` where one is named, as its settings may bring more.
+pub(crate) fn offered(api: &Api, folder: Option<&str>) -> Result<Vec<Offered>, StartError> {
+    let at = folder.map_or_else(String::new, |folder| {
+        format!("?location[directory]={}", encoded(folder))
+    });
+    loaded(LOADED, || api.get(&format!("/api/plugin{at}")))?;
+    let models = api.get(&format!("/api/model{at}"))?;
     let models = models.get("data").and_then(Value::as_array);
     let mut offered: Vec<Offered> = models
         .ok_or(StartError::NoModels)?

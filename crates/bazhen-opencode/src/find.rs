@@ -1,0 +1,317 @@
+//! Where a server elsewhere can be reached now, as the launcher's own command says.
+
+use std::collections::VecDeque;
+use std::io::{ErrorKind, Read};
+use std::net::SocketAddr;
+use std::os::unix::process::CommandExt as _;
+use std::process::{Command, ExitStatus, Stdio};
+use std::sync::mpsc::{self, RecvTimeoutError};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use serde_json::Value;
+
+use crate::plain::{is_plain, one_line};
+use crate::server::{lines, loopback};
+
+/// The most the command may print: one small object.
+const PRINTED_MAX: usize = 64 << 10;
+
+/// The longest name of a box.
+const BOX_MAX: usize = 200;
+
+/// The most of one line of the command's words that is shown.
+pub(crate) const LINE_MAX: usize = 300;
+
+/// How many of the command's last words are told as the reason it failed.
+const WHY_LINES: usize = 3;
+
+/// How long the command may run before the person is told that it still does.
+const LATE: Duration = Duration::from_secs(20);
+
+/// How often an end of the command is looked for.
+const PAUSE: Duration = Duration::from_millis(20);
+
+/// How long what it printed is waited for once it has ended. A process it left behind may hold its
+/// output open for as long as that runs, so the end of the output isn't waited for.
+const PRINTED: Duration = Duration::from_secs(2);
+
+/// How long nothing more must come after a whole object.
+const QUIET: Duration = Duration::from_millis(100);
+
+/// Where the server is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Found {
+    pub at: SocketAddr,
+    /// What names the computer it is on, where the command says it.
+    pub on: Option<String>,
+}
+
+/// What the command says while it runs.
+pub(crate) enum Word<'a> {
+    /// A line of its own.
+    Said(&'a str),
+    /// It has run for long.
+    Late,
+}
+
+/// Where `printed`, all that a launcher's command printed, says the server is: one JSON object and
+/// nothing else, whose `url` is plain HTTP on this machine's loopback, with `box`, where it has one,
+/// a line of text. Its other fields are the command's own.
+pub fn found_in(printed: &[u8]) -> Option<Found> {
+    let said = bazhen_json::from_slice(printed).ok()?;
+    let (_, at) = loopback(said.get("url")?.as_str()?)?;
+    let on = match said.get("box") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(name)) if is_plain(name, BOX_MAX) => Some(name.clone()),
+        Some(_) => return None,
+    };
+    Some(Found { at, on })
+}
+
+/// Runs `server` and waits until it ends, however long that takes: nothing here may end it. With
+/// `apart` it can't read from the terminal, which opencode's screen has by then.
+///
+/// Gives back where the server is, or why that isn't known.
+pub(crate) fn find(
+    server: &[String],
+    apart: bool,
+    tell: &mut dyn FnMut(Word<'_>),
+) -> Result<Found, String> {
+    find_within(server, apart, LATE, tell)
+}
+
+fn find_within(
+    server: &[String],
+    apart: bool,
+    late: Duration,
+    tell: &mut dyn FnMut(Word<'_>),
+) -> Result<Found, String> {
+    let (program, words) = server.split_first().ok_or("its command is empty")?;
+    let mut command = Command::new(program);
+    command
+        .args(words)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    if apart {
+        command.process_group(0);
+    }
+    let mut child = command
+        .spawn()
+        .map_err(|error| format!("its command could not be started: {error}"))?;
+    let (Some(out), Some(err)) = (child.stdout.take(), child.stderr.take()) else {
+        return Err("its command could not be read".to_owned());
+    };
+    let (printed, said) = (chunks(out), lines(err));
+    let began = Instant::now();
+    let mut told_late = false;
+    let mut last = VecDeque::new();
+    let ended = loop {
+        let ended = child
+            .try_wait()
+            .map_err(|error| format!("its command could not be waited for: {error}"))?;
+        // Once it has ended, what it said is in the pipe already. One it left behind may go on.
+        let by = Instant::now() + if ended.is_some() { QUIET } else { PAUSE };
+        while let Some(left) = by.checked_duration_since(Instant::now()) {
+            let line = match said.recv_timeout(left) {
+                Ok(line) => line,
+                Err(RecvTimeoutError::Timeout) => break,
+                Err(RecvTimeoutError::Disconnected) => {
+                    if ended.is_none() {
+                        thread::sleep(left);
+                    }
+                    break;
+                }
+            };
+            let line = one_line(&line, LINE_MAX);
+            if line.is_empty() {
+                continue;
+            }
+            tell(Word::Said(&line));
+            last.push_back(line);
+            if last.len() > WHY_LINES {
+                last.pop_front();
+            }
+        }
+        if let Some(ended) = ended {
+            break ended;
+        }
+        if !told_late && began.elapsed() >= late {
+            told_late = true;
+            tell(Word::Late);
+        }
+    };
+    if !ended.success() {
+        return Err(why(ended, last));
+    }
+    let printed = whole(&printed);
+    found_in(&printed).ok_or_else(|| {
+        "its command did not print one JSON object with a `url` on this computer".to_owned()
+    })
+}
+
+fn why(ended: ExitStatus, last: VecDeque<String>) -> String {
+    if last.is_empty() {
+        return format!("its command failed and said nothing ({ended})");
+    }
+    one_line(&Vec::from(last).join(" "), LINE_MAX)
+}
+
+/// What `from` gives, read to its end on a thread of its own. No more than one byte over
+/// [`PRINTED_MAX`] is handed on, which no object is taken from.
+fn chunks(mut from: impl Read + Send + 'static) -> mpsc::Receiver<Vec<u8>> {
+    let (tell, told) = mpsc::channel();
+    thread::spawn(move || {
+        let mut chunk = vec![0; 8 << 10];
+        let mut left = PRINTED_MAX + 1;
+        loop {
+            match from.read(&mut chunk) {
+                Ok(0) => return,
+                Ok(n) => {
+                    let kept = n.min(left);
+                    left -= kept;
+                    if kept > 0 {
+                        // With no one to tell, the pipe is still read.
+                        let _ = tell.send(chunk.get(..kept).unwrap_or_default().to_vec());
+                    }
+                }
+                Err(e) if e.kind() == ErrorKind::Interrupted => {}
+                Err(_) => return,
+            }
+        }
+    });
+    told
+}
+
+/// All that a command which has ended printed, or nothing where that was too much.
+fn whole(printed: &mpsc::Receiver<Vec<u8>>) -> Vec<u8> {
+    let by = Instant::now() + PRINTED;
+    let mut all = Vec::new();
+    loop {
+        match printed.recv_timeout(QUIET) {
+            Ok(chunk) => all.extend(chunk),
+            Err(RecvTimeoutError::Disconnected) => break,
+            Err(RecvTimeoutError::Timeout) => {
+                if found_in(&all).is_some() || Instant::now() >= by {
+                    break;
+                }
+            }
+        }
+    }
+    if all.len() > PRINTED_MAX {
+        all.clear();
+    }
+    all
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What `script` leads to, and what it said meanwhile.
+    fn asked(script: &str) -> (Result<Found, String>, Vec<String>) {
+        let server = ["sh", "-c", script].map(str::to_owned);
+        let mut told = Vec::new();
+        let found = find_within(&server, false, Duration::from_millis(300), &mut |word| {
+            told.push(match word {
+                Word::Said(line) => line.to_owned(),
+                Word::Late => "(late)".to_owned(),
+            });
+        });
+        (found, told)
+    }
+
+    fn at(port: u16, on: Option<&str>) -> Found {
+        Found {
+            at: SocketAddr::from(([127, 0, 0, 1], port)),
+            on: on.map(str::to_owned),
+        }
+    }
+
+    #[test]
+    fn takes_one_object_on_one_line_or_several_with_a_loopback_url() {
+        let lines =
+            b"{\n  \"port\": 1,\n  \"url\": \"http://127.0.0.1:4096\",\n  \"box\": \"b 1\"\n}\n";
+        assert_eq!(found_in(lines), Some(at(4096, Some("b 1"))));
+        let bare = br#"{"url":"http://127.0.0.1:4096","box":null}"#;
+        assert_eq!(found_in(bare), Some(at(4096, None)));
+    }
+
+    #[test]
+    fn takes_nothing_from_words_another_address_or_a_box_that_is_no_line_of_text() {
+        for refused in [
+            r#"ready {"url":"http://127.0.0.1:1"}"#,
+            r#"{"url":"http://127.0.0.1:1"} ready"#,
+            r#"{"url":"http://127.0.0.1:1"}{"url":"http://127.0.0.1:2"}"#,
+            r#"{"url":"http://192.0.2.1:1"}"#,
+            r#"{"url":"https://127.0.0.1:1"}"#,
+            r#"{"url":"http://user@127.0.0.1:1"}"#,
+            r#"{"box":"b"}"#,
+            r#"{"url":"http://127.0.0.1:1","box":7}"#,
+            r#"{"url":"http://127.0.0.1:1","box":""}"#,
+            r#"{"url":"http://127.0.0.1:1","box":"a\nb"}"#,
+            r#"["http://127.0.0.1:1"]"#,
+            "",
+        ] {
+            assert_eq!(found_in(refused.as_bytes()), None, "{refused}");
+        }
+    }
+
+    #[test]
+    fn shows_what_the_command_says_and_takes_what_it_prints() {
+        let (found, told) = asked(
+            r#"printf 'signing \033[31min\n\n' >&2; echo '{"url":"http://127.0.0.1:5","box":"b"}'"#,
+        );
+        assert_eq!(found, Ok(at(5, Some("b"))));
+        assert_eq!(told, ["signing [31min"]);
+    }
+
+    #[test]
+    fn gives_the_commands_last_words_as_the_reason_it_failed() {
+        let (found, _) = asked("for n in 1 2 3 4; do echo word $n >&2; done; exit 3");
+        assert_eq!(found, Err("word 2 word 3 word 4".to_owned()));
+        let (found, _) = asked(r#"echo '{"url":"http://127.0.0.1:5"}'; exit 3"#);
+        assert_eq!(
+            found,
+            Err("its command failed and said nothing (exit status: 3)".to_owned())
+        );
+        let none = find(&["/nowhere/at-all".to_owned()], false, &mut |_| {});
+        assert!(
+            none.unwrap_err()
+                .starts_with("its command could not be started: ")
+        );
+    }
+
+    #[test]
+    fn waits_for_no_process_the_command_left_with_its_output_open() {
+        let began = Instant::now();
+        let (found, _) = asked(r#"echo '{"url":"http://127.0.0.1:5"}'; sleep 8 & exit 0"#);
+        assert_eq!(found, Ok(at(5, None)));
+        assert!(began.elapsed() < Duration::from_secs(6), "it waited");
+    }
+
+    #[test]
+    fn waits_for_no_process_the_command_left_that_goes_on_talking() {
+        let began = Instant::now();
+        let (found, _) = asked(
+            r#"echo '{"url":"http://127.0.0.1:5"}'; (n=0; while [ $n -lt 90000 ]; do n=$((n+1)); echo a >&2; done; sleep 8) & exit 0"#,
+        );
+        assert_eq!(found, Ok(at(5, None)));
+        assert!(began.elapsed() < Duration::from_secs(6), "it waited");
+    }
+
+    #[test]
+    fn says_that_a_command_is_late_once_and_still_takes_its_answer() {
+        let (found, told) = asked(r#"sleep 1; echo '{"url":"http://127.0.0.1:5"}'"#);
+        assert_eq!(found, Ok(at(5, None)));
+        assert_eq!(told, ["(late)"]);
+    }
+
+    #[test]
+    fn takes_nothing_from_a_command_that_prints_too_much() {
+        let (found, _) =
+            asked(r#"echo '{"url":"http://127.0.0.1:5"}'; head -c 70000 /dev/zero | tr '\0' ' '"#);
+        assert!(found.is_err(), "{found:?}");
+    }
+}

@@ -1,0 +1,836 @@
+//! A session opened on a server elsewhere, against stand-ins: a shell script for the command that
+//! finds it, the starter's own for opencode's screen, and servers in the test for those the way may
+//! lead to.
+
+use std::collections::HashMap;
+use std::fs;
+use std::io::{BufRead as _, BufReader, Read as _, Write as _};
+use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
+use std::os::unix::fs::symlink;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
+use bazhen_opencode::{Ask, Join, JoinError, Model, join, look};
+use serde_json::{Value, json};
+
+const SCREEN: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/stand-in.sh");
+const FINDS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/finds.sh");
+
+type Res<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
+
+fn wait_for(what: &str, mut done: impl FnMut() -> bool) -> Res<()> {
+    let began = Instant::now();
+    while !done() {
+        if began.elapsed() > Duration::from_secs(20) {
+            return Err(format!("no {what}").into());
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+    Ok(())
+}
+
+/// What a server holds and was asked.
+#[derive(Default)]
+struct Held {
+    sessions: HashMap<String, Value>,
+    active: Vec<String>,
+    /// What waits, by `<session>/permission` or `<session>/form`.
+    waits: HashMap<String, Value>,
+    events: Vec<Value>,
+    /// Each request, as its first line's start and its headers.
+    asked: Vec<String>,
+    version: Option<&'static str>,
+    links: Vec<TcpStream>,
+    away: bool,
+    /// Whether a session it makes is lost at once, as one made on another server is.
+    forgets: bool,
+}
+
+/// A server that others use too.
+#[derive(Clone)]
+struct Server {
+    at: SocketAddr,
+    held: Arc<Mutex<Held>>,
+}
+
+impl Server {
+    fn start() -> Res<Self> {
+        let listener = TcpListener::bind("127.0.0.1:0")?;
+        let server = Self {
+            at: listener.local_addr()?,
+            held: Arc::default(),
+        };
+        let serving = server.clone();
+        thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let mut held = serving.held();
+                if held.away {
+                    let _ = stream.shutdown(Shutdown::Both);
+                    continue;
+                }
+                held.links.extend(stream.try_clone());
+                drop(held);
+                let serving = serving.clone();
+                thread::spawn(move || {
+                    let _ = serving.serve(&stream);
+                    let _ = stream.shutdown(Shutdown::Both);
+                });
+            }
+        });
+        Ok(server)
+    }
+
+    fn held(&self) -> MutexGuard<'_, Held> {
+        self.held.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Holds a session of that id, in `/work/app`, which `parent` started or a person.
+    fn holds(&self, id: &str, parent: Option<&str>) {
+        let session = json!({
+            "id": id,
+            "parentID": parent,
+            "projectID": "p1",
+            "title": format!("title of {id}"),
+            "location": { "directory": "/work/app" },
+            "time": { "updated": 5 },
+        });
+        self.held().sessions.insert(id.to_owned(), session);
+    }
+
+    /// Has these sessions at work, and tells whoever follows.
+    fn works(&self, active: &[&str]) {
+        let mut held = self.held();
+        held.active = active.iter().map(|id| (*id).to_owned()).collect();
+        held.events
+            .push(json!({ "type": "session.execution.started", "data": {} }));
+    }
+
+    fn cut(&self) {
+        let mut held = self.held();
+        held.away = true;
+        for link in held.links.drain(..) {
+            let _ = link.shutdown(Shutdown::Both);
+        }
+    }
+
+    fn back(&self) {
+        self.held().away = false;
+    }
+
+    /// The first words of each request so far.
+    fn asked(&self) -> Vec<String> {
+        let held = self.held();
+        let firsts = held.asked.iter().filter_map(|asked| asked.lines().next());
+        firsts.map(str::to_owned).collect()
+    }
+
+    /// Answers requests as opencode does, on one connection for as long as its caller keeps it.
+    fn serve(&self, stream: &TcpStream) -> Res<()> {
+        let mut from = BufReader::new(stream);
+        loop {
+            let (mut asked, mut length, mut last) = (String::new(), 0, false);
+            loop {
+                let mut line = String::new();
+                if from.read_line(&mut line)? == 0 {
+                    return Ok(());
+                }
+                if line == "\r\n" {
+                    break;
+                }
+                let lower = line.trim_end().to_ascii_lowercase();
+                if let Some(value) = lower.strip_prefix("content-length: ") {
+                    length = value.parse()?;
+                }
+                last |= lower == "connection: close";
+                asked.push_str(line.trim_end());
+                asked.push('\n');
+            }
+            let mut body = vec![0; length];
+            from.read_exact(&mut body)?;
+            let first = asked.lines().next().unwrap_or_default().to_owned();
+            self.held().asked.push(asked);
+            let mut words = first.split(' ');
+            let (method, path) = (words.next().ok_or("")?, words.next().ok_or("")?);
+            if path.starts_with("/api/event") {
+                return self.events(stream);
+            }
+            let (status, said) = self.answer(method, path, &body)?;
+            let said = said.to_string();
+            let length = said.len();
+            let mut to = stream;
+            write!(
+                to,
+                "HTTP/1.1 {status}\r\nContent-Length: {length}\r\n\r\n{said}"
+            )?;
+            if last {
+                return Ok(());
+            }
+        }
+    }
+
+    fn events(&self, mut to: &TcpStream) -> Res<()> {
+        to.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n")?;
+        let mut sent = self.held().events.len();
+        loop {
+            let next = self.held().events.get(sent).cloned();
+            if let Some(event) = next {
+                sent += 1;
+                write!(to, "data: {event}\n\n")?;
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    fn answer(&self, method: &str, path: &str, body: &[u8]) -> Res<(&'static str, Value)> {
+        let mut held = self.held();
+        let none = ("404 Not Found", json!({ "message": "\u{1b}[2Jno such" }));
+        let (path, query) = path.split_once('?').unwrap_or((path, ""));
+        if query.contains("directory]=/nowhere") {
+            return Ok(none);
+        }
+        let ok = |said: Value| Ok(("200 OK", said));
+        match (method, path) {
+            (_, "/api/info") => ok(json!({ "version": held.version.unwrap_or("2.6.6") })),
+            (_, "/api/location") => ok(json!({ "directory": "/work/app" })),
+            (_, "/api/plugin") => ok(json!({ "data": [{ "id": "a" }] })),
+            (_, "/api/model") => ok(json!({ "data": [
+                { "providerID": "fake", "id": "one", "variants": [{ "id": "low" }] },
+                { "providerID": "fake", "id": "t\u{1b}[2Jwo" },
+            ] })),
+            (_, "/api/project") => ok(json!([
+                { "id": "p1", "canonical": "/work/app" },
+                { "id": "p2", "canonical": "/work/\u{1b}[2J" },
+            ])),
+            ("POST", "/api/session") => {
+                let made: Value = serde_json::from_slice(body)?;
+                let id = made
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .ok_or("no id")?
+                    .to_owned();
+                if !std::mem::take(&mut held.forgets) {
+                    held.sessions.insert(id, made.clone());
+                }
+                ok(json!({ "data": made }))
+            }
+            (_, "/api/session") => {
+                let mut all: Vec<&Value> = held.sessions.values().collect();
+                all.sort_by_key(|one| one["id"].to_string());
+                ok(json!({ "data": all }))
+            }
+            (_, "/api/session/active") => {
+                let all = held.active.iter().map(|id| (id.clone(), json!({})));
+                ok(json!({ "data": Value::Object(all.collect()) }))
+            }
+            (_, path) => {
+                let rest = path.trim_start_matches("/api/session/");
+                let (id, more) = rest.split_once('/').unwrap_or((rest, ""));
+                let Some(session) = held.sessions.get(id) else {
+                    return Ok(none);
+                };
+                if more.is_empty() {
+                    return ok(json!({ "data": session }));
+                }
+                let waits = held.waits.get(rest).cloned();
+                ok(json!({ "data": waits.unwrap_or_else(|| json!([])) }))
+            }
+        }
+    }
+}
+
+/// A folder of one test's, with its screen's program and what its launcher's command says.
+struct Scene(PathBuf);
+
+impl Drop for Scene {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+impl Scene {
+    fn new(name: &str) -> Res<Self> {
+        let dir = std::env::temp_dir().join(format!("bz-joined-{name}-{}", std::process::id()));
+        fs::create_dir_all(&dir)?;
+        // Links, so no test writes a program: one still open for writing can't be started.
+        symlink(SCREEN, dir.join("opencode"))?;
+        Ok(Self(dir))
+    }
+
+    fn write(&self, file: &str, text: &str) -> Res<()> {
+        // Whole or not at all, as the command may read it at any time.
+        fs::write(self.0.join("new"), text)?;
+        Ok(fs::rename(self.0.join("new"), self.0.join(file))?)
+    }
+
+    fn remove(&self, file: &str) -> Res<()> {
+        Ok(fs::remove_file(self.0.join(file))?)
+    }
+
+    fn read(&self, file: &str) -> String {
+        fs::read_to_string(self.0.join(file)).unwrap_or_default()
+    }
+
+    /// Has the command lead to `server`, on the box of that name.
+    fn leads_to(&self, server: &Server, on: Option<&str>) -> Res<()> {
+        let found = json!({ "url": format!("http://{}", server.at), "port": 1, "box": on });
+        self.write("found", &format!("{found:#}\n"))
+    }
+
+    fn server(&self) -> Vec<String> {
+        vec![
+            "sh".to_owned(),
+            FINDS.to_owned(),
+            self.0.display().to_string(),
+        ]
+    }
+
+    /// One that goes on with `session`, or makes one in `/work/app`.
+    fn plan(&self, session: Option<&str>) -> Join {
+        let told = self.0.join("told").display().to_string();
+        Join {
+            program: self.0.join("opencode").display().to_string(),
+            launcher: "devbox".to_owned(),
+            server: self.server(),
+            on: None,
+            session: session.map(str::to_owned),
+            folder: session.is_none().then(|| "/work/app".to_owned()),
+            title: "a title".to_owned(),
+            model: None,
+            effort: None,
+            // It keeps each report as a line and answers it, but for the wait, which it holds.
+            hook: Some(format!(
+                "f() {{ if [ \"$1\" = wait ]; then while [ -e '{told}' ]; do sleep 0.05; done; else echo \"$1 $(cat)\" >>'{told}'; echo ok; fi; }}; f"
+            )),
+        }
+    }
+
+    /// Opens the plan's session on the side, on a screen that stays.
+    fn open(&self, plan: Join) -> Res<Screen> {
+        self.write("stays", "")?;
+        let said = Arc::new(Mutex::new(Vec::new()));
+        let saying = Arc::clone(&said);
+        thread::spawn(move || {
+            let mut tell = |line: &str| lock(&saying).push(line.to_owned());
+            if let Err(error) = join(&plan, &mut tell) {
+                tell(&format!("ended: {error}"));
+            }
+        });
+        Ok(Screen { said })
+    }
+
+    /// What the screen was started with, once it was: the door's address, the session and the
+    /// password. It is given no folder: it won't start with one that isn't on this computer.
+    fn shown(&self) -> Res<[String; 3]> {
+        wait_for("screen", || self.read("shown").ends_with('\n'))?;
+        let shown = self.read("shown");
+        let words: Vec<&str> = shown.split_whitespace().collect();
+        match words[..] {
+            ["--server", at, "--session", id, password] => {
+                Ok([at, id, password].map(str::to_owned))
+            }
+            _ => Err(shown.into()),
+        }
+    }
+
+    /// The states told so far.
+    fn states(&self) -> Vec<Value> {
+        let told = self.read("told");
+        let states = told.lines().filter_map(|line| line.strip_prefix("State "));
+        states
+            .filter_map(|state| serde_json::from_str(state).ok())
+            .collect()
+    }
+
+    fn last(&self) -> Value {
+        self.states().pop().unwrap_or_default()
+    }
+
+    /// Waits until the last state told says the server is away, for a reason that holds `why`.
+    fn is_away(&self, why: &str) -> Res<()> {
+        wait_for(&format!("state away: {why}"), || {
+            self.last()
+                .get("away")
+                .and_then(Value::as_str)
+                .is_some_and(|it| it.contains(why))
+        })
+        .map_err(|error| format!("{error}: {:?}", self.states()).into())
+    }
+
+    fn is_there(&self) -> Res<()> {
+        wait_for("state there", || {
+            let last = self.last();
+            last.is_object() && last.get("away").is_none()
+        })
+        .map_err(|error| format!("{error}: {:?}", self.states()).into())
+    }
+}
+
+struct Screen {
+    said: Arc<Mutex<Vec<String>>>,
+}
+
+impl Screen {
+    fn said(&self) -> String {
+        lock(&self.said).join("\n")
+    }
+}
+
+fn lock<T>(of: &Mutex<T>) -> MutexGuard<'_, T> {
+    of.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Asks at the door as the screen does, and gives back the answer, which is empty where the door
+/// leads nowhere.
+fn ask(door: &str, password: Option<&str>, first: &str, body: &str) -> Res<String> {
+    let mut to = TcpStream::connect(door.trim_start_matches("http://"))?;
+    to.set_read_timeout(Some(Duration::from_secs(10)))?;
+    let login = password.map_or_else(String::new, |password| {
+        let login = STANDARD.encode(format!("opencode:{password}"));
+        format!("Authorization: Basic {login}\r\n")
+    });
+    let length = body.len();
+    write!(
+        to,
+        "{first} HTTP/1.1\r\nHost: door\r\n{login}Content-Length: {length}\r\n\
+         Connection: close\r\n\r\n{body}"
+    )?;
+    let mut answer = String::new();
+    // One cut off gives what came before.
+    let _ = to.read_to_string(&mut answer);
+    Ok(answer)
+}
+
+#[test]
+fn shows_a_session_that_is_there_through_a_door_of_its_own_and_changes_nothing() -> Res<()> {
+    let (scene, server) = (Scene::new("picks")?, Server::start()?);
+    server.holds("ses_one", None);
+    server.holds("ses_other", None);
+    scene.leads_to(&server, None)?;
+    let before = server.held().sessions.clone();
+    let _screen = scene.open(scene.plan(Some("ses_one")))?;
+    let [door, id, password] = scene.shown()?;
+    assert_eq!(id, "ses_one");
+    assert_ne!(door, format!("http://{}", server.at));
+    assert_eq!(password.len(), 64);
+    let answer = ask(&door, Some(&password), "GET /api/session/ses_other", "")?;
+    assert!(answer.contains("title of ses_other"), "{answer}");
+    // The folder the screen is in, which the server hasn't, stands for the session's.
+    let files = "GET /api/fs/list?location[directory]=";
+    let here = std::env::current_dir()?;
+    ask(
+        &door,
+        Some(&password),
+        &format!("{files}{}", here.display()),
+        "",
+    )?;
+    let there = format!("{files}/work/app ");
+    let asked = server.asked();
+    assert!(asked.iter().any(|it| it.starts_with(&there)), "{asked:?}");
+    scene.is_there()?;
+    server.works(&["ses_other"]);
+    server.works(&["ses_one"]);
+    wait_for("work told", || scene.last()["active"] == json!(["ses_one"]))?;
+    let only_read = server.asked().iter().all(|asked| asked.starts_with("GET "));
+    assert!(only_read, "{:?}", server.asked());
+    assert_eq!(server.held().sessions, before);
+    Ok(())
+}
+
+#[test]
+fn makes_a_session_with_what_was_asked_and_no_rules_and_looks_again_before_it_is_shown() -> Res<()>
+{
+    let (scene, server) = (Scene::new("makes")?, Server::start()?);
+    scene.leads_to(&server, None)?;
+    let plan = Join {
+        model: Model::parse("fake/one"),
+        effort: Some("low".to_owned()),
+        ..scene.plan(None)
+    };
+    let ended = join(&plan, &mut |_| {})?;
+    assert_eq!(ended.code(), Some(7), "the screen's own code");
+    let [_, id, _] = scene.shown()?;
+    let sessions = server.held().sessions.clone();
+    assert_eq!(
+        sessions.into_iter().collect::<Vec<_>>(),
+        [(
+            id.clone(),
+            json!({
+                "id": id,
+                "title": "a title",
+                "location": { "directory": "/work/app" },
+                "model": { "providerID": "fake", "id": "one", "variant": "low" },
+            })
+        )]
+    );
+    assert_eq!(scene.read("asked").lines().count(), 2);
+    Ok(())
+}
+
+#[test]
+fn refuses_a_folder_a_model_an_effort_or_a_version_that_is_not_there_and_makes_nothing() -> Res<()>
+{
+    let (scene, server) = (Scene::new("refuses")?, Server::start()?);
+    scene.leads_to(&server, None)?;
+    let plan = scene.plan(None);
+    let refused = |plan: Join| match join(&plan, &mut |_| {}) {
+        Ok(_) => "it started".to_owned(),
+        Err(error) => error.to_string(),
+    };
+    let folder = |folder: &str| Join {
+        folder: Some(folder.to_owned()),
+        ..plan.clone()
+    };
+    let model = |model: &str, effort: Option<&str>| Join {
+        model: Model::parse(model),
+        effort: effort.map(str::to_owned),
+        ..plan.clone()
+    };
+    assert_eq!(
+        refused(folder("/nowhere")),
+        "there is no folder /nowhere there"
+    );
+    assert_eq!(
+        refused(folder("app")),
+        "a new session needs a folder there, from / on"
+    );
+    assert_eq!(
+        refused(model("fake/two", None)),
+        "there is no model fake/two there; it has fake/one"
+    );
+    assert_eq!(
+        refused(model("fake/one", Some("max"))),
+        "fake/one takes no effort max there; it takes low"
+    );
+    server.held().version = Some("2.5.0");
+    assert_eq!(
+        refused(plan.clone()),
+        "opencode there is 2.5.0; Bazhen opens sessions on opencode 2 from 2.5.1 on"
+    );
+    assert_eq!(
+        (server.held().sessions.len(), scene.read("shown")),
+        (0, String::new())
+    );
+    Ok(())
+}
+
+#[test]
+fn makes_another_session_under_a_new_id_when_the_first_is_not_there_afterwards() -> Res<()> {
+    let (scene, server) = (Scene::new("again")?, Server::start()?);
+    scene.leads_to(&server, None)?;
+    server.held().forgets = true;
+    let _screen = scene.open(scene.plan(None))?;
+    let [_, id, ..] = scene.shown()?;
+    let made: Vec<String> = server.held().sessions.keys().cloned().collect();
+    assert_eq!(made, [id]);
+    let posts = server.asked();
+    let posts = posts
+        .iter()
+        .filter(|asked| asked.starts_with("POST "))
+        .count();
+    assert_eq!(posts, 2);
+    Ok(())
+}
+
+#[test]
+fn keeps_every_caller_without_its_password_from_the_server() -> Res<()> {
+    let (scene, server) = (Scene::new("password")?, Server::start()?);
+    server.holds("ses_one", None);
+    scene.leads_to(&server, None)?;
+    let _screen = scene.open(scene.plan(Some("ses_one")))?;
+    let [door, _, password] = scene.shown()?;
+    for wrong in [None, Some("guessed")] {
+        let answer = ask(&door, wrong, "GET /api/asked/by-a-stranger", "")?;
+        assert!(answer.starts_with("HTTP/1.1 401 "), "{answer}");
+    }
+    ask(
+        &door,
+        Some(&password),
+        "POST /api/asked/by-the-screen",
+        "{}",
+    )?;
+    let held = server.held();
+    let strange = held.asked.iter().any(|asked| asked.contains("stranger"));
+    assert!(!strange, "{:?}", held.asked);
+    let ours = held.asked.iter().find(|asked| asked.contains("the-screen"));
+    let ours = ours.ok_or("the screen's own was not led on")?;
+    assert!(!ours.to_lowercase().contains("authorization"), "{ours}");
+    assert!(ours.contains(&format!("Host: {}", server.at)), "{ours}");
+    Ok(())
+}
+
+#[test]
+fn leads_to_the_server_again_when_it_is_back_at_another_address() -> Res<()> {
+    let (scene, old, new) = (Scene::new("moves")?, Server::start()?, Server::start()?);
+    old.holds("ses_one", None);
+    new.holds("ses_one", None);
+    scene.leads_to(&old, Some("a"))?;
+    let _screen = scene.open(scene.plan(Some("ses_one")))?;
+    let [door, _, password] = scene.shown()?;
+    scene.is_there()?;
+    scene.write("words", "asleep\n")?;
+    scene.write("fails", "")?;
+    old.cut();
+    scene.is_away("asleep")?;
+    assert_eq!(ask(&door, Some(&password), "GET /api/info", "")?, "");
+    scene.leads_to(&new, Some("a"))?;
+    scene.remove("fails")?;
+    scene.is_there()?;
+    let answer = ask(&door, Some(&password), "GET /api/info", "")?;
+    assert!(answer.contains("2.6.6"), "{answer}");
+    assert_eq!(scene.last()["box"], "a");
+    Ok(())
+}
+
+/// Leads the way from the right box to a twin of it that is called `twin_is`, which gets nothing.
+fn leads_to_a_twin(name: &str, twin_is: Option<&str>) -> Res<()> {
+    let (scene, right, twin) = (Scene::new(name)?, Server::start()?, Server::start()?);
+    right.holds("ses_one", None);
+    twin.holds("ses_one", None);
+    scene.leads_to(&right, Some("a"))?;
+    let _screen = scene.open(scene.plan(Some("ses_one")))?;
+    let [door, _, password] = scene.shown()?;
+    scene.is_there()?;
+    scene.leads_to(&twin, twin_is)?;
+    right.cut();
+    scene.is_away("another box")?;
+    let prompt = "POST /api/session/ses_one/prompt";
+    ask(&door, Some(&password), prompt, "{}")?;
+    assert_eq!(twin.asked(), [""; 0]);
+    right.back();
+    scene.leads_to(&right, Some("a"))?;
+    scene.is_there()?;
+    ask(&door, Some(&password), prompt, "{}")?;
+    assert!(right.asked().iter().any(|asked| asked.starts_with(prompt)));
+    assert_eq!(twin.asked(), [""; 0]);
+    Ok(())
+}
+
+#[test]
+fn sends_nothing_to_another_box_that_holds_the_same_session() -> Res<()> {
+    leads_to_a_twin("twin", Some("b"))
+}
+
+#[test]
+fn sends_nothing_to_a_box_that_has_no_name_any_more() -> Res<()> {
+    leads_to_a_twin("nameless", None)
+}
+
+#[test]
+fn starts_on_no_other_box_than_the_one_its_session_is_on() -> Res<()> {
+    let (scene, twin) = (Scene::new("start-twin")?, Server::start()?);
+    twin.holds("ses_one", None);
+    scene.leads_to(&twin, Some("b"))?;
+    let plan = Join {
+        on: Some("a".to_owned()),
+        ..scene.plan(Some("ses_one"))
+    };
+    let screen = scene.open(plan)?;
+    scene.is_away("another box")?;
+    assert_eq!((twin.asked(), scene.read("shown")), (vec![], String::new()));
+    assert!(
+        screen
+            .said()
+            .contains("devbox: its command leads to another box now")
+    );
+    Ok(())
+}
+
+#[test]
+fn passes_no_words_on_to_a_server_without_the_session_and_looks_for_the_right_one() -> Res<()> {
+    let (scene, server) = (Scene::new("without")?, Server::start()?);
+    server.holds("ses_one", None);
+    scene.leads_to(&server, None)?;
+    let _screen = scene.open(scene.plan(Some("ses_one")))?;
+    let [door, _, password] = scene.shown()?;
+    scene.is_there()?;
+    // Once more a moment after the events began, and then no more until one comes: from there on only
+    // the door can find out that another server answers at the same address.
+    let read = |asked: &String| asked.starts_with("GET /api/session/active ");
+    wait_for("second read", || {
+        server.asked().iter().filter(|asked| read(asked)).count() == 2
+    })?;
+    let sessions = std::mem::take(&mut server.held().sessions);
+    let answer = ask(
+        &door,
+        Some(&password),
+        "POST /api/session",
+        "{\"id\":\"ses_new\"}",
+    )?;
+    assert_eq!(answer, "");
+    scene.is_away("there is no session ses_one there: it was deleted, or this is another box")?;
+    assert_eq!(server.held().sessions.len(), 0);
+    server.held().sessions = sessions;
+    scene.is_there()?;
+    Ok(())
+}
+
+#[test]
+fn says_that_its_session_was_deleted_and_looks_no_more() -> Res<()> {
+    let (scene, server) = (Scene::new("deleted")?, Server::start()?);
+    server.holds("ses_one", None);
+    scene.leads_to(&server, Some("a"))?;
+    let _screen = scene.open(scene.plan(Some("ses_one")))?;
+    scene.is_there()?;
+    server.held().sessions.clear();
+    server
+        .held()
+        .events
+        .push(json!({ "type": "session.deleted", "data": {} }));
+    scene.is_away("the session ses_one was deleted there")?;
+    let asked = scene.read("asked");
+    thread::sleep(Duration::from_secs(3));
+    assert_eq!(scene.read("asked"), asked);
+    Ok(())
+}
+
+#[test]
+fn tells_only_what_its_own_session_and_those_it_started_do() -> Res<()> {
+    let (scene, server) = (Scene::new("own")?, Server::start()?);
+    server.holds("ses_one", None);
+    server.holds("ses_child", Some("ses_one"));
+    server.holds("ses_grandchild", Some("ses_child"));
+    server.holds("ses_other", None);
+    server.holds("ses_others_child", Some("ses_other"));
+    for (of, what) in [
+        ("ses_grandchild/permission", "per_ours"),
+        ("ses_other/permission", "per_theirs"),
+        ("ses_others_child/form", "frm_theirs"),
+    ] {
+        let waits = json!([{ "id": what }]);
+        server.held().waits.insert(of.to_owned(), waits);
+    }
+    scene.leads_to(&server, None)?;
+    let _screen = scene.open(scene.plan(Some("ses_one")))?;
+    scene.is_there()?;
+    server.works(&["ses_other", "ses_others_child", "ses_grandchild"]);
+    let active = || scene.last().get("active").cloned();
+    wait_for("work told", || active().is_some_and(|all| all != json!([])))?;
+    assert_eq!(active(), Some(json!(["ses_grandchild"])));
+    assert_eq!(scene.last()["permissions"], json!(["per_ours"]));
+    let told = scene.read("told");
+    assert!(
+        !told.contains("theirs") && !told.contains("ses_other"),
+        "{told}"
+    );
+    // A request is answered on the screen alone: the daemon isn't asked.
+    let events = told.lines().filter_map(|line| line.split(' ').next());
+    let mut events: Vec<&str> = events.collect();
+    events.sort_unstable();
+    events.dedup();
+    assert_eq!(events, ["SessionStart", "State"]);
+    Ok(())
+}
+
+#[test]
+fn waits_for_a_server_that_is_away_when_it_starts_and_says_why_in_plain_words() -> Res<()> {
+    let (scene, server) = (Scene::new("away")?, Server::start()?);
+    server.holds("ses_one", None);
+    scene.leads_to(&server, None)?;
+    scene.write("words", "\u{1b}[2Jsign in\u{7} first\n")?;
+    scene.write("fails", "")?;
+    let screen = scene.open(scene.plan(Some("ses_one")))?;
+    scene.is_away("[2Jsign in first")?;
+    let told = scene.read("told");
+    assert!(told.contains("SessionStart "), "{told}");
+    assert_eq!(scene.read("shown"), "");
+    scene.remove("fails")?;
+    scene.shown()?;
+    scene.is_there()?;
+    let said = screen.said();
+    assert!(
+        said.starts_with("Connecting to devbox…\n[2Jsign in first\n"),
+        "{said}"
+    );
+    assert!(
+        said.contains("devbox: [2Jsign in first\nTrying again in 1 s."),
+        "{said}"
+    );
+    assert!(!said.contains(['\u{1b}', '\u{7}']), "{said}");
+    Ok(())
+}
+
+#[test]
+fn opens_two_at_once_whether_the_command_lets_them_join_or_refuses_the_second() -> Res<()> {
+    for refuses in [false, true] {
+        let name = format!("two-{refuses}");
+        let (scene, other) = (Scene::new(&name)?, Scene::new(&format!("{name}-b"))?);
+        let server = Server::start()?;
+        server.holds("ses_one", None);
+        server.holds("ses_two", None);
+        scene.leads_to(&server, None)?;
+        scene.write("slow", "")?;
+        if refuses {
+            scene.write("alone", "")?;
+        }
+        let one = scene.open(scene.plan(Some("ses_one")))?;
+        let two = other.open(Join {
+            server: scene.server(),
+            ..other.plan(Some("ses_two"))
+        })?;
+        assert_eq!(scene.shown()?[1], "ses_one");
+        assert_eq!(other.shown()?[1], "ses_two");
+        let said = format!("{}\n{}", one.said(), two.said());
+        assert_eq!(
+            said.contains("another one is connecting"),
+            refuses,
+            "{said}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn looks_once_at_the_sessions_repositories_and_models_and_tells_them_in_plain_lines() -> Res<()> {
+    let (scene, server) = (Scene::new("look")?, Server::start()?);
+    server.holds("ses_a", None);
+    server.holds("ses_b", None);
+    server.holds("ses_child", Some("ses_a"));
+    for (id, at, said) in [
+        ("ses_a", "title", json!("red\u{1b}[31m\nnext")),
+        ("ses_b", "projectID", json!("p2")),
+    ] {
+        server.held().sessions.get_mut(id).ok_or("none")?[at] = said;
+    }
+    server.held().active = vec!["ses_b".to_owned()];
+    scene.leads_to(&server, Some("a"))?;
+    let ask = Ask {
+        server: scene.server(),
+        search: Some("a b&c".to_owned()),
+        session: Some("ses_child".to_owned()),
+        models: true,
+        folder: None,
+    };
+    let looked = look(&ask, &mut |_| {})?;
+    assert_eq!(
+        serde_json::to_value(&looked)?,
+        json!({
+            "box": "a",
+            "sessions": [
+                { "id": "ses_a", "title": "red [31m next", "folder": "/work/app", "updated": 5, "working": false },
+                { "id": "ses_b", "title": "title of ses_b", "folder": "/work/app", "updated": 5, "working": true },
+            ],
+            "session": { "id": "ses_child", "title": "title of ses_child", "folder": "/work/app", "updated": 5, "working": false },
+            "repositories": ["/work/app"],
+            "models": [{ "name": "fake/one", "efforts": ["low"] }],
+        })
+    );
+    let searched = server
+        .asked()
+        .iter()
+        .any(|a| a.contains("&search=a%20b%26c "));
+    assert!(searched, "{:?}", server.asked());
+    let nowhere = Ask {
+        folder: Some("/nowhere".to_owned()),
+        ..ask
+    };
+    let refused = look(&nowhere, &mut |_| {});
+    assert!(
+        matches!(refused, Err(JoinError::NoFolder(_))),
+        "{refused:?}"
+    );
+    Ok(())
+}
