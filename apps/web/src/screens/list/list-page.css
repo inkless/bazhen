@@ -89,7 +89,8 @@
 /* What the page is narrowed by, together. */
 .list-page-choices {
   display: flex;
-  gap: var(--space-16);
+  flex-wrap: wrap;
+  gap: var(--space-8) var(--space-16);
 }
 
 .list-page-choices .button-label {

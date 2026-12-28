@@ -119,11 +119,15 @@ export const Empty = () => <Opened />;
 
 const PROJECTS: readonly Listed[] = [[1, "lark"], "none", [2, "fernhill"]];
 
-const serveFolders: NonNullable<FakeAppProps["serve"]> = ({ view }) => {
-  if (view === "recent_folders") return { body: FOLDERS };
-  if (view === "work.projects") return { body: rowsBody(PROJECTS) };
-  return view === "agents" ? { body: projectsBody([["lark", [1]]]) } : undefined;
-};
+const serving =
+  (projects: readonly Listed[]): NonNullable<FakeAppProps["serve"]> =>
+  ({ view }) => {
+    if (view === "recent_folders") return { body: FOLDERS };
+    if (view === "work.projects") return { body: rowsBody(projects) };
+    return view === "agents" ? { body: projectsBody([["lark", [1]]]) } : undefined;
+  };
+
+const serveFolders = serving(PROJECTS);
 
 /** With the list of projects open, No project in its place among them. */
 export const Projects = () => (
@@ -131,6 +135,13 @@ export const Projects = () => (
     <Opened serve={serveFolders} />
   </Pressed>
 );
+
+const serveLong = serving([
+  [1, "lark", "/home/ana/.local/share/bazhen/notebook/projects/field-notes"],
+]);
+
+/** In a project whose folder is too long for one line beside Change. */
+export const LongFolder = () => <Opened serve={serveLong} />;
 
 /** Changing the folder of a project, with the folders used lately offered. */
 export const Recent = () => (

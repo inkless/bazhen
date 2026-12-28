@@ -197,6 +197,14 @@ pre {
   transition: background-color var(--duration-fast) var(--easing-standard);
 }
 
+/* In a row it keeps its size, and the words beside it wrap: it inherits a dialog's leave to break a
+   word anywhere, so it would else shrink to a letter. Only words too long for the row wrap in it.
+   Without specificity, so a screen's own rule wins. */
+:where(.button) {
+  flex-shrink: 0;
+  max-inline-size: 100%;
+}
+
 .button-sm {
   min-height: var(--size-control-sm);
   padding: 0 var(--space-10);
@@ -741,11 +749,18 @@ pre {
 
 .dialog-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-10);
   padding: var(--space-14) var(--space-14) var(--space-10) var(--space-16);
   border-bottom: var(--stroke-hairline) solid var(--color-border);
+}
+
+/* Where large text leaves the title less than this, its button goes under it. */
+.dialog-head > .dialog-title {
+  flex: 1 1 4rem;
+  min-inline-size: 0;
 }
 
 .dialog-actions {
