@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::agents::LaunchersResponse;
-use crate::ids::AgentId;
+use crate::ids::{AgentId, HostId};
 use crate::nullable::Nullable;
 use crate::record::Record;
 use crate::shells::BusyShell;
@@ -38,6 +38,9 @@ pub enum HealthStatus {
     Ok,
 }
 
+/// The longest name a computer may be given, in characters.
+pub const COMPUTER_NAME_MAX: usize = 64;
+
 /// `GET /v1/health`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -54,6 +57,16 @@ pub struct HealthResponse {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(with = "String"))]
     pub page: Option<String>,
+    /// Which daemon this is, as a client that knows several tells them apart; absent from an older
+    /// daemon.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "HostId"))]
+    pub daemon_id: Option<HostId>,
+    /// What the person calls this computer, `[computer] name` in `config.toml`; absent where they
+    /// didn't say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "String", length(min = 1, max = COMPUTER_NAME_MAX)))]
+    pub computer_name: Option<String>,
     /// The store, where it can't be opened, as when its files were removed from under the daemon;
     /// absent while it opens, and from an older daemon.
     #[serde(default, skip_serializing_if = "Option::is_none")]

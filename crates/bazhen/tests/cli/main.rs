@@ -14,6 +14,7 @@ mod lifecycle;
 mod mcp;
 mod projects;
 mod reach;
+mod remote;
 mod screen;
 mod send;
 mod shells;

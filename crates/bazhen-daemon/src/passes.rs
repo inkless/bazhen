@@ -56,7 +56,7 @@ impl fmt::Debug for Passes {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Held {
     pub(crate) device: DeviceId,
-    /// The one origin it counts at; any, for the desktop app's.
+    /// The one origin it counts at; any, for the desktop app's, here or on another computer.
     pub(crate) origin: Option<String>,
 }
 

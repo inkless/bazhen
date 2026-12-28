@@ -27,6 +27,7 @@ use crate::mail_events::ApprovalDecision;
 use crate::names::NameOrNone;
 use crate::notices::{DEVICE_NAME_MAX, DismissNoticeRequest, PAIRING_CODE_TYPED_MAX, PairRequest};
 use crate::programs::{ConfirmProgramRequest, SwitchApproverRequest, is_digest};
+use crate::remote::{ComputerPassRequest, is_app_id};
 use crate::shells::{
     CloseShellRequest, OpenShellRequest, RenameShellRequest, RestartShellRequest,
     SHELL_NAME_MAX_CHARS, ShellDecline, ShellPrompt, ShellReport, UnlinkShellRequest,
@@ -698,6 +699,17 @@ impl EdgeCheck for PairRequest {
     }
 }
 
+impl EdgeCheck for ComputerPassRequest {
+    fn checked(self) -> Result<Self, Refused> {
+        holds(is_app_id(&self.id), "id is 32 lowercase hex digits")?;
+        holds(
+            (1..=DEVICE_NAME_MAX).contains(&chars(&self.name)),
+            "name is 1 to 64 characters",
+        )?;
+        Ok(self)
+    }
+}
+
 impl EdgeCheck for ShellReport {
     fn checked(self) -> Result<Self, Refused> {
         holds(
@@ -763,6 +775,23 @@ mod tests {
     }
 
     const KEY: &str = "k1";
+
+    #[test]
+    fn a_computers_pass_is_asked_for_by_an_apps_id_and_a_name_of_1_to_64_characters() {
+        let id = "0123456789abcdef".repeat(2);
+        let ask = |id: &str, name: &str| json!({ "id": id, "name": name });
+        assert_eq!(
+            [
+                verdict::<ComputerPassRequest>(&ask(&id, "PC")).is_ok(),
+                verdict::<ComputerPassRequest>(&ask(&id, &"\u{1f600}".repeat(64))).is_ok(),
+                refused::<ComputerPassRequest>(&ask(&id, &"n".repeat(65))),
+                refused::<ComputerPassRequest>(&ask(&id, "")),
+                refused::<ComputerPassRequest>(&ask(&id[1..], "PC")),
+                refused::<ComputerPassRequest>(&json!({ "id": id })),
+            ],
+            [true; 6]
+        );
+    }
 
     #[test]
     fn a_message_is_taken_with_a_body_of_1_to_20000_code_points_and_a_key() {

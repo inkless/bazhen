@@ -7,13 +7,14 @@ use std::cell::RefCell;
 
 use bazhen_harness::one_answer_model;
 use bazhen_protocol::agents::{COMPACT_WINDOW_TOKENS, HarnessId};
+use bazhen_protocol::daemon::COMPUTER_NAME_MAX;
 use bazhen_protocol::detach_keys::DetachKeys;
 use bazhen_protocol::names::{LAUNCHER_NAME_RULE, LauncherName, MODEL_NAME_RULE, ModelName};
 use bazhen_protocol::programs::{
     APPROVER, PROGRAM_NAME_MAX, PROGRAM_SECONDS_DEFAULT, PROGRAM_SECONDS_MAX, PROGRAMS_MAX,
     is_program_name,
 };
-use bazhen_protocol::text::is_origin;
+use bazhen_protocol::text::{is_origin, trim};
 use toml::de::{DeTable, DeValue};
 use toml::value::Datetime;
 
@@ -22,6 +23,7 @@ use super::{
     DENY_AFTER_MINUTES_MAX, FileConfig, HOLDER_MAX_HISTORY_LINES, HTTPS_ONLY, LOOPBACK_ONLY,
     Listen, NOT_A_RUNTIME, NamedProgram, NamedPrograms, PairingMode, RemindAt, Shell, sizes,
 };
+use crate::devices::unprintable;
 use crate::keep::{Rule, When};
 use crate::keys::{KEYS, read_keys};
 use crate::programs::{hidden, holds_hidden};
@@ -519,6 +521,16 @@ fn absolute(value: &DeValue<'_>, path: &str) -> Checked<String> {
     })
 }
 
+/// What the person calls this computer, which a page's title and other computers show.
+fn computer_name(value: &DeValue<'_>, path: &str) -> Checked<String> {
+    string(value, path, |name| {
+        if !(1..=COMPUTER_NAME_MAX).contains(&name.chars().count()) || trim(name).is_empty() {
+            return Some(format!("a name is 1 to {COMPUTER_NAME_MAX} characters"));
+        }
+        name.chars().find(|c| unprintable(*c)).map(holds_hidden)
+    })
+}
+
 pub(super) const PROGRAMS: &str = "programs";
 
 /// The longest path a program's entry may name, in bytes.
@@ -804,6 +816,10 @@ fn read(top: &Table<'_, '_>) -> FileConfig {
         out.desktop_notifications = notifications.field("desktop", boolean);
         notifications.strict(&["desktop"]);
     }
+    if let Some(computer) = top.table("computer") {
+        out.computer_name = computer.field("name", computer_name);
+        computer.strict(&["name"]);
+    }
     if let Some(shells) = top.table("shells") {
         out.retype_last_command = shells.field("retype_last_command", boolean);
         shells.strict(&["retype_last_command"]);
@@ -861,6 +877,7 @@ fn read(top: &Table<'_, '_>) -> FileConfig {
         "daemon",
         "notebook",
         "notifications",
+        "computer",
         "shells",
         "memory",
         "keep",

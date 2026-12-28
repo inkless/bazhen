@@ -66,6 +66,8 @@ pub struct Config {
     pub external_origins_from: Option<OriginsFrom>,
     /// Whether what needs the human is shown on the host's desktop when no dashboard is.
     pub desktop_notifications: bool,
+    /// What the person calls this computer, where they say.
+    pub computer_name: Option<String>,
     /// Whether shells report each line they run, for a restart to type the last one back. Off
     /// unless the user turns it on: a line can hold a secret.
     pub retype_last_command: bool,
@@ -211,6 +213,8 @@ pub struct FileConfig {
     pub notebook: Option<String>,
     /// `notifications.desktop`.
     pub desktop_notifications: Option<bool>,
+    /// `computer.name`.
+    pub computer_name: Option<String>,
     /// `shells.retype_last_command`.
     pub retype_last_command: Option<bool>,
     /// `memory.remind_at`.
@@ -429,6 +433,7 @@ pub fn resolve_config(
         },
         login_shell,
         desktop_notifications: file.desktop_notifications.unwrap_or(true),
+        computer_name: file.computer_name.clone(),
         retype_last_command: file.retype_last_command.unwrap_or(false),
         remind_at: file.remind_at.unwrap_or_default(),
         shorten_at: file.shorten_at,
@@ -672,6 +677,30 @@ mod tests {
         assert!(!settings.config_file.found);
         assert_eq!(settings.config.port, 7900);
         assert_eq!(settings.paths, paths::resolve(&home.inputs()).unwrap());
+    }
+
+    #[test]
+    fn a_computers_name_is_1_to_64_characters_that_all_show() {
+        let name = |name: &str| {
+            let toml = format!("[computer]\nname = {name:?}\n");
+            let parsed = parse_config("f", toml.as_bytes()).map_err(|e| e.0)?;
+            Ok::<_, String>(resolve_config(&parsed, NO_ENV).unwrap().computer_name)
+        };
+        let longest = "é".repeat(64);
+        assert_eq!(name("Living Room"), Ok(Some("Living Room".to_owned())));
+        assert_eq!(name(&longest), Ok(Some(longest.clone())));
+        for (wrong, why) in [
+            ("", "a name is 1 to 64 characters"),
+            ("  ", "a name is 1 to 64 characters"),
+            (&format!("{longest}é"), "a name is 1 to 64 characters"),
+            ("a\nb", "holds a character that doesn't show: U+000A"),
+        ] {
+            let said = name(wrong).unwrap_err();
+            assert!(said.contains(&format!("computer.name: {why}")), "{said}");
+        }
+        let unset = parse_config("f", b"[computer]\n").unwrap();
+        assert_eq!(resolve_config(&unset, NO_ENV).unwrap().computer_name, None);
+        assert!(parse_config("f", b"[computer]\nnom = \"a\"\n").is_err());
     }
 
     #[test]

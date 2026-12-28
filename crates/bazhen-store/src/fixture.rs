@@ -170,6 +170,10 @@ const PAST_THE_GOLDEN: &[(&str, &str)] = &[
         "2026-12-27-theme-colours",
         "draws_a_theme_chosen_before_colours_were_in_bazhens_own",
     ),
+    (
+        "2026-12-28-device-apps",
+        "keeps_every_device_from_before_other_computers_with_no_apps_id",
+    ),
 ];
 
 const MIGRATION_TESTS: &str = include_str!("migrations/tests.rs");

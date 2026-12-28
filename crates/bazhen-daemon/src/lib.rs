@@ -14,6 +14,7 @@ mod change_routes;
 mod channel;
 mod channels;
 mod commands;
+mod computer;
 pub mod config;
 mod deny_after;
 mod descriptors;

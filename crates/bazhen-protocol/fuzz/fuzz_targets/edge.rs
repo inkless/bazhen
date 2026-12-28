@@ -15,6 +15,7 @@ use bazhen_protocol::mail::{
 };
 use bazhen_protocol::notices::{DismissNoticeRequest, PairRequest};
 use bazhen_protocol::programs::{ConfirmProgramRequest, SwitchApproverRequest};
+use bazhen_protocol::remote::ComputerPassRequest;
 use bazhen_protocol::shells::{
     CloseShellRequest, OpenShellRequest, RenameShellRequest, RestartShellRequest, ShellDecline,
     ShellPrompt, ShellReport, UnlinkShellRequest,
@@ -119,6 +120,7 @@ fuzz_target!(|body: &[u8]| {
     settled::<ConfirmProgramRequest>(body);
     settled::<SwitchApproverRequest>(body);
     settled::<PairRequest>(body);
+    settled::<ComputerPassRequest>(body);
     settled::<ShellReport>(body);
     settled::<ShellPrompt>(body);
     settled::<ShellDecline>(body);

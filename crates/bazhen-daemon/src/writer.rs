@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
 use std::thread::JoinHandle;
 
+use bazhen_protocol::ids::HostId;
 use bazhen_store::{Kinds, Owner, Reader, Store};
 use tokio::sync::{oneshot, watch};
 
@@ -36,6 +37,8 @@ pub(crate) struct Writer {
     /// The epoch of the store's event log, drawn at random as the store was made, so another store
     /// has another; none for a writer that never opened one.
     epoch: Option<String>,
+    /// Which daemon the store makes this; none for a writer that never opened one.
+    host: Option<HostId>,
     /// What each layer the store opened with owns, by the layer's name.
     owners: Arc<[(&'static str, Owner)]>,
     /// The event types the store's events may have, the core's and its layers'.
@@ -90,6 +93,7 @@ pub(crate) fn start(store: Store, path: &Path) -> std::io::Result<(Writer, Threa
         .map_err(std::io::Error::other)?;
     let file = Some(FileId::at(path)?);
     let epoch = Some(store.reads().epoch().map_err(std::io::Error::other)?);
+    let host = store.host_id().cloned();
     let owners = store.owners().collect();
     let kinds = store.kinds();
     let (committed_tx, committed) = watch::channel(newest);
@@ -104,6 +108,7 @@ pub(crate) fn start(store: Store, path: &Path) -> std::io::Result<(Writer, Threa
             path: path.to_owned(),
             file,
             epoch,
+            host,
             owners,
             kinds,
             #[cfg(feature = "testing")]
@@ -174,6 +179,11 @@ impl Writer {
         #[cfg(feature = "testing")]
         self.sent.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         self.work.send(Work::Job(job)).map_err(|_| Closed)
+    }
+
+    /// Which daemon the store makes this.
+    pub(crate) fn host(&self) -> Option<&HostId> {
+        self.host.as_ref()
     }
 
     /// The id of the newest event committed, changing as each commit adds one.
@@ -307,6 +317,7 @@ impl Writer {
             path: PathBuf::from("/nonexistent/bazhen.db"),
             file: None,
             epoch: None,
+            host: None,
             owners: Arc::new([]),
             kinds: Arc::new(Kinds::core()),
             sent: std::sync::Arc::default(),

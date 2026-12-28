@@ -18,7 +18,7 @@ fn refreshed(kept: u32, removed: &Value, refused: &[&str], unchanged: &[&str]) -
 
 fn device(id: &str, name: &str, expires_at: &str, origin: Option<&str>) -> Value {
     json!({
-        "id": id, "name": name, "pairedAt": "2026-11-01T00:00:00.000Z",
+        "id": id, "kind": "browser", "name": name, "pairedAt": "2026-11-01T00:00:00.000Z",
         "lastSeenAt": "2026-11-02T00:00:00.000Z", "expiresAt": expires_at,
         "origin": origin,
     })
@@ -126,6 +126,26 @@ fn devices_lists_each_with_where_it_paired_from_marking_an_expired_one_all_safe_
     assert_eq!(
         s.bazhen(&["devices", "list"])?.stdout,
         "no paired devices; pair one with `bazhen devices pair`\n"
+    );
+    Ok(())
+}
+
+#[test]
+fn devices_says_which_is_the_desktop_app_on_another_computer_which_never_expires() -> Res<()> {
+    let s = Scene::new()?;
+    let mut computer = device(DEV, "PC", "", None);
+    computer["kind"] = json!("computer");
+    computer["expiresAt"] = Value::Null;
+    s.daemon.answer::<notices::DevicesResponse>(
+        "GET /v1/devices",
+        json!({ "devices": [computer], "thisDevice": null }),
+    )?;
+    assert_eq!(
+        s.bazhen(&["devices"])?.stdout,
+        format!(
+            "{DEV}  PC (desktop app on another computer)  paired 2026-11-01T00:00:00.000Z, \
+             last used 2026-11-02T00:00:00.000Z\n"
+        )
     );
     Ok(())
 }

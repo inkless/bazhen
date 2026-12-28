@@ -41,6 +41,7 @@ use crate::programs::{
     ConfirmProgramRequest, ProgramOffer, SwitchApproverRequest, SwitchApproverResponse,
     TryProgramResponse,
 };
+use crate::remote::{ComputerPassRequest, RemoteLine};
 use crate::shells::{
     CloseShellRequest, OpenShellRequest, RenameShellRequest, RestartShellRequest,
     ShellCommandResponse, ShellDecline, ShellPrompt, ShellReport, UnlinkShellRequest,
@@ -218,12 +219,14 @@ pub fn add_messages(generator: &mut SchemaGenerator) -> Result<Vec<String>, Stri
 }
 
 /// Adds the devices' messages: how one is paired, proves itself and is revoked.
-fn device_messages(generator: &mut SchemaGenerator) -> [Schema; 8] {
+fn device_messages(generator: &mut SchemaGenerator) -> [Schema; 10] {
     [
         generator.subschema_for::<DevicesResponse>(),
         generator.subschema_for::<PairRequest>(),
         generator.subschema_for::<ChallengeResponse>(),
         generator.subschema_for::<PassResponse>(),
+        generator.subschema_for::<ComputerPassRequest>(),
+        generator.subschema_for::<RemoteLine>(),
         generator.subschema_for::<FileTicketResponse>(),
         generator.subschema_for::<PairResponse>(),
         generator.subschema_for::<PairingCodeResponse>(),
@@ -781,6 +784,7 @@ pub fn verdict(name: &str, body: &[u8]) -> Option<Result<serde_json::Value, Stri
         "FinishTaskRequest" => given(edge::<FinishTaskRequest>(body)),
         "OpenShellRequest" => given(edge::<OpenShellRequest>(body)),
         "PairRequest" => given(edge::<PairRequest>(body)),
+        "ComputerPassRequest" => given(edge::<ComputerPassRequest>(body)),
         "RelaunchAgentRequest" => given(edge::<RelaunchAgentRequest>(body)),
         "PinAgentRequest" => given(edge::<PinAgentRequest>(body)),
         "RenameAgentRequest" => given(edge::<RenameAgentRequest>(body)),

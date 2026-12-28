@@ -152,6 +152,18 @@ fn puts_every_setting_that_counts_at_once_into_force_and_names_those_that_change
 }
 
 #[test]
+fn puts_a_changed_name_of_this_computer_into_force_at_once() {
+    let home = Home::started_on("apply-computer", "[computer]\nname = \"PC\"\n");
+    let was = home.now().computer_name.clone();
+    let applied = home.applying("[computer]\nname = \"Desk\"\n");
+    assert_eq!(applied, answer(&["computer.name"], &[]));
+    assert_eq!(
+        [was, home.now().computer_name.clone()],
+        ["PC", "Desk"].map(|name| Some(name.to_owned()))
+    );
+}
+
+#[test]
 fn applies_the_key_bindings_unless_one_has_a_mistake_which_holds_the_whole_file_back() {
     let home = Home::started_on(
         "apply-keys",

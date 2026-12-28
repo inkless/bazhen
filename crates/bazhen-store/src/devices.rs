@@ -4,7 +4,9 @@ use std::time::Duration;
 
 use bazhen_protocol::events::{DevicePaired, NoticeClosed};
 use bazhen_protocol::ids::{DeviceId, NoticeId};
-use bazhen_protocol::notices::{Device, DismissNoticeResponse, NoticeCloseReason, NoticeCloser};
+use bazhen_protocol::notices::{
+    Device, DeviceKind, DismissNoticeResponse, NoticeCloseReason, NoticeCloser,
+};
 use bazhen_protocol::time::timestamp_ms;
 use rusqlite::OptionalExtension;
 use serde::Serialize;
@@ -45,6 +47,15 @@ pub struct Paired {
     pub name: String,
 }
 
+/// The desktop app on another computer, as its app's id finds it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Computer {
+    /// Known, or made just now.
+    Device(DeviceId),
+    /// Revoked, which it stays: an app gets back in only under a new id.
+    Revoked,
+}
+
 /// What a revocation did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Revoked {
@@ -62,18 +73,20 @@ pub struct DeviceRow {
     /// When it was last used, in milliseconds since the epoch.
     pub last_seen_at_ms: i64,
     pub revoked: bool,
-    /// The origin it paired from; none for the desktop app.
+    /// The origin it paired from; none for the desktop app, here or on another computer.
     pub origin: Option<String>,
     /// It counts only from this computer.
     pub here: bool,
+    /// Whether it lapses unused, as a browser does. The desktop app never does, here or on another
+    /// computer: the socket lets it in each time.
+    pub lapses: bool,
 }
 
 impl DeviceRow {
-    /// Whether it went unused too long by `now`, in milliseconds since the epoch. The desktop app
-    /// never does: the socket lets it in each time.
+    /// Whether it went unused too long by `now`, in milliseconds since the epoch.
     pub fn has_lapsed(&self, now: i64) -> bool {
         let idle = i64::try_from(BROWSER_IDLE.as_millis()).unwrap_or(i64::MAX);
-        !is_desktop(self.id.as_str()) && now.saturating_sub(self.last_seen_at_ms) >= idle
+        self.lapses && now.saturating_sub(self.last_seen_at_ms) >= idle
     }
 }
 
@@ -230,6 +243,47 @@ impl Store {
         Ok(id)
     }
 
+    /// The device of the desktop app on another computer whose id's hash is `app_id_hash`, made and
+    /// called `name` the first time it asks, which an event says; later times record nothing.
+    ///
+    /// # Errors
+    ///
+    /// [`PairError`]; nothing is recorded then.
+    pub fn computer_device(
+        &mut self,
+        app_id_hash: &str,
+        name: &str,
+    ) -> Result<Computer, PairError> {
+        let known = self
+            .db
+            .query_row(
+                "SELECT id, revoked_at IS NOT NULL FROM devices WHERE app_id_hash = ?",
+                [app_id_hash],
+                |row| Ok((device_id(row, 0)?, row.get(1)?)),
+            )
+            .optional()?;
+        match known {
+            Some((_, true)) => return Ok(Computer::Revoked),
+            Some((id, false)) => return Ok(Computer::Device(id)),
+            None => {}
+        }
+        self.write(|w| {
+            let id = DeviceId::mint(crate::now_ms(), crate::urandom()?);
+            w.connection().execute(
+                "INSERT INTO devices (id, name, kind, app_id_hash, here, paired_at, last_seen_at)
+                 VALUES (?1, ?2, 'computer', ?3, 0, ?4, ?4)",
+                (id.as_str(), name, app_id_hash, crate::now()),
+            )?;
+            w.append(&NewEvent::DevicePaired {
+                device: id.clone(),
+                payload: DevicePaired {
+                    name: name.to_owned(),
+                },
+            })?;
+            Ok(Computer::Device(id))
+        })
+    }
+
     /// Revokes a device, flushed to disk as it commits: lost to a crash, a revocation would let the
     /// device back in. One already revoked is left as it is.
     ///
@@ -342,6 +396,15 @@ fn millis(row: &rusqlite::Row<'_>, column: usize) -> rusqlite::Result<i64> {
     timestamp_ms(&at).ok_or_else(|| malformed(column, format!("not a time: {at}")))
 }
 
+/// When a browser last used at `last_seen_ms` lapses.
+fn lapses_at(last_seen_ms: i64) -> rusqlite::Result<String> {
+    let limit = i64::try_from(BROWSER_IDLE.as_millis()).unwrap_or(i64::MAX);
+    let lapses = last_seen_ms.saturating_add(limit);
+    jiff::Timestamp::from_millisecond(lapses)
+        .map(crate::iso)
+        .map_err(|_| malformed(3, format!("lapses past any time: {lapses}")))
+}
+
 impl Reads<'_> {
     /// The device `id` names, revoked or not.
     ///
@@ -369,7 +432,8 @@ impl Reads<'_> {
         self.0
             .query_row(
                 &format!(
-                    "SELECT id, name, last_seen_at, revoked_at IS NOT NULL, origin, here
+                    "SELECT id, name, last_seen_at, revoked_at IS NOT NULL, origin, here,
+                       kind = 'browser'
                      FROM devices WHERE {clause}"
                 ),
                 [value],
@@ -381,6 +445,7 @@ impl Reads<'_> {
                         revoked: row.get(3)?,
                         origin: row.get(4)?,
                         here: row.get(5)?,
+                        lapses: row.get(6)?,
                     })
                 },
             )
@@ -388,8 +453,8 @@ impl Reads<'_> {
     }
 
     /// Every browser not revoked, oldest first, lapsed ones too, each with when it lapses unless
-    /// it is used before then. The desktop app isn't among them: nobody paired it, and it can't be
-    /// kept out.
+    /// it is used before then, and every other computer's desktop app, which never does. This
+    /// computer's isn't among them: nobody paired it, and it can't be kept out.
     ///
     /// # Errors
     ///
@@ -397,20 +462,27 @@ impl Reads<'_> {
     pub fn devices(self) -> rusqlite::Result<Vec<Device>> {
         self.0
             .prepare(
-                "SELECT id, name, paired_at, last_seen_at, origin FROM devices
-                 WHERE revoked_at IS NULL AND kind = 'browser' ORDER BY paired_at, id",
+                "SELECT id, name, paired_at, last_seen_at, origin, kind = 'computer' FROM devices
+                 WHERE revoked_at IS NULL AND kind IN ('browser', 'computer')
+                 ORDER BY paired_at, id",
             )?
             .query_map((), |row| {
-                let limit = i64::try_from(BROWSER_IDLE.as_millis()).unwrap_or(i64::MAX);
-                let lapses = millis(row, 3)?.saturating_add(limit);
-                let expires_at = jiff::Timestamp::from_millisecond(lapses)
-                    .map_err(|_| malformed(3, format!("lapses past any time: {lapses}")))?;
+                let kind = if row.get(5)? {
+                    DeviceKind::Computer
+                } else {
+                    DeviceKind::Browser
+                };
+                let expires_at = match kind {
+                    DeviceKind::Browser => Some(lapses_at(millis(row, 3)?)?),
+                    DeviceKind::Computer => None,
+                };
                 Ok(Device {
                     id: device_id(row, 0)?,
+                    kind,
                     name: row.get(1)?,
                     paired_at: row.get(2)?,
                     last_seen_at: row.get(3)?,
-                    expires_at: crate::iso(expires_at),
+                    expires_at,
                     origin: row.get(4)?,
                 })
             })?
@@ -656,7 +728,7 @@ mod tests {
                 [ids[1].as_str()],
             )
             .unwrap();
-        let listed: Vec<(String, String, String, Option<String>)> = store
+        let listed: Vec<(String, String, Option<String>, Option<String>)> = store
             .reads()
             .devices()
             .unwrap()
@@ -669,13 +741,13 @@ mod tests {
                 (
                     ids[1].as_str().to_owned(),
                     "2026-11-01T00:00:00.000Z".to_owned(),
-                    "2026-12-10T12:30:00.250Z".to_owned(),
+                    Some("2026-12-10T12:30:00.250Z".to_owned()),
                     None
                 ),
                 (
                     ids[0].as_str().to_owned(),
                     "2026-11-02T00:00:00.000Z".to_owned(),
-                    "2026-12-10T12:30:00.250Z".to_owned(),
+                    Some("2026-12-10T12:30:00.250Z".to_owned()),
                     Some("http://127.0.0.1:7900".to_owned())
                 ),
             ]
@@ -713,6 +785,7 @@ mod tests {
                 revoked: false,
                 origin: Some("http://127.0.0.1:7900".to_owned()),
                 here: false,
+                lapses: true,
             }
         );
         assert_eq!(store.reads().device(&laptop).unwrap(), Some(found));
@@ -735,11 +808,59 @@ mod tests {
             revoked: false,
             origin: None,
             here: false,
+            lapses: true,
         };
         assert_eq!(
             [used + month - 1, used + month].map(|now| row.has_lapsed(now)),
             [false, true]
         );
+    }
+
+    #[test]
+    fn makes_a_computer_a_device_once_by_its_apps_id_and_says_so_once() {
+        let dir = TempDir::new("computer");
+        let mut store = Store::open(&dir.db("a.db")).unwrap();
+        let before = store.reads().latest_event_id().unwrap();
+        let mut ask = |app: &str, name: &str| store.computer_device(app, name).unwrap();
+        let first = ask("h1", "PC");
+        let again = ask("h1", "Renamed");
+        let other = ask("h2", "PC");
+        assert_eq!(first, again);
+        assert_ne!(first, other);
+        assert_eq!(store.reads().latest_event_id().unwrap(), before + 2);
+        let Computer::Device(id) = first else {
+            panic!("{first:?}");
+        };
+        let listed = store.reads().devices().unwrap();
+        let of = |d: &Device| {
+            (
+                d.kind,
+                d.name.clone(),
+                d.expires_at.clone(),
+                d.origin.clone(),
+            )
+        };
+        assert_eq!(
+            listed.iter().map(of).collect::<Vec<_>>(),
+            vec![(DeviceKind::Computer, "PC".to_owned(), None, None); 2]
+        );
+        let row = store.reads().device(&id).unwrap().unwrap();
+        assert_eq!((row.here, row.has_lapsed(i64::MAX)), (false, false));
+    }
+
+    #[test]
+    fn a_revoked_computer_stays_revoked_and_unlisted_however_often_its_app_asks() {
+        let dir = TempDir::new("computer-revoked");
+        let mut store = Store::open(&dir.db("a.db")).unwrap();
+        let Computer::Device(id) = store.computer_device("h1", "PC").unwrap() else {
+            panic!("a new app is revoked");
+        };
+        store.revoke_device(id.as_str()).unwrap();
+        let after = store.reads().latest_event_id().unwrap();
+        let asked = [(); 2].map(|()| store.computer_device("h1", "PC").unwrap());
+        assert_eq!(asked, [Computer::Revoked, Computer::Revoked]);
+        assert_eq!(store.reads().devices().unwrap(), []);
+        assert_eq!(store.reads().latest_event_id().unwrap(), after);
     }
 
     #[test]

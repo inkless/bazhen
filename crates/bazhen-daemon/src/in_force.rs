@@ -49,6 +49,8 @@ pub(crate) struct InForce {
     /// The size a launch that names none has its harness compact at.
     pub(crate) shorten_at: Option<u32>,
     pub(crate) desktop_notifications: bool,
+    /// `computer.name`: what the person calls this computer.
+    pub(crate) computer_name: Option<String>,
     /// `[[keep]]`: which files' old versions are kept, and no others.
     pub(crate) keep: Arc<[Rule]>,
 }
@@ -65,6 +67,7 @@ impl InForce {
             remind_at: config.remind_at,
             shorten_at: config.shorten_at,
             desktop_notifications: config.desktop_notifications,
+            computer_name: config.computer_name.clone(),
             keep: config.keep.clone().into(),
         }
     }
@@ -78,6 +81,7 @@ impl InForce {
                 "notifications.desktop",
                 self.desktop_notifications != before.desktop_notifications,
             ),
+            ("computer.name", self.computer_name != before.computer_name),
             ("keep", self.keep != before.keep),
             (
                 "approver.harness",
@@ -329,6 +333,7 @@ fn waiting(config: &Config, started: &Config) -> impl Iterator<Item = String> + 
         notebook: _,
         // In force at once.
         desktop_notifications: _,
+        computer_name: _,
         keep: _,
         remind_at: _,
         shorten_at: _,

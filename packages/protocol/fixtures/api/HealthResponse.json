@@ -17,7 +17,9 @@
           "state": "unreachable",
           "version": null
         }
-      ]
+      ],
+      "daemonId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "computerName": "Mac"
     },
     "parsed": {
       "status": "ok",
@@ -35,7 +37,9 @@
           "version": null
         }
       ],
-      "page": "http://127.0.0.1:7900"
+      "page": "http://127.0.0.1:7900",
+      "daemonId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "computerName": "Mac"
     }
   },
   {
@@ -208,6 +212,8 @@
           }
         }
       ],
+      "daemonId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "computerName": "Mac",
       "fieldFromANewerDaemon": {
         "any": [
           1
@@ -230,7 +236,9 @@
           "version": null
         }
       ],
-      "page": "http://127.0.0.1:7900"
+      "page": "http://127.0.0.1:7900",
+      "daemonId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "computerName": "Mac"
     }
   },
   {

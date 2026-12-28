@@ -968,6 +968,48 @@ impl EventStream {
         Ok(())
     }
 
+    /// Sends `text` as a frame, unchecked.
+    pub(crate) fn text(&self, text: &str) -> Res<()> {
+        (&*self.stream).write_all(&text_frame(text)?)?;
+        Ok(())
+    }
+
+    /// Closes the stream with `code`.
+    pub(crate) fn close(&self, code: u16) -> Res<()> {
+        let [hi, lo] = code.to_be_bytes();
+        (&*self.stream).write_all(&[0x88, 2, hi, lo])?;
+        Ok(())
+    }
+
+    /// The next text frame the CLI sends, short enough for a 16-bit length, as every client's is
+    /// masked; whatever else it sends is skipped.
+    pub(crate) fn hears(&self) -> Res<String> {
+        self.stream
+            .set_read_timeout(Some(Duration::from_secs(10)))?;
+        let mut from = &*self.stream;
+        loop {
+            let mut head = [0; 2];
+            from.read_exact(&mut head)?;
+            let [kind, len] = head;
+            let mut len = usize::from(len & 0x7f);
+            if len == 126 {
+                let mut long = [0; 2];
+                from.read_exact(&mut long)?;
+                len = usize::from(u16::from_be_bytes(long));
+            }
+            let mut mask = [0; 4];
+            from.read_exact(&mut mask)?;
+            let mut data = vec![0; len];
+            from.read_exact(&mut data)?;
+            for (byte, mask) in data.iter_mut().zip(mask.iter().cycle()) {
+                *byte ^= mask;
+            }
+            if kind & 0x0f == 1 {
+                return Ok(String::from_utf8(data)?);
+            }
+        }
+    }
+
     /// Ends the stream, as the daemon does after a reset: a close frame, then no more.
     pub(crate) fn end(&self) -> Res<()> {
         (&*self.stream).write_all(&[0x88, 0])?;

@@ -5,6 +5,7 @@
       "devices": [
         {
           "id": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "kind": "browser",
           "name": "phone",
           "pairedAt": "2026-11-16T12:00:00.000Z",
           "lastSeenAt": "2026-11-16T12:00:00.000Z",
@@ -21,6 +22,7 @@
       "devices": [
         {
           "id": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "kind": "browser",
           "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\ud83d",
           "pairedAt": "2026-11-16T12:00:00.000Z",
           "lastSeenAt": "2026-11-16T12:00:00.000Z",
@@ -29,10 +31,20 @@
         },
         {
           "id": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "kind": "browser",
           "name": "\udc4d first",
           "pairedAt": "2026-11-16T12:00:00.000Z",
           "lastSeenAt": "2026-11-16T12:00:00.000Z",
           "expiresAt": "2026-11-16T12:00:00.000Z",
+          "origin": null
+        },
+        {
+          "id": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e",
+          "kind": "computer",
+          "name": "PC",
+          "pairedAt": "2026-11-16T12:00:00.000Z",
+          "lastSeenAt": "2026-11-16T12:00:00.000Z",
+          "expiresAt": null,
           "origin": null
         }
       ],
@@ -45,6 +57,7 @@
       "devices": [
         {
           "id": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "kind": "browser",
           "name": "phone",
           "pairedAt": "2026-11-16T12:00:00.000Z",
           "lastSeenAt": "2026-11-16T12:00:00.000Z",
@@ -67,6 +80,7 @@
       "devices": [
         {
           "id": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "kind": "browser",
           "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\ud83d",
           "pairedAt": "2026-11-16T12:00:00.000Z",
           "lastSeenAt": "2026-11-16T12:00:00.000Z",
@@ -78,10 +92,23 @@
         },
         {
           "id": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "kind": "browser",
           "name": "\udc4d first",
           "pairedAt": "2026-11-16T12:00:00.000Z",
           "lastSeenAt": "2026-11-16T12:00:00.000Z",
           "expiresAt": "2026-11-16T12:00:00.000Z",
+          "origin": null,
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "id": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e",
+          "kind": "computer",
+          "name": "PC",
+          "pairedAt": "2026-11-16T12:00:00.000Z",
+          "lastSeenAt": "2026-11-16T12:00:00.000Z",
+          "expiresAt": null,
           "origin": null,
           "fieldFromANewerDaemon": {
             "any": [1]

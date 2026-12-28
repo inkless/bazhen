@@ -1,0 +1,75 @@
+{
+  "$id": "RemoteLine",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "greeting": {
+      "properties": {
+        "daemonId": {
+          "pattern": "^host_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "port": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "daemonId",
+        "port",
+        "version"
+      ],
+      "type": "object"
+    },
+    "pass": {
+      "properties": {
+        "expiresInMs": {
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "pass": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "pass",
+        "expiresInMs"
+      ],
+      "type": "object"
+    },
+    "refused": {
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "type": "object"
+    },
+    "v": {
+      "format": "uint32",
+      "maximum": 4294967295,
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "v"
+  ],
+  "type": "object"
+}

@@ -1,0 +1,19 @@
+[
+  {
+    "name": "example 1",
+    "wire": {
+      "id": "0123456789abcdef0123456789abcdef",
+      "name": "PC"
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "id": "0123456789abcdef0123456789abcdef",
+      "name": "PC",
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  }
+]
