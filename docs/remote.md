@@ -117,8 +117,9 @@ and keeps, and the name the list of devices shows, which follows what the app sa
 ```
 
 It gets a pass at once, and another each time it writes that line again, as after a 401 or once a
-computer slept. The newest counts. The command ends as its input does. A refusal is its last line,
-with a message to show as it is, and the command then exits with a code other than 0.
+computer slept. The newest counts. A pass is plain text on the command's output, so whoever runs as
+the same user on that computer can read it. The command ends as its input does. A refusal is its
+last line, with a message to show as it is, and the command then exits with a code other than 0.
 
 `v` is the version of the line it stands in. A side ignores fields and kinds of line it doesn't
 know; `v` grows only when an older side would misread a line. The command refuses a `v` it doesn't

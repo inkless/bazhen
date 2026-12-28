@@ -74,6 +74,11 @@ enum Answer {
     Cut,
 }
 
+fn too_busy() -> Res<Reply> {
+    let said = json!({ "error": "unavailable", "message": "Bazhen is too busy" });
+    Ok(json_reply(503, typed::<daemon::ErrorResponse>(said)?))
+}
+
 fn not_found() -> Reply {
     Reply {
         status: 404,
@@ -174,6 +179,8 @@ struct Shared {
     calls: Calls,
     routes: HashMap<String, Route>,
     events: Events,
+    /// What the next stream is refused with, once, whatever `events` says.
+    busy: Option<Reply>,
     /// Each `/v1/events` stream the CLI opened, in order.
     opened: Vec<EventStream>,
     /// Every connection accepted, shut when the daemon stops, so a call in progress then ends
@@ -390,6 +397,33 @@ impl FakeDaemon {
                 Answer::Now(reply.clone())
             }
         });
+    }
+
+    /// Answers `route` with `value`, a `T`, but the calls `busy` names, counted from 0, with a 503,
+    /// as a daemon that has too much to do does.
+    pub(crate) fn answer_unless_busy<T: DeserializeOwned + Serialize>(
+        &self,
+        route: &str,
+        busy: impl Fn(usize) -> bool + Send + Sync + 'static,
+        value: Value,
+    ) -> Res<&Self> {
+        let body = typed::<T>(value).map_err(|e| format!("{route}'s answer: {e}"))?;
+        let refused = too_busy()?;
+        let asked = AtomicUsize::new(0);
+        self.route(route, move |_| {
+            Answer::Now(if busy(asked.fetch_add(1, Ordering::SeqCst)) {
+                refused.clone()
+            } else {
+                json_reply(200, body.clone())
+            })
+        });
+        Ok(self)
+    }
+
+    /// Refuses the next stream alone with a 503, before those `events` serves.
+    pub(crate) fn busy_at_the_next_stream(&self) -> Res<&Self> {
+        lock(&self.shared).busy = Some(too_busy()?);
+        Ok(self)
     }
 
     /// Cuts every call to `route` short unanswered, as a daemon that went away mid-call does.
@@ -901,6 +935,10 @@ fn upgrade(
 ) -> Res<()> {
     let (first, serve) = {
         let mut shared = lock(shared);
+        if let Some(reply) = shared.busy.take() {
+            drop(shared);
+            return call.answer(stream, reply);
+        }
         match &mut shared.events {
             Events::Absent => (None, None),
             Events::Refuse(reply) => {

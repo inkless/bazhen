@@ -13,7 +13,7 @@ use std::os::unix::net::UnixStream;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, OnceLock};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use bazhen_protocol::edge::edge;
 use bazhen_protocol::ids::HostId;
@@ -38,6 +38,12 @@ const PASSES: &str = "/v1/pass/computer";
 const LINE_MAX: u64 = 4096;
 /// The longest wait before a daemon that is away is tried again.
 const LAST_RETRY: Duration = Duration::from_secs(2);
+/// How often a daemon too busy to say who it is gets asked before the app was told anything, and
+/// the pause between, as the daemon asks for. Nobody reads the input yet, so it is short.
+const GREETING_TRIES: u32 = 3;
+const GREETING_PAUSE: Duration = Duration::from_secs(1);
+/// What the daemon answers while it has too much to do.
+const BUSY: u16 = 503;
 /// The longest a refusal takes to be written once the input has ended.
 const LAST_WORDS: Duration = Duration::from_secs(1);
 
@@ -113,12 +119,22 @@ fn greeted(daemon: &Daemon, out: &mut Out) -> Result<RemoteGreeting, Refusal> {
     if isatty(io::stdin()) || isatty(io::stdout()) {
         return Err(Refusal::new("terminal", TERMINAL));
     }
-    let greeting = greeting(daemon).map_err(|failed| match failed {
+    let mut tried = 1;
+    let greeting = loop {
+        match greeting(daemon) {
+            Err(NoGreeting::Busy(_)) if tried < GREETING_TRIES => {
+                tried += 1;
+                thread::sleep(GREETING_PAUSE);
+            }
+            greeting => break greeting,
+        }
+    };
+    let greeting = greeting.map_err(|failed| match failed {
         NoGreeting::Away => Refusal {
             exit: Exit::NotRunning,
             ..Refusal::new("not_running", NOT_RUNNING)
         },
-        NoGreeting::Refused(why) => why,
+        NoGreeting::Busy(why) | NoGreeting::Refused(why) => why,
     })?;
     say(
         &RemoteLine {
@@ -170,6 +186,8 @@ struct Health {
 /// Why the daemon gave no greeting.
 enum NoGreeting {
     Away,
+    /// It has too much to do for now, in these words.
+    Busy(Refusal),
     Refused(Refusal),
 }
 
@@ -179,7 +197,12 @@ fn greeting(daemon: &Daemon) -> Result<RemoteGreeting, NoGreeting> {
         Failed::NotRunning => NoGreeting::Away,
         Failed::Refused(why) | Failed::Unsendable(why) => refused(why),
         Failed::Rejected(rejection) => {
-            refused(rejection.said().unwrap_or_else(|| rejection.to_string()))
+            let said = rejection.said().unwrap_or_else(|| rejection.to_string());
+            if rejection.status == BUSY {
+                NoGreeting::Busy(Refusal::new("failed", said))
+            } else {
+                refused(said)
+            }
         }
     })?;
     let port = health.page.as_deref().and_then(port_of);
@@ -197,6 +220,14 @@ fn greeting(daemon: &Daemon) -> Result<RemoteGreeting, NoGreeting> {
 /// The port of an address as health gives it, `http://127.0.0.1:7900`.
 fn port_of(page: &str) -> Option<u16> {
     page.rsplit_once(':')?.1.parse().ok()
+}
+
+/// What wakes the talk as a line is told, and what is woken. Writing to it never waits, as nobody
+/// reads it while the daemon is away.
+fn nudge() -> io::Result<(UnixStream, UnixStream)> {
+    let (wake, woken) = UnixStream::pair()?;
+    wake.set_nonblocking(true)?;
+    Ok((wake, woken))
 }
 
 /// What the app said, as the thread that reads it hands it on.
@@ -240,7 +271,7 @@ impl Ending {
 fn serve(daemon: &Daemon, greeting: RemoteGreeting) -> Exit {
     let (ending, end) = Ending::new();
     let (tell, told) = mpsc::channel();
-    let (wake, woken) = match UnixStream::pair() {
+    let (wake, woken) = match nudge() {
         Ok(pair) => pair,
         Err(e) => {
             return refuse(
@@ -280,7 +311,8 @@ fn serve(daemon: &Daemon, greeting: RemoteGreeting) -> Exit {
 }
 
 /// Hands on each line of `input` that asks for a pass, and a byte on `wake` with it, until the
-/// input ends or a line is refused, which is the last thing told.
+/// input ends or a line is refused, which is the last thing told. A `wake` that is full needs no
+/// more: whoever reads it takes all that is told.
 fn listen(mut input: impl BufRead, tell: &Sender<Heard>, mut wake: &UnixStream) {
     let mut asking: Option<String> = None;
     loop {
@@ -301,7 +333,12 @@ fn listen(mut input: impl BufRead, tell: &Sender<Heard>, mut wake: &UnixStream) 
             Err(refusal) => Heard::Refused(refusal),
         };
         let last = matches!(heard, Heard::Refused(_));
-        if tell.send(heard).is_err() || wake.write_all(&[0]).is_err() {
+        let nudged = tell.send(heard).is_ok()
+            && match wake.write_all(&[0]) {
+                Ok(()) => true,
+                Err(e) => e.kind() == ErrorKind::WouldBlock,
+            };
+        if !nudged {
             return;
         }
         if last {
@@ -346,7 +383,7 @@ fn read(line: &[u8]) -> Result<Option<ComputerPassRequest>, Refusal> {
 
 /// How the daemon's stream of passes ended, where the command goes on.
 enum Lost {
-    /// The daemon is away, or was never there.
+    /// The daemon is away, was never there, or has too much to do for now.
     Away,
     /// Nobody reads what is printed.
     Unread,
@@ -377,10 +414,10 @@ impl App {
                 Lost::Away => {}
             }
             retry = next(retry).min(LAST_RETRY);
-            match self.told.recv_timeout(retry) {
-                Ok(heard) => asks = asked(heard)?,
-                Err(RecvTimeoutError::Timeout) => {}
-                Err(RecvTimeoutError::Disconnected) => return Ok(()),
+            match told_within(&self.told, retry) {
+                Ok(None) => {}
+                Ok(Some(heard)) => asks = asked(heard)?,
+                Err(Gone) => return Ok(()),
             }
         }
     }
@@ -395,12 +432,14 @@ impl App {
         match greeting(&self.daemon) {
             Ok(now) if self.is_still(&now) => {}
             Ok(_) => return Err(Refusal::new("changed", CHANGED)),
-            Err(NoGreeting::Away) => return Ok(Lost::Away),
+            Err(NoGreeting::Away | NoGreeting::Busy(_)) => return Ok(Lost::Away),
             Err(NoGreeting::Refused(why)) => return Err(why),
         }
         let mut ws = match self.daemon.open(PASSES, CALL) {
             Ok(ws) => ws,
-            Err(NotOpened::Unanswered) => return Ok(Lost::Away),
+            Err(NotOpened::Unanswered | NotOpened::Refused { status: BUSY, .. }) => {
+                return Ok(Lost::Away);
+            }
             Err(NotOpened::Unsendable(why)) => return Err(Refusal::new("failed", why)),
             Err(NotOpened::Refused { status, said }) => return Err(not_opened(status, said)),
         };
@@ -452,6 +491,29 @@ impl App {
     /// and its computer's name may have changed.
     fn is_still(&self, now: &RemoteGreeting) -> bool {
         (&now.daemon_id, now.port) == (&self.greeting.daemon_id, self.greeting.port)
+    }
+}
+
+/// The input has ended, so nothing more is told.
+#[derive(Debug, PartialEq, Eq)]
+struct Gone;
+
+/// Waits all of `pause`, and answers the last that was told meanwhile, or the refusal it ended on:
+/// however much is told, it is one ask and cuts no pause short.
+fn told_within(told: &Receiver<Heard>, pause: Duration) -> Result<Option<Heard>, Gone> {
+    let until = Instant::now() + pause;
+    let mut last = None;
+    loop {
+        let left = until.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Ok(last);
+        }
+        match told.recv_timeout(left) {
+            Ok(heard @ Heard::Refused(_)) => return Ok(Some(heard)),
+            Ok(heard) => last = Some(heard),
+            Err(RecvTimeoutError::Timeout) => return Ok(last),
+            Err(RecvTimeoutError::Disconnected) => return Err(Gone),
+        }
     }
 }
 
@@ -578,6 +640,45 @@ mod tests {
         ending.refused(Exit::Failed, || panic!("said after the input ended"));
         ending.done();
         assert_eq!([end.recv(), end.recv()], [Ok(Exit::Done); 2]);
+    }
+
+    #[test]
+    fn hears_its_input_to_the_end_though_nobody_takes_a_nudge() {
+        let lines = format!("{{\"v\":1,\"id\":\"{ID}\",\"name\":\"PC\"}}\n").repeat(5000);
+        let (tell, told) = mpsc::channel();
+        let (wake, _woken) = nudge().unwrap();
+        let (end, ended) = mpsc::channel();
+        thread::spawn(move || {
+            listen(lines.as_bytes(), &tell, &wake);
+            let _ = end.send(());
+        });
+        assert_eq!(ended.recv_timeout(Duration::from_secs(5)), Ok(()));
+        assert_eq!(told.iter().count(), 5000);
+    }
+
+    #[test]
+    fn takes_all_that_is_told_in_a_pause_as_one_ask_and_nothing_once_it_is_over() {
+        let (tell, told) = mpsc::channel();
+        let tells = || {
+            for name in ["PC", "Desk"] {
+                let line = format!(r#"{{"v":1,"id":"{ID}","name":"{name}"}}"#);
+                let asks = read(line.as_bytes()).unwrap().unwrap();
+                tell.send(Heard::Asks(asks)).unwrap();
+            }
+        };
+        let within = |pause| {
+            told_within(&told, pause).map(|heard| heard.map(|heard| asked(heard).unwrap().name))
+        };
+        tells();
+        let started = Instant::now();
+        assert_eq!(
+            within(Duration::from_millis(100)),
+            Ok(Some("Desk".to_owned()))
+        );
+        assert!(started.elapsed() >= Duration::from_millis(100));
+        // Else asks that never let up would keep the daemon from being tried again.
+        tells();
+        assert_eq!(within(Duration::ZERO), Ok(None));
     }
 
     #[test]

@@ -1,6 +1,8 @@
 //! `bazhen remote app`: a greeting, then a pass each time the app asks and each time the daemon
 //! gives one, across a daemon that goes away, until the input ends or the app is refused.
 
+use std::time::{Duration, Instant};
+
 use bazhen::bazhen_protocol::daemon;
 use bazhen::bazhen_protocol::remote::RemoteLine;
 use serde_json::{Value, json};
@@ -134,6 +136,50 @@ fn remote_app_gives_a_new_pass_once_a_daemon_that_went_away_is_back_saying_nothi
         (ran.code, ran.stdout, ran.stderr),
         (0, printed, String::new())
     );
+    Ok(())
+}
+
+#[test]
+fn remote_app_waits_out_a_busy_daemon_with_a_pause_between_tries_however_often_it_is_asked()
+-> Res<()> {
+    let s = scene(vec![gives(&[1], |_| Ok(()))])?;
+    s.daemon
+        .answer_unless_busy::<daemon::HealthResponse>(
+            "GET /v1/health",
+            |n| n == 1,
+            health(DAEMON, 7900),
+        )?
+        .busy_at_the_next_stream()?;
+    let mut run = app(&s)?;
+    let started = Instant::now();
+    run.feed(&line(ID).repeat(100))?;
+    run.printed(&pass_line(1))?;
+    // Half a second after the health that was refused, and one after the stream that was.
+    let waited = started.elapsed();
+    assert!(waited >= Duration::from_millis(1500), "{waited:?}");
+    let ran = run.ended()?;
+    assert_eq!((ran.code, ran.stderr), (0, String::new()));
+    Ok(())
+}
+
+#[test]
+fn remote_app_tries_a_busy_daemon_three_times_for_its_greeting_then_says_so() -> Res<()> {
+    let s = Scene::new()?;
+    let tried = |busy: fn(usize) -> bool| -> Res<Ran> {
+        s.daemon.answer_unless_busy::<daemon::HealthResponse>(
+            "GET /v1/health",
+            busy,
+            health(DAEMON, 7900),
+        )?;
+        s.bazhen(&["remote", "app"])
+    };
+    let greeted = tried(|n| n < 2)?;
+    assert_eq!((greeted.code, greeted.stdout.as_str()), (0, GREETING));
+    assert_eq!(s.daemon.routes(), ["GET /v1/health"; 3]);
+    let refused = tried(|_| true)?;
+    assert_eq!(refusal(&refused)?, (1, "failed".to_owned()));
+    assert!(refused.stdout.contains("Bazhen is too busy"), "{refused:?}");
+    assert_eq!(s.daemon.routes(), ["GET /v1/health"; 6]);
     Ok(())
 }
 
