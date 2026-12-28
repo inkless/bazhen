@@ -105,13 +105,19 @@ describe("the other computers in Settings", () => {
   it("connects one by the ssh the person read, and accepts another Bazhen by its id", async () => {
     const instead = { id: wireId("host", 9), name: null, host: "mini.local" };
     const acted = await open(
-      computersBody([computerRow(), heldRow("another_computer", { name: "mini", instead })]),
+      computersBody([
+        computerRow(),
+        heldRow("another_computer", { name: "mini", instead }),
+        heldRow("unreachable", { name: "off" }),
+      ]),
     );
     await press("Connect, mac");
     await press("Accept, mini");
+    await press("Try again, off");
     expect(acted()).toEqual([
       ["/v1/computers/mac/connect", { ssh: "my-mac" }],
       ["/v1/computers/mini/connect", { ssh: "my-mini", accepts: instead.id }],
+      ["/v1/computers/off/retry", {}],
     ]);
   });
 
