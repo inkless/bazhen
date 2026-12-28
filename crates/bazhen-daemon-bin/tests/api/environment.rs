@@ -6,7 +6,7 @@ use std::os::unix::fs::PermissionsExt as _;
 
 use serde_json::json;
 
-use crate::support::{Daemon, Ran, Res, wait_until};
+use crate::support::{Daemon, Ran, Res, UP, wait_until, wait_within};
 
 type Env = BTreeMap<String, String>;
 
@@ -48,14 +48,15 @@ fn gives_agents_and_shells_the_persons_settings_where_an_agent_or_its_shell_star
             (inside, "1"),
             ("GIT_EDITOR", "the-agents"),
             ("NEXT_HARNESS_SETTING", "the-agents"),
+            ("LC_ALL", "C"),
         ])?;
         assert_eq!(ran.code, Some(0), "{}", said(&ran));
         let [agent, shell] = started_with(&daemon, "after")?;
-        let names = ["GIT_EDITOR", "NEXT_HARNESS_SETTING"];
+        let names = ["GIT_EDITOR", "NEXT_HARNESS_SETTING", "LC_ALL"];
         assert_eq!(
             (of(&agent, &names), of(&shell, &names)),
             // The shell runs the login files itself.
-            (vec![Some("the-persons"), None], vec![None, None]),
+            (vec![Some("the-persons"), None, None], vec![None; 3]),
             "{inside}"
         );
         let doctor = said(&daemon.bazhen(&["doctor"])?);
@@ -130,6 +131,52 @@ fn starts_all_the_same_where_the_login_shell_fails_and_start_and_doctor_say_whos
     assert_eq!(refreshed.code, Some(0), "{}", said(&refreshed));
     let agent = daemon.launch_agent("refreshed")?.agent_id.to_string();
     assert_eq!(of(&daemon.agent_env(&agent)?, &["OF_THE_AGENT"]), [None]);
+    Ok(())
+}
+
+/// A program an rc file starts in the background, holding the output it was given, costs no time and
+/// runs on, as in a terminal: it writes its file after the refresh is over. It ends once its `held`
+/// file is gone, or after some six seconds, and the test sees it end before it asserts anything.
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn waits_for_no_program_an_rc_file_leaves_running_and_ends_none_in_each_shell() -> Res<()> {
+    bazhen_test_signal::require_sandbox()?;
+    let daemon = Daemon::start()?;
+    let fish = daemon.home.join(".config/fish");
+    std::fs::create_dir_all(&fish)?;
+    daemon.login_env(&[])?;
+    let written = |name: &str| std::fs::read_to_string(daemon.home.join(name));
+    let (profile, zprofile) = (written(".profile")?, written(".zprofile")?);
+    for (at, shell) in ["/bin/sh", "/bin/bash", "/usr/bin/zsh", "/usr/bin/fish"]
+        .into_iter()
+        .enumerate()
+    {
+        let lived = daemon.home.join(format!("lived-{at}"));
+        let held = daemon.home.join(format!("held-{at}"));
+        std::fs::write(&held, "")?;
+        let line = format!(
+            "sh -c 'n=0; while [ -e {} ] && [ $n -lt 60 ]; do sleep 0.1; n=$((n+1)); done; \
+             echo lived > {}' &\n",
+            held.display(),
+            lived.display()
+        );
+        for (file, own) in [
+            (".profile", profile.as_str()),
+            (".zprofile", zprofile.as_str()),
+            (".config/fish/config.fish", ""),
+        ] {
+            std::fs::write(daemon.home.join(file), format!("{own}{line}"))?;
+        }
+        let ran = daemon.bazhen_with(&["env", "refresh"], &[("SHELL", shell)])?;
+        let waited = lived.exists();
+        std::fs::remove_file(&held)?;
+        let ended = wait_within("the program an rc file left running", UP, || {
+            Ok(lived.exists())
+        });
+        assert_eq!(ran.code, Some(0), "{shell}: {}", said(&ran));
+        assert!(!waited, "{shell}: the refresh waited for the program");
+        ended?;
+    }
     Ok(())
 }
 

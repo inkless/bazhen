@@ -7,14 +7,16 @@ use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use bazhen_host_guard::{Ended, Ran, run_fed, run_kept};
+use bazhen_host_guard::{Ended, Ran, run_answering, run_kept};
 use bazhen_protocol::daemon::StartedInside;
+use futures_util::future::join3;
 use serde::{Deserialize, Serialize};
 use tokio::process::Command;
 
 use super::{Env, filter_env};
 use crate::config::EnvRules;
 use crate::env_frame;
+use crate::env_sources::{session_of, shell_of};
 
 /// The argument this program prints its environment with, for the login shell that runs it.
 pub(crate) const PRINT_ARG: &str = "--environment";
@@ -32,11 +34,18 @@ const LOOKUP: Duration = Duration::from_secs(2);
 /// The most of a login shell's output that is read: what its rc files print, and the environment.
 const OUTPUT_MAX: usize = 16 * 1024 * 1024;
 
-/// The person's variables that hold wherever they are logged in from.
-const ALWAYS: [&str; 15] = [
+/// What a login can't do without: who the person is, and where their session's own things are.
+const LOGIN: [&str; 6] = [
     "HOME",
     "USER",
     "LOGNAME",
+    "XDG_RUNTIME_DIR",
+    "DBUS_SESSION_BUS_ADDRESS",
+    "__CF_USER_TEXT_ENCODING",
+];
+/// The person's own settings, which hold wherever they are logged in from. An agent, or a Bazhen
+/// shell an agent used, may have changed them.
+const PERSONS: [&str; 9] = [
     "LANG",
     "LANGUAGE",
     "TZ",
@@ -46,9 +55,6 @@ const ALWAYS: [&str; 15] = [
     "XDG_DATA_DIRS",
     "XDG_STATE_HOME",
     "XDG_CACHE_HOME",
-    "XDG_RUNTIME_DIR",
-    "DBUS_SESSION_BUS_ADDRESS",
-    "__CF_USER_TEXT_ENCODING",
 ];
 /// Those of the desktop the starter is on. Over SSH they are that login's own, and end with it.
 const DESKTOP: [&str; 7] = [
@@ -63,6 +69,8 @@ const DESKTOP: [&str; 7] = [
 
 /// The PATH a Mac's terminal apps start with, which its login files add to.
 const MAC_PATH: &str = "/usr/bin:/bin:/usr/sbin:/sbin";
+/// The one a Linux login starts with, where neither a session nor the starter may say it.
+const LINUX_PATH: &str = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
 
 /// Where an environment was taken: inside what, and whether over an SSH login.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -75,10 +83,11 @@ pub(crate) struct Whence {
 }
 
 /// What each harness sets for the commands it runs.
-const AGENT_MARKS: [&str; 4] = [
+const AGENT_MARKS: [&str; 5] = [
     "BAZHEN_AGENT_ID",
     "CLAUDECODE",
     "CODEX_THREAD_ID",
+    "OPENCODE_TERMINAL",
     "AI_AGENT",
 ];
 
@@ -123,8 +132,9 @@ struct Account {
     tmp: Option<OsString>,
 }
 
-/// What a terminal app would start with: the desktop session's variables where one answers, and
-/// of the starter's only those on the lists here and those the person passes through by name.
+/// What a terminal app would start with: the desktop session's variables where one answers, what
+/// the starter has of those on the lists here, and, over both, what the person passes through by
+/// name. Of a starter inside an agent or a Bazhen shell, only what a login can't do without.
 fn base(
     starter: &Env,
     whence: Whence,
@@ -138,22 +148,24 @@ fn base(
     for (name, value) in starter {
         let bytes = name.as_bytes();
         let listed = |list: &[&str]| list.iter().any(|n| n.as_bytes() == bytes);
-        let taken = listed(&ALWAYS)
-            || bytes.starts_with(b"LC_")
-            || (!whence.ssh && listed(&DESKTOP))
-            || (whence.inside.is_none() && bytes == b"TMPDIR")
-            || (!answered && !macos && bytes == b"PATH")
-            || rules
-                .passthrough
-                .iter()
-                .any(|rule| super::matches(bytes, rule));
-        if taken && !env.contains_key(name) {
+        let persons = || {
+            listed(&PERSONS)
+                || bytes.starts_with(b"LC_")
+                || bytes == b"TMPDIR"
+                || (!whence.ssh && listed(&DESKTOP))
+                || (!answered && !macos && bytes == b"PATH")
+        };
+        let passed = rules
+            .passthrough
+            .iter()
+            .any(|rule| super::matches(bytes, rule));
+        let fills = listed(&LOGIN) || (whence.inside.is_none() && persons());
+        if passed || (fills && !env.contains_key(name)) {
             env.insert(name.clone(), value.clone());
         }
     }
-    if macos {
-        env.entry("PATH".into()).or_insert_with(|| MAC_PATH.into());
-    }
+    let path = if macos { MAC_PATH } else { LINUX_PATH };
+    env.entry("PATH".into()).or_insert_with(|| path.into());
     if let Some(tmp) = account.tmp {
         env.entry("TMPDIR".into()).or_insert(tmp);
     }
@@ -174,28 +186,6 @@ fn base(
     filter_env(&env, rules).env
 }
 
-/// The session's variables, from what `busctl` prints of them, or none where it isn't that.
-fn session_of(printed: &str) -> Option<Env> {
-    #[derive(Deserialize)]
-    struct Property {
-        data: Vec<String>,
-    }
-    let read: Property = serde_json::from_str(printed).ok()?;
-    let env: Env = read
-        .data
-        .iter()
-        .filter_map(|entry| entry.split_once('='))
-        .map(|(name, value)| (name.into(), value.into()))
-        .collect();
-    (!env.is_empty()).then_some(env)
-}
-
-/// The last field of the one line a user's entry is, which is their shell.
-fn shell_of(entry: &str) -> Option<OsString> {
-    let shell = entry.trim_end().rsplit(':').next()?;
-    shell.starts_with('/').then(|| shell.into())
-}
-
 /// What `argv` printed, run in the environment of the daemon, or none where it failed.
 async fn printed(argv: &[&str]) -> Option<String> {
     let (program, words) = argv.split_first()?;
@@ -210,12 +200,14 @@ async fn printed(argv: &[&str]) -> Option<String> {
 }
 
 /// What a terminal app would start with here and now, as [`base`] says, for one who started or
-/// refreshed Bazhen with `starter`.
+/// refreshed Bazhen with `starter`. The system is asked all of it at once.
 pub(crate) async fn terminal_env(starter: &Env, whence: Whence, rules: &EnvRules) -> Env {
     let macos = cfg!(target_os = "macos");
-    let session = if macos {
-        None
-    } else {
+    let session = async {
+        if macos {
+            let said = printed(&["/bin/launchctl", "getenv", "SSH_AUTH_SOCK"]).await;
+            return said.as_deref().and_then(launchds);
+        }
         let said = printed(&[
             "busctl",
             "--user",
@@ -228,23 +220,39 @@ pub(crate) async fn terminal_env(starter: &Env, whence: Whence, rules: &EnvRules
         ]);
         said.await.as_deref().and_then(session_of)
     };
-    let mut account = Account::default();
-    if whence.inside.is_some() || !starter.contains_key(OsStr::new("SHELL")) {
+    let shell = async {
+        if whence.inside.is_none() && starter.contains_key(OsStr::new("SHELL")) {
+            return None;
+        }
         let uid = rustix::process::getuid().as_raw().to_string();
         let entry = if macos {
             printed(&["/usr/bin/id", "-P"]).await
         } else {
             printed(&["getent", "passwd", &uid]).await
         };
-        account.shell = entry.as_deref().and_then(shell_of);
-    }
-    if macos && whence.inside.is_some() {
-        account.tmp = printed(&["/usr/bin/getconf", "DARWIN_USER_TEMP_DIR"])
-            .await
-            .map(|dir| dir.trim_end().into())
-            .filter(|dir: &OsString| !dir.is_empty());
-    }
+        entry.as_deref().and_then(shell_of)
+    };
+    let tmp = async {
+        if !macos || whence.inside.is_none() {
+            return None;
+        }
+        let dir = printed(&["/usr/bin/getconf", "DARWIN_USER_TEMP_DIR"]).await?;
+        let dir = dir.trim_end();
+        (!dir.is_empty()).then(|| dir.into())
+    };
+    let (session, shell, tmp) = join3(session, shell, tmp).await;
+    let account = Account { shell, tmp };
     base(starter, whence, session, account, rules, macos)
+}
+
+/// What a Mac's terminal apps have of the session, from what launchd printed of `SSH_AUTH_SOCK`:
+/// none unless that is a socket.
+fn launchds(printed: &str) -> Option<Env> {
+    use std::os::unix::fs::FileTypeExt as _;
+    let path = Path::new(printed.trim_end_matches('\n'));
+    let is_socket = path.is_absolute()
+        && std::fs::metadata(path).is_ok_and(|found| found.file_type().is_socket());
+    is_socket.then(|| Env::from([("SSH_AUTH_SOCK".into(), path.into())]))
 }
 
 /// Why a login shell gave no environment, by a fixed name: what `bazhen start` repeats of the log
@@ -305,7 +313,10 @@ pub(crate) async fn ask(
             home.filter(|home| home.is_dir())
                 .unwrap_or_else(|| "/".into()),
         );
-    let Ok(ran) = run_fed(command, &[], OUTPUT_MAX, limit).await else {
+    // A program its rc files leave in the background is left alone, as a terminal leaves it.
+    let mut whole = env_frame::Whole::new(mark.as_bytes());
+    let answered = |out: &[u8]| whole.is_in(out);
+    let Ok(ran) = run_answering(command, OUTPUT_MAX, limit, answered).await else {
         return Err(Failed::TimedOut);
     };
     let Some(mut answered) = env_frame::read(ran.stdout(), mark.as_bytes()) else {
@@ -378,11 +389,16 @@ mod tests {
         inside: Some(StartedInside::Agent),
         ssh: false,
     };
+    const IN_SHELL: Whence = Whence {
+        inside: Some(StartedInside::Shell),
+        ssh: false,
+    };
     const PLAIN: Whence = Whence {
         inside: None,
         ssh: false,
     };
 
+    /// On Linux, with no rules, and an account that says nothing.
     fn based(starter: &Env, whence: Whence, session: Option<Env>) -> Env {
         base(
             starter,
@@ -406,11 +422,36 @@ mod tests {
             base(&env(&AGENTS), AGENT, Some(session), account, &rules, false),
             env(&[
                 ("HOME", "/home/u"),
-                ("LC_TIME", "nl_NL.UTF-8"),
                 ("OWN", "1"),
                 ("PATH", "/usr/bin"),
                 ("SHELL", "/usr/bin/fish"),
             ])
+        );
+    }
+
+    #[test]
+    fn takes_the_persons_own_settings_from_their_terminal_but_not_from_an_agent_or_a_bazhen_shell()
+    {
+        let needed = [("HOME", "/home/u"), ("XDG_RUNTIME_DIR", "/run/user/1000")];
+        let settings = [
+            ("LANG", "C"),
+            ("LC_ALL", "C"),
+            ("TZ", "UTC"),
+            ("XDG_CONFIG_HOME", "/tmp/c"),
+            ("DISPLAY", ":0"),
+            ("PATH", "/starters/bin"),
+            ("TMPDIR", "/tmp/t"),
+        ];
+        let starter: Env = env(&needed).into_iter().chain(env(&settings)).collect();
+        let mut least = env(&needed);
+        least.insert("PATH".into(), LINUX_PATH.into());
+        assert_eq!(
+            [
+                based(&starter, PLAIN, None),
+                based(&starter, AGENT, None),
+                based(&starter, IN_SHELL, None),
+            ],
+            [starter.clone(), least.clone(), least]
         );
     }
 
@@ -425,12 +466,8 @@ mod tests {
             let rules = EnvRules::default();
             base(&starter, whence, None, account, &rules, false).remove(OsStr::new("SHELL"))
         };
-        let in_shell = Whence {
-            inside: Some(StartedInside::Shell),
-            ssh: false,
-        };
         assert_eq!(
-            [shell(PLAIN), shell(AGENT), shell(in_shell)],
+            [shell(PLAIN), shell(AGENT), shell(IN_SHELL)],
             ["/usr/bin/zsh", "/usr/bin/fish", "/usr/bin/fish"].map(|s| Some(s.into()))
         );
     }
@@ -451,13 +488,17 @@ mod tests {
                 based(&login, ssh, None),
                 based(&login, ssh, Some(desktop.clone())),
             ],
-            [env(&[("HOME", "/home/u")]), {
-                let mut both = desktop;
-                both.insert("HOME".into(), "/home/u".into());
-                both
-            }]
+            [Env::new(), desktop].map(|mut session| {
+                session.insert("HOME".into(), "/home/u".into());
+                session.insert("PATH".into(), LINUX_PATH.into());
+                session
+            })
         );
-        let at_the_desk = env(&[("SSH_AUTH_SOCK", "/run/agent"), ("DISPLAY", ":0")]);
+        let at_the_desk = env(&[
+            ("SSH_AUTH_SOCK", "/run/agent"),
+            ("DISPLAY", ":0"),
+            ("PATH", "/bin"),
+        ]);
         assert_eq!(based(&at_the_desk, PLAIN, None), at_the_desk);
     }
 
@@ -474,10 +515,30 @@ mod tests {
             ("SSH_TTY", "/dev/pts/0"),
             ("SSH_AUTH_SOCK", "/tmp/forwarded"),
         ]);
-        let whence = Whence::of(&starter);
+        let passed = |session: Env| {
+            let whence = Whence::of(&starter);
+            base(
+                &starter,
+                whence,
+                Some(session),
+                Account::default(),
+                &rules,
+                false,
+            )
+        };
+        let expected = env(&[
+            ("MY_TOKEN", "t"),
+            ("PATH", "/bin"),
+            ("SSH_AUTH_SOCK", "/tmp/forwarded"),
+        ]);
+        let session = [
+            ("PATH", "/bin"),
+            ("SSH_AUTH_SOCK", "/run/desk"),
+            ("MY_TOKEN", "old"),
+        ];
         assert_eq!(
-            base(&starter, whence, None, Account::default(), &rules, false),
-            env(&[("MY_TOKEN", "t"), ("SSH_AUTH_SOCK", "/tmp/forwarded")])
+            [passed(env(&session[..1])), passed(env(&session))],
+            [expected.clone(), expected]
         );
     }
 
@@ -496,16 +557,54 @@ mod tests {
     }
 
     #[test]
+    fn takes_the_ssh_agent_a_mac_s_launchd_names_only_where_it_is_a_socket() {
+        let dir = TempDir::new("launchd");
+        let socket = dir.path().join("listeners");
+        let _listens = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+        let file = dir.path().join("file");
+        std::fs::write(&file, "").unwrap();
+        let path = |of: &Path| of.to_str().unwrap().to_owned();
+        let said = [
+            path(&socket) + "\n",
+            path(&file) + "\n",
+            path(&dir.path().join("gone")),
+            "listeners\n".to_owned(),
+            String::new(),
+        ];
+        let from_launchd = env(&[("SSH_AUTH_SOCK", &path(&socket))]);
+        assert_eq!(
+            said.map(|said| launchds(&said)),
+            [Some(from_launchd.clone()), None, None, None, None]
+        );
+        let forwarded = env(&[("SSH_AUTH_SOCK", "/tmp/forwarded")]);
+        let rules = EnvRules::default();
+        let mac = base(
+            &forwarded,
+            PLAIN,
+            Some(from_launchd.clone()),
+            Account::default(),
+            &rules,
+            true,
+        );
+        assert_eq!(
+            mac.get(OsStr::new("SSH_AUTH_SOCK")),
+            from_launchd.get(OsStr::new("SSH_AUTH_SOCK"))
+        );
+    }
+
+    #[test]
     fn tells_an_agent_from_a_bazhen_shell_from_a_terminal_of_the_persons() {
         let inside = |pairs: &[(&str, &str)]| Whence::of(&env(pairs)).inside;
         assert_eq!(
             [
                 inside(&[("CLAUDECODE", "1"), ("BAZHEN_TERMINAL_ID", "term_x")]),
                 inside(&[("CODEX_THREAD_ID", "t")]),
+                inside(&[("OPENCODE_TERMINAL", "1")]),
                 inside(&[("BAZHEN_TERMINAL_ID", "term_x"), ("BAZHEN_AGENT_ID", "")]),
                 inside(&[("HOME", "/h")]),
             ],
             [
+                Some(StartedInside::Agent),
                 Some(StartedInside::Agent),
                 Some(StartedInside::Agent),
                 Some(StartedInside::Shell),
@@ -619,6 +718,46 @@ mod tests {
             ),
             (Some("xterm-256color truecolor 1"), Some(true), [None; 5])
         );
+    }
+
+    /// The lines README.md tells people to guard tmux with, word for word: keep the two the same.
+    #[test]
+    fn answers_past_each_line_the_readme_guards_tmux_with() {
+        for guard in [
+            r#"[ -z "$BAZHEN_ENV_CAPTURE" ] && exec tmux"#,
+            r#"[ -z "$TMUX$BAZHEN_AGENT_ID$BAZHEN_ENV_CAPTURE" ] && exec tmux"#,
+        ] {
+            // Where it doesn't hold, the shell is gone before it answers, as with tmux.
+            let line = guard.replace("tmux", "true");
+            let got = asked(&format!("{line}\nexport PAST=1\n"), Duration::from_secs(30));
+            let past = got.map(|env| env.contains_key(OsStr::new("PAST")));
+            assert_eq!(past, Ok(true), "{guard}");
+        }
+    }
+
+    /// The program ends once its `held` file is gone, or after some six seconds, so that a run that
+    /// waited for it shows. The test sees it end before it asserts anything.
+    #[test]
+    fn answers_as_the_shell_ends_though_a_program_holds_its_output() {
+        let dir = TempDir::new("holds");
+        let (held, over) = (dir.path().join("held"), dir.path().join("over"));
+        std::fs::write(&held, "").unwrap();
+        let profile = format!(
+            "(n=0; while [ -e '{}' ] && [ $n -lt 60 ]; do sleep 0.1; n=$((n+1)); done; echo > '{}') &\n",
+            held.display(),
+            over.display()
+        );
+        let got = asked(&profile, Duration::from_secs(30));
+        let before = over.exists();
+        std::fs::remove_file(&held).unwrap();
+        for _ in 0..100 {
+            if over.exists() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        let seen = (got.is_ok(), before, over.exists());
+        assert_eq!(seen, (true, false, true), "{got:?}");
     }
 
     #[test]

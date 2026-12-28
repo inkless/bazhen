@@ -344,7 +344,14 @@ pub(crate) fn env_refresh(daemon: &Daemon, out: &mut Out) -> Result<Exit, Failed
     let request = EnvRefreshRequest {
         env: Record::new(env),
     };
-    let r: EnvRefreshResponse = daemon.post("/v1/daemon/env", &request, SLOW_CALL)?;
+    let r: EnvRefreshResponse = match daemon.post("/v1/daemon/env", &request, SLOW_CALL) {
+        // Why the login shell gave no environment is for the person to read.
+        Err(Failed::Rejected(rejection)) if let Some(said) = rejection.said() => {
+            out.err(&said);
+            return Ok(Exit::Failed);
+        }
+        answered => answered?,
+    };
     let removed: Vec<String> = r
         .removed
         .entries()

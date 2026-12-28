@@ -26,6 +26,55 @@ pub fn framed(mark: &[u8], env: impl Iterator<Item = (OsString, OsString)>) -> V
     out
 }
 
+/// Whether what a login shell has printed so far holds the whole environment, asked again as more
+/// comes: each time only what is new is looked through.
+pub struct Whole {
+    fence: Vec<u8>,
+    looked: usize,
+    fences: u8,
+}
+
+impl std::fmt::Debug for Whole {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Whole")
+            .field("fence", &self.fence.len())
+            .field("looked", &self.looked)
+            .field("fences", &self.fences)
+            .finish()
+    }
+}
+
+impl Whole {
+    #[must_use]
+    pub fn new(mark: &[u8]) -> Self {
+        Self {
+            fence: fence(mark),
+            looked: 0,
+            fences: 0,
+        }
+    }
+
+    /// Whether `out`, which begins with all it was given before, has both marks, so [`read`] reads
+    /// an environment in it.
+    pub fn is_in(&mut self, out: &[u8]) -> bool {
+        while self.fences < 2 {
+            let new = out.get(self.looked..).unwrap_or_default();
+            let Some(at) = new.windows(self.fence.len()).position(|w| w == self.fence) else {
+                // The last bytes may begin a fence.
+                let begun = self.fence.len().saturating_sub(1);
+                self.looked = self.looked.max(out.len().saturating_sub(begun));
+                return false;
+            };
+            self.looked = self
+                .looked
+                .saturating_add(at)
+                .saturating_add(self.fence.len());
+            self.fences = self.fences.saturating_add(1);
+        }
+        true
+    }
+}
+
 /// The environment between the first two `mark`s of `out`, whatever stands around them, or none
 /// where one is missing.
 #[must_use]

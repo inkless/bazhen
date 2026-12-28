@@ -67,6 +67,16 @@ fn env_refresh_sends_this_shells_whole_environment_and_says_what_became_of_it() 
 }
 
 #[test]
+fn env_refresh_says_in_the_daemons_words_alone_why_nothing_changed() -> Res<()> {
+    let s = Scene::new()?;
+    let why = "your login shell, /bin/fish, gave no environment: it ended without answering. Nothing changed";
+    s.daemon
+        .fail(ENV, 503, json!({ "error": "unavailable", "message": why }))?;
+    assert_eq!(s.bazhen(&["env", "refresh"])?, refused(format!("{why}\n")));
+    Ok(())
+}
+
+#[test]
 fn devices_pair_shows_a_code_whose_bazhen_it_is_for_until_when_it_works_and_where_to_open()
 -> Res<()> {
     let s = Scene::new()?;

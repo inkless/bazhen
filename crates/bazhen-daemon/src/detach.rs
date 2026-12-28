@@ -17,14 +17,14 @@ use crate::starting::Step;
 /// was started in.
 pub(crate) const SESSION_ARG: &str = "--session";
 
-/// How long `start` waits on a daemon that is alive but doesn't answer yet: it says so once past
-/// `notice_after`, or past `patience` where it waits for the login shell, and gives up at `give_up_after`, which a start slowed by a loaded machine stays
-/// well inside.
+/// How long `start` waits on a daemon that is alive but doesn't answer yet.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Waits {
-    /// For the login shell alone.
+    /// After it, a wait for the login shell is said.
     pub(crate) patience: Duration,
+    /// After it, any wait is.
     pub(crate) notice_after: Duration,
+    /// After it, the start is given up: a loaded machine's stays well inside.
     pub(crate) give_up_after: Duration,
 }
 

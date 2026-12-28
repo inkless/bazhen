@@ -294,13 +294,19 @@ A variable you only typed in the terminal before `bazhen start` isn't in it, as 
 - Or name it in `passthrough` under `[agents.env]`: then Bazhen takes it from wherever `bazhen start`
   or `bazhen env refresh` runs. That also gives back a variable Bazhen leaves out, such as
   `SSH_CONNECTION`, `SSH_TTY` or a forwarded `SSH_AUTH_SOCK`, which name one SSH login and end with it.
+  What you name there wins over your desktop session's own.
 
-Your rc files get 10 seconds, no terminal and no input. `BAZHEN_ENV_CAPTURE` is set while they are
-asked, so you can skip a line then, such as one that starts tmux
-(`[ -z "$BAZHEN_ENV_CAPTURE" ] && exec tmux`; fish: `set -q BAZHEN_ENV_CAPTURE`). If your login shell
-gives no answer, Bazhen starts all the same, on the environment `bazhen start` ran in, and both
-`bazhen start` and `bazhen doctor` say so. The daemon run by itself, as `bazhen-daemon`, asks nothing
-and keeps the environment it was given.
+Started by an agent or in a shell in Bazhen, it takes nothing else of that one's settings, such as
+`LANG` or `TZ`: your session and your login files set them. On a Mac your ssh-agent comes from
+launchd; if you start Bazhen there over SSH and agents have none, run `bazhen env refresh` in a
+terminal app on that Mac.
+
+Your rc files get 10 seconds, no terminal and no input, and a program they leave in the background
+runs on. `BAZHEN_ENV_CAPTURE` is set while they are asked, so you can skip a line then, such as one
+that starts tmux (`[ -z "$BAZHEN_ENV_CAPTURE" ] && exec tmux`; fish: `set -q BAZHEN_ENV_CAPTURE`). If
+your login shell gives no answer, Bazhen starts all the same, on the environment `bazhen start` ran
+in, and both `bazhen start` and `bazhen doctor` say so. The daemon run by itself, as `bazhen-daemon`,
+asks nothing and keeps the environment it was given.
 
 Codex's screen also gets `HC_TERMINAL_ID=bazhen`. While it is set to anything, Codex sends what you
 copy to its terminal as well as to the clipboard of the machine it runs on. When the pinned Codex
@@ -314,8 +320,9 @@ must be an absolute path), so your rc files run again at every launch, like a ne
 - Your rc can export variables Bazhen strips, and they reach the agent.
 - An rc that prompts, or that starts tmux when `$TMUX` is empty (`[ -z "$TMUX" ] && exec tmux`),
   stops the agent from launching. Every agent has `BAZHEN_AGENT_ID` set before your rc runs, so
-  guard such lines on it, for example `[ -z "$TMUX" ] && [ -z "$BAZHEN_AGENT_ID" ] && exec tmux`
-  (fish: `set -q BAZHEN_AGENT_ID`).
+  guard such lines on it, and on the variable set while Bazhen asks your login shell, for example
+  `[ -z "$TMUX$BAZHEN_AGENT_ID$BAZHEN_ENV_CAPTURE" ] && exec tmux` (fish:
+  `set -q BAZHEN_AGENT_ID; or set -q BAZHEN_ENV_CAPTURE`).
 
 ### On every device
 

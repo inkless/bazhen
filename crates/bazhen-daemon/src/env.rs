@@ -46,6 +46,7 @@ pub(crate) const ENV_DENYLIST: &[&str] = &[
     "CODEX_THREAD_ID",
     "CODEX_SANDBOX",
     "CODEX_SANDBOX_NETWORK_DISABLED",
+    "OPENCODE_TERMINAL",
     // Terminal presentation: tmux sets its own, and a foreign value cost Codex its true colour.
     "TERM",
     "TERMINFO",

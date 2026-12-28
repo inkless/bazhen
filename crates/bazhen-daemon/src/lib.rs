@@ -23,6 +23,7 @@ mod devices;
 mod doctor;
 mod env;
 pub mod env_frame;
+pub mod env_sources;
 mod events;
 pub mod failure;
 pub mod files;

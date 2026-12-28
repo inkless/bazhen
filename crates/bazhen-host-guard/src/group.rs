@@ -3,12 +3,15 @@
 
 use std::fs::File;
 use std::io;
+use std::pin::pin;
 use std::process::{ExitStatus, Stdio};
 use std::time::Duration;
 
+use futures_util::future::{Either, select};
 use rustix::process::{Pid, Signal};
 use tokio::io::{AsyncRead, AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _};
 use tokio::process::{Child, Command};
+use tokio::sync::oneshot;
 use tokio::time::{Instant, timeout, timeout_at};
 
 use crate::{Error, Target, Unsafe, send, unreaped};
@@ -170,12 +173,40 @@ pub async fn run_fed(
     run(command, limit, keep, Stdio::piped(), input).await
 }
 
+/// `run_fed` with no input, for a command whose answer is whole once `answered` says so of what it
+/// kept of stdout, given anew each time more came. From then on the run ends as the command exits,
+/// though a program it left in the background holds the output open: that program is left running,
+/// as a terminal leaves it. The output is read until then, so the command isn't held up by it.
+///
+/// # Errors
+///
+/// `run_bounded`'s.
+pub async fn run_answering(
+    command: Command,
+    keep: usize,
+    limit: Duration,
+    answered: impl FnMut(&[u8]) -> bool,
+) -> Result<Ran, Error> {
+    run_until(command, limit, keep, Stdio::piped(), &[], answered).await
+}
+
 async fn run(
+    command: Command,
+    limit: Duration,
+    keep: usize,
+    stdin: Stdio,
+    input: &[u8],
+) -> Result<Ran, Error> {
+    run_until(command, limit, keep, stdin, input, |_| false).await
+}
+
+async fn run_until(
     mut command: Command,
     limit: Duration,
     keep: usize,
     stdin: Stdio,
     input: &[u8],
+    mut answered: impl FnMut(&[u8]) -> bool,
 ) -> Result<Ran, Error> {
     command
         .stdin(stdin)
@@ -199,26 +230,53 @@ async fn run(
     let fed = feed(group.child.stdin.take(), input);
     let out = group.child.stdout.take();
     let err = group.child.stderr.take();
-    // The output is read to its end before the leader is waited for, so a leader that has exited
-    // while a member of its group still holds the output is still unreaped when the deadline kills
-    // that group.
+    // Short of an answer, the output is read to its end before the leader is waited for, so a
+    // leader that has exited while a member of its group still holds the output is still unreaped
+    // when the deadline kills that group.
     let mut cut = false;
+    let (say, said) = oneshot::channel();
+    let mut say = Some(say);
     let read = futures_util::future::join3(
         fed,
-        async { cut = read_out(out, &mut stdout, keep).await },
-        read_out(err, &mut stderr, keep),
+        async {
+            cut = read_out(out, &mut stdout, keep, |kept| {
+                if say.is_some() && answered(kept) {
+                    let _ = say.take().map(|say| say.send(()));
+                }
+            })
+            .await;
+            // Its output closed, there is no more to answer.
+            drop(say.take());
+        },
+        read_out(err, &mut stderr, keep, |_| ()),
     );
-    let ended = if timeout_at(deadline, read).await.is_err() {
-        group.end().await?;
-        Ended::TimedOut
-    } else {
-        match timeout_at(deadline, group.child.wait()).await {
-            Ok(Ok(status)) => Ended::Exited(status),
-            Ok(Err(e)) => Ended::Unwaited(e),
-            Err(_) => {
-                group.end().await?;
-                Ended::TimedOut
-            }
+    let exited = async {
+        if said.await.is_ok() {
+            group.child.wait().await
+        } else {
+            std::future::pending().await
+        }
+    };
+    let first = {
+        let (read, exited) = (pin!(read), pin!(exited));
+        timeout_at(deadline, select(read, exited))
+            .await
+            .map(|first| match first {
+                Either::Left(_) => None,
+                Either::Right((status, _)) => Some(status),
+            })
+    };
+    let status = match first {
+        Ok(None) => timeout_at(deadline, group.child.wait()).await,
+        Ok(Some(status)) => Ok(status),
+        Err(late) => Err(late),
+    };
+    let ended = match status {
+        Ok(Ok(status)) => Ended::Exited(status),
+        Ok(Err(e)) => Ended::Unwaited(e),
+        Err(_) => {
+            group.end().await?;
+            Ended::TimedOut
         }
     };
     Ok(Ran {
@@ -237,9 +295,14 @@ async fn feed(pipe: Option<impl AsyncWrite + Unpin>, input: &[u8]) {
     }
 }
 
-/// Reads `pipe` to its end, keeping its first `keep` bytes in `into` and dropping the rest:
-/// whether any were dropped. A read that fails ends it.
-async fn read_out(pipe: Option<impl AsyncRead + Unpin>, into: &mut Vec<u8>, keep: usize) -> bool {
+/// Reads `pipe` to its end, keeping its first `keep` bytes in `into`, shown to `more` after each
+/// read, and dropping the rest: whether any were dropped. A read that fails ends it.
+async fn read_out(
+    pipe: Option<impl AsyncRead + Unpin>,
+    into: &mut Vec<u8>,
+    keep: usize,
+    mut more: impl FnMut(&[u8]),
+) -> bool {
     let Some(mut pipe) = pipe else { return false };
     let mut chunk = vec![0; 8192];
     let mut cut = false;
@@ -247,6 +310,7 @@ async fn read_out(pipe: Option<impl AsyncRead + Unpin>, into: &mut Vec<u8>, keep
         let room = keep.saturating_sub(into.len());
         cut |= n > room;
         into.extend_from_slice(chunk.get(..n.min(room)).unwrap_or_default());
+        more(into);
     }
     cut
 }
@@ -261,7 +325,10 @@ mod tests {
     use rustix::process::{Pid, Signal, WaitOptions};
     use tokio::process::Command;
 
-    use super::{Ended, OUTPUT_MAX, OwnGroup, Ran, run_bounded, run_fed, run_holding, run_kept};
+    use super::{
+        Ended, OUTPUT_MAX, OwnGroup, Ran, run_answering, run_bounded, run_fed, run_holding,
+        run_kept,
+    };
     use crate::{Error, Target, Unsafe, children_kept, keep_exited_children};
 
     fn block_on<F: Future>(future: F) -> F::Output {
@@ -476,6 +543,62 @@ mod tests {
         let script = format!("sleep 30 & echo $! > '{}'", file.display());
         let run = ran(sh(&script), Duration::from_secs(2));
         assert!(matches!(run, Ended::TimedOut), "{run:?}");
+        assert!(ends_soon(pid_in(&file)));
+    }
+
+    /// Its answer whole and its leader gone, a run ends at once, and the member that holds the
+    /// output is left running: it still writes its file afterwards.
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn ends_with_an_answered_run_s_leader_and_leaves_a_member_that_holds_the_output() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        let file = pid_file("answered");
+        let script = format!(
+            "(sleep 3; echo lived > '{}') & printf answer",
+            file.display()
+        );
+        let run = block_on(run_answering(
+            sh(&script),
+            64,
+            Duration::from_secs(60),
+            |out| out.ends_with(b"answer"),
+        ))
+        .unwrap();
+        let before = file.exists();
+        for _ in 0..100 {
+            if file.exists() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        let lived = file.exists();
+        let _ = std::fs::remove_file(&file);
+        assert!(
+            matches!(&run.ended, Ended::Exited(s) if s.success()),
+            "{run:?}"
+        );
+        assert_eq!((run.stdout(), before, lived), (&b"answer"[..], false, true));
+    }
+
+    /// An answer is no licence to run on: the leader is held to the limit, and its group ends.
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn kills_the_group_of_an_answered_run_whose_leader_outlives_its_time() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        let file = pid_file("answered-late");
+        let script = format!(
+            "sleep 30 & echo $! > '{}'; printf answer; wait",
+            file.display()
+        );
+        let run = block_on(run_answering(
+            sh(&script),
+            64,
+            Duration::from_secs(2),
+            |_| true,
+        ))
+        .unwrap();
+        assert!(matches!(run.ended, Ended::TimedOut), "{run:?}");
+        assert_eq!(run.stdout(), b"answer");
         assert!(ends_soon(pid_in(&file)));
     }
 
