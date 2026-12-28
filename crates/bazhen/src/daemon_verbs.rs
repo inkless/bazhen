@@ -387,10 +387,7 @@ pub(crate) fn pair(daemon: &Daemon, out: &mut Out) -> Result<Exit, Failed> {
         .unwrap_or((r.code.as_str(), ""));
     out.line(&format!("pairing code: {first}-{second}"));
     // A shell may be on another computer than the browser's page, over ssh.
-    let computer = rustix::system::uname()
-        .nodename()
-        .to_string_lossy()
-        .into_owned();
+    let computer = crate::remote::computer(daemon);
     out.line(&format!(
         "it is for the Bazhen on {}, and for no other computer's",
         printable(&computer)

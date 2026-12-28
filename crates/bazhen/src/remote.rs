@@ -87,6 +87,12 @@ fn called(name: Option<&str>) -> String {
     )
 }
 
+/// This computer as [`called`] has it, by the name its daemon goes by now.
+pub(crate) fn computer(daemon: &Daemon) -> String {
+    let health: Option<Health> = daemon.get("/v1/health", CALL).ok();
+    called(health.and_then(|health| health.computer_name).as_deref())
+}
+
 pub(crate) fn run(daemon: &Daemon, out: &mut Out) -> Exit {
     match greeted(daemon, out) {
         Ok(greeting) => serve(daemon, greeting),

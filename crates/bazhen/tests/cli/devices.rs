@@ -97,6 +97,30 @@ fn devices_pair_shows_a_code_whose_bazhen_it_is_for_until_when_it_works_and_wher
 }
 
 #[test]
+fn devices_pair_calls_this_computer_what_its_person_named_it() -> Res<()> {
+    let s = Scene::new()?;
+    s.daemon
+        .answer::<daemon::HealthResponse>(
+            "GET /v1/health",
+            json!({
+                "status": "ok", "appVersion": "0.1.0", "protocolId": "p", "runtimes": [],
+                "computerName": "Kitchen",
+            }),
+        )?
+        .answer::<notices::PairingCodeResponse>(
+            "POST /v1/pairing/codes",
+            json!({ "code": "ABCDE23456", "expiresAt": "2026-11-16T12:05:00.000Z", "origins": [] }),
+        )?;
+    let ran = s.bazhen(&["devices", "pair"])?;
+    assert_eq!(
+        ran.stdout.lines().nth(1),
+        Some("it is for the Bazhen on Kitchen, and for no other computer's"),
+        "{ran:?}"
+    );
+    Ok(())
+}
+
+#[test]
 fn devices_lists_each_with_where_it_paired_from_marking_an_expired_one_all_safe_to_print() -> Res<()>
 {
     let s = Scene::new()?;
