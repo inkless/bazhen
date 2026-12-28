@@ -211,24 +211,23 @@ export function framed(
 ): string | undefined {
   const until = performance.now() + MOST_MS;
   const given = new Map<string, Manner>();
-  let marker = MARKER;
-  let html = FRONT + text + marker;
+  let html = FRONT + text + MARKER;
   for (let round = 0; round < MOST_ROUNDS; round += 1) {
     if (!isLight(html, until)) return undefined;
-    const page = new DOMParser().parseFromString(html, "text/html");
-    if (marker !== "" && markerIn(page) === null) {
-      // Text that ends in a field or a comment it never closes would show it as words of its own.
-      marker = "";
-      html = FRONT + text;
-      continue;
+    let page = new DOMParser().parseFromString(html, "text/html");
+    // Text that ends in a field or a comment it never closes takes it for words of its own. Written
+    // out again without it, that is closed.
+    const isOpen = markerIn(page) === null;
+    if (isOpen) {
+      page = new DOMParser().parseFromString(html.slice(0, -MARKER.length), "text/html");
     }
     // The first of each, as nothing of the file's can come before them.
     const ours = [page.querySelector("meta"), page.querySelector("base"), markerIn(page)];
     const hadPicture = placed(page, srcOf);
     const hadLink = linked(page, hrefOf, siteOf, given);
-    if (!closed(page, ours, given) && !hadPicture && !hadLink) return html;
+    if (!closed(page, ours, given) && !hadPicture && !hadLink && !isOpen) return html;
     for (const element of ours) element?.remove();
-    html = FRONT + page.documentElement.outerHTML + marker;
+    html = FRONT + page.documentElement.outerHTML + MARKER;
   }
   return undefined;
 }

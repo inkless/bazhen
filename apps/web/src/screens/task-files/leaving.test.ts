@@ -1,119 +1,121 @@
-import { describe, expect, it } from "vitest";
-import { leavingBy } from "./leaving.ts";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { type Left, leavingFrom } from "./leaving.ts";
 
-/** A history whose steps the frame and the page add to, and what a step back in it does. */
-function historyOf(length: number, back: () => void = () => undefined) {
-  let backs = 0;
-  return {
-    length,
-    back() {
-      backs += 1;
-      back();
-    },
-    backs: () => backs,
-  };
-}
+beforeEach(() => void vi.useFakeTimers());
+afterEach(() => void vi.useRealTimers());
 
-const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
-
-/** Goes on from a frame that loaded once, and again after the click, as `blocked` leaves the history. */
-function clicked(
-  watch: ReturnType<typeof leavingBy>,
-  history: { length: number },
-  blocked: number,
-): { went: () => number; onLoad: () => void } {
-  const leaving = watch();
-  let count = 0;
-  leaving.onLoad();
-  history.length = blocked;
-  leaving.onLoad();
-  leaving.leave(() => (count += 1));
-  return { went: () => count, onLoad: leaving.onLoad };
+/** A frame that has drawn its page, in a browser that empties it for a click it blocks, or doesn't. */
+function framed({ doesEmpty = true } = {}) {
+  const seen: (Left | "step back" | "emptied")[] = [];
+  const leaving = leavingFrom({
+    history: { back: () => seen.push("step back") },
+    doesEmpty,
+    onEmptied: () => seen.push("emptied"),
+  });
+  const load = (is: "page" | "empty") => leaving.onLoad(is === "empty");
+  load("page");
+  return { seen, leaving, load, click: () => leaving.leave((left) => seen.push(left)) };
 }
 
 describe("leaving a frame", () => {
-  it("goes on at once where the browser added no step", () => {
-    const history = historyOf(3);
-    expect(clicked(leavingBy(history), history, 3).went()).toBe(1);
-    expect(history.backs()).toBe(0);
-  });
-
-  it("goes on after a moment where the frame isn't loaded again, whatever the length says of a jump", async () => {
-    const history = historyOf(3);
-    const leaving = leavingBy(history)();
-    let went = 0;
-    leaving.onLoad();
-    history.length = 4;
-    leaving.leave(() => (went += 1));
-    await wait(200);
-    expect([went, history.backs()]).toEqual([1, 0]);
-  });
-
-  it("waits for the frame to load again where the browser tells of the block first", () => {
-    const history = historyOf(3);
-    const leaving = leavingBy(history)();
-    let went = 0;
-    leaving.onLoad();
-    leaving.leave(() => (went += 1));
-    history.length = 4;
-    leaving.onLoad();
-    expect([history.backs(), went]).toEqual([1, 0]);
-    leaving.onLoad();
-    expect(went).toBe(1);
+  it("goes on at once where the browser adds no step", () => {
+    const { seen, click } = framed({ doesEmpty: false });
+    click();
+    click();
+    expect(seen).toEqual(["whole", "whole"]);
   });
 
   it("takes back the step the browser added, and goes on once the frame is as it was", () => {
-    const history = historyOf(3);
-    const { went, onLoad } = clicked(leavingBy(history), history, 4);
-    expect([history.backs(), went()]).toEqual([1, 0]);
-    onLoad();
-    expect(went()).toBe(1);
+    const { seen, click, load } = framed();
+    click();
+    expect(seen).toEqual([]);
+    load("empty");
+    expect(seen).toEqual(["step back"]);
+    load("page");
+    expect(seen).toEqual(["step back", "back"]);
   });
 
-  it("knows a browser that added one, where the length can't tell", () => {
-    const history = historyOf(3);
-    const watch = leavingBy(history);
-    clicked(watch, history, 4).onLoad();
-    const { went, onLoad } = clicked(watch, history, 4);
-    expect([history.backs(), went()]).toEqual([2, 0]);
-    onLoad();
-    expect(went()).toBe(1);
+  it("waits for a slow browser to empty the frame, and to bring the page back", () => {
+    const { seen, click, load } = framed();
+    click();
+    vi.advanceTimersByTime(2000);
+    load("empty");
+    vi.advanceTimersByTime(2000);
+    expect(seen).toEqual(["step back"]);
+    load("page");
+    vi.runAllTimers();
+    expect(seen).toEqual(["step back", "back"]);
   });
 
-  it("goes on without the frame's answer after a moment, and learns nothing from it", async () => {
-    const history = historyOf(3);
-    const watch = leavingBy(history);
-    const { went } = clicked(watch, history, 4);
-    await wait(400);
-    expect(went()).toBe(1);
-    clicked(watch, history, 4);
-    expect(history.backs()).toBe(1);
+  it("says so where the step back leaves the frame empty, as after a jump", () => {
+    const { seen, click, load } = framed();
+    click();
+    load("empty");
+    load("empty");
+    expect(seen).toEqual(["step back", "empty"]);
   });
 
-  it("takes no step of the app's own for the browser's", () => {
-    const history = historyOf(3);
-    const leaving = leavingBy(history)();
-    let went = 0;
-    leaving.onLoad();
-    history.length = 4;
-    leaving.onMove();
-    leaving.onLoad();
-    leaving.leave(() => (went += 1));
-    expect([history.backs(), went]).toEqual([0, 1]);
+  it("takes no step back for a load of the page itself, after a jump or before it was whole", () => {
+    const { seen, click, load } = framed();
+    load("page");
+    click();
+    load("page");
+    expect(seen).toEqual([]);
+    load("empty");
+    load("page");
+    expect(seen).toEqual(["step back", "back"]);
   });
 
-  it("goes nowhere once the person has gone elsewhere, and only once however often it is asked", async () => {
-    const history = historyOf(3);
-    const leaving = leavingBy(history)();
-    const went: string[] = [];
-    leaving.onLoad();
-    history.length = 4;
-    leaving.onLoad();
-    leaving.leave(() => went.push("first"));
-    leaving.leave(() => went.push("second"));
-    expect(history.backs()).toBe(1);
-    leaving.stop();
-    await wait(400);
-    expect(went).toEqual([]);
+  it("goes on where the browser empties the frame before it tells of the block", () => {
+    const { seen, click, load } = framed();
+    load("empty");
+    click();
+    load("page");
+    vi.runAllTimers();
+    expect(seen).toEqual(["step back", "back"]);
+  });
+
+  it("loses no click where the frame never loads", () => {
+    const { seen, click, load } = framed();
+    click();
+    vi.runAllTimers();
+    expect(seen).toEqual(["whole"]);
+    click();
+    load("empty");
+    vi.runAllTimers();
+    expect(seen).toEqual(["whole", "step back", "empty"]);
+  });
+
+  it("goes on only once however often it is asked meanwhile", () => {
+    const { seen, click, load } = framed();
+    click();
+    click();
+    load("empty");
+    click();
+    load("page");
+    vi.runAllTimers();
+    expect(seen).toEqual(["step back", "back"]);
+  });
+
+  it("goes nowhere, and takes no step back, once the person has gone elsewhere", () => {
+    const gone = framed();
+    gone.click();
+    gone.leaving.stop();
+    vi.runAllTimers();
+    expect(gone.seen).toEqual([]);
+
+    const moved = framed();
+    moved.click();
+    moved.leaving.onMove();
+    moved.load("empty");
+    vi.runAllTimers();
+    expect(moved.seen).toEqual(["emptied"]);
+  });
+
+  it("tells of a frame emptied for no click", () => {
+    const { seen, load } = framed({ doesEmpty: false });
+    load("empty");
+    vi.runAllTimers();
+    expect(seen).toEqual(["emptied"]);
   });
 });

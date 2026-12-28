@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 import { LinksTaken } from "../../shell/router.tsx";
 import { fileRoute } from "./folder.ts";
 import { Frame } from "./Frame.tsx";
@@ -14,6 +14,7 @@ let element: HTMLElement;
 beforeEach(() => {
   element = document.createElement("div");
   root = createRoot(element);
+  vi.stubGlobal("CSS", { supports: () => false, escape: String });
 });
 afterEach(() => {
   act(() => root.unmount());
@@ -157,51 +158,97 @@ describe("Frame", () => {
     expect(await block(TWO_AT)).toBe("/notebook/tasks/b/two.html");
   });
 
-  it("draws its page anew only where the browser emptied the frame as it blocked it", async () => {
-    await draw(LINKED, new Map());
-    const before = frame();
-    const load = () => act(() => void before?.dispatchEvent(new Event("load")));
-    load();
-    await block(TWO_AT);
-    expect(frame()).toBe(before);
-    load();
-    window.history.pushState(null, "", window.location.pathname);
-    load();
-    const going = block(TWO_AT);
-    load();
-    await going;
-    expect(frame()?.getAttribute("srcdoc")).toBe(before?.getAttribute("srcdoc"));
-    expect(frame()).not.toBe(before);
-  });
-
-  it("leaves its page as it is under a picture the browser brought it back for, else draws it at the link", async () => {
-    const at = `${window.location.origin}/notebook/tasks/b/cart.png`;
-    const made = page('<a href="b/cart.png">cart</a>', "tasks/x.html");
-    const drawn = createElement(Frame, { page: made, path: "x.html", pictures: undefined });
-    document.body.append(element);
-    await act(async () => root.render(createElement(LinksTaken, { value: () => true }, drawn)));
-    const before = frame();
-    let frames = 1;
-    Object.defineProperty(before, "contentWindow", {
-      get: () => ({ length: frames }),
+  describe("in a browser that empties a frame it blocks", () => {
+    const CART_AT = `${window.location.origin}/notebook/tasks/b/cart.png`;
+    const PAGE = page('<a href="b/cart.png">cart</a><a href="b/two.html">two</a>', "tasks/x.html");
+    let holds = 1;
+    let back: MockInstance<History["back"]>;
+    beforeEach(() => {
+      holds = 1;
+      vi.stubGlobal("CSS", { supports: () => true, escape: String });
+      back = vi.spyOn(window.history, "back").mockReturnValue();
+      document.body.append(element);
     });
-    const load = () => act(() => void before?.dispatchEvent(new Event("load")));
-    /** A click the browser empties the frame for, and brings back as `then` many frames. */
-    const emptied = async (then: number) => {
-      load();
-      window.history.pushState(null, "", window.location.pathname);
-      load();
-      frames = then;
-      const going = block(at);
-      load();
-      await going;
+    afterEach(() => {
+      vi.restoreAllMocks();
+      element.remove();
+    });
+    /** Has the frame load what holds so many frames: 1 is our page, and none what the browser put there. */
+    const load = (frames: number) => {
+      holds = frames;
+      const drawn = frame();
+      Object.defineProperty(drawn, "contentWindow", {
+        configurable: true,
+        get: () => ({ length: holds }),
+      });
+      act(() => void drawn?.dispatchEvent(new Event("load")));
     };
-    await emptied(1);
-    expect(frame()).toBe(before);
-    await emptied(0);
-    expect(frame()).not.toBe(before);
-    expect(frame()?.getAttribute("srcdoc")).toContain("scroll-initial-target");
-    element.remove();
+    const drawPage = async (isTaken: boolean) => {
+      const drawn = createElement(Frame, { page: PAGE, path: "x.html", pictures: undefined });
+      await act(async () =>
+        root.render(createElement(LinksTaken, { value: () => isTaken }, drawn)),
+      );
+      load(1);
+      return frame();
+    };
+    /** A click on the link to `at`, which empties the frame; the step back leaves so many in it. */
+    const click = async (at: string, then: number) => {
+      const going = block(at);
+      load(0);
+      expect(frame()?.style.opacity).toBe("0");
+      load(then);
+      return going;
+    };
+
+    it("draws its page anew only where the browser emptied the frame as it blocked it", async () => {
+      const before = await drawPage(false);
+      expect(await block(TWO_AT)).toBe("/");
+      expect(frame()).toBe(before);
+      load(0);
+      expect(back).toHaveBeenCalledOnce();
+      load(1);
+      expect(window.location.pathname).toBe("/notebook/tasks/b/two.html");
+      expect(frame()?.getAttribute("srcdoc")).toBe(before?.getAttribute("srcdoc"));
+      expect(frame()).not.toBe(before);
+    });
+
+    it("leaves its page as it is under a picture the browser brought it back for, else draws it at the link", async () => {
+      const before = await drawPage(true);
+      await click(CART_AT, 1);
+      expect(frame()).toBe(before);
+      expect(before?.style.opacity).toBe("");
+      await click(CART_AT, 0);
+      expect(frame()).not.toBe(before);
+      expect(frame()?.getAttribute("srcdoc")).toContain("scroll-initial-target");
+    });
+
+    it("goes on from a click though it is drawn again meanwhile", async () => {
+      await drawPage(true);
+      await block(CART_AT);
+      const took = vi.fn<() => boolean>(() => true);
+      const drawn = createElement(Frame, { page: PAGE, path: "x.html", pictures: undefined });
+      await act(async () => root.render(createElement(LinksTaken, { value: took }, drawn)));
+      load(0);
+      load(1);
+      expect(took).toHaveBeenCalledOnce();
+    });
+
+    it("draws its page anew where the browser emptied the frame for no click", async () => {
+      const before = await drawPage(true);
+      load(0);
+      await act(() => new Promise((done) => setTimeout(done, 150)));
+      expect(frame()).not.toBe(before);
+    });
+
+    it("opens nothing more for a click that came through as a picture opened", async () => {
+      const took = vi.fn<() => boolean>(() => true);
+      const drawn = createElement(Frame, { page: PAGE, path: "x.html", pictures: undefined });
+      await act(async () => root.render(createElement(LinksTaken, { value: took }, drawn)));
+      load(1);
+      window.history.replaceState({ over: "tasks/b/cart.png" }, "");
+      await click(CART_AT, 1);
+      expect(took).not.toHaveBeenCalled();
+    });
   });
 
   it("leaves a link to who takes the links around it", async () => {

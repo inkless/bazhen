@@ -69,14 +69,16 @@ describe("a page to be framed", () => {
     ]);
   });
 
-  it("holds one frame, ours, but where the page's last words would take it for theirs", () => {
+  it("holds one frame, ours, whatever the page's last words leave open", () => {
     const pages = [
       "<p>Hi</p>",
       "<iframe hidden></iframe><iframe src=x></iframe><p>Hi</p>",
       "<iframe hidden src=x></iframe>",
       "<!-- Hi",
+      "<p>Hi</p><textarea>there",
     ].map((text) => drawn(text).page);
-    expect(pages.map((page) => page.querySelectorAll("iframe").length)).toEqual([1, 1, 1, 0]);
+    expect(pages.map((page) => page.querySelectorAll("iframe").length)).toEqual([1, 1, 1, 1, 1]);
+    expect(pages.at(-1)?.querySelector("textarea")?.textContent).toBe("there");
   });
 
   it("starts where its link to an address is, with nothing of the page's own changed", () => {
