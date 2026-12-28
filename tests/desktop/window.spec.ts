@@ -627,6 +627,23 @@ test("brings the running window up when it is started again", async ({ desktop }
   expect(running.app.windows()).toHaveLength(1);
 });
 
+test("tells its page it is out of sight once its window hides, and still lets it notify", async ({
+  desktop,
+}) => {
+  const server = await serve();
+  server.adds(`<script>
+    const tell = () => fetch("/is-" + document.visibilityState + "-" + Notification.permission);
+    document.addEventListener("visibilitychange", tell);
+    tell();
+  </script>`);
+  await desktop.daemon(server.origin);
+  const { hide } = desktop.alone();
+  const told = () => server.asked.filter((path) => path.startsWith("/is-")).at(-1);
+  await expect.poll(told).toBe("/is-visible-granted");
+  hide();
+  await expect.poll(told).toBe("/is-hidden-granted");
+});
+
 test("comes up when a notification takes its page to Needs you", async ({ desktop }) => {
   const { origin } = await serve();
   const running = await desktop.launch(origin);

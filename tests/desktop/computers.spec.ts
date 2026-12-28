@@ -359,7 +359,7 @@ test("puts no dialog and no download of another computer's page over the one sho
     Object.assign(document.createElement("a"), { href: file, download: "x.txt" }).click();
     fetch("/went-on/" + said.join());
   </script>`);
-  const downloads = desktop.alone();
+  const { downloads } = desktop.alone();
   await expect.poll(() => there.asked, { timeout: 15_000 }).toContain("/came");
   await expect.poll(() => there.asked.at(-1)).toBe("/went-on/false,");
   await expect.poll(downloads).toEqual(["refused"]);
