@@ -333,8 +333,8 @@ fn wakes_the_idle_agent_asks_the_inbox_before_a_tool_and_refuses_a_closed_items_
             .requests()
             .iter()
             .any(|r| r.contains(&introduced) && r.contains("Reply to confirm"));
-        let screen = daemon.screen(&terminal(&launched)?)?;
-        let says_so = screen.contains("A message through Bazhen") && !screen.contains("Stop hook");
+        let screen = daemon.agent_shows(&launched, "A message through Bazhen")?;
+        let says_so = !screen.contains("Stop hook");
 
         let tool = daemon.mail(&agent, "tool", "[[fake:bash:touch approved-by-inbox]]")?;
         let item = opens(&daemon, "touch approved-by-inbox")?;
