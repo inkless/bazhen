@@ -14,7 +14,7 @@ agent, or open [the file itself](data.md#the-notebooks-files) in an editor.
 - **Opened last.** The last five pages you opened stand on top, the same on every device. Clear forgets them.
 - **Search** looks for every word in the names of tasks, folders and files, and inside notes (`.md`), web
   pages and `.txt` files. A search reads the files each time, for 3 seconds at most, and says how many it
-  didn't get to.
+  didn't look in, as too large or for want of time.
 - **Narrow it** to a project, a kind of file or a time.
 - **From its task or agent.** A task lists the files in its folder, and an agent's Details list those of its
   task, each to open beside its terminal.
@@ -32,8 +32,9 @@ Agents write these pages, so a web page runs no script and loads nothing from th
 styles, and pictures that are files of the notebook. A text of over 1 MiB isn't shown, nor a web page or
 picture of over 10 MiB. A web page that can't be shown has a link that opens it in the browser.
 
-Folders that tools fill, `node_modules`, `__pycache__`, `venv` and `target`, and names that start with a dot
-are left out. A link to a file in one of the four still opens it.
+Folders that tools fill, `node_modules`, `__pycache__`, `venv` and `target`, are grey under Folders and
+don't open. Search and the lists leave them out, though a link to a file in one still opens it. Names that
+start with a dot show nowhere.
 
 ## Old versions of files
 
