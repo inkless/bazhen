@@ -1,6 +1,7 @@
 import {
   type KeyboardEvent,
   useCallback,
+  useEffect,
   useLayoutEffect,
   useRef,
   useSyncExternalStore,
@@ -19,6 +20,7 @@ import {
   Virtualizer,
 } from "react-aria-components";
 import { Icon } from "./Icon.tsx";
+import { bringIntoSight, scrollerOf, topIn } from "./scroller.ts";
 
 type Shared = {
   /** Its own in the whole tree. */
@@ -89,13 +91,6 @@ const rowsShown = (rows: readonly PageTreeRow[], open: ReadonlySet<string>): Pag
     row.is === "folder" && open.has(row.id) ? [row, ...rowsShown(row.rows, open)] : [row],
   );
 
-/** What `element` is scrolled in. */
-function scrollerOf(element: Element): Element | null {
-  let at = element.parentElement;
-  while (at !== null && !/auto|scroll/.test(getComputedStyle(at).overflowY)) at = at.parentElement;
-  return at;
-}
-
 /** The keys that go further than a row, which React Aria takes from a row but not from the link in one. */
 const FAR: ReadonlySet<string> = new Set(["Home", "End", "PageUp", "PageDown"]);
 
@@ -135,8 +130,8 @@ export function PageTree({
 }: PageTreeProps) {
   const rowHeight = useRowHeight();
   const box = useRef<HTMLDivElement>(null);
-  const drawn = isAtCurrent ? rowsShown(rows, open) : [];
-  const at = drawn.findIndex((row) => isMarked(row, current));
+  const drawn = rowsShown(rows, open);
+  const at = isAtCurrent ? drawn.findIndex((row) => isMarked(row, current)) : -1;
   const marked = drawn[at]?.id;
   /** The row it was last scrolled to. */
   const shown = useRef<string>(undefined);
@@ -145,15 +140,40 @@ export function PageTree({
     shown.current = marked;
     const pane = scrollerOf(box.current);
     if (pane === null) return;
-    const start = box.current.getBoundingClientRect().top - pane.getBoundingClientRect().top;
-    const top = pane.scrollTop + start + at * rowHeight;
-    const isAbove = top < pane.scrollTop;
-    if (!isAbove && top + rowHeight <= pane.scrollTop + pane.clientHeight) return;
-    pane.scrollTo(0, top - (pane.clientHeight - rowHeight) / 2);
+    bringIntoSight(pane, topIn(pane, box.current) + at * rowHeight, rowHeight);
   }, [at, marked, rowHeight]);
+  /** The row that something was done about, until others stand in its place. */
+  const done = useRef<string>(null);
+  const before = useRef(drawn);
+  const act = (id: string) => {
+    done.current = id;
+    onAction?.(id);
+  };
+  useEffect(() => {
+    const id = done.current;
+    const instead = drawn[before.current.findIndex((row) => row.id === id)]?.id;
+    before.current = drawn;
+    if (id === null || instead === undefined || instead === id) return;
+    done.current = null;
+    const rowOf = (key: string) =>
+      box.current?.querySelector<HTMLElement>(`[role=row][data-key="${CSS.escape(key)}"]`);
+    // React Aria draws the rows that came once this has been.
+    requestAnimationFrame(() => {
+      const { activeElement } = document;
+      const held = rowOf(id) ?? box.current;
+      // It would go on from below them, past every one that came.
+      if (activeElement === document.body || held?.contains(activeElement)) rowOf(instead)?.focus();
+    });
+  });
   return (
     <RouterProvider navigate={onGo}>
-      <div ref={box} role="presentation" onKeyDownCapture={passOn}>
+      {/* As high as all of its rows from its first draw, so what it is in can be scrolled to any. */}
+      <div
+        ref={box}
+        role="presentation"
+        style={{ minBlockSize: drawn.length * rowHeight }}
+        onKeyDownCapture={passOn}
+      >
         <Virtualizer layout={ListLayout} layoutOptions={{ rowHeight }}>
           <NavigationTree
             aria-label={label}
@@ -163,7 +183,7 @@ export function PageTree({
             onExpandedChange={(keys) => onOpenChange(new Set([...keys].map(String)))}
             selectedRoute={current}
           >
-            {(row) => <Row row={row} onAction={onAction} />}
+            {(row) => <Row row={row} onAction={act} />}
           </NavigationTree>
         </Virtualizer>
       </div>
@@ -227,6 +247,7 @@ const Words = ({ row: { lead, label, aside, ...row } }: { row: PageTreeRow }) =>
   <>
     <span
       className="page-tree-name"
+      title={lead === undefined ? label : `${lead} ${label}`}
       aria-current={(row.is === "folder" && row.holdsCurrent) || undefined}
     >
       {lead !== undefined && <span className="page-tree-lead">{lead}</span>}

@@ -45,6 +45,10 @@ const ROWS: readonly PageTreeRow[] = [
   { is: "page", id: "plan.md", label: "plan.md", href: "/notebook/plan.md" },
 ];
 
+const pageAt = (i: number): PageTreeRow => {
+  return { is: "page", id: `${i}.md`, label: `${i}.md`, href: `/${i}.md` };
+};
+
 /** The tree with none of its folders open but `first`, at the page `current`, and what was asked of it since. */
 function drawn({ first = [], current = null }: { first?: string[]; current?: string | null } = {}) {
   const asked: string[] = [];
@@ -185,6 +189,52 @@ describe("PageTree", () => {
     const asked = drawn({ first: ["tasks/"] });
     click(row("Show 200 older"));
     expect(asked).toEqual(["more"]);
+  });
+
+  it("is as high as all its rows from its first draw, for what it is in to be scrolled to any", () => {
+    drawn({ first: ["tasks/"] });
+    const box = document
+      .querySelector<HTMLElement>("[role=treegrid]")
+      ?.closest("[role=presentation]");
+    expect(box?.getAttribute("style")).toContain(`${6 * 32}px`);
+  });
+
+  it("says a name whole where a pointer rests on it, as a long one is cut", () => {
+    drawn({ first: ["tasks/"] });
+    const names = [...document.querySelectorAll<HTMLElement>(".page-tree-name")];
+    expect(names.slice(0, 3).map(({ title }) => title)).toEqual([
+      "tasks",
+      "LK-9 Keep the cart",
+      "a.md",
+    ]);
+  });
+
+  it("goes on by the keys from the first row that comes in place of the one that showed more", () => {
+    const more: PageTreeRow = { is: "action", id: "more", label: "Show more" };
+    const root = createRoot(document.body.appendChild(document.createElement("div")));
+    roots.push(root);
+    const frames: (() => void)[] = [];
+    vi.stubGlobal("requestAnimationFrame", (run: () => void) => frames.push(run));
+    const show = (count: number, ...after: PageTreeRow[]) => {
+      const pages = Array.from({ length: count }, (_, i) => pageAt(i));
+      const of = { label: "Files", open: new Set<string>(), onOpenChange: nothing, onGo: nothing };
+      const shown = [...pages, ...after];
+      act(() => root.render(createElement(PageTree, { ...of, rows: shown, onAction: nothing })));
+      act(() => {
+        for (const run of frames.splice(0)) run();
+      });
+      return held();
+    };
+    show(2, more);
+    act(() => row("Show more").focus());
+    press("Enter");
+    // What was asked for isn't there yet.
+    expect(show(2, more)).toBe("Show more");
+    expect(show(4, more)).toBe("2.md");
+    expect(press("ArrowDown")).toBe("3.md");
+    act(() => row("Show more").focus());
+    press("Enter");
+    expect(show(6)).toBe("4.md");
   });
 
   it("is walked by the arrows, which open a folder, go into it and out, and pass over what is off", () => {
