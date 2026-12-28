@@ -271,6 +271,14 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/AvailableTaskRow.json"),
     ),
     (
+        "AwaySender.json",
+        include_str!("../../../../packages/protocol/schema/AwaySender.json"),
+    ),
+    (
+        "AwayState.json",
+        include_str!("../../../../packages/protocol/schema/AwayState.json"),
+    ),
+    (
         "BusyShell.json",
         include_str!("../../../../packages/protocol/schema/BusyShell.json"),
     ),
@@ -345,6 +353,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
     (
         "CompactedSign.json",
         include_str!("../../../../packages/protocol/schema/CompactedSign.json"),
+    ),
+    (
+        "ComputerName.json",
+        include_str!("../../../../packages/protocol/schema/ComputerName.json"),
     ),
     (
         "ComputerPassRequest.json",

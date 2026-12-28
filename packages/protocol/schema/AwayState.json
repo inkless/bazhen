@@ -1,0 +1,32 @@
+{
+  "$id": "AwayState",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "oneOf": [
+    {
+      "enum": [
+        "delivered"
+      ],
+      "type": "string"
+    },
+    {
+      "const": "waiting",
+      "type": "string"
+    },
+    {
+      "const": "arrived",
+      "type": "string"
+    },
+    {
+      "const": "read",
+      "type": "string"
+    },
+    {
+      "const": "gone",
+      "type": "string"
+    },
+    {
+      "const": "refused",
+      "type": "string"
+    }
+  ]
+}

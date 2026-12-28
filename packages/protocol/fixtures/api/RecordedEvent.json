@@ -9061,5 +9061,447 @@
         "composed": false
       }
     }
+  },
+  {
+    "name": "mail from a named agent of another computer",
+    "wire": {
+      "type": "mailbox.queued",
+      "payload": {
+        "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "body": "From fix-login: hi",
+        "words": "hi",
+        "away": {
+          "computer": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7f",
+          "on": "mac",
+          "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7a",
+          "name": "fix-login"
+        }
+      }
+    },
+    "parsed": {
+      "type": "mailbox.queued",
+      "payload": {
+        "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "away": {
+          "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7a",
+          "computer": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7f",
+          "name": "fix-login",
+          "on": "mac"
+        },
+        "body": "From fix-login: hi",
+        "words": "hi"
+      }
+    }
+  },
+  {
+    "name": "mail from a named agent of another computer, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "mailbox.queued",
+      "payload": {
+        "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "body": "From fix-login: hi",
+        "words": "hi",
+        "away": {
+          "computer": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7f",
+          "on": "mac",
+          "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7a",
+          "name": "fix-login",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        },
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "type": "mailbox.queued",
+      "payload": {
+        "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "away": {
+          "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7a",
+          "computer": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7f",
+          "name": "fix-login",
+          "on": "mac"
+        },
+        "body": "From fix-login: hi",
+        "words": "hi"
+      }
+    }
+  },
+  {
+    "name": "mail from an agent of another computer from before agents had names",
+    "wire": {
+      "type": "mailbox.queued",
+      "payload": {
+        "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "body": "From fix-login: hi",
+        "words": "hi",
+        "away": {
+          "computer": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7f",
+          "on": "mac",
+          "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7a"
+        }
+      }
+    },
+    "parsed": {
+      "type": "mailbox.queued",
+      "payload": {
+        "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "away": {
+          "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7a",
+          "computer": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7f",
+          "on": "mac"
+        },
+        "body": "From fix-login: hi",
+        "words": "hi"
+      }
+    }
+  },
+  {
+    "name": "mail from an agent of another computer from before agents had names, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "mailbox.queued",
+      "payload": {
+        "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "body": "From fix-login: hi",
+        "words": "hi",
+        "away": {
+          "computer": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7f",
+          "on": "mac",
+          "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7a",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        },
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "type": "mailbox.queued",
+      "payload": {
+        "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "away": {
+          "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7a",
+          "computer": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7f",
+          "on": "mac"
+        },
+        "body": "From fix-login: hi",
+        "words": "hi"
+      }
+    }
+  },
+  {
+    "name": "a message sent to an agent of another computer",
+    "wire": {
+      "type": "message.sent_away",
+      "payload": {
+        "from": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "computer": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7f",
+        "on": "mac",
+        "to": "fix-login"
+      }
+    },
+    "parsed": {
+      "type": "message.sent_away",
+      "payload": {
+        "computer": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7f",
+        "from": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "on": "mac",
+        "to": "fix-login"
+      }
+    }
+  },
+  {
+    "name": "a message sent to an agent of another computer, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "message.sent_away",
+      "payload": {
+        "from": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "computer": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7f",
+        "on": "mac",
+        "to": "fix-login",
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "type": "message.sent_away",
+      "payload": {
+        "computer": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7f",
+        "from": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "on": "mac",
+        "to": "fix-login"
+      }
+    }
+  },
+  {
+    "name": "a message sent to another computer, now waiting",
+    "wire": {
+      "type": "message.away_moved",
+      "payload": {
+        "state": "waiting"
+      }
+    },
+    "parsed": {
+      "type": "message.away_moved",
+      "payload": {
+        "state": "waiting"
+      }
+    }
+  },
+  {
+    "name": "a message sent to another computer, now waiting, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "message.away_moved",
+      "payload": {
+        "state": "waiting",
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "type": "message.away_moved",
+      "payload": {
+        "state": "waiting"
+      }
+    }
+  },
+  {
+    "name": "a message sent to another computer, now arrived",
+    "wire": {
+      "type": "message.away_moved",
+      "payload": {
+        "state": "arrived"
+      }
+    },
+    "parsed": {
+      "type": "message.away_moved",
+      "payload": {
+        "state": "arrived"
+      }
+    }
+  },
+  {
+    "name": "a message sent to another computer, now arrived, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "message.away_moved",
+      "payload": {
+        "state": "arrived",
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "type": "message.away_moved",
+      "payload": {
+        "state": "arrived"
+      }
+    }
+  },
+  {
+    "name": "a message sent to another computer, now read",
+    "wire": {
+      "type": "message.away_moved",
+      "payload": {
+        "state": "read"
+      }
+    },
+    "parsed": {
+      "type": "message.away_moved",
+      "payload": {
+        "state": "read"
+      }
+    }
+  },
+  {
+    "name": "a message sent to another computer, now read, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "message.away_moved",
+      "payload": {
+        "state": "read",
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "type": "message.away_moved",
+      "payload": {
+        "state": "read"
+      }
+    }
+  },
+  {
+    "name": "a message sent to another computer, now delivered",
+    "wire": {
+      "type": "message.away_moved",
+      "payload": {
+        "state": "delivered"
+      }
+    },
+    "parsed": {
+      "type": "message.away_moved",
+      "payload": {
+        "state": "delivered"
+      }
+    }
+  },
+  {
+    "name": "a message sent to another computer, now delivered, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "message.away_moved",
+      "payload": {
+        "state": "delivered",
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "type": "message.away_moved",
+      "payload": {
+        "state": "delivered"
+      }
+    }
+  },
+  {
+    "name": "a message sent to another computer, now gone",
+    "wire": {
+      "type": "message.away_moved",
+      "payload": {
+        "state": "gone"
+      }
+    },
+    "parsed": {
+      "type": "message.away_moved",
+      "payload": {
+        "state": "gone"
+      }
+    }
+  },
+  {
+    "name": "a message sent to another computer, now gone, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "message.away_moved",
+      "payload": {
+        "state": "gone",
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "type": "message.away_moved",
+      "payload": {
+        "state": "gone"
+      }
+    }
+  },
+  {
+    "name": "a message sent to another computer, now refused",
+    "wire": {
+      "type": "message.away_moved",
+      "payload": {
+        "state": "refused"
+      }
+    },
+    "parsed": {
+      "type": "message.away_moved",
+      "payload": {
+        "state": "refused"
+      }
+    }
+  },
+  {
+    "name": "a message sent to another computer, now refused, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "message.away_moved",
+      "payload": {
+        "state": "refused",
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "type": "message.away_moved",
+      "payload": {
+        "state": "refused"
+      }
+    }
   }
 ]

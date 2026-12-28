@@ -68,6 +68,39 @@
                       },
                       {
                         "properties": {
+                          "agentId": {
+                            "pattern": "^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+                            "type": "string"
+                          },
+                          "computer": {
+                            "pattern": "^host_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+                            "type": "string"
+                          },
+                          "kind": {
+                            "const": "away",
+                            "type": "string"
+                          },
+                          "name": {
+                            "pattern": "^(?!(?:host|env|agent|task|asgn|attn|ntc|msg|term|dev|att|lease|obs)_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$)[A-Za-z0-9][A-Za-z0-9_-]{0,39}$",
+                            "type": "string",
+                            "x-bazhen-message": "a name is 1 to 40 letters, digits, - or _, starts with a letter or digit, and isn't an id"
+                          },
+                          "on": {
+                            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$",
+                            "type": "string",
+                            "x-bazhen-message": "a computer's name is 1 to 40 letters, digits, - or _, and starts with a letter or digit"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "computer",
+                          "on",
+                          "agentId"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "properties": {
                           "kind": {
                             "const": "unknown",
                             "type": "string"

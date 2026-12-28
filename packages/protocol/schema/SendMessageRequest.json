@@ -14,6 +14,11 @@
       "pattern": "^(?!layer:)",
       "type": "string",
       "x-bazhen-message": "idempotencyKey is 1 to 200 characters, and doesn't start with layer:"
+    },
+    "on": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$",
+      "type": "string",
+      "x-bazhen-message": "a computer's name is 1 to 40 letters, digits, - or _, and starts with a letter or digit"
     }
   },
   "required": [

@@ -20,7 +20,7 @@ use crate::agent_events::{
 use crate::agents::{Activity, Usage};
 use crate::mail_events::{
     AttentionAnswered, AttentionClosed, AttentionOpened, MailAccepted, MailOffered, MailQueued,
-    MailRequeued, MailSeen, MailUndeliverable, MessageObserved,
+    MailRequeued, MailSeen, MailUndeliverable, MessageAwayMoved, MessageObserved, MessageSentAway,
 };
 use crate::task_events::{
     AssignmentEnded, AssignmentGranted, LinkRemoved, OpenedAgain, TaskFinished, TaskNoted,
@@ -130,6 +130,8 @@ pub const PAYLOADS: &[(&str, Payload)] = &[
     ("mailbox.undeliverable", of::<MailUndeliverable>()),
     ("message.observed", of::<MessageObserved>()),
     ("mailbox.requeued", of::<MailRequeued>()),
+    ("message.sent_away", of::<MessageSentAway>()),
+    ("message.away_moved", of::<MessageAwayMoved>()),
     ("attention.opened", of::<AttentionOpened>()),
     ("attention.answered", of::<AttentionAnswered>()),
     ("attention.closed", of::<AttentionClosed>()),

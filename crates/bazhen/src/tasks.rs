@@ -714,6 +714,7 @@ impl Verb<'_> {
         let request = SendMessageRequest {
             idempotency_key: key()?,
             body,
+            on: None,
         };
         let r: SendMessageResponse = self.daemon.post(
             &format!(
@@ -772,6 +773,7 @@ impl Verb<'_> {
             &SendMessageRequest {
                 idempotency_key: key()?,
                 body,
+                on: None,
             },
             deadline.left(),
         );

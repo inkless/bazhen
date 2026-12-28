@@ -483,5 +483,114 @@
         "any": [1]
       }
     }
+  },
+  {
+    "name": "messages from agents of another computer, one from before agents had names",
+    "wire": {
+      "messages": [
+        {
+          "went": "mailed",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c76",
+            "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "sender": {
+              "kind": "away",
+              "computer": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7f",
+              "on": "mac",
+              "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7a",
+              "name": "fix-login"
+            },
+            "text": "The build is green.",
+            "state": "delivered",
+            "sentAt": "2026-12-27T12:00:00.000Z",
+            "settledAt": "2026-12-27T12:00:09.000Z"
+          }
+        },
+        {
+          "went": "mailed",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c77",
+            "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "sender": {
+              "kind": "away",
+              "computer": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7f",
+              "on": "mac",
+              "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7b"
+            },
+            "text": "The build is green.",
+            "state": "delivered",
+            "sentAt": "2026-12-27T12:00:00.000Z",
+            "settledAt": "2026-12-27T12:00:09.000Z"
+          }
+        }
+      ],
+      "count": 2,
+      "next": null
+    }
+  },
+  {
+    "name": "messages from agents of another computer, one from before agents had names, with a field no version defines in each of its objects",
+    "wire": {
+      "messages": [
+        {
+          "went": "mailed",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c76",
+            "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "sender": {
+              "kind": "away",
+              "computer": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7f",
+              "on": "mac",
+              "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7a",
+              "name": "fix-login",
+              "fieldFromANewerDaemon": {
+                "any": [1]
+              }
+            },
+            "text": "The build is green.",
+            "state": "delivered",
+            "sentAt": "2026-12-27T12:00:00.000Z",
+            "settledAt": "2026-12-27T12:00:09.000Z",
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "went": "mailed",
+          "message": {
+            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c77",
+            "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "sender": {
+              "kind": "away",
+              "computer": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7f",
+              "on": "mac",
+              "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7b",
+              "fieldFromANewerDaemon": {
+                "any": [1]
+              }
+            },
+            "text": "The build is green.",
+            "state": "delivered",
+            "sentAt": "2026-12-27T12:00:00.000Z",
+            "settledAt": "2026-12-27T12:00:09.000Z",
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        }
+      ],
+      "count": 2,
+      "next": null,
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
   }
 ]
