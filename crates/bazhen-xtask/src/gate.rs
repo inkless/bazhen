@@ -1105,6 +1105,7 @@ mod tests {
                 Gate::TestMakeDev,
                 Gate::TestOpencode,
                 Gate::TestFleet,
+                Gate::TestComputers,
                 Gate::TestHolder,
                 Gate::Coverage
             ]
@@ -1160,6 +1161,7 @@ mod tests {
                 "cargo-fmt",
                 "cargo-clippy",
                 "cargo-deny",
+                "cargo-nextest",
                 "cargo-nextest",
                 "cargo-nextest",
                 "cargo-nextest",

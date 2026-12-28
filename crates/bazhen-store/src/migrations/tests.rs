@@ -1161,8 +1161,8 @@ fn keeps_every_device_from_before_other_computers_with_no_apps_id() {
     let of = |sql: &str| crate::fixture::rows(&store.db, sql, ());
     assert_eq!((was.len(), of(devices)), (3, was));
     assert_eq!(
-        of("SELECT count(app_id_hash) AS apps FROM devices"),
-        [serde_json::json!({ "apps": 0 })]
+        of("SELECT count(app_id_hash) AS known FROM devices"),
+        [serde_json::json!({ "known": 0 })]
     );
     assert_eq!(
         of("PRAGMA foreign_key_check"),

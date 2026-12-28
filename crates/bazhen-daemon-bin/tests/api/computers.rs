@@ -112,6 +112,18 @@ impl Drop for Forward {
     }
 }
 
+/// The first pass of those `run` is given from now on that gets in by `forward`. A daemon that slept
+/// past the time of the next pass sends it as it wakes, beside the one asked for, so an older one
+/// may still be unread: the newest counts.
+fn gets_in(run: &mut RemoteApp, forward: &Forward) -> Res<String> {
+    loop {
+        let pass = run.pass()?;
+        if forward.status(Some(&pass))? == 200 {
+            return Ok(pass);
+        }
+    }
+}
+
 /// How many `bazhen remote app` run there.
 fn running() -> Res<usize> {
     let lines = done("ps -u other -o args=")?;
@@ -151,9 +163,10 @@ fn an_app_gets_in_over_ssh_by_its_passes_alone_until_it_is_removed_there_and_the
     let bare = run.passes.first().unwrap().clone();
     assert_eq!([&*bare, &*id, "PC"].map(holds), [false, false, true]);
     let devices = done("bazhen devices").unwrap();
+    // The last one paired: the tests before left theirs.
     let device = devices
         .split_whitespace()
-        .find(|word| word.starts_with("dev_"));
+        .rfind(|word| word.starts_with("dev_"));
     done(&format!("bazhen devices revoke {}", device.unwrap())).unwrap();
     assert_eq!(run.refusal().unwrap().code, "revoked");
     let (code, said) = run.ended().unwrap();
@@ -211,16 +224,15 @@ fn an_app_gets_in_again_at_once_after_the_other_computer_slept_past_its_pass() {
         there::wakes().unwrap();
         asked.join().unwrap().unwrap()
     });
-    let second = run.pass().unwrap();
-    assert_eq!((asked, forward.status(Some(&second)).unwrap()), (401, 200));
+    assert_eq!(asked, 401);
+    let second = gets_in(&mut run, &forward).unwrap();
 
     // The other is awake first: this one asks afterwards.
     there::sleeps("+22m").unwrap();
     there::wakes().unwrap();
     assert_eq!(forward.status(Some(&second)).unwrap(), 401);
     run.ask().unwrap();
-    let third = run.pass().unwrap();
-    assert_eq!(forward.status(Some(&third)).unwrap(), 200);
+    gets_in(&mut run, &forward).unwrap();
 }
 
 /// The other computer's sleep. Its processes are another user's, so this test binary stops and

@@ -781,11 +781,14 @@ mod tests {
 
     #[test]
     fn has_every_suites_init_pass_a_signal_to_the_suites_whole_group() {
-        let (fake, desktop) = (Fake::new(passing), Fake::new(passing));
+        let fake = Fake::new(passing);
         assert_eq!(ran(&fake, &ALL_SUITES), 0);
-        assert_eq!(ran(&desktop, &["desktop"]), 0);
         let mut runs = suite_runs(&fake);
-        runs.extend(suite_runs(&desktop));
+        for apart in ["computers", "desktop"] {
+            let fake = Fake::new(passing);
+            assert_eq!(ran(&fake, &[apart]), 0);
+            runs.extend(suite_runs(&fake));
+        }
         let seen: Vec<(Option<String>, bool, bool, bool)> = runs
             .iter()
             .map(|c| {
