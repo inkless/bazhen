@@ -840,7 +840,9 @@ mod tests {
         let Computer::Device(id) = first else {
             panic!("{first:?}");
         };
-        let listed = store.reads().devices().unwrap();
+        let mut listed = store.reads().devices().unwrap();
+        // Two made within a millisecond stand in the order of their random ids.
+        listed.sort_by_key(|d| d.id != id);
         let of = |d: &Device| {
             (
                 d.kind,
