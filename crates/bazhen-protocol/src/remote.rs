@@ -30,6 +30,10 @@ pub fn is_app_id(id: &str) -> bool {
 /// The most characters of what stands for a computer after `ssh`.
 pub const DESTINATION_MAX: usize = 255;
 
+/// [`is_destination`] as the schema says it, but for its length.
+#[cfg(any(test, feature = "schema"))]
+pub(crate) const DESTINATION_PATTERN: &str = r"^(?:ssh:\/\/(?:[A-Za-z0-9_\.][A-Za-z0-9_\.-]*@)?[A-Za-z0-9_\.:\[][A-Za-z0-9_\.:\[\]-]*|(?:[A-Za-z0-9_\.][A-Za-z0-9_\.-]*@)?[A-Za-z0-9_\.:\[][A-Za-z0-9_\.:\[\]%-]*)$";
+
 /// Whether `text` may stand for a computer after `ssh`: a name of the person's own config, `host`,
 /// `user@host` or `ssh://user@host:port`, and never what ssh reads as an option. A `%` is for a plain
 /// address alone, as in `fe80::1%eth0`: ssh decodes one in an `ssh://` name.
@@ -203,6 +207,16 @@ mod tests {
         );
         let shown = format!("{asked:?} {given:?}");
         assert!(shown.contains("PC") && !shown.contains("s3cret"), "{shown}");
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn the_schema_s_pattern_takes_exactly_what_may_stand_after_ssh(
+            text in r"(ssh:/{0,2})?([a_.-]{0,2}@){0,2}[a:.\[-]?[a_.:\[\]%@/ é-]{0,4}\n?",
+        ) {
+            let pattern = regex_automata::meta::Regex::new(DESTINATION_PATTERN).unwrap();
+            proptest::prop_assert_eq!(pattern.is_match(&text), is_destination(&text), "{}", text);
+        }
     }
 
     /// The desktop app's own rule for the same text (`isDestination`), by its own cases.

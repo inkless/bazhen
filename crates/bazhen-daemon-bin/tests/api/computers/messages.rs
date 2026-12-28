@@ -16,7 +16,8 @@ use serde_json::Value;
 use super::{Other, Res, done};
 use crate::support::{Daemon, command_lines, wait_until, wait_within};
 
-const CONFIG: &str = "[computer]\nname = \"pc\"\n[computers.mac]\nssh = \"other\"\n";
+/// What is known here of the other computer.
+const MAC: &str = "[computers.mac]\nssh = \"other\"\n";
 
 /// Past the 15 s that ssh takes to notice a line that carries nothing.
 const NOTICED: Duration = Duration::from_secs(40);
@@ -34,8 +35,9 @@ struct Here {
 }
 
 impl Here {
-    /// Its `ssh` reads the configuration `hosts` alone.
-    fn start(hosts: &str) -> Res<Self> {
+    /// Its `ssh` reads the configuration `hosts` alone. It calls itself `name`, another in each test:
+    /// the other computer keeps the one before in mind, and lets no second in by its name.
+    fn start(name: &str, hosts: &str) -> Res<Self> {
         let mut daemon = Daemon::released()?;
         let config = daemon.home.join("ssh_config");
         fs::write(&config, hosts)?;
@@ -47,7 +49,7 @@ impl Here {
             format!("#!/bin/sh\necho ran >> \"$HOME/ssh-ran\"\n{line}\n"),
         )?;
         fs::set_permissions(&ssh, fs::Permissions::from_mode(0o700))?;
-        daemon.write_config(CONFIG)?;
+        daemon.write_config(&format!("[computer]\nname = \"{name}\"\n{MAC}"))?;
         daemon.restart()?;
         let phone = daemon.pair_browser("Phone", &daemon.url())?;
         Ok(Self { daemon, phone })
@@ -81,6 +83,10 @@ impl Here {
     fn waits_for(&self, within: Duration, field: &str, is: &str) -> Res<()> {
         wait_within(&format!("{field} to be {is}"), within, || {
             Ok(self.shows(field)? == is)
+        })
+        .map_err(|err| {
+            let shown = ["state", "held", "said"].map(|field| self.shows(field));
+            format!("{err}: {shown:?}").into()
         })
     }
 
@@ -158,7 +164,7 @@ fn lines_left() -> Res<Vec<String>> {
 fn agents_of_two_computers_write_to_each_other_once_the_human_connected_them() {
     bazhen_test_signal::require_sandbox().unwrap();
     let _other = WithBob::start().unwrap();
-    let mut here = Here::start(&hosts().unwrap()).unwrap();
+    let mut here = Here::start("pc", &hosts().unwrap()).unwrap();
     let ada = here
         .daemon
         .program(&["sh", "-c", "exec sleep 600"])
@@ -217,7 +223,7 @@ fn settings_says_why_ssh_gets_nowhere_and_an_agent_is_told_in_bazhens_words() {
     bazhen_test_signal::require_sandbox().unwrap();
     let _other = WithBob::start().unwrap();
     let hosts = hosts().unwrap();
-    let here = Here::start(&hosts).unwrap();
+    let here = Here::start("laptop", &hosts).unwrap();
     let ada = here
         .daemon
         .program(&["sh", "-c", "exec sleep 600"])
@@ -331,7 +337,7 @@ fn a_line_that_carries_nothing_is_given_up_and_what_waits_goes_once_it_can() {
         "Port 2222",
         &format!("Port {}\n  HostKeyAlias [127.0.0.1]:2222", relay.port),
     );
-    let here = Here::start(&hosts).unwrap();
+    let here = Here::start("desk", &hosts).unwrap();
     let ada = here
         .daemon
         .program(&["sh", "-c", "exec sleep 600"])

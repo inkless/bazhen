@@ -195,7 +195,7 @@ export type ConfigWaiting = z.infer<typeof ConfigWaiting>;
 export const ConfirmProgramRequest = z.object({ digest: z.string().regex(new RegExp("^[0-9a-f]{64}$")) });
 export type ConfirmProgramRequest = z.infer<typeof ConfirmProgramRequest>;
 
-export const ConnectComputerRequest = z.object({ accepts: z.string().regex(new RegExp("^host_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).optional(), ssh: z.string().min(1).max(255) });
+export const ConnectComputerRequest = z.object({ accepts: z.string().regex(new RegExp("^host_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).optional(), ssh: z.string().regex(new RegExp("^(?:ssh:\\/\\/(?:[A-Za-z0-9_\\.][A-Za-z0-9_\\.-]*@)?[A-Za-z0-9_\\.:\\[][A-Za-z0-9_\\.:\\[\\]-]*|(?:[A-Za-z0-9_\\.][A-Za-z0-9_\\.-]*@)?[A-Za-z0-9_\\.:\\[][A-Za-z0-9_\\.:\\[\\]%-]*)$")) });
 export type ConnectComputerRequest = z.infer<typeof ConnectComputerRequest>;
 
 export const CreateProjectRequest = z.object({ folder: z.string(), idempotencyKey: z.string().min(1).max(200), name: z.string(), prefix: z.string().regex(new RegExp("^[A-Za-z]{2,4}$")).optional(), worktrees: z.boolean().optional() });

@@ -47,11 +47,18 @@ pub struct ComputerAgent {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "ConnectComputerRequest")]
 pub struct ConnectComputerRequest {
-    #[cfg_attr(feature = "schema", schemars(length(min = 1, max = crate::remote::DESTINATION_MAX)))]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(regex(pattern = crate::remote::DESTINATION_PATTERN))
+    )]
     pub ssh: String,
     /// The Bazhen the human was shown that answers there in the place of the one connected, which
     /// they accept.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::nullable::optional"
+    )]
     #[cfg_attr(feature = "schema", schemars(with = "HostId"))]
     pub accepts: Option<HostId>,
 }
