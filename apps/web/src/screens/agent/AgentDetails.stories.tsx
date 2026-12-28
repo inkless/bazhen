@@ -44,6 +44,15 @@ export const Reported = () => (
   />
 );
 
+/** It keeps notes of its own in a folder that was set on it, with nothing in it so far. */
+export const NotesOfItsOwn = () => (
+  <Panel
+    {...agentDetails({
+      agent: { preset: null, notes: { folder: "lark/notes/codebase-size", isEmpty: true } },
+    })}
+  />
+);
+
 /** A size worked out is said with "about"; Codex's percent is of its window, so that is all it says. */
 export const ContextSizes = () => (
   <>

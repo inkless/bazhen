@@ -188,6 +188,7 @@ impl Daemon {
         let (store, thread) = crate::writer::start(opened, &path)?;
         let on_close = crate::layer::OnCloses::of(&store, layers).map_err(Failed::from)?;
         let places = crate::layer::Places::of(&store, layers).map_err(Failed::from)?;
+        let also_told = crate::layer::AlsoTold::of(&store, layers).map_err(Failed::from)?;
         let on_items = crate::layer::OnItems::of(&store, layers).map_err(Failed::from)?;
         let waits = crate::layer::wait_kinds(&store, layers).map_err(Failed::from)?;
         let told = crate::layer::told(layers, &dir.path().join("config"))
@@ -215,6 +216,7 @@ impl Daemon {
             socket: "/run/b.sock".to_owned(),
             tracker: tracker.clone(),
             told: told.clone(),
+            also_told,
             folders: folders(layers, dir, &live)?,
             places,
             harnesses: Arc::new(stub.served_as(harness)),

@@ -48,6 +48,9 @@ export type AgentNamesArgs = z.infer<typeof AgentNamesArgs>;
 export const AgentNamesFields = z.object({});
 export type AgentNamesFields = z.infer<typeof AgentNamesFields>;
 
+export const AgentNotesFolder = z.object({ folder: z.string().nullable(), path: z.string().nullable(), presetFolder: z.string().nullable(), set: z.boolean() });
+export type AgentNotesFolder = z.infer<typeof AgentNotesFolder>;
+
 export const AgentPageFields = z.object({ attentionCount: z.number().int().min(0).max(9007199254740991), observedCount: z.number().int().min(0).max(9007199254740991), shellCount: z.number().int().min(0).max(9007199254740991) });
 export type AgentPageFields = z.infer<typeof AgentPageFields>;
 
@@ -632,6 +635,9 @@ export type SearchPart = z.infer<typeof SearchPart>;
 
 export const SearchStands = z.enum(["held", "available", "put_off", "done", "cancelled"]);
 export type SearchStands = z.infer<typeof SearchStands>;
+
+export const SetAgentNotesFolderRequest = z.object({ folder: z.string().min(1).max(200).nullable(), idempotencyKey: z.string().min(1).max(200) });
+export type SetAgentNotesFolderRequest = z.infer<typeof SetAgentNotesFolderRequest>;
 
 export const SetProjectRequest = z.object({ folder: z.string().optional(), idempotencyKey: z.string().min(1).max(200), prefix: z.string().optional(), worktrees: z.boolean().optional() });
 export type SetProjectRequest = z.infer<typeof SetProjectRequest>;

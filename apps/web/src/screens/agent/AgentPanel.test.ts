@@ -3,7 +3,7 @@ import type { AgentMessage } from "@bazhen/protocol/web";
 import { act, createElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { mounted } from "../needs-you/needs.fixture.ts";
-import { eitherOf, fileAt, holding } from "../task-files/task-files.fixture.ts";
+import { eitherOf, fileAt, holding, keepingNotes } from "../task-files/task-files.fixture.ts";
 import { refusing, settle } from "../tasks/forms.fixture.ts";
 import { AgentPanel } from "./AgentPanel.tsx";
 import { fleetBody, tasksBody, wireAgent } from "../fleet/fleet.fixture.ts";
@@ -212,6 +212,19 @@ describe("AgentPanel", () => {
     }
     expect(heads.filter((head) => head?.includes("iles"))).toEqual(["Files1", "Its own files1"]);
     expect(read).toEqual([["The task's"], ["Its own"]]);
+  });
+
+  it.each([
+    { holds: "nothing", files: [], said: "lark/notes/sizenothing in it yet" },
+    { holds: "a page", files: [fileAt("size.html")], said: "lark/notes/size" },
+  ])("names the folder set on an agent, which holds $holds", async ({ files, said }) => {
+    const { texts } = await withFiles(keepingNotes("lark/notes/size", files));
+    expect(texts(".agent-facts dd")[texts(".agent-facts dt").indexOf("Notes")]).toBe(said);
+  });
+
+  it("has no line for the notes of an agent with no folder of its own", async () => {
+    const { texts } = await withFiles(keepingNotes(null, []));
+    expect(texts(".agent-facts dt")).not.toContain("Notes");
   });
 
   it.each([

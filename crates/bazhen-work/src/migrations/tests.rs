@@ -936,3 +936,8 @@ fn keeps_the_assignments_as_they_were_when_letting_one_have_no_preset_fails_half
 fn upgrades_through_the_pages_opened_last() {
     upgrades_through("2026-12-27-notebook-opened");
 }
+
+#[test]
+fn upgrades_through_the_folders_set_on_agents() {
+    upgrades_through("2026-12-28-agent-notes-folders");
+}

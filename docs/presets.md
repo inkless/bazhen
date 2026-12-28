@@ -43,6 +43,18 @@ letters, digits, `-` and `_`, and YAML needs quotes around a value that starts w
 the folder when it first writes there, and its Details list the files. Renaming the agent leaves the
 folder as it is. A preset that replaces Bazhen's lead needs the setting too.
 
+Any agent can have such a folder, with a preset or without:
+
+```sh
+bazhen agents notes ada notes/router-setup  # a project, then a folder in it
+bazhen agents notes ada                     # shows it
+bazhen agents notes ada --none              # back to its preset's, or to none
+```
+
+It takes the place of the one its preset names. No file is moved, and the agent is told. You can ask an
+agent to set its own. The folder may be in any project, but not in its `tasks/`. One outside the agent's
+own project is written with the permissions the agent has: nothing is added for it.
+
 A changed file counts for agents launched from then on. A running agent keeps its text, also when it is
 started again. A file that can't be read is reported and skipped, and the last good text, or Bazhen's,
 stands.

@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::notebook::{TOLD, whole};
 use crate::notebook_file::{NotebookFolder, projects, shown};
+use crate::store::notes_folders;
 
 /// `GET /v1/notebook`: every folder of the notebook that holds a file, as it is now.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -22,10 +23,16 @@ pub struct Notebook {
 /// `GET /v1/notebook`: all of it, to the human.
 pub(crate) async fn all(State(core): State<RouteCore>) -> Response {
     let (config, folders) = (crate::config::at(core.config()), core.folders());
+    let read = core.read(|gated| Ok((notes_folders::all(gated)?, projects(gated)?)));
+    let (set, projects) = match read.await {
+        Ok(Ok(known)) => known,
+        Ok(Err(err)) => return internal(&err),
+        Err(err) => return internal(&err),
+    };
     let listed = core
         .blocking(move || {
             let now = config.current();
-            folders.everything(|dir| whole(&now, dir), &TOLD)
+            folders.everything(|dir| whole(&now, &set, dir), &TOLD)
         })
         .await;
     let listed = match listed {
@@ -36,7 +43,6 @@ pub(crate) async fn all(State(core): State<RouteCore>) -> Response {
     let more = listed.more;
     let read = core
         .read(move |gated| {
-            let projects = projects(gated)?;
             let folders = listed.folders.into_iter();
             Ok(folders
                 .map(|(dir, files)| shown(gated, &projects, &dir, files))

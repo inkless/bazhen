@@ -139,6 +139,18 @@ describe("AgentFacts", () => {
     ]);
   });
 
+  it("says where an agent keeps its own notes after its project, and that nothing is there yet", () => {
+    const said = [true, false].map((isEmpty) => {
+      const notes = { folder: "notes/router-setup", isEmpty };
+      const { box } = draw(AgentFacts, agentDetails({ agent: { notes } }));
+      return [facts(box).slice(1, 3), box.querySelectorAll("dd")[2]?.textContent];
+    });
+    expect(said).toEqual([
+      [["Project", "Notes"], "notes/router-setupnothing in it yet"],
+      [["Project", "Notes"], "notes/router-setup"],
+    ]);
+  });
+
   it("links to the agent that started it, and says You for one the person did", () => {
     const by = agentDetails();
     const { box, again } = draw(AgentFacts, by);

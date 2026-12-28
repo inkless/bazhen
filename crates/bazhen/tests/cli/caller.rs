@@ -140,6 +140,13 @@ const VERBS: &[(&[&str], Set)] = &[
         )?;
         Ok(())
     }),
+    (&["agents", "notes", OTHER, "notes/size"], |d| {
+        d.answer::<serde_json::Value>(
+            &format!("POST /v1/agents/{OTHER}/notes-folder"),
+            json!({ "folder": "notes/size", "path": null, "set": true, "presetFolder": null }),
+        )?;
+        Ok(())
+    }),
     (&["tasks", "create", "--title", "t", "--brief", "b"], |d| {
         created(d, "POST /v1/tasks")
     }),

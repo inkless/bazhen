@@ -8,6 +8,7 @@ import { agentLabel } from "../../subjects/agent-name.tsx";
 import { type ShellRow, useAgent } from "../../subjects/agent.ts";
 import { type TasksOf, useFleet, useTasksOf } from "../../subjects/fleet.ts";
 import { useLaunchers } from "../../subjects/launchers.ts";
+import { useNotesFolder } from "../../subjects/notes-folder.ts";
 import { useFolderFiles } from "../../subjects/task-files.ts";
 import { presetOf } from "../../subjects/presets.ts";
 import { useAgentTold } from "../../subjects/start-texts.ts";
@@ -84,6 +85,8 @@ function Panel({ agent, tasks: { held, last }, now, gone }: PanelProps) {
   const told = useAgentTold(card.id, host.onShown, generation);
   const folder = { of: "agent", id: card.id } as const;
   const files = useFolderFiles(folder);
+  const notes = useNotesFolder(card.id);
+  const isEmpty = files.status === "ready" && files.data.files.length === 0;
   const own = { folder, name: agentLabel(card, false), files };
   const newest = held.at(-1);
   const shown = newest ?? last;
@@ -109,6 +112,7 @@ function Panel({ agent, tasks: { held, last }, now, gone }: PanelProps) {
         waitsOn: waitsOn(live?.activity),
         tasks: held.filter((task) => task !== newest),
         project: projectNameOf(card.project),
+        notes: notes === null ? null : { folder: notes, isEmpty },
         context: contextOf(card, live?.usage),
         lastStartedAt: card.lastStartedAt,
         cwd: card.cwd,

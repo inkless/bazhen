@@ -87,6 +87,7 @@ pub(crate) const AGENTS_USAGE: &str = "usage:
   bazhen agents [list] [--on <computer>] [--json]
   bazhen agents whoami
   bazhen agents rename <agent> <name>
+  bazhen agents notes <agent> [<project>/<folder> | --none]
   bazhen agents send <agent> [--on <computer>] (<text> | --file <path>) [--wait | --reply] [--timeout <seconds>] [--json]
   bazhen agents launch claude-code|codex|opencode|<launcher> [--dir <dir>] [--name <name>] [--project <project>] [--as <preset>] [--compact-window <tokens>] [--model <model>] [--effort <effort>] [--permission-mode <mode>] [--session <id>] [--json]
   bazhen agents sessions claude-code|codex [--dir <dir>] [--json]
@@ -108,6 +109,9 @@ Between two claude-code agents, their own SendMessage comes first, by name, and 
 doesn't reach the agent, for --wait and --reply, and to answer what came by send. No wait here sees a
 message sent with SendMessage, so wait idle may exit before the agent has begun on it; SendMessage's
 own notify_when_idle tells when the agent is done with it.
+notes shows the folder an agent keeps its own notes in, or sets it, as notes/router-setup: a project,
+then a folder in it, which need not be there yet. It takes the place of the one the agent's preset
+names, and --none gives that one back. No file is moved, and the agent is told.
 --on names another computer whose Bazhen is connected to this one: agents --on lists who is open
 there, and send --on writes to one of them, waiting here while that computer can't be reached.
 <launcher> is a name config.toml gives a command of yours that starts a harness; every start of
@@ -410,7 +414,7 @@ fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
         ("status", _) => (Status, 0),
         ("doctor", _) => (Doctor, 0),
         ("agents", None | Some("list")) => (Fleet(AGENTS_USAGE), 0),
-        ("agents", Some("whoami" | "rename" | "send")) => (Fleet(AGENTS_USAGE), 1),
+        ("agents", Some("whoami" | "rename" | "notes" | "send")) => (Fleet(AGENTS_USAGE), 1),
         (
             "agents",
             Some("launch" | "sessions" | "close" | "respawn" | "restart" | "relaunch" | "signal"),

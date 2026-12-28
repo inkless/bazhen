@@ -411,6 +411,8 @@ pub(crate) struct AgentsDeps {
     pub(crate) tracker: TaskTracker,
     /// What an agent is told at a launch that gives it no prompt of its own.
     pub(crate) told: crate::layer::Told,
+    /// What one started again is told besides.
+    pub(crate) also_told: crate::layer::AlsoTold,
     /// The folder each agent may use beyond its own.
     pub(crate) folders: crate::layer::Folders,
     /// The project each agent starts in.
@@ -974,6 +976,7 @@ impl Agents {
             socket: deps.socket.clone(),
             tracker: TaskTracker::new(),
             told: deps.told.clone(),
+            also_told: deps.also_told,
             folders: deps.folders.clone(),
             places: deps.places,
             harnesses: Arc::clone(&deps.harnesses),
@@ -2304,6 +2307,8 @@ pub(crate) mod tests {
         pub(crate) folders: crate::layer::Folders,
         /// The layer that says which project each agent starts in, among `layers`.
         pub(crate) placing: &'static [crate::layer::Layer],
+        /// The layer that says what an agent started again is told besides, among `layers`.
+        pub(crate) telling: &'static [crate::layer::Layer],
         /// What makes its agents' worktrees, in place of the git of its home.
         pub(crate) worktrees: Option<Worktrees>,
         /// Leaves a database at its store's path before the store opens.
@@ -2324,6 +2329,7 @@ pub(crate) mod tests {
                 told: crate::testing::told(),
                 folders: crate::layer::Folders::default(),
                 placing: &[],
+                telling: &[],
                 worktrees: None,
                 stored: |_| {},
             }
@@ -2357,6 +2363,7 @@ pub(crate) mod tests {
             socket: "/run/b.sock".to_owned(),
             tracker: TaskTracker::new(),
             told: setup.told,
+            also_told: crate::layer::AlsoTold::of(&store, setup.telling).unwrap(),
             folders: setup.folders,
             places: crate::layer::Places::of(&store, setup.placing).unwrap(),
             harnesses: Arc::new(setup.harnesses),

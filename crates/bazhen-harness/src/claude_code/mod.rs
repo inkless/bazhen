@@ -117,10 +117,11 @@ const APPROVAL_TIMEOUT_S: u32 = 22 * 24 * 60 * 60;
 /// what each caller may do with them. Its admin verbs, and answering approvals, still ask; so
 /// `agents` is allowed verb by verb, since `agents launch` and `signal` are admin verbs. `close` is
 /// both: the daemon takes an agent's only with no option.
-pub(crate) const AGENT_VERBS: [&str; 11] = [
+pub(crate) const AGENT_VERBS: [&str; 12] = [
     "agents list",
     "agents whoami",
     "agents rename",
+    "agents notes",
     "agents send",
     "agents wait",
     "agents close",

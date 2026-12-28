@@ -59,6 +59,15 @@ impl Composed {
         }
     }
 
+    /// The same, and `besides` after it, in a paragraph of its own.
+    pub(crate) fn and(self, besides: Option<&str>) -> Self {
+        match (self.prompt.text(), besides) {
+            (_, None) => self,
+            ("", Some(besides)) => Self::given(besides.to_owned()),
+            (told, Some(besides)) => Self::given(format!("{}\n\n{besides}", told.trim_end())),
+        }
+    }
+
     /// `prompt` as it is, which the core files and hashes.
     pub(crate) fn given(prompt: impl Into<Prompt>) -> Self {
         let prompt = prompt.into();
@@ -180,6 +189,22 @@ mod tests {
     use crate::redaction::hides_the_secret;
     use crate::testing::TempDir;
     use crate::tokens::tests::{CLOSED, LIVE, UNKNOWN, store};
+
+    #[test]
+    fn says_what_is_told_besides_after_the_prompt_and_alone_where_there_is_none() {
+        let and = |text: &str, besides| {
+            let composed = Composed::given(text).and(besides);
+            composed.prompt.text().to_owned()
+        };
+        assert_eq!(
+            [
+                and("fleet\n", Some("more")),
+                and("", Some("more")),
+                and("fleet\n", None)
+            ],
+            ["fleet\n\nmore", "more", "fleet\n"]
+        );
+    }
 
     #[test]
     fn writes_each_agents_prompt_in_place_of_its_last_and_removes_it_once() {

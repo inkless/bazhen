@@ -107,7 +107,12 @@ pub(super) fn found(
     bounds: Bounds,
     goes_on: &(dyn Fn() -> bool + Sync),
 ) -> std::io::Result<Search> {
-    let listed = folders.everything_within(bounds.listed, |dir| whole(now, dir), &TOLD, goes_on)?;
+    let listed = folders.everything_within(
+        bounds.listed,
+        |dir| whole(now, &known.set, dir),
+        &TOLD,
+        goes_on,
+    )?;
     let mut out_of_time = listed.more && !goes_on();
     let more = listed.more || listed.folders.iter().any(|(_, files)| files.more);
     let mut things = things(listed.folders, known);
@@ -174,7 +179,9 @@ fn things(
     folders: Vec<(PathBuf, bazhen_protocol::folders::FolderFiles)>,
     known: Known,
 ) -> Vec<Thing> {
-    let Known { tasks, projects } = known;
+    let Known {
+        tasks, projects, ..
+    } = known;
     let mut by_name: HashMap<String, usize> = HashMap::new();
     for (at, task) in tasks.iter().enumerate() {
         by_name.insert(Named::<kind::Task>::Long(task.id.clone()).to_string(), at);

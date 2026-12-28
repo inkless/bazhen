@@ -74,6 +74,7 @@ export function agentDetails(
       waitsOn: null,
       tasks: [],
       project: "lark",
+      notes: null,
       context: contextUse(),
       lastStartedAt: ago(7200),
       cwd: "/home/ada/src/lark",

@@ -118,6 +118,10 @@ pub struct Layer {
     /// most one layer gives it, or the daemon refuses to start; with none, such an agent is told
     /// nothing.
     pub told: Option<fn(&Path) -> Told>,
+    /// What an agent started again is told after what it was told at its launch, asked at each such
+    /// start and kept nowhere. At most one layer gives it, or the daemon refuses to start; with
+    /// none, it is told the same as at its launch.
+    pub also_told: Option<AlsoToldOf>,
     /// Given the config folder, what words one agent's message to another, which the core delivers
     /// as it is given. At most one layer gives it, or the daemon refuses to start; with none, an
     /// agent is sent the sender's words alone, each line quoted.
@@ -180,6 +184,10 @@ pub type CloseHook = fn(&LayerTx<'_>, &AgentId, u64) -> Result<Vec<u64>, HookErr
 /// its reads and returns.
 pub type FinishedOf = fn(&Gated<'_>, &str) -> rusqlite::Result<bool>;
 
+/// What the agent of this id is told after what it was told at its launch ([`Layer::also_told`]).
+/// It does its reads and returns.
+pub type AlsoToldOf = fn(&Gated<'_>, &Folders, &str) -> rusqlite::Result<Option<String>>;
+
 /// What the human did to an item, as a layer's hook on it is told.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AttentionTurn {
@@ -214,6 +222,7 @@ impl Layer {
             agent_open: &[],
             start: |_, _, _| {},
             told: None,
+            also_told: None,
             mail: None,
             reminds: None,
             folder: None,
@@ -515,6 +524,43 @@ impl Places {
     }
 }
 
+/// What an agent started again is told besides, as the layer that knows says it.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct AlsoTold(Option<(AlsoToldOf, Owner)>);
+
+impl AlsoTold {
+    /// The hook of the one of `layers` that has it.
+    ///
+    /// # Errors
+    ///
+    /// A line naming the first two layers that both have it, or a layer the store didn't open with.
+    pub(crate) fn of(store: &Writer, layers: &[Layer]) -> Result<Self, String> {
+        given_by_one(
+            layers,
+            "what an agent started again is told besides",
+            |layer| layer.also_told,
+        )?;
+        let given = owners(store, layers)?
+            .into_iter()
+            .find_map(|(layer, owner)| layer.also_told.map(|of| (of, owner)));
+        Ok(Self(given))
+    }
+
+    /// What `agent` is told besides, if anything. It reads the store, so never call it on the async
+    /// threads.
+    pub(crate) fn now(
+        self,
+        store: &Writer,
+        folders: &Folders,
+        agent: &AgentId,
+    ) -> rusqlite::Result<Option<String>> {
+        let Some((of, owner)) = self.0 else {
+            return Ok(None);
+        };
+        (store.reader()?).gated(owner, |gated| of(gated, folders, agent.as_str()))?
+    }
+}
+
 /// Which folders are left out ([`Layer::skips`]), each told by its path below the folder served.
 #[derive(Clone)]
 pub struct Skips(Arc<dyn Fn(&Path) -> bool + Send + Sync>);
@@ -629,6 +675,41 @@ impl Folders {
         let folder: PathBuf = folder.components().collect();
         let same = folder.is_dir() && folder.canonicalize().ok()? == folder;
         folder.into_os_string().into_string().ok().filter(|_| same)
+    }
+
+    /// The full path of the folder at `at`, plain names below the one served, whether it is there or
+    /// not; none where no layer gives agents a folder. It reads the disk, so never call it on the
+    /// async threads.
+    ///
+    /// # Errors
+    ///
+    /// The disk's own, or [`std::io::ErrorKind::NotADirectory`] where a part of it is there and is a
+    /// link or a file.
+    pub fn way_to(&self, at: &Path) -> std::io::Result<Option<String>> {
+        use std::io::{Error, ErrorKind};
+        let Some(FoldersOf { served, .. }) = &self.0 else {
+            return Ok(None);
+        };
+        let mut way = match served.canonicalize() {
+            Err(err) if err.kind() == ErrorKind::NotFound => served.clone(),
+            served => served?,
+        };
+        let mut is_there = true;
+        for part in at {
+            way.push(part);
+            if !is_there {
+                continue;
+            }
+            match way.symlink_metadata() {
+                Ok(found) if found.is_dir() => {}
+                Ok(_) => return Err(ErrorKind::NotADirectory.into()),
+                Err(err) if err.kind() == ErrorKind::NotFound => is_there = false,
+                Err(err) => return Err(err),
+            }
+        }
+        let way = way.into_os_string().into_string();
+        way.map(Some)
+            .map_err(|_| Error::other("its path isn't UTF-8"))
     }
 
     /// Moves the folder [`Folders::make`] would make for `from` to the one it would make for `to`, each a
@@ -3493,6 +3574,46 @@ mod tests {
             folders.make("p", Path::new("t")).unwrap().is_some()
         });
         assert_eq!(made, [true, false]);
+    }
+
+    #[test]
+    fn says_the_way_to_a_folder_whether_it_is_there_or_not_but_never_through_a_link_or_a_file() {
+        let served = crate::testing::TempDir::new("served");
+        let layer = Layer {
+            folder: Some(|served, project| served.join(project)),
+            ..Layer::named("work")
+        };
+        let folders = folders(&[layer], served.path(), Path::new("/none"), true).unwrap();
+        let root = served.path().canonicalize().unwrap();
+        std::fs::create_dir_all(root.join("p/there")).unwrap();
+        std::fs::write(root.join("p/file"), "x").unwrap();
+        std::os::unix::fs::symlink(root.join("p/there"), root.join("p/link")).unwrap();
+        for at in ["p/there", "p/there/not/yet", "q/not"] {
+            let way = folders.way_to(Path::new(at)).unwrap();
+            assert_eq!(way.as_deref(), root.join(at).to_str(), "{at}");
+        }
+        for at in ["p/link", "p/link/deep", "p/file", "p/file/deep"] {
+            let refused = folders.way_to(Path::new(at)).unwrap_err();
+            assert_eq!(refused.kind(), std::io::ErrorKind::NotADirectory, "{at}");
+        }
+        assert_eq!(Folders::default().way_to(Path::new("p")).unwrap(), None);
+    }
+
+    #[test]
+    fn refuses_two_layers_that_both_tell_an_agent_started_again_more() {
+        const fn layer(name: &'static str) -> Layer {
+            Layer {
+                also_told: Some(|_, _, _| Ok(None)),
+                ..Layer::named(name)
+            }
+        }
+        let both = [layer("a"), layer("b")];
+        let started = crate::testing::try_start_layers(&both).map_err(|err| err.to_string());
+        let clash = "layers a and b both give what an agent started again is told besides";
+        assert!(
+            matches!(&started, Err(why) if why.contains(clash)),
+            "{started:?}"
+        );
     }
 
     #[test]

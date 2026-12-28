@@ -1,0 +1,56 @@
+[
+  {
+    "name": "example 1",
+    "parsed": {
+      "folder": "notes/router-setup",
+      "idempotencyKey": "k-1"
+    },
+    "wire": {
+      "folder": "notes/router-setup",
+      "idempotencyKey": "k-1"
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "parsed": {
+      "folder": "notes/router-setup",
+      "idempotencyKey": "k-1"
+    },
+    "wire": {
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      },
+      "folder": "notes/router-setup",
+      "idempotencyKey": "k-1"
+    }
+  },
+  {
+    "name": "example 2",
+    "parsed": {
+      "folder": null,
+      "idempotencyKey": "k-2"
+    },
+    "wire": {
+      "folder": null,
+      "idempotencyKey": "k-2"
+    }
+  },
+  {
+    "name": "example 2, with a field no version defines in each of its objects",
+    "parsed": {
+      "folder": null,
+      "idempotencyKey": "k-2"
+    },
+    "wire": {
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      },
+      "folder": null,
+      "idempotencyKey": "k-2"
+    }
+  }
+]

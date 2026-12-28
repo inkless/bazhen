@@ -127,6 +127,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/AgentNamesView.json"),
     ),
     (
+        "AgentNotesFolder.json",
+        include_str!("../../../../packages/protocol/schema/AgentNotesFolder.json"),
+    ),
+    (
         "AgentPage.json",
         include_str!("../../../../packages/protocol/schema/AgentPage.json"),
     ),
@@ -1533,6 +1537,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
     (
         "SendMessageResponse.json",
         include_str!("../../../../packages/protocol/schema/SendMessageResponse.json"),
+    ),
+    (
+        "SetAgentNotesFolderRequest.json",
+        include_str!("../../../../packages/protocol/schema/SetAgentNotesFolderRequest.json"),
     ),
     (
         "SetProjectRequest.json",

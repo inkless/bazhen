@@ -1,0 +1,36 @@
+[
+  {
+    "name": "example 1",
+    "wire": {
+      "idempotencyKey": "k-1",
+      "folder": "notes/router-setup"
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "idempotencyKey": "k-1",
+      "folder": "notes/router-setup",
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "example 2",
+    "wire": {
+      "idempotencyKey": "k-2",
+      "folder": null
+    }
+  },
+  {
+    "name": "example 2, with a field no version defines in each of its objects",
+    "wire": {
+      "idempotencyKey": "k-2",
+      "folder": null,
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  }
+]

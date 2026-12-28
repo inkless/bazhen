@@ -5,7 +5,9 @@ use bazhen_protocol::short_ids::ShortId;
 use bazhen_store::Gated;
 
 use super::SearchStands;
+use crate::notebook::SetFolders;
 use crate::notebook_file::{Projects, projects};
+use crate::store::notes_folders;
 use crate::store::projects::name_key;
 use crate::views::{TAKEN, id_at, in_millis, minted_at, short_id_at};
 
@@ -14,6 +16,8 @@ use crate::views::{TAKEN, id_at, in_millis, minted_at, short_id_at};
 pub(crate) struct Known {
     pub tasks: Vec<Task>,
     pub projects: Projects,
+    /// The folders set on agents for their own notes.
+    pub set: SetFolders,
 }
 
 /// A task as a search needs it.
@@ -45,6 +49,7 @@ pub(crate) fn known(gated: &Gated<'_>) -> rusqlite::Result<Known> {
     let mut known = Known {
         tasks: Vec::new(),
         projects: projects(gated)?,
+        set: notes_folders::all(gated)?,
     };
     let tasks = gated.query_map(
         &format!(

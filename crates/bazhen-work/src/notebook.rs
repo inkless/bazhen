@@ -1,5 +1,7 @@
 //! Where in the notebook an agent writes.
 
+use std::collections::BTreeSet;
+use std::ops::Bound;
 use std::path::{Path, PathBuf};
 
 use bazhen_client::sha256;
@@ -27,6 +29,34 @@ pub(crate) fn folder(notebook: &Path, project: &str) -> PathBuf {
     }
     let digest = sha256::hex(&sha256::sha256(project.as_bytes()));
     projects.join(format!("{base}-{}", digest.get(..8).unwrap_or(&digest)))
+}
+
+/// What the folder of `project` is called, below the one of all projects.
+pub(crate) fn folder_name(project: &str) -> Option<String> {
+    let folder = folder(Path::new(""), project);
+    folder
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+}
+
+/// The folders set on agents for their own notes, each by its path below the notebook.
+#[derive(Debug, Default)]
+pub(crate) struct SetFolders(BTreeSet<PathBuf>);
+
+impl FromIterator<PathBuf> for SetFolders {
+    fn from_iter<I: IntoIterator<Item = PathBuf>>(paths: I) -> Self {
+        Self(paths.into_iter().collect())
+    }
+}
+
+impl SetFolders {
+    /// Whether one of them is within `dir`, and not that folder itself.
+    fn are_in(&self, dir: &Path) -> bool {
+        // Paths are in order part by part, so those within a folder come right after it.
+        let after = (Bound::Excluded(dir), Bound::Unbounded);
+        let next = self.0.range::<Path, _>(after).next();
+        next.is_some_and(|next| next.starts_with(dir))
+    }
 }
 
 /// The files of a task's folder, or an agent's own, that agents are told of, which a list of it
@@ -73,15 +103,18 @@ pub(crate) fn below_project(dir: &Path) -> (Option<String>, PathBuf) {
 }
 
 /// Whether everything in `dir`, a path below the notebook, belongs together, as a task's files do or
-/// an agent's own. A folder that only holds such folders isn't one, nor is a project's.
-pub(crate) fn whole(now: &Snapshot, dir: &Path) -> bool {
+/// an agent's own, which its preset names or is in `set`. A folder that holds such folders isn't one,
+/// nor is a project's.
+pub(crate) fn whole(now: &Snapshot, set: &SetFolders, dir: &Path) -> bool {
     let Some(parts) = parts(dir) else {
         return true;
     };
     match parts.as_slice() {
         [] | ["projects" | "tasks"] | ["projects", _] | ["projects", _, "tasks"] => false,
         ["projects", _, "tasks", task, ..] | ["tasks", task, ..] if task_of(task).is_some() => true,
-        ["projects", _, below @ ..] | ["tasks", below @ ..] => !now.leads_to_notes(below),
+        ["projects", _, below @ ..] | ["tasks", below @ ..] => {
+            !now.leads_to_notes(below) && !set.are_in(dir)
+        }
         _ => true,
     }
 }
@@ -92,7 +125,7 @@ pub(crate) fn whole(now: &Snapshot, dir: &Path) -> bool {
 const FILLED: [&str; 4] = ["__pycache__", "node_modules", "target", "venv"];
 
 /// Whether `dir`, a path below the notebook, is called as a folder that a tool fills.
-fn called_filled(dir: &Path) -> bool {
+pub(crate) fn called_filled(dir: &Path) -> bool {
     let name = dir.file_name().and_then(|name| name.to_str());
     name.is_some_and(|name| FILLED.contains(&name))
 }
@@ -104,8 +137,10 @@ fn filled(now: &Snapshot, dir: &Path) -> bool {
         return false;
     }
     let above = dir.parent().unwrap_or(dir);
-    // The folders in any other are called after what they are of.
-    whole(now, above) || matches!(parts(above).as_deref(), Some([] | ["projects", _]))
+    // The folders in any other are called after what they are of. None that is set on an agent is
+    // called so.
+    whole(now, &SetFolders::default(), above)
+        || matches!(parts(above).as_deref(), Some([] | ["projects", _]))
 }
 
 /// Whether the file at `file`, a path below the notebook, is one a tool put there.
@@ -122,10 +157,10 @@ pub(crate) fn skips(config: &Path) -> Skips {
 
 /// The folder whose files `file`, a path below the notebook, is shown among: the highest it lies in
 /// that is [`whole`], or else the one it lies directly in.
-pub(crate) fn folder_of<'a>(now: &Snapshot, file: &'a Path) -> &'a Path {
+pub(crate) fn folder_of<'a>(now: &Snapshot, set: &SetFolders, file: &'a Path) -> &'a Path {
     let above = || file.ancestors().skip(1);
     above()
-        .filter(|dir| whole(now, dir))
+        .filter(|dir| whole(now, set, dir))
         .last()
         .or_else(|| above().next())
         .unwrap_or(file)
@@ -173,7 +208,7 @@ mod tests {
             ("loose.md", ""),
         ] {
             assert_eq!(
-                folder_of(&now, Path::new(file)),
+                folder_of(&now, &SetFolders::default(), Path::new(file)),
                 Path::new(folder),
                 "{file}"
             );
@@ -214,7 +249,7 @@ mod tests {
         let dir = TempDir::try_new("folder-gone").unwrap();
         let file = Path::new("projects/p/tests/ada/plan.md");
         let folders = ["tests/{{name}}", "checks/{{name}}"]
-            .map(|notes| folder_of(&with_preset(&dir, notes), file));
+            .map(|notes| folder_of(&with_preset(&dir, notes), &SetFolders::default(), file));
         assert_eq!(
             folders,
             ["projects/p/tests/ada", "projects/p/tests"].map(Path::new)
@@ -231,7 +266,7 @@ mod tests {
             "tasks/ada",
             "projects/p/ada",
         ]
-        .map(|dir| whole(&now, Path::new(dir)));
+        .map(|dir| whole(&now, &SetFolders::default(), Path::new(dir)));
         assert_eq!(whole, [true, true, false, false]);
     }
 

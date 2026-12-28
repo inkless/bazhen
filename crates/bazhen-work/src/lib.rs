@@ -21,6 +21,7 @@ mod notebook;
 mod notebook_file;
 mod notebook_level;
 mod notebook_opened;
+mod notes_folder;
 mod presets;
 mod projects;
 mod reminders;
@@ -47,6 +48,7 @@ pub use notebook_opened::{
     NOTEBOOK_ADDRESS_MAX_CHARS, NotebookOpened, OpenNotebookRequest, OpenNotebookResponse,
     OpenedFile,
 };
+pub use notes_folder::{AgentNotesFolder, NOTES_FOLDER_MAX_CHARS, SetAgentNotesFolderRequest};
 pub use projects::{
     ChangeProjectFolderRequest, ChooseProjectPrefixRequest, CreateProjectRequest,
     ForgetProjectRequest, MoveProjectRequest, PROJECT_FOLDER_MAX_BYTES, PROJECT_NAME_MAX_CHARS,
@@ -130,6 +132,7 @@ pub const fn layer() -> Layer {
         routes: task_verbs::routes,
         agent_open: task_verbs::AGENT_OPEN,
         told: Some(presets::told),
+        also_told: Some(notes_folder::also_told),
         mail: Some(mail::word),
         reminds: Some(reminders::reminds),
         folder: Some(notebook::folder),

@@ -1397,6 +1397,41 @@ fn rename_says_whether_the_name_changed() -> Res<()> {
 }
 
 #[test]
+fn notes_shows_an_agent_s_own_folder_and_sets_it_or_goes_back_to_its_preset_s() -> Res<()> {
+    let s = Scene::new()?;
+    let has = |folder: Value, path: Value, set: bool| json!({ "folder": folder, "path": path, "set": set, "presetFolder": null });
+    let [get, post] = ["GET", "POST"].map(|m| format!("{m} /v1/agents/dev-27/notes-folder"));
+    s.daemon
+        .answer::<Value>(&get, has(json!(null), json!(null), false))?;
+    let none = s.bazhen(&["agents", "notes", "@dev-27"])?;
+    s.daemon.answer::<Value>(
+        &post,
+        has(json!("notes/size"), json!("/n/notes/size"), true),
+    )?;
+    let set = s.bazhen(&["agents", "notes", "dev-27", "notes/size"])?;
+    s.daemon
+        .answer::<Value>(&post, has(json!("app/notes/dev"), json!(null), false))?;
+    let back = s.bazhen(&["agents", "notes", "dev-27", "--none"])?;
+    assert_eq!(
+        [none.stdout, set.stdout, back.stdout],
+        [
+            "dev-27 has no folder for its own notes\n",
+            "dev-27 keeps its own notes in notes/size\n/n/notes/size\n",
+            "dev-27 keeps its own notes in app/notes/dev, which its preset names\n",
+        ]
+    );
+    assert_eq!(
+        [
+            masked(&s.daemon.body(&post, 0)?),
+            masked(&s.daemon.body(&post, 1)?)
+        ],
+        [json!("notes/size"), json!(null)]
+            .map(|folder| json!({ "idempotencyKey": KEY, "folder": folder }))
+    );
+    Ok(())
+}
+
+#[test]
 fn roles_lists_each_role_then_each_file_skipped_then_each_noted() -> Res<()> {
     let s = Scene::new()?;
     let worker = json!({
@@ -1485,6 +1520,19 @@ fn refuses_a_malformed_command_as_usage_without_calling_the_daemon() -> Res<()> 
             "--launch is for tasks create and tasks start",
         ),
         (vec!["agents", "rename", "dev-27", OTHER], "isn't an id"),
+        (vec!["agents", "notes"], "missing the agent"),
+        (
+            vec!["agents", "notes", "dev-27", "a/b", "--none"],
+            "agents notes takes a folder or --none, not both",
+        ),
+        (
+            vec!["agents", "notes", "dev-27", "a/b", "c"],
+            "agents notes takes no c",
+        ),
+        (
+            vec!["agents", "rename", "dev-27", "ann", "--none"],
+            "--none is for agents notes",
+        ),
         (vec!["tasks", "start"], "missing the task"),
         (start(&[]), "missing --launch"),
         (
