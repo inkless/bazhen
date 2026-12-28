@@ -94,11 +94,11 @@ beforeEach(() => {
   window.history.replaceState(null, "", "/tasks");
   stop = followOpenFiles();
   fakeCanvas();
-  // The room a terminal and its Details have.
+  // The room a terminal and its Details have. A tree draws no row without a width.
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (
     this: HTMLElement,
   ) {
-    return this.matches(".bz-shell-centre") ? WIDE - RAIL : 0;
+    return this.matches(".bz-shell-centre") ? WIDE - RAIL : WIDE;
   });
   vi.stubGlobal("FontFace", LoadedFont);
   const fonts = Object.assign(new EventTarget(), { add: () => undefined });
@@ -109,11 +109,11 @@ afterEach(() => {
   listed.splice(0, listed.length, ...FILES);
   act(() => root?.unmount());
   root = undefined;
-  takeRoom();
   document.body.replaceChildren();
   window.history.replaceState(null, "", "/");
   Reflect.deleteProperty(document, "fonts");
   vi.restoreAllMocks();
+  takeRoom();
   vi.unstubAllGlobals();
 });
 
