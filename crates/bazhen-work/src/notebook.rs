@@ -108,6 +108,11 @@ fn filled(now: &Snapshot, dir: &Path) -> bool {
     whole(now, above) || matches!(parts(above).as_deref(), Some([] | ["projects", _]))
 }
 
+/// Whether the file at `file`, a path below the notebook, is one a tool put there.
+pub(crate) fn is_filled_in(now: &Snapshot, file: &Path) -> bool {
+    file.ancestors().skip(1).any(|dir| filled(now, dir))
+}
+
 /// Which folders are left out of the notebook, by the presets in the folder `config`.
 pub(crate) fn skips(config: &Path) -> Skips {
     let config = crate::config::at(config);

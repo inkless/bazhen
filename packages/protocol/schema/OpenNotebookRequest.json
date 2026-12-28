@@ -1,0 +1,21 @@
+{
+  "$id": "OpenNotebookRequest",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "address": {
+      "maxLength": 12288,
+      "minLength": 1,
+      "type": "string"
+    },
+    "idempotencyKey": {
+      "maxLength": 200,
+      "minLength": 1,
+      "type": "string"
+    }
+  },
+  "required": [
+    "idempotencyKey",
+    "address"
+  ],
+  "type": "object"
+}

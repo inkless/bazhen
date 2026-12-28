@@ -8,7 +8,7 @@ use std::time::{Duration, SystemTime};
 
 use bazhen_protocol::folders::FolderFiles;
 use bazhen_protocol::tasks::TaskDetail;
-use bazhen_work::{Notebook, NotebookFile, NotebookLevel, Search, SearchPart};
+use bazhen_work::{Notebook, NotebookFile, NotebookLevel, NotebookOpened, Search, SearchPart};
 
 use crate::support::{Daemon, Reply, Res, UP, wait_within};
 
@@ -343,6 +343,39 @@ fn answers_one_folder_of_the_notebook_to_the_human_alone_without_a_way_out_of_it
         [(); 5].map(|()| (404, "no such folder".to_owned()))
     );
     assert_eq!(refused.status, 403);
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn keeps_what_the_human_opened_last_over_a_restart_and_for_them_alone() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let (mut daemon, _root) = serving(0o755).unwrap();
+    let path = "/v1/notebook-opened";
+    let said = |address: &str| serde_json::json!({ "idempotencyKey": "k", "address": address });
+    let [opened, outside] = ["notes/plan.md", "../secret.txt"]
+        .map(|address| daemon.call("POST", path, Some(&said(address))).unwrap());
+    let (agent, _terminal) = daemon.program(&["sh", "-c", "exec sleep 600"]).unwrap();
+    let token = daemon.token_of(&agent).unwrap();
+    let as_agent = [("bazhen-agent-token", token.as_str())];
+    let clear = format!("{path}/clear");
+    let refused = [
+        daemon.call_with("GET", path, &as_agent, None::<&()>),
+        daemon.call_with("POST", path, &as_agent, Some(&said("notes/plan.md"))),
+        daemon.call_with("POST", &clear, &as_agent, Some(&said("notes/plan.md"))),
+    ]
+    .map(|reply| reply.unwrap().status);
+    daemon.crash().unwrap();
+    daemon.restart().unwrap();
+    let last = |daemon: &Daemon| -> Vec<String> {
+        let answer: NotebookOpened = get(daemon, path).unwrap().json().unwrap();
+        answer.files.into_iter().map(|file| file.address).collect()
+    };
+    let kept = last(&daemon);
+    let cleared = daemon.call("POST", &clear, Some(&said("notes/plan.md")));
+    assert_eq!((opened.status, outside.status), (200, 404));
+    assert_eq!(refused, [403; 3]);
+    assert_eq!(kept, ["notes/plan.md"]);
+    assert_eq!((cleared.unwrap().status, last(&daemon)), (200, vec![]));
 }
 
 #[test]

@@ -20,6 +20,7 @@ mod names_made;
 mod notebook;
 mod notebook_file;
 mod notebook_level;
+mod notebook_opened;
 mod presets;
 mod projects;
 mod reminders;
@@ -42,6 +43,10 @@ mod whole_notebook;
 pub use link_script::{LinksScriptAnswer, check_links};
 pub use notebook_file::{FolderTask, NotebookFile, NotebookFolder};
 pub use notebook_level::{NotebookLevel, NotebookRow, NotebookRowFile, NotebookRowKind};
+pub use notebook_opened::{
+    NOTEBOOK_ADDRESS_MAX_CHARS, NotebookOpened, OpenNotebookRequest, OpenNotebookResponse,
+    OpenedFile,
+};
 pub use projects::{
     ChangeProjectFolderRequest, ChooseProjectPrefixRequest, CreateProjectRequest,
     ForgetProjectRequest, MoveProjectRequest, PROJECT_FOLDER_MAX_BYTES, PROJECT_NAME_MAX_CHARS,

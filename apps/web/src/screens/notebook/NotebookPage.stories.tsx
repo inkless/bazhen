@@ -4,6 +4,7 @@ import type { StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
 import { useLayoutEffect, useState } from "react";
 import { NOW, TEN } from "../../subjects/notebook.fixture.ts";
 import { fileRow, levelsOf, shelfOf } from "../../subjects/notebook-level.fixture.ts";
+import { OPENED } from "../../subjects/notebook-opened.fixture.ts";
 import { useNotebookView } from "../../subjects/notebook-view.ts";
 import type { Paged } from "../../subjects/paged.ts";
 import { answerOf, foundFile, foundTask, RELOAD } from "../../subjects/search.fixture.ts";
@@ -126,6 +127,15 @@ const ofLarkspur = WRITTEN.filter(({ result }) => result.project === "larkspur")
 /** What was written last in one project, and the way to every day. */
 export const OneProject = () => (
   <Shown picked={LARKSPUR} list={listOf(ofLarkspur, { next: "more" })} />
+);
+
+/** The pages opened last, over what was written last. */
+export const OpenedLast = () => (
+  <Shown
+    picked={LARKSPUR}
+    list={listOf(ofLarkspur)}
+    opened={{ files: OPENED, clear: () => Promise.resolve() }}
+  />
 );
 
 const TITLES = [

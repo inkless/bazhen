@@ -1,10 +1,19 @@
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { EmptyState } from "@bazhen/web-ui/EmptyState.tsx";
 import { SegmentedControl } from "@bazhen/web-ui/SegmentedControl.tsx";
-import { type ReactNode, type UIEvent, useCallback, useLayoutEffect, useMemo, useRef } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  type UIEvent,
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+} from "react";
 import { Mark } from "../../shell/Mark.tsx";
 import { scrollPaneIn } from "../../shell/ScrollPane.tsx";
 import type { SizeClass } from "../../shell/Shell.tsx";
+import type { OpenedLast as OpenedLastPages } from "../../subjects/notebook-opened.ts";
 import type { Shows } from "../../subjects/notebook-view.ts";
 import type { Paged } from "../../subjects/paged.ts";
 import type { Written } from "../../subjects/written.ts";
@@ -18,6 +27,8 @@ import type { NotebookChoices } from "./choices.tsx";
 import { daysOf } from "./days.ts";
 import { ByFolder } from "./ByFolder.tsx";
 import { idOf, type Picked, pickedBy, projectsOf } from "./folders.ts";
+import { OpenedLast } from "./OpenedLast.tsx";
+import { useInSearch } from "./use-in-search.ts";
 import { WrittenDays } from "./WrittenDays.tsx";
 import "../tasks/tasks.css";
 import "./notebook.css";
@@ -55,6 +66,8 @@ export type NotebookPageProps = {
   isWaiting?: boolean;
   /** What a search found, in place of what was written; undefined where nothing is typed. */
   results?: ReactNode;
+  /** The pages opened last, and what forgets them; left out while they aren't known. */
+  opened?: OpenedLastPages | undefined;
   /** Drawn above what was written: what is loading, or what went wrong. */
   children?: ReactNode;
 };
@@ -81,6 +94,7 @@ export function NotebookPage({
   now,
   isWaiting = false,
   results,
+  opened,
   children,
 }: NotebookPageProps) {
   const { query, find, pick, kind, when, narrow, isAll, showAll, topOf, scrolled, seen } = choices;
@@ -102,14 +116,20 @@ export function NotebookPage({
     isFolders ? shows : isWhole,
     isSearch && query.trim(),
   ]);
+  const { isIn: isInSearch, ...inSearch } = useInSearch();
+  const isAside = isSearch || query !== "" || (isFolders ? isNarrowed : isWhole);
+  const files = isAside ? undefined : opened?.files;
+  const hasOpened = files !== undefined && files.length > 0 && (!isFolders || isInSearch);
+  const isOverTree = hasOpened && isFolders;
+  const { last, stoodAt } = useOverTree(page, isOverTree);
   const isDrawn = isSearch || (list !== undefined && !isFolders);
   /** What was put at its place: until it is, its rows are missing, and its place says nothing. */
   const placed = useRef<string>(undefined);
   const toTop = useCallback(() => {
     const pane = page.current && scrollPaneIn(page.current);
     placed.current = of;
-    pane?.scrollTo(0, topOf(of));
-  }, [topOf, of]);
+    if (!stoodAt(topOf(of))) pane?.scrollTo(0, topOf(of));
+  }, [topOf, of, stoodAt]);
   useLayoutEffect(() => {
     if (isDrawn) toTop();
   }, [toTop, isDrawn]);
@@ -123,6 +143,7 @@ export function NotebookPage({
       sections="What is written"
       data-search="wide"
       data-page="notebook"
+      data-shows={isFolders ? "folders" : undefined}
       choice={
         <>
           <ProjectSwitch
@@ -157,11 +178,29 @@ export function NotebookPage({
       onKeyDown={(event) => stepRows(event, ROWS)}
       onScrollCapture={({ target, currentTarget }: UIEvent) => {
         const pane = scrollPaneIn(currentTarget);
-        if (pane !== null && target === pane && placed.current === of) scrolled(of, pane.scrollTop);
+        if (pane === null || target !== pane || placed.current !== of || isOverTree) return;
+        scrolled(of, pane.scrollTop);
       }}
+      {...inSearch}
     >
       {size === "compact" && !isWaiting && !isSearch && (
         <div className="notebook-shows">{change}</div>
+      )}
+      {hasOpened && opened !== undefined && (
+        <OpenedLast
+          ref={last}
+          files={files}
+          now={now}
+          keepsFocus={isFolders}
+          onClear={async () => {
+            const isHeld = last.current?.contains(document.activeElement);
+            await opened.clear();
+            // The button that had focus goes with them.
+            const pane = page.current && scrollPaneIn(page.current);
+            const box = page.current?.querySelector<HTMLElement>("[type=search]");
+            if (isHeld) (isFolders ? box : pane)?.focus({ preventScroll: true });
+          }}
+        />
       )}
       {isFolders && !isWaiting && (
         <ByFolder
@@ -204,6 +243,41 @@ export function NotebookPage({
         ))}
     </ListPage>
   );
+}
+
+/**
+ * Has what was opened last in sight while it stands over the tree, and the tree back at its place
+ * once it goes; or with what the person went to in it where that was.
+ */
+function useOverTree(page: RefObject<HTMLElement | null>, isOverTree: boolean) {
+  const last = useRef<HTMLDivElement>(null);
+  const height = useRef(0);
+  /** Where the tree was before; null while nothing is over it. */
+  const stood = useRef<number>(null);
+  useLayoutEffect(() => {
+    if (isOverTree) height.current = last.current?.offsetHeight ?? 0;
+  });
+  useLayoutEffect(() => {
+    const pane = page.current && scrollPaneIn(page.current);
+    if (pane === null) return;
+    if (isOverTree) {
+      stood.current = pane.scrollTop;
+      pane.scrollTo(0, 0);
+    } else if (stood.current !== null) {
+      const { activeElement: held } = document;
+      const isInto = held !== pane && pane.contains(held);
+      const isMoved = isInto || pane.scrollTop > 0;
+      pane.scrollTo(0, isMoved ? Math.max(0, pane.scrollTop - height.current) : stood.current);
+      stood.current = null;
+    }
+  }, [page, isOverTree]);
+  /** Takes `top` for the tree's place, and says whether it is to be put there only later. */
+  const stoodAt = useCallback((top: number) => {
+    if (stood.current === null) return false;
+    stood.current = top;
+    return true;
+  }, []);
+  return { last, stoodAt };
 }
 
 function Nothing({ picked, isNarrowed }: { picked: Picked; isNarrowed: boolean }) {

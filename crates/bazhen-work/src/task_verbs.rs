@@ -79,6 +79,16 @@ pub(crate) fn routes(core: RouteCore) -> Routes {
             get(crate::notebook_level::level).with_state(core.clone()),
         )
         .both(
+            "/notebook-opened",
+            get(crate::notebook_opened::last)
+                .post(crate::notebook_opened::open)
+                .with_state(core.clone()),
+        )
+        .both(
+            "/notebook-opened/clear",
+            post(crate::notebook_opened::clear).with_state(core.clone()),
+        )
+        .both(
             "/search",
             get(crate::search::search).with_state(core.clone()),
         )

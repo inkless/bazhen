@@ -1,0 +1,111 @@
+[
+  {
+    "name": "example 1",
+    "wire": {
+      "files": []
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "files": [],
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "example 2",
+    "wire": {
+      "files": [
+        {
+          "address": "projects/larkspur/tasks/LK-214/pages/a%20b.html",
+          "path": "pages/a b.html",
+          "says": "Four ways to say it waits",
+          "project": "larkspur",
+          "task": {
+            "id": "task_01a2b3c4d5e67f8091a2b3c4d5e6f708",
+            "shortId": "LK-214",
+            "title": "Say what the sync waits for"
+          },
+          "openedAt": "2026-12-27T19:02:11.000Z"
+        },
+        {
+          "address": "projects/larkspur/playbook.md",
+          "path": "playbook.md",
+          "says": null,
+          "project": "larkspur",
+          "task": null,
+          "openedAt": "2026-12-27T18:10:00.500Z"
+        },
+        {
+          "address": "tasks/task_01a2b3c4d5e67f8091a2b3c4d5e6f708/notes.md",
+          "path": "notes.md",
+          "says": null,
+          "project": null,
+          "task": {
+            "id": "task_01a2b3c4d5e67f8091a2b3c4d5e6f708",
+            "title": "From before short ids"
+          },
+          "openedAt": "2026-12-20T08:00:00.000Z"
+        }
+      ]
+    }
+  },
+  {
+    "name": "example 2, with a field no version defines in each of its objects",
+    "wire": {
+      "files": [
+        {
+          "address": "projects/larkspur/tasks/LK-214/pages/a%20b.html",
+          "path": "pages/a b.html",
+          "says": "Four ways to say it waits",
+          "project": "larkspur",
+          "task": {
+            "id": "task_01a2b3c4d5e67f8091a2b3c4d5e6f708",
+            "shortId": "LK-214",
+            "title": "Say what the sync waits for",
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          "openedAt": "2026-12-27T19:02:11.000Z",
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "address": "projects/larkspur/playbook.md",
+          "path": "playbook.md",
+          "says": null,
+          "project": "larkspur",
+          "task": null,
+          "openedAt": "2026-12-27T18:10:00.500Z",
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "address": "tasks/task_01a2b3c4d5e67f8091a2b3c4d5e6f708/notes.md",
+          "path": "notes.md",
+          "says": null,
+          "project": null,
+          "task": {
+            "id": "task_01a2b3c4d5e67f8091a2b3c4d5e6f708",
+            "title": "From before short ids",
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          "openedAt": "2026-12-20T08:00:00.000Z",
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        }
+      ],
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  }
+]

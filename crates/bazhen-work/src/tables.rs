@@ -40,6 +40,7 @@ pub(crate) const OWNS: &[&str] = &[
     "asked_first",
     "task_waits",
     "task_links",
+    "notebook_opened",
     "tasks_open",
     "tasks_finished",
     "task_prefixes",

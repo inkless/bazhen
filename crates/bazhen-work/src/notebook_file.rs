@@ -194,24 +194,33 @@ fn moved(folders: &Folders, (task, within): &(TaskDetail, PathBuf)) -> PathBuf {
     folder(Path::new(""), project).join(below).join(within)
 }
 
-struct Found {
-    address: String,
-    dir: PathBuf,
-    files: FolderFiles,
-}
-
-/// The first of `paths` that a file is at, and the files of the folder it is shown in.
-fn found(
+/// Where the file asked for by `path`, a path below the notebook, is now, with its address: there, or
+/// else in the folder its task has now. None where it is in neither. It reads the disk, so never call
+/// it on the async threads.
+pub(crate) fn here(
+    gated: &Gated<'_>,
     folders: &Folders,
-    now: &Snapshot,
-    paths: impl IntoIterator<Item = PathBuf>,
-) -> std::io::Result<Option<Found>> {
-    let at = |path: PathBuf| folders.address_of(&path).map(|address| (path, address));
-    let Some((path, address)) = paths.into_iter().find_map(at) else {
+    path: &Path,
+) -> Result<Option<(PathBuf, String)>, TaskReadError> {
+    if let Some(address) = folders.address_of(path) {
+        return Ok(Some((path.to_owned(), address)));
+    }
+    let Some(task) = of_a_task(gated, path)? else {
         return Ok(None);
     };
-    let original = folders.copied_from(&path);
-    let original = original.as_ref().unwrap_or(&path);
+    let now = moved(folders, &task);
+    Ok(folders.address_of(&now).map(|address| (now, address)))
+}
+
+/// The folder that the file at `path`, whose address is `address`, is shown in, and the files of it.
+fn beside(
+    folders: &Folders,
+    now: &Snapshot,
+    path: &Path,
+    address: &str,
+) -> std::io::Result<(PathBuf, FolderFiles)> {
+    let original = folders.copied_from(path);
+    let original = original.as_deref().unwrap_or(path);
     let dir = folder_of(now, original).to_owned();
     let reach = if whole(now, &dir) {
         Reach::Whole
@@ -221,14 +230,10 @@ fn found(
     let mut files = folders.files_at(&dir, reach, &TOLD)?;
     // One the list leaves out, or has no room for, is shown all the same: it was asked for.
     if !files.files.iter().any(|file| file.address == address) {
-        files.files.extend(folders.file_at(&dir, &path)?);
+        files.files.extend(folders.file_at(&dir, path)?);
         files.more = true;
     }
-    Ok(Some(Found {
-        address,
-        dir,
-        files,
-    }))
+    Ok((dir, files))
 }
 
 /// `GET /v1/notebook/<path>`: the file, to the human. The one at the path wins over one in the folder its
@@ -237,28 +242,23 @@ pub(crate) async fn file(State(core): State<RouteCore>, uri: Uri) -> Response {
     let Some(asked) = uri.path().strip_prefix("/notebook/").and_then(below) else {
         return missing();
     };
-    let path = asked.clone();
-    let task = match core.read(move |gated| Ok(of_a_task(gated, &path))).await {
-        Ok(Ok(Ok(task))) => task,
+    let (config, folders) = (crate::config::at(core.config()), core.folders());
+    let on = folders.clone();
+    let (path, address) = match core.read(move |gated| Ok(here(gated, &on, &asked))).await {
+        Ok(Ok(Ok(Some(found)))) => found,
+        Ok(Ok(Ok(None))) => return missing(),
         Ok(Ok(Err(err))) => return internal(&err),
         Ok(Err(err)) => return internal(&err),
         Err(err) => return internal(&err),
     };
-    let (config, folders) = (crate::config::at(core.config()), core.folders());
     let read = core
         .blocking(move || {
-            let now = task.iter().map(|task| moved(&folders, task));
-            let paths = std::iter::once(asked).chain(now);
-            found(&folders, &config.current(), paths)
+            let (dir, files) = beside(&folders, &config.current(), &path, &address)?;
+            Ok::<_, std::io::Error>((address, dir, files))
         })
         .await;
-    let Found {
-        address,
-        dir,
-        files,
-    } = match read {
-        Ok(Ok(Some(found))) => found,
-        Ok(Ok(None)) => return missing(),
+    let (address, dir, files) = match read {
+        Ok(Ok(found)) => found,
         Ok(Err(err)) => return internal(&err),
         Err(err) => return internal(&err),
     };
@@ -273,6 +273,6 @@ pub(crate) async fn file(State(core): State<RouteCore>, uri: Uri) -> Response {
     }
 }
 
-fn missing() -> Response {
+pub(crate) fn missing() -> Response {
     fail(StatusCode::NOT_FOUND, ErrorCode::NotFound, "no such file")
 }

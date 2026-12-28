@@ -23,6 +23,7 @@ import {
   RouteLink,
   useLinksTaken,
   useOver,
+  useRecalled,
 } from "../../shell/router.tsx";
 import type { Route } from "../../shell/routes.ts";
 import { ScrollPane, scrollPaneIn } from "../../shell/ScrollPane.tsx";
@@ -36,6 +37,7 @@ import {
   useFilesElsewhere,
 } from "../../subjects/task-files.ts";
 import { useFileLink } from "../../subjects/file-link.ts";
+import { useSaidOpened } from "../../subjects/notebook-opened.ts";
 import { ago } from "../fleet/line.ts";
 import { useNotebookChoices } from "../notebook/choices.tsx";
 import { fileName } from "../page-name.ts";
@@ -129,6 +131,9 @@ export function Reader(props: ReaderProps) {
   const { pictures, areRead } = usePictures(all, wanted, areFound);
   const { idOf, goTo } = useHeadings();
   const headings = page === undefined ? [] : [...page.headings.values()];
+  // One that an agent's Details brought back by themselves isn't one the person opened.
+  const isRecalled = useRecalled();
+  useSaidOpened(held === undefined || isRecalled ? null : file.address);
   const written = ago(modifiedAt, now);
   /** What it is called, and where it is, as far as either is known. */
   const called = next === null ? path : fileName(next);

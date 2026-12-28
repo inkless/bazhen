@@ -78,6 +78,13 @@ pub fn checked(printed: &str) -> (String, bool) {
     crate::link_script::checked(printed)
 }
 
+/// The idempotency key and the address that `body` says a page was opened with, read as
+/// `POST /v1/notebook-opened` reads it: `None` for a body the route refuses.
+pub fn opening(body: &[u8]) -> Option<(String, String)> {
+    let asked = bazhen_protocol::edge::edge::<crate::OpenNotebookRequest>(body).ok()?;
+    Some((asked.idempotency_key, asked.address))
+}
+
 fn words(name: Option<String>, labels: Option<Vec<GivenLabel>>) -> Vec<String> {
     let labels = labels.into_iter().flatten().map(|label| label.text);
     name.into_iter().chain(labels).collect()

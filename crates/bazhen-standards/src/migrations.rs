@@ -85,9 +85,24 @@ const STORE: Home = Home {
     reopened: REOPENED,
 };
 
+/// The work layer's shipped tests whose body may differ from main's. A line here goes to the
+/// reviewer.
+const WORK_REOPENED: &[Reopened] = &[Reopened {
+    test: "lets_an_assignment_have_no_preset_and_keeps_every_row_key_and_index",
+    by: "2026-12-27-notebook-opened",
+    why: "it opens the store through every migration and holds the whole schema to what it was, \
+          to which that migration adds a table",
+}];
+
+/// The work layer, whose migrations run after the store's.
+const WORK: Home = Home {
+    reopened: WORK_REOPENED,
+    ..Home::layer("crates/bazhen-work")
+};
+
 /// Every home of migrations this rule holds: the store's, then each layer's. A layer joins with a
 /// line here, which goes to the reviewer.
-const HOMES: &[Home] = &[STORE, Home::layer("crates/bazhen-work")];
+const HOMES: &[Home] = &[STORE, WORK];
 
 impl Home {
     /// The layer whose crate is `krate`.

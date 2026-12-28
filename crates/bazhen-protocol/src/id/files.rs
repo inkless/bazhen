@@ -995,6 +995,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/NotebookLevel.json"),
     ),
     (
+        "NotebookOpened.json",
+        include_str!("../../../../packages/protocol/schema/NotebookOpened.json"),
+    ),
+    (
         "NotebookRow.json",
         include_str!("../../../../packages/protocol/schema/NotebookRow.json"),
     ),
@@ -1067,8 +1071,20 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/OpenBelowRow.json"),
     ),
     (
+        "OpenNotebookRequest.json",
+        include_str!("../../../../packages/protocol/schema/OpenNotebookRequest.json"),
+    ),
+    (
+        "OpenNotebookResponse.json",
+        include_str!("../../../../packages/protocol/schema/OpenNotebookResponse.json"),
+    ),
+    (
         "OpenShellRequest.json",
         include_str!("../../../../packages/protocol/schema/OpenShellRequest.json"),
+    ),
+    (
+        "OpenedFile.json",
+        include_str!("../../../../packages/protocol/schema/OpenedFile.json"),
     ),
     (
         "OriginsFrom.json",

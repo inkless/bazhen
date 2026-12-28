@@ -91,6 +91,11 @@
   background: var(--color-surface-raised);
 }
 
+/* What comes and goes over the tree is made up for by the page itself. */
+[data-page="notebook"][data-shows="folders"] .bz-scroll-pane {
+  overflow-anchor: none;
+}
+
 .notebook-shows {
   padding-block: var(--space-4) var(--space-8);
 }

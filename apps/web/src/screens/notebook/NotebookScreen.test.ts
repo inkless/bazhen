@@ -5,6 +5,8 @@ import { ProjectsProvider } from "../../shell/project.tsx";
 import { scrollPaneIn } from "../../shell/ScrollPane.tsx";
 import { type Groups, type Listed, projectsBody, rowsBody } from "../../shell/projects.fixture.ts";
 import { NOW } from "../../subjects/notebook.fixture.ts";
+import { OPENED, openedLast } from "../../subjects/notebook-opened.fixture.ts";
+import type { OpenedFile } from "../../subjects/notebook-opened.ts";
 import { answerOf, foundFile, foundTask, lineIn } from "../../subjects/search.fixture.ts";
 import type { Search } from "../../subjects/search.ts";
 import { listing, on, type WrittenAt } from "../../subjects/written.fixture.ts";
@@ -66,6 +68,8 @@ type Given = {
   size?: SizeClass;
   /** What is answered for a folder. */
   levels?: (path: string) => unknown;
+  /** The pages opened last, or what is answered for them. */
+  opened?: readonly OpenedFile[] | ((path: string) => unknown);
 };
 
 /** The page over what is `written`, with the person in the first project that has an agent. */
@@ -77,11 +81,13 @@ async function open({
   projects = PROJECTS,
   size = "large",
   levels = (path) => levelsOf(shelf)(path),
+  opened = [],
 }: Given = {}) {
+  const openedOf = typeof opened === "function" ? opened : openedLast(opened);
   const page = mount((path) => {
     if (asksLevel(path)) return levels(path);
     const { pathname, searchParams } = new URL(path, "http://a");
-    if (pathname !== "/v1/search") return undefined;
+    if (pathname !== "/v1/search") return openedOf(path);
     const query = Object.fromEntries(searchParams);
     if (query["find"] === "") return answer(query, path);
     const found = searched(query);
@@ -561,6 +567,137 @@ describe("NotebookScreen", () => {
     expect(
       [...element.querySelectorAll("a.folder-row")].map((row) => row.getAttribute("href")),
     ).toEqual(["/notebook/projects/lark-20a2/tasks/", "/notebook/projects/lark-20a2/playbook.md"]);
+  });
+
+  it("has the pages opened last over the latest, each a way back to it", async () => {
+    const { names, texts, element } = await open({ opened: OPENED });
+    expect(names()).toEqual(["Opened last", "Written today", "Written yesterday"]);
+    expect(texts(".opened-last .task-row").slice(0, 3)).toEqual([
+      "Say what the sync is waiting forLK-1038 · plan.md4m ago",
+      "How work is done on Larkspurlarkspur · playbook.md52m ago",
+      "Four ways to say it waitsLK-1038 · pages/waiting/index.html1h ago",
+    ]);
+    expect(element.querySelector(".opened-last a")?.getAttribute("href")).toBe(
+      "/notebook/projects/larkspur/tasks/LK-1038/plan.md",
+    );
+  });
+
+  it("has those opened last in the project picked", async () => {
+    const { texts } = await open({ opened: OPENED });
+    const count = () => texts(".opened-last .task-row").length;
+    expect(count()).toBe(4);
+    await pick("larkspur", "All projects");
+    expect(count()).toBe(5);
+    await pick("All projects", "quince");
+    expect(count()).toBe(0);
+  });
+
+  it("says nothing of them where nothing was opened, or they can't be read", async () => {
+    for (const opened of [[], () => Promise.reject(new Error("the disk is gone"))]) {
+      const { names } = await open({ opened });
+      expect(names()).toEqual(["Written today", "Written yesterday"]);
+      unmount();
+    }
+  });
+
+  it("draws what was written once they are read, so no row moves under a pointer", async () => {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    const { names } = await open({
+      opened: async (path) => {
+        await promise;
+        return openedLast(OPENED)(path);
+      },
+    });
+    expect(names()).toEqual([]);
+    resolve();
+    await settle();
+    expect(names()).toEqual(["Opened last", "Written today", "Written yesterday"]);
+  });
+
+  it("puts them aside for a kind, a time, a word and every day, and has them back after", async () => {
+    const { names } = await open({ opened: OPENED });
+    const isThere = () => names().includes("Opened last");
+    const seen: boolean[] = [];
+    const look = () => void seen.push(isThere());
+    await choose("Kind: Everything", "Pictures");
+    look();
+    await choose("Kind: Pictures", "Everything");
+    look();
+    await choose("Time: Any time", "Today");
+    look();
+    await choose("Time: Today", "Any time");
+    look();
+    await typeIn("size");
+    look();
+    await typeIn("");
+    look();
+    await press("Everything written, by day");
+    look();
+    await press("Latest");
+    look();
+    expect(seen).toEqual([false, true, false, true, false, true, false, true]);
+  });
+
+  it("forgets them all by Clear, and leaves focus on the page", async () => {
+    const { names, element, fake } = await open({ opened: OPENED });
+    const clear = element.querySelector<HTMLElement>(".opened-last button");
+    act(() => clear?.focus());
+    act(() => clear?.click());
+    await settle();
+    expect(names()).toEqual(["Written today", "Written yesterday"]);
+    expect(fake.sent.at(-1)).toMatchObject({ type: "act", path: "/v1/notebook-opened/clear" });
+    expect(document.activeElement).toBe(scrollPaneIn(element));
+  });
+
+  it("says why they couldn't be cleared, and keeps them", async () => {
+    const { element, texts } = await open({
+      opened: openedLast(OPENED, "the disk is full"),
+    });
+    act(() => element.querySelector<HTMLElement>(".opened-last button")?.click());
+    await settle();
+    expect(texts(".opened-last [role=alert]")).toEqual(["Couldn't clear it: the disk is full"]);
+    expect(texts(".opened-last .task-row")).toHaveLength(4);
+  });
+
+  it("has them over the folders only while the cursor is in its empty box, and leads there by the arrows", async () => {
+    const { names, element } = await open({ opened: OPENED });
+    await showing("Folders");
+    const isThere = () => names().includes("Opened last");
+    expect(isThere()).toBe(false);
+    act(() => element.querySelector<HTMLElement>("[type=search]")?.focus());
+    expect(pressKey("ArrowDown", true)).toBe("Say what the sync is waiting for");
+    expect(isThere()).toBe(true);
+    expect(pressKey("ArrowUp")).toBe("the box");
+    expect(isThere()).toBe(true);
+    act(() => element.querySelector<HTMLElement>(".page-tree-row")?.focus());
+    expect(isThere()).toBe(false);
+  });
+
+  it("has the folders back at their place once they go", async () => {
+    const { element } = await open({ opened: OPENED });
+    await showing("Folders");
+    const pane = scrollPaneIn(element);
+    act(() => {
+      pane?.scrollTo(0, 900);
+      pane?.dispatchEvent(new Event("scroll"));
+    });
+    const box = element.querySelector<HTMLElement>("[type=search]");
+    act(() => box?.focus());
+    expect(pane?.scrollTop).toBe(0);
+    act(() => box?.blur());
+    expect(pane?.scrollTop).toBe(900);
+  });
+
+  it("has the cursor back in the box once they are cleared over the folders", async () => {
+    const { names, element } = await open({ opened: OPENED });
+    await showing("Folders");
+    act(() => element.querySelector<HTMLElement>("[type=search]")?.focus());
+    const clear = element.querySelector<HTMLElement>(".opened-last button");
+    act(() => clear?.focus());
+    act(() => clear?.click());
+    await settle();
+    expect(names()).toEqual([]);
+    expect(document.activeElement).toBe(element.querySelector("[type=search]"));
   });
 
   it("says when there is no folder either", async () => {

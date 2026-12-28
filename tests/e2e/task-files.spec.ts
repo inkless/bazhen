@@ -633,6 +633,80 @@ test("goes through the notebook by its folders, which are as they were left afte
   await finish();
 });
 
+/** Opens a page of the notebook by `link`, and waits until the daemon has taken that it was opened. */
+async function openAndTell(page: Page, link: Locator) {
+  const told = page.waitForResponse(
+    (answer) =>
+      answer.request().method() === "POST" &&
+      new URL(answer.url()).pathname === "/v1/notebook-opened",
+  );
+  await link.click();
+  expect((await told).ok()).toBe(true);
+}
+
+test("has the pages opened last over what was written, the last first, on another device too, until they are cleared", async ({
+  page,
+  context,
+}) => {
+  const { taskId, shortId, folder, finish } = await taskWith(page, {
+    "first.md": "# Where the sync waits\n",
+    "second.md": "# What people call it\n",
+  });
+  writeInTwoProjects(folder);
+  const pages = [
+    ["first.md", "Where the sync waits"],
+    ["second.md", "What people call it"],
+  ] as const;
+  for (const [name, says] of pages) {
+    await page.goto(appPage(`/tasks/${taskId}`));
+    const link = page.getByRole("region", { name: "Files" }).getByRole("link", { name });
+    await openAndTell(page, link);
+    await expect(page.getByRole("heading", { name: says })).toBeVisible();
+  }
+  await page.getByRole("banner").getByRole("link", { name: "Notebook" }).click();
+  await showAllProjects(page);
+  const opened = page.getByRole("region", { name: "Opened last" });
+  const ours = opened.getByRole("listitem").filter({ hasText: shortId });
+  await expect(ours).toContainText([
+    /^What people call it.*second\.md/,
+    /^Where the sync waits.*first\.md/,
+  ]);
+  await openAndTell(page, ours.getByRole("link", { name: "Where the sync waits" }));
+  await expect(page).toHaveURL(pageOf(shortId, "first.md"));
+  await expect(page.getByRole("heading", { name: "Where the sync waits" })).toBeVisible();
+
+  // The daemon keeps them, so a window that has kept nothing has the same.
+  const other = await context.newPage();
+  await other.goto(appPage("/notebook"));
+  await showAllProjects(other);
+  const there = other.getByRole("region", { name: "Opened last" });
+  await expect(there.getByRole("listitem").filter({ hasText: shortId })).toContainText([
+    "Where the sync waits",
+    "What people call it",
+  ]);
+
+  // Over the folders they are there for the cursor in the empty box, and by a click in them too.
+  await other.getByRole("radio", { name: "Folders" }).check({ force: true });
+  await expect(other.getByRole("treegrid", { name: "Folders" })).toBeVisible();
+  await expect(there).toHaveCount(0);
+  const box = other.getByRole("searchbox", { name: "Search everything written" });
+  await box.click();
+  await openAndTell(other, there.getByRole("link", { name: "What people call it" }));
+  await expect(other).toHaveURL(pageOf(shortId, "second.md"));
+  await other.goBack();
+  await box.click();
+  await expect(there.getByRole("listitem").first()).toContainText("What people call it");
+  await there.getByRole("button", { name: "Clear" }).click();
+  await expect(there).toHaveCount(0);
+  await expect(box).toBeFocused();
+  await other.close();
+
+  await page.goto(appPage("/notebook"));
+  await expect(page.getByRole("region", { name: /^Written / }).first()).toBeVisible();
+  await expect(opened).toHaveCount(0);
+  await finish();
+});
+
 test.describe("on a tablet held upright", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 820, height: 1180 } });
 

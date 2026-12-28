@@ -1,0 +1,201 @@
+[
+  {
+    "name": "example 1",
+    "parsed": {
+      "files": []
+    },
+    "wire": {
+      "files": []
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "parsed": {
+      "files": []
+    },
+    "wire": {
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      },
+      "files": []
+    }
+  },
+  {
+    "name": "example 2",
+    "parsed": {
+      "files": [
+        {
+          "address": "projects/larkspur/tasks/LK-214/pages/a%20b.html",
+          "openedAt": "2026-12-27T19:02:11.000Z",
+          "path": "pages/a b.html",
+          "project": "larkspur",
+          "says": "Four ways to say it waits",
+          "task": {
+            "id": "task_01a2b3c4d5e67f8091a2b3c4d5e6f708",
+            "shortId": "LK-214",
+            "title": "Say what the sync waits for"
+          }
+        },
+        {
+          "address": "projects/larkspur/playbook.md",
+          "openedAt": "2026-12-27T18:10:00.500Z",
+          "path": "playbook.md",
+          "project": "larkspur",
+          "says": null,
+          "task": null
+        },
+        {
+          "address": "tasks/task_01a2b3c4d5e67f8091a2b3c4d5e6f708/notes.md",
+          "openedAt": "2026-12-20T08:00:00.000Z",
+          "path": "notes.md",
+          "project": null,
+          "says": null,
+          "task": {
+            "id": "task_01a2b3c4d5e67f8091a2b3c4d5e6f708",
+            "title": "From before short ids"
+          }
+        }
+      ]
+    },
+    "wire": {
+      "files": [
+        {
+          "address": "projects/larkspur/tasks/LK-214/pages/a%20b.html",
+          "openedAt": "2026-12-27T19:02:11.000Z",
+          "path": "pages/a b.html",
+          "project": "larkspur",
+          "says": "Four ways to say it waits",
+          "task": {
+            "id": "task_01a2b3c4d5e67f8091a2b3c4d5e6f708",
+            "shortId": "LK-214",
+            "title": "Say what the sync waits for"
+          }
+        },
+        {
+          "address": "projects/larkspur/playbook.md",
+          "openedAt": "2026-12-27T18:10:00.500Z",
+          "path": "playbook.md",
+          "project": "larkspur",
+          "says": null,
+          "task": null
+        },
+        {
+          "address": "tasks/task_01a2b3c4d5e67f8091a2b3c4d5e6f708/notes.md",
+          "openedAt": "2026-12-20T08:00:00.000Z",
+          "path": "notes.md",
+          "project": null,
+          "says": null,
+          "task": {
+            "id": "task_01a2b3c4d5e67f8091a2b3c4d5e6f708",
+            "title": "From before short ids"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "example 2, with a field no version defines in each of its objects",
+    "parsed": {
+      "files": [
+        {
+          "address": "projects/larkspur/tasks/LK-214/pages/a%20b.html",
+          "openedAt": "2026-12-27T19:02:11.000Z",
+          "path": "pages/a b.html",
+          "project": "larkspur",
+          "says": "Four ways to say it waits",
+          "task": {
+            "id": "task_01a2b3c4d5e67f8091a2b3c4d5e6f708",
+            "shortId": "LK-214",
+            "title": "Say what the sync waits for"
+          }
+        },
+        {
+          "address": "projects/larkspur/playbook.md",
+          "openedAt": "2026-12-27T18:10:00.500Z",
+          "path": "playbook.md",
+          "project": "larkspur",
+          "says": null,
+          "task": null
+        },
+        {
+          "address": "tasks/task_01a2b3c4d5e67f8091a2b3c4d5e6f708/notes.md",
+          "openedAt": "2026-12-20T08:00:00.000Z",
+          "path": "notes.md",
+          "project": null,
+          "says": null,
+          "task": {
+            "id": "task_01a2b3c4d5e67f8091a2b3c4d5e6f708",
+            "title": "From before short ids"
+          }
+        }
+      ]
+    },
+    "wire": {
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      },
+      "files": [
+        {
+          "address": "projects/larkspur/tasks/LK-214/pages/a%20b.html",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          },
+          "openedAt": "2026-12-27T19:02:11.000Z",
+          "path": "pages/a b.html",
+          "project": "larkspur",
+          "says": "Four ways to say it waits",
+          "task": {
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            },
+            "id": "task_01a2b3c4d5e67f8091a2b3c4d5e6f708",
+            "shortId": "LK-214",
+            "title": "Say what the sync waits for"
+          }
+        },
+        {
+          "address": "projects/larkspur/playbook.md",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          },
+          "openedAt": "2026-12-27T18:10:00.500Z",
+          "path": "playbook.md",
+          "project": "larkspur",
+          "says": null,
+          "task": null
+        },
+        {
+          "address": "tasks/task_01a2b3c4d5e67f8091a2b3c4d5e6f708/notes.md",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          },
+          "openedAt": "2026-12-20T08:00:00.000Z",
+          "path": "notes.md",
+          "project": null,
+          "says": null,
+          "task": {
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            },
+            "id": "task_01a2b3c4d5e67f8091a2b3c4d5e6f708",
+            "title": "From before short ids"
+          }
+        }
+      ]
+    }
+  }
+]

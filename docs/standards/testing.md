@@ -1151,7 +1151,8 @@ A test owns everything it touches and leaves nothing behind.
   core's, is one of `HOMES` in `crates/bazhen-standards/src/migrations.rs`, starting with
   `crates/bazhen-work`; a layer joins with a line there, which goes to the reviewer. `make check`
   holds the layer crate's migrations.rs, its migrations folder and the tests.rs in it as it holds
-  the store's above, with no `NUMBERED_MIGRATIONS`, and a layer main has none of has shipped nothing.
+  the store's above, with a list of its own in place of `REOPENED` (the work layer's is
+  `WORK_REOPENED`) and no `NUMBERED_MIGRATIONS`, and a layer main has none of has shipped nothing.
   Its file is narrower: its one `use` is `use bazhen_store::Migration;`, it has no attribute but
   the test module's, calls no macro but `include_str!`, and defines `MIGRATIONS` alone, each entry
   written out whole as `Migration { name: "<name>", sql: include_str!("migrations/<name>.sql"),
