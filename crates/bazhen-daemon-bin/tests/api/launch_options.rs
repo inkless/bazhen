@@ -346,3 +346,89 @@ fn carries_on_a_past_conversation_from_a_copy_leaving_the_original_and_a_new_lau
          launch naming no session sends none of it"
     );
 }
+
+// TEMPORARY PROBE, never committed.
+fn probe_kill(name: &str, mended: bool) {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeAnthropic::start().unwrap();
+    let daemon = daemon(&model).unwrap();
+    let mut said = std::collections::BTreeMap::<String, u32>::new();
+    for n in 0..40 {
+        let one = || -> Res<String> {
+            let launched = daemon.launch_agent_with(
+                json!({ "idempotencyKey": format!("k{n}"), "model": "opus", "effort": "low" }),
+            )?;
+            let agent = launched.agent_id.to_string();
+            daemon.agent_running(&agent)?;
+            let sent = model.requests().len();
+            let text = format!("Say {n}.");
+            daemon.prompt(&launched, &text)?;
+            let at = std::time::Instant::now();
+            while asked(&model, sent, &text).is_empty() && at.elapsed() < UP {
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+            if mended {
+                first_turn_kept(&daemon, &agent)?;
+            } else {
+                while daemon.doing(&agent)? != Some(ActivityValue::Idle) && at.elapsed() < UP {}
+            }
+            daemon.signal_agent(&agent, Signal::Sigkill)?;
+            daemon.agent_becomes(&agent, AgentState::Exited)?;
+            let kept = daemon.transcript(&agent)?;
+            let kinds: Vec<String> = kept
+                .lines()
+                .filter_map(|l| {
+                    Some(
+                        serde_json::from_str::<Value>(l).ok()?["type"]
+                            .as_str()?
+                            .to_owned(),
+                    )
+                })
+                .collect();
+            let screen = daemon.screen(&crate::support::terminal(&launched)?)?;
+            let drawn = if screen.contains("UserPromptSubmit") {
+                "hook on screen"
+            } else if screen.contains("done") {
+                "done on screen"
+            } else {
+                "other screen"
+            };
+            let again = json!({ "idempotencyKey": format!("again{n}"), "generation": 0 });
+            let answer =
+                daemon.call("POST", &format!("/v1/agents/{agent}/respawn"), Some(&again))?;
+            let text = answer.text().replace(&agent, "AGENT");
+            let text = if answer.status == 200 {
+                daemon.agent_running(&agent).map_or_else(
+                    |e| format!("BUT {}", e.to_string().replace(&agent, "AGENT")),
+                    |()| "and running".to_owned(),
+                )
+            } else {
+                format!("{text} transcript={kinds:?}")
+            };
+            daemon.agent_verb(
+                &agent,
+                "close",
+                &format!("close{n}"),
+                json!({ "generation": u64::from(answer.status == 200) }),
+            )?;
+            Ok(format!("{} {drawn} {text}", answer.status))
+        };
+        *said
+            .entry(one().unwrap_or_else(|e| format!("ERR {e}")))
+            .or_default() += 1;
+    }
+    for (what, times) in &said {
+        eprintln!("PROBE {name} x{times} {what}");
+    }
+    panic!("PROBE {name} done");
+}
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn probe_kill_at_idle_old() {
+    probe_kill("old", false);
+}
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn probe_kill_at_idle_new() {
+    probe_kill("new", true);
+}
