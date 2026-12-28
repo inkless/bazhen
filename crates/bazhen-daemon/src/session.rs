@@ -23,6 +23,13 @@ pub(crate) fn in_own_session(command: &mut Command) -> &mut Command {
     command
 }
 
+/// Leaves the terminal this process was started from, for a session of its own without one: a shell
+/// with job control stops itself in a terminal's background. False where the terminal is still
+/// there: a process that leads its group can't leave its session.
+pub(crate) fn left_terminal() -> bool {
+    rustix::process::setsid().is_ok() || std::fs::File::open("/dev/tty").is_err()
+}
+
 /// Whether this process leads its session, as one `in_own_session` started does.
 pub(crate) fn leads_own_session() -> bool {
     rustix::process::getsid(None).is_ok_and(|sid| sid == rustix::process::getpid())

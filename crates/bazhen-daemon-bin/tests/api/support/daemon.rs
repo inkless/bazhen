@@ -158,9 +158,9 @@ pub(crate) struct Daemon {
     pub(crate) home: PathBuf,
     /// Whether dropping this removes the home, which a second daemon on it leaves to the first.
     owns_home: bool,
-    binary: PathBuf,
-    cli: PathBuf,
-    port: u16,
+    pub(crate) binary: PathBuf,
+    pub(crate) cli: PathBuf,
+    pub(crate) port: u16,
     /// What the daemon runs with, but its port; the CLI reaches this daemon with it too.
     pub(super) env: Vec<(String, String)>,
     child: Option<Child>,
@@ -1454,6 +1454,73 @@ impl Daemon {
         port::retrying([self.port], |[port]| {
             self.port = port;
             let ran = self.bazhen_within(&["start"], env, START)?;
+            let out = ran.out();
+            Ok(if port::taken(&out, port) {
+                Start::Taken(out)
+            } else {
+                Start::Started(ran)
+            })
+        })
+    }
+
+    /// `bazhen start --login-env` with `env`, as the desktop app runs it: from an environment that
+    /// names no home. On a port drawn afresh as in `cli_start`.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn app_start(&mut self, env: &[(&str, &str)]) -> Res<Ran> {
+        self.app_started(|daemon| {
+            let mut command = daemon.cli_command(&["start", "--login-env"]);
+            command.env_remove("BAZHEN_HOME").envs(env.iter().copied());
+            ran(&mut command, START, "bazhen start --login-env")
+        })
+    }
+
+    /// The same with `program`, `bazhen` or the daemon's own, typed in a terminal, which `script`
+    /// gives it. `program` leads the terminal's session.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn app_start_in_terminal(
+        &mut self,
+        program: &Path,
+        env: &[(&str, &str)],
+    ) -> Res<Ran> {
+        let [out, err] = ["terminal-out", "terminal-err"].map(|name| self.home.join(name));
+        let word = |path: &Path| super::programs::shell_word(&path.display().to_string());
+        let line = format!(
+            "exec {} start --login-env >{} 2>{}",
+            word(program),
+            word(&out),
+            word(&err)
+        );
+        self.app_started(|daemon| {
+            let mut command = Command::new("script");
+            let given = daemon.cli_command(&[]);
+            let given = given
+                .get_envs()
+                .filter_map(|(name, value)| Some((name, value?)));
+            command
+                .args(["-qfec", &line, "/dev/null"])
+                .env_clear()
+                .envs(given)
+                .env_remove("BAZHEN_HOME")
+                .envs(env.iter().copied());
+            let typed = ran(
+                &mut command,
+                START,
+                "bazhen start --login-env in a terminal",
+            )?;
+            Ok(Ran {
+                stdout: fs::read_to_string(&out)?,
+                stderr: format!("{}{}", fs::read_to_string(&err)?, typed.stdout),
+                code: typed.code,
+            })
+        })
+    }
+
+    /// `start`, run again on a port drawn afresh each time it finds its port taken.
+    #[cfg(target_os = "linux")]
+    fn app_started(&mut self, start: impl Fn(&Self) -> Res<Ran>) -> Res<Ran> {
+        port::retrying([self.port], |[port]| {
+            self.port = port;
+            let ran = start(self)?;
             let out = ran.out();
             Ok(if port::taken(&out, port) {
                 Start::Taken(out)

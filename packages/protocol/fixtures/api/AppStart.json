@@ -1,0 +1,80 @@
+[
+  {
+    "name": "example 1",
+    "wire": {
+      "socket": "/run/user/1000/bazhen/bazhen.sock",
+      "page": "http://127.0.0.1:7900",
+      "dataFolder": "/home/u/.local/share/bazhen",
+      "already": false,
+      "shell": "/usr/bin/fish",
+      "failed": "it didn't answer within 10 s"
+    },
+    "parsed": {
+      "socket": "/run/user/1000/bazhen/bazhen.sock",
+      "page": "http://127.0.0.1:7900",
+      "dataFolder": "/home/u/.local/share/bazhen",
+      "already": false,
+      "shell": "/usr/bin/fish",
+      "failed": "it didn't answer within 10 s"
+    }
+  },
+  {
+    "name": "example 2: Bazhen ran already",
+    "wire": {
+      "socket": "/run/user/1000/bazhen/bazhen.sock",
+      "page": "http://127.0.0.1:7900",
+      "already": true,
+      "shell": "/bin/zsh"
+    },
+    "parsed": {
+      "socket": "/run/user/1000/bazhen/bazhen.sock",
+      "page": "http://127.0.0.1:7900",
+      "already": true,
+      "shell": "/bin/zsh"
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "socket": "/run/user/1000/bazhen/bazhen.sock",
+      "page": "http://127.0.0.1:7900",
+      "dataFolder": "/home/u/.local/share/bazhen",
+      "already": false,
+      "shell": "/usr/bin/fish",
+      "failed": "it didn't answer within 10 s",
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "socket": "/run/user/1000/bazhen/bazhen.sock",
+      "page": "http://127.0.0.1:7900",
+      "dataFolder": "/home/u/.local/share/bazhen",
+      "already": false,
+      "shell": "/usr/bin/fish",
+      "failed": "it didn't answer within 10 s"
+    }
+  },
+  {
+    "name": "example 2: Bazhen ran already, with a field no version defines in each of its objects",
+    "wire": {
+      "socket": "/run/user/1000/bazhen/bazhen.sock",
+      "page": "http://127.0.0.1:7900",
+      "already": true,
+      "shell": "/bin/zsh",
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "socket": "/run/user/1000/bazhen/bazhen.sock",
+      "page": "http://127.0.0.1:7900",
+      "already": true,
+      "shell": "/bin/zsh"
+    }
+  }
+]

@@ -28,8 +28,8 @@ use bazhen_protocol::agents::{
 use bazhen_protocol::changes::AgentChangesResponse;
 use bazhen_protocol::computers::{ComputersResponse, ConnectComputerRequest};
 use bazhen_protocol::daemon::{
-    ApplyConfigResponse, DoctorResponse, EnvRefreshRequest, EnvRefreshResponse, ErrorResponse,
-    HealthResponse, ReloadConfigResponse, StopResponse,
+    AppStart, ApplyConfigResponse, DoctorResponse, EnvRefreshRequest, EnvRefreshResponse,
+    ErrorResponse, HealthResponse, ReloadConfigResponse, StopResponse,
 };
 use bazhen_protocol::detach_keys::DetachKeys;
 use bazhen_protocol::edge::{EdgeCheck, edge};
@@ -153,6 +153,7 @@ const MESSAGES: &[Message] = &[
     message("DoctorResponse", read::<DoctorResponse>),
     message("EnvRefreshRequest", at_edge::<EnvRefreshRequest>),
     message("EnvRefreshResponse", read::<EnvRefreshResponse>),
+    message("AppStart", read::<AppStart>),
     message("ErrorResponse", read::<ErrorResponse>),
     message("EscalateRequest", read::<EscalateRequest>),
     message("EscalateResponse", read::<EscalateResponse>),

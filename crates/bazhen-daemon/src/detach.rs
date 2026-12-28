@@ -3,10 +3,16 @@
 
 use std::fs::OpenOptions;
 use std::io::{Read as _, Seek as _, SeekFrom, Write};
+use std::os::fd::AsFd as _;
+use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitCode, Stdio};
 use std::time::{Duration, Instant};
 
+use bazhen_protocol::daemon::AppStart;
+use rustix::process::Pid;
+
+use crate::env::login::Failed;
 use crate::env::{Env, EnvRules, Fallback, hand_off};
 use crate::guard::LOOPBACK;
 use crate::port::Chosen;
@@ -55,6 +61,24 @@ pub(crate) struct Detach<'a> {
     pub(crate) env: &'a Env,
     pub(crate) rules: &'a EnvRules,
     pub(crate) waits: Waits,
+    /// Set where the desktop app started it, which reads what came of it.
+    pub(crate) app: Option<App<'a>>,
+}
+
+/// What moves a home, or its socket, in words to show.
+const MOVES_HOME: &str = if cfg!(target_os = "macos") {
+    "BAZHEN_HOME, an XDG folder or TMPDIR"
+} else {
+    "BAZHEN_HOME or an XDG folder"
+};
+
+/// What a start for the desktop app has found before the daemon is looked for.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct App<'a> {
+    pub(crate) shell: &'a str,
+    /// Why that login shell didn't say where the person's home is.
+    pub(crate) failed: Option<Failed>,
+    pub(crate) data_folder: &'a str,
 }
 
 /// Its environment by name alone: a value may be a secret of the user's.
@@ -69,6 +93,7 @@ impl std::fmt::Debug for Detach<'_> {
             .field("env", &self.env.keys().collect::<Vec<_>>())
             .field("rules", &self.rules)
             .field("waits", &self.waits)
+            .field("app", &self.app)
             .finish()
     }
 }
@@ -86,8 +111,16 @@ pub(crate) fn detach(o: &Detach<'_>, out: &mut dyn Write, err: &mut dyn Write) -
             return ExitCode::FAILURE;
         }
         Answer::Daemon { protocol_id } => {
+            let another = protocol_id.as_deref() != Some(o.protocol_id);
+            if let Some(app) = &o.app {
+                tell(o, app, Found::Running, out);
+                if another {
+                    let _ = writeln!(err, "warning: {ANOTHER_BUILD}");
+                }
+                return ExitCode::SUCCESS;
+            }
             let _ = writeln!(out, "bazhen is already running at {}", served_at(o));
-            if protocol_id.as_deref() != Some(o.protocol_id) {
+            if another {
                 let _ = writeln!(out, "  warning: {ANOTHER_BUILD}");
             }
             return ExitCode::SUCCESS;
@@ -115,18 +148,8 @@ pub(crate) fn detach(o: &Detach<'_>, out: &mut dyn Write, err: &mut dyn Write) -
             .flatten()
             .filter(|status| status.code() != Some(HELD_EXIT.into()));
         if matches!(probe(o.socket), Answer::Daemon { .. }) {
-            let _ = writeln!(out, "bazhen is running at {}", served_at(o));
-            let said = ours_in(&log, from);
-            if let Some(chosen) = Chosen::last_in(&said) {
-                let _ = writeln!(out, "{}", chosen.text());
-            }
-            if let Some(fallback) = Fallback::last_in(&said) {
-                let _ = writeln!(
-                    err,
-                    "warning: your login shell gave no environment: {}",
-                    fallback.text()
-                );
-            }
+            let own = is_served_by(o.socket, &mut daemon);
+            say_started(o, own, &ours_in(&log, from), out, err);
             return ExitCode::SUCCESS;
         }
         if let Some(status) = exited {
@@ -171,6 +194,88 @@ pub(crate) fn detach(o: &Detach<'_>, out: &mut dyn Write, err: &mut dyn Write) -
             );
         }
         std::thread::sleep(POLL);
+    }
+}
+
+/// Whether `daemon` is what listens on `socket`, by the process the kernel names there. One that lost
+/// the race to another start's runs on for a while, so that it runs doesn't say. Not known is no.
+fn is_served_by(socket: &Path, daemon: &mut Child) -> bool {
+    let listener =
+        UnixStream::connect(socket).and_then(|stream| bazhen_pid::peer_pid(stream.as_fd()));
+    // Asked after: until it is waited for, no other process has its pid.
+    matches!(daemon.try_wait(), Ok(None))
+        && listener.is_ok_and(|pid| pid == Pid::from_child(daemon))
+}
+
+/// Says that Bazhen came up, what `said`, the daemon's own log, has of the start, and to the desktop
+/// app where it answers. It is this start's `own` unless another's came first.
+fn say_started(o: &Detach<'_>, own: bool, said: &str, out: &mut dyn Write, err: &mut dyn Write) {
+    let fallback = Fallback::last_in(said);
+    if let Some(app) = &o.app {
+        let found = if own {
+            Found::Started(fallback)
+        } else {
+            Found::Running
+        };
+        tell(o, app, found, out);
+    } else {
+        let _ = writeln!(out, "bazhen is running at {}", served_at(o));
+    }
+    if let Some(chosen) = Chosen::last_in(said) {
+        let beside: &mut dyn Write = if o.app.is_some() { err } else { out };
+        let _ = writeln!(beside, "{}", chosen.text());
+    }
+    if let Some(fallback) = fallback {
+        let _ = writeln!(
+            err,
+            "warning: your login shell gave no environment: {}",
+            fallback.text()
+        );
+    }
+    if let Some(App {
+        failed: Some(_),
+        data_folder,
+        ..
+    }) = o.app
+        && own
+    {
+        let _ = writeln!(
+            err,
+            "Bazhen keeps its data in {data_folder}. If your shell's files set {MOVES_HOME}, this \
+             isn't the Bazhen your terminals use"
+        );
+    }
+}
+
+/// The daemon that answers a start for the desktop app.
+#[derive(Debug, Clone, Copy)]
+enum Found {
+    /// This start's own, with what it fell back on.
+    Started(Option<Fallback>),
+    /// Another start's, whose data folder this one can't know: the socket may be the same for two.
+    Running,
+}
+
+/// Tells the desktop app where Bazhen answers, in one line.
+fn tell(o: &Detach<'_>, app: &App<'_>, found: Found, out: &mut dyn Write) {
+    let (data_folder, already, failed) = match found {
+        Found::Started(fallback) => {
+            let failed = app.failed.or(fallback.map(|f| f.why));
+            (Some(app.data_folder), false, failed)
+        }
+        Found::Running => (None, true, app.failed),
+    };
+    let told = AppStart {
+        socket: o.socket.display().to_string(),
+        page: served_at(o),
+        data_folder: data_folder.map(str::to_owned),
+        already,
+        shell: app.shell.to_owned(),
+        failed: failed.map(|why| why.why().to_owned()),
+    };
+    // A message of strings always serializes.
+    if let Ok(line) = serde_json::to_string(&told) {
+        let _ = writeln!(out, "{line}");
     }
 }
 
@@ -226,7 +331,12 @@ fn spawn(o: &Detach<'_>, log: &PathBuf) -> std::io::Result<(Child, u64)> {
         .stdout(out)
         .stderr(err)
         .env_clear()
-        .envs(hand_off(o.env, o.rules, at))
+        .envs(hand_off(
+            o.env,
+            o.rules,
+            at,
+            o.app.and_then(|app| app.failed),
+        ))
         .spawn()
         .map(|child| (child, from))
 }
@@ -259,6 +369,7 @@ mod tests {
             env: &env,
             rules: &EnvRules::default(),
             waits: WAITS,
+            app: None,
         };
         for shown in [format!("{detach:?}"), format!("{detach:#?}")] {
             assert!(!shown.contains("s3cret"), "{shown}");
@@ -309,6 +420,7 @@ mod tests {
                 env: &Env::new(),
                 rules: &EnvRules::default(),
                 waits: WAITS,
+                app: None,
             },
             &mut out,
             &mut err,
@@ -367,6 +479,10 @@ mod tests {
         }
     }
 
+    fn health() -> String {
+        format!(r#"{{"status":"ok","protocolId":"{PROTOCOL}"}}"#)
+    }
+
     /// Answers every health probe on `socket` as a daemon of this build, from a thread, once
     /// `first` returns, then creates `answering`.
     fn answers(socket: PathBuf, answering: PathBuf, first: impl FnOnce() + Send + 'static) {
@@ -375,7 +491,7 @@ mod tests {
             first();
             let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
             std::fs::write(&answering, b"").unwrap();
-            let body = format!(r#"{{"status":"ok","protocolId":"{PROTOCOL}"}}"#);
+            let body = health();
             for stream in listener.incoming() {
                 let mut stream = stream.unwrap();
                 let mut asked = Vec::new();
@@ -404,6 +520,16 @@ mod tests {
         dir: &Path,
         waits: Waits,
     ) -> (ExitCode, String, String, Duration) {
+        started_for(None, exe, dir, waits)
+    }
+
+    /// As `started_waiting`, for the desktop app where `app` is given.
+    fn started_for(
+        app: Option<App<'_>>,
+        exe: &Path,
+        dir: &Path,
+        waits: Waits,
+    ) -> (ExitCode, String, String, Duration) {
         let env: Env = [("PATH".into(), "/usr/bin:/bin".into())].into();
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let begun = Instant::now();
@@ -417,6 +543,7 @@ mod tests {
                 env: &env,
                 rules: &EnvRules::default(),
                 waits,
+                app,
             },
             &mut out,
             &mut err,
@@ -445,6 +572,155 @@ mod tests {
                  bazhen can't listen on http://127.0.0.1:1: Address already in use\n",
                 dir.path().join("daemon.log").display()
             )
+        );
+    }
+
+    const APP: App<'_> = App {
+        shell: "/bin/zsh",
+        failed: None,
+        data_folder: "/data/bazhen",
+    };
+
+    /// What `app` is told by a start in `dir` that succeeds, its socket left out once it is seen to
+    /// be the one there, and what the start said beside it.
+    fn told(app: App<'_>, exe: &Path, dir: &Path) -> (AppStart, String) {
+        let (code, out, err, _) = started_for(Some(app), exe, dir, WAITS);
+        assert_eq!((code, out.lines().count()), (ExitCode::SUCCESS, 1), "{err}");
+        let told: AppStart = serde_json::from_str(&out).unwrap();
+        assert_eq!(told.socket, dir.join("bazhen.sock").display().to_string());
+        let socket = String::new();
+        (AppStart { socket, ..told }, err)
+    }
+
+    /// Answers `ARGV[2]` on the socket `ARGV[0]` until `ARGV[1]` is there, for 30 s at most.
+    const SERVES: &str = r#"use IO::Socket::UNIX; $SIG{PIPE} = "IGNORE";
+        my ($path, $release, $body) = @ARGV;
+        my $socket = IO::Socket::UNIX->new(Local => $path, Listen => 8) or die "$path: $!";
+        my $end = time + 30;
+        until (-e $release || time > $end) {
+            my $ready = ""; vec($ready, fileno($socket), 1) = 1;
+            next unless select($ready, undef, undef, 0.02) > 0;
+            my $client = $socket->accept or next;
+            my $asked = "";
+            while ($asked !~ /\r\n\r\n$/) { sysread($client, my $byte, 1) or last; $asked .= $byte }
+            print $client "HTTP/1.1 200 OK\r\ncontent-length: ", length $body, "\r\n\r\n$body";
+        }"#;
+
+    /// The same of a start whose own daemon runs `script`, then answers.
+    fn told_once_up(name: &str, app: App<'_>, script: &str) -> (AppStart, String) {
+        let dir = crate::testing::TempDir::new(name);
+        let dir = dir.path();
+        let serves = format!(
+            "{script}\nexec perl -e '{SERVES}' '{}' '{}' '{}'",
+            dir.join("bazhen.sock").display(),
+            dir.join(RELEASE).display(),
+            health()
+        );
+        told(app, &stand_in(dir, &serves), dir)
+    }
+
+    /// The same of a start that another's daemon came before, its own still alive.
+    fn told_after_losing(name: &str, app: App<'_>) -> (AppStart, String) {
+        let dir = crate::testing::TempDir::new(name);
+        let dir = dir.path();
+        let up = dir.join("up");
+        let release = until_there(&dir.join(RELEASE));
+        let exe = stand_in(dir, &format!("touch '{}'\n{release}", up.display()));
+        answers(dir.join("bazhen.sock"), dir.join("answering"), move || {
+            appeared(&up);
+        });
+        told(app, &exe, dir)
+    }
+
+    fn told_of(data_folder: Option<&str>, already: bool, failed: Option<&str>) -> AppStart {
+        AppStart {
+            socket: String::new(),
+            page: URL.to_owned(),
+            data_folder: data_folder.map(str::to_owned),
+            already,
+            shell: APP.shell.to_owned(),
+            failed: failed.map(str::to_owned),
+        }
+    }
+
+    #[test]
+    fn tells_the_app_in_one_line_where_its_bazhen_answers_and_keeps_its_data() {
+        assert_eq!(
+            told_once_up("detach-app", APP, "true"),
+            (told_of(Some(APP.data_folder), false, None), String::new())
+        );
+    }
+
+    #[test]
+    fn warns_the_app_whose_login_shell_gave_no_answer_that_a_terminal_may_use_another_home() {
+        let fallback = Fallback {
+            why: Failed::TimedOut,
+            inside: None,
+        };
+        let app = App {
+            failed: Some(fallback.why),
+            ..APP
+        };
+        let logs = format!("cat >&2 <<'END'\n{}\nEND", fallback.logged());
+        let (told, err) = told_once_up("detach-app-fell-back", app, &logs);
+        let why = "it didn't answer within 10 s";
+        assert_eq!(told, told_of(Some(APP.data_folder), false, Some(why)));
+        let moves = if cfg!(target_os = "macos") {
+            "BAZHEN_HOME, an XDG folder or TMPDIR"
+        } else {
+            "BAZHEN_HOME or an XDG folder"
+        };
+        assert_eq!(
+            err,
+            format!(
+                "warning: your login shell gave no environment: {}\nBazhen keeps its data in \
+                 /data/bazhen. If your shell's files set {moves}, this isn't the Bazhen your \
+                 terminals use\n",
+                fallback.text()
+            )
+        );
+    }
+
+    /// A daemon that lost the race runs on for a while before it sees that and exits.
+    #[test]
+    fn claims_no_other_starts_daemon_while_its_own_still_runs_and_says_why_its_shell_failed() {
+        let app = App {
+            failed: Some(Failed::TimedOut),
+            ..APP
+        };
+        let why = Failed::TimedOut.why();
+        assert_eq!(
+            told_after_losing("detach-app-lost", app),
+            (told_of(None, true, Some(why)), String::new())
+        );
+    }
+
+    #[test]
+    fn says_why_the_shell_it_asked_failed_though_its_daemons_log_does_not() {
+        let app = App {
+            failed: Some(Failed::Unanswered),
+            ..APP
+        };
+        let (told, _) = told_once_up("detach-app-unlogged", app, "true");
+        let why = Failed::Unanswered.why();
+        assert_eq!(told, told_of(Some(APP.data_folder), false, Some(why)));
+    }
+
+    /// Its login shell may name another folder than the one that daemon uses, on the same socket.
+    #[test]
+    fn tells_the_app_of_a_bazhen_that_ran_already_and_claims_no_data_folder_for_it() {
+        let dir = crate::testing::TempDir::new("detach-app-already");
+        let dir = dir.path();
+        let answering = dir.join("answering");
+        answers(dir.join("bazhen.sock"), answering.clone(), || ());
+        appeared(&answering);
+        // No child is waited for: a start that made one would write its own.
+        std::fs::write(dir.join("pid"), i32::MAX.to_string()).unwrap();
+        let found = told(APP, &stand_in(dir, "exit 1"), dir);
+        assert_eq!(found, (told_of(None, true, None), String::new()));
+        assert_eq!(
+            std::fs::read_to_string(dir.join("pid")).unwrap(),
+            i32::MAX.to_string()
         );
     }
 

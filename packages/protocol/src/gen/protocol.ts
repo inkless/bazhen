@@ -69,6 +69,9 @@ export type AnswerOption = z.infer<typeof AnswerOption>;
 export const AppKey = z.object({ action: z.string().max(64), chords: z.array(z.string().max(64)).max(4) });
 export type AppKey = z.infer<typeof AppKey>;
 
+export const AppStart = z.object({ already: z.boolean(), dataFolder: z.string().optional(), failed: z.string().optional(), page: z.string(), shell: z.string(), socket: z.string() });
+export type AppStart = z.infer<typeof AppStart>;
+
 export const ApplyConfigResponse = z.object({ afterRestart: z.array(z.string()), applied: z.array(z.string()), mistakes: z.array(z.string()) });
 export type ApplyConfigResponse = z.infer<typeof ApplyConfigResponse>;
 

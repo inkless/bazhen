@@ -488,6 +488,7 @@ pub(crate) const HUMANS_ONLY: &[(&str, &str)] = &[
     ("/v1/programs/:name/stop", "stop a program"),
     ("/v1/programs/:name/try", "run a program"),
     ("/v1/config/reload", "press Reload in Settings"),
+    ("/v1/daemon/env/ask", "press Look again"),
     ("/v1/approver/try", "try the automatic approver"),
     (
         "/v1/needs/:id/reopen",

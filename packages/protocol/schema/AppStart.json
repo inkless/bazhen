@@ -1,0 +1,31 @@
+{
+  "$id": "AppStart",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "already": {
+      "type": "boolean"
+    },
+    "dataFolder": {
+      "type": "string"
+    },
+    "failed": {
+      "type": "string"
+    },
+    "page": {
+      "type": "string"
+    },
+    "shell": {
+      "type": "string"
+    },
+    "socket": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "socket",
+    "page",
+    "already",
+    "shell"
+  ],
+  "type": "object"
+}

@@ -51,6 +51,6 @@
     "VIEW_SUBS_PER_SOCKET": 64,
     "VISIBILITY_HEARTBEAT_MS": 30000
   },
-  "reason": "A paired browser proves itself with a key of its own and shows a pass; it has no cookie.",
-  "revision": 12
+  "reason": "A paired browser may have the login shell asked again, at `/v1/daemon/env/ask`.",
+  "revision": 13
 }

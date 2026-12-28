@@ -257,7 +257,8 @@ fn launchds(printed: &str) -> Option<Env> {
 
 /// Why a login shell gave no environment, by a fixed name: what `bazhen start` repeats of the log
 /// is only ever one of these.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub(crate) enum Failed {
     Unstarted,
     TimedOut,
@@ -277,7 +278,8 @@ impl Failed {
 }
 
 /// The environment `shell` has as a login shell over `env`, once its rc files have run, by having
-/// it run `printer`. The shell is given no input and no terminal, and `limit` to end in.
+/// it run `printer`. The shell is given no input, and `limit` to end in. The caller has no
+/// terminal: a shell with job control would stop itself in that one's background.
 pub(crate) async fn ask(
     shell: &str,
     env: &Env,

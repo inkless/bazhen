@@ -44,6 +44,8 @@ mod launch;
 mod launch_options;
 mod launchers;
 mod lifecycle;
+#[cfg(target_os = "linux")]
+mod login_env;
 mod mail;
 mod models;
 mod notes;

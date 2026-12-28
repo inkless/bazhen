@@ -728,10 +728,31 @@ impl Daemon {
         Ok(Blocked { socket, mode })
     }
 
-    /// The working directory of the daemon serving this home, found by its environment rather
-    /// than as a child, since `bazhen start` detaches it.
+    /// The working directory of the daemon serving this home.
     #[cfg(target_os = "linux")]
     pub(crate) fn daemon_cwd(&self) -> Res<PathBuf> {
+        Ok(fs::read_link(self.daemon_proc()?.join("cwd"))?)
+    }
+
+    /// The environment that daemon was started with, but for the record of it that `bazhen start`
+    /// hands it.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn own_env(&self) -> Res<std::collections::BTreeMap<String, String>> {
+        let environ = fs::read(self.daemon_proc()?.join("environ"))?;
+        Ok(environ
+            .split(|b| *b == 0)
+            .filter_map(|var| {
+                let var = String::from_utf8_lossy(var);
+                let (name, value) = var.split_once('=')?;
+                (name != "BAZHEN_CAPTURE").then(|| (name.to_owned(), value.to_owned()))
+            })
+            .collect())
+    }
+
+    /// Where `/proc` has the daemon serving this home, found by its environment rather than as a
+    /// child, since `bazhen start` detaches it.
+    #[cfg(target_os = "linux")]
+    fn daemon_proc(&self) -> Res<PathBuf> {
         let home = format!("BAZHEN_HOME={}", self.home.display());
         let binary = self.home.join("target/release/bazhen-daemon");
         for entry in fs::read_dir("/proc")?.flatten() {
@@ -744,7 +765,7 @@ impl Daemon {
                 continue;
             };
             if exe == binary && environ.split(|b| *b == 0).any(|var| var == home.as_bytes()) {
-                return Ok(fs::read_link(proc.join("cwd"))?);
+                return Ok(proc);
             }
         }
         Err(format!("no daemon for {}", self.home.display()).into())
