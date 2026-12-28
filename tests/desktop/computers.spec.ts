@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
-import type { ElectronApplication, Page } from "@playwright/test";
+import type { ElectronApplication, Locator, Page } from "@playwright/test";
 import { type Desktop, type Launcher, type StandIn, expect, standIn, test } from "./desktop.ts";
 
 const ID = `host_${"1".repeat(32)}`;
@@ -69,7 +69,7 @@ const isSeen = ({ app }: Desktop, page: Page) =>
  * Waits until `page` has drawn. Until then the browser drops each key and click in it, though it is
  * loaded, and lets only the mouse's moves through, so a hover doesn't show that it takes a press.
  */
-const untilDrawn = (page: Page) =>
+const untilDrawn = (page: { evaluate(look: () => boolean): Promise<boolean> }) =>
   expect
     .poll(() =>
       page.evaluate(() => performance.getEntriesByName("first-contentful-paint").length > 0),
@@ -366,6 +366,86 @@ test("opens the browser for another computer's page once for a press, and never 
   await other.waitForTimeout(500);
   expect(await running.opened()).toEqual([]);
   await press(other, "Twice");
+  await expect.poll(running.opened).toHaveLength(1);
+  await other.waitForTimeout(500);
+  expect(await running.opened()).toHaveLength(1);
+});
+
+/** Has `page` hold `html` in a frame with `sandbox`, which Chromium runs in a process of its own. */
+async function framedIn(page: Page, sandbox: string, html: string) {
+  await page.evaluate(
+    ([may = "", srcdoc = ""]) => {
+      const frame = Object.assign(document.createElement("iframe"), { title: "A page", srcdoc });
+      frame.setAttribute("sandbox", may);
+      document.body.append(frame);
+    },
+    [sandbox, html],
+  );
+  return page.frameLocator('iframe[title="A page"]');
+}
+/** Presses `one`, which is in a frame of `page`, as a mouse does. */
+async function pressIn(page: Page, one: Locator, button: "left" | "middle" = "left") {
+  const box = await found(() => one.boundingBox());
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  await untilDrawn(page);
+  // The frame's own page, which draws by itself.
+  await untilDrawn(one);
+  await expect
+    .poll(async () => {
+      await page.mouse.move(x, y);
+      return one.evaluate((at) => at.matches(":hover"));
+    })
+    .toBe(true);
+  await page.mouse.click(x, y, { button });
+}
+
+test("opens a site that an HTML file on another computer's page links to, once for a click", async ({
+  desktop,
+}) => {
+  const { running } = await beside(desktop);
+  await add(running);
+  const other = await otherPage(running);
+  await expect.poll(() => isSeen(running, other)).toBe(true);
+  // As the Notebook draws such a file: nothing runs in it, and a link to a site opens a tab.
+  const file = await framedIn(
+    other,
+    "allow-popups allow-popups-to-escape-sandbox",
+    `<!doctype html><base href="about:srcdoc" target="_self">
+    <a href="https://example.com/site" target="_blank" rel="noopener noreferrer">A site</a>`,
+  );
+  for (const [presses, button] of (["left", "middle"] as const).entries()) {
+    await pressIn(other, file.getByText("A site"), button);
+    await expect.poll(running.opened).toHaveLength(presses + 1);
+    await other.waitForTimeout(500);
+    expect(await running.opened()).toHaveLength(presses + 1);
+  }
+  expect(new Set(await running.opened())).toEqual(new Set(["https://example.com/site"]));
+});
+
+test("opens the browser for a frame of another computer's page once for a press, and never without", async ({
+  desktop,
+}) => {
+  const { running } = await beside(desktop);
+  await add(running);
+  const other = await otherPage(running);
+  await expect.poll(() => isSeen(running, other)).toBe(true);
+  const frame = await framedIn(
+    other,
+    "allow-scripts allow-popups allow-popups-to-escape-sandbox",
+    `<!doctype html><button>Twice</button>
+    <script>
+      document.querySelector("button").addEventListener("click", () => {
+        window.open("https://example.com/first");
+        window.open("https://example.com/second");
+      });
+      window.open("https://example.com/unasked");
+      document.body.dataset.asked = "";
+    </script>`,
+  );
+  await expect(frame.locator("body[data-asked]")).toBeAttached();
+  await other.waitForTimeout(500);
+  expect(await running.opened()).toEqual([]);
+  await pressIn(other, frame.getByText("Twice"));
   await expect.poll(running.opened).toHaveLength(1);
   await other.waitForTimeout(500);
   expect(await running.opened()).toHaveLength(1);

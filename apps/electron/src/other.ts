@@ -88,8 +88,12 @@ export async function openOther(
     );
     const page = one.view.webContents;
     page.setWebRTCIPHandlingPolicy("disable_non_proxied_udp");
+    // Of the page and of each frame in it, while `input-event` is of the page alone.
+    page.on("before-mouse-event", (_event, { type }) => {
+      if (type === "mouseUp") hand.pressed();
+    });
     page.on("input-event", (_event, { type }) => {
-      if (type === "mouseUp" || type === "gestureTap") hand.pressed();
+      if (type === "gestureTap") hand.pressed();
     });
     page.on("before-input-event", (_event, { type, key }) => {
       if (type === "keyDown" && key === "Enter") hand.pressed();
