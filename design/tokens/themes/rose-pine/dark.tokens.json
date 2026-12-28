@@ -147,8 +147,8 @@
     "link": {
       "$value": {
         "colorSpace": "oklch",
-        "components": [0.8219, 0.0543, 209.56],
-        "hex": "#9ccfd8"
+        "components": [0.776, 0.0945, 304.99],
+        "hex": "#c4a7e7"
       }
     },
     "on-selected": {

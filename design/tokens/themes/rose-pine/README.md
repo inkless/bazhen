@@ -10,3 +10,5 @@ in its pine, a blue. What is not as Rosé Pine has it:
   screen can't show it so strong.
 - The colours of the role icons, the greys between its own and the ground of what is picked are
   Bazhen's choice, near Rosé Pine's own: they must be told apart by every kind of sight.
+- In dark a link is in its iris: its foam, which is what Bazhen's blue is here, is too near the
+  text's white.
