@@ -36,7 +36,7 @@ struct Here {
 impl Here {
     /// Its `ssh` reads the configuration `hosts` alone.
     fn start(hosts: &str) -> Res<Self> {
-        let mut daemon = Daemon::unstarted()?;
+        let mut daemon = Daemon::released()?;
         let config = daemon.home.join("ssh_config");
         fs::write(&config, hosts)?;
         fs::set_permissions(&config, fs::Permissions::from_mode(0o600))?;
@@ -110,8 +110,15 @@ struct WithBob {
     _other: Other,
 }
 
+/// Closes `bob`, on a Bazhen started for it where none runs, and puts the config back.
+const WITHOUT_BOB: &str = "test ! -e ~/config.before || { \
+     bazhen start; bazhen agents close bob --confirm-busy; bazhen stop; \
+     mv ~/config.before ~/.config/bazhen/config.toml; }";
+
 impl WithBob {
     fn start() -> Res<Self> {
+        // A test that failed half way leaves its own.
+        done(WITHOUT_BOB)?;
         done(&format!(
             "rm -f ~/write-to; cat > ~/bob.sh <<'END'\n{BOB}\nEND"
         ))?;
@@ -128,9 +135,7 @@ impl WithBob {
 
 impl Drop for WithBob {
     fn drop(&mut self) {
-        let _ = done(
-            "bazhen agents close bob --force; mv ~/config.before ~/.config/bazhen/config.toml",
-        );
+        let _ = done(WITHOUT_BOB);
     }
 }
 
