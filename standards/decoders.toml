@@ -226,7 +226,6 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-pid/src/stat.rs::session_field" = "proc_stat"
 "crates/bazhen-pid/src/stat.rs::has_exited" = "proc_stat"
 "crates/bazhen-pid/src/stat.rs::has_ended" = "proc_stat"
-"crates/bazhen-pid/src/stat.rs::is_exiting" = "proc_stat"
 "crates/bazhen-holder/src/session.rs::member_state" = "proc_stat"
 "crates/bazhen-holder/src/process.rs::status_uid" = "proc_args"
 "crates/bazhen-holder/src/process.rs::status_credentials" = "proc_args"
@@ -241,7 +240,6 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-daemon/src/config/check.rs::mistakes" = "config"
 "crates/bazhen-pid/src/listener.rs::socket_inode" = "unix_diag"
 "crates/bazhen-pid/src/listener.rs::reply" = "unix_diag"
-"crates/bazhen-peer/src/tcp.rs::socket_ends" = "socket_fdinfo"
 "crates/bazhen-peer/src/listener.rs::unix_listener" = "socket_fdinfo"
 "crates/bazhen-peer/src/listener.rs::vnode_file" = "vnode_fdinfo"
 
@@ -1835,9 +1833,6 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-pid/src/listener.rs::listening_sockets" = """\
   receives the kernel's sock_diag datagrams and hands each whole to reply, which the unix_diag \
   target fuzzes; reads only reply's sockets and done"""
-"crates/bazhen-peer/src/tcp.rs::Proc::tables" = """\
-  reads /proc/net/tcp and tcp6 whole and returns their text unparsed; end hands each line to row, \
-  which the proc_net_tcp target fuzzes"""
 "crates/bazhen-peer/src/listener.rs::shown_by" = """\
   hands each socket's description to unix_listener and each vnode's to vnode_file, which the \
   socket_fdinfo and vnode_fdinfo targets fuzz"""
@@ -1851,28 +1846,6 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   reached only through unix_listener, which the socket_fdinfo target fuzzes"""
 "crates/bazhen-peer/src/listener.rs::short_at" = """\
   reached only through unix_listener, which the socket_fdinfo target fuzzes"""
-"crates/bazhen-peer/src/tcp.rs::descriptors_by" = """\
-  hands each socket's description to socket_ends, which the socket_fdinfo target fuzzes"""
-"crates/bazhen-peer/src/tcp.rs::open_of_link" = """\
-  compares a link with IO_URING and hands any other to socket_inode, which proc_net_tcp fuzzes"""
-"crates/bazhen-peer/src/tcp.rs::tcp_socket" = """\
-  reached only through socket_ends, which the socket_fdinfo target fuzzes"""
-"crates/bazhen-peer/src/tcp.rs::bytes_at" = """\
-  reached only through socket_ends, which the socket_fdinfo target fuzzes"""
-"crates/bazhen-peer/src/tcp.rs::int_at" = """\
-  reached only through socket_ends, which the socket_fdinfo target fuzzes"""
-"crates/bazhen-peer/src/tcp.rs::peers" = """\
-  reads a holder's descriptor link only through socket_inode, which the proc_net_tcp target \
-  fuzzes, comparing the inode it gives"""
-"crates/bazhen-peer/src/tcp.rs::zombie" = """\
-  reads a stat line's state only through start_time::stat_field, which the proc_stat target \
-  fuzzes, comparing it to Z"""
-"crates/bazhen-peer/src/tcp.rs::lone_zombie" = """\
-  reads a stat line only through zombie and start_time::stat_field, which the proc_stat target \
-  fuzzes, comparing num_threads (field 20) to 1"""
-"crates/bazhen-peer/src/tcp.rs::Proc::stat" = """\
-  reads /proc/<pid>/stat whole and returns its bytes unparsed; unseen hands them to \
-  start_time::start_ticks and stat_field, which the proc_stat target fuzzes"""
 "crates/bazhen-daemon/src/callers.rs::who" = """\
   reads the peer through Peers::read and the credentials through Stored; parses no bytes"""
 "crates/bazhen-daemon/src/callers.rs::identified_how" = """\
@@ -1939,10 +1912,7 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   hands a /proc/<pid>/stat line to has_exited, parent_field and start_ticks, which proc_stat \
   fuzzes"""
 "crates/bazhen-peer/src/lib.rs::stat_of" = """\
-  reads /proc/<pid>/stat whole, for step_in and is_exiting; parses nothing"""
-"crates/bazhen-peer/src/lib.rs::candidate_by" = """\
-  hands each /proc/<pid>/stat line it reads to is_exiting, which proc_stat fuzzes, and to step_in; \
-  parses no bytes itself"""
+  reads /proc/<pid>/stat whole, for step_in; parses nothing"""
 "crates/bazhen-holder/src/session.rs::supported" = """\
   reads /proc/self/stat for own_pid, which proc_stat fuzzes"""
 "crates/bazhen-runtime-holder/src/client.rs::HolderEvents::recv" = """\
