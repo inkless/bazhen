@@ -187,8 +187,11 @@ pub(super) struct TokenUsage {
 impl TokenUsage {
     /// How full it leaves the thread's context, when it says.
     pub(super) fn filled(&self) -> Option<Observed> {
-        let window = self.window;
-        self.held.map(|tokens| Observed::Filled { tokens, window })
+        self.held.map(|tokens| Observed::Filled {
+            tokens,
+            window: self.window,
+            share: None,
+        })
     }
 }
 

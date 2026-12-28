@@ -1993,6 +1993,7 @@ fn says_which_launcher_an_agent_whose_hooks_nothing_takes_was_started_through() 
             state: "running".to_owned(),
             harness: "codex".to_owned(),
             launcher: launcher.map(str::to_owned),
+            compact_window_tokens: None,
             environment: None,
             session: None,
             transcript: None,

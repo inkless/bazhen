@@ -24,7 +24,7 @@ use crate::channel::rpc::{Inbound, Rpc};
 use crate::commands::Commands;
 use crate::hooks::approvals::{Hold, ServerHold};
 use crate::hooks::channel::{served_on_each, served_with_session};
-use crate::reminders;
+use crate::reminders::{self, Filled};
 use crate::routes::Shared;
 use crate::writer::Writer;
 use reload::Clocks;
@@ -316,6 +316,7 @@ async fn inbound(
         offered: &[],
         session: bound_to.as_ref(),
         elsewhere: false,
+        launcher: None,
     };
     let ingested = harness.ingest(report, &context);
     let unloaded: Vec<SessionKey> = ingested
@@ -344,8 +345,8 @@ async fn inbound(
     }
     if let (Some(session), Some(agent)) = (&session, &agent) {
         for keyed in &ingested.observed {
-            if let Observed::Filled { tokens, window } = keyed.fact {
-                let due = reminders::reading(shared, agent, &session.0, (tokens, window)).await;
+            if let Some(filled) = Filled::told(&keyed.fact) {
+                let due = reminders::reading(shared, agent, &session.0, filled).await;
                 clocks.filled(shared, agent.clone(), session.clone(), on.clone(), due);
             }
         }

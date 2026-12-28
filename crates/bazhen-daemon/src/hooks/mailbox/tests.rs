@@ -776,6 +776,25 @@ fn mails_the_agent_its_reminder_as_its_memory_fills_up_and_once_it_was_shortened
 }
 
 #[test]
+fn mails_the_reminder_by_the_share_its_status_line_tells_of_the_size_it_is_shortened_at() {
+    let mut f = fixture(long());
+    f.shared =
+        f.shared
+            .clone()
+            .with_reminders(crate::testing::reminders(crate::testing::reminding(
+                RemindAt::Percent(70),
+            )));
+    f.post("UserPromptSubmit", &prompt("go", "p-1"));
+    let mailed = [69, 70, 69, 71].map(|share| {
+        let mut line = status_line("session-1", 300);
+        line["context_window"]["used_percentage"] = json!(share);
+        f.post("statusline", &line);
+        f.steps().iter().filter(|k| *k == "queued").count()
+    });
+    assert_eq!(mailed, [0, 1, 1, 1]);
+}
+
+#[test]
 fn reminds_an_agent_told_none_of_bazhens_words_of_nothing() {
     let mut f = fixture(long());
     f.shared =

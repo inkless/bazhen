@@ -128,9 +128,9 @@ pub(crate) fn served(world: World, launchers: &NamedLaunchers) -> Harnesses {
         socket,
         agent_cli,
     } = world;
-    let transcripts = TranscriptReader::new(Box::new(|message| {
+    let transcripts = Arc::new(TranscriptReader::new(Box::new(|message| {
         tracing::warn!("bazhen: {message}");
-    }));
+    })));
     let deps = HarnessDeps {
         new_session_id: Box::new(new_session_id),
         hook_command: hook_command(&hook),
@@ -147,7 +147,11 @@ pub(crate) fn served(world: World, launchers: &NamedLaunchers) -> Harnesses {
                 .ok()
                 .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
         }),
-        scan_transcript: Box::new(move |path, line| transcripts.scan(path, line)),
+        scan_transcript: Box::new({
+            let transcripts = Arc::clone(&transcripts);
+            move |path, line| transcripts.scan(path, line)
+        }),
+        scan_transcript_back: Box::new(move |path, line| transcripts.scan_back(path, line)),
         list_dir: Box::new(listed),
         now_ms: Box::new(|| {
             std::time::SystemTime::now()

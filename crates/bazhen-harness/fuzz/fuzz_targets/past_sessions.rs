@@ -22,6 +22,7 @@ fuzz_target!(|text: &str| {
         home: "/home/u".to_owned(),
         read_file: Box::new(|_| None),
         scan_transcript: Box::new(move |_, line| lines.iter().any(|l| line(l))),
+        scan_transcript_back: Box::new(|_, _| false),
         list_dir: Box::new(|_| {
             vec![Listed {
                 name: format!("{SESSION}.jsonl"),

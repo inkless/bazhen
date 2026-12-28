@@ -24,6 +24,11 @@ const REFUSED: &str = "wrapper: no model named claude-unknown";
 /// `exec` or nothing. Only the wrapper names `model`, so an agent that takes a turn went through
 /// it.
 fn daemon(model: &FakeAnthropic, run: &str) -> Res<Daemon> {
+    daemon_with(model, run, "")
+}
+
+/// As [`daemon`], with more `settings` of config.toml.
+fn daemon_with(model: &FakeAnthropic, run: &str, settings: &str) -> Res<Daemon> {
     let mut daemon = Daemon::unstarted()?;
     let wrapper = daemon.home.join("wrapper");
     fs::write(
@@ -43,7 +48,7 @@ fn daemon(model: &FakeAnthropic, run: &str) -> Res<Daemon> {
     fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o755))?;
     daemon.write_config(&format!(
         "[agents]\nstart_deadline_seconds = 10\n\
-         [launchers.gateway]\ntool = \"claude-code\"\ncommand = [{:?}, \"claude\"]\n",
+         [launchers.gateway]\ntool = \"claude-code\"\ncommand = [{:?}, \"claude\"]\n{settings}",
         wrapper.display().to_string()
     ))?;
     daemon.restart()?;
@@ -177,6 +182,64 @@ fn an_agent_started_through_a_wrapper_is_mailed_bazhens_reminder_once_its_memory
     let (mail, agent) = daemon.explained(run()).unwrap();
     assert!(
         matches!(&mail[..], [(to, body)] if *to == agent && body.starts_with(SHORTENED)),
+        "{mail:?}"
+    );
+}
+
+/// How the reminder Bazhen ships for a memory that is nearly full begins.
+const NEARLY_FULL: &str = "Your memory is nearly full";
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn an_agent_started_through_a_wrapper_says_how_full_it_is_and_is_mailed_the_first_reminder_once() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeAnthropic::start().unwrap();
+    let settings = "[memory]\nremind_at = \"10%\"\n";
+    let daemon = daemon_with(&model, "exec", settings).unwrap();
+    let run = || -> Res<_> {
+        let launched = daemon.launch_agent_with(json!({
+            "idempotencyKey": "fills",
+            "launcher": "gateway",
+            "launcherDigest": shown(&daemon)?,
+            "model": "claude-opus-5-5",
+            "preset": "worker",
+        }))?;
+        let agent = launched.agent_id.as_str();
+        assert_eq!(started(&daemon, agent)?, AgentState::Running);
+        daemon.doing_becomes(agent, ActivityValue::Idle, UP)?;
+        daemon.prompt(&launched, "hello there")?;
+        wait_within("the first answer's size", UP, || {
+            let usage = daemon.shown_agent(agent)?.usage;
+            Ok(usage.is_some_and(|usage| usage.context_used_percent == Some(0.0)))
+        })?;
+        // Twice, as a turn's end may come before its answer is in the transcript.
+        for fill in ["fill up", "fill up more"] {
+            daemon.prompt(&launched, &format!("{fill} [[fake:holds:40000]]"))?;
+            wait_within(&format!("the turn of {fill:?}"), UP, || {
+                Ok(model.requests().iter().any(|r| r.contains(fill)))
+            })?;
+            daemon.doing_becomes(agent, ActivityValue::Idle, UP)?;
+        }
+        wait_within("the model sent the first reminder", UP, || {
+            Ok(model.requests().iter().any(|r| r.contains(NEARLY_FULL)))
+        })?;
+        daemon.doing_becomes(agent, ActivityValue::Idle, UP)?;
+        let told: Vec<(String, String)> = daemon.store_rows(
+            "SELECT payload, type FROM events WHERE type = 'agent.usage' ORDER BY id",
+        )?;
+        let mail: Vec<(String, String)> =
+            daemon.store_rows("SELECT agent_session_id, body FROM mailbox ORDER BY rowid")?;
+        Ok((told, mail, agent.to_owned()))
+    };
+    let (told, mail, agent) = daemon.explained(run()).unwrap();
+    // 40,000 tokens of the 400k its model is shortened at.
+    let tenth = r#""contextUsedPercent":10"#;
+    assert!(
+        told.iter().any(|(usage, _)| usage.contains(tenth)),
+        "{told:?}"
+    );
+    assert!(
+        matches!(&mail[..], [(to, body)] if *to == agent && body.starts_with(NEARLY_FULL)),
         "{mail:?}"
     );
 }

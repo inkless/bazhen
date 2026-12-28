@@ -288,6 +288,7 @@ async fn read_one(
             offered: &[],
             session: session.as_ref(),
             elsewhere: false,
+            launcher: None,
         },
     );
     let Some(sign) = ingested.observed.iter().find_map(|keyed| match keyed.fact {

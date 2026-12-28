@@ -99,12 +99,18 @@ room between the two sizes: a harness may shorten some tens of thousands of toke
 needs some to act on the reminder. With a small size, such as 100k, set a lower `remind_at`, such as
 `"50%"`.
 
-- A share is of `shorten_at`, or of the model's window where that is smaller or no size is set.
+- A share is of `shorten_at`, or of the model's window where that is smaller. With no size set, it is of
+  the size the harness shortens at by itself where that is known, and else of the window. Claude Code says
+  it from version 2.1.336 on: near 400k on its current models, though their window is a million.
 - A `remind_at` in tokens must be below `shorten_at`, or the daemon doesn't start. An agent whose window or
   own `--compact-window` is at or below it never gets the first reminder.
 - An agent already past `remind_at` when the daemon starts, or when you apply a new one, gets the first
   reminder only after its memory was shortened and filled up again.
-- A Claude Code agent started through a launcher doesn't say how full it is, so it gets only the second.
+- For a Claude Code agent started through a launcher, Bazhen reads how full it is from the end of its
+  conversation's file, at the end of each tool call and turn. With no `shorten_at`, it takes 400k for the
+  models Claude Code shortens there. For any other model a share has nothing to be of, so the agent gets
+  only the second reminder: set `shorten_at`, or a `remind_at` in tokens. If you gave Claude Code another
+  size yourself, set the same `shorten_at`, or the first reminder comes at the wrong time.
 
 **To change a text,** write `nearly-full.md` or `shortened.md` in `~/.config/bazhen/reminders/`, up to
 8,000 characters. An empty file turns that reminder off. Claude Code gets a reminder as a message from

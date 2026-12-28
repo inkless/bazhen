@@ -46,6 +46,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "transcript_end"
+path = "fuzz_targets/transcript_end.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "models"
 path = "fuzz_targets/models.rs"
 test = false

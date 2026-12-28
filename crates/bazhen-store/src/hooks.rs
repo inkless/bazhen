@@ -28,6 +28,9 @@ pub struct AgentBinding {
     pub harness: String,
     /// The launcher it was started through, by its name; none for the harness's own command.
     pub launcher: Option<String>,
+    /// The tokens every start of it has its harness shorten its context at; none for the harness's
+    /// own.
+    pub compact_window_tokens: Option<u32>,
     pub environment: Option<String>,
     /// The session the agent is bound to, as its stored external ref names it.
     pub session: Option<ExternalRef>,
@@ -61,7 +64,7 @@ impl Reads<'_> {
     pub fn agent_binding(self, agent_id: &str) -> rusqlite::Result<Option<AgentBinding>> {
         let mut rows = self.0.prepare(
             "SELECT a.state, a.harness, a.environment_id, a.external_ref, a.transcript, t.state, t.locator,
-                    a.launcher, a.remote IS NOT NULL
+                    a.launcher, a.remote IS NOT NULL, a.compact_window
              FROM agent_sessions a LEFT JOIN terminals t ON t.id = a.terminal_id
              WHERE a.id = ?",
         )?;
@@ -74,6 +77,7 @@ impl Reads<'_> {
             state: row.get(0)?,
             harness: row.get(1)?,
             launcher: row.get(7)?,
+            compact_window_tokens: row.get(9)?,
             environment: row.get(2)?,
             session: external_ref.and_then(|text| serde_json::from_str(&text).ok()),
             transcript: row.get(4)?,
@@ -432,6 +436,7 @@ mod tests {
                     state: "running".to_owned(),
                     harness: "claude-code".to_owned(),
                     launcher: None,
+                    compact_window_tokens: None,
                     environment: Some(ENV.to_owned()),
                     session: Some(session("s-1")),
                     transcript: None,
@@ -443,6 +448,7 @@ mod tests {
                     state: "running".to_owned(),
                     harness: "claude-code".to_owned(),
                     launcher: None,
+                    compact_window_tokens: None,
                     environment: Some(ENV.to_owned()),
                     session: None,
                     transcript: None,
@@ -453,6 +459,18 @@ mod tests {
                 None,
             ]
         );
+    }
+
+    #[test]
+    fn reads_the_size_an_agents_launch_has_its_context_shortened_at() {
+        let dir = TempDir::new("binding-window");
+        let store = store(&dir, Some(BOUND));
+        let changed = store
+            .db
+            .execute("UPDATE agent_sessions SET compact_window = 400000", ());
+        assert_eq!(changed, Ok(1));
+        let read = binding(&store).map(|b| b.compact_window_tokens);
+        assert_eq!(read, Some(Some(400_000)));
     }
 
     #[test]

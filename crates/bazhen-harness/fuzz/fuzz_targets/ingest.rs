@@ -22,6 +22,7 @@ fuzz_target!(|input: (&str, &[u8])| {
         home: "/home/u".to_owned(),
         read_file: Box::new(|_| None),
         scan_transcript: Box::new(|_, _| false),
+        scan_transcript_back: Box::new(|_, _| false),
         list_dir: Box::new(|_| Vec::new()),
         now_ms: Box::new(|| 0),
         daemon_socket: String::new(),
@@ -38,6 +39,7 @@ fuzz_target!(|input: (&str, &[u8])| {
         offered: &offered,
         session: None,
         elsewhere: false,
+        launcher: None,
     };
     let read = claude.ingest(Report::Hook { event, payload }, &context);
     // The adapter reads the payload as lossy UTF-8, then as `prepared_json` makes it, which is none

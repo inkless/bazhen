@@ -72,6 +72,17 @@ pub struct IngestContext<'a> {
     /// Whether the agent works on another computer, as its launch recorded: what it asks there is
     /// answered on its own screen alone.
     pub elsewhere: bool,
+    /// The launcher the agent was started through, as far as a report is read by it; none for one
+    /// started by its harness's own command.
+    pub launcher: Option<ThroughLauncher>,
+}
+
+/// An agent started through a launcher, which may leave its harness no way to say how full its
+/// context is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ThroughLauncher {
+    /// The tokens its launch has its harness shorten its context at; none for the harness's own.
+    pub shortened_at: Option<u64>,
 }
 
 /// What an adapter read from one report.
@@ -214,6 +225,8 @@ pub enum Observed {
     Filled {
         tokens: u64,
         window: Option<u64>,
+        /// The whole percent it holds of the size its harness shortens it at, when the report says.
+        share: Option<u8>,
     },
     /// The model the session is on, from a harness that says it apart from its usage.
     Model(ModelInUse),
@@ -349,11 +362,11 @@ impl std::fmt::Debug for Observed {
                 .field("spent", spent)
                 .finish(),
             Self::Spent(value) => f.debug_tuple("Spent").field(value).finish(),
-            Self::Filled { tokens, window } => f
-                .debug_struct("Filled")
-                .field("tokens", tokens)
-                .field("window", window)
-                .finish(),
+            Self::Filled {
+                tokens,
+                window,
+                share,
+            } => write!(f, "Filled({tokens} of {window:?}, share {share:?})"),
             Self::Model(value) => f.debug_tuple("Model").field(value).finish(),
             Self::AccountLimits(value) => f.debug_tuple("AccountLimits").field(value).finish(),
             Self::Unloaded => f.write_str("Unloaded"),

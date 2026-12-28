@@ -3,6 +3,7 @@
 //! hooks with the launch, beside the user's own, so nothing is written to the user's settings.
 
 mod asks;
+mod context;
 mod hook;
 mod models;
 pub(crate) mod one_answer;
@@ -15,9 +16,10 @@ use crate::HarnessId;
 use crate::js::Js;
 use crate::{
     ActivitySource, AgentRef, Answer, BoxFuture, Capabilities, ChannelPort, Delivery, Evidence,
-    Harness, HarnessDeps, HarnessDoctor, IngestContext, Ingested, LaunchError, LaunchRequest,
-    LaunchSpec, LauncherFile, Listen, MailRefusal, Model, Outgoing, PastSession, Pending, PushPort,
-    Pushed, ReadySource, Report, Resolution, RunPort, Session, SessionRef, Waiting,
+    Gate, Harness, HarnessDeps, HarnessDoctor, IngestContext, Ingested, Keyed, LaunchError,
+    LaunchRequest, LaunchSpec, LauncherFile, Listen, MailRefusal, Model, Observed, Origin,
+    Outgoing, PastSession, Pending, PushPort, Pushed, ReadySource, Report, Resolution, RunPort,
+    Session, SessionRef, ThroughLauncher, Waiting,
 };
 use bazhen_protocol::agents::{ActivityValue, ExternalRef, ExternalRefKind, PermissionMode};
 use bazhen_protocol::shells::TuiTheme;
@@ -243,6 +245,24 @@ impl ClaudeCode {
     /// Whether a transcript holds a conversation `--resume` can load.
     fn holds_conversation(&self, transcript: &str) -> bool {
         (self.deps.scan_transcript)(transcript, &mut is_conversation_entry)
+    }
+
+    /// How full its session's context is as an answer of an agent's own ends, its tool call or its
+    /// turn over, by the transcript the hook names. For an agent started through a `launcher`
+    /// alone: any other's status line says it.
+    fn filled(
+        &self,
+        event: &str,
+        origin: &Origin,
+        launcher: ThroughLauncher,
+    ) -> Option<[Observed; 2]> {
+        let asks = matches!(event, "PostToolUse" | "Stop" | "StopFailure");
+        if !asks || origin.subagent.is_some() {
+            return None;
+        }
+        let transcript = origin.transcript.as_deref()?;
+        let scan_back = &self.deps.scan_transcript_back;
+        context::filled(scan_back, transcript, launcher.shortened_at)
     }
 
     /// The TUI with its hooks; Claude Code reads a theme in its settings ahead of the user's own,
@@ -618,7 +638,16 @@ impl Harness for ClaudeCode {
     fn ingest(&self, report: Report<'_>, context: &IngestContext<'_>) -> Ingested {
         match (report, context.agent) {
             (Report::Hook { event, payload }, Some(agent)) => match Js::parse(payload) {
-                Some(payload) => hook::ingest(event, &payload, agent, context.offered),
+                Some(payload) => {
+                    let mut read = hook::ingest(event, &payload, agent, context.offered);
+                    let filled = context
+                        .launcher
+                        .and_then(|launcher| self.filled(event, read.origin.as_ref()?, launcher));
+                    let of_session = |fact| Keyed::agent(agent, Gate::InSession, fact);
+                    read.observed
+                        .extend(filled.into_iter().flatten().map(of_session));
+                    read
+                }
                 None => Ingested::nothing(),
             },
             _ => Ingested::nothing(),
