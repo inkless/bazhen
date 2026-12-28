@@ -1216,6 +1216,8 @@ enum Kind {
     Closed,
     /// A caller through a forwarder, with no device paired through it.
     Unpaired,
+    /// A browser that asked to be paired and wasn't, for this reason.
+    NotPaired(&'static str),
     /// A caller identified through the writer's connection, as no reader could open the store.
     Unopened,
 }
@@ -1316,6 +1318,14 @@ impl Warned {
     /// Says an agent was refused what isn't open to it, for `why`.
     pub(crate) fn closed(&self, why: &str) {
         self.warn(Kind::Closed, &format!("refused a caller: {why}"));
+    }
+
+    /// Says a browser that asked to be paired wasn't, for `why`, which holds nothing it sent.
+    pub(crate) fn not_paired(&self, why: &'static str) {
+        self.warn(
+            Kind::NotPaired(why),
+            &format!("didn't pair a browser: {why}"),
+        );
     }
 
     /// Says a caller through a forwarder was refused for `why`.

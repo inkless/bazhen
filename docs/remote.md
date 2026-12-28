@@ -52,7 +52,9 @@ processes holding the connection, and it can't read `sshd`'s, so a browser on th
 once, through the forward, whatever `web.pairing` says.
 
 On the daemon host, run `bazhen devices pair`, and enter the code it prints on the page at
-`http://127.0.0.1:7900`, opened through the forward. The code works once, for 5 minutes. The browser
+`http://127.0.0.1:7900`, opened through the forward. The code works once, for 5 minutes, and only at
+the Bazhen of the computer the command names: a shell may be on another one. If the page doesn't take
+a code, it says why, as the daemon's log does. The browser
 stays paired until it goes 30 days unused, or loses its key.
 `bazhen devices` lists paired browsers and `bazhen devices revoke <id>` ends one, as Settings does
 in a paired browser, under Devices.

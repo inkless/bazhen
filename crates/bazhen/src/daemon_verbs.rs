@@ -384,6 +384,15 @@ pub(crate) fn pair(daemon: &Daemon, out: &mut Out) -> Result<Exit, Failed> {
         .split_at_checked(r.code.len() / 2)
         .unwrap_or((r.code.as_str(), ""));
     out.line(&format!("pairing code: {first}-{second}"));
+    // A shell may be on another computer than the browser's page, over ssh.
+    let computer = rustix::system::uname()
+        .nodename()
+        .to_string_lossy()
+        .into_owned();
+    out.line(&format!(
+        "it is for the Bazhen on {}, and for no other computer's",
+        printable(&computer)
+    ));
     out.line(&format!(
         "enter it in the browser to pair; it works once, until {}",
         local(&r.expires_at, "%H:%M:%S")

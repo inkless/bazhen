@@ -65,7 +65,8 @@ fn env_refresh_sends_this_shells_whole_environment_and_says_what_became_of_it() 
 }
 
 #[test]
-fn devices_pair_shows_a_code_to_enter_until_when_it_works_and_where_to_open() -> Res<()> {
+fn devices_pair_shows_a_code_whose_bazhen_it_is_for_until_when_it_works_and_where_to_open()
+-> Res<()> {
     let s = Scene::new()?;
     s.daemon.answer::<notices::PairingCodeResponse>(
         "POST /v1/pairing/codes",
@@ -74,15 +75,24 @@ fn devices_pair_shows_a_code_to_enter_until_when_it_works_and_where_to_open() ->
     let ran = s.bazhen(&["devices", "pair"])?;
     let out: Vec<&str> = ran.stdout.lines().collect();
     assert_eq!(ran.code, 0, "{}", ran.stderr);
-    assert_eq!(out.len(), 3, "{}", ran.stdout);
+    assert_eq!(out.len(), 4, "{}", ran.stdout);
     assert_eq!(out[0], "pairing code: ABCDE-23456");
-    assert!(
-        out[1].starts_with("enter it in the browser to pair; it works once, until ")
-            && !out[1].ends_with("until "),
-        "{}",
-        out[1]
+    let uname = std::process::Command::new("uname").arg("-n").output()?;
+    let computer = String::from_utf8(uname.stdout)?;
+    assert_eq!(
+        out[1],
+        format!(
+            "it is for the Bazhen on {}, and for no other computer's",
+            computer.trim()
+        )
     );
-    assert_eq!(out[2], "  open https://box.tail.ts.net");
+    assert!(
+        out[2].starts_with("enter it in the browser to pair; it works once, until ")
+            && !out[2].ends_with("until "),
+        "{}",
+        out[2]
+    );
+    assert_eq!(out[3], "  open https://box.tail.ts.net");
     Ok(())
 }
 
