@@ -465,11 +465,10 @@ fn says_what_an_agent_elsewhere_asks_on_its_screen_and_hands_over_no_request() {
     assert_eq!(asks(&state(json!([]), json!([]))), [[]]);
     let away = json!({ "session_id": "ses_one", "active": [], "permissions": [], "away": "gone" });
     assert_eq!(asks(&away), Vec::<Vec<_>>::new());
-    let request = json!({
-        "session_id": "ses_one", "cwd": "/w",
-        "request": { "id": "per_a", "sessionID": "ses_one", "action": "shell", "resources": ["ls"] },
-    });
-    assert_eq!(read("PermissionRequest", &request), Ingested::nothing());
+    let questions = form(&json!([field("Which?", "string", true)]));
+    for request in [permission("shell", &["ls"], None), questions] {
+        assert_eq!(read("PermissionRequest", &request), Ingested::nothing());
+    }
 }
 
 #[test]
