@@ -69,9 +69,12 @@ test("the new app opens on Needs you, and its bar's link goes back there", async
 test("a theme picked in Settings applies at once and outlives a reload", async ({ page }) => {
   await page.goto(appPage());
   await page.getByRole("link", { name: "Settings" }).click();
+  // The page is dark before the daemon is asked, and a reload meanwhile would call the request off.
+  const answered = page.waitForResponse((r) => r.url().endsWith("/v1/theme"));
   await page.getByRole("radiogroup", { name: "Theme" }).getByText("Dark").click();
   const html = page.locator("html");
   await expect(html).toHaveAttribute("data-theme", "dark");
+  expect((await answered).ok()).toBe(true);
   await page.reload();
   await expect(html).toHaveAttribute("data-theme", "dark");
   await expect(page.getByRole("radio", { name: "Dark" }).first()).toBeChecked();
