@@ -791,7 +791,7 @@ fn take(
     let queued = match queue_written(w, agents.harnesses(), &to, mail, fresh) {
         Ok(queued) => queued,
         Err(Sending::Gone { .. }) => return refused("agent_gone"),
-        Err(Sending::NoAgent(_) | Sending::Elsewhere(_)) => return refused("no_mail"),
+        Err(Sending::NoAgent(_) | Sending::Remote(_)) => return refused("no_mail"),
         Err(err) => return Err(err),
     };
     w.away_took(computer, id, &queued.message_id, message.heard.as_ref())?;
@@ -828,7 +828,7 @@ fn tell_refused(
     let why = why.why(to.as_str(), on);
     let note = format!("Your message {id} to {to} on the computer {on} didn't arrive: {why}.");
     match queue(w, agents.harnesses(), &sent.from, bazhen(&note), fresh) {
-        Ok(_) | Err(Sending::Gone { .. } | Sending::NoAgent(_) | Sending::Elsewhere(_)) => Ok(()),
+        Ok(_) | Err(Sending::Gone { .. } | Sending::NoAgent(_) | Sending::Remote(_)) => Ok(()),
         Err(err) => Err(err),
     }
 }

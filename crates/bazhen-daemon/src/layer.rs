@@ -1270,7 +1270,7 @@ impl Undelivered {
     pub const fn to_no_one(&self) -> bool {
         matches!(
             self.0,
-            Sending::NoAgent(_) | Sending::Gone { .. } | Sending::Elsewhere(_)
+            Sending::NoAgent(_) | Sending::Gone { .. } | Sending::Remote(_)
         )
     }
 
