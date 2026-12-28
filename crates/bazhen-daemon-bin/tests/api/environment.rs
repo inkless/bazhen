@@ -54,10 +54,8 @@ fn gives_agents_and_shells_the_persons_settings_where_an_agent_or_its_shell_star
         let names = ["GIT_EDITOR", "NEXT_HARNESS_SETTING"];
         assert_eq!(
             (of(&agent, &names), of(&shell, &names)),
-            (
-                vec![Some("the-persons"), None],
-                vec![Some("the-persons"), None]
-            ),
+            // The shell runs the login files itself.
+            (vec![Some("the-persons"), None], vec![None, None]),
             "{inside}"
         );
         let doctor = said(&daemon.bazhen(&["doctor"])?);

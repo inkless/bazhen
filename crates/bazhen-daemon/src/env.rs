@@ -182,7 +182,10 @@ pub(crate) fn hand_off(source: &Env, rules: &EnvRules, at: jiff::Timestamp) -> E
 /// doctor`, and when it was captured.
 #[derive(Clone, PartialEq, Eq)]
 pub(crate) struct Capture {
+    /// What agents start from.
     pub(crate) env: Env,
+    /// What shells start from, which run their login files themselves.
+    pub(crate) shells: Env,
     pub(crate) removed: Removed,
     pub(crate) at: String,
     /// The login shell asked for it; none for a daemon run in the foreground.
@@ -243,6 +246,7 @@ impl std::fmt::Debug for Capture {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Capture")
             .field("env", &self.env.keys().collect::<Vec<_>>())
+            .field("shells", &self.shells.keys().collect::<Vec<_>>())
             .field("removed", &self.removed)
             .field("at", &self.at)
             .field("asked", &self.asked)
@@ -335,10 +339,11 @@ pub(crate) async fn at_start(
         return started;
     };
     Step::Environment.begins();
-    let Answered { shell, env } = asks.ask(&started.env, whence, rules).await;
+    let Answered { shell, base, env } = asks.ask(&started.env, whence, rules).await;
     match env {
         Ok(answered) => Capture {
             env: answered.filtered.env,
+            shells: base,
             removed: answered.filtered.removed,
             at: format!("{:.3}", jiff::Timestamp::now()),
             asked: Some(LoginShell {
@@ -357,6 +362,7 @@ pub(crate) async fn at_start(
                     shell,
                     fallback: Some(fallback),
                 }),
+                shells: base,
                 env: login::outliving_login(started.env, whence, rules),
                 ..started
             }
@@ -367,6 +373,8 @@ pub(crate) async fn at_start(
 /// What the person's login shell was asked with, and what it answered.
 pub(crate) struct Answered {
     pub(crate) shell: String,
+    /// What a terminal app starts with, which a shell is given to run its login files over.
+    pub(crate) base: Env,
     /// Less what no process's environment can carry.
     pub(crate) env: Result<Refreshed, Failed>,
 }
@@ -400,6 +408,7 @@ impl Asks for Here {
             let answered = login::ask(&shell, &base, &self.printer, login::LIMIT).await;
             Answered {
                 shell,
+                base,
                 env: answered.map(|env| refreshed(&text(env), rules)),
             }
         })
@@ -425,6 +434,7 @@ pub(crate) fn capture(
     let Filtered { env, mut removed } = filter_env(source.iter().map(|(n, v)| (n, v)), rules);
     let Some((at, before, _)) = handoff(left(source)) else {
         return Capture {
+            shells: env.clone(),
             env,
             removed,
             at: format!("{now:.3}"),
@@ -437,6 +447,7 @@ pub(crate) fn capture(
         tally(&mut removed, &rule, count);
     }
     Capture {
+        shells: env.clone(),
         env,
         removed,
         at,
@@ -470,9 +481,11 @@ pub(crate) mod tests {
                 Ok(refreshed(&text(env), rules))
             };
             let shell = "/bin/echo-sh".to_owned();
+            let base = starter.clone();
             Box::pin(async move {
                 Answered {
                     shell,
+                    base,
                     env: answered,
                 }
             })
@@ -490,9 +503,10 @@ pub(crate) mod tests {
     fn starts_with_what_the_login_shell_answers_where_bazhen_start_detached_it() {
         let got = started(&[("HOME", "/h"), ("CLAUDECODE", "1")]);
         assert_eq!(
-            (got.env, got.removed, got.asked),
+            (got.env, got.shells, got.removed, got.asked),
             (
                 env(&[("HOME", "/h"), ("FROM_RC", "1")]),
+                env(&[("HOME", "/h")]),
                 vec![("TMUX".to_owned(), 1)],
                 Some(LoginShell {
                     shell: "/bin/echo-sh".to_owned(),

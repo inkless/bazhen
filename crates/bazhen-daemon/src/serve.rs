@@ -2388,7 +2388,7 @@ mod tests {
             ("HOME".to_owned(), "/new".to_owned()),
             ("PATH".to_owned(), path.clone()),
         ]);
-        let mut agents = to;
+        let mut agents = to.clone();
         agents.insert("FROM_RC".to_owned(), "1".to_owned());
         assert_eq!(
             (
@@ -2405,7 +2405,7 @@ mod tests {
                 &serde_json::json!({ "TMUX": 1 }),
                 &serde_json::json!(["__proto__"]),
                 &serde_json::json!([agent(1), agent(3)]),
-                vec![agents],
+                vec![[agents, to]],
             )
         );
         // Taken as it refreshed, to the millisecond: not when the daemon started.

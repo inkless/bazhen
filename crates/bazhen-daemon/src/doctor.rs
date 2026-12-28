@@ -137,9 +137,9 @@ impl Current {
         let raw: Env = given.iter().map(|(n, v)| (n.into(), v.into())).collect();
         let whence = Whence::of(&raw);
         let starter = crate::env::refreshed(given, &self.rules).filtered.env;
-        let Answered { shell, env } = self.asks.ask(&starter, whence, &self.rules).await;
+        let Answered { shell, base, env } = self.asks.ask(&starter, whence, &self.rules).await;
         match env {
-            Ok(refreshed) => Ok(self.replace(shell, refreshed, terminals)),
+            Ok(refreshed) => Ok(self.replace(shell, &base, refreshed, terminals)),
             Err(failed) => Err(format!(
                 "your login shell, {shell}, gave no environment: {}. Nothing changed",
                 failed.why()
@@ -147,9 +147,16 @@ impl Current {
         }
     }
 
-    /// Replaces the environment with what `shell` answered: for new terminals and for doctor,
-    /// both in one step under one lock, so no two refreshes leave them apart, each with the time it was taken.
-    fn replace(&self, shell: String, refreshed: Refreshed, terminals: &dyn Terminals) -> Refresh {
+    /// Replaces the environment with what `shell` answered over `base`: for new agents, for new
+    /// shells, which start from `base`, and for doctor, all in one step under one lock, so no two
+    /// refreshes leave them apart, each with the time it was taken.
+    fn replace(
+        &self,
+        shell: String,
+        base: &Env,
+        refreshed: Refreshed,
+        terminals: &dyn Terminals,
+    ) -> Refresh {
         let env = &refreshed.filtered.env;
         let mut shown = self.shown.lock().unwrap_or_else(PoisonError::into_inner);
         let captured = CapturedEnv {
@@ -163,7 +170,8 @@ impl Current {
                 inside: None,
             }),
         };
-        terminals.replace_env(crate::holder::runtime_env(env));
+        let of = crate::holder::runtime_env;
+        terminals.replace_env(of(env), of(base));
         self.live.now().launchers.look_in(env);
         *shown = Shown {
             env: captured.clone(),

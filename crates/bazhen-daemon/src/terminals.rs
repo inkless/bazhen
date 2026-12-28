@@ -413,9 +413,9 @@ pub(crate) trait Terminals: Send + Sync + std::fmt::Debug {
     /// was recorded, from reading alone.
     fn vouches(&self, pid: u64, start: u64, mark: Option<u64>) -> bool;
 
-    /// The environment every terminal started from now on starts from, under each one's own
-    /// variables. A terminal running now keeps the one it started with.
-    fn replace_env(&self, env: BTreeMap<String, String>);
+    /// The environments every agent and every shell started from now on starts from, under each
+    /// one's own variables. A terminal running now keeps the one it started with.
+    fn replace_env(&self, agents: BTreeMap<String, String>, shells: BTreeMap<String, String>);
 
     /// The holders that answer, for `bazhen doctor`, or why they can't be listed.
     fn holders(&self) -> Answer<'_, Result<Vec<RunningHolder>, String>>;
@@ -495,7 +495,7 @@ pub(crate) mod fake {
     pub(crate) struct State {
         pub(crate) running: BTreeMap<String, Running>,
         /// Each environment new terminals were to start from, in the order it was given.
-        pub(crate) envs: Vec<BTreeMap<String, String>>,
+        pub(crate) envs: Vec<[BTreeMap<String, String>; 2]>,
         /// The terminals closed, in order, each with what the store said of it as its close came.
         pub(crate) closed: Vec<String>,
         /// How many creates it was asked for, refused ones too.
@@ -1457,8 +1457,8 @@ pub(crate) mod fake {
             (pid, start) == (HOLDER_PID, HOLDER_START) && !self.lock().holders_ended.contains(&pid)
         }
 
-        fn replace_env(&self, env: BTreeMap<String, String>) {
-            self.lock().envs.push(env);
+        fn replace_env(&self, agents: BTreeMap<String, String>, shells: BTreeMap<String, String>) {
+            self.lock().envs.push([agents, shells]);
         }
 
         fn holders(&self) -> Answer<'_, Result<Vec<RunningHolder>, String>> {

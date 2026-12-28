@@ -284,7 +284,7 @@ Notifications → Bazhen.
 Agents and shells get the environment a new terminal of yours would have, whoever ran
 `bazhen start` and from where: you in a terminal, you over SSH, or an agent. At each start Bazhen asks
 your login shell (`$SHELL -l -i`) for it, so what your login and rc files set is what agents get. A
-shell in Bazhen runs those files again, as a login shell does. Bazhen's, tmux's,
+shell in Bazhen gets what a terminal app starts with, and runs those files itself. Bazhen's, tmux's,
 harnesses' session and terminal-presentation variables are left out.
 
 A variable you only typed in the terminal before `bazhen start` isn't in it, as it isn't in a new tab:

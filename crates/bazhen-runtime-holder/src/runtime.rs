@@ -91,6 +91,8 @@ pub struct RuntimeOptions {
     pub install_dir: Option<PathBuf>,
     /// The environment every new terminal starts from, already filtered.
     pub env: BTreeMap<String, String>,
+    /// The one new shells start from in its place, which run their login files themselves.
+    pub shell_env: BTreeMap<String, String>,
     /// The caps of each terminal's scope. `None` starts every holder where the daemon runs, and
     /// probes nothing.
     pub caps: Option<TerminalCaps>,
@@ -112,6 +114,7 @@ impl std::fmt::Debug for RuntimeOptions {
             .field("unavailable", &self.unavailable)
             .field("install_dir", &self.install_dir)
             .field("env", &self.env.keys().collect::<Vec<_>>())
+            .field("shell_env", &self.shell_env.keys().collect::<Vec<_>>())
             .field("caps", &self.caps)
             .field("hello", &self.hello)
             .field("request", &self.request)
@@ -130,6 +133,7 @@ impl RuntimeOptions {
             unavailable: None,
             install_dir: None,
             env: BTreeMap::new(),
+            shell_env: BTreeMap::new(),
             caps: None,
             hello: HELLO,
             request: REQUEST,
@@ -796,12 +800,29 @@ impl Starting {
     }
 }
 
+/// What new terminals start from: a shell's login files haven't run yet, an agent's have.
+#[derive(Clone, Default)]
+struct Envs {
+    agents: BTreeMap<String, String>,
+    shells: BTreeMap<String, String>,
+}
+
+/// By name alone: a value may be a secret of the user's.
+impl std::fmt::Debug for Envs {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Envs")
+            .field("agents", &self.agents.keys().collect::<Vec<_>>())
+            .field("shells", &self.shells.keys().collect::<Vec<_>>())
+            .finish()
+    }
+}
+
 /// Runs each terminal in a `bazhen-holder` of its own. Share it in an `Arc`; `shutdown` ends its
 /// watches and connections.
 #[derive(Debug)]
 pub struct HolderRuntime {
     options: RuntimeOptions,
-    env: Mutex<BTreeMap<String, String>>,
+    env: Mutex<Envs>,
     host: Arc<dyn Host>,
     /// Whether this machine can contain terminals, probed at the first start that needs it.
     containment: OnceCell<Result<Containment, CapsRefused>>,
@@ -835,7 +856,10 @@ impl HolderRuntime {
     }
 
     pub(crate) fn with_host(mut options: RuntimeOptions, host: Arc<dyn Host>) -> Self {
-        let env = std::mem::take(&mut options.env);
+        let env = Envs {
+            agents: std::mem::take(&mut options.env),
+            shells: std::mem::take(&mut options.shell_env),
+        };
         let runs = Arc::clone(&host);
         let watches = Watches::new(
             options.hello,
@@ -862,9 +886,9 @@ impl HolderRuntime {
         }
     }
 
-    /// The environment every terminal started from now on starts from.
-    pub fn replace_env(&self, env: BTreeMap<String, String>) {
-        *self.env.lock().unwrap_or_else(PoisonError::into_inner) = env;
+    /// The environments every agent and every shell started from now on starts from.
+    pub fn replace_env(&self, agents: BTreeMap<String, String>, shells: BTreeMap<String, String>) {
+        *self.env.lock().unwrap_or_else(PoisonError::into_inner) = Envs { agents, shells };
     }
 
     /// What the watch tells from now on: every terminal found or created is watched, until it
@@ -1032,21 +1056,23 @@ impl HolderRuntime {
         Ok((client, events))
     }
 
-    /// What the holder runs: the runtime's environment, then the terminal's own variables.
+    /// What the holder runs: the runtime's environment, for a shell the shells', then the
+    /// terminal's own variables.
     fn process_spec(
         &self,
         terminal_id: &TerminalId,
         launch: &ProcessLaunch,
+        shell: bool,
     ) -> Result<ProcessSpec, RuntimeError> {
         let spec = |why: String| RuntimeError::Spec {
             terminal_id: terminal_id.clone(),
             why,
         };
-        let mut env = self
-            .env
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone();
+        let mut env = {
+            let envs = self.env.lock().unwrap_or_else(PoisonError::into_inner);
+            let from = if shell { &envs.shells } else { &envs.agents };
+            from.clone()
+        };
         env.extend(launch.env.clone());
         env.insert("TERM".to_owned(), "xterm-256color".to_owned());
         let colorterm = launch
@@ -1113,7 +1139,11 @@ impl HolderRuntime {
             return Err(RuntimeError::NoBinary { terminal_id, why });
         };
         let socket = self.socket_of(&terminal_id)?;
-        let process = self.process_spec(&terminal_id, &spec.process)?;
+        let process = self.process_spec(
+            &terminal_id,
+            &spec.process,
+            matches!(spec.tags, TerminalTags::Shell { .. }),
+        )?;
         let invalid = |why: String| RuntimeError::Spec {
             terminal_id: terminal_id.clone(),
             why,
@@ -1890,7 +1920,7 @@ impl HolderRuntime {
         pasted
     }
 
-    /// Runs `launch` in the terminal whose process has exited; the ref of the new process.
+    /// Runs `launch` in the agent's terminal whose process has exited; the ref of the new process.
     ///
     /// # Errors
     ///
@@ -1901,7 +1931,7 @@ impl HolderRuntime {
         launch: &ProcessLaunch,
     ) -> Result<HolderRef, RuntimeError> {
         let terminal_id = &terminal.terminal_id;
-        let spec = self.process_spec(terminal_id, launch)?;
+        let spec = self.process_spec(terminal_id, launch, false)?;
         let (client, mut events) = self.process_that(terminal, Needs::Exited).await?;
         let answered = self.bounded(terminal_id, client.respawn(spec)).await;
         client.end();
@@ -2675,7 +2705,7 @@ mod tests {
     #[test]
     fn starts_a_holder_with_an_env_of_its_own_and_the_terminals_in_its_spec_and_watches_it() {
         let (mut fixture, host) = Fixture::new(FakeHost::default(), |o| {
-            o.env = BTreeMap::from([
+            o.shell_env = BTreeMap::from([
                 ("RUNTIME".to_owned(), "1".to_owned()),
                 ("COLORTERM".to_owned(), "no".to_owned()),
             ]);
@@ -2722,36 +2752,43 @@ mod tests {
     }
 
     #[test]
-    fn starts_a_terminal_after_a_replace_from_the_new_env_under_its_own_with_term_and_colorterm_set()
-     {
+    fn starts_an_agent_and_a_shell_after_a_replace_each_from_its_new_env_under_its_own() {
         let (fixture, _) = Fixture::new(FakeHost::default(), |o| {
             o.env = BTreeMap::from([
                 ("OLD".to_owned(), "1".to_owned()),
                 ("COLORTERM".to_owned(), "no".to_owned()),
             ]);
         });
-        fixture.runtime.replace_env(BTreeMap::from([
+        let shells = BTreeMap::from([("SHELLS".to_owned(), "3".to_owned())]);
+        let agents = BTreeMap::from([
             ("NEW".to_owned(), "2".to_owned()),
             ("OWN".to_owned(), "the runtime's".to_owned()),
             ("TERM".to_owned(), "dumb".to_owned()),
-        ]));
-        let process = fixture
-            .runtime
-            .process_spec(&id(1), &spec(&id(1)).process)
-            .unwrap();
-        let env: Vec<_> = process
-            .env
-            .as_map()
-            .iter()
-            .map(|(k, v)| format!("{k}={v}"))
-            .collect();
+        ]);
+        fixture.runtime.replace_env(agents, shells);
+        let started = |shell| -> Vec<String> {
+            let process = fixture
+                .runtime
+                .process_spec(&id(1), &spec(&id(1)).process, shell)
+                .unwrap();
+            let env = process.env.as_map().iter();
+            env.map(|(k, v)| format!("{k}={v}")).collect()
+        };
         assert_eq!(
-            env,
+            [started(false), started(true)],
             [
-                "COLORTERM=truecolor",
-                "NEW=2",
-                "OWN=1",
-                "TERM=xterm-256color"
+                [
+                    "COLORTERM=truecolor",
+                    "NEW=2",
+                    "OWN=1",
+                    "TERM=xterm-256color"
+                ],
+                [
+                    "COLORTERM=truecolor",
+                    "OWN=1",
+                    "SHELLS=3",
+                    "TERM=xterm-256color"
+                ]
             ]
         );
     }

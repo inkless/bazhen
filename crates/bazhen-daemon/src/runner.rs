@@ -61,7 +61,8 @@ pub(crate) async fn holders(startup: &Startup) -> Result<Runner, Refused> {
     let config = &settings.config;
     let exe = std::env::current_exe()
         .map_err(|err| Refused::Said(format!("bazhen can't find itself: {err}")))?;
-    // Taken once: agents get what a new terminal of the person's would have.
+    // Taken once: agents get what a new terminal of the person's would have, and shells what that
+    // terminal starts its own shell with.
     let source: Vec<_> = std::env::vars_os().collect();
     let asks: Arc<dyn env::Asks> = Arc::new(env::Here {
         printer: exe.clone(),
@@ -81,6 +82,7 @@ pub(crate) async fn holders(startup: &Startup) -> Result<Runner, Refused> {
     options.unavailable = install.reason().map(str::to_owned);
     options.install_dir = Some(state.join("holder"));
     options.env = runtime_env(&captured.env);
+    options.shell_env = runtime_env(&captured.shells);
     options.caps = Some(scope::TerminalCaps {
         terminal: config.terminal_caps.terminal.clone(),
         total: config.terminal_caps.total.clone(),
@@ -151,7 +153,7 @@ pub(crate) async fn holders(startup: &Startup) -> Result<Runner, Refused> {
         terminals: Arc::new(holder),
         budget: Arc::new(budget),
         doctor,
-        shell: login_shell(&captured.env),
+        shell: login_shell(&captured.shells),
         hook: hook_path,
         harnesses,
         live,

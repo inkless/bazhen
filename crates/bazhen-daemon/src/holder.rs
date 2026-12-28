@@ -876,8 +876,8 @@ impl Terminals for Holder {
         is_vouchable(HolderProcess { pid, start, mark })
     }
 
-    fn replace_env(&self, env: BTreeMap<String, String>) {
-        self.runtime.replace_env(env);
+    fn replace_env(&self, agents: BTreeMap<String, String>, shells: BTreeMap<String, String>) {
+        self.runtime.replace_env(agents, shells);
     }
 
     fn holders(&self) -> Answer<'_, Result<Vec<RunningHolder>, String>> {
