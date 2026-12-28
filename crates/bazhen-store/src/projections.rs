@@ -24,8 +24,9 @@ pub(crate) fn project(
     let id = at.id;
     match event {
         // The devices table carries the token's hash, which no event may, so the store writes it
-        // beside these events rather than from them.
-        NewEvent::DevicePaired { .. } | NewEvent::DeviceRevoked { .. } => {}
+        // beside these events rather than from them. A message to another computer is written the
+        // same way: its events carry no words of it.
+        NewEvent::DevicePaired { .. } | NewEvent::DeviceRevoked { .. } | NewEvent::Away { .. } => {}
         NewEvent::NoticeOpened { notice, payload } => {
             let device = payload.device.as_ref();
             tx.execute(

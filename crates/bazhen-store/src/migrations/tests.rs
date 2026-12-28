@@ -1169,3 +1169,91 @@ fn keeps_every_device_from_before_other_computers_with_no_apps_id() {
         Vec::<serde_json::Value>::new()
     );
 }
+
+#[test]
+fn keeps_all_mail_from_before_other_computers_as_no_other_computers() {
+    use bazhen_protocol::ids::AgentId;
+    use bazhen_protocol::mail::MessageSender;
+
+    crate::fixture::upgrades_through("2026-12-28-mail-away");
+    let before = MIGRATIONS
+        .iter()
+        .position(|m| m.name == "2026-12-28-mail-away")
+        .unwrap();
+    let dir = crate::testing::TempDir::new("mail-away");
+    let path = dir.db("bazhen.db");
+    drop(crate::Store::open_with(&path, MIGRATIONS.get(..before).unwrap()).unwrap());
+    let db = Connection::open(&path).unwrap();
+    let agent = "agent_01900000000070008000000000000001";
+    db.execute_batch(&format!(
+        "INSERT INTO events (id, host_id, ts, type, entity_type, entity_id, actor, payload)
+           SELECT 1, id, '2026-11-01T00:00:00.000Z', 'x', 'x', 'x', 'system', '{{}}' FROM host;
+         INSERT INTO environments (id, kind, created_event_id) VALUES ('env_1', 'local', 1);
+         INSERT INTO agent_sessions
+           (id, environment_id, harness, project, cwd, state, created_event_id, updated_event_id)
+         VALUES ('{agent}', 'env_1', 'codex', 'p', '/', 'running', 1, 1);
+         INSERT INTO mailbox (id, agent_session_id, body, state, created_event_id,
+           updated_event_id, from_agent_id, composed, words)
+         VALUES ('msg_01900000000070008000000000000001', '{agent}', 'a', 'queued', 1, 1, NULL, 0,
+                  NULL),
+                ('msg_01900000000070008000000000000002', '{agent}', 'b', 'seen', 1, 1, NULL, 1,
+                  NULL),
+                ('msg_01900000000070008000000000000003', '{agent}', 'c', 'delivered', 1, 1,
+                  '{agent}', NULL, 'w'),
+                ('msg_01900000000070008000000000000004', '{agent}', 'd', 'delivered', 1, 1, NULL,
+                  NULL, NULL);"
+    ))
+    .unwrap();
+    let mail = "SELECT id, agent_session_id, body, state, from_agent_id, composed, words
+      FROM mailbox ORDER BY id";
+    let was = crate::fixture::rows(&db, mail, ());
+    drop(db);
+    let store = crate::Store::open(&path).unwrap();
+    assert_eq!(
+        (was.len(), crate::fixture::rows(&store.db, mail, ())),
+        (4, was)
+    );
+    let senders: Vec<MessageSender> = store
+        .reads()
+        .agent_messages(agent, 9)
+        .unwrap()
+        .into_iter()
+        .map(|message| message.sender)
+        .collect();
+    let itself = MessageSender::Agent {
+        agent_id: AgentId::parse(agent).unwrap(),
+    };
+    assert_eq!(senders.len(), 4);
+    for sender in [
+        MessageSender::Human,
+        MessageSender::Bazhen,
+        MessageSender::Unknown,
+        itself,
+    ] {
+        assert!(senders.contains(&sender), "{sender:?}: {senders:?}");
+    }
+}
+
+#[test]
+fn leaves_the_store_as_it_was_where_the_tables_of_other_computers_fail_half_way() {
+    let name = "2026-12-28-mail-away";
+    let at = MIGRATIONS.iter().position(|m| m.name == name).unwrap();
+    let before = MIGRATIONS.get(..at).unwrap();
+    let dir = crate::testing::TempDir::new("mail-away-half");
+    let path = dir.db("bazhen.db");
+    drop(crate::Store::open_with(&path, before).unwrap());
+    // Its last table is there already, so all its other statements run before it fails.
+    let db = Connection::open(&path).unwrap();
+    db.execute_batch("CREATE TABLE away_taken (a INTEGER) STRICT;")
+        .unwrap();
+    let schema = "SELECT name, sql FROM sqlite_schema ORDER BY name";
+    let was = crate::fixture::rows(&db, schema, ());
+    assert!(matches!(
+        crate::Store::open_with(&path, MIGRATIONS.get(..=at).unwrap()),
+        Err(crate::OpenError::NotUpgraded { .. })
+    ));
+    assert_eq!(crate::fixture::rows(&db, schema, ()), was);
+    drop(db);
+    let older = crate::Store::open_with(&path, before).unwrap();
+    assert!(!older.applied_migrations().unwrap().contains(name));
+}

@@ -11,6 +11,7 @@ mod agents;
 mod approver;
 mod attachments;
 mod attention;
+mod away;
 #[cfg(test)]
 mod commute;
 mod copies;
@@ -63,6 +64,9 @@ pub use agents::{
 };
 pub use approver::{Approver, Because};
 pub use attention::{Asked, AttentionItem, AttentionKindSpec, Unanswered, mint as mint_attention};
+pub use away::{
+    AwayChange, AwaySent, ComputerLink, Computers, Named, NewAway, OtherComputer, Taken, Unnamed,
+};
 /// Every event type, with the payload keys a frame of it keeps.
 pub use bazhen_protocol::events::{EVENT_KINDS, EventKind, HumanActor};
 pub use copies::copy_to_go_back_to;
@@ -339,7 +343,7 @@ impl Store {
     /// # Errors
     ///
     /// As [`Store::write`], or `SQLite`'s setting how commits are flushed.
-    pub(crate) fn write_durable<T, E: From<rusqlite::Error>>(
+    pub fn write_durable<T, E: From<rusqlite::Error>>(
         &mut self,
         write: impl FnOnce(&Writer<'_>) -> Result<T, E>,
     ) -> Result<T, E> {
