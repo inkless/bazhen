@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { load, type Json, type Source } from "./token-source.ts";
+import { load, readResolver, type Json, type Source } from "./token-source.ts";
 import {
   colours,
   css,
@@ -11,6 +11,8 @@ import {
   SAMPLE,
   terminalProblems,
   terminalSchemeProblems,
+  themeColourProblems,
+  themesOf,
   type WebFont,
   webProblems,
   webStack,
@@ -65,10 +67,11 @@ const BASE = {
 };
 
 /** A source with every modifier the web draws; each file overridable by name. */
-function source(files: Record<string, Json> = {}, input?: Json): Source {
+function source(files: Record<string, Json> = {}, input?: Json) {
   return {
     resolver: {
       version: "2025.10",
+      $extensions: { "me.guangda.bazhen": { themes: { bazhen: "Bazhen" } } },
       sets: {
         primitives: { sources: ref("primitives.json") },
         base: { sources: ref("base.json") },
@@ -127,6 +130,69 @@ function source(files: Record<string, Json> = {}, input?: Json): Source {
         ...files,
       }),
     ),
+  };
+}
+
+const CLAY = {
+  "clay-light.json": {
+    color: {
+      $type: "color",
+      bg: { $value: colour(0.9, "#dedede") },
+      text: { $root: { $value: "{color.black}" }, muted: { $value: "{color.text.$root}" } },
+      border: { $value: "{color.text.muted}" },
+    },
+  },
+  "clay-dark.json": {
+    color: {
+      $type: "color",
+      bg: { $value: colour(0.2, "#161616") },
+      text: { $root: { $value: "{color.white}" }, muted: { $value: "{color.text.$root}" } },
+      border: { $value: "{color.text.muted}" },
+    },
+  },
+  "clay-more-light.json": { color: { text: { muted: { $value: colour(0.1, "#030303") } } } },
+  "clay-more-dark.json": { color: { text: { muted: { $value: colour(0.8, "#bebebe") } } } },
+  "clay-terminal-light.json": {
+    color: { $type: "color", terminal: { bg: { $value: colour(0.9, "#dedede") } } },
+  },
+  "clay-terminal-dark.json": {
+    color: { $type: "color", terminal: { bg: { $value: colour(0.2, "#161616") } } },
+  },
+} satisfies Record<string, Json>;
+
+/** `source` with a second theme, clay; each of its files overridable by name. */
+function themed(files: Record<string, Json> = {}, leftOut: readonly string[] = []): Source {
+  const plain = source({ ...CLAY, ...files });
+  const { modifiers } = plain.resolver;
+  const kept = (contexts: Record<string, Json>) =>
+    Object.fromEntries(Object.entries(contexts).filter(([name]) => !leftOut.includes(name)));
+  return {
+    ...plain,
+    resolver: {
+      ...plain.resolver,
+      $extensions: { "me.guangda.bazhen": { themes: { bazhen: "Bazhen", clay: "Clay" } } },
+      modifiers: {
+        ...modifiers,
+        theme: {
+          ...modifiers.theme,
+          contexts: kept({
+            ...modifiers.theme.contexts,
+            "clay-light": ref("clay-light.json"),
+            "clay-dark": ref("clay-dark.json"),
+            "clay-light-more-contrast": [...ref("clay-light.json"), ...ref("clay-more-light.json")],
+            "clay-dark-more-contrast": [...ref("clay-dark.json"), ...ref("clay-more-dark.json")],
+          }),
+        },
+        terminal: {
+          ...modifiers.terminal,
+          contexts: kept({
+            ...modifiers.terminal.contexts,
+            "clay-light": ref("clay-terminal-light.json"),
+            "clay-dark": ref("clay-terminal-dark.json"),
+          }),
+        },
+      },
+    },
   };
 }
 
@@ -215,6 +281,45 @@ describe("css", () => {
       },
     });
     expect(() => stylesheet(s)).toThrow(/size\.hit differs by scheme/);
+  });
+});
+
+describe("css with a second theme", () => {
+  const sheet = stylesheet(themed());
+
+  it("leaves everything it writes for the first as it is without the second", () => {
+    expect(sheet.startsWith(stylesheet(source()).trimEnd())).toBe(true);
+  });
+
+  it("draws the theme's colours, and only those that differ, under data-colors", () => {
+    expect(sheet).toContain(
+      [
+        '[data-colors="clay"] {',
+        "  --color-bg: light-dark(oklch(0.9 0 0), oklch(0.2 0 0));",
+        "  --color-text-muted: light-dark(oklch(0 0 0), oklch(1 0 0));",
+        "  --color-border: light-dark(oklch(0 0 0), oklch(1 0 0));",
+        "}",
+      ].join("\n"),
+    );
+  });
+
+  it("draws its own colours for more contrast, over the first theme's", () => {
+    expect(sheet).toContain(
+      [
+        "@media (prefers-contrast: more) {",
+        '  [data-colors="clay"] {',
+        "    --color-text-muted: light-dark(oklch(0.1 0 0), oklch(0.8 0 0));",
+        "    --color-border: light-dark(oklch(0.1 0 0), oklch(0.8 0 0));",
+        "  }",
+        "}",
+      ].join("\n"),
+    );
+  });
+
+  it("draws its terminal sets where a terminal stands in the theme", () => {
+    expect(sheet).toContain(
+      '[data-colors="clay"] [data-terminal="dark"] {\n  --color-terminal-bg: oklch(0.2 0 0);\n}',
+    );
   });
 });
 
@@ -330,7 +435,65 @@ describe("colours", () => {
   });
 });
 
+describe("themesOf", () => {
+  it("names the first theme and each the resolver adds, in its order", () => {
+    expect(themesOf(load(source()).resolver)).toEqual(["bazhen"]);
+    expect(themesOf(load(themed()).resolver)).toEqual(["bazhen", "clay"]);
+  });
+});
+
+/** What is wrong with a second theme whose files are `files` where they differ from CLAY. */
+const clayProblems = (files: Record<string, Json>) =>
+  themeColourProblems(load(themed(files)).permutations);
+
+describe("themeColourProblems", () => {
+  it("finds none in a theme that sets every colour, nor in base's alias of one it sets", () => {
+    const card = { $type: "color", $value: "{color.bg}" };
+    expect(clayProblems({ "base.json": { ...BASE, card } })).toEqual([]);
+  });
+
+  it("names a colour a theme leaves as the first theme has it", () => {
+    const { bg: _, ...rest } = CLAY["clay-dark.json"].color;
+    expect(clayProblems({ "clay-dark.json": { color: rest } })).toEqual([
+      "color.bg: clay-dark doesn't set it, and would draw base's",
+      "color.bg: clay-dark-more-contrast doesn't set it, and would draw base's",
+    ]);
+  });
+
+  it("names what a theme sets that is no colour", () => {
+    const light = CLAY["clay-more-light.json"];
+    expect(
+      clayProblems({ "clay-more-light.json": { ...light, size: { hit: { $value: px(30) } } } }),
+    ).toEqual(["size.hit: clay-light-more-contrast sets it, and a theme sets only colours"]);
+  });
+});
+
 describe("webProblems", () => {
+  it("finds none in a second theme with every scheme and contrast, and both terminal sets", () => {
+    expect(webProblems(load(themed()).resolver)).toEqual([]);
+  });
+
+  it("names a context of a theme the resolver doesn't name, and a first theme that isn't", () => {
+    const { resolver } = load(themed());
+    const without = new Map([...resolver.themes].filter(([name]) => name !== "clay"));
+    expect(webProblems({ ...resolver, themes: without })).toContain(
+      "modifiers.terminal: clay-dark is no theme's: name the theme in $extensions",
+    );
+    const reversed = new Map([...resolver.themes].toReversed());
+    expect(webProblems({ ...resolver, themes: reversed })).toEqual([
+      "$extensions: the first of its themes must be bazhen",
+    ]);
+  });
+
+  it("names each context a second theme lacks", () => {
+    const { resolver } = themed({}, ["clay-dark-more-contrast", "clay-light"]);
+    expect(webProblems(readResolver(resolver))).toEqual([
+      "modifiers.theme: clay has no clay-light",
+      "modifiers.theme: clay has no clay-dark-more-contrast",
+      "modifiers.terminal: clay has no clay-light",
+    ]);
+  });
+
   it("finds none in a source the web can draw", () => {
     expect(webProblems(load(source()).resolver)).toEqual([]);
   });

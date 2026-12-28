@@ -1955,551 +1955,1961 @@
         "h": 166.2,
         "hex": "#818784"
       }
-    }
-  },
-  "terminal": {
-    "light": {
-      "color-terminal-bg": {
-        "l": 0.991,
-        "c": 0.003,
-        "h": 106.4,
-        "hex": "#fcfcfa"
+    },
+    "gruvbox-light": {
+      "color-bg": {
+        "l": 0.9555,
+        "c": 0.0555,
+        "h": 96.15,
+        "hex": "#fbf1c7"
       },
-      "color-terminal-text": {
-        "l": 0.204,
-        "c": 0.007,
-        "h": 258.4,
-        "hex": "#15171a"
+      "color-surface": {
+        "l": 0.922,
+        "c": 0.0553,
+        "h": 92.53,
+        "hex": "#f2e5bc"
       },
-      "color-terminal-head": {
-        "l": 0.978,
-        "c": 0.004,
-        "h": 113,
-        "hex": "#f8f8f5"
+      "color-surface-hover": {
+        "l": 0.8941,
+        "c": 0.0566,
+        "h": 89.24,
+        "hex": "#ebdbb2"
       },
-      "color-terminal-line": {
-        "l": 0.897,
-        "c": 0.01,
-        "h": 119.6,
-        "hex": "#dcded7"
-      },
-      "color-terminal-line-strong": {
-        "l": 0.772,
-        "c": 0.005,
-        "h": 155,
-        "hex": "#b2b6b3"
-      },
-      "color-terminal-raised": {
-        "l": 0.959,
-        "c": 0.005,
-        "h": 117.9,
-        "hex": "#f1f2ee"
-      },
-      "color-terminal-hover": {
-        "l": 0.931,
-        "c": 0.008,
-        "h": 121.6,
-        "hex": "#e7e9e3"
-      },
-      "color-terminal-selected": {
-        "l": 0.85,
-        "c": 0.007,
-        "h": 118,
-        "hex": "#cdcec9"
-      },
-      "color-terminal-focus-ring": {
-        "l": 0.6,
-        "c": 0.01,
-        "h": 118,
-        "hex": "#7f817a"
-      },
-      "color-terminal-bright": {
-        "l": 0.204,
-        "c": 0.007,
-        "h": 258.4,
-        "hex": "#15171a"
-      },
-      "color-terminal-muted": {
-        "l": 0.491,
-        "c": 0.013,
-        "h": 256.7,
-        "hex": "#5c6168"
-      },
-      "color-terminal-dim": {
-        "l": 0.531,
-        "c": 0.011,
-        "h": 253.3,
-        "hex": "#686d72"
-      },
-      "color-terminal-tone-positive": {
-        "l": 0.484,
-        "c": 0.103,
-        "h": 160.1,
-        "hex": "#12704a"
-      },
-      "color-terminal-tone-caution": {
-        "l": 0.486,
-        "c": 0.107,
-        "h": 67.3,
-        "hex": "#875100"
-      },
-      "color-terminal-tone-danger": {
-        "l": 0.534,
-        "c": 0.181,
-        "h": 32.8,
-        "hex": "#bf3318"
-      },
-      "color-terminal-tone-accent": {
-        "l": 0.464,
-        "c": 0.167,
-        "h": 265.2,
-        "hex": "#2a4fb5"
-      },
-      "color-terminal-me": {
-        "l": 0.423,
-        "c": 0.091,
-        "h": 66.8,
-        "hex": "#6e4205"
-      },
-      "color-terminal-banner-caution-bg": {
-        "l": 0.952,
-        "c": 0.034,
-        "h": 84.6,
-        "hex": "#faeed6"
-      },
-      "color-terminal-banner-caution-text": {
-        "l": 0.423,
-        "c": 0.091,
-        "h": 66.8,
-        "hex": "#6e4205"
-      },
-      "color-terminal-banner-caution-line": {
-        "l": 0.808,
-        "c": 0.075,
-        "h": 79.1,
-        "hex": "#dbbb89"
-      },
-      "color-terminal-banner-caution-on-text": {
-        "l": 0.991,
-        "c": 0.003,
-        "h": 106.4,
-        "hex": "#fcfcfa"
-      },
-      "color-terminal-banner-danger-bg": {
-        "l": 0.94,
-        "c": 0.025,
-        "h": 39.4,
-        "hex": "#fbe6df"
-      },
-      "color-terminal-banner-danger-text": {
-        "l": 0.467,
-        "c": 0.156,
-        "h": 32.9,
-        "hex": "#9f2a14"
-      },
-      "color-terminal-banner-positive-bg": {
-        "l": 0.942,
-        "c": 0.023,
-        "h": 161.7,
-        "hex": "#dff1e7"
-      },
-      "color-terminal-banner-positive-text": {
-        "l": 0.421,
-        "c": 0.088,
-        "h": 160.1,
-        "hex": "#105c3c"
-      },
-      "color-terminal-banner-positive-line": {
+      "color-surface-selected": {
         "l": 0.801,
-        "c": 0.054,
-        "h": 161.2,
-        "hex": "#a0c9b3"
+        "c": 0.0538,
+        "h": 85.06,
+        "hex": "#cebc97"
       },
-      "color-terminal-cursor": {
-        "l": 0.204,
-        "c": 0.007,
-        "h": 258.4,
-        "hex": "#15171a"
+      "color-surface-raised": {
+        "l": 0.9655,
+        "c": 0.0394,
+        "h": 100.86,
+        "hex": "#f9f5d7"
       },
-      "color-terminal-selection": {
-        "l": 0.464,
-        "c": 0.167,
-        "h": 265.2,
-        "hex": "#2a4fb5"
+      "color-surface-rail": {
+        "l": 0.922,
+        "c": 0.0553,
+        "h": 92.53,
+        "hex": "#f2e5bc"
       },
-      "color-terminal-selection-text": {
-        "l": 0.991,
-        "c": 0.003,
-        "h": 106.4,
-        "hex": "#fcfcfa"
+      "color-surface-sunken": {
+        "l": 0.9066,
+        "c": 0.0567,
+        "h": 92.88,
+        "hex": "#ede0b6"
       },
-      "color-terminal-ansi-black": {
-        "l": 0.204,
-        "c": 0.007,
-        "h": 258.4,
-        "hex": "#15171a"
+      "color-surface-selected-hover": {
+        "l": 0.783,
+        "c": 0.0545,
+        "h": 83.9,
+        "hex": "#c9b691"
       },
-      "color-terminal-ansi-red": {
-        "l": 0.467,
-        "c": 0.156,
-        "h": 32.9,
-        "hex": "#9f2a14"
+      "color-border": {
+        "l": 0.8255,
+        "c": 0.0507,
+        "h": 85.12,
+        "hex": "#d5c4a1"
       },
-      "color-terminal-ansi-green": {
-        "l": 0.421,
-        "c": 0.088,
-        "h": 160.1,
-        "hex": "#105c3c"
+      "color-border-strong": {
+        "l": 0.5505,
+        "c": 0.0234,
+        "h": 62.57,
+        "hex": "#7c6f64"
       },
-      "color-terminal-ansi-yellow": {
-        "l": 0.423,
-        "c": 0.091,
-        "h": 66.8,
-        "hex": "#6e4205"
+      "color-text": {
+        "l": 0.3441,
+        "c": 0.0066,
+        "h": 48.52,
+        "hex": "#3c3836"
       },
-      "color-terminal-ansi-blue": {
-        "l": 0.407,
-        "c": 0.142,
-        "h": 265.2,
-        "hex": "#234295"
+      "color-text-muted": {
+        "l": 0.4818,
+        "c": 0.0181,
+        "h": 61.04,
+        "hex": "#665c54"
       },
-      "color-terminal-ansi-magenta": {
-        "l": 0.407,
-        "c": 0.142,
-        "h": 305,
-        "hex": "#5c2e86"
+      "color-text-secondary": {
+        "l": 0.3923,
+        "c": 0.0117,
+        "h": 51.84,
+        "hex": "#4b4440"
       },
-      "color-terminal-ansi-cyan": {
-        "l": 0.407,
-        "c": 0.069,
-        "h": 205,
-        "hex": "#01545b"
+      "color-accent": {
+        "l": 0.4603,
+        "c": 0.0817,
+        "h": 215.87,
+        "hex": "#006375"
       },
-      "color-terminal-ansi-white": {
-        "l": 0.531,
-        "c": 0.011,
-        "h": 253.3,
-        "hex": "#686d72"
-      },
-      "color-terminal-ansi-bright-black": {
-        "l": 0.491,
-        "c": 0.013,
-        "h": 256.7,
-        "hex": "#5c6168"
-      },
-      "color-terminal-ansi-bright-red": {
-        "l": 0.534,
-        "c": 0.181,
-        "h": 32.8,
-        "hex": "#bf3318"
-      },
-      "color-terminal-ansi-bright-green": {
-        "l": 0.484,
-        "c": 0.103,
-        "h": 160.1,
-        "hex": "#12704a"
-      },
-      "color-terminal-ansi-bright-yellow": {
+      "color-accent-hover": {
         "l": 0.486,
-        "c": 0.107,
-        "h": 67.3,
-        "hex": "#875100"
+        "c": 0.0861,
+        "h": 215.6,
+        "hex": "#006b7e"
       },
-      "color-terminal-ansi-bright-blue": {
-        "l": 0.464,
-        "c": 0.167,
-        "h": 265.2,
-        "hex": "#2a4fb5"
+      "color-on-accent": {
+        "l": 0.9555,
+        "c": 0.0555,
+        "h": 96.15,
+        "hex": "#fbf1c7"
       },
-      "color-terminal-ansi-bright-magenta": {
-        "l": 0.464,
-        "c": 0.167,
-        "h": 305,
-        "hex": "#7037a2"
+      "color-inverse": {
+        "l": 0.3441,
+        "c": 0.0066,
+        "h": 48.52,
+        "hex": "#3c3836"
       },
-      "color-terminal-ansi-bright-cyan": {
-        "l": 0.464,
-        "c": 0.079,
-        "h": 205,
-        "hex": "#01656e"
+      "color-inverse-hover": {
+        "l": 0.3923,
+        "c": 0.0117,
+        "h": 51.84,
+        "hex": "#4b4440"
       },
-      "color-terminal-ansi-bright-white": {
-        "l": 0.491,
-        "c": 0.013,
-        "h": 256.7,
-        "hex": "#5c6168"
+      "color-on-inverse": {
+        "l": 0.9555,
+        "c": 0.0555,
+        "h": 96.15,
+        "hex": "#fbf1c7"
+      },
+      "color-backdrop": {
+        "l": 0.2768,
+        "c": 0,
+        "h": 89.88,
+        "alpha": 0.32,
+        "hex": "#282828"
+      },
+      "color-paper": {
+        "l": 1,
+        "c": 0,
+        "h": 0,
+        "hex": "#ffffff"
+      },
+      "color-link": {
+        "l": 0.4603,
+        "c": 0.0817,
+        "h": 215.87,
+        "hex": "#006375"
+      },
+      "color-on-selected-muted": {
+        "l": 0.3923,
+        "c": 0.0117,
+        "h": 51.84,
+        "hex": "#4b4440"
+      },
+      "color-on-selected-tone-neutral": {
+        "l": 0.3923,
+        "c": 0.0117,
+        "h": 51.84,
+        "hex": "#4b4440"
+      },
+      "color-on-selected-tone-accent": {
+        "l": 0.3974,
+        "c": 0.0702,
+        "h": 216.01,
+        "hex": "#01505f"
+      },
+      "color-on-selected-tone-positive": {
+        "l": 0.4027,
+        "c": 0.0858,
+        "h": 107.04,
+        "hex": "#4e4b01"
+      },
+      "color-on-selected-tone-caution": {
+        "l": 0.409,
+        "c": 0.0886,
+        "h": 70.06,
+        "hex": "#684000"
+      },
+      "color-on-selected-tone-attention": {
+        "l": 0.4255,
+        "c": 0.1735,
+        "h": 28.27,
+        "hex": "#970106"
+      },
+      "color-on-selected-tone-danger": {
+        "l": 0.4255,
+        "c": 0.1735,
+        "h": 28.27,
+        "hex": "#970106"
+      },
+      "color-on-selected-role-purple": {
+        "l": 0.4217,
+        "c": 0.1603,
+        "h": 292.8,
+        "hex": "#54339b"
+      },
+      "color-on-selected-role-pink": {
+        "l": 0.3329,
+        "c": 0.1321,
+        "h": 359.42,
+        "hex": "#660334"
+      },
+      "color-on-selected-role-cyan": {
+        "l": 0.3334,
+        "c": 0.0589,
+        "h": 219.69,
+        "hex": "#033d4b"
+      },
+      "color-focus-ring": {
+        "l": 0.5505,
+        "c": 0.0234,
+        "h": 62.57,
+        "hex": "#7c6f64"
+      },
+      "color-focus-ring-on-inverse": {
+        "l": 0.9555,
+        "c": 0.0555,
+        "h": 96.15,
+        "hex": "#fbf1c7"
+      },
+      "color-tone-neutral-fg": {
+        "l": 0.4818,
+        "c": 0.0181,
+        "h": 61.04,
+        "hex": "#665c54"
+      },
+      "color-tone-neutral-subtle": {
+        "l": 0.8941,
+        "c": 0.0566,
+        "h": 89.24,
+        "hex": "#ebdbb2"
+      },
+      "color-tone-neutral-solid": {
+        "l": 0.4818,
+        "c": 0.0181,
+        "h": 61.04,
+        "hex": "#665c54"
+      },
+      "color-tone-neutral-solid-hover": {
+        "l": 0.5076,
+        "c": 0.0188,
+        "h": 58.35,
+        "hex": "#6e635b"
+      },
+      "color-tone-neutral-on-solid": {
+        "l": 0.9555,
+        "c": 0.0555,
+        "h": 96.15,
+        "hex": "#fbf1c7"
+      },
+      "color-tone-accent-fg": {
+        "l": 0.4603,
+        "c": 0.0817,
+        "h": 215.87,
+        "hex": "#006375"
+      },
+      "color-tone-accent-subtle": {
+        "l": 0.9019,
+        "c": 0.0477,
+        "h": 109.93,
+        "hex": "#e0e2be"
+      },
+      "color-tone-accent-solid": {
+        "l": 0.4603,
+        "c": 0.0817,
+        "h": 215.87,
+        "hex": "#006375"
+      },
+      "color-tone-accent-solid-hover": {
+        "l": 0.486,
+        "c": 0.0861,
+        "h": 215.6,
+        "hex": "#006b7e"
+      },
+      "color-tone-accent-on-solid": {
+        "l": 0.9555,
+        "c": 0.0555,
+        "h": 96.15,
+        "hex": "#fbf1c7"
+      },
+      "color-tone-positive-fg": {
+        "l": 0.467,
+        "c": 0.1,
+        "h": 106.78,
+        "hex": "#615d00"
+      },
+      "color-tone-positive-subtle": {
+        "l": 0.912,
+        "c": 0.0634,
+        "h": 97.64,
+        "hex": "#ede3b3"
+      },
+      "color-tone-positive-solid": {
+        "l": 0.467,
+        "c": 0.1,
+        "h": 106.78,
+        "hex": "#615d00"
+      },
+      "color-tone-positive-solid-hover": {
+        "l": 0.492,
+        "c": 0.1051,
+        "h": 106.25,
+        "hex": "#696400"
+      },
+      "color-tone-positive-on-solid": {
+        "l": 0.9555,
+        "c": 0.0555,
+        "h": 96.15,
+        "hex": "#fbf1c7"
+      },
+      "color-tone-caution-fg": {
+        "l": 0.4973,
+        "c": 0.1063,
+        "h": 70.44,
+        "hex": "#885603"
+      },
+      "color-tone-caution-subtle": {
+        "l": 0.917,
+        "c": 0.0646,
+        "h": 91.81,
+        "hex": "#f3e3b3"
+      },
+      "color-tone-caution-solid": {
+        "l": 0.4973,
+        "c": 0.1063,
+        "h": 70.44,
+        "hex": "#885603"
+      },
+      "color-tone-caution-solid-hover": {
+        "l": 0.5256,
+        "c": 0.1127,
+        "h": 70.21,
+        "hex": "#935d03"
+      },
+      "color-tone-caution-on-solid": {
+        "l": 0.9555,
+        "c": 0.0555,
+        "h": 96.15,
+        "hex": "#fbf1c7"
+      },
+      "color-tone-attention-fg": {
+        "l": 0.4374,
+        "c": 0.1789,
+        "h": 28.26,
+        "hex": "#9d0006"
+      },
+      "color-tone-attention-subtle": {
+        "l": 0.8895,
+        "c": 0.0562,
+        "h": 74.89,
+        "hex": "#f1d6b2"
+      },
+      "color-tone-attention-solid": {
+        "l": 0.4374,
+        "c": 0.1789,
+        "h": 28.26,
+        "hex": "#9d0006"
+      },
+      "color-tone-attention-solid-hover": {
+        "l": 0.4637,
+        "c": 0.1898,
+        "h": 28.42,
+        "hex": "#aa0006"
+      },
+      "color-tone-attention-solid-current": {
+        "l": 0.3383,
+        "c": 0.1382,
+        "h": 27.84,
+        "hex": "#6e0004"
+      },
+      "color-tone-attention-on-solid": {
+        "l": 0.9555,
+        "c": 0.0555,
+        "h": 96.15,
+        "hex": "#fbf1c7"
+      },
+      "color-tone-danger-fg": {
+        "l": 0.4374,
+        "c": 0.1789,
+        "h": 28.26,
+        "hex": "#9d0006"
+      },
+      "color-tone-danger-subtle": {
+        "l": 0.8895,
+        "c": 0.0562,
+        "h": 74.89,
+        "hex": "#f1d6b2"
+      },
+      "color-tone-danger-solid": {
+        "l": 0.4374,
+        "c": 0.1789,
+        "h": 28.26,
+        "hex": "#9d0006"
+      },
+      "color-tone-danger-solid-hover": {
+        "l": 0.4637,
+        "c": 0.1898,
+        "h": 28.42,
+        "hex": "#aa0006"
+      },
+      "color-tone-danger-on-solid": {
+        "l": 0.9555,
+        "c": 0.0555,
+        "h": 96.15,
+        "hex": "#fbf1c7"
+      },
+      "color-tone-danger-on-inverse": {
+        "l": 0.7296,
+        "c": 0.165,
+        "h": 30.35,
+        "hex": "#fe7a66"
+      },
+      "color-changed-added": {
+        "l": 0.9203,
+        "c": 0.0631,
+        "h": 98.62,
+        "hex": "#efe6b6"
+      },
+      "color-changed-added-words": {
+        "l": 0.8921,
+        "c": 0.0684,
+        "h": 99.39,
+        "hex": "#e6dda9"
+      },
+      "color-changed-picked": {
+        "l": 0.5505,
+        "c": 0.0234,
+        "h": 62.57,
+        "hex": "#7c6f64"
+      },
+      "color-changed-removed": {
+        "l": 0.9082,
+        "c": 0.0549,
+        "h": 82.36,
+        "hex": "#f3deb8"
+      },
+      "color-changed-removed-words": {
+        "l": 0.8667,
+        "c": 0.0588,
+        "h": 69.44,
+        "hex": "#edcdaa"
+      },
+      "color-role-purple": {
+        "l": 0.4223,
+        "c": 0.1595,
+        "h": 300.87,
+        "hex": "#5e2f95"
+      },
+      "color-role-pink": {
+        "l": 0.4223,
+        "c": 0.1303,
+        "h": 359.02,
+        "hex": "#82264c"
+      },
+      "color-role-cyan": {
+        "l": 0.4051,
+        "c": 0.0679,
+        "h": 207.74,
+        "hex": "#05535c"
+      },
+      "elevation-0-surface": {
+        "l": 0.9555,
+        "c": 0.0555,
+        "h": 96.15,
+        "hex": "#fbf1c7"
+      },
+      "elevation-1-surface": {
+        "l": 0.922,
+        "c": 0.0553,
+        "h": 92.53,
+        "hex": "#f2e5bc"
+      },
+      "elevation-1-border": {
+        "l": 0.8255,
+        "c": 0.0507,
+        "h": 85.12,
+        "hex": "#d5c4a1"
+      },
+      "elevation-2-surface": {
+        "l": 0.9655,
+        "c": 0.0394,
+        "h": 100.86,
+        "hex": "#f9f5d7"
+      },
+      "elevation-2-border": {
+        "l": 0.8255,
+        "c": 0.0507,
+        "h": 85.12,
+        "hex": "#d5c4a1"
+      },
+      "elevation-3-surface": {
+        "l": 0.9655,
+        "c": 0.0394,
+        "h": 100.86,
+        "hex": "#f9f5d7"
+      },
+      "elevation-3-border": {
+        "l": 0.8255,
+        "c": 0.0507,
+        "h": 85.12,
+        "hex": "#d5c4a1"
       }
     },
-    "dark": {
-      "color-terminal-bg": {
-        "l": 0.173,
-        "c": 0.007,
-        "h": 178.7,
-        "hex": "#0d1110"
+    "gruvbox-dark": {
+      "color-bg": {
+        "l": 0.2408,
+        "c": 0.0049,
+        "h": 219.67,
+        "hex": "#1d2021"
       },
-      "color-terminal-text": {
-        "l": 0.896,
-        "c": 0.011,
-        "h": 158.8,
-        "hex": "#d7dfda"
+      "color-surface": {
+        "l": 0.2499,
+        "c": 0.003,
+        "h": 196.97,
+        "hex": "#202222"
       },
-      "color-terminal-head": {
-        "l": 0.215,
-        "c": 0.01,
-        "h": 173.2,
-        "hex": "#151b19"
+      "color-surface-hover": {
+        "l": 0.3058,
+        "c": 0.0023,
+        "h": 67.74,
+        "hex": "#302f2e"
       },
-      "color-terminal-line": {
-        "l": 0.279,
-        "c": 0.014,
-        "h": 173.1,
-        "hex": "#222b28"
+      "color-surface-selected": {
+        "l": 0.3981,
+        "c": 0.0084,
+        "h": 53.26,
+        "hex": "#4b4643"
       },
-      "color-terminal-line-strong": {
-        "l": 0.361,
-        "c": 0.02,
-        "h": 171.4,
-        "hex": "#33413c"
+      "color-surface-raised": {
+        "l": 0.2686,
+        "c": 0,
+        "h": 89.88,
+        "hex": "#262626"
       },
-      "color-terminal-raised": {
-        "l": 0.263,
-        "c": 0.014,
-        "h": 172.9,
-        "hex": "#1e2724"
+      "color-surface-rail": {
+        "l": 0.2499,
+        "c": 0.003,
+        "h": 196.97,
+        "hex": "#202222"
       },
-      "color-terminal-hover": {
-        "l": 0.317,
-        "c": 0.016,
-        "h": 171.2,
-        "hex": "#2a3531"
+      "color-surface-sunken": {
+        "l": 0.2857,
+        "c": 0.0023,
+        "h": 67.73,
+        "hex": "#2b2a29"
       },
-      "color-terminal-selected": {
-        "l": 0.375,
-        "c": 0.014,
-        "h": 200,
-        "hex": "#394344"
+      "color-surface-selected-hover": {
+        "l": 0.413,
+        "c": 0.0083,
+        "h": 53.27,
+        "hex": "#4f4a47"
       },
-      "color-terminal-focus-ring": {
-        "l": 0.56,
-        "c": 0.012,
-        "h": 200,
-        "hex": "#6d7777"
+      "color-border": {
+        "l": 0.3441,
+        "c": 0.0066,
+        "h": 48.52,
+        "hex": "#3c3836"
       },
-      "color-terminal-bright": {
-        "l": 0.969,
-        "c": 0.006,
-        "h": 153.8,
-        "hex": "#f2f6f3"
+      "color-border-strong": {
+        "l": 0.6192,
+        "c": 0.0286,
+        "h": 67.26,
+        "hex": "#928374"
       },
-      "color-terminal-muted": {
-        "l": 0.727,
-        "c": 0.015,
-        "h": 162.3,
-        "hex": "#9faaa4"
+      "color-text": {
+        "l": 0.8941,
+        "c": 0.0566,
+        "h": 89.24,
+        "hex": "#ebdbb2"
       },
-      "color-terminal-dim": {
-        "l": 0.628,
-        "c": 0.018,
-        "h": 166.4,
-        "hex": "#7f8c86"
+      "color-text-muted": {
+        "l": 0.6903,
+        "c": 0.0346,
+        "h": 76.31,
+        "hex": "#a89984"
       },
-      "color-terminal-tone-positive": {
-        "l": 0.785,
-        "c": 0.135,
-        "h": 159.5,
-        "hex": "#5fd39a"
+      "color-text-secondary": {
+        "l": 0.8255,
+        "c": 0.0507,
+        "h": 85.12,
+        "hex": "#d5c4a1"
       },
-      "color-terminal-tone-caution": {
-        "l": 0.821,
-        "c": 0.126,
-        "h": 74.9,
-        "hex": "#f4b860"
+      "color-accent": {
+        "l": 0.6991,
+        "c": 0.0419,
+        "h": 169.79,
+        "hex": "#85a79a"
       },
-      "color-terminal-tone-danger": {
-        "l": 0.732,
+      "color-accent-hover": {
+        "l": 0.7393,
+        "c": 0.0439,
+        "h": 169.43,
+        "hex": "#90b4a6"
+      },
+      "color-on-accent": {
+        "l": 0.2408,
+        "c": 0.0049,
+        "h": 219.67,
+        "hex": "#1d2021"
+      },
+      "color-inverse": {
+        "l": 0.8941,
+        "c": 0.0566,
+        "h": 89.24,
+        "hex": "#ebdbb2"
+      },
+      "color-inverse-hover": {
+        "l": 0.8255,
+        "c": 0.0507,
+        "h": 85.12,
+        "hex": "#d5c4a1"
+      },
+      "color-on-inverse": {
+        "l": 0.2408,
+        "c": 0.0049,
+        "h": 219.67,
+        "hex": "#1d2021"
+      },
+      "color-backdrop": {
+        "l": 0,
+        "c": 0,
+        "h": 0,
+        "alpha": 0.5,
+        "hex": "#000000"
+      },
+      "color-paper": {
+        "l": 1,
+        "c": 0,
+        "h": 0,
+        "hex": "#ffffff"
+      },
+      "color-link": {
+        "l": 0.6991,
+        "c": 0.0419,
+        "h": 169.79,
+        "hex": "#85a79a"
+      },
+      "color-on-selected-muted": {
+        "l": 0.8255,
+        "c": 0.0507,
+        "h": 85.12,
+        "hex": "#d5c4a1"
+      },
+      "color-on-selected-tone-neutral": {
+        "l": 0.8255,
+        "c": 0.0507,
+        "h": 85.12,
+        "hex": "#d5c4a1"
+      },
+      "color-on-selected-tone-accent": {
+        "l": 0.7875,
+        "c": 0.0425,
+        "h": 168.98,
+        "hex": "#a0c3b5"
+      },
+      "color-on-selected-tone-positive": {
+        "l": 0.787,
+        "c": 0.158,
+        "h": 110.75,
+        "hex": "#bfc231"
+      },
+      "color-on-selected-tone-caution": {
+        "l": 0.8325,
+        "c": 0.1595,
+        "h": 82.99,
+        "hex": "#fabd2f"
+      },
+      "color-on-selected-tone-attention": {
+        "l": 0.8025,
+        "c": 0.1114,
+        "h": 30.53,
+        "hex": "#fea393"
+      },
+      "color-on-selected-tone-danger": {
+        "l": 0.8025,
+        "c": 0.1114,
+        "h": 30.53,
+        "hex": "#fea393"
+      },
+      "color-on-selected-role-purple": {
+        "l": 0.8272,
+        "c": 0.0896,
+        "h": 292.93,
+        "hex": "#c8bcfc"
+      },
+      "color-on-selected-role-pink": {
+        "l": 0.9168,
+        "c": 0.0607,
+        "h": 334.7,
+        "hex": "#fed5f4"
+      },
+      "color-on-selected-role-cyan": {
+        "l": 0.8469,
+        "c": 0.0499,
+        "h": 180.27,
+        "hex": "#aad8ce"
+      },
+      "color-focus-ring": {
+        "l": 0.6192,
+        "c": 0.0286,
+        "h": 67.26,
+        "hex": "#928374"
+      },
+      "color-focus-ring-on-inverse": {
+        "l": 0.2408,
+        "c": 0.0049,
+        "h": 219.67,
+        "hex": "#1d2021"
+      },
+      "color-tone-neutral-fg": {
+        "l": 0.6903,
+        "c": 0.0346,
+        "h": 76.31,
+        "hex": "#a89984"
+      },
+      "color-tone-neutral-subtle": {
+        "l": 0.3058,
+        "c": 0.0023,
+        "h": 67.74,
+        "hex": "#302f2e"
+      },
+      "color-tone-neutral-solid": {
+        "l": 0.6903,
+        "c": 0.0346,
+        "h": 76.31,
+        "hex": "#a89984"
+      },
+      "color-tone-neutral-solid-hover": {
+        "l": 0.7297,
+        "c": 0.036,
+        "h": 75.85,
+        "hex": "#b5a58f"
+      },
+      "color-tone-neutral-on-solid": {
+        "l": 0.2408,
+        "c": 0.0049,
+        "h": 219.67,
+        "hex": "#1d2021"
+      },
+      "color-tone-accent-fg": {
+        "l": 0.6991,
+        "c": 0.0419,
+        "h": 169.79,
+        "hex": "#85a79a"
+      },
+      "color-tone-accent-subtle": {
+        "l": 0.2981,
+        "c": 0.0099,
+        "h": 186.24,
+        "hex": "#282f2e"
+      },
+      "color-tone-accent-solid": {
+        "l": 0.6991,
+        "c": 0.0419,
+        "h": 169.79,
+        "hex": "#85a79a"
+      },
+      "color-tone-accent-solid-hover": {
+        "l": 0.7393,
+        "c": 0.0439,
+        "h": 169.43,
+        "hex": "#90b4a6"
+      },
+      "color-tone-accent-on-solid": {
+        "l": 0.2408,
+        "c": 0.0049,
+        "h": 219.67,
+        "hex": "#1d2021"
+      },
+      "color-tone-positive-fg": {
+        "l": 0.7652,
+        "c": 0.1581,
+        "h": 110.83,
+        "hex": "#b8bb26"
+      },
+      "color-tone-positive-subtle": {
+        "l": 0.3054,
+        "c": 0.026,
+        "h": 117.16,
+        "hex": "#2e3122"
+      },
+      "color-tone-positive-solid": {
+        "l": 0.7652,
+        "c": 0.1581,
+        "h": 110.83,
+        "hex": "#b8bb26"
+      },
+      "color-tone-positive-solid-hover": {
+        "l": 0.8107,
+        "c": 0.1678,
+        "h": 110.75,
+        "hex": "#c7ca29"
+      },
+      "color-tone-positive-on-solid": {
+        "l": 0.2408,
+        "c": 0.0049,
+        "h": 219.67,
+        "hex": "#1d2021"
+      },
+      "color-tone-caution-fg": {
+        "l": 0.8325,
+        "c": 0.1595,
+        "h": 82.99,
+        "hex": "#fabd2f"
+      },
+      "color-tone-caution-subtle": {
+        "l": 0.313,
+        "c": 0.0243,
+        "h": 94.03,
+        "hex": "#353123"
+      },
+      "color-tone-caution-solid": {
+        "l": 0.8325,
+        "c": 0.1595,
+        "h": 82.99,
+        "hex": "#fabd2f"
+      },
+      "color-tone-caution-solid-hover": {
+        "l": 0.8666,
+        "c": 0.1647,
+        "h": 88.68,
+        "hex": "#ffcc33"
+      },
+      "color-tone-caution-on-solid": {
+        "l": 0.2408,
+        "c": 0.0049,
+        "h": 219.67,
+        "hex": "#1d2021"
+      },
+      "color-tone-attention-fg": {
+        "l": 0.7025,
+        "c": 0.1872,
+        "h": 30.39,
+        "hex": "#fe6853"
+      },
+      "color-tone-attention-subtle": {
+        "l": 0.283,
+        "c": 0.0248,
+        "h": 26.82,
+        "hex": "#352523"
+      },
+      "color-tone-attention-solid": {
+        "l": 0.7025,
+        "c": 0.1872,
+        "h": 30.39,
+        "hex": "#fe6853"
+      },
+      "color-tone-attention-solid-hover": {
+        "l": 0.7153,
+        "c": 0.1789,
+        "h": 30.81,
+        "hex": "#ff705a"
+      },
+      "color-tone-attention-solid-current": {
+        "l": 0.6761,
+        "c": 0.1791,
+        "h": 30.41,
+        "hex": "#f1634f"
+      },
+      "color-tone-attention-on-solid": {
+        "l": 0.2408,
+        "c": 0.0049,
+        "h": 219.67,
+        "hex": "#1d2021"
+      },
+      "color-tone-danger-fg": {
+        "l": 0.7025,
+        "c": 0.1872,
+        "h": 30.39,
+        "hex": "#fe6853"
+      },
+      "color-tone-danger-subtle": {
+        "l": 0.283,
+        "c": 0.0248,
+        "h": 26.82,
+        "hex": "#352523"
+      },
+      "color-tone-danger-solid": {
+        "l": 0.7025,
+        "c": 0.1872,
+        "h": 30.39,
+        "hex": "#fe6853"
+      },
+      "color-tone-danger-solid-hover": {
+        "l": 0.7153,
+        "c": 0.1789,
+        "h": 30.81,
+        "hex": "#ff705a"
+      },
+      "color-tone-danger-on-solid": {
+        "l": 0.2408,
+        "c": 0.0049,
+        "h": 219.67,
+        "hex": "#1d2021"
+      },
+      "color-tone-danger-on-inverse": {
+        "l": 0.4374,
+        "c": 0.1789,
+        "h": 28.26,
+        "hex": "#9d0006"
+      },
+      "color-changed-added": {
+        "l": 0.2939,
+        "c": 0.023,
+        "h": 118.39,
+        "hex": "#2b2e21"
+      },
+      "color-changed-added-words": {
+        "l": 0.3349,
+        "c": 0.0378,
+        "h": 114.53,
+        "hex": "#363922"
+      },
+      "color-changed-picked": {
+        "l": 0.6192,
+        "c": 0.0286,
+        "h": 67.26,
+        "hex": "#928374"
+      },
+      "color-changed-removed": {
+        "l": 0.2703,
+        "c": 0.0184,
+        "h": 18.35,
+        "hex": "#2f2323"
+      },
+      "color-changed-removed-words": {
+        "l": 0.2981,
+        "c": 0.0369,
+        "h": 24.75,
+        "hex": "#3e2624"
+      },
+      "color-role-purple": {
+        "l": 0.7737,
+        "c": 0.0896,
+        "h": 292.92,
+        "hex": "#b7abea"
+      },
+      "color-role-pink": {
+        "l": 0.7567,
+        "c": 0.1303,
+        "h": 351.08,
+        "hex": "#ee8cba"
+      },
+      "color-role-cyan": {
+        "l": 0.8469,
+        "c": 0.0499,
+        "h": 180.27,
+        "hex": "#aad8ce"
+      },
+      "elevation-0-surface": {
+        "l": 0.2408,
+        "c": 0.0049,
+        "h": 219.67,
+        "hex": "#1d2021"
+      },
+      "elevation-1-surface": {
+        "l": 0.2499,
+        "c": 0.003,
+        "h": 196.97,
+        "hex": "#202222"
+      },
+      "elevation-1-border": {
+        "l": 0.3441,
+        "c": 0.0066,
+        "h": 48.52,
+        "hex": "#3c3836"
+      },
+      "elevation-2-surface": {
+        "l": 0.2686,
+        "c": 0,
+        "h": 89.88,
+        "hex": "#262626"
+      },
+      "elevation-2-border": {
+        "l": 0.3441,
+        "c": 0.0066,
+        "h": 48.52,
+        "hex": "#3c3836"
+      },
+      "elevation-3-surface": {
+        "l": 0.2686,
+        "c": 0,
+        "h": 89.88,
+        "hex": "#262626"
+      },
+      "elevation-3-border": {
+        "l": 0.3441,
+        "c": 0.0066,
+        "h": 48.52,
+        "hex": "#3c3836"
+      }
+    },
+    "gruvbox-light-more-contrast": {
+      "color-bg": {
+        "l": 0.9555,
+        "c": 0.0555,
+        "h": 96.15,
+        "hex": "#fbf1c7"
+      },
+      "color-surface": {
+        "l": 0.922,
+        "c": 0.0553,
+        "h": 92.53,
+        "hex": "#f2e5bc"
+      },
+      "color-surface-hover": {
+        "l": 0.8941,
+        "c": 0.0566,
+        "h": 89.24,
+        "hex": "#ebdbb2"
+      },
+      "color-surface-selected": {
+        "l": 0.801,
+        "c": 0.0538,
+        "h": 85.06,
+        "hex": "#cebc97"
+      },
+      "color-surface-raised": {
+        "l": 0.9655,
+        "c": 0.0394,
+        "h": 100.86,
+        "hex": "#f9f5d7"
+      },
+      "color-surface-rail": {
+        "l": 0.922,
+        "c": 0.0553,
+        "h": 92.53,
+        "hex": "#f2e5bc"
+      },
+      "color-surface-sunken": {
+        "l": 0.9066,
+        "c": 0.0567,
+        "h": 92.88,
+        "hex": "#ede0b6"
+      },
+      "color-surface-selected-hover": {
+        "l": 0.783,
+        "c": 0.0545,
+        "h": 83.9,
+        "hex": "#c9b691"
+      },
+      "color-border": {
+        "l": 0.5505,
+        "c": 0.0234,
+        "h": 62.57,
+        "hex": "#7c6f64"
+      },
+      "color-border-strong": {
+        "l": 0.5505,
+        "c": 0.0234,
+        "h": 62.57,
+        "hex": "#7c6f64"
+      },
+      "color-text": {
+        "l": 0.3441,
+        "c": 0.0066,
+        "h": 48.52,
+        "hex": "#3c3836"
+      },
+      "color-text-muted": {
+        "l": 0.3441,
+        "c": 0.0066,
+        "h": 48.52,
+        "hex": "#3c3836"
+      },
+      "color-text-secondary": {
+        "l": 0.3923,
+        "c": 0.0117,
+        "h": 51.84,
+        "hex": "#4b4440"
+      },
+      "color-accent": {
+        "l": 0.4603,
+        "c": 0.0817,
+        "h": 215.87,
+        "hex": "#006375"
+      },
+      "color-accent-hover": {
+        "l": 0.486,
+        "c": 0.0861,
+        "h": 215.6,
+        "hex": "#006b7e"
+      },
+      "color-on-accent": {
+        "l": 0.9555,
+        "c": 0.0555,
+        "h": 96.15,
+        "hex": "#fbf1c7"
+      },
+      "color-inverse": {
+        "l": 0.3441,
+        "c": 0.0066,
+        "h": 48.52,
+        "hex": "#3c3836"
+      },
+      "color-inverse-hover": {
+        "l": 0.3923,
+        "c": 0.0117,
+        "h": 51.84,
+        "hex": "#4b4440"
+      },
+      "color-on-inverse": {
+        "l": 0.9555,
+        "c": 0.0555,
+        "h": 96.15,
+        "hex": "#fbf1c7"
+      },
+      "color-backdrop": {
+        "l": 0.2768,
+        "c": 0,
+        "h": 89.88,
+        "alpha": 0.32,
+        "hex": "#282828"
+      },
+      "color-paper": {
+        "l": 1,
+        "c": 0,
+        "h": 0,
+        "hex": "#ffffff"
+      },
+      "color-link": {
+        "l": 0.3441,
+        "c": 0.0066,
+        "h": 48.52,
+        "hex": "#3c3836"
+      },
+      "color-on-selected-muted": {
+        "l": 0.3923,
+        "c": 0.0117,
+        "h": 51.84,
+        "hex": "#4b4440"
+      },
+      "color-on-selected-tone-neutral": {
+        "l": 0.3923,
+        "c": 0.0117,
+        "h": 51.84,
+        "hex": "#4b4440"
+      },
+      "color-on-selected-tone-accent": {
+        "l": 0.3974,
+        "c": 0.0702,
+        "h": 216.01,
+        "hex": "#01505f"
+      },
+      "color-on-selected-tone-positive": {
+        "l": 0.4027,
+        "c": 0.0858,
+        "h": 107.04,
+        "hex": "#4e4b01"
+      },
+      "color-on-selected-tone-caution": {
+        "l": 0.409,
+        "c": 0.0886,
+        "h": 70.06,
+        "hex": "#684000"
+      },
+      "color-on-selected-tone-attention": {
+        "l": 0.4255,
+        "c": 0.1735,
+        "h": 28.27,
+        "hex": "#970106"
+      },
+      "color-on-selected-tone-danger": {
+        "l": 0.4255,
+        "c": 0.1735,
+        "h": 28.27,
+        "hex": "#970106"
+      },
+      "color-on-selected-role-purple": {
+        "l": 0.2408,
+        "c": 0.0049,
+        "h": 219.67,
+        "hex": "#1d2021"
+      },
+      "color-on-selected-role-pink": {
+        "l": 0.2408,
+        "c": 0.0049,
+        "h": 219.67,
+        "hex": "#1d2021"
+      },
+      "color-on-selected-role-cyan": {
+        "l": 0.2408,
+        "c": 0.0049,
+        "h": 219.67,
+        "hex": "#1d2021"
+      },
+      "color-focus-ring": {
+        "l": 0.3441,
+        "c": 0.0066,
+        "h": 48.52,
+        "hex": "#3c3836"
+      },
+      "color-focus-ring-on-inverse": {
+        "l": 0.9555,
+        "c": 0.0555,
+        "h": 96.15,
+        "hex": "#fbf1c7"
+      },
+      "color-tone-neutral-fg": {
+        "l": 0.4818,
+        "c": 0.0181,
+        "h": 61.04,
+        "hex": "#665c54"
+      },
+      "color-tone-neutral-subtle": {
+        "l": 0.8941,
+        "c": 0.0566,
+        "h": 89.24,
+        "hex": "#ebdbb2"
+      },
+      "color-tone-neutral-solid": {
+        "l": 0.4818,
+        "c": 0.0181,
+        "h": 61.04,
+        "hex": "#665c54"
+      },
+      "color-tone-neutral-solid-hover": {
+        "l": 0.5076,
+        "c": 0.0188,
+        "h": 58.35,
+        "hex": "#6e635b"
+      },
+      "color-tone-neutral-on-solid": {
+        "l": 0.9555,
+        "c": 0.0555,
+        "h": 96.15,
+        "hex": "#fbf1c7"
+      },
+      "color-tone-accent-fg": {
+        "l": 0.4603,
+        "c": 0.0817,
+        "h": 215.87,
+        "hex": "#006375"
+      },
+      "color-tone-accent-subtle": {
+        "l": 0.9019,
+        "c": 0.0477,
+        "h": 109.93,
+        "hex": "#e0e2be"
+      },
+      "color-tone-accent-solid": {
+        "l": 0.4603,
+        "c": 0.0817,
+        "h": 215.87,
+        "hex": "#006375"
+      },
+      "color-tone-accent-solid-hover": {
+        "l": 0.486,
+        "c": 0.0861,
+        "h": 215.6,
+        "hex": "#006b7e"
+      },
+      "color-tone-accent-on-solid": {
+        "l": 0.9555,
+        "c": 0.0555,
+        "h": 96.15,
+        "hex": "#fbf1c7"
+      },
+      "color-tone-positive-fg": {
+        "l": 0.467,
+        "c": 0.1,
+        "h": 106.78,
+        "hex": "#615d00"
+      },
+      "color-tone-positive-subtle": {
+        "l": 0.912,
+        "c": 0.0634,
+        "h": 97.64,
+        "hex": "#ede3b3"
+      },
+      "color-tone-positive-solid": {
+        "l": 0.467,
+        "c": 0.1,
+        "h": 106.78,
+        "hex": "#615d00"
+      },
+      "color-tone-positive-solid-hover": {
+        "l": 0.492,
+        "c": 0.1051,
+        "h": 106.25,
+        "hex": "#696400"
+      },
+      "color-tone-positive-on-solid": {
+        "l": 0.9555,
+        "c": 0.0555,
+        "h": 96.15,
+        "hex": "#fbf1c7"
+      },
+      "color-tone-caution-fg": {
+        "l": 0.4973,
+        "c": 0.1063,
+        "h": 70.44,
+        "hex": "#885603"
+      },
+      "color-tone-caution-subtle": {
+        "l": 0.917,
+        "c": 0.0646,
+        "h": 91.81,
+        "hex": "#f3e3b3"
+      },
+      "color-tone-caution-solid": {
+        "l": 0.4973,
+        "c": 0.1063,
+        "h": 70.44,
+        "hex": "#885603"
+      },
+      "color-tone-caution-solid-hover": {
+        "l": 0.5256,
+        "c": 0.1127,
+        "h": 70.21,
+        "hex": "#935d03"
+      },
+      "color-tone-caution-on-solid": {
+        "l": 0.9555,
+        "c": 0.0555,
+        "h": 96.15,
+        "hex": "#fbf1c7"
+      },
+      "color-tone-attention-fg": {
+        "l": 0.4374,
+        "c": 0.1789,
+        "h": 28.26,
+        "hex": "#9d0006"
+      },
+      "color-tone-attention-subtle": {
+        "l": 0.8895,
+        "c": 0.0562,
+        "h": 74.89,
+        "hex": "#f1d6b2"
+      },
+      "color-tone-attention-solid": {
+        "l": 0.4374,
+        "c": 0.1789,
+        "h": 28.26,
+        "hex": "#9d0006"
+      },
+      "color-tone-attention-solid-hover": {
+        "l": 0.4637,
+        "c": 0.1898,
+        "h": 28.42,
+        "hex": "#aa0006"
+      },
+      "color-tone-attention-solid-current": {
+        "l": 0.3383,
+        "c": 0.1382,
+        "h": 27.84,
+        "hex": "#6e0004"
+      },
+      "color-tone-attention-on-solid": {
+        "l": 0.9555,
+        "c": 0.0555,
+        "h": 96.15,
+        "hex": "#fbf1c7"
+      },
+      "color-tone-danger-fg": {
+        "l": 0.4374,
+        "c": 0.1789,
+        "h": 28.26,
+        "hex": "#9d0006"
+      },
+      "color-tone-danger-subtle": {
+        "l": 0.8895,
+        "c": 0.0562,
+        "h": 74.89,
+        "hex": "#f1d6b2"
+      },
+      "color-tone-danger-solid": {
+        "l": 0.4374,
+        "c": 0.1789,
+        "h": 28.26,
+        "hex": "#9d0006"
+      },
+      "color-tone-danger-solid-hover": {
+        "l": 0.4637,
+        "c": 0.1898,
+        "h": 28.42,
+        "hex": "#aa0006"
+      },
+      "color-tone-danger-on-solid": {
+        "l": 0.9555,
+        "c": 0.0555,
+        "h": 96.15,
+        "hex": "#fbf1c7"
+      },
+      "color-tone-danger-on-inverse": {
+        "l": 0.7296,
         "c": 0.165,
-        "h": 28.7,
-        "hex": "#ff7a6a"
+        "h": 30.35,
+        "hex": "#fe7a66"
       },
-      "color-terminal-tone-accent": {
-        "l": 0.772,
-        "c": 0.115,
-        "h": 263.8,
-        "hex": "#8fb4ff"
+      "color-changed-added": {
+        "l": 0.9203,
+        "c": 0.0631,
+        "h": 98.62,
+        "hex": "#efe6b6"
       },
-      "color-terminal-me": {
-        "l": 0.906,
-        "c": 0.076,
-        "h": 73.7,
-        "hex": "#ffd9a8"
+      "color-changed-added-words": {
+        "l": 0.8921,
+        "c": 0.0684,
+        "h": 99.39,
+        "hex": "#e6dda9"
       },
-      "color-terminal-banner-caution-bg": {
-        "l": 0.298,
-        "c": 0.042,
-        "h": 73.8,
-        "hex": "#3a2a14"
+      "color-changed-picked": {
+        "l": 0.5505,
+        "c": 0.0234,
+        "h": 62.57,
+        "hex": "#7c6f64"
       },
-      "color-terminal-banner-caution-text": {
-        "l": 0.895,
-        "c": 0.07,
-        "h": 83.1,
-        "hex": "#f3d9a8"
+      "color-changed-removed": {
+        "l": 0.9082,
+        "c": 0.0549,
+        "h": 82.36,
+        "hex": "#f3deb8"
       },
-      "color-terminal-banner-caution-line": {
-        "l": 0.463,
-        "c": 0.061,
-        "h": 79.4,
-        "hex": "#6b5530"
+      "color-changed-removed-words": {
+        "l": 0.8667,
+        "c": 0.0588,
+        "h": 69.44,
+        "hex": "#edcdaa"
       },
-      "color-terminal-banner-caution-on-text": {
-        "l": 0.195,
-        "c": 0.021,
-        "h": 79.8,
-        "hex": "#1a140a"
+      "color-role-purple": {
+        "l": 0.2408,
+        "c": 0.0049,
+        "h": 219.67,
+        "hex": "#1d2021"
       },
-      "color-terminal-banner-danger-bg": {
-        "l": 0.263,
-        "c": 0.051,
-        "h": 24.8,
-        "hex": "#3a1a18"
+      "color-role-pink": {
+        "l": 0.2408,
+        "c": 0.0049,
+        "h": 219.67,
+        "hex": "#1d2021"
       },
-      "color-terminal-banner-danger-text": {
-        "l": 0.858,
-        "c": 0.059,
-        "h": 26.1,
-        "hex": "#f5c2bc"
+      "color-role-cyan": {
+        "l": 0.2408,
+        "c": 0.0049,
+        "h": 219.67,
+        "hex": "#1d2021"
       },
-      "color-terminal-banner-positive-bg": {
-        "l": 0.322,
-        "c": 0.041,
-        "h": 162,
-        "hex": "#1f3a2d"
+      "elevation-0-surface": {
+        "l": 0.9555,
+        "c": 0.0555,
+        "h": 96.15,
+        "hex": "#fbf1c7"
       },
-      "color-terminal-banner-positive-text": {
-        "l": 0.85,
-        "c": 0.102,
-        "h": 160.9,
-        "hex": "#8fe3b8"
+      "elevation-1-surface": {
+        "l": 0.922,
+        "c": 0.0553,
+        "h": 92.53,
+        "hex": "#f2e5bc"
       },
-      "color-terminal-banner-positive-line": {
-        "l": 0.479,
-        "c": 0.079,
-        "h": 160.2,
-        "hex": "#2f6b4e"
+      "elevation-1-border": {
+        "l": 0.5505,
+        "c": 0.0234,
+        "h": 62.57,
+        "hex": "#7c6f64"
       },
-      "color-terminal-cursor": {
-        "l": 0.969,
-        "c": 0.006,
-        "h": 153.8,
-        "hex": "#f2f6f3"
+      "elevation-2-surface": {
+        "l": 0.9655,
+        "c": 0.0394,
+        "h": 100.86,
+        "hex": "#f9f5d7"
       },
-      "color-terminal-selection": {
-        "l": 0.753,
-        "c": 0.126,
-        "h": 272.1,
-        "hex": "#93a9ff"
+      "elevation-2-border": {
+        "l": 0.5505,
+        "c": 0.0234,
+        "h": 62.57,
+        "hex": "#7c6f64"
       },
-      "color-terminal-selection-text": {
-        "l": 0.173,
-        "c": 0.007,
-        "h": 178.7,
-        "hex": "#0d1110"
+      "elevation-3-surface": {
+        "l": 0.9655,
+        "c": 0.0394,
+        "h": 100.86,
+        "hex": "#f9f5d7"
       },
-      "color-terminal-ansi-black": {
-        "l": 0.279,
-        "c": 0.014,
-        "h": 173.1,
-        "hex": "#222b28"
+      "elevation-3-border": {
+        "l": 0.5505,
+        "c": 0.0234,
+        "h": 62.57,
+        "hex": "#7c6f64"
+      }
+    },
+    "gruvbox-dark-more-contrast": {
+      "color-bg": {
+        "l": 0.2408,
+        "c": 0.0049,
+        "h": 219.67,
+        "hex": "#1d2021"
       },
-      "color-terminal-ansi-red": {
-        "l": 0.732,
-        "c": 0.165,
-        "h": 28.7,
-        "hex": "#ff7a6a"
+      "color-surface": {
+        "l": 0.2499,
+        "c": 0.003,
+        "h": 196.97,
+        "hex": "#202222"
       },
-      "color-terminal-ansi-green": {
-        "l": 0.785,
-        "c": 0.135,
-        "h": 159.5,
-        "hex": "#5fd39a"
+      "color-surface-hover": {
+        "l": 0.3058,
+        "c": 0.0023,
+        "h": 67.74,
+        "hex": "#302f2e"
       },
-      "color-terminal-ansi-yellow": {
-        "l": 0.821,
-        "c": 0.126,
-        "h": 74.9,
-        "hex": "#f4b860"
+      "color-surface-selected": {
+        "l": 0.3981,
+        "c": 0.0084,
+        "h": 53.26,
+        "hex": "#4b4643"
       },
-      "color-terminal-ansi-blue": {
-        "l": 0.772,
-        "c": 0.115,
-        "h": 263.8,
-        "hex": "#8fb4ff"
+      "color-surface-raised": {
+        "l": 0.2686,
+        "c": 0,
+        "h": 89.88,
+        "hex": "#262626"
       },
-      "color-terminal-ansi-magenta": {
-        "l": 0.753,
-        "c": 0.126,
-        "h": 305,
-        "hex": "#c19aef"
+      "color-surface-rail": {
+        "l": 0.2499,
+        "c": 0.003,
+        "h": 196.97,
+        "hex": "#202222"
       },
-      "color-terminal-ansi-cyan": {
-        "l": 0.753,
-        "c": 0.126,
-        "h": 205,
-        "hex": "#16c5d5"
+      "color-surface-sunken": {
+        "l": 0.2857,
+        "c": 0.0023,
+        "h": 67.73,
+        "hex": "#2b2a29"
       },
-      "color-terminal-ansi-white": {
-        "l": 0.896,
-        "c": 0.011,
-        "h": 158.8,
-        "hex": "#d7dfda"
+      "color-surface-selected-hover": {
+        "l": 0.413,
+        "c": 0.0083,
+        "h": 53.27,
+        "hex": "#4f4a47"
       },
-      "color-terminal-ansi-bright-black": {
-        "l": 0.628,
-        "c": 0.018,
-        "h": 166.4,
-        "hex": "#7f8c86"
+      "color-border": {
+        "l": 0.6192,
+        "c": 0.0286,
+        "h": 67.26,
+        "hex": "#928374"
       },
-      "color-terminal-ansi-bright-red": {
-        "l": 0.816,
-        "c": 0.105,
-        "h": 35,
-        "hex": "#ffaa95"
+      "color-border-strong": {
+        "l": 0.6192,
+        "c": 0.0286,
+        "h": 67.26,
+        "hex": "#928374"
       },
-      "color-terminal-ansi-bright-green": {
-        "l": 0.837,
-        "c": 0.124,
-        "h": 159.9,
-        "hex": "#7ae2ae"
+      "color-text": {
+        "l": 0.8941,
+        "c": 0.0566,
+        "h": 89.24,
+        "hex": "#ebdbb2"
       },
-      "color-terminal-ansi-bright-yellow": {
-        "l": 0.867,
-        "c": 0.121,
-        "h": 78.2,
-        "hex": "#ffc973"
+      "color-text-muted": {
+        "l": 0.8941,
+        "c": 0.0566,
+        "h": 89.24,
+        "hex": "#ebdbb2"
       },
-      "color-terminal-ansi-bright-blue": {
-        "l": 0.835,
-        "c": 0.081,
-        "h": 272.1,
-        "hex": "#b6c6ff"
+      "color-text-secondary": {
+        "l": 0.8255,
+        "c": 0.0507,
+        "h": 85.12,
+        "hex": "#d5c4a1"
       },
-      "color-terminal-ansi-bright-magenta": {
-        "l": 0.835,
-        "c": 0.081,
-        "h": 305,
-        "hex": "#d5bcf4"
+      "color-accent": {
+        "l": 0.6991,
+        "c": 0.0419,
+        "h": 169.79,
+        "hex": "#85a79a"
       },
-      "color-terminal-ansi-bright-cyan": {
-        "l": 0.835,
-        "c": 0.081,
-        "h": 205,
-        "hex": "#87d9e2"
+      "color-accent-hover": {
+        "l": 0.7393,
+        "c": 0.0439,
+        "h": 169.43,
+        "hex": "#90b4a6"
       },
-      "color-terminal-ansi-bright-white": {
-        "l": 0.969,
-        "c": 0.006,
-        "h": 153.8,
-        "hex": "#f2f6f3"
+      "color-on-accent": {
+        "l": 0.2408,
+        "c": 0.0049,
+        "h": 219.67,
+        "hex": "#1d2021"
+      },
+      "color-inverse": {
+        "l": 0.8941,
+        "c": 0.0566,
+        "h": 89.24,
+        "hex": "#ebdbb2"
+      },
+      "color-inverse-hover": {
+        "l": 0.8255,
+        "c": 0.0507,
+        "h": 85.12,
+        "hex": "#d5c4a1"
+      },
+      "color-on-inverse": {
+        "l": 0.2408,
+        "c": 0.0049,
+        "h": 219.67,
+        "hex": "#1d2021"
+      },
+      "color-backdrop": {
+        "l": 0,
+        "c": 0,
+        "h": 0,
+        "alpha": 0.5,
+        "hex": "#000000"
+      },
+      "color-paper": {
+        "l": 1,
+        "c": 0,
+        "h": 0,
+        "hex": "#ffffff"
+      },
+      "color-link": {
+        "l": 0.8941,
+        "c": 0.0566,
+        "h": 89.24,
+        "hex": "#ebdbb2"
+      },
+      "color-on-selected-muted": {
+        "l": 0.8255,
+        "c": 0.0507,
+        "h": 85.12,
+        "hex": "#d5c4a1"
+      },
+      "color-on-selected-tone-neutral": {
+        "l": 0.8255,
+        "c": 0.0507,
+        "h": 85.12,
+        "hex": "#d5c4a1"
+      },
+      "color-on-selected-tone-accent": {
+        "l": 0.7875,
+        "c": 0.0425,
+        "h": 168.98,
+        "hex": "#a0c3b5"
+      },
+      "color-on-selected-tone-positive": {
+        "l": 0.787,
+        "c": 0.158,
+        "h": 110.75,
+        "hex": "#bfc231"
+      },
+      "color-on-selected-tone-caution": {
+        "l": 0.8325,
+        "c": 0.1595,
+        "h": 82.99,
+        "hex": "#fabd2f"
+      },
+      "color-on-selected-tone-attention": {
+        "l": 0.8025,
+        "c": 0.1114,
+        "h": 30.53,
+        "hex": "#fea393"
+      },
+      "color-on-selected-tone-danger": {
+        "l": 0.8025,
+        "c": 0.1114,
+        "h": 30.53,
+        "hex": "#fea393"
+      },
+      "color-on-selected-role-purple": {
+        "l": 0.9555,
+        "c": 0.0555,
+        "h": 96.15,
+        "hex": "#fbf1c7"
+      },
+      "color-on-selected-role-pink": {
+        "l": 0.9555,
+        "c": 0.0555,
+        "h": 96.15,
+        "hex": "#fbf1c7"
+      },
+      "color-on-selected-role-cyan": {
+        "l": 0.9555,
+        "c": 0.0555,
+        "h": 96.15,
+        "hex": "#fbf1c7"
+      },
+      "color-focus-ring": {
+        "l": 0.8941,
+        "c": 0.0566,
+        "h": 89.24,
+        "hex": "#ebdbb2"
+      },
+      "color-focus-ring-on-inverse": {
+        "l": 0.2408,
+        "c": 0.0049,
+        "h": 219.67,
+        "hex": "#1d2021"
+      },
+      "color-tone-neutral-fg": {
+        "l": 0.6903,
+        "c": 0.0346,
+        "h": 76.31,
+        "hex": "#a89984"
+      },
+      "color-tone-neutral-subtle": {
+        "l": 0.3058,
+        "c": 0.0023,
+        "h": 67.74,
+        "hex": "#302f2e"
+      },
+      "color-tone-neutral-solid": {
+        "l": 0.6903,
+        "c": 0.0346,
+        "h": 76.31,
+        "hex": "#a89984"
+      },
+      "color-tone-neutral-solid-hover": {
+        "l": 0.7297,
+        "c": 0.036,
+        "h": 75.85,
+        "hex": "#b5a58f"
+      },
+      "color-tone-neutral-on-solid": {
+        "l": 0.2408,
+        "c": 0.0049,
+        "h": 219.67,
+        "hex": "#1d2021"
+      },
+      "color-tone-accent-fg": {
+        "l": 0.6991,
+        "c": 0.0419,
+        "h": 169.79,
+        "hex": "#85a79a"
+      },
+      "color-tone-accent-subtle": {
+        "l": 0.2981,
+        "c": 0.0099,
+        "h": 186.24,
+        "hex": "#282f2e"
+      },
+      "color-tone-accent-solid": {
+        "l": 0.6991,
+        "c": 0.0419,
+        "h": 169.79,
+        "hex": "#85a79a"
+      },
+      "color-tone-accent-solid-hover": {
+        "l": 0.7393,
+        "c": 0.0439,
+        "h": 169.43,
+        "hex": "#90b4a6"
+      },
+      "color-tone-accent-on-solid": {
+        "l": 0.2408,
+        "c": 0.0049,
+        "h": 219.67,
+        "hex": "#1d2021"
+      },
+      "color-tone-positive-fg": {
+        "l": 0.7652,
+        "c": 0.1581,
+        "h": 110.83,
+        "hex": "#b8bb26"
+      },
+      "color-tone-positive-subtle": {
+        "l": 0.3054,
+        "c": 0.026,
+        "h": 117.16,
+        "hex": "#2e3122"
+      },
+      "color-tone-positive-solid": {
+        "l": 0.7652,
+        "c": 0.1581,
+        "h": 110.83,
+        "hex": "#b8bb26"
+      },
+      "color-tone-positive-solid-hover": {
+        "l": 0.8107,
+        "c": 0.1678,
+        "h": 110.75,
+        "hex": "#c7ca29"
+      },
+      "color-tone-positive-on-solid": {
+        "l": 0.2408,
+        "c": 0.0049,
+        "h": 219.67,
+        "hex": "#1d2021"
+      },
+      "color-tone-caution-fg": {
+        "l": 0.8325,
+        "c": 0.1595,
+        "h": 82.99,
+        "hex": "#fabd2f"
+      },
+      "color-tone-caution-subtle": {
+        "l": 0.313,
+        "c": 0.0243,
+        "h": 94.03,
+        "hex": "#353123"
+      },
+      "color-tone-caution-solid": {
+        "l": 0.8325,
+        "c": 0.1595,
+        "h": 82.99,
+        "hex": "#fabd2f"
+      },
+      "color-tone-caution-solid-hover": {
+        "l": 0.8666,
+        "c": 0.1647,
+        "h": 88.68,
+        "hex": "#ffcc33"
+      },
+      "color-tone-caution-on-solid": {
+        "l": 0.2408,
+        "c": 0.0049,
+        "h": 219.67,
+        "hex": "#1d2021"
+      },
+      "color-tone-attention-fg": {
+        "l": 0.7025,
+        "c": 0.1872,
+        "h": 30.39,
+        "hex": "#fe6853"
+      },
+      "color-tone-attention-subtle": {
+        "l": 0.283,
+        "c": 0.0248,
+        "h": 26.82,
+        "hex": "#352523"
+      },
+      "color-tone-attention-solid": {
+        "l": 0.7025,
+        "c": 0.1872,
+        "h": 30.39,
+        "hex": "#fe6853"
+      },
+      "color-tone-attention-solid-hover": {
+        "l": 0.7153,
+        "c": 0.1789,
+        "h": 30.81,
+        "hex": "#ff705a"
+      },
+      "color-tone-attention-solid-current": {
+        "l": 0.6761,
+        "c": 0.1791,
+        "h": 30.41,
+        "hex": "#f1634f"
+      },
+      "color-tone-attention-on-solid": {
+        "l": 0.2408,
+        "c": 0.0049,
+        "h": 219.67,
+        "hex": "#1d2021"
+      },
+      "color-tone-danger-fg": {
+        "l": 0.7025,
+        "c": 0.1872,
+        "h": 30.39,
+        "hex": "#fe6853"
+      },
+      "color-tone-danger-subtle": {
+        "l": 0.283,
+        "c": 0.0248,
+        "h": 26.82,
+        "hex": "#352523"
+      },
+      "color-tone-danger-solid": {
+        "l": 0.7025,
+        "c": 0.1872,
+        "h": 30.39,
+        "hex": "#fe6853"
+      },
+      "color-tone-danger-solid-hover": {
+        "l": 0.7153,
+        "c": 0.1789,
+        "h": 30.81,
+        "hex": "#ff705a"
+      },
+      "color-tone-danger-on-solid": {
+        "l": 0.2408,
+        "c": 0.0049,
+        "h": 219.67,
+        "hex": "#1d2021"
+      },
+      "color-tone-danger-on-inverse": {
+        "l": 0.4374,
+        "c": 0.1789,
+        "h": 28.26,
+        "hex": "#9d0006"
+      },
+      "color-changed-added": {
+        "l": 0.2939,
+        "c": 0.023,
+        "h": 118.39,
+        "hex": "#2b2e21"
+      },
+      "color-changed-added-words": {
+        "l": 0.3349,
+        "c": 0.0378,
+        "h": 114.53,
+        "hex": "#363922"
+      },
+      "color-changed-picked": {
+        "l": 0.6192,
+        "c": 0.0286,
+        "h": 67.26,
+        "hex": "#928374"
+      },
+      "color-changed-removed": {
+        "l": 0.2703,
+        "c": 0.0184,
+        "h": 18.35,
+        "hex": "#2f2323"
+      },
+      "color-changed-removed-words": {
+        "l": 0.2981,
+        "c": 0.0369,
+        "h": 24.75,
+        "hex": "#3e2624"
+      },
+      "color-role-purple": {
+        "l": 0.9555,
+        "c": 0.0555,
+        "h": 96.15,
+        "hex": "#fbf1c7"
+      },
+      "color-role-pink": {
+        "l": 0.9555,
+        "c": 0.0555,
+        "h": 96.15,
+        "hex": "#fbf1c7"
+      },
+      "color-role-cyan": {
+        "l": 0.9555,
+        "c": 0.0555,
+        "h": 96.15,
+        "hex": "#fbf1c7"
+      },
+      "elevation-0-surface": {
+        "l": 0.2408,
+        "c": 0.0049,
+        "h": 219.67,
+        "hex": "#1d2021"
+      },
+      "elevation-1-surface": {
+        "l": 0.2499,
+        "c": 0.003,
+        "h": 196.97,
+        "hex": "#202222"
+      },
+      "elevation-1-border": {
+        "l": 0.6192,
+        "c": 0.0286,
+        "h": 67.26,
+        "hex": "#928374"
+      },
+      "elevation-2-surface": {
+        "l": 0.2686,
+        "c": 0,
+        "h": 89.88,
+        "hex": "#262626"
+      },
+      "elevation-2-border": {
+        "l": 0.6192,
+        "c": 0.0286,
+        "h": 67.26,
+        "hex": "#928374"
+      },
+      "elevation-3-surface": {
+        "l": 0.2686,
+        "c": 0,
+        "h": 89.88,
+        "hex": "#262626"
+      },
+      "elevation-3-border": {
+        "l": 0.6192,
+        "c": 0.0286,
+        "h": 67.26,
+        "hex": "#928374"
       }
     }
   }

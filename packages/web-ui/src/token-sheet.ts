@@ -87,7 +87,7 @@ export type ThemeToken = keyof (typeof import(
 
 /** A terminal set's colour, as the generated stylesheet names it under `[data-terminal]`. */
 export type TerminalToken = keyof (typeof import(
-  "./tokens.generated.json",
+  "./tokens.generated.terminal.json",
   { with: { type: "json" } }
 ))["terminal"]["dark"];
 

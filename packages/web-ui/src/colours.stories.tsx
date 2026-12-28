@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import { tokenVar, type Scheme, type TerminalToken, type ThemeToken } from "./token-sheet.ts";
-import { terminalColours, themeColours, type Resolved } from "./token-values.ts";
+import { terminalColours, type Resolved } from "./terminal-values.ts";
+import { themeColours } from "./token-values.ts";
 import generated from "./tokens.generated.primitives.json" with { type: "json" };
 import { useScheme, type StoryMeta } from "./story-kit.tsx";
 

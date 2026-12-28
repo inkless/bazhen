@@ -1,6 +1,6 @@
 // `make tokens`: writes each colour's hex fallback into design/tokens/ from its components, then
-// writes the web's stylesheet and resolved colours, and the holder's terminal colours, from the
-// source, with the bundled fonts of design/fonts/ and their licences. With `--check`, as
+// writes the web's stylesheet and resolved colours, and the holder's, the protocol's and the
+// daemon's, from the source, with the bundled fonts of design/fonts/ and their licences. With `--check`, as
 // `make check` runs it, writes nothing and fails when the source is invalid, a hex disagrees with
 // its components, a font file isn't the one its pin records, or a generated file isn't what the
 // source makes.
@@ -26,7 +26,14 @@ import {
   serialize,
   type Source,
 } from "./token-source.ts";
-import { holderColours, RUST_OUT } from "./tokens-rust.ts";
+import {
+  daemonPalettes,
+  holderColours,
+  PALETTES_OUT,
+  PROTOCOL_OUT,
+  protocolColours,
+  RUST_OUT,
+} from "./tokens-rust.ts";
 import {
   colours,
   css,
@@ -34,6 +41,8 @@ import {
   primitives,
   terminalProblems,
   terminalSchemeProblems,
+  themeColourProblems,
+  themesOf,
   type WebFont,
   webProblems,
 } from "./tokens-web.ts";
@@ -43,7 +52,9 @@ import { readWoff2, sha256 } from "./woff2.ts";
 export const RESOLVER = "design/tokens/bazhen.resolver.json";
 export const CSS_OUT = "packages/web-ui/src/tokens.generated.css";
 export const JSON_OUT = "packages/web-ui/src/tokens.generated.json";
-/** Apart from `JSON_OUT`, which the app's terminal loads: only the gallery's stories read it. */
+/** Apart from `JSON_OUT`, which only tests and the gallery read: the app loads it. */
+export const TERMINAL_OUT = "packages/web-ui/src/tokens.generated.terminal.json";
+/** Apart from both: only the gallery's stories read it. */
 export const PRIMITIVES_OUT = "packages/web-ui/src/tokens.generated.primitives.json";
 
 export const FONTS_DIR = "design/fonts";
@@ -161,15 +172,19 @@ export function outputs(source: Source, fonts: readonly FontFolder[]): Record<st
     ...terminalProblems(permutations),
     ...terminalSchemeProblems(permutations),
     ...modeColourProblems(permutations),
+    ...themeColourProblems(permutations),
     ...fontIssues,
   ];
   if (problems.length > 0) throw new Error(problems.join("\n"));
   const resolved = colours(permutations);
   return {
     [CSS_OUT]: css(resolver, permutations, web),
-    [JSON_OUT]: `${JSON.stringify(resolved, null, 2)}\n`,
+    [JSON_OUT]: `${JSON.stringify({ theme: resolved.theme }, null, 2)}\n`,
+    [TERMINAL_OUT]: `${JSON.stringify({ names: Object.fromEntries(resolver.themes), terminal: resolved.terminal }, null, 2)}\n`,
     [PRIMITIVES_OUT]: `${JSON.stringify(primitives(permutations), null, 2)}\n`,
     [RUST_OUT]: holderColours(resolved.terminal),
+    [PROTOCOL_OUT]: protocolColours(themesOf(resolver)),
+    [PALETTES_OUT]: daemonPalettes(themesOf(resolver), resolved.terminal),
     ...notices,
   };
 }

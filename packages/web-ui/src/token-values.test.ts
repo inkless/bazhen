@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { ThemeToken } from "./token-sheet.ts";
-import { terminalColours, themeColours } from "./token-values.ts";
+import { terminalColours } from "./terminal-values.ts";
+import { themeColours } from "./token-values.ts";
 
 describe("the generated token values", () => {
   test("hold each scheme's and contrast's app colours, under the same names", () => {

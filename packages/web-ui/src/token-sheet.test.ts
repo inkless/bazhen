@@ -1,3 +1,4 @@
+import { Colours } from "@bazhen/protocol/web";
 import { describe, expect, it, test } from "vitest";
 import {
   contrast,
@@ -10,7 +11,8 @@ import {
   type Scheme,
 } from "./token-sheet.ts";
 import { TONES } from "./tone.ts";
-import { terminalColours, themeColours } from "./token-values.ts";
+import { terminalColours } from "./terminal-values.ts";
+import { themeColours } from "./token-values.ts";
 
 /** What a picked row, tab or link is grounded in, still and under the pointer. */
 const PICKED = ["color-surface-selected", "color-surface-selected-hover"];
@@ -165,14 +167,15 @@ const BACKGROUND_END = {
 const pairs = (table: Record<string, string[]>) =>
   Object.entries(table).flatMap(([fg, bgs]) => bgs.map((bg) => [fg, bg] as const));
 
-const TERMINAL_SETS = ["light", "dark"] as const;
+const SCHEMES = ["light", "dark"] as const satisfies readonly Scheme[];
+const COLOURS = Colours.options;
 
-const THEMES: [Scheme, boolean][] = [
-  ["light", false],
-  ["dark", false],
-  ["light", true],
-  ["dark", true],
-];
+/** Every page there is: each theme's colours, in each scheme and contrast. */
+const THEMES = COLOURS.flatMap((colours) =>
+  [false, true].flatMap((more) => SCHEMES.map((scheme) => ({ colours, scheme, more }))),
+);
+/** Every terminal set there is. */
+const TERMINALS = COLOURS.flatMap((colours) => SCHEMES.map((set) => ({ colours, set })));
 
 const measureIn =
   (colours: ReadonlyMap<string, Oklch>, measure: (a: Oklch, b: Oklch) => number) =>
@@ -184,8 +187,8 @@ const measureIn =
 
 const ratioIn = (colours: ReadonlyMap<string, Oklch>) => measureIn(colours, contrast);
 
-describe.each(THEMES)("the %s theme (more contrast: %s)", (scheme, more) => {
-  const ratio = ratioIn(themeColours(scheme, more));
+describe.each(THEMES)("$colours, $scheme (more contrast: $more)", ({ colours, scheme, more }) => {
+  const ratio = ratioIn(themeColours(scheme, more, colours));
 
   test.each([...pairs(TEXT_ON), ...pairs(TONE_TEXT_ON), ...pairs(CODE_ON)])(
     "%s on %s is readable text (4.5:1)",
@@ -272,17 +275,21 @@ const apart = (a: Oklch, b: Oklch) =>
     }),
   );
 
-describe.each(THEMES)("a role's colours in the %s theme (more contrast: %s)", (scheme, more) => {
-  const least = more ? 7 : 4.5;
+describe.each(THEMES)(
+  "a role's colours in $colours, $scheme (more contrast: $more)",
+  ({ colours, scheme, more }) => {
+    const ratio = ratioIn(themeColours(scheme, more, colours));
+    const least = more ? 7 : 4.5;
 
-  test.each(pairs(ROLE_SEEN_ON))("%s on %s stands out as much as text must", (fg, bg) => {
-    expect(ratioIn(themeColours(scheme, more))(fg, bg)).toBeGreaterThanOrEqual(least);
-  });
-});
+    test.each(pairs(ROLE_SEEN_ON))("%s on %s stands out as much as text must", (fg, bg) => {
+      expect(ratio(fg, bg)).toBeGreaterThanOrEqual(least);
+    });
+  },
+);
 
 // Not with more contrast, where every colour is near black or white and the shapes are what differ.
-describe.each(["light", "dark"] as const)("a role's colours in the %s theme", (scheme) => {
-  const distance = measureIn(themeColours(scheme, false), apart);
+describe.each(TERMINALS)("a role's colours in $colours, $set", ({ colours, set }) => {
+  const distance = measureIn(themeColours(set, false, colours), apart);
 
   test.each(ROLE_BESIDE)("%s is told from %s under every kind of sight", (role, other) => {
     expect(distance(role, other)).toBeGreaterThanOrEqual(5);
@@ -290,8 +297,8 @@ describe.each(["light", "dark"] as const)("a role's colours in the %s theme", (s
 });
 
 // A terminal set is drawn whatever the page's scheme and contrast, so it is checked on its own.
-describe.each(TERMINAL_SETS)("the %s terminal set", (set) => {
-  const ratio = ratioIn(terminalColours(set));
+describe.each(TERMINALS)("the terminal in $colours, $set", ({ colours, set }) => {
+  const ratio = ratioIn(terminalColours(set, colours));
 
   test.each(pairs(TERMINAL_TEXT_ON))("%s on %s is readable text in the set (4.5:1)", (fg, bg) => {
     expect(ratio(fg, bg)).toBeGreaterThanOrEqual(4.5);
@@ -323,11 +330,14 @@ describe.each(TERMINAL_SETS)("the %s terminal set", (set) => {
 });
 
 describe("the terminal's ANSI colours", () => {
-  test.each(TERMINAL_SETS)("are all in the %s set, so none falls back to xterm.js's own", (set) => {
-    const colours: ReadonlyMap<string, unknown> = terminalColours(set);
-    expect(ANSI.filter((name) => !colours.has(name))).toEqual([]);
-    expect(ANSI).toHaveLength(16);
-  });
+  test.each(TERMINALS)(
+    "are all in $colours, $set, so none falls back to xterm.js's own",
+    ({ colours, set }) => {
+      const drawn: ReadonlyMap<string, unknown> = terminalColours(set, colours);
+      expect(ANSI.filter((name) => !drawn.has(name))).toEqual([]);
+      expect(ANSI).toHaveLength(16);
+    },
+  );
 });
 
 describe("contrast", () => {
