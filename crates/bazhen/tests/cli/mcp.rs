@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use bazhen::bazhen_protocol::agents::{self, PermissionMode};
 use bazhen::bazhen_protocol::tools::{AGENT_TOOLS, tools_for};
-use bazhen::bazhen_protocol::{daemon, mail};
+use bazhen::bazhen_protocol::{computers, daemon, mail};
 use serde_json::{Value, json};
 
 use crate::support::fixtures::{AGENT, MSG, OTHER, TASK, agent, health, snapshot};
@@ -537,6 +537,56 @@ fn sends_text_that_names_a_file_as_text() -> Res<()> {
         .body(&format!("POST /v1/agents/{OTHER}/messages"), 0)?;
     assert_eq!(body.get("body"), Some(&json!(text)));
     assert_eq!(served.ran.stderr, "");
+    Ok(())
+}
+
+/// A thread whose sandbox reaches no socket answers a message from another computer by the tool
+/// alone, with what the message says to answer it with.
+#[test]
+fn writes_to_an_agent_of_another_computer_and_lists_who_is_open_there() -> Res<()> {
+    let s = Scene::new()?;
+    bound(&s, AGENT)?;
+    let route = format!("POST /v1/agents/{OTHER}/messages");
+    s.daemon
+        .answer::<mail::SendMessageResponse>(&route, json!({ "messageId": MSG, "eventIds": [1] }))?
+        .answer::<mail::WaitMessagesResponse>(
+            "POST /v1/messages/wait",
+            json!({ "messages": [], "away": [{
+                "id": MSG, "on": "mac", "to": "bob", "state": "arrived", "connected": true
+            }] }),
+        )?
+        .answer::<computers::ComputersResponse>(
+            "GET /v1/computers",
+            json!({ "computers": [{
+                "name": "mac", "connected": true, "agents": [{ "id": OTHER, "name": "bob" }]
+            }] }),
+        )?;
+    let served = serve(
+        &s,
+        Some("ask"),
+        &[
+            call(
+                1,
+                Some(THREAD),
+                "agents_send",
+                &json!({ "agent": OTHER, "text": "yes", "on": "mac" }),
+            ),
+            call(2, Some(THREAD), "agents_list", &json!({ "on": "mac" })),
+        ],
+        &[],
+    )?;
+    assert_eq!(
+        [served.tool(1)?, served.tool(2)?],
+        [
+            (format!("{MSG} is with bob on mac"), false),
+            (format!("bob  {OTHER}"), false)
+        ]
+    );
+    let body = s.daemon.body(&route, 0)?;
+    assert_eq!(
+        (body.get("body"), body.get("on")),
+        (Some(&json!("yes")), Some(&json!("mac")))
+    );
     Ok(())
 }
 

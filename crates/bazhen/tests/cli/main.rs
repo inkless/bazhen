@@ -5,6 +5,7 @@
 mod agents;
 mod attach;
 mod caller;
+mod computers;
 mod devices;
 mod direct;
 mod doctor;
@@ -15,6 +16,7 @@ mod mcp;
 mod projects;
 mod reach;
 mod remote;
+mod remote_mail;
 mod screen;
 mod send;
 mod shells;

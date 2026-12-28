@@ -13,6 +13,7 @@ mod keys;
 mod line_socket;
 mod programs;
 mod remote_app;
+mod remote_mail;
 mod screen;
 #[cfg(target_os = "linux")]
 mod shells;
@@ -36,6 +37,7 @@ pub(crate) use http::{Reply, Via, request};
 pub(crate) use keys::{KEY_PROBE, KeyLog, PROBE_READY, now_ms};
 pub(crate) use line_socket::{LINE, LineSocket};
 pub(crate) use remote_app::{RemoteApp, fresh_id};
+pub(crate) use remote_mail::Mac;
 pub(crate) use screen::{Shown, replay, replay_resized};
 #[cfg(target_os = "linux")]
 pub(crate) use shells::{Kind, RcShell};

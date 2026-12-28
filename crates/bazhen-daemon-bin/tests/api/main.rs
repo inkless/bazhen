@@ -21,6 +21,7 @@ mod codex_past;
 mod codex_stops;
 mod codex_threads;
 mod computer_line;
+mod computer_mail;
 #[cfg(target_os = "linux")]
 mod computers;
 mod config_reload;

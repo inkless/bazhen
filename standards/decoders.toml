@@ -1601,6 +1601,13 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen/src/remote.rs::ask" = "writes a frame this build made; reads nothing"
 "crates/bazhen/src/remote.rs::App::passes" = """\
   opens the daemon's stream and hands it to remote::given; the bytes it reads itself only wake it"""
+"crates/bazhen/src/remote/mail.rs::listen" = "hands its input to mail::line; reads nothing itself"
+"crates/bazhen/src/remote/mail.rs::line" = """\
+  cuts its input at each newline, at most MAIL_LINE_MAX_BYTES a line, and passes each on as it came, \
+  for the daemon's line::hear to read; parses none"""
+"crates/bazhen/src/remote/mail.rs::talk" = """\
+  reads the daemon's frames through tungstenite and prints each as it came; the bytes it reads \
+  itself only wake it"""
 "crates/bazhen-client/src/sha256.rs::sha256" = """\
   a hash of the run directory's path, which the caller made from its own settings; it reads its \
   input as data only"""

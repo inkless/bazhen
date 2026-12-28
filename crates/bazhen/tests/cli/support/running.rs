@@ -65,6 +65,8 @@ pub(crate) struct Running {
     printed: Shared,
     /// Set to stop reading stdout, as `head` does once it has its lines.
     stop: Arc<AtomicBool>,
+    /// Set to leave what the CLI prints on stdout where it is, with stdout open.
+    stuck: Arc<AtomicBool>,
     readers: Vec<JoinHandle<()>>,
     /// The test's end of a terminal the CLI reads: closed, it would end the CLI's.
     _terminal: Option<File>,
@@ -139,6 +141,7 @@ impl Running {
         let printed: Shared = Arc::default();
         lock(&printed.0).open = 2;
         let stop = Arc::new(AtomicBool::new(false));
+        let stuck = Arc::new(AtomicBool::new(false));
         let out: Box<dyn Readable> = match child.stdout.take() {
             Some(piped) => Box::new(piped),
             None => Box::new(ours.take().ok_or("no stdout")?),
@@ -151,7 +154,7 @@ impl Running {
             read(
                 out,
                 &printed,
-                Arc::clone(&stop),
+                (Arc::clone(&stop), Arc::clone(&stuck)),
                 |p| &mut p.stdout,
                 |p| {
                     p.stdout_closed = true;
@@ -160,7 +163,7 @@ impl Running {
             read(
                 errors_from,
                 &printed,
-                Arc::new(AtomicBool::new(false)),
+                Default::default(),
                 |p| &mut p.stderr,
                 |_| {},
             ),
@@ -171,6 +174,7 @@ impl Running {
             args: args.join(" "),
             printed,
             stop,
+            stuck,
             readers,
             _terminal: ours,
             calls: calls.clone(),
@@ -237,6 +241,11 @@ impl Running {
             return Err(format!("stdout stayed open; {}", self.calls.since(self.from)).into());
         }
         Ok(())
+    }
+
+    /// Reads no more of the CLI's stdout and leaves it open, as a reader that hangs does.
+    pub(crate) fn leave_unread(&self) {
+        self.stuck.store(true, Ordering::SeqCst);
     }
 
     /// Whether the CLI has yet to end.
@@ -315,11 +324,11 @@ fn terminal() -> Res<(File, File)> {
 }
 
 /// Reads `from` into the part of `printed` that `into` picks until it ends, or until `stop` is
-/// set, when it closes `from` unread.
+/// set, when it closes `from` unread. While `stuck` is set it reads nothing.
 fn read(
     mut from: Box<dyn Readable>,
     printed: &Shared,
-    stop: Arc<AtomicBool>,
+    (stop, stuck): (Arc<AtomicBool>, Arc<AtomicBool>),
     into: fn(&mut Printed) -> &mut Vec<u8>,
     closed: fn(&mut Printed),
 ) -> JoinHandle<()> {
@@ -331,6 +340,10 @@ fn read(
         };
         let mut chunk = [0; 4096];
         while !stop.load(Ordering::SeqCst) {
+            if stuck.load(Ordering::SeqCst) {
+                thread::sleep(Duration::from_millis(10));
+                continue;
+            }
             let mut fds = [PollFd::new(&from, PollFlags::IN)];
             match poll(&mut fds, Some(&tick)) {
                 Ok(0) | Err(rustix::io::Errno::INTR) => continue,

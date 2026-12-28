@@ -209,8 +209,11 @@ struct Spec {
 const SPECS: [(&str, &str, &[Param], &[&str]); 21] = [
     (
         "agents_list",
-        "List the agents Bazhen runs.",
-        &[option("json", Flag, false, "print them as JSON")],
+        "List the agents Bazhen runs, or with on, those open on another computer.",
+        &[
+            option("on", Text, false, "the other computer's name"),
+            option("json", Flag, false, "print them as JSON"),
+        ],
         &[],
     ),
     ("agents_whoami", "Say which agent you are.", &[], &[]),
@@ -230,6 +233,12 @@ const SPECS: [(&str, &str, &[Param], &[&str]); 21] = [
         &[
             word("agent", Text, true, AGENT),
             word("text", Text, true, "the message"),
+            option(
+                "on",
+                Text,
+                false,
+                "the other computer the agent is on, where it isn't on this one",
+            ),
             option("wait", Flag, false, "wait until the agent has the message"),
             option("reply", Flag, false, "wait for the agent's reply"),
             option("timeout", Seconds, false, TIMEOUT),

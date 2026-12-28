@@ -7,6 +7,8 @@
 //! process, so neither a write nobody takes nor a daemon that is away keeps it past its input. A
 //! refusal gets a moment to be said, and its exit code, though the input ends meanwhile.
 
+pub(crate) mod mail;
+
 use std::io::{self, BufRead, ErrorKind, Read as _, Write as _};
 use std::os::fd::AsFd as _;
 use std::os::unix::net::UnixStream;
@@ -310,10 +312,19 @@ fn serve(daemon: &Daemon, greeting: RemoteGreeting) -> Exit {
     end.recv().unwrap_or(Exit::Failed)
 }
 
-/// Hands on each line of `input` that asks for a pass, and a byte on `wake` with it, until the
-/// input ends or a line is refused, which is the last thing told. A `wake` that is full needs no
-/// more: whoever reads it takes all that is told.
-fn listen(mut input: impl BufRead, tell: &Sender<Heard>, mut wake: &UnixStream) {
+/// Tells `heard`, with a byte on `wake`, and says whether anyone is there to be told. A `wake` that
+/// is full needs no more: whoever reads it takes all that is told.
+fn hand<T>(heard: T, tell: &Sender<T>, mut wake: &UnixStream) -> bool {
+    tell.send(heard).is_ok()
+        && match wake.write_all(&[0]) {
+            Ok(()) => true,
+            Err(e) => e.kind() == ErrorKind::WouldBlock,
+        }
+}
+
+/// Hands on each line of `input` that asks for a pass, until the input ends or a line is refused,
+/// which is the last thing told.
+fn listen(mut input: impl BufRead, tell: &Sender<Heard>, wake: &UnixStream) {
     let mut asking: Option<String> = None;
     loop {
         let mut line = Vec::new();
@@ -333,12 +344,7 @@ fn listen(mut input: impl BufRead, tell: &Sender<Heard>, mut wake: &UnixStream) 
             Err(refusal) => Heard::Refused(refusal),
         };
         let last = matches!(heard, Heard::Refused(_));
-        let nudged = tell.send(heard).is_ok()
-            && match wake.write_all(&[0]) {
-                Ok(()) => true,
-                Err(e) => e.kind() == ErrorKind::WouldBlock,
-            };
-        if !nudged {
+        if !hand(heard, tell, wake) {
             return;
         }
         if last {

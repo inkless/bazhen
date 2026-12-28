@@ -3,9 +3,10 @@
 use bazhen_protocol::agents::{
     Agent, FleetAgent, FleetAttention, FleetHeadline, FleetSignal, FleetTask, StateSnapshot,
 };
+use bazhen_protocol::computers::{Computer, ComputerAgent};
 use bazhen_protocol::ids::{AgentId, TaskId};
 use bazhen_protocol::mail::AttentionState;
-use bazhen_protocol::names::Preset;
+use bazhen_protocol::names::{ComputerName, Preset};
 use bazhen_protocol::presets::PresetsResponse;
 use bazhen_protocol::short_ids::{ShortId, called};
 use bazhen_protocol::tasks::{Assignment, AssignmentState, Task, TaskDetail, TaskNote, TaskState};
@@ -72,6 +73,45 @@ pub(crate) fn list_agents(s: &StateSnapshot, now_ms: i64) -> String {
         }
     }
     lines.join("\n")
+}
+
+/// The agents open on another computer, a line each, led by the name to write to it by.
+pub(crate) fn list_agents_on(on: &ComputerName, agents: &[ComputerAgent]) -> String {
+    if agents.is_empty() {
+        return format!("no agents on {}", on.as_str());
+    }
+    let line = |agent: &ComputerAgent| match &agent.name {
+        Some(name) => format!("{}  {}", name.as_str(), agent.id),
+        None => agent.id.to_string(),
+    };
+    agents.iter().map(line).collect::<Vec<_>>().join("\n")
+}
+
+/// The line under the agents here that names the other computers; none where there is none.
+pub(crate) fn other_computers(computers: &[Computer]) -> Option<String> {
+    if computers.is_empty() {
+        return None;
+    }
+    let each = |c: &Computer| {
+        let now = if c.connected {
+            "connected"
+        } else {
+            "not connected"
+        };
+        format!("{} ({now})", c.name.as_str())
+    };
+    let named: Vec<String> = computers.iter().map(each).collect();
+    let how = computers.iter().find(|c| c.connected).map(|c| {
+        format!(
+            " bazhen agents --on {} names the agents there.",
+            c.name.as_str()
+        )
+    });
+    Some(format!(
+        "Other computers: {}.{}",
+        named.join(", "),
+        how.unwrap_or_default()
+    ))
 }
 
 /// `project` as a line shows it: `-` for an agent in none, so the fields after it keep their place.
