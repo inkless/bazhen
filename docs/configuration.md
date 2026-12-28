@@ -20,8 +20,8 @@ file, neither changes anything, and a restart stops with a message that names it
 before you restart. (Only a mistake under `[programs]` or `[keys]` doesn't stop a start: Settings or the
 shortcut list shows it.) `bazhen doctor` says what Bazhen runs with.
 
-`[daemon]`, `[notebook]`, `[agents]`, `[web]`, `[shells]` and `[terminals]` count after a restart. So does a launcher
-for Codex.
+`[daemon]`, `[notebook]`, `[agents]`, `[web]`, `[shells]` and `[terminals]` count after a restart. So does a
+change to a Codex launcher's `command` or `tool`; its `model`, `effort` and `models` count at once.
 
 ## The port
 
