@@ -17,7 +17,7 @@ use bazhen_protocol::agents::{
     SignalAgentRequest,
 };
 use bazhen_protocol::daemon::ErrorCode;
-use bazhen_protocol::edge::{EdgeCheck, Refused, edge};
+use bazhen_protocol::edge::{EdgeCheck, Refused, edge, is_remote_folder};
 use bazhen_protocol::ids::AgentId;
 use bazhen_protocol::names::LauncherName;
 use bazhen_protocol::programs::is_digest;
@@ -208,6 +208,47 @@ pub(crate) async fn sessions_at(
         Ok(listed) => axum::Json(listed).into_response(),
         Err(err) => refusal(&err),
     }
+}
+
+/// `GET /v1/launchers/:name/models?folder=<path>&digest=<digest>`: the models a new session may
+/// start on in that folder of the launcher's computer.
+pub(crate) async fn models_at(
+    State(shared): State<Shared>,
+    PathId(name): PathId,
+    query: Result<Query<Vec<(String, String)>>, QueryRejection>,
+) -> Response {
+    let answered = async {
+        let name = LauncherName::parse(&name)
+            .ok_or_else(|| AgentError::Invalid(format!("no launcher is named {name:?}")))?;
+        let asked = query.ok().and_then(|Query(query)| offering(query));
+        let (folder, digest) = asked.ok_or_else(|| {
+            AgentError::Invalid(
+                "folder is a path from / there, and digest a launcher's, each once".to_owned(),
+            )
+        })?;
+        let agents = agents_of(&shared)?;
+        agents.remote_models(&name, folder, digest.as_deref()).await
+    };
+    match answered.await {
+        Ok(models) => axum::Json(HarnessModelsResponse { models }).into_response(),
+        Err(err) => refusal(&err),
+    }
+}
+
+/// The folder a query asks for the models of, and the launcher's digest where it says one.
+fn offering(query: Vec<(String, String)>) -> Option<(String, Option<String>)> {
+    let (mut folder, mut digest) = (None, None);
+    for (name, value) in query {
+        let (into, fits) = match name.as_str() {
+            "folder" => (&mut folder, is_remote_folder(&value)),
+            "digest" => (&mut digest, is_digest(&value)),
+            _ => continue,
+        };
+        if !fits || into.replace(value).is_some() {
+            return None;
+        }
+    }
+    Some((folder?, digest))
 }
 
 /// The most characters a search among the sessions elsewhere has.
@@ -755,6 +796,35 @@ mod tests {
             &[("digest", "0A")],
         ] {
             assert_eq!(read(refused), None);
+        }
+    }
+
+    #[test]
+    fn reads_the_one_folder_there_whose_models_are_asked_for() {
+        let read = |query: &[(&str, &str)]| {
+            let owned = |&(name, value): &(&str, &str)| (name.to_owned(), value.to_owned());
+            offering(query.iter().map(owned).collect())
+        };
+        let digest = "0a".repeat(32);
+        let folder = || "/work/an app".to_owned();
+        assert_eq!(
+            [
+                read(&[("folder", "/work/an app"), ("digest", &digest)]),
+                read(&[("new", "x"), ("folder", "/work/an app")]),
+            ],
+            [
+                Some((folder(), Some(digest.clone()))),
+                Some((folder(), None))
+            ]
+        );
+        for refused in [
+            [("digest", digest.as_str())].as_slice(),
+            &[("folder", "work")],
+            &[("folder", "/a\nb")],
+            &[("folder", "/a"), ("folder", "/b")],
+            &[("folder", "/a"), ("digest", "0A")],
+        ] {
+            assert_eq!(read(refused), None, "{refused:?}");
         }
     }
 

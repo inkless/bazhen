@@ -482,6 +482,10 @@ pub(crate) const HUMANS_ONLY: &[(&str, &str)] = &[
     ),
     ("/v1/agents/default-name", "preview an agent's default name"),
     (
+        "/v1/launchers/:name/models",
+        "read a form's models of another computer",
+    ),
+    (
         "/v1/agents/:id/told",
         "read the text an agent was given at its launch",
     ),
