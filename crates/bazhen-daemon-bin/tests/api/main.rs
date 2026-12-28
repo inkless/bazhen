@@ -20,6 +20,8 @@ mod codex_modes;
 mod codex_past;
 mod codex_stops;
 mod codex_threads;
+#[cfg(target_os = "linux")]
+mod computers;
 mod config_reload;
 mod costs;
 mod daemon_process;
@@ -49,6 +51,7 @@ mod prompt;
 mod readiness;
 mod readiness_codex;
 mod reminders;
+mod remote_app;
 mod restart;
 mod restart_codex;
 mod resume;

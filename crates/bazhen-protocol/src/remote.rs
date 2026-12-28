@@ -178,7 +178,7 @@ mod tests {
         let id = "0123456789abcdef".repeat(2);
         assert!(is_app_id(&id));
         for bad in [
-            &id[1..],
+            id.get(1..).unwrap(),
             &format!("{id}0"),
             &id.to_uppercase(),
             &id.replace('a', "g"),

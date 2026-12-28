@@ -249,6 +249,9 @@ fn suite_run(
         container,
     ]));
     run.extend(labels.iter().cloned());
+    if let Some(user) = suite.user() {
+        run.extend(owned(&["--user", user]));
+    }
     // Chromium needs more shared memory than a container's default 64 MB.
     run.extend(owned(&[
         "--network",

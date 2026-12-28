@@ -55,25 +55,42 @@ impl Refusal {
     }
 }
 
-const HELD_KEY: &str = "The ssh key is held to one command there, so it gets no pass from Bazhen. \
-     Use a key that may run any command.";
+/// Stands for the computer's name in a refusal's words, which the person reads on another one.
+const COMPUTER: &str = "{computer}";
+const HELD_KEY: &str = "The ssh key is held to one command on {computer}, so it gets no pass from \
+     Bazhen. Use a key that may run any command.";
 const TERMINAL: &str = "bazhen remote app gives out passes, so it runs for Bazhen's desktop app \
      alone, never in a terminal.";
-const NOT_RUNNING: &str = "Bazhen isn't running there. Start it there with bazhen start.";
-const REVOKED: &str =
-    "This computer was removed in Bazhen's settings there. Add that computer again to go on.";
-const OLDER_BAZHEN: &str = "The Bazhen there is older than this app. Update Bazhen there.";
-const OLDER_APP: &str = "This app is older than the Bazhen there. Update the app.";
-const BAD_LINE: &str = "The Bazhen there can't read what this app said.";
+const NOT_RUNNING: &str =
+    "Bazhen isn't running on {computer}. Start it with bazhen start on {computer}.";
+const REVOKED: &str = "This app was removed in Bazhen's settings on {computer}. Add {computer} \
+     again to go on.";
+const OLDER_BAZHEN: &str =
+    "Bazhen on {computer} is older than this app. Update Bazhen on {computer}.";
+const OLDER_APP: &str = "This app is older than Bazhen on {computer}. Update the app.";
+const BAD_LINE: &str = "Bazhen on {computer} can't read what this app said.";
 const ANOTHER_APP: &str = "One run of bazhen remote app gives passes to one app alone.";
-const CHANGED: &str = "Bazhen there isn't the one this app connected to any more. Connect again.";
-const NOT_RESTARTED: &str = "Bazhen there was updated and still runs as it was. Run bazhen stop, \
-     then bazhen start, there. Agents keep running.";
+const CHANGED: &str =
+    "Bazhen on {computer} isn't the one this app connected to any more. Connect again.";
+const NOT_RESTARTED: &str = "Bazhen on {computer} was updated and still runs as it was. Run bazhen \
+     stop, then bazhen start, on {computer}. Agents keep running.";
+const GAVE_NONE: &str = "Bazhen on {computer} failed to give a pass. Its log says why.";
+
+/// What the person calls this computer, as the greeting has it, or else its host name.
+fn called(name: Option<&str>) -> String {
+    name.map_or_else(
+        || {
+            let host = rustix::system::uname();
+            host.nodename().to_string_lossy().into_owned()
+        },
+        str::to_owned,
+    )
+}
 
 pub(crate) fn run(daemon: &Daemon, out: &mut Out) -> Exit {
     match greeted(daemon, out) {
         Ok(greeting) => serve(daemon, greeting),
-        Err(refusal) => refuse(&refusal, out),
+        Err(refusal) => refuse(&refusal, None, out),
     }
 }
 
@@ -94,7 +111,7 @@ fn greeted(daemon: &Daemon, out: &mut Out) -> Result<RemoteGreeting, Refusal> {
         NoGreeting::Refused(why) => why,
     })?;
     say(
-        RemoteLine {
+        &RemoteLine {
             greeting: Some(greeting.clone()),
             ..EMPTY
         },
@@ -110,22 +127,23 @@ const EMPTY: RemoteLine = RemoteLine {
     refused: None,
 };
 
-fn say(line: RemoteLine, out: &mut Out) -> Result<(), Refusal> {
-    let json = serde_json::to_string(&line).map_err(|e| Refusal::new("failed", e.to_string()))?;
+fn say(line: &RemoteLine, out: &mut Out) -> Result<(), Refusal> {
+    let json = serde_json::to_string(line).map_err(|e| Refusal::new("failed", e.to_string()))?;
     out.line(&format!("{REMOTE_PREFIX}{json}"));
     Ok(())
 }
 
-fn refuse(refusal: &Refusal, out: &mut Out) -> Exit {
+/// Says `refusal`, naming this computer as `name`, the greeting's, has it.
+fn refuse(refusal: &Refusal, name: Option<&str>, out: &mut Out) -> Exit {
     let line = RemoteLine {
         refused: Some(RemoteRefusal {
             code: refusal.code.to_owned(),
-            message: refusal.message.clone(),
+            message: refusal.message.replace(COMPUTER, &called(name)),
         }),
         ..EMPTY
     };
     // A refusal that can't be written leaves its exit code.
-    let _ = say(line, out);
+    let _ = say(&line, out);
     refusal.exit
 }
 
@@ -182,7 +200,13 @@ fn serve(daemon: &Daemon, greeting: RemoteGreeting) -> Exit {
     let (tell, told) = mpsc::channel();
     let (wake, woken) = match UnixStream::pair() {
         Ok(pair) => pair,
-        Err(e) => return refuse(&Refusal::new("failed", e.to_string()), &mut Out::default()),
+        Err(e) => {
+            return refuse(
+                &Refusal::new("failed", e.to_string()),
+                None,
+                &mut Out::default(),
+            );
+        }
     };
     let input_ended = ended.clone();
     let reading = thread::Builder::new().spawn(move || {
@@ -199,12 +223,16 @@ fn serve(daemon: &Daemon, greeting: RemoteGreeting) -> Exit {
     let talking = thread::Builder::new().spawn(move || {
         let exit = match app.talk() {
             Ok(()) => Exit::Done,
-            Err(refusal) => refuse(&refusal, &mut app.out),
+            Err(refusal) => refuse(&refusal, app.greeting.name.as_deref(), &mut app.out),
         };
         let _ = ended.send(exit);
     });
     if let Err(e) = reading.and(talking) {
-        return refuse(&Refusal::new("failed", e.to_string()), &mut Out::default());
+        return refuse(
+            &Refusal::new("failed", e.to_string()),
+            None,
+            &mut Out::default(),
+        );
     }
     // The threads are left as they are: the process ends as this returns.
     end.recv().unwrap_or(Exit::Failed)
@@ -348,7 +376,7 @@ impl App {
                     pass: Some(pass),
                     ..EMPTY
                 };
-                say(line, &mut self.out)?;
+                say(&line, &mut self.out)?;
             }
             if self.out.closed() {
                 return Ok(Lost::Unread);
@@ -400,7 +428,10 @@ fn not_opened(status: u16, said: Option<String>) -> Refusal {
         (404, _) => Refusal::new("changed", NOT_RESTARTED),
         (403, Some(said)) => Refusal::new("not_allowed", said),
         (_, Some(said)) => Refusal::new("failed", said),
-        (_, None) => Refusal::new("failed", format!("Bazhen there answered HTTP {status}.")),
+        (_, None) => Refusal::new(
+            "failed",
+            format!("Bazhen on {COMPUTER} answered HTTP {status}."),
+        ),
     }
 }
 
@@ -431,10 +462,7 @@ fn given(ws: &mut WebSocket<UnixStream>) -> Result<(Vec<PassResponse>, bool), Re
                 return match close.map(|close| close.code) {
                     Some(CloseCode::Policy) => Err(Refusal::new("revoked", REVOKED)),
                     Some(CloseCode::Invalid) => Err(Refusal::new("bad_line", BAD_LINE)),
-                    Some(CloseCode::Error) => {
-                        let why = "Bazhen there failed to give a pass. Its log says why.";
-                        Err(Refusal::new("failed", why))
-                    }
+                    Some(CloseCode::Error) => Err(Refusal::new("failed", GAVE_NONE)),
                     _ => Ok((passes, true)),
                 };
             }

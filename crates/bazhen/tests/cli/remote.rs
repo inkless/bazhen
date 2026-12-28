@@ -2,6 +2,7 @@
 //! gives one, across a daemon that goes away, until the input ends or the app is refused.
 
 use bazhen::bazhen_protocol::daemon;
+use bazhen::bazhen_protocol::remote::RemoteLine;
 use serde_json::{Value, json};
 
 use crate::support::{Ran, Res, Running, Scene, Serve};
@@ -54,10 +55,6 @@ fn gives(
     })
 }
 
-fn stays(_: &crate::support::EventStream) -> Res<()> {
-    Ok(())
-}
-
 fn app(s: &Scene) -> Res<Running> {
     s.start_fed(&["remote", "app"], &[])
 }
@@ -67,16 +64,17 @@ fn refusal(ran: &Ran) -> Res<(i32, String)> {
     assert_eq!(ran.stderr, "");
     let last = ran.stdout.lines().last().ok_or("no line")?;
     let json = last.strip_prefix("bazhen-remote ").ok_or("no prefix")?;
-    let said: Value = serde_json::from_str(json)?;
-    assert_eq!(said["v"], 1);
-    assert!(
-        !said["refused"]["message"]
-            .as_str()
-            .unwrap_or_default()
-            .is_empty()
-    );
-    let code = said["refused"]["code"].as_str().ok_or("no code")?;
-    Ok((ran.code, code.to_owned()))
+    let said: RemoteLine = serde_json::from_str(json)?;
+    let refused = said.refused.ok_or("no refusal")?;
+    assert_eq!(said.v, 1);
+    assert_ne!(refused.message, "");
+    Ok((ran.code, refused.code))
+}
+
+/// Whether the refusal of `ran` names this computer as `name`, and leaves no name to fill in.
+fn names(ran: &Ran, name: &str) -> bool {
+    let last = ran.stdout.lines().last().unwrap_or_default();
+    last.contains(&format!(" on {name}")) && !last.contains("{computer}")
 }
 
 #[test]
@@ -117,7 +115,7 @@ fn remote_app_hands_on_a_pass_each_time_the_app_asks_and_each_the_daemon_sends_b
 #[test]
 fn remote_app_gives_a_new_pass_once_a_daemon_that_went_away_is_back_saying_nothing_meanwhile()
 -> Res<()> {
-    let mut s = scene(vec![gives(&[1], stays)])?;
+    let mut s = scene(vec![gives(&[1], |_| Ok(()))])?;
     let mut run = app(&s)?;
     run.feed(&line(ID))?;
     run.printed(&pass_line(1))?;
@@ -126,7 +124,7 @@ fn remote_app_gives_a_new_pass_once_a_daemon_that_went_away_is_back_saying_nothi
     run.feed(&line(ID))?;
     s.daemon_back(|d| {
         d.answer::<daemon::HealthResponse>("GET /v1/health", health(DAEMON, 7900))?
-            .events(vec![gives(&[2], stays)]);
+            .events(vec![gives(&[2], |_| Ok(()))]);
         Ok(())
     })?;
     run.printed(&pass_line(2))?;
@@ -162,7 +160,10 @@ fn remote_app_says_the_device_was_removed_once_the_daemon_closes_it_out() -> Res
     let mut run = app(&s)?;
     run.feed(&line(ID))?;
     run.printed("refused")?;
-    assert_eq!(refusal(&run.ended()?)?, (1, "revoked".to_owned()));
+    let ran = run.ended()?;
+    assert_eq!(refusal(&ran)?, (1, "revoked".to_owned()));
+    // As the greeting does.
+    assert!(names(&ran, "Mac"), "{ran:?}");
     Ok(())
 }
 
@@ -189,7 +190,7 @@ fn remote_app_refuses_a_line_of_another_version_or_app_and_one_it_cant_read() ->
         (other, "bad_line"),
         (endless, "bad_line"),
     ] {
-        let s = scene(vec![gives(&[1], stays)])?;
+        let s = scene(vec![gives(&[1], |_| Ok(()))])?;
         let mut run = app(&s)?;
         run.feed(&said)?;
         run.printed("refused")?;
@@ -217,6 +218,13 @@ fn remote_app_gives_no_greeting_to_a_held_key_or_where_no_daemon_runs() -> Res<(
             (1, (1, "held_key".to_owned())),
             (1, (3, "not_running".to_owned()))
         ]
+    );
+    // With no daemon to say what the person calls it.
+    let host = rustix::system::uname();
+    let host = host.nodename().to_str()?;
+    assert!(
+        names(&held, host) && names(&none, host),
+        "{held:?} {none:?}"
     );
     Ok(())
 }

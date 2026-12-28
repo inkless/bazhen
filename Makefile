@@ -303,6 +303,21 @@ test-fleet: ## 25 agents that message each other across a daemon killed with -9:
 	$(MAKE) build-holder-release
 	exec scripts/xtask.sh capped --memory 10G --time 30m -- scripts/xtask.sh xtask gate test-fleet $(value ARGS)
 
+# What a suite on two computers runs under: `tests/computers/other.sh <user> <command>`, as root,
+# makes the other computer and gives the command its two variables. Its Bazhen is these builds.
+.PHONY: other-programs
+other-programs:
+	$(MAKE) build-daemon
+	$(MAKE) build-cli
+	$(MAKE) build-holder-release
+	install -D -t "$(BZ_OTHER_PROGRAMS)/release" target/release/bazhen target/release/bazhen-daemon target/release/bazhen-hook
+	install -D -t "$(BZ_OTHER_PROGRAMS)/release-holder" target/release-holder/bazhen-holder
+
+.PHONY: test-computers
+test-computers: ## Another computer's Bazhen over ssh, in tests/computers/other.sh: a sandbox only
+	$(MAKE) other-programs
+	exec scripts/xtask.sh capped --memory 6G --time 30m -- scripts/xtask.sh xtask gate test-computers $(value ARGS)
+
 .PHONY: test-real
 test-real: ## The sandbox suites in a throwaway container: ARGS='[suite...] [--base <ref>] [--test <name>,...] [-- <playwright args>]'
 	exec scripts/xtask.sh capped --memory 16G --time 120m -- scripts/xtask.sh test-real $(value ARGS)

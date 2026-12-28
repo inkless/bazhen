@@ -469,6 +469,21 @@ impl Daemon {
         self.start_on(port::free()?)
     }
 
+    /// As `restart`, on the port it had, which a client that comes back to it by its port needs.
+    pub(crate) fn restart_in_place(&mut self) -> Res<()> {
+        self.launch(self.port)?;
+        match self.answering()? {
+            Start::Started(()) => Ok(()),
+            Start::Taken(log) => Err(format!("another took its port meanwhile:\n{log}").into()),
+        }
+    }
+
+    /// The home of this daemon and of all it starts.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn home_dir(&self) -> PathBuf {
+        self.home.clone()
+    }
+
     /// A daemon on a fresh home, started first on the port `other` holds, as one is when another
     /// test's daemon takes the port it picked before it can.
     pub(crate) fn start_on_port_of(other: &Self) -> Res<Self> {
@@ -1092,6 +1107,12 @@ impl Daemon {
     /// `bazhen terminals attach` with `args`, in a terminal of its own, reaching this daemon.
     #[cfg(target_os = "linux")]
     pub(crate) fn attach(&self, args: &[&str]) -> Res<Attached> {
+        self.bazhen_in_a_terminal(&[&["terminals", "attach"], args].concat())
+    }
+
+    /// The CLI with `args`, in a terminal of its own, reaching this daemon.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn bazhen_in_a_terminal(&self, args: &[&str]) -> Res<Attached> {
         let mut command = Command::new("script");
         command
             .env_clear()
@@ -1100,7 +1121,6 @@ impl Daemon {
             .current_dir(&self.home);
         let words: Vec<String> = [self.cli.display().to_string()]
             .into_iter()
-            .chain(["terminals", "attach"].map(str::to_owned))
             .chain(args.iter().map(|a| (*a).to_owned()))
             .map(|w| super::programs::shell_word(&w))
             .collect();

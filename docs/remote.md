@@ -71,6 +71,62 @@ the daemon doesn't look at the processes of the daemon host then, so what else r
 agents included, makes no difference. A restart of the daemon ends every pass, and the page gets a
 new one. A browser paired on the daemon host itself counts there only; from elsewhere, pair it again.
 
+## The desktop app on another computer
+
+The desktop app can show the Bazhen of another computer by itself, over your own `ssh`: it runs
+`bazhen remote app` there and keeps it running. You don't run that command, and it refuses to run in
+a terminal. It says which Bazhen it found and at which port, and hands the app a pass, good for 10
+minutes, then a new one every 8 minutes, when the app asks, and after each restart of that Bazhen. It ends
+with the `ssh` login.
+
+A full `ssh` login is all it takes, as with it you, or anything else that has it, can do there what
+you can. A key held to one command (`command="…"` in `authorized_keys`) gets no pass.
+
+The first time, that Bazhen says "A new device paired", and lists the app in Settings, under
+Devices, and in `bazhen devices` as the desktop app on another computer. It stays until you remove
+it there: that ends its passes, closes what it has open, and refuses that app from then on. It gets
+back in once you add the computer to the app again.
+
+To tell computers apart, give each a name in its own `config.toml`:
+
+```toml
+[computer]
+name = "Mac"
+```
+
+Its page then says the name in its title and its notifications, and on a phone before the project.
+
+<details>
+<summary>What the command and the app say to each other</summary>
+
+Each line the command prints for the app starts with `bazhen-remote `, then one JSON object. The app
+skips any other line, as a shell's startup files may print something first.
+
+```
+bazhen-remote {"v":1,"greeting":{"daemonId":"host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d","port":7900,"version":"0.1.0","name":"Mac"}}
+bazhen-remote {"v":1,"pass":{"pass":"…","expiresInMs":600000}}
+bazhen-remote {"v":1,"refused":{"code":"revoked","message":"…"}}
+```
+
+The greeting comes at once, `name` only where one is set. The app then writes one line to the
+command's input, with a random id of 32 lowercase hex digits that it makes once for this computer
+and keeps, and the name the list of devices shows:
+
+```
+{"v":1,"id":"5f0c6f0e9b7d4c21a8e3d2b1c0f9e8d7","name":"PC"}
+```
+
+It gets a pass at once, and another each time it writes that line again, as after a 401 or once a
+computer slept. The newest counts. The command ends as its input does. A refusal is its last line,
+with a message to show as it is, and the command then exits with a code other than 0.
+
+`v` is the version of the line it stands in. A side ignores fields and kinds of line it doesn't
+know; `v` grows only when an older side would misread a line. The command refuses a `v` it doesn't
+know with the code `version`. The start of the line, `v`, and a refusal's `code` and `message` stay
+as they are in every version.
+
+</details>
+
 ## Tailscale
 
 When the daemon host is on your tailnet, run `ssh` against its tailnet name or address. Allow the

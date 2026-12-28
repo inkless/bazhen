@@ -786,7 +786,7 @@ mod tests {
                 verdict::<ComputerPassRequest>(&ask(&id, &"\u{1f600}".repeat(64))).is_ok(),
                 refused::<ComputerPassRequest>(&ask(&id, &"n".repeat(65))),
                 refused::<ComputerPassRequest>(&ask(&id, "")),
-                refused::<ComputerPassRequest>(&ask(&id[1..], "PC")),
+                refused::<ComputerPassRequest>(&ask(id.get(1..).unwrap(), "PC")),
                 refused::<ComputerPassRequest>(&json!({ "id": id })),
             ],
             [true; 6]

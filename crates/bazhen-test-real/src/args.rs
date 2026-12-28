@@ -18,12 +18,13 @@ pub enum Suite {
     Mutants,
     Soak,
     Fleet,
+    Computers,
     Desktop,
 }
 
 impl Suite {
     /// Every suite test-real can run, in the order its usage names them.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Api,
         Self::E2e,
         Self::Gallery,
@@ -33,11 +34,12 @@ impl Suite {
         Self::Mutants,
         Self::Soak,
         Self::Fleet,
+        Self::Computers,
         Self::Desktop,
     ];
 
     /// The suites a run with none named runs: all but those that judge or sweep a branch, the
-    /// soak, the fleet, the gallery's screenshots, which CI's gallery job compares, the holder's, whose
+    /// soak, the fleet, the two computers', the gallery's screenshots, which CI's gallery job compares, the holder's, whose
     /// tests the Rust suite runs among its own, and the desktop app's, which has an image of its own.
     pub const DEFAULT: [Self; 3] = [Self::Api, Self::E2e, Self::Rust];
 
@@ -54,6 +56,7 @@ impl Suite {
             Self::Mutants => "mutants",
             Self::Soak => "soak",
             Self::Fleet => "fleet",
+            Self::Computers => "computers",
             Self::Desktop => "desktop",
         }
     }
@@ -71,6 +74,7 @@ impl Suite {
             Self::Mutants => "test-mutants-holder",
             Self::Soak => "test-soak",
             Self::Fleet => "test-fleet",
+            Self::Computers => "test-computers",
             Self::Desktop => "test-desktop",
         }
     }
@@ -80,6 +84,13 @@ impl Suite {
     #[must_use]
     pub fn stage(self) -> Option<&'static str> {
         (self == Self::Desktop).then_some("desktop")
+    }
+
+    /// The user its container starts as, `None` for the image's own: the two computers' script
+    /// makes a user and starts sshd, then runs the suite as the image's.
+    #[must_use]
+    pub fn user(self) -> Option<&'static str> {
+        (self == Self::Computers).then_some("root")
     }
 
     fn named(name: &str) -> Option<Self> {
@@ -92,6 +103,9 @@ pub const DEFAULT_BASE: &str = "origin/main";
 
 /// What falsify's base is called inside the image, whatever it was called here.
 pub const BASE_REF: &str = "refs/remotes/origin/main";
+
+/// The user tests/real/Dockerfile's images run their suites as.
+const IMAGE_USER: &str = "node";
 
 /// The groups of the holder's mutants, as `scripts/xtask.sh holder-mutants` names them, whose code
 /// the container's Linux compiles: its `macos` group is left out.
@@ -344,6 +358,11 @@ pub fn suite_command(suite: Suite, request: &Request) -> Result<Vec<String>, Ref
         Suite::E2e | Suite::Gallery | Suite::Desktop => {
             Ok(make_run(suite.target(), &request.browser))
         }
+        Suite::Computers => {
+            let mut run = vec!["tests/computers/other.sh".to_owned(), IMAGE_USER.to_owned()];
+            run.extend(make_run(suite.target(), &[]));
+            Ok(run)
+        }
         Suite::Api if request.fish3 => Ok(vec![
             "sh".to_owned(),
             "-c".to_owned(),
@@ -426,9 +445,23 @@ mod tests {
                 ("mutants", "test-mutants-holder"),
                 ("soak", "test-soak"),
                 ("fleet", "test-fleet"),
+                ("computers", "test-computers"),
                 ("desktop", "test-desktop"),
             ]
         );
+    }
+
+    #[test]
+    fn makes_the_other_computer_as_root_and_runs_its_tests_as_the_images_user() {
+        assert_eq!(
+            suite_command(Suite::Computers, &parse(&["computers"]).unwrap()).unwrap(),
+            words(&["tests/computers/other.sh", "node", "make", "test-computers"])
+        );
+        let as_root: Vec<Suite> = Suite::ALL
+            .into_iter()
+            .filter(|suite| suite.user() == Some("root"))
+            .collect();
+        assert_eq!(as_root, [Suite::Computers]);
     }
 
     #[test]

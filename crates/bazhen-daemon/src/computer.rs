@@ -28,7 +28,7 @@ use crate::routes::{Shared, not_found};
 use crate::socket::{self, Ending, closing, device_close, ended};
 
 /// How long after a pass the next is sent unasked: before it ends, with time for a slow link.
-const RENEW_AFTER: Duration = Duration::from_secs(8 * 60);
+const RENEW_AFTER: Duration = Duration::from_mins(8);
 /// The most a frame of the app's may hold, far past an id and a name.
 const FRAME_MAX_BYTES: usize = 4096;
 /// What a device is called whose app gives a name that shows nothing.
@@ -352,10 +352,10 @@ mod tests {
             let mut app = daemon.open();
             let mut other = daemon.open();
             app.ask(APP);
-            app.next().await.unwrap();
+            let pass = app.next().await.unwrap();
             other.ask(OTHER);
             other.next().await.unwrap();
-            let id = daemon.devices().first().unwrap().id.to_string();
+            let id = daemon.whose(&pass).unwrap().to_string();
             let store = &daemon.shared.store;
             let revoking = id.clone();
             let revoked = store.run(move |store| store.revoke_device(&revoking));

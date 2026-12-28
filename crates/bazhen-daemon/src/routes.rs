@@ -1979,9 +1979,12 @@ mod tests {
 
     #[test]
     fn the_socket_answers_health_with_the_protocol_it_speaks() {
-        let (_dir, _path, router, thread) = on_a_store_in_data();
+        let (_dir, path, router, thread) = on_a_store_in_data();
+        let answered = send(router, request("GET", "/v1/health", &[]));
+        thread.finish();
+        let store = bazhen_store::Store::open(&path).unwrap();
         assert_eq!(
-            send(router, request("GET", "/v1/health", &[])),
+            answered,
             (
                 200,
                 json!({
@@ -1989,10 +1992,10 @@ mod tests {
                     "appVersion": env!("CARGO_PKG_VERSION"),
                     "protocolId": "f".repeat(64),
                     "runtimes": [],
+                    "daemonId": store.host_id().unwrap(),
                 })
             )
         );
-        thread.finish();
     }
 
     /// Health says why the store can't be opened once its files were removed from under the

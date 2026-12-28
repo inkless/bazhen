@@ -11,6 +11,7 @@ mod holder;
 mod http;
 mod keys;
 mod programs;
+mod remote_app;
 mod screen;
 #[cfg(target_os = "linux")]
 mod shells;
@@ -30,8 +31,9 @@ pub(crate) use codex::{
 };
 pub(crate) use daemon::{Daemon, Ran, ran};
 pub(crate) use events::{Cursor, EventStream, Outcome, Refused, Upgrade};
-pub(crate) use http::Reply;
+pub(crate) use http::{Reply, Via, request};
 pub(crate) use keys::{KEY_PROBE, KeyLog, PROBE_READY, now_ms};
+pub(crate) use remote_app::{RemoteApp, fresh_id};
 pub(crate) use screen::{Shown, replay, replay_resized};
 #[cfg(target_os = "linux")]
 pub(crate) use shells::{Kind, RcShell};

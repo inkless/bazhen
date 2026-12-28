@@ -86,8 +86,8 @@ mistakes Settings shows; `bazhen doctor` shows what it runs with. `bazhen config
 mistakes in the file, each with its line or its setting, whether or not the daemon runs: run it
 after an edit, before a restart, until it finds none. It doesn't look at whether the port is free or
 a folder can be made. `bazhen config apply` then has the running daemon take the file: `[memory]`,
-`[notifications]`, `[[keep]]`, `[permissions]`, `[programs]`, `[approver]` and the launchers for
-Claude Code count at once, and it names what else changed, which counts after a restart. With a
+`[computer]`, `[notifications]`, `[[keep]]`, `[permissions]`, `[programs]`, `[approver]` and the
+launchers for Claude Code count at once, and it names what else changed, which counts after a restart. With a
 mistake in the file nothing changes, and it names each as `config check` does, in words that can
 quote a wrong size or address. A script you confirmed goes on running as it was until you confirm
 the change or press Stop in Settings, and a launcher for Claude Code that changed starts nothing
@@ -97,6 +97,9 @@ says on which line each mistake is, or what waits for a restart.
 ```toml
 [daemon]
 port = 7900 # or BAZHEN_PORT
+
+[computer]
+name = "Mac" # what you call this computer, for its page's title and notifications; none unless you say
 
 [notebook]
 path = "/abs/path" # or BAZHEN_NOTEBOOK
