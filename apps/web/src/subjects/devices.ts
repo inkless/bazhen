@@ -27,7 +27,7 @@ const NOT_READ: ReadDevices = { devices: null, failed: null };
 function parted({ devices, thisDevice }: DevicesResponse): Devices {
   const now = Date.now();
   const latest = devices.toSorted((a, b) => Date.parse(b.lastSeenAt) - Date.parse(a.lastSeenAt));
-  const works = (device: Device) => Date.parse(device.expiresAt) > now;
+  const works = ({ expiresAt }: Device) => expiresAt === null || Date.parse(expiresAt) > now;
   return {
     working: latest.filter(works),
     expired: latest.filter((device) => !works(device)),

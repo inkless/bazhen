@@ -5,6 +5,15 @@
     "appVersion": {
       "type": "string"
     },
+    "computerName": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+    },
+    "daemonId": {
+      "pattern": "^host_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+      "type": "string"
+    },
     "page": {
       "type": "string"
     },

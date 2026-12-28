@@ -18,6 +18,7 @@ export function fakeHost(
 ) {
   const notified: Notified[] = [];
   const badges: number[] = [];
+  const names: (string | null)[] = [];
   const copied: (string | Promise<string>)[] = [];
   const opened: string[] = [];
   const stored = new Map<string, string>();
@@ -53,6 +54,9 @@ export function fakeHost(
     notify: (title, body, route) => {
       if (page.permission === "granted") notified.push({ title, body, route });
     },
+    named: (computer) => {
+      names.push(computer);
+    },
     badge: (count) => {
       badges.push(count);
     },
@@ -65,5 +69,5 @@ export function fakeHost(
     },
     download: () => undefined,
   };
-  return { host, notified, badges, copied, opened, stored, page, show };
+  return { host, notified, badges, names, copied, opened, stored, page, show };
 }

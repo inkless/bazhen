@@ -114,6 +114,7 @@ export function fakePage(health: () => Response = () => healthOf(PAGE)) {
   };
 }
 
-export function healthOf(protocolId: string, page?: string): Response {
-  return Response.json({ appVersion: "1", protocolId, runtimes: [], status: "ok", page });
+export function healthOf(protocolId: string, page?: string, computerName?: string): Response {
+  const said = { appVersion: "1", protocolId, runtimes: [], status: "ok", page, computerName };
+  return Response.json(said);
 }

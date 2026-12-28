@@ -339,6 +339,11 @@ jobs:
         uses: ./.github/actions/apt-install
         with:
           packages: fish zsh
+      - name: Install the other computer's sshd, and what moves its clock
+        uses: ./.github/actions/apt-install
+        with:
+          options: --no-install-recommends
+          packages: openssh-server libfaketime
       - name: Mark the runner disposable
         run: sudo touch /etc/bazhen-disposable-host
       - name: Install the pinned Rust toolchain
@@ -350,6 +355,11 @@ jobs:
         id: install
       - name: make dev's suite, the shell-integration tests and opencode's
         run: make test-api
+      # On the release builds make dev's suite made. The script needs root, and gives the tests
+      # back to this user, with its PATH, which sudo would drop.
+      - name: The two computers' suite
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: sudo env "PATH=$PATH" tests/computers/other.sh "$USER" make test-computers
 
   # The check the branch ruleset requires, standing for the suites as `e2e` does for its shards.
   # A matrix job skipped before it expands reports under its unexpanded name, so the job named for

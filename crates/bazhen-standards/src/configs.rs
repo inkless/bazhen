@@ -121,6 +121,7 @@ const NEXTEST_CONFIG: &str = r#"
 xtask-builds = { max-threads = 4 }
 chaos = { max-threads = 1 }
 make-dev = { max-threads = 1 }
+computers = { max-threads = 1 }
 [[profile.default.overrides]]
 filter = "binary_id(bazhen-xtask::wrapper)"
 test-group = "xtask-builds"
@@ -131,7 +132,7 @@ test-group = "xtask-builds"
 filter = "binary_id(bazhen-stand-in-daemon::chaos)"
 test-group = "chaos"
 [profile.default]
-default-filter = "not (binary_id(bazhen-capped::namespace) | binary_id(bazhen-capped::scope) | binary_id(bazhen-host-guard::containment) | binary_id(bazhen-daemon-bin::make_dev) | binary_id(bazhen::opencode) | (binary_id(bazhen-daemon-bin::api) & test(/^(fleet|opencode)::/)))"
+default-filter = "not (binary_id(bazhen-capped::namespace) | binary_id(bazhen-capped::scope) | binary_id(bazhen-host-guard::containment) | binary_id(bazhen-daemon-bin::make_dev) | binary_id(bazhen::opencode) | (binary_id(bazhen-daemon-bin::api) & test(/^(computers|fleet|opencode)::/)))"
 [profile.default.junit]
 path = "junit.xml"
 [profile.namespace]
@@ -150,6 +151,11 @@ default-filter = "binary_id(bazhen::opencode) | (binary_id(bazhen-daemon-bin::ap
 [profile.fleet]
 default-filter = "binary_id(bazhen-daemon-bin::api) & test(/^fleet::/)"
 success-output = "final"
+[profile.computers]
+default-filter = "binary_id(bazhen-daemon-bin::api) & test(/^computers::/) & not test(/^computers::there::/)"
+[[profile.computers.overrides]]
+filter = "all()"
+test-group = "computers"
 "#;
 
 const XTASK_SCRIPT: &str = "scripts/xtask.sh";

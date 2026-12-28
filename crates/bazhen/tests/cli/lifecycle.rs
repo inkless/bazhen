@@ -9,7 +9,7 @@ use bazhen::bazhen_protocol::agents;
 use serde_json::{Value, json};
 
 use crate::support::fixtures::{AGENT, OTHER, agent, snapshot};
-use crate::support::{KEY, Ran, Res, Scene, masked};
+use crate::support::{KEY, Ran, Res, Scene, Terminal, masked};
 
 const TERM: &str = "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d";
 const LAUNCH: &str = "POST /v1/agents";
@@ -945,7 +945,7 @@ fn ctrl_c_while_a_changed_launchers_command_is_shown_starts_nothing() {
         ["agents", "respawn", AGENT],
         ["agents", "relaunch", AGENT],
     ] {
-        let mut ran = s.start_at_terminal(&words).unwrap();
+        let mut ran = s.start_at_terminal(Terminal::Stderr, &words).unwrap();
         ran.printed("Starting in 3 seconds: Ctrl-C stops it.")
             .unwrap();
         // As long as a person takes to read a line and press the keys.

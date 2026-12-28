@@ -1568,6 +1568,18 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen/src/mcp.rs::Server::run" = """\
   reads stdin only through next_line, and hands each line to mcp::message, fuzzed"""
 "crates/bazhen/src/mcp.rs::serve" = "hands stdin to Server::run; reads nothing itself"
+"crates/bazhen/src/remote.rs::read" = """\
+  hands the app's line to wire::from_slice and edge, both fuzzed, and says which refused it; parses \
+  no bytes itself"""
+"crates/bazhen/src/remote.rs::listen" = """\
+  reads one line of the app's, at most LINE_MAX bytes kept, for remote::read; parses none"""
+"crates/bazhen/src/remote.rs::serve" = "hands stdin to remote::listen; reads nothing itself"
+"crates/bazhen/src/remote.rs::given" = """\
+  reads the daemon's frames through tungstenite, and their text through wire::from_slice, which \
+  the wire target fuzzes"""
+"crates/bazhen/src/remote.rs::ask" = "writes a frame this build made; reads nothing"
+"crates/bazhen/src/remote.rs::App::passes" = """\
+  opens the daemon's stream and hands it to remote::given; the bytes it reads itself only wake it"""
 "crates/bazhen-client/src/sha256.rs::sha256" = """\
   a hash of the run directory's path, which the caller made from its own settings; it reads its \
   input as data only"""

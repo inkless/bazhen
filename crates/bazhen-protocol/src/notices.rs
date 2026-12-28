@@ -196,7 +196,7 @@ pub struct ChallengeResponse {
     pub daemon_id: HostId,
 }
 
-/// `POST /v1/pass` and `POST /v1/pass/desktop`: what lets a device's requests in for a while.
+/// `POST /v1/pass`, `POST /v1/pass/desktop`, and each frame `GET /v1/pass/computer` sends: what lets a device's requests in for a while.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "PassResponse", rename_all = "camelCase")]
@@ -241,19 +241,35 @@ pub struct PairingCodeResponse {
     pub origins: Vec<String>,
 }
 
+/// What a device is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "lowercase")]
+pub enum DeviceKind {
+    /// A browser, paired with a code.
+    Browser,
+    /// The desktop app on another computer, which the person's own ssh lets in.
+    Computer,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "Device", rename_all = "camelCase")]
 pub struct Device {
     pub id: DeviceId,
+    pub kind: DeviceKind,
     pub name: String,
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Timestamp"))]
     pub paired_at: String,
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Timestamp"))]
     pub last_seen_at: String,
-    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Timestamp"))]
-    pub expires_at: String,
-    /// The origin it paired from; null for one from before the daemon kept that.
+    /// When it lapses unless it is used before then; null for one that never does, a computer.
+    #[cfg_attr(
+        feature = "schema",
+        schemars(with = "crate::schema::Required<crate::schema::Timestamp>")
+    )]
+    pub expires_at: Option<String>,
+    /// The origin it paired from; null for a computer, and for one from before the daemon kept that.
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
     pub origin: Option<String>,
 }

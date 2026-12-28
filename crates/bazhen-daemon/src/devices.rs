@@ -39,17 +39,16 @@ pub(crate) fn token_of(random: [u8; 32]) -> String {
 /// and format characters, bidi overrides among them, and the line and paragraph separators could
 /// disguise a name or break the line it is shown on.
 pub(crate) fn device_name(requested: Option<&str>) -> String {
-    let printable: String = requested
-        .unwrap_or_default()
-        .chars()
-        .filter(|&c| !unprintable(c))
-        .collect();
+    requested
+        .and_then(printable_name)
+        .unwrap_or_else(|| DEFAULT_NAME.to_owned())
+}
+
+/// `requested` as [`device_name`] has it; none where nothing of it shows.
+pub(crate) fn printable_name(requested: &str) -> Option<String> {
+    let printable: String = requested.chars().filter(|&c| !unprintable(c)).collect();
     let name = whole(trim(&printable), NAME_MAX);
-    if name.is_empty() {
-        DEFAULT_NAME.to_owned()
-    } else {
-        name.to_owned()
-    }
+    (!name.is_empty()).then(|| name.to_owned())
 }
 
 /// `\p{Cc}`, `\p{Cf}`, `\p{Zl}` and `\p{Zp}`.

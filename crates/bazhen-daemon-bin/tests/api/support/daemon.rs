@@ -469,6 +469,21 @@ impl Daemon {
         self.start_on(port::free()?)
     }
 
+    /// As `restart`, on the port it had, which a client that comes back to it by its port needs.
+    pub(crate) fn restart_in_place(&mut self) -> Res<()> {
+        self.launch(self.port)?;
+        match self.answering()? {
+            Start::Started(()) => Ok(()),
+            Start::Taken(log) => Err(format!("another took its port meanwhile:\n{log}").into()),
+        }
+    }
+
+    /// The home of this daemon and of all it starts.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn home_dir(&self) -> PathBuf {
+        self.home.clone()
+    }
+
     /// A daemon on a fresh home, started first on the port `other` holds, as one is when another
     /// test's daemon takes the port it picked before it can.
     pub(crate) fn start_on_port_of(other: &Self) -> Res<Self> {

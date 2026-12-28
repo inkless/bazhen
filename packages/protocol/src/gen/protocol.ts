@@ -144,6 +144,9 @@ export type CompactedHook = z.infer<typeof CompactedHook>;
 export const CompactedSign = z.enum(["claude_hook", "codex_item"]);
 export type CompactedSign = z.infer<typeof CompactedSign>;
 
+export const ComputerPassRequest = z.object({ id: z.string().regex(new RegExp("^[0-9a-f]{32}$")), name: z.string().min(1).max(64) });
+export type ComputerPassRequest = z.infer<typeof ComputerPassRequest>;
+
 export const ConfigArgs = z.object({});
 export type ConfigArgs = z.infer<typeof ConfigArgs>;
 
@@ -173,6 +176,9 @@ export type DefaultAgentNameResponse = z.infer<typeof DefaultAgentNameResponse>;
 
 export const DenialReason = z.string().min(1).max(2000).refine(checks.denialReason, checks.denialReason.message);
 export type DenialReason = z.infer<typeof DenialReason>;
+
+export const DeviceKind = z.enum(["browser", "computer"]);
+export type DeviceKind = z.infer<typeof DeviceKind>;
 
 export const Effort = z.string().regex(new RegExp("^[A-Za-z0-9][A-Za-z0-9\\._-]{0,39}$"), { message: "an effort is 1 to 40 letters, digits, '.', '_' or '-', and starts with a letter or digit" });
 export type Effort = z.infer<typeof Effort>;
@@ -555,6 +561,12 @@ export type ReloadConfigResponse = z.infer<typeof ReloadConfigResponse>;
 export const ReminderText = z.discriminatedUnion("kind", [z.object({ kind: z.literal("sent"), text: z.string() }), z.object({ kind: z.literal("off") }), z.object({ kind: z.literal("unusable"), why: z.string() })]);
 export type ReminderText = z.infer<typeof ReminderText>;
 
+export const RemoteGreeting = z.object({ daemonId: z.string().regex(new RegExp("^host_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), name: z.string().optional(), port: z.number().int().min(0).max(65535), version: z.string() });
+export type RemoteGreeting = z.infer<typeof RemoteGreeting>;
+
+export const RemoteRefusal = z.object({ code: z.string(), message: z.string() });
+export type RemoteRefusal = z.infer<typeof RemoteRefusal>;
+
 export const RemoveWorktreeRequest = z.object({ force: z.boolean().optional() });
 export type RemoveWorktreeRequest = z.infer<typeof RemoveWorktreeRequest>;
 
@@ -876,7 +888,7 @@ export type CreateTaskResponse = z.infer<typeof CreateTaskResponse>;
 export const DefaultAgentNameRequest = z.object({ cwd: z.string().min(1), project: NameOrNone.optional() });
 export type DefaultAgentNameRequest = z.infer<typeof DefaultAgentNameRequest>;
 
-export const Device = z.object({ expiresAt: Timestamp, id: z.string().regex(new RegExp("^dev_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), lastSeenAt: Timestamp, name: z.string(), origin: z.string().nullable(), pairedAt: Timestamp });
+export const Device = z.object({ expiresAt: Timestamp.nullable(), id: z.string().regex(new RegExp("^dev_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), kind: DeviceKind, lastSeenAt: Timestamp, name: z.string(), origin: z.string().nullable(), pairedAt: Timestamp });
 export type Device = z.infer<typeof Device>;
 
 export const DismissAttentionRequest = z.object({ idempotencyKey: IdempotencyKey });
@@ -1074,6 +1086,9 @@ export type RelaunchAgentRequest = z.infer<typeof RelaunchAgentRequest>;
 export const Reminders = z.object({ nearlyFull: ReminderText, shortened: ReminderText });
 export type Reminders = z.infer<typeof Reminders>;
 
+export const RemoteLine = z.object({ greeting: RemoteGreeting.optional(), pass: PassResponse.optional(), refused: RemoteRefusal.optional(), v: z.number().int().min(0).max(4294967295) });
+export type RemoteLine = z.infer<typeof RemoteLine>;
+
 export const RenameAgentRequest = z.object({ idempotencyKey: IdempotencyKey, name: AgentName });
 export type RenameAgentRequest = z.infer<typeof RenameAgentRequest>;
 
@@ -1239,7 +1254,7 @@ export type FolderFiles = z.infer<typeof FolderFiles>;
 export const HarnessModelsResponse = z.object({ models: z.array(HarnessModel) });
 export type HarnessModelsResponse = z.infer<typeof HarnessModelsResponse>;
 
-export const HealthResponse = z.object({ appVersion: z.string(), page: z.string().optional(), protocolId: z.string(), runtimes: z.array(RuntimeHealthReport), status: HealthStatus, store: StoreHealth.optional() });
+export const HealthResponse = z.object({ appVersion: z.string(), computerName: z.string().min(1).max(64).optional(), daemonId: z.string().regex(new RegExp("^host_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).optional(), page: z.string().optional(), protocolId: z.string(), runtimes: z.array(RuntimeHealthReport), status: HealthStatus, store: StoreHealth.optional() });
 export type HealthResponse = z.infer<typeof HealthResponse>;
 
 export const Holder = z.object({ binary: z.string().nullable(), build: z.string().nullable(), holders: z.array(RunningHolder), reason: z.string().nullable() });

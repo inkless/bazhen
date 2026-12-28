@@ -10,7 +10,8 @@ import type { Unpaired } from "../client/pass.ts";
  * taken, so another code won't help by itself. `unpairedAs`: why it is unpaired, as far as this page
  * knows. `anotherBuild`: the daemon speaks another protocol than this page, as its health last
  * answered. `served`: the address the daemon serves the app at on its own computer, once its health
- * said it.
+ * said it. `computer`: what the person calls the daemon's computer, as its health last answered; null
+ * where they don't say.
  */
 export interface Connection {
   readonly link: "connecting" | "unreached" | "up" | "down" | "unpaired";
@@ -18,6 +19,7 @@ export interface Connection {
   readonly unpairedAs: Unpaired;
   readonly anotherBuild: boolean;
   readonly served: string | null;
+  readonly computer: string | null;
 }
 
 export interface ConnectionStore {
@@ -46,6 +48,7 @@ export function createConnection(client: Client): ConnectionStore {
     unpairedAs: "new",
     anotherBuild: false,
     served: null,
+    computer: null,
   };
   /** Whether a code was taken since a socket last opened. */
   let codeTaken = false;
@@ -57,7 +60,8 @@ export function createConnection(client: Client): ConnectionStore {
       changed.stillRefused === state.stillRefused &&
       changed.unpairedAs === state.unpairedAs &&
       changed.anotherBuild === state.anotherBuild &&
-      changed.served === state.served
+      changed.served === state.served &&
+      changed.computer === state.computer
     )
       return;
     state = changed;
@@ -78,6 +82,7 @@ export function createConnection(client: Client): ConnectionStore {
     }),
     client.onAnotherBuild((anotherBuild) => set({ anotherBuild })),
     client.onServed((served) => set({ served })),
+    client.onComputer((computer) => set({ computer })),
   ];
   return {
     current: () => state,

@@ -5,6 +5,7 @@ import { Icon } from "@bazhen/web-ui/Icon.tsx";
 import { Kbd } from "@bazhen/web-ui/Kbd.tsx";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { useConnection } from "../subjects/connection.ts";
 import { useAppBindings } from "./keys/AppKeys.tsx";
 import { listenForHold } from "./keys/hold.ts";
 import { behindModal } from "./keys/listen.ts";
@@ -128,7 +129,8 @@ export interface ProjectSwitcherProps {
 }
 
 /**
- * The current project, and the way to another or to a new one. With no project and no agent at all,
+ * The current project, and the way to another or to a new one. A compact window, which shows no
+ * title, says there which computer it is of, where the person named it. With no project and no agent at all,
  * it is the way to make the first project; it draws nothing until that is known.
  */
 export function ProjectSwitcher({
@@ -138,6 +140,7 @@ export function ProjectSwitcher({
   onNew,
 }: ProjectSwitcherProps) {
   const { projects, current } = useProjects();
+  const { computer } = useConnection();
   const switchTo = useSwitchProject(!isCompact);
   const button = useRef<HTMLButtonElement>(null);
   const makeNew = () => {
@@ -175,7 +178,10 @@ export function ProjectSwitcher({
     <div className="project-switcher">
       <Button ref={button} aria-haspopup="dialog" aria-expanded={isOpen} onPress={open}>
         <span className="visually-hidden">Project: </span>
-        <span className="project-switcher-name">{current.name}</span>{" "}
+        <span className="project-switcher-name">
+          {isCompact && computer !== null && `${computer}: `}
+          {current.name}
+        </span>{" "}
         <span className="project-switcher-count">
           {current.agents.length}
           <span className="visually-hidden">{agentsWord(current)}</span>

@@ -23,6 +23,7 @@ mod printers;
 mod projects;
 #[cfg(test)]
 mod redaction;
+mod remote;
 pub mod reply;
 mod screen;
 mod shells;
@@ -257,6 +258,12 @@ and which after a restart. With a mistake in the file it names them and changes 
 
 const DEVICES_USAGE: &str = "usage: bazhen devices [list | pair | revoke <id>]";
 
+const REMOTE_USAGE: &str = "usage: bazhen remote app
+remote app is what Bazhen's desktop app on another computer runs here, over your own ssh: it prints
+which Bazhen this is and the port it listens on, then the short passes that let the app in, until its
+input ends. bazhen devices lists that computer, and revoke keeps it out from then on. It gives
+nothing in a terminal, or to an ssh key held to one command.";
+
 pub(crate) const TERMINALS_USAGE: &str = r"usage:
   bazhen terminals attach <agent|shell|terminal> [--direct] [--detach-keys <keys>] [--home <dir>]
   bazhen terminals screen <agent|shell|terminal> [--history <n>] [--json] [--home <dir>]
@@ -275,6 +282,7 @@ pub(crate) fn usage() -> String {
         DAEMON_USAGE,
         CONFIG_USAGE,
         DEVICES_USAGE,
+        REMOTE_USAGE,
         APPROVER_USAGE,
         TERMINALS_USAGE,
         AGENTS_USAGE,
@@ -292,7 +300,7 @@ pub(crate) fn usage() -> String {
 }
 
 /// Each namespace, with the usage a verb it doesn't have is answered with.
-const NAMESPACES: [(&str, &str); 13] = [
+const NAMESPACES: [(&str, &str); 14] = [
     ("agents", AGENTS_USAGE),
     ("tasks", TASKS_USAGE),
     ("inbox", INBOX_USAGE),
@@ -302,6 +310,7 @@ const NAMESPACES: [(&str, &str); 13] = [
     ("worktrees", WORKTREES_USAGE),
     ("events", EVENTS_USAGE),
     ("devices", DEVICES_USAGE),
+    ("remote", REMOTE_USAGE),
     ("approver", APPROVER_USAGE),
     ("terminals", TERMINALS_USAGE),
     ("env", DAEMON_USAGE),
@@ -340,6 +349,7 @@ enum Handler {
     Doctor,
     Pair,
     Devices,
+    Remote,
     EnvRefresh,
     ApproverOff,
     ConfigCheck,
@@ -356,8 +366,8 @@ enum Handler {
 fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
     use Handler::{
         ApproverOff, Attach, ConfigApply, ConfigCheck, Devices, Doctor, EnvRefresh, Fleet, Follow,
-        Lifecycle, Links, Mcp, Opencode, Pair, Projects, Screen, Shells, Start, Status, Stop, Wait,
-        Worktrees,
+        Lifecycle, Links, Mcp, Opencode, Pair, Projects, Remote, Screen, Shells, Start, Status,
+        Stop, Wait, Worktrees,
     };
     Some(match (p.word(0)?, p.word(1)) {
         ("mcp", _) => (Mcp, 0),
@@ -397,6 +407,7 @@ fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
         ("terminals", Some("screen")) => (Screen, 1),
         ("devices", Some("pair")) => (Pair, 0),
         ("devices", None | Some("list" | "revoke")) => (Devices, 0),
+        ("remote", Some("app")) => (Remote, 0),
         ("env", Some("refresh")) => (EnvRefresh, 0),
         ("approver", Some("off")) => (ApproverOff, 0),
         ("config", Some("check")) => (ConfigCheck, 0),
@@ -410,7 +421,7 @@ fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
 fn most_words(handler: Handler, p: &args::Parsed) -> Option<(usize, &'static str)> {
     use Handler::{
         ApproverOff, ConfigApply, ConfigCheck, Devices, Doctor, EnvRefresh, Links, Mcp, Opencode,
-        Pair, Start, Status, Stop,
+        Pair, Remote, Start, Status, Stop,
     };
     match handler {
         Mcp => Some((1, mcp::MCP_USAGE)),
@@ -421,6 +432,7 @@ fn most_words(handler: Handler, p: &args::Parsed) -> Option<(usize, &'static str
         ConfigCheck | ConfigApply => Some((2, CONFIG_USAGE)),
         Links => Some((3, TASKS_USAGE)),
         Pair => Some((2, DEVICES_USAGE)),
+        Remote => Some((2, REMOTE_USAGE)),
         Devices => match p.word(1) {
             None => None,
             Some("revoke") => Some((3, DEVICES_USAGE)),
@@ -563,6 +575,7 @@ fn dispatch(
         Handler::Doctor => daemon_verbs::doctor(daemon, out),
         Handler::Pair => daemon_verbs::pair(daemon, out),
         Handler::Devices => daemon_verbs::devices(v, daemon, now_ms, out),
+        Handler::Remote => Ok(remote::run(daemon, out)),
         Handler::EnvRefresh => daemon_verbs::env_refresh(daemon, out),
         Handler::ApproverOff => daemon_verbs::approver_off(daemon, out),
         Handler::ConfigApply => daemon_verbs::config_apply(daemon, out),

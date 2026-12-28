@@ -301,14 +301,14 @@ pub(crate) fn next(retry: Duration) -> Duration {
     }
 }
 
-enum Woke {
+pub(crate) enum Woke {
     Stream,
     Stop,
     Time,
 }
 
 /// Waits until `stream` has something to read, a wake-up comes on `stop`, or `until` passes.
-fn ready(
+pub(crate) fn ready(
     stream: Option<&UnixStream>,
     stop: Option<BorrowedFd<'_>>,
     until: Option<Instant>,

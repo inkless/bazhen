@@ -1,0 +1,14 @@
+{
+  "$id": "DeviceKind",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "oneOf": [
+    {
+      "const": "browser",
+      "type": "string"
+    },
+    {
+      "const": "computer",
+      "type": "string"
+    }
+  ]
+}

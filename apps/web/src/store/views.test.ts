@@ -69,6 +69,7 @@ function fakeClient() {
     onPaired: listen(paireds),
     onAnotherBuild: () => () => undefined,
     onServed: () => () => undefined,
+    onComputer: () => () => undefined,
     checkPairing: () => undefined,
     tryNow: () => undefined,
     isUp: () => true,

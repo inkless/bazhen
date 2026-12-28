@@ -33,24 +33,25 @@ trailer naming each test it can't judge.
 Size is about what a test touches, and the file name declares it. The sizes follow _Software
 Engineering at Google_.
 
-| Size   | File                                            | May touch                              | Runs in                                            |
-| ------ | ----------------------------------------------- | -------------------------------------- | -------------------------------------------------- |
-| small  | `src/**/x.test.ts`                              | memory only                            | `make test`, in parallel, milliseconds             |
-| small  | `scripts/*.test.ts`                             | memory only                            | `make test`                                        |
-| small  | `tests/support/*.test.ts`                       | memory only                            | `make test`                                        |
-| medium | `src/**/x.medium.test.ts`                       | temporary files, subprocesses, sockets | `make test-medium`                                 |
-| medium | `scripts/*.medium.test.ts`                      | temporary files, git, subprocesses     | `make test-medium`                                 |
-| medium | `tests/support/*.medium.test.ts`                | temporary files                        | `make test-medium`                                 |
-| medium | `scripts/*-bench.medium.test.ts`                | the hook and CLI binaries, timed       | `make test-bench`                                  |
-| medium | `crates/bazhen-holder/tests/binary/**`          | holders and real PTYs                  | `make test-real ARGS=holder`                       |
-| medium | `crates/bazhen-stand-in-daemon/tests/chaos.rs`  | holders under a daemon's faults        | `make test-real ARGS=holder`                       |
-| medium | `crates/bazhen-host-guard/tests/containment.rs` | holders in real systemd scopes         | `make test-containment`, CI's containment job only |
-| large  | `crates/bazhen-daemon-bin/tests/make_dev.rs`    | `make dev`'s daemon and vite, a pty    | `make test-real ARGS=api`                          |
-| large  | `crates/bazhen-daemon-bin/tests/api`            | the daemon as a process, holders, CLI  | `make test-real ARGS=rust`                         |
-| large  | `crates/bazhen-daemon-bin/tests/api/fleet.rs`   | 25 real agents on a daemon killed -9   | `make test-real ARGS=fleet`, never CI              |
-| large  | `tests/e2e/*.spec.ts` but the gallery's         | a daemon on holders, web, browser      | `make test-real ARGS=e2e`                          |
-| large  | `tests/e2e/gallery.spec.ts`                     | web, a browser in the renderer         | `make test-gallery`                                |
-| large  | `bazhen-soak smoke` (`crates/bazhen-soak`)      | a daemon on holders, for minutes       | `make test-real ARGS=soak`                         |
+| Size   | File                                              | May touch                              | Runs in                                            |
+| ------ | ------------------------------------------------- | -------------------------------------- | -------------------------------------------------- |
+| small  | `src/**/x.test.ts`                                | memory only                            | `make test`, in parallel, milliseconds             |
+| small  | `scripts/*.test.ts`                               | memory only                            | `make test`                                        |
+| small  | `tests/support/*.test.ts`                         | memory only                            | `make test`                                        |
+| medium | `src/**/x.medium.test.ts`                         | temporary files, subprocesses, sockets | `make test-medium`                                 |
+| medium | `scripts/*.medium.test.ts`                        | temporary files, git, subprocesses     | `make test-medium`                                 |
+| medium | `tests/support/*.medium.test.ts`                  | temporary files                        | `make test-medium`                                 |
+| medium | `scripts/*-bench.medium.test.ts`                  | the hook and CLI binaries, timed       | `make test-bench`                                  |
+| medium | `crates/bazhen-holder/tests/binary/**`            | holders and real PTYs                  | `make test-real ARGS=holder`                       |
+| medium | `crates/bazhen-stand-in-daemon/tests/chaos.rs`    | holders under a daemon's faults        | `make test-real ARGS=holder`                       |
+| medium | `crates/bazhen-host-guard/tests/containment.rs`   | holders in real systemd scopes         | `make test-containment`, CI's containment job only |
+| large  | `crates/bazhen-daemon-bin/tests/make_dev.rs`      | `make dev`'s daemon and vite, a pty    | `make test-real ARGS=api`                          |
+| large  | `crates/bazhen-daemon-bin/tests/api`              | the daemon as a process, holders, CLI  | `make test-real ARGS=rust`                         |
+| large  | `crates/bazhen-daemon-bin/tests/api/fleet.rs`     | 25 real agents on a daemon killed -9   | `make test-real ARGS=fleet`, never CI              |
+| large  | `crates/bazhen-daemon-bin/tests/api/computers.rs` | another computer's Bazhen over ssh     | `make test-real ARGS=computers`                    |
+| large  | `tests/e2e/*.spec.ts` but the gallery's           | a daemon on holders, web, browser      | `make test-real ARGS=e2e`                          |
+| large  | `tests/e2e/gallery.spec.ts`                       | web, a browser in the renderer         | `make test-gallery`                                |
+| large  | `bazhen-soak smoke` (`crates/bazhen-soak`)        | a daemon on holders, for minutes       | `make test-real ARGS=soak`                         |
 
 Rust tests take their size from the same rule, in the places `rust.md` § Tests names: a
 `#[cfg(test)] mod tests` or a crate's `tests/` that touches memory, temporary files or its own
@@ -64,7 +65,7 @@ starts it on a home it must refuse, or only to check its config file, so it exit
 serves. The Rust tests that start a holder, close a child or sweep the ledger do signal such
 processes, as a closing holder signals its child's session, so they run only on a disposable host: `make test-real ARGS=holder` (the holder's
 tests and the stand-in daemon's chaos tests, `make test-holder`) and `make test-real ARGS=rust`
-(all of them but `make dev`'s, the real opencode's and the fleet, which have suites of their own), or CI. Either suite
+(all of them but `make dev`'s, the real opencode's, the fleet and the two computers', which have suites of their own), or CI. Either suite
 takes `--test <name>,…` to run only the tests whose paths
 contain a name, `make test-real ARGS='rust --test a_test'`; names no test has fail the run.
 With both suites named, each takes every name, so names only one of them has tests for fail the
@@ -81,6 +82,13 @@ fleet, and `make test-api` for what CI's api job runs: `make dev`'s suite, the a
 integration, then the tests of the real opencode. That opencode is pinned in
 `crates/bazhen/tests/opencode`, with a lockfile of its own outside the workspace, so only
 `make test-opencode` and the test container's image download it.
+
+`make test-real ARGS=computers` runs the tests that need a second computer. `tests/computers/other.sh
+<user> <command>…`, as root, makes it: a user `other` with a home and a Bazhen of its own, reached by
+ssh on 127.0.0.1 alone, with keys made for that run. It then runs the command, `make
+test-computers`, as `<user>`, and any suite that needs two computers can start with it. The tests
+move the other daemon's clock with libfaketime, so a pass runs out there in no time. CI's api job
+runs it too.
 
 `make test-real ARGS=desktop` drives the desktop window (`tests/desktop`) on an X server and a
 Wayland compositor that draw to no screen, with Chromium's sandbox on. Its image is a stage of its

@@ -12,7 +12,9 @@ use bazhen_protocol::daemon::{
     ApplyConfigResponse, DoctorResponse, EnvRefreshRequest, EnvRefreshResponse, HealthResponse,
     StopResponse,
 };
-use bazhen_protocol::notices::{DevicesResponse, PairingCodeResponse, RevokeDeviceResponse};
+use bazhen_protocol::notices::{
+    DeviceKind, DevicesResponse, PairingCodeResponse, RevokeDeviceResponse,
+};
 use bazhen_protocol::programs::{SwitchApproverRequest, SwitchApproverResponse};
 use bazhen_protocol::record::Record;
 
@@ -385,10 +387,7 @@ pub(crate) fn pair(daemon: &Daemon, out: &mut Out) -> Result<Exit, Failed> {
         .unwrap_or((r.code.as_str(), ""));
     out.line(&format!("pairing code: {first}-{second}"));
     // A shell may be on another computer than the browser's page, over ssh.
-    let computer = rustix::system::uname()
-        .nodename()
-        .to_string_lossy()
-        .into_owned();
+    let computer = crate::remote::computer(daemon);
     out.line(&format!(
         "it is for the Bazhen on {}, and for no other computer's",
         printable(&computer)
@@ -433,7 +432,8 @@ pub(crate) fn devices(
         out.line("no paired devices; pair one with `bazhen devices pair`");
     }
     for d in &r.devices {
-        let expires = bazhen_protocol::time::timestamp_ms(&d.expires_at);
+        let expires = d.expires_at.as_deref();
+        let expires = expires.and_then(bazhen_protocol::time::timestamp_ms);
         let lapsed = if expires.is_some_and(|ms| ms <= now_ms) {
             " (expired)"
         } else {
@@ -441,8 +441,12 @@ pub(crate) fn devices(
         };
         let from = d.origin.as_deref().map(printable);
         let from = from.map_or_else(String::new, |origin| format!(" from {origin}"));
+        let what = match d.kind {
+            DeviceKind::Browser => "",
+            DeviceKind::Computer => " (desktop app on another computer)",
+        };
         out.line(&format!(
-            "{}  {}  paired {}{from}, last used {}{lapsed}",
+            "{}  {}{what}  paired {}{from}, last used {}{lapsed}",
             d.id,
             printable(&d.name),
             d.paired_at,

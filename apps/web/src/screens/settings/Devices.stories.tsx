@@ -1,6 +1,6 @@
 import { Overlaid, Pressed, ShownOnce, type StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
 import type { ReactNode } from "react";
-import { EXPIRED, devicesAnswer, pairedDevice } from "../../subjects/devices.fixture.ts";
+import { COMPUTER, EXPIRED, devicesAnswer, pairedDevice } from "../../subjects/devices.fixture.ts";
 import type { Device } from "../../subjects/devices.ts";
 import { refused } from "../../subjects/programs.fixture.ts";
 import { FakeApp } from "../app.fixture.tsx";
@@ -13,6 +13,7 @@ const SEVERAL = [
   pairedDevice(1, { name: "Pixel" }),
   THIS,
   pairedDevice(9, { name: "iPad", origin: null }),
+  pairedDevice(12, { name: "PC", ...COMPUTER }),
   pairedDevice(20, { name: "Old phone", ...EXPIRED }),
 ];
 

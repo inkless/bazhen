@@ -335,6 +335,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/CompactedSign.json"),
     ),
     (
+        "ComputerPassRequest.json",
+        include_str!("../../../../packages/protocol/schema/ComputerPassRequest.json"),
+    ),
+    (
         "ConfigArgs.json",
         include_str!("../../../../packages/protocol/schema/ConfigArgs.json"),
     ),
@@ -401,6 +405,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
     (
         "Device.json",
         include_str!("../../../../packages/protocol/schema/Device.json"),
+    ),
+    (
+        "DeviceKind.json",
+        include_str!("../../../../packages/protocol/schema/DeviceKind.json"),
     ),
     (
         "DevicesResponse.json",
@@ -1305,6 +1313,18 @@ pub(super) const FILES: &[(&str, &str)] = &[
     (
         "Reminders.json",
         include_str!("../../../../packages/protocol/schema/Reminders.json"),
+    ),
+    (
+        "RemoteGreeting.json",
+        include_str!("../../../../packages/protocol/schema/RemoteGreeting.json"),
+    ),
+    (
+        "RemoteLine.json",
+        include_str!("../../../../packages/protocol/schema/RemoteLine.json"),
+    ),
+    (
+        "RemoteRefusal.json",
+        include_str!("../../../../packages/protocol/schema/RemoteRefusal.json"),
     ),
     (
         "RemoveWorktreeRequest.json",

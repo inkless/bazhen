@@ -96,8 +96,19 @@ impl std::fmt::Display for Rejection {
     }
 }
 
-/// The daemon at a socket, called as this process's environment names the caller.
+/// Why a WebSocket didn't open.
 #[derive(Debug)]
+pub(crate) enum NotOpened {
+    /// Nothing answers on the socket, or the daemon stopped answering.
+    Unanswered,
+    /// The environment holds a value no request can carry.
+    Unsendable(String),
+    /// The daemon refused it, saying this, where it said anything.
+    Refused { status: u16, said: Option<String> },
+}
+
+/// The daemon at a socket, called as this process's environment names the caller.
+#[derive(Debug, Clone)]
 pub(crate) struct Daemon {
     socket: PathBuf,
     caller: Caller,
@@ -115,6 +126,15 @@ impl Daemon {
         within: Duration,
     ) -> Result<WebSocket<UnixStream>, Failed> {
         upgrade(&self.socket, &self.caller, path, refused, within)
+    }
+
+    /// The same, a refusal as the daemon gave it.
+    pub(crate) fn open(
+        &self,
+        path: &str,
+        within: Duration,
+    ) -> Result<WebSocket<UnixStream>, NotOpened> {
+        open(&self.socket, &self.caller, path, within)
     }
 
     pub(crate) fn at(socket: impl Into<PathBuf>) -> Self {
@@ -307,11 +327,30 @@ pub(crate) fn upgrade(
     refused: &str,
     within: Duration,
 ) -> Result<WebSocket<UnixStream>, Failed> {
-    let stream = UnixStream::connect(socket).map_err(|_| Failed::NotRunning)?;
+    open(socket, caller, path, within).map_err(|e| match e {
+        NotOpened::Unanswered => Failed::NotRunning,
+        NotOpened::Unsendable(why) => Failed::Unsendable(why),
+        NotOpened::Refused { status: 404, .. } => Failed::Refused(ANOTHER_BUILD.to_owned()),
+        NotOpened::Refused { status, said } => Failed::Refused(said.unwrap_or_else(|| {
+            let status = tungstenite::http::StatusCode::from_u16(status)
+                .map_or_else(|_| status.to_string(), |status| status.to_string());
+            format!("{refused}: HTTP {status}")
+        })),
+    })
+}
+
+/// [`upgrade`], a refusal as the daemon gave it.
+fn open(
+    socket: &Path,
+    caller: &Caller,
+    path: &str,
+    within: Duration,
+) -> Result<WebSocket<UnixStream>, NotOpened> {
+    let stream = UnixStream::connect(socket).map_err(|_| NotOpened::Unanswered)?;
     stream
         .set_read_timeout(Some(within))
         .and_then(|()| stream.set_write_timeout(Some(within)))
-        .map_err(|_| Failed::NotRunning)?;
+        .map_err(|_| NotOpened::Unanswered)?;
     let mut request = Request::builder()
         .uri(format!("ws://localhost{path}"))
         .header("Host", "localhost")
@@ -324,26 +363,24 @@ pub(crate) fn upgrade(
         );
     let said = caller
         .headers()
-        .map_err(|e| Failed::Unsendable(e.to_string()))?;
+        .map_err(|e| NotOpened::Unsendable(e.to_string()))?;
     for (name, value) in said {
         request = request.header(name, value);
     }
     let request = request
         .body(())
-        .map_err(|e| Failed::Unsendable(e.to_string()))?;
+        .map_err(|e| NotOpened::Unsendable(e.to_string()))?;
     match tungstenite::client::client(request, stream) {
         Ok((ws, _)) => Ok(ws),
         Err(HandshakeError::Failure(tungstenite::Error::Http(response))) => {
-            if response.status() == 404 {
-                return Err(Failed::Refused(ANOTHER_BUILD.to_owned()));
-            }
             let body = response.body().as_deref().unwrap_or_default();
             let said = serde_json::from_slice::<Refusal>(body).map(|r| r.message);
-            Err(Failed::Refused(said.unwrap_or_else(|_| {
-                format!("{refused}: HTTP {}", response.status())
-            })))
+            Err(NotOpened::Refused {
+                status: response.status().as_u16(),
+                said: said.ok(),
+            })
         }
-        Err(_) => Err(Failed::NotRunning),
+        Err(_) => Err(NotOpened::Unanswered),
     }
 }
 

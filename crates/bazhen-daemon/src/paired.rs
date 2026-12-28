@@ -496,15 +496,26 @@ pub(crate) async fn desktop_pass(State(shared): State<Shared>) -> Response {
     }
 }
 
-/// The answer that gives `device` a pass, which counts at `origin` alone where one is named.
+/// A pass for `device`, which counts at `origin` alone where one is named.
+pub(crate) fn give(
+    shared: &Shared,
+    device: DeviceId,
+    origin: Option<String>,
+) -> std::io::Result<PassResponse> {
+    let pass = shared
+        .pairing
+        .passes
+        .give(Held { device, origin }, steady_ms())?;
+    Ok(PassResponse {
+        pass,
+        expires_in_ms: PASS_LIFETIME_MS,
+    })
+}
+
+/// The answer that gives `device` a pass, as [`give`] does.
 fn giving(shared: &Shared, device: DeviceId, origin: Option<String>) -> Response {
-    let held = Held { device, origin };
-    match shared.pairing.passes.give(held, steady_ms()) {
-        Ok(pass) => Json(PassResponse {
-            pass,
-            expires_in_ms: PASS_LIFETIME_MS,
-        })
-        .into_response(),
+    match give(shared, device, origin) {
+        Ok(given) => Json(given).into_response(),
         Err(err) => internal(&err),
     }
 }
@@ -633,8 +644,8 @@ pub(crate) async fn pair(State(shared): State<Shared>, request: Request) -> Resp
     response
 }
 
-/// The devices still paired, each with when it lapses unless used, and which of them asks. The
-/// desktop app isn't one a person paired or could keep out, so it is left out.
+/// The devices still paired, each with when it lapses unless used, and which of them asks. This
+/// computer's desktop app isn't one a person paired or could keep out, so it is left out.
 pub(crate) async fn list(
     State(shared): State<Shared>,
     OwnerOrDevice(this_device): OwnerOrDevice,
@@ -783,7 +794,9 @@ async fn close_lapsed(shared: &Shared) {
         match live.iter().find(|d| d.id.as_str() == id) {
             None => shared.pairing.holds.revoke(&id),
             Some(device) => {
-                let lapses = device.expires_at.parse::<jiff::Timestamp>().ok();
+                // Another computer's desktop app never lapses, and has no such time.
+                let lapses = device.expires_at.as_deref();
+                let lapses = lapses.and_then(|at| at.parse::<jiff::Timestamp>().ok());
                 if lapses.is_some_and(|at| now >= at.as_millisecond()) {
                     shared.pairing.holds.end(&id);
                 }
@@ -1967,6 +1980,87 @@ mod tests {
         assert!(bazhen_store::is_desktop(itself));
         assert_eq!(daemon.revoke(&phone, itself).status, 404);
         assert_eq!(daemon.here().state(&second), IN);
+    }
+
+    /// The `Authorization` header the desktop app of another computer sends, and its device's id.
+    fn computer(daemon: &Daemon) -> (String, String) {
+        let made = daemon
+            .shared
+            .store
+            .run(|store| store.computer_device("h", "PC"));
+        let made = crate::testing::runtime().block_on(made);
+        let Ok(Ok(bazhen_store::Computer::Device(device))) = made else {
+            panic!("no device was made");
+        };
+        let given = give(&daemon.shared, device.clone(), None).unwrap();
+        (format!("Bearer {}", given.pass), device.to_string())
+    }
+
+    /// Its ssh forward makes it a caller nobody is seen to be, at whatever port it has there.
+    #[test]
+    fn lets_another_computers_desktop_app_in_through_a_forwarder_until_it_is_revoked() {
+        let daemon = over_a_store(true);
+        let (pass, device) = computer(&daemon);
+        let localhost = Page::at(&daemon.forwarder, HOST, "http://localhost:7900");
+        let (listed, itself) = daemon.listed(&pass);
+        assert_eq!((listed, itself), (vec![device.clone()], json!(device)));
+        assert_eq!(
+            [daemon.elsewhere().state(&pass), localhost.state(&pass)],
+            [IN, IN]
+        );
+        let (phone, _) = daemon.paired();
+        assert_eq!(daemon.revoke(&phone, &device).status, 200);
+        assert_eq!(daemon.elsewhere().state(&pass), told("unpaired"));
+    }
+
+    #[test]
+    fn ends_another_computers_streams_as_it_is_revoked_and_never_as_lapsed() {
+        let daemon = over_a_store(true);
+        let (pass, device) = computer(&daemon);
+        let listening = listen(&daemon, true);
+        let mut open = listening.watch(&daemon, &pass);
+        lapse(&daemon, &device);
+        listening.runtime.block_on(close_lapsed(&daemon.shared));
+        let unused = closed_with(&mut open, QUIET);
+        let revoked = daemon.revoke(&pass, &device);
+        assert_eq!(
+            (unused, revoked.status, closed_with(&mut open, HEARD)),
+            (None, 200, Some(1008))
+        );
+    }
+
+    /// A tunnel, or an app at another port, reaches health too, so it says which daemon this is
+    /// and what the person calls it only to one let in.
+    #[test]
+    fn tells_which_daemon_it_is_and_its_computers_name_only_to_a_caller_let_in() {
+        let daemon = over_a_store(false);
+        daemon.shared.live.replace(crate::in_force::InForce {
+            computer_name: Some("Kitchen".to_owned()),
+            ..crate::in_force::InForce::default()
+        });
+        let id = daemon.shared.store.host().unwrap().to_string();
+        let (pass, _) = computer(&daemon);
+        let asked = |headers: &[(&str, &str)]| {
+            let mut says = vec![("host", HOST), ("origin", OWN)];
+            says.extend_from_slice(headers);
+            send(&daemon.forwarder, "GET", "/v1/health", &says, None)
+        };
+        let named = |answer: &Answer| {
+            let body = answer.body.to_string();
+            (answer.status, body.contains(&id), body.contains("Kitchen"))
+        };
+        let proxied = asked(&[("x-forwarded-for", "192.0.2.1")]);
+        assert_eq!(
+            [
+                named(&asked(&[("authorization", &pass)])),
+                named(&asked(&[("authorization", "Bearer wrong")])),
+                named(&proxied),
+            ],
+            [(200, true, true), (401, false, false), (401, false, false)]
+        );
+        let unshown = asked(&[]);
+        assert!(unshown.status >= 400, "{unshown:?}");
+        assert_eq!(named(&unshown), (unshown.status, false, false));
     }
 
     /// The app gets its pass by itself, so it must not end the code a person is typing in on their phone.

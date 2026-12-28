@@ -473,6 +473,10 @@ pub(crate) const AGENT_OPEN: &[(&str, &str)] = &[
 pub(crate) const HUMANS_ONLY: &[(&str, &str)] = &[
     ("/v1/pairing/codes", "pair a device"),
     ("/v1/pass/desktop", "use the desktop app's pass"),
+    (
+        "/v1/pass/computer",
+        "get another computer's desktop app a pass",
+    ),
     ("/v1/pairing", "pair a browser"),
     ("/v1/devices", "list paired devices"),
     ("/v1/keys", "read the human's key bindings"),
@@ -3144,6 +3148,31 @@ mod tests {
             );
             assert!(!paired());
             assert_eq!((pair(None, &[]).0, paired()), (200, true));
+            thread.finish();
+        }
+
+        #[test]
+        fn refuses_an_agent_another_computers_pass_by_its_process_and_by_its_token() {
+            let (_dir, store, thread) = daemon();
+            let ask_for_one = |peer: Option<Peer>, headers: &[(&str, &str)]| {
+                let peered = peer.is_some();
+                let router = router(&store, peer.map(|peer| reading(Ok(peer))));
+                ask(router, "GET", "/v1/pass/computer", headers, None, peered)
+            };
+            let what = "an agent can't get another computer's desktop app a pass";
+            let started = format!(
+                "{what}: the caller, pid 150, was started from {}'s terminal",
+                agent('1').as_str()
+            );
+            assert_eq!(
+                [
+                    ask_for_one(Some(peer(150, &[100, 10, 1], None)), &[]),
+                    ask_for_one(None, &[("bazhen-agent-token", TOKEN)]),
+                ],
+                [refused("forbidden", &started), refused("forbidden", what)]
+            );
+            // The human's gets as far as the route, which this request, no upgrade, isn't for.
+            assert_eq!(ask_for_one(None, &[]).0, 404);
             thread.finish();
         }
 

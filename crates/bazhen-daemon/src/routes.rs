@@ -163,7 +163,9 @@ impl Shared {
                 // Each runtime reports here once this daemon runs one.
                 runtimes: Vec::new(),
                 page: None,
-                // Read as it is asked.
+                daemon_id: store.host().cloned(),
+                // Read as they are asked.
+                computer_name: None,
                 store: None,
             }),
             stop,
@@ -423,6 +425,9 @@ async fn health(
     if let Some(shells) = &shared.shells {
         health.runtimes = vec![shells.terminals().health().await];
     }
+    health
+        .computer_name
+        .clone_from(&shared.live.now().computer_name);
     let store = shared.store.clone();
     let agent = callers::caller_of(caller).is_some();
     health.store = match tokio::task::spawn_blocking(move || store.unreadable()).await {
@@ -606,7 +611,12 @@ pub(crate) fn upgrading(headers: &HeaderMap) -> bool {
 
 /// The routes an upgrade is served on. An upgrade to any other API route is refused 404 alone, as
 /// one to a path no route serves is.
-const UPGRADE_ROUTES: [&str; 3] = ["/v1/events", "/v1/terminals/{id}/stream", "/v1/views"];
+const UPGRADE_ROUTES: [&str; 4] = [
+    "/v1/events",
+    "/v1/terminals/{id}/stream",
+    "/v1/views",
+    "/v1/pass/computer",
+];
 
 /// A layer's routes, each refusing an upgrade as the core's that serve none do, an agent as the
 /// core's do unless the route is opened to agents, and a method it doesn't serve with the
@@ -754,6 +764,8 @@ fn core_routes(on: On) -> Listed {
         .socket_only("/pairing/codes", post(paired::issue))
         // The desktop app needs no key because it can ask here, where no page can.
         .socket_only("/pass/desktop", post(paired::desktop_pass))
+        // Nor does another computer's, which ssh let in to run a command that asks here.
+        .socket_only("/pass/computer", get(crate::computer::passes))
         .both("/devices", get(paired::list))
         .both("/devices/{id}/revoke", post(paired::revoke))
         // How a browser pairs. A caller on the socket is the owner already.
@@ -1967,9 +1979,12 @@ mod tests {
 
     #[test]
     fn the_socket_answers_health_with_the_protocol_it_speaks() {
-        let (_dir, _path, router, thread) = on_a_store_in_data();
+        let (_dir, path, router, thread) = on_a_store_in_data();
+        let answered = send(router, request("GET", "/v1/health", &[]));
+        thread.finish();
+        let store = bazhen_store::Store::open(&path).unwrap();
         assert_eq!(
-            send(router, request("GET", "/v1/health", &[])),
+            answered,
             (
                 200,
                 json!({
@@ -1977,10 +1992,10 @@ mod tests {
                     "appVersion": env!("CARGO_PKG_VERSION"),
                     "protocolId": "f".repeat(64),
                     "runtimes": [],
+                    "daemonId": store.host_id().unwrap(),
                 })
             )
         );
-        thread.finish();
     }
 
     /// Health says why the store can't be opened once its files were removed from under the
@@ -2024,6 +2039,7 @@ mod tests {
             [
                 "/pairing/codes",
                 "/pass/desktop",
+                "/pass/computer",
                 "/hooks",
                 "/hooks/ack",
                 "/shells/{id}/report",

@@ -48,6 +48,14 @@ fn lock(printed: &Mutex<Printed>) -> MutexGuard<'_, Printed> {
     printed.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// Which of the CLI's streams is a terminal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Terminal {
+    Stdin,
+    Stdout,
+    Stderr,
+}
+
 #[derive(Debug)]
 pub(crate) struct Running {
     child: Child,
@@ -58,6 +66,8 @@ pub(crate) struct Running {
     /// Set to stop reading stdout, as `head` does once it has its lines.
     stop: Arc<AtomicBool>,
     readers: Vec<JoinHandle<()>>,
+    /// The test's end of a terminal the CLI reads: closed, it would end the CLI's.
+    _terminal: Option<File>,
     /// The scene's calls, and how many there were as it started, for a wait that runs out to say
     /// where the CLI stood.
     calls: Calls,
@@ -71,17 +81,18 @@ impl Running {
         cwd: &Path,
         calls: &Calls,
     ) -> Res<Self> {
-        Self::spawn(args, env, cwd, calls, (false, false))
+        Self::spawn(args, env, cwd, calls, (false, None))
     }
 
-    /// As `start`, with a terminal as its stderr.
+    /// As `start`, with a terminal as the stream `which` is.
     pub(super) fn start_at_terminal(
+        which: Terminal,
         args: &[&str],
         env: &[(String, String)],
         cwd: &Path,
         calls: &Calls,
     ) -> Res<Self> {
-        Self::spawn(args, env, cwd, calls, (false, true))
+        Self::spawn(args, env, cwd, calls, (false, Some(which)))
     }
 
     /// As `start`, with a stdin the test writes to with `feed` and closes with `close_input`.
@@ -91,7 +102,7 @@ impl Running {
         cwd: &Path,
         calls: &Calls,
     ) -> Res<Self> {
-        Self::spawn(args, env, cwd, calls, (true, false))
+        Self::spawn(args, env, cwd, calls, (true, None))
     }
 
     fn spawn(
@@ -99,41 +110,46 @@ impl Running {
         env: &[(String, String)],
         cwd: &Path,
         calls: &Calls,
-        (fed, at_terminal): (bool, bool),
+        (fed, at_terminal): (bool, Option<Terminal>),
     ) -> Res<Self> {
         let from = calls.len();
-        let (terminal, stderr) = if at_terminal {
-            let (ours, its) = terminal()?;
-            (Some(ours), Stdio::from(its))
-        } else {
-            (None, Stdio::piped())
-        };
+        let mut stdin = if fed { Stdio::piped() } else { Stdio::null() };
+        let (mut stdout, mut stderr) = (Stdio::piped(), Stdio::piped());
+        // The end the test reads, open until the CLI's is.
+        let mut ours = None;
+        if let Some(which) = at_terminal {
+            let (reads, its) = terminal()?;
+            ours = Some(reads);
+            match which {
+                Terminal::Stdin => stdin = its.into(),
+                Terminal::Stdout => stdout = its.into(),
+                Terminal::Stderr => stderr = its.into(),
+            }
+        }
         let mut child = Command::new(CLI)
             .args(args)
             .env_clear()
             .envs(env.iter().map(|(k, v)| (k, v)))
             .current_dir(cwd)
-            .stdin(if fed { Stdio::piped() } else { Stdio::null() })
-            .stdout(Stdio::piped())
+            .stdin(stdin)
+            .stdout(stdout)
             .stderr(stderr)
             .spawn()?;
         let input = child.stdin.take();
         let printed: Shared = Arc::default();
         lock(&printed.0).open = 2;
         let stop = Arc::new(AtomicBool::new(false));
-        let stdout = child.stdout.take().ok_or("no stdout")?;
-        let errors = |from: Box<dyn Readable>| {
-            read(
-                from,
-                &printed,
-                Arc::new(AtomicBool::new(false)),
-                |p| &mut p.stderr,
-                |_| {},
-            )
+        let out: Box<dyn Readable> = match child.stdout.take() {
+            Some(piped) => Box::new(piped),
+            None => Box::new(ours.take().ok_or("no stdout")?),
+        };
+        let errors_from: Box<dyn Readable> = match child.stderr.take() {
+            Some(piped) => Box::new(piped),
+            None => Box::new(ours.take().ok_or("no stderr")?),
         };
         let readers = vec![
             read(
-                Box::new(stdout),
+                out,
                 &printed,
                 Arc::clone(&stop),
                 |p| &mut p.stdout,
@@ -141,10 +157,13 @@ impl Running {
                     p.stdout_closed = true;
                 },
             ),
-            match terminal {
-                Some(terminal) => errors(Box::new(terminal)),
-                None => errors(Box::new(child.stderr.take().ok_or("no stderr")?)),
-            },
+            read(
+                errors_from,
+                &printed,
+                Arc::new(AtomicBool::new(false)),
+                |p| &mut p.stderr,
+                |_| {},
+            ),
         ];
         Ok(Self {
             child,
@@ -153,6 +172,7 @@ impl Running {
             printed,
             stop,
             readers,
+            _terminal: ours,
             calls: calls.clone(),
             from,
         })

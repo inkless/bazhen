@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { HostContext } from "../../host/hooks.ts";
 import { fakeHost } from "../../host/host.fixture.ts";
 import type { Host } from "../../host/host.ts";
-import { EXPIRED, devicesAnswer, pairedDevice } from "../../subjects/devices.fixture.ts";
+import { COMPUTER, EXPIRED, devicesAnswer, pairedDevice } from "../../subjects/devices.fixture.ts";
 import type { Device } from "../../subjects/devices.ts";
 import { refused } from "../../subjects/programs.fixture.ts";
 import { fakeSubjects } from "../../subjects/subjects.fixture.ts";
@@ -94,6 +94,20 @@ describe("the paired devices in Settings", () => {
     expect(paired.map((text) => text.split(" at ")[1])).toEqual([
       "https://bazhen.example.com",
       undefined,
+    ]);
+  });
+
+  it("says which is the desktop app on another computer, which never expires, and how it gets back in", async () => {
+    await open([THIS, { ...PHONE, name: "PC", ...COMPUTER }]);
+    const said = texts(".device-about p").filter((text) => text.startsWith("Desktop app"));
+    await press('[aria-label="Remove, PC"]');
+    expect([texts("h3"), texts("summary"), said, texts("[role=alertdialog] p")]).toEqual([
+      ["PC", "Laptop This device"],
+      [],
+      ["Desktop app on another computer"],
+      [
+        "Its desktop app is signed out at once. To get back in, this computer must be added to it again.",
+      ],
     ]);
   });
 

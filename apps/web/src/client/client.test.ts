@@ -578,6 +578,25 @@ describe("createClient's word of where the daemon serves the app", () => {
   });
 });
 
+describe("createClient's word of the daemon's computer", () => {
+  it("is its name each time its health answers, and null once it says none", async () => {
+    let health = healthOf(PAGE, undefined, "Mac");
+    const fake = fakePage(() => health);
+    const client = createClient(fake.env);
+    const told: (string | null)[] = [];
+    client.onComputer((name) => told.push(name));
+    client.start();
+    fake.last().events.open();
+    await settle();
+    health = healthOf(PAGE);
+    fake.last().events.close(AWAY);
+    fake.advance(FIRST_RETRY_MS);
+    fake.last().events.open();
+    await settle();
+    expect(told).toEqual(["Mac", null]);
+  });
+});
+
 describe("createClient's views socket", () => {
   it("sends visibility on open, then open and close frames, and nothing while down", () => {
     const fake = fakePage();

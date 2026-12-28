@@ -132,6 +132,8 @@ export interface Client {
   onAnotherBuild(listener: (another: boolean) => void): () => void;
   /** Where the daemon serves the app on its own computer, each time its health says it. */
   onServed(listener: (address: string) => void): () => void;
+  /** What the person calls the daemon's computer, or null, each time its health answers. */
+  onComputer(listener: (name: string | null) => void): () => void;
   /**
    * Asks the daemon whether this browser is still paired, which `onUnpaired` tells, as for a
    * terminal's stream it cut off. While the views socket is down it is asked once.
@@ -203,6 +205,7 @@ export function createClient(env: ClientEnv): Client {
   const paired: Listeners<void> = new Set();
   const anotherBuild: Listeners<boolean> = new Set();
   const served: Listeners<string> = new Set();
+  const computer: Listeners<string | null> = new Set();
 
   let socket: Socket | null = null;
   /** Counts sockets, so a late event of an old one is ignored. */
@@ -323,6 +326,7 @@ export function createClient(env: ClientEnv): Client {
         reached();
         tell(anotherBuild, health.protocolId !== env.protocol);
         if (health.page !== undefined) tell(served, health.page);
+        tell(computer, health.computerName ?? null);
       },
       (err: unknown) => {
         if (down && err instanceof ProblemError && err.problem === UNREACHABLE) return;
@@ -496,6 +500,7 @@ export function createClient(env: ClientEnv): Client {
     onPaired: adder(paired),
     onAnotherBuild: adder(anotherBuild),
     onServed: adder(served),
+    onComputer: adder(computer),
     checkPairing() {
       if (up || !probedDown) probe(!up);
     },

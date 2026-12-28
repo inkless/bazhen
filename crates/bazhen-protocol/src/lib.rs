@@ -27,6 +27,7 @@ pub mod programs;
 pub mod record;
 #[cfg(test)]
 mod redaction;
+pub mod remote;
 #[cfg(feature = "schema")]
 pub mod schema;
 pub mod semantics;

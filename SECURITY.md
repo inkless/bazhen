@@ -22,6 +22,9 @@ In scope:
   listens on, over plain HTTP: the Host and Origin checks, pairing and paired devices, including
   requests a reverse proxy on the same machine forwards ([docs/caddy.md](docs/caddy.md)). The
   daemon has no LAN listener and terminates no TLS itself ([docs/lan.md](docs/lan.md)).
+- The passes `bazhen remote app` gives the desktop app on another computer
+  ([docs/remote.md](docs/remote.md#the-desktop-app-on-another-computer)): one that an agent gets, that
+  stands where an agent can read it, or that counts after the device was removed.
 - The web client, including escape sequences from a terminal reaching the page.
 - The Rust binaries: the `bazhen` CLI, the hook, the holder and the peer.
 - Anything that makes Bazhen signal, write to or end a process it didn't start.

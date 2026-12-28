@@ -65,6 +65,19 @@ describe("NeedsYouSignals", () => {
     ]);
   });
 
+  it("says which computer it is of in the title and in each notification, once that has a name", () => {
+    const { show, host, fake } = signals();
+    act(() => fake.computer("Mac"));
+    show([[]], [[needRow("a")]], [[needRow("a")], [], 0, 2, [2, 1]]);
+    expect([host.names, told(host)]).toEqual([
+      [null, "Mac"],
+      [
+        ["Mac: @api", "Approval: needs you"],
+        ["Mac: Needs you", "1 more needs you"],
+      ],
+    ]);
+  });
+
   it("doesn't notify of what was open when the page loaded", () => {
     const { show, host } = signals();
     show([[needRow("a"), needRow("b")]]);

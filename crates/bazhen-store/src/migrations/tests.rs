@@ -1127,3 +1127,45 @@ fn draws_a_theme_chosen_before_colours_were_in_bazhens_own() {
     };
     assert_eq!(store.reads().drawn().unwrap(), expected);
 }
+
+#[test]
+fn keeps_every_device_from_before_other_computers_with_no_apps_id() {
+    crate::fixture::upgrades_through("2026-12-28-device-apps");
+    let before = MIGRATIONS
+        .iter()
+        .position(|m| m.name == "2026-12-28-device-apps")
+        .unwrap();
+    let dir = crate::testing::TempDir::new("device-apps");
+    let path = dir.db("bazhen.db");
+    drop(crate::Store::open_with(&path, MIGRATIONS.get(..before).unwrap()).unwrap());
+    let db = Connection::open(&path).unwrap();
+    // The first confirmed a program, so a row of another table points to it.
+    db.execute_batch(
+        "PRAGMA foreign_keys = ON;
+         INSERT INTO devices
+             (id, name, kind, public_key, here, paired_at, last_seen_at, revoked_at, origin)
+           VALUES ('dev_1', 'Phone', 'browser', x'01', 0, 't1', 't2', NULL, 'https://a'),
+                  ('dev_2', 'Lost', 'browser', x'02', 1, 't1', 't2', 't9', NULL),
+                  ('dev_00000000000070008000000000000000', 'Desktop app', 'desktop', NULL, 1, 't1',
+                    't2', NULL, NULL);
+         INSERT INTO program_confirmations (name, file, time_limit_seconds, sha256, text, at,
+             device_id, device_name, device_paired_at)
+           VALUES ('notify', 'f', 1, 's', 'x', 't3', 'dev_1', 'Phone', 't1');",
+    )
+    .unwrap();
+    let devices = "SELECT id, name, kind, hex(public_key) AS key, here, paired_at, last_seen_at,
+      revoked_at, origin FROM devices ORDER BY id";
+    let was = crate::fixture::rows(&db, devices, ());
+    drop(db);
+    let store = crate::Store::open(&path).unwrap();
+    let of = |sql: &str| crate::fixture::rows(&store.db, sql, ());
+    assert_eq!((was.len(), of(devices)), (3, was));
+    assert_eq!(
+        of("SELECT count(app_id_hash) AS known FROM devices"),
+        [serde_json::json!({ "known": 0 })]
+    );
+    assert_eq!(
+        of("PRAGMA foreign_key_check"),
+        Vec::<serde_json::Value>::new()
+    );
+}

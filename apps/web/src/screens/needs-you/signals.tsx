@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useHost } from "../../host/hooks.ts";
+import { useConnection } from "../../subjects/connection.ts";
 import {
   type NeedRow,
   type NeedsYou,
@@ -34,13 +35,15 @@ export function freshIn(
  * each item opened while the page is out of sight. A lock screen shows a notification to anyone,
  * so it names the agent and the kind, never the summary, which can carry a command or a token.
  * More than three at once are one notification of how many, and so are those the view counts but
- * has no row for. It also tells the words kept for dismissed items which are open again. Draws nothing, and clears the badge when it goes; the app mounts it once,
+ * has no row for. Where the person named this computer, the title and each notification say which it
+ * is. It also tells the words kept for dismissed items which are open again. Draws nothing, and clears the badge when it goes; the app mounts it once,
  * whatever screen is open.
  */
 export function NeedsYouSignals(): null {
   const host = useHost();
   const needs = useNeedsYou(0);
   const at = useNeedsYouAt(0);
+  const { computer } = useConnection();
   const seen = useRef<number | null>(null);
   const now = needs.status === "loading" ? undefined : needs.data;
   const count = now?.openCount;
@@ -52,6 +55,8 @@ export function NeedsYouSignals(): null {
 
   useEffect(() => () => host.badge(0), [host]);
 
+  useEffect(() => host.named(computer), [host, computer]);
+
   useEffect(() => {
     if (now === undefined || at === null) return;
     const { items, unshown } = freshIn(seen.current, now);
@@ -60,18 +65,20 @@ export function NeedsYouSignals(): null {
     seen.current = at;
     if (host.shown()) return;
     const all = items.length + unshown;
+    const notify = (title: string, body: string) =>
+      host.notify(computer === null ? title : `${computer}: ${title}`, body, NEEDS_YOU_ROUTE);
     if (all > ONE_BY_ONE) {
-      host.notify("Needs you", `${all} need you`, NEEDS_YOU_ROUTE);
+      notify("Needs you", `${all} need you`);
       return;
     }
     for (const row of items) {
-      host.notify(row.agentLabel ?? row.label, `${row.label}: needs you`, NEEDS_YOU_ROUTE);
+      notify(row.agentLabel ?? row.label, `${row.label}: needs you`);
     }
     if (unshown > 0) {
       const more = unshown === 1 ? "1 more needs you" : `${unshown} more need you`;
-      host.notify("Needs you", more, NEEDS_YOU_ROUTE);
+      notify("Needs you", more);
     }
-  }, [host, now, at]);
+  }, [host, now, at, computer]);
 
   return null;
 }

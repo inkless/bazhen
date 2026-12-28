@@ -60,6 +60,7 @@ use bazhen_protocol::programs::{
     ConfirmProgramRequest, ProgramOffer, SwitchApproverRequest, SwitchApproverResponse,
     TryProgramResponse,
 };
+use bazhen_protocol::remote::{ComputerPassRequest, RemoteLine};
 use bazhen_protocol::shells::{
     CloseShellRequest, OpenShellRequest, RenameShellRequest, RestartShellRequest,
     ShellCommandResponse, ShellDecline, ShellPrompt, ShellReport, UnlinkShellRequest,
@@ -182,6 +183,8 @@ const MESSAGES: &[Message] = &[
     message("PairRequest", at_edge::<PairRequest>),
     message("ChallengeResponse", read::<ChallengeResponse>),
     message("PassResponse", read::<PassResponse>),
+    message("ComputerPassRequest", at_edge::<ComputerPassRequest>),
+    message("RemoteLine", read::<RemoteLine>),
     message("FileTicketResponse", read::<FileTicketResponse>),
     message("PairResponse", read::<PairResponse>),
     message("PairingCodeResponse", read::<PairingCodeResponse>),

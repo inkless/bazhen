@@ -275,6 +275,10 @@ pub const MIGRATIONS: &[Migration] = &[
         "2026-12-27-theme-colours",
         include_str!("migrations/2026-12-27-theme-colours.sql"),
     ),
+    sql(
+        "2026-12-28-device-apps",
+        include_str!("migrations/2026-12-28-device-apps.sql"),
+    ),
 ];
 
 /// The migrations the runner that numbered them knew, in its order: a database it left at version
