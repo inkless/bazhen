@@ -11,6 +11,7 @@
 
 mod answers;
 mod api;
+mod children;
 mod door;
 mod events;
 mod find;
@@ -171,10 +172,10 @@ pub fn run(plan: &Plan, tell: &mut dyn FnMut(&str)) -> Result<ExitStatus, StartE
             lack(sessions);
         }
     });
-    server
-        .with_password(Command::new(&plan.program))
-        .args(["--server", server.address(), "--session", &plan.session])
-        .status()
+    let mut screen = server.with_password(Command::new(&plan.program));
+    screen.args(["--server", server.address(), "--session", &plan.session]);
+    children::start(&mut screen)
+        .and_then(|mut screen| screen.wait())
         .map_err(|source| StartError::Program {
             program: plan.program.clone(),
             source,

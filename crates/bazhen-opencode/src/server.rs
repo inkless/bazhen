@@ -13,7 +13,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::api::Api;
-use crate::{StartError, version};
+use crate::{StartError, children, version};
 
 /// How long the parts of one start may take, each from the start's own beginning but `silent`.
 #[derive(Clone, Copy)]
@@ -93,13 +93,13 @@ impl Server {
             program: program.to_owned(),
             source,
         };
-        let mut child = given(Command::new(program), &password)
+        let mut server = given(Command::new(program), &password);
+        server
             .args(["serve", "--stdio", "--port", "0"])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .map_err(failed)?;
+            .stderr(Stdio::piped());
+        let mut child = children::start(&mut server).map_err(failed)?;
         let (Some(input), Some(out), Some(err)) =
             (child.stdin.take(), child.stdout.take(), child.stderr.take())
         else {

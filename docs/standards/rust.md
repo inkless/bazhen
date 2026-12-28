@@ -474,6 +474,11 @@ standards check holds every call of it to `SocketFlags::CLOEXEC`, written in the
 `SocketFlags` constants joined by `|`, and refuses a `use` that renames it or a mention that
 doesn't call it (`crates/bazhen-standards/src/socket_flags.rs`).
 
+On macOS std gives its pipes and socket pairs the flag in a second call, so a child that another
+thread starts in between keeps a copy, and whoever reads to the end of one waits for as long as
+that child runs. A program that starts children from several threads there starts them one at a
+time, and makes its pairs in the same turn (`crates/bazhen-opencode/src/children.rs`).
+
 **The allow-list** is in `[workspace.lints.clippy]` only, one line each, with its reason beside
 it. It holds `must_use_candidate`, which fires on nearly every pure function; `#[must_use]` goes
 where ignoring the value is a bug. A lint joins the list only once it has fired on real code, its

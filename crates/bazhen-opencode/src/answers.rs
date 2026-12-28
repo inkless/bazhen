@@ -12,6 +12,7 @@ use std::thread;
 use serde_json::{Value, json};
 
 use crate::api::Api;
+use crate::children;
 use crate::report::Hook;
 use crate::state::State;
 
@@ -39,7 +40,7 @@ struct Asked(UnixStream);
 
 impl Asked {
     fn new(api: &Arc<Api>, hook: &Hook, session: &str, request: &Value) -> io::Result<Self> {
-        let (kept, theirs) = UnixStream::pair()?;
+        let (kept, theirs) = children::pair()?;
         let ours = kept.try_clone()?;
         let (api, hook) = (Arc::clone(api), hook.clone());
         let (session, request) = (session.to_owned(), request.clone());

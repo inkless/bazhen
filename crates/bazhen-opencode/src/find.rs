@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
+use crate::children;
 use crate::plain::{is_plain, one_line};
 use crate::server::{each_line, loopback};
 
@@ -100,8 +101,7 @@ fn find_within(
     if apart {
         command.process_group(0);
     }
-    let mut child = command
-        .spawn()
+    let mut child = children::start(&mut command)
         .map_err(|error| format!("its command could not be started: {error}"))?;
     let (Some(out), Some(err)) = (child.stdout.take(), child.stderr.take()) else {
         return Err("its command could not be read".to_owned());

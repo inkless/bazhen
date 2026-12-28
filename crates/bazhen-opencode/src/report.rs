@@ -12,6 +12,7 @@ use std::time::Duration;
 use serde_json::json;
 
 use crate::api::{Api, ApiError};
+use crate::children;
 use crate::mail;
 use crate::state::State;
 
@@ -27,7 +28,7 @@ impl Hook {
     /// Tells `event` with `said` on its input, and gives back what the daemon answers. Empty when
     /// it answered nothing: the hook client says no more of a daemon that is gone.
     pub(crate) fn tell(&self, event: &str, said: &str) -> io::Result<Vec<u8>> {
-        self.ask(event, said, UnixStream::pair()?)
+        self.ask(event, said, children::pair()?)
     }
 
     /// The same, its answer read from the first of `ends` and written to the second. Shutting the
@@ -38,12 +39,16 @@ impl Hook {
         said: &str,
         (mut ours, theirs): (UnixStream, UnixStream),
     ) -> io::Result<Vec<u8>> {
-        let mut child = Command::new("sh")
+        let mut client = Command::new("sh");
+        client
             .args(["-c", &format!("{} {event}", self.0)])
             .stdin(Stdio::piped())
             .stdout(OwnedFd::from(theirs))
-            .stderr(Stdio::null())
-            .spawn()?;
+            .stderr(Stdio::null());
+        let started = children::start(&mut client);
+        // It holds the client's end of the answer, which ends only once every copy is closed.
+        drop(client);
+        let mut child = started?;
         if let Some(mut to) = child.stdin.take() {
             // One that ends before it reads is waited for all the same.
             let _ = to.write_all(said.as_bytes());

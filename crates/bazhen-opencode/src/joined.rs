@@ -18,6 +18,7 @@ use serde_json::{Value, json};
 
 use crate::StartError;
 use crate::api::{Api, ApiError, encoded, info};
+use crate::children;
 use crate::door;
 use crate::events::watch;
 use crate::find::{LINE_MAX, Word, find};
@@ -410,10 +411,13 @@ pub fn join(plan: &Join, tell: &mut dyn FnMut(&str)) -> Result<ExitStatus, JoinE
     let keeping = thread::spawn(move || keep(&server, &gate, turn, &opened, &report));
     let mut at = Some(turn);
     loop {
-        let ended = screen.status().map_err(|source| JoinError::Program {
-            program: plan.program.clone(),
-            source,
-        })?;
+        let started = children::start(&mut screen);
+        let ended = started
+            .and_then(|mut screen| screen.wait())
+            .map_err(|source| JoinError::Program {
+                program: plan.program.clone(),
+                source,
+            })?;
         // Only a screen that never came for want of its server is started again.
         if ended.success() || door.is_shown() || door.turn() == at {
             return Ok(ended);
