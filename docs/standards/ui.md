@@ -337,7 +337,9 @@ any view has attached: its holder answers, in the palette the daemon gave it. Wh
 program that asked to be told of light and dark (mode 2031) is told, also where only the colours
 changed, so that it asks again. A holder from before protocol 1.9 ignores the palette and answers
 with Bazhen's own text and background for light or dark, `Theme::colours` in
-`crates/bazhen-holder-proto`, until its terminal is started again. The
+`crates/bazhen-holder-proto`, for as long as its terminal lives. An agent restarted or respawned
+stays in its terminal, so with that holder; a new agent, a lost one relaunched and a new shell get
+this build's. The
 web reads those as the generated `TERMINAL_COLOURS` in `@bazhen/protocol/web`, which a test holds to
 `terminalTheme()`. Each agent says
 which themes its harness can start in. A terminal's contrast preference follows the device live.

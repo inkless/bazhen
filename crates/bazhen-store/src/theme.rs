@@ -25,18 +25,24 @@ pub struct Drawn {
 }
 
 impl Reads<'_> {
-    /// How terminals are drawn.
+    /// How terminals are drawn. Colours this build doesn't know, as a newer one left them, are read
+    /// as the default and stay in the row: no terminal starts without this answer.
     ///
     /// # Errors
     ///
-    /// `SQLite`'s, and for a row that names no colours.
+    /// As [`Self::themed`]'s.
     pub fn drawn(self) -> rusqlite::Result<Drawn> {
-        let colours = self.0.query_row("SELECT colours FROM theme", (), |row| {
-            Colours::parse(&row.get::<_, String>(0)?).ok_or_else(|| {
-                let why = "it names no colours".into();
-                rusqlite::Error::FromSqlConversionFailure(0, Type::Text, why)
-            })
-        })?;
+        let name: String = self
+            .0
+            .query_row("SELECT colours FROM theme", (), |row| row.get(0))?;
+        let colours = Colours::parse(&name).unwrap_or_else(|| {
+            let default = Colours::default();
+            tracing::warn!(
+                "bazhen: the colours chosen, {name:?}, aren't in this build: {} are drawn",
+                default.as_str()
+            );
+            default
+        });
         let look = self.themed()?.look;
         Ok(Drawn { look, colours })
     }
@@ -130,6 +136,22 @@ mod tests {
             (first.colours, chosen.unwrap()),
             (Colours::Bazhen, [gruvbox(Light), gruvbox(Dark)])
         );
+    }
+
+    #[test]
+    fn draws_colours_this_build_does_not_know_in_bazhens_own_and_keeps_their_name() {
+        let dir = TempDir::new("theme-unknown-colours");
+        let store = Store::open(&dir.db("a.db")).unwrap();
+        let from_a_newer_build =
+            "UPDATE theme SET chosen = 'light', look = 'light', colours = 'clay'";
+        store.db.execute(from_a_newer_build, ()).unwrap();
+        let expected = Drawn {
+            look: Light,
+            colours: Colours::Bazhen,
+        };
+        assert_eq!(store.reads().drawn(), Ok(expected));
+        let kept = crate::fixture::rows(&store.db, "SELECT colours FROM theme", ());
+        assert_eq!(kept, [serde_json::json!({ "colours": "clay" })]);
     }
 
     enum Said {
