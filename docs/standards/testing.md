@@ -87,8 +87,10 @@ integration, then the tests of the real opencode. That opencode is pinned in
 <user> <command>…`, as root, makes it: a user `other` with a home and a Bazhen of its own, reached by
 ssh on 127.0.0.1 alone, with keys made for that run. It then runs the command, `make
 test-computers`, as `<user>`, and any suite that needs two computers can start with it. The tests
-move the other daemon's clock with libfaketime, so a pass runs out there in no time. CI's api job
-runs it too.
+move the other daemon's clock with libfaketime, so a pass runs out there in no time. Vitest then runs
+`tests/computers/line.spec.ts`: the desktop app's own line to that computer, over real ssh, also as
+the network goes dead, and the command it runs there in sh, bash, zsh and fish. CI's api job runs it
+all too, also for a change to `apps/electron/src/remote/`.
 
 `make test-real ARGS=desktop` drives the desktop window (`tests/desktop`) on an X server and a
 Wayland compositor that draw to no screen, with Chromium's sandbox on. Its image is a stage of its

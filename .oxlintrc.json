@@ -4937,6 +4937,14 @@
     },
     {
       "files": [
+        "apps/electron/src/remote/ssh.ts"
+      ],
+      "rules": {
+        "bazhen/stdio-guard": "off"
+      }
+    },
+    {
+      "files": [
         "apps/web/src/**/*.ts",
         "apps/web/src/**/*.tsx",
         "packages/web-ui/src/**/*.ts",

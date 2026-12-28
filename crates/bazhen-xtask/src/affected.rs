@@ -152,6 +152,9 @@ const DESKTOP: Reach = Reach {
 
 /// The desktop window and its suite.
 const DESKTOP_DIRS: [&str; 2] = ["apps/electron/", "tests/desktop/"];
+/// The desktop window's line to another computer, which the suite on two computers drives over real
+/// ssh (`tests/computers/line.spec.ts`), a step of CI's api job.
+const DESKTOP_LINE: &str = "apps/electron/src/remote/";
 
 /// The browser suite, its gallery and their baselines: run by e2e and the gallery, and of Rust
 /// read only by `READERS`. Not of `WEB_PATHS`, as the scan for pins must read the suite's
@@ -994,15 +997,6 @@ pub(crate) fn select(
             rust.insert(reader.binary.to_owned());
         }
     }
-    let fuzz = graph
-        .iter()
-        .filter(|(_, m)| {
-            m.fuzz
-                .as_ref()
-                .is_some_and(|links| links.iter().any(|l| built.contains(l)))
-        })
-        .map(|(name, _)| name.clone())
-        .collect();
     let meets = |roots: &[&str], built: &BTreeSet<String>| roots.iter().any(|r| built.contains(*r));
     let why = if crates.is_empty() {
         "no crate changed".to_owned()
@@ -1014,16 +1008,31 @@ pub(crate) fn select(
     };
     Selection {
         rust: Rust::Only(rust),
-        api: dev_server || meets(&API_ROOTS, &built),
+        api: dev_server
+            || meets(&API_ROOTS, &built)
+            || changed.iter().any(|p| p.starts_with(DESKTOP_LINE)),
         e2e: web || reached.iter().any(|r| r.e2e) || meets(&E2E_ROOTS, &built),
         drawn: Drawn {
             gallery: web || reached.iter().any(|r| r.gallery) || meets(&GALLERY_ROOTS, &linked),
             desktop: reached.iter().any(|r| r.desktop),
         },
         gates: !crates.is_empty(),
-        fuzz: Rust::Only(fuzz),
+        fuzz: Rust::Only(fuzzed(graph, &built)),
         why,
     }
+}
+
+/// The crates of `graph` whose fuzz crate builds on one of `built`.
+fn fuzzed(graph: &Graph, built: &BTreeSet<String>) -> BTreeSet<String> {
+    graph
+        .iter()
+        .filter(|(_, m)| {
+            m.fuzz
+                .as_ref()
+                .is_some_and(|links| links.iter().any(|l| built.contains(l)))
+        })
+        .map(|(name, _)| name.clone())
+        .collect()
 }
 
 const METADATA: [&str; 5] = [
@@ -1890,6 +1899,17 @@ mod tests {
         for path in ["apps/web/src/main.tsx", "tests/e2e/page.ts", "docs/a.md"] {
             assert!(!on_pr(&[path]).drawn.desktop, "{path}");
         }
+    }
+
+    #[test]
+    fn runs_the_two_computers_suite_for_the_windows_line_to_another_and_the_suite_itself() {
+        for path in [
+            "apps/electron/src/remote/line.ts",
+            "tests/computers/line.spec.ts",
+        ] {
+            assert!(on_pr(&[path]).api, "{path}");
+        }
+        assert!(on_pr(&["apps/electron/src/remote/line.ts"]).drawn.desktop);
     }
 
     #[test]

@@ -1,0 +1,174 @@
+import { array, check, constantFrom, json, oneof, property, string } from "fast-check";
+import { describe, expect, it } from "vitest";
+import { BEFORE_MAX, LINE_MAX, MESSAGE_MAX, type Said, asks, reader, shownLine } from "./lines.ts";
+
+const ID = "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d";
+const PASS = "3q2-7wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+const line = (said: object) => `bazhen-remote ${JSON.stringify(said)}\n`;
+const greets = (fields: object = {}) =>
+  line({ v: 1, greeting: { daemonId: ID, port: 7900, version: "0.1.0", ...fields } });
+const gives = (pass: unknown = PASS) => line({ v: 1, pass: { pass, expiresInMs: 600_000 } });
+const refuses = (message: unknown, v = 1) => line({ v, refused: { code: "revoked", message } });
+
+const GREETED: Said = { kind: "greeting", greeting: { daemonId: ID, port: 7900, name: null } };
+const GIVEN: Said = { kind: "pass", pass: PASS };
+const UNREADABLE: Said = { kind: "unreadable" };
+
+const bytes = (text: string) => new TextEncoder().encode(text);
+/** What is understood of `parts`, each of which comes in one read. */
+const read = (...parts: string[]) => {
+  const take = reader();
+  return parts.flatMap((part) => take(bytes(part)));
+};
+
+describe("the lines of another computer's Bazhen", () => {
+  it("say who it is and give passes, among what a login there prints", () => {
+    const said = read(
+      `Welcome\n\u001b]0;title\u0007`,
+      greets({ name: "Mac" }),
+      "a word\n",
+      gives(),
+      gives(),
+    );
+    const greeting = { daemonId: ID, port: 7900, name: "Mac" };
+    expect(said).toEqual([{ kind: "greeting", greeting }, GIVEN, GIVEN]);
+  });
+
+  it("are read alike however the reads cut them", () => {
+    const all = `noise é\n${greets({ name: "Büro 🖥️" })}${gives()}`;
+    const whole = read(all);
+    const take = reader();
+    const singly = [...bytes(all)].flatMap((byte) => take(Uint8Array.of(byte)));
+    expect(whole.map(({ kind }) => kind)).toEqual(["greeting", "pass"]);
+    expect(singly).toEqual(whole);
+  });
+
+  it("count only once they have ended", () => {
+    expect(read(greets().trimEnd())).toEqual([]);
+  });
+
+  it("may hold fields and kinds this app doesn't know", () => {
+    const said = read(
+      line({ v: 1, hello: {} }),
+      line({ v: 1, more: 1, greeting: { daemonId: ID, port: 7900, version: 2, more: [] } }),
+      line({ v: 1, other: { pass: PASS } }),
+      gives(),
+    );
+    expect(said).toEqual([GREETED, GIVEN]);
+  });
+
+  it.each([
+    ["no JSON", "bazhen-remote {oops\n"],
+    ["a list", "bazhen-remote {}\n"],
+    ["no version", line({ greeting: { daemonId: ID, port: 7900 } })],
+    ["a version in words", line({ v: "1", greeting: { daemonId: ID, port: 7900 } })],
+    ["a greeting that is none", line({ v: 1, greeting: "hello" })],
+    ["a greeting that is null", line({ v: 1, greeting: null })],
+    ["an id of another kind", greets({ daemonId: "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d" })],
+    ["an id that leads elsewhere", greets({ daemonId: `../${ID}` })],
+    ["an id with a line after it", greets({ daemonId: `${ID}\n` })],
+    ["no id", greets({ daemonId: undefined })],
+    ["a port in words", greets({ port: "7900" })],
+    ["port 0", greets({ port: 0 })],
+    ["a port past the last", greets({ port: 65_536 })],
+    ["half a port", greets({ port: 1.5 })],
+    ["a name that is none", greets({ name: 7 })],
+    ["an empty name", greets({ name: " " })],
+    ["a name of two lines", greets({ name: "Mac\nPC" })],
+    ["a name that turns the text around", greets({ name: "Mac\u202eCP" })],
+    ["a name with what draws as nothing", greets({ name: "M\u200bac" })],
+    ["a name of 65 characters", greets({ name: "m".repeat(65) })],
+    ["a pass before the greeting", gives()],
+  ])("end the reading before the greeting with %s", (_what, wrong) => {
+    expect(read(wrong, greets(), gives())).toEqual([UNREADABLE]);
+  });
+
+  it.each([
+    ["a pass that is none", gives(7)],
+    ["an empty pass", gives("")],
+    ["a pass that would end its header", gives(`${PASS}\r\nCookie: a`)],
+    ["a pass without end", gives("a".repeat(513))],
+    ["another greeting", greets()],
+    ["a refusal without words", refuses(undefined)],
+  ])("end the reading after the greeting with %s", (_what, wrong) => {
+    expect(read(greets(), wrong, gives())).toEqual([GREETED, UNREADABLE]);
+  });
+
+  it.each(["🖥".repeat(64), "My  Mac", "Büro \u00a0 🖥️"])("take the name %s as it is", (name) => {
+    expect(read(greets({ name }))).toMatchObject([{ greeting: { name } }]);
+  });
+
+  it("end the reading once one is longer than any of the command's", () => {
+    const most = `bazhen-remote {"v":1,"x":"`.length + `"}`.length;
+    const long = (length: number) => line({ v: 1, x: "a".repeat(length - most) });
+    expect(read(greets(), long(LINE_MAX), gives())).toEqual([GREETED, GIVEN]);
+    expect(read(greets(), long(LINE_MAX + 1), gives())).toEqual([GREETED, UNREADABLE]);
+    expect(read(greets(), "a".repeat(LINE_MAX + 1))).toEqual([GREETED, UNREADABLE]);
+  });
+
+  it("end the reading where the greeting doesn't come", () => {
+    const noise = `${"a".repeat(1_023)}\n`;
+    const room = Math.floor((BEFORE_MAX - greets().length) / noise.length);
+    expect(read(noise.repeat(room), greets())).toEqual([GREETED]);
+    expect(read(noise.repeat(BEFORE_MAX / noise.length + 1), greets())).toEqual([UNREADABLE]);
+  });
+
+  it("tell in their own words why the command goes no further, and nothing after", () => {
+    const refused = { kind: "refused", code: "revoked", message: "Removed. Add it again." };
+    expect(read(refuses("Removed.\n\tAdd it\u202e again."), greets())).toEqual([refused]);
+    expect(read(greets(), refuses("Removed. Add it again."), gives())).toEqual([GREETED, refused]);
+  });
+
+  it("tell why in every version of theirs", () => {
+    expect(read(refuses("Update.", 9))).toMatchObject([{ kind: "refused", message: "Update." }]);
+  });
+
+  it("tell which side is to be updated", () => {
+    const says = [2, 0].map((v) => line({ v, greeting: { daemonId: ID, port: 7900 } }));
+    expect(says.map((said) => read(said, greets()))).toEqual([
+      [{ kind: "version", older: "app" }],
+      [{ kind: "version", older: "bazhen" }],
+    ]);
+  });
+
+  it("never throw, and never say what they don't hold", () => {
+    const parts = oneof(
+      constantFrom("bazhen-remote ", "{", "}", "\n", greets(), gives(), refuses("no")),
+      string({ unit: "binary" }),
+      json(),
+      json().map((said) => `bazhen-remote {"v":1,"greeting":${said}}\n`),
+      json().map((said) => `bazhen-remote {"v":1,"pass":${said}}\n`),
+    );
+    const allowed = /^(?:greeting(?: pass)*)?(?:(?:^| )(?:refused|version|unreadable))?$/;
+    const { counterexample } = check(
+      property(array(parts, { maxLength: 12 }), (all) =>
+        allowed.test(
+          read(...all)
+            .map(({ kind }) => kind)
+            .join(" "),
+        ),
+      ),
+    );
+    expect(counterexample).toBeNull();
+  });
+});
+
+describe("a line to show", () => {
+  it("is one line, cut to its length, with nothing hidden in it", () => {
+    const text = `Permission \u001b[31mdenied\r\n (publickey).\u200b ${"a".repeat(MESSAGE_MAX)}`;
+    const shown = shownLine(text, 40);
+    expect(shown).toBe("Permission [31mdenied (publickey). aaaa…");
+  });
+});
+
+describe("the app's line", () => {
+  it("names the app in one line, as the command takes it", () => {
+    const said = asks("0".repeat(32), `PC\n${"a".repeat(80)}`);
+    expect(said.endsWith("\n")).toBe(true);
+    expect(JSON.parse(said)).toEqual({
+      v: 1,
+      id: "0".repeat(32),
+      name: `PC ${"a".repeat(60)}…`,
+    });
+  });
+});
