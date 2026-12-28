@@ -69,11 +69,14 @@ export type ApplyConfigResponse = z.infer<typeof ApplyConfigResponse>;
 export const ApprovalDecision = z.enum(["allow", "deny"]);
 export type ApprovalDecision = z.infer<typeof ApprovalDecision>;
 
-export const ApprovalDetailField = z.enum(["tool", "command", "path", "cwd", "files"]);
+export const ApprovalDetailField = z.enum(["tool", "command", "path", "cwd", "files", "input"]);
 export type ApprovalDetailField = z.infer<typeof ApprovalDetailField>;
 
 export const ApprovalFiles = z.object({ names: z.array(z.string()), total: z.number().int().min(0).max(9007199254740991).nullable() });
 export type ApprovalFiles = z.infer<typeof ApprovalFiles>;
+
+export const ApprovalInput = z.object({ cut: z.boolean(), loosens: z.boolean(), name: z.string(), text: z.string() });
+export type ApprovalInput = z.infer<typeof ApprovalInput>;
 
 export const ApproverBy = z.enum(["bazhen_rules", "user_rules"]);
 export type ApproverBy = z.infer<typeof ApproverBy>;
@@ -849,7 +852,7 @@ export type AnswerAttentionRequest = z.infer<typeof AnswerAttentionRequest>;
 export const AnswerAttentionResponse = z.object({ eventIds: z.array(EventId), reasonGiven: z.boolean().optional() });
 export type AnswerAttentionResponse = z.infer<typeof AnswerAttentionResponse>;
 
-export const ApprovalDetail = z.object({ command: z.string().nullable(), cut: z.array(ApprovalDetailField), cwd: z.string().nullable(), files: ApprovalFiles.nullable().default(null), path: z.string().nullable(), tool: z.string() });
+export const ApprovalDetail = z.object({ command: z.string().nullable(), cut: z.array(ApprovalDetailField), cwd: z.string().nullable(), files: ApprovalFiles.nullable().default(null), input: z.array(ApprovalInput).default([]), path: z.string().nullable(), says: z.string().nullable().default(null), titled: z.boolean().default(false), tool: z.string() });
 export type ApprovalDetail = z.infer<typeof ApprovalDetail>;
 
 export const AskedQuestion = z.object({ many: z.boolean(), options: z.array(AnswerOption), question: z.string().nullable() });

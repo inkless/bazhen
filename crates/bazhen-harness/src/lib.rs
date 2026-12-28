@@ -19,6 +19,7 @@ mod past;
 mod redaction;
 mod report;
 mod text;
+mod title;
 
 /// The ids this API takes, so a caller needs no other crate to drive it.
 pub use bazhen_core::server::ServerId;

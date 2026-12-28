@@ -355,11 +355,20 @@ impl Codex {
     }
 
     fn request(&self, method: &str, params: &Js, id: &str, bound: bool) -> Ingested {
-        let approval = approvals::read_approval(method, params);
+        let mut approval = approvals::read_approval(method, params);
         let question = match approval {
             None => approvals::read_question(method, params),
             Some(_) => None,
         };
+        if approvals::changes_files(method)
+            && let Some(approval) = &mut approval
+        {
+            let call = call_key(&approval.thread_id, &approval.item_id);
+            let files = self.threads().files.get(&call).cloned();
+            let (_, files) = files.unwrap_or_default();
+            approval.summary = approvals::change_title(&files);
+            approval.detail = crate::detail::changing(approval.detail.clone(), files);
+        }
         // Not an approval or a question: the TUI answers it.
         let (thread, tool, summary) = match (&approval, &question) {
             (Some(a), _) => (&a.thread_id, &a.item_id, &a.summary),
@@ -373,12 +382,7 @@ impl Codex {
             caller: None,
             prompt_id: None,
         };
-        let mut detail = approval.as_ref().map(|a| a.detail.clone());
-        if approvals::changes_files(method) {
-            let files = self.threads().files.get(&call).cloned();
-            let (_, files) = files.unwrap_or_default();
-            detail = detail.map(|detail| crate::detail::changing(detail, files));
-        }
+        let detail = approval.as_ref().map(|a| a.detail.clone());
         let answers = question.as_ref().and_then(|q| q.answers.clone());
         let fact = match (&approval, &answers) {
             (None, None) => Observed::QuestionAsked {

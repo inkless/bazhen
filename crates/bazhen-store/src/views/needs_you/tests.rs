@@ -903,7 +903,8 @@ fn shows_a_detail_within_its_bounds_as_it_was_asked_its_lines_kept() {
     let command = format!("cat <<E\n\t\u{1}{}\nE", "x".repeat(4000));
     let asked = serde_json::json!({
         "tool": "Bash", "command": command, "path": "/w/a", "cwd": "/w",
-        "files": null, "cut": ["path"]
+        "files": null, "says": "To see", "titled": true, "cut": ["path"],
+        "input": [{ "name": "env", "text": "\u{1}", "cut": false, "loosens": false }],
     });
     let item = f.raise(1, &agent, "approval", 1, None, Some(&asked.to_string()));
     let view = f.owner(0);
@@ -943,6 +944,59 @@ fn cuts_each_field_of_a_detail_by_its_length_in_json_and_names_each_once() {
             ],
         )
     );
+}
+
+#[test]
+fn shows_a_flag_whole_beside_a_command_that_takes_all_the_room_and_marks_the_long_input_cut() {
+    let f = Fixture::new("detail-input");
+    let agent = f.agent(1, Some("lead"), "running");
+    let mut at = 0;
+    let mut shown = |command: &str| {
+        at += 1;
+        let given = |name: &str, text: &str, loosens: bool| serde_json::json!({ "name": name, "text": text, "cut": false, "loosens": loosens });
+        let asked = serde_json::json!({
+            "tool": "Bash", "command": command, "path": null, "cwd": null, "cut": [],
+            "says": "\"".repeat(200),
+            "input": [
+                given("dangerouslyDisableSandbox", "true", true),
+                given("env", &"x".repeat(3000), false),
+                given("timeout", "600", false),
+            ],
+        });
+        let item = f.raise(at, &agent, "approval", 1, None, Some(&asked.to_string()));
+        let detail = row(&f.owner(0).lists.open, &item).detail.clone().unwrap();
+        let input = detail
+            .input
+            .iter()
+            .map(|given| (given.text.len(), given.cut));
+        (input.collect::<Vec<_>>(), detail.cut, detail.says)
+    };
+    let (whole, _, says) = shown("ls");
+    assert_eq!(whole, [(4, false), (3000, false), (3, false)]);
+    assert_eq!(says, Some(format!("{}…", "\"".repeat(148))));
+    let (tight, cut, says) = shown(&"x".repeat(DETAIL_COMMAND_MAX_BYTES));
+    assert_eq!((tight[0], tight[2]), ((4, false), (3, false)));
+    assert!(tight[1].1 && tight[1].0 > 200, "{tight:?}");
+    let cut_both = vec![ApprovalDetailField::Command, ApprovalDetailField::Input];
+    assert_eq!((cut, says), (cut_both, None));
+}
+
+#[test]
+fn never_says_a_title_is_whole_where_the_row_shows_only_its_start() {
+    let f = Fixture::new("titled");
+    let agent = f.agent(1, Some("lead"), "running");
+    let asked = serde_json::json!({
+        "tool": "Bash", "command": "ls", "path": null, "cwd": null, "titled": true, "cut": [],
+    });
+    let titled = [1, 2].map(|n| {
+        let item = f.raise(n, &agent, "approval", 1, None, Some(&asked.to_string()));
+        if n == 2 {
+            says(&f, &item, &"x".repeat(400));
+        }
+        let row = row(&f.owner(0).lists.open, &item).clone();
+        (row.summary_cut, row.detail.unwrap().titled)
+    });
+    assert_eq!(titled, [(false, true), (true, false)]);
 }
 
 #[test]
@@ -1196,7 +1250,8 @@ fn keeps_a_body_with_both_lists_full_and_every_field_at_its_longest_within_its_b
     .map(|(command, files)| {
         serde_json::json!({
             "tool": control, "command": command, "path": control, "cwd": control,
-            "files": files, "cut": []
+            "files": files, "says": control, "cut": [],
+            "input": [{ "name": "n", "text": control, "cut": false, "loosens": false }],
         })
         .to_string()
     });

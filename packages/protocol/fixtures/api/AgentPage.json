@@ -171,12 +171,23 @@
                 ],
                 "total": 3
               },
+              "input": [
+                {
+                  "name": "timeout",
+                  "text": "600",
+                  "cut": true,
+                  "loosens": false
+                }
+              ],
+              "says": "Runs the tests",
+              "titled": true,
               "cut": [
                 "tool",
                 "command",
                 "path",
                 "cwd",
-                "files"
+                "files",
+                "input"
               ]
             },
             "asks": [
@@ -406,12 +417,23 @@
                 ],
                 "total": 3
               },
+              "input": [
+                {
+                  "name": "timeout",
+                  "text": "600",
+                  "cut": true,
+                  "loosens": false
+                }
+              ],
+              "says": "Runs the tests",
+              "titled": true,
               "cut": [
                 "tool",
                 "command",
                 "path",
                 "cwd",
-                "files"
+                "files",
+                "input"
               ]
             },
             "asks": [
@@ -572,6 +594,9 @@
               "path": null,
               "cwd": null,
               "files": null,
+              "input": [],
+              "says": null,
+              "titled": false,
               "cut": []
             }
           }
@@ -707,6 +732,9 @@
               "path": null,
               "cwd": null,
               "files": null,
+              "input": [],
+              "says": null,
+              "titled": false,
               "cut": []
             }
           }
@@ -8658,12 +8686,28 @@
                   ]
                 }
               },
+              "input": [
+                {
+                  "name": "timeout",
+                  "text": "600",
+                  "cut": true,
+                  "loosens": false,
+                  "fieldFromANewerDaemon": {
+                    "any": [
+                      1
+                    ]
+                  }
+                }
+              ],
+              "says": "Runs the tests",
+              "titled": true,
               "cut": [
                 "tool",
                 "command",
                 "path",
                 "cwd",
-                "files"
+                "files",
+                "input"
               ],
               "fieldFromANewerDaemon": {
                 "any": [
@@ -8944,12 +8988,23 @@
                 "names": [],
                 "total": null
               },
+              "input": [
+                {
+                  "name": "timeout",
+                  "text": "600",
+                  "cut": true,
+                  "loosens": false
+                }
+              ],
+              "says": "Runs the tests",
+              "titled": true,
               "cut": [
                 "tool",
                 "command",
                 "path",
                 "cwd",
-                "files"
+                "files",
+                "input"
               ]
             },
             "asks": [
@@ -9288,6 +9343,9 @@
               "path": null,
               "cwd": null,
               "files": null,
+              "input": [],
+              "says": null,
+              "titled": false,
               "cut": []
             }
           }

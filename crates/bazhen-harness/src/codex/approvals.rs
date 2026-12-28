@@ -5,11 +5,13 @@
 use super::wire::{field, nullish_string, object, optional_bool, optional_string, string, truthy};
 use crate::js::Js;
 use crate::text::question;
+use crate::title::{self, Title};
 use crate::{ServerCall, ToolInput, Why};
 use bazhen_core::mail::quote_labels;
 use bazhen_protocol::mail::{ApprovalDetail, ApprovalFiles};
 use bazhen_protocol::mail_events::ApprovalDecision;
 use serde_json::{Value, json};
+use std::borrow::Cow;
 
 /// A request for the human's approval, as the daemon acts on it.
 #[derive(Clone, PartialEq, Eq)]
@@ -151,7 +153,70 @@ fn changed(item: &Js) -> Option<Vec<&str>> {
     Some(names)
 }
 
-/// What a request for a command asks for beside running it, as its summary starts with it.
+/// The shells Codex runs a model's line in, where they are kept.
+const SHELLS: [&str; 6] = [
+    "/bin/bash",
+    "/bin/sh",
+    "/bin/zsh",
+    "/usr/bin/bash",
+    "/usr/bin/sh",
+    "/usr/bin/zsh",
+];
+
+/// The line the model asked to run, without the shell Codex wraps it in: `/bin/bash -lc '…'`. All
+/// of `command` where it isn't just that, or its quotes can't be undone exactly.
+fn unwrapped(command: &str) -> Cow<'_, str> {
+    let script = || {
+        let (shell, rest) = command.split_once(' ')?;
+        let (flag, script) = rest.split_once(' ')?;
+        let wraps = SHELLS.contains(&shell) && ["-lc", "-c"].contains(&flag);
+        if wraps { one_word(script) } else { None }
+    };
+    script().map_or(Cow::Borrowed(command), Cow::Owned)
+}
+
+/// What a shell reads `text` as, where that is one word it changes nothing in; none for any other.
+fn one_word(text: &str) -> Option<String> {
+    let mut word = String::with_capacity(text.len());
+    let mut rest = text.chars();
+    while let Some(c) = rest.next() {
+        match c {
+            '\'' => loop {
+                match rest.next()? {
+                    '\'' => break,
+                    c => word.push(c),
+                }
+            },
+            '"' => loop {
+                match rest.next()? {
+                    '"' => break,
+                    '$' | '`' => return None,
+                    '\\' => match rest.next()? {
+                        c @ ('"' | '\\' | '$' | '`') => word.push(c),
+                        _ => return None,
+                    },
+                    c => word.push(c),
+                }
+            },
+            '\\' => word.push(rest.next().filter(|c| *c != '\n')?),
+            c if c.is_ascii_alphanumeric() || "_-./:=@%+,".contains(c) => word.push(c),
+            _ => return None,
+        }
+    }
+    (!word.is_empty()).then_some(word)
+}
+
+/// Why Codex asks, in the agent's words or its own, without the command, which it often repeats:
+/// `` `<command>` requires approval by policy `` says nothing else.
+fn said(reason: &str, asked: Option<&str>) -> Option<String> {
+    let repeated = asked.and_then(|asked| reason.strip_prefix(&format!("`{asked}` ")));
+    match repeated {
+        Some("requires approval by policy") => None,
+        rest => crate::detail::says(rest.unwrap_or(reason)),
+    }
+}
+
+/// What a request for a command asks for beside running it, as its title starts with it.
 fn beside(params: &Js) -> &'static str {
     let Some(more @ Js::Object(_)) = field(params, "additionalPermissions") else {
         return "";
@@ -177,12 +242,14 @@ pub(super) fn read_approval(method: &str, params: &Js) -> Option<Approval> {
     let asked = nullish_string(params, "command").ok()?;
     let reason = nullish_string(params, "reason").ok()?;
     let host = field(params, "networkApprovalContext").and_then(|to| string(to, "host"));
-    let what = match (command, host) {
-        (true, Some(host)) => format!("{}Connect to {host}", beside(params)),
-        (true, None) => format!("{}Run {}", beside(params), asked.unwrap_or("a command")),
-        (false, _) => "Change files".to_owned(),
+    let line = truthy(asked).map(unwrapped);
+    let title = match (command, host, line.as_deref()) {
+        (true, Some(host), _) => Title::words(&format!("{}Connect to {host}", beside(params))),
+        (true, None, Some(line)) => title::command(beside(params), line),
+        (true, None, None) => Title::words(&format!("{}Run a command", beside(params))),
+        (false, ..) => title::change(CHANGE, &ApprovalFiles::default(), None),
     };
-    let detail = if command {
+    let mut detail = if command {
         // A directory that isn't a string leaves the approval as it is, only without one.
         let cwd = nullish_string(params, "cwd").ok().flatten();
         crate::detail::approval("commandExecution", asked, None, cwd)
@@ -196,12 +263,22 @@ pub(super) fn read_approval(method: &str, params: &Js) -> Option<Approval> {
     } else {
         &["grantRoot"]
     };
-    let input = crate::detail::rest(params, |name, value| match value {
+    let is_shown = |name: &str, value: &Js| match value {
         Js::Null => true,
         Js::String(_) => IDS.contains(&name) || shown.contains(&name),
         Js::Number(_) => name == "startedAtMs",
         _ => false,
-    });
+    };
+    let input = crate::detail::rest(params, is_shown);
+    detail.says = truthy(reason).and_then(|reason| said(reason, asked));
+    detail.titled = title.whole;
+    if let Js::Object(fields) = params {
+        let rest = fields.iter().filter(|(name, value)| {
+            !is_shown(name, value) && name != "reason" && !OFFERS.contains(&name.as_str())
+        });
+        let rest = rest.map(|(name, value)| (name.as_str(), value));
+        detail = crate::detail::with_input(detail, rest);
+    }
     Some(Approval {
         thread_id: thread_id.to_owned(),
         item_id: item_id.to_owned(),
@@ -209,17 +286,32 @@ pub(super) fn read_approval(method: &str, params: &Js) -> Option<Approval> {
             .ok()?
             .map(str::to_owned),
         input,
-        asking: Asking::of(params, command, truthy(asked)),
-        summary: match truthy(reason) {
-            Some(reason) => format!("{what} ({reason})"),
-            None => what,
-        },
+        asking: Asking::of(params, command, line.as_deref()),
+        summary: title.text,
         detail,
     })
 }
 
 /// The fields that say which request it is, not what it asks.
 const IDS: [&str; 4] = ["threadId", "turnId", "itemId", "approvalId"];
+
+/// The fields that say how a client may show a request and answer it, not what it asks: a person
+/// answers it here with an allow or a deny for this one time.
+const OFFERS: [&str; 5] = [
+    "availableDecisions",
+    "commandActions",
+    "kind",
+    "proposedExecpolicyAmendment",
+    "proposedNetworkPolicyAmendments",
+];
+
+/// What a title says a request to change files does to them.
+const CHANGE: &str = "Change";
+
+/// The title of a request to change `files`: Codex doesn't say which folder it is in.
+pub(super) fn change_title(files: &ApprovalFiles) -> String {
+    title::change(CHANGE, files, None).text
+}
 
 /// The result that answers an approval request with the inbox's decision.
 pub(super) fn approval_result(decision: ApprovalDecision) -> Value {
@@ -413,6 +505,9 @@ mod tests {
                 path: None,
                 cwd: None,
                 files: None,
+                input: Vec::new(),
+                says: None,
+                titled: false,
                 cut: Vec::new(),
             },
             asking: Some(Asking {

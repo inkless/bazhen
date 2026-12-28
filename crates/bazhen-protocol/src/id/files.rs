@@ -191,6 +191,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/ApprovalFiles.json"),
     ),
     (
+        "ApprovalInput.json",
+        include_str!("../../../../packages/protocol/schema/ApprovalInput.json"),
+    ),
+    (
         "ApproverBy.json",
         include_str!("../../../../packages/protocol/schema/ApproverBy.json"),
     ),

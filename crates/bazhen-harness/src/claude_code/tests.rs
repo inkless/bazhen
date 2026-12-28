@@ -2,6 +2,7 @@
 //! printed each expected argv and reply.
 
 use super::*;
+use crate::js::Js;
 use crate::{
     Gate, HarnessActivity, Held, HookOutput, Key, Keyed, Launcher, LimitStop, Listed, Mail,
     Observed, Origin, PAST_SESSIONS_MAX, Reply, SentMessage, ToolKey,
@@ -10,7 +11,7 @@ use bazhen_core::cost::{Spend, Spent};
 use bazhen_protocol::agent_events::{CompactedSign, ReadySign};
 use bazhen_protocol::agents::{PermissionMode, Usage, UsageLimit};
 use bazhen_protocol::ids::{AgentId, EnvironmentId};
-use bazhen_protocol::mail::{ApprovalDetail, HOOK_REPLY_MAX_BYTES};
+use bazhen_protocol::mail::{ApprovalDetail, ApprovalDetailField, HOOK_REPLY_MAX_BYTES};
 use bazhen_protocol::mail_events::ApprovalDecision;
 use bazhen_protocol::names::{Effort, ModelName};
 use bazhen_protocol::views::NEED_QUESTION_MAX_BYTES;
@@ -816,7 +817,7 @@ fn reads_the_model_a_status_lines_dollars_go_to_by_its_id() {
     assert_eq!(read, [Some("claude-opus-5-6".to_owned()), None, None, None]);
 }
 
-const ASKED: &str = r#"{"kind":"permission","summary":"Bash: {\"1\":1e+21,\"2\":true,\"b\":1,\"a\":[1.5,null,\"x\"]}","tool":"[\"sub\",\"p\",\"Bash\",{\"1\":1e+21,\"2\":true,\"b\":1,\"a\":[1.5,null,\"x\"]}]"}"#;
+const ASKED: &str = r#"{"kind":"permission","summary":"Bash","tool":"[\"sub\",\"p\",\"Bash\",{\"1\":1e+21,\"2\":true,\"b\":1,\"a\":[1.5,null,\"x\"]}]"}"#;
 
 fn tool(key: &str, caller: Option<&str>) -> ToolKey {
     ToolKey {
@@ -840,7 +841,18 @@ fn keys_a_permission_request_as_json_stringify_does_its_call_and_holds_it_for_th
                 key: key.clone(),
                 summary: asked["summary"].as_str().unwrap_or_default().to_owned(),
                 question: false,
-                detail: Some(crate::detail::approval("Bash", None, None, None)),
+                detail: Some(crate::detail::with_input(
+                    crate::detail::approval("Bash", None, None, None),
+                    [
+                        ("1", &Js::Number(1e21)),
+                        ("2", &Js::Bool(true)),
+                        ("b", &Js::Number(1.0)),
+                        (
+                            "a",
+                            &Js::Array(vec![Js::Number(1.5), Js::Null, Js::String("x".to_owned())])
+                        ),
+                    ]
+                )),
                 input: Some(crate::detail::input(
                     r#"{"1":1e+21,"2":true,"b":1,"a":[1.5,null,"x"]}"#
                 )),
@@ -870,51 +882,117 @@ fn detail_of(payload: &str) -> Option<ApprovalDetail> {
 #[test]
 fn tells_the_inbox_the_command_the_file_and_the_directory_a_permission_request_names() {
     let detail = |tool_and_input: &str| {
-        detail_of(&format!(
+        let detail = detail_of(&format!(
             r#"{{"prompt_id":"p","cwd":"/w/tree",{tool_and_input}}}"#
-        ))
+        ))?;
+        Some([Some(detail.tool), detail.command, detail.path, detail.cwd])
+    };
+    let named = |tool: &str, command: Option<&str>, path: Option<&str>| {
+        Some([Some(tool), command, path, Some("/w/tree")].map(|field| field.map(str::to_owned)))
     };
     assert_eq!(
-        detail(r#""tool_name":"Bash","tool_input":{"command":"git push","description":"Push"}"#),
-        Some(crate::detail::approval(
-            "Bash",
-            Some("git push"),
+        [
+            detail(r#""tool_name":"Bash","tool_input":{"command":"git push"}"#),
+            detail(r#""tool_name":"Edit","tool_input":{"file_path":"/w/a.rs"}"#),
+            detail(r#""tool_name":"NotebookEdit","tool_input":{"notebook_path":"/w/n.ipynb"}"#),
+            detail(r#""tool_name":"Grep","tool_input":{"pattern":"x","path":"/w/src"}"#),
+            detail(r#""tool_name":"Bash","tool_input":{"command":["not","a","string"]}"#),
+            detail(r#""tool_input":{"command":"ls"}"#),
+        ],
+        [
+            named("Bash", Some("git push"), None),
+            named("Edit", None, Some("/w/a.rs")),
+            named("NotebookEdit", None, Some("/w/n.ipynb")),
+            named("Grep", None, Some("/w/src")),
+            named("Bash", None, None),
             None,
-            Some("/w/tree")
-        ))
+        ]
     );
+}
+
+/// What a card shows of a request beside its command and its file: each input, what the agent says
+/// of it, and whether the title says all the rest.
+type Beside = (Vec<(String, String)>, Option<String>, bool);
+
+fn beside(tool_and_input: &str) -> Beside {
+    let payload = format!(r#"{{"prompt_id":"p","cwd":"/w",{tool_and_input}}}"#);
+    let detail = detail_of(&payload).unwrap();
+    let input = detail
+        .input
+        .into_iter()
+        .map(|given| (given.name, given.text));
+    (input.collect(), detail.says, detail.titled)
+}
+
+fn texts(inputs: &[(&str, &str)]) -> Vec<(String, String)> {
+    let owned = |(name, text): &(&str, &str)| ((*name).to_owned(), (*text).to_owned());
+    inputs.iter().map(owned).collect()
+}
+
+#[test]
+fn shows_each_thing_a_tool_is_called_with_that_its_title_leaves_out_and_the_agents_words_apart() {
     assert_eq!(
-        detail(r#""tool_name":"Edit","tool_input":{"file_path":"/w/a.rs","old_string":"s3cret"}"#),
-        Some(crate::detail::approval(
-            "Edit",
-            None,
-            Some("/w/a.rs"),
-            Some("/w/tree")
-        ))
+        [
+            beside(
+                r#""tool_name":"Bash","tool_input":{"command":"ls","description":"Look","timeout":5}"#
+            ),
+            beside(r#""tool_name":"Bash","tool_input":{"command":"ls\npwd","description":" "}"#),
+            beside(r#""tool_name":"Edit","tool_input":{"file_path":"/w/a","old_string":"a\nb"}"#),
+            // An issue's description is what the tool is asked to write.
+            beside(r#""tool_name":"mcp__t__add","tool_input":{"description":"d","tags":["x"]}"#),
+            beside(r#""tool_name":"Odd","tool_input":["x"]"#),
+        ],
+        [
+            (texts(&[("timeout", "5")]), Some("Look".to_owned()), true),
+            (vec![], None, false),
+            (texts(&[("old_string", "a\nb")]), None, false),
+            (
+                texts(&[("description", "d"), ("tags", r#"["x"]"#)]),
+                None,
+                false
+            ),
+            (texts(&[("tool_input", r#"["x"]"#)]), None, false),
+        ]
     );
+}
+
+#[test]
+fn shows_first_and_whole_that_a_command_leaves_the_sandbox_however_long_the_rest_is() {
+    let asked = |unsafe_too: bool| {
+        let input = serde_json::json!({
+            "command": "ls", "content": "x".repeat(9000), "timeout": 5,
+            "dangerouslyDisableSandbox": unsafe_too,
+        });
+        let payload = serde_json::json!({ "tool_name": "Bash", "tool_input": input });
+        let detail = detail_of(&payload.to_string()).unwrap();
+        let shown = detail.input.into_iter();
+        let shown = shown.map(|given| (given.name, given.loosens, given.cut));
+        (shown.collect::<Vec<_>>(), detail.cut)
+    };
+    let given = |name: &str, loosens, cut| (name.to_owned(), loosens, cut);
+    let cut = || vec![ApprovalDetailField::Input];
+    let flag = "dangerouslyDisableSandbox";
     assert_eq!(
-        detail(r#""tool_name":"NotebookEdit","tool_input":{"notebook_path":"/w/n.ipynb"}"#),
-        Some(crate::detail::approval(
-            "NotebookEdit",
-            None,
-            Some("/w/n.ipynb"),
-            Some("/w/tree")
-        ))
+        [asked(true), asked(false)],
+        [
+            (
+                vec![
+                    given(flag, true, false),
+                    given("content", false, true),
+                    given("timeout", false, false),
+                ],
+                cut()
+            ),
+            (
+                vec![
+                    given("content", false, true),
+                    given(flag, false, false),
+                    given("timeout", false, false),
+                ],
+                cut()
+            ),
+        ]
     );
-    assert_eq!(
-        detail(r#""tool_name":"Grep","tool_input":{"pattern":"x","path":"/w/src"}"#),
-        Some(crate::detail::approval(
-            "Grep",
-            None,
-            Some("/w/src"),
-            Some("/w/tree")
-        ))
-    );
-    assert_eq!(
-        detail(r#""tool_name":"Bash","tool_input":{"command":["not","a","string"]}"#),
-        Some(crate::detail::approval("Bash", None, None, Some("/w/tree")))
-    );
-    assert_eq!(detail(r#""tool_input":{"command":"ls"}"#), None);
 }
 
 #[test]
@@ -947,6 +1025,66 @@ fn gives_all_a_tool_is_called_with_that_the_detail_doesnt_show_as_its_command() 
     );
 }
 
+/// The title of the permission request `tool` asks with `input`, from an agent in `/w/larkspur`.
+fn title_of(tool: &str, input: &serde_json::Value) -> String {
+    let payload = serde_json::json!({
+        "prompt_id": "p", "cwd": "/w/larkspur", "tool_name": tool, "tool_input": input,
+    });
+    facts(&ingest("PermissionRequest", &payload.to_string()))
+        .into_iter()
+        .find_map(|fact| match fact {
+            Observed::ApprovalAsked { summary, .. } => Some(summary),
+            _ => None,
+        })
+        .unwrap()
+}
+
+#[test]
+fn titles_a_permission_request_in_plain_words_from_what_it_asks() {
+    let publish = serde_json::json!({
+        "command": "npm publish --tag latest", "description": "Publish version 0.9.2",
+    });
+    let edit = serde_json::json!({
+        "file_path": "/w/larkspur/src/upload.ts", "old_string": "a", "new_string": "b",
+    });
+    let page = serde_json::json!({ "url": "https://example.com/docs/a?b=1", "prompt": "Sum up" });
+    let issue = serde_json::json!({ "title": "a bug", "path": "/w/larkspur/a" });
+    assert_eq!(
+        [
+            title_of("Bash", &publish),
+            title_of("Monitor", &serde_json::json!({ "command": "tail -f log" })),
+            title_of("Edit", &edit),
+            title_of("Write", &serde_json::json!({ "file_path": "/etc/hosts" })),
+            title_of(
+                "NotebookEdit",
+                &serde_json::json!({ "notebook_path": "/w/larkspur/n.ipynb" })
+            ),
+            title_of("WebFetch", &page),
+            title_of("WebSearch", &serde_json::json!({ "query": "rust" })),
+            title_of("ExitPlanMode", &serde_json::json!({ "plan": "1. Go" })),
+            title_of("mcp__linear__create_issue", &issue),
+            title_of("CronCreate", &serde_json::json!({ "cron": "* * * * *" })),
+            title_of(
+                "Bash",
+                &serde_json::json!({ "command": ["not", "a", "string"] })
+            ),
+        ],
+        [
+            "npm publish --tag latest",
+            "Monitor: tail -f log",
+            "Edit src/upload.ts",
+            "Write /etc/hosts",
+            "Edit n.ipynb",
+            "Fetch example.com",
+            "Search the web",
+            "Go ahead with its plan",
+            "linear: create issue",
+            "CronCreate",
+            "Bash",
+        ]
+    );
+}
+
 #[test]
 fn ties_a_permission_request_to_the_call_that_started_it_and_that_calls_result_to_both() {
     let call = r#""prompt_id":"p","tool_name":"Bash","tool_input":{"command":"touch x"}"#;
@@ -969,9 +1107,12 @@ fn ties_a_permission_request_to_the_call_that_started_it_and_that_calls_result_t
         facts(&ingest("PermissionRequest", &format!("{{{call}}}"))).pop(),
         Some(Observed::ApprovalAsked {
             key,
-            summary: r#"Bash: {"command":"touch x"}"#.to_owned(),
+            summary: "touch x".to_owned(),
             question: false,
-            detail: Some(crate::detail::approval("Bash", Some("touch x"), None, None)),
+            detail: Some(ApprovalDetail {
+                titled: true,
+                ..crate::detail::approval("Bash", Some("touch x"), None, None)
+            }),
             input: None,
         })
     );

@@ -931,8 +931,8 @@ pub(crate) fn shell_for(caller: Option<&AgentId>, shell: &mut bazhen_protocol::s
 
 /// `item` as `caller` may see it: an approval's detail goes only to the human's own clients, as a
 /// command or a path may hold a secret and a prompt can steer an agent. The summary still shows an
-/// agent the tool and up to 300 characters of its command, as it did before the detail existed: the
-/// detail keeps from it the working directory, the path, and the command past those 300.
+/// agent up to 120 characters of the command, or the name of the file: the detail keeps from it the
+/// working directory, what else the tool is called with, and the command past those 120.
 pub(crate) fn attention_for(caller: Option<&AgentId>, item: &mut bazhen_protocol::mail::Attention) {
     if caller.is_some() {
         item.detail = None;
@@ -3534,7 +3534,7 @@ mod tests {
     #[test]
     fn shows_what_an_approval_asks_to_do_to_the_human_only_and_never_in_debug() {
         use bazhen_protocol::mail::{
-            ApprovalDetail, ApprovalFiles, Attention, AttentionKind, AttentionState,
+            ApprovalDetail, ApprovalFiles, ApprovalInput, Attention, AttentionKind, AttentionState,
         };
         let detail = ApprovalDetail {
             tool: "Bash".to_owned(),
@@ -3545,6 +3545,14 @@ mod tests {
                 names: vec!["/home/me/.s3cret".to_owned()],
                 total: Some(1),
             }),
+            input: vec![ApprovalInput {
+                name: "s3cret".to_owned(),
+                text: "s3cret".to_owned(),
+                cut: false,
+                loosens: false,
+            }],
+            says: Some("Uses s3cret".to_owned()),
+            titled: false,
             cut: Vec::new(),
         };
         let item = Attention {

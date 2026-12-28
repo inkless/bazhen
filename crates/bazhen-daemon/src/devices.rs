@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use axum::extract::ws::close_code;
 use base64::Engine as _;
+use bazhen_core::text::unprintable;
 use bazhen_protocol::text::trim;
 use sha2::{Digest as _, Sha256};
 use tokio_util::sync::CancellationToken;
@@ -49,22 +50,6 @@ pub(crate) fn printable_name(requested: &str) -> Option<String> {
     let printable: String = requested.chars().filter(|&c| !unprintable(c)).collect();
     let name = whole(trim(&printable), NAME_MAX);
     (!name.is_empty()).then(|| name.to_owned())
-}
-
-/// `\p{Cc}`, `\p{Cf}`, `\p{Zl}` and `\p{Zp}`.
-pub(crate) fn unprintable(c: char) -> bool {
-    control_or_format(c) || matches!(c, '\u{2028}' | '\u{2029}')
-}
-
-/// `\p{Cc}` and `\p{Cf}` (as of Unicode 16): control characters, and those that only shape the
-/// text around them.
-pub(crate) fn control_or_format(c: char) -> bool {
-    c.is_control()
-        || matches!(c as u32,
-            0xad | 0x600..=0x605 | 0x61c | 0x6dd | 0x70f | 0x890..=0x891 | 0x8e2 | 0x180e
-            | 0x200b..=0x200f | 0x202a..=0x202e | 0x2060..=0x2064 | 0x2066..=0x206f | 0xfeff
-            | 0xfff9..=0xfffb | 0x110bd | 0x110cd | 0x13430..=0x1343f | 0x1bca0..=0x1bca3
-            | 0x1d173..=0x1d17a | 0xe0001 | 0xe0020..=0xe007f)
 }
 
 /// At most `max` UTF-16 units of `text`, never half a surrogate pair.

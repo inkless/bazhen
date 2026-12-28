@@ -103,6 +103,11 @@ pub const CLOSED_SUMMARY_MAX_BYTES: usize = 240;
 pub const DETAIL_TOOL_MAX_BYTES: usize = 64;
 pub const DETAIL_COMMAND_MAX_BYTES: usize = 6144;
 pub const DETAIL_PATH_MAX_BYTES: usize = 256;
+/// What else a tool is called with takes the room the command and the files leave. They leave it
+/// this much, where it takes as much, so that a long command hides no flag.
+pub const DETAIL_INPUT_MIN_BYTES: usize = 512;
+/// The agent's own words, which nobody is to decide on, take what all the others leave.
+pub const DETAIL_SAYS_MAX_BYTES: usize = 300;
 
 /// How far apart the sizes an app asks of a bounded list are, so a few instances of a view serve
 /// every app.

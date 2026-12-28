@@ -312,13 +312,18 @@ impl Daemon {
         })
     }
 
-    /// The open attention items whose summaries name `text`.
+    /// The open attention items that name `text`, in their summaries or in the commands they ask to
+    /// run: a title is cut where its command is long.
     pub(crate) fn open_naming(&self, text: &str) -> Res<Vec<Attention>> {
+        let names = |item: &Attention| {
+            let command = item.detail.as_ref().and_then(|d| d.command.as_ref());
+            item.summary.contains(text) || command.is_some_and(|command| command.contains(text))
+        };
         Ok(self
             .state()?
             .attention
             .into_iter()
-            .filter(|a| a.state == AttentionState::Open && a.summary.contains(text))
+            .filter(|item| item.state == AttentionState::Open && names(item))
             .collect())
     }
 

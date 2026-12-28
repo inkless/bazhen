@@ -17,6 +17,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use bazhen_client::{Unread, errno_name, read_regular};
+use bazhen_core::text::hidden;
 use bazhen_host_guard::{Ended, OUTPUT_MAX, Ran, run_fed};
 use bazhen_protocol::ids::DeviceId;
 use bazhen_protocol::programs::{PROGRAM_TEXT_MAX, ProgramOffer, ProgramText, TryProgramResponse};
@@ -27,7 +28,7 @@ use tokio_util::task::TaskTracker;
 
 use crate::approver;
 use crate::config::NamedProgram;
-use crate::devices::{sha256_hex, unprintable};
+use crate::devices::sha256_hex;
 use crate::env::Env;
 use crate::in_force::Live;
 use crate::paired::NotPaired;
@@ -151,19 +152,6 @@ fn text_of(confirmed: Confirmation) -> ProgramText {
         time_limit_seconds: confirmed.time_limit_seconds,
         text: confirmed.text,
     }
-}
-
-/// Whether `c` would show nothing, or an odd space, to the person who reads a program or its path: a
-/// script may hold it as a name or a word.
-pub(crate) fn hidden(c: char) -> bool {
-    unprintable(c)
-        || (c.is_whitespace() && !c.is_ascii())
-        // A blank braille cell, then `\p{Default_Ignorable_Code_Point}`, as of Unicode 16.
-        || matches!(c as u32,
-            0x2800 | 0xad | 0x34f | 0x61c | 0x115f..=0x1160 | 0x17b4..=0x17b5 | 0x180b..=0x180f
-            | 0x200b..=0x200f | 0x202a..=0x202e | 0x2060..=0x206f | 0x3164 | 0xfe00..=0xfe0f
-            | 0xfeff | 0xffa0 | 0xfff0..=0xfff8 | 0x1bca0..=0x1bca3 | 0x1d173..=0x1d17a
-            | 0xe0000..=0xe0fff)
 }
 
 /// Why what holds the hidden `c` can't be used.

@@ -9,9 +9,10 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use bazhen_core::text::hidden;
 use bazhen_harness::ToolInput;
 use bazhen_protocol::ids::{AgentId, AttentionId};
-use bazhen_protocol::mail::{ApprovalDetail, AttentionKind};
+use bazhen_protocol::mail::{ApprovalDetail, ApprovalDetailField, AttentionKind};
 use bazhen_protocol::mail_events::ApprovalDecision;
 use bazhen_protocol::programs::TryProgramResponse;
 use bazhen_protocol::views::ApproverBy;
@@ -23,7 +24,6 @@ use crate::agents::Agents;
 use crate::deny_after::Clock;
 use crate::devices::whole;
 use crate::failure::failure_detail;
-use crate::programs::hidden;
 use crate::routes::Shared;
 use crate::writer::Writer;
 
@@ -70,10 +70,12 @@ pub(crate) fn in_force(shared: &Shared, store: &Store) -> Option<Approver> {
 }
 
 /// Whether a model can be shown all of a request that it must judge. Of a tool that acts on a path
-/// alone its longest text may be cut, as what a file is to hold often is.
+/// alone its longest text may be cut, as what a file is to hold often is. It is given all the
+/// `input` kept, so what the card has room for of it doesn't count.
 fn is_whole(detail: &ApprovalDetail, input: Option<&ToolInput>) -> bool {
     let on_a_path = detail.path.is_some() && detail.command.is_none() && detail.files.is_none();
-    detail.cut.is_empty() && (on_a_path || !input.is_some_and(|input| input.cut))
+    let shown = |field: &ApprovalDetailField| *field == ApprovalDetailField::Input;
+    detail.cut.iter().all(shown) && (on_a_path || !input.is_some_and(|input| input.cut))
 }
 
 /// The rules it answers by, on or off, and what is wrong with the user's if they can't be used.
@@ -240,8 +242,14 @@ fn given(
     note: Option<&str>,
 ) -> String {
     let mut given = json!(detail);
+    if let Some(given) = given.as_object_mut() {
+        // Only the card's: the input is given whole below, with the agent's own words in it.
+        given.remove("says");
+        given.remove("titled");
+    }
     let last_note = note.map(|note| whole(note, NOTE_MAX));
     if let Some(Value::Array(cut)) = given.get_mut("cut") {
+        cut.retain(|field| field != "input");
         if input.is_some_and(|input| input.cut) {
             cut.push(json!("input"));
         }
@@ -265,6 +273,9 @@ fn sample() -> String {
         path: None,
         cwd: Some("/tmp".to_owned()),
         files: None,
+        input: Vec::new(),
+        says: None,
+        titled: false,
         cut: Vec::new(),
     };
     given(Some(&detail), None, None, None)

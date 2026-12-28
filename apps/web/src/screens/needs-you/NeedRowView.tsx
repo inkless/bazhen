@@ -3,6 +3,7 @@ import {
   type AskedQuestion,
   type ApprovalDecision,
   type ApprovalFiles,
+  type ApprovalInput,
   SendMessageRequest,
 } from "@bazhen/protocol/web";
 import { Button } from "@bazhen/web-ui/Button.tsx";
@@ -211,13 +212,19 @@ function spelled(name: string): string {
   );
 }
 
+/** `text` as `spelled` has it, but in its lines and with its tabs. */
+const spelledLines = (text: string) =>
+  text
+    .split("\n")
+    .map((line) => line.split("\t").map(spelled).join("\t"))
+    .join("\n");
+
 /** The files a request would change, one a line, then how many it would besides. */
-function Files({ tool, files }: { tool: string; files: ApprovalFiles }) {
+function Files({ files }: { files: ApprovalFiles }) {
   const more = (files.total ?? files.names.length) - files.names.length;
   const named = files.names.length > 0;
   return (
-    <div className="need-detail">
-      <span className="need-tool">{tool}</span>
+    <>
       {named && (
         <ul className="need-files">
           {files.names.map((name, at) => (
@@ -228,7 +235,7 @@ function Files({ tool, files }: { tool: string; files: ApprovalFiles }) {
         </ul>
       )}
       {more > 0 && <p className="need-more">{moreFiles(more, named)}</p>}
-    </div>
+    </>
   );
 }
 
@@ -241,32 +248,82 @@ function moreFiles(count: number, named: boolean): string {
  * What an open row is about. Only what an agent asks in its own words is drawn as text, with its
  * addresses links: what a person allows is read as it is, and not followed.
  */
-const Said = ({ row: { kind, summary, summaryCut } }: { row: NeedRow }) =>
-  ASKS.has(kind) ? (
-    <AskedText text={summary} isCut={summaryCut} />
+const Said = ({ row }: { row: NeedRow }) =>
+  ASKS.has(row.kind) ? (
+    <AskedText text={row.summary} isCut={row.summaryCut} />
   ) : (
-    <h2 className="need-summary">{summary}</h2>
+    <h2 className="need-summary" data-line={isLine(row) || undefined}>
+      {told(row)}
+    </h2>
   );
 
 /** What a closed row was about, on its one line. */
 function SaidOnce({ row }: { row: NeedRow }) {
-  if (!ASKS.has(row.kind)) return row.summary;
+  if (!ASKS.has(row.kind)) return told(row);
   const title = titleOf(row);
   return <Addressed text={title} isCut={row.summaryCut && title === row.summary} />;
 }
 
-/** What an approval asks to do: its tool, then its command, else the files it acts on. */
-function Detail({ row }: { row: NeedRow }) {
-  if (row.detail?.files != null) return <Files tool={row.detail.tool} files={row.detail.files} />;
-  const shown = row.detail?.command ?? row.detail?.path ?? null;
-  if (row.detail === null || shown === null) return null;
+/** A summary that isn't a question's, which shows that it is cut. */
+const told = ({ summary, summaryCut }: NeedRow) =>
+  summaryCut && !summary.endsWith("\u2026") ? `${summary}\u2026` : summary;
+
+/** What a tool is called with, each by its name there. */
+function Inputs({ inputs }: { inputs: readonly ApprovalInput[] }) {
+  if (inputs.length === 0) return null;
   return (
-    <pre className="need-detail">
-      <span className="need-tool">{`${row.detail.tool}  `}</span>
-      <code>{shown}</code>
-    </pre>
+    <dl className="need-inputs">
+      {inputs.map(({ name, text, cut, loosens }) => (
+        <div key={name} data-loosens={loosens || undefined}>
+          <dt>{spelled(name)}</dt>
+          <dd>
+            <code>{spelledLines(text)}</code>
+            {cut && <span className="need-more"> … cut short here</span>}
+          </dd>
+        </div>
+      ))}
+    </dl>
   );
 }
+
+/**
+ * What an approval asks to do beside what its title says all of: what takes a guard away, then its
+ * tool with its command, else the files it acts on, then what else the tool is called with.
+ */
+function Detail({ row: { detail, summary, summaryCut } }: { row: NeedRow }) {
+  if (detail === null) return null;
+  const { tool, command, path, files, input } = detail;
+  const titled = detail.titled && !summaryCut;
+  const main = titled ? null : (command ?? (files === null ? path : null));
+  // Beside a command nothing else names the path, but for a title that ends with it.
+  const beside = command !== null && files === null && path !== null && !summary.endsWith(path);
+  const isTold = detail.titled || summary.includes(tool);
+  if (main === null && files === null && !beside && input.length === 0 && isTold) return null;
+  return (
+    <div className="need-detail">
+      <Inputs inputs={input.filter((given) => given.loosens)} />
+      {!titled && (
+        <div>
+          <span className="need-tool">{main === null ? tool : `${tool}  `}</span>
+          {main !== null && <code>{spelledLines(main)}</code>}
+        </div>
+      )}
+      {files !== null && <Files files={files} />}
+      {beside && <Inputs inputs={[{ name: "path", text: path, cut: false, loosens: false }]} />}
+      <Inputs inputs={input.filter((given) => !given.loosens)} />
+    </div>
+  );
+}
+
+/** Why, in the agent's own words, said to be so: a harmless sentence can stand by any command. */
+function Claim({ row: { detail } }: { row: NeedRow }) {
+  if (detail === null || detail.says === null) return null;
+  return <p className="need-note">The agent says: {spelled(detail.says)}</p>;
+}
+
+/** Whether a row's title is a shell's line, whose letters have to be told apart. */
+const isLine = ({ detail }: NeedRow) =>
+  detail !== null && detail.command !== null && detail.path === null;
 
 /** Where all of what a row is about can be read. No screen shows an undelivered message whole. */
 function whereWhole({ kind, detail, summaryCut }: NeedRow): string {
@@ -275,6 +332,10 @@ function whereWhole({ kind, detail, summaryCut }: NeedRow): string {
     return "This request is cut short here, and the files it would change are shown only in the agent's terminal. Read all of it there before you allow it.";
   if (unnamed)
     return "The files it would change are shown only in the agent's terminal. Read them there before you allow it.";
+  const short =
+    detail?.input.filter((input) => input.cut).map((input) => spelled(input.name)) ?? [];
+  if (kind === "approval" && short.length > 0)
+    return `This request is cut short here, in ${short.join(", ")}. Read all of it in the agent's terminal before you allow it.`;
   if (kind === "approval")
     return "This request is cut short here. Read all of it in the agent's terminal before you allow it.";
   if (kind === "undeliverable")
@@ -671,6 +732,7 @@ export const NeedRowView = memo(function NeedRowView({
         </p>
       )}
       <Detail row={row} />
+      <Claim row={row} />
       <Note row={row} />
       {no !== null && (
         <p className="need-note" id={noId}>

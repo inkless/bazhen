@@ -4,7 +4,7 @@ import { NewProjectContext } from "../../shell/new-project.ts";
 import type { Serve } from "../../subjects/subjects.fixture.ts";
 import { FakeApp } from "../app.fixture.tsx";
 import { NeedsYouScreen } from "./NeedsYou.tsx";
-import { NOTICE, agentOf, needRow, needsBody } from "./needs.fixture.ts";
+import { NOTICE, NO_MORE, agentOf, needRow, needsBody } from "./needs.fixture.ts";
 
 export default { title: "Needs you", component: NeedsYouScreen } satisfies StoryMeta;
 
@@ -14,7 +14,7 @@ const NOW = Date.parse("2026-12-20T10:05:00Z");
 const OPEN = [
   needRow("approval", {
     actions: ["allow", "deny"],
-    summary: "Run the migration against staging",
+    summary: "pnpm db:migrate --env staging",
     detail: {
       command: "pnpm db:migrate --env staging",
       cut: [],
@@ -22,6 +22,9 @@ const OPEN = [
       files: null,
       path: null,
       tool: "Bash",
+      ...NO_MORE,
+      says: "Run the migration against staging",
+      titled: true,
     },
     openedAt: "2026-12-20T10:03:00Z",
   }),

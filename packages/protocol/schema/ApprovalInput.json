@@ -1,0 +1,25 @@
+{
+  "$id": "ApprovalInput",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "cut": {
+      "type": "boolean"
+    },
+    "loosens": {
+      "type": "boolean"
+    },
+    "name": {
+      "type": "string"
+    },
+    "text": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "name",
+    "text",
+    "cut",
+    "loosens"
+  ],
+  "type": "object"
+}

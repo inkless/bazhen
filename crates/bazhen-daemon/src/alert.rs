@@ -12,6 +12,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
+use bazhen_core::text::hidden;
 use bazhen_protocol::programs::TryProgramResponse;
 use bazhen_store::Unanswered;
 use tokio::time::Instant;
@@ -19,7 +20,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::notify::{open_reader, says};
 use crate::presence::Presence;
-use crate::programs::{ProgramError, Programs, Turn, hidden};
+use crate::programs::{ProgramError, Programs, Turn};
 use crate::writer::Writer;
 
 /// The name whose confirmed program is the alert.

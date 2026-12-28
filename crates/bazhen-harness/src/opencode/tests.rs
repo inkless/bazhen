@@ -493,11 +493,14 @@ fn shows_a_request_to_run_a_command_by_the_whole_line_and_not_the_commands_openc
         Some(json!({ "command": line, "workdir": "/tmp", "timeout": 5 })),
     );
     let (summary, detail, input) = approval_of(&asked);
-    assert_eq!(summary, format!("shell: {line}"));
+    assert_eq!(summary, line);
     assert_eq!(
-        detail,
-        crate::detail::approval("shell", Some(line), None, Some("/tmp"))
+        (detail.command.as_deref(), detail.cwd.as_deref()),
+        (Some(line), Some("/tmp"))
     );
+    let shown: Vec<_> = detail.input.iter().map(|given| &given.name).collect();
+    assert_eq!(shown, ["timeout", "permission.resources"]);
+    assert!(detail.titled);
     let beside = ToolInput {
         text: r#"{"timeout":5,"permission.resources":["cat a","tee b","rm c"]}"#.to_owned(),
         cut: false,
@@ -513,7 +516,7 @@ fn shows_which_files_and_folders_a_request_is_for() {
     let given = json!({ "filePath": "b", "content": "x" });
     let (summary, detail, input) =
         approval_of(&permission("edit", &["a", "b"], Some(given.clone())));
-    assert_eq!(summary, "edit: a, b");
+    assert_eq!(summary, "Edit 2 files");
     let changed = ApprovalFiles {
         names: vec!["a".to_owned(), "b".to_owned()],
         total: Some(2),
@@ -527,7 +530,7 @@ fn shows_which_files_and_folders_a_request_is_for() {
         &["/etc/*"],
         Some(command),
     ));
-    assert_eq!(summary, "external_directory: /etc/*");
+    assert_eq!(summary, "Reach outside its folder: /etc/*");
     assert_eq!(
         (detail.path.as_deref(), detail.command.as_deref(), input),
         (Some("/etc/*"), Some("cat /etc/hosts"), None)
@@ -539,7 +542,7 @@ fn shows_what_a_tool_with_no_resource_of_its_own_is_called_with() {
     let given = json!({ "title": "a bug" });
     let (summary, _, input) =
         approval_of(&permission("tracker_create", &["*"], Some(given.clone())));
-    assert_eq!(summary, r#"tracker_create: {"title":"a bug"}"#);
+    assert_eq!(summary, "tracker_create");
     assert_eq!(input, Some(whole_input(&given)));
 }
 
@@ -549,20 +552,22 @@ fn says_a_request_is_not_shown_whole_where_its_call_is_not_known() {
         let (_, detail, input) = approval_of(&permission(action, resources, input));
         (detail.cut, input.is_some_and(|input| input.cut))
     };
-    let cut = vec![ApprovalDetailField::Command];
+    let cut = vec![ApprovalDetailField::Command, ApprovalDetailField::Input];
     assert_eq!(shown("shell", &["ls", "rm a"], None), (cut.clone(), true));
     assert_eq!(
         shown("external_directory", &["/etc/*"], None),
         (cut.clone(), true)
     );
-    assert_eq!(shown("edit", &["a"], None), (vec![], true));
+    let input = vec![ApprovalDetailField::Input];
+    assert_eq!(shown("edit", &["a"], None), (input, true));
     // A script's call, whose commands are named one by one.
     let script = json!({ "code": "await run()" });
-    assert_eq!(shown("shell", &["ls"], Some(script)), (cut, false));
+    let line = vec![ApprovalDetailField::Command];
+    assert_eq!(shown("shell", &["ls"], Some(script)), (line, false));
     let (summary, detail, _) = approval_of(&permission("shell", &["ls", "rm a"], None));
     assert_eq!(
         (summary.as_str(), detail.command.as_deref()),
-        ("shell: ls, rm a", Some("ls\nrm a"))
+        ("ls …", Some("ls\nrm a"))
     );
 }
 

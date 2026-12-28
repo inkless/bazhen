@@ -7,7 +7,7 @@ use bazhen_protocol::mail_events::ApprovalDecision;
 use serde_json::json;
 
 use crate::js::Js;
-use crate::text::whole;
+use crate::title::{self, Title};
 use crate::{HookOutput, Observed, ToolInput, ToolKey};
 
 /// opencode's requests that are shown by more than their name.
@@ -15,9 +15,8 @@ const RUN: &str = "shell";
 const EDIT: &str = "edit";
 const READ: &str = "read";
 const OUTSIDE: &str = "external_directory";
-
-/// The longest summary, in UTF-16 units.
-const SUMMARY_MAX: usize = 300;
+const FETCH: &str = "webfetch";
+const SEARCH: &str = "websearch";
 
 /// The request for a permission in `payload`, by the agent on `session` or a subagent of it.
 pub(super) fn permission(payload: &Js, session: &str) -> Option<(ToolKey, Observed)> {
@@ -28,11 +27,14 @@ pub(super) fn permission(payload: &Js, session: &str) -> Option<(ToolKey, Observ
         caller: asker.filter(|id| *id != session).map(str::to_owned),
         prompt_id: None,
     };
+    let title = request.title();
+    let mut detail = request.detail();
+    detail.titled = title.whole;
     let fact = Observed::ApprovalAsked {
         key: key.clone(),
-        summary: request.summary(),
+        summary: title.text,
         question: false,
-        detail: Some(request.detail()),
+        detail: Some(detail),
         input: request.input(),
     };
     Some((key, fact))
@@ -148,18 +150,39 @@ impl<'a> Request<'a> {
         self.resources.iter().all(|resource| *resource == "*")
     }
 
-    fn summary(&self) -> String {
-        let what = match self.command().filter(|_| self.action == RUN) {
-            Some(line) => line.to_owned(),
-            None if !self.names_nothing() => self.resources.join(", "),
-            None => self.call.map_or_default(Js::stringify),
-        };
-        format!("{}: {}", self.action, whole(&what, SUMMARY_MAX))
+    /// The commands opencode reads in a line that isn't known.
+    fn commands(&self) -> Option<String> {
+        (self.action == RUN && self.command().is_none()).then(|| self.resources.join("\n"))
+    }
+
+    fn title(&self) -> Title {
+        let commands = self.commands();
+        match (self.action, self.command().or(commands.as_deref())) {
+            (RUN, Some(line)) => {
+                let title = title::command("", line);
+                // What joins the commands isn't known, so not even one says it whole.
+                let whole = title.whole && commands.is_none();
+                Title { whole, ..title }
+            }
+            (EDIT, _) => title::change("Edit", &crate::detail::files(&self.resources), self.cwd),
+            (OUTSIDE, line) => match self.path() {
+                Some(path) => {
+                    let title = title::on_path("Reach outside its folder:", path, None);
+                    let whole = title.whole && line.is_none();
+                    Title { whole, ..title }
+                }
+                None => Title::words("Reach outside its folder"),
+            },
+            (READ, _) if let Some(path) = self.path() => title::on_path("Read", path, self.cwd),
+            (FETCH, _) if let [address] = self.resources[..] => title::fetch(address),
+            (SEARCH, _) => Title::words("Search the web"),
+            _ => Title::words(self.action),
+        }
     }
 
     fn detail(&self) -> ApprovalDetail {
         let line = self.command();
-        let commands = (self.action == RUN && line.is_none()).then(|| self.resources.join("\n"));
+        let commands = self.commands();
         let cwd = self.called("workdir").or(self.cwd);
         let command = line.or(commands.as_deref());
         let mut detail = crate::detail::approval(self.action, command, self.path(), cwd);
@@ -168,6 +191,21 @@ impl<'a> Request<'a> {
         if unknown && !detail.cut.contains(&ApprovalDetailField::Command) {
             detail.cut.push(ApprovalDetailField::Command);
         }
+        let runs = self.action == RUN;
+        detail.says = self
+            .called("description")
+            .filter(|_| runs)
+            .and_then(crate::detail::says);
+        let beside = self.beside();
+        let beside = beside.iter().filter(|(name, value)| {
+            !(runs && name == "description" && matches!(value, Js::String(_)))
+        });
+        let beside = beside.map(|(name, value)| (name.as_str(), value));
+        detail = crate::detail::with_input(detail, beside);
+        // Without the call nobody knows all it asks.
+        if self.call.is_none() && !detail.cut.contains(&ApprovalDetailField::Input) {
+            detail.cut.push(ApprovalDetailField::Input);
+        }
         if self.action == EDIT {
             let files = crate::detail::files(&self.resources);
             return crate::detail::changing(detail, files);
@@ -175,8 +213,8 @@ impl<'a> Request<'a> {
         detail
     }
 
-    /// What it asks beside what its detail shows, said to be cut where the call isn't known.
-    fn input(&self) -> Option<ToolInput> {
+    /// What it asks beside the command, the path, the files and the folder its detail shows.
+    fn beside(&self) -> Vec<(String, Js)> {
         let mut beside: Vec<(String, Js)> = match self.call {
             Some(Js::Object(given)) => given
                 .iter()
@@ -202,11 +240,18 @@ impl<'a> Request<'a> {
             add("resources");
         }
         add("message");
-        if self.call.is_some() {
-            return crate::detail::rest(&Js::Object(beside), |_, _| false);
+        if self.call.is_none() {
+            add("metadata");
         }
-        add("metadata");
-        let known = crate::detail::rest(&Js::Object(beside), |_, _| false);
+        beside
+    }
+
+    /// All of it as JSON, said to be cut where the call isn't known.
+    fn input(&self) -> Option<ToolInput> {
+        let known = crate::detail::rest(&Js::Object(self.beside()), |_, _| false);
+        if self.call.is_some() {
+            return known;
+        }
         Some(ToolInput {
             text: known.map_or_else(|| "{}".to_owned(), |known| known.text),
             cut: true,

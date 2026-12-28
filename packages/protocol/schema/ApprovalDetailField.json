@@ -6,7 +6,8 @@
     "command",
     "path",
     "cwd",
-    "files"
+    "files",
+    "input"
   ],
   "type": "string"
 }
