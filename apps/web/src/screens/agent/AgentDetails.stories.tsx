@@ -2,6 +2,7 @@ import { Pressed, type StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
 import { FakeApp } from "../app.fixture.tsx";
 import { AgentDetails, type AgentDetailsProps } from "./AgentDetails.tsx";
 import {
+  AWAY_MESSAGES,
   EVERY_MESSAGE,
   MESSAGES,
   agentDetails,
@@ -167,6 +168,13 @@ export const Renaming = () => (
 export const Messages = () => (
   <Pressed names={["Agent messages 7 · last 10s"]}>
     <Panel {...agentDetails({ mail: mailOf(EVERY_MESSAGE) })} />
+  </Pressed>
+);
+
+/** The messages open, to and from an agent of another computer. */
+export const MessagesAway = () => (
+  <Pressed names={["Agent messages 4 · last 12s"]}>
+    <Panel {...agentDetails({ mail: mailOf(AWAY_MESSAGES) })} />
   </Pressed>
 );
 

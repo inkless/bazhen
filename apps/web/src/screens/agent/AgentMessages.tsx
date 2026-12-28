@@ -23,7 +23,26 @@ const TROUBLE = {
   refused: "Not accepted",
   undelivered: "Not delivered",
   waiting: "Waiting",
+  "waits-here": "Waits here",
+  "unread-there": "Arrived, not read yet",
 } as const satisfies Record<MailTrouble, string>;
+
+/** Those that only take a while, and need nobody. */
+const PASSES: ReadonlySet<MailTrouble> = new Set(["waiting", "waits-here", "unread-there"]);
+
+const UNTAKEN = {
+  bad_message: "The Bazhen there couldn't read it.",
+  no_agent: "No open agent there goes by that name.",
+  agent_gone: "That agent ended before it read it.",
+  no_mail: "That agent takes no messages.",
+  other: "The Bazhen there didn't take it.",
+  disconnected:
+    "That computer was disconnected or forgotten while it waited here, so it may not have arrived.",
+  removed:
+    "That computer was taken out of config.toml while it waited here, so it may not have arrived.",
+  replaced:
+    "Another Bazhen was accepted in that computer's place while it waited here, so it may not have arrived.",
+} as const satisfies Record<NonNullable<AgentMail["untaken"]>, string>;
 
 const who = ({ direction, otherLabel }: AgentMail) => {
   if (direction === "to-itself") return "Note to itself";
@@ -70,7 +89,7 @@ function Observed({ id, summary }: { id: string; summary: string }) {
 function Message({ message, now }: { message: AgentMail; now: number }) {
   const [open, setOpen] = useState(false);
   const id = useId();
-  const { summary, text, via, trouble } = message;
+  const { summary, text, via, trouble, untaken } = message;
   const passed = since(message.at, now);
   return (
     <li>
@@ -90,7 +109,7 @@ function Message({ message, now }: { message: AgentMail; now: number }) {
             {trouble !== null && (
               <span
                 className="agent-message-trouble"
-                data-tone={trouble === "waiting" ? undefined : "caution"}
+                data-tone={PASSES.has(trouble) ? undefined : "caution"}
               >
                 {TROUBLE[trouble]}
               </span>
@@ -102,6 +121,7 @@ function Message({ message, now }: { message: AgentMail; now: number }) {
       {open && (
         <div id={id} className="agent-message-whole">
           {text === null ? <Observed id={message.id} summary={summary} /> : <Words text={text} />}
+          {untaken !== null && <p className="agent-note">{UNTAKEN[untaken]}</p>}
         </div>
       )}
     </li>

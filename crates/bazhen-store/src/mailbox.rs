@@ -326,9 +326,9 @@ impl Reads<'_> {
     }
 
     /// The newest `limit` messages `agent` sent or was sent before the event `before`, or of all of
-    /// them, whichever way and to whichever computer each went, newest first, with how many there are and what `before` takes
-    /// for those after them. Mail nobody knows the sender of is neither listed nor counted, nor is a
-    /// message whose event the log no longer has.
+    /// them, whichever way and to whichever computer each went, newest first, with how many there are
+    /// and what `before` takes for those after them. Mail nobody knows the sender of is neither listed
+    /// nor counted, nor is a message whose event the log no longer has.
     ///
     /// # Errors
     ///

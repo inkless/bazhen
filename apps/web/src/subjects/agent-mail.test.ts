@@ -1,5 +1,10 @@
 // @vitest-environment happy-dom
-import { type AgentMessage, type ObservedRow, agentLabelCases } from "@bazhen/protocol/web";
+import {
+  type AgentMessage,
+  type AwayMessage,
+  type ObservedRow,
+  agentLabelCases,
+} from "@bazhen/protocol/web";
 import { act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
@@ -29,6 +34,17 @@ const mail = (n: number, over: Partial<AgentMessage> = {}): AgentMessage => ({
   state: "seen",
   sentAt: at(n),
   settledAt: at(n),
+  ...over,
+});
+
+/** The `n`th message sent to an agent of another computer, at second `n`. */
+const away = (n: number, over: Partial<AwayMessage> = {}): AwayMessage => ({
+  id: wireId("msg", n),
+  on: "mac",
+  to: "bob",
+  text: `away ${n}`,
+  state: "waiting",
+  sentAt: at(n),
   ...over,
 });
 
@@ -157,10 +173,15 @@ async function reading(
 }
 
 /** A page of `messages`, given the oldest first, with `next` after it. */
-const pageOf = (messages: readonly (AgentMessage | ObservedRow)[], next: number | null = null) => ({
-  messages: messages
-    .map((message) => ({ went: "to" in message ? "mailed" : "observed", message }))
-    .toReversed(),
+type AnyMessage = AgentMessage | ObservedRow | AwayMessage;
+
+const wentOf = (message: AnyMessage) => {
+  if ("on" in message) return "away";
+  return "to" in message ? "mailed" : "observed";
+};
+
+const pageOf = (messages: readonly AnyMessage[], next: number | null = null) => ({
+  messages: messages.map((message) => ({ went: wentOf(message), message })).toReversed(),
   count: messages.length,
   next,
 });
@@ -169,7 +190,7 @@ const pageOf = (messages: readonly (AgentMessage | ObservedRow)[], next: number 
 const queryOf = (path: string) => path.split("/messages").at(-1) ?? "";
 
 const holding =
-  (...messages: (AgentMessage | ObservedRow)[]) =>
+  (...messages: AnyMessage[]) =>
   () =>
     pageOf(messages);
 
@@ -290,6 +311,40 @@ describe("useAgentMail", () => {
       "waiting",
       "waiting",
       "waiting",
+    ]);
+  });
+
+  it("says who on which computer a message is from or for, by its short id where it has no name", async () => {
+    const there = { kind: "away", computer: wireId("host", 1), on: "mac", agentId: OLD } as const;
+    const { last } = await reading(
+      holding(
+        mail(1, { sender: { ...there, name: "bob" } }),
+        mail(2, { sender: there }),
+        away(3),
+        away(4, { to: OLD, on: "laptop" }),
+      ),
+    );
+    expect(last()?.messages.map((m) => [m.direction, m.otherLabel])).toEqual([
+      ["sent", "000003 on laptop"],
+      ["sent", "@bob on mac"],
+      ["received", "000003 on mac"],
+      ["received", "@bob on mac"],
+    ]);
+  });
+
+  it("says where a message to another computer is, and why one wasn't taken", async () => {
+    const states = ["waiting", "arrived", "read", "delivered", "gone"] as const;
+    const sent = states.map((state, n) => away(n, { state }));
+    const { last } = await reading(
+      holding(...sent, away(5, { state: "refused", refused: "no_mail" })),
+    );
+    expect(last()?.messages.map((m) => [m.trouble, m.untaken])).toEqual([
+      ["undelivered", "no_mail"],
+      ["undelivered", "agent_gone"],
+      [null, null],
+      [null, null],
+      ["unread-there", null],
+      ["waits-here", null],
     ]);
   });
 

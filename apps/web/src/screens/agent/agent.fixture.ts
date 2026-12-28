@@ -143,6 +143,7 @@ export const MESSAGES: AgentDetailsProps["mail"]["messages"] = [
     at: ago(30),
     via: "SendMessage",
     trouble: null,
+    untaken: null,
   },
   {
     id: "obs_1",
@@ -153,6 +154,7 @@ export const MESSAGES: AgentDetailsProps["mail"]["messages"] = [
     at: ago(600),
     via: "SendMessage",
     trouble: "refused",
+    untaken: null,
   },
 ];
 
@@ -167,6 +169,7 @@ export const EVERY_MESSAGE: AgentDetailsProps["mail"]["messages"] = [
     at: ago(10),
     via: null,
     trouble: "waiting",
+    untaken: null,
   },
   {
     id: "msg_5",
@@ -177,6 +180,7 @@ export const EVERY_MESSAGE: AgentDetailsProps["mail"]["messages"] = [
     at: ago(20),
     via: "Needs you",
     trouble: null,
+    untaken: null,
   },
   {
     id: "msg_3",
@@ -187,6 +191,7 @@ export const EVERY_MESSAGE: AgentDetailsProps["mail"]["messages"] = [
     at: ago(25),
     via: null,
     trouble: null,
+    untaken: null,
   },
   ...MESSAGES,
   {
@@ -199,6 +204,7 @@ export const EVERY_MESSAGE: AgentDetailsProps["mail"]["messages"] = [
     at: ago(3600),
     via: null,
     trouble: "undelivered",
+    untaken: null,
   },
   {
     id: "msg_1",
@@ -209,6 +215,55 @@ export const EVERY_MESSAGE: AgentDetailsProps["mail"]["messages"] = [
     at: ago(7200),
     via: null,
     trouble: null,
+    untaken: null,
+  },
+];
+
+/** To and from agents of another computer, one in each state that shows. */
+export const AWAY_MESSAGES: AgentDetailsProps["mail"]["messages"] = [
+  {
+    id: "msg_a6",
+    direction: "sent",
+    otherLabel: "@fix-login on mac",
+    summary: "The token test fails here too. Can you see why on your side?",
+    text: "The token test fails here too. Can you see why on your side?",
+    at: ago(12),
+    via: null,
+    trouble: "waits-here",
+    untaken: null,
+  },
+  {
+    id: "msg_a5",
+    direction: "sent",
+    otherLabel: "@fix-login on mac",
+    summary: "It builds on Linux.",
+    text: "It builds on Linux.",
+    at: ago(90),
+    via: null,
+    trouble: "unread-there",
+    untaken: null,
+  },
+  {
+    id: "msg_a4",
+    direction: "received",
+    otherLabel: "@fix-login on mac",
+    summary: "Does the login change build on Linux?",
+    text: "Does the login change build on Linux?",
+    at: ago(300),
+    via: null,
+    trouble: null,
+    untaken: null,
+  },
+  {
+    id: "msg_a3",
+    direction: "sent",
+    otherLabel: "@fix-logn on mac",
+    summary: "I take the login change on Linux.",
+    text: "I take the login change on Linux.",
+    at: ago(420),
+    via: null,
+    trouble: "undelivered",
+    untaken: "no_agent",
   },
 ];
 

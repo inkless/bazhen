@@ -12,7 +12,7 @@ export function OtherComputers() {
       <p>
         This app can also show the Bazhen of another computer of yours, over your own{" "}
         <code>ssh</code>. Bazhen must be installed there. A strip at the left then switches between
-        them.
+        them. Messages to other computers are set up apart, in config.toml.
       </p>
       <Button onPress={() => host.addComputer()}>Add a computer</Button>
     </section>
