@@ -74,8 +74,8 @@ pub struct Config {
     /// `memory.shorten_at`: the size a launch that names none has its harness compact at. None,
     /// and the harness decides.
     pub shorten_at: Option<u32>,
-    /// `[[keep]]`: which files' old versions are kept. None, and the layers' own rules hold.
-    pub keep: Option<Vec<Rule>>,
+    /// `[[keep]]`: which files' old versions are kept, and no others.
+    pub keep: Vec<Rule>,
     pub pairing: PairingMode,
     /// Whether every browser must pair, on loopback too. With an external origin it always must,
     /// since a proxy in front can present any request as loopback's.
@@ -432,7 +432,7 @@ pub fn resolve_config(
         retype_last_command: file.retype_last_command.unwrap_or(false),
         remind_at: file.remind_at.unwrap_or_default(),
         shorten_at: file.shorten_at,
-        keep: file.keep.clone(),
+        keep: file.keep.clone().unwrap_or_default(),
         start_deadline_ms: file
             .start_deadline_seconds
             .unwrap_or(DEFAULT_START_DEADLINE_SECONDS)
@@ -1203,14 +1203,11 @@ mod tests {
         };
         let one = |rest: &str| format!("[[keep]]\nfiles = \"**/a.md\"\n{rest}\n");
         let a = |when| Rule::new("**/a.md", "old/{date}.md", when).unwrap();
-        assert_eq!(read(""), Ok(None));
-        assert_eq!(read("keep = []"), Ok(Some(Vec::new())));
-        assert_eq!(
-            read(&one("to = \"old/{date}.md\"")),
-            Ok(Some(vec![a(Changed)]))
-        );
+        assert_eq!(read(""), Ok(Vec::new()));
+        assert_eq!(read("keep = []"), Ok(Vec::new()));
+        assert_eq!(read(&one("to = \"old/{date}.md\"")), Ok(vec![a(Changed)]));
         let daily = one("to = \"old/{date}.md\"\nwhen = \"daily\"");
-        assert_eq!(read(&daily), Ok(Some(vec![a(Daily)])));
+        assert_eq!(read(&daily), Ok(vec![a(Daily)]));
         for (file, line, says) in [
             (one(""), 1, "keep.0.to: must be given"),
             (

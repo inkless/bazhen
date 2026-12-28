@@ -11,7 +11,7 @@ type Files = Readonly<Record<string, string | Uint8Array>>;
 
 /**
  * Writes `files` in `folder`, by their paths, each written to after the one before, and all just
- * now: the daemon copies a handoff.md that was left alone for five minutes, a file more to list.
+ * now.
  */
 function write(folder: string, files: Files) {
   const all = Object.entries(files);

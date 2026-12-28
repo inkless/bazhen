@@ -76,6 +76,8 @@ fn answers_a_task_s_file_with_the_task_and_all_its_files_as_its_own_list_has_the
 fn names_a_folder_s_project_as_it_is_written_and_by_its_folder_once_it_is_forgotten() {
     let f = fixture();
     with_project(&f, "Ann's blog", "/nowhere");
+    f.try_keep("**/standing-decisions.md", "old-decisions/{date}.md")
+        .unwrap();
     let own = "projects/Ann-s-blog-20a2e3ab";
     for name in [
         "playbook.md",

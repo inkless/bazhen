@@ -125,7 +125,7 @@ retype_last_command = false # keep each shell's last line to type back; see docs
 remind_at = "70%" # when an agent's memory is nearly full: a share, or tokens as "260k"; see below
 shorten_at = "400k" # when an agent's memory is shortened, in tokens; the harness's own unless set
 
-[[keep]] # keep old versions of a file in the notebook; see "Old versions of files"
+[[keep]] # keep old versions of a file in the notebook, none unless you say; see below
 files = "**/handoff.md"
 to = "handoffs/{date}.md" # beside the file
 when = "changed" # or "daily"
@@ -805,10 +805,22 @@ says of devices revoked and terminals opened since holds here too.
 
 ### Old versions of files
 
-Bazhen keeps old versions of two kinds of file in the notebook, so one written over can still be
-read: each `handoff.md` in `handoffs/` beside it, and each `standing-decisions.md` in
-`old-decisions/`. Any agent of a project can change its files, so this is also where a wrong change
-can be seen. Your own `[[keep]]` rules in `config.toml` replace both, and `keep = []` keeps nothing:
+Bazhen keeps old versions of a file in the notebook only where `config.toml` has a `[[keep]]` rule
+for it, and nothing without one. Any agent of a project can change its files, so old versions are
+also where a wrong change can be seen. These two rules keep where each piece of work stood and what
+was decided:
+
+```toml
+[[keep]]
+files = "**/handoff.md"
+to = "handoffs/{date}.md"
+when = "changed"
+
+[[keep]]
+files = "**/standing-decisions.md"
+to = "old-decisions/{date}.md"
+when = "changed"
+```
 
 - `files` is a pattern in the notebook. Its last part is a file's name; before it, `*` stands for any
   part of a folder's name and `**` for any folders. Links, and folders whose name starts with a dot,
@@ -820,9 +832,10 @@ can be seen. Your own `[[keep]]` rules in `config.toml` replace both, and `keep 
 
 The files are looked through once a minute, and a version is kept once it is five minutes old: one
 written over sooner isn't. A file over 1 MiB isn't kept, nor is a version that would take its day's
-file over 16 MiB; the daemon's log says so. Nothing is ever deleted from these folders. A changed
-rule takes effect with Reload in Settings, or when the daemon starts again; one that can't be used
-is refused, and stops the daemon from starting.
+file over 16 MiB; the daemon's log says so. Nothing is ever deleted from these folders, but once its
+rule is gone, a copy shows in the Notebook as any other file. A changed rule takes effect with
+Reload in Settings, or when the daemon starts again; one that can't be used is refused, and stops
+the daemon from starting.
 
 A runtime directory whose socket path would be too long moves to `/tmp/bazhen-<uid>-<hash>`.
 
@@ -1169,8 +1182,8 @@ agent already running isn't told of them until it is replaced.
 
 Any agent of the project can write to both files: that it does so only when you ask, or when its
 preset's instructions tell it to, is an instruction to the agents, which Bazhen doesn't enforce.
-Nothing in them counts as an answer to a permission request. Bazhen keeps the older versions of
-`standing-decisions.md`, so a wrong change can be seen; see "Old versions of files".
+Nothing in them counts as an answer to a permission request. To be able to see a wrong change, have
+Bazhen keep their older versions with a `[[keep]]` rule for each; see "Old versions of files".
 
 What you want kept that is about none of your projects goes in `projects/notes/` in the notebook, once
 you have made that folder with an `AGENTS.md` that says how notes are written: every agent is told to
