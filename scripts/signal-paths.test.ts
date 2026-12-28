@@ -53,3 +53,108 @@ describe("a program's arguments as separate literals", () => {
     expect(sources.map((source) => rawSignalCalls("a.ts", source))).toEqual([[], [], [], []]);
   });
 });
+
+/** Which of `sources`, each a TypeScript file of its own, a finding names a kill in. */
+const killing = (sources: readonly string[], file = "a.ts") =>
+  sources.filter((source) =>
+    rawSignalCalls(file, source).some((c) => c.call.startsWith("a kill by ")),
+  );
+
+describe("a kill's target built in TypeScript", () => {
+  const starts = [
+    "execSync(`kill -9 ${pid}`);",
+    "execSync(`kill ${pid}`);",
+    "execSync(`kill -9 -- ${pid} 2>/dev/null`);",
+    "execSync(`kill -9 '${pid}'`);",
+    'execSync(`kill -9 "${pid}"`);',
+    "execSync(`kill -9 ${ pid }`);",
+    "execSync(`kill -9 ${p.pid}`);",
+    "execSync(`kill -9 ${41}`);",
+    "execSync(`kill -9 -${pid}`);",
+    "execSync(`kill -9 $${pid}`);",
+    "execSync(`kill -9 $$ ${pid}`);",
+    "execSync(`kill ${sig} $$`);",
+    "execSync(`kill -s ${sig} $$`);",
+    "execSync(`kill $! > ${log}`);",
+    "execSync(`echo ${name}; kill $!`);",
+    "execSync(`kill${args}`);",
+    "execSync(`k\\\nill ${pid}`);",
+    "execSync(`pkill -f ${name}`);",
+    "exec(`kill -9 ${pid}`, {}, done);",
+    'spawn("sh", ["-c", `kill -9 ${pid}`]);',
+    'execFileSync("bash", ["-c", `sudo kill -9 ${pid}`], {});',
+    'runInShell("sh", ["-c", `kill -9 ${pid}`]);',
+  ];
+
+  it("counts every substitution in a template as unknown, however the program is started", () => {
+    expect(killing(starts)).toEqual(starts);
+  });
+
+  it("counts one in a tagged or nested template, and in a line no start is handed", () => {
+    const sources = [
+      "$`kill -9 ${pid}`;",
+      "String.raw`kill -9 ${pid}`;",
+      "execSync(`kill -9 ${`${pid}`}`);",
+      'execSync(`sh -c "kill -9 ${pid}"`);',
+      "execSync(`${`kill -9 ${pid}`} && true`);",
+      "const line = `kill -9 ${pid}`;",
+    ];
+    expect(killing(sources)).toEqual(sources);
+  });
+
+  it("counts what is joined to a string with +", () => {
+    const sources = [
+      'execSync("kill -9 " + pid);',
+      'execSync("kill -9 $$" + pid);',
+      'execSync("kill -9 $! " + (group ? "-" : "") + pid);',
+      'execSync("kill" + " -9 " + pid);',
+      'execSync("pkill" + " -f " + name);',
+      'execSync(("kill $$ " + pid) + " 2>/dev/null");',
+      'execSync(prefix + "kill $$");',
+      "execSync(`kill $$ ` + `${pid}`);",
+    ];
+    expect(killing(sources)).toEqual(sources);
+  });
+
+  it("counts one in a line a variable holds on its way to a start", () => {
+    const sources = [
+      "const line = `${sudo} kill ${pid}`; execSync(line);",
+      "const line = `${sudo} systemctl kill ${unit}`; execSync(line);",
+      'const line: string = `${xargs} kill`;\nspawn("sh", ["-c", line]);',
+    ];
+    expect(killing(sources)).toEqual(sources);
+  });
+
+  it("counts a kill with an unknown target in a line that opens with a value, started or not", () => {
+    const sources = [
+      "const line = `${sudo} kill ${p.pid}`;",
+      "const line = `${sudo} kill -9 1`;",
+      "const line = `${dir}/kill -9 -1`;",
+      "const line = `${ready} && pkill node`;",
+      'const line = `${shell} -c "kill -9 -1"`;',
+      'const line = sudo + " kill -9 -1";',
+    ];
+    expect(killing(sources)).toEqual(sources);
+  });
+
+  it("counts one a fixture file starts, and leaves the fixture's own text alone", () => {
+    const file = "scripts/signal-paths.test.ts";
+    expect(killing(starts, file)).toEqual(starts);
+    expect(killing(["const line = `kill -9 ${pid}`;"], file)).toEqual([]);
+  });
+
+  it("leaves the shell's own variables, and a line that names no kill", () => {
+    const sources = [
+      "execSync('kill \"$pid\"');",
+      "execSync('kill ${pid}');",
+      "execSync(`sleep 9 & kill $!`);",
+      "execSync(`pid=$!; kill \\${pid}`);",
+      'execSync("kill $pid" + " 2>/dev/null");',
+      "execSync(`echo ${name}`);",
+      "const id = `kill-${name}`;",
+      "const text = `${file}: a limit Node enforces with a kill`;",
+      'const text = "outlived its kill" + name;',
+    ];
+    expect(killing(sources)).toEqual([]);
+  });
+});

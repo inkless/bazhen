@@ -499,6 +499,12 @@ function quoteEnd(source: string, at: number): number {
 }
 
 /**
+ * A string or template literal, from the quote at `index` to past the one at `end`: `body` is its
+ * source, and `line` the same with each of a template's substitutions as `SUBSTITUTION`.
+ */
+type Literal = { index: number; end: number; body: string; line: string };
+
+/**
  * TypeScript with comments blanked, and with every string, template text and regular expression
  * literal's contents blanked unless `keepStrings`, character for character, so an index in one is
  * an index in the other and in the source. A template's substitutions, `${…}`, are code, read as
@@ -507,32 +513,30 @@ function quoteEnd(source: string, at: number): number {
  * one in JSX text hides nothing past its line. The lint rule, which reads the syntax tree, is the
  * check that needs no such reading.
  */
-export function tsCode(
-  source: string,
-  keepStrings = false,
-  literals: { index: number; body: string }[] = [],
-): string {
+export function tsCode(source: string, keepStrings = false, literals: Literal[] = []): string {
   let out = "";
   let i = 0;
-  // For each template whose substitution is open, where it began and its unclosed braces.
-  const templates: { start: number; depth: number }[] = [];
+  // For each template whose substitution is open, where it began, its line so far and its unclosed
+  // braces.
+  const templates: { start: number; line: string; depth: number }[] = [];
   const text = (body: string) => (keepStrings ? body : blank(body));
   /** Reads template text from `i` to its next substitution or its closing backtick. */
-  const templateText = (start: number) => {
+  const templateText = (start: number, before = "") => {
     const from = i;
     while (i < source.length && source[i] !== "`" && !source.startsWith("${", i))
       i += source[i] === "\\" ? 2 : 1;
     i = Math.min(i, source.length);
     out += text(source.slice(from, i));
+    const line = before + source.slice(from, i);
     if (source.startsWith("${", i)) {
-      templates.push({ start, depth: 0 });
+      templates.push({ start, line: line + SUBSTITUTION, depth: 0 });
       out += "${";
       i += 2;
     } else if (i < source.length) {
-      literals.push({ index: start, body: source.slice(start + 1, i) });
+      literals.push({ index: start, end: i + 1, body: source.slice(start + 1, i), line });
       out += "`";
       i++;
-    } else literals.push({ index: start, body: source.slice(start + 1) });
+    } else literals.push({ index: start, end: i, body: source.slice(start + 1), line });
   };
   while (i < source.length) {
     const c = source[i] ?? "";
@@ -550,7 +554,7 @@ export function tsCode(
     } else if (quoted > 0) {
       i = quoted;
       const body = source.slice(start + 1, i - 1);
-      literals.push({ index: start, body });
+      literals.push({ index: start, end: i, body, line: body });
       out += c + text(body) + c;
     } else if (c === "`") {
       out += c;
@@ -560,7 +564,7 @@ export function tsCode(
       templates.pop();
       out += c;
       i++;
-      templateText(open.start);
+      templateText(open.start, open.line);
     } else {
       if (open !== undefined && c === "{") open.depth++;
       if (open !== undefined && c === "}") open.depth--;
@@ -848,6 +852,65 @@ export function startsKill(literal: string): boolean {
   return /\s/.test(line) && readsAsKill(line, 0, 0);
 }
 
+/**
+ * Whether a line TypeScript builds, each value it puts there a `SUBSTITUTION`, sends a signal. Such
+ * a value is the program's own, whatever its name, and may hold any text, so a `kill` in a line
+ * with one has no target known to be its own. `started` says the line is handed to a start, where
+ * one with no whitespace of its own is a command line too, and one that opens with a value may name
+ * its program by it; elsewhere that is how a message opens.
+ */
+function buildsKill(literal: string, started: () => boolean): boolean {
+  const line = cook(literal);
+  if (!line.includes(SUBSTITUTION) || !readsAsKill(line, 0, 0, "started")) return false;
+  return started() || (/\s/.test(line) && readsAsKill(line, 0, 0, "written"));
+}
+
+// The variable a value is assigned to, in the code of its statement before it.
+const ASSIGNED = /([\w$]+)\s*(?::[^=;]*)?=[^=;]*$/;
+
+/**
+ * The line each string joined with `+` is part of, by the index of the join's first literal: the
+ * literals' own lines, and a `SUBSTITUTION` for anything else joined to them.
+ */
+function joinedLines(literals: readonly Literal[], code: string): Map<number, string> {
+  const at = new Map(literals.map((l) => [l.index, l]));
+  const joined = new Set<number>();
+  const out = new Map<number, string>();
+  for (const first of literals.toSorted((a, b) => a.index - b.index)) {
+    if (joined.has(first.index)) continue;
+    let before = first.index - 1;
+    while (/[\s(]/.test(code.charAt(before))) before--;
+    let line = (code[before] === "+" ? SUBSTITUTION : "") + first.line;
+    for (let i = nextJoined(code, first.end); i >= 0;) {
+      const next = at.get(i);
+      line += next?.line ?? SUBSTITUTION;
+      if (next !== undefined) joined.add(i);
+      i = nextJoined(code, next?.end ?? i);
+    }
+    out.set(first.index, line);
+  }
+  return out;
+}
+
+/**
+ * Where the operand after the next `+` begins in blanked code, past its own `(`s, or -1 where the
+ * expression at `from` ends first. A `)` closing what it is in doesn't end it.
+ */
+function nextJoined(code: string, from: number): number {
+  let depth = 0;
+  for (let i = from; i < code.length; i++) {
+    const c = code.charAt(i);
+    if (depth === 0 && /[;,{}\]]/.test(c)) return -1;
+    if (OPENS.includes(c)) depth++;
+    else if (CLOSES.includes(c)) depth = Math.max(0, depth - 1);
+    else if (c === "+" && depth === 0) {
+      while (/[\s(+]/.test(code.charAt(i))) i++;
+      return i;
+    }
+  }
+  return -1;
+}
+
 // How many open quotes a line is read both ways for, and how deep text inside text is read again,
 // before a line naming a kill counts as one unread.
 const OPEN_QUOTE_READINGS = 4;
@@ -859,7 +922,10 @@ const namesAKill = (text: string) =>
   NAMES_A_KILL.test(text.replaceAll(/["'`\\]/g, "")) ||
   NAMES_A_KILL.test(text.replaceAll(/["'`\\]/g, " "));
 
-function readsAsKill(line: string, openQuotes: number, depth: number): boolean {
+/** A line holding a value TypeScript put there: one handed to a start, or any other. */
+type Built = "started" | "written";
+
+function readsAsKill(line: string, openQuotes: number, depth: number, built?: Built): boolean {
   if (depth > NESTED_READINGS) return namesAKill(line);
   let read: ReturnType<typeof shellCommands>;
   try {
@@ -870,21 +936,28 @@ function readsAsKill(line: string, openQuotes: number, depth: number): boolean {
     const at = error.quote;
     if (at === undefined || openQuotes >= OPEN_QUOTE_READINGS) return true;
     return (
-      readsAsKill(line + line[at], openQuotes + 1, depth) ||
-      readsAsKill(line.slice(0, at) + line.slice(at + 1), openQuotes + 1, depth)
+      readsAsKill(line + line[at], openQuotes + 1, depth, built) ||
+      readsAsKill(line.slice(0, at) + line.slice(at + 1), openQuotes + 1, depth, built)
     );
   }
   const named = namesAKill(line);
   return (
-    read.commands.some((words) => commandKills(words, named)) ||
-    read.inner.some((inner) => readsAsKill(inner, openQuotes, depth + 1))
+    read.commands.some((words) => commandKills(words, named, built)) ||
+    read.inner.some((inner) => readsAsKill(inner, openQuotes, depth + 1, built))
   );
 }
 
-/** Whether one command's words send a signal, `named` saying whether its line names a kill. */
-function commandKills(words: string[], named: boolean): boolean {
+/**
+ * Whether one command's words send a signal, `named` saying whether its line names a kill and
+ * `built` that TypeScript put a value in it, so that no target in it is known.
+ */
+function commandKills(words: string[], named: boolean, built?: Built): boolean {
   const program = words.find((w) => !LAUNCHER.test(w) && !STARTER.test(w)) ?? "";
-  if (program.includes(SUBSTITUTION) && (named || namesAKill(program.replaceAll(SUBSTITUTION, ""))))
+  const mayBeKill = named && built !== "written";
+  if (
+    program.includes(SUBSTITUTION) &&
+    (mayBeKill || namesAKill(program.replaceAll(SUBSTITUTION, "")))
+  )
     return true;
   const launched = LAUNCHER.test(words[0] ?? "") || STARTER.test(words[0] ?? "");
   for (const [i, word] of words.entries()) {
@@ -893,7 +966,7 @@ function commandKills(words: string[], named: boolean): boolean {
     // and its options however many there are, or takes an argument; elsewhere it is prose.
     if (i > 0 && !launched && !ARGUMENT.test(rest[0] ?? "")) continue;
     if (word === "kill" || word.endsWith("/kill")) {
-      if (!killsOnlyItsOwn(rest)) return true;
+      if (built !== undefined || !killsOnlyItsOwn(rest)) return true;
     } else if (KILL_PROGRAM.test(word)) return true;
     else if (SYSTEMCTL.test(word) && rest.includes("kill")) return true;
     else if (LOGINCTL.test(word) && rest.some((w) => LOGINCTL_KILL.test(w))) return true;
@@ -908,17 +981,28 @@ export const ALLOWED_SIGNALS = STANDARDS_LISTS.ALLOWED_SIGNALS;
  * The literals that start a kill: a program sending one, or a shell or systemctl doing so. One
  * passed to a start is run here, so it is no fixture's text, though its file's are.
  */
-function kills(literals: { index: number; body: string }[], code: string) {
+function kills(literals: Literal[], code: string) {
   const closes = parenPairs(code);
   const started = [...code.matchAll(STARTS_A_PROGRAM)].map((m) => {
     const open = m.index + m[0].length - 1;
     return [open, closes.get(open) ?? code.length] as const;
   });
   const literal = (index: number) => !started.some(([from, to]) => index > from && index < to);
+  const lines = joinedLines(literals, code);
+  // Handed to a start where it stands, or by the name of the variable it is assigned to.
+  const handed = (index: number) => {
+    const name = ASSIGNED.exec(code.slice(Math.max(0, index - 200), index))?.[1];
+    return (
+      !literal(index) ||
+      (name !== undefined &&
+        started.some(([from, to]) => new RegExp(tsName(name)).test(code.slice(from, to))))
+    );
+  };
   const out = literals
     .filter(
       (l) =>
         startsKill(l.body) ||
+        buildsKill(lines.get(l.index) ?? l.line, () => handed(l.index)) ||
         (KILL_PROGRAM.test(l.body) &&
           STARTS_PROGRAM.test(code.slice(Math.max(0, l.index - 40), l.index))),
     )
@@ -1078,7 +1162,7 @@ function signalsIn(
   text: string,
 ): { signals: Signal[]; allowed: ReturnType<typeof allowedIn> } {
   if (!/\.[cm]?[jt]sx?$/.test(file)) return { signals: [], allowed: allowedIn(file, "") };
-  const literals: { index: number; body: string }[] = [];
+  const literals: Literal[] = [];
   const code = tsCode(text, false, literals);
   const kept = tsCode(text, true);
   // An import or a computed `process["kill"]` is matched with its strings kept, and counted only
