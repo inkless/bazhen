@@ -1166,10 +1166,10 @@ describe("the addresses in what an agent asks", () => {
 
   it("are plain where the question is cut within one", () => {
     const { fake, sub, row } = screen();
-    act(() =>
-      fake.view(sub(1), needsBody([question("a", { summary: `See ${PAGE}`, summaryCut: true })])),
-    );
-    expect(linksIn(row("a"))).toEqual([]);
+    const asks = { summary: `See ${PAGE}` };
+    const asked = [question("whole", asks), question("cut", { ...asks, summaryCut: true })];
+    act(() => fake.view(sub(1), needsBody(asked)));
+    expect(["whole", "cut"].map((id) => linksIn(row(id)))).toEqual([["/tasks/LK-1"], []]);
   });
 
   it("open their page by a press, which answers and dismisses nothing", () => {
