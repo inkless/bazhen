@@ -112,6 +112,8 @@ pub(crate) enum Sending {
     Invalid(String),
     /// The path names no agent: by its id, none the store knows; by its name, none live.
     Unnamed(String),
+    /// The path names no agent here, but one of another computer.
+    Elsewhere(crate::away::Elsewhere),
     /// No agent of that description, as `UnknownAgent` words it.
     NoAgent(String),
     Gone {
@@ -138,6 +140,7 @@ impl std::fmt::Display for Sending {
             | Self::NoAgent(message)
             | Self::NotAway(message)
             | Self::Internal(message) => f.write_str(message),
+            Self::Elsewhere(elsewhere) => write!(f, "{elsewhere}"),
             Self::HumanAway => f.write_str(
                 "messages to another computer come from agents: ask one to send it, or open that \
                  computer's Bazhen",
@@ -298,7 +301,8 @@ pub(crate) async fn send(
         }
         let agents = shared.agents.clone().ok_or(Sending::Unavailable)?;
         let from = worded(&shared.mail, caller_of(caller)).await?;
-        shared
+        let by_agent = from.is_some();
+        let sent = shared
             .store
             .run(move |store| {
                 let agent = store
@@ -309,7 +313,15 @@ pub(crate) async fn send(
                 sent(store, &agents, from.as_ref(), &agent, &req)
             })
             .await
-            .map_err(|err| Sending::Internal(err.to_string()))?
+            .map_err(|err| Sending::Internal(err.to_string()))?;
+        match sent {
+            // The human can't write to another computer, so isn't told of its agents.
+            Err(Sending::Unnamed(reference)) if by_agent => {
+                let found = crate::away::elsewhere(&shared, &reference).await;
+                Err(found.map_or(Sending::Unnamed(reference), Sending::Elsewhere))
+            }
+            sent => sent,
+        }
     };
     match sent.await {
         Ok(response) => axum::Json(response).into_response(),
@@ -1197,7 +1209,7 @@ pub(crate) fn refusal(err: &Sending) -> Response {
         Sending::Invalid(_) | Sending::TooLong(_) => {
             (StatusCode::BAD_REQUEST, ErrorCode::InvalidRequest)
         }
-        Sending::Unnamed(_) | Sending::NoAgent(_) | Sending::NotAway(_) => {
+        Sending::Unnamed(_) | Sending::Elsewhere(_) | Sending::NoAgent(_) | Sending::NotAway(_) => {
             (StatusCode::NOT_FOUND, ErrorCode::NotFound)
         }
         Sending::Gone { .. } | Sending::Once(OnceError::Conflict(_)) => {

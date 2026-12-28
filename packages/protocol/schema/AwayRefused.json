@@ -1,0 +1,25 @@
+{
+  "$id": "AwayRefused",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "oneOf": [
+    {
+      "enum": [
+        "agent_gone",
+        "other"
+      ],
+      "type": "string"
+    },
+    {
+      "const": "bad_message",
+      "type": "string"
+    },
+    {
+      "const": "no_agent",
+      "type": "string"
+    },
+    {
+      "const": "no_mail",
+      "type": "string"
+    }
+  ]
+}

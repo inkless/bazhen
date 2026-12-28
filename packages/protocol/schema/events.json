@@ -1808,6 +1808,29 @@
     "entity": "message",
     "payload": {
       "properties": {
+        "refused": {
+          "oneOf": [
+            {
+              "enum": [
+                "agent_gone",
+                "other"
+              ],
+              "type": "string"
+            },
+            {
+              "const": "bad_message",
+              "type": "string"
+            },
+            {
+              "const": "no_agent",
+              "type": "string"
+            },
+            {
+              "const": "no_mail",
+              "type": "string"
+            }
+          ]
+        },
         "state": {
           "oneOf": [
             {
@@ -1837,6 +1860,18 @@
               "type": "string"
             }
           ]
+        }
+      },
+      "required": [
+        "state"
+      ],
+      "type": "object"
+    },
+    "streamed": {
+      "description": "The payload of `message.away_moved`.",
+      "properties": {
+        "state": {
+          "$ref": "#/$defs/AwayState"
         }
       },
       "required": [

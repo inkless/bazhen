@@ -1,0 +1,14 @@
+{
+  "$id": "MessageCondition",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "oneOf": [
+    {
+      "const": "settled",
+      "type": "string"
+    },
+    {
+      "const": "arrived",
+      "type": "string"
+    }
+  ]
+}

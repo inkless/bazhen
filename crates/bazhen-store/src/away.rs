@@ -6,7 +6,7 @@
 use bazhen_protocol::away::{AwayAgent, HeldMessage, computer_name};
 use bazhen_protocol::ids::{AgentId, HostId, MessageId};
 use bazhen_protocol::mail::MailboxState;
-use bazhen_protocol::mail_events::{AwayState, MessageAwayMoved, MessageSentAway};
+use bazhen_protocol::mail_events::{AwayRefused, AwayState, MessageAwayMoved, MessageSentAway};
 use bazhen_protocol::names::{AgentName, AgentRef, ComputerName};
 use rusqlite::types::Type;
 use rusqlite::{OptionalExtension, Row};
@@ -149,6 +149,23 @@ impl Computers {
         self.called(known.ok_or(Unnamed::Nameless)?)
     }
 
+    /// Every other computer there is a name to write to it by, each once, with its id where one has
+    /// answered.
+    #[must_use]
+    pub fn all(&self) -> Vec<(ComputerName, Option<HostId>)> {
+        let mut all: Vec<(ComputerName, Option<HostId>)> = self
+            .known
+            .iter()
+            .filter_map(|computer| Some((self.called(computer).ok()?, Some(computer.id.clone()))))
+            .collect();
+        for link in self.links.iter().filter(|link| link.computer.is_none()) {
+            if !all.iter().any(|(name, _)| name.is(&link.name)) {
+                all.push((link.name.clone(), None));
+            }
+        }
+        all
+    }
+
     /// The computer `name` names: what the human connected counts first, as the rest is each
     /// computer's own claim.
     #[must_use]
@@ -227,6 +244,23 @@ pub struct AwaySent {
     /// The agent that has it there, once known.
     pub agent: Option<AwayAgent>,
     pub state: AwayState,
+    /// Why that computer didn't take it, where it said it won't.
+    pub refused: Option<AwayRefused>,
+}
+
+impl AwaySent {
+    /// What to call the agent it is for: its name there, or its id where it has none, or what the
+    /// sender wrote until that computer has said who it is.
+    #[must_use]
+    pub fn called(&self) -> AgentRef {
+        let known = self.agent.as_ref().map(|agent| {
+            let name = agent.name.as_ref().map(AgentName::as_str);
+            name.unwrap_or(agent.id.as_str())
+        });
+        known
+            .and_then(|known| AgentRef::parse(known).ok())
+            .unwrap_or_else(|| self.to.clone())
+    }
 }
 
 /// What a message taken from another computer became.
@@ -365,11 +399,14 @@ impl Reads<'_> {
     pub fn away_sent(self, id: &MessageId) -> rusqlite::Result<Option<AwaySent>> {
         self.0
             .query_row(
-                "SELECT computer_id, computer_name, from_agent_id, sent_to, state, to_agent_id,
-                   to_name FROM away_sent WHERE id = ?",
+                // One refused moves no more, so its last event says why.
+                "SELECT s.computer_id, s.computer_name, s.from_agent_id, s.sent_to, s.state,
+                   s.to_agent_id, s.to_name, e.payload ->> 'refused'
+                 FROM away_sent s JOIN events e ON e.id = s.updated_event_id WHERE s.id = ?",
                 [id.as_str()],
                 |row| {
-                    let known: Option<String> = row.get(5)?;
+                    let (known, refused): (Option<String>, Option<String>) =
+                        (row.get(5)?, row.get(7)?);
                     Ok(AwaySent {
                         computer: host(row, 0)?,
                         on: computer(row, 1)?,
@@ -377,8 +414,34 @@ impl Reads<'_> {
                         to: to(row, 3)?,
                         state: word(row, 4)?,
                         agent: known.map(|_| named_agent(row, 5)).transpose()?,
+                        refused: refused.map(|_| word(row, 7)).transpose()?,
                     })
                 },
+            )
+            .optional()
+    }
+
+    /// The mail that answers the message `id` this computer sent to another: the first its agent there
+    /// wrote its sender once it had this one, or a later one of the same sender's, by what that
+    /// computer says had reached it. None while there is none.
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s, or an id the protocol doesn't name.
+    pub fn away_reply(self, id: &MessageId) -> rusqlite::Result<Option<MessageId>> {
+        self.0
+            .query_row(
+                // Whoever had this very message is its agent, though its computer hasn't said so yet.
+                "SELECT m.id FROM away_sent s
+                   JOIN mailbox m ON m.agent_session_id = s.from_agent_id
+                     AND m.away_computer = s.computer_id
+                   JOIN away_taken t ON t.mailbox_id = m.id
+                   JOIN away_sent h ON h.id = t.heard AND h.from_agent_id = s.from_agent_id
+                     AND h.computer_id = s.computer_id AND h.created_event_id >= s.created_event_id
+                 WHERE s.id = ? AND (h.id = s.id OR m.away_agent = s.to_agent_id)
+                 ORDER BY m.created_event_id LIMIT 1",
+                [id.as_str()],
+                |row| message(row, 0),
             )
             .optional()
     }
@@ -675,6 +738,31 @@ impl Writer<'_> {
         state: AwayState,
         agent: Option<&AwayAgent>,
     ) -> Result<bool, AppendError> {
+        self.away_moves(computer, id, (state, None), agent)
+    }
+
+    /// Records that `computer` didn't take the message `id` this computer sent it, and won't, for
+    /// `why`; answers as [`Writer::away_moved`].
+    ///
+    /// # Errors
+    ///
+    /// The append's.
+    pub fn away_untaken(
+        &self,
+        computer: &HostId,
+        id: &MessageId,
+        why: AwayRefused,
+    ) -> Result<bool, AppendError> {
+        self.away_moves(computer, id, (AwayState::Refused, Some(why)), None)
+    }
+
+    fn away_moves(
+        &self,
+        computer: &HostId,
+        id: &MessageId,
+        (state, refused): (AwayState, Option<AwayRefused>),
+        agent: Option<&AwayAgent>,
+    ) -> Result<bool, AppendError> {
         let Some(sent) = self.reads().away_sent(id)? else {
             return Ok(false);
         };
@@ -688,7 +776,7 @@ impl Writer<'_> {
         let event = self.append(&NewEvent::Away {
             message: id.clone(),
             actor: "system".to_owned(),
-            change: AwayChange::Moved(MessageAwayMoved { state }),
+            change: AwayChange::Moved(MessageAwayMoved { state, refused }),
         })?;
         self.connection().execute(
             "UPDATE away_sent SET state = ?, updated_event_id = ? WHERE id = ?",

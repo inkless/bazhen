@@ -414,6 +414,8 @@ pub(crate) const AGENT_OPEN: &[(&str, &str)] = &[
     ("GET", "/v1/state"),
     ("GET", "/v1/caller"),
     ("GET", "/v1/daemon/doctor"),
+    // The names of the agents there, which it may write to.
+    ("GET", "/v1/computers"),
     ("GET", "/v1/launchers"),
     ("GET", "/v1/harnesses/:harness/models"),
     ("GET", "/v1/harnesses/:harness/sessions"),
@@ -3035,6 +3037,16 @@ mod tests {
             let path = "/v1/agents/agent_none/changes";
             let answer = ask(router(&store, Some(agent)), "GET", path, &[], None, true);
             assert_ne!(answer.0, 403, "{answer:?}");
+            thread.finish();
+        }
+
+        #[test]
+        fn lets_an_agent_read_who_is_open_on_other_computers() {
+            let (_dir, store, thread) = daemon();
+            let agent = reading(Ok(peer(150, &[100, 10, 1], None)));
+            let path = "/v1/computers";
+            let answer = ask(router(&store, Some(agent)), "GET", path, &[], None, true);
+            assert_eq!(answer, (200, json!({ "computers": [] })));
             thread.finish();
         }
 

@@ -5,8 +5,8 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 use crate::ids::{AgentId, AttentionId, HostId, MessageId, ObservedId};
-use crate::mail_events::ApprovalDecision;
-use crate::names::{AgentName, ComputerName, Refused};
+use crate::mail_events::{ApprovalDecision, AwayRefused, AwayState};
+use crate::names::{AgentName, AgentRef, ComputerName, Refused};
 use crate::views::ObservedRow;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -1054,6 +1054,27 @@ pub struct WaitMessagesRequest {
     #[serde(deserialize_with = "crate::js_number::whole")]
     #[cfg_attr(feature = "schema", schemars(range(max = crate::mail::MESSAGE_WAIT_MAX_MS)))]
     pub timeout_ms: u64,
+    /// What each is waited on to be; settled unless given.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::nullable::optional"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "MessageCondition"))]
+    pub until: Option<MessageCondition>,
+}
+
+/// What a message is waited on to be.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum MessageCondition {
+    /// Its agent has it, or can't get it any more.
+    #[default]
+    Settled,
+    /// It is in the store of its agent's computer, or won't be. One to another computer is waited on
+    /// no longer once that one isn't connected, as nothing arrives there then.
+    Arrived,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1061,6 +1082,30 @@ pub struct WaitMessagesRequest {
 #[serde(remote = "WaitMessagesResponse")]
 pub struct WaitMessagesResponse {
     pub messages: Vec<Message>,
+    /// Those of the messages asked after that went to agents of other computers.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub away: Vec<AwayMail>,
+}
+
+/// Where a message to an agent of another computer stands.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "AwayMail")]
+pub struct AwayMail {
+    pub id: MessageId,
+    /// What that computer went by as the message was written.
+    pub on: ComputerName,
+    /// The agent's name there, or its id where it has none, or what the sender wrote until that
+    /// computer has said who it is.
+    #[cfg_attr(feature = "schema", schemars(with = "String"))]
+    pub to: AgentRef,
+    pub state: AwayState,
+    /// Why it wasn't taken; absent where it was, or still may be.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "AwayRefused"))]
+    pub refused: Option<AwayRefused>,
+    /// Whether that computer is connected now.
+    pub connected: bool,
 }
 
 crate::object::objects!(
@@ -1093,6 +1138,7 @@ crate::object::objects!(
     ResendAttentionResponse,
     WaitMessagesRequest,
     WaitMessagesResponse,
+    AwayMail,
 );
 
 #[cfg(test)]

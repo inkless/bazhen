@@ -1,0 +1,82 @@
+{
+  "$id": "AwayMail",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "connected": {
+      "type": "boolean"
+    },
+    "id": {
+      "pattern": "^msg_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+      "type": "string"
+    },
+    "on": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$",
+      "type": "string",
+      "x-bazhen-message": "a computer's name is 1 to 40 letters, digits, - or _, and starts with a letter or digit"
+    },
+    "refused": {
+      "oneOf": [
+        {
+          "enum": [
+            "agent_gone",
+            "other"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "bad_message",
+          "type": "string"
+        },
+        {
+          "const": "no_agent",
+          "type": "string"
+        },
+        {
+          "const": "no_mail",
+          "type": "string"
+        }
+      ]
+    },
+    "state": {
+      "oneOf": [
+        {
+          "enum": [
+            "delivered"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "waiting",
+          "type": "string"
+        },
+        {
+          "const": "arrived",
+          "type": "string"
+        },
+        {
+          "const": "read",
+          "type": "string"
+        },
+        {
+          "const": "gone",
+          "type": "string"
+        },
+        {
+          "const": "refused",
+          "type": "string"
+        }
+      ]
+    },
+    "to": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "on",
+    "to",
+    "state",
+    "connected"
+  ],
+  "type": "object"
+}

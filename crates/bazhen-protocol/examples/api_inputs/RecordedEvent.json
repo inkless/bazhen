@@ -5481,5 +5481,135 @@
         "any": [1]
       }
     }
+  },
+  {
+    "name": "a message sent to another computer, refused as bad_message",
+    "wire": {
+      "type": "message.away_moved",
+      "payload": {
+        "state": "refused",
+        "refused": "bad_message"
+      }
+    }
+  },
+  {
+    "name": "a message sent to another computer, refused as bad_message, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "message.away_moved",
+      "payload": {
+        "state": "refused",
+        "refused": "bad_message",
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "a message sent to another computer, refused as no_agent",
+    "wire": {
+      "type": "message.away_moved",
+      "payload": {
+        "state": "refused",
+        "refused": "no_agent"
+      }
+    }
+  },
+  {
+    "name": "a message sent to another computer, refused as no_agent, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "message.away_moved",
+      "payload": {
+        "state": "refused",
+        "refused": "no_agent",
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "a message sent to another computer, refused as agent_gone",
+    "wire": {
+      "type": "message.away_moved",
+      "payload": {
+        "state": "refused",
+        "refused": "agent_gone"
+      }
+    }
+  },
+  {
+    "name": "a message sent to another computer, refused as agent_gone, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "message.away_moved",
+      "payload": {
+        "state": "refused",
+        "refused": "agent_gone",
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "a message sent to another computer, refused as no_mail",
+    "wire": {
+      "type": "message.away_moved",
+      "payload": {
+        "state": "refused",
+        "refused": "no_mail"
+      }
+    }
+  },
+  {
+    "name": "a message sent to another computer, refused as no_mail, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "message.away_moved",
+      "payload": {
+        "state": "refused",
+        "refused": "no_mail",
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "a message sent to another computer, refused as other",
+    "wire": {
+      "type": "message.away_moved",
+      "payload": {
+        "state": "refused",
+        "refused": "other"
+      }
+    }
+  },
+  {
+    "name": "a message sent to another computer, refused as other, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "message.away_moved",
+      "payload": {
+        "state": "refused",
+        "refused": "other",
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
   }
 ]

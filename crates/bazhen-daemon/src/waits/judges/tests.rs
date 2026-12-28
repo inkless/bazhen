@@ -1,12 +1,16 @@
 use bazhen_protocol::agents::{Activity, ActivitySource, ActivityValue, AgentState, StateSnapshot};
-use bazhen_protocol::ids::{AgentId, MessageId, TerminalId};
+use bazhen_protocol::away::AwayAgent;
+use bazhen_protocol::ids::{AgentId, HostId, MessageId, TerminalId};
 use bazhen_protocol::mail::MailboxState;
+use bazhen_protocol::mail_events::{AwayRefused, AwayState};
+use bazhen_protocol::names::{AgentName, AgentRef, ComputerName};
 use bazhen_protocol::shells::TerminalState;
 use bazhen_protocol::waits::{AgentCondition, ShellCondition, WaitVerdict};
-use bazhen_store::{Sent, TurnAfterMail};
+use bazhen_store::{AwaySent, Sent, TurnAfterMail};
 use serde_json::json;
 
-use super::{Judgement, Unknown, agent, reply, shell};
+use super::{Judged, Judgement, Unknown, agent, away_reply, reply, shell};
+use crate::away::Connected;
 
 const AGENT: &str = "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d";
 const SHELL: &str = "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d";
@@ -422,6 +426,80 @@ fn judges_a_reply_met_once_queued_bounced_once_undeliverable_and_never_once_its_
         said(reply(&view(), &id, None)),
         Err(Unknown::Message(id.clone()))
     );
+}
+
+#[test]
+fn judges_a_reply_from_another_computer_by_what_that_computer_said_last() {
+    use WaitVerdict::{Bounced, Met, Never, Pending};
+    let bob = AwayAgent {
+        id: AgentId::parse(AGENT).unwrap(),
+        name: Some(AgentName::parse("bob").unwrap()),
+    };
+    let mac = HostId::parse("host_01900000000070008000000000000001").unwrap();
+    let sent = |state, refused| AwaySent {
+        computer: mac.clone(),
+        on: ComputerName::parse("mac").unwrap(),
+        from: AgentId::parse("agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c9d").unwrap(),
+        to: AgentRef::parse("Bob").unwrap(),
+        agent: Some(bob.clone()),
+        state,
+        refused,
+    };
+    let away = Connected::default();
+    let up = |agents: Option<&[AwayAgent]>| Connected::one(&mac, agents);
+    let (unsaid, open, closed) = (
+        up(None),
+        up(Some(std::slice::from_ref(&bob))),
+        up(Some(&[])),
+    );
+    let judged = |state, connected: &Connected| {
+        let Judged { done, value } = away_reply(&sent(state, None), None, connected);
+        (done, value.verdict, value.said)
+    };
+    let hasnt = ok(false, Pending, "bob on mac hasn't replied");
+    assert_eq!(
+        [
+            judged(AwayState::Waiting, &away),
+            judged(AwayState::Waiting, &closed),
+            judged(AwayState::Read, &unsaid),
+            judged(AwayState::Delivered, &open),
+            judged(AwayState::Arrived, &away),
+            judged(AwayState::Delivered, &closed),
+            judged(AwayState::Gone, &open),
+        ],
+        [
+            ok(
+                false,
+                Pending,
+                "the message to bob on mac waits here: mac can't be reached"
+            ),
+            ok(false, Pending, "the message is on its way to bob on mac"),
+            hasnt.clone(),
+            hasnt,
+            ok(
+                false,
+                Pending,
+                "bob on mac hasn't replied, and that computer can't be reached now"
+            ),
+            ok(true, Never, "bob on mac is closed, and can't reply now"),
+            ok(true, Bounced, "the message to bob on mac bounced"),
+        ]
+    );
+    let refused = sent(AwayState::Refused, Some(AwayRefused::NoAgent));
+    let refused = away_reply(&refused, None, &open).value;
+    assert_eq!(
+        (refused.verdict, refused.said.as_str()),
+        (
+            Bounced,
+            "the message to bob on mac wasn't taken: mac has no open agent bob"
+        )
+    );
+    // Its answer counts, whatever became of it or of the message since.
+    let id = MessageId::parse(REPLY).unwrap();
+    for (state, connected) in [(AwayState::Delivered, &closed), (AwayState::Gone, &away)] {
+        let met = away_reply(&sent(state, None), Some(&id), connected).value;
+        assert_eq!((met.verdict, met.reply_id), (Met, Some(id.clone())));
+    }
 }
 
 #[test]

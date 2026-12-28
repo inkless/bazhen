@@ -275,6 +275,14 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/AvailableTaskRow.json"),
     ),
     (
+        "AwayMail.json",
+        include_str!("../../../../packages/protocol/schema/AwayMail.json"),
+    ),
+    (
+        "AwayRefused.json",
+        include_str!("../../../../packages/protocol/schema/AwayRefused.json"),
+    ),
+    (
         "AwaySender.json",
         include_str!("../../../../packages/protocol/schema/AwaySender.json"),
     ),
@@ -359,12 +367,24 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/CompactedSign.json"),
     ),
     (
+        "Computer.json",
+        include_str!("../../../../packages/protocol/schema/Computer.json"),
+    ),
+    (
+        "ComputerAgent.json",
+        include_str!("../../../../packages/protocol/schema/ComputerAgent.json"),
+    ),
+    (
         "ComputerName.json",
         include_str!("../../../../packages/protocol/schema/ComputerName.json"),
     ),
     (
         "ComputerPassRequest.json",
         include_str!("../../../../packages/protocol/schema/ComputerPassRequest.json"),
+    ),
+    (
+        "ComputersResponse.json",
+        include_str!("../../../../packages/protocol/schema/ComputersResponse.json"),
     ),
     (
         "ConfigArgs.json",
@@ -957,6 +977,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
     (
         "MessageBody.json",
         include_str!("../../../../packages/protocol/schema/MessageBody.json"),
+    ),
+    (
+        "MessageCondition.json",
+        include_str!("../../../../packages/protocol/schema/MessageCondition.json"),
     ),
     (
         "MessageSender.json",

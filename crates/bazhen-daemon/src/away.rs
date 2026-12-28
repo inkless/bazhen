@@ -4,6 +4,7 @@
 //! anywhere, or a daemon that ends, loses no message and doubles none.
 
 mod line;
+mod list;
 mod send;
 #[cfg(test)]
 mod tests;
@@ -18,12 +19,15 @@ use axum::extract::State;
 use axum::extract::ws::rejection::WebSocketUpgradeRejection;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade, close_code};
 use axum::response::Response;
-use bazhen_protocol::away::{AwayAgent, MAIL_LINE_MAX_BYTES};
-use bazhen_protocol::ids::HostId;
+use bazhen_protocol::away::{AwayAgent, MAIL_AGENTS_MAX, MAIL_LINE_MAX_BYTES};
+use bazhen_protocol::ids::{AgentId, HostId};
+use bazhen_protocol::names::AgentRef;
 use futures_util::{SinkExt, StreamExt};
+use tokio::sync::watch;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
+pub(crate) use self::list::{Elsewhere, elsewhere, list};
 pub(crate) use self::send::send;
 use crate::accept::Held;
 use crate::mail::{Sending, refusal};
@@ -89,15 +93,57 @@ async fn over(socket: WebSocket, shared: &Shared) {
     socket::end(ending, heard, writing, by).await;
 }
 
+/// Whether `to` names `agent`, by its id or its name.
+fn is(agent: &AwayAgent, to: &AgentRef) -> bool {
+    let name = agent.name.as_ref();
+    agent.id.as_str() == to.as_str()
+        || name.is_some_and(|name| name.as_str().eq_ignore_ascii_case(to.as_str()))
+}
+
 /// The lines that stand, by the computer at the other end: one each.
 #[derive(Debug, Clone, Default)]
-pub(crate) struct Lines(Arc<StdMutex<Standing>>);
+pub(crate) struct Lines(Arc<Registry>);
+
+#[derive(Debug, Default)]
+struct Registry {
+    standing: StdMutex<Standing>,
+    changes: watch::Sender<u64>,
+}
 
 #[derive(Debug, Default)]
 struct Standing {
     lines: HashMap<HostId, Up>,
     /// How many ever stood, which tells one from the next to the same computer.
     stood: u64,
+}
+
+/// The computers connected at one moment, each with the agents open there where it has said.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct Connected(HashMap<HostId, Option<Arc<[AwayAgent]>>>);
+
+impl Connected {
+    /// The one computer `id`, with `agents` open there.
+    #[cfg(test)]
+    pub(crate) fn one(id: &HostId, agents: Option<&[AwayAgent]>) -> Self {
+        Self([(id.clone(), agents.map(Arc::from))].into())
+    }
+
+    pub(crate) fn has(&self, computer: &HostId) -> bool {
+        self.0.contains_key(computer)
+    }
+
+    /// The agents open on `computer`, as it said last; none with no line to it, or before it said.
+    pub(crate) fn agents(&self, computer: &HostId) -> Option<&[AwayAgent]> {
+        self.0.get(computer)?.as_deref()
+    }
+
+    /// Whether the agent `id` is known not to be open on `computer`: not while that hasn't said, or
+    /// where it may have more agents than a line names.
+    pub(crate) fn lacks(&self, computer: &HostId, id: &AgentId) -> bool {
+        self.agents(computer).is_some_and(|agents| {
+            agents.len() < MAIL_AGENTS_MAX && !agents.iter().any(|agent| agent.id == *id)
+        })
+    }
 }
 
 #[derive(Debug)]
@@ -122,7 +168,26 @@ struct Place {
 
 impl Lines {
     fn standing(&self) -> MutexGuard<'_, Standing> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        let standing = self.0.standing.lock();
+        standing.unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Changes as a line comes to stand, ends, or says who is open there: none of these is a commit.
+    pub(crate) fn changes(&self) -> watch::Receiver<u64> {
+        self.0.changes.subscribe()
+    }
+
+    fn changed(&self) {
+        self.0.changes.send_modify(|nth| *nth += 1);
+    }
+
+    /// The computers connected now. A wait takes this before it reads the store: what a computer
+    /// said before it told who is open there, or before its line ended, is in what is read then.
+    pub(crate) fn connected(&self) -> Connected {
+        let standing = self.standing();
+        let agents = |up: &Up| up.agents.clone();
+        let lines = standing.lines.iter();
+        Connected(lines.map(|(id, up)| (id.clone(), agents(up))).collect())
     }
 
     /// The place of a new line to `computer`, `ours` if this computer, `me`, dialled it; none where
@@ -149,6 +214,7 @@ impl Lines {
         };
         standing.lines.insert(computer.clone(), up);
         drop(standing);
+        self.changed();
         Some(Place {
             lines: self.clone(),
             computer: computer.clone(),
@@ -172,6 +238,8 @@ impl Place {
         {
             up.agents = Some(agents.into());
         }
+        drop(standing);
+        self.lines.changed();
     }
 }
 
@@ -185,5 +253,7 @@ impl Drop for Place {
         {
             standing.lines.remove(&self.computer);
         }
+        drop(standing);
+        self.lines.changed();
     }
 }

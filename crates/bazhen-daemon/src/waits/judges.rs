@@ -8,10 +8,12 @@ use bazhen_protocol::agents::{
 };
 use bazhen_protocol::ids::{AgentId, MessageId, TerminalId};
 use bazhen_protocol::mail::MailboxState;
+use bazhen_protocol::mail_events::AwayState;
 use bazhen_protocol::waits::{AgentCondition, ShellCondition, WaitResponse, WaitVerdict};
-use bazhen_store::{Sent, TurnAfterMail};
+use bazhen_store::{AwaySent, Sent, TurnAfterMail};
 
 use super::Judged;
+use crate::away::Connected;
 use crate::hooks::RESTARTED;
 
 /// A target the caller can't read, refused at a wait's first judgement as a 404.
@@ -316,6 +318,62 @@ pub(crate) fn reply(view: &StateSnapshot, id: &MessageId, sent: Option<&Sent>) -
         }
         Some(_) => pending(format!("{label} hasn't replied"), on()),
     })
+}
+
+/// The `reply` to a message `sent` to an agent of another computer, with the computers connected as
+/// they were before both were read, so an agent that answered and closed since has its answer here.
+pub(crate) fn away_reply(
+    sent: &AwaySent,
+    reply: Option<&MessageId>,
+    connected: &Connected,
+) -> Judged<WaitResponse> {
+    let (to, on) = (sent.called(), &sent.on);
+    let label = format!("{to} on {}", on.as_str());
+    let away = !connected.has(&sent.computer);
+    if let Some(reply) = reply {
+        let on = On {
+            reply_id: Some(reply.clone()),
+            ..On::default()
+        };
+        return met(format!("{label} replied"), on);
+    }
+    let bounced = |said| judged(true, WaitVerdict::Bounced, said, On::default());
+    match sent.state {
+        AwayState::Refused => {
+            let why = sent
+                .refused
+                .map(|why| format!(": {}", why.why(to.as_str(), on)));
+            let why = why.unwrap_or_default();
+            bounced(format!("the message to {label} wasn't taken{why}"))
+        }
+        AwayState::Gone => bounced(format!("the message to {label} bounced")),
+        AwayState::Waiting if away => pending(
+            format!(
+                "the message to {label} waits here: {} can't be reached",
+                on.as_str()
+            ),
+            On::default(),
+        ),
+        AwayState::Waiting => pending(
+            format!("the message is on its way to {label}"),
+            On::default(),
+        ),
+        AwayState::Arrived | AwayState::Read | AwayState::Delivered => {
+            let agent = sent.agent.as_ref();
+            if agent.is_some_and(|agent| connected.lacks(&sent.computer, &agent.id)) {
+                return never(
+                    format!("{label} is closed, and can't reply now"),
+                    On::default(),
+                );
+            }
+            let out = if away {
+                ", and that computer can't be reached now"
+            } else {
+                ""
+            };
+            pending(format!("{label} hasn't replied{out}"), On::default())
+        }
+    }
 }
 
 #[cfg(test)]

@@ -16,6 +16,7 @@ use crate::agents::{
     SignalAgentRequest, StateSnapshot,
 };
 use crate::changes::AgentChangesResponse;
+use crate::computers::ComputersResponse;
 use crate::daemon::{
     ApplyConfigResponse, DoctorResponse, EnvRefreshRequest, EnvRefreshResponse, ErrorResponse,
     HealthResponse, ReloadConfigResponse, StopResponse,
@@ -123,6 +124,7 @@ pub fn add_messages(generator: &mut SchemaGenerator) -> Result<Vec<String>, Stri
         generator.subschema_for::<AgentMessagesResponse>(),
         generator.subschema_for::<ObservedTextResponse>(),
         generator.subschema_for::<CallerResponse>(),
+        generator.subschema_for::<ComputersResponse>(),
         generator.subschema_for::<CloseAgentRequest>(),
         generator.subschema_for::<CloseShellRequest>(),
         generator.subschema_for::<AnswerAttentionRequest>(),

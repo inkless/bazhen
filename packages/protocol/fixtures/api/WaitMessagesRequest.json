@@ -33,5 +33,83 @@
       ],
       "timeoutMs": 60000
     }
+  },
+  {
+    "name": "until settled",
+    "wire": {
+      "messageIds": [
+        "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+      ],
+      "timeoutMs": 5000,
+      "until": "settled"
+    },
+    "parsed": {
+      "messageIds": [
+        "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+      ],
+      "timeoutMs": 5000,
+      "until": "settled"
+    }
+  },
+  {
+    "name": "until settled, with a field no version defines in each of its objects",
+    "wire": {
+      "messageIds": [
+        "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+      ],
+      "timeoutMs": 5000,
+      "until": "settled",
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "messageIds": [
+        "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+      ],
+      "timeoutMs": 5000,
+      "until": "settled"
+    }
+  },
+  {
+    "name": "until arrived",
+    "wire": {
+      "messageIds": [
+        "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+      ],
+      "timeoutMs": 5000,
+      "until": "arrived"
+    },
+    "parsed": {
+      "messageIds": [
+        "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+      ],
+      "timeoutMs": 5000,
+      "until": "arrived"
+    }
+  },
+  {
+    "name": "until arrived, with a field no version defines in each of its objects",
+    "wire": {
+      "messageIds": [
+        "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+      ],
+      "timeoutMs": 5000,
+      "until": "arrived",
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "messageIds": [
+        "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+      ],
+      "timeoutMs": 5000,
+      "until": "arrived"
+    }
   }
 ]
