@@ -185,7 +185,7 @@ pub(crate) async fn launchers(State(shared): State<Shared>) -> Response {
 
 /// `GET /v1/launchers/:name/sessions?search=<words>&digest=<digest>`: the sessions on the computer
 /// of a launcher whose agents work elsewhere, each with the agent on it, if one is.
-pub(crate) async fn remote_sessions(
+pub(crate) async fn sessions_at(
     State(shared): State<Shared>,
     caller: Option<axum::Extension<Caller>>,
     PathId(name): PathId,
