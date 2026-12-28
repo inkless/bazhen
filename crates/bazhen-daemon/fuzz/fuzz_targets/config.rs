@@ -1,13 +1,13 @@
 #![no_main]
 
-use bazhen_daemon::config::{DEFAULT_PORT, mistakes, parse_config, resolve_config};
+use bazhen_daemon::config::{mistakes, parse_config, resolve_config};
 use libfuzzer_sys::fuzz_target;
 
 const FILE: &str = "/home/u/.config/bazhen/config.toml";
 
 // Any bytes at all, as config.toml could hold them: reading them never panics, a refusal names
 // the file, and what is taken resolves, with nothing set in the environment, without panicking,
-// to the file's port or the default. A check of the same bytes finds a mistake whenever a daemon
+// to the file's port or none. A check of the same bytes finds a mistake whenever a daemon
 // would refuse them, each on a line the file has.
 fuzz_target!(|bytes: &[u8]| {
     let refused = match parse_config(FILE, bytes) {
@@ -18,7 +18,7 @@ fuzz_target!(|bytes: &[u8]| {
         Ok(file) => match resolve_config(&file, &|_| None) {
             Err(_) => true,
             Ok(config) => {
-                assert_eq!(config.port, file.port.unwrap_or(DEFAULT_PORT));
+                assert_eq!(config.port, file.port);
                 false
             }
         },

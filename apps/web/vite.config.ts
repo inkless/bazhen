@@ -68,7 +68,7 @@ export default defineConfig(({ mode }) => ({
     host: "127.0.0.1",
     port,
     strictPort: true,
-    proxy: daemonProxy(process.env.BAZHEN_PORT),
+    proxy: daemonProxy(process.env),
   },
   ...(mode === "gallery" ? galleryConfig(galleryPort(process.env.BAZHEN_GALLERY_PORT)) : {}),
 }));

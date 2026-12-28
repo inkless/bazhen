@@ -253,7 +253,7 @@ impl Applier {
         self.live.replace(after);
         let moved = ("notebook.path", notebook != self.started.paths.notebook);
         let after_restart: Vec<_> = named(&[moved])
-            .chain(waiting(&config, &self.started.config))
+            .chain(waiting(&config, &self.started))
             .chain(held)
             .collect();
         tracing::info!(
@@ -317,7 +317,8 @@ fn hold_back(
 
 /// The settings of `config` that count after a restart and aren't as the daemon `started`, by name.
 /// Each field is named here, so a new one must be given its place.
-fn waiting(config: &Config, started: &Config) -> impl Iterator<Item = String> + use<> {
+fn waiting(config: &Config, settings: &Settings) -> impl Iterator<Item = String> + use<> {
+    let started = &settings.config;
     let Config {
         port,
         env_rules,
@@ -348,7 +349,10 @@ fn waiting(config: &Config, started: &Config) -> impl Iterator<Item = String> + 
     } = config;
     let caps = &started.terminal_caps;
     let settings = [
-        ("daemon.port", *port != started.port),
+        (
+            "daemon.port",
+            port.unwrap_or(settings.unnamed_port) != settings.port(),
+        ),
         ("agents.shell", *login_shell != started.login_shell),
         (
             "agents.start_deadline_seconds",

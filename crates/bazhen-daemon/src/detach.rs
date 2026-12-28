@@ -8,7 +8,9 @@ use std::process::{Child, Command, ExitCode, Stdio};
 use std::time::{Duration, Instant};
 
 use crate::env::{Env, EnvRules, Fallback, hand_off};
-use crate::probe::{Answer, probe, silence};
+use crate::guard::LOOPBACK;
+use crate::port::Chosen;
+use crate::probe::{Answer, page_port, probe, silence};
 use crate::serve::HELD_EXIT;
 use crate::session::in_own_session;
 use crate::starting::Step;
@@ -47,7 +49,8 @@ pub(crate) struct Detach<'a> {
     pub(crate) exe: &'a Path,
     pub(crate) socket: &'a Path,
     pub(crate) state: &'a Path,
-    pub(crate) url: &'a str,
+    /// The port the daemon would serve on, by the settings this start read.
+    pub(crate) port: u16,
     pub(crate) protocol_id: &'a str,
     pub(crate) env: &'a Env,
     pub(crate) rules: &'a EnvRules,
@@ -61,7 +64,7 @@ impl std::fmt::Debug for Detach<'_> {
             .field("exe", &self.exe)
             .field("socket", &self.socket)
             .field("state", &self.state)
-            .field("url", &self.url)
+            .field("port", &self.port)
             .field("protocol_id", &self.protocol_id)
             .field("env", &self.env.keys().collect::<Vec<_>>())
             .field("rules", &self.rules)
@@ -83,7 +86,7 @@ pub(crate) fn detach(o: &Detach<'_>, out: &mut dyn Write, err: &mut dyn Write) -
             return ExitCode::FAILURE;
         }
         Answer::Daemon { protocol_id } => {
-            let _ = writeln!(out, "bazhen is already running at {}", o.url);
+            let _ = writeln!(out, "bazhen is already running at {}", served_at(o));
             if protocol_id.as_deref() != Some(o.protocol_id) {
                 let _ = writeln!(out, "  warning: {ANOTHER_BUILD}");
             }
@@ -112,8 +115,12 @@ pub(crate) fn detach(o: &Detach<'_>, out: &mut dyn Write, err: &mut dyn Write) -
             .flatten()
             .filter(|status| status.code() != Some(HELD_EXIT.into()));
         if matches!(probe(o.socket), Answer::Daemon { .. }) {
-            let _ = writeln!(out, "bazhen is running at {}", o.url);
-            if let Some(fallback) = Fallback::last_in(&ours_in(&log, from)) {
+            let _ = writeln!(out, "bazhen is running at {}", served_at(o));
+            let said = ours_in(&log, from);
+            if let Some(chosen) = Chosen::last_in(&said) {
+                let _ = writeln!(out, "{}", chosen.text());
+            }
+            if let Some(fallback) = Fallback::last_in(&said) {
                 let _ = writeln!(
                     err,
                     "warning: your login shell gave no environment: {}",
@@ -165,6 +172,13 @@ pub(crate) fn detach(o: &Detach<'_>, out: &mut dyn Write, err: &mut dyn Write) -
         }
         std::thread::sleep(POLL);
     }
+}
+
+/// Where the daemon that answers serves its page, which may be on another port than this start's
+/// settings say.
+fn served_at(o: &Detach<'_>) -> String {
+    let port = page_port(o.socket).unwrap_or(o.port);
+    format!("http://{LOOPBACK}:{port}")
 }
 
 /// The step the daemon last said began, in what it appended to `log` past `from`: the log keeps
@@ -240,7 +254,7 @@ mod tests {
             exe: Path::new("/opt/bazhen/bazhen-daemon"),
             socket: Path::new("/run/bazhen.sock"),
             state: Path::new("/var/lib/bazhen"),
-            url: "http://127.0.0.1:1",
+            port: 1,
             protocol_id: "this-build",
             env: &env,
             rules: &EnvRules::default(),
@@ -290,7 +304,7 @@ mod tests {
                 exe: &exe,
                 socket: &socket,
                 state: dir.path(),
-                url: "http://127.0.0.1:1",
+                port: 1,
                 protocol_id: "this-build",
                 env: &Env::new(),
                 rules: &EnvRules::default(),
@@ -398,7 +412,7 @@ mod tests {
                 exe,
                 socket: &dir.join("bazhen.sock"),
                 state: dir,
-                url: URL,
+                port: 1,
                 protocol_id: PROTOCOL,
                 env: &env,
                 rules: &EnvRules::default(),

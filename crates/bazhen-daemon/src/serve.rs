@@ -30,6 +30,7 @@ use crate::former_folder;
 use crate::guard::{self, Allowlists};
 use crate::layer::{self, Launcher, Layer, Routes};
 use crate::lock::{Claim, Lock, claim};
+use crate::port;
 use crate::private_dir::ensure_private_dir;
 use crate::probe::{probe, silence};
 use crate::programs::Programs;
@@ -111,6 +112,17 @@ pub(crate) struct Startup {
     pub(crate) layers: &'static [Layer],
 }
 
+impl Startup {
+    /// The same, on the port `taken`, which a first start may have chosen since the settings were
+    /// read.
+    fn on(&self, taken: &port::Taken) -> Self {
+        let mut on = self.clone();
+        on.port = taken.port;
+        on.settings.unnamed_port = taken.unnamed;
+        on
+    }
+}
+
 /// Who may reach the daemon and act on it: its own address, the dev server the config names, and
 /// the external origins the user configured.
 fn admitted(startup: &Startup) -> Allowlists {
@@ -148,9 +160,9 @@ pub(crate) fn serve(startup: &Startup) -> ExitCode {
     let served = bazhen_host_guard::keep_exited_children()
         .map(say_how_sigchld_was_kept)
         .map_err(|e| Refused::Said(format!("bazhen can't keep its exited children: {e}")))
-        .and_then(|()| prepare(startup, LOCK_WAIT))
-        .and_then(|(lock, store)| {
-            let reason = run(startup, serving, store);
+        .and_then(|()| hold(startup, LOCK_WAIT))
+        .and_then(|lock| {
+            let reason = run(startup, serving);
             drop(lock);
             reason
         });
@@ -194,10 +206,9 @@ impl Refused {
     }
 }
 
-/// Everything before the daemon serves: its directories, a private `run`, the start-up lock with
-/// no daemon on the socket, the notebook's folder, moved from its former place under that lock,
-/// and the store, migrated, on its writer thread.
-fn prepare(startup: &Startup, wait: Duration) -> Result<(Lock, (Writer, writer::Thread)), Refused> {
+/// Makes this start the only one on its home: its directories, a private `run`, and the start-up
+/// lock, with no daemon on the socket.
+fn hold(startup: &Startup, wait: Duration) -> Result<Lock, Refused> {
     let p = &startup.paths;
     for dir in [&p.config, &p.data, &p.state, &p.cache] {
         std::fs::create_dir_all(dir)
@@ -209,7 +220,7 @@ fn prepare(startup: &Startup, wait: Duration) -> Result<(Lock, (Writer, writer::
     let socket = Path::new(&p.socket);
     let lock_file = lock_of(socket);
     Step::Lock.begins();
-    let lock = claim(&lock_file, wait, || probe(socket)).map_err(|claimed| match claimed {
+    claim(&lock_file, wait, || probe(socket)).map_err(|claimed| match claimed {
         Claim::Running => Refused::Running(p.socket.clone()),
         Claim::Silent { seen } => Refused::Silent {
             socket: p.socket.clone(),
@@ -222,12 +233,22 @@ fn prepare(startup: &Startup, wait: Duration) -> Result<(Lock, (Writer, writer::
         Claim::Io(err) => {
             Refused::Said(format!("bazhen can't lock {}: {err}", lock_file.display()))
         }
-    })?;
+    })
+}
+
+fn database(startup: &Startup) -> PathBuf {
+    Path::new(&startup.paths.data).join("bazhen.db")
+}
+
+/// What the daemon serves from, under the lock [`hold`] took: the notebook's folder, moved from its
+/// former place, and the store, migrated, on its writer thread.
+fn open(startup: &Startup) -> Result<(Writer, writer::Thread), Refused> {
+    let p = &startup.paths;
     former_folder::settle(Path::new(&p.data), Path::new(&p.notebook)).map_err(Refused::Said)?;
     std::fs::create_dir_all(&p.notebook)
         .map_err(|err| Refused::Said(format!("bazhen can't create {}: {err}", p.notebook)))?;
     let segments: Vec<_> = startup.layers.iter().map(Layer::segment).collect();
-    let path = PathBuf::from(&p.data).join("bazhen.db");
+    let path = database(startup);
     Step::Store.begins();
     let store = Store::open_layered(&path, &segments)
         .map_err(|err| Refused::Said(unopened(&err, &path, &segments)))?;
@@ -238,7 +259,7 @@ fn prepare(startup: &Startup, wait: Duration) -> Result<(Lock, (Writer, writer::
         );
     }
     let copy = store.copy().map(Path::to_owned);
-    let store = settled(startup, &path, store).map_err(|said| {
+    settled(startup, &path, store).map_err(|said| {
         Refused::Said(match copy {
             Some(copy) => format!(
                 "{said}. This start had upgraded {} first, so to run the build you ran before, go \
@@ -248,8 +269,7 @@ fn prepare(startup: &Startup, wait: Duration) -> Result<(Lock, (Writer, writer::
             ),
             None => said,
         })
-    })?;
-    Ok((lock, store))
+    })
 }
 
 /// The writer of `store`, once what the daemon before this one left in it and beside it is
@@ -352,24 +372,32 @@ fn errno_name(err: &std::io::Error) -> &'static str {
     }
 }
 
-/// Serves until a stop, then lets the listeners drain, and says why it stopped.
-fn run(
-    startup: &Startup,
-    serving: Serving,
-    (store, writer): (Writer, writer::Thread),
-) -> Result<Reason, Refused> {
-    let served = tokio::runtime::Builder::new_multi_thread()
+/// Serves until a stop, then lets the listeners drain, and says why it stopped. The port comes
+/// first, so one that is in use refuses the start before it makes, upgrades, installs or resumes
+/// anything; connections made before the daemon serves wait in the backlog, since readiness is asked
+/// of the Unix socket.
+fn run(startup: &Startup, serving: Serving) -> Result<Reason, Refused> {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
-        .map_err(|err| Refused::Said(format!("bazhen can't start its runtime: {err}")))
-        .and_then(|runtime| {
-            runtime.block_on(async {
-                let layered = layered(startup, &store)?;
-                let http = bind_http(startup).await?;
-                let runner = runner::holders(startup).await?;
-                listen(startup, serving, store, layered, Some(runner), http).await
-            })
-        });
+        .map_err(|err| Refused::Said(format!("bazhen can't start its runtime: {err}")))?;
+    let taken = runtime
+        .block_on(port::take(&port::Wanted {
+            named: startup.settings.config.port,
+            state: Path::new(&startup.paths.state),
+            database: &database(startup),
+            web: startup.settings.config.web_port,
+        }))
+        .map_err(|none| Refused::Said(none.to_string()))?;
+    let startup = &startup.on(&taken);
+    let (store, writer) = open(startup)?;
+    let served = runtime.block_on(async {
+        let layered = layered(startup, &store)?;
+        let runner = runner::holders(startup).await?;
+        listen(startup, serving, store, layered, Some(runner), taken.http).await
+    });
+    // Its tasks end before the store closes, which refuses what they would still send it.
+    drop(runtime);
     writer.finish();
     served
 }
@@ -765,23 +793,8 @@ async fn run_on(
     Ok((shared, watched, commands))
 }
 
-/// The HTTP listener on the daemon's port. It is bound before any other start-up work, so a taken
-/// port refuses the start before it installs, reconciles or resumes anything; connections made
-/// before the daemon serves wait in the backlog, since readiness is asked of the Unix socket.
-async fn bind_http(startup: &Startup) -> Result<TcpListener, Refused> {
-    TcpListener::bind((guard::LOOPBACK, startup.port))
-        .await
-        .map_err(|err| {
-            Refused::Said(format!(
-                "bazhen can't listen on http://{}:{}: {err}",
-                guard::LOOPBACK,
-                startup.port
-            ))
-        })
-}
-
 /// The layers' routes, joined and checked to join the core's, and the kinds of wait they serve,
-/// before anything starts or binds, and the agents their handles launch through, which the daemon
+/// before anything starts, and the agents their handles launch through, which the daemon
 /// sets once it runs them.
 fn layered(startup: &Startup, store: &Writer) -> Result<Layered, Refused> {
     let [config, served] = [&startup.paths.config, &startup.paths.notebook].map(Path::new);
@@ -1141,7 +1154,22 @@ mod tests {
     use super::*;
     use crate::testing::{TempDir, runtime};
 
-    /// `listen` on the HTTP listener `run` binds first.
+    /// The lock and the store a start has once it has its port.
+    fn prepare(
+        startup: &Startup,
+        wait: Duration,
+    ) -> Result<(Lock, (Writer, writer::Thread)), Refused> {
+        let lock = hold(startup, wait)?;
+        Ok((lock, open(startup)?))
+    }
+
+    async fn bind_http(startup: &Startup) -> TcpListener {
+        TcpListener::bind((guard::LOOPBACK, startup.port))
+            .await
+            .unwrap()
+    }
+
+    /// `listen` on a listener as `run` takes one first.
     async fn bound_listen(
         startup: &Startup,
         serving: Serving,
@@ -1155,7 +1183,7 @@ mod tests {
             store,
             layered,
             runner,
-            bind_http(startup).await?,
+            bind_http(startup).await,
         )
         .await
     }
@@ -1232,6 +1260,7 @@ mod tests {
                     path: at("config/config.toml"),
                     found: false,
                 },
+                unnamed_port: 0,
             },
             inputs: bazhen_client::paths::Inputs::default(),
             env: |_| None,
@@ -1343,7 +1372,7 @@ mod tests {
         let socket = PathBuf::from(&startup.paths.socket);
         let (_lock, (store, writer)) = prepare(&startup, QUICK.drain).unwrap();
         runtime().block_on(async {
-            let http = bind_http(&startup).await.unwrap();
+            let http = bind_http(&startup).await;
             let page = format!("\"page\":\"http://{}\"", http.local_addr().unwrap());
             let tracker = TaskTracker::new();
             let serving = tracker.spawn(async move {

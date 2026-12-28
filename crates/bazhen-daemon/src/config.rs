@@ -30,6 +30,7 @@ pub use launchers::{NamedLauncher, NamedLaunchers};
 
 use crate::keep::Rule;
 use crate::keys::ReadKeys;
+use crate::port;
 
 /// Everything the daemon starts from: where it lives, how it is configured, and which file said so.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -37,6 +38,15 @@ pub struct Settings {
     pub paths: Paths,
     pub config: Config,
     pub config_file: ConfigFile,
+    /// The port where none is named: the one a first start kept, else 7900.
+    pub unnamed_port: u16,
+}
+
+impl Settings {
+    /// The port the daemon serves on.
+    pub(crate) fn port(&self) -> u16 {
+        self.config.port.unwrap_or(self.unnamed_port)
+    }
 }
 
 /// The config file read, and whether it was there.
@@ -49,7 +59,8 @@ pub struct ConfigFile {
 /// How the daemon is configured, once the environment, the file and the defaults are resolved.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Config {
-    pub port: u16,
+    /// The port named by `BAZHEN_PORT` or `daemon.port`, which nothing replaces.
+    pub port: Option<u16>,
     /// `BAZHEN_WEB_PORT`: the web app's dev server's port, whose pages may act. Only
     /// `make daemon-dev` sets it.
     pub web_port: Option<u16>,
@@ -252,7 +263,8 @@ pub struct FileConfig {
 #[error("{0}")]
 pub struct InvalidConfig(pub String);
 
-/// The port the daemon serves on when neither `BAZHEN_PORT` nor `daemon.port` says.
+/// The port the daemon serves on when neither `BAZHEN_PORT` nor `daemon.port` says, and a first start
+/// kept no other.
 pub const DEFAULT_PORT: u16 = 7900;
 // Twenty-odd agents with a shell or two each, well under macOS's 511 PTYs.
 const DEFAULT_MAX_OPEN_TERMINALS: u64 = 100;
@@ -395,11 +407,9 @@ pub fn resolve_config(
             "BAZHEN_BANK: the bank is now the notebook: set BAZHEN_NOTEBOOK instead".to_owned(),
         ));
     }
-    let port = port_from_env(env, "BAZHEN_PORT")?
-        .or(file.port)
-        .unwrap_or(DEFAULT_PORT);
+    let port = port_from_env(env, "BAZHEN_PORT")?.or(file.port);
     let web_port = port_from_env(env, "BAZHEN_WEB_PORT")?;
-    refuse_shared_port(port, web_port)?;
+    refuse_shared_port(port.unwrap_or(DEFAULT_PORT), web_port)?;
     let listen = from_env(env, "BAZHEN_WEB_LISTEN", schema::listen)?
         .or(file.listen)
         .unwrap_or(Listen::Loopback);
@@ -557,7 +567,8 @@ fn config_file(inputs: &Inputs) -> Result<(Paths, String), InvalidConfig> {
 ///
 /// [`InvalidConfig`] when `--home` or `BAZHEN_HOME` isn't absolute (with
 /// [`paths::RelativeHome`]'s words), when the config file can't be read or holds what
-/// [`parse_config`] refuses, or when [`resolve_config`] refuses the result.
+/// [`parse_config`] refuses, when [`resolve_config`] refuses the result, or, where no port is
+/// named, when the kept one can't be read or is the dev server's.
 pub fn load_settings(
     inputs: &Inputs,
     env: &dyn Fn(&str) -> Option<String>,
@@ -572,9 +583,16 @@ pub fn load_settings(
             ..inputs.clone()
         })?,
     };
+    let unnamed_port = match port::kept(Path::new(&paths.state)) {
+        Ok(kept) => kept.unwrap_or(DEFAULT_PORT),
+        Err(_) if config.port.is_some() => DEFAULT_PORT,
+        Err(damaged) => return Err(InvalidConfig(damaged.to_string())),
+    };
+    refuse_shared_port(config.port.unwrap_or(unnamed_port), config.web_port)?;
     Ok(Settings {
         paths,
         config,
+        unnamed_port,
         config_file: ConfigFile {
             path,
             found: file.is_some(),
@@ -657,7 +675,7 @@ mod tests {
         let file = home.config_file();
         assert_eq!(settings.config_file.path, file.to_str().unwrap());
         assert!(!settings.config_file.found);
-        assert_eq!(settings.config.port, 7900);
+        assert_eq!((settings.config.port, settings.port()), (None, 7900));
         assert_eq!(settings.paths, paths::resolve(&home.inputs()).unwrap());
     }
 
@@ -699,7 +717,33 @@ mod tests {
         assert!(settings.config_file.found);
         assert_eq!(settings.paths.notebook, "/srv/notebook");
         assert_eq!(settings.config.notebook.as_deref(), Some("/srv/notebook"));
-        assert_eq!(settings.config.port, 7902);
+        assert_eq!(settings.port(), 7902);
+    }
+
+    #[test]
+    fn a_kept_port_stands_in_for_the_default_alone_and_a_damaged_one_only_where_none_is_named() {
+        let home = TempDir::new("kept-port");
+        let state = paths::resolve(&home.inputs()).unwrap().state;
+        std::fs::create_dir_all(&state).unwrap();
+        let kept = std::path::Path::new(&state).join("port");
+        let read = |named: &str, web: &str| {
+            let env = |name: &str| match name {
+                "BAZHEN_PORT" => Some(named.to_owned()),
+                "BAZHEN_WEB_PORT" => Some(web.to_owned()),
+                _ => None,
+            };
+            load_settings(&home.inputs(), &env)
+                .map(|settings| settings.port())
+                .map_err(|refused| refused.0)
+        };
+        std::fs::write(&kept, "7910\n").unwrap();
+        assert_eq!([read("", ""), read("7902", "")], [Ok(7910), Ok(7902)]);
+        let shared = read("", "7910").unwrap_err();
+        assert!(shared.starts_with("BAZHEN_WEB_PORT=7910: "), "{shared}");
+        std::fs::write(&kept, "none").unwrap();
+        assert_eq!(read("7902", ""), Ok(7902));
+        let damaged = read("", "").unwrap_err();
+        assert!(damaged.contains(&*kept.to_string_lossy()), "{damaged}");
     }
 
     #[test]
@@ -939,7 +983,7 @@ mod tests {
         let keys = config.keys.served();
         assert_eq!(
             (config.port, keys.terminal.len(), keys.problems.len()),
-            (7901, 1, 1)
+            (Some(7901), 1, 1)
         );
     }
 

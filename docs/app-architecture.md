@@ -379,10 +379,12 @@ app starts its installed daemon, detached and under the captured environment, so
 its agents outlive the app. A daemon already running from a checkout is attached to, never
 restarted. Quitting the app stops nothing.
 
-**The port** stays put _(planned; today it is `BAZHEN_PORT`, else `daemon.port`, else 7900,
-and a port taken refuses the start)_: a first start keeps 7900 unless something else holds it, and then picks
-one, keeps it, and says what held 7900, never a new one per start, since the address keys the
-page's storage, pairing and links. The app never guesses the port; it asks over the socket.
+**The port** stays put, since the address keys the page's storage, pairing and links
+(`crates/bazhen-daemon/src/port.rs`). It is `BAZHEN_PORT`, else `daemon.port`, else the one kept in the
+state folder, else 7900, and one of those in use refuses the start. Only a first start, one that finds no
+database and so no paired browser, picks another when 7900 is in use: one from 7910 to 7999, which it keeps
+for every later start, and says so. The port is taken before the database is made, so a first start cut
+short is still one the next time. The app never guesses the port; it asks over the socket.
 
 **Who the app is to the daemon.** The app gets its pass over the daemon's socket, where the caller is
 named by its process, so the app launched normally is the human. Launched from inside an agent's

@@ -8,6 +8,8 @@ use std::time::Duration;
 use bazhen_client::Error;
 use bazhen_client::framing::{self, Limits};
 
+use crate::guard::LOOPBACK;
+
 /// How long a probe waits for the daemon's answer.
 const PROBE: Duration = Duration::from_secs(2);
 
@@ -41,8 +43,21 @@ pub(crate) fn probe(socket: &Path) -> Answer {
     probe_within(socket, PROBE)
 }
 
+/// The port the daemon on `socket` serves its page on, if it says.
+pub(crate) fn page_port(socket: &Path) -> Option<u16> {
+    let health = healthy(&health(socket, PROBE).ok()?)?;
+    let page = health.get("page")?.as_str()?;
+    page.strip_prefix(&format!("http://{LOOPBACK}:"))?
+        .parse()
+        .ok()
+}
+
 fn probe_within(socket: &Path, within: Duration) -> Answer {
-    answer_of(bazhen_client::exchange(
+    answer_of(health(socket, within))
+}
+
+fn health(socket: &Path, within: Duration) -> Result<Vec<u8>, Error> {
+    bazhen_client::exchange(
         socket,
         bazhen_client::Method::Get,
         "/v1/health",
@@ -50,7 +65,7 @@ fn probe_within(socket: &Path, within: Duration) -> Answer {
         &bazhen_client::Caller::with_token(None),
         LIMITS,
         within,
-    ))
+    )
 }
 
 /// Only a socket that isn't there, or that refuses, is proven free: anything else may be a daemon.
@@ -80,13 +95,18 @@ fn answer_of(response: Result<Vec<u8>, Error>) -> Answer {
 /// The protocol id a health response names: from a 200 whose body is JSON with a string
 /// `protocolId`.
 fn spoken(response: &[u8]) -> Option<String> {
+    let health = healthy(response)?;
+    health.get("protocolId")?.as_str().map(str::to_owned)
+}
+
+/// The JSON body of a 200.
+fn healthy(response: &[u8]) -> Option<serde_json::Value> {
     let (head, _) = framing::split_head(response)?;
     if framing::status(head)? != 200 {
         return None;
     }
     let body = framing::body(response, LIMITS)?;
-    let health = bazhen_json::from_slice(&body).ok()?;
-    health.get("protocolId")?.as_str().map(str::to_owned)
+    bazhen_json::from_slice(&body).ok()
 }
 
 #[cfg(test)]

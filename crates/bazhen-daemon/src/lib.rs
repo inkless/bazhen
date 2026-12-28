@@ -52,6 +52,7 @@ mod paired;
 mod pairing;
 mod passes;
 mod peer;
+mod port;
 mod presence;
 mod private_dir;
 mod probe;

@@ -52,6 +52,7 @@ mod one_answer_codex;
 #[cfg(target_os = "linux")]
 mod opencode;
 mod pairing;
+mod port;
 mod programs;
 mod prompt;
 mod readiness;
