@@ -362,7 +362,7 @@ pub(crate) fn doctor(daemon: &Daemon, out: &mut Out) -> Result<Exit, Failed> {
         out.line(&doctor::store_line(store));
     }
     let d: DoctorResponse = daemon.get("/v1/daemon/doctor", CALL)?;
-    for line in doctor::lines(&d) {
+    for line in doctor::lines(&d, std::env::consts::OS == "macos") {
         out.line(&line);
     }
     Ok(

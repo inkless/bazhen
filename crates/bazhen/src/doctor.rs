@@ -3,14 +3,14 @@
 use bazhen_protocol::agents::{LaunchersResponse, typed};
 use bazhen_protocol::daemon::{
     AgentCli, AgentShell, AskedShell, CapturedEnv, CommandSocket, Containment, DoctorResponse,
-    EnvSource, Holder, MemoryCap, OriginsFrom, Refusing, RunningHolder, RuntimeHealthReport,
-    RuntimeReportState, SocketConnections, StartedInside, StoreHealth, Terminals, ToolCalls, Web,
+    EnvSource, Holder, MemoryCap, Notifications, OriginsFrom, Refusing, RunningHolder,
+    RuntimeHealthReport, RuntimeReportState, SocketConnections, StartedInside, StoreHealth,
+    Terminals, ToolCalls, Web,
 };
 use bazhen_protocol::id;
 use bazhen_protocol::nullable::Nullable;
 
 use crate::call::ANOTHER_BUILD;
-
 use crate::fmt::{gib, mib, printable};
 
 fn state(s: RuntimeReportState) -> &'static str {
@@ -70,8 +70,18 @@ pub(crate) fn build_lines(app_version: &str, protocol_id: &str, state: &str) -> 
     ]
 }
 
+/// Whether the daemon shows desktop notifications, or what does on a Mac, where it shows none.
+fn notifications_line(n: &Notifications, macos: bool) -> String {
+    let shown = match (macos, n.desktop) {
+        (true, _) => "the desktop app shows them",
+        (false, true) => "on",
+        (false, false) => "off",
+    };
+    format!("desktop notifications: {shown}")
+}
+
 /// Everything `bazhen doctor` prints of `d`.
-pub(crate) fn lines(d: &DoctorResponse) -> Vec<String> {
+pub(crate) fn lines(d: &DoctorResponse, macos: bool) -> Vec<String> {
     let mut out = build_lines(&d.app_version, &d.protocol_id, "");
     for r in &d.runtimes {
         out.push(runtime_line(r));
@@ -117,10 +127,7 @@ pub(crate) fn lines(d: &DoctorResponse) -> Vec<String> {
         out.extend(socket_lines(socket));
     }
     if let Some(n) = &d.notifications {
-        out.push(format!(
-            "desktop notifications: {}",
-            if n.desktop { "on" } else { "off" }
-        ));
+        out.push(notifications_line(n, macos));
     }
     if let Some(t) = &d.terminals {
         out.extend(terminal_lines(t));
@@ -547,6 +554,20 @@ mod tests {
         }
         assert!(names.iter().any(|n| n == "semantics.json"), "{names:?}");
         assert_eq!(hex(&sha256(&text)), id::protocol_id());
+    }
+
+    #[test]
+    fn says_on_a_mac_that_the_desktop_app_shows_notifications_whatever_the_daemon_says() {
+        let said = |macos| {
+            [true, false].map(|desktop| notifications_line(&Notifications { desktop }, macos))
+        };
+        assert_eq!(
+            [said(true), said(false)],
+            [
+                ["desktop notifications: the desktop app shows them"; 2],
+                ["desktop notifications: on", "desktop notifications: off"],
+            ]
+        );
     }
 
     #[test]

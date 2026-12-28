@@ -262,8 +262,9 @@ the page update apart (the page with the daemon, the shell with its own release)
 half reads the bridge's version and capabilities, and anything the shell lacks falls back to the
 browser's way.
 
-The daemon also notifies the host itself, holding items back while a dashboard is in sight. The
-desktop app's notifications follow the same rule, and only one of the two notifies.
+On Linux the daemon also notifies the host itself, holding items back while a dashboard is in sight.
+The desktop app's notifications follow the same rule, and only one of the two notifies. On a Mac the
+daemon shows none: the desktop app alone does.
 
 ## 6. The desktop app
 

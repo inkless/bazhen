@@ -93,9 +93,17 @@ fn says_first_a_store_the_daemon_cant_open_and_fails() -> Res<()> {
     Ok(())
 }
 
+/// What doctor says here of notifications the daemon has on: a Mac's daemon shows none.
+fn notifications() -> &'static str {
+    match std::env::consts::OS {
+        "macos" => "the desktop app shows them",
+        _ => "on",
+    }
+}
+
 #[test]
 fn shows_what_the_daemon_runs_with_and_passes_when_every_runtime_answers() -> Res<()> {
-    let ours = short_id();
+    let (ours, notifications) = (short_id(), notifications());
     let s = Scene::new()?;
     let ran = doctored(
         &s,
@@ -115,7 +123,7 @@ fn shows_what_the_daemon_runs_with_and_passes_when_every_runtime_answers() -> Re
              config: /home/u/.config/bazhen/config.toml\n\
              agents.shell: login (/bin/zsh)\n\
              codex: app-server not connected yet, cli 0.166.0\n\
-             desktop notifications: on\n\
+             desktop notifications: {notifications}\n\
              environment: captured 2026-11-16T12:00:00.000Z at start, 40 variables kept\n  \
              removed: secrets 2, session 1\n"
         )
