@@ -132,6 +132,16 @@ describe("browserHost", () => {
     ]).toEqual([["badge", "copy", "download", "openExternal"], true, "unsupported"]);
   });
 
+  it("tells what the app can do for other computers by the version of its mark", () => {
+    const win = page();
+    const agent = vi.spyOn(win.navigator, "userAgent", "get");
+    const can = ["", " BazhenComputers/1", " BazhenComputers/1.1"].map((mark) => {
+      agent.mockReturnValue(`Chrome/150.0.0.0${mark}`);
+      return [...browserHost(win).capabilities].filter((one) => /Computers?$/.test(one));
+    });
+    expect(can).toEqual([[], ["addComputer"], ["addComputer", "manageComputers"]]);
+  });
+
   it("copies a text, or one still to come, which it asks the browser for at once", async () => {
     const win = page();
     const asked: unknown[] = [];

@@ -70,6 +70,7 @@ export function fakeHost(
     },
     download: () => undefined,
     addComputer: () => undefined,
+    manageComputers: () => undefined,
   };
   return { host, notified, badges, names, copied, opened, stored, page, show };
 }

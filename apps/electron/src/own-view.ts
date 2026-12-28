@@ -48,10 +48,14 @@ export function ownView(page: string, hears: (what: string, fields: URLSearchPar
       document.head.append(rules);
     }`);
   let isLoaded = false;
+  /** What is to have the focus once the page is there. */
+  let wanted: string | null = null;
+  const focus = (id: string) => run(`document.getElementById(${JSON.stringify(id)})?.focus()`);
   webContents.on("did-finish-load", () => {
     isLoaded = true;
     dress();
     put();
+    if (wanted !== null) focus(wanted);
   });
   webContents.loadURL(page).catch(() => undefined);
   return {
@@ -66,7 +70,10 @@ export function ownView(page: string, hears: (what: string, fields: URLSearchPar
       rules = next;
       if (isLoaded) dress();
     },
-    focus: (id: string) => run(`document.getElementById(${JSON.stringify(id)})?.focus()`),
+    focus(id: string) {
+      if (isLoaded) focus(id);
+      else wanted = id;
+    },
     /** Has nothing in it focused, so that no key does anything there. */
     blur: () => run("document.activeElement?.blur()"),
     /** Whether it is before the person, as Chromium tells every page. */

@@ -41,6 +41,7 @@ const pageOf = (app: ElectronApplication, title: string) =>
   });
 const strip = (app: ElectronApplication) => pageOf(app, "Computers");
 const form = (app: ElectronApplication) => pageOf(app, "Add a computer");
+const manager = (app: ElectronApplication) => pageOf(app, "Manage computers");
 /** Another computer's page, which hasn't the mark this computer's own finds in its browser's name. */
 const otherPage = ({ app }: Desktop) =>
   found(async () => {
@@ -151,6 +152,32 @@ const noticeOf = (app: ElectronApplication, heading: string) =>
     }
     return null;
   });
+/** Presses Escape in `page`. From main, as Playwright's own keys don't pass by it. */
+const escape = (app: ElectronApplication, page: Page) =>
+  app.evaluate(({ webContents }, url) => {
+    const shown = webContents.getAllWebContents().find((one) => one.getURL() === url);
+    shown?.sendInputEvent({ type: "keyDown", keyCode: "Escape" });
+  }, page.url());
+/** What has the focus in `page`, as a screen reader names it. */
+const focusIn = (page: Page) =>
+  page.evaluate(() => {
+    const at = document.activeElement;
+    return at?.getAttribute("aria-label") ?? at?.textContent;
+  });
+/** Adds a second computer, called Mac, once there is a strip. */
+async function addMac(desktop: Launcher, app: ElectronApplication) {
+  const mac = await serve();
+  mac.admit(PASS);
+  const daemonId = `host_${"2".repeat(32)}`;
+  desktop.other("my-mac", { daemonId, port: portOf(mac), pass: PASS, name: "Mac" });
+  await press(await strip(app), "Add a computer");
+  const at = await form(app);
+  await write(at, SSH, "my-mac");
+  await press(at, "Add");
+  await expect
+    .poll(async () => texts(await strip(app), "nav a span"))
+    .toEqual(["PC", "dev box", "Mac"]);
+}
 const keptIn = (desktop: Launcher) => join(desktop.data, "computers.json");
 
 /** The app on this computer's page, with a dev box that ssh reaches. */
@@ -236,11 +263,7 @@ test("says why a computer isn't added, and leaves the form with Escape", async (
   await write(at, SSH, "my-dev-box");
   await at.keyboard.press("Enter");
   await expect.poll(says).toEqual(["That is dev box, which is here already."]);
-  // From main, as Playwright's own keys don't pass by it.
-  await running.app.evaluate(({ webContents }, url) => {
-    const shown = webContents.getAllWebContents().find((one) => one.getURL() === url);
-    shown?.sendInputEvent({ type: "keyDown", keyCode: "Escape" });
-  }, at.url());
+  await escape(running.app, at);
   await expect.poll(() => isSeen(running, other)).toBe(true);
 });
 
@@ -285,8 +308,9 @@ test("lets another computer's page reach nothing but its own address", async ({ 
     [watched.origin, here.origin],
   );
   expect(got).toEqual(Array.from({ length: 6 }, () => "stopped"));
-  // It can't have the app add a computer, and opens no browser while it isn't seen.
+  // It can't have the app add or list computers, and opens no browser while it isn't seen.
   await press(other, "Add a computer");
+  await press(other, "Manage computers");
   await other.waitForTimeout(500);
   await expect.poll(() => isSeen(running, other)).toBe(true);
   await press(await strip(running.app), "PC");
@@ -962,17 +986,9 @@ test("has the computers in the order the person drags them to, and at the next s
   const { running } = await beside(desktop);
   const { app } = running;
   await add(running);
-  const mac = await serve();
-  mac.admit(PASS);
-  const macId = `host_${"2".repeat(32)}`;
-  desktop.other("my-mac", { daemonId: macId, port: portOf(mac), pass: PASS, name: "Mac" });
+  await addMac(desktop, app);
   const tiles = await strip(app);
-  await press(tiles, "Add a computer");
-  const at = await form(app);
-  await write(at, SSH, "my-mac");
-  await press(at, "Add");
   const names = () => texts(tiles, "nav a span");
-  await expect.poll(names).toEqual(["PC", "dev box", "Mac"]);
   const middles = await tiles.evaluate(() =>
     [...document.querySelectorAll("nav a")].map((one) => {
       const box = one.getBoundingClientRect();
@@ -1013,4 +1029,100 @@ test("has the computers in the order the person drags them to, and at the next s
   await press(tiles, "dev box", "right");
   await expect.poll(names).toEqual(["PC", "dev box", "Mac"]);
   expect(kept()).toMatchObject([{ name: "dev box" }, { name: "Mac" }]);
+});
+
+test("removes a computer that can't be reached from the page to manage them, by keys alone", async ({
+  desktop,
+  session,
+}) => {
+  const { there, running } = await beside(desktop);
+  const { app, page } = running;
+  await add(running);
+  const other = await otherPage(running);
+  desktop.other("my-dev-box", { daemonId: ID, port: portOf(there), pass: PASS, isGone: true });
+  await press(await strip(app), "PC");
+  await press(page, "Manage computers");
+  const list = await manager(app);
+  await expect.poll(() => isSeen(running, list)).toBe(true);
+  await expect
+    .poll(() => texts(list, "li:last-child p"))
+    .toEqual(["ssh my-dev-box", "Can't be reached now"]);
+  await expect.poll(() => focusIn(list)).toBe("Manage computers");
+  if (session === "x11") await expect.poll(() => keyboardIn(app)).toBe("the app's own");
+  await saysYes(app);
+  // Alone, it has nowhere to be moved to.
+  await list.keyboard.press("Tab");
+  expect(await focusIn(list)).toBe("Remove, dev box");
+  await list.keyboard.press("Space");
+  await expect.poll(() => texts(list, "h2")).toEqual(["PC"]);
+  await expect.poll(() => focusIn(list)).toBe("Manage computers");
+  expect(JSON.parse(readFileSync(keptIn(desktop), "utf8"))).toEqual([]);
+  await expect.poll(() => other.isClosed()).toBe(true);
+  expect(await isSeen(running, list)).toBe(true);
+  await escape(app, list);
+  await expect.poll(() => isSeen(running, page)).toBe(true);
+});
+
+test("asks once about a removal, however often its button is pressed", async ({ desktop }) => {
+  const { running } = await beside(desktop);
+  const { app, page } = running;
+  await add(running);
+  await otherPage(running);
+  await app.evaluate(({ dialog }) => {
+    globalThis.went = [];
+    dialog.showMessageBox = (_window: unknown, options?: { message: string }) => {
+      globalThis.went.push(options?.message ?? "");
+      return new Promise(() => undefined);
+    };
+  });
+  await press(await strip(app), "PC");
+  await press(page, "Manage computers");
+  const list = await manager(app);
+  await press(list, "Remove, dev box");
+  await press(list, "Remove, dev box");
+  await list.waitForTimeout(300);
+  expect(await app.evaluate(() => globalThis.went)).toEqual(["Remove dev box (ssh my-dev-box)?"]);
+});
+
+test("moves a computer on the page to manage them, with the focus on its button", async ({
+  desktop,
+}) => {
+  const { running } = await beside(desktop);
+  const { app, page } = running;
+  await add(running);
+  await addMac(desktop, app);
+  await press(await strip(app), "PC");
+  await press(page, "Manage computers");
+  const list = await manager(app);
+  await expect.poll(() => texts(list, "h2")).toEqual(["PC", "dev box", "Mac"]);
+  await press(list, "Move Mac up, place 2 of 2");
+  await expect.poll(() => texts(list, "h2")).toEqual(["PC", "Mac", "dev box"]);
+  // It can go no further up, so the way back has the focus.
+  await expect.poll(() => focusIn(list)).toBe("Move Mac down, place 1 of 2");
+  const kept = () => JSON.parse(readFileSync(keptIn(desktop), "utf8"));
+  expect(kept()).toMatchObject([{ name: "Mac" }, { name: "dev box" }]);
+  expect(await texts(await strip(app), "nav a span")).toEqual(["PC", "Mac", "dev box"]);
+  await list.keyboard.press("Enter");
+  await expect.poll(() => texts(list, "h2")).toEqual(["PC", "dev box", "Mac"]);
+  await expect.poll(() => focusIn(list)).toBe("Move Mac up, place 2 of 2");
+  expect(kept()).toMatchObject([{ name: "dev box" }, { name: "Mac" }]);
+});
+
+test("comes back to the page to manage them from the form it opened", async ({ desktop }) => {
+  const { running } = await beside(desktop);
+  const { app, page } = running;
+  await press(page, "Manage computers");
+  const list = await manager(app);
+  await expect
+    .poll(() => texts(list, "main > p"))
+    .toEqual(["You have added no other computer yet."]);
+  await press(list, "Add a computer");
+  const at = await form(app);
+  await expect.poll(() => isSeen(running, at)).toBe(true);
+  expect(await isSeen(running, list)).toBe(false);
+  await press(at, "Cancel");
+  await expect.poll(() => isSeen(running, list)).toBe(true);
+  await expect.poll(() => focusIn(list)).toBe("Add a computer");
+  await press(list, "Done");
+  await expect.poll(() => isSeen(running, page)).toBe(true);
 });

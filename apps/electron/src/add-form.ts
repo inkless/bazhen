@@ -37,9 +37,11 @@ ${isNamed ? field("name", "Name", name, isTrying, ' maxlength="64" autofocus') :
           ? "It has no name of its own yet. This one is for this app."
           : "Bazhen must be installed there. Your own ssh login is used: no code, no port."
   }</p>
-<div><a id="cancel" class="button" href="${asking("cancel")}">Cancel</a><button class="button"${isTrying ? " disabled" : ""}>Add</button></div>
+<div><a id="cancel" class="button" href="${asking("cancel")}">Cancel</a><button class="button main"${isTrying ? " disabled" : ""}>Add</button></div>
 </form>${
-    hasStrip ? '\n<p class="foot">To remove a computer later, right-click it in the strip.</p>' : ""
+    hasStrip
+      ? '\n<p class="foot">To remove a computer later, right-click it in the strip, or press Manage computers in Settings.</p>'
+      : ""
   }</main>`;
 }
 
@@ -53,12 +55,9 @@ input { box-sizing: border-box; width: 100%; min-height: 36px; margin-bottom: 4p
   background: var(--ground); color: inherit; font: var(--field); }
 input:focus-visible { outline: none; }
 input[readonly] { opacity: .65; }
-p { color: color-mix(in oklab, var(--text), var(--ground) 32%); overflow-wrap: anywhere; }
-.problem { color: light-dark(oklch(0.534 0.181 32.8), oklch(0.719 0.177 35)); }
+p:not(.problem) { color: color-mix(in oklab, var(--text), var(--ground) 32%); }
+p { overflow-wrap: anywhere; }
 form > div { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
-button.button { border-color: var(--text); background: var(--text); color: var(--ground); }
-button.button:hover { background: color-mix(in oklab, var(--text), var(--ground) 16%); }
-button:disabled { opacity: .5; }
 .foot { margin-top: 24px; padding-top: 12px; border-top: 1px solid var(--line); }`;
 
 /** The form's page. What it holds is put in it after, as it changes. */

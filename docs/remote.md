@@ -102,8 +102,11 @@ One that can't be reached is dimmed, and its page says why, in `ssh`'s own words
 what you type after `ssh` for it; where two names look alike, that stands under them too.
 
 Ctrl+Alt+1 to 9 go to the computer at that place, on a Mac ⌘⌥1 to 9. To change the order, drag one
-up or down, or right-click it for Move up and Move down. This computer stays the first. Moving and
-removing take a mouse for now.
+up or down, or right-click it for Move up and Move down. This computer stays the first.
+
+**Manage computers**, in this computer's Settings under Other computers, lists them all in the app:
+what you type after `ssh` for each, whether it can't be reached now, and buttons to move and to
+remove it. It all works by keyboard. Escape goes back.
 
 A red number counts what needs you on that computer, and the app's icon counts all of it. One that
 can't be reached has no number.
@@ -126,9 +129,9 @@ yourself first. For `http://localhost:3000` on the computer you reach by `ssh de
 ssh -N -L 127.0.0.1:3000:localhost:3000 dev-box
 ```
 
-To remove one, right-click it in the strip. The app forgets it, with all its page kept here, and
-takes itself off the list of devices there if that computer is reached just then. If it isn't, remove
-the app there too, in Settings under Devices.
+To remove one, press Remove in Manage computers, or right-click it in the strip. The app asks first,
+then forgets it, with all its page kept here, and takes itself off the list of devices there if that
+computer is reached just then. If it isn't, remove the app there too, in Settings under Devices.
 
 **What stays apart.** Each computer's page has storage of its own here, and reaches its own Bazhen
 and no other address: not this computer's, not another's, not the web. This computer may still look

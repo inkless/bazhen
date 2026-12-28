@@ -152,6 +152,7 @@ const PAGE = `<!doctype html>
 <h1>Stand-in</h1>
 <textarea aria-label="Terminal" rows="4" cols="60"></textarea>
 <a href="bazhen-app:add">Add a computer</a>
+<a href="bazhen-app:manage">Manage computers</a>
 <iframe title="A file" sandbox="" srcdoc="<p>written into the page</p>"></iframe>
 <script>
   window.keys = [];
