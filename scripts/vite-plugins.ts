@@ -2,10 +2,12 @@
 
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { readdir, readFile } from "node:fs/promises";
+import { readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import { gzip } from "node:zlib";
 import { filesHash } from "@bazhen/protocol/id";
 import type { Plugin, ProxyOptions } from "vite";
 import { answer, refuseUpgrade, servesHere } from "./vite-loopback.ts";
@@ -194,6 +196,50 @@ export const buildIdentity = (): Plugin => {
         if (id === "") this.error("the build made no page to name it by");
         this.emitFile({ type: "asset", fileName: BUILD_ID, source: `${id}\n` });
       },
+    },
+  };
+};
+
+/** A pack's first line, which crates/bazhen-daemon/src/web/packed.rs reads: its format's version. */
+const PACK_VERSION = "bazhen page 1";
+
+const gzipped = promisify(gzip);
+
+/** The files under `dir`, in the order of their paths from it, each part of one after a `/`. */
+async function filesUnder(dir: string): Promise<string[]> {
+  const entries = await readdir(dir, { recursive: true, withFileTypes: true });
+  return entries
+    .filter((entry) => entry.isFile())
+    .map((entry) => relative(dir, join(entry.parentPath, entry.name)).replaceAll("\\", "/"))
+    .toSorted();
+}
+
+/**
+ * Packs the build into one file beside its folder, `dist.pack` for `dist`, for a daemon that carries
+ * its page in its own program. It isn't in the folder, all of which the daemon of a checkout serves.
+ * A line says the format, one for each file its packed size and its path, an empty one ends them,
+ * and the files follow in that order, each gzipped. The pack of the build before goes first, so one
+ * that fails leaves none that a daemon could take for its own.
+ */
+export const packBuild = (): Plugin => {
+  let dist = "";
+  return {
+    name: "bazhen:pack-build",
+    apply: "build",
+    configResolved({ root, build }) {
+      dist = resolve(root, build.outDir);
+    },
+    async buildStart() {
+      await rm(`${dist}.pack`, { force: true });
+    },
+    async writeBundle() {
+      const names = await filesUnder(dist);
+      const files = await Promise.all(
+        names.map(async (name) => gzipped(await readFile(join(dist, name)), { level: 9 })),
+      );
+      const entries = names.map((name, i) => `${files[i]?.length} ${name}`);
+      const head = Buffer.from(`${[PACK_VERSION, ...entries].join("\n")}\n\n`);
+      await writeFile(`${dist}.pack`, Buffer.concat([head, ...files]));
     },
   };
 };

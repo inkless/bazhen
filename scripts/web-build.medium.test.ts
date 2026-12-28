@@ -1,12 +1,21 @@
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, posix, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { gunzipSync } from "node:zlib";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import webConfig from "../apps/web/vite.config.ts";
 import { SHIPPED_NOTICE, SYMBOLS_FILE, TEXT_FACES, textFile } from "./terminal-font.ts";
 import { fontFolders, licenceOut, pinOf } from "./tokens.ts";
-import { BUILD_ID, LICENCES, buildIdentity, packageOf } from "./vite-plugins.ts";
+import { BUILD_ID, LICENCES, buildIdentity, packBuild, packageOf } from "./vite-plugins.ts";
 import { WEB_PUBLIC, webPublicDir } from "./web-public.ts";
 
 type Vite = typeof import("../apps/web/node_modules/vite/dist/node/index.js");
@@ -150,6 +159,70 @@ it("apps/web's build names itself the same in its page as in the file the daemon
   expect(file).toBe(page);
 });
 
+/** What the pack beside the build in `outDir` holds: each file's path from the build's root, and it. */
+function unpacked(outDir: string): Map<string, Buffer> {
+  const pack = readFileSync(`${outDir}.pack`);
+  const end = pack.indexOf("\n\n");
+  const [version, ...entries] = pack.subarray(0, end).toString("utf8").split("\n");
+  if (version !== "bazhen page 1") throw new Error(`a pack that opens with ${version}`);
+  let at = end + 2;
+  const files = new Map<string, Buffer>();
+  for (const entry of entries) {
+    const [, size, name] = /^(\d+) (.+)$/.exec(entry) ?? [];
+    if (size === undefined || name === undefined) throw new Error(`a pack's entry "${entry}"`);
+    files.set(name, gunzipSync(pack.subarray(at, at + Number(size))));
+    at += Number(size);
+  }
+  if (at !== pack.length)
+    throw new Error(`a pack of ${pack.length} bytes whose files end at ${at}`);
+  return files;
+}
+
+/** Each file of the build in `outDir`, by its path from there. */
+const filesIn = (outDir: string) =>
+  new Map(
+    readdirSync(outDir, { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile())
+      .map((entry) => join(entry.parentPath, entry.name))
+      .toSorted()
+      .map((file) => [relative(outDir, file), readFileSync(file)] as const),
+  );
+
+it("apps/web's build is packed beside it, each file of it and no other, as it is", () => {
+  const outDir = join(scratch, "web");
+  const files = filesIn(outDir);
+  expect([...files.keys()]).toEqual(expect.arrayContaining(["index.html", "icon.svg", BUILD_ID]));
+  const packed = unpacked(outDir);
+  expect([...packed.keys()].toSorted()).toEqual([...files.keys()].toSorted());
+  expect([...files].filter(([name, held]) => !packed.get(name)?.equals(held))).toEqual([]);
+});
+
+it("packs a build again as what it now holds, with nothing of the one before", async () => {
+  await nameOf({ "index.html": "<!doctype html><title>one</title>" });
+  const outDir = join(scratch, "small", "dist");
+  const before = [...unpacked(outDir).keys()];
+  await nameOf({
+    "index.html": '<!doctype html><script type="module" src="/main.js"></script>',
+    "main.js": "console.log(2)",
+  });
+  const after = [...unpacked(outDir).keys()];
+  expect([before.length, after.length]).toEqual([2, 3]);
+  expect(after).toEqual([...filesIn(outDir).keys()]);
+});
+
+it("leaves no pack of the build before beside a build that fails", async () => {
+  await nameOf({ "index.html": "<!doctype html><title>one</title>" });
+  const pack = join(scratch, "small", "dist.pack");
+  expect(existsSync(pack)).toBe(true);
+  await expect(
+    nameOf({
+      "index.html": '<!doctype html><script type="module" src="/main.js"></script>',
+      "main.js": 'import "./gone.js"',
+    }),
+  ).rejects.toThrow("gone.js");
+  expect(existsSync(pack)).toBe(false);
+});
+
 /** What a small app of `files` is named, built where the one before was, as a checkout's is. */
 async function nameOf(files: Readonly<Record<string, string>>): Promise<string> {
   const vite: unknown = await import(
@@ -164,7 +237,7 @@ async function nameOf(files: Readonly<Record<string, string>>): Promise<string> 
     configFile: false,
     root,
     logLevel: "silent",
-    plugins: [buildIdentity()],
+    plugins: [buildIdentity(), packBuild()],
     build: { outDir, emptyOutDir: true },
   });
   return namesIn(outDir)[1];

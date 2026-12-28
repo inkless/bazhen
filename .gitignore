@@ -1,6 +1,8 @@
 .DS_Store
 node_modules/
 dist/
+# The web build packed into one file, for a daemon that carries its page in its program.
+dist.pack
 dist-gallery/
 coverage/
 *.tsbuildinfo

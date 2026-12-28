@@ -7,6 +7,7 @@ import {
   daemonProxy,
   leaveOut,
   loopbackOnly,
+  packBuild,
   protocolIdentity,
   quietClosedSockets,
   shipLicences,
@@ -55,7 +56,7 @@ export default defineConfig(({ mode }) => ({
     protocolIdentity(),
     leaveOut(UNUSED),
     shipLicences(),
-    ...(mode === "gallery" ? [] : [buildIdentity()]),
+    ...(mode === "gallery" ? [] : [buildIdentity(), packBuild()]),
     ...(mode === "gallery" ? [galleryHome()] : []),
   ],
   // The dev server lowers styles as the build does. Left to the browser, a colour with a value per
