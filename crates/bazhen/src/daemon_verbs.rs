@@ -331,7 +331,7 @@ pub(crate) fn doctor(daemon: &Daemon, out: &mut Out) -> Result<Exit, Failed> {
     )
 }
 
-/// Gives agents started from now on this shell's environment.
+/// Has the daemon ask the login shell anew what agents started from now on get.
 pub(crate) fn env_refresh(daemon: &Daemon, out: &mut Out) -> Result<Exit, Failed> {
     let env = std::env::vars_os()
         .map(|(k, v)| {
@@ -344,7 +344,14 @@ pub(crate) fn env_refresh(daemon: &Daemon, out: &mut Out) -> Result<Exit, Failed
     let request = EnvRefreshRequest {
         env: Record::new(env),
     };
-    let r: EnvRefreshResponse = daemon.post("/v1/daemon/env", &request, SLOW_CALL)?;
+    let r: EnvRefreshResponse = match daemon.post("/v1/daemon/env", &request, SLOW_CALL) {
+        // Why the login shell gave no environment is for the person to read.
+        Err(Failed::Rejected(rejection)) if let Some(said) = rejection.said() => {
+            out.err(&said);
+            return Ok(Exit::Failed);
+        }
+        answered => answered?,
+    };
     let removed: Vec<String> = r
         .removed
         .entries()
@@ -359,6 +366,10 @@ pub(crate) fn env_refresh(daemon: &Daemon, out: &mut Out) -> Result<Exit, Failed
     out.line(&format!(
         "environment refreshed: {} variables kept; removed: {removed}",
         r.kept
+    ));
+    out.line(&format!(
+        "  asked your login shell ({}), not this one: a variable set only here isn't in it",
+        r.shell
     ));
     if !r.refused.is_empty() {
         out.line(&format!(

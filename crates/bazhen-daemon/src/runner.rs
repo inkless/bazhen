@@ -61,10 +61,13 @@ pub(crate) async fn holders(startup: &Startup) -> Result<Runner, Refused> {
     let config = &settings.config;
     let exe = std::env::current_exe()
         .map_err(|err| Refused::Said(format!("bazhen can't find itself: {err}")))?;
-    // Captured once: shells get what a new terminal tab would, minus Bazhen's and the launching
-    // session's internals.
+    // Taken once: agents get what a new terminal of the person's would have, and shells what that
+    // terminal starts its own shell with.
     let source: Vec<_> = std::env::vars_os().collect();
-    let captured = env::capture(&source, &config.env_rules, jiff::Timestamp::now());
+    let asks: Arc<dyn env::Asks> = Arc::new(env::Here {
+        printer: exe.clone(),
+    });
+    let captured = env::at_start(&source, &config.env_rules, &*asks).await;
     let state = Path::new(&settings.paths.state);
     Step::Holder.begins();
     let install = holder::install(holder_source(&exe), state, startup.uid);
@@ -79,6 +82,7 @@ pub(crate) async fn holders(startup: &Startup) -> Result<Runner, Refused> {
     options.unavailable = install.reason().map(str::to_owned);
     options.install_dir = Some(state.join("holder"));
     options.env = runtime_env(&captured.env);
+    options.shell_env = runtime_env(&captured.shells);
     options.caps = Some(scope::TerminalCaps {
         terminal: config.terminal_caps.terminal.clone(),
         total: config.terminal_caps.total.clone(),
@@ -136,6 +140,7 @@ pub(crate) async fn holders(startup: &Startup) -> Result<Runner, Refused> {
         config: settings,
         install,
         capture: &captured,
+        asks,
         live: live.clone(),
         hook: hook.as_ref(),
         notifier: notifier
@@ -148,7 +153,7 @@ pub(crate) async fn holders(startup: &Startup) -> Result<Runner, Refused> {
         terminals: Arc::new(holder),
         budget: Arc::new(budget),
         doctor,
-        shell: login_shell(&captured.env),
+        shell: login_shell(&captured.shells),
         hook: hook_path,
         harnesses,
         live,

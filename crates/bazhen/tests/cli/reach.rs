@@ -242,7 +242,7 @@ fn reaches_the_callers_daemon_for_every_verb_but_start_never_the_homes() -> Res<
         )?
         .answer::<daemon::EnvRefreshResponse>(
             "POST /v1/daemon/env",
-            json!({ "capturedAt": "t", "kept": 1, "removed": {}, "refused": [], "unchanged": [] }),
+            json!({ "shell": "/bin/sh", "capturedAt": "t", "kept": 1, "removed": {}, "refused": [], "unchanged": [] }),
         )?
         .answer::<waits::WaitResponse>(
             "POST /v1/waits",

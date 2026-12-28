@@ -160,6 +160,34 @@ fn warns_of_the_hook_script_a_missing_config_and_says_a_capture_by_refresh() -> 
     )
 }
 
+#[test]
+fn says_which_login_shell_the_environment_came_from_or_that_it_is_an_agents_and_why() -> Res<()> {
+    let s = Scene::new()?;
+    let of_env = |asked: Value| -> Res<Vec<String>> {
+        let env = json!({
+            "env": { "capturedAt": "t", "source": "start", "kept": 3, "removed": {}, "asked": asked }
+        });
+        let out = doctored(&s, env)?.stdout;
+        let from = out.lines().skip_while(|l| !l.starts_with("environment:"));
+        Ok(from.take(2).map(str::to_owned).collect())
+    };
+    assert_eq!(
+        of_env(json!({ "shell": "/bin/fish" }))?,
+        [
+            "environment: captured t at start from your login shell (/bin/fish), 3 variables kept",
+            "  removed: none",
+        ]
+    );
+    assert_eq!(
+        of_env(json!({ "shell": "/bin/fish", "failed": "it hung", "inside": "agent" }))?,
+        [
+            "environment: captured t at start, 3 variables kept",
+            "  warning: your login shell (/bin/fish) gave no environment: it hung, so agents get the one of the agent Bazhen was started in; once it answers, run bazhen env refresh",
+        ]
+    );
+    Ok(())
+}
+
 /// Whether a Codex agent's commands could pass as the human's turns on whether the peer reader
 /// can tell Codex's app-server from another caller.
 #[test]

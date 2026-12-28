@@ -13,7 +13,7 @@ const DEV2: &str = "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d";
 const ENV: &str = "POST /v1/daemon/env";
 
 fn refreshed(kept: u32, removed: &Value, refused: &[&str], unchanged: &[&str]) -> Value {
-    json!({ "capturedAt": "t", "kept": kept, "removed": removed, "refused": refused, "unchanged": unchanged })
+    json!({ "shell": "/bin/fish", "capturedAt": "t", "kept": kept, "removed": removed, "refused": refused, "unchanged": unchanged })
 }
 
 fn device(id: &str, name: &str, expires_at: &str, origin: Option<&str>) -> Value {
@@ -46,6 +46,7 @@ fn env_refresh_sends_this_shells_whole_environment_and_says_what_became_of_it() 
             code: 0,
             stdout: format!(
                 "environment refreshed: 12 variables kept; removed: secrets 2\n  \
+                 asked your login shell (/bin/fish), not this one: a variable set only here isn't in it\n  \
                  left as they were (no process's environment can carry them): BAD=NAME\n  \
                  2 running agents keep their environment until respawned:\n    {AGENT}\n    {OTHER}\n"
             ),
@@ -59,8 +60,19 @@ fn env_refresh_sends_this_shells_whole_environment_and_says_what_became_of_it() 
         .answer::<daemon::EnvRefreshResponse>(ENV, refreshed(3, &json!({}), &[], &[]))?;
     assert_eq!(
         s.bazhen(&["env", "refresh"])?.stdout,
-        "environment refreshed: 3 variables kept; removed: none\n"
+        "environment refreshed: 3 variables kept; removed: none\n  \
+         asked your login shell (/bin/fish), not this one: a variable set only here isn't in it\n"
     );
+    Ok(())
+}
+
+#[test]
+fn env_refresh_says_in_the_daemons_words_alone_why_nothing_changed() -> Res<()> {
+    let s = Scene::new()?;
+    let why = "your login shell, /bin/fish, gave no environment: it ended without answering. Nothing changed";
+    s.daemon
+        .fail(ENV, 503, json!({ "error": "unavailable", "message": why }))?;
+    assert_eq!(s.bazhen(&["env", "refresh"])?, refused(format!("{why}\n")));
     Ok(())
 }
 

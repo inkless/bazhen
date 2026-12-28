@@ -10,6 +10,7 @@ const BEGINS: &str = "bazhen: starting: ";
 pub(crate) enum Step {
     Lock,
     Store,
+    Environment,
     Holder,
     Terminals,
     Agents,
@@ -17,9 +18,10 @@ pub(crate) enum Step {
 }
 
 impl Step {
-    const ALL: [Self; 6] = [
+    const ALL: [Self; 7] = [
         Self::Lock,
         Self::Store,
+        Self::Environment,
         Self::Holder,
         Self::Terminals,
         Self::Agents,
@@ -30,6 +32,7 @@ impl Step {
         match self {
             Self::Lock => "taking the start-up lock",
             Self::Store => "opening its store",
+            Self::Environment => "asking your login shell for its environment",
             Self::Holder => "installing its holder build",
             Self::Terminals => "resuming its terminals",
             Self::Agents => "resuming its agents' mail",

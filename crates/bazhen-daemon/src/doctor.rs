@@ -15,9 +15,10 @@ use axum::response::{IntoResponse, Response};
 use bazhen_harness::{BoxFuture, ChannelPort, Harness, Output, RunError, RunPort, ServerId};
 use bazhen_protocol::agents::HarnessId;
 use bazhen_protocol::daemon::{
-    AgentShell, AgentsSettings, CapturedEnv, Codex, ConfigFile, DoctorResponse, EnvRefreshRequest,
-    EnvRefreshResponse, EnvSource, ErrorCode, HookClient, NotificationPermission, Notifications,
-    OriginsFrom, Pairing, PairingMode, SocketConnections, ToolCalls, Web,
+    AgentShell, AgentsSettings, AskedShell, CapturedEnv, Codex, ConfigFile, DoctorResponse,
+    EnvRefreshRequest, EnvRefreshResponse, EnvSource, ErrorCode, HookClient,
+    NotificationPermission, Notifications, OriginsFrom, Pairing, PairingMode, SocketConnections,
+    ToolCalls, Web,
 };
 use bazhen_protocol::edge::edge;
 use bazhen_protocol::ids::AgentId;
@@ -26,7 +27,8 @@ use bazhen_protocol::record::Record;
 
 use crate::budget::Counts;
 use crate::callers::{Caller, caller_of};
-use crate::env::{Capture, EnvRules};
+use crate::env::login::Whence;
+use crate::env::{Answered, Asks, Capture, Env, EnvRules, LoginShell, Refreshed};
 use crate::holder::{Install, holder_doctor};
 use crate::hook_link::InstalledHook;
 use crate::in_force::Live;
@@ -66,6 +68,7 @@ pub(crate) struct Settled {
 pub(crate) struct Current {
     exe: PathBuf,
     rules: EnvRules,
+    asks: Arc<dyn Asks>,
     /// Whose launchers' commands are looked up in the environment agents are given now.
     live: Live,
     shown: StdMutex<Shown>,
@@ -93,10 +96,17 @@ fn count(n: usize) -> u64 {
 
 impl Current {
     /// What `capture` holds, for the daemon `exe`, refreshed under `rules`.
-    pub(crate) fn of(capture: &Capture, exe: &Path, rules: &EnvRules, live: Live) -> Self {
+    pub(crate) fn of(
+        capture: &Capture,
+        exe: &Path,
+        rules: &EnvRules,
+        asks: Arc<dyn Asks>,
+        live: Live,
+    ) -> Self {
         Self {
             exe: exe.to_owned(),
             rules: rules.clone(),
+            asks,
             live,
             shown: StdMutex::new(Shown {
                 env: CapturedEnv {
@@ -104,6 +114,7 @@ impl Current {
                     source: EnvSource::Start,
                     kept: count(capture.env.len()),
                     removed: Record::new(capture.removed.clone()),
+                    asked: capture.asked.as_ref().map(asked_shell),
                 },
                 agent_cli: crate::agent_cli::Lookup::of(&capture.env, exe),
             }),
@@ -116,12 +127,36 @@ impl Current {
         (shown.env.clone(), shown.agent_cli.clone())
     }
 
-    /// Replaces the environment with `given`, filtered as a capture is: for new terminals, which
-    /// `terminals` starts, and for doctor, both in one step under one lock, so no two refreshes
-    /// leave them apart, each with the time it was taken. What no environment can carry is left
-    /// out and named.
-    pub(crate) fn refresh(&self, given: &[(String, String)], terminals: &dyn Terminals) -> Refresh {
-        let refreshed = crate::env::refreshed(given, &self.rules);
+    /// Asks the login shell anew, for whoever ran `bazhen env refresh` in `given`, and replaces the
+    /// environment with its answer. Where it gives none, nothing changes, and it says why.
+    pub(crate) async fn refresh(
+        &self,
+        given: &[(String, String)],
+        terminals: &dyn Terminals,
+    ) -> Result<Refresh, String> {
+        let raw: Env = given.iter().map(|(n, v)| (n.into(), v.into())).collect();
+        let whence = Whence::of(&raw);
+        let starter = crate::env::refreshed(given, &self.rules).filtered.env;
+        let Answered { shell, base, env } = self.asks.ask(&starter, whence, &self.rules).await;
+        match env {
+            Ok(refreshed) => Ok(self.replace(shell, &base, refreshed, terminals)),
+            Err(failed) => Err(format!(
+                "your login shell, {shell}, gave no environment: {}. Nothing changed",
+                failed.why()
+            )),
+        }
+    }
+
+    /// Replaces the environment with what `shell` answered over `base`: for new agents, for new
+    /// shells, which start from `base`, and for doctor, all in one step under one lock, so no two
+    /// refreshes leave them apart, each with the time it was taken.
+    fn replace(
+        &self,
+        shell: String,
+        base: &Env,
+        refreshed: Refreshed,
+        terminals: &dyn Terminals,
+    ) -> Refresh {
         let env = &refreshed.filtered.env;
         let mut shown = self.shown.lock().unwrap_or_else(PoisonError::into_inner);
         let captured = CapturedEnv {
@@ -129,23 +164,39 @@ impl Current {
             source: EnvSource::Refresh,
             kept: count(env.len()),
             removed: Record::new(refreshed.filtered.removed.clone()),
+            asked: Some(AskedShell {
+                shell: shell.clone(),
+                failed: None,
+                inside: None,
+            }),
         };
-        terminals.replace_env(crate::holder::runtime_env(env));
+        let of = crate::holder::runtime_env;
+        terminals.replace_env(of(env), of(base));
         self.live.now().launchers.look_in(env);
         *shown = Shown {
             env: captured.clone(),
             agent_cli: crate::agent_cli::Lookup::of(env, &self.exe),
         };
         Refresh {
+            shell,
             captured,
             refused: refreshed.refused,
         }
     }
 }
 
+fn asked_shell(asked: &LoginShell) -> AskedShell {
+    AskedShell {
+        shell: asked.shell.clone(),
+        failed: asked.fallback.map(|f| f.why.why().to_owned()),
+        inside: asked.fallback.and_then(|f| f.inside),
+    }
+}
+
 /// What a refresh replaced the environment with, as doctor shows it, and the names it left out.
 #[derive(Debug)]
 pub(crate) struct Refresh {
+    pub(crate) shell: String,
     pub(crate) captured: CapturedEnv,
     pub(crate) refused: Vec<String>,
 }
@@ -173,12 +224,13 @@ fn notifications(notifier: Option<&Path>) -> Notifications {
 }
 
 /// What the start-up settings say, for [`Settled`].
-#[derive(Debug)]
 pub(crate) struct Settings<'a> {
     pub(crate) exe: &'a Path,
     pub(crate) config: &'a crate::config::Settings,
     pub(crate) install: Install,
     pub(crate) capture: &'a Capture,
+    /// What a refresh asks.
+    pub(crate) asks: Arc<dyn Asks>,
     pub(crate) live: Live,
     /// The hook client this start installed, or none when none is built.
     pub(crate) hook: Option<&'a InstalledHook>,
@@ -246,6 +298,7 @@ impl Settled {
                 capture,
                 settings.exe,
                 &config.env_rules,
+                settings.asks,
                 settings.live,
             )),
             // Found once the daemon calls itself, after its settings are read.
@@ -486,10 +539,11 @@ async fn codex(shared: &Shared, agent: bool) -> Option<Codex> {
     })
 }
 
-/// `POST /v1/daemon/env`, on the socket alone: the environment of the shell running `bazhen env
-/// refresh` replaces the one new terminals start from, and the one doctor shows. It holds the
-/// user's every variable, so it is used and dropped: never logged, traced or kept, and a body
-/// that isn't one is refused in words that quote none of it.
+/// `POST /v1/daemon/env`, on the socket alone: the login shell is asked anew, in the session of the
+/// shell running `bazhen env refresh`, and its answer replaces the environment new terminals start
+/// from, and the one doctor shows. What that shell sent holds the user's every variable, so it is
+/// used and dropped: never logged, traced or kept, and a body that isn't one is refused in words
+/// that quote none of it.
 pub(crate) async fn refresh_env(State(shared): State<Shared>, body: Bytes) -> Response {
     let Ok(req) = edge::<EnvRefreshRequest>(&body) else {
         return fail(
@@ -503,7 +557,18 @@ pub(crate) async fn refresh_env(State(shared): State<Shared>, body: Bytes) -> Re
     };
     let refresh = settled
         .current
-        .refresh(req.env.entries(), &**shells.terminals());
+        .refresh(req.env.entries(), &**shells.terminals())
+        .await;
+    let refresh = match refresh {
+        Ok(refresh) => refresh,
+        Err(why) => {
+            return fail(
+                StatusCode::SERVICE_UNAVAILABLE,
+                ErrorCode::Unavailable,
+                &why,
+            );
+        }
+    };
     // Read once the environment is replaced: an agent starting after is told it has the new one.
     let live = shared.store.run(|store| store.reads().live_agents()).await;
     let live = match live {
@@ -511,8 +576,13 @@ pub(crate) async fn refresh_env(State(shared): State<Shared>, body: Bytes) -> Re
         Ok(Err(err)) => return internal(&err),
         Err(err) => return internal(&err),
     };
-    let Refresh { captured, refused } = refresh;
+    let Refresh {
+        shell,
+        captured,
+        refused,
+    } = refresh;
     axum::Json(EnvRefreshResponse {
+        shell,
         captured_at: captured.captured_at,
         kept: captured.kept,
         removed: captured.removed,

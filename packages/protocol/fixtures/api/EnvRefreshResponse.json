@@ -2,6 +2,7 @@
   {
     "name": "example 1",
     "wire": {
+      "shell": "/usr/bin/fish",
       "capturedAt": "2026-11-16T12:00:00.000Z",
       "kept": 12,
       "removed": {
@@ -15,6 +16,7 @@
       ]
     },
     "parsed": {
+      "shell": "/usr/bin/fish",
       "capturedAt": "2026-11-16T12:00:00.000Z",
       "kept": 12,
       "removed": {
@@ -31,6 +33,7 @@
   {
     "name": "example 1, with a field no version defines in each of its objects",
     "wire": {
+      "shell": "/usr/bin/fish",
       "capturedAt": "2026-11-16T12:00:00.000Z",
       "kept": 12,
       "removed": {
@@ -49,6 +52,7 @@
       }
     },
     "parsed": {
+      "shell": "/usr/bin/fish",
       "capturedAt": "2026-11-16T12:00:00.000Z",
       "kept": 12,
       "removed": {

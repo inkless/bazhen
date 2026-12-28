@@ -13,6 +13,7 @@ use crate::config::check::check;
 use crate::config::{InvalidConfig, OriginsFrom, Settings, load_settings};
 use crate::detach::{Detach, SESSION_ARG, WAITS, detach};
 use crate::env::Env;
+use crate::env::login::{PRINT_ARG, print};
 use crate::layer::Layer;
 use crate::private_dir::ensure_private_dir;
 use crate::serve::{Startup, serve};
@@ -31,6 +32,8 @@ enum Verb {
     Start,
     /// Say what is wrong with the config file, and start nothing.
     Check,
+    /// Print the environment, for the login shell a daemon asks for it.
+    Environment,
 }
 
 fn verb(args: &[OsString]) -> Option<Verb> {
@@ -39,6 +42,7 @@ fn verb(args: &[OsString]) -> Option<Verb> {
         [one] if one == SESSION_ARG => Some(Verb::Detached),
         [one] if one == "start" => Some(Verb::Start),
         [one] if one == "check" => Some(Verb::Check),
+        [one] if one == PRINT_ARG => Some(Verb::Environment),
         _ => None,
     }
 }
@@ -63,6 +67,10 @@ pub fn run(args: &[OsString], layers: &'static [Layer]) -> ExitCode {
         let _ = writeln!(err, "{USAGE}");
         return ExitCode::from(2);
     };
+    if verb == Verb::Environment {
+        let printed = print(std::env::vars_os(), &mut std::io::stdout());
+        return ExitCode::from(u8::from(printed.is_err()));
+    }
     let uid = rustix::process::getuid().as_raw();
     let inputs = Inputs::current(None, uid);
     if verb == Verb::Check {
@@ -199,6 +207,7 @@ mod tests {
                 verb(&args(&["start"])),
                 verb(&args(&["--session"])),
                 verb(&args(&["check"])),
+                verb(&args(&["--environment"])),
                 verb(&args(&["check", "now"])),
                 verb(&args(&["start", "now"])),
                 verb(&args(&["stop"])),
@@ -208,6 +217,7 @@ mod tests {
                 Some(Verb::Start),
                 Some(Verb::Detached),
                 Some(Verb::Check),
+                Some(Verb::Environment),
                 None,
                 None,
                 None

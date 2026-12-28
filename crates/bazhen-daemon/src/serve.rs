@@ -1441,6 +1441,7 @@ mod tests {
             config: &startup.settings,
             install: crate::holder::Install::None("no build".to_owned()),
             capture: &captured,
+            asks: Arc::new(crate::env::tests::Echo),
             live: live.clone(),
             hook: None,
             notifier: Some(Path::new("/usr/bin/notify-send")),
@@ -2284,6 +2285,7 @@ mod tests {
             config: &startup.settings,
             install: crate::holder::Install::None("no build".to_owned()),
             capture: &captured,
+            asks: Arc::new(crate::env::tests::Echo),
             live: Live::new(InForce {
                 found: true,
                 launchers: gateway,
@@ -2363,7 +2365,7 @@ mod tests {
         let (bin, cli) = a_bazhen_in(home.path());
         let path = bin.to_string_lossy().into_owned();
         let sent = serde_json::json!({
-            "env": { "HOME": "/new", "PATH": path, "TMUX": "/tmp/t", "A=B": "x" }
+            "env": { "HOME": "/new", "PATH": path, "CLAUDECODE": "1", "A=B": "x" }
         })
         .to_string();
         let before = jiff::Timestamp::now();
@@ -2386,6 +2388,8 @@ mod tests {
             ("HOME".to_owned(), "/new".to_owned()),
             ("PATH".to_owned(), path.clone()),
         ]);
+        let mut agents = to.clone();
+        agents.insert("FROM_RC".to_owned(), "1".to_owned());
         assert_eq!(
             (
                 status,
@@ -2397,11 +2401,11 @@ mod tests {
             ),
             (
                 200,
-                &serde_json::json!(2),
+                &serde_json::json!(3),
                 &serde_json::json!({ "TMUX": 1 }),
-                &serde_json::json!(["A=B"]),
+                &serde_json::json!(["__proto__"]),
                 &serde_json::json!([agent(1), agent(3)]),
-                vec![to],
+                vec![[agents, to]],
             )
         );
         // Taken as it refreshed, to the millisecond: not when the daemon started.
@@ -2420,8 +2424,37 @@ mod tests {
                 true,
                 found.to_str(),
                 &serde_json::json!({
-                    "capturedAt": at, "source": "refresh", "kept": 2, "removed": { "TMUX": 1 }
+                    "capturedAt": at, "source": "refresh", "kept": 3, "removed": { "TMUX": 1 },
+                    "asked": { "shell": "/bin/echo-sh" }
                 }),
+            )
+        );
+    }
+
+    #[test]
+    fn changes_nothing_where_the_login_shell_gives_a_refresh_no_environment_and_says_why() {
+        let home = TempDir::new("refresh-hung");
+        let startup = startup(home.path());
+        let path = home.path().join("bazhen.db");
+        let (store, thread) =
+            crate::writer::start(bazhen_store::Store::open(&path).unwrap(), &path).unwrap();
+        let fake = crate::terminals::fake::Fake::default();
+        let shared = doctored(&startup, &store, &fake);
+        let body = r#"{"env":{"HANGS":"1"}}"#;
+        let answer = runtime().block_on(answered(refresh(&shared, body)));
+        thread.finish();
+        assert_eq!(
+            (answer, fake.state.lock().unwrap().envs.len()),
+            (
+                (
+                    503,
+                    serde_json::json!({
+                        "error": "unavailable",
+                        "message": "your login shell, /bin/echo-sh, gave no environment: it didn't \
+                                    answer within 10 s. Nothing changed"
+                    })
+                ),
+                0
             )
         );
     }

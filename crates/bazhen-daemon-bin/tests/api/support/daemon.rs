@@ -215,6 +215,7 @@ impl Daemon {
         std::os::unix::fs::symlink(&daemon.cli, link)?;
         [daemon.port] = port::free()?;
         daemon.by_cli = true;
+        daemon.login_env(&[])?;
         Ok(daemon)
     }
 
@@ -1400,6 +1401,30 @@ impl Daemon {
             super::programs::shell_word(&self.home.display().to_string()),
             words.join(" ")
         )
+    }
+
+    /// The PATH in the daemon's environment.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn path(&self) -> Res<&str> {
+        let path = self.env.iter().find(|(name, _)| name == "PATH");
+        Ok(path.ok_or("the daemon has no PATH")?.1.as_str())
+    }
+
+    /// Has the person's login files set `env` over the daemon's environment, in each shell but
+    /// fish, for what asks the login shell from now on.
+    pub(crate) fn login_env(&self, env: &[(&str, &str)]) -> Res<()> {
+        let own = self.env.iter().map(|(n, v)| (n.as_str(), v.as_str()));
+        let lines: Vec<String> = own
+            .chain(env.iter().copied())
+            // The one they run in, which knows its own name.
+            .filter(|(name, _)| *name != "SHELL")
+            .map(|(name, value)| format!("export {name}={}\n", super::programs::shell_word(value)))
+            .collect();
+        let lines = lines.concat();
+        for file in [".profile", ".zprofile"] {
+            fs::write(self.home.join(file), &lines)?;
+        }
+        Ok(())
     }
 
     /// `bazhen start` with `env` over the daemon's environment, as a user starts it, run again on

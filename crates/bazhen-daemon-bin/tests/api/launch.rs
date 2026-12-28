@@ -64,8 +64,8 @@ fn names_the_program_a_launch_failed_for_want_of_for_each_harness() {
     });
     let unfound = |name: &str, program: &str| {
         let why = format!(
-            "Bazhen can't find {name}: it isn't installed, or isn't on the PATH Bazhen was started \
-             with. Once `{program}` runs in a terminal, run `bazhen env refresh` there"
+            "Bazhen can't find {name}: it isn't installed, or isn't on the PATH agents get. \
+             Once `{program}` runs in a new terminal of yours, run `bazhen env refresh`"
         );
         (502, ErrorCode::LaunchFailed, why)
     };

@@ -307,8 +307,8 @@ impl Launchers {
             return None;
         }
         Some(format!(
-            "Bazhen can't find {name}: it isn't installed, or isn't on the PATH Bazhen was started \
-             with. Once `{program}` runs in a terminal, run `bazhen env refresh` there"
+            "Bazhen can't find {name}: it isn't installed, or isn't on the PATH agents get. \
+             Once `{program}` runs in a new terminal of yours, run `bazhen env refresh`"
         ))
     }
 
@@ -628,8 +628,8 @@ mod tests {
         let unfound = |world: &World| HarnessId::ALL.map(|tool| world.launchers().unfound(tool));
         let says = |name: &str, program: &str| {
             Some(format!(
-                "Bazhen can't find {name}: it isn't installed, or isn't on the PATH Bazhen was \
-                 started with. Once `{program}` runs in a terminal, run `bazhen env refresh` there"
+                "Bazhen can't find {name}: it isn't installed, or isn't on the PATH agents get. \
+             Once `{program}` runs in a new terminal of yours, run `bazhen env refresh`"
             ))
         };
         let codex = says("Codex", "codex");
