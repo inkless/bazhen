@@ -43,6 +43,7 @@ use crate::program_routes;
 use crate::programs::Programs;
 use crate::shell_routes;
 use crate::shells::Shells;
+use crate::stays::Stays;
 use crate::terminal_routes;
 use crate::waits::On;
 use crate::writer::Writer;
@@ -368,6 +369,24 @@ pub fn fail(status: StatusCode, error: ErrorCode, message: &str) -> Response {
         message: message.to_owned(),
         busy: None,
         fields: None,
+        closing: None,
+    };
+    (status, axum::Json(body)).into_response()
+}
+
+/// [`fail`] for a close that stands, as it was recorded before it failed: `stays` finishes it.
+pub(crate) fn fail_closing(
+    status: StatusCode,
+    error: ErrorCode,
+    message: &str,
+    stays: &Stays,
+) -> Response {
+    let body = ErrorResponse {
+        error,
+        message: message.to_owned(),
+        busy: None,
+        fields: None,
+        closing: Some(stays.alone()),
     };
     (status, axum::Json(body)).into_response()
 }
@@ -383,6 +402,7 @@ pub fn fail_fields(status: StatusCode, error: ErrorCode, fields: Vec<FieldRefuse
         message: each.join("; "),
         busy: None,
         fields: Some(fields),
+        closing: None,
     };
     (status, axum::Json(body)).into_response()
 }
@@ -1740,19 +1760,104 @@ mod tests {
         });
         let third = close(beside_lost);
 
-        let refusal = |agent: &AgentId| {
-            (
-                409,
-                refused(
-                    "server_unconfirmed",
-                    &format!(
-                        "nothing shows that all agent {agent} runs has ended, which only the \
-                         human can settle: ask them to close the agent"
-                    ),
-                ),
-            )
+        let stays = |agent: &AgentId| {
+            let message = format!(
+                "agent {agent} stays closing, and nothing shows yet that all it runs has ended. \
+                 Bazhen finishes the close by itself once the terminal answers. If it stays so, \
+                 only the human can settle it: ask them."
+            );
+            (409, stands("server_unconfirmed", &message))
         };
-        assert_eq!([first, second, third], agents.each_ref().map(refusal));
+        // Refused before anything was recorded, as its shell can't be read.
+        let nothing_done = refused(
+            "server_unconfirmed",
+            &format!(
+                "nothing shows that all agent {beside_lost} runs has ended, which only the human \
+                 can settle: ask them to close the agent"
+            ),
+        );
+        assert_eq!(
+            [first, second, third],
+            [stays(lost), stays(unservable), (409, nothing_done)]
+        );
+    }
+
+    /// What a close that stands is answered with, saying `message`.
+    fn stands(error: &str, message: &str) -> Value {
+        let closing = "Bazhen finishes the close by itself once the terminal answers.";
+        json!({ "error": error, "message": message, "closing": closing })
+    }
+
+    #[test]
+    fn says_an_agents_close_it_couldnt_finish_stands_and_the_watch_finishes_it() {
+        use crate::testing::stub_harness::{StubHarness, pull};
+        let f = crate::agents::tests::stubbed(&StubHarness::new(pull()));
+        let agent = f.launched_by(None, "k-1");
+        f.fake().set(|state| state.fail_closes = true);
+        let answered = commanded(&f, None, &agent, "close", &json!({}));
+        let tick = || {
+            crate::testing::runtime().block_on(f.agents.tick());
+            closers(&f, "agent.closed").len()
+        };
+        let still = tick();
+        f.fake().set(|state| state.fail_closes = false);
+        assert_eq!(
+            (answered, still, tick()),
+            (
+                (
+                    503,
+                    stands(
+                        "unavailable",
+                        &format!(
+                            "could not reach the environment running agent {agent}: the fake is \
+                             unreachable. It stays closing. Bazhen finishes the close by itself \
+                             once the terminal answers."
+                        )
+                    )
+                ),
+                0,
+                1
+            )
+        );
+    }
+
+    #[test]
+    fn says_a_shells_close_it_couldnt_finish_stands_and_a_later_tick_finishes_it() {
+        use bazhen_protocol::shells::TerminalState;
+        let h = crate::shells::tests::setup(100);
+        let id = crate::testing::runtime().block_on(h.open("o")).unwrap();
+        let mut shared = Shared::new("f".repeat(64).as_str(), Stop::default(), h.store.clone());
+        shared.shells = Some(Arc::clone(&h.shells));
+        h.fake.set(|state| state.fail_closes = true);
+        let body = json!({ "idempotencyKey": "c-1", "generation": 0 });
+        let answered = send(
+            socket_router(shared),
+            post(&format!("/v1/shells/{id}/close"), &[], &body),
+        );
+        let tick = || {
+            crate::testing::runtime().block_on(h.shells.reconcile_again());
+            h.state_of(&id)
+        };
+        let still = tick();
+        h.fake.set(|state| state.fail_closes = false);
+        assert_eq!(
+            (answered, still, tick()),
+            (
+                (
+                    503,
+                    stands(
+                        "unavailable",
+                        &format!(
+                            "could not reach the environment running shell {id}: the fake is \
+                             unreachable. It stays closing. Bazhen finishes the close by itself \
+                             once the terminal answers."
+                        )
+                    )
+                ),
+                Some(TerminalState::Closing),
+                Some(TerminalState::Closed)
+            )
+        );
     }
 
     /// Respawns `agent` over the socket with `key` at `generation`.

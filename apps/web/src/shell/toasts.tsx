@@ -29,6 +29,18 @@ export const failedFor = (what: string, whom: ReactNode): ReactNode => (
   </>
 );
 
+/** What is read in the time most toasts show, in characters. */
+const READ_AT_ONCE = 100;
+
+/** How long a longer one shows, in ms, as it says how to force the close too. */
+const LONG_MS = 15_000;
+
+/** The toast on a close of `whom` that stands: no failure, as `finishes` says what finishes it. */
+export const stillClosing = (whom: ReactNode, finishes: string): [ReactNode, ToastOptions] => [
+  <>{whom} is still closing.</>,
+  { detail: finishes, timeout: finishes.length > READ_AT_ONCE ? LONG_MS : undefined },
+];
+
 /** Shows and closes the app's toasts. */
 export interface ToastActions {
   /**

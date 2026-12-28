@@ -645,6 +645,12 @@ pub struct ErrorResponse {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(with = "Vec<FieldRefused>"))]
     pub fields: Option<Vec<FieldRefused>>,
+    /// Set where a close was recorded but couldn't be finished yet, so it stands: what finishes it,
+    /// in a sentence or two for a page that leaves out why. `message` says both. Absent, nothing was
+    /// done.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "String"))]
+    pub closing: Option<String>,
 }
 
 /// A field of a request that is wrong, by its name there, and why.

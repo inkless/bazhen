@@ -361,3 +361,70 @@ fn exits_3_saying_how_to_start_bazhen_when_no_daemon_answers() -> Res<()> {
     );
     Ok(())
 }
+
+fn unfinished(said: &str) -> Ran {
+    Ran {
+        code: 5,
+        stdout: String::new(),
+        stderr: format!("{said}\n"),
+    }
+}
+
+#[test]
+fn close_says_a_close_that_stands_in_the_daemons_words_alone() -> Res<()> {
+    let s = Scene::new()?;
+    holding(&s, &[shell(SH1, json!({}))], &[9])?;
+    let stays = "could not reach it. It stays closing.";
+    s.daemon.fail(
+        &close(SH1),
+        503,
+        json!({ "error": "unavailable", "message": stays, "closing": "It goes on." }),
+    )?;
+    assert_eq!(s.bazhen(&["shells", "close", SH1])?, unfinished(stays));
+    Ok(())
+}
+
+#[test]
+fn close_waits_as_long_as_the_shell_may_take_and_says_where_one_never_answered_stands() -> Res<()> {
+    let s = Scene::new()?;
+    holding(&s, &[shell(SH1, json!({}))], &[9])?;
+    s.daemon.answer_late::<shells::ShellCommandResponse>(
+        &close(SH1),
+        std::time::Duration::from_secs(6),
+        json!({ "terminalId": SH1, "eventIds": [9] }),
+    )?;
+    let late = s.bazhen(&["shells", "close", SH1])?;
+    let mut ran = Vec::new();
+    for state in ["closing", "running", "closed"] {
+        s.daemon
+            .answer_after_cutting::<shells::ShellCommandResponse>(
+                &close(SH1),
+                json!({ "terminalId": SH1, "eventIds": [9] }),
+            )?;
+        s.daemon.answer_each::<agents::StateSnapshot>(
+            "GET /v1/state",
+            vec![
+                snapshot(json!({ "shells": [shell(SH1, json!({}))] })),
+                snapshot(json!({ "shells": [shell(SH1, json!({ "state": state }))] })),
+            ],
+        )?;
+        ran.push(s.bazhen(&["shells", "close", SH1])?);
+    }
+    let closed = ok(format!("closed {SH1}\n"));
+    assert_eq!(late, closed);
+    assert_eq!(
+        ran,
+        [
+            unfinished(&format!(
+                "{SH1} is still closing. Bazhen finishes the close by itself once the terminal \
+                 answers. To wait for it: bazhen shells wait {SH1} ended"
+            )),
+            unfinished(&format!(
+                "Bazhen hasn't answered yet, and may still close {SH1}. bazhen shells shows where \
+                 it stands."
+            )),
+            closed,
+        ]
+    );
+    Ok(())
+}

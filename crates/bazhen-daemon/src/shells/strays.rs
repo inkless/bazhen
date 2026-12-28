@@ -516,7 +516,7 @@ mod tests {
             };
             let unconfirmed = h.shells.close(&id, &plain, None).await;
             assert!(
-                matches!(unconfirmed, Err(ShellError::ServerUnconfirmed(_))),
+                matches!(&unconfirmed, Err(ShellError::Closing { why, .. }) if matches!(**why, ShellError::ServerUnconfirmed(_))),
                 "{unconfirmed:?}"
             );
             h.shells.close(&id, &forced("dismiss"), None).await.unwrap();
@@ -890,7 +890,7 @@ mod tests {
             };
             let unconfirmed = h.shells.close(&opening, &plain, None).await;
             assert!(
-                matches!(unconfirmed, Err(ShellError::ServerUnconfirmed(_))),
+                matches!(&unconfirmed, Err(ShellError::Closing { why, .. }) if matches!(**why, ShellError::ServerUnconfirmed(_))),
                 "{unconfirmed:?}"
             );
             h.shells

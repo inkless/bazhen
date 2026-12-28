@@ -25,7 +25,7 @@ use serde::de::DeserializeOwned;
 
 use crate::callers::CallerProcess;
 use crate::paired::Viewer;
-use crate::routes::{PathId, Shared, fail, internal};
+use crate::routes::{PathId, Shared, fail, fail_closing, internal};
 use crate::shells::reports::{ReportKind, ReportOutcome};
 use crate::shells::{ShellError, Shells};
 
@@ -47,6 +47,7 @@ pub(crate) fn refusal(err: &ShellError) -> Response {
                 message: message.clone(),
                 busy: Some(busy.clone()),
                 fields: None,
+                closing: None,
             };
             return (StatusCode::CONFLICT, axum::Json(body)).into_response();
         }
@@ -54,9 +55,25 @@ pub(crate) fn refusal(err: &ShellError) -> Response {
         ShellError::ServerUnconfirmed(_) => (StatusCode::CONFLICT, ErrorCode::ServerUnconfirmed),
         ShellError::NeedsRestart(_) => (StatusCode::CONFLICT, ErrorCode::NeedsRestart),
         ShellError::Unavailable(_) => (StatusCode::SERVICE_UNAVAILABLE, ErrorCode::Unavailable),
+        ShellError::Closing { why, stays } => {
+            let (status, code) = still_closing(why);
+            return fail_closing(status, code, &err.to_string(), stays);
+        }
         ShellError::Internal(_) => return internal(err),
     };
     fail(status, code, &err.to_string())
+}
+
+/// The status and code of a close that stands, by why it wasn't finished.
+fn still_closing(why: &ShellError) -> (StatusCode, ErrorCode) {
+    match why {
+        ShellError::Conflict(_) | ShellError::Idempotency(_) => {
+            (StatusCode::CONFLICT, ErrorCode::Conflict)
+        }
+        ShellError::ServerUnconfirmed(_) => (StatusCode::CONFLICT, ErrorCode::ServerUnconfirmed),
+        ShellError::NeedsRestart(_) => (StatusCode::CONFLICT, ErrorCode::NeedsRestart),
+        _ => (StatusCode::SERVICE_UNAVAILABLE, ErrorCode::Unavailable),
+    }
 }
 
 /// `body` as the request `what` names, or why it isn't one.

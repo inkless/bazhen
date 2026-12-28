@@ -281,6 +281,25 @@ describe("useOffers", () => {
     expect([toasts(), last()?.closedAt.has("s1")]).toEqual([[], true]);
   });
 
+  it("says a close that stands is still closing, with nothing to try, and keeps when it was sent", async () => {
+    const stays = "it can't be reached. It stays closing.";
+    const { press, last } = offering(shell("creating"), () =>
+      Promise.reject(
+        Object.assign(new Error(stays), {
+          problem: { code: "unavailable", message: stays, closing: "Bazhen goes on." },
+        }),
+      ),
+    );
+    await press("force-close");
+    expect([
+      toasts().map((said) => [
+        said.includes(`larkspur is still closing. Bazhen goes on.`),
+        said.includes("Try again"),
+      ]),
+      last()?.closedAt.has("s1"),
+    ]).toEqual([[[true, false]], true]);
+  });
+
   it("forgets when it closed a shell once the close is refused", async () => {
     const reply = Promise.withResolvers<unknown>();
     const { press, last } = offering(shell("creating"), () => reply.promise);

@@ -134,10 +134,10 @@ with one of them, itself and not a copy, on its own model. The settings there sa
 do. It is in its starter's project, or for a person in none unless --project names one. It takes no
 message, task or --as yet. Of agents, only one in auto may list or start such sessions.
 close --confirm-busy ends what runs in the agent's shells; --force records closed an agent whose
-terminal's server can't be shown gone, though it may still run. An agent may close any agent, with
-neither option. restart stops a running agent and
-starts it again on its conversation: text typed in its prompt and not sent is lost, and one at work,
-or that may be, is refused without --confirm-busy. respawn has an agent that exited go on in its own
+terminal's server can't be shown gone, though it may still run. It exits 5 if the agent stays
+closing, which Bazhen then finishes by itself. An agent may close any agent, with neither option.
+restart stops a running agent and starts it again on its conversation: text typed in its prompt and
+not sent is lost, and one at work, or that may be, is refused without --confirm-busy. respawn has an agent that exited go on in its own
 conversation, and relaunch one that is lost, with --fresh in a new one when the old one can't resume.
 An agent that hangs, as bazhen terminals screen <agent> shows, is ended with signal TERM, then
 respawned.
@@ -235,7 +235,8 @@ pub(crate) const SHELLS_USAGE: &str = "usage:
 shells list shows the shells neither closed nor failed, --all every one. A shell opens beside
 <agent>, in its directory, else in --dir, else where it runs. <shell> is a shell's id, or a name
 one open shell has, in any case. close --confirm-busy ends what runs in it; --force records
-closed a shell whose server can't be shown gone. wait exits as agents wait does.";
+closed a shell whose server can't be shown gone, and it exits 5 if the shell stays closing, which
+Bazhen then finishes by itself. wait exits as agents wait does.";
 
 pub(crate) const PROJECTS_USAGE: &str = "usage:
   bazhen projects [list] [--json]

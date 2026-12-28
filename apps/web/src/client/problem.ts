@@ -12,4 +12,6 @@ export interface Problem {
   readonly busy?: readonly BusyShell[];
   /** What is wrong with each field of the request, where the daemon says it by field. */
   readonly fields?: readonly FieldRefused[];
+  /** Of a close that stands, as the daemon recorded it: what finishes it, without why it failed. */
+  readonly closing?: string;
 }

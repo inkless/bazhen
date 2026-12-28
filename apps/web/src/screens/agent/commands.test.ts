@@ -168,6 +168,22 @@ describe("useAgentCommands", () => {
     expect(seen).toEqual([false, true, false]);
   });
 
+  it("says a close that stands in the daemon's words, as no failure and with nothing to try", async () => {
+    const stays = "it can't be reached. It stays closing.";
+    const { last } = commanding(() =>
+      refused("server_unconfirmed", stays, { closing: "Bazhen goes on." }),
+    );
+    await act(async () => last().onClose(NOTHING_CONFIRMED));
+    const said = document.querySelector(".toast");
+    expect([
+      said?.textContent?.includes(`lark-3 is still closing. Bazhen goes on.`),
+      said?.textContent?.includes("Try again"),
+      document.querySelectorAll(".toast-failure").length,
+      last().closeUnconfirmed,
+      last().pending,
+    ]).toEqual([true, false, 0, true, false]);
+  });
+
   it("gathers what each refused close found running, with no try again, until the agent starts again", async () => {
     const busy = (...found: ReturnType<typeof running>[]) =>
       refused("busy", "close anyway", { busy: found });

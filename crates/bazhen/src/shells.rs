@@ -2,12 +2,16 @@
 //! call to the daemon, which decides whether the caller may make it.
 
 use bazhen_protocol::agents::StateSnapshot;
-use bazhen_protocol::shells::{CloseShellRequest, OpenShellRequest, Shell, ShellCommandResponse};
+use bazhen_protocol::shells::{
+    CloseShellRequest, OpenShellRequest, Shell, ShellCommandResponse, TerminalState,
+};
 
 use crate::args::Parsed;
-use crate::call::{CALL, Daemon, Failed};
+use crate::call::{CALL, Daemon, Failed, closes_within};
 use crate::fmt::{encode_uri_component, printable};
-use crate::lifecycle::{answer, find, how_to_close_busy, label, pretty};
+use crate::lifecycle::{
+    answer, close_not_begun, closing_still, find, how_to_close_busy, label, pretty, still_closing,
+};
 use crate::out::Out;
 use crate::tasks::{Step, Stop, key, need, start_dir, usage};
 use crate::{Exit, SHELLS_USAGE};
@@ -123,22 +127,38 @@ fn close(p: &Parsed, daemon: &Daemon) -> Step<String> {
         Some(name) => format!("{} ({})", printable(name), shell.id),
         None => shell.id.to_string(),
     };
-    let r: ShellCommandResponse = daemon
-        .post(
-            &format!(
-                "/v1/shells/{}/close",
-                encode_uri_component(shell.id.as_str())
-            ),
-            &CloseShellRequest {
-                idempotency_key: key()?,
-                generation: shell.generation,
-                confirm_busy: p.has("confirm-busy").then_some(true),
-                confirmed_program: None,
-                force: p.has("force").then_some(true),
-            },
-            CALL,
-        )
-        .map_err(|failed| how_to_close_busy(failed.into(), p.has("confirm-busy")))?;
+    let path = format!(
+        "/v1/shells/{}/close",
+        encode_uri_component(shell.id.as_str())
+    );
+    let request = CloseShellRequest {
+        idempotency_key: key()?,
+        generation: shell.generation,
+        confirm_busy: p.has("confirm-busy").then_some(true),
+        confirmed_program: None,
+        force: p.has("force").then_some(true),
+    };
+    let r: ShellCommandResponse = match daemon.post(&path, &request, closes_within(1)) {
+        // The daemon goes on with it whether or not its caller waits. Once the shell is closed, the
+        // first answer is asked for again by its key.
+        Err(Failed::NotRunning) => {
+            let state: StateSnapshot = daemon.get("/v1/state", CALL)?;
+            match shell_named(&state, shell.id.as_str())?.state {
+                TerminalState::Closed => daemon.post(&path, &request, CALL)?,
+                TerminalState::Closing => {
+                    return Err(Stop::Unfinished(closing_still(
+                        &label,
+                        "shells",
+                        shell.id.as_str(),
+                    )));
+                }
+                _ => return Err(Stop::Unfinished(close_not_begun(&label, "shells"))),
+            }
+        }
+        sent => sent.map_err(|failed| {
+            how_to_close_busy(still_closing(failed.into()), p.has("confirm-busy"))
+        })?,
+    };
     if p.has("json") {
         return pretty(&r);
     }

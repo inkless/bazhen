@@ -13,6 +13,8 @@ export interface ToastContent {
 
 /** What a toast may carry beside its message. */
 export type ToastOptions = Omit<ToastContent, "message"> & {
+  /** How long it stays, in ms, where nothing keeps it until it is closed: `TOAST_TIMEOUT` if unsaid. */
+  readonly timeout?: number | undefined;
   /** Called as it closes, whoever closes it. */
   readonly onClose?: (() => void) | undefined;
 };
@@ -31,17 +33,17 @@ export const toasts = toastQueue();
 
 /**
  * Shows `message` as a toast, and returns its key. One with an action, or a failure, stays until
- * it is closed, since it asks for something; the rest close after `TOAST_TIMEOUT`.
+ * it is closed, since it asks for something; the rest close after `timeout`.
  */
 export function toast(
   message: ReactNode,
-  { detail, action, failure, onClose }: ToastOptions = {},
+  { detail, action, failure, timeout = TOAST_TIMEOUT, onClose }: ToastOptions = {},
   queue: ToastQueue<ToastContent> = toasts,
 ): string {
   const stays = action !== undefined || failure === true;
   const content = { message, detail: detail === "" ? undefined : detail, action, failure };
   return queue.add(content, {
-    ...(stays ? {} : { timeout: TOAST_TIMEOUT }),
+    ...(stays ? {} : { timeout }),
     ...(onClose === undefined ? {} : { onClose }),
   });
 }
