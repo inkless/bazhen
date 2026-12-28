@@ -226,23 +226,25 @@ fn shells_beside_an_agent_close_with_it_except_the_one_kept_which_runs_on_unlink
     );
 }
 
-/// A script that asks its terminal for its background and shows the answer after `$1`.
-const ASKS_BACKGROUND: &str = r#"old=$(stty -g)
+/// A script that asks its terminal for the colour of the OSC code `$2` and shows the answer after
+/// `$1`. The answer is the question with `rgb:` and three colours of four digits for its `?`.
+const ASKS_COLOUR: &str = r#"old=$(stty -g)
 stty raw -echo
-printf '\033]11;?\007'
-answer=$(dd bs=1 count=24 2>/dev/null | tr -d '\033\007')
+printf '\033]%s;?\007' "$2"
+answer=$(dd bs=1 count=$((${#2} + 22)) 2>/dev/null | tr -d '\033\007')
 stty "$old"
 echo "$1 $answer"
 "#;
 
-/// The background a program in `terminal` is told, asked as question `n`: `rgb:` and what follows.
-fn told_background(daemon: &Daemon, terminal: &str, n: u32) -> Res<String> {
-    std::fs::write(daemon.in_work("ask.sh"), ASKS_BACKGROUND)?;
+/// The colour of the OSC `code` a program in `terminal` is told, asked as question `n`: `rgb:` and
+/// what follows.
+fn told(daemon: &Daemon, terminal: &str, n: u32, code: &str) -> Res<String> {
+    std::fs::write(daemon.in_work("ask.sh"), ASKS_COLOUR)?;
     let view = driving(daemon, terminal)?;
-    view.type_text(&format!("sh ask.sh told-{n}\r"))?;
-    let mark = format!("told-{n} ]11;");
+    view.type_text(&format!("sh ask.sh told-{n} '{code}'\r"))?;
+    let mark = format!("told-{n} ]{code};");
     let mut told = String::new();
-    wait_until("the background a program is told", || {
+    wait_until("the colour a program is told", || {
         let screen = daemon.screen(terminal)?;
         let Some(answer) = screen.lines().find_map(|line| line.strip_prefix(&mark)) else {
             return Ok(false);
@@ -251,6 +253,11 @@ fn told_background(daemon: &Daemon, terminal: &str, n: u32) -> Res<String> {
         Ok(true)
     })?;
     Ok(told)
+}
+
+/// The background a program in `terminal` is told, asked as question `n`.
+fn told_background(daemon: &Daemon, terminal: &str, n: u32) -> Res<String> {
+    told(daemon, terminal, n, "11")
 }
 
 /// The background of `theme`, as a terminal tells it.
@@ -284,6 +291,27 @@ fn tells_a_running_shell_s_programs_the_colours_of_the_theme_chosen_and_still_do
         ),
         (Vec::new(), Some(TuiTheme::Light))
     );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn tells_a_running_shell_s_programs_the_background_and_the_red_of_the_colours_chosen() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let daemon = Daemon::start().unwrap();
+    let terminal = daemon.open_shell(json!({})).unwrap();
+    let before = told_background(&daemon, &terminal, 1).unwrap();
+    let chosen = daemon.choose_colours("gruvbox").unwrap();
+    let after = told_background(&daemon, &terminal, 2).unwrap();
+    let red = told(&daemon, &terminal, 3, "4;1").unwrap();
+    assert_eq!(
+        [before.as_str(), &after, &red],
+        [
+            background_of(Theme::Dark).as_str(),
+            "rgb:1d1d/2020/2121",
+            "rgb:f0f0/4c4c/3e3e"
+        ]
+    );
+    assert_eq!(chosen.kept, Vec::new());
 }
 
 #[test]

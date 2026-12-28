@@ -40,7 +40,7 @@ use crate::text::{
     MESSAGE_BODY_MAX_CHARS, TASK_BRIEF_MAX_CHARS, TASK_TITLE_MAX_CHARS, note_safe, showable,
     task_note_text, title_safe, trim,
 };
-use crate::theme::{ChooseThemeRequest, PageLookRequest};
+use crate::theme::{ChooseColoursRequest, ChooseThemeRequest, PageLookRequest};
 use crate::views::ReopenNeedRequest;
 use crate::waits::WaitRequest;
 use crate::worktrees::RemoveWorktreeRequest;
@@ -624,6 +624,13 @@ impl EdgeCheck for UnlinkShellRequest {
 }
 
 impl EdgeCheck for ChooseThemeRequest {
+    fn checked(self) -> Result<Self, Refused> {
+        keyed(&self.idempotency_key)?;
+        Ok(self)
+    }
+}
+
+impl EdgeCheck for ChooseColoursRequest {
     fn checked(self) -> Result<Self, Refused> {
         keyed(&self.idempotency_key)?;
         Ok(self)

@@ -1,3 +1,4 @@
+import type { Colours } from "@bazhen/protocol/web";
 import { createContext, use } from "react";
 import type { StreamEnv } from "../client/terminal-stream.ts";
 import type { Copy } from "./clipboard-write.ts";
@@ -13,6 +14,9 @@ export const GuardsCloseContext = createContext(false);
 
 /** How this device's terminals are drawn; the built-in way outside the app. */
 export const SettingsContext = createContext(BUILT_IN);
+
+/** Whose colours terminals are drawn in; Bazhen's own outside the app. */
+export const ColoursContext = createContext<Colours>("bazhen");
 
 /** The keys this device stored for its terminals, over everyone's. */
 export const DeviceKeysContext = createContext(NO_CHANGES);

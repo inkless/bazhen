@@ -43,6 +43,7 @@ const VERSION_QUERY: &str = "\x1b[>q";
 const COLOURS: Colours = Colours {
     text: Rgb { r: 1, g: 2, b: 3 },
     background: Rgb { r: 4, g: 5, b: 6 },
+    ansi: None,
 };
 /// More rows than a case makes, so the engine drops none.
 const ENGINE_ROWS: usize = 20_000;

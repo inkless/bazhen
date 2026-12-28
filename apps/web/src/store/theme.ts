@@ -1,19 +1,20 @@
-import { ThemeResponse, type TuiTheme } from "@bazhen/protocol/web";
+import { type Colours, ThemeResponse, type TuiTheme } from "@bazhen/protocol/web";
 import type { Theme, ThemeStore } from "@bazhen/web-ui/theme.ts";
 import type { Client } from "../client/client.ts";
 
-/** The theme as the daemon has it: the choice, and the look terminals have under it. */
+/** The theme as the daemon has it: the choice, the look terminals have under it, and the colours. */
 export interface Themed {
   readonly theme: Theme;
   readonly look: TuiTheme;
+  readonly colours: Colours;
 }
 
 /** What came of the last choice made here: how many terminals kept their old colors, or why it failed. */
 export type ThemeOutcome = { readonly kept: number } | { readonly error: unknown };
 
 /**
- * The one theme choice, which the daemon keeps for every device. A choice made here shows at once,
- * and goes back to the daemon's if it fails.
+ * The one theme choice, light or dark and in whose colours, which the daemon keeps for every
+ * device. A choice made here shows at once, and goes back to the daemon's if it fails.
  */
 export interface ThemeChoice extends ThemeStore {
   /** What came of the last choice made here; null while it is under way, or for none. */
@@ -27,29 +28,76 @@ export interface ThemeChoice extends ThemeStore {
 /** How long a page whose look wasn't taken waits before its next use tells it again. */
 const PAUSE_MS = 5000;
 
+/** One thing the person picks: how the page has it, and how the daemon is asked for it. */
+interface Pick<T> {
+  readonly shown: () => T;
+  readonly show: (value: T) => void;
+  readonly ask: (value: T) => Promise<ThemeOutcome>;
+  /** What came of the last one picked, once no other waits. */
+  readonly settled: (done: ThemeOutcome) => void;
+}
+
+/** A pick shown at once and asked for one at a time, so that the last one stands. */
+function picking<T>({ shown, show, ask, settled }: Pick<T>) {
+  let daemons: { readonly value: T } | null = null;
+  let isAsking = false;
+  /** The one picked since the one being asked for. */
+  let next: { readonly value: T } | null = null;
+  /** Whether the daemon told of itself since the last one was asked for. */
+  let isToldSince = false;
+
+  const follow = (value: T) => {
+    if (value !== shown()) show(value);
+  };
+  const askOnce = (value: T) => {
+    isToldSince = false;
+    return ask(value);
+  };
+  const askAll = async (value: T, before: T) => {
+    isAsking = true;
+    let done = await askOnce(value);
+    while (next !== null) {
+      const { value: later } = next;
+      next = null;
+      done = await askOnce(later);
+    }
+    isAsking = false;
+    if ("error" in done) follow(daemons === null ? before : daemons.value);
+    else if (isToldSince && daemons !== null) follow(daemons.value);
+    settled(done);
+  };
+  return {
+    isAsking: () => isAsking,
+    pick(value: T) {
+      const before = shown();
+      show(value);
+      if (isAsking) next = { value };
+      else void askAll(value, before);
+    },
+    told(value: T) {
+      daemons = { value };
+      isToldSince = true;
+      if (!isAsking) follow(value);
+    },
+  };
+}
+
 /** The choice over `client`, drawn and remembered for the next first paint by `page`. */
 export function createThemeChoice(
   client: Client,
   page: ThemeStore,
   log: (message: string, detail?: unknown) => void,
 ): ThemeChoice {
-  let daemons: Themed | null = null;
+  /** The look the daemon has terminals in, once it told of it. */
+  let look: TuiTheme | null = null;
   let outcome: ThemeOutcome | null = null;
-  let isAsking = false;
   let isTelling = false;
-  /** The choice made since the one being asked for. */
-  let next: Theme | null = null;
-  /** Whether the daemon told of itself since the last choice was asked for. */
-  let isToldSince = false;
   const wakes = new Set<() => void>();
   const wake = () => {
     for (const each of wakes) each();
   };
   page.subscribe(wake);
 
-  const follow = (theme: Theme | undefined) => {
-    if (theme !== undefined && theme !== page.theme()) page.choose(theme);
-  };
   const tellLook = async () => {
     if (isTelling) return;
     isTelling = true;
@@ -63,36 +111,38 @@ export function createThemeChoice(
       isTelling = false;
     }
   };
-  const ask = async (theme: Theme): Promise<ThemeOutcome> => {
-    isToldSince = false;
+  const ask = async (path: string, body: object): Promise<ThemeOutcome> => {
     try {
-      const done = await client.act("/v1/theme", { theme }, client.newKey(), ThemeResponse);
+      const done = await client.act(path, body, client.newKey(), ThemeResponse);
       return { kept: done.kept.length };
     } catch (error) {
       return { error };
     }
   };
-  /** Asks for `theme`, and then for the last one chosen meanwhile, so that the last one stands. */
-  const askAll = async (theme: Theme, before: Theme) => {
-    isAsking = true;
-    let asked = theme;
-    let done = await ask(asked);
-    while (next !== null) {
-      asked = next;
-      next = null;
-      done = await ask(asked);
-    }
-    isAsking = false;
+  const settled = (done: ThemeOutcome) => {
     outcome = done;
-    if ("error" in done) follow(daemons?.theme ?? before);
-    else if (isToldSince) follow(daemons?.theme);
     wake();
-    // The page chosen on is the one in use, and the daemon's look is still the last choice's.
-    if (!("error" in done) && page.theme() === "system") await tellLook();
   };
+  const themes = picking<Theme>({
+    shown: page.theme,
+    show: page.choose,
+    ask: (theme) => ask("/v1/theme", { theme }),
+    settled(done) {
+      settled(done);
+      // The page chosen on is the one in use, and the daemon's look is still the last choice's.
+      if (!("error" in done) && page.theme() === "system") void tellLook();
+    },
+  });
+  const colours = picking<Colours>({
+    shown: page.colours,
+    show: page.chooseColours,
+    ask: (chosen) => ask("/v1/theme/colours", { colours: chosen }),
+    settled,
+  });
 
   return {
     theme: page.theme,
+    colours: page.colours,
     scheme: page.scheme,
     subscribe: (listener) => {
       wakes.add(listener);
@@ -102,20 +152,21 @@ export function createThemeChoice(
     },
     outcome: () => outcome,
     choose(theme) {
-      const before = page.theme();
       outcome = null;
-      page.choose(theme);
-      if (isAsking) next = theme;
-      else void askAll(theme, before);
+      themes.pick(theme);
+    },
+    chooseColours(chosen) {
+      outcome = null;
+      colours.pick(chosen);
     },
     told(now) {
-      daemons = now;
-      isToldSince = true;
-      if (!isAsking) follow(now.theme);
+      look = now.look;
+      themes.told(now.theme);
+      colours.told(now.colours);
     },
     used() {
-      if (isAsking || daemons === null || page.theme() !== "system") return;
-      if (daemons.look !== page.scheme()) void tellLook();
+      if (themes.isAsking() || look === null || page.theme() !== "system") return;
+      if (look !== page.scheme()) void tellLook();
     },
   };
 }

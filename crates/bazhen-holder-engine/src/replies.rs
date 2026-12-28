@@ -52,11 +52,13 @@ pub struct Rgb {
     pub b: u8,
 }
 
-/// The text and background a program is told it is drawn in, when it asks and hasn't set them.
+/// What a program is told it is drawn in, when it asks and hasn't set it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Colours {
     pub text: Rgb,
     pub background: Rgb,
+    /// The first sixteen of the palette (OSC 4), where they are known.
+    pub ansi: Option<[Rgb; 16]>,
 }
 
 impl Colours {
@@ -117,16 +119,17 @@ impl Sink {
     }
 
     /// Answers colour queries with `colours` from now on, and returns whether they are dark when
-    /// that turned: from dark to light or back, not from none.
+    /// they are others than before, not when there were none.
     pub(crate) fn set_colours(&self, colours: Option<Colours>) -> Option<bool> {
         let old = std::mem::replace(&mut self.0.borrow_mut().colours, colours);
-        let dark = colours?.dark();
-        (old?.dark() != dark).then_some(dark)
+        let colours = colours?;
+        (old? != colours).then(|| colours.dark())
     }
 
     /// Answers a colour query for `index`, alacritty's colour table index, in the form alacritty
-    /// writes: the program's own colour if it set one, else the text or background given. A
-    /// palette entry or the cursor colour no one set goes unanswered, as no colours are known.
+    /// writes: the program's own colour if it set one, else the text, the background or the one of
+    /// the first sixteen given. Any other entry of the palette, and the cursor colour, go
+    /// unanswered unless the program set them, as none are known.
     pub(crate) fn answer_colour(
         &self,
         set: Option<alacritty_terminal::vte::ansi::Rgb>,
@@ -140,7 +143,7 @@ impl Sink {
             } else if index == NamedColor::Background as usize {
                 Some(colours.background)
             } else {
-                None
+                colours.ansi?.get(index).copied()
             }
         });
         let Some(Rgb { r, g, b }) = set
@@ -194,12 +197,26 @@ mod tests {
             g: 0x0f,
             b: 0x10,
         },
+        ansi: None,
     };
 
     const LIGHT: Colours = Colours {
         text: DARK.background,
         background: DARK.text,
+        ansi: None,
     };
+
+    /// `DARK` with sixteen of its own, each a grey of its number.
+    fn sixteen() -> Colours {
+        let grey = |at: usize| {
+            let v = u8::try_from(at).unwrap();
+            Rgb { r: v, g: v, b: v }
+        };
+        Colours {
+            ansi: Some(std::array::from_fn(grey)),
+            ..DARK
+        }
+    }
 
     fn engine() -> Engine {
         Engine::new(Size { cols: 20, rows: 5 }, HistoryRows(100))
@@ -248,6 +265,35 @@ mod tests {
         assert_eq!(replies(&mut engine, &["\x1b]4;1;?\x07\x1b]12;?\x07"]), "");
         engine.set_colours(None);
         assert_eq!(replies(&mut engine, &["\x1b]11;?\x07"]), "");
+    }
+
+    #[test]
+    fn each_of_the_sixteen_asked_for_is_the_one_given_and_no_colour_past_them_is_answered() {
+        let mut engine = engine();
+        engine.set_colours(Some(sixteen()));
+        assert_eq!(
+            replies(
+                &mut engine,
+                &["\x1b]4;0;?;15;?\x07\x1b]4;16;?\x07\x1b]4;1;?\x1b\\"]
+            ),
+            "\x1b]4;0;rgb:0000/0000/0000\x07\x1b]4;15;rgb:0f0f/0f0f/0f0f\x07\
+             \x1b]4;1;rgb:0101/0101/0101\x1b\\"
+        );
+    }
+
+    #[test]
+    fn a_program_that_asked_to_be_told_is_of_other_colours_as_dark_as_the_ones_before() {
+        let mut engine = engine();
+        engine.set_colours(Some(DARK));
+        engine.advance(b"\x1b[?2031h");
+        let told = [sixteen(), sixteen(), DARK].map(|colours| {
+            engine.set_colours(Some(colours));
+            replies(&mut engine, &[])
+        });
+        assert_eq!(
+            told,
+            ["\x1b[?997;1n", "", "\x1b[?997;1n"].map(str::to_owned)
+        );
     }
 
     /// What a program is told as the colours turn light, light again and dark, having written

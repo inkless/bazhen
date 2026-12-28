@@ -76,6 +76,7 @@ fn process(argv: &[&str]) -> Result<ProcessSpec> {
         env: Env::new(env)?,
         generation: Generation::new(0)?,
         theme: None,
+        palette: None,
     })
 }
 

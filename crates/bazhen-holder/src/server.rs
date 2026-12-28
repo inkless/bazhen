@@ -26,7 +26,7 @@ use rustix::process::Pid;
 
 use crate::child::{CLOSE_GRACE, SignalRefused};
 use crate::conn::{AfterSnapshot, Connection, READ_CHUNK, State};
-use crate::engine::Screen;
+use crate::engine::{Look, Screen};
 use crate::holder::{Exit, Holder, InputRefused, readiness};
 use crate::pty::{self, Pty, WindowSize};
 use crate::read_buffer::ReadBuffer;
@@ -437,7 +437,10 @@ impl Server {
         };
         let started = child_start(child.pid(), self.shared.terminal.holder_start);
         let respawned = protocol_pid(child.pid()).and_then(|child_pid| {
-            let scrolled = holder.output_mut().engine_mut().respawned(spec.theme);
+            let scrolled = holder.output_mut().engine_mut().respawned(Look {
+                theme: spec.theme,
+                palette: spec.palette,
+            });
             Reply::Respawned(Respawned {
                 generation: spec.generation,
                 child_pid,
@@ -856,7 +859,9 @@ fn answer(
             ok(conn, id, "set-tags");
         }
         Request::SetTheme { id, body } => {
-            holder.output_mut().engine_mut().set_theme(body.theme);
+            let (theme, palette) = (body.theme, body.palette);
+            let look = Look { theme, palette };
+            holder.output_mut().engine_mut().set_look(look);
             holder.reply();
             ok(conn, id, "set-theme");
         }
@@ -1446,6 +1451,7 @@ mod tests {
                 env: Env::new(env).unwrap(),
                 generation: Generation::new(0).unwrap(),
                 theme: None,
+                palette: None,
             };
             let reaper = Reaper::new().unwrap();
             let (pty, slave) = Pty::open(WindowSize::from(size)).unwrap();
@@ -2146,6 +2152,7 @@ mod tests {
                 env: body::Env::new(env).unwrap(),
                 generation: body::Generation::new(1).unwrap(),
                 theme: None,
+                palette: None,
             },
         };
         let mut peer = f.peer(&[respawn]);
@@ -2442,6 +2449,7 @@ mod tests {
             env: body::Env::new(env).unwrap(),
             generation: body::Generation::new(1).unwrap(),
             theme: None,
+            palette: None,
         };
         let respawn = Request::Respawn {
             id: RequestId(2),

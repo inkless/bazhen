@@ -3,6 +3,11 @@
   "name": "Bazhen",
   "version": "2025.10",
   "description": "Bazhen's design tokens. Each platform's code is generated from them (make tokens).",
+  "$extensions": {
+    "me.guangda.bazhen": {
+      "themes": { "bazhen": "Bazhen", "gruvbox": "Gruvbox" }
+    }
+  },
   "sets": {
     "primitives": {
       "description": "Raw colour scales. Only other tokens alias them; no platform output names one.",
@@ -15,7 +20,7 @@
   },
   "modifiers": {
     "theme": {
-      "description": "The page's scheme and contrast, together: a modifier can't depend on another's context (Resolver Module 2025.10, 4.1.5.1), and more contrast differs by scheme.",
+      "description": "The page's scheme and contrast, together: a modifier can't depend on another's context (Resolver Module 2025.10, 4.1.5.1), and more contrast differs by scheme. Another theme is these four again with its name before them, for the same reason.",
       "contexts": {
         "light": [],
         "dark": [{ "$ref": "modes/dark.tokens.json" }],
@@ -23,6 +28,16 @@
         "dark-more-contrast": [
           { "$ref": "modes/dark.tokens.json" },
           { "$ref": "modes/more-contrast-dark.tokens.json" }
+        ],
+        "gruvbox-light": [{ "$ref": "themes/gruvbox/light.tokens.json" }],
+        "gruvbox-dark": [{ "$ref": "themes/gruvbox/dark.tokens.json" }],
+        "gruvbox-light-more-contrast": [
+          { "$ref": "themes/gruvbox/light.tokens.json" },
+          { "$ref": "themes/gruvbox/light-more-contrast.tokens.json" }
+        ],
+        "gruvbox-dark-more-contrast": [
+          { "$ref": "themes/gruvbox/dark.tokens.json" },
+          { "$ref": "themes/gruvbox/dark-more-contrast.tokens.json" }
         ]
       },
       "default": "light"
@@ -43,10 +58,12 @@
       "default": "full"
     },
     "terminal": {
-      "description": "The terminal's own palette, chosen apart from the page's scheme.",
+      "description": "The terminal's own palette, chosen apart from the page's scheme: a light and a dark set for each theme.",
       "contexts": {
         "light": [{ "$ref": "terminal/light.tokens.json" }],
-        "dark": [{ "$ref": "terminal/dark.tokens.json" }]
+        "dark": [{ "$ref": "terminal/dark.tokens.json" }],
+        "gruvbox-light": [{ "$ref": "themes/gruvbox/terminal-light.tokens.json" }],
+        "gruvbox-dark": [{ "$ref": "themes/gruvbox/terminal-dark.tokens.json" }]
       },
       "default": "dark"
     }

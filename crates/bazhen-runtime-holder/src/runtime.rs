@@ -13,8 +13,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use bazhen_holder_proto::body::{
     Argv, ArgvShape, Count, Env, ErrorCode, ExitStatus, Generation, HelloReply, HistoryLines,
-    NonEmpty, PasteRequest, Pid, ProcessSpec, Screen, Signal, Size, SpawnSpec, Stats, Theme,
-    Versions,
+    NonEmpty, Palette, PasteRequest, Pid, ProcessSpec, Screen, Signal, Size, SpawnSpec, Stats,
+    Theme, Versions,
 };
 use bazhen_holder_proto::{PROTOCOL_VERSION, negotiate};
 use bazhen_host_guard::holder::{
@@ -148,6 +148,8 @@ pub struct ProcessLaunch {
     pub env: BTreeMap<String, String>,
     pub generation: Generation,
     pub theme: Option<Theme>,
+    /// The colours of `theme` themselves, which a holder before 1.9 ignores.
+    pub palette: Option<Palette>,
 }
 
 /// Its variables by name alone, since a value may be a secret such as a shell's report token, and
@@ -160,6 +162,7 @@ impl std::fmt::Debug for ProcessLaunch {
             .field("env", &self.env.keys().collect::<Vec<_>>())
             .field("generation", &self.generation)
             .field("theme", &self.theme)
+            .field("palette", &self.palette)
             .finish()
     }
 }
@@ -1054,6 +1057,7 @@ impl HolderRuntime {
             env: Env::new(env).map_err(|e| spec(e.to_string()))?,
             generation: launch.generation,
             theme: launch.theme,
+            palette: launch.palette,
         })
     }
 
@@ -1117,6 +1121,7 @@ impl HolderRuntime {
             env: process.env,
             generation: process.generation,
             theme: process.theme,
+            palette: process.palette,
             protocol: Versions::spoken(),
             terminal_id: bazhen_holder_proto::body::TerminalId::new(terminal_id.as_str())
                 .map_err(|e| invalid(e.to_string()))?,
@@ -1952,7 +1957,8 @@ impl HolderRuntime {
         set
     }
 
-    /// Tells the terminal's process the theme it is drawn in.
+    /// Tells the terminal's process the theme it is drawn in, and `palette`, its colours, which a
+    /// holder before 1.9 ignores.
     ///
     /// # Errors
     ///
@@ -1961,10 +1967,11 @@ impl HolderRuntime {
         &self,
         terminal: &HolderRef,
         theme: Option<Theme>,
+        palette: Option<Palette>,
     ) -> Result<(), RuntimeError> {
         let (client, _) = self.process_of(terminal).await?;
         let set = self
-            .bounded(&terminal.terminal_id, client.set_theme(theme))
+            .bounded(&terminal.terminal_id, client.set_theme(theme, palette))
             .await;
         client.end();
         set
@@ -2335,6 +2342,7 @@ mod tests {
             env: BTreeMap::new(),
             generation: Generation::new(0).unwrap(),
             theme: None,
+            palette: None,
         };
         for shown in [format!("{launch:?}"), format!("{launch:#?}")] {
             assert!(!shown.contains("s3cret"), "{shown}");
@@ -2602,6 +2610,7 @@ mod tests {
                 env: BTreeMap::from([("OWN".to_owned(), "1".to_owned())]),
                 generation: Generation::new(0).unwrap(),
                 theme: None,
+                palette: None,
             },
         }
     }
@@ -3285,12 +3294,12 @@ mod tests {
             for edit in edits {
                 let mut terminal = at.clone();
                 edit(&mut terminal.locator);
-                match fixture.runtime.set_theme(&terminal, None).await {
+                match fixture.runtime.set_theme(&terminal, None, None).await {
                     Err(RuntimeError::Stale { reason, .. }) => reasons.push(reason),
                     other => panic!("{other:?}"),
                 }
             }
-            fixture.runtime.set_theme(&at, None).await.unwrap();
+            fixture.runtime.set_theme(&at, None, None).await.unwrap();
             reasons
         });
         assert_eq!(
@@ -3969,7 +3978,7 @@ mod tests {
                     }
                     fixture.runtime.health(&recorded).await
                 });
-                assert_eq!(state.version, "holder/1.8");
+                assert_eq!(state.version, "holder/1.9");
                 (state.state, host.rebound.lock().unwrap().len())
             })
             .collect();

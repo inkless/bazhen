@@ -503,6 +503,7 @@ pub(crate) const HUMANS_ONLY: &[(&str, &str)] = &[
     ),
     ("/v1/shells", "open a shell"),
     ("/v1/theme", "change the theme"),
+    ("/v1/theme/colours", "change the colors"),
     ("/v1/theme/look", "change what terminals look like"),
     ("/v1/shells/:id/close", "close a shell"),
     ("/v1/shells/:id/restart", "restart a shell"),

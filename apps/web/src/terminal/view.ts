@@ -1,4 +1,4 @@
-import type { TuiTheme } from "@bazhen/protocol/web";
+import type { Colours, TuiTheme } from "@bazhen/protocol/web";
 import { terminalFont } from "@bazhen/web-ui/font.ts";
 import type { GridSize, StreamEnv, StreamStatus } from "../client/terminal-stream.ts";
 import type { Copy, Uncopied } from "./clipboard-write.ts";
@@ -39,6 +39,7 @@ export const OPENING: ViewState = {
 export interface Look {
   readonly kind: TerminalKind;
   readonly theme: TuiTheme;
+  readonly colours: Colours;
   readonly keyMap: KeyMap;
   readonly settings: TerminalSettings;
   /** Whether the device has a long press, which then pastes on the cursor's line. */
@@ -111,6 +112,7 @@ function openView(
           kind: () => now.kind,
           keyMap: () => now.keyMap,
           theme: now.theme,
+          colours: now.colours,
           settings: now.settings,
           lateFont: inTime ? null : font.settled,
           guardsClose,
@@ -142,9 +144,11 @@ function openView(
       return () => void watchers.delete(changed);
     },
     look(next) {
-      const { theme, settings, holdsToPaste } = now;
+      const { theme, colours, settings, holdsToPaste } = now;
       now = next;
-      if (next.theme !== theme) session?.paint(next.theme);
+      if (next.theme !== theme || next.colours !== colours) {
+        session?.paint(next.theme, next.colours);
+      }
       if (next.settings !== settings) session?.use(next.settings);
       if (next.holdsToPaste !== holdsToPaste) session?.holdToPaste(next.holdsToPaste);
     },

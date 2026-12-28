@@ -35,7 +35,8 @@ use bazhen_protocol::names::{
 use bazhen_protocol::record::Record;
 use bazhen_protocol::shells::TuiTheme;
 use bazhen_store::{
-    AgentChange, AppendError, LabelRefused, NewEvent, OnceError, Prompt, Writer as StoreWriter,
+    AgentChange, AppendError, Drawn, LabelRefused, NewEvent, OnceError, Prompt,
+    Writer as StoreWriter,
 };
 use serde::{Deserialize, Serialize};
 use tokio::time::Instant;
@@ -619,7 +620,7 @@ struct Launching<'a> {
     name: String,
     prompt: Composed,
     prompt_file: String,
-    theme: Option<TuiTheme>,
+    drawn: Drawn,
     cols: Option<u16>,
     rows: Option<u16>,
     compact_window_tokens: Option<u32>,
@@ -756,10 +757,10 @@ impl Agents {
         self.deps.store.run(move |store| store.write(job)).await?
     }
 
-    /// The look terminals start in.
-    async fn look(&self) -> Result<TuiTheme, AgentError> {
-        let themed = self.deps.store.run(|store| store.reads().themed());
-        Ok(themed.await??.look)
+    /// What terminals start in.
+    async fn drawn(&self) -> Result<Drawn, AgentError> {
+        let drawn = self.deps.store.run(|store| store.reads().drawn());
+        Ok(drawn.await??)
     }
 
     /// Waits until what `agent`'s ended program left running in its harness's server was ended, or
@@ -1265,7 +1266,6 @@ impl Agents {
                 return Err(err);
             }
         };
-        let look = self.look().await?;
         let launching = Launching {
             server,
             harness,
@@ -1277,7 +1277,7 @@ impl Agents {
             name: recorded.name,
             prompt: recorded.prompt,
             prompt_file: recorded.prompt_file,
-            theme: Some(look),
+            drawn: self.drawn().await?,
             cols: req.cols,
             rows: req.rows,
             compact_window_tokens,
@@ -1832,7 +1832,7 @@ impl Agents {
             name,
             prompt,
             prompt_file,
-            theme,
+            drawn,
             cols,
             rows,
             compact_window_tokens,
@@ -1854,7 +1854,7 @@ impl Agents {
         let (instructions, instructions_file) = prompt.handed(prompt_file);
         let request = LaunchRequest {
             cwd: cwd.clone(),
-            theme,
+            theme: Some(drawn.look),
             instructions,
             instructions_file,
             // Its first start: there is no prompt before it to differ from.
@@ -1875,7 +1875,6 @@ impl Agents {
                 return Err(StartFailed::Refused(Failed::Harness(err).why()));
             }
         };
-        let theme = given.theme;
         let external_ref = given.session.map(|session| bound_in(environment, session));
         let harness_session = match external_ref.as_ref().map(session_tag).transpose() {
             Ok(tag) => tag,
@@ -1895,7 +1894,8 @@ impl Agents {
             argv,
             cwd,
             env,
-            theme,
+            theme: given.theme,
+            colours: drawn.colours,
             cols,
             rows,
             generation: 0,
@@ -1906,7 +1906,7 @@ impl Agents {
                 Ok(Started {
                     locator,
                     external_ref,
-                    theme,
+                    theme: given.theme,
                     model: given.model,
                 })
             }

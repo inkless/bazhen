@@ -8,7 +8,7 @@ use std::fmt;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use bazhen_holder_engine::{Colours, Engine, HistoryRows, Rgb, Size, Stats, TooLarge};
-use bazhen_holder_proto::body::Theme;
+use bazhen_holder_proto::body::{self, Palette, Theme};
 
 use crate::holder::Output;
 use crate::ring::Ring;
@@ -94,13 +94,43 @@ pub fn engine(size: Size, history: HistoryRows) -> Box<dyn Vt> {
     Box::new(Engine::new(size, history))
 }
 
-/// The text and background a program in `theme` is told it is drawn in; dark with no theme.
-pub fn colours(theme: Option<Theme>) -> Colours {
-    let colours = theme.unwrap_or(Theme::Dark).colours();
-    let rgb = |[r, g, b]: [u8; 3]| Rgb { r, g, b };
-    Colours {
-        text: rgb(colours.text),
-        background: rgb(colours.background),
+/// What a terminal is drawn in, as the daemon says it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Look {
+    pub theme: Option<Theme>,
+    /// The colours themselves, from a daemon that says them.
+    pub palette: Option<Palette>,
+}
+
+/// A theme with no palette, as a daemon from before 1.9 gives it.
+impl From<Option<Theme>> for Look {
+    fn from(theme: Option<Theme>) -> Self {
+        Self {
+            theme,
+            palette: None,
+        }
+    }
+}
+
+impl Look {
+    /// What a program is told it is drawn in: the palette, or with none its theme's text and
+    /// background, dark with no theme either.
+    fn colours(self) -> Colours {
+        if let Some(palette) = self.palette {
+            let rgb = |body::Rgb(r, g, b)| Rgb { r, g, b };
+            return Colours {
+                text: rgb(palette.text),
+                background: rgb(palette.background),
+                ansi: Some(palette.ansi.map(rgb)),
+            };
+        }
+        let rgb = |[r, g, b]: [u8; 3]| Rgb { r, g, b };
+        let colours = self.theme.unwrap_or(Theme::Dark).colours();
+        Colours {
+            text: rgb(colours.text),
+            background: rgb(colours.background),
+            ansi: None,
+        }
     }
 }
 
@@ -122,13 +152,13 @@ pub struct Walled {
 }
 
 impl Walled {
-    pub fn new(make: MakeVt, size: Size, history: HistoryRows, theme: Option<Theme>) -> Self {
+    pub fn new(make: MakeVt, size: Size, history: HistoryRows, look: impl Into<Look>) -> Self {
         let mut walled = Self {
             vt: None,
             make,
             size,
             history,
-            colours: colours(theme),
+            colours: look.into().colours(),
             resets: 0,
         };
         walled.vt = walled.build();
@@ -164,18 +194,18 @@ impl Walled {
         self.call("resize", |vt| vt.resize(size));
     }
 
-    /// Starts a new generation's output (`Engine::respawned`), drawn in `theme`'s colours, and
+    /// Starts a new generation's output (`Engine::respawned`), drawn as `look` says, and
     /// says how many of the old screen's rows went into history; `None` with no engine, or when it
     /// failed meanwhile.
-    pub fn respawned(&mut self, theme: Option<Theme>) -> Option<u16> {
+    pub fn respawned(&mut self, look: impl Into<Look>) -> Option<u16> {
         let scrolled = self.call("respawned", |vt| vt.respawned());
-        self.set_theme(theme);
+        self.set_look(look);
         scrolled
     }
 
-    /// Tells programs that ask they are drawn in `theme`'s colours, dark with none.
-    pub fn set_theme(&mut self, theme: Option<Theme>) {
-        let colours = colours(theme);
+    /// Tells programs that ask they are drawn as `look` says.
+    pub fn set_look(&mut self, look: impl Into<Look>) {
+        let colours = look.into().colours();
         self.colours = colours;
         self.call("set_colours", |vt| vt.set_colours(Some(colours)));
     }
@@ -528,6 +558,43 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_palette_given_is_answered_over_its_theme_for_text_background_and_sixteen_colours() {
+        let grey = |at: usize| {
+            let level = u8::try_from(at).unwrap();
+            body::Rgb(level, level, level)
+        };
+        let (text, background) = ([0xeb, 0xdb, 0xb2], [0x1d, 0x20, 0x21]);
+        let rgb = |[r, g, b]: [u8; 3]| body::Rgb(r, g, b);
+        let palette = Palette {
+            text: rgb(text),
+            background: rgb(background),
+            ansi: std::array::from_fn(grey),
+        };
+        let mut walled = walled();
+        walled.set_look(Look {
+            theme: Some(Theme::Light),
+            palette: Some(palette),
+        });
+        walled.advance(b"\x1b]10;?\x07\x1b]11;?\x07\x1b]4;15;?\x07");
+        assert_eq!(
+            String::from_utf8(walled.take_replies()).unwrap(),
+            [
+                osc_colour(10, text),
+                osc_colour(11, background),
+                "\x1b]4;15;rgb:0f0f/0f0f/0f0f\x07".to_owned()
+            ]
+            .concat()
+        );
+        walled.set_look(Some(Theme::Light));
+        walled.advance(b"\x1b]4;15;?\x07\x1b]11;?\x07");
+        assert_eq!(
+            String::from_utf8(walled.take_replies()).unwrap(),
+            osc_colour(11, Theme::Light.colours().background),
+            "a colour of the palette before is still answered"
+        );
+    }
+
+    #[test]
     fn the_failed_calls_replies_go_with_its_engine() {
         let mut walled = walled();
         walled.advance(b"\x1b[c");
@@ -542,7 +609,7 @@ pub(crate) mod tests {
     #[test]
     fn the_new_engine_takes_the_size_and_colours_the_terminal_has_now() {
         let mut walled = walled();
-        walled.set_theme(Some(Theme::Light));
+        walled.set_look(Some(Theme::Light));
         walled.resize(Size {
             cols: 100,
             rows: 30,
@@ -600,8 +667,8 @@ pub(crate) mod tests {
             String::from_utf8(walled.take_replies()).unwrap(),
             osc_colour(10, dark.text) + &osc_colour(11, dark.background)
         );
-        walled.set_theme(Some(Theme::Light));
-        walled.set_theme(None);
+        walled.set_look(Some(Theme::Light));
+        walled.set_look(None);
         walled.advance(b"\x1b]11;?\x07");
         assert_eq!(
             String::from_utf8(walled.take_replies()).unwrap(),

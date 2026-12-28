@@ -30,7 +30,7 @@ How the app is put together (its layers, state, routes, the host and the desktop
 The tokens live once, in `design/tokens/`, as Design Tokens Community Group (DTCG) 2025.10 JSON,
 because no one platform owns them. Every platform's code is generated from them and never edited
 by hand: `make tokens` writes the web's `packages/web-ui/src/tokens.generated.css` and
-`tokens.generated.json`, and `make check` fails when any isn't what the source makes, when
+`tokens.generated.json` and `tokens.generated.terminal.json`, and `make check` fails when any isn't what the source makes, when
 the source isn't valid DTCG of the part Bazhen reads (`scripts/token-source.ts`), or when a
 colour's `hex` isn't its components'.
 
@@ -138,7 +138,8 @@ so nobody writes a colour twice.
 A theme is a mode: a file that overrides some semantic tokens, picked by a modifier in
 `design/tokens/bazhen.resolver.json` (the DTCG Resolver Module). Its modifiers:
 
-- `theme`: `light`, `dark`, `light-more-contrast`, `dark-more-contrast`. The page's scheme and
+- `theme`: `light`, `dark`, `light-more-contrast`, `dark-more-contrast`, and the same four of each
+  other theme, as `gruvbox-light`. The page's scheme and
   contrast are one modifier, not two, on purpose: the Resolver Module forbids a modifier's
   context from depending on another modifier (2025.10, §4.1.5.1), and more contrast overrides
   different steps in light and dark (`design/tokens/modes/more-contrast-light.tokens.json`,
@@ -147,7 +148,8 @@ A theme is a mode: a file that overrides some semantic tokens, picked by a modif
 - `input`: `fine` or `coarse`, the hit sizes and field text for a finger
   (`design/tokens/modes/coarse.tokens.json`).
 - `motion`: `full` or `reduced`, which sets the durations to zero.
-- `terminal`: the terminal's own colour set (`design/tokens/terminal/light.tokens.json`, `design/tokens/terminal/dark.tokens.json`).
+- `terminal`: the terminal's own colour set (`design/tokens/terminal/light.tokens.json`, `design/tokens/terminal/dark.tokens.json`,
+  and `gruvbox-light` and `gruvbox-dark` likewise).
   It is apart from `theme` in the source. The stylesheet writes each set under its own
   `[data-terminal="light"]` or `[data-terminal="dark"]` scope, and the terminal's element carries
   the theme its TUI runs in, so a terminal and its chrome (`color.terminal.head`, `raised`,
@@ -157,13 +159,28 @@ In the CSS a colour that differs by scheme is one `light-dark()` line, and the s
 dark preference picks the side. Light or Dark chosen in Settings sets `data-theme` on `<html>`, as the
 gallery's theme switch does. The choice is the daemon's, one for every device (`POST /v1/theme`, the
 `theme` view); the page keeps the last one it knew as `bazhen.theme` in local storage, for its first
-paint alone. More contrast, coarse input and
+paint alone. Whose colours it is drawn in is a second choice beside it, kept the same way
+(`POST /v1/theme/colours`, `bazhen.colours`): `data-colors` on `<html>` names a theme other than
+Bazhen's, whose blocks in the stylesheet hold only what it draws otherwise. More contrast, coarse input and
 reduced motion are media blocks with only the tokens they change; more contrast draws every
 `border` as `border.strong`. Forced colours (Windows High
 Contrast) replace backgrounds with system colours, so anything a background alone marks also gets
 a border or outline (`ui.css`).
 
-A new theme is a new context and its file of overrides; it never touches a screen.
+A new theme is only files of colours; it never touches a screen:
+
+1. `design/tokens/themes/<name>/`: `light`, `dark`, and what more contrast changes in each, then
+   `terminal-light` and `terminal-dark`. A theme sets every colour and nothing else, and
+   `make tokens` names what is missing. Its README says whose colours they are, from where, under
+   what licence, and what isn't as they have it.
+2. Its six contexts in `design/tokens/bazhen.resolver.json`, and the name it is shown by under
+   `themes` there, whose order is the one in Settings.
+3. `make tokens`, then `make schema`: the stylesheet, what a terminal's holder is told, the
+   protocol's `Colours` and the tile in Settings all come from those.
+
+`packages/web-ui/src/token-sheet.test.ts` then holds it to the same contrast as Bazhen's own. A colour that
+fails is moved until it reads, as Gruvbox's are; the test isn't. The gallery's stories stay in
+Bazhen's colours, and _Themes_ there shows every other theme on one page, so a theme adds no picture.
 
 To see every semantic colour in both schemes, the terminal's too, and the primitive step each comes
 from, open the gallery's _Colour tokens_ stories (`/gallery.html` on the dev server, under
@@ -212,7 +229,7 @@ through to the system's font.
 
 xterm.js draws from its own theme object, not CSS, so `terminalTheme()`
 (`apps/web/src/terminal/theme.ts`) builds it from a terminal set's resolved `color.terminal.*`
-tokens (`tokens.generated.json`): background, text, cursor, selection and the 16 ANSI colours,
+tokens (`tokens.generated.terminal.json`): background, text, cursor, selection and the 16 ANSI colours,
 each its own value: the terminal's palette is apart from the app's, so retuning a primitive leaves
 it alone. The contrast test holds the text and every ANSI colour to 4.5:1 on the terminal's
 background, in every theme, with one exception: ANSI assumes a black background, so `ansi-black`
@@ -314,10 +331,16 @@ a light terminal. The daemon passes the theme to its harness:
   and it gets the bundled `one-half-light` or `one-half-dark` syntax highlighting (its
   `tui.theme`), over the user's own.
 
-A program that asks for the terminal's text or background (OSC 10/11) is told the colours of the
-theme its terminal is in, from its first query, before any view has attached: its holder
-answers, in the colours `Theme::colours` in `crates/bazhen-holder-proto` gives that theme. The
-web reads them as the generated `TERMINAL_COLOURS` in `@bazhen/protocol/web`, which a test holds to
+A program that asks for the terminal's text or background (OSC 10/11), or for one of the first
+sixteen colours (OSC 4), is told those of the theme its terminal is in, from its first query, before
+any view has attached: its holder answers, in the palette the daemon gave it. When that changes, a
+program that asked to be told of light and dark (mode 2031) is told, also where only the colours
+changed, so that it asks again. A holder from before protocol 1.9 ignores the palette and answers
+with Bazhen's own text and background for light or dark, `Theme::colours` in
+`crates/bazhen-holder-proto`, for as long as its terminal lives. An agent restarted or respawned
+stays in its terminal, so with that holder; a new agent, a lost one relaunched and a new shell get
+this build's. The
+web reads those as the generated `TERMINAL_COLOURS` in `@bazhen/protocol/web`, which a test holds to
 `terminalTheme()`. Each agent says
 which themes its harness can start in. A terminal's contrast preference follows the device live.
 Until a page is first used, terminals are dark.
@@ -422,6 +445,8 @@ and one filled with a tone of its own in `TONED` there.
 - `Checkbox` for picking some of a list that a button after it acts on, such as the shells kept as an
   agent closes. Not for a setting, which is a `Switch`.
 - `ThemeSwitch`, the gallery's System / Light / Dark choice, a `SegmentedControl`.
+- `ColoursSwitch`, a tile for each theme in Settings, drawn in that theme's own colours whatever the
+  page's, its light side beside its dark one.
 - `SearchField` for a field that narrows a list as it is typed in, its label required (drawn, or
   only read out where a heading beside it already says it). Escape clears it, and an Escape in it
   empty goes on to what holds it, such as a sheet that closes.

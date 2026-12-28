@@ -497,6 +497,7 @@ mod tests {
             env: Env::new(env).unwrap(),
             generation: Generation::new(3).unwrap(),
             theme: None,
+            palette: None,
         }
     }
 

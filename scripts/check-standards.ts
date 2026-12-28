@@ -843,6 +843,7 @@ const DYNAMIC_IMPORT = /(?<!\btypeof\s*)\bimport\s*\(/g;
 const takesValuesFrom = (spec: string) =>
   spec === "react" ||
   spec === "./tokens.generated.json" ||
+  spec === "./tokens.generated.terminal.json" ||
   (/^\.\.?\//.test(spec) && spec.endsWith(".ts")) ||
   /^\.\/font\/[\w-]+\.woff2$/.test(spec);
 

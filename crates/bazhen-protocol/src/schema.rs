@@ -51,7 +51,7 @@ use crate::tasks::{
     FinishTaskRequest, TaskCommandResponse, TaskDetail,
 };
 use crate::terminals::TerminalScreen;
-use crate::theme::{ChooseThemeRequest, PageLookRequest, ThemeResponse};
+use crate::theme::{ChooseColoursRequest, ChooseThemeRequest, PageLookRequest, ThemeResponse};
 use crate::time::TIMESTAMP_PATTERN;
 use crate::told::AgentToldResponse;
 use crate::views::{
@@ -128,7 +128,6 @@ pub fn add_messages(generator: &mut SchemaGenerator) -> Result<Vec<String>, Stri
         generator.subschema_for::<AnswerAttentionResponse>(),
         generator.subschema_for::<DismissAttentionRequest>(),
         generator.subschema_for::<DismissAttentionResponse>(),
-        generator.subschema_for::<DevicesResponse>(),
         generator.subschema_for::<DismissNoticeRequest>(),
         generator.subschema_for::<ConfirmProgramRequest>(),
         generator.subschema_for::<SwitchApproverRequest>(),
@@ -163,12 +162,6 @@ pub fn add_messages(generator: &mut SchemaGenerator) -> Result<Vec<String>, Stri
         generator.subschema_for::<HarnessModelsResponse>(),
         generator.subschema_for::<LaunchersResponse>(),
         generator.subschema_for::<OpenShellRequest>(),
-        generator.subschema_for::<PairRequest>(),
-        generator.subschema_for::<ChallengeResponse>(),
-        generator.subschema_for::<PassResponse>(),
-        generator.subschema_for::<FileTicketResponse>(),
-        generator.subschema_for::<PairResponse>(),
-        generator.subschema_for::<PairingCodeResponse>(),
         generator.subschema_for::<RelaunchAgentRequest>(),
         generator.subschema_for::<PinAgentRequest>(),
         generator.subschema_for::<RenameAgentRequest>(),
@@ -180,7 +173,6 @@ pub fn add_messages(generator: &mut SchemaGenerator) -> Result<Vec<String>, Stri
         generator.subschema_for::<RestartShellRequest>(),
         generator.subschema_for::<RespawnAgentRequest>(),
         generator.subschema_for::<RestartAgentRequest>(),
-        generator.subschema_for::<RevokeDeviceResponse>(),
         generator.subschema_for::<PresetsResponse>(),
         generator.subschema_for::<StartTextsResponse>(),
         generator.subschema_for::<SendMessageRequest>(),
@@ -205,18 +197,48 @@ pub fn add_messages(generator: &mut SchemaGenerator) -> Result<Vec<String>, Stri
         generator.subschema_for::<RemoveWorktreeRequest>(),
         generator.subschema_for::<RemoveWorktreeResponse>(),
         generator.subschema_for::<UnlinkShellRequest>(),
-        generator.subschema_for::<ChooseThemeRequest>(),
-        generator.subschema_for::<PageLookRequest>(),
-        generator.subschema_for::<ThemeResponse>(),
         generator.subschema_for::<WaitMessagesRequest>(),
         generator.subschema_for::<WaitMessagesResponse>(),
         generator.subschema_for::<WaitRequest>(),
         generator.subschema_for::<WaitResponse>(),
     ];
+    let devices = device_messages(generator);
+    let theme = theme_messages(generator);
     let tasks = task_messages(generator);
     let views = view_messages(generator);
     add_definitions(generator);
-    names(&[messages.as_slice(), tasks.as_slice(), views.as_slice()].concat())
+    let all = [
+        messages.as_slice(),
+        devices.as_slice(),
+        theme.as_slice(),
+        tasks.as_slice(),
+        views.as_slice(),
+    ];
+    names(&all.concat())
+}
+
+/// Adds the devices' messages: how one is paired, proves itself and is revoked.
+fn device_messages(generator: &mut SchemaGenerator) -> [Schema; 8] {
+    [
+        generator.subschema_for::<DevicesResponse>(),
+        generator.subschema_for::<PairRequest>(),
+        generator.subschema_for::<ChallengeResponse>(),
+        generator.subschema_for::<PassResponse>(),
+        generator.subschema_for::<FileTicketResponse>(),
+        generator.subschema_for::<PairResponse>(),
+        generator.subschema_for::<PairingCodeResponse>(),
+        generator.subschema_for::<RevokeDeviceResponse>(),
+    ]
+}
+
+/// Adds the theme's messages.
+fn theme_messages(generator: &mut SchemaGenerator) -> [Schema; 4] {
+    [
+        generator.subschema_for::<ChooseThemeRequest>(),
+        generator.subschema_for::<ChooseColoursRequest>(),
+        generator.subschema_for::<PageLookRequest>(),
+        generator.subschema_for::<ThemeResponse>(),
+    ]
 }
 
 /// Adds the tasks' messages.
@@ -775,6 +797,7 @@ pub fn verdict(name: &str, body: &[u8]) -> Option<Result<serde_json::Value, Stri
         "ShellReport" => given(edge::<ShellReport>(body)),
         "SignalAgentRequest" => given(edge::<SignalAgentRequest>(body)),
         "ChooseThemeRequest" => given(edge::<ChooseThemeRequest>(body)),
+        "ChooseColoursRequest" => given(edge::<ChooseColoursRequest>(body)),
         "PageLookRequest" => given(edge::<PageLookRequest>(body)),
         "UnlinkShellRequest" => given(edge::<UnlinkShellRequest>(body)),
         "WaitMessagesRequest" => given(edge::<WaitMessagesRequest>(body)),

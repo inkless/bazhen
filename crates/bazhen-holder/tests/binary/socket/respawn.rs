@@ -22,6 +22,7 @@ impl Client {
             env: Env::new(crate::child_env(&self.home))?,
             generation: Generation::new(generation)?,
             theme: None,
+            palette: None,
         };
         Ok(Request::Respawn {
             id: self.id(),

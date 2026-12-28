@@ -73,7 +73,9 @@ use bazhen_protocol::terminals::TerminalScreen;
 use bazhen_protocol::text::{
     TASK_NOTE_MAX_BYTES, is_origin, is_plain_remote, quote_note, task_note_text,
 };
-use bazhen_protocol::theme::{ChooseThemeRequest, PageLookRequest, ThemeResponse};
+use bazhen_protocol::theme::{
+    ChooseColoursRequest, ChooseThemeRequest, PageLookRequest, ThemeResponse,
+};
 use bazhen_protocol::time::timestamp_ms;
 use bazhen_protocol::told::AgentToldResponse;
 use bazhen_protocol::views::{
@@ -224,6 +226,7 @@ const MESSAGES: &[Message] = &[
     message("RemoveWorktreeResponse", read::<RemoveWorktreeResponse>),
     message("TerminalScreen", read::<TerminalScreen>),
     message("ChooseThemeRequest", at_edge::<ChooseThemeRequest>),
+    message("ChooseColoursRequest", at_edge::<ChooseColoursRequest>),
     message("PageLookRequest", at_edge::<PageLookRequest>),
     message("ThemeResponse", read::<ThemeResponse>),
     message("UnlinkShellRequest", at_edge::<UnlinkShellRequest>),

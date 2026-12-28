@@ -89,7 +89,7 @@ pub use readiness::{REQUESTS, STARTS, Waiting};
 pub use shipped::unlike_shipped;
 pub use snapshot::{Fill, LayerReads, OpeningGiveUp, SnapshotError, SnapshotView};
 pub use terminals::{AgentTerminal, RuntimeRow, ShellRow, start_unsettled, takes_exit};
-pub use theme::Themed;
+pub use theme::{Drawn, Themed};
 pub use views::agent::AgentSources;
 pub use views::{ViewError, ViewerClass, cut_exact};
 

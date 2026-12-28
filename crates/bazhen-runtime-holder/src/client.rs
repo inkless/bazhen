@@ -20,9 +20,9 @@ use std::time::Duration;
 
 use bazhen_holder_proto::body::{
     Alternate, Count, ErrorBody, ErrorCode, Exited, Foreground, Gap, Generation, HelloReply,
-    HelloRequest, Offset, PasteRequest, ProcessSpec, Resized, Respawned, Screen, ScreenRequest,
-    SetTagsRequest, SetThemeRequest, Signal, SignalRequest, Size, Stats, SubscribeFrom,
-    SubscribeRequest, Tags, Theme, Title, Versions,
+    HelloRequest, Offset, Palette, PasteRequest, ProcessSpec, Resized, Respawned, Screen,
+    ScreenRequest, SetTagsRequest, SetThemeRequest, Signal, SignalRequest, Size, Stats,
+    SubscribeFrom, SubscribeRequest, Tags, Theme, Title, Versions,
 };
 use bazhen_holder_proto::{
     EncodeError, FrameDecoder, MAX_REQUEST_BYTES, Reply, Request, RequestId, reply_decoder,
@@ -1237,12 +1237,12 @@ impl HolderClient {
         )
     }
 
-    pub fn set_theme(&self, theme: Option<Theme>) -> Answer<()> {
+    pub fn set_theme(&self, theme: Option<Theme>, palette: Option<Palette>) -> Answer<()> {
         ask(
             self.shared(),
             |id| Request::SetTheme {
                 id,
-                body: SetThemeRequest { theme },
+                body: SetThemeRequest { theme, palette },
             },
             Answered::into_ok,
             None,
@@ -1485,6 +1485,14 @@ mod tests {
         *client.shared().unsent.borrow()
     }
 
+    /// No theme and no colours.
+    fn unthemed() -> SetThemeRequest {
+        SetThemeRequest {
+            theme: None,
+            palette: None,
+        }
+    }
+
     #[test]
     #[ignore = "signals processes; runs in make test-real ARGS=rust"]
     fn sends_each_verb_answered_ok_as_its_own_request_and_resolves_on_ok() {
@@ -1508,6 +1516,7 @@ mod tests {
                 env: Env::new(BTreeMap::new()).unwrap(),
                 generation: n(1),
                 theme: None,
+                palette: None,
             };
             let tags = Tags::new(BTreeMap::from([(
                 TagName::new("agent").unwrap(),
@@ -1566,10 +1575,10 @@ mod tests {
                 ),
                 (
                     "set-theme",
-                    Box::new(|| client.set_theme(None)),
+                    Box::new(|| client.set_theme(None, None)),
                     Box::new(|id| Request::SetTheme {
                         id,
-                        body: SetThemeRequest { theme: None },
+                        body: unthemed(),
                     }),
                 ),
                 (

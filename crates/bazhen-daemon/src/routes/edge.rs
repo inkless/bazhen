@@ -53,6 +53,7 @@ const ROUTES: &[(&str, &str, bool)] = &[
     ),
     ("OpenShellRequest", "/v1/shells", false),
     ("ChooseThemeRequest", "/v1/theme", false),
+    ("ChooseColoursRequest", "/v1/theme/colours", false),
     ("PageLookRequest", "/v1/theme/look", false),
     ("CloseShellRequest", "/v1/shells/term_1/close", false),
     ("RestartShellRequest", "/v1/shells/term_1/restart", false),

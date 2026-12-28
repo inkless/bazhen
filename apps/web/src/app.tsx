@@ -53,6 +53,7 @@ import { useConnection } from "./subjects/connection.ts";
 import type { LeadOf } from "./terminal/links.ts";
 import { offersInstall, thisPlatform } from "./terminal/install.ts";
 import {
+  ColoursContext,
   CopyContext,
   DeviceKeysContext,
   GuardsCloseContext,
@@ -201,6 +202,7 @@ export function createApp(client: Client, host: Host, streams: StreamEnv): App {
   const Root = ({ children }: { children?: ReactNode }) => {
     const { keys, terminal } = useDeviceState(device).settings;
     const served = useSyncExternalStore(watchServed, servedNow);
+    const colours = useSyncExternalStore(stores.theme.subscribe, stores.theme.colours);
     const destination = useCallback(
       (address: string) => destinationOf(address, { origin: window.location.origin, served }),
       [served],
@@ -221,13 +223,15 @@ export function createApp(client: Client, host: Host, streams: StreamEnv): App {
             <StreamsContext value={streams}>
               <GuardsCloseContext value={guardsClose}>
                 <SettingsContext value={terminal}>
-                  <DeviceKeysContext value={keys}>
-                    <CopyContext value={copy}>
-                      <LeadsContext value={leadOf}>
-                        <DestinationContext value={destination}>{children}</DestinationContext>
-                      </LeadsContext>
-                    </CopyContext>
-                  </DeviceKeysContext>
+                  <ColoursContext value={colours}>
+                    <DeviceKeysContext value={keys}>
+                      <CopyContext value={copy}>
+                        <LeadsContext value={leadOf}>
+                          <DestinationContext value={destination}>{children}</DestinationContext>
+                        </LeadsContext>
+                      </CopyContext>
+                    </DeviceKeysContext>
+                  </ColoursContext>
                 </SettingsContext>
               </GuardsCloseContext>
             </StreamsContext>

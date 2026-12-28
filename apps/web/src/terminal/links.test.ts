@@ -70,6 +70,7 @@ async function shown(screen: string, platform = "Linux x86_64") {
       kind: () => "shell",
       keyMap: () => DEFAULT_KEY_MAP,
       theme: "dark",
+      colours: "bazhen",
       settings: BUILT_IN,
       lateFont: null,
       guardsClose: false,

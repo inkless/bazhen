@@ -288,6 +288,9 @@ and no message from the page:
   (`windowStatePersistence`, which it still calls experimental), and fits them to the screens there
   are at the next start. On Wayland no app knows its window's place, so the desktop chooses it. On a
   Mac, closing a full screen window takes it out of full screen before it hides.
+- The window's ground, seen before the page and where it is made larger, is the one the page says it
+  has in its `theme-color`, so a theme's colours reach it. `ground.json` in the app's data folder
+  keeps the last for the next start, one for a light system and one for a dark one.
 - `make desktop-app` installs it for one user by copying Electron's own folder with the app put
   in it: on Linux into the data folder, with a launcher entry and an icon, on a Mac as a bundle in
   `~/Applications`, signed ad hoc. `make desktop-app-remove` takes away what it put there and leaves

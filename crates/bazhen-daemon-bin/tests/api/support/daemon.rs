@@ -1141,6 +1141,21 @@ impl Daemon {
         reply.json()
     }
 
+    /// Chooses whose colours the page, the shells and what starts from now on are drawn in.
+    pub(crate) fn choose_colours(&self, colours: &str) -> Res<ThemeResponse> {
+        let request = serde_json::json!({ "idempotencyKey": key("colours"), "colours": colours });
+        let reply = self.call("POST", "/v1/theme/colours", Some(&request))?;
+        if reply.status != 200 {
+            return Err(format!(
+                "choosing {colours} answered {}: {}",
+                reply.status,
+                reply.text()
+            )
+            .into());
+        }
+        reply.json()
+    }
+
     /// Asks to close the shell of `terminal`, with `body`'s fields over the request's.
     pub(crate) fn close_shell(&self, terminal: &str, body: serde_json::Value) -> Res<Reply> {
         let mut request = serde_json::json!({ "idempotencyKey": key("close"), "generation": 0 });

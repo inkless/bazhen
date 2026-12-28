@@ -500,6 +500,7 @@ impl Chaos {
                 env: BTreeMap::new(),
                 generation: Generation::new(0)?,
                 theme: None,
+                palette: None,
             },
         };
         let made = self.tokio.block_on(self.runtime.create(spec))?;

@@ -8,6 +8,7 @@ import { LinkNotice } from "./LinkNotice.tsx";
 import { TerminalText } from "./TerminalText.tsx";
 import { UncopiedNotice } from "./UncopiedNotice.tsx";
 import {
+  ColoursContext,
   CopyContext,
   GuardsCloseContext,
   KeyMapContext,
@@ -46,13 +47,23 @@ function Shown({ terminalId, generation, kind, theme, label, head }: TerminalPro
   const env = useStreams();
   const guardsClose = use(GuardsCloseContext);
   const settings = use(SettingsContext);
+  const colours = use(ColoursContext);
   const keyMap = use(KeyMapContext);
   const copy = use(CopyContext);
   const leadOf = use(LeadsContext);
   const well = useRef<HTMLDivElement>(null);
   const view = useRef<TerminalView>(null);
   const hasBar = useWantsKeyBar();
-  const look = useRef({ kind, theme, keyMap, settings, holdsToPaste: hasBar, copy, leadOf });
+  const look = useRef({
+    kind,
+    theme,
+    colours,
+    keyMap,
+    settings,
+    holdsToPaste: hasBar,
+    copy,
+    leadOf,
+  });
   const [state, setState] = useState(OPENING);
   // Kept once the sheet closes, as it slides off with its text still in it.
   const [taken, setTaken] = useState<BufferText | null>(null);
@@ -60,9 +71,18 @@ function Shown({ terminalId, generation, kind, theme, label, head }: TerminalPro
 
   // In place: opening the stream again would give up the lease and lose the scrollback.
   useEffect(() => {
-    look.current = { kind, theme, keyMap, settings, holdsToPaste: hasBar, copy, leadOf };
+    look.current = {
+      kind,
+      theme,
+      colours,
+      keyMap,
+      settings,
+      holdsToPaste: hasBar,
+      copy,
+      leadOf,
+    };
     view.current?.look(look.current);
-  }, [kind, theme, keyMap, settings, hasBar, copy, leadOf]);
+  }, [kind, theme, colours, keyMap, settings, hasBar, copy, leadOf]);
 
   // Before the page is painted, so a terminal shown again is there from the first frame.
   useLayoutEffect(() => {

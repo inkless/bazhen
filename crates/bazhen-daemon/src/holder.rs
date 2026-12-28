@@ -6,7 +6,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 
-use bazhen_holder_proto::body::{Cols, Count, Generation, HistoryLines, Rows, Size, Theme};
+use bazhen_holder_proto::body::{
+    Cols, Count, Generation, HistoryLines, Palette, Rows, Size, Theme,
+};
 use bazhen_host_guard::holder::{HolderProcess, HolderStartFailed, StartError, is_vouchable};
 use bazhen_host_guard::scope::{self, CapsRefused, MIN_SYSTEMD, TERMINALS_SLICE};
 use bazhen_protocol::daemon::{
@@ -18,6 +20,7 @@ use bazhen_protocol::nullable::Nullable;
 use bazhen_protocol::record::Record;
 use bazhen_protocol::shells::TuiTheme;
 use bazhen_protocol::terminals::TerminalScreen;
+use bazhen_protocol::theme::Colours;
 use bazhen_runtime_holder::{
     HealthState, HolderBuild, HolderLocator, HolderRef, HolderRuntime, InstallOptions,
     InstalledHolder, ProcessLaunch, RuntimeError, RuntimeEvent, StaleReason, TerminalSpec,
@@ -29,7 +32,7 @@ use crate::failure::detail;
 use crate::terminals::{
     AgentsFound, Answer, Compatibility, Event, Events, Exit, FoundAgent, FoundShell, Kind,
     NewTerminal, Recorded, Restart, ShellForeground, ShellsFound, TerminalError, Terminals,
-    Unanswering,
+    Unanswering, palette,
 };
 
 /// The size a terminal starts at when its creator gave none. Either way the first view to open it
@@ -310,6 +313,11 @@ fn theme(theme: TuiTheme) -> Theme {
     }
 }
 
+/// The colours of `theme`, which a terminal with none is drawn dark in.
+fn palette_in(colours: Colours, theme: Option<TuiTheme>) -> Palette {
+    palette(colours, theme.unwrap_or(TuiTheme::Dark))
+}
+
 /// The runtime over every holder this daemon starts or finds.
 #[derive(Debug)]
 pub(crate) struct Holder {
@@ -396,6 +404,7 @@ impl Holder {
                 env: spec.env,
                 generation: Generation::new(spec.generation).map_err(invalid)?,
                 theme: spec.theme.map(theme),
+                palette: Some(palette_in(spec.colours, spec.theme)),
             },
         })
     }
@@ -778,11 +787,16 @@ impl Terminals for Holder {
         &'a self,
         terminal: &'a Recorded,
         chosen: TuiTheme,
+        colours: Colours,
     ) -> Answer<'a, Result<(), TerminalError>> {
         Box::pin(async move {
             let terminal = holder_ref(terminal)?;
             self.runtime
-                .set_theme(&terminal, Some(theme(chosen)))
+                .set_theme(
+                    &terminal,
+                    Some(theme(chosen)),
+                    Some(palette_in(colours, Some(chosen))),
+                )
                 .await
                 .map_err(|e| terminal_error(&e))
         })
@@ -816,6 +830,7 @@ impl Terminals for Holder {
                 generation: Generation::new(restart.generation)
                     .map_err(|e| TerminalError::Other(e.to_string()))?,
                 theme: restart.theme.map(theme),
+                palette: Some(palette_in(restart.colours, restart.theme)),
             };
             let next = self
                 .runtime
@@ -1313,6 +1328,7 @@ mod tests {
                 cwd: "/".to_owned(),
                 env: BTreeMap::new(),
                 theme: None,
+                colours: Colours::Bazhen,
                 cols,
                 rows,
                 generation: 0,
@@ -1603,6 +1619,7 @@ mod tests {
                 cwd: "/".to_owned(),
                 env: std::collections::BTreeMap::new(),
                 theme: None,
+                colours: bazhen_protocol::theme::Colours::Bazhen,
                 cols: None,
                 rows: None,
                 generation: 0,

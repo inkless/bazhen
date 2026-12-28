@@ -579,6 +579,29 @@ pub struct ThemeColours {
     pub background: [u8; 3],
 }
 
+/// A colour's red, green and blue, which the wire has as a list of the three.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Rgb(pub u8, pub u8, pub u8);
+
+/// The colours a terminal is drawn in: what a program that asks is
+/// told, and that they changed, if it asked to be told so. A holder before 1.9 ignores them, and
+/// answers for the text and background alone, in its theme's own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(
+    feature = "schema",
+    derive(schemars::JsonSchema),
+    schemars(rename = "HolderPalette")
+)]
+pub struct Palette {
+    #[cfg_attr(feature = "schema", schemars(with = "[u8; 3]"))]
+    pub text: Rgb,
+    #[cfg_attr(feature = "schema", schemars(with = "[u8; 3]"))]
+    pub background: Rgb,
+    /// The first sixteen of the terminal's palette, as OSC 4 numbers them.
+    #[cfg_attr(feature = "schema", schemars(with = "[[u8; 3]; 16]"))]
+    pub ansi: [Rgb; 16],
+}
+
 impl TryFrom<String> for Theme {
     type Error = Invalid;
 
@@ -634,6 +657,14 @@ pub struct ProcessSpec {
     )]
     #[cfg_attr(feature = "schema", schemars(with = "Theme"))]
     pub theme: Option<Theme>,
+    /// The colours the terminal is drawn in, over `theme`'s own. Since 1.9.
+    #[serde(
+        default,
+        deserialize_with = "json::optional_object",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "Palette"))]
+    pub palette: Option<Palette>,
 }
 
 fn default_history_lines() -> HistoryLines {
@@ -689,6 +720,14 @@ pub struct SpawnSpec {
     )]
     #[cfg_attr(feature = "schema", schemars(with = "Theme"))]
     pub theme: Option<Theme>,
+    /// The colours the terminal is drawn in, over `theme`'s own. Since 1.9.
+    #[serde(
+        default,
+        deserialize_with = "json::optional_object",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "Palette"))]
+    pub palette: Option<Palette>,
     /// The daemon's versions.
     pub protocol: Versions,
     pub terminal_id: TerminalId,
@@ -717,6 +756,7 @@ impl SpawnSpec {
             env: self.env.clone(),
             generation: self.generation,
             theme: self.theme,
+            palette: self.palette,
         }
     }
 }
@@ -821,6 +861,14 @@ pub struct SetThemeRequest {
     #[serde(deserialize_with = "json::nullable")]
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<Theme>"))]
     pub theme: Option<Theme>,
+    /// The colours the terminal is drawn in, over `theme`'s own. Since 1.9.
+    #[serde(
+        default,
+        deserialize_with = "json::optional_object",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "Palette"))]
+    pub palette: Option<Palette>,
 }
 
 /// Types text into the child as a paste, only if the program would read it as text now: see

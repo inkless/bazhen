@@ -24,7 +24,12 @@ async function open(theme: "system" | "dark", shown = true) {
   const drawn = createElement(HostContext, { value: host }, createElement(PageTheme));
   act(() => root.render(createElement(fake.Provide, null, drawn)));
   const tell = (chosen: "system" | "dark", look: "light" | "dark") =>
-    act(async () => fake.view(fake.subOf("theme"), { fields: { theme: chosen, look }, lists: {} }));
+    act(async () =>
+      fake.view(fake.subOf("theme"), {
+        fields: { theme: chosen, look, colours: "bazhen" },
+        lists: {},
+      }),
+    );
   await tell(theme, "dark");
   const looks = () => fake.sent.filter((s) => s.type === "act").map((s) => s.body);
   return { root, stores: fake.stores, tell, looks, show, fake };
@@ -38,6 +43,22 @@ describe("PageTheme", () => {
     const before = stores.theme.theme();
     await tell("system", "dark");
     expect([before, stores.theme.theme()]).toEqual(["dark", "system"]);
+  });
+
+  it("says the page's ground as it opens and each time the theme changes, until it is gone", async () => {
+    const said = document.head.appendChild(document.createElement("meta"));
+    said.name = "theme-color";
+    const { style } = document.body;
+    style.backgroundColor = "rgb(1, 2, 3)";
+    const { root, tell } = await open("dark");
+    const grounds = [said.content];
+    style.backgroundColor = "rgb(4, 5, 6)";
+    await tell("system", "light");
+    grounds.push(said.content);
+    act(() => root.unmount());
+    said.remove();
+    style.backgroundColor = "";
+    expect(grounds).toEqual(["rgb(1, 2, 3)", "rgb(4, 5, 6)"]);
   });
 
   it("has terminals look as the page does once it opens in sight", async () => {

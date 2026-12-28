@@ -11,7 +11,12 @@ use bazhen_protocol::ids::{AgentId, TerminalId};
 use bazhen_protocol::record::Record;
 use bazhen_protocol::shells::TuiTheme;
 use bazhen_protocol::terminals::TerminalScreen;
+use bazhen_protocol::theme::Colours;
 use rustix::process::Pid;
+
+mod palettes;
+
+pub(crate) use palettes::palette;
 
 /// A future a runtime answers with, boxed so the trait is one a `dyn` can be.
 pub(crate) type Answer<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -39,6 +44,8 @@ pub(crate) struct NewTerminal {
     /// Its own variables, over the runtime's.
     pub(crate) env: BTreeMap<String, String>,
     pub(crate) theme: Option<TuiTheme>,
+    /// Whose colours it is drawn in, on that side of theirs.
+    pub(crate) colours: Colours,
     /// The size it starts at, where its creator gave one.
     pub(crate) cols: Option<u16>,
     pub(crate) rows: Option<u16>,
@@ -57,6 +64,7 @@ impl std::fmt::Debug for NewTerminal {
             .field("cwd", &self.cwd)
             .field("env", &self.env.keys().collect::<Vec<_>>())
             .field("theme", &self.theme)
+            .field("colours", &self.colours)
             .field("cols", &self.cols)
             .field("rows", &self.rows)
             .field("generation", &self.generation)
@@ -72,6 +80,8 @@ pub(crate) struct Restart {
     /// Its own variables, over the runtime's.
     pub(crate) env: BTreeMap<String, String>,
     pub(crate) theme: Option<TuiTheme>,
+    /// Whose colours it is drawn in, on that side of theirs.
+    pub(crate) colours: Colours,
     pub(crate) generation: u64,
 }
 
@@ -84,6 +94,7 @@ impl std::fmt::Debug for Restart {
             .field("cwd", &self.cwd)
             .field("env", &self.env.keys().collect::<Vec<_>>())
             .field("theme", &self.theme)
+            .field("colours", &self.colours)
             .field("generation", &self.generation)
             .finish()
     }
@@ -368,11 +379,12 @@ pub(crate) trait Terminals: Send + Sync + std::fmt::Debug {
     /// Makes a shell standalone where it runs: its terminal no longer names an agent.
     fn unlink<'a>(&'a self, terminal: &'a Recorded) -> Answer<'a, Result<(), TerminalError>>;
 
-    /// Has the terminal tell programs that ask the colours of `theme` from now on.
+    /// Has the terminal tell programs that ask they are drawn in `theme` of `colours` from now on.
     fn set_theme<'a>(
         &'a self,
         terminal: &'a Recorded,
         theme: TuiTheme,
+        colours: Colours,
     ) -> Answer<'a, Result<(), TerminalError>>;
 
     /// Sends `signal` to the terminal's running process, through what runs it: the daemon sends
@@ -430,7 +442,7 @@ pub(crate) mod fake {
     use tokio::sync::{Semaphore, mpsc};
 
     use super::{
-        AgentsFound, Answer, Compatibility, Containment, Event, Events, Exit, FoundAgent,
+        AgentsFound, Answer, Colours, Compatibility, Containment, Event, Events, Exit, FoundAgent,
         FoundShell, Kind, NewTerminal, Record, Recorded, Restart, RunningHolder,
         RuntimeHealthReport, ShellForeground, ShellsFound, TerminalError, TerminalId,
         TerminalScreen, Terminals, TuiTheme, Unanswering,
@@ -887,6 +899,7 @@ pub(crate) mod fake {
                 cwd: "/".to_owned(),
                 env: BTreeMap::new(),
                 theme: None,
+                colours: Colours::Bazhen,
                 cols: None,
                 rows: None,
                 generation,
@@ -1327,6 +1340,7 @@ pub(crate) mod fake {
             &'a self,
             terminal: &'a Recorded,
             theme: TuiTheme,
+            colours: Colours,
         ) -> Answer<'a, Result<(), TerminalError>> {
             Box::pin(async move {
                 let mut state = self.lock();
@@ -1337,6 +1351,7 @@ pub(crate) mod fake {
                 match state.running.get_mut(id) {
                     Some(running) => {
                         running.spec.theme = Some(theme);
+                        running.spec.colours = colours;
                         state.themes_set.push((id.to_owned(), theme));
                         Ok(())
                     }
@@ -1492,6 +1507,7 @@ mod tests {
             cwd: "/home/me/project".to_owned(),
             env: BTreeMap::new(),
             theme: None,
+            colours: Colours::Bazhen,
             cols: None,
             rows: None,
             generation: 0,
@@ -1511,6 +1527,7 @@ mod tests {
             cwd: "/home/me/project".to_owned(),
             env: BTreeMap::new(),
             theme: None,
+            colours: Colours::Bazhen,
             generation: 1,
         };
         shows_argv_by_its_shape_alone(&format!("{restart:?}"));

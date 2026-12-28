@@ -349,7 +349,8 @@ Only the human reads the bindings through the daemon: an agent is refused `GET /
 
 ### On each device
 
-The theme is one for everything: System, Light or Dark in Settings, for the page on every device, the
+The theme is one for everything: System, Light or Dark in Settings, and whose colors, Bazhen's or
+Gruvbox's, for the page on every device, the
 shells and the agents. Every page and terminal changes at once, though a running Codex keeps some of
 its colors until it is started again. With System each device's page follows
 that device, and terminals look as the page you last used does.

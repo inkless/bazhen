@@ -108,6 +108,8 @@ export interface Resolver {
   >;
   /** Set and modifier names, in the order their files apply. */
   readonly order: readonly { readonly kind: "set" | "modifier"; readonly name: string }[];
+  /** What each theme is called on a screen, by its name in the contexts, in the order shown. */
+  readonly themes: ReadonlyMap<string, string>;
 }
 
 class Problems extends Error {
@@ -211,8 +213,15 @@ export function readResolver(doc: Json): Resolver {
       problems.push(`resolutionOrder: modifier ${name} is never applied`);
     }
   }
+  const extensions = isObject(doc["$extensions"]) ? doc["$extensions"][VENDOR] : undefined;
+  const named = isObject(extensions) ? extensions["themes"] : undefined;
+  const themes = new Map<string, string>();
+  for (const [name, shown] of Object.entries(isObject(named) ? named : {})) {
+    if (NAME.test(name) && isString(shown) && shown.trim() !== "") themes.set(name, shown);
+    else problems.push(`$extensions.${VENDOR}.themes.${name}: needs a name to show`);
+  }
   if (problems.length > 0) throw new Problems(problems);
-  return { sets, modifiers, order };
+  return { sets, modifiers, order, themes };
 }
 
 /** Every file the resolver names, each once, in the order they first apply. */

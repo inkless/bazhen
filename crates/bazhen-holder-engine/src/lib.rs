@@ -385,12 +385,14 @@ impl Engine {
         self.replies.take()
     }
 
-    /// The text and background a program that asks (OSC 10 and 11) is told, unless it set its
-    /// own. With none, those queries go unanswered.
+    /// The text and background a program that asks (OSC 10 and 11) is told, and the first sixteen
+    /// colours (OSC 4) where they are given, unless it set its own. With none, those queries go
+    /// unanswered.
     ///
-    /// Where that turns them from dark to light or back, a program that asked to be told (private
-    /// mode 2031) is, in the replies: after the colours change, as it asks for them again. No other
-    /// program is, as a shell takes the message for typing.
+    /// Where they are others than before, a program that asked to be told (private mode 2031) is
+    /// told whether they are dark, in the replies: after the colours change, as it asks for them
+    /// again, also when they are as dark as before. No other program is, as a shell takes the
+    /// message for typing.
     pub fn set_colours(&mut self, colours: Option<Colours>) {
         if let Some(dark) = self.replies.set_colours(colours)
             && self.tracker.theme_updates

@@ -1,7 +1,8 @@
+import { join } from "node:path";
 import { BrowserWindow, app, nativeTheme, shell } from "electron";
 import { findPage } from "./find.ts";
 import { follow } from "./follow.ts";
-import { LOOK } from "./look.ts";
+import { groundIn } from "./ground.ts";
 import { whereTo } from "./navigation.ts";
 import { isNotice, noticePage } from "./notice.ts";
 import { isApi, passFrom, withPass } from "./pass.ts";
@@ -32,6 +33,9 @@ function openOutside(url: string): void {
   });
 }
 
+/** What the system is in now. */
+const scheme = () => (nativeTheme.shouldUseDarkColors ? "dark" : "light");
+
 /**
  * Opens the window onto the page of the daemon on `socket`, the person's own, whose id is `uid`.
  * The page gets what it gets in a browser and no more: main reads its title and its address, and
@@ -43,6 +47,8 @@ export function openWindow(socket: string, uid: number, spellcheck: boolean): Br
   let route = "/";
   let leavesNotice = false;
 
+  const ground = groundIn(join(app.getPath("userData"), "ground.json"));
+
   const window = new BrowserWindow({
     title: "Bazhen",
     // What Electron keeps the window's state under, in the app's data folder.
@@ -52,7 +58,7 @@ export function openWindow(socket: string, uid: number, spellcheck: boolean): Br
     height: 800,
     minWidth: 480,
     minHeight: 400,
-    backgroundColor: LOOK[nativeTheme.shouldUseDarkColors ? "dark" : "light"].bg,
+    backgroundColor: ground.opening(scheme()),
     webPreferences: {
       sandbox: true,
       contextIsolation: true,
@@ -165,6 +171,10 @@ export function openWindow(socket: string, uid: number, spellcheck: boolean): Br
   // The page asks before it unloads so that a tab's Ctrl+W can't close a terminal by mistake.
   // This window has no such key, and Electron would refuse the close without asking.
   page.on("will-prevent-unload", (event) => event.preventDefault());
+
+  page.on("did-change-theme-color", (_event, colour) => {
+    window.setBackgroundColor(ground.said(colour, scheme()));
+  });
 
   window.on("page-title-updated", (_event, title) => {
     app.setBadgeCount(countIn(title));

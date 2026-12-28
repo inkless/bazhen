@@ -166,6 +166,10 @@ const PAST_THE_GOLDEN: &[(&str, &str)] = &[
         "2026-12-27-device-keys",
         "revokes_the_browsers_paired_by_a_cookie_and_keeps_what_points_to_them",
     ),
+    (
+        "2026-12-27-theme-colours",
+        "draws_a_theme_chosen_before_colours_were_in_bazhens_own",
+    ),
 ];
 
 const MIGRATION_TESTS: &str = include_str!("migrations/tests.rs");

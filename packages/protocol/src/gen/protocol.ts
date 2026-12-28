@@ -129,6 +129,9 @@ export type ClientEventFrame = z.infer<typeof ClientEventFrame>;
 export const ClosedFrom = z.object({ id: z.string().regex(new RegExp("^dev_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), name: z.string() });
 export type ClosedFrom = z.infer<typeof ClosedFrom>;
 
+export const Colours = z.enum(["bazhen", "gruvbox"]);
+export type Colours = z.infer<typeof Colours>;
+
 export const CommandSocket = z.enum(["passes", "enterprise", "mdm", "system", "managedConfig", "unknown", "unread"]);
 export type CommandSocket = z.infer<typeof CommandSocket>;
 
@@ -266,6 +269,9 @@ export type HolderGap = z.infer<typeof HolderGap>;
 
 export const HolderOk = z.object({ request: z.string().refine(checks.wellFormed, checks.wellFormed.message) });
 export type HolderOk = z.infer<typeof HolderOk>;
+
+export const HolderPalette = z.object({ ansi: z.array(z.array(z.number().int().min(0).max(255)).min(3).max(3)).min(16).max(16), background: z.array(z.number().int().min(0).max(255)).min(3).max(3), text: z.array(z.number().int().min(0).max(255)).min(3).max(3) });
+export type HolderPalette = z.infer<typeof HolderPalette>;
 
 export const HolderPasteRequest = z.object({ brackets: z.boolean(), generation: z.number().int().min(0).max(9007199254740991), text: z.string().refine(checks.wellFormed, checks.wellFormed.message).refine(checks.noControl, checks.noControl.message) }).refine(checks.unmarkedPasteIsAscii, checks.unmarkedPasteIsAscii.message);
 export type HolderPasteRequest = z.infer<typeof HolderPasteRequest>;
@@ -831,6 +837,9 @@ export type CapturedEnv = z.infer<typeof CapturedEnv>;
 export const ChangedFile = z.object({ added: z.number().int().min(0).max(9007199254740991).optional(), change: FileChange, from: z.string().optional(), path: z.string(), removed: z.number().int().min(0).max(9007199254740991).optional(), text: z.string().optional() });
 export type ChangedFile = z.infer<typeof ChangedFile>;
 
+export const ChooseColoursRequest = z.object({ colours: Colours, idempotencyKey: IdempotencyKey });
+export type ChooseColoursRequest = z.infer<typeof ChooseColoursRequest>;
+
 export const ChooseThemeRequest = z.object({ idempotencyKey: IdempotencyKey, theme: Theme });
 export type ChooseThemeRequest = z.infer<typeof ChooseThemeRequest>;
 
@@ -933,19 +942,19 @@ export type HolderHelloReplyFrozen = z.infer<typeof HolderHelloReplyFrozen>;
 export const HolderHelloRequest = z.object({ protocol: HolderVersions, writer: z.boolean().optional() });
 export type HolderHelloRequest = z.infer<typeof HolderHelloRequest>;
 
-export const HolderProcessSpec = z.object({ argv: HolderArgv, cwd: z.string().min(1).refine(checks.wellFormed, checks.wellFormed.message), env: HolderEnv, generation: z.number().int().min(0).max(9007199254740991), theme: HolderTheme.optional() });
+export const HolderProcessSpec = z.object({ argv: HolderArgv, cwd: z.string().min(1).refine(checks.wellFormed, checks.wellFormed.message), env: HolderEnv, generation: z.number().int().min(0).max(9007199254740991), palette: HolderPalette.optional(), theme: HolderTheme.optional() });
 export type HolderProcessSpec = z.infer<typeof HolderProcessSpec>;
 
 export const HolderSetTagsRequest = z.object({ tags: HolderTags });
 export type HolderSetTagsRequest = z.infer<typeof HolderSetTagsRequest>;
 
-export const HolderSetThemeRequest = z.object({ theme: HolderTheme.nullable() });
+export const HolderSetThemeRequest = z.object({ palette: HolderPalette.optional(), theme: HolderTheme.nullable() });
 export type HolderSetThemeRequest = z.infer<typeof HolderSetThemeRequest>;
 
 export const HolderSignalRequest = z.object({ generation: z.number().int().min(0).max(9007199254740991).optional(), signal: HolderSignal });
 export type HolderSignalRequest = z.infer<typeof HolderSignalRequest>;
 
-export const HolderSpawnSpec = z.object({ argv: HolderArgv, containment: HolderContainment.optional(), cwd: z.string().min(1).refine(checks.wellFormed, checks.wellFormed.message), env: HolderEnv, generation: z.number().int().min(0).max(9007199254740991), historyLines: z.number().int().min(0).max(100000).default(10000), protocol: HolderVersions, size: HolderSize, socket: z.string().min(1).refine(checks.wellFormed, checks.wellFormed.message), tags: HolderTags, terminalId: HolderTerminalId, theme: HolderTheme.optional() });
+export const HolderSpawnSpec = z.object({ argv: HolderArgv, containment: HolderContainment.optional(), cwd: z.string().min(1).refine(checks.wellFormed, checks.wellFormed.message), env: HolderEnv, generation: z.number().int().min(0).max(9007199254740991), historyLines: z.number().int().min(0).max(100000).default(10000), palette: HolderPalette.optional(), protocol: HolderVersions, size: HolderSize, socket: z.string().min(1).refine(checks.wellFormed, checks.wellFormed.message), tags: HolderTags, terminalId: HolderTerminalId, theme: HolderTheme.optional() });
 export type HolderSpawnSpec = z.infer<typeof HolderSpawnSpec>;
 
 export const HolderSubscribeRequest = z.object({ from: HolderSubscribeFrom.optional() });
@@ -1143,7 +1152,7 @@ export type Terminals = z.infer<typeof Terminals>;
 export const TextPiece = z.discriminatedUnion("kind", [z.object({ kind: z.literal("words"), text: z.string() }), z.object({ kind: z.literal("filled"), with: FilledIn })]);
 export type TextPiece = z.infer<typeof TextPiece>;
 
-export const ThemeFields = z.object({ look: TuiTheme, theme: Theme });
+export const ThemeFields = z.object({ colours: Colours, look: TuiTheme, theme: Theme });
 export type ThemeFields = z.infer<typeof ThemeFields>;
 
 export const ToldPart = z.object({ of: ToldOf, text: z.string() });

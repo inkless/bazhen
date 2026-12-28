@@ -96,6 +96,7 @@ const open = (
       kind: () => "shell",
       keyMap: () => DEFAULT_KEY_MAP,
       theme: "dark",
+      colours: "bazhen",
       settings,
       lateFont: null,
       guardsClose: false,

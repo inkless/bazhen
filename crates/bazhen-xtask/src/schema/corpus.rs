@@ -354,6 +354,13 @@ pub(crate) const KNOWN_MISMATCHES: Known<'static> = &[
         LONE,
     ),
     (
+        "ChooseColoursRequest",
+        "/idempotencyKey",
+        "loneSurrogate",
+        OWNER_STRINGS,
+        LONE,
+    ),
+    (
         "PageLookRequest",
         "/idempotencyKey",
         "loneSurrogate",

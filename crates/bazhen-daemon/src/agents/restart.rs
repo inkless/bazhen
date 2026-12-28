@@ -25,7 +25,7 @@ use bazhen_protocol::events::RuntimeRefPayload;
 use bazhen_protocol::ids::{AgentId, EnvironmentId, TerminalId};
 use bazhen_protocol::record::Record;
 use bazhen_protocol::shells::TuiTheme;
-use bazhen_store::{AgentChange, AgentLaunch, AgentTerminal, Writer as StoreWriter};
+use bazhen_store::{AgentChange, AgentLaunch, AgentTerminal, Drawn, Writer as StoreWriter};
 
 use super::lifecycle::{Begun, Doing, append_as, asked, asker, from_runtime, offers, recorded};
 use super::prompts::Composed;
@@ -196,7 +196,7 @@ struct Again<'a> {
     generation: u64,
     prompt: Composed,
     prompt_file: String,
-    theme: Option<TuiTheme>,
+    drawn: Drawn,
     launcher: Option<Launcher>,
 }
 
@@ -562,7 +562,7 @@ impl Agents {
             generation: generation + 1,
             prompt,
             prompt_file,
-            theme: Some(self.look().await?),
+            drawn: self.drawn().await?,
             launcher,
         };
         let prompt_hash = again.prompt.hash.clone();
@@ -675,7 +675,7 @@ impl Agents {
             generation,
             prompt,
             prompt_file,
-            theme: Some(self.look().await?),
+            drawn: self.drawn().await?,
             launcher,
         };
         let prompt_hash = again.prompt.hash.clone();
@@ -877,12 +877,14 @@ impl Agents {
         again: Again<'_>,
     ) -> Result<Resumed, Failed> {
         let (cwd, generation) = (again.launch.cwd.clone(), again.generation);
+        let colours = again.drawn.colours;
         let command = self.command_for(agent, again).await?;
         let restart = Restart {
             argv: command.argv,
             cwd,
             env: command.env,
             theme: command.theme,
+            colours,
             generation,
         };
         match self.deps.terminals.respawn(&terminal, restart).await {
@@ -917,6 +919,7 @@ impl Agents {
         self.refuse_unless_gone(agent, lost, &terminal).await?;
         let server = again.launch.server();
         let (cwd, generation) = (again.launch.cwd.clone(), again.generation);
+        let colours = again.drawn.colours;
         let command = self.command_for(agent, again).await?;
         let harness_session = match command.session.as_ref().map(session_tag).transpose() {
             Ok(tag) => tag,
@@ -936,6 +939,7 @@ impl Agents {
             cwd,
             env: command.env,
             theme: command.theme,
+            colours,
             cols,
             rows,
             generation,
@@ -1020,7 +1024,7 @@ impl Agents {
             .map_err(|err| Failed::Harness(LaunchError::Unavailable(err.to_string())))?;
         let request = LaunchRequest {
             cwd: again.launch.cwd.clone(),
-            theme: again.theme,
+            theme: Some(again.drawn.look),
             instructions_changed,
             instructions,
             instructions_file,

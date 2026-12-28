@@ -325,6 +325,7 @@ mod tests {
             env: Env::new(env).unwrap(),
             generation: Generation::new(0).unwrap(),
             theme: None,
+            palette: None,
         };
         let reaper = Reaper::new().unwrap();
         let (pty, slave) = Pty::open(WindowSize::clamped(80, 24)).unwrap();

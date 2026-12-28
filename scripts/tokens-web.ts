@@ -17,7 +17,8 @@ import type { Woff2 } from "./woff2.ts";
 /**
  * The modifiers the web knows how to draw, and the contexts each must have. `theme` holds the
  * page's scheme and contrast in one modifier, because a resolver's modifier can't depend on
- * another's context.
+ * another's context. For the same reason another theme is more contexts of `theme` and
+ * `terminal`, each of these again with its name before it: `gruvbox-dark`.
  */
 const MODIFIERS = {
   theme: ["light", "dark", "light-more-contrast", "dark-more-contrast"],
@@ -26,7 +27,18 @@ const MODIFIERS = {
   terminal: ["light", "dark"],
 } as const;
 
-type Scheme = "light" | "dark";
+export type Scheme = "light" | "dark";
+
+/** The theme whose contexts carry no name, which the others are drawn over. */
+export const FIRST_THEME = "bazhen";
+const CONTEXT = /^(?:(.+)-)?((?:light|dark)(?:-more-contrast)?)$/;
+
+/** A context's name for `theme`: `dark` is `gruvbox-dark` in gruvbox. */
+export const contextIn = (theme: string, context: string) =>
+  theme === FIRST_THEME ? context : `${theme}-${context}`;
+
+/** The themes the resolver names, in its order. */
+export const themesOf = (r: Resolver): string[] => [...r.themes.keys()];
 
 /**
  * The terminal set a page permutation is resolved with. Any would do: the app's tokens never
@@ -43,19 +55,54 @@ const page = (scheme: Scheme, change: Choice = {}): Choice => ({
   ...change,
 });
 
-/** Each block of the stylesheet: the media it applies under, and the choice it draws. */
-const BLOCKS = [
-  { media: undefined, choice: (s: Scheme) => page(s) },
+const MORE_CONTRAST = "(prefers-contrast: more)";
+
+/** One block of the stylesheet, which draws the choices `choice` gives for each scheme. */
+interface Block {
+  readonly media: string | undefined;
+  readonly selector: string;
+  readonly choice: (scheme: Scheme) => Choice;
+  /** Whether it applies to a page in `theme` under these modes. */
+  readonly applies: (at: { theme: string; more: boolean; choice: Choice }) => boolean;
+}
+
+/** The first theme's blocks, and every mode's that isn't a colour's. */
+const BLOCKS: readonly Block[] = [
+  { media: undefined, selector: ":root", choice: (s) => page(s), applies: () => true },
   {
-    media: "(prefers-contrast: more)",
-    choice: (s: Scheme) => page(s, { theme: `${s}-more-contrast` }),
+    media: MORE_CONTRAST,
+    selector: ":root",
+    choice: (s) => page(s, { theme: `${s}-more-contrast` }),
+    applies: ({ more }) => more,
   },
-  { media: "(pointer: coarse)", choice: (s: Scheme) => page(s, { input: "coarse" }) },
+  {
+    media: "(pointer: coarse)",
+    selector: ":root",
+    choice: (s) => page(s, { input: "coarse" }),
+    applies: ({ choice }) => choice["input"] === "coarse",
+  },
   {
     media: "(prefers-reduced-motion: reduce)",
-    choice: (s: Scheme) => page(s, { motion: "reduced" }),
+    selector: ":root",
+    choice: (s) => page(s, { motion: "reduced" }),
+    applies: ({ choice }) => choice["motion"] === "reduced",
   },
-] as const;
+];
+
+/** What marks a page, or a part of one, as drawn in `theme`. */
+const within = (theme: string) => `[data-colors="${theme}"]`;
+
+/**
+ * Another theme's blocks. They stand after every block of `BLOCKS` and weigh as much as `:root`,
+ * so each wins over the first theme's, more contrast's too.
+ */
+const themeBlocks = (name: string): Block[] =>
+  [false, true].map((contrast) => ({
+    media: contrast ? MORE_CONTRAST : undefined,
+    selector: within(name),
+    choice: (s: Scheme) => page(s, { theme: contextIn(name, contrast ? `${s}-more-contrast` : s) }),
+    applies: ({ theme, more }) => theme === name && (more || !contrast),
+  }));
 
 const TERMINAL = "color.terminal.";
 /** Primitives are inlined into the tokens that alias them, so no screen can name one. */
@@ -68,10 +115,26 @@ export function webProblems(r: Resolver): string[] {
   for (const [name, m] of r.modifiers) {
     const want = known.get(name);
     const have = [...m.contexts.keys()];
-    if (want === undefined) problems.push(`modifiers.${name}: the web has no CSS for it`);
-    else if (want.length !== have.length || want.some((c) => !have.includes(c))) {
+    if (want === undefined) {
+      problems.push(`modifiers.${name}: the web has no CSS for it`);
+    } else if (name === "theme" || name === "terminal") {
+      const all = themesOf(r).flatMap((theme) =>
+        want.map((c) => ({ theme, context: contextIn(theme, c) })),
+      );
+      problems.push(
+        ...all
+          .filter(({ context }) => !m.contexts.has(context))
+          .map(({ theme, context }) => `modifiers.${name}: ${theme} has no ${context}`),
+        ...have
+          .filter((c) => !all.some(({ context }) => context === c))
+          .map((c) => `modifiers.${name}: ${c} is no theme's: name the theme in $extensions`),
+      );
+    } else if (want.length !== have.length || want.some((c) => !have.includes(c))) {
       problems.push(`modifiers.${name}: the web draws exactly the contexts ${want.join(", ")}`);
     }
+  }
+  if (themesOf(r)[0] !== FIRST_THEME) {
+    problems.push(`$extensions: the first of its themes must be ${FIRST_THEME}`);
   }
   for (const name of known.keys()) {
     if (!r.modifiers.has(name)) problems.push(`modifiers.${name}: missing, and the web draws it`);
@@ -152,6 +215,17 @@ export function cssProperties(path: string, v: Value): { suffix: string; value: 
 const decls = (lines: readonly { name: string; value: string }[], indent: string) =>
   lines.map((l) => `${indent}--${l.name}: ${l.value};`).join("\n");
 
+/** A custom property as a block draws it, by its token's path and what the property adds to it. */
+interface Line {
+  readonly key: string;
+  readonly name: string;
+  readonly value: string;
+}
+
+/** What `blocks` draw together, each over those before it, by `Line.key`. */
+const cascade = (blocks: readonly { readonly lines: readonly Line[] }[]) =>
+  new Map(blocks.flatMap((b) => b.lines.map((l) => [l.key, l.value])));
+
 type Lookup = (choice: Choice) => ReadonlyMap<string, Token>;
 
 /** A property's declaration in one block: `light-dark()` when the schemes differ. */
@@ -162,8 +236,6 @@ function declaration(path: string, light: Token, l: string, d: string): string {
   }
   return `light-dark(${l}, ${d})`;
 }
-
-const schemeOf = (theme: string): Scheme => (theme.startsWith("dark") ? "dark" : "light");
 
 const key = (c: Choice) =>
   Object.keys(c)
@@ -340,7 +412,8 @@ function withWebStacks<P extends { tokens: ReadonlyMap<string, Token> }>(
 /**
  * The stylesheet: the app's tokens as custom properties on `:root`, a colour that differs by
  * scheme as `light-dark()`, and each mode's changes in a media block; then each terminal set's
- * tokens under `[data-terminal="<set>"]`, whatever the page's scheme. Primitives are inlined.
+ * tokens under `[data-terminal="<set>"]`, whatever the page's scheme; then what each other theme
+ * draws otherwise, under `[data-colors="<theme>"]`. Primitives are inlined.
  * Throws when a permutation resolves to something the stylesheet wouldn't draw.
  */
 export function css(
@@ -356,13 +429,12 @@ export function css(
     if (tokens === undefined) throw new Error(`no permutation ${key(choice)}`);
     return tokens;
   };
-  const base = BLOCKS[0];
-  const paths = [...at(base.choice("light")).values()]
+  const paths = [...at(page("light")).values()]
     .filter((t) => t.from !== PRIMITIVES && !t.path.startsWith(TERMINAL))
     .map((t) => t.path);
-  const drawn = BLOCKS.map(({ media, choice }) => {
+  const draw = ({ choice }: Block) => {
     const [light, dark] = [at(choice("light")), at(choice("dark"))];
-    const lines = paths.flatMap((path) => {
+    return paths.flatMap((path) => {
       const [l, d] = [light.get(path), dark.get(path)];
       if (l === undefined || d === undefined)
         throw new Error(`${path} is missing from a permutation`);
@@ -373,12 +445,16 @@ export function css(
         value: declaration(path, l, p.value, onDark[i]?.value ?? ""),
       }));
     });
-    return { media, lines };
-  });
-  const values = new Map((drawn[0]?.lines ?? []).map((l) => [l.key, l.value]));
-  const blocks = drawn.map((b, i) =>
-    i === 0 ? b : { ...b, lines: b.lines.filter((l) => values.get(l.key) !== l.value) },
-  );
+  };
+  const themes = themesOf(r);
+  const blocks: (Block & { lines: readonly Line[] })[] = [];
+  for (const block of [...BLOCKS, ...themes.slice(1).flatMap(themeBlocks)]) {
+    // What the page would draw without this block, where all it needs to apply does.
+    const theme = themes.find((t) => block.selector === within(t)) ?? FIRST_THEME;
+    const under = { theme, more: block.media === MORE_CONTRAST, choice: block.choice("light") };
+    const before = cascade(blocks.filter((b) => b.applies(under)));
+    blocks.push({ ...block, lines: draw(block).filter((l) => before.get(l.key) !== l.value) });
+  }
   checkCascade(r, at, paths, blocks);
 
   const out = [
@@ -397,15 +473,26 @@ export function css(
     "  color-scheme: dark;",
     "}",
   ];
-  for (const { media, lines } of blocks.slice(1)) {
-    if (lines.length === 0) continue;
-    out.push("", `@media ${media ?? ""} {`, "  :root {", decls(lines, "    "), "  }", "}");
-  }
-  for (const set of MODIFIERS.terminal) {
-    const lines = [...at(page("light", { terminal: set })).values()]
+  const write = ({ media, selector, lines }: (typeof blocks)[number]) => {
+    if (lines.length === 0) return;
+    if (media === undefined) out.push("", `${selector} {`, decls(lines, "  "), "}");
+    else out.push("", `@media ${media} {`, `  ${selector} {`, decls(lines, "    "), "  }", "}");
+  };
+  const terminal = (theme: string, set: Scheme) =>
+    [...at(page("light", { terminal: contextIn(theme, set) })).values()]
       .filter((t) => t.path.startsWith(TERMINAL))
       .map((t) => ({ name: t.name, value: cssValue(t.path, t.resolved) }));
-    out.push("", `[data-terminal="${set}"] {`, `  color-scheme: ${set};`, decls(lines, "  "), "}");
+  blocks.slice(1, BLOCKS.length).forEach(write);
+  for (const set of MODIFIERS.terminal) {
+    const lines = decls(terminal(FIRST_THEME, set), "  ");
+    out.push("", `[data-terminal="${set}"] {`, `  color-scheme: ${set};`, lines, "}");
+  }
+  for (const theme of themes.slice(1)) {
+    blocks.filter((b) => b.selector === within(theme)).forEach(write);
+    for (const set of MODIFIERS.terminal) {
+      const lines = decls(terminal(theme, set), "  ");
+      out.push("", `${within(theme)} [data-terminal="${set}"] {`, lines, "}");
+    }
   }
   return `${out.join("\n")}\n`;
 }
@@ -419,36 +506,29 @@ function checkCascade(
   r: Resolver,
   at: Lookup,
   paths: readonly string[],
-  blocks: readonly {
-    media: string | undefined;
-    lines: readonly { key: string; value: string }[];
-  }[],
+  blocks: readonly (Block & { lines: readonly Line[] })[],
 ): void {
   const problems: string[] = [];
-  for (const theme of MODIFIERS.theme) {
-    const scheme = schemeOf(theme);
+  const pages = themesOf(r).flatMap((theme) =>
+    MODIFIERS.theme.map((context) => ({
+      theme,
+      scheme: context.startsWith("dark") ? ("dark" as const) : ("light" as const),
+      more: context.endsWith("more-contrast"),
+      context: contextIn(theme, context),
+    })),
+  );
+  for (const { theme, scheme, more, context } of pages) {
     for (const input of MODIFIERS.input) {
       for (const motion of MODIFIERS.motion) {
-        const choice = page(scheme, { theme, input, motion });
-        const applies = [
-          true,
-          theme.endsWith("more-contrast"),
-          input === "coarse",
-          motion === "reduced",
-        ];
+        const choice = page(scheme, { theme: context, input, motion });
+        const values = cascade(blocks.filter((b) => b.applies({ theme, more, choice })));
         const tokens = at(choice);
         for (const path of paths) {
           const t = tokens.get(path);
           const wanted =
             t === undefined ? [{ suffix: "", value: undefined }] : cssProperties(path, t.resolved);
           for (const { suffix, value: want } of wanted) {
-            let value: string | undefined;
-            blocks.forEach((b, i) => {
-              if (applies[i] !== true) return;
-              const hit = b.lines.find((l) => l.key === path + suffix)?.value;
-              if (hit !== undefined) value = hit;
-            });
-            const drawn = schemeSide(value ?? "", scheme);
+            const drawn = schemeSide(values.get(path + suffix) ?? "", scheme);
             if (drawn !== want) {
               problems.push(
                 `${path + suffix} under ${key(choice)} resolves to ${want}, but the CSS draws ${drawn}`,
@@ -505,6 +585,11 @@ const pick = (tokens: ReadonlyMap<string, Token>, terminal: boolean) =>
       ),
   );
 
+/** Every context of a modifier the permutations hold, each once. */
+const contextsOf = (permutations: Permutations, modifier: string) => [
+  ...new Set(permutations.flatMap((p) => p.choice[modifier] ?? [])),
+];
+
 /**
  * The resolved colours, by platform name: the app's under each `theme` context, and the
  * terminal's under each `terminal` context. Primitives are left out, as in the CSS.
@@ -519,13 +604,13 @@ export function colours(
   const rest = { input: "fine", motion: "full" };
   return {
     theme: Object.fromEntries(
-      MODIFIERS.theme.map((theme) => [
+      contextsOf(permutations, "theme").map((theme) => [
         theme,
         pick(find({ ...rest, theme, terminal: PAGE_TERMINAL }), false),
       ]),
     ),
     terminal: Object.fromEntries(
-      MODIFIERS.terminal.map((terminal) => [
+      contextsOf(permutations, "terminal").map((terminal) => [
         terminal,
         pick(find({ ...rest, theme: "light", terminal }), true),
       ]),
@@ -573,6 +658,32 @@ export function primitives(permutations: Permutations): {
       MODIFIERS.terminal.map((set) => [set, steps(at("light", { terminal: set }), true)]),
     ),
   };
+}
+
+/**
+ * What keeps a theme from being its own colours and no more: something it sets that is no colour,
+ * or a colour that would show as the first theme has it. One a theme takes from the first is
+ * written in its own files, as an alias of a primitive.
+ */
+export function themeColourProblems(permutations: Permutations): string[] {
+  const problems = permutations.flatMap(({ choice, tokens }) =>
+    ["theme", "terminal"].flatMap((modifier) => {
+      const context = choice[modifier] ?? "";
+      const name = CONTEXT.exec(context)?.[1];
+      if (name === undefined) return [];
+      const own = (t: Token | undefined) => t?.from.startsWith(`${modifier}:${name}-`) === true;
+      return [...tokens.values()].flatMap((t) => {
+        if (t.from === PRIMITIVES) return [];
+        if (t.resolved.type !== "color") {
+          return own(t) ? [`${t.path}: ${context} sets it, and a theme sets only colours`] : [];
+        }
+        const ofModifier = t.path.startsWith(TERMINAL) === (modifier === "terminal");
+        if (!ofModifier || own(t) || own(tokens.get(t.aliasOf ?? ""))) return [];
+        return [`${t.path}: ${context} doesn't set it, and would draw ${t.from}'s`];
+      });
+    }),
+  );
+  return [...new Set(problems)];
 }
 
 /**

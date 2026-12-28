@@ -36,6 +36,7 @@ use bazhen_protocol::shells::{
     ShellCommand, ShellCommandResponse, TerminalState, TuiTheme, UnlinkShellRequest,
     shell_commands,
 };
+use bazhen_protocol::theme::Colours;
 use bazhen_store::{
     Actor, AppendError, NewEvent, OnceError, ShellRow, TerminalChange, Writer as StoreWriter,
 };
@@ -919,10 +920,11 @@ impl Shells {
         if let Some(line) = opening.retype.clone() {
             self.retypes.hold(terminal.as_str(), line);
         }
+        let drawn = self.deps.store.run(|store| store.reads().drawn());
         let spec = self.spec(
             &terminal,
             opening,
-            found.theme,
+            (found.theme, drawn.await??.colours),
             reporting.map(|reporting| reporting.token),
         );
         match self.deps.terminals.create(spec).await {
@@ -1004,14 +1006,14 @@ impl Shells {
         })
     }
 
-    /// The user's shell as a login shell drawn in `theme`, told its terminal and the daemon's
+    /// The user's shell as a login shell drawn as `look` says, told its terminal and the daemon's
     /// socket, the paired device that opened it, and, with `token`, what its integration reports
     /// with and where.
     fn spec(
         &self,
         terminal: &TerminalId,
         opening: Opening,
-        theme: Option<TuiTheme>,
+        (theme, colours): (Option<TuiTheme>, Colours),
         token: Option<String>,
     ) -> NewTerminal {
         let mut env = BTreeMap::from([
@@ -1041,6 +1043,7 @@ impl Shells {
             cwd: opening.cwd,
             env,
             theme,
+            colours,
             cols: opening.cols,
             rows: opening.rows,
             generation: 0,

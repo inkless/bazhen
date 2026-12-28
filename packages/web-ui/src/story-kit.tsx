@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { OverlayRoot } from "./OverlayRoot.tsx";
+import { themeStore } from "./theme.ts";
 import type { Scheme } from "./token-sheet.ts";
 import "./story-kit.css";
 
@@ -32,6 +33,23 @@ export interface StoryMeta {
 export const SchemeContext = createContext<Scheme>("light");
 
 export const useScheme = () => useContext(SchemeContext);
+
+/** A store that keeps its choice to itself, so the story never changes this device's theme. */
+export function ownThemeStore() {
+  const items = new Map<string, string>();
+  return themeStore({
+    storage: {
+      read: (key) => items.get(key) ?? null,
+      write: (key, value) => {
+        if (value === null) items.delete(key);
+        else items.set(key, value);
+      },
+    },
+    root: { dataset: {} },
+    matchMedia: () => ({ matches: false, addEventListener: () => {} }),
+    events: { addEventListener: () => {} },
+  });
+}
 
 /** One labelled row of a story: what it shows, then the component in that state. */
 export function Case({ label, children }: { label: string; children: ReactNode }) {
