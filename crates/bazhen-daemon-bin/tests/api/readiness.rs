@@ -83,7 +83,9 @@ fn waits_at_the_trust_question_says_so_past_its_deadline_and_runs_once_the_human
     let waiting = (
         daemon.shown_agent(&agent).unwrap().state,
         item.state,
-        item.summary.contains("Look in its terminal for a dialog"),
+        // What it says whether or not the terminal had answered by the deadline, as a slow
+        // computer's may not have: the daemon's own tests hold each text.
+        item.summary.contains("for a dialog to answer"),
         // Nothing answered it while the daemon waited.
         daemon
             .screen(&terminal(&launched).unwrap())

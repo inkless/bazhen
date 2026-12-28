@@ -18,6 +18,7 @@ use tungstenite::{Message, WebSocket};
 #[cfg(target_os = "linux")]
 use super::daemon::Builds;
 use super::daemon::Daemon;
+use super::http::unanswered;
 use super::{Res, SETTLE, UP, holder, wait_within};
 
 /// What Codex's TUI shows once it is up.
@@ -392,27 +393,32 @@ impl Daemon {
     }
 
     /// One request to Codex's managed app-server on this home, as a client of its own: it
-    /// initializes, asks `method` with `params` and hangs up: the reply.
+    /// initializes, asks `method` with `params` and hangs up: the reply, which may be a refusal.
     pub(crate) fn codex_request(&self, method: &str, params: &Value) -> Res<Value> {
+        self.codex_client()?.request(method, params)
+    }
+
+    /// A client of Codex's managed app-server on this home, initialized. Codex keeps a thread it
+    /// resumed loaded for as long as it is connected.
+    pub(crate) fn codex_client(&self) -> Res<CodexClient> {
         let conn = UnixStream::connect(
             self.codex_dir()
                 .join("app-server-control/app-server-control.sock"),
         )?;
         conn.set_read_timeout(Some(SETTLE))?;
-        let (mut ws, _) = tungstenite::client("ws://localhost/", conn)
+        let (ws, _) = tungstenite::client("ws://localhost/", conn)
             .map_err(|e| format!("opening Codex's app-server: {e}"))?;
+        let mut client = CodexClient { ws, asked: 0 };
         let hello = json!({
             "clientInfo": { "name": "bazhen-test", "version": "0" },
             // What `thread/settings/update` is refused without.
             "capabilities": { "experimentalApi": true },
         });
-        asked(&mut ws, 0, "initialize", &hello)?;
-        ws.send(Message::text(
+        client.request("initialize", &hello)?;
+        client.ws.send(Message::text(
             json!({ "method": "initialized" }).to_string(),
         ))?;
-        let reply = asked(&mut ws, 1, method, params)?;
-        ws.close(None)?;
-        Ok(reply)
+        Ok(client)
     }
 
     /// The environment Codex's managed app-server on this home runs with.
@@ -641,23 +647,44 @@ pub(crate) fn turn_over_on_screen(screen: &str, asked: &str) -> bool {
     asked_at.is_some() && ended_at > asked_at
 }
 
-/// Asks the app-server on `ws` for `method` with `params`, as request `id`: its reply, past the
-/// notifications it sends meanwhile.
-fn asked(ws: &mut WebSocket<UnixStream>, id: u64, method: &str, params: &Value) -> Res<Value> {
-    let request = json!({ "id": id, "method": method, "params": params });
-    ws.send(Message::text(request.to_string()))?;
-    let started = Instant::now();
-    loop {
-        // A server that only ever notifies would keep each read in time.
-        if started.elapsed() > SETTLE {
-            return Err(format!("{method} wasn't answered within {SETTLE:?}").into());
-        }
-        if let Message::Text(text) = ws.read()? {
-            let reply: Value = serde_json::from_str(text.as_str())?;
-            if reply.get("id") == Some(&json!(id)) {
-                return Ok(reply);
+/// A client of Codex's managed app-server, which hangs up once it is dropped.
+pub(crate) struct CodexClient {
+    ws: WebSocket<UnixStream>,
+    /// How many requests it has made: the next one's id.
+    asked: u64,
+}
+
+impl CodexClient {
+    /// Asks for `method` with `params`: the reply, which may be a refusal, past the notifications
+    /// the server sends meanwhile.
+    pub(crate) fn request(&mut self, method: &str, params: &Value) -> Res<Value> {
+        let id = self.asked;
+        self.asked += 1;
+        let request = json!({ "id": id, "method": method, "params": params });
+        self.ws.send(Message::text(request.to_string()))?;
+        let started = Instant::now();
+        loop {
+            // A server that only ever notifies would keep each read in time.
+            if started.elapsed() > SETTLE {
+                return Err(format!("{method}: no answer within {SETTLE:?}").into());
+            }
+            let message = self.ws.read().map_err(|e| match e {
+                tungstenite::Error::Io(e) => format!("{method}: {}", unanswered(e, SETTLE)),
+                e => format!("{method}: {e}"),
+            })?;
+            if let Message::Text(text) = message {
+                let reply: Value = serde_json::from_str(text.as_str())?;
+                if reply.get("id") == Some(&json!(id)) {
+                    return Ok(reply);
+                }
             }
         }
+    }
+}
+
+impl Drop for CodexClient {
+    fn drop(&mut self) {
+        let _ = self.ws.close(None);
     }
 }
 
