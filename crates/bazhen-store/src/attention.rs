@@ -61,6 +61,8 @@ pub struct Asked<'a> {
     pub summary: &'a str,
     /// What an approval asks to do.
     pub detail: Option<ApprovalDetail>,
+    /// What a question asks, with the answers it offers.
+    pub asks: Vec<AskedQuestion>,
     /// The tool call it is about, if one was seen to start.
     pub tool_use_id: Option<String>,
     /// Asked by the agent itself, rather than by a subagent.
@@ -74,6 +76,7 @@ impl std::fmt::Debug for Asked<'_> {
             .field("kind", &self.kind)
             .field("summary", &self.summary.len())
             .field("detail", &self.detail)
+            .field("asks", &self.asks)
             .field("tool_use_id", &self.tool_use_id)
             .field("main_agent", &self.main_agent)
             .finish()
@@ -471,6 +474,7 @@ impl Writer<'_> {
             kind,
             summary,
             detail,
+            asks,
             tool_use_id,
             main_agent,
         } = asked;
@@ -489,6 +493,7 @@ impl Writer<'_> {
             tool_use_id,
             main_agent,
             detail,
+            asks,
             ..raised(agent, kind, summary, None)
         };
         self.open_as(id, opened)?;
@@ -674,6 +679,7 @@ mod tests {
             kind: AttentionKind::Approval,
             summary: "export TOKEN=s3cret",
             detail: None,
+            asks: Vec::new(),
             tool_use_id: Some("toolu_01".to_owned()),
             main_agent: true,
         };
@@ -798,6 +804,7 @@ mod tests {
                 kind,
                 summary: "s3cret",
                 detail: None,
+                asks: Vec::new(),
                 tool_use_id: None,
                 main_agent: true,
             };
@@ -922,6 +929,7 @@ mod tests {
                     kind: AttentionKind::Approval,
                     summary: "Bash: ls",
                     detail: None,
+                    asks: Vec::new(),
                     tool_use_id: Some("toolu_1".to_owned()),
                     main_agent: false,
                 },
@@ -932,6 +940,7 @@ mod tests {
                 kind: AttentionKind::Question,
                 summary: "Which?",
                 detail: None,
+                asks: Vec::new(),
                 tool_use_id: None,
                 main_agent: true,
             };
@@ -974,6 +983,7 @@ mod tests {
             kind: AttentionKind::Approval,
             summary: "Bash: ls -la",
             detail: Some(detail()),
+            asks: Vec::new(),
             tool_use_id: None,
             main_agent: true,
         };
@@ -1007,6 +1017,7 @@ mod tests {
             kind: AttentionKind::Approval,
             summary: "Bash: ls -la",
             detail: Some(detail()),
+            asks: Vec::new(),
             tool_use_id: None,
             main_agent: true,
         };

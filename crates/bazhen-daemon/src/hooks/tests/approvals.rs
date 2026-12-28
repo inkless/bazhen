@@ -1173,6 +1173,7 @@ fn offers_allow_and_deny_only_while_a_hook_holds_the_approval_and_never_for_a_qu
                 kind: AttentionKind::Approval,
                 summary: "x",
                 detail: None,
+                asks: Vec::new(),
                 tool_use_id: None,
                 main_agent: true,
             };
@@ -1200,24 +1201,32 @@ fn holds_questions() -> Fixture {
     launched_as(Duration::from_millis(50), &asked)
 }
 
-/// Its question `id`, which takes any text or only a choice.
-fn form(id: &str, any_text: bool) -> Value {
+/// Its question `id`, which offers `A` and takes any text, from a starter that gives the answers it
+/// `takes`, or from one that can't yet.
+fn form(id: &str, takes: bool) -> Value {
     let field = json!({
-        "key": "q0", "description": "Which?", "type": "string", "custom": any_text,
+        "key": "q0", "description": "Which?", "type": "string", "custom": true,
+        "options": [{ "value": "a", "label": "A" }],
     });
     json!({
         "session_id": "ses_1",
         "form": { "id": id, "sessionID": "ses_1", "fields": [field] },
+        "takes": if takes { json!("answers") } else { Value::Null },
     })
 }
 
 /// The human's words for `id` over HTTP: its status and body.
 async fn told(f: &Fixture, id: &AttentionId, key: &str, words: &str) -> (u16, Value) {
+    replied(f, id, &json!({ "idempotencyKey": key, "body": words })).await
+}
+
+/// The human's reply `req` to `id` over HTTP: its status and body.
+async fn replied(f: &Fixture, id: &AttentionId, req: &Value) -> (u16, Value) {
     let response = crate::attention::reply(
         State(f.shared.clone()),
         PathId(id.to_string()),
         None,
-        Bytes::from(json!({ "idempotencyKey": key, "body": words }).to_string()),
+        Bytes::from(req.to_string()),
     )
     .await;
     let status = response.status().as_u16();
@@ -1248,9 +1257,90 @@ fn answers_the_hook_held_for_a_question_with_the_humans_words_once_per_key_and_s
     assert_eq!(
         (replied, reasons(&f)),
         (
-            Some(("0".to_owned(), json!({ "text": "neither" }).to_string())),
+            Some((
+                "0".to_owned(),
+                json!({ "answers": [{ "picks": [], "words": "neither" }] }).to_string()
+            )),
             vec!["replied".to_owned()]
         )
+    );
+}
+
+/// The human's pick for `id`, under the key `key`.
+fn pick(key: &str, label: &str) -> Value {
+    json!({ "idempotencyKey": key, "body": label, "answers": [{ "picks": [label] }] })
+}
+
+#[test]
+fn answers_a_question_with_what_was_picked_and_refuses_what_it_never_offered() {
+    let f = holds_questions();
+    let (asks, other, held_still, first, again, changed, answer) = runtime().block_on(async {
+        let (held, id) = asked(&f, form("frm_1", true)).await;
+        let asks = opened_asks(&f);
+        let other = replied(&f, &id, &pick("k", "C")).await;
+        let held_still = f.shared.hooks.approvals.held(&id);
+        let first = replied(&f, &id, &pick("k", "A")).await;
+        let again = replied(&f, &id, &pick("k", "A")).await;
+        let changed = replied(&f, &id, &pick("k", "B")).await.0;
+        (
+            asks,
+            other,
+            held_still,
+            first,
+            again,
+            changed,
+            reply(held).await,
+        )
+    });
+    assert_eq!(
+        asks,
+        json!([{ "question": null, "many": false,
+                 "options": [{ "label": "A", "why": null, "recommended": false }] }])
+    );
+    assert_eq!((other.0, held_still), (400, true), "{}", other.1);
+    assert_eq!((first.0, changed), (200, 409));
+    assert_eq!(again, first);
+    let picked = json!({ "answers": [{ "picks": [0], "words": null }] });
+    assert_eq!(answer, Some(("0".to_owned(), picked.to_string())));
+}
+
+/// What the only item opened asks, as its event has it.
+fn opened_asks(f: &Fixture) -> Value {
+    let opened = f.of("attention.opened").remove(0);
+    opened["asks"].clone()
+}
+
+#[test]
+fn holds_claude_codes_questions_for_the_inbox_and_answers_them_in_its_own_input() {
+    let f = fixture();
+    let questions = json!([
+        { "question": "Tabs?", "header": "T", "multiSelect": false,
+          "options": [{ "label": "Yes", "description": "y" }, { "label": "No", "description": "n" }] },
+        { "question": "Where?", "header": "W", "multiSelect": true,
+          "options": [{ "label": "Code", "description": "c" }, { "label": "Docs", "description": "d" }] },
+    ]);
+    let asks = json!({
+        "session_id": "session-1", "prompt_id": "p", "tool_name": "AskUserQuestion",
+        "tool_input": { "questions": questions },
+    });
+    let answers = json!({
+        "idempotencyKey": "k", "body": "Tabs?\nYes\n\nWhere?\nCode, Docs\n\nand tests",
+        "answers": [{ "picks": ["Yes"] }, { "picks": ["Docs", "Code"], "words": "and tests" }],
+    });
+    let (one_for_two, status, answer) = runtime().block_on(async {
+        let (held, id) = asked(&f, asks).await;
+        let one_for_two = told(&f, &id, "k", "yes").await.0;
+        let status = replied(&f, &id, &answers).await.0;
+        (one_for_two, status, reply(held).await)
+    });
+    assert_eq!((one_for_two, status), (400, 200));
+    let answer: Value = serde_json::from_str(&answer.unwrap().1).unwrap();
+    assert_eq!(
+        answer["hookSpecificOutput"]["decision"],
+        json!({ "behavior": "allow", "updatedInput": {
+            "questions": questions,
+            "answers": { "Tabs?": "Yes", "Where?": "Code, Docs\n\nand tests" },
+        } })
     );
 }
 

@@ -33,13 +33,22 @@ A model can answer these for you while you are away: see [The approver](approver
 
 ## Questions
 
-| Who asks                               | Where you answer                                                                  |
-| -------------------------------------- | --------------------------------------------------------------------------------- |
-| An agent, with `bazhen inbox escalate` | In the list: pick an answer it offers, or use your own words, or both, then Send  |
-| Claude Code (`AskUserQuestion`)        | In its terminal; the list links to it                                             |
-| Codex (`request_user_input`)           | In the list, when it is one question and not a secret                             |
-| opencode                               | In the list, when it is one question that takes any text; otherwise on its screen |
-| An MCP server, through its agent       | In the terminal                                                                   |
+| Who asks                               | Where you answer                                                                 |
+| -------------------------------------- | -------------------------------------------------------------------------------- |
+| An agent, with `bazhen inbox escalate` | In the list: pick an answer it offers, or use your own words, or both, then Send |
+| Claude Code (`AskUserQuestion`)        | In the list the same way, or in its terminal, whichever comes first              |
+| Codex (`request_user_input`)           | In the list the same way, or in its terminal, whichever comes first              |
+| opencode                               | In the list the same way, or on its screen, whichever comes first                |
+| An MCP server, through its agent       | In the terminal                                                                  |
+
+When one of the three asks several questions at once, they are one item: answer each, then Send. Where
+a question takes only the answers it offers, there is no box for your own words.
+
+Some questions of theirs are answered in the terminal only. The list links to it, and shows the
+answers offered where it can read them:
+
+- a Codex question for a secret
+- one with something the list doesn't show, such as a preview or a long label
 
 Codex 0.166 lets an agent ask only in **Plan mode**, or with
 `[features] default_mode_request_user_input = true` in your Codex config, a setting still under

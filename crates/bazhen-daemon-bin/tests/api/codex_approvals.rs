@@ -241,3 +241,41 @@ fn answers_the_agents_question_from_the_inbox_the_humans_text_going_back_as_the_
         "the question offered, shown as one to reply to, and the reply sent back as its answer"
     );
 }
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn answers_the_agents_question_with_the_answer_picked_and_the_humans_words_as_its_note() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeResponses::start().unwrap();
+    let daemon = Daemon::codex_on(&model, "").unwrap();
+    let run = || -> Res<_> {
+        let launched = daemon.launch_codex("codex-asker", None)?;
+        daemon.prompt(&launched, "[[fake:ask]]")?;
+        let item = daemon
+            .open_item_for(FAKE_QUESTION)
+            .map_err(|e| format!("{e}; tool outputs: {:?}", tool_outputs(&model)))?;
+        let reply = json!({
+            "idempotencyKey": "answer",
+            "body": "main\n\nfrom today's",
+            "answers": [{ "picks": ["main"], "words": "from today's" }],
+        });
+        let path = format!("/v1/attention/{}/reply", item.id);
+        let replied = daemon.call("POST", &path, Some(&reply))?.status;
+        wait_within("the answer back to the model", UP, || {
+            Ok(tool_outputs(&model)
+                .iter()
+                .any(|o| o.contains("from today's")))
+        })?;
+        let told = tool_outputs(&model).pop().unwrap_or_default();
+        Ok((replied, told, closed_for(&daemon, item.id.as_str(), UP)?))
+    };
+    let (replied, told, closed) = daemon.explained(run()).unwrap();
+    assert_eq!(
+        (replied, closed),
+        (200, Some(AttentionCloseReason::Replied))
+    );
+    assert!(
+        told.contains("main (Recommended)") && told.contains("user_note: from today's"),
+        "{told}"
+    );
+}

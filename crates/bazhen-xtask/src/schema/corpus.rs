@@ -136,6 +136,13 @@ pub(crate) const KNOWN_MISMATCHES: Known<'static> = &[
     ),
     (
         "ReplyAttentionRequest",
+        "/answers/0/picks/0",
+        "loneSurrogate",
+        OWNER_STRINGS,
+        LONE,
+    ),
+    (
+        "ReplyAttentionRequest",
         "/idempotencyKey",
         "loneSurrogate",
         OWNER_STRINGS,

@@ -73,8 +73,8 @@ struct Threads {
     /// The server's requests no one has answered, by id as JSON text, to the thread and tool call
     /// each is for.
     requests: HashMap<String, (String, ToolKey)>,
-    /// The question a text answer to a request goes to, by the request's key, and its thread.
-    questions: HashMap<String, (String, String)>,
+    /// What the questions of a request are answered by, by the request's key, and its thread.
+    questions: HashMap<String, (String, Vec<approvals::Answers>)>,
     /// What an open approval asked and in which turn, by its key, and its thread.
     asking: HashMap<String, (String, Asking)>,
     /// The files of each patch that has started and not ended, by the key its requests have, and
@@ -370,9 +370,9 @@ impl Codex {
             approval.detail = crate::detail::changing(approval.detail.clone(), files);
         }
         // Not an approval or a question: the TUI answers it.
-        let (thread, tool, summary) = match (&approval, &question) {
-            (Some(a), _) => (&a.thread_id, &a.item_id, &a.summary),
-            (None, Some(q)) => (&q.thread_id, &q.key, &q.summary),
+        let (thread, tool) = match (&approval, &question) {
+            (Some(a), _) => (&a.thread_id, &a.item_id),
+            (None, Some(q)) => (&q.thread_id, &q.key),
             (None, None) => return Ingested::nothing(),
         };
         let call = call_key(thread, tool);
@@ -383,19 +383,15 @@ impl Codex {
             prompt_id: None,
         };
         let detail = approval.as_ref().map(|a| a.detail.clone());
-        let answers = question.as_ref().and_then(|q| q.answers.clone());
-        let fact = match (&approval, &answers) {
-            (None, None) => Observed::QuestionAsked {
+        let fact = match (&approval, &question) {
+            (Some(a), _) => Observed::ApprovalAsked {
                 key: key.clone(),
-                summary: summary.clone(),
-            },
-            (_, answers) => Observed::ApprovalAsked {
-                key: key.clone(),
-                summary: summary.clone(),
-                question: answers.is_some(),
+                summary: a.summary.clone(),
                 detail,
-                input: approval.as_ref().and_then(|a| a.input.clone()),
+                input: a.input.clone(),
             },
+            (None, Some(q)) => q.asked.clone().fact(key.clone()),
+            (None, None) => return Ingested::nothing(),
         };
         let mut t = self.threads();
         if !bound {
@@ -418,10 +414,11 @@ impl Codex {
         if let Some(asking) = approval.as_ref().and_then(|a| a.asking.clone()) {
             t.asking.insert(key.key.clone(), (thread.clone(), asking));
         }
-        let reply = match (&fact, answers) {
-            (Observed::QuestionAsked { .. }, _) => Reply::Quiet,
-            (_, answers) => {
-                if let Some(answers) = answers {
+        let reply = match &question {
+            Some(question) if !question.asked.here => Reply::Quiet,
+            question => {
+                if let Some(question) = question {
+                    let answers = question.answers.clone();
                     t.questions
                         .insert(key.key.clone(), (thread.clone(), answers));
                 }
@@ -701,11 +698,13 @@ impl Harness for Codex {
             Resolution::Decision(decision, _) if approvals::takes_decision(method) => {
                 approvals::approval_result(decision)
             }
-            Resolution::Text(text) => {
-                let Some((_, question)) = self.threads().questions.remove(&key.key) else {
+            Resolution::Answers(given) => {
+                let asked = self.threads().questions.remove(&key.key);
+                let result = asked.and_then(|(_, asked)| approvals::question_result(&asked, given));
+                let Some(result) = result else {
                     return Answer::Unavailable;
                 };
-                approvals::question_result(&question, text)
+                result
             }
             Resolution::Decision(..) | Resolution::Mail(_) | Resolution::Nothing => {
                 return Answer::Unavailable;

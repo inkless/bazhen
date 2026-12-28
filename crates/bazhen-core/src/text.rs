@@ -2,11 +2,12 @@
 //! request asks is made to fit.
 
 use bazhen_protocol::mail::ApprovalInput;
+use bazhen_protocol::text::trim;
 
 /// `\p{Cc}` and `\p{Cf}` (as of Unicode 16): control characters, and those that only shape the
 /// text around them.
 #[must_use]
-pub fn control_or_format(c: char) -> bool {
+fn control_or_format(c: char) -> bool {
     c.is_control()
         || matches!(c as u32,
             0xad | 0x600..=0x605 | 0x61c | 0x6dd | 0x70f | 0x890..=0x891 | 0x8e2 | 0x180e
@@ -32,6 +33,47 @@ pub fn hidden(c: char) -> bool {
             | 0x200b..=0x200f | 0x202a..=0x202e | 0x2060..=0x206f | 0x3164 | 0xfe00..=0xfe0f
             | 0xfeff | 0xffa0 | 0xfff0..=0xfff8 | 0x1bca0..=0x1bca3 | 0x1d173..=0x1d17a
             | 0xe0000..=0xe0fff)
+}
+
+/// `text` as one line that can be shown: each run of control and format characters, and of the line
+/// and paragraph separators, a space, trimmed.
+#[must_use]
+pub fn one_line(text: &str) -> String {
+    trim(&shown(text)).to_owned()
+}
+
+/// `text` as [`one_line`] has it, but in its lines: the end of each blank, and one of several empty
+/// ones kept.
+#[must_use]
+pub fn in_lines(text: &str) -> String {
+    let mut clean = String::with_capacity(text.len());
+    for line in text.split('\n').map(shown) {
+        let line = line.trim_end();
+        if line.is_empty() && (clean.is_empty() || clean.ends_with("\n\n")) {
+            continue;
+        }
+        clean.push_str(line);
+        clean.push('\n');
+    }
+    trim(&clean).to_owned()
+}
+
+/// `text` with each run of what [`one_line`] doesn't show a space.
+fn shown(text: &str) -> String {
+    let mut clean = String::with_capacity(text.len());
+    let mut run = false;
+    for c in text.chars() {
+        if unprintable(c) {
+            if !run {
+                clean.push(' ');
+            }
+            run = true;
+        } else {
+            clean.push(c);
+            run = false;
+        }
+    }
+    clean
 }
 
 /// What JSON writes around an input's name and text.

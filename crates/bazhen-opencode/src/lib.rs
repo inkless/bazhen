@@ -35,6 +35,7 @@ use std::io;
 use std::process::{Command, ExitStatus};
 use std::sync::Arc;
 
+pub use answers::TAKES_ANSWERS;
 pub use api::{ApiError, answer};
 pub use door::{Folders, makes_terminal, passed_on};
 pub use events::session_in;

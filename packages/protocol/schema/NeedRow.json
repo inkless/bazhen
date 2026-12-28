@@ -68,6 +68,9 @@
             },
             "type": "array"
           },
+          "picksOnly": {
+            "type": "boolean"
+          },
           "question": {
             "type": [
               "string",

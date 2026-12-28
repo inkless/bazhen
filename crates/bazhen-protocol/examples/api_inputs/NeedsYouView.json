@@ -610,7 +610,8 @@
                 "many": false,
                 "fieldFromANewerDaemon": {
                   "any": [1]
-                }
+                },
+                "picksOnly": true
               },
               {
                 "question": "Which day?",
@@ -743,7 +744,8 @@
                 "many": false,
                 "fieldFromANewerDaemon": {
                   "any": [1]
-                }
+                },
+                "picksOnly": true
               },
               {
                 "question": "Which day?",

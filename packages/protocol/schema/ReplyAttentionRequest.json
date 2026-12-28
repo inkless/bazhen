@@ -2,6 +2,26 @@
   "$id": "ReplyAttentionRequest",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
+    "answers": {
+      "items": {
+        "properties": {
+          "picks": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "words": {
+            "maxLength": 20000,
+            "minLength": 1,
+            "type": "string",
+            "x-bazhen-check": "messageText"
+          }
+        },
+        "type": "object"
+      },
+      "type": "array"
+    },
     "body": {
       "maxLength": 20000,
       "minLength": 1,

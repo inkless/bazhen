@@ -18,7 +18,7 @@ use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use bazhen_core::text::control_or_format;
+use bazhen_core::text::{in_lines, one_line};
 use bazhen_harness::{Answer, Harnesses, Pending, Resolution, Why};
 use bazhen_protocol::agents::AgentState;
 use bazhen_protocol::daemon::ErrorCode;
@@ -47,6 +47,8 @@ use crate::devices::whole;
 use crate::hooks::approvals::{Approvals, Begun, Entry, Responder, ServerHold};
 use crate::mail::{Queued, Sending, length, queue_written, refusal};
 use crate::routes::{PathId, Shared, fail, internal};
+
+mod given;
 
 /// Agents gone for good: mail can't reach them, so a reply can't either.
 const GONE: [&str; 3] = ["closing", "closed", "failed"];
@@ -446,7 +448,7 @@ impl Deciding {
             _ => None,
         };
         let with = Resolution::Decision(decision, why.map(Why::text));
-        let reply = built(shared, &approvals, attention, with).await?;
+        let reply = built(shared, &approvals, attention, &Pending::Approval, with).await?;
         Ok(Self {
             agents: Arc::clone(agents),
             approvals,
@@ -596,13 +598,14 @@ fn rpc_result(text: &str) -> Option<serde_json::Value> {
     bazhen_json::from_slice(text.as_bytes()).ok()
 }
 
-/// The reply the hook held for the item `id` gives for the answer `with`, from its agent's harness;
-/// none when no hook holds it, as for an item answered, settled, never held, or held by a server,
-/// whose result is built once the item is claimed.
+/// The reply the hook held for the item `id` gives for the answer `with` to what it asked, `to`,
+/// from its agent's harness; none when no hook holds it, as for an item answered, settled, never
+/// held, or held by a server, whose result is built once the item is claimed.
 async fn built(
     shared: &Shared,
     approvals: &Approvals,
     id: &AttentionId,
+    to: &Pending<'_>,
     with: Resolution<'_>,
 ) -> Result<Option<HookReply>, Refusal> {
     let held = approvals.held(id) && !approvals.held_by_server(id);
@@ -621,7 +624,7 @@ async fn built(
     let Some(harness) = harness else {
         return Ok(None);
     };
-    match harness.answer(&Pending::Approval, with) {
+    match harness.answer(to, with) {
         Answer::Hook(output) => Ok(Some(HookReply {
             exit_code: output.exit_code,
             stdout: output.stdout,
@@ -635,8 +638,8 @@ async fn built(
     }
 }
 
-/// `POST /v1/attention/:id/reply`: mail to the item's agent, which closes it; for a question its
-/// harness holds, that request's answer, the human's text, and no mail.
+/// `POST /v1/attention/:id/reply`: mail to the item's agent, which closes it; for what its harness
+/// asks and holds, that request's answer, one for each question, and no mail.
 pub(crate) async fn reply(
     State(shared): State<Shared>,
     PathId(id): PathId,
@@ -651,16 +654,26 @@ pub(crate) async fn reply(
         let agents = shared.agents.clone().ok_or(Refusal::Unavailable)?;
         let approvals = Arc::clone(&shared.hooks.approvals);
         let kinds = shared.store.kinds();
-        let text = Resolution::Text(&req.body);
-        let mut reply = match AttentionId::parse(&id) {
-            Some(item) => built(&shared, &approvals, &item, text).await?,
-            None => None,
+        let item = AttentionId::parse(&id);
+        let asked = item.and_then(|item| approvals.questions(&item).map(|asked| (item, asked)));
+        let (mut reply, answers) = match asked {
+            Some((item, (key, asks))) => {
+                let answers = given::given(&asks, &req).map_err(Refusal::Invalid)?;
+                let (to, with) = (
+                    Pending::Question { key: &key },
+                    Resolution::Answers(&answers),
+                );
+                let reply = built(&shared, &approvals, &item, &to, with).await?;
+                (reply, Some(answers))
+            }
+            // Not asked by a harness, or gone since, which the claim refuses.
+            None => (None, None),
         };
         shared
             .store
             .run(move |store| {
                 let mut queued = Vec::new();
-                let kept = kept(&id, "reply", &req.body.clone().into());
+                let kept = kept(&id, "reply", &kept_reply(&req));
                 let (mut claimed, mut result) = (None, None);
                 let response = store.once(&req.idempotency_key, &kept, |w| {
                     let item = offering(w, &approvals, &kinds, &id, AttentionAction::Reply)?;
@@ -685,8 +698,10 @@ pub(crate) async fn reply(
                         let event = w.close_attention(&item.id, replied, actor)?;
                         if let Some(Responder::Server(hold)) = &entry.1.responder {
                             // Last, as the harness forgets the question once it answers it.
-                            let with = Resolution::Text(&req.body);
-                            let answer = server_result(&agents, &entry.1, hold, with);
+                            let answer = answers.as_deref().and_then(|answers| {
+                                let with = Resolution::Answers(answers);
+                                server_result(&agents, &entry.1, hold, with)
+                            });
                             result = Some(answer.ok_or_else(refused)?);
                         }
                         return Ok(ReplyAttentionResponse {
@@ -731,6 +746,14 @@ pub(crate) async fn reply(
             .map_err(|err| Refusal::Internal(err.to_string()))?
     };
     respond(replied.await)
+}
+
+/// What a reply's key is kept for: its text, and what it answers each question with, if it says.
+fn kept_reply(req: &ReplyAttentionRequest) -> serde_json::Value {
+    if req.answers.is_empty() {
+        return req.body.clone().into();
+    }
+    serde_json::json!({ "is": req.body, "answers": req.answers })
 }
 
 /// The most code points of an item's first line that an answer to it repeats.
@@ -945,40 +968,13 @@ pub const SUMMARY_MAX: usize = 500;
 /// line and paragraph separators, a space, trimmed, and cut short with an ellipsis past
 /// [`SUMMARY_MAX`]. TypeScript's `printable` kept the separators.
 pub fn printable(text: &str) -> String {
-    cut_short(&shown(text))
+    cut_short(&one_line(text))
 }
 
 /// `text` as [`printable`] has it, but in its lines, as the inbox shows what an agent asks: the end
 /// of each blank, and one of several empty ones kept.
 pub fn printable_lines(text: &str) -> String {
-    let mut clean = String::with_capacity(text.len());
-    for line in text.split('\n').map(shown) {
-        let line = line.trim_end();
-        if line.is_empty() && (clean.is_empty() || clean.ends_with("\n\n")) {
-            continue;
-        }
-        clean.push_str(line);
-        clean.push('\n');
-    }
-    cut_short(&clean)
-}
-
-/// `text` with each run of what [`printable`] doesn't show a space.
-fn shown(text: &str) -> String {
-    let mut clean = String::with_capacity(text.len());
-    let mut run = false;
-    for c in text.chars() {
-        if control_or_format(c) || matches!(c, '\u{2028}' | '\u{2029}') {
-            if !run {
-                clean.push(' ');
-            }
-            run = true;
-        } else {
-            clean.push(c);
-            run = false;
-        }
-    }
-    clean
+    cut_short(&in_lines(text))
 }
 
 /// `clean` trimmed, and cut short with an ellipsis past [`SUMMARY_MAX`].

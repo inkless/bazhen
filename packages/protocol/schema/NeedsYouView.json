@@ -142,6 +142,9 @@
                       },
                       "type": "array"
                     },
+                    "picksOnly": {
+                      "type": "boolean"
+                    },
                     "question": {
                       "type": [
                         "string",
@@ -461,6 +464,9 @@
                         "type": "object"
                       },
                       "type": "array"
+                    },
+                    "picksOnly": {
+                      "type": "boolean"
                     },
                     "question": {
                       "type": [

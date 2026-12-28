@@ -619,6 +619,9 @@ pub struct AskedQuestion {
     pub options: Vec<AnswerOption>,
     /// Whether more than one may be picked.
     pub many: bool,
+    /// Whether only what it offers answers it, and no words of the human's own.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub picks_only: bool,
 }
 
 /// An answer the human may pick.
@@ -642,6 +645,7 @@ impl fmt::Debug for AskedQuestion {
             .field("question", &self.question.as_ref().map(String::len))
             .field("options", &self.options)
             .field("many", &self.many)
+            .field("picks_only", &self.picks_only)
             .finish()
     }
 }
@@ -941,6 +945,37 @@ pub struct ReplyAttentionRequest {
     pub idempotency_key: String,
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::MessageBody"))]
     pub body: String,
+    /// The same answer by question, one for each the item `asks` in its order; only for an item
+    /// whose harness asked it, which takes them apart.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub answers: Vec<QuestionAnswer>,
+}
+
+/// The human's answer to one of an item's questions: what they picked, words of their own, or both.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "QuestionAnswer", rename_all = "camelCase")]
+pub struct QuestionAnswer {
+    /// The labels of the answers picked, of those the question offers.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub picks: Vec<String>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::nullable::optional"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::MessageBody"))]
+    pub words: Option<String>,
+}
+
+/// An answer is what the human wrote and chose: it shows only how long it is.
+impl fmt::Debug for QuestionAnswer {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("QuestionAnswer")
+            .field("picks", &self.picks.len())
+            .field("words", &self.words.as_ref().map(String::len))
+            .finish()
+    }
 }
 
 /// A reply's body is mail the human wrote: it shows only how long it is.
@@ -949,6 +984,7 @@ impl std::fmt::Debug for ReplyAttentionRequest {
         f.debug_struct("ReplyAttentionRequest")
             .field("idempotency_key", &self.idempotency_key)
             .field("body", &self.body.len())
+            .field("answers", &self.answers)
             .finish()
     }
 }
@@ -1049,6 +1085,7 @@ crate::object::objects!(
     AnswerAttentionRequest,
     AnswerAttentionResponse,
     ReplyAttentionRequest,
+    QuestionAnswer,
     ReplyAttentionResponse,
     DismissAttentionRequest,
     DismissAttentionResponse,

@@ -1024,6 +1024,8 @@ fn question(call: &str) -> Observed {
             prompt_id: None,
         },
         summary: "Pick one".to_owned(),
+        asks: Vec::new(),
+        here: false,
     }
 }
 
@@ -1088,7 +1090,6 @@ fn answers_nothing_for_a_request_asked_again_on_its_connection_where_it_cant_be_
             prompt_id: None,
         },
         summary: "Run ls".to_owned(),
-        question: false,
         detail: None,
         input: None,
     };
@@ -1237,7 +1238,6 @@ fn closes_an_approval_its_server_settled_for_the_reason_it_gives() {
             let asked = Observed::ApprovalAsked {
                 key: key.clone(),
                 summary: "Run ls".to_owned(),
-                question: false,
                 detail: None,
                 input: None,
             };
@@ -1539,7 +1539,6 @@ fn asked(call: &str) -> Observed {
             prompt_id: None,
         },
         summary: "Run ls".to_owned(),
-        question: false,
         detail: None,
         input: None,
     }

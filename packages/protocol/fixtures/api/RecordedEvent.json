@@ -7948,7 +7948,8 @@
                 "recommended": false
               }
             ],
-            "many": false
+            "many": false,
+            "picksOnly": true
           },
           {
             "question": "Which day?",
@@ -7988,6 +7989,7 @@
                 "why": null
               }
             ],
+            "picksOnly": true,
             "question": null
           },
           {

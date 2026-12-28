@@ -855,7 +855,7 @@ export type AnswerAttentionResponse = z.infer<typeof AnswerAttentionResponse>;
 export const ApprovalDetail = z.object({ command: z.string().nullable(), cut: z.array(ApprovalDetailField), cwd: z.string().nullable(), files: ApprovalFiles.nullable().default(null), input: z.array(ApprovalInput).default([]), path: z.string().nullable(), says: z.string().nullable().default(null), titled: z.boolean().default(false), tool: z.string() });
 export type ApprovalDetail = z.infer<typeof ApprovalDetail>;
 
-export const AskedQuestion = z.object({ many: z.boolean(), options: z.array(AnswerOption), question: z.string().nullable() });
+export const AskedQuestion = z.object({ many: z.boolean(), options: z.array(AnswerOption), picksOnly: z.boolean().optional(), question: z.string().nullable() });
 export type AskedQuestion = z.infer<typeof AskedQuestion>;
 
 export const AskedShell = z.object({ failed: z.string().optional(), inside: StartedInside.optional(), shell: z.string() });
@@ -1095,6 +1095,9 @@ export type ProgramOffer = z.infer<typeof ProgramOffer>;
 export const ProjectsLists = z.object({ projects: z.array(ProjectRow).max(500) });
 export type ProjectsLists = z.infer<typeof ProjectsLists>;
 
+export const QuestionAnswer = z.object({ picks: z.array(z.string()).optional(), words: MessageBody.optional() });
+export type QuestionAnswer = z.infer<typeof QuestionAnswer>;
+
 export const RecentFolder = z.object({ folder: z.string(), id: z.string(), usedAt: Timestamp });
 export type RecentFolder = z.infer<typeof RecentFolder>;
 
@@ -1118,9 +1121,6 @@ export type ReopenNeedRequest = z.infer<typeof ReopenNeedRequest>;
 
 export const ReopenNeedResponse = z.object({ eventIds: z.array(EventId) });
 export type ReopenNeedResponse = z.infer<typeof ReopenNeedResponse>;
-
-export const ReplyAttentionRequest = z.object({ body: MessageBody, idempotencyKey: IdempotencyKey });
-export type ReplyAttentionRequest = z.infer<typeof ReplyAttentionRequest>;
 
 export const ReplyAttentionResponse = z.object({ eventIds: z.array(EventId), messageId: z.string().regex(new RegExp("^msg_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable() });
 export type ReplyAttentionResponse = z.infer<typeof ReplyAttentionResponse>;
@@ -1328,6 +1328,9 @@ export type ProjectsView = z.infer<typeof ProjectsView>;
 
 export const RecentFoldersLists = z.object({ folders: z.array(RecentFolder) });
 export type RecentFoldersLists = z.infer<typeof RecentFoldersLists>;
+
+export const ReplyAttentionRequest = z.object({ answers: z.array(QuestionAnswer).optional(), body: MessageBody, idempotencyKey: IdempotencyKey });
+export type ReplyAttentionRequest = z.infer<typeof ReplyAttentionRequest>;
 
 export const RepositoryChanges = z.object({ failed: z.string().optional(), files: z.array(ChangedFile), folder: z.string(), name: z.string() });
 export type RepositoryChanges = z.infer<typeof RepositoryChanges>;

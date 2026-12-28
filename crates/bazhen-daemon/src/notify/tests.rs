@@ -690,6 +690,7 @@ fn opens_nothing_for_an_item_the_approver_answered_as_it_opened() {
                 kind: bazhen_protocol::mail::AttentionKind::Approval,
                 summary: "x",
                 detail: None,
+                asks: Vec::new(),
                 tool_use_id: None,
                 main_agent: true,
             };

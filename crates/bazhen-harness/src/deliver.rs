@@ -54,12 +54,35 @@ pub enum Pending<'a> {
     Waiter,
     Fold,
     Approval,
+    /// A question a hook asked, by the key it was asked under, which holds what the adapter needs
+    /// to answer it.
+    Question {
+        key: &'a ToolKey,
+    },
     /// A request from the harness's server, by its method and the key its approval was asked
     /// under, from which the adapter reads which request to answer.
     ServerRequest {
         method: &'a str,
         key: &'a ToolKey,
     },
+}
+
+/// The human's answer to one question: which of the answers it offers they picked, by their places,
+/// and words of their own, or either alone.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Given {
+    pub picks: Vec<usize>,
+    pub words: String,
+}
+
+/// The words are what the human wrote: they show only how long they are.
+impl std::fmt::Debug for Given {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Given")
+            .field("picks", &self.picks)
+            .field("words", &self.words.len())
+            .finish()
+    }
 }
 
 /// How the daemon resolved what it held.
@@ -69,8 +92,8 @@ pub enum Resolution<'a> {
     Mail(&'a [Mail<'a>]),
     /// The answer to an approval, and why, if a denial says why.
     Decision(ApprovalDecision, Option<&'a str>),
-    /// The human's answer to a question.
-    Text(&'a str),
+    /// The human's answers to what was asked at once, one for each question in its order.
+    Answers(&'a [Given]),
     /// Nothing came: the harness decides, as it would have alone.
     Nothing,
 }
@@ -85,7 +108,7 @@ impl std::fmt::Debug for Resolution<'_> {
                 .field(value)
                 .field(&reason.map(str::len))
                 .finish(),
-            Self::Text(value) => f.debug_tuple("Text").field(&value.len()).finish(),
+            Self::Answers(value) => f.debug_tuple("Answers").field(value).finish(),
             Self::Nothing => f.write_str("Nothing"),
         }
     }
@@ -234,7 +257,11 @@ mod tests {
 
     #[test]
     fn a_text_answer_shows_how_long_it_is_but_never_the_text() {
-        hides_the_secret(&Resolution::Text("export TOKEN=s3cret"), &["Text(19)"]);
+        let given = Given {
+            picks: vec![1],
+            words: "export TOKEN=s3cret".to_owned(),
+        };
+        hides_the_secret(&Resolution::Answers(&[given]), &["words: 19", "Answers("]);
         let answer = Answer::Rpc(r#"{"answer":"export TOKEN=s3cret"}"#.to_owned());
         hides_the_secret(&answer, &["Rpc(32)"]);
     }

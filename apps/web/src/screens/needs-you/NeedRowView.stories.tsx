@@ -355,6 +355,65 @@ export const AnswersToPick = () => (
   </NotebookContext>
 );
 
+const offer = (label: string, why: string | null = null, recommended = false) => ({
+  label,
+  why,
+  recommended,
+});
+
+/** What a harness asks: several questions at once, and one that only its terminal answers. */
+export const AskedByAHarness = () => (
+  <Rows
+    rows={[
+      needRow("several", {
+        ...ASKED,
+        ...agentOf("LK-214", "lark"),
+        kind: "question",
+        label: "Question",
+        summary: "Which date format should the export use? / What goes in it?",
+        asks: [
+          {
+            question: "Which date format should the export use?",
+            options: [
+              offer("Year first", "2026-03-09, sorts by itself", true),
+              offer("As on this computer", "Each reader sees the form they know"),
+            ],
+            many: false,
+          },
+          {
+            question: "What goes in it?",
+            options: [
+              offer("Open tasks"),
+              offer("Finished tasks", "Of the last 30 days"),
+              offer("Notes", "Without their pictures"),
+            ],
+            many: true,
+          },
+        ],
+      }),
+      needRow("terminal", {
+        ...ASKED,
+        ...agentOf("LK-198", "lark"),
+        actions: [],
+        answersInTerminal: true,
+        kind: "question",
+        label: "Question",
+        summary: "Which of these two layouts do you like better?",
+        asks: [
+          {
+            question: null,
+            options: [
+              offer("Side by side", "The list stays in view"),
+              offer("One below the other", "More room for long lines"),
+            ],
+            many: false,
+          },
+        ],
+      }),
+    ]}
+  />
+);
+
 /** A command too long to show whole, and a summary cut short with nothing else to go by. */
 export const CutShort = () => (
   <Rows

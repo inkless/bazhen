@@ -4575,7 +4575,8 @@
                 "recommended": false
               }
             ],
-            "many": false
+            "many": false,
+            "picksOnly": true
           },
           {
             "question": "Which day?",

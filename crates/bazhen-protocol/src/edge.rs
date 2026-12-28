@@ -415,6 +415,13 @@ impl EdgeCheck for ReplyAttentionRequest {
     fn checked(self) -> Result<Self, Refused> {
         keyed(&self.idempotency_key)?;
         message_body(&self.body)?;
+        for words in self
+            .answers
+            .iter()
+            .filter_map(|answer| answer.words.as_deref())
+        {
+            message_body(words)?;
+        }
         Ok(self)
     }
 }

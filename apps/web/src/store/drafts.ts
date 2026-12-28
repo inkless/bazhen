@@ -1,4 +1,4 @@
-import { NeedRow } from "@bazhen/protocol/web";
+import { type AskedQuestion, NeedRow } from "@bazhen/protocol/web";
 import type { Client } from "../client/client.ts";
 
 /**
@@ -15,12 +15,21 @@ export const DISMISSED_MS = 10 * 60_000;
 export type Outcome = (typeof OUTCOMES)[number];
 const OUTCOMES = ["none", "sent", "unsure", "dismissed", "told", "untold", "unknown"] as const;
 
-/** What a person is answering an item's agent, in words and picks, and the item as it was when they began. */
-export interface Draft {
-  readonly row: NeedRow;
+/** What a person answers a question with, not sent yet: words of their own, picks, or both. */
+export interface Answered {
   readonly text: string;
-  /** The labels of the answers picked of those it offers, not sent yet. */
+  /** The labels of the answers picked of those it offers. */
   readonly picks: readonly string[];
+}
+
+/** What a question is answered with before the person has: one, so that nothing is drawn again for it. */
+export const UNANSWERED: Answered = { text: "", picks: [] };
+
+/** What a person is answering an item's agent, and the item as it was when they began. */
+export interface Draft extends Answered {
+  readonly row: NeedRow;
+  /** What they answer each question after the first with, of an item that asks several. */
+  readonly more: readonly Answered[];
   /** Focus is in its box. */
   readonly typing: boolean;
   readonly outcome: Outcome;
@@ -41,17 +50,23 @@ export interface Drafts {
    * words in it or an answer picked: the same array until one joins or leaves.
    */
   readonly held: () => readonly NeedRow[];
-  readonly write: (row: NeedRow, text: string) => void;
-  /** The person picked `picks`, and no other, of the answers it offers. */
-  readonly pick: (row: NeedRow, picks: readonly string[]) => void;
+  /** The person wrote `text` for the item's question `at`, counted from 0, or the only one. */
+  readonly write: (row: NeedRow, text: string, at?: number) => void;
+  /** The person picked `picks`, and no other, of the answers the question `at` offers. */
+  readonly pick: (row: NeedRow, picks: readonly string[], at?: number) => void;
   /** The item changed, as when its agent was renamed: its card is kept as it is now. */
   readonly follow: (row: NeedRow) => void;
   /** Focus came to the item's box. */
   readonly enter: (row: NeedRow) => void;
   /** Focus left the item's box, or the box has gone. */
   readonly leave: (id: string) => void;
-  /** `text` and `picks` have been sent; what was written or picked since stays. */
-  readonly land: (row: NeedRow, text: string, picks: readonly string[]) => void;
+  /** `text`, `picks` and `more` have been sent; what was written or picked since stays. */
+  readonly land: (
+    row: NeedRow,
+    text: string,
+    picks: readonly string[],
+    more?: readonly Answered[],
+  ) => void;
   /** A denial with the reason `text` landed: the words stay unless the agent was given them. */
   readonly denied: (row: NeedRow, text: string, given: boolean | undefined) => void;
   /** An answer was sent, and no word of it came back. */
@@ -91,20 +106,31 @@ export const CARRIED_KEY = "bazhen.carriedWords";
 
 const partOf = (value: unknown, name: string): unknown => Reflect.get(Object(value), name);
 
-/** Whether anything was written or picked in it. */
-const isAnswered = ({ text, picks }: Draft) => text !== "" || picks.length > 0;
+/** Whether anything was written or picked for any of its questions. */
+const isAnswered = ({ text, picks, more }: Draft) =>
+  [{ text, picks }, ...more].some((one) => one.text !== "" || one.picks.length > 0);
 
 const holds = (draft: Draft) => draft.typing || (isAnswered(draft) && !draft.putAway);
 
 /** Whether `draft` has something of the person's in it, though its box is closed or put away. */
 const isWorthKeeping = (draft: Draft) => holds({ ...draft, typing: false, putAway: false });
 
-/** The labels in `value` that `row` offers: any other could be no answer of the person's. */
-function pickedOf({ asks = [] }: NeedRow, value: unknown): readonly string[] {
+/** The labels in `value` that `ask` offers: any other could be no answer of the person's. */
+function pickedOf(ask: AskedQuestion | undefined, value: unknown): readonly string[] {
   const picks: readonly unknown[] = Array.isArray(value) ? value : [];
-  return asks.flatMap(({ options }) =>
-    options.map(({ label }) => label).filter((label) => picks.includes(label)),
-  );
+  return (ask?.options ?? []).map(({ label }) => label).filter((label) => picks.includes(label));
+}
+
+/** The answers in `value` to `asks`, the questions of an item after its first. */
+function moreOf(asks: readonly AskedQuestion[], value: unknown): readonly Answered[] {
+  const answers: readonly unknown[] = Array.isArray(value) ? value : [];
+  return asks.map((ask, at) => {
+    const text = partOf(answers[at], "text");
+    return {
+      text: typeof text === "string" ? text : "",
+      picks: pickedOf(ask, partOf(answers[at], "picks")),
+    };
+  });
 }
 
 /** The draft a page left as `value`, or null where this one can't read it. */
@@ -114,8 +140,10 @@ function unpacked(value: unknown): Draft | null {
   if (!row.success || typeof text !== "string") return null;
   const outcome = OUTCOMES.find((one) => one === partOf(value, "outcome")) ?? "none";
   const putAway = partOf(value, "putAway") === true;
-  const picks = pickedOf(row.data, partOf(value, "picks"));
-  const draft = { row: row.data, text, picks, typing: false, outcome, putAway };
+  const { asks = [] } = row.data;
+  const picks = pickedOf(asks[0], partOf(value, "picks"));
+  const more = moreOf(asks.slice(1), partOf(value, "more"));
+  const draft = { row: row.data, text, picks, more, typing: false, outcome, putAway };
   return isWorthKeeping(draft) ? draft : null;
 }
 
@@ -152,8 +180,8 @@ export function createDrafts(
   const change = (row: NeedRow, part: Partial<Draft>) => {
     const was = drafts.get(row.id) ?? {
       row,
-      text: "",
-      picks: [],
+      ...UNANSWERED,
+      more: [],
       typing: false,
       outcome: "none",
       putAway: false,
@@ -167,12 +195,35 @@ export function createDrafts(
     const was = drafts.get(id);
     if (was !== undefined) change(was.row, part);
   };
-  const landed = (row: NeedRow, text: string, outcome: Outcome, picks: readonly string[] = []) => {
+  /** `row`'s question `at`, answered with `part` in place of what it had. */
+  const answer = (row: NeedRow, at: number, part: Partial<Answered>) => {
+    if (at === 0) {
+      change(row, { row, ...part, putAway: false });
+      return;
+    }
+    const was = drafts.get(row.id)?.more ?? [];
+    const count = Math.max(was.length, at);
+    const more = Array.from({ length: count }, (_, place) => {
+      const one = was[place] ?? UNANSWERED;
+      return place === at - 1 ? { ...one, ...part } : one;
+    });
+    change(row, { row, more, putAway: false });
+  };
+  const landed = (
+    row: NeedRow,
+    sent: Answered,
+    outcome: Outcome,
+    more: readonly Answered[] = [],
+  ) => {
     const now = drafts.get(row.id);
+    const since = (is: Answered, was: Answered | undefined): Answered => ({
+      text: is.text === was?.text ? "" : is.text,
+      picks: is.picks === was?.picks ? [] : is.picks,
+    });
     change(row, {
       outcome,
-      ...(now?.text === text && { text: "" }),
-      ...(now?.picks === picks && { picks: [] }),
+      ...(now !== undefined && since(now, sent)),
+      ...(now !== undefined && { more: now.more.map((one, at) => since(one, more[at])) }),
     });
   };
   let open: { readonly ids: readonly string[]; readonly all: boolean } = { ids: [], all: true };
@@ -212,8 +263,8 @@ export function createDrafts(
   return {
     of: (id) => drafts.get(id),
     held: () => held,
-    write: (row, text) => change(row, { row, text, putAway: false }),
-    pick: (row, picks) => change(row, { row, picks, putAway: false }),
+    write: (row, text, at = 0) => answer(row, at, { text }),
+    pick: (row, picks, at = 0) => answer(row, at, { picks }),
     enter: (row) => change(row, { row, typing: true, putAway: false }),
     follow(row) {
       const was = drafts.get(row.id);
@@ -222,9 +273,9 @@ export function createDrafts(
     leave(id) {
       if (drafts.get(id)?.typing === true) changeKept(id, { typing: false });
     },
-    land: (row, text, picks) => landed(row, text, "sent", picks),
+    land: (row, text, picks, more) => landed(row, { text, picks }, "sent", more),
     denied(row, text, given) {
-      if (given === true) landed(row, text, "told");
+      if (given === true) landed(row, { ...UNANSWERED, text }, "told");
       else change(row, { outcome: given === false ? "untold" : "unknown" });
     },
     doubt: (id) => changeKept(id, { outcome: "unsure" }),

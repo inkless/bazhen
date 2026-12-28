@@ -79,3 +79,21 @@ it("takes back the one picked by a second press of it or a space, but not by the
   expect(inputs.map((input) => input.getAttribute("aria-describedby"))).toEqual([null, hint?.id]);
   expect(hint?.textContent).toBe("Press it again to take it back.");
 });
+
+it("is a list to read, with nothing to pick, where the answer isn't taken here", () => {
+  const element = document.createElement("div");
+  const list = createElement(Choices, {
+    ask: ASK,
+    name: "Tabs or spaces?",
+    picks: [],
+    isShown: true,
+    isDisabled: true,
+    onPick: () => undefined,
+  });
+  act(() => createRoot(element).render(list));
+  expect([
+    element.querySelector("ul")?.getAttribute("aria-label"),
+    [...element.querySelectorAll("li")].map((item) => item.textContent),
+    element.querySelector("input"),
+  ]).toEqual(["Tabs or spaces?", ["TabsRecommended<b>as</b> now", "Spaces"], null]);
+});

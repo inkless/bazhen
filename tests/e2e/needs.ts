@@ -109,6 +109,47 @@ export async function raiseQuestion(
   return opened(home, question);
 }
 
+/** One question as Claude Code asks it, with the answers it offers. */
+interface AskedAtOnce {
+  readonly question: string;
+  readonly multiSelect: boolean;
+  readonly options: readonly { readonly label: string; readonly description: string }[];
+}
+
+/**
+ * Asks the person `questions` at once, as the agent's Claude Code does, and answers once the daemon
+ * holds them open. `answers` is what the hook gives Claude Code, by question; it stays in flight
+ * until then, or until {@link dropRaised}.
+ */
+export async function raiseQuestions(
+  home: string,
+  agentId: string,
+  questions: readonly AskedAtOnce[],
+): Promise<OpenNeed & { readonly answers: Promise<unknown> }> {
+  const controller = new AbortController();
+  dropping.add(controller);
+  const answers = postHook(
+    home,
+    agentId,
+    "PermissionRequest",
+    {
+      session_id: await sessionOf(home, agentId),
+      hook_event_name: "PermissionRequest",
+      tool_name: "AskUserQuestion",
+      tool_input: { questions },
+    },
+    controller.signal,
+  ).then(
+    ({ stdout }) => {
+      const said: { hookSpecificOutput?: { decision?: { updatedInput?: { answers?: unknown } } } } =
+        JSON.parse(stdout);
+      return said.hookSpecificOutput?.decision?.updatedInput?.answers;
+    },
+    () => undefined,
+  );
+  return { ...(await opened(home, questions[0]?.question ?? "")), answers };
+}
+
 /** Asks the person, as the agent's `bazhen inbox escalate` does, `options` being its `--option`s. */
 export async function escalate(
   home: string,

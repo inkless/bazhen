@@ -970,7 +970,7 @@ fn finish(daemon: &Daemon, task: &str, key: &str) -> Res<()> {
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn shows_a_question_only_the_terminal_answers_until_its_answer_comes_back() {
+fn closes_a_question_answered_in_the_terminal_while_the_inbox_could_answer_it_too() {
     bazhen_test_signal::require_sandbox().unwrap();
     let model = FakeAnthropic::start().unwrap();
     let daemon = daemon(&model).unwrap();
@@ -1005,14 +1005,75 @@ fn shows_a_question_only_the_terminal_answers_until_its_answer_comes_back() {
     assert_eq!(
         daemon.explained(run()).unwrap(),
         (
-            (AttentionKind::Question, Vec::<AttentionAction>::new()),
+            (AttentionKind::Question, vec![AttentionAction::Reply]),
             Some(ActivityValue::WaitingInput),
             Some(AttentionCloseReason::AnsweredInTui),
             (Some(ActivityValue::Working), true)
         ),
-        "a question with no actions while the agent waits for input, answered in the TUI, which \
+        "a question to reply to while the agent waits for input, answered in the TUI, which \
          set it working before the close and idle only after"
     );
+}
+
+/// The hooks' docs don't say how an `AskUserQuestion` is answered: this holds the answer's form to
+/// what the real Claude Code takes, and tells its model.
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn answers_claude_codes_question_from_the_inbox_with_the_pick_and_the_humans_words() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeAnthropic::start().unwrap();
+    let daemon = daemon(&model).unwrap();
+    let words = "but \"only\" for é\nand not in tests";
+    let run = || -> Res<_> {
+        let launched = agent(&daemon)?;
+        let agent = launched.agent_id.to_string();
+        let message = daemon.mail(&agent, "ask", "[[fake:ask]]")?;
+        let item = opens(&daemon, FAKE_QUESTION)?;
+        let reply = json!({
+            "idempotencyKey": "answer",
+            "body": format!("SQLite\n\n{words}"),
+            "answers": [{ "picks": ["SQLite"], "words": words }],
+        });
+        let path = format!("/v1/attention/{}/reply", item.id);
+        let replied = daemon.call("POST", &path, Some(&reply))?.status;
+        daemon.message_becomes(&message, MailboxState::Delivered, TURN)?;
+        daemon.doing_becomes(&agent, ActivityValue::Idle, UP)?;
+        let closed = item_now(&daemon, &item)?.and_then(|a| a.close_reason);
+        Ok((replied, closed, results(&model)))
+    };
+    let (replied, closed, results) = daemon.explained(run()).unwrap();
+    assert_eq!(
+        (replied, closed),
+        (200, Some(AttentionCloseReason::Replied))
+    );
+    let answered = format!("\"{FAKE_QUESTION}\"=\"SQLite\n\n{words}\"");
+    assert!(
+        results.iter().any(|result| result.contains(&answered)),
+        "{answered} isn't in what the model was told: {results:?}"
+    );
+}
+
+/// The text of each tool result the model was sent.
+fn results(model: &FakeAnthropic) -> Vec<String> {
+    let mut results = Vec::new();
+    for request in model.requests() {
+        let request: serde_json::Value = serde_json::from_str(&request).unwrap_or_default();
+        let messages = request.get("messages").and_then(|all| all.as_array());
+        let blocks = messages
+            .into_iter()
+            .flatten()
+            .filter_map(|message| message.get("content")?.as_array())
+            .flatten();
+        for block in blocks {
+            let is_result = block.get("type").is_some_and(|kind| kind == "tool_result");
+            if let Some(content) = block.get("content").filter(|_| is_result) {
+                let text = content.as_str();
+                let text = text.or_else(|| content.pointer("/0/text")?.as_str());
+                results.push(text.unwrap_or_default().to_owned());
+            }
+        }
+    }
+    results
 }
 
 /// What the agent's activity was just before the item closed, and whether it went idle after.
