@@ -10,7 +10,9 @@ fn asks_the_human_once_each_question_still_waiting_whose_asker_is_there() {
         "UPDATE agent_sessions SET state = 'closed' WHERE id = '{gone}';
          INSERT INTO questions (id, agent_id, task_id, text, asked_at, attention_id, ended_at)
            VALUES ('attn_2', '{asker}', NULL, 'Which port?', 't', NULL, NULL),
-                  ('attn_1', '{asker}', '{task}', 'Pin it?', 't', NULL, NULL),
+                  ('attn_1', '{asker}', '{task}', 'Pin it?
+
+- yes', 't', NULL, NULL),
                   ('attn_3', '{gone}', NULL, 'Anyone?', 't', NULL, NULL),
                   ('attn_4', '{asker}', NULL, 'The human has it?', 't', 'attn_4', NULL),
                   ('attn_5', '{asker}', NULL, 'Answered?', 't', NULL, 't');",
@@ -38,6 +40,6 @@ fn asks_the_human_once_each_question_still_waiting_whose_asker_is_there() {
     };
     let once = asked();
     let of = |text: &str| (agent(1).to_string(), text.to_owned());
-    assert_eq!(once, [of("Pin it?"), of("Which port?")]);
+    assert_eq!(once, [of("Pin it?\n\n- yes"), of("Which port?")]);
     assert_eq!(asked(), once);
 }

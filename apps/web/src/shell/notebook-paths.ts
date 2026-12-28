@@ -8,6 +8,9 @@ const PATH = /^[^\s"'`<>|)\]}]+/;
 /** The line a path may name at its end, and what ends a sentence, neither of it. */
 const AFTER = /(?::\d+(?::\d+)?)?[.,:;!?]*$/;
 
+/** A path that climbs, or has in it what can't be seen or reads another way than it goes. */
+const UNFIT = /(?:^|\/)\.\.(?:\/|$)|\p{C}|[\u2028\u2029]/u;
+
 export interface PathFound {
   readonly at: number;
   readonly length: number;
@@ -34,8 +37,9 @@ export function pathsIn(text: string, folder: string): PathFound[] {
   for (let at = text.indexOf(root); at >= 0; at = text.indexOf(root, at + root.length)) {
     if (at > 0 && !BEFORE.test(text.slice(0, at))) continue;
     const from = at + root.length;
-    const below = (PATH.exec(text.slice(from))?.[0] ?? "").replace(AFTER, "");
-    const to = below === "" ? null : pageOf(below);
+    const written = PATH.exec(text.slice(from))?.[0] ?? "";
+    const below = written.replace(AFTER, "");
+    const to = below === "" || UNFIT.test(written) ? null : pageOf(below);
     if (to !== null) found.push({ at, length: root.length + below.length, to });
   }
   return found;

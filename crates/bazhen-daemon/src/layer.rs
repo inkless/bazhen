@@ -59,7 +59,7 @@ use tokio_util::task::TaskTracker;
 pub use crate::agent_routes::names_preset;
 use crate::agents::{AgentError, Agents, Given, Refusal};
 use crate::alert::failure;
-pub use crate::attention::{SUMMARY_MAX, printable};
+pub use crate::attention::{SUMMARY_MAX, printable_lines};
 pub use crate::callers::Caller;
 pub use crate::devices::whole;
 use crate::keep::{Rule, copied_from};
@@ -1918,7 +1918,32 @@ impl LayerTx<'_> {
         agent: &AgentId,
         summary: &str,
     ) -> Result<AttentionId, AppendError> {
-        let summary = crate::attention::printable(summary);
+        self.raise_saying(kind, agent, &crate::attention::printable(summary))
+    }
+
+    /// Opens an item as [`Self::raise`] does, but in the lines of `asked`, a question in `agent`'s
+    /// own words. Only for a kind that is shown as one everywhere: in any other, a line of a
+    /// caller's could pass for one of Bazhen's.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::raise`]'s.
+    pub fn raise_asked(
+        &self,
+        kind: &str,
+        agent: &AgentId,
+        asked: &str,
+    ) -> Result<AttentionId, AppendError> {
+        self.raise_saying(kind, agent, &printable_lines(asked))
+    }
+
+    /// Opens an item that says `summary`, which is printable.
+    fn raise_saying(
+        &self,
+        kind: &str,
+        agent: &AgentId,
+        summary: &str,
+    ) -> Result<AttentionId, AppendError> {
         if summary.is_empty() {
             return Err(AppendError::Refused {
                 event: "attention.opened",
@@ -1926,7 +1951,7 @@ impl LayerTx<'_> {
             });
         }
         self.writer
-            .raise_layer_attention(self.owner, &self.actor, kind, agent, &summary)
+            .raise_layer_attention(self.owner, &self.actor, kind, agent, summary)
     }
 
     /// Files `text` as a note `agent` wrote about `about`, an id of the layer's, in this
@@ -5118,7 +5143,7 @@ mod tests {
     }
 
     #[test]
-    fn raises_an_item_saying_its_summary_in_its_lines_and_none_saying_nothing_printable() {
+    fn raises_an_item_saying_its_summary_on_one_line_and_none_saying_nothing_printable() {
         let stub = StubHarness::new(pull());
         let (f, core) = launching(&stub);
         let (_, raised) = runtime()
@@ -5141,8 +5166,32 @@ mod tests {
             .collect();
         assert_eq!(
             (raised.unwrap(), said),
-            (true, vec![serde_json::json!("Note 4\nwent stale")])
+            (true, vec![serde_json::json!("Note 4 went stale")])
         );
+    }
+
+    #[test]
+    fn raises_only_what_an_agent_asks_in_its_lines() {
+        let stub = StubHarness::new(pull());
+        let (f, core) = launching(&stub);
+        let said = "Go?\n\n- yes\n- no";
+        let (_, raised) = runtime()
+            .block_on(core.launch(launch("k-1"), |tx, agent| {
+                let blank = tx.raise_asked("note.stale", agent, "\n\u{200b}\n").is_err();
+                tx.raise("note.stale", agent, said)?;
+                tx.raise_asked("note.stale", agent, said).map(|_| blank)
+            }))
+            .unwrap();
+        assert!(raised.unwrap());
+        let events = f.store.reader().unwrap().reads().events(0, 100).unwrap();
+        let summaries: Vec<_> = events
+            .iter()
+            .filter(|e| e.kind == "attention.opened")
+            .map(|e| {
+                serde_json::from_str::<serde_json::Value>(&e.payload).unwrap()["summary"].clone()
+            })
+            .collect();
+        assert_eq!(summaries, ["Go? - yes - no", said]);
     }
 
     /// The body of the newest note.

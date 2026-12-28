@@ -940,12 +940,18 @@ fn respond<T: serde::Serialize>(answer: Result<T, Refusal>) -> Response {
 /// The most UTF-16 units an item for the human sums its news in.
 pub const SUMMARY_MAX: usize = 500;
 
-/// `text` as the inbox can show it: its lines as they are, but for what ends them blank and all but
-/// one of several empty ones, each run of control and format characters, and of the line and
-/// paragraph separators, a space, trimmed, and cut short with an ellipsis past [`SUMMARY_MAX`].
-pub fn printable(text: &str) -> String {
+/// `text` as one line the inbox can show: each run of control and format characters, and of the
+/// line and paragraph separators, a space, trimmed, and cut short with an ellipsis past
+/// [`SUMMARY_MAX`]. TypeScript's `printable` kept the separators.
+pub(crate) fn printable(text: &str) -> String {
+    cut_short(&shown(text))
+}
+
+/// `text` as [`printable`] has it, but in its lines, as the inbox shows what an agent asks: the end
+/// of each blank, and one of several empty ones kept.
+pub fn printable_lines(text: &str) -> String {
     let mut clean = String::with_capacity(text.len());
-    for line in text.split('\n').map(printable_line) {
+    for line in text.split('\n').map(shown) {
         let line = line.trim_end();
         if line.is_empty() && (clean.is_empty() || clean.ends_with("\n\n")) {
             continue;
@@ -953,19 +959,14 @@ pub fn printable(text: &str) -> String {
         clean.push_str(line);
         clean.push('\n');
     }
-    let clean = trim(&clean);
-    if length(clean) > SUMMARY_MAX {
-        format!("{}…", whole(clean, SUMMARY_MAX - 1))
-    } else {
-        clean.to_owned()
-    }
+    cut_short(&clean)
 }
 
-/// `line`, which has no line break, with each run of what [`printable`] doesn't show a space.
-fn printable_line(line: &str) -> String {
-    let mut clean = String::with_capacity(line.len());
+/// `text` with each run of what [`printable`] doesn't show a space.
+fn shown(text: &str) -> String {
+    let mut clean = String::with_capacity(text.len());
     let mut run = false;
-    for c in line.chars() {
+    for c in text.chars() {
         if control_or_format(c) || matches!(c, '\u{2028}' | '\u{2029}') {
             if !run {
                 clean.push(' ');
@@ -977,6 +978,16 @@ fn printable_line(line: &str) -> String {
         }
     }
     clean
+}
+
+/// `clean` trimmed, and cut short with an ellipsis past [`SUMMARY_MAX`].
+fn cut_short(clean: &str) -> String {
+    let clean = trim(clean);
+    if length(clean) > SUMMARY_MAX {
+        format!("{}…", whole(clean, SUMMARY_MAX - 1))
+    } else {
+        clean.to_owned()
+    }
 }
 
 #[cfg(test)]
