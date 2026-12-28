@@ -4,6 +4,7 @@ import { type ReactNode, useEffect } from "react";
 import { ProjectsProvider, useProjects } from "../../shell/project.tsx";
 import { type Listed, projectsBody, rowsBody } from "../../shell/projects.fixture.ts";
 import { LEAD, presetDefinition, presetsAnswer } from "../../subjects/presets.fixture.ts";
+import { wireId } from "../agent/agent.fixture.ts";
 import { FakeApp, type FakeAppProps } from "../app.fixture.tsx";
 import { StartAgent } from "./StartAgent.tsx";
 
@@ -205,6 +206,7 @@ const launcher = (name: string, over: object = {}) => ({
   harness: "claude-code",
   command: ["wrapper", "claude"],
   models: ["some-model"],
+  remote: false,
   started: "no",
   digest: "a".repeat(64),
   problem: null,
@@ -244,6 +246,91 @@ export const Launcher = () => (
       answer={(path) => (path === "/v1/launchers" ? LAUNCHERS : answer(path))}
     />
   </Pressed>
+);
+
+const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+
+const there = (id: string, title: string, where: string, minutes: number, over: object = {}) => ({
+  id,
+  title,
+  folder: where,
+  updatedAt: minutesAgo(minutes),
+  working: false,
+  heldBy: null,
+  ...over,
+});
+
+const SESSIONS_THERE = {
+  box: null,
+  repositories: ["/work/lark", "/work/fernhill"],
+  sessions: [
+    there("ses_1", "Fix the login page", "/work/lark", 1, { working: true }),
+    there("ses_2", "Tidy the invoice export", "/work/lark", 9, { heldBy: wireId("agent", 1) }),
+    there("ses_3", "Upgrade the date library", "/work/lark/packages/web", 14 * 60),
+    there(
+      "ses_4",
+      "Find why the nightly import takes twice as long since the last release",
+      "/work/fernhill",
+      9 * 24 * 60,
+    ),
+  ],
+};
+
+const MODELS_THERE = {
+  models: [
+    { id: "maker/big", name: "maker/big", description: null, efforts: ["low", "high"] },
+    { id: "maker/small", name: "maker/small", description: null },
+  ],
+};
+
+/** Answers with one launcher, of another computer, and what is there. */
+const elsewhere =
+  (started: "yes" | "no", sessions: () => unknown = () => SESSIONS_THERE) =>
+  (path: string) => {
+    if (path === "/v1/launchers") {
+      const command = ["devbox-server"];
+      const over = { harness: "opencode", command, models: ["maker/big"], remote: true, started };
+      return { launchers: [launcher("devbox", over)], problem: null };
+    }
+    if (!path.startsWith("/v1/launchers/")) return answer(path);
+    return path.includes("/models?") ? MODELS_THERE : sessions();
+  };
+
+/** With a launcher of another computer nobody has started: nothing is asked there before Connect. */
+export const Connect = () => (
+  <Pressed selectors={picks(4)}>
+    <Opened serve={serveFolders} answer={elsewhere("no")} />
+  </Pressed>
+);
+
+/** A new session on another computer, in the repository of the newest one there. */
+export const NewThere = () => (
+  <Pressed selectors={picks(4)}>
+    <Opened serve={serveFolders} answer={elsewhere("yes")} />
+  </Pressed>
+);
+
+/** The sessions on another computer, one of which an agent is on already. */
+export const SessionsThere = () => (
+  <Pressed selectors={`${picks(4)}, .start-agent-remote [role=tab]:last-child`}>
+    <Opened serve={serveFolders} answer={elsewhere("yes")} />
+  </Pressed>
+);
+
+const AWAY = Object.assign(new Error("away"), {
+  problem: {
+    code: "unavailable",
+    message: "the launcher devbox found nothing to start on: sign in first",
+  },
+});
+
+/** Once the other computer couldn't be asked, with a button that asks again. */
+export const Away = () => (
+  <ShownOnce selector=".start-agent-remote .start-agent-problem">
+    <Pressed selectors={picks(4)}>
+      <Opened serve={serveFolders} answer={elsewhere("yes", () => Promise.reject(AWAY))} />
+    </Pressed>
+  </ShownOnce>
 );
 
 /** With opencode picked, whose Default is the person's own settings, and which has no past to go on from. */

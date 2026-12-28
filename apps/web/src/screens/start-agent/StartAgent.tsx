@@ -36,6 +36,8 @@ import { modelLabel } from "./ModelField.tsx";
 import { modeName, MoreField } from "./MoreField.tsx";
 import { useProjectChoice } from "./project-choice.ts";
 import { ProjectField } from "./ProjectField.tsx";
+import { useRemoteChoice } from "./remote-choice.ts";
+import { RemoteFields } from "./RemoteFields.tsx";
 import {
   CLAUDE_CODE,
   currentOf,
@@ -102,6 +104,11 @@ interface Refused {
  */
 function aboutOf(error: unknown, launch: AgentLaunch): About {
   const { code } = refusalOf(error);
+  // On another computer the folder is no field of this form's, and a session may be taken too.
+  if (launch.remote !== undefined) {
+    const isOfName = launch.remote.session === undefined && launch.name !== undefined;
+    return code === "conflict" && isOfName ? "name" : null;
+  }
   if (code === "invalid_request") {
     return launch.preset === undefined && launch.launcher === undefined ? "directory" : null;
   }
@@ -244,6 +251,13 @@ function PresetField({ id, isDisabled, hasRead, onRead, ...choice }: PresetField
   );
 }
 
+/** Where a launch on another computer says it starts here, which counts for its default name alone. */
+const HOME = "~";
+
+/** The label of the agent `id`, null for one that isn't in the lists. */
+const labelOf = (projects: readonly Project[], id: string): string | null =>
+  projects.flatMap(({ agents }) => agents).find((agent) => agent.id === id)?.label ?? null;
+
 /** A model picked, and what it is one of. */
 interface PickedModel {
   readonly of: StartWith;
@@ -298,7 +312,7 @@ function StartForm({
   const project = useProjectChoice(startsIn ?? (asksProject ? undefined : none));
   /** Whether the project is still to be chosen: there is nothing to start in before. */
   const isUnchosen = asksProject && project.choice === undefined;
-  const cwd = project.folder ?? directory.trim();
+  const folder = project.folder ?? directory.trim();
   /** Whether Directory takes focus as it is drawn: not when it is back for another project. */
   const [takesFocus, setTakesFocus] = useState(project.isNone);
   const presetChoice = usePresetChoice(isOpen);
@@ -306,7 +320,10 @@ function StartForm({
   const [hasRead, setHasRead] = useState(false);
   const { preset } = presetChoice;
   const isUsable = startWith.problem === null;
-  const canStart = !isUnchosen && cwd !== "" && isUsable;
+  const remote = useRemoteChoice(startWith, isOpen);
+  const isReady = remote === null ? folder !== "" && isUsable : remote.launch !== null;
+  const canStart = !isUnchosen && isReady;
+  const cwd = remote === null ? folder : HOME;
   const preview = useStartPreview(isOpen ? cwd : "", project.project);
   const defaultName = preview.name;
   /** Each harness has conversations of its own in each folder, so one picked holds there alone. */
@@ -350,24 +367,34 @@ function StartForm({
       ...(launcher?.digest ? { launcherDigest: launcher.digest } : {}),
       cwd,
       project: project.project,
+      ...(checkedName === null ? {} : { name: checkedName.name }),
+    };
+    if (remote?.launch) {
+      start({ ...asked, ...remote.launch });
+      return;
+    }
+    start({
+      ...asked,
       ...(preset.key === PLAIN.key ? { instructions: "none" as const } : { preset: preset.key }),
       ...(model === null ? {} : { model: model.id }),
       ...(mode === null ? {} : { permissionMode: mode }),
       ...(continued === null ? {} : { session: continued.id }),
-      ...(checkedName === null ? {} : { name: checkedName.name }),
-    };
-    start(asked);
+    });
   };
 
-  const summary = [
-    name.trim() || defaultName,
-    startWith.name,
+  const aboutHere = [
     preset.title,
     model === null ? null : `model: ${modelLabel(model, modelsOf(startWith, models))}`,
     mode === null ? null : `permissions: ${modeName(harness, mode)}`,
     continued === null ? null : "past conversation",
     isUnchosen ? "no project yet" : cwd || "no directory yet",
   ];
+  const aboutRemote = remote && [
+    remote.tab === "new" && remote.model,
+    remote.tab === "new" ? remote.folder : (remote.session?.title ?? "no session yet"),
+    isUnchosen && "no project yet",
+  ];
+  const summary = [name.trim() || defaultName, startWith.name, ...(aboutRemote ?? aboutHere)];
   return (
     <Dialog
       title="Start an agent"
@@ -387,7 +414,8 @@ function StartForm({
             <p className="start-agent-wait" role="status">
               {pending
                 ? waitOf(projects, startWith)
-                : [droppedMode(harness, pickedMode), droppedModel(startWith, pickedModel, models)]
+                : remote === null &&
+                  [droppedMode(harness, pickedMode), droppedModel(startWith, pickedModel, models)]
                     .filter(Boolean)
                     .join(" ")}
             </p>
@@ -399,7 +427,7 @@ function StartForm({
             isPending={pending}
             isDisabled={!canStart}
           >
-            Start
+            {remote?.tab === "existing" && remote.isConnected ? "Open" : "Start"}
           </Button>
         </>
       }
@@ -424,45 +452,47 @@ function StartForm({
               : null
           }
         />
-        {isUnchosen ? null : project.folder === undefined ? (
-          <FolderField
-            id={`${id}-directory`}
-            label="Directory"
-            ref={directoryField}
-            autoFocus={takesFocus}
-            value={directory}
-            why={directoryProblem}
-            isDisabled={pending}
-            onType={(typed) => {
-              setDirectory(typed);
-              setLeftDirectory(false);
-            }}
-            onLeave={() => setLeftDirectory(true)}
-            onPick={pickFolder}
-          />
-        ) : (
-          <>
-            <div className="start-agent-where">
-              <p>
-                Starts in <span className="start-agent-folder">{project.folder}</span>
-              </p>
-              <Button
-                size="sm"
-                aria-label="Change the directory"
-                isDisabled={pending}
-                onPress={() => {
-                  setDirectory(cwd);
-                  setTakesFocus(true);
-                  forgetRefusal();
-                  project.forgetFolder();
-                }}
-              >
-                Change
-              </Button>
-            </div>
-            <Problem id={`${id}-directory`} why={directoryProblem} />
-          </>
-        )}
+        {remote === null &&
+          !isUnchosen &&
+          (project.folder === undefined ? (
+            <FolderField
+              id={`${id}-directory`}
+              label="Directory"
+              ref={directoryField}
+              autoFocus={takesFocus}
+              value={directory}
+              why={directoryProblem}
+              isDisabled={pending}
+              onType={(typed) => {
+                setDirectory(typed);
+                setLeftDirectory(false);
+              }}
+              onLeave={() => setLeftDirectory(true)}
+              onPick={pickFolder}
+            />
+          ) : (
+            <>
+              <div className="start-agent-where">
+                <p>
+                  Starts in <span className="start-agent-folder">{project.folder}</span>
+                </p>
+                <Button
+                  size="sm"
+                  aria-label="Change the directory"
+                  isDisabled={pending}
+                  onPress={() => {
+                    setDirectory(cwd);
+                    setTakesFocus(true);
+                    forgetRefusal();
+                    project.forgetFolder();
+                  }}
+                >
+                  Change
+                </Button>
+              </div>
+              <Problem id={`${id}-directory`} why={directoryProblem} />
+            </>
+          ))}
         <StartWithField
           choices={harnesses}
           startWith={startWith}
@@ -470,16 +500,30 @@ function StartForm({
           isDisabled={pending}
           onChoose={setPickedStart}
         />
-        <PresetField
-          {...presetChoice}
-          id={`${id}-preset`}
-          isDisabled={pending}
-          hasRead={hasRead}
-          onRead={() => {
-            setHasRead(true);
-            onRead(preset.key === PLAIN.key ? undefined : preset.key);
-          }}
-        />
+        {remote === null ? (
+          <PresetField
+            {...presetChoice}
+            id={`${id}-preset`}
+            isDisabled={pending}
+            hasRead={hasRead}
+            onRead={() => {
+              setHasRead(true);
+              onRead(preset.key === PLAIN.key ? undefined : preset.key);
+            }}
+          />
+        ) : (
+          <RemoteFields
+            startWith={startWith}
+            choice={remote}
+            isDisabled={pending}
+            labelOf={(agent) => labelOf(projects, agent)}
+            onAgent={(agent) => {
+              const go = navigateFromHere();
+              onStarted(() => go({ name: "agent", id: agent }));
+            }}
+            onAskAgain={readLaunchersAgain}
+          />
+        )}
         <label className="start-agent-field start-agent-group">
           <span className="start-agent-label">Name</span>
           <input
@@ -498,23 +542,25 @@ function StartForm({
           />
         </label>
         <Problem id={`${id}-name`} why={nameWrong} />
-        <MoreField
-          startWith={startWith}
-          models={models}
-          model={model}
-          mode={mode}
-          cwd={cwd}
-          gone={gone}
-          continued={continued}
-          isDisabled={pending}
-          onModel={(chosen) =>
-            setPickedModel(chosen === null ? null : { of: startWith, model: chosen })
-          }
-          onMode={setPickedMode}
-          onContinue={(conversation) =>
-            setPicked(conversation === null ? null : { of: lister, conversation })
-          }
-        />
+        {remote === null && (
+          <MoreField
+            startWith={startWith}
+            models={models}
+            model={model}
+            mode={mode}
+            cwd={cwd}
+            gone={gone}
+            continued={continued}
+            isDisabled={pending}
+            onModel={(chosen) =>
+              setPickedModel(chosen === null ? null : { of: startWith, model: chosen })
+            }
+            onMode={setPickedMode}
+            onContinue={(conversation) =>
+              setPicked(conversation === null ? null : { of: lister, conversation })
+            }
+          />
+        )}
         <Problem ref={showWhole} id={`${id}-start`} why={isOfFolder ? null : refusalFor(null)} />
       </form>
     </Dialog>
