@@ -3,11 +3,11 @@
 A harness is the program an agent runs in. Bazhen starts the one on your `PATH`, on your own settings
 and sign-in, and it works as it does without Bazhen. This page is for what differs between the three.
 
-|                                                  | Claude Code                          | Codex                           | opencode                     |
-| ------------------------------------------------ | ------------------------------------ | ------------------------------- | ---------------------------- |
-| `--permission-mode`                              | `ask`, `acceptEdits`, `auto`, `plan` | `ask`, `auto`, `readOnly`       | `ask`, `acceptEdits`, `plan` |
-| Starts on a past conversation                    | yes                                  | yes, but not through a launcher | not yet                      |
-| Through a [launcher](configuration.md#launchers) | yes                                  | yes                             | not yet                      |
+|                                                  | Claude Code                          | Codex                           | opencode                                          |
+| ------------------------------------------------ | ------------------------------------ | ------------------------------- | ------------------------------------------------- |
+| `--permission-mode`                              | `ask`, `acceptEdits`, `auto`, `plan` | `ask`, `auto`, `readOnly`       | `ask`, `acceptEdits`, `plan`                      |
+| Starts on a past conversation                    | yes                                  | yes, but not through a launcher | not yet                                           |
+| Through a [launcher](configuration.md#launchers) | yes                                  | yes                             | only to [another computer](opencode-elsewhere.md) |
 
 The first time an agent works in a repository you haven't told Claude Code or Codex to trust, it asks.
 The agent waits at that question in its terminal, shown as starting, until you answer there. After a

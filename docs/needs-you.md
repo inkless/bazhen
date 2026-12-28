@@ -49,6 +49,7 @@ answers offered where it can read them:
 
 - a Codex question for a secret
 - one with something the list doesn't show, such as a preview or a long label
+- all that an [opencode on another computer](opencode-elsewhere.md) asks, permissions too
 
 Codex 0.166 lets an agent ask only in **Plan mode**, or with
 `[features] default_mode_request_user_input = true` in your Codex config, a setting still under
