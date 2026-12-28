@@ -83,10 +83,11 @@ mod tests {
                 });
                 both.wait();
                 let (mut ours, theirs) = pair().unwrap();
+                // Before the command can end: macOS takes no limit once the other end is closed.
+                ours.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
                 // The command holds the answer's other end, and goes with this line.
                 let mut answers =
                     start(Command::new("true").stdout(OwnedFd::from(theirs))).unwrap();
-                ours.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
                 let going_on = going_on.join().unwrap();
                 let answer = ours.read_to_end(&mut Vec::new());
                 answers.wait().unwrap();
