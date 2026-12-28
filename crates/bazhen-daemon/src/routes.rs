@@ -770,6 +770,7 @@ fn core_routes(on: On) -> Listed {
         .socket_only("/pass/computer", get(crate::computer::passes))
         // Whoever holds a line speaks for another computer's agents, so only a login here may.
         .socket_only("/computers/line", get(crate::away::dialled))
+        .both("/computers", get(crate::away::list))
         .both("/devices", get(paired::list))
         .both("/devices/{id}/revoke", post(paired::revoke))
         // How a browser pairs. A caller on the socket is the owner already.

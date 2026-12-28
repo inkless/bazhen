@@ -25,6 +25,8 @@ use crate::routes::path_id::PathId;
 use crate::shells::tests::Said;
 use crate::testing::pull;
 
+mod asked;
+
 type Fixture = crate::testing::Daemon;
 
 /// How long a test waits for what it waits on before it fails.
@@ -428,7 +430,7 @@ fn an_agents_message_arrives_as_from_that_agent_there_each_line_quoted_and_its_s
 }
 
 /// Whether a line said, by the PC or not, is the one to cut at.
-type At = Box<dyn Fn(bool, &MailLine) -> bool + Send>;
+type At = Box<dyn FnMut(bool, &MailLine) -> bool + Send>;
 
 /// Where a line is cut around one message, and whether the other computer has it then.
 #[test]
@@ -466,13 +468,22 @@ fn each_computer_goes_by_the_name_its_human_set_in_a_form_a_command_takes() {
 fn a_message_cut_off_anywhere_on_its_way_arrives_once() {
     let message = |from_pc: bool, line: &MailLine| from_pc && line.message.is_some();
     let took = |from_pc: bool, line: &MailLine| !from_pc && line.took.is_some();
+    // The other end has said all it says before it answers: a cut that stops it from writing
+    // sooner may end the line before it reads the message.
+    let (mut sent, mut open) = (false, false);
+    let message_alone = move |from_pc: bool, line: &MailLine| {
+        let before = sent && open;
+        sent |= message(from_pc, line);
+        open |= !from_pc && line.agents.is_some();
+        !before && sent && open
+    };
     let cuts: [(At, Do, usize); 4] = [
         (Box::new(message), Do::CutBefore, 0),
-        (Box::new(message), Do::CutAfter, 1),
+        (Box::new(message_alone), Do::CutAfter, 1),
         (Box::new(took), Do::CutBefore, 1),
         (Box::new(took), Do::CutAfter, 1),
     ];
-    for (n, (at, does, arrived)) in cuts.into_iter().enumerate() {
+    for (n, (mut at, does, arrived)) in cuts.into_iter().enumerate() {
         let mut p = pair();
         let id = p.sent("mac-to", "hello");
         p.until_cut(&Pipe::new(
@@ -1294,7 +1305,7 @@ fn refuses_a_send_that_can_t_arrive_naming_what_is_missing_and_keeps_nothing() {
     );
     assert_eq!(
         ask(peer, "mac-to", "box"),
-        refused(404, "no computer box; there is mac")
+        refused(404, "no computer box. Known: mac")
     );
     let alone = p.runtime.block_on(send_on(&p.mac, "k", "x", "pc", "hi"));
     assert_eq!(
@@ -1324,7 +1335,7 @@ fn refuses_a_send_that_can_t_arrive_naming_what_is_missing_and_keeps_nothing() {
         let message = answer["message"].as_str().unwrap();
         assert_eq!(status, 404, "{message}");
         assert!(
-            message.starts_with("no agent nobody on mac; open there: mac-"),
+            message.starts_with("mac has no open agent nobody. Open there: mac-"),
             "{message}"
         );
         // The key it was refused under is still free.

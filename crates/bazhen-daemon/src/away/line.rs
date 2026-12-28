@@ -21,7 +21,7 @@ use bazhen_protocol::away::{
 };
 use bazhen_protocol::ids::{HostId, MessageId};
 use bazhen_protocol::mail::MessageSender;
-use bazhen_protocol::mail_events::AwayState;
+use bazhen_protocol::mail_events::{AwayRefused, AwayState};
 use bazhen_protocol::names::{AgentName, ComputerName};
 use bazhen_protocol::remote::RemoteRefusal;
 use bazhen_store::{NewMail, OtherComputer, Taken, Unnamed, Writer as StoreWriter};
@@ -471,8 +471,10 @@ impl<'a> Talk<'a> {
         self.look().await
     }
 
-    /// Looks at the store: says which of the other end's messages moved and who is open here, where
-    /// either changed, and as many of the oldest messages waiting as there is room for.
+    /// Looks at the store: says as many of the oldest messages waiting as there is room for, then
+    /// which of the other end's moved and who is open here, where either changed. In that order, and
+    /// who is open only once no message is left to say: an agent that wrote its answer and closed
+    /// since isn't told as gone before its answer.
     async fn look(&mut self) -> Result<(), Ended> {
         let (computer, since, room) = (
             self.computer.clone(),
@@ -481,7 +483,8 @@ impl<'a> Talk<'a> {
         );
         let look = reading(self.shared, move |reads| {
             Ok(Look {
-                // Read first: what moves during the rest is found again the next time.
+                // Read first: what moves during the rest is found again the next time. The messages
+                // are read last, so they hold what an agent wrote before it was found closed.
                 newest: reads.latest_event_id()?,
                 moved: reads
                     .away_moved_since(&computer, since)?
@@ -498,20 +501,23 @@ impl<'a> Talk<'a> {
         })
         .await?;
         self.seen = look.newest;
-        for (id, is) in look.moved {
-            self.say(|line| line.state = Some(AwayMoved { id, is }));
-        }
-        if self.open.as_ref() != Some(&look.open) {
-            self.say(|line| line.agents = Some(look.open.clone()));
-            self.open = Some(look.open);
-        }
+        // As many as were read may not be all there are.
+        let mut left = room == 0 || look.waiting.len() >= WINDOW;
         for message in look.waiting {
             if self.said.len() >= WINDOW {
+                left = true;
                 break;
             }
             if self.said.insert(message.id.clone()) {
                 self.say(|line| line.message = Some(written(message)));
             }
+        }
+        for (id, is) in look.moved {
+            self.say(|line| line.state = Some(AwayMoved { id, is }));
+        }
+        if !left && self.open.as_ref() != Some(&look.open) {
+            self.say(|line| line.agents = Some(look.open.clone()));
+            self.open = Some(look.open);
         }
         Ok(())
     }
@@ -638,8 +644,9 @@ impl<'a> Talk<'a> {
                         w.away_moved(&computer, &of, state, agent.as_ref())?;
                         return Ok(());
                     };
-                    if w.away_moved(&computer, &of, AwayState::Refused, None)? {
-                        tell_refused(w, &agents, &of, &why.code, &mut fresh)?;
+                    let why = AwayRefused::of(&why.code);
+                    if w.away_untaken(&computer, &of, why)? {
+                        tell_refused(w, &agents, &of, why, &mut fresh)?;
                     }
                     Ok::<_, Sending>(())
                 })?;
@@ -804,27 +811,21 @@ fn untaken(code: &str) -> &'static str {
     }
 }
 
-/// Tells the sender of `id` that it wasn't taken, for `code`. The other end's own words are never
+/// Tells the sender of `id` that it wasn't taken, and `why`. The other end's own words are never
 /// among Bazhen's: whoever is there could have written them. A sender that takes no more mail isn't
 /// told.
 fn tell_refused(
     w: &StoreWriter<'_>,
     agents: &Agents,
     id: &MessageId,
-    code: &str,
+    why: AwayRefused,
     fresh: &mut Vec<Queued>,
 ) -> Result<(), Sending> {
     let Some(sent) = w.reads().away_sent(id)? else {
         return Ok(());
     };
     let (to, on) = (&sent.to, &sent.on);
-    let why = match code {
-        "bad_message" => format!("Bazhen on {on} couldn't read it as a message"),
-        "no_agent" => format!("{on} has no open agent {to}"),
-        "agent_gone" => format!("{to} on {on} is closed"),
-        "no_mail" => format!("{to} on {on} takes no messages"),
-        _ => format!("{on} didn't take it"),
-    };
+    let why = why.why(to.as_str(), on);
     let note = format!("Your message {id} to {to} on the computer {on} didn't arrive: {why}.");
     match queue(w, agents.harnesses(), &sent.from, bazhen(&note), fresh) {
         Ok(_) | Err(Sending::Gone { .. } | Sending::NoAgent(_)) => Ok(()),

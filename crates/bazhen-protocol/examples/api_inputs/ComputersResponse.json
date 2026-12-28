@@ -1,0 +1,91 @@
+[
+  {
+    "name": "one connected, one that hasn't said who is open there, one that isn't connected",
+    "wire": {
+      "computers": [
+        {
+          "name": "mac",
+          "connected": true,
+          "agents": [
+            {
+              "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "name": "ada"
+            },
+            {
+              "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+            }
+          ]
+        },
+        {
+          "name": "desk",
+          "connected": true
+        },
+        {
+          "name": "dev",
+          "connected": false
+        }
+      ]
+    }
+  },
+  {
+    "name": "one connected, one that hasn't said who is open there, one that isn't connected, with a field no version defines in each of its objects",
+    "wire": {
+      "computers": [
+        {
+          "name": "mac",
+          "connected": true,
+          "agents": [
+            {
+              "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "name": "ada",
+              "fieldFromANewerDaemon": {
+                "any": [1]
+              }
+            },
+            {
+              "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "fieldFromANewerDaemon": {
+                "any": [1]
+              }
+            }
+          ],
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "name": "desk",
+          "connected": true,
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "name": "dev",
+          "connected": false,
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        }
+      ],
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "none",
+    "wire": {
+      "computers": []
+    }
+  },
+  {
+    "name": "none, with a field no version defines in each of its objects",
+    "wire": {
+      "computers": [],
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  }
+]

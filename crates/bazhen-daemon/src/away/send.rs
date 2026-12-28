@@ -100,7 +100,7 @@ fn sent(
         Named::Nothing(names) => {
             let names: Vec<&str> = names.iter().map(ComputerName::as_str).collect();
             return Err(Sending::NotAway(format!(
-                "no computer {on}; there is {}",
+                "no computer {on}. Known: {}",
                 names.join(", ")
             )));
         }
@@ -134,14 +134,7 @@ fn known(
     to: &AgentRef,
     on: &ComputerName,
 ) -> Result<Option<AwayAgent>, Sending> {
-    let named = |agent: &&AwayAgent| {
-        agent.id.as_str() == to.as_str()
-            || agent
-                .name
-                .as_ref()
-                .is_some_and(|name| name.as_str().eq_ignore_ascii_case(to.as_str()))
-    };
-    if let Some(agent) = agents.iter().find(named) {
+    if let Some(agent) = agents.iter().find(|agent| super::is(agent, to)) {
         return Ok(Some(agent.clone()));
     }
     if agents.len() >= MAIL_AGENTS_MAX {
@@ -164,7 +157,7 @@ fn known(
         open.push("none");
     }
     Err(Sending::NotAway(format!(
-        "no agent {to} on {on}; open there: {}{more}",
+        "{on} has no open agent {to}. Open there: {}{more}",
         open.join(", ")
     )))
 }

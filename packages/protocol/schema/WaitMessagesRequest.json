@@ -16,6 +16,18 @@
       "maximum": 600000,
       "minimum": 0,
       "type": "integer"
+    },
+    "until": {
+      "oneOf": [
+        {
+          "const": "settled",
+          "type": "string"
+        },
+        {
+          "const": "arrived",
+          "type": "string"
+        }
+      ]
     }
   },
   "required": [

@@ -12,15 +12,18 @@ use bazhen_protocol::agents::ListedLauncher;
 use bazhen_protocol::agents::{
     AgentCommandResponse, CallerResponse, HarnessId, RenameAgentRequest, StateSnapshot,
 };
+use bazhen_protocol::computers::{Computer, ComputersResponse};
 use bazhen_protocol::ids::AssignmentId;
 use bazhen_protocol::ids::{AgentId, MessageId, TaskId, is_id, kind};
 use bazhen_protocol::mail::{
-    DismissAttentionRequest, DismissAttentionResponse, MESSAGE_WAIT_MAX_MS, MailboxState,
-    SendMessageRequest, SendMessageResponse, WaitMessagesRequest, WaitMessagesResponse,
+    AwayMail, DismissAttentionRequest, DismissAttentionResponse, MESSAGE_WAIT_MAX_MS, MailboxState,
+    MessageCondition, SendMessageRequest, SendMessageResponse, WaitMessagesRequest,
+    WaitMessagesResponse,
 };
+use bazhen_protocol::mail_events::{AwayRefused, AwayState};
 use bazhen_protocol::names::{
-    AgentName, AgentRef, EFFORT_RULE, Effort, LAUNCHER_NAME_RULE, LauncherName, MODEL_NAME_RULE,
-    ModelName, Preset,
+    AgentName, AgentRef, ComputerName, EFFORT_RULE, Effort, LAUNCHER_NAME_RULE, LauncherName,
+    MODEL_NAME_RULE, ModelName, Preset,
 };
 use bazhen_protocol::presets::PresetsResponse;
 use bazhen_protocol::short_ids::{Named, ShortId, called};
@@ -39,8 +42,8 @@ use crate::fmt::{encode_uri_component, printable, uuid};
 use crate::lifecycle;
 use crate::out::Out;
 use crate::printers::{
-    active_for, fleet, found_tasks, list_agents, list_presets, list_tasks, show_task, task_shown,
-    whoami,
+    active_for, fleet, found_tasks, list_agents, list_agents_on, list_presets, list_tasks,
+    other_computers, show_task, task_shown, whoami,
 };
 use crate::target::without_at;
 use crate::waits;
@@ -109,7 +112,12 @@ fn starting_still(harness: HarnessId) -> String {
 
 /// The options `agents send` takes beside its text; `--home` and `--port` are
 /// every verb's, and `run` refuses `--json` but with `agents send --reply`.
-const SEND_OPTIONS: [&str; 7] = ["file", "wait", "reply", "timeout", "json", "home", "port"];
+const SEND_OPTIONS: [&str; 8] = [
+    "file", "wait", "reply", "timeout", "json", "home", "port", "on",
+];
+/// How long `agents send --on` waits for the other computer to have the message, so that a mistake
+/// shows at once, as it does on one computer.
+const ARRIVES_WITHIN_MS: u64 = 5000;
 /// The options `tasks create` takes. `--name` is among them for [`Verb::launch`] to say why a task's
 /// agent has none.
 const CREATE_OPTIONS: [&str; 18] = [
@@ -372,6 +380,31 @@ fn waits_on(given: &str) -> Step<Vec<Named<kind::Task>>> {
 /// it would refuse is still sent for it to say why, but never a device without an end.
 const FILE_MAX: u64 = 1 << 20;
 
+/// Where a message to another computer stands, in words, and how a sender waiting for it to be read
+/// exits. A message with nothing in its way is no mistake of a sender's that doesn't wait.
+fn stands(m: &AwayMail) -> (String, Exit) {
+    let (id, to, on) = (&m.id, &m.to, m.on.as_str());
+    match m.state {
+        AwayState::Waiting if m.connected => (format!("{id} is on its way to {on}"), Exit::Queued),
+        AwayState::Waiting => (
+            format!("{id} waits here: {on} can't be reached. It goes by itself once it can."),
+            Exit::Queued,
+        ),
+        AwayState::Arrived => (format!("{id} is with {to} on {on}"), Exit::Queued),
+        AwayState::Read | AwayState::Delivered => {
+            (format!("{id} was read by {to} on {on}"), Exit::Done)
+        }
+        AwayState::Refused => {
+            let why = m
+                .refused
+                .unwrap_or(AwayRefused::Other)
+                .why(to.as_str(), &m.on);
+            (format!("{id} wasn't taken: {why}"), Exit::Bounced)
+        }
+        AwayState::Gone => (format!("{id} to {to} on {on} bounced"), Exit::Bounced),
+    }
+}
+
 /// Where a message stands for a sender waiting on it: landed, bounced, or still on its way.
 fn exit_for(state: MailboxState) -> Exit {
     if state == MailboxState::Undeliverable {
@@ -421,6 +454,49 @@ impl Verb<'_> {
                 .iter()
                 .any(|a| a.id.as_str() == me && a.name.eq_ignore_ascii_case(agent.as_str()))
         })
+    }
+
+    /// The computer `--on` names, if it names one.
+    fn computer(&self) -> Step<Option<ComputerName>> {
+        let Some(given) = self.value("on") else {
+            return Ok(None);
+        };
+        ComputerName::parse(given)
+            .map(Some)
+            .or_else(|_| usage(format!("--on is a computer's name, not {given}")))
+    }
+
+    fn computers(&self) -> Step<Vec<Computer>> {
+        let r: ComputersResponse = self.daemon.get("/v1/computers", CALL)?;
+        Ok(r.computers)
+    }
+
+    /// The agents open on the computer `on`.
+    fn list_on(&self, on: &ComputerName) -> Step<Answer> {
+        let computers = self.computers()?;
+        let Some(computer) = computers.iter().find(|c| c.name.is(on)) else {
+            let on = on.as_str();
+            let known: Vec<&str> = computers.iter().map(|c| c.name.as_str()).collect();
+            return Err(Stop::Refused(if known.is_empty() {
+                format!("no computer {on}: no other computer is connected to this one")
+            } else {
+                format!("no computer {on}. Known: {}", known.join(", "))
+            }));
+        };
+        let on = computer.name.as_str();
+        let Some(agents) = &computer.agents else {
+            return Err(Stop::Refused(if computer.connected {
+                format!("{on} is connected, but hasn't said yet who is open there")
+            } else {
+                format!("{on} can't be reached, so who is open there isn't known")
+            }));
+        };
+        if self.has("json") {
+            let text = serde_json::to_string_pretty(agents)
+                .map_err(|e| Stop::Unreadable(e.to_string()))?;
+            return Ok(text.into());
+        }
+        Ok(list_agents_on(&computer.name, agents).into())
     }
 
     /// The preset `--as` names, if it names one.
@@ -547,16 +623,7 @@ impl Verb<'_> {
             return usage(format!("{verb} takes no {extra}"));
         }
         match name {
-            "agents" => {
-                let s = self.state()?;
-                if self.has("json") {
-                    let agents = fleet(&s, self.now_ms);
-                    let text = serde_json::to_string_pretty(&agents)
-                        .map_err(|e| Stop::Unreadable(e.to_string()))?;
-                    return Ok(text.into());
-                }
-                Ok(list_agents(&s, self.now_ms).into())
-            }
+            "agents" => self.agents(),
             "presets" => {
                 let r: PresetsResponse = self.daemon.get("/v1/presets", CALL)?;
                 Ok(list_presets(&r).into())
@@ -578,6 +645,27 @@ impl Verb<'_> {
             "send" => self.send(out),
             _ => self.task(out),
         }
+    }
+
+    /// The agents that are open: those here, or on the computer `--on` names.
+    fn agents(&self) -> Step<Answer> {
+        if let Some(on) = self.computer()? {
+            return self.list_on(&on);
+        }
+        let s = self.state()?;
+        if self.has("json") {
+            let agents = fleet(&s, self.now_ms);
+            let text = serde_json::to_string_pretty(&agents)
+                .map_err(|e| Stop::Unreadable(e.to_string()))?;
+            return Ok(text.into());
+        }
+        let mut text = list_agents(&s, self.now_ms);
+        // A daemon that can't say which there are, as one of an older build, has none.
+        let others = self.computers().ok();
+        if let Some(others) = others.and_then(|c| other_computers(&c)) {
+            text = format!("{text}\n{others}");
+        }
+        Ok(text.into())
     }
 
     fn rename(&self) -> Step<Answer> {
@@ -700,9 +788,12 @@ impl Verb<'_> {
         if self.has("reply") {
             return self.send_for_reply(&agent, out);
         }
+        let on = self.computer()?;
         let body = self.body(&self.p.words_from(2))?;
         let wait = self.wait_ms()?;
+        // One of the same name on another computer is somebody else.
         if wait.is_some()
+            && on.is_none()
             && let Ok(Some(me)) = self.me()
             && Self::names(&agent, &me, || self.state().ok())
         {
@@ -714,16 +805,20 @@ impl Verb<'_> {
         let request = SendMessageRequest {
             idempotency_key: key()?,
             body,
-            on: None,
+            on: on.clone(),
         };
-        let r: SendMessageResponse = self.daemon.post(
+        let sent = self.daemon.post(
             &format!(
                 "/v1/agents/{}/messages",
                 encode_uri_component(agent.as_str())
             ),
             &request,
             CALL,
-        )?;
+        );
+        let r: SendMessageResponse = sent.map_err(|failed| in_its_words(failed.into()))?;
+        if let Some(on) = on {
+            return self.sent_on(&r.message_id, &agent, &on, wait, out);
+        }
         match wait {
             None => Ok(format!("sent {} to {agent}", r.message_id).into()),
             Some(ms) => self.wait_for(&r.message_id, &agent, ms, out),
@@ -759,7 +854,8 @@ impl Verb<'_> {
             ));
         };
         let state = || waits::read_state(self.daemon, deadline).ok().flatten();
-        if Self::names(agent, me.as_str(), state) {
+        let on = self.computer()?;
+        if on.is_none() && Self::names(agent, me.as_str(), state) {
             return usage(
                 "you can't wait for a --reply to a message to yourself: only you could give it; \
                  send it without --reply",
@@ -773,15 +869,17 @@ impl Verb<'_> {
             &SendMessageRequest {
                 idempotency_key: key()?,
                 body,
-                on: None,
+                on: on.clone(),
             },
             deadline.left(),
         );
-        let Some(r) = waits::in_time::<SendMessageResponse>(deadline, sent)? else {
+        let sent = waits::in_time::<SendMessageResponse>(deadline, sent).map_err(in_its_words)?;
+        let Some(r) = sent else {
             return Ok(timed_out(out));
         };
+        let on = on.map_or_else(String::new, |on| format!(" on {}", on.as_str()));
         out.err(&format!(
-            "sent {} to {agent}\nwaiting up to {} s for a reply",
+            "sent {} to {agent}{on}\nwaiting up to {} s for a reply",
             r.message_id,
             deadline.timeout().as_secs()
         ));
@@ -799,6 +897,7 @@ impl Verb<'_> {
             &WaitMessagesRequest {
                 message_ids: vec![id.clone()],
                 timeout_ms: ms,
+                until: None,
             },
             Duration::from_millis(ms) + WAIT_MARGIN,
         )?;
@@ -808,6 +907,56 @@ impl Verb<'_> {
         Ok(Answer {
             text: Some(format!("{id} to {to}: {}", m.state.as_str())),
             exit: exit_for(m.state),
+        })
+    }
+
+    /// Says where the message `id`, kept for `to` on another computer, is: once that has it or a
+    /// moment has passed, or with `wait`, once it is read or that many milliseconds have. With
+    /// `wait` it exits as the message stands then, without it only as one that bounced.
+    fn sent_on(
+        &self,
+        id: &MessageId,
+        to: &AgentRef,
+        on: &ComputerName,
+        wait: Option<u64>,
+        out: &mut Out,
+    ) -> Step<Answer> {
+        let sent = format!("sent {id} to {to} on {}", on.as_str());
+        if let Some(ms) = wait {
+            out.err(&format!("{sent}\nwaiting up to {} s", ms / 1000));
+        }
+        let ms = wait.unwrap_or(ARRIVES_WITHIN_MS);
+        let until = if wait.is_some() {
+            MessageCondition::Settled
+        } else {
+            MessageCondition::Arrived
+        };
+        let answer = self.daemon.post::<WaitMessagesResponse>(
+            "/v1/messages/wait",
+            &WaitMessagesRequest {
+                message_ids: vec![id.clone()],
+                timeout_ms: ms,
+                until: Some(until),
+            },
+            Duration::from_millis(ms) + WAIT_MARGIN,
+        );
+        let r = match answer {
+            Ok(r) => r,
+            // It is kept all the same, and a sender told of a failure would send it again.
+            Err(_) if wait.is_none() => return Ok(sent.into()),
+            Err(failed) => return Err(failed.into()),
+        };
+        let Some(m) = r.away.first() else {
+            return Err(Stop::Refused(format!("the daemon has no message {id}")));
+        };
+        let (text, exit) = stands(m);
+        let exit = match exit {
+            Exit::Queued if wait.is_none() => Exit::Done,
+            exit => exit,
+        };
+        Ok(Answer {
+            text: Some(text),
+            exit,
         })
     }
 

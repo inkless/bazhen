@@ -84,10 +84,10 @@ impl Exit {
 }
 
 pub(crate) const AGENTS_USAGE: &str = "usage:
-  bazhen agents [list] [--json]
+  bazhen agents [list] [--on <computer>] [--json]
   bazhen agents whoami
   bazhen agents rename <agent> <name>
-  bazhen agents send <agent> (<text> | --file <path>) [--wait | --reply] [--timeout <seconds>] [--json]
+  bazhen agents send <agent> [--on <computer>] (<text> | --file <path>) [--wait | --reply] [--timeout <seconds>] [--json]
   bazhen agents launch claude-code|codex|opencode|<launcher> [--dir <dir>] [--name <name>] [--project <project>] [--as <preset>] [--compact-window <tokens>] [--model <model>] [--effort <effort>] [--permission-mode <mode>] [--session <id>] [--json]
   bazhen agents sessions claude-code|codex [--dir <dir>] [--json]
   bazhen agents close <agent> [--confirm-busy] [--force] [--json]
@@ -107,6 +107,8 @@ Between two claude-code agents, their own SendMessage comes first, by name, and 
 doesn't reach the agent, for --wait and --reply, and to answer what came by send. No wait here sees a
 message sent with SendMessage, so wait idle may exit before the agent has begun on it; SendMessage's
 own notify_when_idle tells when the agent is done with it.
+--on names another computer whose Bazhen is connected to this one: agents --on lists who is open
+there, and send --on writes to one of them, waiting here while that computer can't be reached.
 <launcher> is a name config.toml gives a command of yours that starts a harness; every start of
 the agent goes through it.
 launch starts in --dir, else where it runs, in the project --project names, else in the one whose
@@ -275,11 +277,16 @@ and which after a restart. With a mistake in the file it names them and changes 
 
 const DEVICES_USAGE: &str = "usage: bazhen devices [list | pair | revoke <id>]";
 
-const REMOTE_USAGE: &str = "usage: bazhen remote app
+const REMOTE_USAGE: &str = "usage:
+  bazhen remote app
+  bazhen remote mail
 remote app is what Bazhen's desktop app on another computer runs here, over your own ssh: it prints
 which Bazhen this is and the port it listens on, then the short passes that let the app in, until its
 input ends. bazhen devices lists that computer, and revoke keeps it out from then on. It gives
-nothing in a terminal, or to an ssh key held to one command.";
+nothing in a terminal, or to an ssh key held to one command.
+remote mail is what Bazhen on another computer runs here, over your own ssh, so that the agents of
+both can write to each other: it carries their messages and the names of those that are open, until
+its input ends. An ssh key held to this one command may run it. It runs in no terminal.";
 
 pub(crate) const TERMINALS_USAGE: &str = r"usage:
   bazhen terminals attach <agent|shell|terminal> [--direct] [--detach-keys <keys>] [--home <dir>]
@@ -367,6 +374,7 @@ enum Handler {
     Pair,
     Devices,
     Remote,
+    RemoteMail,
     EnvRefresh,
     ApproverOff,
     ConfigCheck,
@@ -383,8 +391,8 @@ enum Handler {
 fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
     use Handler::{
         ApproverOff, Attach, ConfigApply, ConfigCheck, Devices, Doctor, EnvRefresh, Fleet, Follow,
-        Lifecycle, Links, Mcp, Opencode, Pair, Projects, Remote, Screen, Shells, Start, Status,
-        Stop, Wait, Worktrees,
+        Lifecycle, Links, Mcp, Opencode, Pair, Projects, Remote, RemoteMail, Screen, Shells, Start,
+        Status, Stop, Wait, Worktrees,
     };
     Some(match (p.word(0)?, p.word(1)) {
         ("mcp", _) => (Mcp, 0),
@@ -425,6 +433,7 @@ fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
         ("devices", Some("pair")) => (Pair, 0),
         ("devices", None | Some("list" | "revoke")) => (Devices, 0),
         ("remote", Some("app")) => (Remote, 0),
+        ("remote", Some("mail")) => (RemoteMail, 0),
         ("env", Some("refresh")) => (EnvRefresh, 0),
         ("approver", Some("off")) => (ApproverOff, 0),
         ("config", Some("check")) => (ConfigCheck, 0),
@@ -438,7 +447,7 @@ fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
 fn most_words(handler: Handler, p: &args::Parsed) -> Option<(usize, &'static str)> {
     use Handler::{
         ApproverOff, ConfigApply, ConfigCheck, Devices, Doctor, EnvRefresh, Links, Mcp, Opencode,
-        Pair, Remote, Start, Status, Stop,
+        Pair, Remote, RemoteMail, Start, Status, Stop,
     };
     match handler {
         Mcp => Some((1, mcp::MCP_USAGE)),
@@ -449,7 +458,7 @@ fn most_words(handler: Handler, p: &args::Parsed) -> Option<(usize, &'static str
         ConfigCheck | ConfigApply => Some((2, CONFIG_USAGE)),
         Links => Some((3, TASKS_USAGE)),
         Pair => Some((2, DEVICES_USAGE)),
-        Remote => Some((2, REMOTE_USAGE)),
+        Remote | RemoteMail => Some((2, REMOTE_USAGE)),
         Devices => match p.word(1) {
             None => None,
             Some("revoke") => Some((3, DEVICES_USAGE)),
@@ -458,6 +467,14 @@ fn most_words(handler: Handler, p: &args::Parsed) -> Option<(usize, &'static str
         _ => None,
     }
 }
+
+/// Whether the command `p` names may be given `--on`.
+fn takes_on(p: &args::Parsed) -> bool {
+    p.word(0) == Some("agents") && matches!(p.word(1), None | Some("list" | "send"))
+}
+
+const ON_ELSEWHERE: &str = "--on is for agents send and agents list: only messages go to another \
+     computer. Ask an agent there to do the rest, or open that computer in Bazhen's desktop app";
 
 /// What a command line that names no command is told: its namespace's usage when it names one.
 fn unknown(p: &args::Parsed) -> String {
@@ -533,6 +550,10 @@ fn run(args: Vec<OsString>, out: &mut Out) -> Exit {
         out.err(&format!("{verb} takes no {extra}\n{text}"));
         return Exit::Usage;
     }
+    if p.has("on") && !takes_on(&p) {
+        out.err(ON_ELSEWHERE);
+        return Exit::Usage;
+    }
     // These reach no socket: they hand `--home` to the daemon's program, or need no daemon.
     let own_program = matches!(
         handler,
@@ -593,6 +614,7 @@ fn dispatch(
         Handler::Pair => daemon_verbs::pair(daemon, out),
         Handler::Devices => daemon_verbs::devices(v, daemon, now_ms, out),
         Handler::Remote => Ok(remote::run(daemon, out)),
+        Handler::RemoteMail => Ok(remote::mail::run(daemon, out)),
         Handler::EnvRefresh => daemon_verbs::env_refresh(daemon, out),
         Handler::ApproverOff => daemon_verbs::approver_off(daemon, out),
         Handler::ConfigApply => daemon_verbs::config_apply(daemon, out),

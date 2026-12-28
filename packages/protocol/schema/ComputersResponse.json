@@ -1,0 +1,50 @@
+{
+  "$id": "ComputersResponse",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "computers": {
+      "items": {
+        "properties": {
+          "agents": {
+            "items": {
+              "properties": {
+                "id": {
+                  "pattern": "^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+                  "type": "string"
+                },
+                "name": {
+                  "pattern": "^(?!(?:host|env|agent|task|asgn|attn|ntc|msg|term|dev|att|lease|obs)_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$)[A-Za-z0-9][A-Za-z0-9_-]{0,39}$",
+                  "type": "string",
+                  "x-bazhen-message": "a name is 1 to 40 letters, digits, - or _, starts with a letter or digit, and isn't an id"
+                }
+              },
+              "required": [
+                "id"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "connected": {
+            "type": "boolean"
+          },
+          "name": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$",
+            "type": "string",
+            "x-bazhen-message": "a computer's name is 1 to 40 letters, digits, - or _, and starts with a letter or digit"
+          }
+        },
+        "required": [
+          "name",
+          "connected"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "computers"
+  ],
+  "type": "object"
+}

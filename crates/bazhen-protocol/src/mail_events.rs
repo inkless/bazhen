@@ -102,6 +102,11 @@ impl AwayState {
         }
     }
 
+    /// Whether its sender has nothing to wait for: its agent has it, or can't get it any more.
+    pub fn settled(self) -> bool {
+        self == Self::Read || self.ended()
+    }
+
     /// Whether it moves no more.
     pub fn ended(self) -> bool {
         matches!(self, Self::Delivered | Self::Gone | Self::Refused)
@@ -114,6 +119,53 @@ impl AwayState {
 #[serde(remote = "MessageAwayMoved")]
 pub struct MessageAwayMoved {
     pub state: AwayState,
+    /// Why that computer didn't take it; absent where it did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "AwayRefused"))]
+    pub refused: Option<AwayRefused>,
+}
+
+/// Why another computer didn't take a message. That computer says it by a code, which its Bazhen
+/// chose: one this build doesn't know is `other`, so none of its own words come in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum AwayRefused {
+    /// It couldn't be read as a message.
+    BadMessage,
+    /// No open agent there goes by what the sender wrote.
+    NoAgent,
+    AgentGone,
+    /// The agent takes no messages.
+    NoMail,
+    Other,
+}
+
+impl AwayRefused {
+    /// What the code `code` of another computer's says.
+    #[must_use]
+    pub fn of(code: &str) -> Self {
+        match code {
+            "bad_message" => Self::BadMessage,
+            "no_agent" => Self::NoAgent,
+            "agent_gone" => Self::AgentGone,
+            "no_mail" => Self::NoMail,
+            _ => Self::Other,
+        }
+    }
+
+    /// Why a message to `to` on the computer `on` wasn't taken, for whoever sent it.
+    #[must_use]
+    pub fn why(self, to: &str, on: &ComputerName) -> String {
+        let on = on.as_str();
+        match self {
+            Self::BadMessage => format!("Bazhen on {on} couldn't read it as a message"),
+            Self::NoAgent => format!("{on} has no open agent {to}"),
+            Self::AgentGone => format!("{to} on {on} is closed"),
+            Self::NoMail => format!("{to} on {on} takes no messages"),
+            Self::Other => format!("{on} didn't take it"),
+        }
+    }
 }
 
 impl std::fmt::Debug for MailQueued {

@@ -21,8 +21,8 @@ fn prints_every_verbs_usage_for_no_verb_one_it_doesnt_know_or_one_with_no_namesp
         "usage: bazhen devices [list | pair | revoke <id>]",
         "  bazhen terminals attach <agent|shell|terminal> [--direct] [--detach-keys <keys>] [--home <dir>]",
         "  bazhen terminals screen <agent|shell|terminal> [--history <n>] [--json] [--home <dir>]",
-        "  bazhen agents [list] [--json]",
-        "  bazhen agents send <agent> (<text> | --file <path>) [--wait | --reply] [--timeout <seconds>] [--json]",
+        "  bazhen agents [list] [--on <computer>] [--json]",
+        "  bazhen agents send <agent> [--on <computer>] (<text> | --file <path>) [--wait | --reply] [--timeout <seconds>] [--json]",
         "  bazhen agents launch claude-code|codex|opencode|<launcher> [--dir <dir>] [--name <name>] [--project <project>] [--as <preset>] [--compact-window <tokens>] [--model <model>] [--effort <effort>] [--permission-mode <mode>] [--session <id>] [--json]",
         "  bazhen agents sessions claude-code|codex [--dir <dir>] [--json]",
         "  bazhen agents signal <agent> INT|TERM|HUP|KILL [--json]",
@@ -138,7 +138,7 @@ fn refuses_a_verb_a_namespace_hasnt_and_a_word_after_a_verb_that_takes_none_send
             &[
                 "agents has no verb frobnicate",
                 "usage:",
-                "  bazhen agents [list] [--json]",
+                "  bazhen agents [list] [--on <computer>] [--json]",
             ],
         ),
         (

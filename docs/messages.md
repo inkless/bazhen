@@ -38,6 +38,23 @@ thread (`/new`), or if the daemon isn't running at that moment. A restart of the
 matter. The harness may ask you to allow the command; Codex always does, and in `readOnly` can't set one.
 Waits of hours are untried.
 
+## An agent on another computer
+
+Two of your computers' Bazhens can carry messages between their agents. There is no way to connect two
+yet, so for now these commands find no other computer.
+
+```sh
+bazhen agents --on mac                          # who is open there
+bazhen agents send ada --on mac "It builds here."
+```
+
+`--on` works with `--wait` and `--reply` too. The command says where the message is once the other computer
+has it, or after 5 s: with the agent, on its way, or waiting here because that computer can't be reached.
+One that waits goes by itself later, so don't send it again. One the other computer won't take is refused
+with the reason, and exits 4. Only messages cross: every other command refuses `--on`.
+
+An agent sees the names of the other computers and of the agents open there, not how a computer is reached.
+
 ## Claude Code
 
 Claude Code agents are told to message each other with Claude Code's own SendMessage, and with

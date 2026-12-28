@@ -112,5 +112,375 @@
         "any": [1]
       }
     }
+  },
+  {
+    "name": "a message to another computer, waiting",
+    "wire": {
+      "messages": [],
+      "away": [
+        {
+          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "on": "mac",
+          "to": "ada",
+          "state": "waiting",
+          "connected": false
+        }
+      ]
+    }
+  },
+  {
+    "name": "a message to another computer, waiting, with a field no version defines in each of its objects",
+    "wire": {
+      "messages": [],
+      "away": [
+        {
+          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "on": "mac",
+          "to": "ada",
+          "state": "waiting",
+          "connected": false,
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        }
+      ],
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "a message to another computer, arrived",
+    "wire": {
+      "messages": [],
+      "away": [
+        {
+          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "on": "mac",
+          "to": "ada",
+          "state": "arrived",
+          "connected": true
+        }
+      ]
+    }
+  },
+  {
+    "name": "a message to another computer, arrived, with a field no version defines in each of its objects",
+    "wire": {
+      "messages": [],
+      "away": [
+        {
+          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "on": "mac",
+          "to": "ada",
+          "state": "arrived",
+          "connected": true,
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        }
+      ],
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "a message to another computer, read",
+    "wire": {
+      "messages": [],
+      "away": [
+        {
+          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "on": "mac",
+          "to": "ada",
+          "state": "read",
+          "connected": true
+        }
+      ]
+    }
+  },
+  {
+    "name": "a message to another computer, read, with a field no version defines in each of its objects",
+    "wire": {
+      "messages": [],
+      "away": [
+        {
+          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "on": "mac",
+          "to": "ada",
+          "state": "read",
+          "connected": true,
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        }
+      ],
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "a message to another computer, delivered",
+    "wire": {
+      "messages": [],
+      "away": [
+        {
+          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "on": "mac",
+          "to": "ada",
+          "state": "delivered",
+          "connected": true
+        }
+      ]
+    }
+  },
+  {
+    "name": "a message to another computer, delivered, with a field no version defines in each of its objects",
+    "wire": {
+      "messages": [],
+      "away": [
+        {
+          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "on": "mac",
+          "to": "ada",
+          "state": "delivered",
+          "connected": true,
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        }
+      ],
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "a message to another computer, gone",
+    "wire": {
+      "messages": [],
+      "away": [
+        {
+          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "on": "mac",
+          "to": "ada",
+          "state": "gone",
+          "connected": true
+        }
+      ]
+    }
+  },
+  {
+    "name": "a message to another computer, gone, with a field no version defines in each of its objects",
+    "wire": {
+      "messages": [],
+      "away": [
+        {
+          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "on": "mac",
+          "to": "ada",
+          "state": "gone",
+          "connected": true,
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        }
+      ],
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "a message to another computer, refused as bad_message",
+    "wire": {
+      "messages": [],
+      "away": [
+        {
+          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "on": "mac",
+          "to": "ada",
+          "state": "refused",
+          "refused": "bad_message",
+          "connected": true
+        }
+      ]
+    }
+  },
+  {
+    "name": "a message to another computer, refused as bad_message, with a field no version defines in each of its objects",
+    "wire": {
+      "messages": [],
+      "away": [
+        {
+          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "on": "mac",
+          "to": "ada",
+          "state": "refused",
+          "refused": "bad_message",
+          "connected": true,
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        }
+      ],
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "a message to another computer, refused as no_agent",
+    "wire": {
+      "messages": [],
+      "away": [
+        {
+          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "on": "mac",
+          "to": "ada",
+          "state": "refused",
+          "refused": "no_agent",
+          "connected": true
+        }
+      ]
+    }
+  },
+  {
+    "name": "a message to another computer, refused as no_agent, with a field no version defines in each of its objects",
+    "wire": {
+      "messages": [],
+      "away": [
+        {
+          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "on": "mac",
+          "to": "ada",
+          "state": "refused",
+          "refused": "no_agent",
+          "connected": true,
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        }
+      ],
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "a message to another computer, refused as agent_gone",
+    "wire": {
+      "messages": [],
+      "away": [
+        {
+          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "on": "mac",
+          "to": "ada",
+          "state": "refused",
+          "refused": "agent_gone",
+          "connected": true
+        }
+      ]
+    }
+  },
+  {
+    "name": "a message to another computer, refused as agent_gone, with a field no version defines in each of its objects",
+    "wire": {
+      "messages": [],
+      "away": [
+        {
+          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "on": "mac",
+          "to": "ada",
+          "state": "refused",
+          "refused": "agent_gone",
+          "connected": true,
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        }
+      ],
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "a message to another computer, refused as no_mail",
+    "wire": {
+      "messages": [],
+      "away": [
+        {
+          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "on": "mac",
+          "to": "ada",
+          "state": "refused",
+          "refused": "no_mail",
+          "connected": true
+        }
+      ]
+    }
+  },
+  {
+    "name": "a message to another computer, refused as no_mail, with a field no version defines in each of its objects",
+    "wire": {
+      "messages": [],
+      "away": [
+        {
+          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "on": "mac",
+          "to": "ada",
+          "state": "refused",
+          "refused": "no_mail",
+          "connected": true,
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        }
+      ],
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "a message to another computer, refused as other",
+    "wire": {
+      "messages": [],
+      "away": [
+        {
+          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "on": "mac",
+          "to": "ada",
+          "state": "refused",
+          "refused": "other",
+          "connected": true
+        }
+      ]
+    }
+  },
+  {
+    "name": "a message to another computer, refused as other, with a field no version defines in each of its objects",
+    "wire": {
+      "messages": [],
+      "away": [
+        {
+          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "on": "mac",
+          "to": "ada",
+          "state": "refused",
+          "refused": "other",
+          "connected": true,
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        }
+      ],
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
   }
 ]

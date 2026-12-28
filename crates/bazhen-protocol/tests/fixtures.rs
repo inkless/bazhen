@@ -17,6 +17,7 @@ use bazhen_protocol::agents::{
     SignalAgentRequest, StateSnapshot, Usage, UsageLimit,
 };
 use bazhen_protocol::changes::AgentChangesResponse;
+use bazhen_protocol::computers::ComputersResponse;
 use bazhen_protocol::daemon::{
     ApplyConfigResponse, DoctorResponse, EnvRefreshRequest, EnvRefreshResponse, ErrorResponse,
     HealthResponse, ReloadConfigResponse, StopResponse,
@@ -563,6 +564,7 @@ const MESSAGES: &[(&str, RoundTrip)] = &[
     ("KeysView", round_trips::<KeysView>),
     ("ThemeArgs", round_trips::<ThemeArgs>),
     ("ThemeView", round_trips::<ThemeView>),
+    ("ComputersResponse", round_trips::<ComputersResponse>),
     ("ConfigArgs", round_trips::<ConfigArgs>),
     ("ConfigView", round_trips::<ConfigView>),
     ("ProgramsArgs", round_trips::<ProgramsArgs>),

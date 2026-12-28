@@ -180,6 +180,77 @@ fn moves_a_message_until_it_ended_and_only_by_the_computer_it_was_sent_to() {
 }
 
 #[test]
+fn keeps_why_a_message_wasnt_taken_though_a_line_still_says_otherwise() {
+    let dir = TempDir::new("away-untaken");
+    let mut store = store(&dir);
+    let id = send(&mut store, 1, "bob", "one");
+    let untaken = |store: &mut Store, computer: u8, why| {
+        store
+            .write(|w| w.away_untaken(&host_id(computer), &id, why))
+            .unwrap()
+    };
+    let stands = |store: &Store| {
+        let sent = store.reads().away_sent(&id).unwrap().unwrap();
+        (sent.state, sent.refused)
+    };
+    assert_eq!(stands(&store), (AwayState::Waiting, None));
+    assert!(!untaken(&mut store, 2, AwayRefused::Other));
+    assert!(untaken(&mut store, 1, AwayRefused::NoAgent));
+    assert!(!untaken(&mut store, 1, AwayRefused::Other));
+    assert!(!moved(&mut store, 1, &id, AwayState::Arrived));
+    assert_eq!(
+        stands(&store),
+        (AwayState::Refused, Some(AwayRefused::NoAgent))
+    );
+}
+
+/// Takes the message `n` that `from`, an agent of the computer 1, wrote `AGENT` once it had `heard`.
+fn answered(store: &mut Store, n: u8, from: AwayAgent, heard: Option<&MessageId>) -> MessageId {
+    let mail = take(store, n, from);
+    store
+        .db
+        .execute(
+            "UPDATE away_taken SET heard = ? WHERE mailbox_id = ?",
+            (heard.map(MessageId::as_str), mail.as_str()),
+        )
+        .unwrap();
+    mail
+}
+
+#[test]
+fn reads_as_the_reply_the_first_message_of_its_agent_written_after_it_had_this_one_or_a_later() {
+    let dir = TempDir::new("away-reply");
+    let mut store = store(&dir);
+    let (bob, eve) = (far(FAR, "bob"), far(FARTHER, "eve"));
+    let before = send(&mut store, 1, FAR, "before");
+    let asked = send(&mut store, 1, FAR, "asked");
+    let to_eve = send(&mut store, 1, FARTHER, "to eve");
+    let later = send(&mut store, 1, FAR, "later");
+    let reply = |store: &Store, id: &MessageId| store.reads().away_reply(id).unwrap();
+    // Each crossed it, or is another's.
+    answered(&mut store, 1, bob.clone(), None);
+    let to_before = answered(&mut store, 2, bob.clone(), Some(&before));
+    answered(&mut store, 3, eve, Some(&to_eve));
+    answered(&mut store, 4, bob.clone(), Some(&sent_id(99)));
+    let known = |store: &mut Store, id: &MessageId| {
+        store
+            .write(|w| w.away_moved(&host_id(1), id, AwayState::Read, Some(&bob)))
+            .unwrap()
+    };
+    assert_eq!(reply(&store, &asked), None);
+    // Its agent there isn't said yet, so only one that had this very message answers it.
+    let to_later = answered(&mut store, 5, bob.clone(), Some(&later));
+    assert_eq!(reply(&store, &asked), None);
+    assert_eq!(reply(&store, &later), Some(to_later.clone()));
+    known(&mut store, &asked);
+    assert_eq!(reply(&store, &asked), Some(to_later.clone()));
+    answered(&mut store, 6, bob.clone(), Some(&asked));
+    assert_eq!(reply(&store, &asked), Some(to_later));
+    assert_eq!(reply(&store, &before), Some(to_before));
+    assert_eq!(reply(&store, &sent_id(99)), None);
+}
+
+#[test]
 fn records_a_message_sent_away_and_each_move_as_events_without_its_text() {
     let dir = TempDir::new("away-events");
     let mut store = store(&dir);
@@ -420,6 +491,25 @@ fn a_computer_that_says_a_name_another_goes_by_never_gets_it() {
     assert_eq!(
         neither.named(&name("dev")),
         Named::Nothing(vec![name("mac")])
+    );
+}
+
+#[test]
+fn lists_each_computer_that_can_be_written_to_once_by_the_name_it_goes_by() {
+    let known = [
+        a_computer(1, Some("Mac"), "a"),
+        a_computer(2, Some("Mac"), "b"),
+        a_computer(3, None, "desk.local"),
+        a_computer(4, None, "办公室"),
+    ];
+    let links = [("work", Some(1)), ("Desk", None), ("dev", None)];
+    assert_eq!(
+        computers(&known, &links).all(),
+        [
+            (name("mac"), Some(host_id(1))),
+            (name("desk"), Some(host_id(3))),
+            (name("dev"), None)
+        ]
     );
 }
 

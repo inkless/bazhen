@@ -21,7 +21,7 @@ use bazhen_protocol::text::literal;
 use bazhen_protocol::waits::{
     AgentCondition, LayerWait, WaitCondition, WaitRequest, WaitResponse, WaitVerdict,
 };
-use bazhen_store::{Reader, Reads, Sent, SnapshotError, TurnAfterMail};
+use bazhen_store::{AwaySent, Reader, Reads, Sent, SnapshotError, TurnAfterMail};
 
 use super::judges::{self, Unknown};
 use super::{Judged, On, Registry, Waiter, Waits, Watching};
@@ -60,6 +60,8 @@ impl Target {
 pub(super) enum Found {
     Turn(TurnAfterMail),
     Sent(Option<Sent>),
+    /// One to an agent of another computer, with the mail that answers it.
+    Away(AwaySent, Option<MessageId>),
 }
 
 /// What the open waits judge from, as last read: never on the writer, whose queue every hook,
@@ -232,7 +234,13 @@ fn targets_on(reads: Reads<'_>, targets: Vec<Target>) -> Result<HashMap<Target, 
         .map(|target| {
             let read = match &target {
                 Target::Turn(agent) => Found::Turn(reads.turn_after_mail(agent.as_str())?),
-                Target::Reply(message) => Found::Sent(reads.sent(message.as_str())?),
+                Target::Reply(message) => match reads.sent(message.as_str())? {
+                    Some(sent) => Found::Sent(Some(sent)),
+                    None => match reads.away_sent(message)? {
+                        Some(sent) => Found::Away(sent, reads.away_reply(message)?),
+                        None => Found::Sent(None),
+                    },
+                },
             };
             Ok((target, read))
         })
@@ -403,6 +411,7 @@ async fn judge_core(
     target: Option<&Target>,
     first: bool,
 ) -> Result<Judged<WaitResponse>, Unjudged> {
+    let connected = shared.lines.connected();
     let (view, read) = if first {
         let (view, mut found) =
             snapshot_with(shared, target.into_iter().cloned().collect()).await?;
@@ -421,13 +430,13 @@ async fn judge_core(
             judges::agent(&view, agent_id, *until, unknown, turn)
         }
         WaitCondition::Shell { shell_id, until } => judges::shell(&view, shell_id, *until, unknown),
-        WaitCondition::Reply { message_id } => {
-            let sent = match &read {
-                Some(Found::Sent(sent)) => sent.as_ref(),
-                _ => None,
-            };
-            judges::reply(&view, message_id, sent)
-        }
+        WaitCondition::Reply { message_id } => match &read {
+            Some(Found::Away(sent, reply)) => {
+                Ok(judges::away_reply(sent, reply.as_ref(), &connected))
+            }
+            Some(Found::Sent(sent)) => judges::reply(&view, message_id, sent.as_ref()),
+            _ => judges::reply(&view, message_id, None),
+        },
         WaitCondition::Task { .. } | WaitCondition::Layer(_) => {
             return Err(Unjudged::Failed(
                 "a layer's wait reached the core's judges".to_owned(),
@@ -463,6 +472,7 @@ pub(crate) async fn wait(
     let target = Target::of(&req.condition);
     let judging = |first| judge(&shared, &req, target.as_ref(), sender.as_ref(), first);
     let timeout = Duration::from_millis(req.timeout_ms);
+    let lines = shared.lines.changes();
     let (first, watching) =
         match Watching::first(shared.store.committed(), timeout, || judging(true)).await {
             Ok(first) => first,
@@ -494,7 +504,7 @@ pub(crate) async fn wait(
     let _open = shared.waits.hold(target.clone());
     // A stop drops the wait unanswered, so its client asks the next daemon.
     let _holding = holdable.as_ref().map(|Extension(holdable)| holdable.hold());
-    match watching.until(first, || judging(false)).await {
+    match watching.also(lines).until(first, || judging(false)).await {
         Ok(value) => answer(value),
         Err(unjudged) => unjudged.response(),
     }
