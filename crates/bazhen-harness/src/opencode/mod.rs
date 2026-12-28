@@ -204,6 +204,7 @@ impl Harness for Opencode {
         Capabilities {
             delivery: Delivery::Pull,
             folds: false,
+            wakes_after: Duration::ZERO,
             approvals: true,
             activity: ActivitySource::Hooks,
             ready: ReadySource::Hooks,
