@@ -12,6 +12,7 @@ import {
   terminalFontSize,
   terminalGrid,
   test,
+  twoFrames,
   viewportTop,
   withConfig,
   get,
@@ -65,6 +66,29 @@ async function secondView(page: Page, id: string, text: string): Promise<Page> {
   await expect.poll(() => screen(second, id), { timeout: 15_000 }).toContain(text);
   await expect(second.locator(".terminal-head-driven")).toHaveText(DRIVEN);
   return second;
+}
+
+/**
+ * Gives a view that watches a larger window, and waits until the other view's grid is on its ground
+ * in the middle: a cell's place read before that is on the ground by the time it is pressed.
+ */
+async function widen(watching: Page) {
+  await watching.setViewportSize({ width: 1600, height: 1000 });
+  await onItsGround(watching);
+}
+
+const onItsGround = async (watching: Page) => {
+  await expect(watching.locator(".terminal-host")).toHaveAttribute("data-apart");
+  await twoFrames(watching);
+};
+
+/** A place on the ground over the grid of another view, at the grid's middle. */
+async function overTheGrid(page: Page): Promise<[number, number]> {
+  const ground = await page.locator(".terminal-host").boundingBox();
+  const grid = await page.locator(".terminal-host > .xterm").boundingBox();
+  if (ground === null || grid === null) throw new Error("no terminal is drawn");
+  expect(grid.y - ground.y, "ground over the grid").toBeGreaterThan(20);
+  return [grid.x + grid.width / 2, (ground.y + grid.y) / 2];
 }
 
 /** The numbers on the terminal's rows, scrollback included. */
@@ -308,7 +332,7 @@ test("text dragged over in a shell another view drives stays under the mouse and
   await run(page, "echo two words");
   await expect.poll(() => screen(page, id)).toContain("\ntwo words");
   const watching = await secondView(page, id, "\ntwo words");
-  await watching.setViewportSize({ width: 1600, height: 1000 });
+  await widen(watching);
   const grid = await terminalGrid(page, id);
   const row = (await screen(watching, id)).split("\n").findIndex((l) => l.startsWith("two words"));
   await toCell(watching, id, 0, row);
@@ -334,7 +358,7 @@ test("a drag in a program with the mouse only takes over a shell of another size
   const program = await probe(page, "--mouse");
   const { id } = program;
   const watching = await secondView(page, id, "key-probe ready");
-  await watching.setViewportSize({ width: 1600, height: 1000 });
+  await widen(watching);
   const grid = await terminalGrid(page, id);
   const since = program.mark();
   await toCell(watching, id, 2, (await viewportTop(watching, id)) + 1);
@@ -352,6 +376,29 @@ test("a drag in a program with the mouse only takes over a shell of another size
   await watching.mouse.down();
   await watching.mouse.up();
   await expect.poll(() => program.received(since)).toBe(hex("\x1b[I\x1b[<0;6;4M\x1b[<0;6;4m"));
+});
+
+test("a click on the ground beside a shell another view drives takes it over, though text was selected, and the next key reaches its program", async ({
+  page,
+}) => {
+  const program = await probe(page);
+  const { id } = program;
+  const watching = await secondView(page, id, "key-probe ready");
+  await widen(watching);
+  const grid = await terminalGrid(page, id);
+  const row = (await screen(watching, id)).split("\n").findIndex((l) => l.startsWith("key-probe"));
+  await toCell(watching, id, 0, row);
+  await watching.mouse.down();
+  await toCell(watching, id, 9, row);
+  await watching.mouse.up();
+  await expect.poll(() => selectedText(watching)).toBe("key-probe");
+  const since = program.mark();
+  await watching.mouse.click(...(await overTheGrid(watching)));
+  await expect(input(watching)).toBeFocused();
+  await expect(size(watching)).toHaveAttribute("data-driving", "true");
+  await expect.poll(() => terminalGrid(watching, id)).not.toBe(grid);
+  await watching.keyboard.press("y");
+  await expect.poll(() => program.received(since)).toBe(hex("\x1b[Iy"));
 });
 
 /** The middle of the terminal, as much of it as shows. */
@@ -424,12 +471,10 @@ async function phoneView(browser: Browser, id: string) {
   const sent = watchSent(phone);
   await phone.goto(appPage(`/shells/${id}`));
   const cdp = await context.newCDPSession(phone);
-  const swipe = async (dx: number, dy: number) => {
-    const box = await well(phone).boundingBox();
-    const at = (part: number) => ({
-      x: (box?.x ?? 0) + (box?.width ?? 0) / 2 + dx * part,
-      y: (box?.y ?? 0) + (box?.height ?? 0) / 2 + dy * part,
-    });
+  /** Swipes over the middle of the terminal, or over another place. */
+  const swipe = async (dx: number, dy: number, over?: [number, number]) => {
+    const [x, y] = over ?? (await middle(phone));
+    const at = (part: number) => ({ x: x + dx * part, y: y + dy * part });
     await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at(-0.5)] });
     await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [at(0.5)] });
     await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
@@ -525,6 +570,29 @@ test("a phone shows all of a shell a desktop drives, scaled and swiped over, and
   await expect
     .poll(() => terminalGrid(page, program.id))
     .toBe(await terminalGrid(phone, program.id));
+  await phone.context().close();
+});
+
+test("a phone's swipe on the ground beside a shell leaves it alone, and a tap there takes it and opens the keyboard, as one on the shell does", async ({
+  page,
+  browser,
+}) => {
+  await page.setViewportSize({ width: 1400, height: 500 });
+  const program = await probe(page);
+  const { phone, sent, swipe } = await phoneView(browser, program.id);
+  await expect.poll(() => screen(phone, program.id)).toContain("key-probe ready");
+  await onItsGround(phone);
+  const ground = await overTheGrid(phone);
+  await swipe(0, 60, ground);
+  await swipe(-120, 0, ground);
+  await phone.waitForTimeout(STILL_MS);
+  expect(sent()).toEqual(["hello"]);
+  await expect(input(phone)).not.toBeFocused();
+
+  await phone.touchscreen.tap(...ground);
+  await expect(input(phone)).toBeFocused();
+  await expect(size(phone)).toHaveAttribute("data-driving", "true");
+  expect(sent().filter((type) => type === "engage")).toHaveLength(1);
   await phone.context().close();
 });
 
