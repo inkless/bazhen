@@ -15,7 +15,8 @@ async function startThroughGateway(page: Page) {
   await page.getByRole("button", { name: "Start an agent" }).click();
   const dialog = page.getByRole("dialog", { name: "Start an agent" });
   await dialog.getByRole("textbox", { name: "Directory" }).fill(workDir());
-  await dialog.getByRole("radiogroup", { name: "Harness" }).getByText("gateway").click();
+  await dialog.getByRole("button", { name: "Start with" }).click();
+  await dialog.getByRole("button", { name: "gateway Claude Code" }).click();
   return dialog;
 }
 

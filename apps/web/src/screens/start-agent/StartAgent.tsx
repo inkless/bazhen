@@ -7,7 +7,6 @@ import type {
 } from "@bazhen/protocol/web";
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { Dialog } from "@bazhen/web-ui/Dialog.tsx";
-import { SegmentedControl } from "@bazhen/web-ui/SegmentedControl.tsx";
 import { type SubmitEvent, useEffect, useId, useRef, useState } from "react";
 import { type Project, useProjects } from "../../shell/project.tsx";
 import { navigateFromHere } from "../../shell/router.tsx";
@@ -22,13 +21,12 @@ import {
 } from "../../subjects/launch.ts";
 import { type ModelLists, useModelLists } from "../../subjects/models.ts";
 import type { Conversation } from "../../subjects/conversations.ts";
-import { type ReadLaunchers, useLaunchers } from "../../subjects/launchers.ts";
+import { useLaunchers } from "../../subjects/launchers.ts";
 import { useProjectRows } from "../../subjects/projects.ts";
 import { refusalOf } from "../../subjects/refusal.ts";
 import { usePresets } from "../../subjects/presets.ts";
 import { useLastRoom } from "../../terminal/last-room.ts";
 import { harnessName, MAY_WAIT_FOR_SIGN_IN } from "../agent/agent.ts";
-import { CommandOf } from "../agent/LauncherWords.tsx";
 import { checkAgentName } from "../agent/RenameAgent.tsx";
 import { PresetIcon } from "../fleet/PresetIcon.tsx";
 import { failureOf } from "../needs-you/NeedRowView.tsx";
@@ -46,6 +44,7 @@ import {
   type StartWith,
   startsWith,
 } from "./start-with.ts";
+import { StartWithField } from "./StartWithField.tsx";
 import "./start-agent.css";
 
 /**
@@ -242,74 +241,6 @@ function PresetField({ id, isDisabled, hasRead, onRead, ...choice }: PresetField
         </Button>
       )}
     </>
-  );
-}
-
-interface HarnessFieldProps {
-  readonly choices: readonly StartWith[];
-  readonly startWith: StartWith;
-  readonly read: ReadLaunchers;
-  readonly isDisabled: boolean;
-  readonly onChoose: (startWith: StartWith) => void;
-}
-
-/** What a start through a launcher runs, and whether that changed since a person last started it. */
-function LauncherHint({ startWith: { harness, launcher, problem } }: { startWith: StartWith }) {
-  if (launcher === null || problem !== null) return null;
-  return (
-    <>
-      {harnessName(harness)}, started with <CommandOf launcher={launcher} />.
-      {launcher.started === "changed" && " The launcher has changed since you last started it."}
-    </>
-  );
-}
-
-/** Which harness starts, or which launcher it starts through; and why any launcher can't. */
-function HarnessField({ choices, startWith, read, isDisabled, onChoose }: HarnessFieldProps) {
-  const id = useId();
-  const unlisted = choices.some((one) => one.id === startWith.id) ? [] : [startWith];
-  const unusable = [...choices, ...unlisted].filter(({ problem }) => problem !== null);
-  const why =
-    read.status === "failed"
-      ? `Couldn't read the launchers: ${failureOf(read.error)}`
-      : read.status === "ready" && read.problem !== null
-        ? `The launchers in config.toml can't be used: ${read.problem}`
-        : null;
-  const says = choices.length > HARNESSES.length || unusable.length > 0 || why !== null;
-  return (
-    <div className="start-agent-field start-agent-group">
-      <span aria-hidden="true" className="start-agent-label">
-        Harness
-      </span>
-      <SegmentedControl
-        mode="radio"
-        label="Harness"
-        {...(says ? { describedBy: id } : {})}
-        items={choices.map((one) => ({
-          id: one.id,
-          label: one.name,
-          isDisabled: isDisabled || one.problem !== null,
-        }))}
-        selected={startWith.id}
-        onSelect={(chosen) => {
-          const one = choices.find((choice) => choice.id === chosen);
-          if (one !== undefined) onChoose(one);
-        }}
-      />
-      {says && (
-        <div id={id}>
-          <p className="start-agent-hint" role="status">
-            <LauncherHint startWith={startWith} />
-          </p>
-          {unusable.map((one) => (
-            <p key={one.id} className="start-agent-hint">
-              {one.name} can't be used: {one.problem}.
-            </p>
-          ))}
-          {why !== null && <p className="start-agent-hint">{why}</p>}
-        </div>
-      )}
-    </div>
   );
 }
 
@@ -527,7 +458,7 @@ function StartForm({
             <Problem id={`${id}-directory`} why={directoryProblem} />
           </>
         )}
-        <HarnessField
+        <StartWithField
           choices={harnesses}
           startWith={startWith}
           read={launchers}

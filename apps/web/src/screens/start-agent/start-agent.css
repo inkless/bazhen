@@ -72,14 +72,14 @@
   font-variant-ligatures: none;
 }
 
-.start-agent-project .button-label {
+.start-agent-pick .button-label {
   display: flex;
   align-items: center;
   gap: var(--space-8);
   min-inline-size: 0;
 }
 
-.start-agent-project-name {
+.start-agent-chosen {
   flex: 1;
   overflow: hidden;
   text-align: start;
@@ -87,21 +87,21 @@
   white-space: nowrap;
 }
 
-/* The project list, under its button in the form, as the mockup has it. */
-.start-agent-projects {
+/* The list of a field that opens one, under its button in the form, as the mockup has it. */
+.start-agent-choices {
   overflow: hidden;
   border: var(--stroke-hairline) solid var(--color-border);
   border-radius: var(--radius-l);
 }
 
-.start-agent-projects > input {
+.start-agent-choices > input {
   border: 0;
   border-block-end: var(--stroke-hairline) solid var(--color-border);
   border-radius: 0;
   padding-inline: var(--space-12);
 }
 
-.start-agent-projects > ul {
+.start-agent-choices > ul {
   overflow-y: auto;
   max-block-size: 220px;
   margin: 0;
@@ -111,7 +111,7 @@
   list-style: none;
 }
 
-.start-agent-projects > p {
+.start-agent-choices > p {
   margin: 0;
   padding: var(--space-8) var(--space-12);
   color: var(--color-text-muted);
@@ -119,14 +119,15 @@
   letter-spacing: var(--typography-body-sm-letter-spacing);
 }
 
-.start-agent-projects li + li {
+.start-agent-choices li + li {
   margin-block-start: var(--space-4);
 }
 
-.start-agent-projects li > button {
+.start-agent-choices li > button {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
+  align-content: center;
   gap: var(--space-2) var(--space-10);
   box-sizing: border-box;
   inline-size: 100%;
@@ -140,32 +141,52 @@
   cursor: pointer;
 }
 
-.start-agent-projects li > button:hover {
+/* It has no filter, so a few launchers under the harnesses are seen without scrolling. */
+.start-agent-with .start-agent-choices > ul {
+  max-block-size: 320px;
+}
+
+/* The harnesses above the line, and the launchers under it. */
+.start-agent-choices li.start-agent-under-line {
+  margin-block-start: var(--space-4);
+  border-block-start: var(--stroke-hairline) solid var(--color-border);
+  padding-block-start: var(--space-4);
+}
+
+/* Its name is off, and its reason stays readable. */
+.start-agent-choices li > button[aria-disabled="true"] {
+  cursor: default;
+}
+.start-agent-choices li > button[aria-disabled="true"] > .start-agent-choice {
+  color: var(--color-text-muted);
+}
+
+.start-agent-choices li > button:not([aria-disabled="true"]):hover {
   background: var(--color-surface-hover);
 }
 
 /* As in the project switcher's list, the grey goes where the keyboard is. */
-.start-agent-projects:not(:has(li > button:focus-visible)) li > button[aria-current],
-.start-agent-projects li > button:focus-visible {
+.start-agent-choices:not(:has(li > button:focus-visible)) li > button[aria-current],
+.start-agent-choices li > button:focus-visible {
   background: var(--selection-ground);
 }
 
 @media (forced-colors: none) {
-  .start-agent-projects li > button:focus-visible {
+  .start-agent-choices li > button:focus-visible {
     outline: none;
   }
 }
 
-.start-agent-projects:not(:has(li > button:focus-visible)) li > button[aria-current]:hover {
+.start-agent-choices:not(:has(li > button:focus-visible)) li > button[aria-current]:hover {
   background: var(--color-surface-selected-hover);
 }
 
-.start-agent-project-row {
+.start-agent-choice {
   font: var(--typography-body-strong);
   letter-spacing: var(--typography-body-strong-letter-spacing);
 }
 
-.start-agent-project-note {
+.start-agent-choice-note {
   color: var(--color-text-muted);
   font: var(--typography-caption);
   letter-spacing: var(--typography-caption-letter-spacing);
@@ -332,16 +353,16 @@
 
 @media (forced-colors: active) {
   /* Inside its edge, as the list clips what is drawn past it. */
-  .start-agent-projects > input:focus-visible {
+  .start-agent-choices > input:focus-visible {
     outline-offset: calc(-1 * var(--focus-ring-width));
   }
 
-  .start-agent-projects li > button[aria-current] {
+  .start-agent-choices li > button[aria-current] {
     outline: var(--focus-ring-width) solid Highlight;
     outline-offset: calc(-1 * var(--focus-ring-width));
   }
 
-  .start-agent-projects li > button[aria-current]:focus-visible {
+  .start-agent-choices li > button[aria-current]:focus-visible {
     outline: calc(3 * var(--focus-ring-width)) double Highlight;
     outline-offset: calc(-1 * var(--focus-ring-width));
   }

@@ -213,9 +213,23 @@ const LAUNCHERS = {
   problem: null,
 };
 
-/** With a launcher picked that nobody has started an agent through, and another that can't be. */
+/** With the list of what to start with open: the harnesses, then launchers, one of which can't be. */
+export const StartsWith = () => (
+  <Pressed selectors=".start-agent-with > button">
+    <Opened
+      serve={serveFolders}
+      answer={(path) => (path === "/v1/launchers" ? LAUNCHERS : answer(path))}
+    />
+  </Pressed>
+);
+
+/** What opens the list of what to start with, and picks its row `n`. */
+const picks = (n: number) =>
+  `.start-agent-with > button, .start-agent-with li:nth-child(${n}) > button`;
+
+/** With a launcher picked that nobody has started an agent through. */
 export const Launcher = () => (
-  <Pressed selectors='.start-agent-more > button, [value="launcher claude-gateway"]'>
+  <Pressed selectors={`.start-agent-more > button, ${picks(4)}`}>
     <Opened
       serve={serveFolders}
       answer={(path) => (path === "/v1/launchers" ? LAUNCHERS : answer(path))}
@@ -225,14 +239,14 @@ export const Launcher = () => (
 
 /** With opencode picked, whose Default is the person's own settings, and which has no past to go on from. */
 export const Opencode = () => (
-  <Pressed selectors='.start-agent-more > button, [value="opencode"]'>
+  <Pressed selectors={`.start-agent-more > button, ${picks(3)}`}>
     <Opened />
   </Pressed>
 );
 
 /** With permissions picked that the harness chosen since lacks. */
 export const Dropped = () => (
-  <Pressed selectors='.start-agent-more > button, [value="plan"], [value="codex"]'>
+  <Pressed selectors={`.start-agent-more > button, [value="plan"], ${picks(2)}`}>
     <Opened />
   </Pressed>
 );
