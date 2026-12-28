@@ -61,3 +61,21 @@ it("picks one in place of another, or one more where the question takes several"
     [],
   ]);
 });
+
+it("takes back the one picked by a second press of it or a space, but not by the end of a double click", () => {
+  const { element, inputs, onPick, press } = drawn(ASK, ["Spaces"]);
+  const [, spaces] = inputs;
+  const send = (event: Event) =>
+    act(() => {
+      spaces?.dispatchEvent(event);
+    });
+  const kinds = { bubbles: true, cancelable: true };
+  send(new MouseEvent("click", { ...kinds, detail: 2 }));
+  const afterDouble = onPick.length;
+  press(1);
+  send(new KeyboardEvent("keydown", { ...kinds, key: " " }));
+  const hint = element.querySelector("[hidden]");
+  expect([afterDouble, onPick]).toEqual([0, [[], []]]);
+  expect(inputs.map((input) => input.getAttribute("aria-describedby"))).toEqual([null, hint?.id]);
+  expect(hint?.textContent).toBe("Press it again to take it back.");
+});

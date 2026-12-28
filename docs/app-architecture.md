@@ -440,8 +440,9 @@ lists (`screens/needs-you/asked-text.ts`), and nothing else in it is markup. The
 agent a first line over 120 characters; one that long, as in questions from before that, is drawn as
 text with no title. The answers it offers are the row's `asks`, which the daemon reads from what the
 agent wrote (`bazhen-work`'s `task_verbs/escalate.rs`), so the CLI and the tool share its rules.
-Nothing is picked beforehand, and a pick sends nothing: Send does, with the words beside it, as one
-text (`answerOf`). A pick is kept in `store/drafts.ts` as words are.
+Nothing is picked beforehand, a second press takes a pick back, and a pick sends nothing: Send does,
+with the words beside it, as one text (`answerOf`). A pick is kept in `store/drafts.ts` as words
+are.
 
 **The notebook's files.** Each file of the notebook has one page, at its path there, whichever task or
 agent it is of: `NotebookFileScreen.tsx`, in the centre, with the files it is among beside it. The

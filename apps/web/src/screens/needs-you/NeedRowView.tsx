@@ -604,9 +604,11 @@ export const NeedRowView = memo(function NeedRowView({
   };
   const pickBy = (choice: string) => {
     if (ask === undefined) return;
+    const next = pickedAfter(ask, picks, choice);
     // Drawn at once, as Send takes no focus while there is nothing to send.
-    flushSync(() => drafts.pick(row, pickedAfter(ask, picks, choice)));
-    sender.current?.focus();
+    flushSync(() => drafts.pick(row, next));
+    if (next.length > 0) sender.current?.focus();
+    else if (answerOf(next, text).trim() === "") card.current?.focus();
   };
   const onKeyDown = (event: KeyboardEvent) => {
     const { key, target, currentTarget } = event;

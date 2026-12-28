@@ -175,6 +175,16 @@ test("picks an answer by its number, keeps it over a visit elsewhere, and sends 
   await page.keyboard.press("2");
   await expect(send).toBeFocused();
   await page.keyboard.press("1");
+  await page.keyboard.press("1");
+  await expect(card.getByRole("radio", { checked: true })).toHaveCount(0);
+  await expect(card).toBeFocused();
+  await answer(/^Yes/).click();
+  await page.keyboard.press("Space");
+  await expect(answer(/^Yes/)).not.toBeChecked();
+  await answer(/^Yes/).click();
+  await answer(/^Yes/).click();
+  await expect(send).toBeDisabled();
+  await card.focus();
   await page.keyboard.press("2");
 
   await card.getByRole("button", { name: /^Open terminal/ }).click();

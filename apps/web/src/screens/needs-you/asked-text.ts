@@ -66,13 +66,13 @@ export function askedOf(summary: string): Asked {
 /** The first line of `summary`, which names it where all of it has no room. */
 export const firstLineOf = (summary: string): string => summary.trim().split("\n", 1)[0] ?? "";
 
-/** What is picked of `ask` once `label` is pressed, with `picks` picked before. */
+/** What is picked of `ask` once `label` is pressed, with `picks` picked before; again takes it back. */
 export function pickedAfter(
   { options, many }: AskedQuestion,
   picks: readonly string[],
   label: string,
 ): readonly string[] {
-  if (!many) return [label];
+  if (!many) return picks.includes(label) ? [] : [label];
   const isOn = (one: string) => (one === label ? !picks.includes(one) : picks.includes(one));
   return options.map((option) => option.label).filter(isOn);
 }

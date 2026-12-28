@@ -1922,8 +1922,9 @@ impl LayerTx<'_> {
     }
 
     /// Opens an item as [`Self::raise`] does, but in the lines of `asked`, a question in `agent`'s
-    /// own words, with the answers it offers in `asks`, each of them [`printable`]. Only for a kind that is shown as one everywhere: in any other, a line of a
-    /// caller's could pass for one of Bazhen's.
+    /// own words, with the answers it offers in `asks`, each of them [`printable`]. Only for a kind
+    /// that is shown as a question everywhere: in any other, a line of a caller's could pass for one
+    /// of Bazhen's.
     ///
     /// # Errors
     ///

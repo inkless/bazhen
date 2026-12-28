@@ -1078,9 +1078,9 @@ An agent's question to you, with `bazhen inbox escalate`, is in your inbox at on
 reaches it as a message. Its first line is the title, at most 120 characters, with text and simple
 lists below it; an address in it, or the whole path of a file in the notebook, is a link. With
 `--option`, given two to four times, it offers answers to pick from: a label, what it means after a
-colon, and `(recommended)` at the end of the one it recommends. You pick one and press Send, or answer
-in your own words, or both; the agent gets one message. What it asks another agent, such as the one
-that gave it the task, is an ordinary message.
+colon, and `(recommended)` at the end of the one it recommends. You pick one and press Send, or
+answer in your own words, or both; the agent gets one message. What it asks another agent, such as
+the one that gave it the task, is an ordinary message.
 
 An agent whose turn is over is woken by its mail: the answer to a question it escalated, word that
 you dismissed that question or opened it again, another agent's message, or a note it sends itself.
