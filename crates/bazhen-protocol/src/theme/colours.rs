@@ -10,15 +10,33 @@ pub enum Colours {
     #[default]
     Bazhen,
     Gruvbox,
+    Everforest,
+    Solarized,
+    Catppuccin,
+    RosePine,
+    TokyoNight,
 }
 
 impl Colours {
-    pub const ALL: [Self; 2] = [Self::Bazhen, Self::Gruvbox];
+    pub const ALL: [Self; 7] = [
+        Self::Bazhen,
+        Self::Gruvbox,
+        Self::Everforest,
+        Self::Solarized,
+        Self::Catppuccin,
+        Self::RosePine,
+        Self::TokyoNight,
+    ];
 
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Bazhen => "bazhen",
             Self::Gruvbox => "gruvbox",
+            Self::Everforest => "everforest",
+            Self::Solarized => "solarized",
+            Self::Catppuccin => "catppuccin",
+            Self::RosePine => "rose-pine",
+            Self::TokyoNight => "tokyo-night",
         }
     }
 }

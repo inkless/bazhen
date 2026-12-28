@@ -3,7 +3,12 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "enum": [
     "bazhen",
-    "gruvbox"
+    "gruvbox",
+    "everforest",
+    "solarized",
+    "catppuccin",
+    "rose-pine",
+    "tokyo-night"
   ],
   "type": "string"
 }

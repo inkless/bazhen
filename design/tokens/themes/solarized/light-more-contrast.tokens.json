@@ -1,0 +1,71 @@
+{
+  "color": {
+    "$type": "color",
+    "text": {
+      "muted": {
+        "$value": "{color.text.$root}"
+      }
+    },
+    "link": {
+      "$value": "{color.text.$root}"
+    },
+    "border": {
+      "$root": {
+        "$value": "{color.border.strong}"
+      }
+    },
+    "on-selected": {
+      "role": {
+        "purple": {
+          "$value": {
+            "colorSpace": "oklch",
+            "components": [0.3271, 0.0194, 223.32],
+            "hex": "#2a373c"
+          }
+        },
+        "pink": {
+          "$value": {
+            "colorSpace": "oklch",
+            "components": [0.3271, 0.0194, 223.32],
+            "hex": "#2a373c"
+          }
+        },
+        "cyan": {
+          "$value": {
+            "colorSpace": "oklch",
+            "components": [0.3271, 0.0194, 223.32],
+            "hex": "#2a373c"
+          }
+        }
+      }
+    },
+    "focus-ring": {
+      "$root": {
+        "$value": "{color.text.$root}"
+      }
+    },
+    "role": {
+      "purple": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [0.3271, 0.0194, 223.32],
+          "hex": "#2a373c"
+        }
+      },
+      "pink": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [0.3271, 0.0194, 223.32],
+          "hex": "#2a373c"
+        }
+      },
+      "cyan": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [0.3271, 0.0194, 223.32],
+          "hex": "#2a373c"
+        }
+      }
+    }
+  }
+}

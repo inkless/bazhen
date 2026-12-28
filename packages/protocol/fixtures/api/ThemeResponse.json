@@ -22,6 +22,27 @@
     }
   },
   {
+    "name": "example 3",
+    "wire": {
+      "kept": [
+        "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e"
+      ],
+      "older": [
+        "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e"
+      ]
+    },
+    "parsed": {
+      "kept": [
+        "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e"
+      ],
+      "older": [
+        "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e"
+      ]
+    }
+  },
+  {
     "name": "example 1, with a field no version defines in each of its objects",
     "wire": {
       "kept": [],

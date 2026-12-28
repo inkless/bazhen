@@ -129,7 +129,7 @@ export type ClientEventFrame = z.infer<typeof ClientEventFrame>;
 export const ClosedFrom = z.object({ id: z.string().regex(new RegExp("^dev_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), name: z.string() });
 export type ClosedFrom = z.infer<typeof ClosedFrom>;
 
-export const Colours = z.enum(["bazhen", "gruvbox"]);
+export const Colours = z.enum(["bazhen", "gruvbox", "everforest", "solarized", "catppuccin", "rose-pine", "tokyo-night"]);
 export type Colours = z.infer<typeof Colours>;
 
 export const CommandSocket = z.enum(["passes", "enterprise", "mdm", "system", "managedConfig", "unknown", "unread"]);
@@ -747,7 +747,7 @@ export type ThemeArgs = z.infer<typeof ThemeArgs>;
 export const ThemeLists = z.object({});
 export type ThemeLists = z.infer<typeof ThemeLists>;
 
-export const ThemeResponse = z.object({ kept: z.array(z.string().regex(new RegExp("^term_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$"))) });
+export const ThemeResponse = z.object({ kept: z.array(z.string().regex(new RegExp("^term_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$"))), older: z.array(z.string().regex(new RegExp("^term_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$"))).optional() });
 export type ThemeResponse = z.infer<typeof ThemeResponse>;
 
 export const Timestamp = z.string().regex(new RegExp("^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"));

@@ -318,9 +318,12 @@ agent and shell that starts, whoever starts it. A terminal looks the same on eve
 System it looks as the page in use does. A page says how it looks (`POST /v1/theme/look`) when it is
 opened, shown, focused, touched or typed in, or its device turns dark or light while it is in sight,
 and only where terminals look otherwise; one that only stays open says nothing, so two devices don't
-take turns. A shell whose holder doesn't take the change keeps its old colours, and Settings says how
-many did and offers to try again. A shell's prompt and programs in the terminal's own colours follow
-at once; one that draws colours of its own, as nvim does, keeps them until it asks again.
+take turns. A shell whose holder doesn't take the change keeps its old colours, and Settings says
+how many did and offers to try again; one from before protocol 1.9, asked for other colours than
+Bazhen's, is among them each time, and where all are, Settings says so in place of the offer. An
+agent started through a launcher has no theme: it takes the dark side of the colours chosen,
+whatever the page's. A shell's prompt and programs in the terminal's own colours follow at once; one
+that draws colours of its own, as nvim does, keeps them until it asks again.
 
 An agent's TUI picks its colours once, as it starts, so its terminal is drawn in the theme it
 was started for, whatever the page's, until it is started again: a TUI drawn for dark is unreadable on

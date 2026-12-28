@@ -595,6 +595,9 @@ const SCREEN_VERSION: &str = "1.4";
 /// the turn it signals.
 const NUMBERED_SIGNAL_VERSION: &str = "1.5";
 
+/// The version since which a holder answers its programs in the palette it is given.
+const PALETTE_VERSION: &str = "1.9";
+
 /// Whether a holder that agreed `agreed` speaks `since` or later in its major.
 fn speaks(agreed: &str, since: &str) -> bool {
     negotiate(&[agreed], &[since])
@@ -1957,8 +1960,8 @@ impl HolderRuntime {
         set
     }
 
-    /// Tells the terminal's process the theme it is drawn in, and `palette`, its colours, which a
-    /// holder before 1.9 ignores.
+    /// Tells the terminal's process the theme it is drawn in, and `palette`, its colours. Whether
+    /// its holder takes a palette: one before 1.9 ignores it.
     ///
     /// # Errors
     ///
@@ -1968,13 +1971,14 @@ impl HolderRuntime {
         terminal: &HolderRef,
         theme: Option<Theme>,
         palette: Option<Palette>,
-    ) -> Result<(), RuntimeError> {
+    ) -> Result<bool, RuntimeError> {
         let (client, _) = self.process_of(terminal).await?;
+        let takes_palette = speaks(client.hello().version.as_str(), PALETTE_VERSION);
         let set = self
             .bounded(&terminal.terminal_id, client.set_theme(theme, palette))
             .await;
         client.end();
-        set
+        set.map(|()| takes_palette)
     }
 
     /// The screen shown as plain text, after the newest `history` rows of history, read on a
@@ -3315,6 +3319,23 @@ mod tests {
             fixture.seen.lock().unwrap().as_slice(),
             [Request::SetTheme { .. }]
         ));
+    }
+
+    #[test]
+    fn says_whether_a_holder_takes_the_palette_it_was_given() {
+        let (mut fixture, _) = Fixture::new(FakeHost::default(), |_| {});
+        let mut before_palettes = hello_of(&id(1));
+        before_palettes.version = ProtocolVersion::new("1.8").unwrap();
+        let takes = block_on(async {
+            let mut takes = Vec::new();
+            for (terminal_id, hello) in [(id(1), before_palettes), (id(2), hello_of(&id(2)))] {
+                fixture.serve(&terminal_id, Answering::Hello(Box::new(hello)));
+                let at = reference(&fixture, &terminal_id);
+                takes.push(fixture.runtime.set_theme(&at, None, None).await.unwrap());
+            }
+            takes
+        });
+        assert_eq!(takes, [false, true]);
     }
 
     #[test]

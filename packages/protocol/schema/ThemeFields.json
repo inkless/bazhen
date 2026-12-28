@@ -5,7 +5,12 @@
     "colours": {
       "enum": [
         "bazhen",
-        "gruvbox"
+        "gruvbox",
+        "everforest",
+        "solarized",
+        "catppuccin",
+        "rose-pine",
+        "tokyo-night"
       ],
       "type": "string"
     },

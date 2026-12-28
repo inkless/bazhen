@@ -189,6 +189,21 @@ describe("the settings screen", () => {
     },
   );
 
+  it("offers to try again only where a terminal that kept its old colors could take them", async () => {
+    const [older, other] = [wireId("term", 1), wireId("term", 2)];
+    const seenWith = async (kept: readonly string[]) => {
+      document.body.replaceChildren();
+      open({}, { answer: { kept, older: [older] } });
+      await act(async () => pick("Colors", "AaAaGruvbox"));
+      const buttons = [...document.querySelectorAll("button")].map((each) => each.textContent);
+      return [...problems(), buttons.includes("Try again")];
+    };
+    expect([await seenWith([older]), await seenWith([older, other])]).toEqual([
+      ["1 terminal kept its old colors. Only a new agent or shell takes new ones.", false],
+      ["2 terminals kept their old colors.", true],
+    ]);
+  });
+
   it("goes back to the theme there was, and says why, when a pick isn't done", async () => {
     const shut = Object.assign(new Error("shut"), {
       problem: { code: "unavailable", message: "The store is shut." },

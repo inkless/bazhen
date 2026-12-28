@@ -93,6 +93,10 @@ pub struct PageLookRequest {
 #[serde(remote = "ThemeResponse", rename_all = "camelCase")]
 pub struct ThemeResponse {
     pub kept: Vec<TerminalId>,
+    /// Those of `kept` that run on a holder older than the colours, which they keep as long as
+    /// they live: asking again changes nothing.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub older: Vec<TerminalId>,
 }
 
 crate::object::objects!(
