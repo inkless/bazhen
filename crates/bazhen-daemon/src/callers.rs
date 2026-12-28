@@ -48,7 +48,7 @@ impl CallerProcess {
 pub(crate) enum Identity {
     Human,
     Agent(AgentId),
-    /// A TCP caller nobody was seen to be, as one through a tunnel or a proxy, presenting no agent's
+    /// A TCP caller nobody was seen to be, as one through `ssh -L` or a proxy, presenting no agent's
     /// credential. It may pair, and no more.
     Unheld,
     Refused {
@@ -325,7 +325,7 @@ fn identify_by(
                 presented.token.is_some() || presented.said.is_some() || presented.thread.is_some();
             return Ok(if presents {
                 refused(
-                    "a caller whose socket no readable process holds can't present an agent's \
+                    "a caller nobody on this computer was seen to be can't present an agent's \
                      credentials",
                 )
             } else {
@@ -1373,6 +1373,7 @@ mod tests {
         let pid = |raw| rustix::process::Pid::from_raw(raw).unwrap();
         let orphan = bazhen_peer::Peer {
             pid: pid(150),
+            name: String::new(),
             session: Some(pid(150)),
             codex_server: Some(pid(900)),
             codex_server_session: Some(pid(900)),
@@ -1408,6 +1409,7 @@ mod tests {
         let pid = |raw| rustix::process::Pid::from_raw(raw).unwrap();
         let in_shell = bazhen_peer::Peer {
             pid: pid(350),
+            name: String::new(),
             session: Some(pid(350)),
             codex_server: Some(pid(900)),
             codex_server_session: Some(pid(900)),
@@ -1445,6 +1447,7 @@ mod tests {
         let pid = |raw| rustix::process::Pid::from_raw(raw).unwrap();
         let orphan = bazhen_peer::Peer {
             pid: pid(150),
+            name: String::new(),
             session: Some(pid(100)),
             codex_server: Some(pid(900)),
             codex_server_session: Some(pid(900)),
@@ -1791,6 +1794,7 @@ mod tests {
         fn peer(at: i32, ancestors: &[i32], codex_server: Option<i32>) -> Peer {
             Peer {
                 pid: pid(at),
+                name: String::new(),
                 session: Some(pid(at)),
                 codex_server: codex_server.map(pid),
                 codex_server_session: None,

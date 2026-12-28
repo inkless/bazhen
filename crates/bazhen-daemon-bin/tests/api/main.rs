@@ -31,6 +31,8 @@ mod files;
 mod fish_completions;
 #[cfg(target_os = "linux")]
 mod fleet;
+#[cfg(target_os = "macos")]
+mod forwarded;
 mod holder_socket;
 mod key_bindings;
 mod keys;

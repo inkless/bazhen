@@ -48,8 +48,11 @@ Each part matters:
 
 An SSH forward carries raw TCP, so the daemon sees no forwarding header, and the connection arrives
 at its loopback from `sshd` on the daemon host. The daemon tells who calls it over HTTP by the
-processes holding the connection, and it can't read `sshd`'s, so a browser on the forward must pair
-once, through the forward, whatever `web.pairing` says.
+processes holding the connection. It can't read `sshd`'s, or, where it can, as on a Mac, knows it by
+its name, so a browser on the forward must pair once, through the forward, whatever `web.pairing`
+says. Forward to the port, not to the daemon's socket: nothing pairs there, and a caller that is
+`sshd` itself is refused. A command run over SSH, as `ssh <user>@<daemon-host> bazhen devices`, is
+yours as one typed there.
 
 On the daemon host, run `bazhen devices pair`, and enter the code it prints on the page at
 `http://127.0.0.1:7900`, opened through the forward. The code works once, for 5 minutes, and only at

@@ -1232,6 +1232,7 @@ mod tests {
         fn peer(raw: i32) -> Peer {
             Peer {
                 pid: pid(raw),
+                name: String::new(),
                 session: None,
                 codex_server: None,
                 codex_server_session: None,

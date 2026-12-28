@@ -968,7 +968,8 @@ pub(crate) enum Via {
 /// What a socket peer's process says of the caller. `Withheld` is outside every agent's terminal
 /// with its environment unread, so only the thread the call presents can say it is Codex's.
 /// `Unheld` is a TCP caller whose socket no readable process holds, though each process that may
-/// hold it unseen reads as the human's: only a credential the request carries can say it is.
+/// hold it unseen reads as the human's, or that sshd itself holds: only a credential the request
+/// carries can say it is the human's.
 /// `Late` wasn't read by its deadline; `Raced` couldn't be told for sure, as what was read changed
 /// meanwhile. `Respawning` is under the holder of the agent's terminal, which is being respawned,
 /// in no process the store records yet: it names whom to wait for, never who the caller is.
@@ -1022,6 +1023,12 @@ impl Reading {
             (Self::Agent(one, _), Self::Agent(another, _)) => one == another,
             _ => self == other,
         }
+    }
+
+    /// Whether the process says nothing but that it runs as the human, outside every agent's
+    /// terminal.
+    fn is_the_humans(&self) -> bool {
+        matches!(self, Self::Outside | Self::Withheld)
     }
 }
 
@@ -1393,11 +1400,22 @@ pub(crate) fn reading<E>(
             );
             Reading::Raced
         }
-        PeerRead::Read(peer) => warned.placed(reading_of(&peer, &terminals()?, probes)),
+        PeerRead::Read(peer) => {
+            let read = reading_of(&peer, &terminals()?, probes);
+            warned.placed(if read.is_the_humans() && peer.is_sshd() {
+                Reading::Refused(FORWARDED_SOCKET.to_owned())
+            } else {
+                read
+            })
+        }
         PeerRead::Held(peers) => held(&peers, warned, &terminals()?, probes),
         PeerRead::Unheld(peers) => unheld(&peers, warned, &terminals()?, probes),
     })
 }
+
+/// Why sshd itself is refused on the socket, which has no way to pair whoever it forwards for.
+const FORWARDED_SOCKET: &str = "sshd itself calls: Bazhen's socket takes no forward. Forward a \
+     port to the daemon's web port instead (docs/remote.md)";
 
 /// What the processes that may hold a TCP caller's socket unseen say of it, where no process
 /// holding it can be read: `Unheld` when each reads as the human's, else refused, naming the
@@ -1443,7 +1461,8 @@ fn unheld(
 }
 
 /// What the processes holding a TCP caller's socket say of it: their reading when they all agree,
-/// else refused, since one of them may be an agent's.
+/// else refused, since one of them may be an agent's. Where they read as the human's and one is
+/// sshd itself, as it is of a browser's through `ssh -L`, nobody on this computer was seen to call.
 fn held(peers: &[Peer], warned: &Warned, terminals: &TerminalPids, probes: Probes<'_>) -> Reading {
     let mut readings = peers.iter().map(|peer| reading_of(peer, terminals, probes));
     let refused = |kind, why: &str| {
@@ -1452,7 +1471,13 @@ fn held(peers: &[Peer], warned: &Warned, terminals: &TerminalPids, probes: Probe
     };
     match readings.next() {
         None => refused(Kind::NoHolder, "no process holds the caller's socket"),
-        Some(first) if readings.all(|other| other.is_as(&first)) => warned.placed(first),
+        Some(first) if readings.all(|other| other.is_as(&first)) => {
+            if first.is_the_humans() && peers.iter().any(Peer::is_sshd) {
+                Reading::Unheld
+            } else {
+                warned.placed(first)
+            }
+        }
         Some(_) => refused(
             Kind::HoldersDiffer,
             "the processes holding the caller's socket read as different callers",
@@ -1475,6 +1500,16 @@ pub(crate) fn through_a_forwarder_reading_no_candidate(unseen: Vec<i32>) -> Peer
         Arc::new(tests::View::of(1).unheld(vec![unseen], Vec::new())),
         None,
     )
+    .0
+}
+
+/// Readers that find a TCP caller from port 1000 to 7900 held by a process named `name`, outside
+/// every terminal.
+#[cfg(test)]
+pub(crate) fn held_by(name: &'static str) -> Peers {
+    tests::readers_as(Arc::new(tests::View::of(1)), None, move |at, _| {
+        Ok(tests::named(name, Peer::unmarked(at, Vec::new())))
+    })
     .0
 }
 
@@ -1523,12 +1558,21 @@ mod tests {
     fn chain(at: i32, session: i32, ancestors: &[i32]) -> Peer {
         Peer {
             pid: pid(at),
+            name: String::new(),
             session: Pid::from_raw(session),
             codex_server: None,
             codex_server_session: None,
             environment_withheld: false,
             ancestors: ancestors.iter().copied().map(pid).collect(),
             names: vec![String::new(); ancestors.len()],
+        }
+    }
+
+    /// `peer`, its process named `name`.
+    pub(super) fn named(name: &str, peer: Peer) -> Peer {
+        Peer {
+            name: name.to_owned(),
+            ..peer
         }
     }
 
@@ -2639,18 +2683,22 @@ mod tests {
         view: Arc<dyn ProcView + Send + Sync>,
         candidate: Option<Arc<CandidateFn>>,
     ) -> (Peers, Arc<Tcp>) {
-        let tcp = Arc::new(Tcp::new(
-            view,
-            1000,
-            |at, _| {
-                Ok(if at.as_raw_pid() == 900 {
-                    chain(900, 900, &[100, 10, 1])
-                } else {
-                    chain(at.as_raw_pid(), at.as_raw_pid(), &[1])
-                })
-            },
-            candidate,
-        ));
+        readers_as(view, candidate, |at, _| {
+            Ok(if at.as_raw_pid() == 900 {
+                chain(900, 900, &[100, 10, 1])
+            } else {
+                chain(at.as_raw_pid(), at.as_raw_pid(), &[1])
+            })
+        })
+    }
+
+    /// The same, each holder read by `read`.
+    pub(super) fn readers_as(
+        view: Arc<dyn ProcView + Send + Sync>,
+        candidate: Option<Arc<CandidateFn>>,
+        read: impl Fn(Pid, u64) -> Result<Peer, Refused> + Send + Sync + 'static,
+    ) -> (Peers, Arc<Tcp>) {
+        let tcp = Arc::new(Tcp::new(view, 1000, read, candidate));
         let peers = Peers::with(READ, |_, _| Err(Refused::Endless)).with_tcp(Arc::clone(&tcp));
         (peers, tcp)
     }
@@ -2924,6 +2972,109 @@ mod tests {
                 Ok(Reading::Refused(
                     "no process holds the caller's socket".to_owned()
                 )),
+            ]
+        );
+    }
+
+    /// What sshd forwards comes from another computer, whoever sent it there, so a caller its own
+    /// process holds the socket of is one nobody was seen to be. A browser on this computer, and a
+    /// command run over ssh, which has sshd above it, are the human's.
+    #[test]
+    fn takes_a_tcp_caller_whose_socket_sshd_itself_holds_for_nobody_seen() {
+        let outside = |name: &str, at: i32| named(name, chain(at, at, &[1]));
+        let under_sshd = Peer {
+            names: vec!["sshd-session".to_owned(), "sshd".to_owned(), String::new()],
+            ..named("curl", chain(950, 950, &[940, 930, 1]))
+        };
+        let held = |peers: Vec<Peer>| {
+            reading(PeerRead::Held(peers), &Warned::default(), UNPROBED, || {
+                Ok::<_, ()>(terminals())
+            })
+            .unwrap()
+        };
+        assert_eq!(
+            [
+                held(vec![outside("sshd", 950)]),
+                held(vec![outside("sshd-session", 950)]),
+                held(vec![outside("zsh", 951), outside("sshd-session", 950)]),
+                held(vec![named("sshd", withheld(chain(950, 950, &[1])))]),
+                held(vec![named("sshd", chain(350, 350, &[300, 10, 1]))]),
+            ],
+            [const { Reading::Unheld }; 5]
+        );
+        assert_eq!(
+            [
+                held(vec![under_sshd]),
+                held(vec![outside("firefox", 950)]),
+                held(vec![outside("ssh", 950)]),
+                held(vec![outside("socat", 950)]),
+            ],
+            [const { Reading::Outside }; 4]
+        );
+    }
+
+    /// A name costs the human's rights alone: an agent's process by any name is that agent's, and a
+    /// caller refused for another reason is refused for it.
+    #[test]
+    fn reads_every_caller_but_the_humans_the_same_when_its_process_is_named_sshd() {
+        let lines = || {
+            [
+                chain(150, 150, &[100, 10, 1]),
+                chain(150, 100, &[1]),
+                via(900, chain(950, 950, &[900, 1])),
+                chain(15, 15, &[10, 1]),
+            ]
+        };
+        let read = |read: PeerRead| {
+            reading(read, &Warned::default(), UNPROBED, || {
+                Ok::<_, ()>(terminals())
+            })
+            .unwrap()
+        };
+        for (plain, sshd) in lines()
+            .into_iter()
+            .zip(lines().map(|line| named("sshd", line)))
+        {
+            let expected = reading_of(&plain, &terminals(), UNPROBED);
+            assert_eq!(
+                [
+                    read(PeerRead::Held(vec![sshd.clone()])),
+                    read(PeerRead::Read(sshd)),
+                ],
+                [expected.clone(), expected]
+            );
+        }
+        let beside_an_agents = PeerRead::Held(vec![
+            named("sshd", chain(950, 950, &[1])),
+            chain(150, 150, &[100, 10, 1]),
+        ]);
+        assert!(matches!(read(beside_an_agents), Reading::Refused(_)));
+    }
+
+    /// The socket pairs nobody, so what sshd forwards to it is refused, and told which way to go. A
+    /// command run over ssh, as `bazhen remote app` is, calls by itself and is the human's.
+    #[test]
+    fn refuses_sshd_itself_on_the_socket_and_takes_a_command_under_it_for_the_humans() {
+        let read = |peer: Peer| {
+            reading(PeerRead::Read(peer), &Warned::default(), UNPROBED, || {
+                Ok::<_, ()>(terminals())
+            })
+            .unwrap()
+        };
+        let command = Peer {
+            names: vec!["sshd-session".to_owned(), "sshd".to_owned(), String::new()],
+            ..named("bazhen", chain(950, 950, &[940, 930, 1]))
+        };
+        assert_eq!(
+            [
+                read(named("sshd-session", chain(940, 940, &[930, 1]))),
+                read(named("sshd", withheld(chain(940, 940, &[930, 1])))),
+                read(command),
+            ],
+            [
+                Reading::Refused(FORWARDED_SOCKET.to_owned()),
+                Reading::Refused(FORWARDED_SOCKET.to_owned()),
+                Reading::Outside,
             ]
         );
     }
