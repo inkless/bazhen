@@ -48,9 +48,10 @@ impl Kin {
             }
             let session = match api.get(&format!("/api/session/{at}")) {
                 Ok(session) => session,
-                // It was deleted meanwhile.
-                Err(ApiError::Status { status: 404, .. }) => return Ok(false),
-                Err(error) => return Err(error),
+                Err(error @ ApiError::Io(_)) => return Err(error),
+                // It was deleted meanwhile, or can't be read now: others' sessions are no reason to
+                // know nothing of the agent's. It is asked for again the next time.
+                Err(_) => return Ok(false),
             };
             let parent = session.pointer("/data/parentID").and_then(Value::as_str);
             line.push(at);

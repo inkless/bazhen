@@ -115,10 +115,16 @@ impl Far {
     }
 }
 
+/// Longer than the 5 seconds opencode's screen gives its server to say what it is.
+const SLOW: Duration = Duration::from_secs(7);
+
 #[derive(Default)]
 struct Leading {
     to: Option<SocketAddr>,
     silent: bool,
+    /// Whether what the server is waits, once its events are asked for.
+    slow: bool,
+    begun: bool,
     links: Vec<TcpStream>,
 }
 
@@ -167,6 +173,12 @@ impl Way {
         }
     }
 
+    /// Has the server take longer to say what it is than opencode's screen waits, from the time its
+    /// screen is started.
+    fn slow(&self) {
+        self.leads().slow = true;
+    }
+
     /// Whether nothing is said any more, on connections that stay open.
     fn silent(&self, silent: bool) {
         self.leads().silent = silent;
@@ -188,6 +200,11 @@ impl Way {
             let _ = far.shutdown(Shutdown::Write);
         });
         Ok(())
+    }
+
+    fn is_slow(&self) -> bool {
+        let leads = self.leads();
+        leads.slow && leads.begun
     }
 
     /// Waits while nothing may be said.
@@ -230,6 +247,12 @@ impl Way {
                 head.push_str(&line);
             }
             self.hold();
+            if head.starts_with("GET /api/event") {
+                self.leads().begun = true;
+            }
+            if head.starts_with("GET /api/info ") && self.is_slow() {
+                thread::sleep(SLOW);
+            }
             let mut body = vec![0; length];
             from.read_exact(&mut body)?;
             far.write_all(format!("{head}{LOGIN}\r\n\r\n").as_bytes())?;
@@ -438,6 +461,21 @@ fn gives_no_word_and_no_session_to_another_server_behind_the_same_port() {
         })
         .unwrap();
     assert_eq!(far.sessions().unwrap(), ["ses_ours"]);
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn shows_its_screen_though_the_server_takes_long_to_say_what_it_is() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let (far, near) = (Far::start("slow-far").unwrap(), Near::new("slow").unwrap());
+    let way = Way::to(&far).unwrap();
+    way.slow();
+    near.found(&way, "a").unwrap();
+    far.makes("ses_ours").unwrap();
+    let mut screen = near.joins(Some("ses_ours"), None).unwrap();
+    screen
+        .ask("the first words", || asked(&far, &["the first words"]))
+        .unwrap();
 }
 
 #[test]

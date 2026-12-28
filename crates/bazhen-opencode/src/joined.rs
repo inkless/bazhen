@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::StartError;
-use crate::api::{Api, ApiError, encoded};
+use crate::api::{Api, ApiError, encoded, info};
 use crate::door;
 use crate::events::watch;
 use crate::find::{LINE_MAX, Word, find};
@@ -33,6 +33,12 @@ use crate::version::joins;
 
 /// How long to wait before the server is looked for again: twice as long each time.
 const AGAIN: [Duration; 2] = [Duration::from_secs(1), Duration::from_secs(30)];
+
+/// How often it is looked whether the server is there again, before the screen is started anew.
+const LOOK: Duration = Duration::from_millis(200);
+
+/// How soon what the agent does is read again when the server couldn't say, at first and at most.
+const READ_AGAIN: [Duration; 2] = [Duration::from_millis(500), Duration::from_secs(4)];
 
 /// How long the events may be silent: the server sends something every 15 seconds.
 const SILENCE: Duration = Duration::from_secs(20);
@@ -194,6 +200,8 @@ pub(crate) struct There {
     pub(crate) on: Option<String>,
     /// The session asked for, as the server gives it.
     session: Value,
+    /// What the server says of itself.
+    info: String,
 }
 
 /// Runs `server` and looks at what is there: the computer named `on`, where that is known, with
@@ -212,7 +220,7 @@ pub(crate) fn seek(
         ));
     }
     let api = Api::open_at(found.at);
-    let info = api.get("/api/info")?;
+    let info = info(found.at)?;
     let version = info.get("version").and_then(Value::as_str);
     if !version.is_some_and(joins) {
         let version =
@@ -227,6 +235,7 @@ pub(crate) fn seek(
         at: found.at,
         on: found.on,
         session,
+        info: info.to_string(),
     })
 }
 
@@ -262,6 +271,10 @@ pub(crate) fn check_folder(api: &Api, folder: &str) -> Result<(), JoinError> {
     )) {
         Ok(_) => Ok(()),
         Err(ApiError::Status { status: 404, .. }) => Err(JoinError::NoFolder(folder.to_owned())),
+        // As it does for a file. Another try wouldn't change that.
+        Err(ApiError::Status { status, .. }) => Err(JoinError::NotMade(format!(
+            "opencode can't work in {folder} there: it answered {status}"
+        ))),
         Err(error) => Err(error.into()),
     }
 }
@@ -359,6 +372,7 @@ struct Opened {
     on: Option<String>,
     session: String,
     folder: Option<String>,
+    info: String,
 }
 
 /// Opens the agent's session on the server its launcher's command finds, and shows it until its
@@ -382,18 +396,44 @@ pub fn join(plan: &Join, tell: &mut dyn FnMut(&str)) -> Result<ExitStatus, JoinE
         Report::begin(hook, State::idle(&opened.session))
     };
     let gate = Arc::new(Gate::default());
-    let turn = gate.open(opened.at);
+    let turn = gate.open(opened.at, Some(opened.info.clone()));
     let folder = opened.folder.as_deref();
     let address =
         door::open(Arc::clone(&gate), &opened.session, folder, &word).map_err(JoinError::Door)?;
     let mut screen = given(Command::new(&plan.program), &word);
     screen.args(["--server", &address, "--session", &opened.session]);
-    let server = plan.server.clone();
-    thread::spawn(move || keep(&server, &gate, turn, &opened, &report));
-    screen.status().map_err(|source| JoinError::Program {
-        program: plan.program.clone(),
-        source,
-    })
+    let (server, session, door) = (
+        plan.server.clone(),
+        opened.session.clone(),
+        Arc::clone(&gate),
+    );
+    let keeping = thread::spawn(move || keep(&server, &gate, turn, &opened, &report));
+    let mut at = Some(turn);
+    loop {
+        let ended = screen.status().map_err(|source| JoinError::Program {
+            program: plan.program.clone(),
+            source,
+        })?;
+        // Only a screen that never came for want of its server is started again.
+        if ended.success() || door.is_shown() || door.turn() == at {
+            return Ok(ended);
+        }
+        tell(&format!(
+            "{}: the connection ended before opencode's screen was there. It starts once there is \
+             one again.",
+            plan.launcher
+        ));
+        at = loop {
+            let found = door.turn();
+            if found.is_some() {
+                break found;
+            }
+            if keeping.is_finished() {
+                return Err(JoinError::Gone(session));
+            }
+            thread::sleep(LOOK);
+        };
+    }
 }
 
 /// Looks for the server until the session is open there.
@@ -460,6 +500,7 @@ fn once(plan: &Join, makes: &mut u32, tell: &mut dyn FnMut(&str)) -> Result<Open
         on: there.on,
         session,
         folder: folder.map(str::to_owned),
+        info: there.info,
     })
 }
 
@@ -488,6 +529,18 @@ fn make(plan: &Join, api: &Api, makes: &mut u32) -> Result<String, JoinError> {
     Ok(id)
 }
 
+/// Whether `error` says that the way to the server is lost, or that `session` isn't there. Any other
+/// answer is one of a server that is there.
+fn is_lost(error: &ApiError, session: &str) -> bool {
+    match error {
+        ApiError::Io(_) => true,
+        ApiError::Status { status, path, .. } => {
+            *status == 404 && *path == format!("/api/session/{session}")
+        }
+        ApiError::Failed(_) => false,
+    }
+}
+
 /// Follows the agent's session for as long as this program runs, and looks for the server again
 /// each time the way to it is lost. Ends only when the session was deleted.
 fn keep(server: &[String], gate: &Arc<Gate>, turn: u64, opened: &Opened, report: &Report) {
@@ -500,18 +553,36 @@ fn keep(server: &[String], gate: &Arc<Gate>, turn: u64, opened: &Opened, report:
     let mut pauses = Pauses::new();
     loop {
         let began = Instant::now();
-        // However it ended, the server is asked who it is before anything goes there again.
-        let _ = watch(&api, &events, Some(SILENCE), &mut |_| {
-            let mut state = State::of(&api, session, kin.active(&api)?)?;
-            state.on.clone_from(&on);
-            report.put(state);
-            Ok(())
+        let mut soon = READ_AGAIN[0];
+        let ended = watch(&api, &events, Some(SILENCE), &mut |_| {
+            let read = kin.active(&api);
+            match read.and_then(|active| State::of(&api, session, active)) {
+                Ok(mut state) => {
+                    soon = READ_AGAIN[0];
+                    state.on.clone_from(&on);
+                    report.put(state);
+                    Ok(None)
+                }
+                Err(error) if is_lost(&error, session) => Err(error),
+                // What the agent does isn't known now, so nothing is told of it.
+                Err(_) => {
+                    let wait = soon;
+                    soon = READ_AGAIN[1].min(soon * 2);
+                    Ok(Some(wait))
+                }
+            }
         });
-        gate.lost(turn);
-        report.away(session, on.as_deref(), "the connection ended");
         if began.elapsed() >= AGAIN[1] {
             pauses = Pauses::new();
         }
+        if ended.is_err_and(|error| !is_lost(&error, session)) {
+            // It is there and gives no events now.
+            thread::sleep(pauses.next());
+            continue;
+        }
+        // The server is asked who it is before anything goes there again.
+        gate.lost(turn);
+        report.away(session, on.as_deref(), "the connection ended");
         let there = loop {
             thread::sleep(pauses.next());
             let mut late = |word: Word<'_>| {
@@ -530,7 +601,7 @@ fn keep(server: &[String], gate: &Arc<Gate>, turn: u64, opened: &Opened, report:
             }
         };
         on = there.on;
-        turn = gate.open(there.at);
+        turn = gate.open(there.at, Some(there.info));
     }
 }
 

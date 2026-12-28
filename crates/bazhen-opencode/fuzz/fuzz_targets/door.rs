@@ -1,6 +1,6 @@
 #![no_main]
 
-use bazhen_opencode::{Folders, passed_on};
+use bazhen_opencode::{Folders, makes_terminal, passed_on};
 use libfuzzer_sys::fuzz_target;
 
 const LOGIN: &str = "Basic b3BlbmNvZGU6c2VjcmV0";
@@ -26,5 +26,12 @@ fuzz_target!(|bytes: &[u8]| {
         };
         assert_eq!((named("authorization:"), named("host:")), (0, 1));
         assert!(!head.replace("\r\n", "").contains(['\r', '\n']));
+        // What the server reads as one that makes a terminal is seen to be one.
+        if head.starts_with("POST /api/pty ") {
+            assert!(makes_terminal(bytes));
+        }
+    }
+    if makes_terminal(bytes) {
+        assert!(bytes.starts_with(b"POST /api/"));
     }
 });

@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 use std::fs;
-use std::io::{BufRead as _, BufReader, Read as _, Write as _};
+use std::io::{BufRead as _, BufReader, ErrorKind, Read as _, Write as _};
 use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::os::unix::fs::symlink;
 use std::path::PathBuf;
@@ -46,6 +46,10 @@ struct Held {
     version: Option<&'static str>,
     links: Vec<TcpStream>,
     away: bool,
+    /// Requests whose path holds this are answered with 500.
+    breaks: Option<&'static str>,
+    /// Whether each connection is closed after one answer.
+    closes: bool,
     /// Whether a session it makes is lost at once, as one made on another server is.
     forgets: bool,
 }
@@ -152,6 +156,7 @@ impl Server {
             let mut body = vec![0; length];
             from.read_exact(&mut body)?;
             let first = asked.lines().next().unwrap_or_default().to_owned();
+            last |= self.held().closes;
             self.held().asked.push(asked);
             let mut words = first.split(' ');
             let (method, path) = (words.next().ok_or("")?, words.next().ok_or("")?);
@@ -191,6 +196,10 @@ impl Server {
         let (path, query) = path.split_once('?').unwrap_or((path, ""));
         if query.contains("directory]=/nowhere") {
             return Ok(none);
+        }
+        let broken = held.breaks.is_some_and(|broken| path.contains(broken));
+        if broken || query.contains("directory]=/work/file") {
+            return Ok(("500 Internal Server Error", json!({ "message": "busy" })));
         }
         let ok = |said: Value| Ok(("200 OK", said));
         match (method, path) {
@@ -315,8 +324,9 @@ impl Scene {
         let saying = Arc::clone(&said);
         thread::spawn(move || {
             let mut tell = |line: &str| lock(&saying).push(line.to_owned());
-            if let Err(error) = join(&plan, &mut tell) {
-                tell(&format!("ended: {error}"));
+            match join(&plan, &mut tell) {
+                Ok(status) => tell(&format!("ended: {status}")),
+                Err(error) => tell(&format!("ended: {error}")),
             }
         });
         Ok(Screen { said })
@@ -440,6 +450,190 @@ fn shows_a_session_that_is_there_through_a_door_of_its_own_and_changes_nothing()
     Ok(())
 }
 
+/// The screen's own events, which stay open for as long as the door leaves them.
+struct Own(TcpStream);
+
+impl Own {
+    fn open(door: &str, password: &str) -> Res<Self> {
+        let mut to = TcpStream::connect(door.trim_start_matches("http://"))?;
+        let login = STANDARD.encode(format!("opencode:{password}"));
+        write!(
+            to,
+            "GET /api/event HTTP/1.1\r\nHost: door\r\nAuthorization: Basic {login}\r\n\r\n"
+        )?;
+        to.set_read_timeout(Some(Duration::from_millis(200)))?;
+        let mut own = Self(to);
+        assert!(own.is_open()?, "it never opened");
+        Ok(own)
+    }
+
+    /// Whether it is open still, once all that came was read.
+    fn is_open(&mut self) -> Res<bool> {
+        let mut some = [0; 4096];
+        loop {
+            match self.0.read(&mut some) {
+                Ok(0) => return Ok(false),
+                Ok(_) => {}
+                Err(e) if e.kind() == ErrorKind::WouldBlock => return Ok(true),
+                Err(_) => return Ok(false),
+            }
+        }
+    }
+}
+
+#[test]
+fn leaves_the_screen_its_connections_while_the_server_can_not_say_what_goes_on() -> Res<()> {
+    let (scene, server) = (Scene::new("breaks")?, Server::start()?);
+    server.holds("ses_one", None);
+    server.holds("ses_other", None);
+    scene.leads_to(&server, None)?;
+    let _screen = scene.open(scene.plan(Some("ses_one")))?;
+    let [door, _, password] = scene.shown()?;
+    scene.is_there()?;
+    let mut own = Own::open(&door, &password)?;
+    let told = |active: Value| {
+        wait_for("state", || scene.last().get("active") == Some(&active))
+            .map_err(|error| format!("{error}: {:?}", scene.states()))
+    };
+
+    // Another's session that can't be read is no reason to know nothing of the agent's.
+    server.held().breaks = Some("/ses_other");
+    server.works(&["ses_other", "ses_one"]);
+    told(json!(["ses_one"]))?;
+
+    // Its own can't be read: nothing is told, and it is read again though no event comes.
+    for (breaks, now, before) in [
+        ("/ses_one", &[][..], json!(["ses_one"])),
+        ("/permission", &["ses_one"][..], json!([])),
+    ] {
+        server.held().breaks = Some(breaks);
+        server.works(now);
+        thread::sleep(Duration::from_millis(1200));
+        assert_eq!(scene.last().get("active"), Some(&before));
+        assert!(own.is_open()?, "{breaks} cut the screen off");
+        server.held().breaks = None;
+        told(json!(now))?;
+    }
+
+    // What can't be told to be the right server for now gets no request, and is asked again.
+    server.held().breaks = Some("/ses_one");
+    let info = "GET /api/asked/by-the-screen";
+    assert_eq!(ask(&door, Some(&password), info, "")?, "");
+    assert!(
+        own.is_open()?,
+        "a request that wasn't passed on cut the rest"
+    );
+    server.held().breaks = None;
+    assert_ne!(ask(&door, Some(&password), info, "")?, "");
+    let away = |state: &Value| state["away"].is_string() && state["away"] != "connecting";
+    assert!(!scene.states().iter().any(away), "{:?}", scene.states());
+    Ok(())
+}
+
+#[test]
+fn says_that_connections_are_closed_before_a_session_is_made_or_a_screen_shown() -> Res<()> {
+    let (scene, server) = (Scene::new("closes")?, Server::start()?);
+    server.holds("ses_one", None);
+    server.held().closes = true;
+    scene.leads_to(&server, None)?;
+    let why = "closes each connection after one answer";
+    let known = scene.open(scene.plan(Some("ses_one")))?;
+    wait_for("words or a screen", || {
+        known.said().contains(why) || !scene.read("shown").is_empty()
+    })?;
+    assert_eq!(scene.read("shown"), "");
+    scene.is_away(why)?;
+    let new = scene.open(scene.plan(None))?;
+    for screen in [&known, &new] {
+        wait_for("words", || screen.said().contains(why))?;
+    }
+    assert_eq!(scene.read("shown"), "");
+    assert!(server.asked().iter().all(|asked| asked.starts_with("GET ")));
+    // It goes on once they stay open.
+    server.held().closes = false;
+    scene.shown()?;
+    Ok(())
+}
+
+#[test]
+fn answers_the_screens_first_question_though_the_server_is_slow_to() -> Res<()> {
+    let (scene, server) = (Scene::new("first")?, Server::start()?);
+    server.holds("ses_one", None);
+    scene.leads_to(&server, None)?;
+    let _screen = scene.open(scene.plan(Some("ses_one")))?;
+    let [door, _, password] = scene.shown()?;
+    server.held().breaks = Some("/ses_one");
+    let info = "GET /api/info";
+    assert_eq!(ask(&door, None, info, "")?.get(..12), Some("HTTP/1.1 401"));
+    let answer = ask(&door, Some(&password), info, "")?;
+    assert!(answer.starts_with("HTTP/1.1 200 "), "{answer}");
+    assert!(answer.ends_with(r#"{"version":"2.6.6"}"#), "{answer}");
+    // It asks for its events once it is there. From then on that is for the server to say.
+    assert_eq!(ask(&door, Some(&password), "GET /api/event", "")?, "");
+    assert_eq!(ask(&door, Some(&password), info, "")?, "");
+    Ok(())
+}
+
+#[test]
+fn says_that_the_connection_ended_before_the_screen_was_there_and_starts_it_again() -> Res<()> {
+    let (scene, server) = (Scene::new("early")?, Server::start()?);
+    server.holds("ses_one", None);
+    scene.leads_to(&server, None)?;
+    let screen = scene.open(scene.plan(Some("ses_one")))?;
+    let [door, _, password] = scene.shown()?;
+    scene.is_there()?;
+    scene.write("fails", "")?;
+    server.cut();
+    scene.is_away("")?;
+    let info = "GET /api/info";
+    assert_eq!(ask(&door, Some(&password), info, "")?, "");
+    // opencode's own screen ends then.
+    scene.remove("stays")?;
+    let shown = || scene.read("shown").lines().count();
+    wait_for("words", || {
+        screen.said().contains("the connection ended before") || shown() > 1
+    })?;
+    assert_eq!(shown(), 1, "it was started with no server there");
+    scene.write("stays", "")?;
+    scene.remove("fails")?;
+    let new = Server::start()?;
+    new.holds("ses_one", None);
+    new.held().version = Some("2.6.7");
+    scene.leads_to(&new, None)?;
+    wait_for("the screen again", || shown() == 2)?;
+    let answer = ask(&door, Some(&password), info, "")?;
+    assert!(answer.ends_with(r#"{"version":"2.6.7"}"#), "{answer}");
+
+    // One that was there isn't started again when it ends.
+    scene.is_there()?;
+    scene.write("fails", "")?;
+    new.cut();
+    scene.is_away("")?;
+    assert_eq!(ask(&door, Some(&password), "GET /api/event", "")?, "");
+    scene.remove("stays")?;
+    wait_for("its end", || {
+        screen.said().contains("ended: ") || shown() > 2
+    })?;
+    assert_eq!(shown(), 2);
+    Ok(())
+}
+
+#[test]
+fn has_no_terminal_made_on_the_server() -> Res<()> {
+    let (scene, server) = (Scene::new("terminal")?, Server::start()?);
+    server.holds("ses_one", None);
+    scene.leads_to(&server, None)?;
+    let _screen = scene.open(scene.plan(Some("ses_one")))?;
+    let [door, _, password] = scene.shown()?;
+    let makes = "POST /api/experimental/session/ses_one/terminal";
+    let answer = ask(&door, Some(&password), makes, "{}")?;
+    assert!(answer.starts_with("HTTP/1.1 403 "), "{answer}");
+    assert!(answer.contains("no terminals"), "{answer}");
+    let asked = server.asked();
+    assert!(!asked.iter().any(|it| it.starts_with(makes)), "{asked:?}");
+    Ok(())
+}
+
 #[test]
 fn makes_a_session_with_what_was_asked_and_no_rules_and_looks_again_before_it_is_shown() -> Res<()>
 {
@@ -492,6 +686,10 @@ fn refuses_a_folder_a_model_an_effort_or_a_version_that_is_not_there_and_makes_n
     assert_eq!(
         refused(folder("/nowhere")),
         "there is no folder /nowhere there"
+    );
+    assert_eq!(
+        refused(folder("/work/file")),
+        "opencode can't work in /work/file there: it answered 500"
     );
     assert_eq!(
         refused(folder("app")),
@@ -575,12 +773,13 @@ fn leads_to_the_server_again_when_it_is_back_at_another_address() -> Res<()> {
     scene.write("fails", "")?;
     old.cut();
     scene.is_away("asleep")?;
-    assert_eq!(ask(&door, Some(&password), "GET /api/info", "")?, "");
+    let session = "GET /api/session/ses_one";
+    assert_eq!(ask(&door, Some(&password), session, "")?, "");
     scene.leads_to(&new, Some("a"))?;
     scene.remove("fails")?;
     scene.is_there()?;
-    let answer = ask(&door, Some(&password), "GET /api/info", "")?;
-    assert!(answer.contains("2.6.6"), "{answer}");
+    let answer = ask(&door, Some(&password), session, "")?;
+    assert!(answer.contains("ses_one"), "{answer}");
     assert_eq!(scene.last()["box"], "a");
     Ok(())
 }

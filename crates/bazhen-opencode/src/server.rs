@@ -231,16 +231,26 @@ pub(crate) fn password() -> std::io::Result<String> {
 /// full pipe. Once nothing takes them they are read and dropped.
 pub(crate) fn lines(from: impl Read + Send + 'static) -> mpsc::Receiver<String> {
     let (tell, told) = mpsc::channel();
+    each_line(from, move |line| {
+        // With no one to tell, the pipe is still read.
+        let _ = tell.send(line);
+    });
+    told
+}
+
+/// Gives `tell` each line `from` writes, on a thread of its own, to its end.
+pub(crate) fn each_line(
+    from: impl Read + Send + 'static,
+    mut tell: impl FnMut(String) + Send + 'static,
+) {
     thread::spawn(move || {
         let mut from = BufReader::new(from);
         let mut line = Vec::new();
         while matches!(from.by_ref().take(LINE_MAX).read_until(b'\n', &mut line), Ok(n) if n > 0) {
-            // With no one to tell, the pipe is still read.
-            let _ = tell.send(String::from_utf8_lossy(&line).trim_end().to_owned());
+            tell(String::from_utf8_lossy(&line).trim_end().to_owned());
             line.clear();
         }
     });
-    told
 }
 
 /// The first address a line names before `by`; none when the lines end first.

@@ -7,7 +7,10 @@
 //!
 //! The screen takes the folder it was started in, here, for one of the server's, and won't start in
 //! one that isn't here. It asks for that folder's files once, and begins its new sessions where the
-//! answer is from, so the door has it answered for the session's folder.
+//! answer is from, so the door has it answered for the session's folder. That goes for each listing
+//! of a folder of that path, one of another session's there too.
+//!
+//! Terminals aren't for a session elsewhere, so none is made there.
 
 use std::io::{self, Read, Write};
 use std::net::{Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream};
@@ -16,7 +19,7 @@ use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crate::api::{basic, encoded, has_session};
+use crate::api::{ApiError, basic, encoded, has_session};
 use crate::gate::Gate;
 
 /// The most of a request's head that is read.
@@ -27,6 +30,8 @@ const HEAD: Duration = Duration::from_secs(10);
 
 const REFUSED: &[u8] =
     b"HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+
+const NO_TERMINAL: &str = r#"{"_tag":"ForbiddenError","message":"There are no terminals in a session on another computer."}"#;
 
 /// Where the screen's folder leads.
 #[derive(Clone, Copy, Debug)]
@@ -91,10 +96,28 @@ fn lead(caller: &TcpStream, gate: &Arc<Gate>, known: &Known) -> io::Result<()> {
     if on(&asked, SocketAddr::from((Ipv4Addr::LOCALHOST, 0))).is_none() {
         return (&*caller).write_all(REFUSED);
     }
+    if makes_terminal(&asked) {
+        return say(caller, "403 Forbidden", NO_TERMINAL);
+    }
+    // It asks for its events once it is there, and outlives its server from then on.
+    if asked.starts_with(b"GET /api/event") {
+        gate.shown();
+    }
+    // opencode's screen ends when its first question, what its server is, waits for 5 seconds.
+    if asked.starts_with(b"GET /api/info HTTP/1.1\r\n")
+        && let Some(info) = gate.info()
+    {
+        return say(caller, "200 OK", &info);
+    }
     let link = gate.link()?;
-    if !has_session(&link, &known.session) {
-        link.lost();
-        return Ok(());
+    match has_session(&link, &known.session) {
+        Ok(true) => {}
+        // It is there, and can't say now. Only this request isn't passed on.
+        Err(ApiError::Status { .. }) => return Ok(()),
+        Ok(false) | Err(_) => {
+            link.lost();
+            return Ok(());
+        }
     }
     let Some(asked) = on(&asked, link.at) else {
         return Ok(());
@@ -117,6 +140,16 @@ fn lead(caller: &TcpStream, gate: &Arc<Gate>, known: &Known) -> io::Result<()> {
         let _ = caller.shutdown(Shutdown::Both);
     });
     Ok(())
+}
+
+/// Answers `caller` itself, with `body`, which is JSON.
+fn say(mut caller: &TcpStream, status: &str, body: &str) -> io::Result<()> {
+    let length = body.len();
+    write!(
+        caller,
+        "HTTP/1.1 {status}\r\nContent-Type: application/json\r\n\
+         Content-Length: {length}\r\nConnection: close\r\n\r\n{body}"
+    )
 }
 
 /// What `caller` sends until its request's head has ended, and what came with that.
@@ -199,6 +232,21 @@ pub fn passed_on(
     let mut on = format!("{on}\r\nHost: {at}{connection}").into_bytes();
     on.extend_from_slice(rest);
     Some(on)
+}
+
+/// Whether `asked` would make a terminal on the server.
+pub fn makes_terminal(asked: &[u8]) -> bool {
+    let first = asked.split(|byte| *byte == b'\r').next();
+    let first = first.and_then(|first| std::str::from_utf8(first).ok());
+    let Some((method, target)) = first.and_then(|first| first.split_once(' ')) else {
+        return false;
+    };
+    let path = target.split([' ', '?']).next().unwrap_or_default();
+    let of_session = path
+        .strip_prefix("/api/experimental/session/")
+        .and_then(|rest| rest.split_once('/'));
+    method == "POST"
+        && (path == "/api/pty" || of_session.is_some_and(|(_, what)| what == "terminal"))
 }
 
 /// The first line of a request for the files of the screen's folder, asking for those of the
@@ -329,6 +377,27 @@ mod tests {
             "POST /api/fs/list?location[directory]=/home/me/an%20app",
         ] {
             assert_eq!(first(other), other);
+        }
+    }
+
+    #[test]
+    fn knows_the_requests_that_make_a_terminal() {
+        let makes = |first: &str| makes_terminal(format!("{first} HTTP/1.1\r\n\r\n").as_bytes());
+        for refused in [
+            "POST /api/experimental/session/ses_one/terminal",
+            "POST /api/experimental/session/ses_one/terminal?a=1",
+            "POST /api/pty",
+        ] {
+            assert!(makes(refused), "{refused}");
+        }
+        for other in [
+            "GET /api/experimental/session/ses_one/terminal",
+            "POST /api/experimental/session/ses_one/terminal/read",
+            "POST /api/session/ses_one/prompt",
+            "POST /api/session/ses_one/shell",
+            "GET /api/pty",
+        ] {
+            assert!(!makes(other), "{other}");
         }
     }
 

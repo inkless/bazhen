@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 
 use crate::answers;
 use crate::api::{Api, ApiError};
-use crate::events::watch;
+use crate::events::{is_id, watch};
 use crate::report::{Hook, Teller};
 use crate::screen::{active, is_root};
 
@@ -114,10 +114,9 @@ impl State {
     /// always says there is work: a turn that is over by now still began, and the daemon is to hear
     /// of that before it hears of the messages.
     pub(crate) fn said(&self, lacking: &[String], took: &[String]) -> String {
-        let ids = |all: &[Value]| -> Vec<Value> {
-            all.iter()
-                .filter_map(|one| one.get("id").cloned())
-                .collect()
+        let ids = |all: &[Value]| -> Vec<String> {
+            let ids = all.iter().filter_map(|one| one.get("id")?.as_str());
+            ids.filter(|id| is_id(id)).map(str::to_owned).collect()
         };
         let mut said = json!({
             "session_id": self.session,
@@ -162,7 +161,7 @@ pub(crate) fn follow(
                 if latest.look(&api, &started)? {
                     let _ = to_tell.send(());
                 }
-                Ok(())
+                Ok(None)
             });
             thread::sleep(AGAIN);
         }
@@ -185,4 +184,22 @@ pub(crate) fn tell_each(teller: Arc<Teller>, changes: Receiver<()>) {
             teller.tell();
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tells_the_requests_that_wait_by_ids_and_by_nothing_else() {
+        let mut state = State::idle("ses_one");
+        let long = "p".repeat(200);
+        state.permissions = [json!("per_a"), json!("a b"), json!(long), json!({ "a": 1 })]
+            .map(|id| json!({ "id": id, "words": "theirs" }))
+            .to_vec();
+        state.forms = vec![json!({ "id": "form_a" }), json!({ "id": 7 }), json!({})];
+        let said: Value = serde_json::from_str(&state.said(&[], &[])).unwrap();
+        assert_eq!(said["permissions"], json!(["per_a"]));
+        assert_eq!(said["forms"], json!(["form_a"]));
+    }
 }

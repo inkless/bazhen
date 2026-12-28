@@ -114,7 +114,7 @@ pub(crate) fn follow(api: &Arc<Api>, plan: &Plan, lack: impl Fn(Vec<String>) + S
                     late.clone_from(&now);
                     lack(now);
                 }
-                seen
+                seen.map(|()| None)
             });
             thread::sleep(AGAIN);
         }

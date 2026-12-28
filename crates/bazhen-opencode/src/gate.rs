@@ -17,6 +17,10 @@ struct Way {
     links: Vec<(u64, TcpStream)>,
     /// The number the next connection gets.
     next: u64,
+    /// What the server said of itself when it was found.
+    info: Option<String>,
+    /// Whether opencode's screen is there.
+    is_shown: bool,
 }
 
 #[derive(Default)]
@@ -46,12 +50,13 @@ impl Gate {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Lets connections through to `at`, which was just seen to be the right server. Gives back
-    /// what [`Self::lost`] takes.
-    pub(crate) fn open(&self, at: SocketAddr) -> u64 {
+    /// Lets connections through to `at`, which was just seen to be the right server and said `info`
+    /// of itself. Gives back what [`Self::lost`] takes.
+    pub(crate) fn open(&self, at: SocketAddr, info: Option<String>) -> u64 {
         let mut way = self.way();
         way.cut();
         way.found = Some(at);
+        way.info = info;
         way.turn += 1;
         way.turn
     }
@@ -62,8 +67,30 @@ impl Gate {
         let mut way = self.way();
         if way.turn == turn {
             way.found = None;
+            way.info = None;
             way.cut();
         }
+    }
+
+    /// What the server that is there now said of itself when it was found, for a screen that starts.
+    /// None once the screen is there: then that is the server's to say.
+    pub(crate) fn info(&self) -> Option<String> {
+        let way = self.way();
+        way.info.clone().filter(|_| !way.is_shown)
+    }
+
+    pub(crate) fn shown(&self) {
+        self.way().is_shown = true;
+    }
+
+    pub(crate) fn is_shown(&self) -> bool {
+        self.way().is_shown
+    }
+
+    /// Which finding of the server lets connections through now, if one does.
+    pub(crate) fn turn(&self) -> Option<u64> {
+        let way = self.way();
+        way.found.map(|_| way.turn)
     }
 
     /// A new connection. One that can't be made shuts the gate.
@@ -106,7 +133,6 @@ impl Way {
 mod tests {
     use std::io::Read as _;
     use std::net::TcpListener;
-    use std::time::Duration;
 
     use super::*;
 
@@ -118,8 +144,8 @@ mod tests {
 
     /// Whether `link` was cut, seen by its own reader.
     fn is_cut(link: &Link) -> bool {
-        link.set_read_timeout(Some(Duration::from_millis(100)))
-            .unwrap();
+        // A Mac sets no timeout on one that was cut.
+        link.set_nonblocking(true).unwrap();
         matches!((&**link).read(&mut [0]), Ok(0))
     }
 
@@ -129,7 +155,7 @@ mod tests {
         server.set_nonblocking(true).unwrap();
         let gate = Arc::new(Gate::default());
         assert!(gate.link().is_err());
-        let turn = gate.open(at);
+        let turn = gate.open(at, None);
         assert!(gate.link().is_ok());
         assert!(server.accept().is_ok());
         gate.lost(turn);
@@ -141,7 +167,7 @@ mod tests {
     fn cuts_every_connection_when_one_shows_that_the_server_is_lost() {
         let (_server, at) = server();
         let gate = Arc::new(Gate::default());
-        gate.open(at);
+        gate.open(at, None);
         let (one, other) = (gate.link().unwrap(), gate.link().unwrap());
         assert!(!is_cut(&other));
         one.lost();
@@ -153,9 +179,9 @@ mod tests {
     fn keeps_a_newer_way_open_when_a_connection_of_an_older_one_fails() {
         let (_server, at) = server();
         let gate = Arc::new(Gate::default());
-        gate.open(at);
+        gate.open(at, None);
         let old = gate.link().unwrap();
-        gate.open(at);
+        gate.open(at, None);
         assert!(is_cut(&old), "the way before it is cut");
         let new = gate.link().unwrap();
         old.lost();
@@ -167,7 +193,7 @@ mod tests {
     fn shuts_when_a_connection_can_not_be_made() {
         let (server, at) = server();
         let gate = Arc::new(Gate::default());
-        gate.open(at);
+        gate.open(at, None);
         let open = gate.link().unwrap();
         // One that was never taken would be reset with its listener, which isn't the gate's doing.
         let _taken = server.accept().unwrap();
@@ -177,10 +203,27 @@ mod tests {
     }
 
     #[test]
+    fn says_what_the_server_that_is_there_said_until_the_screen_is_there() {
+        let (_server, at) = server();
+        let gate = Gate::default();
+        let turn = gate.open(at, Some("old".to_owned()));
+        assert_eq!(gate.info(), Some("old".to_owned()));
+        assert_eq!(gate.turn(), Some(turn));
+        gate.lost(turn);
+        assert_eq!((gate.info(), gate.turn()), (None, None));
+        assert_ne!(gate.open(at, Some("new".to_owned())), turn);
+        assert_eq!(gate.info(), Some("new".to_owned()));
+        gate.shown();
+        assert_eq!(gate.info(), None);
+        gate.open(at, Some("newer".to_owned()));
+        assert_eq!(gate.info(), None);
+    }
+
+    #[test]
     fn forgets_a_connection_that_is_over() {
         let (_server, at) = server();
         let gate = Arc::new(Gate::default());
-        gate.open(at);
+        gate.open(at, None);
         let kept = gate.link().unwrap();
         drop(gate.link().unwrap());
         assert_eq!(gate.way().links.len(), 1);

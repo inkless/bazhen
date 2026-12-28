@@ -35,7 +35,7 @@ use std::process::{Command, ExitStatus};
 use std::sync::Arc;
 
 pub use api::{ApiError, answer};
-pub use door::{Folders, passed_on};
+pub use door::{Folders, makes_terminal, passed_on};
 pub use events::session_in;
 pub use find::{Found, found_in};
 pub use joined::{Join, JoinError, join};

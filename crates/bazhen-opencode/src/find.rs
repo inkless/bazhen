@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use serde_json::Value;
 
 use crate::plain::{is_plain, one_line};
-use crate::server::{lines, loopback};
+use crate::server::{each_line, loopback};
 
 /// The most the command may print: one small object.
 const PRINTED_MAX: usize = 64 << 10;
@@ -25,6 +25,9 @@ pub(crate) const LINE_MAX: usize = 300;
 
 /// How many of the command's last words are told as the reason it failed.
 const WHY_LINES: usize = 3;
+
+/// How many of the command's lines wait to be shown. One that writes faster waits itself.
+const WAITING: usize = 64;
 
 /// How long the command may run before the person is told that it still does.
 const LATE: Duration = Duration::from_secs(20);
@@ -103,7 +106,7 @@ fn find_within(
     let (Some(out), Some(err)) = (child.stdout.take(), child.stderr.take()) else {
         return Err("its command could not be read".to_owned());
     };
-    let (printed, said) = (chunks(out), lines(err));
+    let (printed, said) = (chunks(out), words_of(err));
     let began = Instant::now();
     let mut told_late = false;
     let mut last = VecDeque::new();
@@ -142,20 +145,37 @@ fn find_within(
             tell(Word::Late);
         }
     };
-    if !ended.success() {
-        return Err(why(ended, last));
+    if !ended.success() && !last.is_empty() {
+        return Err(one_line(&Vec::from(last).join(" "), LINE_MAX));
     }
     let printed = whole(&printed);
+    if !ended.success() {
+        return Err(why(ended, &printed));
+    }
     found_in(&printed).ok_or_else(|| {
-        "its command did not print one JSON object with a `url` on this computer".to_owned()
+        "its command did not print one JSON object whose `url` is http://127.0.0.1:<port> or \
+         http://[::1]:<port>"
+            .to_owned()
     })
 }
 
-fn why(ended: ExitStatus, last: VecDeque<String>) -> String {
-    if last.is_empty() {
+/// Why a command failed that said nothing to a person: what it `printed` may tell.
+fn why(ended: ExitStatus, printed: &[u8]) -> String {
+    let printed = one_line(&String::from_utf8_lossy(printed), LINE_MAX);
+    if printed.trim().is_empty() {
         return format!("its command failed and said nothing ({ended})");
     }
-    one_line(&Vec::from(last).join(" "), LINE_MAX)
+    printed
+}
+
+/// The lines the command says, no more of them held than [`WAITING`].
+fn words_of(from: impl Read + Send + 'static) -> mpsc::Receiver<String> {
+    let (tell, told) = mpsc::sync_channel(WAITING);
+    each_line(from, move |line| {
+        // With no one to tell, the pipe is still read.
+        let _ = tell.send(line);
+    });
+    told
 }
 
 /// What `from` gives, read to its end on a thread of its own. No more than one byte over
@@ -188,15 +208,12 @@ fn chunks(mut from: impl Read + Send + 'static) -> mpsc::Receiver<Vec<u8>> {
 fn whole(printed: &mpsc::Receiver<Vec<u8>>) -> Vec<u8> {
     let by = Instant::now() + PRINTED;
     let mut all = Vec::new();
-    loop {
-        match printed.recv_timeout(QUIET) {
+    while let Some(left) = by.checked_duration_since(Instant::now()) {
+        match printed.recv_timeout(QUIET.min(left)) {
             Ok(chunk) => all.extend(chunk),
             Err(RecvTimeoutError::Disconnected) => break,
-            Err(RecvTimeoutError::Timeout) => {
-                if found_in(&all).is_some() || Instant::now() >= by {
-                    break;
-                }
-            }
+            Err(RecvTimeoutError::Timeout) if found_in(&all).is_some() => break,
+            Err(RecvTimeoutError::Timeout) => {}
         }
     }
     if all.len() > PRINTED_MAX {
@@ -271,7 +288,7 @@ mod tests {
     fn gives_the_commands_last_words_as_the_reason_it_failed() {
         let (found, _) = asked("for n in 1 2 3 4; do echo word $n >&2; done; exit 3");
         assert_eq!(found, Err("word 2 word 3 word 4".to_owned()));
-        let (found, _) = asked(r#"echo '{"url":"http://127.0.0.1:5"}'; exit 3"#);
+        let (found, _) = asked("echo; exit 3");
         assert_eq!(
             found,
             Err("its command failed and said nothing (exit status: 3)".to_owned())
@@ -281,6 +298,53 @@ mod tests {
             none.unwrap_err()
                 .starts_with("its command could not be started: ")
         );
+    }
+
+    #[test]
+    fn gives_what_a_command_printed_as_the_reason_where_it_said_nothing_else() {
+        let printed = r#"printf '{"error":"ran\033[31m out"}\n'"#;
+        let (found, told) = asked(&format!("{printed}; exit 1"));
+        assert_eq!(found, Err(r#"{"error":"ran [31m out"}"#.to_owned()));
+        assert_eq!(told, [""; 0]);
+        let (found, _) = asked(&format!("{printed}; echo asleep >&2; exit 1"));
+        assert_eq!(found, Err("asleep".to_owned()));
+    }
+
+    #[test]
+    fn says_which_addresses_it_takes() {
+        let (found, _) = asked(r#"echo '{"url":"http://localhost:5"}'"#);
+        let why = found.unwrap_err();
+        assert!(why.contains("http://127.0.0.1:<port>"), "{why}");
+    }
+
+    #[test]
+    fn waits_for_no_process_the_command_left_that_goes_on_printing() {
+        let began = Instant::now();
+        let (found, _) = asked(
+            r#"echo '{"url":"http://127.0.0.1:5"}'; (n=0; while [ $n -lt 160 ]; do n=$((n+1)); printf ' '; sleep 0.05; done) & exit 0"#,
+        );
+        assert_eq!(found, Ok(at(5, None)));
+        assert!(began.elapsed() < Duration::from_secs(5), "it waited");
+    }
+
+    #[test]
+    fn holds_few_of_the_lines_a_command_says_faster_than_they_are_shown() {
+        /// Gives lines without end, and counts what was taken.
+        struct Endless(std::sync::Arc<std::sync::atomic::AtomicUsize>);
+        impl Read for Endless {
+            fn read(&mut self, into: &mut [u8]) -> std::io::Result<usize> {
+                into.fill(b'\n');
+                self.0
+                    .fetch_add(into.len(), std::sync::atomic::Ordering::Relaxed);
+                Ok(into.len())
+            }
+        }
+        let taken = std::sync::Arc::default();
+        let said = words_of(Endless(std::sync::Arc::clone(&taken)));
+        assert_eq!(said.recv(), Ok(String::new()));
+        thread::sleep(Duration::from_millis(200));
+        let taken = taken.load(std::sync::atomic::Ordering::Relaxed);
+        assert!(taken < 100_000, "it took {taken} lines");
     }
 
     #[test]
