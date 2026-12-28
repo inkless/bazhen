@@ -64,6 +64,17 @@ const isSeen = ({ app }: Desktop, page: Page) =>
 // The app stops the navigation of each link pressed below, and Playwright's locators would wait for
 // it ever after. So the pages are read by scripts, and pressed where they show what is pressed.
 
+/**
+ * Waits until `page` has drawn. Until then the browser drops each key and click in it, though it is
+ * loaded, and lets only the mouse's moves through, so a hover doesn't show that it takes a press.
+ */
+const untilDrawn = (page: Page) =>
+  expect
+    .poll(() =>
+      page.evaluate(() => performance.getEntriesByName("first-contentful-paint").length > 0),
+    )
+    .toBe(true);
+
 /** Presses what is named `name` in `page`, as a mouse does. */
 async function press(page: Page, name: string, button: "left" | "right" = "left") {
   const at = await found(() =>
@@ -82,14 +93,7 @@ async function press(page: Page, name: string, button: "left" | "right" = "left"
     }, name),
   );
   const [x = 0, y = 0] = at;
-  // Until a page has drawn, the browser drops what is pressed in it. Two frames and its hover show
-  // that it no longer does.
-  await page.evaluate(
-    () =>
-      new Promise((resolve) => {
-        requestAnimationFrame(() => requestAnimationFrame(resolve));
-      }),
-  );
+  await untilDrawn(page);
   await expect
     .poll(async () => {
       await page.mouse.move(x, y);
@@ -935,6 +939,7 @@ test("goes to a computer by the key of its place, and leaves the key alone witho
       [at.url(), keyCode],
     );
   const got = () => page.evaluate<string[]>(() => Reflect.get(window, "keys"));
+  await untilDrawn(page);
   await pressed(page, "1");
   await expect.poll(got).toEqual(["Control+Alt+1"]);
   await add(running);
