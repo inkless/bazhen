@@ -6,10 +6,9 @@ import { readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
-import { gzip } from "node:zlib";
 import { filesHash } from "@bazhen/protocol/id";
 import type { Plugin, ProxyOptions } from "vite";
+import { packed } from "./page-pack.ts";
 import { answer, refuseUpgrade, servesHere } from "./vite-loopback.ts";
 import { isClosedSocketError } from "./vite-proxy-log.ts";
 
@@ -200,11 +199,6 @@ export const buildIdentity = (): Plugin => {
   };
 };
 
-/** A pack's first line, which crates/bazhen-daemon/src/web/packed.rs reads: its format's version. */
-const PACK_VERSION = "bazhen page 1";
-
-const gzipped = promisify(gzip);
-
 /** The files under `dir`, in the order of their paths from it, each part of one after a `/`. */
 async function filesUnder(dir: string): Promise<string[]> {
   const entries = await readdir(dir, { recursive: true, withFileTypes: true });
@@ -216,10 +210,9 @@ async function filesUnder(dir: string): Promise<string[]> {
 
 /**
  * Packs the build into one file beside its folder, `dist.pack` for `dist`, for a daemon that carries
- * its page in its own program. It isn't in the folder, all of which the daemon of a checkout serves.
- * A line says the format, one for each file its packed size and its path, an empty one ends them,
- * and the files follow in that order, each gzipped. The pack of the build before goes first, so one
- * that fails leaves none that a daemon could take for its own.
+ * its page in its own program (scripts/page-pack.ts). It isn't in the folder, all of which the
+ * daemon of a checkout serves. The pack of the build before goes first, so one that fails leaves none
+ * that a daemon could take for its own.
  */
 export const packBuild = (): Plugin => {
   let dist = "";
@@ -235,11 +228,9 @@ export const packBuild = (): Plugin => {
     async writeBundle() {
       const names = await filesUnder(dist);
       const files = await Promise.all(
-        names.map(async (name) => gzipped(await readFile(join(dist, name)), { level: 9 })),
+        names.map(async (name) => [name, await readFile(join(dist, name))] as const),
       );
-      const entries = names.map((name, i) => `${files[i]?.length} ${name}`);
-      const head = Buffer.from(`${[PACK_VERSION, ...entries].join("\n")}\n\n`);
-      await writeFile(`${dist}.pack`, Buffer.concat([head, ...files]));
+      await writeFile(`${dist}.pack`, await packed(new Map(files)));
     },
   };
 };
