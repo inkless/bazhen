@@ -41,6 +41,15 @@ fn turn(
     Ok(asked(model, sent, text))
 }
 
+/// Waits until the agent's first turn is over and in its transcript, which a respawn resumes it
+/// from. Idle alone doesn't say so: on macOS an agent was seen idle with its transcript still empty.
+fn first_turn_kept(daemon: &Daemon, agent: &str) -> Res<()> {
+    wait_within("the turn in its transcript", UP, || {
+        Ok(daemon.transcript(agent)?.contains(r#""type":"assistant""#))
+    })?;
+    daemon.doing_becomes(agent, ActivityValue::Idle, UP)
+}
+
 /// The model a Messages request names.
 fn model_of(request: &str) -> Option<String> {
     serde_json::from_str::<Value>(request)
@@ -132,24 +141,22 @@ fn claude_code_thinks_as_hard_as_its_launch_named_also_once_respawned_and_takes_
         let agent = launched.agent_id.to_string();
         daemon.agent_running(&agent)?;
         let first = turn(&daemon, &model, &launched, "Say one.")?;
-        daemon.doing_becomes(&agent, ActivityValue::Idle, UP)?;
+        first_turn_kept(&daemon, &agent)?;
         daemon.signal_agent(&agent, Signal::Sigkill)?;
         daemon.agent_becomes(&agent, AgentState::Exited)?;
-        let respawned =
-            daemon.agent_verb(&agent, "respawn", "again", json!({ "generation": 0 }))?;
+        let again = json!({ "idempotencyKey": "again", "generation": 0 });
+        // Read, so that a refusal fails here with what it says.
+        daemon
+            .call("POST", &format!("/v1/agents/{agent}/respawn"), Some(&again))?
+            .json::<Value>()?;
         daemon.agent_running(&agent)?;
         let second = turn(&daemon, &model, &launched, "Say two.")?;
         let shown = daemon.shown_agent(&agent)?.effort;
         let efforts =
             [first, second].map(|asked| asked.last().and_then(|request| effort_of(request)));
-        Ok((
-            refused,
-            respawned,
-            shown.map(|e| e.as_str().to_owned()),
-            efforts,
-        ))
+        Ok((refused, shown.map(|e| e.as_str().to_owned()), efforts))
     };
-    let (refused, respawned, shown, efforts) = daemon.explained(run()).unwrap();
+    let (refused, shown, efforts) = daemon.explained(run()).unwrap();
     assert_eq!(refused.0, 400, "{}", refused.1);
     assert!(
         refused
@@ -159,7 +166,7 @@ fn claude_code_thinks_as_hard_as_its_launch_named_also_once_respawned_and_takes_
         refused.1
     );
     let low = || Some("low".to_owned());
-    assert_eq!((respawned, shown, efforts), (200, low(), [low(), low()]));
+    assert_eq!((shown, efforts), (low(), [low(), low()]));
 }
 
 #[test]
@@ -277,10 +284,7 @@ fn carries_on_a_past_conversation_from_a_copy_leaving_the_original_and_a_new_lau
         let agent = first.agent_id.to_string();
         daemon.agent_running(&agent)?;
         turn(&daemon, &model, &first, "Remember the word kestrel.")?;
-        wait_within("the turn in its transcript", UP, || {
-            Ok(daemon.transcript(&agent)?.contains(r#""type":"assistant""#))
-        })?;
-        daemon.doing_becomes(&agent, ActivityValue::Idle, UP)?;
+        first_turn_kept(&daemon, &agent)?;
         let original = daemon
             .shown_agent(&agent)?
             .external_ref
