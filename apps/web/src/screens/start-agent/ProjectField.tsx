@@ -1,9 +1,7 @@
-import { Button } from "@bazhen/web-ui/Button.tsx";
-import { Icon } from "@bazhen/web-ui/Icon.tsx";
-import { type KeyboardEvent, useId, useRef, useState } from "react";
-import { flushSync } from "react-dom";
+import { type KeyboardEvent, useState } from "react";
 import { type Project, projectName } from "../../shell/project.tsx";
 import { foundByName } from "../../subjects/place.ts";
+import { PickField, usePick } from "./PickField.tsx";
 
 /** What choosing `project` means: a folder to give, or the agents it has. */
 function noteOf({ isNone, agents }: Project): string {
@@ -21,63 +19,36 @@ export interface ProjectFieldProps {
   readonly onChoose: (choice: Project) => void;
 }
 
-/** A button that says the project chosen, and opens the list to choose another under it. */
-export function ProjectField(props: ProjectFieldProps) {
-  const { choices, current, isDisabled, onChoose } = props;
-  const id = useId();
-  const button = useRef<HTMLButtonElement>(null);
-  const [isOpen, setOpen] = useState(false);
-  const close = () => {
-    flushSync(() => setOpen(false));
-    button.current?.focus();
-  };
+/** The project chosen, and the list to choose another. */
+export function ProjectField({ choices, current, isDisabled, onChoose }: ProjectFieldProps) {
+  const pick = usePick();
   return (
-    <div className="start-agent-field start-agent-project">
-      <span aria-hidden="true" className="start-agent-label">
-        Project
-      </span>
-      <Button
-        ref={button}
-        aria-expanded={isOpen}
-        {...(isOpen ? { "aria-controls": id } : {})}
+    <div className="start-agent-field start-agent-pick start-agent-project">
+      <PickField
+        label="Project"
+        chosen={current?.name ?? projectName("")}
         isDisabled={isDisabled}
-        onPress={() => setOpen(!isOpen)}
+        pick={pick}
       >
-        <span className="visually-hidden">Project: </span>
-        <span className="start-agent-project-name">{current?.name ?? projectName("")}</span>
-        <Icon name="chevron-down" size="sm" />
-      </Button>
-      {isOpen && !isDisabled && (
         <ProjectList
-          id={id}
           choices={choices}
           current={current}
-          onClose={close}
           onChoose={(choice) => {
-            close();
+            pick.close();
             onChoose(choice);
           }}
         />
-      )}
+      </PickField>
     </div>
   );
 }
 
-interface ProjectListProps extends Pick<ProjectFieldProps, "choices" | "current" | "onChoose"> {
-  readonly id: string;
-  readonly onClose: () => void;
-}
+type ProjectListProps = Pick<ProjectFieldProps, "choices" | "current" | "onChoose">;
 
 /** Drawn only while it is open, so each opening starts with no filter. */
-function ProjectList({ id, choices, current, onChoose, onClose }: ProjectListProps) {
+function ProjectList({ choices, current, onChoose }: ProjectListProps) {
   const [filter, setFilter] = useState("");
   const found = foundByName(choices, filter, ({ name }) => name);
-  const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key !== "Escape") return;
-    // Escape closes the list alone, and not the dialog it is in.
-    event.stopPropagation();
-    onClose();
-  };
   const onFilterKeyDown = (event: KeyboardEvent) => {
     if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
     // Enter chooses, and doesn't start the agent as it does in the form's other fields.
@@ -86,7 +57,7 @@ function ProjectList({ id, choices, current, onChoose, onClose }: ProjectListPro
     if (first !== undefined) onChoose(first);
   };
   return (
-    <div id={id} className="start-agent-projects" onKeyDown={onKeyDown}>
+    <>
       <input
         autoFocus
         aria-label="Filter projects"
@@ -110,13 +81,13 @@ function ProjectList({ id, choices, current, onChoose, onClose }: ProjectListPro
                 aria-current={choice.id === current?.id ? "true" : undefined}
                 onClick={() => onChoose(choice)}
               >
-                <span className="start-agent-project-row">{choice.name}</span>{" "}
-                <span className="start-agent-project-note">{noteOf(choice)}</span>
+                <span className="start-agent-choice">{choice.name}</span>{" "}
+                <span className="start-agent-choice-note">{noteOf(choice)}</span>
               </button>
             </li>
           ))}
         </ul>
       )}
-    </div>
+    </>
   );
 }
