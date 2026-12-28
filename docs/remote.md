@@ -108,6 +108,11 @@ removing take a mouse for now.
 A red number counts what needs you on that computer, and the app's icon counts all of it. One that
 can't be reached has no number.
 
+While you have the app before you, a computer it doesn't show counts as seen too: its page tells you
+here, and that computer sends [no alert to your phone](programs.md#an-alert-on-your-phone) for the
+first 5 minutes. For that the app tells the page that you are there, and nothing else. The Bazhen
+there must be as new as the app, or it sends the alert at once.
+
 Click a notification, and the app shows the computer it came from. The app can't tell such a click
 from a page that comes up by itself, so another computer's page doesn't get what you type until you
 click in it or in the strip, or press its key. Leave it within 10 seconds, and it can't come up

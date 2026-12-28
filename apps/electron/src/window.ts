@@ -26,6 +26,7 @@ import { greetingOf } from "./remote/line.ts";
 import { shownLine } from "./remote/lines.ts";
 import { isDestination } from "./remote/ssh.ts";
 import { openWorld } from "./remote/world.ts";
+import { AGAIN_MS, attend, sight } from "./sight.ts";
 import { STRIP_WIDTH, onGround, stripBody, stripPage } from "./strip.ts";
 import { countIn } from "./title.ts";
 
@@ -145,6 +146,9 @@ export function openWindow(socket: string, uid: number, spellcheck: boolean): Ba
     ...(form === null ? [] : [form.view]),
     ...others().map(({ view }) => view()),
   ];
+  /** The computers' pages that aren't shown. */
+  const hidden = () =>
+    [homeView, ...others().map(({ view }) => view())].filter((view) => view !== seen());
   const others = () => [...seats.values()].flatMap(({ other }) => (other === null ? [] : [other]));
 
   const paint = () => {
@@ -210,10 +214,34 @@ export function openWindow(socket: string, uid: number, spellcheck: boolean): Ba
   const came = (id: string) => {
     if (shown === id && window.isFocused()) aim();
   };
+  // The page shown says itself whether it is in sight. The others would have their Bazhen alert the
+  // person elsewhere at once, though they sit here. The app's own strip is asked, not a page of
+  // another computer, which could keep the others' alerts back.
+  const sits = sight(
+    async () =>
+      strip !== null &&
+      seats.size > 0 &&
+      !window.isDestroyed() &&
+      window.isVisible() &&
+      !window.isMinimized() &&
+      (await strip.isInSight()),
+    (isThere) => {
+      if (window.isDestroyed()) return;
+      for (const { webContents } of hidden()) void attend(webContents, isThere);
+    },
+  );
+  /** Has the page in `view` hear it as it is loaded too, if it isn't shown. */
+  const tellOnceLoaded = (view: WebContentsView) => {
+    view.webContents.on("did-finish-load", () => {
+      if (sits.isThere() && view !== seen()) void attend(view.webContents, true);
+    });
+  };
   /** Has exactly one page in sight, and all else follow it. */
   const settle = () => {
     if (seats.size > 0) strip ??= stripMade();
     const at = seen();
+    // Before it is hidden, so that it is never out of sight for its Bazhen.
+    if (sits.isThere()) for (const { webContents } of hidden()) void attend(webContents, true);
     strip?.view.setVisible(seats.size > 0);
     form?.view.setVisible(adding !== null);
     homeView.setVisible(at === homeView);
@@ -222,6 +250,7 @@ export function openWindow(socket: string, uid: number, spellcheck: boolean): Ba
     draw();
     paint();
     retitle();
+    void sits.look();
   };
   const turnTo = (id: string) => {
     if (id !== shown) left();
@@ -282,6 +311,7 @@ export function openWindow(socket: string, uid: number, spellcheck: boolean): Ba
     const view = other.view();
     contentView.addChildView(view);
     takeKeys(view);
+    tellOnceLoaded(view);
     view.webContents.on("input-event", (_event, { type }) => {
       if (shown === id && (type === "mouseDown" || type === "gestureTap")) isPushed = false;
     });
@@ -516,16 +546,24 @@ export function openWindow(socket: string, uid: number, spellcheck: boolean): Ba
   const { contentView } = window;
   contentView.addChildView(homeView);
   takeKeys(homeView);
+  tellOnceLoaded(homeView);
   contentView.on("bounds-changed", fit);
   for (const kept of computers.all()) seat(kept);
   settle();
 
   window.on("focus", aim);
   window.on("blur", left);
+  const look = () => void sits.look();
+  window.on("show", look);
+  window.on("hide", look);
+  window.on("minimize", look);
+  window.on("restore", look);
+  const looking = setInterval(look, AGAIN_MS);
   powerMonitor.on("resume", () => {
     for (const other of others()) other.check();
   });
   window.on("closed", () => {
+    clearInterval(looking);
     // Electron leaves the page of a view running when its window goes.
     homeView.webContents.close();
     for (const own of [strip, form]) own?.view.webContents.close();

@@ -65,6 +65,11 @@ export interface ClientEnv extends Company {
   onVisibility(listener: () => void): () => void;
   /** Calls `listener` when the device comes back online; answers a function that stops it. */
   onOnline(listener: () => void): () => void;
+  /**
+   * Calls `listener` as the desktop app says whether the person has it before them, though it shows
+   * another computer's page than this one; answers a function that stops it.
+   */
+  onAttended(listener: (isAttended: boolean) => void): () => void;
   /** A fresh idempotency key. */
   newKey(): string;
   /** The protocol this page was built for. */
@@ -165,6 +170,8 @@ export interface Client {
 }
 
 export const VIEWS_PATH = "/v1/views";
+/** How long the desktop app's word holds that the person is at it: as long as a page's does. */
+const ATTENDED_FOR_MS = 2 * VISIBILITY_HEARTBEAT_MS;
 export const FIRST_RETRY_MS = 500;
 /** How long a socket stays up before the waits start again from `FIRST_RETRY_MS`. */
 export const STEADY_MS = 10_000;
@@ -230,6 +237,8 @@ export function createClient(env: ClientEnv): Client {
   const retries = createRetry(FIRST_RETRY_MS, () => env.random());
   let retry: number | null = null;
   let heartbeat: number | null = null;
+  /** Until when the person counts as sitting at the desktop app, with this page hidden in it. */
+  let attendedUntil = 0;
   let steady: number | null = null;
   /** Ends the wait for the health asked as the socket opened. */
   let check: number | null = null;
@@ -372,7 +381,21 @@ export function createClient(env: ClientEnv): Client {
   }
 
   function sendVisibility(): void {
-    send({ type: "visibility", visible: env.visible() });
+    send({ type: "visibility", visible: env.visible() || env.now() < attendedUntil });
+  }
+
+  function cameOrWent(): void {
+    if (env.visible()) attendedUntil = 0;
+    sendVisibility();
+  }
+
+  /**
+   * The person sits at the app, which counts there as this page in sight: they see its number and
+   * its notifications. All else goes on as out of sight.
+   */
+  function attended(isAttended: boolean): void {
+    attendedUntil = isAttended ? env.now() + ATTENDED_FOR_MS : 0;
+    if (!env.visible()) sendVisibility();
   }
 
   function beat(): void {
@@ -534,7 +557,10 @@ export function createClient(env: ClientEnv): Client {
       stopped = false;
       saidDown = probedDown = isRefused = false;
       retries.reset();
-      unlisten = env.onVisibility(sendVisibility);
+      const stops = [env.onVisibility(cameOrWent), env.onAttended(attended)];
+      unlisten = () => {
+        for (const stop of stops) stop();
+      };
       reach.start();
       connect();
     },
