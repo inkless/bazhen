@@ -3,7 +3,7 @@ import { Button } from "@bazhen/web-ui/Button.tsx";
 import { useEffect, useId, useRef } from "react";
 import type { ModelLists, OfferedModels } from "../../subjects/models.ts";
 import { failureOf } from "../needs-you/NeedRowView.tsx";
-import { modelsOf, type StartWith } from "./start-with.ts";
+import { modelsOf, ownDefault, type StartWith } from "./start-with.ts";
 
 /** The models of `found`, none until they are read. */
 const listedIn = (found: OfferedModels) => (found.status === "ready" ? found.models : []);
@@ -22,6 +22,8 @@ function choiceWords({ startWith, model, isContinued }: ModelFieldProps): string
   if (isContinued) {
     return `Default leaves the model to ${name}, which may keep the conversation's own.`;
   }
+  const own = ownDefault(startWith);
+  if (own !== null) return `Default is ${own}, as config.toml says for ${name}.`;
   return launcher === null
     ? `Default is the model that ${name}'s own settings pick.`
     : `Default is the model that ${name} picks.`;

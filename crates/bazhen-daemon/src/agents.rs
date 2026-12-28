@@ -483,6 +483,24 @@ fn launcher_of(
     name.map(|name| now.launchers.find(name, tool)).transpose()
 }
 
+/// Refuses a `launch` that what is recorded by now speaks against: who starts it, what it goes
+/// through, or the session it goes on with.
+fn check_recorded(reads: bazhen_store::Reads<'_>, launch: &Recording) -> Result<(), AgentError> {
+    if let Some(by) = &launch.launched_by {
+        check_launcher_live(reads, by)?;
+        check_launchers_mode(reads, by, launch)?;
+    }
+    if let Some(through) = &launch.launcher
+        && launch.by_person
+    {
+        check_launcher_shown(reads, through)?;
+    }
+    if let Some(work) = &launch.remote {
+        check_free(reads, work)?;
+    }
+    Ok(())
+}
+
 /// Refuses a launch by `by` once it has ended.
 fn check_launcher_live(reads: bazhen_store::Reads<'_>, by: &AgentId) -> Result<(), AgentError> {
     match reads.agent_state(by.as_str())? {
@@ -653,6 +671,7 @@ struct Settled {
     prompt: Composed,
     compact_window_tokens: Option<u32>,
     model: Option<ModelName>,
+    effort: Option<Effort>,
     /// Whether its effort is still to be checked, once the harness's server is up.
     effort_unchecked: bool,
     /// Where it works, for one on another computer.
@@ -1270,6 +1289,11 @@ impl Agents {
                 Composed::naming(&self.told(BTreeMap::new()).await?.prompt, folder.as_deref())
             }
         };
+        // A session it goes on with has a model and an effort of its own.
+        let (model, effort) = match found.filter(|_| req.session.is_none()) {
+            Some(found) => found.starts_on(req.model.as_ref(), req.effort.as_ref()),
+            None => (req.model.clone(), req.effort.clone()),
+        };
         Ok(Settled {
             cwd,
             worktree,
@@ -1277,7 +1301,8 @@ impl Agents {
             folder,
             prompt,
             compact_window_tokens: req.compact_window_tokens.or(self.in_force().shorten_at),
-            model: req.model.clone(),
+            model,
+            effort,
             effort_unchecked,
             remote: None,
         })
@@ -1324,6 +1349,7 @@ impl Agents {
             prompt,
             compact_window_tokens,
             model,
+            effort,
             effort_unchecked,
             remote,
         } = settled;
@@ -1340,7 +1366,7 @@ impl Agents {
             prompt,
             compact_window_tokens,
             model: model.clone(),
-            effort: req.effort.clone(),
+            effort: effort.clone(),
             permission_mode: req.permission_mode,
             launcher: found
                 .as_ref()
@@ -1380,7 +1406,7 @@ impl Agents {
             rows: req.rows,
             compact_window_tokens,
             model,
-            effort: req.effort.clone(),
+            effort,
             effort_unchecked,
             permission_mode: req.permission_mode,
             launcher: found.map(|found| found.launcher),
@@ -1889,18 +1915,7 @@ fn record<A, E>(
         return Ok(Err(prior));
     }
     let reads = w.reads();
-    if let Some(by) = &launch.launched_by {
-        check_launcher_live(reads, by)?;
-        check_launchers_mode(reads, by, &launch)?;
-    }
-    if let Some(through) = &launch.launcher
-        && launch.by_person
-    {
-        check_launcher_shown(reads, through)?;
-    }
-    if let Some(work) = &launch.remote {
-        check_free(reads, work)?;
-    }
+    check_recorded(reads, &launch)?;
     let (launcher, launcher_digest) = launch
         .launcher
         .map(|through| (through.name, through.digest))
@@ -1951,8 +1966,8 @@ fn record<A, E>(
                 runtime: Some(RUNTIME.to_owned()),
                 prompt_hash: Some(prompt.hash.clone()),
                 compact_window_tokens: launch.compact_window_tokens,
-                model: launch.model,
-                effort: launch.effort,
+                model: launch.model.clone(),
+                effort: launch.effort.clone(),
                 permission_mode: launch.permission_mode,
                 launcher,
                 launcher_digest: launcher_digest.filter(|_| launch.by_person),
@@ -1965,6 +1980,8 @@ fn record<A, E>(
         agent_id: launch.agent,
         terminal_id: Some(launch.terminal),
         event_ids: vec![id],
+        model: launch.model,
+        effort: launch.effort,
     };
     w.remember(
         key,
@@ -3289,6 +3306,75 @@ pub(crate) mod tests {
         assert_eq!(
             asked.first().map(|asked| asked.effort.clone()),
             Some(Effort::parse("max"))
+        );
+    }
+
+    /// Agents on `stub`, new ones through `gateway` on `big` at `high`.
+    fn behind_gateway_on_big(stub: &StubHarness) -> Fixture {
+        setup_with(Setup {
+            harnesses: stub.served_as(HarnessId::ClaudeCode),
+            launchers: gateway(&["wrapper", "claude"]).on(Some("big"), Some("high")),
+            ..Setup::default()
+        })
+    }
+
+    #[test]
+    fn starts_on_the_launcher_s_model_and_effort_unless_the_launch_names_its_own() {
+        let stub = StubHarness::new(pull());
+        let f = behind_gateway_on_big(&stub);
+        let started = |key: &str, model: Option<&str>, effort: Option<&str>| {
+            let asked = LaunchAgentRequest {
+                model: model.and_then(ModelName::parse),
+                effort: effort.and_then(Effort::parse),
+                ..through_gateway(key)
+            };
+            let answer = runtime().block_on(f.launch(asked)).unwrap();
+            let asked = stub.launches.lock().unwrap().last().unwrap().clone();
+            let reader = f.store.reader().unwrap();
+            let id = answer.agent_id.as_str();
+            let kept = reader.reads().agent_launch(id).unwrap().unwrap();
+            let on = (answer.model, answer.effort);
+            assert_eq!(
+                (asked.model, asked.effort),
+                on,
+                "what its harness was asked"
+            );
+            assert_eq!((kept.model, kept.effort), on, "what a restart goes by");
+            on
+        };
+        let on = |model, effort| (ModelName::parse(model), Effort::parse(effort));
+        assert_eq!(
+            [
+                started("k-1", None, None),
+                started("k-2", None, Some("low")),
+                started("k-3", Some("big"), None),
+                started("k-4", Some("small"), None),
+                started("k-5", Some("small"), Some("low")),
+            ],
+            [
+                on("big", "high"),
+                on("big", "low"),
+                on("big", "high"),
+                (ModelName::parse("small"), None),
+                on("small", "low"),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_past_session_goes_on_with_neither_model_nor_effort_of_its_launcher() {
+        let stub = StubHarness::new(pull()).with_past(vec![past(PAST)]);
+        let f = behind_gateway_on_big(&stub);
+        let asked = LaunchAgentRequest {
+            launcher: LauncherName::parse("gateway"),
+            launcher_digest: Some(gateway_digest(&["wrapper", "claude"])),
+            ..on_past("k-1", PAST)
+        };
+        let answer = runtime().block_on(f.launch(asked)).unwrap();
+        let launched = f.last("agent.launched");
+        assert_eq!(
+            (answer.model, launched.get("model"), launched.get("effort")),
+            (None, None, None)
         );
     }
 

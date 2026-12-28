@@ -294,9 +294,12 @@ impl Agents {
             .await?;
         let start = req.remote.clone().unwrap_or_default();
         let new = start.session.is_none();
-        let model = req.model.clone().or_else(|| found.model.clone());
-        let model = model.filter(|_| new);
-        if req.effort.is_some() && model.is_none() {
+        let (model, effort) = if new {
+            found.starts_on(req.model.as_ref(), req.effort.as_ref())
+        } else {
+            (None, None)
+        };
+        if effort.is_some() && model.is_none() {
             let harness = self.harness_at(&ServerId::own(ELSEWHERE))?;
             harness.lone_effort().map_err(AgentError::Invalid)?;
         }
@@ -320,7 +323,7 @@ impl Agents {
         };
         if let Some(model) = &model {
             let offered = looked.models.as_deref().unwrap_or_default();
-            let effort = req.effort.as_ref().map(Effort::as_str);
+            let effort = effort.as_ref().map(Effort::as_str);
             check_model(name, model, effort, offered)?;
         }
         // It is in no folder here, so for a person none says its project either.
@@ -336,6 +339,7 @@ impl Agents {
             prompt: Composed::given(""),
             compact_window_tokens: None,
             model,
+            effort,
             // Checked above, against what the other computer lists.
             effort_unchecked: false,
             remote: Some(RemoteWork {

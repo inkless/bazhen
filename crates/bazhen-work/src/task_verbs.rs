@@ -615,6 +615,8 @@ async fn created(
                     agent_id: None,
                     event_ids: vec![made.event],
                     notice: None,
+                    model: None,
+                    effort: None,
                 })
             })
         })

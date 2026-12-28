@@ -467,6 +467,23 @@ pub struct CreateTaskResponse {
     )]
     #[cfg_attr(feature = "schema", schemars(with = "String"))]
     pub notice: Option<String>,
+    /// The model that agent was started on, as a launch's answer says it. A repeat of the request
+    /// leaves it out.
+    #[serde(
+        default,
+        deserialize_with = "crate::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "ModelName"))]
+    pub model: Option<ModelName>,
+    /// The effort it was started at, likewise.
+    #[serde(
+        default,
+        deserialize_with = "crate::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "Effort"))]
+    pub effort: Option<Effort>,
 }
 
 /// `POST /v1/tasks/:id/finish`.

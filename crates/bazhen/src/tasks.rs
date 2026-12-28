@@ -1151,6 +1151,12 @@ impl Verb<'_> {
             Some(project) => format!(" in {}", printable(project)),
         };
         let done = started(&format!("{done} {}{within}", made(r)), self.on(r));
+        let runs = lifecycle::on_model(r.model.as_ref(), r.effort.as_ref());
+        let done = if runs.is_empty() {
+            done
+        } else {
+            format!("{done}, which runs{runs}")
+        };
         match &r.notice {
             Some(notice) => format!("{done}\n{}", printable(notice)),
             None => done,

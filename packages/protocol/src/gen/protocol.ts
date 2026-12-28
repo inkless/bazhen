@@ -933,7 +933,7 @@ export type ConfigLists = z.infer<typeof ConfigLists>;
 export const Containment = z.discriminatedUnion("state", [z.object({ oomPolicy: z.boolean(), state: z.literal("scoped"), swap: MemoryCap, systemd: z.number().int().min(1).max(9007199254740991), terminal: MemoryCap, total: MemoryCap }), z.object({ state: z.literal("uncontained"), why: z.string() }), z.object({ state: z.literal("unchecked") })]);
 export type Containment = z.infer<typeof Containment>;
 
-export const CreateTaskResponse = z.object({ agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).optional(), assignmentId: z.string().regex(new RegExp("^asgn_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), eventIds: z.array(EventId), notice: z.string().optional(), project: z.string().optional(), shortId: z.string().regex(new RegExp("^[A-Z]{1,4}-[1-9][0-9]{0,8}$")).optional(), taskId: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")) });
+export const CreateTaskResponse = z.object({ agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).optional(), assignmentId: z.string().regex(new RegExp("^asgn_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), effort: Effort.optional(), eventIds: z.array(EventId), model: ModelName.optional(), notice: z.string().optional(), project: z.string().optional(), shortId: z.string().regex(new RegExp("^[A-Z]{1,4}-[1-9][0-9]{0,8}$")).optional(), taskId: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")) });
 export type CreateTaskResponse = z.infer<typeof CreateTaskResponse>;
 
 export const DefaultAgentNameRequest = z.object({ cwd: z.string().min(1), project: NameOrNone.optional() });
@@ -1056,13 +1056,13 @@ export type Launch = z.infer<typeof Launch>;
 export const LaunchAgentRequest = z.object({ cols: z.number().int().min(2).max(1000).optional(), compactWindowTokens: CompactWindowTokens.optional(), cwd: z.string().min(1), effort: Effort.optional(), harness: HarnessId, idempotencyKey: IdempotencyKey, instructions: LaunchInstructions.optional(), launcher: LauncherName.optional(), launcherDigest: z.string().regex(new RegExp("^[0-9a-f]{64}$")).optional(), model: ModelName.optional(), name: AgentName.optional(), permissionMode: PermissionMode.optional(), project: NameOrNone.optional(), remote: RemoteStart.optional(), rows: z.number().int().min(2).max(1000).optional(), session: PastSessionId.optional() }).refine(checks.permissionModeFitsHarness, checks.permissionModeFitsHarness.message);
 export type LaunchAgentRequest = z.infer<typeof LaunchAgentRequest>;
 
-export const LaunchAgentResponse = z.object({ agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), eventIds: z.array(EventId), terminalId: z.string().regex(new RegExp("^term_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable() });
+export const LaunchAgentResponse = z.object({ agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), effort: Effort.optional(), eventIds: z.array(EventId), model: ModelName.optional(), terminalId: z.string().regex(new RegExp("^term_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable() });
 export type LaunchAgentResponse = z.infer<typeof LaunchAgentResponse>;
 
 export const LinkLabel = z.object({ text: z.string(), tone: Tone });
 export type LinkLabel = z.infer<typeof LinkLabel>;
 
-export const ListedLauncher = z.object({ command: z.array(z.string()), digest: z.string().regex(new RegExp("^[0-9a-f]{64}$")).nullable(), harness: HarnessId.nullable(), models: z.array(ModelName), name: LauncherName, problem: z.string().nullable(), remote: z.boolean().default(false), started: LauncherStarted });
+export const ListedLauncher = z.object({ command: z.array(z.string()), digest: z.string().regex(new RegExp("^[0-9a-f]{64}$")).nullable(), effort: Effort.optional(), harness: HarnessId.nullable(), model: ModelName.optional(), models: z.array(ModelName), name: LauncherName, problem: z.string().nullable(), remote: z.boolean().default(false), started: LauncherStarted });
 export type ListedLauncher = z.infer<typeof ListedLauncher>;
 
 export const Message = z.object({ agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), id: z.string().regex(new RegExp("^msg_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), state: MailboxState });

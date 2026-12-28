@@ -1031,6 +1031,23 @@ pub struct LaunchAgentResponse {
     pub terminal_id: Option<TerminalId>,
     #[cfg_attr(feature = "schema", schemars(with = "Vec<crate::schema::EventId>"))]
     pub event_ids: Vec<u64>,
+    /// The model the agent was started on, asked for or its launcher's own; left out where neither
+    /// names one, which leaves it to the harness or to the session it goes on with.
+    #[serde(
+        default,
+        deserialize_with = "crate::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "ModelName"))]
+    pub model: Option<ModelName>,
+    /// The effort it was started at, likewise.
+    #[serde(
+        default,
+        deserialize_with = "crate::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "Effort"))]
+    pub effort: Option<Effort>,
 }
 
 /// `POST /v1/agents/default-name`: the folder and project a launch would be asked for.
@@ -1179,6 +1196,22 @@ pub struct ListedLauncher {
     /// The models `config.toml` offers for it, which `GET /v1/harnesses/:harness/models` doesn't
     /// know of.
     pub models: Vec<ModelName>,
+    /// The model a new session through it starts on where the launch names none.
+    #[serde(
+        default,
+        deserialize_with = "crate::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "ModelName"))]
+    pub model: Option<ModelName>,
+    /// The effort it starts at then. A launch that names another model goes without it.
+    #[serde(
+        default,
+        deserialize_with = "crate::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "Effort"))]
+    pub effort: Option<Effort>,
     /// Whether its sessions are on another computer, where its command says a server is: a launch
     /// through it says where in `remote`, and `GET /v1/launchers/:name/sessions` lists them.
     #[serde(default)]
@@ -1210,6 +1243,8 @@ impl std::fmt::Debug for ListedLauncher {
             .field("harness", &self.harness)
             .field("command", &self.command.len())
             .field("models", &self.models)
+            .field("model", &self.model)
+            .field("effort", &self.effort)
             .field("remote", &self.remote)
             .field("started", &self.started)
             .field("digest", &self.digest)

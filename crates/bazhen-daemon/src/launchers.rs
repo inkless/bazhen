@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use bazhen_harness::{ELSEWHERE, Harnesses, Launcher, LauncherFile, OwnProgram, own_program};
 use bazhen_protocol::agents::{HarnessId, LauncherStarted, LaunchersResponse, ListedLauncher};
-use bazhen_protocol::names::{LauncherName, ModelName};
+use bazhen_protocol::names::{Effort, LauncherName, ModelName};
 use sha2::{Digest as _, Sha256};
 
 use crate::agent_cli::Search;
@@ -70,13 +70,28 @@ pub(crate) struct Found {
     pub(crate) digest: String,
     /// Whether its command finds a server on another computer, where its agents' sessions are.
     pub(crate) remote: bool,
-    /// The model of a new session there, where the launch names none.
+    /// The model and the effort a new session starts on, where the launch names none.
     pub(crate) model: Option<ModelName>,
+    pub(crate) effort: Option<Effort>,
+}
+
+impl Found {
+    /// What a new session starts on: the `model` and `effort` its launch names, else the launcher's
+    /// own. Its effort was chosen for its model, so a launch that names another goes without.
+    pub(crate) fn starts_on(
+        &self,
+        model: Option<&ModelName>,
+        effort: Option<&Effort>,
+    ) -> (Option<ModelName>, Option<Effort>) {
+        let own = model.is_none_or(|model| self.model.as_ref() == Some(model));
+        let effort = effort.or_else(|| self.effort.as_ref().filter(|_| own));
+        (model.or(self.model.as_ref()).cloned(), effort.cloned())
+    }
 }
 
 /// What a person who starts launcher `name` says yes to, as one digest: its name, its tool and
-/// each word of its command, so that a change to any is another launcher. Its models only fill a
-/// form.
+/// each word of its command, so that a change to any is another launcher. Its models, and the model
+/// and effort its sessions start on, run nothing else.
 fn digest(name: &LauncherName, of: &NamedLauncher) -> String {
     use std::fmt::Write as _;
     let mut hash = Sha256::new();
@@ -164,6 +179,8 @@ impl Launchers {
             tool,
             command: command.iter().map(|&word| word.to_owned()).collect(),
             models: Vec::new(),
+            model: None,
+            effort: None,
             remote: false,
         };
         let ready = Ready {
@@ -182,7 +199,16 @@ impl Launchers {
     pub(crate) fn remote(mut self, model: Option<&str>) -> Self {
         for ready in self.named.values_mut().flatten() {
             ready.read.remote = true;
-            ready.read.models = model.and_then(ModelName::parse).into_iter().collect();
+        }
+        self.on(model, None)
+    }
+
+    /// The same, a new session on `model` at `effort`.
+    #[cfg(test)]
+    pub(crate) fn on(mut self, model: Option<&str>, effort: Option<&str>) -> Self {
+        for ready in self.named.values_mut().flatten() {
+            ready.read.model = model.and_then(ModelName::parse);
+            ready.read.effort = effort.and_then(Effort::parse);
         }
         self
     }
@@ -244,6 +270,8 @@ impl Launchers {
                 harness: read.map(|read| read.tool),
                 command: read.map_or_else(Vec::new, |read| read.command.clone()),
                 models: read.map_or_else(Vec::new, |read| read.models.clone()),
+                model: read.and_then(|read| read.model.clone()),
+                effort: read.and_then(|read| read.effort.clone()),
                 remote: read.is_some_and(|read| read.remote),
                 started: started.get(name).copied().unwrap_or(LauncherStarted::No),
                 digest: read.map(|read| digest(name, read)),
@@ -293,12 +321,8 @@ impl Launchers {
             },
             digest: digest(name, &ready.read),
             remote: ready.read.remote,
-            model: ready
-                .read
-                .models
-                .first()
-                .filter(|_| ready.read.remote)
-                .cloned(),
+            model: ready.read.model.clone(),
+            effort: ready.read.effort.clone(),
         })
     }
 
@@ -514,6 +538,8 @@ mod tests {
             tool,
             command: command.iter().map(|&word| word.to_owned()).collect(),
             models: Vec::new(),
+            model: None,
+            effort: None,
             remote: false,
         }
     }
@@ -723,6 +749,8 @@ mod tests {
         assert!(!changed.contains(&of));
         let models = NamedLauncher {
             models: vec![ModelName::parse("big").unwrap()],
+            model: ModelName::parse("big"),
+            effort: Effort::parse("high"),
             ..mine
         };
         assert_eq!(digest(&named("mine"), &models), of);

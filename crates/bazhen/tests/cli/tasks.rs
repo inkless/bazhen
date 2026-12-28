@@ -461,6 +461,30 @@ const THROUGH_GATEWAY: [&[&str]; 3] = [
 ];
 
 #[test]
+fn start_and_create_say_the_model_and_effort_the_agent_runs_on() -> Res<()> {
+    let s = Scene::new()?;
+    let mut answer = starts(&s, None)?;
+    answer["model"] = json!("maker-big-5");
+    answer["effort"] = json!("high");
+    s.daemon
+        .answer::<tasks::CreateTaskResponse>(&start_route(), answer.clone())?
+        .answer::<tasks::CreateTaskResponse>("POST /v1/tasks", answer)?;
+    let start = ["tasks", "start", TASK, "--launch", "codex"];
+    let create = [
+        "tasks", "create", "--title", "t", "--brief", "b", "--launch", "codex",
+    ];
+    for (argv, done) in [(&start[..], "started"), (&create[..], "created")] {
+        assert_eq!(
+            s.bazhen(argv)?.stdout,
+            format!(
+                "{done} {TASK} on LK-214 ({OTHER}), which runs on maker-big-5 at high effort\n"
+            )
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn start_and_create_take_a_launchers_name_alone_and_start_the_harness_it_names() -> Res<()> {
     let s = Scene::new()?;
     launchers(&s, "claude-code")?;

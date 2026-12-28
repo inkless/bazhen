@@ -21,8 +21,8 @@ use bazhen_protocol::names::LauncherName;
 
 use crate::config::check::read;
 use crate::config::{
-    ApproverSettings, Config, InvalidConfig, NamedComputers, NamedLaunchers, NamedPrograms,
-    RemindAt, Settings, notebook_of, regular_config_bytes,
+    ApproverSettings, Config, InvalidConfig, NamedComputers, NamedLauncher, NamedLaunchers,
+    NamedPrograms, RemindAt, Settings, notebook_of, regular_config_bytes,
 };
 use crate::keep::Rule;
 use crate::keys::KEYS;
@@ -293,7 +293,7 @@ impl Applier {
 }
 
 /// `read` with each launcher that starts a server, or did when the daemon `started`, held back where
-/// it changed since, with the names of those. One whose server the start began stays as it was: the
+/// what it runs changed since, with the names of those. One whose server the start began stays as it was: the
 /// command that runs is the start's, so another shown here would have the owner confirm one that
 /// isn't it. Any other has no server, so nothing starts through it until the daemon starts again.
 fn hold_back(
@@ -301,6 +301,10 @@ fn hold_back(
     mut read: NamedLaunchers,
     runs_a_server: impl Fn(HarnessId) -> bool,
 ) -> (NamedLaunchers, Vec<LauncherName>) {
+    let runs = |entry: Option<&Result<NamedLauncher, String>>| {
+        let entry = entry.map(Result::as_ref);
+        entry.map(|entry| entry.map(|read| (read.tool, read.command.clone())).ok())
+    };
     let names: BTreeSet<_> = started.named.keys().chain(read.named.keys()).collect();
     let held: Vec<_> = names
         .into_iter()
@@ -311,7 +315,7 @@ fn hold_back(
                 .flatten()
                 .flatten()
                 .any(|entry| runs_a_server(entry.tool));
-            serves && was != now
+            serves && runs(was) != runs(now)
         })
         .cloned()
         .collect();

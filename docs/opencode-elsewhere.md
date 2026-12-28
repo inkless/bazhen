@@ -12,6 +12,7 @@ tool = "opencode"
 server = ["devbox-server"] # the command that says where the server can be reached
 remote = true # its server is another computer's: the only kind opencode takes a launcher for
 model = "some-provider/some-model" # the model of new sessions; left out, opencode picks
+effort = "high" # how hard that model thinks, in one of its own words; only with a model
 ```
 
 Bazhen runs `server`, with nothing to type into it, each time it needs the way: when you list the

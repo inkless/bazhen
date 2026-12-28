@@ -290,3 +290,62 @@ fn an_agent_starts_another_through_a_launcher_it_changed_and_a_person_is_shown_i
     assert_eq!(theirs.code, Some(0), "{}", theirs.stderr);
     assert_eq!((refused, agents, seen), ([409, 409], (2, 2), 200));
 }
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn an_agent_starts_on_its_launchers_model_and_effort_and_restarts_on_them_though_the_file_changed()
+{
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeAnthropic::start().unwrap();
+    let daemon = daemon(&model, "exec").unwrap();
+    let run = || -> Res<_> {
+        let (telling, asked) = (daemon.home.join("telling"), daemon.home.join("asked"));
+        let wrapper = daemon.home.join("wrapper");
+        fs::write(
+            &telling,
+            format!("#!/bin/sh\necho \"$@\" > {asked:?}\nexec {wrapper:?} \"$@\"\n"),
+        )?;
+        fs::set_permissions(&telling, fs::Permissions::from_mode(0o755))?;
+        let applied = |model: &str| -> Res<()> {
+            daemon.write_config(&format!(
+                "[launchers.gateway]\ntool = \"claude-code\"\ncommand = [{:?}, \"claude\"]\n\
+                 model = {model:?}\neffort = \"high\"\n",
+                telling.display().to_string()
+            ))?;
+            let applied = daemon.bazhen(&["config", "apply"])?;
+            assert_eq!(applied.code, Some(0), "{}", applied.stderr);
+            Ok(())
+        };
+        applied("claude-first-1")?;
+        let work = daemon.work();
+        let made = daemon.bazhen(&[
+            "tasks", "create", "--title", "t", "--brief", "b", "--launch", "gateway", "--dir",
+            &work,
+        ])?;
+        let first = fs::read_to_string(&asked)?;
+        let task = printed_after(&made.out(), "created ")?;
+        let on = daemon.task_detail(&task)?.assignments.into_iter().next();
+        let agent = on.ok_or("nobody is on it")?.agent_id.to_string();
+        daemon.doing_becomes(&agent, ActivityValue::Idle, UP)?;
+
+        applied("claude-second-1")?;
+        daemon.signal_agent(&agent, Signal::Sigkill)?;
+        daemon.agent_becomes(&agent, AgentState::Exited)?;
+        let generation = daemon.shown_agent(&agent)?.generation;
+        let generation = json!({ "generation": generation });
+        daemon.agent_verb(&agent, "respawn", "respawn", generation)?;
+        daemon.doing_becomes(&agent, ActivityValue::Idle, UP)?;
+        Ok((made.out(), first, fs::read_to_string(&asked)?))
+    };
+    let (told, first, again) = daemon.explained(run()).unwrap();
+    assert!(
+        told.contains("which runs on claude-first-1 at high effort"),
+        "{told}"
+    );
+    for asked in [first, again] {
+        assert!(
+            asked.contains("--model claude-first-1") && asked.contains("--effort high"),
+            "{asked}"
+        );
+    }
+}

@@ -9,7 +9,7 @@ import { failureOf } from "../needs-you/NeedRowView.tsx";
 import { stepRows } from "../row-keys.ts";
 import { Problem } from "./fields.tsx";
 import type { RemoteChoice } from "./remote-choice.ts";
-import type { StartWith } from "./start-with.ts";
+import { ownDefault, type StartWith } from "./start-with.ts";
 
 export interface RemoteFieldsProps {
   readonly startWith: StartWith;
@@ -162,9 +162,14 @@ function NewSession({ startWith, choice, isDisabled, onAskAgain }: RemoteFieldsP
 }
 
 /** What a new session starts on when no model is picked. */
-function defaultWords({ name, launcher }: StartWith, isOffered: boolean | null): string {
-  const own = launcher?.models[0];
-  if (own === undefined) return `Default is the model that opencode picks on ${name}.`;
+function defaultWords(
+  startWith: StartWith,
+  isOffered: boolean | null,
+  isEffortPicked: boolean,
+): string {
+  const { name } = startWith;
+  const own = ownDefault(startWith, isEffortPicked);
+  if (own === null) return `Default is the model that opencode picks on ${name}.`;
   return isOffered === false
     ? `Default is ${own}, as config.toml says for ${name}, but it isn't offered there.`
     : `Default is ${own}, as config.toml says for ${name}.`;
@@ -203,7 +208,7 @@ function ModelThere({ startWith, choice, isDisabled, onAskAgain }: ModelTherePro
       </label>
       <p id={id} className="start-agent-hint">
         {model === null
-          ? defaultWords(startWith, isOffered(startWith.launcher?.models[0]))
+          ? defaultWords(startWith, isOffered(startWith.launcher?.model), effort !== null)
           : isOffered(model) === false && `${model} isn't offered in this folder.`}
       </p>
       {efforts.length > 0 && (

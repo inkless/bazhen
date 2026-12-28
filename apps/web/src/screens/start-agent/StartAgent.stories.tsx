@@ -248,6 +248,30 @@ export const Launcher = () => (
   </Pressed>
 );
 
+/** With a launcher picked that config.toml gives a model and an effort, which Default names. */
+export const LauncherDefault = () => (
+  <Pressed selectors={`.start-agent-more > button, ${picks(4)}`}>
+    <Opened
+      serve={serveFolders}
+      answer={(path) =>
+        path === "/v1/launchers"
+          ? {
+              launchers: [
+                launcher("gateway", {
+                  models: ["maker-big-5", "maker-small-5"],
+                  model: "maker-big-5",
+                  effort: "high",
+                  started: "yes",
+                }),
+              ],
+              problem: null,
+            }
+          : answer(path)
+      }
+    />
+  </Pressed>
+);
+
 const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 
 const there = (id: string, title: string, where: string, minutes: number, over: object = {}) => ({
@@ -289,7 +313,8 @@ const elsewhere =
   (path: string) => {
     if (path === "/v1/launchers") {
       const command = ["devbox-server"];
-      const over = { harness: "opencode", command, models: ["maker/big"], remote: true, started };
+      const own = { models: [], model: "maker/big", effort: "high" };
+      const over = { harness: "opencode", command, ...own, remote: true, started };
       return { launchers: [launcher("devbox", over)], problem: null };
     }
     if (!path.startsWith("/v1/launchers/")) return answer(path);

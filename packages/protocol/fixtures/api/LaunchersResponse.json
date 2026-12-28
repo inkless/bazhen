@@ -248,5 +248,150 @@
       ],
       "problem": null
     }
+  },
+  {
+    "name": "on a model and an effort",
+    "wire": {
+      "launchers": [
+        {
+          "name": "gateway",
+          "harness": "claude-code",
+          "command": [
+            "wrapper",
+            "claude"
+          ],
+          "models": [
+            "big[1m]"
+          ],
+          "started": "yes",
+          "digest": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+          "problem": null,
+          "model": "maker-big-5",
+          "effort": "high"
+        },
+        {
+          "name": "old",
+          "harness": null,
+          "command": [],
+          "models": [],
+          "started": "no",
+          "digest": null,
+          "problem": "its command is a list of 1 to 32 words"
+        }
+      ],
+      "problem": null
+    },
+    "parsed": {
+      "launchers": [
+        {
+          "name": "gateway",
+          "harness": "claude-code",
+          "command": [
+            "wrapper",
+            "claude"
+          ],
+          "models": [
+            "big[1m]"
+          ],
+          "model": "maker-big-5",
+          "effort": "high",
+          "remote": false,
+          "started": "yes",
+          "digest": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+          "problem": null
+        },
+        {
+          "name": "old",
+          "harness": null,
+          "command": [],
+          "models": [],
+          "remote": false,
+          "started": "no",
+          "digest": null,
+          "problem": "its command is a list of 1 to 32 words"
+        }
+      ],
+      "problem": null
+    }
+  },
+  {
+    "name": "on a model and an effort, with a field no version defines in each of its objects",
+    "wire": {
+      "launchers": [
+        {
+          "name": "gateway",
+          "harness": "claude-code",
+          "command": [
+            "wrapper",
+            "claude"
+          ],
+          "models": [
+            "big[1m]"
+          ],
+          "started": "yes",
+          "digest": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+          "problem": null,
+          "model": "maker-big-5",
+          "effort": "high",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        },
+        {
+          "name": "old",
+          "harness": null,
+          "command": [],
+          "models": [],
+          "started": "no",
+          "digest": null,
+          "problem": "its command is a list of 1 to 32 words",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        }
+      ],
+      "problem": null,
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "launchers": [
+        {
+          "name": "gateway",
+          "harness": "claude-code",
+          "command": [
+            "wrapper",
+            "claude"
+          ],
+          "models": [
+            "big[1m]"
+          ],
+          "model": "maker-big-5",
+          "effort": "high",
+          "remote": false,
+          "started": "yes",
+          "digest": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+          "problem": null
+        },
+        {
+          "name": "old",
+          "harness": null,
+          "command": [],
+          "models": [],
+          "remote": false,
+          "started": "no",
+          "digest": null,
+          "problem": "its command is a list of 1 to 32 words"
+        }
+      ],
+      "problem": null
+    }
   }
 ]
