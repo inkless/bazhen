@@ -254,11 +254,9 @@ auto, or acceptEdits and plan for claude-code, readOnly for codex";
 /// The rule a launch's directory holds to, as a refusal names it.
 pub const LAUNCH_CWD_RULE: &str = "launch.cwd is a path";
 
-/// The most code points an escalation's summary has, once trimmed.
-pub const ESCALATION_SUMMARY_MAX_CHARS: usize = 2000;
-
-/// The rule an escalation's summary holds to, as a refusal names it.
-pub const ESCALATION_SUMMARY_RULE: &str = "summary is 1 to 2000 characters once trimmed";
+/// The rule an escalation's summary holds to, as a refusal names it. Its handler refuses one that is
+/// too long, as it says how long it is.
+pub const ESCALATION_SUMMARY_RULE: &str = "summary says something once trimmed";
 
 /// Whether `key` is an idempotency key: 1 to 200 code points, not starting with
 /// [`LAYER_KEY_PREFIX`].
@@ -358,10 +356,7 @@ impl EdgeCheck for EscalateRequest {
     fn checked(mut self) -> Result<Self, Refused> {
         keyed(&self.idempotency_key)?;
         let summary = trim(&self.summary);
-        holds(
-            (1..=ESCALATION_SUMMARY_MAX_CHARS).contains(&chars(summary)),
-            ESCALATION_SUMMARY_RULE,
-        )?;
+        holds(!summary.is_empty(), ESCALATION_SUMMARY_RULE)?;
         self.summary = summary.to_owned();
         Ok(self)
     }
@@ -1105,23 +1100,20 @@ mod tests {
     }
 
     #[test]
-    fn an_escalation_is_taken_with_its_summary_trimmed_to_1_to_2000_code_points() {
+    fn an_escalation_is_taken_with_its_summary_trimmed_however_long_but_not_empty() {
         let escalate = |summary: &str| json!({ "idempotencyKey": KEY, "summary": summary });
         assert_eq!(
             verdict::<EscalateRequest>(&escalate("  pin it? ")).map(|e| e["summary"].clone()),
             Ok(json!("pin it?"))
         );
-        let longest = format!(" {} ", "\u{1f600}".repeat(ESCALATION_SUMMARY_MAX_CHARS));
-        assert!(verdict::<EscalateRequest>(&escalate(&longest)).is_ok());
+        assert!(verdict::<EscalateRequest>(&escalate(&"s".repeat(2001))).is_ok());
         assert_eq!(
             [
                 escalate("   "),
-                escalate(&"s".repeat(ESCALATION_SUMMARY_MAX_CHARS + 1)),
                 json!({ "idempotencyKey": "", "summary": "?" }),
             ]
             .map(|body| verdict::<EscalateRequest>(&body).err()),
             [
-                Some(ESCALATION_SUMMARY_RULE.to_owned()),
                 Some(ESCALATION_SUMMARY_RULE.to_owned()),
                 Some(KEY_RULE.to_owned()),
             ]

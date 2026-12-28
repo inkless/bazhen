@@ -636,7 +636,7 @@ pub struct Launch {
 pub struct EscalateRequest {
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::IdempotencyKey"))]
     pub idempotency_key: String,
-    #[cfg_attr(feature = "schema", schemars(length(min = 1, max = 2000), extend("x-bazhen-transform" = "trim")))]
+    #[cfg_attr(feature = "schema", schemars(length(min = 1), extend("x-bazhen-transform" = "trim")))]
     pub summary: String,
 }
 

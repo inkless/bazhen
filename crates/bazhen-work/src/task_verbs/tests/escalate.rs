@@ -233,21 +233,20 @@ fn takes_back_no_item_but_an_open_question_its_caller_asked() {
 #[test]
 fn refuses_a_question_longer_than_the_inbox_shows_whole_saying_where_to_put_it() {
     let f = fixture();
-    let long = "x".repeat(501);
+    let ask = |length: usize| {
+        let key = format!("e{length}");
+        refused(&escalate_as(&f, Some(&f.to), &key, &"x".repeat(length)))
+    };
+    let says = |length: usize| {
+        let why = format!(
+            "the question is {length} characters, over the 500 one may be: put it in a note on the \
+             task (bazhen tasks note) and ask about that"
+        );
+        (400, why)
+    };
     assert_eq!(
-        (
-            refused(&escalate_as(&f, Some(&f.to), "e", &long)),
-            escalations(&f)
-        ),
-        (
-            (
-                400,
-                "the question is 501 characters, over the 500 one may be: put it in a note on \
-                 the task (bazhen tasks note) and ask about that"
-                    .to_owned()
-            ),
-            vec![]
-        )
+        ([ask(501), ask(2001)], escalations(&f)),
+        ([says(501), says(2001)], vec![])
     );
 }
 

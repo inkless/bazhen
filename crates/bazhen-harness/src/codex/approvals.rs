@@ -4,7 +4,7 @@
 
 use super::wire::{field, nullish_string, object, optional_bool, optional_string, string, truthy};
 use crate::js::Js;
-use crate::text::whole;
+use crate::text::question;
 use crate::{ServerCall, ToolInput, Why};
 use bazhen_core::mail::quote_labels;
 use bazhen_protocol::mail::{ApprovalDetail, ApprovalFiles};
@@ -313,7 +313,7 @@ fn user_input(params: &Js) -> Option<Question> {
         summary: if summary.is_empty() {
             "The agent asks you a question".to_owned()
         } else {
-            whole(&summary, 300).to_owned()
+            question(&summary)
         },
         answers,
     })
@@ -336,7 +336,7 @@ fn elicitation(params: &Js) -> Option<Question> {
         thread_id: thread_id.to_owned(),
         item_id: None,
         key: key.stringify(),
-        summary: whole(&summary, 300).to_owned(),
+        summary: question(&summary),
         answers: None,
     })
 }

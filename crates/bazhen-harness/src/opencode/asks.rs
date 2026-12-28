@@ -56,7 +56,7 @@ pub(super) fn question(payload: &Js, session: &str) -> Option<(ToolKey, Observed
     let summary = if questions.is_empty() {
         "The agent asks you a question".to_owned()
     } else {
-        whole(&questions.join(" / "), SUMMARY_MAX).to_owned()
+        crate::text::question(&questions.join(" / "))
     };
     let takes_text = |field: &Js| {
         field.field("type").and_then(Js::as_str) == Some("string")

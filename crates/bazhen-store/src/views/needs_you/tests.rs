@@ -1055,6 +1055,73 @@ fn cuts_a_closed_items_summary_shorter_than_an_open_ones() {
     );
 }
 
+/// Sets the summary of `item` to `text`.
+fn says(f: &Fixture, item: &str, text: &str) {
+    f.store
+        .db
+        .execute(
+            "UPDATE attention_items SET summary = ?1 WHERE id = ?2",
+            [text, item],
+        )
+        .unwrap();
+}
+
+#[test]
+fn shows_an_open_question_of_500_characters_whole_whatever_they_are() {
+    let f = Fixture::new("question-whole");
+    let agent = f.agent(1, Some("lead"), "running");
+    let mut at = 0;
+    let mut shown = |kind: &str, text: &str| {
+        at += 1;
+        let item = f.item(at, &agent, kind, 1);
+        says(&f, &item, text);
+        let row = row(&f.owner(0).lists.open, &item).clone();
+        (row.summary == text, row.summary_cut)
+    };
+    let longest = ["x", "\"", "界", "\u{1}"].map(|c| c.repeat(500));
+    for kind in ["escalation", "question"] {
+        for text in &longest {
+            assert_eq!(shown(kind, text), (true, false), "{kind} {text:.3}");
+        }
+        assert_eq!(shown(kind, &"x".repeat(3001)), (false, true), "{kind}");
+    }
+    for kind in ["approval", "undeliverable"] {
+        assert_eq!(shown(kind, &longest[0]), (false, true), "{kind}");
+    }
+}
+
+#[test]
+fn ends_a_closed_summary_before_an_address_it_would_end_within() {
+    let f = Fixture::new("closed-address");
+    let agent = f.agent(1, Some("lead"), "running");
+    let page = "http://127.0.0.1:7900/tasks/LK-214";
+    let mut at = 0;
+    let mut kept = |text: &str| {
+        at += 1;
+        let item = f.item(at, &agent, "escalation", 1);
+        says(&f, &item, text);
+        f.close_item(&item, Some("replied"), 2);
+        let row = row(&f.owner(20).lists.closed, &item).clone();
+        assert!(row.summary_cut && text.starts_with(&row.summary), "{text}");
+        row.summary.len()
+    };
+    let words = |length: usize| "w".repeat(length - 1) + " ";
+    let ends_at = 240 - page.len();
+    assert_eq!(
+        [
+            kept(&format!("{}{page} and more", words(230))),
+            kept(&format!("{}({page}) and more", words(230))),
+            // It ends where the row does.
+            kept(&format!("{}{page} and more", words(ends_at))),
+            kept(&format!("{}{page}", words(ends_at + 1))),
+            // Nothing would be left.
+            kept(&format!("{page}/{}", "x".repeat(300))),
+            kept(&"界 ".repeat(100)),
+        ],
+        [230, 231, 240, ends_at + 1, 240, 240]
+    );
+}
+
 /// The most a body may come to: an app gets it whole as it opens the view, over a phone's link too.
 const BODY_BUDGET: usize = 512 * 1024;
 
@@ -1102,6 +1169,7 @@ fn keeps_a_body_with_both_lists_full_and_every_field_at_its_longest_within_its_b
         )
         .unwrap();
 
+    let mut most = 0;
     for detail in details {
         f.store
             .db
@@ -1117,5 +1185,15 @@ fn keeps_a_body_with_both_lists_full_and_every_field_at_its_longest_within_its_b
         ];
         assert_eq!(full, [50, 100, 100]);
         assert!(bytes <= BODY_BUDGET, "{bytes} bytes");
+        most = most.max(bytes);
     }
+
+    f.sql("UPDATE attention_items SET kind = 'escalation', detail = NULL");
+    let view = f.owner(CLOSED_MAX);
+    let questions = serde_json::to_vec(&view).unwrap().len();
+    assert_eq!(view.lists.open.len(), 50);
+    assert!(
+        questions < most,
+        "{questions} bytes of questions, {most} of approvals"
+    );
 }

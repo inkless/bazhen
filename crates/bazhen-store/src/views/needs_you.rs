@@ -17,9 +17,9 @@ use bazhen_protocol::notices::{
 use bazhen_protocol::programs::APPROVER;
 use bazhen_protocol::views::{
     CLOSED_MAX, CLOSED_SUMMARY_MAX_BYTES, DETAIL_COMMAND_MAX_BYTES, DETAIL_PATH_MAX_BYTES,
-    DETAIL_TOOL_MAX_BYTES, NEED_SUMMARY_MAX_BYTES, NeedRow, NeedSource, NeedsYouArgs,
-    NeedsYouFields, NeedsYouLists, NeedsYouView, OPEN_SHOWN, ROW_TEXT_MAX_BYTES, Tone, agent_label,
-    agent_short_label, short_id,
+    DETAIL_TOOL_MAX_BYTES, NEED_QUESTION_MAX_BYTES, NEED_SUMMARY_MAX_BYTES, NeedRow, NeedSource,
+    NeedsYouArgs, NeedsYouFields, NeedsYouLists, NeedsYouView, OPEN_SHOWN, ROW_TEXT_MAX_BYTES,
+    Tone, agent_label, agent_short_label, short_id,
 };
 
 use super::{ViewError, ViewerClass, cut, cut_exact, json_bytes};
@@ -316,7 +316,8 @@ fn item_need(row: ItemRow, kinds: &Kinds, view: &dyn AttentionView) -> Result<Ne
         .close_reason
         .map(word::<AttentionCloseReason>)
         .transpose()?;
-    let (summary, summary_cut) = summary_of(row.summary, row.open);
+    let asks = matches!(kind, AttentionKind::Question | AttentionKind::Escalation);
+    let (summary, summary_cut) = summary_of(row.summary, row.open, asks);
     let close_text = (!row.open).then(|| {
         approver_said(row.approver_said.as_deref()).unwrap_or_else(|| {
             reason
@@ -363,16 +364,43 @@ fn item_need(row: ItemRow, kinds: &Kinds, view: &dyn AttentionView) -> Result<Ne
     })
 }
 
-/// `text` as a row's summary, and whether it is only the start of it.
-fn summary_of(text: String, open: bool) -> (String, bool) {
-    let max = if open {
-        NEED_SUMMARY_MAX_BYTES
-    } else {
-        CLOSED_SUMMARY_MAX_BYTES
+/// `text` as the summary of a row, one that `asks` the human something or not, and whether it is
+/// only the start of it.
+fn summary_of(text: String, open: bool, asks: bool) -> (String, bool) {
+    let max = match (open, asks) {
+        (true, true) => NEED_QUESTION_MAX_BYTES,
+        (true, false) => NEED_SUMMARY_MAX_BYTES,
+        (false, _) => CLOSED_SUMMARY_MAX_BYTES,
     };
     match cut_exact(&text, max) {
-        Some(start) => (start.to_owned(), true),
+        Some(start) if open => (start.to_owned(), true),
+        Some(start) => (before_split_address(&text, start).to_owned(), true),
         None => (text, false),
+    }
+}
+
+/// `start`, a start of `text`, without the address it ends within, if it does: half of one leads
+/// elsewhere. One that `start` begins with stays, as nothing would be left.
+fn before_split_address<'t>(text: &'t str, start: &'t str) -> &'t str {
+    let word = start
+        .rfind(char::is_whitespace)
+        .map_or(0, |at| start.ceil_char_boundary(at + 1));
+    let Some(rest) = text.get(word..) else {
+        return start;
+    };
+    let whole = rest.split(char::is_whitespace).next().unwrap_or(rest);
+    if word + whole.len() <= start.len() {
+        return start;
+    }
+    let address = ["http://", "https://"]
+        .iter()
+        .flat_map(|scheme| whole.match_indices(scheme))
+        .map(|(at, _)| word + at)
+        .filter(|&at| at < start.len())
+        .max();
+    match address.and_then(|at| start.get(..at)) {
+        Some(before) if !before.trim().is_empty() => before,
+        _ => start,
     }
 }
 
@@ -525,7 +553,7 @@ fn notice_need(row: NoticeRow, viewer: ViewerClass) -> Result<Need, ViewError> {
         let by_device = row.closed_by.as_deref() == Some(NoticeCloser::PairedDevice.as_str());
         Some(notice_closed(reason, by_device, row.from_a_shell).to_owned())
     };
-    let (summary, summary_cut) = summary_of(row.summary, row.open);
+    let (summary, summary_cut) = summary_of(row.summary, row.open, false);
     Ok(Need {
         urgency: Urgency::Rest,
         event: if row.open {
