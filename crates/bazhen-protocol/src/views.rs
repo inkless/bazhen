@@ -101,7 +101,7 @@ pub const CLOSED_SUMMARY_MAX_BYTES: usize = 240;
 /// names of the files a request would change are what it decides on too, and take the room the
 /// command leaves: each is shown whole or left out.
 pub const DETAIL_TOOL_MAX_BYTES: usize = 64;
-pub const DETAIL_COMMAND_MAX_BYTES: usize = 6144;
+pub const DETAIL_COMMAND_MAX_BYTES: usize = 6080;
 pub const DETAIL_PATH_MAX_BYTES: usize = 256;
 /// What else a tool is called with takes the room the command and the files leave. They leave it
 /// this much, where it takes as much, so that a long command hides no flag.

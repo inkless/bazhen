@@ -960,7 +960,8 @@ fn cuts_each_field_of_a_detail_by_its_length_in_json_and_names_each_once() {
         ),
         (
             32,
-            Some(1024),
+            // JSON writes each of its characters as six bytes.
+            Some(DETAIL_COMMAND_MAX_BYTES / 6),
             Some(42),
             Some(42),
             vec![
@@ -1295,7 +1296,7 @@ fn keeps_a_body_with_both_lists_full_and_every_field_at_its_longest_within_its_b
     f.store
         .db
         .execute(
-            "UPDATE agent_sessions SET project = ?1",
+            r#"UPDATE agent_sessions SET project = ?1, remote = '{"folder":"/w"}'"#,
             ["\"".repeat(4096)],
         )
         .unwrap();
