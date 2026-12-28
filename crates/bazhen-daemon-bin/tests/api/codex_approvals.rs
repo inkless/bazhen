@@ -261,12 +261,19 @@ fn answers_the_agents_question_with_the_answer_picked_and_the_humans_words_as_it
         });
         let path = format!("/v1/attention/{}/reply", item.id);
         let replied = daemon.call("POST", &path, Some(&reply))?.status;
-        wait_within("the answer back to the model", UP, || {
-            Ok(tool_outputs(&model)
-                .iter()
-                .any(|o| o.contains("from today's")))
-        })?;
-        let told = tool_outputs(&model).pop().unwrap_or_default();
+        // Codex's own requests on the side offer no tools, so the model's stand-in may get another
+        // output after the answer.
+        let answer = || {
+            tool_outputs(&model)
+                .into_iter()
+                .find(|o| o.contains("from today's"))
+        };
+        wait_within(
+            "the answer back to the model",
+            UP,
+            || Ok(answer().is_some()),
+        )?;
+        let told = answer().unwrap_or_default();
         Ok((replied, told, closed_for(&daemon, item.id.as_str(), UP)?))
     };
     let (replied, told, closed) = daemon.explained(run()).unwrap();
