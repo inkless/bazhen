@@ -101,13 +101,25 @@ fn item_now(daemon: &Daemon, item: &Attention) -> Res<Option<Attention>> {
 /// "…" (a finished turn's line, "✻ Worked for 3s", has none). With a status line set, as Bazhen
 /// always sets one, the TUI shows no "esc to interrupt" hint.
 fn busy(daemon: &Daemon, terminal: &str) -> Res<bool> {
-    Ok(daemon.screen(terminal)?.lines().any(|line| {
-        let mut chars = line.trim_start().chars();
-        chars.next().is_some_and(|c| "·✢✳✶✻✽*".contains(c))
-            && chars.next() == Some(' ')
-            && chars.next().is_some_and(|c| !c.is_whitespace())
-            && line.contains('…')
-    }))
+    Ok(daemon.screen(terminal)?.lines().any(spins))
+}
+
+/// Whether `line` is the spinner's. Where motion is reduced, as Claude Code asks of a Mac, its glyph
+/// is a "●" that stands still. A reply starts with one too, so there the verb is one word.
+fn spins(line: &str) -> bool {
+    let Some((glyph, doing)) = line.trim_start().split_once(' ') else {
+        return false;
+    };
+    match glyph {
+        "·" | "✢" | "✳" | "✶" | "✻" | "✽" | "*" => {
+            doing.starts_with(|c: char| !c.is_whitespace()) && doing.contains('…')
+        }
+        "●" => doing
+            .split(' ')
+            .next()
+            .is_some_and(|verb| verb.ends_with('…')),
+        _ => false,
+    }
 }
 
 /// Waits until the agent's TUI is in the middle of a turn.
