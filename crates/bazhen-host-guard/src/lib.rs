@@ -564,6 +564,15 @@ mod tests {
         Pid::from_raw(raw).unwrap()
     }
 
+    /// Whether `pipe` ends soon, as it does once no process holds its other end.
+    #[cfg(target_os = "macos")]
+    pub(crate) fn ends_soon(mut pipe: std::io::PipeReader) -> bool {
+        use std::io::Read as _;
+        let (done, is_done) = std::sync::mpsc::channel();
+        std::thread::spawn(move || done.send(pipe.read_to_end(&mut Vec::new()).is_ok()));
+        is_done.recv_timeout(std::time::Duration::from_secs(3)) == Ok(true)
+    }
+
     /// This process as 500, descended from 400, 300 and init, in group 200.
     fn own() -> Own {
         Own {

@@ -21,6 +21,15 @@ const REAP_GRACE: Duration = Duration::from_secs(1);
 /// The deadline of a run whose limit is past what an `Instant` can hold.
 const FAR: Duration = Duration::from_hours(100 * 365 * 24);
 
+/// Has `command`'s child hold none of what this process was opening as it started, on macOS, where
+/// that isn't sure otherwise (`bazhen_pid::keeps_only_its_own`). Linux opens and marks in one call,
+/// and is left its faster start. Every child this process starts is given to this first.
+pub(crate) fn apart(command: &mut Command) {
+    if cfg!(target_os = "macos") {
+        bazhen_pid::keeps_only_its_own(command.as_std_mut());
+    }
+}
+
 /// A child leading a process group of its own. Its group is reached only through `signal`, and
 /// only while the kernel says the child is unreaped: until then its pid is held, so no other group
 /// can take the number. Dropped, as a run given up on is, it kills its group.
@@ -31,6 +40,7 @@ struct OwnGroup {
 
 impl OwnGroup {
     fn spawn(command: &mut Command) -> io::Result<Self> {
+        apart(command);
         let child = command.process_group(0).spawn()?;
         let leader = child
             .id()
@@ -515,6 +525,22 @@ mod tests {
             matches!(&run, Ended::Unstarted(e) if e.kind() == ErrorKind::NotFound),
             "{run:?}"
         );
+    }
+
+    /// The pipe is open to children, as macOS has it between its opening and its marking. Left to
+    /// this child, whoever reads that pipe would wait for as long as the child runs.
+    #[test]
+    #[cfg(target_os = "macos")]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn starts_a_run_that_holds_no_pipe_another_was_opening() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        let (ours, theirs) = std::io::pipe().unwrap();
+        rustix::io::fcntl_setfd(&theirs, rustix::io::FdFlags::empty()).unwrap();
+        block_on(async {
+            let _long = OwnGroup::spawn(&mut sh("exec sleep 30")).unwrap();
+            drop(theirs);
+            assert!(crate::tests::ends_soon(ours));
+        });
     }
 
     /// Its output closed, the run is past reading and waits for its leader; a grandchild in its

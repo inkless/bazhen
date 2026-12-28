@@ -6,9 +6,10 @@
 //!
 //! And whether a child's pid stays its own until it is waited for: SIGCHLD's disposition
 //! (`children_kept`, `keep_exited_children`); which processes another descends from (`parent`,
-//! `ancestors`), from the fields of its `/proc/<pid>/stat` (`stat`); a signal's action and mask,
-//! set back for a process about to die by it (`default_action`, `unblock`); and on macOS, what
-//! libproc answers, never with an `errno` an earlier call left (`answered`, `short_info`).
+//! `ancestors`), from the fields of its `/proc/<pid>/stat` (`stat`); what a child is before it
+//! execs (`leads_a_session`, `keeps_only_its_own`); a signal's action and mask, set back for a
+//! process about to die by it (`default_action`, `unblock`); and on macOS, what libproc answers,
+//! never with an `errno` an earlier call left (`answered`, `short_info`).
 
 use std::io;
 use std::os::fd::BorrowedFd;
@@ -37,6 +38,15 @@ pub fn default_action(signal: i32) -> io::Result<()> {
 /// exec, so no terminal's job control reaches it as it would a background group of this session.
 pub fn leads_a_session(command: &mut std::process::Command) {
     sys::leads_a_session(command);
+}
+
+/// Has `command`'s child keep no descriptor but its own input, output and errors: every other is
+/// closed as it execs, one another thread was only just opening included. macOS's std and mio open
+/// a pipe or a socket first and mark it as not for children in a second call, and a child started
+/// in between would hold a copy for as long as it runs. Nobody waits for another's start for this,
+/// however long that takes.
+pub fn keeps_only_its_own(command: &mut std::process::Command) {
+    sys::keeps_only_its_own(command, sys::open_descriptors);
 }
 
 /// Unblocks `signal` for the calling thread.
@@ -154,10 +164,16 @@ pub fn short_info(pid: Pid) -> io::Result<libc::proc_bsdshortinfo> {
 
 #[cfg(test)]
 mod tests {
+    use std::io::{PipeReader, Read as _, Write as _};
     use std::os::fd::AsFd as _;
     use std::os::unix::net::UnixStream;
+    use std::process::{Command, Stdio};
+    use std::sync::mpsc::channel;
+    use std::time::Duration;
 
-    use rustix::process::{getpgid, getpgrp, getpid, getsid, getuid};
+    use rustix::process::{
+        Resource, Rlimit, getpgid, getpgrp, getpid, getrlimit, getsid, getuid, setrlimit,
+    };
 
     use super::*;
 
@@ -187,6 +203,117 @@ mod tests {
         .join()
         .unwrap();
         assert_eq!(seen, (true, false));
+    }
+
+    /// Whether `pipe` ends soon, as it does once no process holds its other end.
+    fn ends_soon(mut pipe: PipeReader) -> bool {
+        let (done, is_done) = channel();
+        std::thread::spawn(move || done.send(pipe.read_to_end(&mut Vec::new()).is_ok()));
+        is_done.recv_timeout(Duration::from_secs(3)) == Ok(true)
+    }
+
+    /// Whether a pipe ends while a child given to `keep` runs, and what that child, which says what
+    /// it is told, said: its other end, from descriptor `from` up, is open to children, as macOS has
+    /// it between its opening and its marking.
+    fn child_beside_a_pipe(from: i32, keep: impl FnOnce(&mut Command)) -> (bool, Vec<u8>) {
+        let (ours, theirs) = io::pipe().unwrap();
+        let theirs = rustix::io::fcntl_dupfd_cloexec(theirs, from).unwrap();
+        rustix::io::fcntl_setfd(&theirs, rustix::io::FdFlags::empty()).unwrap();
+        let mut cat = Command::new("cat");
+        cat.stdin(Stdio::piped()).stdout(Stdio::piped());
+        keep(&mut cat);
+        let mut cat = cat.spawn().unwrap();
+        drop(theirs);
+        let ended = ends_soon(ours);
+        cat.stdin.take().unwrap().write_all(b"its own").unwrap();
+        (ended, cat.wait_with_output().unwrap().stdout)
+    }
+
+    #[test]
+    fn starts_a_child_with_its_own_input_and_output_and_no_pipe_open_to_children() {
+        let (ended, said) = child_beside_a_pipe(3, keeps_only_its_own);
+        assert_eq!((ended, &*said), (true, &b"its own"[..]));
+    }
+
+    /// macOS's usual limit is 256, which the daemon raises.
+    #[test]
+    fn starts_a_child_with_no_pipe_open_to_children_above_descriptor_256() {
+        let limit = getrlimit(Resource::Nofile);
+        let raised = Rlimit {
+            current: Some(1024),
+            ..limit
+        };
+        setrlimit(Resource::Nofile, raised).unwrap();
+        let (ended, said) = child_beside_a_pipe(300, keeps_only_its_own);
+        assert_eq!((ended, &*said), (true, &b"its own"[..]));
+    }
+
+    #[test]
+    fn starts_a_child_with_no_pipe_open_to_children_when_the_kernel_lists_none() {
+        let (ended, said) = child_beside_a_pipe(3, |cat| sys::keeps_only_its_own(cat, |_| 0));
+        assert_eq!((ended, &*said), (true, &b"its own"[..]));
+    }
+
+    /// Those it lists are the first only: here descriptor 0, again and again.
+    #[test]
+    fn starts_a_child_with_no_pipe_open_to_children_when_the_list_is_full() {
+        let full = |open: &mut [sys::Listed]| open.len();
+        let (ended, said) = child_beside_a_pipe(3, |cat| sys::keeps_only_its_own(cat, full));
+        assert_eq!((ended, &*said), (true, &b"its own"[..]));
+    }
+
+    /// Else each start goes through every number, and nothing but its time says so.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn lists_the_descriptors_this_process_has_open() {
+        use std::os::fd::AsRawFd as _;
+        let (one, other) = io::pipe().unwrap();
+        let mut open = vec![[0; 2]; 1024];
+        let count = sys::open_descriptors(&mut open);
+        let listed = |fd: i32| open[..count].iter().any(|&[open, _]| open == fd);
+        assert!(count < 1024 && listed(one.as_raw_fd()) && listed(other.as_raw_fd()));
+    }
+
+    #[test]
+    fn looks_through_no_more_descriptors_than_macos_opens_however_high_the_limit() {
+        let to = [Some(256), Some(1 << 20), Some(u64::MAX), None].map(sys::looked_up_to);
+        assert_eq!(to, [256, 10_240, 10_240, 10_240]);
+    }
+
+    /// std hears of it on a pipe of its own, which the child still has when its exec fails.
+    #[test]
+    fn says_that_a_program_isn_t_there_as_it_is_started() {
+        let mut missing = Command::new("/nonexistent/bazhen-no-such-command");
+        keeps_only_its_own(&mut missing);
+        let started = missing.spawn().map(|_| ()).map_err(|error| error.kind());
+        assert_eq!(started, Err(io::ErrorKind::NotFound));
+    }
+
+    /// Only macOS has the time between the two in which a child gets what isn't its own.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn gives_no_child_started_beside_a_pipe_s_making_an_end_of_it() {
+        for round in 0..500 {
+            let both = std::sync::Barrier::new(2);
+            let (ours, mut cat) = std::thread::scope(|threads| {
+                let cat = threads.spawn(|| {
+                    let mut cat = Command::new("cat");
+                    cat.stdin(Stdio::piped()).stdout(Stdio::null());
+                    keeps_only_its_own(&mut cat);
+                    both.wait();
+                    cat.spawn().unwrap()
+                });
+                both.wait();
+                // Many, as one is made in far less time than a child is started in.
+                let ours: Vec<_> = (0..50).map(|_| io::pipe().unwrap().0).collect();
+                (ours, cat.join().unwrap())
+            });
+            let ended = ours.into_iter().all(ends_soon);
+            // It ends as its input does.
+            drop(cat.stdin.take());
+            cat.wait().unwrap();
+            assert!(ended, "round {round}");
+        }
     }
 
     #[test]

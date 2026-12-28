@@ -29,6 +29,7 @@ use tokio::io::{AsyncRead, AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _};
 use tokio::task::JoinSet;
 use tokio::time::{Instant, sleep, timeout, timeout_at};
 
+use crate::group::apart;
 use crate::scope::ScopeLaunch;
 use crate::{Error, Target, Unsafe};
 
@@ -953,15 +954,17 @@ impl StartDeps for Host {
         let (program, rest) = argv
             .split_first()
             .ok_or_else(|| io::Error::other("no program to run"))?;
-        let mut child = tokio::process::Command::new(program)
+        let mut command = tokio::process::Command::new(program);
+        command
             .args(rest)
             .env_clear()
             .envs(env)
             .current_dir(cwd)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()?;
+            .stderr(Stdio::piped());
+        apart(&mut command);
+        let mut child = command.spawn()?;
         let missing = || io::Error::other("the started holder has no pid or pipe");
         let pid = child
             .id()
@@ -3358,6 +3361,31 @@ mod tests {
         let holder = holder_of(&child);
         assert_eq!(block_on(super::rebind_holder_socket(holder)), Ok(true));
         assert_eq!(child.wait().unwrap().signal(), Some(Signal::USR1.as_raw()));
+    }
+
+    /// The pipe is open to children, as macOS has it between its opening and its marking: here it
+    /// stands for another start's spec, which that holder reads to its end.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn starts_a_holder_that_holds_no_pipe_another_was_opening() {
+        let (ours, theirs) = std::io::pipe().unwrap();
+        rustix::io::fcntl_setfd(&theirs, rustix::io::FdFlags::empty()).unwrap();
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build();
+        let ended = runtime.unwrap().block_on(async {
+            let started = super::Host.spawn(&argv(&["/bin/cat"]), &BTreeMap::new(), Path::new("/"));
+            let Spawned {
+                stdin, mut child, ..
+            } = started.unwrap();
+            drop(theirs);
+            let ended = crate::tests::ends_soon(ours);
+            // It ends as its input does.
+            drop(stdin);
+            child.wait().await.unwrap();
+            ended
+        });
+        assert!(ended);
     }
 
     /// The real start, through `Host`: the tests' sleeper named as the holder, which the kernel
