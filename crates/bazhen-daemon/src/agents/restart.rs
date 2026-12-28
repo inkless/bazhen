@@ -24,6 +24,7 @@ use bazhen_protocol::agents::{
 };
 use bazhen_protocol::events::RuntimeRefPayload;
 use bazhen_protocol::ids::{AgentId, EnvironmentId, TerminalId};
+use bazhen_protocol::names::ModelName;
 use bazhen_protocol::record::Record;
 use bazhen_protocol::shells::TuiTheme;
 use bazhen_store::{AgentChange, AgentLaunch, AgentTerminal, Drawn, Writer as StoreWriter};
@@ -1034,6 +1035,17 @@ impl Agents {
         Ok(())
     }
 
+    /// The launcher's model, for an agent on another computer that begins a session with none
+    /// recorded, as one whose launch picked a session has: that one kept its own.
+    fn model_there(&self, again: &Again<'_>) -> Option<ModelName> {
+        let launch = again.launch;
+        if again.session.is_some() || launch.remote.is_none() {
+            return None;
+        }
+        let found = self.launcher(launch.launcher.as_ref(), launch.harness);
+        found.ok().flatten()?.model
+    }
+
     /// The harness's command to start the agent on its session, or on a fresh one, and the new
     /// token it starts with.
     async fn command_for(&self, agent: &AgentId, again: Again<'_>) -> Result<Command, Failed> {
@@ -1044,6 +1056,8 @@ impl Agents {
             )))
         })?;
         self.installed(&server).map_err(Failed::Harness)?;
+        let model = again.launch.model.clone();
+        let model = model.or_else(|| self.model_there(&again));
         let instructions_changed =
             again.launch.prompt_hash.as_deref() != Some(again.prompt.hash.as_str());
         let (instructions, instructions_file) = again.prompt.handed(again.prompt_file);
@@ -1059,7 +1073,7 @@ impl Agents {
             instructions_file,
             name: again.launch.name.clone().filter(|name| !name.is_empty()),
             compact_window_tokens: again.launch.compact_window_tokens.map(u64::from),
-            model: again.launch.model.clone(),
+            model,
             effort: again.launch.effort.clone(),
             permission_mode: again.launch.permission_mode,
             agent: Some(agent.clone()),
@@ -1466,6 +1480,33 @@ pub(crate) mod tests {
             let looks = stub.looks.lock().unwrap().len();
             assert_eq!(looks, looked, "its computer may be away");
         }
+    }
+
+    #[test]
+    fn a_fresh_relaunch_leaves_the_session_picked_elsewhere_and_begins_on_the_launchers_model() {
+        let stub = finding(found_there());
+        let (f, agent, _) = elsewhere(&stub, Some("ses_1"), None);
+        f.fake().gone(&f.terminal_of(agent.as_str()));
+        let (f, agent, generation) = ended(f, agent, AgentChange::Lost);
+        let req = relaunching("r-1", generation, Some(true));
+        let calls = Calls::default();
+        let relaunch = f
+            .agents
+            .relaunch(agent.as_str(), &req, None, recording(&f, &calls));
+        runtime().block_on(relaunch).unwrap();
+        let (f, agent, generation) = running((f, agent), None);
+        restarted(&f, &agent, &restarting("r-2", generation), unknown_exit()).unwrap();
+        let launches = stub.launches.lock().unwrap();
+        let begun = launches.iter().map(|asked| {
+            let picked = asked.remote.as_ref()?.session.as_deref();
+            Some((picked, asked.model.as_ref().map(ModelName::as_str)))
+        });
+        let fresh = Some((None, Some("maker/big")));
+        assert_eq!(
+            begun.collect::<Vec<_>>(),
+            [Some((Some("ses_1"), None)), fresh, fresh]
+        );
+        assert_eq!(stub.resumes_asked.lock().unwrap().len(), 0);
     }
 
     #[test]

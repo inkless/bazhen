@@ -27,6 +27,13 @@ export const CLAUDE_CODE = alone("claude-code");
 
 export const HARNESSES: readonly StartWith[] = [CLAUDE_CODE, alone("codex"), alone("opencode")];
 
+/** Why `launcher` can't be used in the form. One of another computer needs what the form can't ask. */
+const problemOf = ({ name, problem, remote }: ListedLauncher): string | null =>
+  problem ??
+  (remote
+    ? `it starts agents on another computer, so start it with bazhen agents launch ${name}`
+    : null);
+
 /** The harnesses, then each launcher read, those that can't be used among them. */
 export function startsWith(read: ReadLaunchers): readonly StartWith[] {
   if (read.status !== "ready") return HARNESSES;
@@ -36,7 +43,7 @@ export function startsWith(read: ReadLaunchers): readonly StartWith[] {
     // One whose entry can't be read says none, and can't be picked either.
     harness: launcher.harness ?? CLAUDE_CODE.harness,
     launcher,
-    problem: launcher.problem,
+    problem: problemOf(launcher),
   }));
   return [...HARNESSES, ...launchers];
 }

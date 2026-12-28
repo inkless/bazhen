@@ -122,6 +122,57 @@ fn says_why_the_server_is_not_reached_and_nothing_of_what_the_agent_does_there()
     );
 }
 
+/// The facts of `State` for an agent whose session is `bound`, on this computer or `elsewhere`.
+fn of_state(bound: Option<&str>, elsewhere: bool) -> Vec<Observed> {
+    let state = json!({ "session_id": "ses_one", "active": [], "permissions": [], "forms": [] });
+    let (agent, state) = (AgentId::parse(AGENT).unwrap(), state.to_string());
+    let bound = bound.map(|id| SessionRef {
+        kind: ExternalRefKind::OpencodeSession,
+        id: id.to_owned(),
+    });
+    let report = Report::Hook {
+        event: "State",
+        payload: state.as_bytes(),
+    };
+    let context = IngestContext {
+        agent: Some(&agent),
+        session: bound.as_ref(),
+        elsewhere,
+        ..IngestContext::default()
+    };
+    let told = harness().ingest(report, &context).observed;
+    told.into_iter().map(|keyed| keyed.fact).collect()
+}
+
+#[test]
+fn takes_the_state_of_one_elsewhere_on_no_session_yet_for_its_start_and_of_no_other() {
+    let ready = Observed::Ready {
+        sign: ReadySign::OpencodeStarter,
+    };
+    let started = Observed::SessionStarted { compacted: false };
+    let idle = || Observed::Activity(HarnessActivity::of(ActivityValue::Idle));
+    let nothing = || Observed::AskedOnScreen(Vec::new());
+    assert_eq!(
+        of_state(None, true),
+        [ready, started, idle(), nothing()],
+        "its start was lost"
+    );
+    assert_eq!(of_state(Some("ses_one"), true), [idle(), nothing()]);
+    assert_eq!(of_state(None, false), [idle()]);
+}
+
+#[test]
+fn tells_of_the_first_twenty_requests_of_one_elsewhere_however_many_its_server_says() {
+    let ids = |of: &str, count: usize| (0..count).map(|n| format!("{of}_{n}")).collect::<Vec<_>>();
+    let state = json!({ "permissions": ids("per", 19), "forms": ids("frm", 5_000) }).to_string();
+    let state = Js::parse(state.as_bytes()).unwrap();
+    let Some(Observed::AskedOnScreen(asked)) = asks_on_screen(&state, true) else {
+        panic!("nothing asked");
+    };
+    let last = asked.last().map(|(key, _)| key.key.as_str());
+    assert_eq!((asked.len(), last), (20, Some("frm_0")));
+}
+
 fn answers(code: Option<i32>, stdout: &str, stderr: &str) -> Answers {
     Answers {
         answer: Ok(Output {

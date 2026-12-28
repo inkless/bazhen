@@ -17,7 +17,8 @@ model = "some-provider/some-model" # the model of new sessions; left out, openco
 Bazhen runs `server`, with nothing to type into it, each time it needs the way: when you list the
 sessions, when an agent starts, and when the way was lost. The command must:
 
-- open the way to the server, such as a forwarded port, and leave it open when it ends
+- open the way to the server, such as a forwarded port, and leave it open when it ends: in a session
+  of its own, as `ssh -f` or `setsid` make, else it closes with the agent it was opened for
 - print one JSON object on stdout, and nothing else there: `{"url": "http://127.0.0.1:4096"}`
 - name the computer in `box` as well where it can reach more than one, as in
   `{"url": "…", "box": "one"}`: an agent then never goes on with another computer's session

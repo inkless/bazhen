@@ -168,6 +168,10 @@ fn doing(state: &Js) -> HarnessActivity {
     }
 }
 
+/// The most requests of one agent elsewhere told of at once: how many there are is that server's to
+/// say. The rest follow as these are answered.
+const ASKS_MAX: usize = 20;
+
 /// What an agent `elsewhere` waits for a person's answer to on its screen, as `state` names it. One
 /// that can't be reached may wait for the same still, or not: that says nothing.
 fn asks_on_screen(state: &Js, elsewhere: bool) -> Option<Observed> {
@@ -191,7 +195,16 @@ fn asks_on_screen(state: &Js, elsewhere: bool) -> Option<Observed> {
     };
     let permissions = all("permissions", "It asks for permission");
     let asked = permissions.chain(all("forms", "It asks you a question"));
-    Some(Observed::AskedOnScreen(asked.collect()))
+    Some(Observed::AskedOnScreen(asked.take(ASKS_MAX).collect()))
+}
+
+/// What says that an agent's session is there, and its screen with it.
+fn began() -> Vec<Observed> {
+    let sign = ReadySign::OpencodeStarter;
+    vec![
+        Observed::Ready { sign },
+        Observed::SessionStarted { compacted: false },
+    ]
 }
 
 /// The answer to a state, so the starter knows the daemon has it: the hook client prints nothing
@@ -341,16 +354,18 @@ impl Harness for Opencode {
             return Ingested::nothing();
         };
         let (observed, reply, gate) = match event {
-            "SessionStart" => {
-                let sign = ReadySign::OpencodeStarter;
-                let started = Observed::SessionStarted { compacted: false };
-                let facts = vec![Observed::Ready { sign }, started];
-                (facts, Reply::Quiet, Gate::Owner)
-            }
+            "SessionStart" => (began(), Reply::Quiet, Gate::Owner),
             // A person may go over to another session on opencode's screen.
             "State" => {
-                let moved = context.session.is_some_and(|bound| *bound != session);
-                let started = moved.then_some(Observed::SessionStarted { compacted: false });
+                let started = match context.session {
+                    // Its session is known only once it is made, and its start is told once: where
+                    // that was lost, this says it.
+                    None if context.elsewhere => began(),
+                    Some(bound) if *bound != session => {
+                        vec![Observed::SessionStarted { compacted: false }]
+                    }
+                    _ => Vec::new(),
+                };
                 let doing = Observed::Activity(doing(&said));
                 // A message is delivered once the work it began is known.
                 let facts = started.into_iter().chain([doing]);

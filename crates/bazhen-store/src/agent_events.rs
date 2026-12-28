@@ -457,6 +457,13 @@ fn relaunch_requested(
         )
         .optional()?;
     let terminal = payload.terminal_id.as_str();
+    // Asked to leave its session, it no longer holds the one its launch picked elsewhere.
+    if payload.fresh {
+        tx.execute(
+            "UPDATE agent_sessions SET remote = json_remove(remote, '$.session') WHERE id = ?",
+            [id],
+        )?;
+    }
     // The lost terminal is final: the agent moves to a new one, and the lost one stays.
     moving.advance(
         AgentEvent::RelaunchRequested,
@@ -824,6 +831,7 @@ mod tests {
             "respawn" => AgentChange::RespawnRequested,
             "respawned" => AgentChange::Respawned(serde_json::from_str(payload).unwrap()),
             "refused" => AgentChange::RespawnRejected(serde_json::from_str(payload).unwrap()),
+            "relaunch" => AgentChange::RelaunchRequested(serde_json::from_str(payload).unwrap()),
             other => panic!("no change {other}"),
         }
     }
@@ -1024,6 +1032,34 @@ mod tests {
             .map(|a| (a.resumable, a.can_open_shell))
             .collect();
         assert_eq!(may, [(false, true), (true, false)]);
+    }
+
+    #[test]
+    fn a_fresh_relaunch_lets_go_of_the_session_elsewhere_its_launch_picked_and_another_keeps_it() {
+        let holders = |fresh: bool| {
+            let dir = TempDir::new("agent-remote-fresh");
+            let mut store = running(&dir, 0);
+            let launched = format!(
+                r#"launched {{"environmentId":"{ENV}","harness":"opencode","project":"p","cwd":"/","terminalId":null,"launcher":"devbox","remote":{{"folder":"/work/app","session":"ses_1"}}}}"#
+            );
+            append(&mut store, &agent(1), &launched).unwrap();
+            let sql = "UPDATE agent_sessions SET state = 'lost'";
+            store.db.execute(sql, []).unwrap();
+            let asked = format!(
+                r#"relaunch {{"terminalId":"term_0190a1b2c3d47abc8def0123456789a1","generation":2,"fresh":{fresh}}}"#
+            );
+            append(&mut store, &agent(1), &asked).unwrap();
+            let kind = bazhen_protocol::agents::ExternalRefKind::OpencodeSession;
+            let holders = store.reads().holders_of(kind, "ses_1").unwrap();
+            let launch = store.reads().agent_launch(agent(1).as_str()).unwrap();
+            let folder = launch.unwrap().remote.map(|work| work.folder);
+            (holders.len(), folder)
+        };
+        let folder = || Some("/work/app".to_owned());
+        assert_eq!(
+            [holders(true), holders(false)],
+            [(0, folder()), (1, folder())]
+        );
     }
 
     #[test]

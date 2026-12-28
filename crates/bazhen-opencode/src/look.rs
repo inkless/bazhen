@@ -173,13 +173,22 @@ fn seen(session: &Value, at_work: &HashSet<String>) -> Option<Seen> {
     Some(Seen {
         id: id.to_owned(),
         title: one_line(text("/title").unwrap_or_default(), TITLE_MAX),
-        folder: one_line(text("/location/directory").unwrap_or_default(), LINE_MAX),
+        folder: folder_of(text("/location/directory").unwrap_or_default()),
         updated: session
             .pointer("/time/updated")
             .and_then(Value::as_u64)
             .unwrap_or_default(),
         working: at_work.contains(id),
     })
+}
+
+/// A session's `folder` as it is, where it can be named. Else what can be shown of it, after a mark
+/// that lets nothing take it for a path: made plain, it could be another folder's.
+fn folder_of(folder: &str) -> String {
+    if is_folder(folder) {
+        return folder.to_owned();
+    }
+    format!("…{}", one_line(folder, LINE_MAX))
 }
 
 /// The repositories that `sessions` are in, each once: a session in a worktree or a folder of one is
