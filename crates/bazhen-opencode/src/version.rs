@@ -7,6 +7,7 @@ use serde_json::Value;
 
 use crate::StartError;
 use crate::api::Api;
+use crate::children;
 use crate::server::lines;
 
 /// Whether `version` is of opencode 2, from 2.6 on: what is asked of the server is there since
@@ -32,13 +33,13 @@ pub(crate) fn joins(version: &str) -> bool {
 /// nothing: one of an older opencode doesn't know how it was asked to say where it listens. A
 /// program that says none `within` that time is waited for no longer.
 pub(crate) fn unfit(program: &str, within: Duration) -> Option<String> {
-    let mut child = Command::new(program)
+    let mut asked = Command::new(program);
+    asked
         .arg("--version")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .ok()?;
+        .stderr(Stdio::null());
+    let mut child = children::start(&mut asked).ok()?;
     let version = lines(child.stdout.take()?).recv_timeout(within).ok()?;
     // What names no version at all is no reason to blame one.
     let numbered = version.starts_with(|c: char| c.is_ascii_digit());

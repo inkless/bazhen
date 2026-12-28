@@ -1,6 +1,6 @@
 //! What the starter tells the daemon, through the hook client, as the agent's own terminal.
 
-use std::io::{self, Read as _, Write as _};
+use std::io::{self, ErrorKind, Read as _, Write as _};
 use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 use std::process::{Command, Stdio};
@@ -12,8 +12,12 @@ use std::time::Duration;
 use serde_json::json;
 
 use crate::api::{Api, ApiError};
+use crate::children;
 use crate::mail;
 use crate::state::State;
+
+/// How long an answer that says no more is read on before it is seen whether its client has ended.
+const QUIET: Duration = Duration::from_secs(2);
 
 /// The hook client, as the shell command that runs it.
 #[derive(Clone)]
@@ -27,7 +31,7 @@ impl Hook {
     /// Tells `event` with `said` on its input, and gives back what the daemon answers. Empty when
     /// it answered nothing: the hook client says no more of a daemon that is gone.
     pub(crate) fn tell(&self, event: &str, said: &str) -> io::Result<Vec<u8>> {
-        self.ask(event, said, UnixStream::pair()?)
+        self.ask(event, said, children::pair()?)
     }
 
     /// The same, its answer read from the first of `ends` and written to the second. Shutting the
@@ -38,18 +42,33 @@ impl Hook {
         said: &str,
         (mut ours, theirs): (UnixStream, UnixStream),
     ) -> io::Result<Vec<u8>> {
-        let mut child = Command::new("sh")
+        ours.set_read_timeout(Some(QUIET))?;
+        let mut client = Command::new("sh");
+        client
             .args(["-c", &format!("{} {event}", self.0)])
             .stdin(Stdio::piped())
             .stdout(OwnedFd::from(theirs))
-            .stderr(Stdio::null())
-            .spawn()?;
+            .stderr(Stdio::null());
+        let started = children::start(&mut client);
+        // It holds the client's end of the answer, which ends only once every copy is closed.
+        drop(client);
+        let mut child = started?;
         if let Some(mut to) = child.stdin.take() {
             // One that ends before it reads is waited for all the same.
             let _ = to.write_all(said.as_bytes());
         }
         let mut answer = Vec::new();
-        ours.read_to_end(&mut answer)?;
+        let mut ended = false;
+        while let Err(error) = ours.read_to_end(&mut answer) {
+            if !matches!(error.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) {
+                return Err(error);
+            }
+            // A client that has ended said all it had to say, whoever else still holds its end.
+            if ended {
+                break;
+            }
+            ended = child.try_wait()?.is_some();
+        }
         // On macOS a client that is let go of sees it only once no copy of this end is open.
         drop(ours);
         child.wait()?;
@@ -190,5 +209,26 @@ impl Teller {
             drop(all);
             self.tell();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::mpsc::channel;
+
+    use super::*;
+
+    #[test]
+    fn has_the_answer_of_a_client_that_ended_though_another_goes_on_with_its_end() {
+        let (done, is_done) = channel();
+        thread::spawn(move || done.send(Hook::new("sleep 20 & echo").tell("State", "")));
+        let answer = is_done.recv_timeout(Duration::from_secs(8));
+        assert_eq!(answer.ok().and_then(Result::ok), Some(b"State\n".to_vec()));
+    }
+
+    #[test]
+    fn waits_for_a_client_that_says_nothing_for_long() {
+        let hook = Hook::new("sleep 5; echo");
+        assert_eq!(hook.tell("wait", "").unwrap(), b"wait\n");
     }
 }
