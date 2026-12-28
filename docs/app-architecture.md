@@ -302,6 +302,12 @@ and no message from the page:
   the strip until the person presses in either or uses the place's key, as a page can go there by
   itself. One left within 10 seconds of that can't come up again for a minute (`pushes.ts`). Main
   takes Ctrl+Alt+1 to 9, or ⌘⌥1 to 9, before any page gets them (`places.ts`).
+- A page the window doesn't show is out of sight for Chromium, and its daemon would alert the person
+  elsewhere at once. So while the app is before them, main has each such page hear so by a DOM event,
+  every 25 seconds and at each change (`sight.ts`), and the page tells its daemon that it is in sight
+  (`client.ts`). All else in the page goes on as out of sight. Main asks the strip, its own page,
+  whether it is visible, and never a page of another computer, which could hold back the others'
+  alerts.
 - The strip that switches between them, the form that adds one and the notices are pages of main's
   own, with no script and nothing to load. What a person presses there is a link of the scheme
   `bazhen-app:`, which main follows and lets no page go to. This computer's page may ask by one for the

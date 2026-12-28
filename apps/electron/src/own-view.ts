@@ -69,6 +69,9 @@ export function ownView(page: string, hears: (what: string, fields: URLSearchPar
     focus: (id: string) => run(`document.getElementById(${JSON.stringify(id)})?.focus()`),
     /** Has nothing in it focused, so that no key does anything there. */
     blur: () => run("document.activeElement?.blur()"),
+    /** Whether it is before the person, as Chromium tells every page. */
+    isInSight: async (): Promise<boolean> =>
+      webContents.executeJavaScript('document.visibilityState === "visible"'),
     /** Where each link in it that has an id is. */
     boxes: async (): Promise<readonly Box[]> =>
       webContents.executeJavaScript(`[...document.querySelectorAll("a[id]")].map((link) => {

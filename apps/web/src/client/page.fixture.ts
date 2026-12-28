@@ -22,6 +22,7 @@ export function fakePage(health: () => Response = () => healthOf(PAGE)) {
   const requests: { path: string; init: RequestInit | undefined }[] = [];
   const visibility = new Set<() => void>();
   const online = new Set<() => void>();
+  const attended = new Set<(isAttended: boolean) => void>();
   const page = {
     visible: true,
     random: 0,
@@ -75,6 +76,10 @@ export function fakePage(health: () => Response = () => healthOf(PAGE)) {
       online.add(listener);
       return () => online.delete(listener);
     },
+    onAttended: (listener) => {
+      attended.add(listener);
+      return () => attended.delete(listener);
+    },
     newKey: () => `key-${++keys}`,
     protocol: PAGE,
     build: BUILD,
@@ -116,6 +121,9 @@ export function fakePage(health: () => Response = () => healthOf(PAGE)) {
     show: (visible: boolean) => {
       page.visible = visible;
       for (const listener of visibility) listener();
+    },
+    attend: (isAttended: boolean) => {
+      for (const listener of attended) listener(isAttended);
     },
     goOnline: () => {
       for (const listener of online) listener();

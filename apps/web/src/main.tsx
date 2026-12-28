@@ -14,6 +14,9 @@ import { followPresses } from "./shell/terminal-focus.ts";
 import { followVisits } from "./shell/visits.ts";
 import { linkManifest, thisPlatform } from "./terminal/install.ts";
 
+/** What the desktop app has a page hear while it shows another computer's (apps/electron, sight.ts). */
+const ATTENDED_EVENT = "bazhen-attended";
+
 /** The client's world in this page: its daemon is the origin that served it. */
 const browserEnv = (): Omit<ClientEnv, keyof Shown | keyof Company> &
   Omit<Bare, keyof Company> => ({
@@ -43,6 +46,11 @@ const browserEnv = (): Omit<ClientEnv, keyof Shown | keyof Company> &
   onOnline(listener) {
     window.addEventListener("online", listener);
     return () => window.removeEventListener("online", listener);
+  },
+  onAttended(listener) {
+    const hear = (event: Event) => listener(event instanceof CustomEvent && event.detail === true);
+    window.addEventListener(ATTENDED_EVENT, hear);
+    return () => window.removeEventListener(ATTENDED_EVENT, hear);
   },
   newKey: () => crypto.randomUUID(),
   protocol: pageProtocol,

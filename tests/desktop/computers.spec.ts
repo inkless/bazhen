@@ -717,6 +717,43 @@ test("counts on each computer what needs the person there, and on its icon all o
   await expect.poll(last).toBe(2);
 });
 
+/** What `page` heard of the person since the last look, once `HEARS` is in it. */
+const heard = (page: Page) =>
+  page.evaluate<boolean[]>(() => Reflect.get(window, "heard").splice(0));
+const HEARS = `<script>
+  window.heard = [];
+  addEventListener("bazhen-attended", ({ detail }) => window.heard.push(detail));
+</script>`;
+
+test("tells the page that isn't shown, and no other, whether the person has the app before them", async ({
+  desktop,
+}) => {
+  const { here, there, running } = await beside(desktop);
+  here.adds(HEARS);
+  there.adds(HEARS);
+  const { app, page } = running;
+  await page.reload();
+  await add(running);
+  const other = await otherPage(running);
+  await expect.poll(() => texts(other, "h1")).toEqual(["Stand-in"]);
+  await expect.poll(async () => (await heard(page)).at(-1)).toBe(true);
+  expect(await heard(other)).toEqual([]);
+  const turns = (how: "hide" | "show") =>
+    app.evaluate(({ BaseWindow }, act) => BaseWindow.getAllWindows()[0]?.[act](), how);
+  await turns("hide");
+  await expect.poll(() => heard(page)).toEqual([false]);
+  await turns("show");
+  await expect.poll(async () => (await heard(page)).at(-1)).toBe(true);
+  expect(await heard(other)).toEqual([]);
+  // The one the person turns away from hears it too, also once it is loaded again.
+  await press(await strip(app), "PC");
+  await expect.poll(async () => (await heard(other)).at(-1)).toBe(true);
+  const loaded = other.waitForEvent("load");
+  await other.evaluate(() => location.reload());
+  await loaded;
+  await expect.poll(async () => (await heard(other)).at(-1)).toBe(true);
+});
+
 /** Has the app's clock go on by `ms`, as if it had waited. */
 const waits = (app: ElectronApplication, ms: number) =>
   app.evaluate((_electron, more) => {

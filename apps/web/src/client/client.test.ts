@@ -766,6 +766,71 @@ describe("createClient's views socket", () => {
   });
 });
 
+/** A page whose stream is open, and what it said of its sight since. */
+const hiddenPage = () => {
+  const fake = fakePage();
+  fake.page.answers = true;
+  createClient(fake.env).start();
+  fake.last().events.open();
+  /** What was said of its sight since the last look. */
+  const said = () =>
+    fake
+      .last()
+      .sent.splice(0)
+      .filter((frame) => !isPing(frame));
+  said();
+  return { ...fake, said };
+};
+
+describe("createClient's page hidden in the desktop app", () => {
+  const IN_SIGHT = { type: "visibility", visible: true };
+  const OUT_OF_SIGHT = { type: "visibility", visible: false };
+
+  it("says it is in sight each time the app says that the person is at it, until the app says no", () => {
+    const page = hiddenPage();
+    page.show(false);
+    expect(page.said()).toEqual([OUT_OF_SIGHT]);
+    page.attend(true);
+    page.attend(true);
+    expect(page.said()).toEqual([IN_SIGHT, IN_SIGHT]);
+    page.attend(false);
+    expect(page.said()).toEqual([OUT_OF_SIGHT]);
+  });
+
+  it("is never out of sight as the person turns to another computer", () => {
+    const page = hiddenPage();
+    page.attend(true);
+    expect(page.said()).toEqual([]);
+    page.show(false);
+    expect(page.said()).toEqual([IN_SIGHT]);
+  });
+
+  it("goes by itself again once it was shown, or a minute after the app's last word", () => {
+    const page = hiddenPage();
+    page.attend(true);
+    page.show(false);
+    page.show(true);
+    expect(page.said()).toEqual([IN_SIGHT, IN_SIGHT]);
+    page.show(false);
+    expect(page.said()).toEqual([OUT_OF_SIGHT]);
+    page.attend(true);
+    page.advance(2 * VISIBILITY_HEARTBEAT_MS);
+    page.said();
+    page.show(false);
+    expect(page.said()).toEqual([OUT_OF_SIGHT]);
+  });
+
+  it("asks and tells no more by itself than any page out of sight", () => {
+    const page = hiddenPage();
+    page.show(false);
+    page.said();
+    page.attend(true);
+    expect(page.said()).toEqual([IN_SIGHT]);
+    page.advance(VISIBILITY_HEARTBEAT_MS);
+    expect(page.last().sent).toEqual([]);
+  });
+});
+
 describe("createClient's reconnect", () => {
   it("tries every second for half a minute, every few for five, then backs off to 30 s, and starts over once up for a while", () => {
     const fake = fakePage();
