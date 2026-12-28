@@ -38,6 +38,30 @@ fn starts(s: &Scene, caller: Option<&str>) -> Res<Value> {
     Ok(json!({ "taskId": TASK, "assignmentId": ASGN, "agentId": OTHER, "eventIds": [1] }))
 }
 
+/// `config.toml` names `gateway`, which starts `harness`, `devbox`, whose sessions are on another
+/// computer, and `bad`, which can't be read. No person has started any yet.
+fn launchers(s: &Scene, harness: &str) -> Res<()> {
+    let entry = |name: &str, harness: Option<&str>, over: Value| {
+        let mut entry = json!({
+            "name": name, "harness": harness, "command": [format!("/opt/{name}"), "run"],
+            "models": [], "digest": "a".repeat(64), "started": "no", "problem": null,
+        });
+        if let (Some(entry), Value::Object(over)) = (entry.as_object_mut(), over) {
+            entry.extend(over);
+        }
+        entry
+    };
+    s.daemon.answer::<agents::LaunchersResponse>(
+        "GET /v1/launchers",
+        json!({ "launchers": [
+            entry("bad", None, json!({ "command": [], "digest": null, "problem": "it is a table" })),
+            entry("devbox", Some("opencode"), json!({ "remote": true })),
+            entry("gateway", Some(harness), json!({})),
+        ], "problem": null }),
+    )?;
+    Ok(())
+}
+
 fn start_route() -> String {
     format!("POST /v1/tasks/{TASK}/start")
 }
@@ -254,6 +278,7 @@ fn start_asks_for_no_preset_unless_told_in_the_directory_of_whoever_asks() -> Re
     let answer = starts(&s, None)?;
     s.daemon
         .answer::<tasks::CreateTaskResponse>(&start_route(), answer)?;
+    launchers(&s, "codex")?;
     let start = ["tasks", "start", TASK, "--launch", "codex"];
     let person = s.bazhen(&start)?;
     starts(&s, Some(AGENT))?;
@@ -428,6 +453,146 @@ fn start_through_a_launcher_shows_a_person_what_it_runs_and_sends_what_they_were
     Ok(())
 }
 
+/// The ways to say that a task's agent starts through the launcher `gateway`.
+const THROUGH_GATEWAY: [&[&str]; 3] = [
+    &["--launch", "gateway"],
+    &["--launcher", "gateway"],
+    &["--launch", "claude-code", "--launcher", "gateway"],
+];
+
+#[test]
+fn start_and_create_take_a_launchers_name_alone_and_start_the_harness_it_names() -> Res<()> {
+    let s = Scene::new()?;
+    launchers(&s, "claude-code")?;
+    for by in [None, Some(AGENT)] {
+        let answer = starts(&s, by)?;
+        s.daemon
+            .answer::<tasks::CreateTaskResponse>(&start_route(), answer.clone())?
+            .answer::<tasks::CreateTaskResponse>("POST /v1/tasks", answer)?;
+        let env = if by.is_some() { AS_AGENT } else { &[] };
+        let shown = if by.is_some() {
+            ""
+        } else {
+            "This runs /opt/gateway run.\n"
+        };
+        for given in THROUGH_GATEWAY {
+            for verb in [
+                &["tasks", "start", TASK, "--dir", "/w"][..],
+                &[
+                    "tasks", "create", "--title", "t", "--brief", "b", "--dir", "/w",
+                ],
+            ] {
+                let argv = [verb, given].concat();
+                let ran = s.bazhen_with(&argv, env)?;
+                assert_eq!((ran.code, ran.stderr.as_str()), (0, shown), "{argv:?}");
+            }
+        }
+    }
+    let mut sent = Vec::new();
+    for n in 0..6 {
+        let mut started = masked(&s.daemon.body(&start_route(), n)?);
+        started
+            .as_object_mut()
+            .ok_or("no object")?
+            .remove("idempotencyKey");
+        sent.push(started);
+        sent.push(s.daemon.body("POST /v1/tasks", n)?["launch"].clone());
+    }
+    let by_person = json!({
+        "harness": "claude-code", "launcher": "gateway", "launcherDigest": "a".repeat(64),
+        "cwd": "/w",
+    });
+    let by_agent = json!({ "harness": "claude-code", "launcher": "gateway", "cwd": "/w" });
+    assert_eq!(sent, [vec![by_person; 6], vec![by_agent; 6]].concat());
+    Ok(())
+}
+
+#[test]
+fn refuses_to_start_a_task_on_a_name_that_is_nothing_or_at_odds_with_its_launcher() -> Res<()> {
+    let s = Scene::new()?;
+    launchers(&s, "claude-code")?;
+    let named = "the launchers in config.toml are bad, devbox, gateway";
+    let harnesses = "claude-code or codex or opencode";
+    let cases: [(&[&str], String); 7] = [
+        (
+            &["--launch", "Vim"],
+            format!("the harness is {harnesses}, not Vim"),
+        ),
+        (
+            &["--launch", "vim"],
+            format!("the harness is {harnesses}, not vim, and {named}"),
+        ),
+        (
+            &["--launcher", "vim"],
+            format!("no launcher is named vim, and {named}"),
+        ),
+        (
+            &["--launch", "codex", "--launcher", "gateway"],
+            "the launcher gateway starts claude-code, not codex".to_owned(),
+        ),
+        (
+            &["--launch", "gateway", "--launcher", "gateway"],
+            format!("with --launcher, --launch is {harnesses}, not gateway"),
+        ),
+        (
+            &["--launch", "bad"],
+            "the launcher bad in config.toml can't be used: it is a table".to_owned(),
+        ),
+        (
+            &["--launcher", "bad"],
+            "the launcher bad in config.toml can't be used: it is a table".to_owned(),
+        ),
+    ];
+    for by in [None, Some(AGENT)] {
+        starts(&s, by)?;
+        let env = if by.is_some() { AS_AGENT } else { &[] };
+        for (given, why) in &cases {
+            for verb in [
+                &["tasks", "start", TASK][..],
+                &["tasks", "create", "--title", "t", "--brief", "b"],
+            ] {
+                let argv = [verb, *given].concat();
+                let ran = s.bazhen_with(&argv, env)?;
+                assert_eq!(
+                    (ran.code, ran.stderr.lines().next()),
+                    (2, Some(why.as_str())),
+                    "{argv:?}"
+                );
+            }
+        }
+    }
+    let posted: Vec<String> = s.daemon.routes();
+    assert!(
+        !posted.iter().any(|route| route.starts_with("POST")),
+        "{posted:?}"
+    );
+    Ok(())
+}
+
+/// The daemon refuses a task there, so nothing is about to run.
+#[test]
+fn says_nothing_of_what_a_launcher_runs_on_another_computer_before_a_task_on_it_is_refused()
+-> Res<()> {
+    let s = Scene::new()?;
+    launchers(&s, "claude-code")?;
+    starts(&s, None)?;
+    let why = json!({ "error": { "code": "invalid_request", "message": "it takes no task yet" } });
+    s.daemon.raw(&start_route(), 400, &why.to_string());
+    let ran = ["--launch", "--launcher"]
+        .map(|option| s.bazhen(&["tasks", "start", TASK, option, "devbox"]));
+    for ran in ran {
+        let ran = ran?;
+        assert_eq!(ran.code, 1);
+        assert!(
+            ran.stderr.contains("it takes no task yet"),
+            "{}",
+            ran.stderr
+        );
+        assert!(!ran.stderr.contains("This runs"), "{}", ran.stderr);
+    }
+    Ok(())
+}
+
 /// The launch is done when the daemon answers, so a state that can't be read costs only the name.
 #[test]
 fn start_says_the_agents_id_when_its_name_cant_be_read() -> Res<()> {
@@ -502,7 +667,7 @@ fn reopen_says_what_to_change_and_whether_the_tasks_agent_has_it_back() -> Res<(
                 0,
                 format!(
                     "{TASK} is open again with nobody on it: bazhen tasks start {TASK} --launch \
-                     <harness> starts a new agent on it\n"
+                     <harness or launcher> starts a new agent on it\n"
                 )
             ),
         ]
@@ -1327,10 +1492,6 @@ fn refuses_a_malformed_command_as_usage_without_calling_the_daemon() -> Res<()> 
             "tasks start takes no dev-27: it launches a new agent",
         ),
         (
-            start(&["--launch", "vim"]),
-            "--launch is claude-code or codex or opencode, not vim",
-        ),
-        (
             start(&["--launch", "codex", "--name", "x"]),
             "Bazhen names it by the task's short id",
         ),
@@ -1401,7 +1562,10 @@ fn refuses_what_a_launch_takes_with_nothing_to_launch_and_a_launcher_no_name_as_
         .concat()
     };
     refused_as_usage(vec![
-        (create(&["--launcher", "x"]), "--launcher is for the agent"),
+        (
+            vec!["tasks", "done", "--launcher", "x"],
+            "--launcher is for tasks create and tasks start",
+        ),
         (create(&["--dir", "work"]), "--dir is for the agent"),
         (create(&["--as", "lead"]), "--as is for the agent"),
         (

@@ -185,8 +185,9 @@ const fn option(name: &'static str, kind: Kind, required: bool, about: &'static 
 
 const AGENT: &str = "an agent's name or id";
 const PRESET: &str = "the launched agent's preset, one bazhen presets lists; none unless given";
-const LAUNCH: &str = "the harness of the new agent, as bazhen agents launch takes it";
-const LAUNCHER: &str = "the launcher in config.toml to start it through";
+const LAUNCH: &str = "the harness of the new agent, or the launcher in config.toml to start it \
+                      through, as bazhen agents launch takes it";
+const LAUNCHER: &str = "the launcher in config.toml to start it through, with or without launch";
 const EFFORT: &str = "how hard the model thinks, one of the words its harness has for it, as high";
 const MODEL: &str = "the model to start it on, as its harness names it";
 const WORKTREE: &str = "give the agent a git worktree of its own, whatever its project says";
@@ -313,7 +314,7 @@ const SPECS: [(&str, &str, &[Param], &[&str]); 21] = [
              project has them off. Bazhen names the agent by the task's short id.",
         &[
             word("task", Task, true, "the task's id"),
-            option("launch", Text, true, LAUNCH),
+            option("launch", Text, false, LAUNCH),
             option("launcher", Text, false, LAUNCHER),
             option("model", Text, false, MODEL),
             option("effort", Text, false, EFFORT),
@@ -1192,9 +1193,17 @@ mod tests {
                 Some("reviewer")
             )
         );
-        assert!(line("tasks_start", &json!({ "task": TASK })).is_err());
         let named = json!({ "task": TASK, "launch": "codex", "name": "dev-27" });
         assert!(line("tasks_start", &named).is_err());
+    }
+
+    #[test]
+    fn starting_a_task_takes_a_launcher_without_a_harness() {
+        let start = json!({ "task": TASK, "launcher": "gateway" });
+        assert_eq!(
+            line("tasks_start", &start).map(|p| p.value("launcher").map(str::to_owned)),
+            Ok(Some("gateway".to_owned()))
+        );
     }
 
     #[test]

@@ -358,7 +358,7 @@ fn gives_an_open_task_nobody_is_on_back_to_its_agent_and_says_how_to_start_one_w
                 409,
                 format!(
                     "task {task} is open already, with nobody on it: start a new agent on it with \
-                     bazhen tasks start {task} --launch <claude-code or codex>"
+                     bazhen tasks start {task} --launch <claude-code, codex, opencode or a launcher>"
                 )
             ),
             before

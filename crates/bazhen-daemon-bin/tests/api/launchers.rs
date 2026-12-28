@@ -278,15 +278,7 @@ fn an_agent_starts_another_through_a_launcher_it_changed_and_a_person_is_shown_i
             "{}",
             applied.stdout
         );
-        let start = [
-            "tasks",
-            "start",
-            &task,
-            "--launch",
-            "claude-code",
-            "--launcher",
-            "gateway",
-        ];
+        let start = ["tasks", "start", &task, "--launch", "gateway"];
         let theirs = daemon.as_agent(&agent, &start)?;
         let before = daemon.state()?.agents.len();
         let refused = [launch("unseen", None)?, launch("as-before", Some(&first))?];

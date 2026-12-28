@@ -8,9 +8,9 @@ use std::time::Duration;
 
 use bazhen_client::read_regular;
 
-use bazhen_protocol::agents::ListedLauncher;
 use bazhen_protocol::agents::{
-    AgentCommandResponse, CallerResponse, HarnessId, RenameAgentRequest, StateSnapshot,
+    AgentCommandResponse, CallerResponse, HarnessId, ListedLauncher, RenameAgentRequest,
+    StateSnapshot,
 };
 use bazhen_protocol::computers::{Computer, ComputersResponse};
 use bazhen_protocol::ids::AssignmentId;
@@ -589,6 +589,7 @@ impl Verb<'_> {
                 name != "tasks" || matches!(sub, Some("create" | "start" | "note")),
                 "tasks create and tasks start",
             ),
+            ("launcher", starts, "tasks create and tasks start"),
             (
                 "model",
                 starts,
@@ -969,10 +970,11 @@ impl Verb<'_> {
                 "--name is not for a task's agent: Bazhen names it by the task's short id",
             );
         }
-        let Some(given) = self.value("launch") else {
+        let on = self.value("launch");
+        let launcher = self.value("launcher").map(launcher).transpose()?;
+        if on.is_none() && launcher.is_none() {
             let its = [
                 "dir",
-                "launcher",
                 "model",
                 "effort",
                 "as",
@@ -987,15 +989,7 @@ impl Verb<'_> {
                 )),
                 None => Ok(None),
             };
-        };
-        let Some(harness) = HarnessId::parse(given) else {
-            let all: Vec<&str> = HarnessId::ALL.iter().map(|h| h.as_str()).collect();
-            return usage(format!(
-                "--launch is {}, not {}",
-                all.join(" or "),
-                printable(given)
-            ));
-        };
+        }
         let worktrees = ["worktree", "no-worktree", "in", "from"];
         let said: Vec<_> = worktrees.iter().filter(|o| self.has(o)).collect();
         if let [one, other, ..] = said[..] {
@@ -1006,32 +1000,29 @@ impl Verb<'_> {
         }
         let (worktree_of, worktree_from) = (self.other_task("in")?, self.other_task("from")?);
         let preset = self.preset()?;
-        let through = self.value("launcher").map(launcher).transpose()?;
         let model = self.value("model").map(model).transpose()?;
         let effort = self.value("effort").map(effort).transpose()?;
         // Another build's daemon could make the task and drop the launch, or its launcher.
         if !self.daemon.is_this_build()? {
             return Err(Stop::Refused(self.daemon.another_build.to_owned()));
         }
+        let (harness, through) = self.started_on(on, launcher.as_ref())?;
         let person = self.me()?.is_none();
         let cwd = match self.value("dir") {
             Some(dir) => Some(start_dir(dir)),
             None => (person && !self.has("in")).then(|| start_dir(".")),
         };
-        let listed: Option<ListedLauncher> = match &through {
-            Some(name) if person => {
-                let found = lifecycle::listed(self.daemon, name)?;
-                lifecycle::show_first(&found, out);
-                Some(found)
-            }
-            _ => None,
-        };
+        let shown = through.as_ref().filter(|_| person);
+        // A task on another computer is refused, so its launcher is about to run nothing.
+        if let Some(launcher) = shown.filter(|launcher| !launcher.remote) {
+            lifecycle::show_first(launcher, out);
+        }
         Ok(Some(Launch {
             harness,
             preset,
             cwd,
-            launcher: through,
-            launcher_digest: listed.and_then(|l| l.digest),
+            launcher_digest: shown.and_then(|launcher| launcher.digest.clone()),
+            launcher: through.map(|launcher| launcher.name),
             model,
             effort,
             worktree: self
@@ -1041,6 +1032,40 @@ impl Verb<'_> {
             worktree_of,
             worktree_from,
         }))
+    }
+
+    /// The harness the new agent runs, and the launcher it starts through, if any: what `--launch`
+    /// names, `on`, or the one `--launcher` does. Given both, `on` is that launcher's harness.
+    fn started_on(
+        &self,
+        on: Option<&str>,
+        launcher: Option<&LauncherName>,
+    ) -> Step<(HarnessId, Option<ListedLauncher>)> {
+        let Some(name) = launcher else {
+            return lifecycle::started_on(need(on, "the harness")?, self.daemon);
+        };
+        let asked = on.map(|on| {
+            HarnessId::parse(on).map_or_else(
+                || {
+                    usage(format!(
+                        "with --launcher, --launch is {}, not {}",
+                        lifecycle::harnesses(),
+                        printable(on)
+                    ))
+                },
+                Ok,
+            )
+        });
+        let asked = asked.transpose()?;
+        let (harness, found) = lifecycle::through(self.daemon, name)?;
+        if let Some(asked) = asked.filter(|asked| *asked != harness) {
+            return usage(format!(
+                "the launcher {name} starts {}, not {}",
+                harness.as_str(),
+                asked.as_str()
+            ));
+        }
+        Ok((harness, Some(found)))
     }
 
     /// The task that `option` names, if it is given.
@@ -1091,12 +1116,13 @@ impl Verb<'_> {
         let task = need(self.word(2), "the task")?;
         if let Some(extra) = self.word(3) {
             return usage(format!(
-                "tasks start takes no {}: it launches a new agent, by --launch <harness>",
+                "tasks start takes no {}: it launches a new agent, by --launch <harness or \
+                 launcher>",
                 printable(extra)
             ));
         }
         let Some(launch) = self.launch(out)? else {
-            return usage("missing --launch, the harness of the agent to start");
+            return usage("missing --launch, the harness of the agent to start, or a launcher");
         };
         let harness = launch.harness;
         let request = Starting {
@@ -1266,7 +1292,7 @@ impl Verb<'_> {
             }
             (None, _) => format!(
                 "{task} is open again with nobody on it: bazhen tasks start {task} --launch \
-                 <harness> starts a new agent on it"
+                 <harness or launcher> starts a new agent on it"
             ),
         }
         .into())

@@ -18,8 +18,9 @@ Keep plan.md and handoff.md then in your own folder, named below: make it if it 
 - Do a part yourself only when it is smaller than its brief would be. Any other gets a new agent, never
   one that is already running:
   bazhen tasks create --parent <task> --title "<title>" --brief "<brief>" --launch claude-code --as worker
-  The brief names the scope, the files, what done means and what is out of scope. For Codex, opencode,
-  another repository or another task's branch, see bazhen tasks create --help.
+  The brief names the scope, the files, what done means and what is out of scope. To start it through a
+  launcher, give the launcher's name after --launch. For Codex, opencode, another repository or
+  another task's branch, see bazhen tasks create --help.
 - Have a large or risky change reviewed: --as reviewer --in <task>. Give a part that needs splitting to
   another lead, --as lead, and then deal with that lead, not with its agents.
 - Keep to about five agents at a time, unless you were told otherwise. For each, leave

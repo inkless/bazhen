@@ -388,22 +388,10 @@ fn unanswered(
     })
 }
 
-/// The harness the command's first word after its verb names.
-fn harness_of(p: &Parsed) -> Step<HarnessId> {
-    let given = need(p.word(1), "the harness")?;
-    HarnessId::parse(given).map_or_else(
-        || {
-            let all: Vec<&str> = HarnessId::ALL.iter().map(|h| h.as_str()).collect();
-            usage(format!("the harness is {}, not {given}", all.join(" or ")))
-        },
-        Ok,
-    )
-}
-
 /// `agents sessions`: the past sessions on the harness of the folder `--dir` names, else where
 /// it runs, newest first.
 fn sessions(p: &Parsed, daemon: &Daemon, out: &mut Out) -> Step<Said> {
-    let (harness, launcher) = started_on(p, daemon)?;
+    let (harness, launcher) = started_on(need(p.word(1), "the harness")?, daemon)?;
     if let Some(launcher) = &launcher {
         return sessions_through(launcher, p, daemon, out);
     }
@@ -504,16 +492,25 @@ fn sessions_through(
     Ok(Said::Done(lines.join("\n")))
 }
 
-/// The launcher `name` as the daemon's `config.toml` gives it, refused when it can't be used.
-pub(crate) fn listed(daemon: &Daemon, name: &LauncherName) -> Step<ListedLauncher> {
+/// The harness the launcher `name` starts, and the launcher as the daemon's `config.toml` gives it,
+/// refused when it can't be used.
+pub(crate) fn through(daemon: &Daemon, name: &LauncherName) -> Step<(HarnessId, ListedLauncher)> {
+    look_up(daemon, name, || format!("no launcher is named {name}"))
+}
+
+/// As [`through`], refused as `unknown` says, with the launchers there are, when none has the name.
+fn look_up(
+    daemon: &Daemon,
+    name: &LauncherName,
+    unknown: impl FnOnce() -> String,
+) -> Step<(HarnessId, ListedLauncher)> {
     let listed: LaunchersResponse = daemon.get("/v1/launchers", CALL)?;
-    match listed.launchers.iter().find(|l| l.name == *name) {
-        Some(found) if found.harness.is_some() => Ok(found.clone()),
-        Some(unread) => usage(unusable(unread)),
-        None => usage(format!(
-            "no launcher is named {name}, and {}",
-            launchers_named(&listed)
-        )),
+    let Some(found) = listed.launchers.iter().find(|l| l.name == *name) else {
+        return usage(format!("{}, and {}", unknown(), launchers_named(&listed)));
+    };
+    match found.harness {
+        Some(harness) => Ok((harness, found.clone())),
+        None => usage(unusable(found)),
     }
 }
 
@@ -539,38 +536,30 @@ fn launchers_named(listed: &LaunchersResponse) -> String {
     }
 }
 
-/// What the command's first word after its verb starts an agent on: a harness by its own name, or
-/// the one a launcher in the daemon's `config.toml` starts, through it.
-fn started_on(p: &Parsed, daemon: &Daemon) -> Step<(HarnessId, Option<ListedLauncher>)> {
-    let given = need(p.word(1), "the harness")?;
+/// What `given` starts an agent on: a harness by its own name, or the one a launcher in the daemon's
+/// `config.toml` starts, through it.
+pub(crate) fn started_on(
+    given: &str,
+    daemon: &Daemon,
+) -> Step<(HarnessId, Option<ListedLauncher>)> {
     if let Some(harness) = HarnessId::parse(given) {
         return Ok((harness, None));
     }
+    let unknown = || format!("the harness is {}, not {}", harnesses(), printable(given));
     let Some(name) = LauncherName::parse(given) else {
-        return Ok((harness_of(p)?, None));
+        return usage(unknown());
     };
-    let listed: LaunchersResponse = daemon.get("/v1/launchers", CALL)?;
-    match listed.launchers.iter().find(|l| l.name == name) {
-        Some(
-            found @ ListedLauncher {
-                harness: Some(harness),
-                ..
-            },
-        ) => Ok((*harness, Some(found.clone()))),
-        Some(unread) => usage(unusable(unread)),
-        None => {
-            let harnesses: Vec<&str> = HarnessId::ALL.iter().map(|h| h.as_str()).collect();
-            usage(format!(
-                "the harness is {}, not {given}, and {}",
-                harnesses.join(" or "),
-                launchers_named(&listed)
-            ))
-        }
-    }
+    let (harness, launcher) = look_up(daemon, &name, unknown)?;
+    Ok((harness, Some(launcher)))
+}
+
+/// The harnesses there are, for one who named none of them.
+pub(crate) fn harnesses() -> String {
+    HarnessId::ALL.map(HarnessId::as_str).join(" or ")
 }
 
 fn launch(p: &Parsed, daemon: &Daemon, out: &mut Out) -> Step<Said> {
-    let (harness, launcher) = started_on(p, daemon)?;
+    let (harness, launcher) = started_on(need(p.word(1), "the harness")?, daemon)?;
     let name = p.value("name").map(new_name).transpose()?;
     let preset = p
         .value("as")

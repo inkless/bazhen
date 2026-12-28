@@ -257,7 +257,7 @@ fn task_named(task: &Task) -> String {
 
 /// The command that starts a new agent on the task called `task`.
 pub(crate) fn start_command(task: &str) -> String {
-    format!("bazhen tasks start {task} --launch <claude-code or codex>")
+    format!("bazhen tasks start {task} --launch <claude-code, codex, opencode or a launcher>")
 }
 
 /// To an agent that hears how a task goes, when the human opens it again: given back to `to`, or

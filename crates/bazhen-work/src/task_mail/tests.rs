@@ -215,7 +215,7 @@ fn tells_an_owner_in_one_line_that_the_human_opened_its_task_again_and_who_has_i
             format!(
                 "Task {TASK} (\"Fix the build\") is open again: the human opened it. Nobody is on \
                  it: start a new agent on it with bazhen tasks start {TASK} --launch \
-                 <claude-code or codex>."
+                 <claude-code, codex, opencode or a launcher>."
             ),
         ]
     );
@@ -317,7 +317,7 @@ fn words_the_mail_a_task_left_with_no_one_on_it_sends_with_the_commands_that_mov
         format!(
             "Task LK-214 (\"Fix the build\") has nobody on it: dev-27 ({id}) {ended}. Start a new \
              agent on it, finish it or cancel it.\n\nA new agent: bazhen tasks start LK-214 \
-             --launch <claude-code or codex>\nGive it up: bazhen tasks cancel LK-214"
+             --launch <claude-code, codex, opencode or a launcher>\nGive it up: bazhen tasks cancel LK-214"
         )
     };
     assert_eq!(
