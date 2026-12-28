@@ -110,7 +110,7 @@ bazhen-remote {"v":1,"refused":{"code":"revoked","message":"…"}}
 
 The greeting comes at once, `name` only where one is set. The app then writes one line to the
 command's input, with a random id of 32 lowercase hex digits that it makes once for this computer
-and keeps, and the name the list of devices shows:
+and keeps, and the name the list of devices shows, which follows what the app said last:
 
 ```
 {"v":1,"id":"5f0c6f0e9b7d4c21a8e3d2b1c0f9e8d7","name":"PC"}
