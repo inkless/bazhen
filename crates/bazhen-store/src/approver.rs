@@ -90,10 +90,9 @@ mod tests {
     fn paired(store: &mut Store) -> DeviceId {
         let phone = NewDevice {
             name: "Phone".to_owned(),
-            token_hash: "h".to_owned(),
-            secure: true,
+            public_key: [7; 65],
             origin: "https://h".to_owned(),
-            forwarded: false,
+            here: false,
         };
         store.pair_device(&phone).unwrap().device_id
     }

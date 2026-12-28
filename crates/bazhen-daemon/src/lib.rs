@@ -46,12 +46,14 @@ mod notifier;
 mod notify;
 mod paired;
 mod pairing;
+mod passes;
 mod peer;
 mod presence;
 mod private_dir;
 mod probe;
 mod program_routes;
 mod programs;
+pub mod proof;
 mod readiness;
 mod reading;
 #[cfg(test)]

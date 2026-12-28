@@ -8,6 +8,7 @@ import {
   test,
   twoFrames,
   viewportTop,
+  newContext,
 } from "./page.ts";
 import { closeOpenedShells, probe } from "./shell-page.ts";
 
@@ -55,7 +56,7 @@ test("a terminal's top stays in view when its grid shrinks under the cursor", as
 
 /** A phone driving a shell whose program printed `lines` lines, at the bottom of them. */
 async function phoneDriving(browser: Browser, lines: number) {
-  const context = await browser.newContext(PHONE);
+  const context = await newContext(browser, PHONE);
   const page = await context.newPage();
   const { id } = await probe(page, `--lines=${lines}`);
   await expect.poll(() => atBottom(page, id)).toBe(true);

@@ -10,7 +10,14 @@ const LONGEST = { code: 32, name: 64 };
 
 /** Said by a form drawn again after its code was taken, as another code alone would go the same way. */
 const STILL_REFUSED =
-  "Bazhen took that code but still refuses this browser. Check that the browser keeps cookies for this address before you use another code.";
+  "Bazhen took that code but still refuses this browser. Reload this page before you use another code.";
+
+/** Why a browser that was paired is asked again. */
+const AGAIN = {
+  new: null,
+  removed: "This browser is no longer paired: it was removed, or wasn't used for 30 days.",
+  here: "This browser was paired on Bazhen's own computer, which counts only there. Pair it again from here.",
+} as const;
 
 /** Why the daemon didn't pair this browser, in words that say what to do next. */
 function whyNot(error: unknown): ReactNode {
@@ -22,8 +29,6 @@ function whyNot(error: unknown): ReactNode {
           one.
         </>
       );
-    case "rate_limited":
-      return "Too many tries. Wait a minute, then try again.";
     case "origin_not_allowed":
       return "Bazhen doesn't accept pairing from this address.";
     default:
@@ -40,13 +45,14 @@ export interface PairFormProps {
 /** Where the code that `bazhen devices pair` prints is entered. */
 export function PairForm({ title: Title, onPaired }: PairFormProps) {
   const pair = usePairing();
-  const { stillRefused } = useConnection();
+  const { stillRefused, unpairedAs } = useConnection();
   const [code, setCode] = useState("");
   const [name, setName] = useState("");
   const [problem, setProblem] = useState<ReactNode>(null);
   const [pending, setPending] = useState(false);
   const id = useId();
   const said = problem ?? (stillRefused && !pending ? STILL_REFUSED : null);
+  const again = AGAIN[unpairedAs];
 
   const submit = (event: SubmitEvent) => {
     event.preventDefault();
@@ -62,6 +68,7 @@ export function PairForm({ title: Title, onPaired }: PairFormProps) {
   return (
     <form className="pairing-form" aria-labelledby={`${id}-title`} onSubmit={submit}>
       <Title id={`${id}-title`}>Pair this browser</Title>
+      {again !== null && <p>{again}</p>}
       <p>
         Run <code>bazhen devices pair</code> in a terminal on the computer Bazhen runs on, then
         enter the code it prints.
@@ -72,7 +79,7 @@ export function PairForm({ title: Title, onPaired }: PairFormProps) {
           autoFocus
           className="pairing-code"
           value={code}
-          placeholder="ABCD-EFGH"
+          placeholder="ABCDE-FGHIJ"
           required
           maxLength={LONGEST.code}
           readOnly={pending}

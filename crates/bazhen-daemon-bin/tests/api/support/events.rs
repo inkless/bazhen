@@ -78,7 +78,7 @@ pub(crate) struct Upgrade<'a> {
     pub(crate) path: Option<&'a str>,
     pub(crate) origin: Option<&'a str>,
     pub(crate) host: Option<&'a str>,
-    pub(crate) cookie: Option<&'a str>,
+    pub(crate) pass: Option<&'a str>,
     pub(crate) headers: &'a [(&'a str, &'a str)],
 }
 
@@ -157,7 +157,7 @@ impl EventStream {
         let headers = request.headers_mut();
         let host = upgrade.host.map_or_else(|| via.host(), str::to_owned);
         headers.insert("host", HeaderValue::from_str(&host)?);
-        for (name, value) in [("origin", upgrade.origin), ("cookie", upgrade.cookie)] {
+        for (name, value) in [("origin", upgrade.origin), ("authorization", upgrade.pass)] {
             if let Some(value) = value {
                 headers.insert(name, HeaderValue::from_str(value)?);
             }

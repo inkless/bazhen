@@ -42,10 +42,10 @@ describe("where an address leads", () => {
     });
   });
 
-  it("is outside for a file as it is, at the origin this browser reaches", () => {
-    expect(page(`${SERVED}/v1/files/a.html?x`)).toEqual({
-      address: `${SERVED}/v1/files/a.html?x`,
-      outside: `${ORIGIN}/v1/files/a.html?x`,
+  it("is the notebook's own page of a file for that file as the daemon serves it", () => {
+    expect(page(`${SERVED}/v1/files/tasks/LK-1/a%20b.html?x`)).toEqual({
+      address: `${SERVED}/v1/files/tasks/LK-1/a%20b.html?x`,
+      route: { name: "notebook-file", path: "tasks/LK-1/a b.html" },
     });
   });
 

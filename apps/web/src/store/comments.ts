@@ -200,7 +200,9 @@ export function createComments(
     for (const agentId of unkept) next.set(agentId, of(agentId));
     show(next);
   });
-  client.onUnpaired(() => {
+  client.onUnpaired((why) => {
+    // Only a browser that was cut off gives them up: one that lost its key pairs again and goes on.
+    if (why !== "removed") return;
     storage.write(COMMENTS_KEY, null);
     unkept.clear();
     show(new Map());

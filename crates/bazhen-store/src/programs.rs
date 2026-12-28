@@ -340,14 +340,18 @@ mod tests {
     use crate::testing::TempDir;
     use crate::{Dismissal, NewDevice, Viewer};
 
+    /// A key of its own for each name.
+    fn key_of(name: &str) -> [u8; 65] {
+        std::array::from_fn(|at| name.bytes().cycle().nth(at).unwrap_or_default())
+    }
+
     fn paired(store: &mut Store, name: &str) -> DeviceId {
         store
             .pair_device(&NewDevice {
                 name: name.to_owned(),
-                token_hash: name.to_owned(),
-                secure: true,
+                public_key: key_of(name),
                 origin: "https://h".to_owned(),
-                forwarded: false,
+                here: false,
             })
             .unwrap()
             .device_id

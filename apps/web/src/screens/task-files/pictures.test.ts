@@ -267,9 +267,12 @@ describe("a page for a frame", () => {
     expect([...links].map((a) => [a.getAttribute("href"), a.matches("[target=_blank]")])).toEqual([
       ["https://a.example/b%20c", true],
       [`${origin}/settings`, false],
-      [`${origin}/v1/files/x`, true],
+      [`${origin}/notebook/x`, false],
       ...hrefs.slice(3).map(() => [null, false]),
     ]);
-    expect([...page.links]).toEqual([[`${origin}/settings`, { name: "settings" }]]);
+    expect([...page.links]).toEqual([
+      [`${origin}/settings`, { name: "settings" }],
+      [`${origin}/notebook/x`, { name: "notebook-file", path: "x" }],
+    ]);
   });
 });

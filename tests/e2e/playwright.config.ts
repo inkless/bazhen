@@ -12,7 +12,6 @@ import {
   RUNTIMES,
 } from "./daemons.ts";
 import type { DaemonOptions } from "./page.ts";
-import { storageState } from "./pairing.ts";
 
 requireDisposableHost();
 
@@ -48,7 +47,6 @@ export default defineConfig<object, DaemonOptions>({
       trace: "retain-on-failure",
       screenshot: "only-on-failure",
       baseURL: appOrigin(daemon),
-      storageState: storageState(daemon.home),
       home: daemon.home,
     },
   })),

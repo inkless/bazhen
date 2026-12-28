@@ -12,6 +12,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { useHost } from "../../host/hooks.ts";
 import { DestinationContext } from "../../shell/addresses.ts";
 import { RouteLink } from "../../shell/router.tsx";
 import { ScrollPane } from "../../shell/ScrollPane.tsx";
@@ -24,6 +25,7 @@ import {
   placeOf,
   useFilesElsewhere,
 } from "../../subjects/task-files.ts";
+import { useFileLink } from "../../subjects/file-link.ts";
 import { ago } from "../fleet/line.ts";
 import { useNotebookChoices } from "../notebook/choices.tsx";
 import { FileKind, MORE } from "./FilesSection.tsx";
@@ -235,19 +237,17 @@ export function Reader(props: ReaderProps) {
 }
 
 /** The way to a web page that can't be shown here: the browser draws it, at the file's address. */
-const InBrowser = ({ address }: { address: string }) => (
-  <p className="reader-said">
-    <a
-      className="task-link"
-      href={`/v1/files/${address}`}
-      target="_blank"
-      rel="noopener noreferrer"
-    >
-      Open it in your browser
-    </a>
-    . Pictures it takes from other files don't show there.
-  </p>
-);
+function InBrowser({ address }: { address: string }) {
+  const href = useFileLink(address, useHost().platform.host === "desktop");
+  return (
+    <p className="reader-said">
+      <a className="task-link" href={href} target="_blank" rel="noopener noreferrer">
+        Open it in your browser
+      </a>
+      . Pictures it takes from other files don't show there.
+    </p>
+  );
+}
 
 /** `path`, broken where it is too long for a line after a folder's name first. */
 const breaking = (path: string) =>

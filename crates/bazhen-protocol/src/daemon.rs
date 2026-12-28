@@ -225,7 +225,6 @@ pub struct Web {
         schemars(with = "crate::schema::Required<OriginsFrom>")
     )]
     pub from: Option<OriginsFrom>,
-    pub allow_insecure_origins: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(with = "Pairing"))]
     pub pairing: Option<Pairing>,
@@ -635,9 +634,12 @@ pub enum ErrorCode {
     OriginNotAllowed,
     HostNotAllowed,
     Forbidden,
-    /// No device cookie, or one revoked or expired: the browser must pair.
+    /// No paired device, or one revoked or lapsed: the browser must pair.
     Unpaired,
-    /// The code was wrong, expired, used or burned; which one is not said.
+    /// A pass that ran out, or that this daemon never gave: the device, still paired, asks for
+    /// another.
+    PassExpired,
+    /// The code was wrong, expired or used; which one is not said.
     PairingFailed,
     RateLimited,
     /// A new agent or shell refused: as many terminals are open as the daemon allows.
@@ -648,7 +650,7 @@ pub enum ErrorCode {
 
 impl ErrorCode {
     /// Every code, in the order the protocol lists them.
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 20] = [
         Self::InvalidRequest,
         Self::Unsupported,
         Self::LaunchFailed,
@@ -664,6 +666,7 @@ impl ErrorCode {
         Self::HostNotAllowed,
         Self::Forbidden,
         Self::Unpaired,
+        Self::PassExpired,
         Self::PairingFailed,
         Self::RateLimited,
         Self::TerminalLimit,

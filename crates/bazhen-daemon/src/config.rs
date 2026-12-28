@@ -64,8 +64,6 @@ pub struct Config {
     pub external_origins: Vec<String>,
     /// Where they came from, for the start-up log and `bazhen doctor`; none when there are none.
     pub external_origins_from: Option<OriginsFrom>,
-    /// Whether plain HTTP to another host may be among them.
-    pub allow_insecure_origins: bool,
     /// Whether what needs the human is shown on the host's desktop when no dashboard is.
     pub desktop_notifications: bool,
     /// Whether shells report each line they run, for a restart to type the last one back. Off
@@ -241,8 +239,6 @@ pub struct FileConfig {
     pub history_lines: Option<u32>,
     /// `web.external_origins`, each an origin.
     pub external_origins: Option<Vec<String>>,
-    /// `web.allow_insecure_origins`.
-    pub allow_insecure_origins: Option<bool>,
     /// `web.pairing`.
     pub pairing: Option<PairingMode>,
     /// `web.listen`.
@@ -287,6 +283,9 @@ const CONFIG_FILE: &str = "config.toml";
 /// SSH. The forward keeps the daemon's port, since the Host allowlist takes only its own loopback
 /// address and port.
 pub const LOOPBACK_ONLY: &str = "this daemon serves loopback only; to reach it from another machine, forward a port over SSH to its loopback address, on the same port: ssh -L <port>:127.0.0.1:<port> <host> (docs/remote.md)";
+
+/// Why `web.allow_insecure_origins` and its variable are refused, after the name.
+pub const HTTPS_ONLY: &str = "a browser pairs only over https, or at a loopback address: remove this setting, and serve each external origin over https (docs/remote.md)";
 
 /// Why `runtime.default = "tmux"` is refused, after the key.
 pub const NOT_A_RUNTIME: &str = "tmux is not a runtime of this daemon; its terminals run on bazhen-holder: set runtime.default = \"holder\", or remove it";
@@ -389,7 +388,7 @@ fn refuse_shared_port(daemon: u16, web: Option<u16>) -> Result<(), InvalidConfig
 ///
 /// [`InvalidConfig`] for a variable that holds a value its setting doesn't take, the dev
 /// server's port that is the daemon's own, a login shell with no absolute `SHELL`, an external
-/// origin that isn't one or is plain HTTP to another host without leave, or
+/// origin that isn't one or is plain HTTP to another host, or
 /// `web.listen = "lan"`, checked in that order with the ports first; before them all,
 /// `BAZHEN_BANK`, the notebook's variable under its former name.
 pub fn resolve_config(
@@ -458,7 +457,6 @@ pub fn resolve_config(
         pairing,
         external_origins: origins.origins,
         external_origins_from: origins.from,
-        allow_insecure_origins: origins.allow_insecure,
         programs: file.programs.clone(),
         keys: file.keys.clone(),
         launchers: file.launchers.clone(),
@@ -472,7 +470,6 @@ pub fn resolve_config(
 struct ExternalOrigins {
     origins: Vec<String>,
     from: Option<OriginsFrom>,
-    allow_insecure: bool,
 }
 
 /// The external origins, from the environment over the file, each checked as the dev server does.
@@ -495,39 +492,34 @@ fn external_origins(
     } else {
         (Vec::new(), None)
     };
-    let allow_insecure = from_env(env, "BAZHEN_ALLOW_INSECURE_ORIGINS", schema::flag)?
-        .or(file.allow_insecure_origins)
-        .unwrap_or(false);
+    if env("BAZHEN_ALLOW_INSECURE_ORIGINS").is_some_and(|set| !set.is_empty()) {
+        return Err(InvalidConfig(format!(
+            "BAZHEN_ALLOW_INSECURE_ORIGINS: {HTTPS_ONLY}"
+        )));
+    }
     let named = if from == Some(OriginsFrom::Environment) {
         "BAZHEN_EXTERNAL_ORIGINS"
     } else {
         "web.external_origins"
     };
-    if let Some(problem) = origins_problem(&origins, allow_insecure) {
+    if let Some(problem) = origins_problem(&origins) {
         return Err(InvalidConfig(format!("{named}: {problem}")));
     }
-    Ok(ExternalOrigins {
-        origins,
-        from,
-        allow_insecure,
-    })
+    Ok(ExternalOrigins { origins, from })
 }
 
-/// Why `origins` can't be admitted, or `None` when every one can, as the TypeScript daemon said
-/// it. Plain HTTP to another host needs `allow_insecure`, since a device's credentials would cross
-/// the network readable.
-fn origins_problem(origins: &[String], allow_insecure: bool) -> Option<String> {
+/// Why `origins` can't be admitted, or `None` when every one can. None may be plain HTTP to
+/// another host: a browser makes no key for a page from there, so none could pair.
+fn origins_problem(origins: &[String]) -> Option<String> {
     if let Some(bad) = origins.iter().find(|o| !is_origin(o)) {
         return Some(format!(
             "{bad} must be an origin, such as https://bazhen.example.com"
         ));
     }
-    match origins.iter().find(|o| is_plain_remote(o)) {
-        Some(plain) if !allow_insecure => Some(format!(
-            "{plain} is plain HTTP to another host; use https, or set web.allow_insecure_origins"
-        )),
-        _ => None,
-    }
+    origins
+        .iter()
+        .find(|o| is_plain_remote(o))
+        .map(|plain| format!("{plain} is plain HTTP to another host; use https"))
 }
 
 /// The login shell to start agents through, which must be the user's own, by absolute path.

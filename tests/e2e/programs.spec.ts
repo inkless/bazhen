@@ -5,9 +5,7 @@ import { expect, test } from "./page.ts";
 import { dismissNotices } from "./pairing.ts";
 import { pair, thenStopped } from "./restartable.ts";
 
-// A phone, and with no cookie: the run's own pairing would be sent to this daemon too.
 test.use({
-  storageState: { cookies: [], origins: [] },
   hasTouch: true,
   isMobile: true,
   viewport: { width: 390, height: 844 },

@@ -6,7 +6,8 @@
 To open Bazhen from a phone on your home network, put Caddy in front of it: the daemon doesn't
 serve HTTPS or listen on the LAN itself ([docs/lan.md](lan.md)). Caddy gives the phone a
 certificate it trusts, for your own domain or from a certificate authority the phone trusts for
-good.
+good. It has to be HTTPS: a browser makes the key it pairs with only for a page it got over HTTPS or
+from its own computer.
 
 Caddy runs on the same machine as Bazhen, terminates TLS, and forwards to Bazhen over loopback,
 so the only unencrypted hop never leaves the machine and Bazhen keeps listening on `127.0.0.1`
@@ -67,6 +68,9 @@ abort @outside
 
 `remote_ip` acts only after the TLS handshake, so whoever can reach the port still sees the
 certificate, and with it the hostname.
+
+On the machine Bazhen runs on, open `http://127.0.0.1:7900` instead of Caddy's address: a browser
+there can't pair through Caddy, and the page says so.
 
 Keep this to a network only you use. The examples use `192.168.1.0/24` for the network,
 `192.168.1.20` for this machine and `192.168.1.30` and `192.168.1.31` for the phones; replace them
@@ -207,6 +211,33 @@ needs root as port 443 does; `disable_redirects` keeps it off port 80. Keep the 
 `bind` leaves out the other interfaces, not the other devices on this one. Trust the authority on
 each device as in steps 2 and 3 of [Without a domain](#without-a-domain). With your own domain,
 use `bazhen.example.com:8443` and its `tls` block instead, and leave out `skip_install_trust`.
+
+## Keeping passes out of Caddy's log
+
+Caddy writes a request that failed to its own log, as one does while Bazhen restarts, and every
+request where you add `log` to a site. It leaves out the `Authorization` header by itself, but a
+WebSocket carries the browser's pass in `Sec-WebSocket-Protocol`, and a link to a file carries a
+ticket. A pass is good for 10 minutes at most and a ticket for one. To leave both out, add this to
+the options at the top of the `Caddyfile`, in the braces that have no address before them (add those
+as the first thing in the file if it has none):
+
+```caddyfile
+{
+	log {
+		format filter {
+			wrap json
+			fields {
+				request>headers>Sec-Websocket-Protocol delete
+				request>uri query {
+					delete ticket
+				}
+			}
+		}
+	}
+}
+```
+
+If you log a site's requests, put the same `format filter` in that site's `log` too.
 
 ## Running it as yourself
 

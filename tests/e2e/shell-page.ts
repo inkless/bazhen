@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
 import { readKeyLog } from "../support/key-log.ts";
 import { workDir } from "./env.ts";
-import { appPage, expect, post, screen, terminalGrid, viewportTop } from "./page.ts";
+import { appPage, expect, get, post, screen, terminalGrid, viewportTop } from "./page.ts";
 
 // A shell's page of the web app, for the suites that drive a terminal on one.
 
@@ -19,7 +19,7 @@ const opened: string[] = [];
 
 /** Closes the shells `openShell` opened, for a file's `afterEach`. */
 export async function closeOpenedShells(page: Page): Promise<void> {
-  const state: unknown = await (await page.request.get("/v1/state")).json();
+  const state: unknown = await (await get(page, "/v1/state")).json();
   const listed: unknown = Reflect.get(Object(state), "shells");
   const mine = opened.splice(0);
   for (const found of Array.isArray(listed) ? listed : []) {

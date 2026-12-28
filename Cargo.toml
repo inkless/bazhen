@@ -11,6 +11,7 @@ license = "MIT OR Apache-2.0"
 # Every third-party crate is pinned here, exactly, and members take it with `{ workspace = true }`
 # (docs/standards/rust.md § Dependencies).
 [workspace.dependencies]
+graviola = { version = "=0.4.1", default-features = false }
 alacritty_terminal = { version = "=0.26.0", default-features = false }
 axum = { version = "=0.8.9", default-features = false, features = [
   "http1",

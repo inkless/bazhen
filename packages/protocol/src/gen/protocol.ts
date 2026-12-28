@@ -114,6 +114,9 @@ export type BusyShell = z.infer<typeof BusyShell>;
 export const CallerResponse = z.object({ agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable() });
 export type CallerResponse = z.infer<typeof CallerResponse>;
 
+export const ChallengeResponse = z.object({ daemonId: z.string().regex(new RegExp("^host_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")) });
+export type ChallengeResponse = z.infer<typeof ChallengeResponse>;
+
 export const ChangeProjectFolderRequest = z.object({ folder: z.string(), idempotencyKey: z.string().min(1).max(200) });
 export type ChangeProjectFolderRequest = z.infer<typeof ChangeProjectFolderRequest>;
 
@@ -186,7 +189,7 @@ export type EnvSource = z.infer<typeof EnvSource>;
 export const EnvironmentKind = z.enum(["local", "opencode-server"]);
 export type EnvironmentKind = z.infer<typeof EnvironmentKind>;
 
-export const ErrorCode = z.enum(["invalid_request", "unsupported", "launch_failed", "conflict", "stale_generation", "not_resumable", "unavailable", "server_unconfirmed", "needs_restart", "busy", "not_found", "origin_not_allowed", "host_not_allowed", "forbidden", "unpaired", "pairing_failed", "rate_limited", "terminal_limit", "launcher_changed"]);
+export const ErrorCode = z.enum(["invalid_request", "unsupported", "launch_failed", "conflict", "stale_generation", "not_resumable", "unavailable", "server_unconfirmed", "needs_restart", "busy", "not_found", "origin_not_allowed", "host_not_allowed", "forbidden", "unpaired", "pass_expired", "pairing_failed", "rate_limited", "terminal_limit", "launcher_changed"]);
 export type ErrorCode = z.infer<typeof ErrorCode>;
 
 export const EscalateResponse = z.object({ attentionId: z.string().regex(new RegExp("^attn_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")) });
@@ -209,6 +212,9 @@ export type FieldRefused = z.infer<typeof FieldRefused>;
 
 export const FileChange = z.enum(["added", "deleted", "modified", "renamed"]);
 export type FileChange = z.infer<typeof FileChange>;
+
+export const FileTicketResponse = z.object({ ticket: z.string() });
+export type FileTicketResponse = z.infer<typeof FileTicketResponse>;
 
 export const FilledIn = z.enum(["folder", "name", "worktree", "repository", "branch", "start"]);
 export type FilledIn = z.infer<typeof FilledIn>;
@@ -449,6 +455,9 @@ export type PairingMode = z.infer<typeof PairingMode>;
 
 export const PartOf = z.enum(["shared", "preset", "folder"]);
 export type PartOf = z.infer<typeof PartOf>;
+
+export const PassResponse = z.object({ expiresInMs: z.number().int().min(0).max(4294967295), pass: z.string() });
+export type PassResponse = z.infer<typeof PassResponse>;
 
 export const PastSessionId = z.string().regex(new RegExp("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"), { message: "a past session is named by its id, a UUID in lowercase hex with its dashes" });
 export type PastSessionId = z.infer<typeof PastSessionId>;
@@ -1002,7 +1011,7 @@ export type PageLookRequest = z.infer<typeof PageLookRequest>;
 export const Pairing = z.object({ mode: PairingMode, required: z.boolean() });
 export type Pairing = z.infer<typeof Pairing>;
 
-export const PairingCodeResponse = z.object({ code: z.string().min(8).max(8), expiresAt: Timestamp, origins: z.array(z.string()) });
+export const PairingCodeResponse = z.object({ code: z.string().min(10).max(10), expiresAt: Timestamp, origins: z.array(z.string()) });
 export type PairingCodeResponse = z.infer<typeof PairingCodeResponse>;
 
 export const PastSession = z.object({ heldBy: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), id: PastSessionId, title: z.string().nullable(), updatedAt: Timestamp });
@@ -1287,7 +1296,7 @@ export type WaitMessagesResponse = z.infer<typeof WaitMessagesResponse>;
 export const WaitRequest = z.object({ condition: WaitCondition, resumed: z.boolean().optional(), timeoutMs: z.number().int().min(0).max(600000) });
 export type WaitRequest = z.infer<typeof WaitRequest>;
 
-export const Web = z.object({ allowInsecureOrigins: z.boolean(), app: z.string().nullable().optional(), appRefused: z.string().optional(), externalOrigins: z.array(z.string()), from: OriginsFrom.nullable(), pairing: Pairing.optional() });
+export const Web = z.object({ app: z.string().nullable().optional(), appRefused: z.string().optional(), externalOrigins: z.array(z.string()), from: OriginsFrom.nullable(), pairing: Pairing.optional() });
 export type Web = z.infer<typeof Web>;
 
 export const Agent = z.object({ activity: Activity.optional(), attachCommand: z.string().nullable().default(null), canOpenShell: z.boolean().default(false), commands: z.array(AgentCommand).default([]), compactWindowTokens: z.number().int().min(0).max(4294967295).nullable().default(null), cwd: z.string(), effort: Effort.nullable().default(null), environmentId: z.string().regex(new RegExp("^env_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), exit: ExitStatus.nullable(), externalRef: ExternalRef.nullable(), generation: z.number().int().min(0).max(9007199254740991).nullable(), harness: HarnessId, headline: Headline.nullable().default(null), id: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), labels: Labels.default({}), lastStartedAt: Timestamp.nullable().default(null), launchedBy: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable().default(null), launcher: LauncherName.nullable().default(null), listening: z.boolean().default(false), model: ModelName.nullable().default(null), name: z.string().default(""), needsRestart: NeedsRestart.nullable().default(null), permissionMode: PermissionMode.nullable().default(null), project: z.string(), promptChanged: z.boolean().default(false), resumable: z.boolean().default(false), startRequestedAt: Timestamp.nullable().default(null), starting: StartDetail.nullable().default(null), state: AgentState, terminalId: z.string().regex(new RegExp("^term_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), theme: TuiTheme.default("dark"), themes: z.array(TuiTheme).default(["dark"]), usage: Usage.optional() });

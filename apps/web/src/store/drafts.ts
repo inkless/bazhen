@@ -117,7 +117,9 @@ export function createDrafts(
     dismissals.delete(id);
     if (draft?.putAway === true && drafts.delete(id)) settle();
   };
-  client.onUnpaired(() => {
+  client.onUnpaired((why) => {
+    // Only a browser that was cut off gives them up: one that lost its key pairs again and goes on.
+    if (why !== "removed") return;
     drafts.clear();
     dismissals.clear();
     settle();

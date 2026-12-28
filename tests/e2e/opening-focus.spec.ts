@@ -1,7 +1,7 @@
 import type { Browser, Locator, Page } from "@playwright/test";
 import { launchProbe } from "./probe.ts";
 import { workDir } from "./env.ts";
-import { appPage, expect, screen, test } from "./page.ts";
+import { appPage, expect, screen, test, newContext } from "./page.ts";
 import { closeLater, closeOpenedShells, input, openShell, probe, PROMPT } from "./shell-page.ts";
 
 // Opening an agent or a shell puts focus in its terminal, and the key that opened it never reaches
@@ -342,7 +342,7 @@ test("a tap on an agent focuses its terminal, on a phone and on a laptop's touch
 }) => {
   const { agentId } = await launchProbe(page);
   for (const isMobile of [true, false]) {
-    const context = await browser.newContext({
+    const context = await newContext(browser, {
       hasTouch: true,
       isMobile,
       viewport: { width: 1280, height: 800 },
@@ -365,7 +365,7 @@ test("on an iPad with a keyboard, the key for the next agent focuses it", async 
 }) => {
   const from = await launchProbe(page);
   const to = await launchProbe(page);
-  const context = await browser.newContext({
+  const context = await newContext(browser, {
     hasTouch: true,
     userAgent:
       "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Safari/605.1.15",
@@ -396,7 +396,7 @@ test("on a touch screen, closing a shell focuses the terminal it goes back to", 
 }) => {
   const back = await openShell(page, { cwd: workDir() });
   const closed = await openShell(page, { cwd: workDir() });
-  const context = await browser.newContext({
+  const context = await newContext(browser, {
     hasTouch: true,
     viewport: { width: 1600, height: 900 },
   });

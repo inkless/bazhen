@@ -1,7 +1,8 @@
 //! An external origin the user configured, such as an HTTPS proxy a phone reaches the daemon
 //! through.
 
-use bazhen_protocol::notices::{PairRequest, PairingCodeResponse};
+use bazhen_daemon::testing::Browser;
+use bazhen_protocol::notices::{PairRequest, PairingCodeResponse, PassResponse};
 
 use crate::support::{Cursor, Daemon, Refused, Res, Upgrade};
 
@@ -17,7 +18,7 @@ fn opens_a_stream_for_a_page_paired_on_it_under_its_name_and_refuses_near_misses
     bazhen_test_signal::require_sandbox().unwrap();
     let daemon = daemon().unwrap();
     let cursor = Cursor::of(&daemon.state().unwrap());
-    let cookie = daemon.pair_browser("Phone", EXTERNAL).unwrap();
+    let pass = daemon.pair_browser("Phone", EXTERNAL).unwrap();
     let outcomes: Vec<_> = [
         (EXTERNAL, "bazhen.example.com"),
         ("http://bazhen.example.com", "bazhen.example.com"),
@@ -28,7 +29,7 @@ fn opens_a_stream_for_a_page_paired_on_it_under_its_name_and_refuses_near_misses
         let upgrade = Upgrade {
             origin: Some(origin),
             host: Some(host),
-            cookie: Some(&cookie),
+            pass: Some(&pass),
             ..Upgrade::default()
         };
         daemon.events(&cursor, upgrade).unwrap().map(drop)
@@ -101,24 +102,24 @@ fn serves_only_the_phone_paired_through_a_proxy_whatever_address_it_forges() {
         code: code.code,
         name: Some("Phone".to_owned()),
     };
-    let headers = [host, ("x-forwarded-for", HONEST), ("origin", EXTERNAL)];
-    let paired = daemon
-        .browser("POST", "/v1/pairing", &headers, Some(&asked))
-        .unwrap();
-    let set = paired.header("set-cookie").unwrap();
-    assert!(
-        set.starts_with("__Host-") && set.contains("; Secure"),
-        "{set}"
-    );
-    let phone = set.split(';').next().unwrap();
+    let browser = Browser::try_new().unwrap();
+    let ask = |path, body: Option<&PairRequest>| {
+        let proof = daemon.proof(&browser, EXTERNAL, path).unwrap();
+        let from = ("x-forwarded-for", HONEST);
+        let headers = [host, from, ("origin", EXTERNAL), ("dpop", &proof)];
+        daemon.browser("POST", path, &headers, body).unwrap()
+    };
+    assert_eq!(ask("/v1/pairing", Some(&asked)).status, 200);
+    let given: PassResponse = ask("/v1/pass", None).json().unwrap();
+    let phone = format!("Bearer {}", given.pass);
     let laptop = daemon.pair_browser("Laptop", &daemon.url()).unwrap();
     for from in [HONEST, FORGED] {
-        let with = |cookie: &str| {
-            let headers = [host, ("x-forwarded-for", from), ("cookie", cookie)];
+        let with = |pass: &str| {
+            let headers = [host, ("x-forwarded-for", from), ("authorization", pass)];
             answers(&daemon, EXTERNAL, &headers).unwrap()
         };
         assert_eq!(
-            [with(phone), with(""), with(&laptop)],
+            [with(&phone), with(""), with(&laptop)],
             [SERVED, UNPAIRED, UNPAIRED],
             "{from}"
         );

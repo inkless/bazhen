@@ -1,6 +1,8 @@
 //! Who may reach the daemon over HTTP: the Host and Origin allowlists, and when a request must
 //! come from a paired device. Pure: the HTTP layers apply them.
 
+use std::net::{IpAddr, Ipv4Addr, UdpSocket};
+
 use bazhen_protocol::text::{is_js_space, trim};
 
 /// The daemon's own loopback name; it never listens anywhere else.
@@ -53,6 +55,19 @@ pub(crate) struct Arrival<'a> {
     pub(crate) origin: Option<&'a str>,
     /// It changes state or opens a socket, rather than only reading.
     pub(crate) acting: bool,
+    /// What it asks for, which matters at a local port that isn't the daemon's own.
+    pub(crate) wants: Wants,
+}
+
+/// What a request asks for, and whether it brings a proof with it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Wants {
+    /// The page or a file of it, which hold no secret.
+    Page,
+    /// The API, with a pass or a ticket, or on a route whose request is itself the proof.
+    Proven,
+    /// The API, with neither.
+    Api,
 }
 
 /// Why the guard refused a request.
@@ -60,47 +75,118 @@ pub(crate) struct Arrival<'a> {
 pub(crate) enum Refusal {
     HostNotAllowed,
     OriginNotAllowed,
+    /// It came by another local port, as a tunnel's end is, and brings no proof.
+    Unpaired,
 }
 
 /// Why a request is refused, or `None` to admit it. A browser always sends Origin when it acts,
 /// so a page elsewhere can't act through the user's browser; a request without one comes from a
 /// local process, which the Host check and pairing govern.
+///
+/// A tunnel may end at any local port, so one that isn't the daemon's own serves the page, and the
+/// API to a request that proves itself. Its Origin must be that very address: a name that only
+/// resolves here is never `127.0.0.1` or `localhost`, and a page of another port has another Origin.
 pub(crate) fn refusal(allow: &Allowlists, arrival: Arrival<'_>) -> Option<Refusal> {
     let host = arrival.host.unwrap_or_default();
-    if !allow.hosts.iter().any(|h| h == host) {
+    if allow.hosts.iter().any(|h| h == host) {
+        return match arrival.origin {
+            Some(origin) if arrival.acting && !allow.origins.iter().any(|o| o == origin) => {
+                Some(Refusal::OriginNotAllowed)
+            }
+            _ => None,
+        };
+    }
+    if !is_local(host) {
         return Some(Refusal::HostNotAllowed);
     }
-    match arrival.origin {
-        Some(origin) if arrival.acting && !allow.origins.iter().any(|o| o == origin) => {
-            Some(Refusal::OriginNotAllowed)
-        }
-        _ => None,
+    if arrival
+        .origin
+        .is_some_and(|origin| origin.strip_prefix("http://") != Some(host))
+    {
+        return Some(Refusal::OriginNotAllowed);
+    }
+    match arrival.wants {
+        Wants::Page if arrival.acting => Some(Refusal::HostNotAllowed),
+        Wants::Page | Wants::Proven => None,
+        Wants::Api => Some(Refusal::Unpaired),
     }
 }
 
-/// Whether a request must come from a paired device: always, under the configured mode, or when
-/// a proxy says it came from another machine, whatever the mode.
-pub(crate) fn must_pair(
-    always: bool,
-    x_forwarded_for: Option<&str>,
-    forwarded: Option<&str>,
-) -> bool {
-    always || forwarded_from_elsewhere(x_forwarded_for, forwarded)
+/// Whether `host` is this computer by its loopback name, at any port.
+fn is_local(host: &str) -> bool {
+    let (name, port) = host.split_once(':').unwrap_or((host, "0"));
+    (name == LOOPBACK || name == "localhost") && port.parse::<u16>().is_ok()
 }
 
-/// Whether a proxy says the request came from another machine: any address in its
-/// `X-Forwarded-For` or `Forwarded` chain that isn't loopback. A local process can forge the
-/// chain, but it is on loopback already; it can't erase a hop a proxy added.
-pub(crate) fn forwarded_from_elsewhere(
+/// Whether what was given for a page of `bound` counts for a request to `host` from `origin`: at
+/// that address itself, or at the daemon's own where a proxy in front of it names that instead.
+pub(crate) fn counts_at(
+    allow: &Allowlists,
+    bound: &str,
+    host: Option<&str>,
+    origin: Option<&str>,
+) -> bool {
+    let host = host.unwrap_or_default();
+    let itself = bound.split_once("://").is_some_and(|(_, at)| at == host);
+    let behind_a_proxy = is_local(host)
+        && allow.hosts.iter().any(|h| h == host)
+        && allow.origins.iter().any(|o| o == bound);
+    (itself || behind_a_proxy) && origin.is_none_or(|origin| origin == bound)
+}
+
+/// The headers a proxy adds on its way through; a browser on this computer sends none of them.
+pub(crate) const FORWARDING: [&str; 6] = [
+    "x-forwarded-for",
+    "forwarded",
+    "via",
+    "x-real-ip",
+    "x-forwarded-host",
+    "x-forwarded-proto",
+];
+
+/// Whether a proxy's headers say that the request came from this computer: they name at least one
+/// address, and each is `ours`. One that can't be read is another computer's, as is no address.
+pub(crate) fn from_this_computer(
     x_forwarded_for: Option<&str>,
     forwarded: Option<&str>,
+    x_real_ip: Option<&str>,
+    ours: impl Fn(IpAddr) -> bool,
 ) -> bool {
-    let from_xff = x_forwarded_for.unwrap_or_default().split(',');
-    let from_forwarded = forwarded_for(forwarded.unwrap_or_default());
-    from_xff
-        .chain(from_forwarded)
+    let mut named = x_forwarded_for
+        .into_iter()
+        .chain(x_real_ip)
+        .flat_map(|list| list.split(','))
+        .chain(forwarded_for(forwarded.unwrap_or_default()))
         .map(bare_address)
-        .any(|address| !address.is_empty() && !is_loopback(&address))
+        .filter(|address| !address.is_empty())
+        .peekable();
+    named.peek().is_some()
+        && named.all(|address| {
+            address == "localhost"
+                || address
+                    .parse::<IpAddr>()
+                    .is_ok_and(|address| ours(address.to_canonical()))
+        })
+}
+
+/// Whether `address` is one of this computer's: a loopback one, or one a socket can be bound to.
+pub(crate) fn is_ours(address: IpAddr) -> bool {
+    let family = if address.is_ipv4() { "ipv4" } else { "ipv6" };
+    let any = std::fs::read_to_string(format!("/proc/sys/net/{family}/ip_nonlocal_bind"))
+        .is_ok_and(|on| on.trim() == "1");
+    is_ours_where(address, any)
+}
+
+/// The same, where `any` says whether the system binds a socket to an address of any computer:
+/// that it could be bound says nothing then.
+fn is_ours_where(address: IpAddr, any: bool) -> bool {
+    if address.is_loopback() {
+        return true;
+    }
+    let is_a_computers = !address.is_unspecified()
+        && !address.is_multicast()
+        && address != IpAddr::V4(Ipv4Addr::BROADCAST);
+    !any && is_a_computers && UdpSocket::bind((address, 0)).is_ok()
 }
 
 /// Each `for=` value in a `Forwarded` header, as `/for=("[^"]*"|[^;,\s]*)/gi` finds them: a
@@ -167,14 +253,6 @@ fn is_dotted_digits(text: &str) -> bool {
             .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
 }
 
-fn is_loopback(address: &str) -> bool {
-    if address == "::1" || address == "localhost" {
-        return true;
-    }
-    let v4 = address.strip_prefix("::ffff:").unwrap_or(address);
-    v4.strip_prefix("127.").is_some() && is_dotted_digits(v4)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -193,6 +271,7 @@ mod tests {
             host,
             origin,
             acting,
+            wants: Wants::Api,
         }
     }
 
@@ -270,7 +349,7 @@ mod tests {
                 acting(HOST, "https://127.0.0.1:7903"),
                 acting(HOST, "http://evil.example:7903"),
                 acting(HOST, "http://127.0.0.1:79030"),
-                acting(Some("127.0.0.1:7903"), "http://127.0.0.1:7903"),
+                acting(Some("127.0.0.1:7903"), "http://127.0.0.1:7901"),
             ],
             [
                 None,
@@ -281,7 +360,7 @@ mod tests {
                 Some(Refusal::OriginNotAllowed),
                 Some(Refusal::OriginNotAllowed),
                 Some(Refusal::OriginNotAllowed),
-                Some(Refusal::HostNotAllowed),
+                Some(Refusal::OriginNotAllowed),
             ]
         );
     }
@@ -319,25 +398,124 @@ mod tests {
         );
     }
 
-    fn via(xff: Option<&str>, forwarded: Option<&str>) -> bool {
-        forwarded_from_elsewhere(xff, forwarded)
+    #[test]
+    fn serves_the_page_at_any_local_port_and_the_api_there_only_to_what_proves_itself() {
+        let own = "http://127.0.0.1:17955";
+        let at = |host: &str, origin: Option<&str>, acting, wants| {
+            let arrival = Arrival {
+                host: Some(host),
+                origin,
+                acting,
+                wants,
+            };
+            refusal(&allow(), arrival)
+        };
+        assert_eq!(
+            [
+                at("127.0.0.1:17955", None, false, Wants::Page),
+                at("localhost", None, false, Wants::Page),
+                at("127.0.0.1:17955", Some(own), true, Wants::Proven),
+                at("127.0.0.1:17955", None, false, Wants::Api),
+                at("127.0.0.1:17955", Some(own), true, Wants::Api),
+                at("127.0.0.1:17955", None, true, Wants::Page),
+            ],
+            [
+                None,
+                None,
+                None,
+                Some(Refusal::Unpaired),
+                Some(Refusal::Unpaired),
+                Some(Refusal::HostNotAllowed),
+            ]
+        );
+        // Another page, by its Origin, or by a name that only leads here.
+        for (host, origin) in [
+            ("127.0.0.1:17955", "http://127.0.0.1:5173"),
+            ("127.0.0.1:17955", "http://localhost:17955"),
+            ("127.0.0.1:17955", "https://127.0.0.1:17955"),
+            ("127.0.0.1:7900", own),
+        ] {
+            assert_eq!(
+                at(host, Some(origin), true, Wants::Proven),
+                Some(Refusal::OriginNotAllowed),
+                "{host} {origin}"
+            );
+        }
+        for host in [
+            "evil.example:17955",
+            "127.0.0.1.evil.example:17955",
+            "127.0.0.1:x",
+            "127.0.0.2:17955",
+            "",
+        ] {
+            assert_eq!(
+                at(host, None, false, Wants::Page),
+                Some(Refusal::HostNotAllowed),
+                "{host}"
+            );
+        }
     }
 
     #[test]
-    fn not_forwarded_when_no_proxy_did_or_it_only_crossed_loopback() {
+    fn counts_a_pass_only_at_its_own_address_or_behind_a_proxy_that_names_the_daemons() {
+        let allow = allowlists(7900, &[7901], &["https://bazhen.example.com".into()]);
+        let outside = "https://bazhen.example.com";
+        let tunnel = "http://127.0.0.1:17955";
+        let at = |bound: &str, host: &str, origin: Option<&str>| {
+            counts_at(&allow, bound, Some(host), origin)
+        };
         assert_eq!(
             [
-                via(None, None),
+                at(outside, "bazhen.example.com", None),
+                at(outside, "bazhen.example.com", Some(outside)),
+                at(outside, "127.0.0.1:7900", Some(outside)),
+                at("http://127.0.0.1:7901", "127.0.0.1:7900", None),
+                at(tunnel, "127.0.0.1:17955", Some(tunnel)),
+            ],
+            [true; 5]
+        );
+        assert_eq!(
+            [
+                at(tunnel, "127.0.0.1:7900", None),
+                at(tunnel, "127.0.0.1:17956", None),
+                at(tunnel, "bazhen.example.com", None),
+                at(tunnel, "127.0.0.1:17955", Some("http://127.0.0.1:5173")),
+                at(outside, "127.0.0.1:17955", None),
+            ],
+            [false; 5]
+        );
+    }
+
+    /// Whether these headers say this computer sent the request, 192.168.1.5 being its own address.
+    fn via(xff: Option<&str>, forwarded: Option<&str>) -> bool {
+        from_this_computer(xff, forwarded, None, |address| {
+            address.is_loopback() || address == IpAddr::from([192, 168, 1, 5])
+        })
+    }
+
+    #[test]
+    fn knows_a_proxys_request_for_this_computers_when_every_address_named_is_its_own() {
+        assert_eq!(
+            [
                 via(Some("127.0.0.1"), None),
                 via(Some("127.0.0.1, ::1"), None),
-                via(None, Some("for=127.0.0.1")),
+                via(Some("192.168.1.5"), None),
+                via(Some("localhost"), Some("for=127.0.0.1")),
+                via(None, Some("for=\"[::1]:80\"")),
+                via(Some("::ffff:127.0.0.1"), None),
+                via(Some("127.0.0.1:8080"), None),
             ],
-            [false; 4]
+            [true; 7]
+        );
+        let real_ip = |ip| from_this_computer(None, None, Some(ip), |ip| ip.is_loopback());
+        assert_eq!(
+            [real_ip("127.0.0.1"), real_ip("192.168.1.30")],
+            [true, false]
         );
     }
 
     #[test]
-    fn forwarded_once_any_hop_names_another_machine_wherever_it_is_in_the_chain() {
+    fn takes_a_proxys_request_for_another_computers_once_any_address_is_or_none_can_be_read() {
         assert_eq!(
             [
                 via(Some("192.168.1.30"), None),
@@ -346,37 +524,47 @@ mod tests {
                 via(None, Some("for=\"[2001:db8::5]:4711\";proto=https")),
                 via(None, Some("for=192.168.1.30:51000, for=127.0.0.1")),
                 via(None, Some("For=10.0.0.1")),
+                via(None, Some("for=unknown")),
+                via(None, Some("proto=https")),
+                via(Some(""), None),
+                via(None, None),
             ],
-            [true; 6]
+            [false; 10]
         );
     }
 
     #[test]
-    fn doesnt_take_a_mapped_or_bracketed_loopback_address_for_another_machine() {
-        assert_eq!(
-            [
-                via(Some("::ffff:127.0.0.1"), None),
-                via(None, Some("for=\"[::1]:80\"")),
-                via(Some("127.0.0.1:8080"), None),
-            ],
-            [false; 3]
-        );
+    fn knows_its_own_addresses_from_others_and_from_those_no_computer_has() {
+        let is = |address: &str| is_ours(address.parse().unwrap());
+        assert_eq!([is("127.0.0.1"), is("127.8.8.8"), is("::1")], [true; 3]);
+        // 192.0.2.1 and 2001:db8::1 are kept for documents, so no computer has them.
+        for other in [
+            "192.0.2.1",
+            "2001:db8::1",
+            "0.0.0.0",
+            "::",
+            "224.0.0.1",
+            "255.255.255.255",
+        ] {
+            assert!(!is(other), "{other}");
+        }
     }
 
     #[test]
-    fn takes_a_hop_it_cant_read_as_another_machine_since_only_a_proxy_writes_one() {
-        assert!(via(None, Some("for=unknown")));
-    }
-
-    #[test]
-    fn must_pair_when_configured_or_forwarded_from_elsewhere() {
-        assert_eq!(
-            [
-                must_pair(true, None, None),
-                must_pair(false, Some("192.168.1.30"), None),
-                must_pair(false, Some("127.0.0.1"), None),
-            ],
-            [true, true, false]
-        );
+    fn takes_no_address_for_its_own_by_binding_it_where_the_system_binds_any() {
+        // Which address it would send from: nothing is sent.
+        let routed = |to: &str| {
+            let socket = UdpSocket::bind("0.0.0.0:0").ok()?;
+            socket.connect(to).ok()?;
+            Some(socket.local_addr().ok()?.ip())
+        };
+        // A computer on no network has none but its loopback ones, which are its own regardless.
+        if let Some(own) = routed("192.0.2.1:9").filter(|own| !own.is_loopback()) {
+            assert_eq!(
+                [false, true].map(|any| is_ours_where(own, any)),
+                [true, false]
+            );
+        }
+        assert!(is_ours_where(IpAddr::V4(Ipv4Addr::LOCALHOST), true));
     }
 }

@@ -71,8 +71,6 @@ fn opens_again_an_item_the_human_dismissed_from_the_socket_or_a_device_once_per_
     let device = Viewer::Device {
         id: bazhen_protocol::ids::DeviceId::mint(1, [7; 16]),
         name: "phone".to_owned(),
-        required: true,
-        forwarded: false,
     };
     let (socket, phone) = (failed(&f, &f.to), failed(&f, &f.peer));
     assert_eq!(

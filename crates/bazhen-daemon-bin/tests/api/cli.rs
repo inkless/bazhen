@@ -32,9 +32,9 @@ fn printed(ran: &Ran) -> String {
 fn serves_its_socket_as_http_but_for_stop_and_takes_no_approval_from_an_agent() {
     bazhen_test_signal::require_sandbox().unwrap();
     let daemon = Daemon::start().unwrap();
-    let cookie = daemon.pair_browser("Laptop", &daemon.url()).unwrap();
+    let pass = daemon.pair_browser("Laptop", &daemon.url()).unwrap();
     let over_http: StateSnapshot = daemon
-        .browser("GET", "/v1/state", &[("cookie", &cookie)], None::<&()>)
+        .browser("GET", "/v1/state", &[("authorization", &pass)], None::<&()>)
         .unwrap()
         .json()
         .unwrap();
@@ -43,7 +43,7 @@ fn serves_its_socket_as_http_but_for_stop_and_takes_no_approval_from_an_agent() 
         .browser(
             "POST",
             "/v1/daemon/stop",
-            &[("cookie", &cookie)],
+            &[("authorization", &pass)],
             None::<&()>,
         )
         .unwrap();

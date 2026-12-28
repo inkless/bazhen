@@ -41,7 +41,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "allowInsecureOrigins": true,
         "pairing": {
           "mode": "always",
           "required": true
@@ -169,7 +168,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "allowInsecureOrigins": true,
         "pairing": {
           "mode": "always",
           "required": true
@@ -368,7 +366,6 @@
       "web": {
         "externalOrigins": [],
         "from": null,
-        "allowInsecureOrigins": false,
         "pairing": {
           "mode": "auto",
           "required": false
@@ -466,7 +463,6 @@
       "web": {
         "externalOrigins": [],
         "from": null,
-        "allowInsecureOrigins": false,
         "pairing": {
           "mode": "auto",
           "required": false
@@ -572,8 +568,7 @@
       },
       "web": {
         "externalOrigins": [],
-        "from": "BAZHEN_EXTERNAL_ORIGINS",
-        "allowInsecureOrigins": false
+        "from": "BAZHEN_EXTERNAL_ORIGINS"
       },
       "terminals": {
         "open": 1,
@@ -627,8 +622,7 @@
       },
       "web": {
         "externalOrigins": [],
-        "from": "BAZHEN_EXTERNAL_ORIGINS",
-        "allowInsecureOrigins": false
+        "from": "BAZHEN_EXTERNAL_ORIGINS"
       },
       "terminals": {
         "open": 1,
@@ -697,8 +691,7 @@
       },
       "web": {
         "externalOrigins": [],
-        "from": null,
-        "allowInsecureOrigins": false
+        "from": null
       },
       "containment": {
         "state": "unchecked"
@@ -736,8 +729,7 @@
       },
       "web": {
         "externalOrigins": [],
-        "from": null,
-        "allowInsecureOrigins": false
+        "from": null
       },
       "containment": {
         "state": "unchecked"
@@ -1096,7 +1088,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "allowInsecureOrigins": true,
         "pairing": {
           "mode": "always",
           "required": true
@@ -1223,7 +1214,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "allowInsecureOrigins": true,
         "pairing": {
           "mode": "always",
           "required": true
@@ -1353,7 +1343,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "allowInsecureOrigins": true,
         "pairing": {
           "mode": "always",
           "required": true
@@ -1480,7 +1469,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "allowInsecureOrigins": true,
         "pairing": {
           "mode": "always",
           "required": true
@@ -1610,7 +1598,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "allowInsecureOrigins": true,
         "pairing": {
           "mode": "always",
           "required": true
@@ -1737,7 +1724,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "allowInsecureOrigins": true,
         "pairing": {
           "mode": "always",
           "required": true
@@ -1868,7 +1854,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "allowInsecureOrigins": true,
         "pairing": {
           "mode": "always",
           "required": true
@@ -1996,7 +1981,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "allowInsecureOrigins": true,
         "pairing": {
           "mode": "always",
           "required": true
@@ -2127,7 +2111,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "allowInsecureOrigins": true,
         "pairing": {
           "mode": "always",
           "required": true
@@ -2255,7 +2238,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "allowInsecureOrigins": true,
         "pairing": {
           "mode": "always",
           "required": true
@@ -2386,7 +2368,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "allowInsecureOrigins": true,
         "pairing": {
           "mode": "always",
           "required": true
@@ -2514,7 +2495,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "allowInsecureOrigins": true,
         "pairing": {
           "mode": "always",
           "required": true
@@ -2645,7 +2625,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "allowInsecureOrigins": true,
         "pairing": {
           "mode": "always",
           "required": true
@@ -2773,7 +2752,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "allowInsecureOrigins": true,
         "pairing": {
           "mode": "always",
           "required": true
@@ -2904,7 +2882,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "allowInsecureOrigins": true,
         "pairing": {
           "mode": "always",
           "required": true
@@ -3032,7 +3009,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "allowInsecureOrigins": true,
         "pairing": {
           "mode": "always",
           "required": true
@@ -3163,7 +3139,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "allowInsecureOrigins": true,
         "pairing": {
           "mode": "always",
           "required": true
@@ -3291,7 +3266,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "allowInsecureOrigins": true,
         "pairing": {
           "mode": "always",
           "required": true
@@ -3412,8 +3386,7 @@
       },
       "web": {
         "externalOrigins": [],
-        "from": "BAZHEN_EXTERNAL_ORIGINS",
-        "allowInsecureOrigins": false
+        "from": "BAZHEN_EXTERNAL_ORIGINS"
       },
       "terminals": {
         "open": 1,
@@ -3467,8 +3440,7 @@
       },
       "web": {
         "externalOrigins": [],
-        "from": "BAZHEN_EXTERNAL_ORIGINS",
-        "allowInsecureOrigins": false
+        "from": "BAZHEN_EXTERNAL_ORIGINS"
       },
       "terminals": {
         "open": 1,
@@ -3537,8 +3509,7 @@
       },
       "web": {
         "externalOrigins": [],
-        "from": "config",
-        "allowInsecureOrigins": false
+        "from": "config"
       },
       "terminals": {
         "open": 1,
@@ -3592,8 +3563,7 @@
       },
       "web": {
         "externalOrigins": [],
-        "from": "config",
-        "allowInsecureOrigins": false
+        "from": "config"
       },
       "terminals": {
         "open": 1,
@@ -3678,7 +3648,6 @@
       "web": {
         "externalOrigins": [],
         "from": null,
-        "allowInsecureOrigins": false,
         "pairing": {
           "mode": "auto",
           "required": false
@@ -3775,7 +3744,6 @@
       "web": {
         "externalOrigins": [],
         "from": null,
-        "allowInsecureOrigins": false,
         "pairing": {
           "mode": "auto",
           "required": false
@@ -3897,7 +3865,6 @@
       "web": {
         "externalOrigins": [],
         "from": null,
-        "allowInsecureOrigins": false,
         "pairing": {
           "mode": "always",
           "required": false
@@ -3994,7 +3961,6 @@
       "web": {
         "externalOrigins": [],
         "from": null,
-        "allowInsecureOrigins": false,
         "pairing": {
           "mode": "always",
           "required": false
@@ -4100,8 +4066,7 @@
       },
       "web": {
         "externalOrigins": [],
-        "from": "BAZHEN_EXTERNAL_ORIGINS",
-        "allowInsecureOrigins": false
+        "from": "BAZHEN_EXTERNAL_ORIGINS"
       },
       "terminals": {
         "open": 1,
@@ -4155,8 +4120,7 @@
       },
       "web": {
         "externalOrigins": [],
-        "from": "BAZHEN_EXTERNAL_ORIGINS",
-        "allowInsecureOrigins": false
+        "from": "BAZHEN_EXTERNAL_ORIGINS"
       },
       "terminals": {
         "open": 1,
@@ -4225,8 +4189,7 @@
       },
       "web": {
         "externalOrigins": [],
-        "from": "BAZHEN_EXTERNAL_ORIGINS",
-        "allowInsecureOrigins": false
+        "from": "BAZHEN_EXTERNAL_ORIGINS"
       },
       "terminals": {
         "open": 1,
@@ -4280,8 +4243,7 @@
       },
       "web": {
         "externalOrigins": [],
-        "from": "BAZHEN_EXTERNAL_ORIGINS",
-        "allowInsecureOrigins": false
+        "from": "BAZHEN_EXTERNAL_ORIGINS"
       },
       "terminals": {
         "open": 1,
@@ -4516,7 +4478,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "allowInsecureOrigins": true,
         "pairing": {
           "mode": "always",
           "required": true,
@@ -4728,7 +4689,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "allowInsecureOrigins": true,
         "pairing": {
           "mode": "always",
           "required": true
@@ -4996,7 +4956,6 @@
       "web": {
         "externalOrigins": [],
         "from": null,
-        "allowInsecureOrigins": false,
         "pairing": {
           "mode": "auto",
           "required": false,
@@ -5148,7 +5107,6 @@
       "web": {
         "externalOrigins": [],
         "from": null,
-        "allowInsecureOrigins": false,
         "pairing": {
           "mode": "auto",
           "required": false
@@ -5280,7 +5238,6 @@
       "web": {
         "externalOrigins": [],
         "from": "BAZHEN_EXTERNAL_ORIGINS",
-        "allowInsecureOrigins": false,
         "fieldFromANewerDaemon": {
           "any": [
             1
@@ -5374,8 +5331,7 @@
       },
       "web": {
         "externalOrigins": [],
-        "from": "BAZHEN_EXTERNAL_ORIGINS",
-        "allowInsecureOrigins": false
+        "from": "BAZHEN_EXTERNAL_ORIGINS"
       },
       "terminals": {
         "open": 1,
@@ -5470,7 +5426,6 @@
       "web": {
         "externalOrigins": [],
         "from": null,
-        "allowInsecureOrigins": false,
         "fieldFromANewerDaemon": {
           "any": [
             1
@@ -5528,8 +5483,7 @@
       },
       "web": {
         "externalOrigins": [],
-        "from": null,
-        "allowInsecureOrigins": false
+        "from": null
       },
       "containment": {
         "state": "unchecked"
@@ -5584,7 +5538,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "allowInsecureOrigins": true,
         "pairing": {
           "mode": "always",
           "required": true
@@ -5740,7 +5693,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "allowInsecureOrigins": true,
         "pairing": {
           "mode": "always",
           "required": true
@@ -5899,7 +5851,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "allowInsecureOrigins": true,
         "pairing": {
           "mode": "always",
           "required": true
@@ -6031,7 +5982,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "allowInsecureOrigins": true,
         "pairing": {
           "mode": "always",
           "required": true
@@ -6166,7 +6116,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "allowInsecureOrigins": true,
         "pairing": {
           "mode": "always",
           "required": true
@@ -6298,7 +6247,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "allowInsecureOrigins": true,
         "pairing": {
           "mode": "always",
           "required": true
@@ -6433,7 +6381,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "allowInsecureOrigins": true,
         "pairing": {
           "mode": "always",
           "required": true
@@ -6588,7 +6535,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "allowInsecureOrigins": true,
         "pairing": {
           "mode": "always",
           "required": true
@@ -6736,7 +6682,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "allowInsecureOrigins": true,
         "pairing": {
           "mode": "always",
           "required": true
@@ -6881,7 +6826,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "allowInsecureOrigins": true,
         "pairing": {
           "mode": "always",
           "required": true
@@ -7029,7 +6973,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "allowInsecureOrigins": true,
         "pairing": {
           "mode": "always",
           "required": true
@@ -7174,7 +7117,6 @@
           "https://box.ts.net"
         ],
         "from": "config",
-        "allowInsecureOrigins": true,
         "pairing": {
           "mode": "always",
           "required": true

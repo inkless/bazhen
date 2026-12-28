@@ -10,11 +10,12 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, mpsc};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use bazhen_daemon::testing::Browser;
 use bazhen_host_guard::holder::{HolderProcess, holder_running};
 use bazhen_protocol::agents::{Agent, StateSnapshot};
 use bazhen_protocol::daemon::ErrorCode;
 use bazhen_protocol::mail::HOOK_PROTOCOL_VERSION;
-use bazhen_protocol::notices::{PairRequest, PairingCodeResponse};
+use bazhen_protocol::notices::{PairRequest, PairingCodeResponse, PassResponse};
 use bazhen_protocol::shells::{Shell, ShellCommandResponse};
 use bazhen_protocol::stream::AttachmentMode;
 use bazhen_protocol::terminals::TerminalScreen;
@@ -673,7 +674,7 @@ impl Daemon {
     }
 
     /// A request over HTTP, as a browser makes it, with `headers` and `body` as JSON when there is
-    /// one. It carries no cookie unless `headers` does, as from a browser that never paired.
+    /// one. It shows no pass unless `headers` does, as from a browser that never paired.
     pub(crate) fn browser(
         &self,
         method: &str,
@@ -692,28 +693,43 @@ impl Daemon {
         self.call("GET", "/v1/state", None::<&()>)?.json()
     }
 
-    /// Pairs a browser named `name` on `origin`: a code over the socket, traded over HTTP for the
-    /// device's cookie, as `name=value`.
+    /// The `DPoP` header `browser`'s page on `origin` proves its key with, for a `POST` to `path`.
+    pub(crate) fn proof(&self, browser: &Browser, origin: &str, path: &str) -> Res<String> {
+        let headers = [("Origin", origin)];
+        let asked = self.browser("POST", "/v1/pass/challenge", &headers, None::<&()>)?;
+        let nonce = asked.header("dpop-nonce").ok_or("no nonce was given")?;
+        browser.proof(&format!("{origin}{path}"), nonce)
+    }
+
+    /// The `Authorization` header of a pass just given to `browser`, its page on `origin`.
+    pub(crate) fn pass_of(&self, browser: &Browser, origin: &str) -> Res<String> {
+        let proof = self.proof(browser, origin, "/v1/pass")?;
+        let headers = [("Origin", origin), ("dpop", proof.as_str())];
+        let given = self.browser("POST", "/v1/pass", &headers, None::<&()>)?;
+        if given.status != 200 {
+            return Err(format!("a pass answered {}: {}", given.status, given.text()).into());
+        }
+        Ok(format!("Bearer {}", given.json::<PassResponse>()?.pass))
+    }
+
+    /// Pairs a browser named `name` on `origin`: a code over the socket, traded over HTTP for a
+    /// device under its key. The `Authorization` header it shows from then on.
     pub(crate) fn pair_browser(&self, name: &str, origin: &str) -> Res<String> {
+        let browser = &Browser::try_new()?;
         let code: PairingCodeResponse = self
             .call("POST", "/v1/pairing/codes", None::<&()>)?
             .json()?;
-        let body = serde_json::to_vec(&PairRequest {
+        let asked = PairRequest {
             code: code.code,
             name: Some(name.to_owned()),
-        })?;
-        let paired = http::request(
-            &self.tcp(),
-            "POST",
-            "/v1/pairing",
-            &[("Origin", origin)],
-            &body,
-        )?;
+        };
+        let proof = self.proof(browser, origin, "/v1/pairing")?;
+        let headers = [("Origin", origin), ("dpop", proof.as_str())];
+        let paired = self.browser("POST", "/v1/pairing", &headers, Some(&asked))?;
         if paired.status != 200 {
             return Err(format!("pairing answered {}: {}", paired.status, paired.text()).into());
         }
-        let cookie = paired.header("set-cookie").ok_or("pairing set no cookie")?;
-        Ok(cookie.split(';').next().unwrap_or_default().to_owned())
+        self.pass_of(browser, origin)
     }
 
     /// The event stream over the socket, as `bazhen events` opens it, resuming after `cursor`.

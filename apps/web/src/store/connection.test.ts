@@ -18,6 +18,7 @@ function steps(...say: ((fake: Fake) => void)[]) {
 const at = (link: string, anotherBuild = false) => ({
   link,
   stillRefused: false,
+  unpairedAs: "new",
   anotherBuild,
   served: null,
 });

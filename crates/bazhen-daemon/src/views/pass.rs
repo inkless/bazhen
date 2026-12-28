@@ -554,10 +554,9 @@ mod tests {
         let device = store
             .pair_device(&bazhen_store::NewDevice {
                 name: "s3cret".to_owned(),
-                token_hash: "hash".to_owned(),
-                secure: true,
+                public_key: crate::testing::a_key(),
                 origin: "https://h".to_owned(),
-                forwarded: false,
+                here: false,
             })
             .unwrap()
             .device_id;

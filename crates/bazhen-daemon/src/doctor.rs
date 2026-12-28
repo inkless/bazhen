@@ -229,7 +229,6 @@ impl Settled {
                     crate::config::OriginsFrom::Environment => OriginsFrom::Environment,
                     crate::config::OriginsFrom::Config => OriginsFrom::Config,
                 }),
-                allow_insecure_origins: config.allow_insecure_origins,
                 pairing: Some(Pairing {
                     mode: match config.pairing {
                         crate::config::PairingMode::Auto => PairingMode::Auto,

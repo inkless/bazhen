@@ -82,10 +82,9 @@ pub(crate) async fn switched(store: &Writer, on: bool) {
 async fn phone(store: &Writer) -> DeviceId {
     let phone = NewDevice {
         name: "Phone".to_owned(),
-        token_hash: bazhen_store::mint_attention().unwrap().to_string(),
-        secure: true,
+        public_key: crate::testing::a_key(),
         origin: "https://h".to_owned(),
-        forwarded: false,
+        here: false,
     };
     let paired = store.run(move |store| store.pair_device(&phone)).await;
     paired.unwrap().unwrap().device_id

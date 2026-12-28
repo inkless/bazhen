@@ -2,11 +2,11 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::ids::{DeviceId, NoticeId};
+use crate::ids::{DeviceId, HostId, NoticeId};
 
 /// RFC 4648 base32: what a pairing code is drawn from.
 pub const PAIRING_ALPHABET: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-pub const PAIRING_CODE_LENGTH: usize = 8;
+pub const PAIRING_CODE_LENGTH: usize = 10;
 
 /// The most code points a code has as typed, with the spaces and dashes a person adds, as zod's
 /// `.max(32)` counts them.
@@ -160,8 +160,8 @@ pub struct DismissNoticeResponse {
     pub event_ids: Vec<u64>,
 }
 
-/// `POST /v1/pairing`: a browser trades a code for a device cookie. The code is as typed: case,
-/// spaces and dashes don't matter.
+/// `POST /v1/pairing`: a browser has a key of its own paired, by a code and a proof that it holds the
+/// key. The code is as typed: case, spaces and dashes don't matter.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "PairRequest")]
@@ -177,7 +177,7 @@ pub struct PairRequest {
     pub name: Option<String>,
 }
 
-/// The token itself travels only in the `Set-Cookie` header of this response.
+/// `POST /v1/pairing`: the device just paired, under the key that signed the request's proof.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "PairResponse", rename_all = "camelCase")]
@@ -186,12 +186,55 @@ pub struct PairResponse {
     pub name: String,
 }
 
+/// `POST /v1/pass/challenge`: what a proof is made for. The nonce it must name is in the answer's
+/// `DPoP-Nonce` header (RFC 9449 §8).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "ChallengeResponse", rename_all = "camelCase")]
+pub struct ChallengeResponse {
+    /// Which daemon asks, so that a browser that knows several at one address uses the right key.
+    pub daemon_id: HostId,
+}
+
+/// `POST /v1/pass` and `POST /v1/pass/desktop`: what lets a device's requests in for a while.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "PassResponse", rename_all = "camelCase")]
+pub struct PassResponse {
+    pub pass: String,
+    pub expires_in_ms: u32,
+}
+
+/// Whoever reads a pass may use it, so none is shown.
+impl std::fmt::Debug for PassResponse {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PassResponse")
+            .field("expires_in_ms", &self.expires_in_ms)
+            .finish_non_exhaustive()
+    }
+}
+
+/// `POST /v1/files/*`: what opens that one file by a link, for a minute, as its query's `ticket`.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "FileTicketResponse", rename_all = "camelCase")]
+pub struct FileTicketResponse {
+    pub ticket: String,
+}
+
+/// Whoever reads a ticket may use it, so none is shown.
+impl std::fmt::Debug for FileTicketResponse {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("FileTicketResponse").finish_non_exhaustive()
+    }
+}
+
 /// `POST /v1/pairing/codes`: a fresh code.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "PairingCodeResponse", rename_all = "camelCase")]
 pub struct PairingCodeResponse {
-    #[cfg_attr(feature = "schema", schemars(length(min = 8, max = 8)))]
+    #[cfg_attr(feature = "schema", schemars(length(min = PAIRING_CODE_LENGTH, max = PAIRING_CODE_LENGTH)))]
     pub code: String,
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Timestamp"))]
     pub expires_at: String,
@@ -243,6 +286,9 @@ crate::object::objects!(
     DismissNoticeResponse,
     PairRequest,
     PairResponse,
+    ChallengeResponse,
+    PassResponse,
+    FileTicketResponse,
     PairingCodeResponse,
     Device,
     DevicesResponse,
@@ -253,6 +299,24 @@ crate::object::objects!(
 mod tests {
     use super::*;
     use crate::redaction::hides_the_secret;
+
+    #[test]
+    fn a_pass_and_a_ticket_show_nothing_of_what_they_let_in_by() {
+        let pass = PassResponse {
+            pass: "s3cret".to_owned(),
+            expires_in_ms: 600_000,
+        };
+        let ticket = FileTicketResponse {
+            ticket: "s3cret".to_owned(),
+        };
+        assert_eq!(
+            [format!("{pass:?}"), format!("{ticket:?}")],
+            [
+                "PassResponse { expires_in_ms: 600000, .. }",
+                "FileTicketResponse { .. }"
+            ]
+        );
+    }
 
     #[test]
     fn a_notice_shows_how_long_its_summary_is_but_never_the_summary() {

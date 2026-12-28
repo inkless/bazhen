@@ -252,7 +252,7 @@ fn answers_a_notebook_file_to_the_human_alone_and_no_such_file_alike_for_none_an
     let as_agent = [("bazhen-agent-token", token.as_str())];
     let url = daemon.url();
     let phone = daemon.pair_browser("Phone", &url).unwrap();
-    let paired = [("Origin", url.as_str()), ("cookie", phone.as_str())];
+    let paired = [("Origin", url.as_str()), ("authorization", phone.as_str())];
     let paired_agent = [paired[0], paired[1], as_agent[0]];
     let on_the_phone = daemon
         .browser("GET", path, &paired, None::<&()>)

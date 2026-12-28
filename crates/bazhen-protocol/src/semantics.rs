@@ -12,8 +12,8 @@
 //! way a client of the build before would misread.
 
 /// How many times the protocol has changed in a way its schema doesn't show.
-pub const REVISION: u32 = 11;
+pub const REVISION: u32 = 12;
 
 /// Why `REVISION` last moved.
 pub const REASON: &str =
-    "Claude Code takes the permission mode auto, so a launch may ask for it on either harness.";
+    "A paired browser proves itself with a key of its own and shows a pass; it has no cookie.";

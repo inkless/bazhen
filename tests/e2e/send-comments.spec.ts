@@ -15,8 +15,7 @@ import { pair, thenStopped } from "./restartable.ts";
 // Comments on an agent's changes, sent to a real Claude Code through its prompt: what its model is
 // told, and that whatever else the agent asks is left to the person.
 
-// Cookies aren't kept apart by port, so the run's own pairing would be sent to this daemon too.
-test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1600, height: 900 } });
+test.use({ viewport: { width: 1600, height: 900 } });
 test.beforeEach(() => test.setTimeout(120_000));
 
 const PASTE = "\u001B[200~";

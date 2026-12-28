@@ -61,11 +61,9 @@ pub(crate) async fn socket(
     let viewer = viewer.map(|Extension(viewer)| viewer);
     // A device's socket is held, to close when the device is revoked or lapses.
     let device = match &viewer {
-        Some(Viewer::Device { id, required, .. }) => Some(shared.pairing.holds.hold(
-            id.as_str(),
-            shared.stop.token(),
-            *required,
-        )),
+        Some(Viewer::Device { id, .. }) => {
+            Some(shared.pairing.holds.hold(id.as_str(), shared.stop.token()))
+        }
         _ => None,
     };
     let watching = Watching {
@@ -81,6 +79,7 @@ pub(crate) async fn socket(
         presence: shared.presence,
     };
     upgrade
+        .protocols([crate::paired::SUBPROTOCOL])
         .max_message_size(VIEW_CLIENT_FRAME_MAX_BYTES)
         .max_frame_size(VIEW_CLIENT_FRAME_MAX_BYTES)
         .on_upgrade(move |socket| async move {

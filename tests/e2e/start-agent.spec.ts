@@ -14,6 +14,7 @@ import {
   screen,
   test,
   uniqueName,
+  get,
 } from "./page.ts";
 import { launchProbe, launchProbeIn } from "./probe.ts";
 
@@ -73,7 +74,7 @@ test("an agent is started from another's terminal, through Go to, and its page o
   await expect(
     page.getByRole("navigation", { name: "Rail" }).locator('[aria-current="page"]'),
   ).toContainText(name);
-  const started: unknown = await (await page.request.get("/v1/state")).json();
+  const started: unknown = await (await get(page, "/v1/state")).json();
   expect(Reflect.get(Object(started), "agents")).toContainEqual(
     expect.objectContaining({ name, project: "", cwd: workDir() }),
   );
@@ -126,7 +127,7 @@ test("an agent is started in a project, as a Worker, in the project's folder", a
   await page.keyboard.press("Enter");
   await expect(dialog).toHaveCount(0, { timeout: 20_000 });
   await expect(page).not.toHaveURL(new RegExp(agentId));
-  const started: unknown = await (await page.request.get("/v1/state")).json();
+  const started: unknown = await (await get(page, "/v1/state")).json();
   expect(Reflect.get(Object(started), "agents")).toContainEqual(
     expect.objectContaining({
       name,
@@ -293,7 +294,7 @@ for (const { device, size } of [
     await dialog.getByRole("button", { name: "Start", exact: true }).click();
     await expect(dialog).toHaveCount(0, { timeout: 20_000 });
     await expect(page).toHaveURL(/\/agents\/agent_[0-9a-f]+$/);
-    const started: unknown = await (await page.request.get("/v1/state")).json();
+    const started: unknown = await (await get(page, "/v1/state")).json();
     expect(Reflect.get(Object(started), "agents")).toContainEqual(
       expect.objectContaining({ project, cwd: folder, labels: { role: "lead" } }),
     );

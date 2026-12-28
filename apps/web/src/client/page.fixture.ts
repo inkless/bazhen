@@ -19,7 +19,12 @@ export function fakePage(health: () => Response = () => healthOf(PAGE)) {
   const requests: { path: string; init: RequestInit | undefined }[] = [];
   const visibility = new Set<() => void>();
   const online = new Set<() => void>();
-  const page = { visible: true, random: 0, routes: new Map<string, () => Response>() };
+  const page = {
+    visible: true,
+    random: 0,
+    showsPass: false,
+    routes: new Map<string, () => Response>(),
+  };
   page.routes.set("/v1/health", health);
   let keys = 0;
   const env: ClientEnv = {
@@ -43,6 +48,8 @@ export function fakePage(health: () => Response = () => healthOf(PAGE)) {
         },
       };
     },
+    showsPass: () => page.showsPass,
+    unpairedAs: () => "new",
     now: () => clock,
     random: () => page.random,
     setTimeout: (run, ms) => {

@@ -1,4 +1,5 @@
 import type { Client } from "../client/client.ts";
+import type { Unpaired } from "../client/pass.ts";
 
 /**
  * How the page stands with the daemon. `link`: `connecting` until the client first says whether
@@ -6,13 +7,15 @@ import type { Client } from "../client/client.ts";
  * the daemon yet; `up` once it opens; `down` when it drops, while the page shows what the daemon
  * last said; `unpaired` once the daemon refuses this browser, until a socket opens again, or it
  * pairs, which is `connecting` once more. `stillRefused`: it is unpaired though its last code was
- * taken, as when it kept no cookie, so another code won't help by itself. `anotherBuild`: the
- * daemon speaks another protocol than this page, as its health last answered. `served`: the address
- * the daemon serves the app at on its own computer, once its health said it.
+ * taken, so another code won't help by itself. `unpairedAs`: why it is unpaired, as far as this page
+ * knows. `anotherBuild`: the daemon speaks another protocol than this page, as its health last
+ * answered. `served`: the address the daemon serves the app at on its own computer, once its health
+ * said it.
  */
 export interface Connection {
   readonly link: "connecting" | "unreached" | "up" | "down" | "unpaired";
   readonly stillRefused: boolean;
+  readonly unpairedAs: Unpaired;
   readonly anotherBuild: boolean;
   readonly served: string | null;
 }
@@ -40,6 +43,7 @@ export function createConnection(client: Client): ConnectionStore {
   let state: Connection = {
     link: client.isUp() ? "up" : "connecting",
     stillRefused: false,
+    unpairedAs: "new",
     anotherBuild: false,
     served: null,
   };
@@ -51,6 +55,7 @@ export function createConnection(client: Client): ConnectionStore {
     if (
       changed.link === state.link &&
       changed.stillRefused === state.stillRefused &&
+      changed.unpairedAs === state.unpairedAs &&
       changed.anotherBuild === state.anotherBuild &&
       changed.served === state.served
     )
@@ -64,7 +69,9 @@ export function createConnection(client: Client): ConnectionStore {
       set({ link: "up", stillRefused: false });
     }),
     client.onDown(() => set(downFrom(state.link))),
-    client.onUnpaired(() => set({ link: "unpaired", stillRefused: codeTaken })),
+    client.onUnpaired((unpairedAs) =>
+      set({ link: "unpaired", stillRefused: codeTaken, unpairedAs }),
+    ),
     client.onPaired(() => {
       codeTaken = true;
       if (state.link === "unpaired") set({ link: "connecting", stillRefused: false });

@@ -322,7 +322,6 @@ fn waiting(config: &Config, started: &Config) -> impl Iterator<Item = String> + 
         env_rules,
         login_shell,
         external_origins,
-        allow_insecure_origins,
         retype_last_command,
         pairing,
         start_deadline_ms,
@@ -376,10 +375,6 @@ fn waiting(config: &Config, started: &Config) -> impl Iterator<Item = String> + 
         (
             "web.external_origins",
             *external_origins != started.external_origins,
-        ),
-        (
-            "web.allow_insecure_origins",
-            *allow_insecure_origins != started.allow_insecure_origins,
         ),
         ("web.pairing", *pairing != started.pairing),
         (

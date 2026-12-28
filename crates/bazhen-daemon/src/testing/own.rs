@@ -1,6 +1,7 @@
 //! What the daemon's own tests share, beyond what `testing` gives every crate's, and those under
 //! the names they had before it did, each failing as a panic.
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use futures_util::{SinkExt as _, StreamExt as _};
@@ -79,6 +80,21 @@ pub(crate) fn from_port_1000(router: axum::Router) -> axum::Router {
             next.run(request)
         },
     ))
+}
+
+/// A public key of a device that never signs, another each time.
+pub(crate) fn a_key() -> [u8; 65] {
+    static MADE: AtomicU64 = AtomicU64::new(0);
+    let mut key = [0; 65];
+    let made = MADE.fetch_add(1, Ordering::Relaxed);
+    key[..8].copy_from_slice(&made.to_be_bytes());
+    key
+}
+
+impl super::Browser {
+    pub(crate) fn new() -> Self {
+        Self::try_new().unwrap()
+    }
 }
 
 impl TempDir {

@@ -221,6 +221,17 @@
     }
   },
   {
+    "name": "error = \"pass_expired\"",
+    "wire": {
+      "error": "pass_expired",
+      "message": ""
+    },
+    "parsed": {
+      "error": "pass_expired",
+      "message": ""
+    }
+  },
+  {
     "name": "error = \"pairing_failed\"",
     "wire": {
       "error": "pairing_failed",

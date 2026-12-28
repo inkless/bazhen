@@ -19,8 +19,8 @@ use toml::value::Datetime;
 
 use super::launchers::launchers;
 use super::{
-    DENY_AFTER_MINUTES_MAX, FileConfig, HOLDER_MAX_HISTORY_LINES, LOOPBACK_ONLY, Listen,
-    NOT_A_RUNTIME, NamedProgram, NamedPrograms, PairingMode, RemindAt, Shell, sizes,
+    DENY_AFTER_MINUTES_MAX, FileConfig, HOLDER_MAX_HISTORY_LINES, HTTPS_ONLY, LOOPBACK_ONLY,
+    Listen, NOT_A_RUNTIME, NamedProgram, NamedPrograms, PairingMode, RemindAt, Shell, sizes,
 };
 use crate::keep::{Rule, When};
 use crate::keys::{KEYS, read_keys};
@@ -322,7 +322,6 @@ const LAN_LISTENER_KEYS: [&str; 2] = ["lan_port", "lan_allow"];
 /// `runtime.default`'s one value: the key is kept so a config naming the holder still reads.
 const RUNTIMES: [(&str, ()); 1] = [("holder", ())];
 const WHENS: [(&str, When); 2] = [("changed", When::Changed), ("daily", When::Daily)];
-const FLAGS: [(&str, bool); 2] = [("true", true), ("false", false)];
 
 /// `BAZHEN_AGENTS_SHELL`.
 pub(super) fn shell(raw: &str) -> Result<Shell, String> {
@@ -337,11 +336,6 @@ pub(super) fn pairing(raw: &str) -> Result<PairingMode, String> {
 /// `BAZHEN_WEB_LISTEN`.
 pub(super) fn listen(raw: &str) -> Result<Listen, String> {
     one_of(Some(raw), &LISTENS)
-}
-
-/// `BAZHEN_ALLOW_INSECURE_ORIGINS`: `true` or `false`.
-pub(super) fn flag(raw: &str) -> Result<bool, String> {
-    one_of(Some(raw), &FLAGS)
 }
 
 /// A variable's name, or a prefix of one ending in `*`.
@@ -767,12 +761,12 @@ fn approver_table(approver: &Table<'_, '_>, out: &mut FileConfig) {
 /// Reads the `[web]` table into `out`.
 fn web_table(web: &Table<'_, '_>, out: &mut FileConfig) {
     out.external_origins = web.field("external_origins", origins);
-    out.allow_insecure_origins = web.field("allow_insecure_origins", boolean);
     out.pairing = web.field("pairing", |v, p| choice(v, p, &PAIRINGS));
     out.listen = web.field("listen", |v, p| choice(v, p, &LISTENS));
     for key in LAN_LISTENER_KEYS {
         web.refuse(key, LOOPBACK_ONLY);
     }
+    web.refuse("allow_insecure_origins", HTTPS_ONLY);
     let [lan_port, lan_allow] = LAN_LISTENER_KEYS;
     web.strict(&[
         lan_port,

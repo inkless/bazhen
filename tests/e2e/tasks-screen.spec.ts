@@ -1,4 +1,4 @@
-import { appPage, expect, launch, test, uniqueName } from "./page.ts";
+import { appPage, expect, launch, test, uniqueName, newContext } from "./page.ts";
 import { actOf, startOn } from "./tasks.ts";
 
 test("the Tasks screen moves a task as an agent takes it and it is finished, and leads to that agent", async ({
@@ -91,7 +91,7 @@ test("a tap on a phone leads from what goes on now to every task, and to one fou
   const act = actOf(page);
   const { taskId, shortId } = await act("/v1/tasks", { title, brief: "By their last change." });
   await act(`/v1/tasks/${taskId}/set`, { putOff: true });
-  const context = await browser.newContext({
+  const context = await newContext(browser, {
     hasTouch: true,
     isMobile: true,
     viewport: { width: 390, height: 844 },

@@ -2,11 +2,11 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { workDir } from "./env.ts";
-import { appPage, expect, post, test, uniqueName } from "./page.ts";
+import { appPage, expect, post, test, uniqueName, get } from "./page.ts";
 
 /** What the daemon's list says of the project named `name`. */
 async function listed(page: Page, name: string): Promise<unknown> {
-  const view: unknown = await (await page.request.get("/v1/views/work.projects")).json();
+  const view: unknown = await (await get(page, "/v1/views/work.projects")).json();
   const lists: unknown = Reflect.get(Object(Reflect.get(Object(view), "body")), "lists");
   const projects: unknown = Reflect.get(Object(lists), "projects");
   const rows: unknown[] = Array.isArray(projects) ? projects : [];

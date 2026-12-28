@@ -9,7 +9,6 @@ use bazhen_protocol::daemon::{
 };
 use bazhen_protocol::id;
 use bazhen_protocol::nullable::Nullable;
-use bazhen_protocol::text::is_plain_remote;
 
 use crate::call::ANOTHER_BUILD;
 
@@ -363,19 +362,6 @@ fn web_lines(web: &Web) -> Vec<String> {
             )
         }
     }];
-    let plain: Vec<&str> = web
-        .external_origins
-        .iter()
-        .map(String::as_str)
-        .filter(|o| is_plain_remote(o))
-        .collect();
-    if !plain.is_empty() {
-        out.push(format!(
-            "  warning: plain HTTP to another host ({}); anyone on the network can read the \
-             traffic, device tokens included",
-            plain.join(", ")
-        ));
-    }
     match &web.app {
         Nullable::Null if let Some(why) = &web.app_refused => {
             out.push(format!("web app: not served: {why}"));

@@ -67,8 +67,8 @@ pub use attention::{Asked, AttentionItem, AttentionKindSpec, Unanswered, mint as
 pub use bazhen_protocol::events::{EVENT_KINDS, EventKind, HumanActor};
 pub use copies::copy_to_go_back_to;
 pub use devices::{
-    DeviceRow, DismissError, Dismissal, LOOPBACK_IDLE, NewDevice, PairError, Paired, RevokeError,
-    Revoked, SECURE_IDLE, TOUCH_EVERY, Viewer, is_desktop,
+    BROWSER_IDLE, DeviceRow, DismissError, Dismissal, NewDevice, PairError, Paired, RevokeError,
+    Revoked, TOUCH_EVERY, Viewer, is_desktop,
 };
 pub use events::{
     Actor, AppendError, FrameError, Kinds, LayerActor, LayerEvent, NewEvent, OnceError, Page,

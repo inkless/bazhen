@@ -288,7 +288,7 @@ fn says_who_the_web_serves_where_the_app_is_and_the_risk_of_each_pairing() -> Re
     let s = Scene::new()?;
     let cases: &[(Value, &[&str])] = &[
         (
-            json!({ "externalOrigins": [], "from": null, "allowInsecureOrigins": false, "pairing": { "mode": "auto", "required": false }, "app": null }),
+            json!({ "externalOrigins": [], "from": null, "pairing": { "mode": "auto", "required": false }, "app": null }),
             &[
                 "external origins: none (loopback only)",
                 "web app: not built; `make build` builds it, and the daemon serves only the API until then",
@@ -298,20 +298,19 @@ fn says_who_the_web_serves_where_the_app_is_and_the_risk_of_each_pairing() -> Re
         ),
         (
             json!({
-                "externalOrigins": ["https://box.tail.ts.net", "http://192.168.1.5:7900", "http://localhost:7901"],
-                "from": "config", "allowInsecureOrigins": true,
+                "externalOrigins": ["https://box.tail.ts.net", "http://localhost:7901"],
+                "from": "config",
                 "pairing": { "mode": "always", "required": true }, "app": "/repo/apps/web/dist",
             }),
             &[
-                "external origins: https://box.tail.ts.net, http://192.168.1.5:7900, http://localhost:7901 (from config)",
-                "  warning: plain HTTP to another host (http://192.168.1.5:7900); anyone on the network can read the traffic, device tokens included",
+                "external origins: https://box.tail.ts.net, http://localhost:7901 (from config)",
                 "web app: served from /repo/apps/web/dist",
                 "pairing: required on every origin (web.pairing = \"always\"); `bazhen devices pair`",
             ],
         ),
         (
             json!({
-                "externalOrigins": [], "from": null, "allowInsecureOrigins": false, "app": null,
+                "externalOrigins": [], "from": null, "app": null,
                 "appRefused": "/tmp: other users may write it; the daemon serves only a build in a checkout of this user's that no other user can write",
             }),
             &[

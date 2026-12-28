@@ -5,16 +5,20 @@ import { createRoot } from "react-dom/client";
 import pageProtocol from "virtual:bazhen/protocol-id";
 import { createApp } from "./app.tsx";
 import { type ClientEnv, createClient } from "./client/client.ts";
+import { browserKeys } from "./client/key.ts";
+import { type Bare, type Shown, showingPass } from "./client/pass.ts";
 import { browserHost } from "./host/host.ts";
 import { followPresses } from "./shell/terminal-focus.ts";
 import { followVisits } from "./shell/visits.ts";
 import { linkManifest, thisPlatform } from "./terminal/install.ts";
 
 /** The client's world in this page: its daemon is the origin that served it. */
-const browserEnv = (): ClientEnv => ({
+const browserEnv = (): Omit<ClientEnv, keyof Shown> & Bare => ({
+  origin: location.origin,
   fetch: (path, init) => window.fetch(path, init),
-  socket(path, events) {
-    const socket = new WebSocket(`${location.origin.replace(/^http/, "ws")}${path}`);
+  socket(path, events, protocols) {
+    const url = `${location.origin.replace(/^http/, "ws")}${path}`;
+    const socket = new WebSocket(url, protocols);
     socket.binaryType = "arraybuffer";
     socket.addEventListener("open", () => events.open());
     socket.addEventListener("message", (e: MessageEvent<unknown>) => {
@@ -47,7 +51,8 @@ startPageFaces();
 followPresses();
 followVisits();
 
-const env = browserEnv();
+const bare = browserEnv();
+const env = { ...bare, ...showingPass(bare, browserKeys()) };
 const client = createClient(env);
 const host = browserHost(window);
 linkManifest(document, thisPlatform(host.platform));

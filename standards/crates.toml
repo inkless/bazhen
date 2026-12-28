@@ -108,9 +108,13 @@ feature = """\
 target_os = """\
   `rust-linux` builds Linux and `rust-macos` builds macOS, each running clippy and nextest; \
   CFG_VALUES holds it to those two"""
+target_arch = """\
+  the processors those jobs run on: `rust-linux` builds x86_64 and `rust-macos` aarch64, each \
+  running clippy and nextest; CFG_VALUES holds it to those two"""
 
 # The values a CFG_ALLOWED key that takes one may be given: only those a gate builds.
 [CFG_VALUES]
+target_arch = ["x86_64", "aarch64"]
 target_os = ["linux", "macos"]
 feature = ["holders", "sandbox-tripwire", "schema", "testing"]
 

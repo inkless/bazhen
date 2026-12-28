@@ -1,0 +1,13 @@
+{
+  "$id": "FileTicketResponse",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "ticket": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "ticket"
+  ],
+  "type": "object"
+}

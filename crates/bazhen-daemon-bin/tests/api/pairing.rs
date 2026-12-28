@@ -1,7 +1,8 @@
 //! Pairing a browser: the code the CLI prints for it, the devices it lists, and whom a daemon
 //! serves before they pair.
 
-use bazhen_protocol::notices::{DevicesResponse, PairRequest, PairResponse};
+use bazhen_daemon::testing::Browser;
+use bazhen_protocol::notices::{DevicesResponse, PairRequest, PairResponse, PassResponse};
 
 use crate::support::{Cursor, Daemon, Refused, Res, Upgrade, wait_until};
 
@@ -20,7 +21,7 @@ fn printed_code(daemon: &Daemon) -> Res<String> {
         .stdout
         .split("pairing code: ")
         .nth(1)
-        .and_then(|rest| rest.get(..9))
+        .and_then(|rest| rest.get(..11))
         .filter(|_| printed.code == Some(0) && printed.stdout.contains("works once, until"))
         .ok_or_else(|| format!("no code printed: {printed:?}"))?;
     Ok(code.replace('-', ""))
@@ -33,7 +34,9 @@ fn trade(daemon: &Daemon, code: &str) -> Res<(u16, Option<PairResponse>)> {
         name: Some("Phone".to_owned()),
     };
     let url = daemon.url();
-    let reply = daemon.browser("POST", "/v1/pairing", &[("Origin", &url)], Some(&request))?;
+    let proof = daemon.proof(&Browser::try_new()?, &url, "/v1/pairing")?;
+    let headers = [("Origin", url.as_str()), ("dpop", proof.as_str())];
+    let reply = daemon.browser("POST", "/v1/pairing", &headers, Some(&request))?;
     let paired = (reply.status == 200).then(|| reply.json()).transpose()?;
     Ok((reply.status, paired))
 }
@@ -71,30 +74,33 @@ fn trades_a_printed_code_once_for_a_device_the_cli_lists_with_where_from_until_r
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn lets_the_desktop_app_in_by_the_socket_with_its_newest_cookie_and_the_cli_never_lists_it() {
+fn lets_the_desktop_app_in_by_a_pass_from_the_socket_and_the_cli_neither_lists_nor_removes_it() {
     bazhen_test_signal::require_sandbox().unwrap();
     let daemon = Daemon::start_with(&[("BAZHEN_PAIRING", "always")]).unwrap();
-    let pair = || {
-        let answer = daemon
-            .call("POST", "/v1/pairing/desktop", None::<&()>)
-            .unwrap();
-        let cookie = answer.header("set-cookie").unwrap().to_owned();
-        let device = answer.json::<PairResponse>().unwrap().device_id;
-        (cookie.split(';').next().unwrap().to_owned(), device)
-    };
-    let ((first, _), (second, device)) = (pair(), pair());
-    let status = |cookie: &str| {
+    let given: PassResponse = daemon
+        .call("POST", "/v1/pass/desktop", None::<&()>)
+        .unwrap()
+        .json()
+        .unwrap();
+    let pass = format!("Bearer {}", given.pass);
+    let devices = || {
         daemon
-            .browser("GET", "/v1/state", &[("cookie", cookie)], None::<&()>)
+            .browser(
+                "GET",
+                "/v1/devices",
+                &[("authorization", &pass)],
+                None::<&()>,
+            )
             .unwrap()
-            .status
     };
-    assert_eq!((status(&first), status(&second)), (401, 200));
+    let shown: DevicesResponse = devices().json().unwrap();
+    let device = shown.this_device.unwrap();
+    assert_eq!(shown.devices, []);
     assert_eq!(listed(&daemon, device.as_str()).unwrap(), None);
     let revoked = daemon
         .bazhen(&["devices", "revoke", device.as_str()])
         .unwrap();
-    assert_eq!((revoked.code, status(&second)), (Some(1), 200));
+    assert_eq!((revoked.code, devices().status), (Some(1), 200));
 }
 
 #[test]
@@ -173,7 +179,7 @@ fn serves_an_unpaired_browser_on_loopback_by_default_refusing_other_hosts_origin
 fn asks_a_request_a_proxy_forwarded_from_another_machine_to_pair_even_with_a_loopback_device() {
     bazhen_test_signal::require_sandbox().unwrap();
     let daemon = Daemon::start().unwrap();
-    let cookie = daemon.pair_browser("Laptop", &daemon.url()).unwrap();
+    let pass = daemon.pair_browser("Laptop", &daemon.url()).unwrap();
     let status = |headers: &[(&str, &str)]| {
         daemon
             .browser("GET", "/v1/state", headers, None::<&()>)
@@ -184,9 +190,9 @@ fn asks_a_request_a_proxy_forwarded_from_another_machine_to_pair_even_with_a_loo
         [
             status(&[FROM_ELSEWHERE]),
             status(&[("x-forwarded-for", "127.0.0.1")]),
-            status(&[FROM_ELSEWHERE, ("cookie", &cookie)]),
+            status(&[FROM_ELSEWHERE, ("authorization", &pass)]),
         ],
-        [401, 200, 401]
+        [401; 3]
     );
 }
 
@@ -233,15 +239,15 @@ fn refuses_an_unpaired_browser_s_streams_before_it_looks_for_the_terminal() {
     let daemon = Daemon::start_with(&[("BAZHEN_PAIRING", "always")]).unwrap();
     let cursor = Cursor::of(&daemon.state().unwrap());
     let paired = daemon.pair_browser("Phone", &daemon.url()).unwrap();
-    let open = |path, cookie| {
+    let open = |path, pass| {
         let upgrade = Upgrade {
             path,
-            cookie: Some(cookie),
+            pass: Some(pass),
             ..Upgrade::default()
         };
         daemon.events(&cursor, upgrade).unwrap().map(drop)
     };
-    let unknown = "bazhen_device=unknown";
+    let unknown = "Bearer unknown";
     assert_eq!(open(None, unknown), Err(Refused(401)));
     assert_eq!(open(Some(NO_TERMINAL), unknown), Err(Refused(401)));
     assert_ne!(open(Some(NO_TERMINAL), &paired), Err(Refused(401)));
@@ -259,7 +265,7 @@ fn ends_a_revoked_browser_s_open_stream_and_refuses_its_requests_but_no_other_br
         .events(
             &cursor,
             Upgrade {
-                cookie: Some(&phone),
+                pass: Some(&phone),
                 ..Upgrade::default()
             },
         )
@@ -283,9 +289,9 @@ fn ends_a_revoked_browser_s_open_stream_and_refuses_its_requests_but_no_other_br
         Ok(stream.seen()?.ended)
     })
     .unwrap();
-    let state = |cookie: &str| {
+    let state = |pass: &str| {
         daemon
-            .browser("GET", "/v1/state", &[("cookie", cookie)], None::<&()>)
+            .browser("GET", "/v1/state", &[("authorization", pass)], None::<&()>)
             .unwrap()
             .status
     };

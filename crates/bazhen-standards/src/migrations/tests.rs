@@ -6,6 +6,12 @@ const MIGRATIONS_DIR: &str = "crates/bazhen-store/src/migrations";
 const TESTS_FILE: &str = "crates/bazhen-store/src/migrations/tests.rs";
 const MIGRATIONS_CRATE: &str = "crates/bazhen-store";
 
+/// The store with no shipped test reopened, as the trees here have none of the store's own.
+const STORE: Home = Home {
+    reopened: &[],
+    ..super::STORE
+};
+
 const A: &str = "2026-11-01-first";
 const B: &str = "2026-11-02-second";
 const C: &str = "2026-11-02-third";
@@ -1547,6 +1553,168 @@ fn refuses_a_test_on_main_edited_removed_moved_or_with_an_item_ahead_of_it() {
     );
 }
 
+/// What the rule finds of `SHIPPED_TESTS` made `now` on a branch that adds `B`, or, `after` it is
+/// on main, on one that adds nothing, where `reopened` may differ.
+fn reopening(reopened: &'static [Reopened], after: bool, now: &str) -> Vec<String> {
+    reopening_from(SHIPPED_TESTS, reopened, after, now)
+}
+
+/// The same, where main's tests are `main`.
+fn reopening_from(
+    main: &str,
+    reopened: &'static [Reopened],
+    after: bool,
+    now: &str,
+) -> Vec<String> {
+    let tree = |names: &[&str], tests: &str| {
+        let entries: String = names.iter().map(|name| entry(name)).collect();
+        let mut tree = store(&store_rs(&entries, &[A]), names);
+        tree.insert(TESTS_FILE, tests);
+        tree
+    };
+    let base = tree(if after { &[A, B] } else { &[A] }, main);
+    let now = tree(&[A, B], now);
+    let home = Home { reopened, ..STORE };
+    let found = home_failures(home, &now, &Sources::read(&now), Ok(&base));
+    [
+        of(&found, "migrations.shipped-test"),
+        of(&found, "migrations.reopened"),
+    ]
+    .concat()
+}
+
+/// `second`, which `B` made impossible.
+const SECOND: &[Reopened] = &[Reopened {
+    test: "second",
+    by: B,
+    why: "it reads a limit",
+}];
+
+#[test]
+fn takes_another_body_for_a_reopened_test_until_its_migration_is_on_main() {
+    let edited = SHIPPED_TESTS.replace("\"24\"", "\"25\"");
+    assert_eq!(
+        [
+            reopening(SECOND, false, &edited),
+            reopening(SECOND, false, SHIPPED_TESTS),
+            reopening(SECOND, true, SHIPPED_TESTS),
+            reopening(SECOND, true, &edited),
+            reopening(&[], false, &edited),
+        ],
+        [
+            vec![],
+            vec![],
+            vec![],
+            vec![changed_test("second")],
+            vec![changed_test("second")],
+        ]
+    );
+}
+
+#[test]
+fn holds_all_but_the_body_of_a_reopened_test_and_every_other_test_whole() {
+    let second = SHIPPED_TESTS.find("#[test]\nfn second").unwrap();
+    let (head, tail) = SHIPPED_TESTS.split_at(second);
+    let ignored = tail.replace("#[test]", "#[test]\n#[ignore]");
+    let renamed = tail.replace("second", "other");
+    let returning = tail.replace("second()", "second() -> ()");
+    let (uses, first) = head.split_at(head.find("#[test]").unwrap());
+    let edited = tail.replace("LIMIT", "OTHER");
+    assert_eq!(
+        [
+            reopening(SECOND, false, &format!("{head}{ignored}")),
+            reopening(SECOND, false, &format!("{head}{renamed}")),
+            reopening(SECOND, false, &format!("{head}{returning}")),
+            reopening(SECOND, false, head),
+            reopening(SECOND, false, &format!("{uses}{tail}\n{first}")),
+            reopening(SECOND, false, &SHIPPED_TESTS.replace("\"a\"", "\"b\"")),
+            reopening(
+                SECOND,
+                false,
+                &format!("{head}{edited}\nconst OTHER: u8 = 24;\n")
+            ),
+        ],
+        [
+            vec![changed_test("second")],
+            vec![changed_test("second")],
+            vec![changed_test("second")],
+            vec![changed_test("second")],
+            vec![changed_test("first")],
+            vec![changed_test("first")],
+            vec![rebinding("OTHER")],
+        ]
+    );
+}
+
+#[test]
+fn refuses_an_impl_or_a_trait_in_a_reopened_tests_new_body_which_reaches_every_other_test() {
+    let with = |item: &str| {
+        let body = format!("fn second() {{\n    {item}");
+        reopening(
+            SECOND,
+            false,
+            &SHIPPED_TESTS.replace("fn second() {", &body),
+        )
+    };
+    assert_eq!(
+        [
+            with("impl Migration { fn clone(&self) -> u8 { 1 } }"),
+            with("trait Copied { fn copied(&self) {} }"),
+            with("made! { impl Migration {} }"),
+            with("struct Up;"),
+        ],
+        [
+            vec![changed_test("second")],
+            vec![changed_test("second")],
+            vec![changed_test("second")],
+            vec![],
+        ]
+    );
+}
+
+#[test]
+fn refuses_to_reopen_a_helper_which_every_test_that_calls_it_would_change_with() {
+    let helper = SHIPPED_TESTS.replace("#[test]\nfn second", "fn second");
+    let edited = helper.replace("\"24\"", "\"25\"");
+    assert_eq!(
+        reopening_from(&helper, SECOND, false, &edited),
+        [
+            changed_test("second"),
+            format!(
+                "{REOPENED_FILE}: reopens second, as it reads a limit, but main has no such test."
+            ),
+        ]
+    );
+}
+
+#[test]
+fn refuses_to_reopen_a_test_main_hasnt_or_for_a_migration_not_listed() {
+    const NEITHER: &[Reopened] = &[
+        Reopened {
+            test: "third",
+            by: B,
+            why: "it reads a limit",
+        },
+        Reopened {
+            test: "second",
+            by: C,
+            why: "it reads a limit",
+        },
+    ];
+    let edited = SHIPPED_TESTS.replace("\"a\"", "\"b\"");
+    let line = |test: &str, why: &str| {
+        format!("{REOPENED_FILE}: reopens {test}, as it reads a limit, but {why}.")
+    };
+    assert_eq!(
+        reopening(NEITHER, false, &edited),
+        [
+            changed_test("first"),
+            line("third", "main has no such test"),
+            line("second", &format!("{C} isn't listed")),
+        ]
+    );
+}
+
 #[test]
 fn refuses_the_tests_removed_or_an_inner_attribute_over_them() {
     assert_eq!(
@@ -1940,6 +2108,13 @@ fn holds_the_store_then_each_layer_and_refuses_a_layer_s_file_not_there() {
     let both = || joined(store(&store_rs(&entry(A), &[A]), &[A]), &tested_layer(&[B]));
     let mut no_layer = both();
     no_layer.remove(WORK_FILE);
+    // The tests the store reopens are none of these trees'.
+    let found = |now: &MemTree, base: Result<&MemTree, &str>| {
+        let base = base.map(|tree| tree as &dyn Tree);
+        let mut found = failures(now, &Sources::read(now), base);
+        found.retain(|finding| finding.rule != "migrations.reopened");
+        printed(&found)
+    };
     let no_main = |dir: &str| {
         format!(
             "{dir}: no merge base with main to check shipped migrations against (a shallow clone \
@@ -1948,9 +2123,9 @@ fn holds_the_store_then_each_layer_and_refuses_a_layer_s_file_not_there() {
     };
     assert_eq!(
         [
-            printed(&failures(&both(), &Sources::read(&both()), Ok(&both()))),
-            printed(&failures(&both(), &Sources::read(&both()), Err("no main"))),
-            printed(&failures(&no_layer, &Sources::read(&no_layer), Ok(&both()))),
+            found(&both(), Ok(&both())),
+            found(&both(), Err("no main")),
+            found(&no_layer, Ok(&both())),
         ],
         [
             vec![],

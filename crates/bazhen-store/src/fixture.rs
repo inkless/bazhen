@@ -162,6 +162,10 @@ const PAST_THE_GOLDEN: &[(&str, &str)] = &[
         "2026-12-27-mailbox-answers",
         "marks_the_answers_from_before_whose_body_names_their_item_and_no_other_mail",
     ),
+    (
+        "2026-12-27-device-keys",
+        "revokes_the_browsers_paired_by_a_cookie_and_keeps_what_points_to_them",
+    ),
 ];
 
 const MIGRATION_TESTS: &str = include_str!("migrations/tests.rs");

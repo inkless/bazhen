@@ -2,9 +2,6 @@
   "$id": "Web",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
-    "allowInsecureOrigins": {
-      "type": "boolean"
-    },
     "app": {
       "type": [
         "string",
@@ -56,8 +53,7 @@
   },
   "required": [
     "externalOrigins",
-    "from",
-    "allowInsecureOrigins"
+    "from"
   ],
   "type": "object"
 }

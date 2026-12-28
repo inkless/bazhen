@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import type { Unpaired } from "../client/pass.ts";
 import type { Client } from "../client/client.ts";
 import { ProblemError } from "../client/http.ts";
 import {
@@ -28,7 +29,7 @@ const lines = (first: number, last = first, path = "a.ts"): Quoted => ({
 function device(room = Infinity) {
   const items = new Map<string, string>();
   const tabs = new Set<(event: { key: string | null }) => void>();
-  const refusals = new Set<() => void>();
+  const refusals = new Set<(why: Unpaired) => void>();
   const open = () =>
     createComments(
       {
@@ -53,8 +54,8 @@ function device(room = Infinity) {
       items.set(COMMENTS_KEY, value);
       for (const tell of tabs) tell({ key: COMMENTS_KEY });
     },
-    refuse: () => {
-      for (const tell of refusals) tell();
+    refuse: (why: Unpaired = "removed") => {
+      for (const tell of refusals) tell(why);
     },
   };
 }
@@ -260,6 +261,14 @@ describe("createComments", () => {
     const stored = String(items.get(COMMENTS_KEY));
     store.remove("a", 1);
     otherTab(stored);
+    expect(texts(store)).toEqual([["why?", 4]]);
+  });
+
+  it.each(["new", "here"] as const)("keeps them for a browser that pairs again: %s", (why) => {
+    const { open, refuse } = device();
+    const store = open();
+    comment(store, 4, "why?");
+    refuse(why);
     expect(texts(store)).toEqual([["why?", 4]]);
   });
 

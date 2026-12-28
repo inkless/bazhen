@@ -44,10 +44,9 @@ fn seen(
     let phone = store
         .pair_device(&NewDevice {
             name: "Phone".to_owned(),
-            token_hash: "t".to_owned(),
-            secure: true,
+            public_key: crate::testing::a_key(),
             origin: "https://h".to_owned(),
-            forwarded: false,
+            here: false,
         })
         .unwrap()
         .device_id;

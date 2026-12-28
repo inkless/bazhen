@@ -401,17 +401,16 @@ lists it. Build again after you pull: the daemon serves whatever was built last,
 load on. Never point a route at the web dev server (`make dev`, port 7901): it serves the
 repository's source. It refuses a request with another Host, another page's Origin, or a proxy's
 forwarding header, but a forwarder that presents a loopback Host and adds no header (`socat`,
-`ssh -R`, a proxy set to rewrite Host) gets through, and with it the source. Plain `http://` to
-another host is refused unless `web.allow_insecure_origins = true` (or
-`BAZHEN_ALLOW_INSECURE_ORIGINS=true`), since anyone on the network could read the traffic.
+`ssh -R`, a proxy set to rewrite Host) gets through, and with it the source. An external origin that
+is plain `http://` to another host is refused: anyone on the network could read the traffic, and a
+browser makes no key for such a page, so it couldn't pair.
 
 Once any external origin is set, every browser must pair before it can reach anything, on
 loopback too. A proxy in front can make any request look like loopback's, so loopback alone
 proves nothing. Run `bazhen devices pair` and enter the code it prints on the page. The code works once,
-for 5 minutes, and after 20 wrong tries it is burned and `bazhen devices pair` must issue another. A
-browser paired over HTTPS stays paired until it goes 30 days unused. One paired over plain HTTP
-stays paired for a day: a browser sends a cookie to every port on a host, so other servers on
-this machine's loopback can receive that one. `bazhen devices` lists paired browsers, and
+for 5 minutes. The browser then makes a key of its own, which never leaves it, and proves with it
+that it is the one you paired; it stays paired until it goes 30 days unused. A browser that has lost
+its key, as when you clear its data, pairs again. `bazhen devices` lists paired browsers, and
 `bazhen devices revoke <id>` ends one, closing the views it has open. A paired browser lists and
 removes them too, itself included, under Devices in Settings. This machine's desktop tells
 you each time a device pairs.
@@ -424,9 +423,8 @@ asks no browser on this machine to pair: any process or user on this machine tha
 daemon's port can drive your agents, as `bazhen doctor` says. The daemon tells your agents' own
 processes from you there as it does on its socket, as far as
 [What Bazhen knows about who is calling](#what-bazhen-knows-about-who-is-calling) says. A browser
-that reaches it through `ssh -L` must pair once, whatever the setting. A request a proxy forwarded
-from another machine (its `X-Forwarded-For` or `Forwarded` header names one) must pair whatever the
-setting.
+that reaches it through `ssh -L` must pair once, whatever the setting, and so must one whose request
+a proxy sent on (it carries `X-Forwarded-For`, `Forwarded` or another forwarding header).
 A forwarder that adds no such header, such as `ssh -R` or `socat` onto the daemon's or the dev
 server's port, isn't noticed: with one, set `web.pairing = "always"`. On a machine other people log in to, set
 `web.pairing = "always"` (or `BAZHEN_PAIRING=always`) to require pairing on loopback too.
@@ -1374,14 +1372,13 @@ browser is refused over HTTP what it is refused on the socket, and the refusal n
 read and the agent's terminal it was started from. A browser first started from an agent's
 terminal, as `xdg-open` starts one for a dev server or a login step when no browser is running, is
 that agent's until you restart it outside Bazhen. A connection that another user's process holds,
-such as a proxy's, is refused. So is one forwarded by `ssh -L`, whose `sshd` can't be read, until
-the browser is paired through that forward once: then a request through it that carries the
-paired browser's cookie is yours, as long as every process of yours that may hold its socket
-unseen reads as yours (docs/remote.md, Pairing). `hidepid` hides only other users' processes, so
-it leaves this working. Where the daemon can't tell who holds a socket (`/proc` mounted with
+such as a proxy's, must pair, and so must one forwarded by `ssh -L`, whose `sshd` can't be read. A
+browser paired from elsewhere proves itself with its own key, and the daemon then looks at no
+process ([docs/remote.md](docs/remote.md#pairing)). One paired on this computer shows its key and is
+told by its process as well. Where the daemon can't tell who holds a socket (`/proc` mounted with
 `subset=pid`, which hides `/proc/net`; a daemon in another PID namespace; or, on macOS, libproc
 describing sockets in a layout it doesn't read), every API
-request over HTTP is refused: the daemon warns at start, and `bazhen doctor` shows
+request over HTTP but a paired browser's from elsewhere is refused: the daemon warns at start, and `bazhen doctor` shows
 `HTTP callers: unidentified`.
 
 These checks catch an agent's ordinary and accidental calls, not a determined agent's. Agents run

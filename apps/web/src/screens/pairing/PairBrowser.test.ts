@@ -64,7 +64,7 @@ const refuse = (code: string | null) => () => {
 };
 
 const STILL_REFUSED =
-  "Bazhen took that code but still refuses this browser. Check that the browser keeps cookies for this address before you use another code.";
+  "Bazhen took that code but still refuses this browser. Reload this page before you use another code.";
 
 const problem = () => document.querySelector("[role=alert]")?.textContent;
 
@@ -106,7 +106,6 @@ describe("the pairing form", () => {
       "pairing_failed",
       "That code is wrong, used or expired. Run bazhen devices pair again for a new one.",
     ],
-    ["rate_limited", "Too many tries. Wait a minute, then try again."],
     ["origin_not_allowed", "Bazhen doesn't accept pairing from this address."],
   ] as const)(
     "says what to do about a %s refusal, and keeps what was typed",
@@ -136,6 +135,20 @@ describe("the pairing form", () => {
     act(() => fake.pair());
     act(() => fake.unpair());
     expect(problem()).toBe(STILL_REFUSED);
+  });
+
+  it.each([
+    ["new", null],
+    ["removed", "This browser is no longer paired: it was removed, or wasn't used for 30 days."],
+    [
+      "here",
+      "This browser was paired on Bazhen's own computer, which counts only there. Pair it again from here.",
+    ],
+  ] as const)("says why a browser once paired is asked again: %s", (why, said) => {
+    const { fake } = open();
+    act(() => fake.unpair(why));
+    const words = [...document.querySelectorAll("form p")].map((line) => line.textContent);
+    expect(words.slice(0, -1)).toEqual([said].filter((line) => line !== null));
   });
 
   it("sends a code once while its answer is awaited", async () => {

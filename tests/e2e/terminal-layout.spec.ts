@@ -9,6 +9,7 @@ import {
   test,
   twoFrames,
   uniqueName,
+  newContext,
 } from "./page.ts";
 import { routeViews } from "./needs.ts";
 import { launchProbe } from "./probe.ts";
@@ -64,7 +65,7 @@ const keyBar = (page: Page) => page.getByRole("toolbar", { name: "Terminal keys"
 test.afterEach(({ page }) => closeOpenedShells(page));
 
 const newPage = async (browser: Browser, options: BrowserContextOptions) =>
-  (await browser.newContext(options)).newPage();
+  (await newContext(browser, options)).newPage();
 
 /** How far the page reaches past the window, down and across: 0 when nothing can scroll it. */
 const overflow = (page: Page) =>

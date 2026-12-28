@@ -655,7 +655,11 @@ fn keeps_who_confirmed_a_program_as_the_device_was_named_then() {
     crate::fixture::upgrades_through("2026-12-24-program-confirmations");
     let dir = crate::testing::TempDir::new("program-confirmations");
     let path = dir.db("bazhen.db");
-    drop(crate::Store::open(&path).unwrap());
+    let at = MIGRATIONS
+        .iter()
+        .position(|m| m.name == "2026-12-24-program-confirmations")
+        .unwrap();
+    drop(crate::Store::open_with(&path, MIGRATIONS.get(..=at).unwrap()).unwrap());
     let db = Connection::open(&path).unwrap();
     db.execute_batch(
         "INSERT INTO devices (id, name, token_hash, paired_at, last_seen_at, secure)
@@ -816,7 +820,7 @@ fn keeps_where_each_device_paired_from_and_no_notice_of_a_pairing() {
     let log = "SELECT id, type, entity_id, payload FROM events ORDER BY id";
     let logged = crate::fixture::rows(&db, log, ());
     drop(db);
-    let store = crate::Store::open(&path).unwrap();
+    let store = crate::Store::open_with(&path, MIGRATIONS.get(..=before).unwrap()).unwrap();
     let of = |sql: &str| crate::fixture::rows(&store.db, sql, ());
     let origins = of("SELECT id, origin, revoked_at FROM devices ORDER BY id");
     assert_eq!(
@@ -1022,4 +1026,84 @@ fn marks_the_answers_from_before_whose_body_names_their_item_and_no_other_mail()
         .collect::<rusqlite::Result<_>>()
         .unwrap();
     assert_eq!(marked, [Some("attn_2".to_owned()), None, None, None]);
+}
+
+#[test]
+fn revokes_the_browsers_paired_by_a_cookie_and_keeps_what_points_to_them() {
+    crate::fixture::upgrades_through("2026-12-27-device-keys");
+    let before = MIGRATIONS
+        .iter()
+        .position(|m| m.name == "2026-12-27-device-keys")
+        .unwrap();
+    let dir = crate::testing::TempDir::new("device-keys");
+    let path = dir.db("bazhen.db");
+    drop(crate::Store::open_with(&path, MIGRATIONS.get(..before).unwrap()).unwrap());
+    let db = Connection::open(&path).unwrap();
+    // The first confirmed a program and dismissed a notice, so rows of two tables point to it.
+    db.execute_batch(
+        "PRAGMA foreign_keys = ON;
+         INSERT INTO events (host_id, ts, type, entity_type, entity_id, actor, payload)
+           SELECT id, 't1', 'notice.opened', 'notice', 'ntc_1', 'system', '{}' FROM host;
+         INSERT INTO devices
+             (id, name, token_hash, paired_at, last_seen_at, revoked_at, secure, origin)
+           VALUES ('dev_1', 'Phone', 'h1', 't1', 't2', NULL, 1, 'https://a'),
+                  ('dev_2', 'Lost', 'h2', 't1', 't2', 't9', 1, NULL),
+                  ('dev_00000000000070008000000000000000', 'Desktop app', 'h3', 't1', 't2',
+                    NULL, 0, NULL);
+         INSERT INTO program_confirmations (name, file, time_limit_seconds, sha256, text, at,
+             device_id, device_name, device_paired_at)
+           VALUES ('notify', 'f', 1, 's', 'x', 't3', 'dev_1', 'Phone', 't1');
+         INSERT INTO notices (id, kind, state, close_reason, summary, closed_from_device,
+             created_event_id, updated_event_id)
+           VALUES ('ntc_1', 'program_failed', 'closed', 'dismissed', 's', 'dev_1', 1, 1);",
+    )
+    .unwrap();
+    drop(db);
+    let store = crate::Store::open(&path).unwrap();
+    let of = |sql: &str| crate::fixture::rows(&store.db, sql, ());
+    let devices = "SELECT id, name, kind, public_key, here, paired_at, last_seen_at, origin,
+      revoked_at IS NOT NULL AS revoked FROM devices ORDER BY id DESC";
+    let device = |id: &str, name: &str, kind: &str, here: i64, origin: Option<&str>| {
+        serde_json::json!({
+            "id": id, "name": name, "kind": kind, "public_key": null, "here": here,
+            "paired_at": "t1", "last_seen_at": "t2", "origin": origin,
+            "revoked": i64::from(kind == "browser"),
+        })
+    };
+    assert_eq!(
+        of(devices),
+        [
+            device("dev_2", "Lost", "browser", 0, None),
+            device("dev_1", "Phone", "browser", 0, Some("https://a")),
+            device(
+                "dev_00000000000070008000000000000000",
+                "Desktop app",
+                "desktop",
+                1,
+                None
+            ),
+        ]
+    );
+    assert_eq!(
+        of("SELECT revoked_at FROM devices WHERE id = 'dev_2'"),
+        [serde_json::json!({ "revoked_at": "t9" })]
+    );
+    assert_eq!(
+        of(
+            "SELECT d.name FROM program_confirmations p JOIN devices d ON d.id = p.device_id
+            UNION ALL
+            SELECT d.name FROM notices n JOIN devices d ON d.id = n.closed_from_device"
+        ),
+        [
+            serde_json::json!({ "name": "Phone" }),
+            serde_json::json!({ "name": "Phone" })
+        ]
+    );
+    // What pointed to the table still does: a row there may name no device that isn't one.
+    assert_eq!(
+        of("PRAGMA foreign_key_check"),
+        Vec::<serde_json::Value>::new()
+    );
+    let stray = "UPDATE program_confirmations SET device_id = 'dev_none'";
+    assert!(store.db.execute(stray, ()).is_err());
 }
