@@ -60,7 +60,7 @@ retype_last_command = false # keep each shell's last line to type back; see shel
 remind_at = "70%" # when an agent is reminded that its memory is nearly full: a share, or tokens as "260k"
 shorten_at = "400k" # example: when an agent's memory is shortened; the harness's own unless set
 
-[[keep]] # example: keep old versions of a file in the notebook; see data.md
+[[keep]] # example: keep old versions of a file in the notebook; see notebook.md
 files = "**/handoff.md"
 to = "handoffs/{date}.md"
 when = "changed" # or "daily"

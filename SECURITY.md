@@ -12,7 +12,7 @@ security advisory, which credits the reporter unless they'd rather not be named.
 
 ## Supported versions
 
-Bazhen has no releases yet. Only the latest commit on `main` is supported, and fixes land there.
+Only the latest commit on `main` is supported, and fixes land there.
 
 ## Scope
 

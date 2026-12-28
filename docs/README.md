@@ -5,6 +5,7 @@ New here? Start with the [README](../README.md).
 **Using it**
 
 - [Needs you](needs-you.md): answer what agents ask
+- [The Notebook](notebook.md): read what agents write, and keep old versions of it
 - [Terminals](terminals.md): copy, paste pictures, sizes, history
 - [Claude Code, Codex and opencode](harnesses.md): what differs between them
 - [The desktop app](desktop-app.md): a window of its own, and its keys
@@ -32,7 +33,7 @@ New here? Start with the [README](../README.md).
 
 **Your data**
 
-- [Where Bazhen keeps data](data.md): files, the notebook, old versions, what agents spend
+- [Where Bazhen keeps data](data.md): files, and what agents spend
 - [Updating, backing up, going back](upgrades.md)
 
 **How it is built**

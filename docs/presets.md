@@ -36,7 +36,7 @@ You try a change as its user would. You change no code…
 | `priority`    | A project's agents are listed by it, highest first; 0 unless given. Agents you pin stand before them |
 | `notesFolder` | Gives each agent a folder of its own for notes                                                       |
 
-A `notesFolder` is below the project's folder in the [notebook](data.md#the-notebook), or below its
+A `notesFolder` is below the project's folder in the [notebook](notebook.md), or below its
 `tasks/` for an agent in no project. `{{name}}` is the name the agent is launched with, so Bazhen's lead,
 with `leads/{{name}}`, keeps its notes in `leads/ada/` when it is named `ada`. Names in the path are of
 letters, digits, `-` and `_`, and YAML needs quotes around a value that starts with `{{`. The agent makes
@@ -73,7 +73,7 @@ it starts and after its memory was shortened:
 
 Write them yourself, or ask an agent to. Bazhen reads neither. An agent already running isn't told of
 them. Agents are told to change them only when you ask or their preset says so, but nothing enforces
-that. To see a wrong change, [keep old versions](data.md#old-versions-of-files). Nothing in them counts as
+that. To see a wrong change, [keep old versions](notebook.md#old-versions-of-files). Nothing in them counts as
 an answer to a permission request.
 
 For what belongs to no project, make the folder `projects/notes/` with an `AGENTS.md` that says how notes

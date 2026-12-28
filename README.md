@@ -7,6 +7,8 @@ Run many coding agents at once on your own computer, and see in one place which 
 - **One list, Needs you,** holds every permission request, question and failed turn, from all agents.
 - **Agents hand work to each other.** Give one a task, and it can split it, start others on the parts
   and hear when each is done. In a git repository, each task gets a worktree of its own.
+- **The Notebook** keeps the plans, notes and pages your agents write, to read and search in one place,
+  from any device.
 - **They keep working** when you close the page, and when Bazhen itself restarts.
 
 Homepage: <https://bazhen.guangda.me/>
@@ -23,8 +25,7 @@ Homepage: <https://bazhen.guangda.me/>
 
 ## Install and start
 
-Bazhen has no release yet, so you build it from its source. There is no package to install from npm,
-Homebrew or Cargo.
+See the [releases](https://github.com/inkless/bazhen/releases), or build Bazhen from its source:
 
 ```sh
 git clone https://github.com/inkless/bazhen.git
@@ -35,8 +36,8 @@ ln -s "$PWD/target/release/bazhen" ~/.local/bin/bazhen
 bazhen start
 ```
 
-The first build takes a few minutes. `~/.local/bin` has to be on your `PATH`. Link to the program, as above, and don't copy it: it finds
-the rest of Bazhen from where it is.
+The first build takes a few minutes. `~/.local/bin` has to be on your `PATH`. Link to the program,
+as above, and don't copy it: it finds the rest of Bazhen from where it is.
 
 Then open <http://127.0.0.1:7900>, or run `make desktop-app` for [a window of its
 own](docs/desktop-app.md). If something looks wrong, `bazhen doctor` says what.
@@ -53,9 +54,9 @@ bazhen start
 ## Your first agent
 
 On the page, press **Start an agent**, choose a folder and Claude Code, Codex or opencode, and press
-**Start**. Its terminal opens; type what you want done. (In a folder that is new to it, Claude Code or
-Codex first asks there whether you trust it.) Make a **project** when you want to keep the
-agents and tasks of one piece of work together.
+**Start**. Its terminal opens; type what you want done. (In a folder that is new to it, Claude Code
+or Codex first asks there whether you trust it.) Make a **project** when you want to keep the agents
+and tasks of one piece of work together.
 
 The same from a shell, in the folder the agent should work in:
 
@@ -88,6 +89,7 @@ bazhen tasks create --launch claude-code \
 | To…                                            | Read                                                                                     |
 | ---------------------------------------------- | ---------------------------------------------------------------------------------------- |
 | answer what agents ask                         | [Needs you](docs/needs-you.md)                                                           |
+| read what agents write                         | [The Notebook](docs/notebook.md)                                                         |
 | copy, paste and scroll in an agent's terminal  | [Terminals](docs/terminals.md)                                                           |
 | change settings, keys or what agents are told  | [Configuration](docs/configuration.md), [Keys](docs/keys.md), [Presets](docs/presets.md) |
 | get an alert on your phone                     | [Programs you confirm](docs/programs.md)                                                 |

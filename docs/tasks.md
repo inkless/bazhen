@@ -84,7 +84,7 @@ repository's own folder.
 
 ## Its folder and its links
 
-Each task has a folder in the [notebook](data.md#the-notebook) for its plan and notes, which the app shows
+Each task has a folder in the [notebook](notebook.md) for its plan and notes, which the app shows
 beside the agent. `bazhen tasks show` prints its path.
 
 `bazhen tasks link LK-214 https://github.com/you/repo/pull/7 --labels "in review:accent"` puts an address

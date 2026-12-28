@@ -16,57 +16,22 @@ sockets alone `/tmp/bazhen-holders-<uid>-<hash>/holders`.
 
 To copy it all, or go back to an earlier state, see [Updating and backing up](upgrades.md).
 
-## The notebook
+## The notebook's files
 
-Plain files, in a folder for each project and task:
+The notebook is plain files, which you can open and change with any program. An agent may read and write
+in its project's folder there.
 
 ```text
 notebook/
-  projects/larkspur/                   an agent may read and write in its project's folder
+  projects/larkspur/
     standing-decisions.md, playbook.md   what you tell every agent of the project
     tasks/LK-214/                        plan.md, handoff.md and what else the task's agent writes
   tasks/T-3/                           a task in no project
 ```
 
 A task's folder is made when an agent is first given it. One in no project moves to a project once an
-agent of that project takes the task.
-
-In the app, **Notebook** shows what was written last, or the folders, and the five pages you opened last on
-any device (Clear forgets those). Its search looks for every word in the names of tasks, folders and
-files, and inside `.md`, `.txt` and web pages. It reads the files each time, for 3 seconds at most, and
-says how many it didn't get to.
-
-Folders that tools fill, `node_modules`, `__pycache__`, `venv` and `target`, and names that start with a
-dot are left out. A link to a file in one of the four still opens it.
-
-## Old versions of files
-
-Any agent of a project can change its files. To be able to see a wrong change, have Bazhen keep old
-versions. It keeps none unless `config.toml` says so:
-
-```toml
-[[keep]]
-files = "**/handoff.md"
-to = "handoffs/{date}.md"
-when = "changed"
-
-[[keep]]
-files = "**/standing-decisions.md"
-to = "old-decisions/{date}.md"
-when = "changed"
-```
-
-- `files` is a pattern in the notebook. Its last part is a file's name. Before it, `*` stands for any part
-  of a folder's name, and `**` for any folders.
-- `to` is a folder beside the file, and a name with `{date}`, the day by this computer's clock. No two rules
-  share one.
-- `when` is `changed`, which adds each version to its day's file, or `daily`, which keeps only each day's
-  last one: what was cut on the day it was written is then lost.
-
-Bazhen looks once a minute, and keeps a version once it is five minutes old, so one written over sooner is
-lost. It doesn't keep a file over 1 MiB, or a version that would take its day's file over 16 MiB; the log
-says so. Links and the folders named above aren't looked in. Nothing is ever deleted from these folders.
-Once a rule is gone, its copies show in the Notebook as any other file.
+agent of that project takes the task. How to read all this in the app, and keep old versions of a file:
+[The Notebook](notebook.md).
 
 ## What agents spend
 
