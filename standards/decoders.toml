@@ -1876,9 +1876,11 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-protocol/src/object.rs::NoSeq::visit_byte_buf" = """\
   hands the bytes a deserializer gives it, unread, to the visitor it wraps, a serde derive's; \
   decodes nothing itself"""
-"crates/bazhen-daemon/src/probe.rs::spoken" = """\
+"crates/bazhen-daemon/src/probe.rs::healthy" = """\
   reads a health answer only through bazhen-client's split_head, status and body, which its \
   framing fuzz target drives, and serde_json; it decodes nothing of its own"""
+"crates/bazhen-daemon/src/probe.rs::spoken" = """\
+  takes one field of the JSON healthy reads a health answer to; it decodes nothing itself"""
 "crates/bazhen-daemon/src/probe.rs::answer_of" = """\
   sorts an exchange's outcome by its error variant and hands a reply's bytes to spoken; it reads \
   none of them itself"""

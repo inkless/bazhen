@@ -123,6 +123,7 @@ fn variable(name: &str) -> Option<String> {
 /// What serving needs, from the settings and what they were found from.
 fn startup(settings: Settings, uid: u32, inputs: Inputs, layers: &'static [Layer]) -> Startup {
     let config = settings.config.clone();
+    let port = settings.port();
     Startup {
         paths: settings.paths.clone(),
         settings,
@@ -131,7 +132,7 @@ fn startup(settings: Settings, uid: u32, inputs: Inputs, layers: &'static [Layer
         env: variable,
         uid,
         writers: bazhen_fs_trust::Writers::of_user(uid, rustix::process::getgid().as_raw()),
-        port: config.port,
+        port,
         external_origins: config.external_origins,
         external_origins_from: config.external_origins_from.map(OriginsFrom::as_str),
         layers,
@@ -162,7 +163,7 @@ fn start(settings: &Settings, uid: u32, err: &mut dyn Write) -> ExitCode {
             exe: &exe,
             socket: Path::new(&paths.socket),
             state: Path::new(&paths.state),
-            url: &format!("http://127.0.0.1:{}", settings.config.port),
+            port: settings.port(),
             protocol_id: bazhen_protocol::id::protocol_id(),
             env: &env,
             rules: &settings.config.env_rules,

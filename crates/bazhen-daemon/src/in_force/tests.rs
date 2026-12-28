@@ -388,6 +388,18 @@ pub(crate) fn applier_on(name: &str, toml: &str) -> Applier {
 }
 
 #[test]
+fn a_kept_port_waits_for_no_restart_until_the_file_names_another() {
+    let mut home = Home::started_on("apply-kept-port", "");
+    // As the daemon has it once a first start chose its port.
+    home.applier.started.unnamed_port = 7910;
+    let waits = |toml: &str| home.applying(toml).after_restart;
+    let port = ["daemon.port".to_owned()];
+    assert_eq!(waits(""), [""; 0]);
+    assert_eq!(waits("[daemon]\nport = 7910\n"), [""; 0]);
+    assert_eq!(waits("[daemon]\nport = 7900\n"), port);
+}
+
+#[test]
 fn keeps_what_doesnt_count_as_the_last_apply_found_it() {
     let home = Home::started_on("apply-pending", "");
     let place = |line, setting: Option<&str>| Place {

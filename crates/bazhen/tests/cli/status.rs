@@ -54,13 +54,14 @@ fn stop_after(s: &mut Scene, after: Duration) -> Res<Running> {
 }
 
 #[test]
-fn status_says_the_daemons_version_each_runtime_and_its_agents_counted_by_state() -> Res<()> {
+fn status_says_the_daemons_version_its_page_each_runtime_and_its_agents_counted_by_state() -> Res<()>
+{
     let ours = short_id();
     let s = Scene::new()?;
     s.daemon.answer::<daemon::HealthResponse>(
         HEALTH,
         health(
-            json!({ "runtimes": [{ "kind": "holder", "state": "not-running", "version": null }] }),
+            json!({ "page": "http://127.0.0.1:7910", "runtimes": [{ "kind": "holder", "state": "not-running", "version": null }] }),
         ),
     )?;
     s.daemon.answer::<agents::StateSnapshot>(
@@ -72,7 +73,7 @@ fn status_says_the_daemons_version_each_runtime_and_its_agents_counted_by_state(
     assert_eq!(
         s.bazhen(&["status"])?,
         ok(&format!(
-            "bazhen 0.1.0 (protocol {ours}), running\nholder: not-running\nagents: 2 running, 1 closed\n"
+            "bazhen 0.1.0 (protocol {ours}), running\npage: http://127.0.0.1:7910\nholder: not-running\nagents: 2 running, 1 closed\n"
         ))
     );
     Ok(())

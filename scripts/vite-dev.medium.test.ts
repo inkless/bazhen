@@ -1,14 +1,14 @@
 // The web dev server as make runs it, its own config and plugins included, in front of a stub
 // daemon: what it refuses must never reach the daemon, over HTTP or as a WebSocket.
 
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { request, createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import type { Duplex } from "node:stream";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { protocolId, protocolIdentity } from "./vite-plugins.ts";
+import { daemonProxy, protocolId, protocolIdentity } from "./vite-plugins.ts";
 
 type Vite = typeof import("../apps/web/node_modules/vite/dist/node/index.js");
 type DevServer = Awaited<ReturnType<Vite["createServer"]>>;
@@ -397,6 +397,55 @@ describe.each(APPS)("$server", ({ app, portVariable }) => {
     await upgrade(port, "/v1/events?hang-up", `127.0.0.1:${port}`);
     await expect.poll(() => stderr.slice(from)).toContain("socket hang up");
     expect(stderr.slice(from)).not.toMatch(/(read|write) (EPIPE|ECONNRESET)/);
+  });
+});
+
+/** A daemon that answers each request with `name`, and hangs up on each stream. */
+const daemonNamed = async (name: string) => {
+  const server = createServer((_req, res) => res.end(name));
+  const upgraded: string[] = [];
+  server.on("upgrade", (req, socket) => {
+    upgraded.push(req.url ?? "");
+    socket.destroy();
+  });
+  return { server, upgraded, port: await listen(server) };
+};
+
+describe("the proxy with no port named", () => {
+  it("goes to the port the daemon kept, one it chose after this server started too", async () => {
+    const home = mkdtempSync(join(tmpdir(), "bz-kept-port-"));
+    const kept = join(home, "state", "port");
+    mkdirSync(join(home, "state"));
+    const [one, other] = [await daemonNamed("one"), await daemonNamed("other")];
+    // Kept from the start: with none, the proxy goes to 7900, which may be somebody's Bazhen.
+    writeFileSync(kept, `${one.port}\n`);
+    const at = await freePort();
+    const { createServer: createDevServer } = await viteOf("web");
+    const server = await createDevServer({
+      root: home,
+      configFile: false,
+      cacheDir: join(home, "cache"),
+      logLevel: "silent",
+      server: { host: "127.0.0.1", port: at, proxy: daemonProxy({ BAZHEN_HOME: home }) },
+      plugins: [noPrebundling],
+    });
+    try {
+      await server.listen();
+      const ask = () => fetchAs(at, "/v1/health", `127.0.0.1:${at}`);
+      const first = await ask();
+      writeFileSync(kept, `${other.port}\n`);
+      expect([first, await ask()]).toEqual([
+        [200, "one"],
+        [200, "other"],
+      ]);
+      writeFileSync(kept, `${one.port}\n`);
+      await upgrade(at, "/v1/events", `127.0.0.1:${at}`);
+      expect([one.upgraded, other.upgraded]).toEqual([["/v1/events"], []]);
+    } finally {
+      await server.close();
+      await Promise.all([one, other].map((d) => new Promise((resolve) => d.server.close(resolve))));
+      rmSync(home, { recursive: true, force: true });
+    }
   });
 });
 

@@ -14,8 +14,8 @@ use serde_json::{Value, json};
 use toml::de::{DeTable, DeValue};
 
 use super::{
-    Config, EVERY_BROWSER_PAIRS, HTTPS_ONLY, LOOPBACK_ONLY, NOT_A_RUNTIME, OriginsFrom,
-    parse_config, resolve_config,
+    Config, DEFAULT_PORT, EVERY_BROWSER_PAIRS, HTTPS_ONLY, LOOPBACK_ONLY, NOT_A_RUNTIME,
+    OriginsFrom, parse_config, resolve_config,
 };
 
 /// The fixture, with the notebook's table under its name: the TypeScript daemon called it the
@@ -68,7 +68,7 @@ fn table_renamed(toml: &str) -> String {
 /// The config as the fixture writes the TypeScript one.
 fn as_json(config: &Config) -> Value {
     json!({
-        "port": config.port,
+        "port": config.port.unwrap_or(DEFAULT_PORT),
         "notebook": config.notebook,
         "loginShell": config.login_shell,
         "envRules": { "deny": config.env_rules.deny, "passthrough": config.env_rules.passthrough },

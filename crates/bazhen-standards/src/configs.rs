@@ -122,6 +122,7 @@ xtask-builds = { max-threads = 4 }
 chaos = { max-threads = 1 }
 make-dev = { max-threads = 1 }
 computers = { max-threads = 1 }
+port-7900 = { max-threads = 1 }
 [[profile.default.overrides]]
 filter = "binary_id(bazhen-xtask::wrapper)"
 test-group = "xtask-builds"
@@ -131,6 +132,9 @@ test-group = "xtask-builds"
 [[profile.default.overrides]]
 filter = "binary_id(bazhen-stand-in-daemon::chaos)"
 test-group = "chaos"
+[[profile.default.overrides]]
+filter = "binary_id(bazhen-daemon-bin::api) & test(/^port::/)"
+test-group = "port-7900"
 [profile.default]
 default-filter = "not (binary_id(bazhen-capped::namespace) | binary_id(bazhen-capped::scope) | binary_id(bazhen-host-guard::containment) | binary_id(bazhen-daemon-bin::make_dev) | binary_id(bazhen::opencode) | (binary_id(bazhen-daemon-bin::api) & test(/^(computers|fleet|opencode)::/)))"
 [profile.default.junit]

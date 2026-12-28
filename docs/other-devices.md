@@ -47,7 +47,7 @@ it. It has to be HTTPS: on plain HTTP anyone on the network could read along, an
 for such a page. The first address is where an [alert's link](programs.md#an-alert-on-your-phone) opens.
 
 The proxy must run on Bazhen's own computer, as nothing else reaches `127.0.0.1`. Point it at Bazhen, port
-7900, never at the web dev server of `make dev`, port 7901, which serves the repository's source.
+7900 unless `bazhen status` says another, never at the web dev server of `make dev`, port 7901, which serves the repository's source.
 
 ## The local network
 

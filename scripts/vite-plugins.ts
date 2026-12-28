@@ -1,11 +1,13 @@
 // The web dev server's own plugins, which `apps/web/vite.config.ts` puts in front of its page.
 
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
+import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { filesHash } from "@bazhen/protocol/id";
-import type { Plugin } from "vite";
+import type { Plugin, ProxyOptions } from "vite";
 import { answer, refuseUpgrade, servesHere } from "./vite-loopback.ts";
 import { isClosedSocketError } from "./vite-proxy-log.ts";
 
@@ -197,13 +199,46 @@ export const buildIdentity = (): Plugin => {
 };
 
 /**
- * The proxy to the daemon on `daemonPort`. A browser pairs through it as it does at the daemon's own
- * address.
+ * The daemon's port in the environment `env`: the one named, else the one a first start kept, where
+ * `crates/bazhen-daemon/src/port.rs` keeps it, else 7900. One that only `config.toml` names isn't
+ * known here.
  */
-export const daemonProxy = (daemonPort: string | undefined) => ({
-  "/v1": {
-    target: `http://127.0.0.1:${daemonPort ?? 7900}`,
-    changeOrigin: true,
-    ws: true,
-  },
-});
+function daemonPort(env: NodeJS.ProcessEnv): string {
+  if (env.BAZHEN_PORT) return env.BAZHEN_PORT;
+  const states = env.XDG_STATE_HOME?.startsWith("/")
+    ? env.XDG_STATE_HOME
+    : join(homedir(), ".local/state");
+  const state = env.BAZHEN_HOME ? join(env.BAZHEN_HOME, "state") : join(states, "bazhen");
+  try {
+    return readFileSync(join(state, "port"), "utf8").trim();
+  } catch {
+    return "7900";
+  }
+}
+
+const daemonAt = (env: NodeJS.ProcessEnv) => `http://127.0.0.1:${daemonPort(env)}`;
+
+/**
+ * The proxy to the daemon that runs in the environment `env`. A browser pairs through it as it does
+ * at the daemon's own address. Each request asks for the port again: `make dev` starts this server
+ * before a daemon that starts for the first time has chosen one.
+ */
+export function daemonProxy(env: NodeJS.ProcessEnv): Record<string, ProxyOptions> {
+  // What the proxy sends to is read from the options it was made with, which `configure` is given;
+  // `bypass`, which runs before each request, is given a copy.
+  let made: ProxyOptions | undefined;
+  return {
+    "/v1": {
+      target: daemonAt(env),
+      changeOrigin: true,
+      ws: true,
+      configure: (_proxy, options) => {
+        made = options;
+      },
+      bypass: () => {
+        if (made) made.target = daemonAt(env);
+        return undefined;
+      },
+    },
+  };
+}

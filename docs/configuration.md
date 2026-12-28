@@ -23,13 +23,24 @@ shortcut list shows it.) `bazhen doctor` says what Bazhen runs with.
 `[daemon]`, `[notebook]`, `[agents]`, `[web]`, `[shells]` and `[terminals]` count after a restart. So does a launcher
 for Codex.
 
+## The port
+
+Bazhen's page is at `http://127.0.0.1:7900`, or on the port that `daemon.port` or `BAZHEN_PORT` names. If
+something else uses that port, Bazhen doesn't start, and says so.
+
+A first start with no port named is the exception: if 7900 is in use, Bazhen takes a free port from 7910 to
+7999 and keeps it, also once 7900 is free again, as your browsers are paired at that address.
+`bazhen start` and `bazhen status` say the address. The port is in `~/.local/state/bazhen/port`
+(`$BAZHEN_HOME/state/port`). If something else uses it later, Bazhen doesn't start, and names the port and
+the file: stop the other program, or name another port and pair your browsers there.
+
 ## Every setting
 
 The values here are the defaults, unless the comment says "example".
 
 ```toml
 [daemon]
-port = 7900 # or BAZHEN_PORT
+port = 7900 # or BAZHEN_PORT; without either, see "The port"
 
 [computer]
 name = "Mac" # example: what you call this computer, in its page's title and notifications

@@ -290,6 +290,9 @@ pub(crate) fn status(daemon: &Daemon, out: &mut Out) -> Result<Exit, Failed> {
     for line in doctor::build_lines(&health.app_version, &health.protocol_id, ", running") {
         out.line(&line);
     }
+    if let Some(page) = &health.page {
+        out.line(&format!("page: {}", printable(page)));
+    }
     for r in &health.runtimes {
         out.line(&doctor::runtime_line(r));
     }

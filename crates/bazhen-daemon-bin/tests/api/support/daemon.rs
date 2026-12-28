@@ -13,7 +13,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use bazhen_daemon::testing::Browser;
 use bazhen_host_guard::holder::{HolderProcess, holder_running};
 use bazhen_protocol::agents::{Agent, StateSnapshot};
-use bazhen_protocol::daemon::ErrorCode;
+use bazhen_protocol::daemon::{ErrorCode, HealthResponse};
 use bazhen_protocol::mail::HOOK_PROTOCOL_VERSION;
 use bazhen_protocol::notices::{PairRequest, PairingCodeResponse, PassResponse};
 use bazhen_protocol::shells::{Shell, ShellCommandResponse};
@@ -1460,6 +1460,20 @@ impl Daemon {
     /// `bazhen start` on `port`, once, with `START` to end in.
     pub(crate) fn cli_start_on(&self, port: u16) -> Res<Ran> {
         self.bazhen_within(&["start"], &[("BAZHEN_PORT", &port.to_string())], START)
+    }
+
+    /// `bazhen start` with no port in the environment, once; the daemon is reached from then on at
+    /// the port its health names, where one answers.
+    pub(crate) fn cli_start_unnamed(&mut self) -> Res<Ran> {
+        // Empty is unset to the daemon.
+        let ran = self.bazhen_within(&["start"], &[("BAZHEN_PORT", "")], START)?;
+        if ran.code == Some(0) {
+            let health: HealthResponse = self.call("GET", "/v1/health", None::<&()>)?.json()?;
+            let page = health.page.ok_or("health names no page")?;
+            let (_, port) = page.rsplit_once(':').ok_or("a page with no port")?;
+            self.port = port.parse()?;
+        }
+        Ok(ran)
     }
 
     /// Claude Code with `args` in `cwd`, its stdin the file `input`, in the environment this

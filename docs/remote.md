@@ -12,7 +12,7 @@ The daemon has no LAN listener ([docs/other-devices.md](other-devices.md)): it r
 ([docs/caddy.md](caddy.md)) with external origins is another route; this page needs neither.
 
 `<daemon-host>` below is the machine the daemon runs on, `<user>` your account there, and `7900`
-the daemon's port (`daemon.port`, or `BAZHEN_PORT`). Replace them with yours.
+the daemon's port, which `bazhen status` says there. Replace them with yours.
 
 ## Forward the port
 
