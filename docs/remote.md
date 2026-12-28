@@ -129,6 +129,9 @@ yourself first. For `http://localhost:3000` on the computer you reach by `ssh de
 ssh -N -L 127.0.0.1:3000:localhost:3000 dev-box
 ```
 
+In an HTML page of the Notebook there, a link to a site opens in your browser by a click or Enter. By
+a tap on a touch screen it doesn't yet.
+
 To remove one, press Remove in Manage computers, or right-click it in the strip. The app asks first,
 then forgets it, with all its page kept here, and takes itself off the list of devices there if that
 computer is reached just then. If it isn't, remove the app there too, in Settings under Devices.
