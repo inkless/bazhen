@@ -32,7 +32,7 @@ const COMMAND: &str = "command -v bazhen > /dev/null && exec bazhen remote mail;
 
 /// How ssh runs, as the desktop app runs it (`apps/electron/src/remote/ssh.ts`), but that no forward
 /// is opened.
-const OPTIONS: [&str; 17] = [
+const OPTIONS: [&str; 18] = [
     // An older ssh doesn't know the last three.
     "IgnoreUnknown=*",
     "BatchMode=yes",
@@ -53,6 +53,8 @@ const OPTIONS: [&str; 17] = [
     "SessionType=default",
     "StdinNull=no",
     "ForkAfterAuthentication=no",
+    // Set to say nothing, ssh wouldn't tell why it failed.
+    "LogLevel=INFO",
 ];
 
 /// The most bytes kept of what ssh and the login there complain of, the last.
@@ -149,6 +151,7 @@ pub(super) fn call(
         command.current_dir(home);
     }
     command.envs(env);
+    bazhen_host_guard::apart(&mut command);
     let mut child = command.spawn().map_err(|err| {
         if err.kind() == std::io::ErrorKind::NotFound {
             (How::Held(AwayHeld::NoSsh), None)
@@ -447,7 +450,7 @@ mod tests {
              -o ForwardAgent=no -o ForwardX11=no -o Tunnel=no -o PermitLocalCommand=no \
              -o RemoteCommand=none -o ControlMaster=no -o ControlPath=none \
              -o ClearAllForwardings=yes -o SessionType=default -o StdinNull=no \
-             -o ForkAfterAuthentication=no -- me@my-mac \
+             -o ForkAfterAuthentication=no -o LogLevel=INFO -- me@my-mac \
              command -v bazhen > /dev/null && exec bazhen remote mail; \
              exec \"$SHELL\" -lc \"exec bazhen remote mail\"";
         let args = read(&dir, "args");
@@ -461,6 +464,27 @@ mod tests {
         assert!(!env.contains("BAZHEN_"), "{env}");
         let home = dir.path().canonicalize().unwrap();
         assert_eq!(read(&dir, "cwd").trim_end(), home.to_str().unwrap());
+    }
+
+    /// The pipe is open to children, as macOS has it between its opening and its marking. ssh runs
+    /// for as long as its line stands, and whoever reads that pipe would wait for it.
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn holds_no_pipe_another_start_was_opening() {
+        use std::io::Read as _;
+        let dir = TempDir::new("away-ssh-pipe");
+        let env = with_ssh(&dir, Some("cat > /dev/null"));
+        let (mut ours, theirs) = std::io::pipe().unwrap();
+        rustix::io::fcntl_setfd(&theirs, rustix::io::FdFlags::empty()).unwrap();
+        crate::testing::runtime().block_on(async {
+            let (mut call, says, lines) = call(&env, "my-mac").unwrap();
+            drop(theirs);
+            let (done, is_done) = std::sync::mpsc::channel();
+            std::thread::spawn(move || done.send(ours.read_to_end(&mut Vec::new()).is_ok()));
+            assert_eq!(is_done.recv_timeout(Duration::from_secs(3)), Ok(true));
+            drop((says, lines));
+            call.ends(Instant::now() + Duration::from_secs(8)).await;
+        });
     }
 
     #[test]

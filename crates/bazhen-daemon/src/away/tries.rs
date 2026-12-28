@@ -14,6 +14,16 @@ const LATER: Duration = Duration::from_mins(15);
 /// it: a server may lock out who fails often.
 const MESSAGE_AFTER: Duration = Duration::from_mins(1);
 
+/// How long after a Bazhen ended a line itself it counts as starting again, where none runs there: it
+/// is tried soon until then, whoever needs it.
+pub(crate) const STARTS_WITHIN: Duration = Duration::from_mins(10);
+/// How long a line must have stood for the next tries to be counted anew: one that ends as soon as it
+/// stands is no better than none.
+pub(crate) const STANDS_LONG: Duration = Duration::from_mins(1);
+/// How long after this computer woke a line it had may take to end, and be dialled at once: ssh needs
+/// a while to see that it is dead.
+pub(crate) const WAKES_WITHIN: Duration = Duration::from_mins(2);
+
 /// How a try, or the line it made, ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum How {

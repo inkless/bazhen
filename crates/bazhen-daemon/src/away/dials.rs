@@ -12,7 +12,7 @@ use tokio::time::Instant;
 
 use super::Lines;
 use super::ssh::Went;
-use super::tries::{Ask, How, heeds, next};
+use super::tries::{Ask, How, STANDS_LONG, STARTS_WITHIN, WAKES_WITHIN, heeds, next};
 
 /// A computer this one connects to.
 #[derive(Debug)]
@@ -24,8 +24,12 @@ pub(super) struct Dial {
     is_on: bool,
     /// Whether a try is under way, or due at once.
     is_tried: bool,
-    /// Whether that try came to a line that stood.
-    stood: bool,
+    /// Since when the line that try came to stood, if it did.
+    stood: Option<Instant>,
+    /// When this computer woke, where no try began since: a line that stood then may be dead.
+    woke: Option<Instant>,
+    /// When that Bazhen ended a line itself, where only that none runs there was found since.
+    stopped: Option<Instant>,
     /// How the last try went; none before the first has ended.
     last: Option<Last>,
     /// How many in a row came to nothing.
@@ -54,13 +58,26 @@ pub(crate) struct Shown {
 }
 
 impl Dial {
+    /// Whether a try is under way, or due at once.
+    fn is_due(&self) -> bool {
+        let woke = self.woke.is_some_and(|at| at.elapsed() < WAKES_WITHIN);
+        let last = self.last.as_ref();
+        self.is_tried
+            || woke && last.is_none_or(|last| heeds(last.how, Ask::Woke, last.ended.elapsed()))
+    }
+
+    /// Whether that Bazhen may be starting again.
+    fn starts(&self) -> bool {
+        self.stopped.is_some_and(|at| at.elapsed() < STARTS_WITHIN)
+    }
+
     /// Why no line stands.
     fn held(&self) -> AwayHeld {
         if !self.is_on {
             return AwayHeld::NotConnected;
         }
         match &self.last {
-            _ if self.is_tried => AwayHeld::Connecting,
+            _ if self.is_due() => AwayHeld::Connecting,
             None => AwayHeld::Connecting,
             Some(last) => match last.how {
                 How::Held(held) => held,
@@ -110,7 +127,9 @@ impl Lines {
                         computer: computer.clone(),
                         is_on: *is_on,
                         is_tried: false,
-                        stood: false,
+                        stood: None,
+                        woke: None,
+                        stopped: None,
                         last: None,
                         failed: 0,
                     });
@@ -135,7 +154,8 @@ impl Lines {
             let dial = dials.iter().find(|dial| dial.name.is(name))?;
             match &dial.last {
                 _ if !dial.is_on => None,
-                Some(last) if !dial.is_tried => {
+                Some(last) if !dial.is_due() => {
+                    let needed = needed || dial.starts();
                     let after = next(last.how, needed, dial.failed, last.chance)?;
                     Some(last.ended + after)
                 }
@@ -153,9 +173,10 @@ impl Lines {
         .unwrap_or(false)
     }
 
-    /// This computer woke: every other one is tried.
+    /// This computer woke: every other one is tried, or once its line ends where one stands.
     pub(super) fn woke(&self) {
-        self.dials(|dials| dials.iter_mut().for_each(|dial| dial.asked(Ask::Woke)));
+        let now = Some(Instant::now());
+        self.dials(|dials| dials.iter_mut().for_each(|dial| dial.woke = now));
         self.changed();
     }
 
@@ -187,14 +208,17 @@ impl Lines {
     pub(super) fn tries(&self, name: &ComputerName) {
         self.dial(name, |dial| {
             dial.is_tried = true;
-            dial.stood = false;
+            dial.stood = None;
+            if dial.woke.take().is_some() {
+                dial.failed = 0;
+            }
         });
     }
 
     /// The line dialled to `name` stands, and `computer` is at its end.
     pub(super) fn stood(&self, name: &ComputerName, computer: &HostId) {
         self.dial(name, |dial| {
-            dial.stood = true;
+            dial.stood = Some(Instant::now());
             dial.is_tried = false;
             dial.computer = Some(computer.clone());
         });
@@ -204,16 +228,22 @@ impl Lines {
     pub(super) fn has_stood(&self, name: &ComputerName) -> bool {
         self.dials(|dials| {
             let dial = dials.iter().find(|dial| dial.name.is(name));
-            dial.is_some_and(|dial| dial.stood)
+            dial.is_some_and(|dial| dial.stood.is_some())
         })
     }
 
     /// How the try of `name` went that ended now.
     pub(super) fn tried(&self, name: &ComputerName, (how, said): Went) {
         self.dial(name, |dial| {
-            dial.failed = if dial.stood { 1 } else { dial.failed + 1 };
+            let stood_long = dial.stood.is_some_and(|at| at.elapsed() >= STANDS_LONG);
+            dial.failed = if stood_long { 1 } else { dial.failed + 1 };
+            dial.stopped = match how {
+                How::Ended => Some(Instant::now()),
+                How::Held(AwayHeld::NotRunning) => dial.stopped,
+                _ => None,
+            };
             let since = match dial.last.take() {
-                Some(last) if last.how == how && !dial.stood => last.since,
+                Some(last) if last.how == how && dial.stood.is_none() => last.since,
                 _ => super::written(jiff::Timestamp::now()),
             };
             dial.is_tried = false;

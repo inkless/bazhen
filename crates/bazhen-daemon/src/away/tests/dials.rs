@@ -1,14 +1,15 @@
 //! What this computer dials, with a program of the test's own in the place of `ssh`.
 
 use std::os::unix::fs::PermissionsExt as _;
+use std::sync::{Arc, Mutex};
 
 use bazhen_protocol::ids::DeviceId;
 use bazhen_protocol::mail_events::AwayRefused;
 
 use super::*;
-use crate::away::tries::Ask;
+use crate::away::dial::EnvNow;
+use crate::away::tries::{Ask, How};
 use crate::config::{NamedComputer, NamedComputers};
-use crate::env::Env;
 use crate::paired::{NotPaired, PairedDevice};
 use crate::testing::TempDir;
 
@@ -16,6 +17,7 @@ use crate::testing::TempDir;
 const SSH: &str = r#"#!/bin/sh
 while [ "$1" != -- ]; do shift; done
 echo "$2" >> "$HOME/ran"
+echo "$SSH_AUTH_SOCK" >> "$HOME/agent"
 . "$HOME/does"
 "#;
 
@@ -24,6 +26,8 @@ struct Dialler {
     f: Fixture,
     dir: TempDir,
     runtime: tokio::runtime::Runtime,
+    /// Where the environment in force says ssh's agent is.
+    agent: Arc<Mutex<&'static str>>,
 }
 
 /// The computer `mac` as `config.toml` names it, to be reached at `ssh`.
@@ -57,6 +61,7 @@ impl Dialler {
             f: daemon("pc"),
             dir: TempDir::new("away-dials"),
             runtime: crate::testing::runtime(),
+            agent: Arc::default(),
         };
         let ssh = dialler.dir.path().join("ssh");
         std::fs::write(&ssh, SSH).unwrap();
@@ -95,14 +100,18 @@ impl Dialler {
         self.f.shared.lines.settle();
     }
 
-    fn env(&self) -> Env {
-        let home = self.dir.path().display();
-        [
-            ("HOME", home.to_string()),
-            ("PATH", format!("{home}:/usr/bin:/bin")),
-        ]
-        .map(|(name, value)| (name.into(), value.into()))
-        .into()
+    fn env(&self) -> EnvNow {
+        let home = self.dir.path().display().to_string();
+        let agent = Arc::clone(&self.agent);
+        Arc::new(move || {
+            [
+                ("HOME", home.clone()),
+                ("PATH", format!("{home}:/usr/bin:/bin")),
+                ("SSH_AUTH_SOCK", (*agent.lock().unwrap()).to_owned()),
+            ]
+            .map(|(name, value)| (name.into(), value.into()))
+            .into()
+        })
     }
 
     /// Dials while `script` runs.
@@ -155,6 +164,13 @@ impl Dialler {
         let ago = written(jiff::Timestamp::now() - jiff::SignedDuration::from_hours(1));
         sql(&self.f, &format!("UPDATE events SET ts = '{ago}'"));
     }
+}
+
+/// Stands as [`stands`] does, until the file `dies` is there, then ends as `end` says.
+fn stands_until_told(end: &str) -> String {
+    let stood = stands(&host(1));
+    let (greets, _) = stood.split_once("cat ").unwrap();
+    format!("{greets}while [ ! -e \"$HOME/dies\" ]; do sleep 0.05; done\n{end}")
 }
 
 /// Has `mac` answered once, so that agents can write to it.
@@ -215,6 +231,174 @@ fn a_line_it_dialled_carries_what_waits_and_is_dialled_again_soon_after_the_othe
     let ends = stands(&host(1)).replace("cat ", "head -n 1 ");
     let dialler = known(&ends);
     dialler.while_it_dials(eventually(|| dialler.ran() == 2));
+}
+
+#[test]
+fn a_line_that_was_dead_as_this_computer_woke_is_dialled_anew_as_soon_as_ssh_sees_it() {
+    let dialler = known(&stands_until_told(UNREACHABLE));
+    dialler.while_it_dials(async {
+        dialler.is_up().await;
+        dialler.f.shared.lines.woke();
+        dialler.does(&stands(&host(1)));
+        std::fs::write(dialler.dir.path().join("dies"), "").unwrap();
+        eventually(|| dialler.ran() == 2).await;
+        dialler.is_up().await;
+    });
+}
+
+#[test]
+fn a_bazhen_that_takes_a_while_to_start_again_is_tried_soon_though_nobody_needs_it() {
+    let dialler = known(&stands_until_told("exit 0"));
+    dialler.while_it_dials(async {
+        dialler.is_up().await;
+        let refused = json!({ "v": 1, "refused": { "code": "not_running", "message": "m" } });
+        dialler.does(&format!("echo 'bazhen-remote {refused}'; exit 3"));
+        std::fs::write(dialler.dir.path().join("dies"), "").unwrap();
+        eventually(|| dialler.ran() == 2).await;
+        dialler.is_held(AwayHeld::NotRunning).await;
+        let due = dialler.f.shared.lines.due(&name("mac"), false).unwrap();
+        assert!(due < Instant::now() + Duration::from_secs(5), "{due:?}");
+    });
+}
+
+/// What is known of a computer that is dialled, on a clock that stands still but for what a test
+/// lets pass.
+struct Known(Lines);
+
+impl Known {
+    fn new() -> Self {
+        let lines = Lines::default();
+        lines.dials_these(&[(name("mac"), Some(host(1)), true)]);
+        Self(lines)
+    }
+
+    /// A try that came to nothing, or whose line stood for `stood` seconds, ends as `how`.
+    async fn tries(&self, stood: Option<u64>, how: How) {
+        self.0.tries(&name("mac"));
+        if let Some(stood) = stood {
+            self.0.stood(&name("mac"), &host(1));
+            passes(stood).await;
+        }
+        self.0.tried(&name("mac"), (how, None));
+    }
+
+    /// In how many seconds the next is due, with nobody needing it.
+    fn due(&self) -> f64 {
+        let due = self.0.due(&name("mac"), false).unwrap();
+        due.saturating_duration_since(Instant::now()).as_secs_f64()
+    }
+}
+
+async fn passes(seconds: u64) {
+    tokio::time::advance(Duration::from_secs(seconds)).await;
+}
+
+const QUARTER: f64 = 900.0;
+
+#[test]
+fn a_wake_counts_once_and_only_for_a_line_that_ends_within_two_minutes_of_it() {
+    crate::testing::paused().block_on(async {
+        let (lost, known) = (How::Held(AwayHeld::Unreachable), Known::new());
+        for (after, at_once) in [(119, true), (120, false)] {
+            known.0.tries(&name("mac"));
+            known.0.stood(&name("mac"), &host(1));
+            known.0.woke();
+            passes(after).await;
+            known.0.tried(&name("mac"), (lost, None));
+            let is_due = known.due() < 0.1;
+            let held = known.0.shown(&name("mac")).unwrap().held;
+            assert_eq!(
+                (is_due, held == AwayHeld::Connecting),
+                (at_once, at_once),
+                "{after}"
+            );
+        }
+        known.0.woke();
+        known.tries(None, lost).await;
+        assert!((known.due() - QUARTER).abs() < 1.0, "{}", known.due());
+        // Only the human has it go on there, whatever wakes.
+        known
+            .tries(None, How::Held(AwayHeld::AnotherComputer))
+            .await;
+        known.0.woke();
+        assert_eq!(known.0.due(&name("mac"), true), None);
+    });
+}
+
+#[test]
+fn a_bazhen_that_ended_a_line_is_tried_soon_for_ten_minutes_while_none_runs_there() {
+    crate::testing::paused().block_on(async {
+        let (stopped, known) = (How::Held(AwayHeld::NotRunning), Known::new());
+        known.tries(None, stopped).await;
+        assert!(known.due() > 60.0, "one that never ended a line");
+        known.tries(Some(60), How::Ended).await;
+        for passed in [0, 300, 299] {
+            passes(passed).await;
+            known.tries(None, stopped).await;
+            assert!(known.due() <= 60.0, "{passed}: {}", known.due());
+        }
+        passes(1).await;
+        assert!(known.due() > 60.0, "{}", known.due());
+        // One that can't be reached since is no Bazhen that starts again.
+        known.tries(Some(60), How::Ended).await;
+        known.tries(None, How::Held(AwayHeld::Unreachable)).await;
+        known.tries(None, stopped).await;
+        assert!(known.due() > 60.0, "{}", known.due());
+    });
+}
+
+#[test]
+fn a_line_that_ends_as_soon_as_it_stands_is_dialled_ever_later_until_one_stood_a_minute() {
+    crate::testing::paused().block_on(async {
+        let known = Known::new();
+        let mut most = Vec::new();
+        for stood in [0, 0, 0, 59, 60, 0] {
+            known.tries(Some(stood), How::Ended).await;
+            // Chance takes a quarter off at most.
+            most.push(known.due());
+        }
+        let expected = [1.0, 2.0, 4.0, 8.0, 1.0, 2.0];
+        for (due, most) in most.iter().zip(expected) {
+            assert!((most * 0.75..=most).contains(due), "{due} of {most}");
+        }
+    });
+}
+
+#[test]
+fn each_ssh_is_given_the_environment_as_it_is_then() {
+    let dialler = known(NOT_LET_IN);
+    *dialler.agent.lock().unwrap() = "";
+    std::fs::remove_file(dialler.dir.path().join("agent")).unwrap();
+    dialler.while_it_dials(async {
+        dialler.is_held(AwayHeld::NotLetIn).await;
+        *dialler.agent.lock().unwrap() = "/new/agent";
+        dialler.f.shared.lines.ask(&name("mac"), Ask::Again);
+        eventually(|| dialler.ran() == 2).await;
+        dialler.is_held(AwayHeld::NotLetIn).await;
+    });
+    assert_eq!(dialler.lines("agent"), ["", "/new/agent"]);
+}
+
+#[test]
+fn one_that_cant_be_disconnected_holds_back_no_other_and_is_disconnected_once_it_can_be() {
+    let dialler = known(&stands(&host(1)));
+    connect(&dialler.f, "gone");
+    let is_there = || {
+        let links = dialler.f.shared.store.reader().unwrap();
+        let links = links.reads().computers().unwrap().links;
+        links.iter().any(|link| link.name.is(&name("gone")))
+    };
+    sql(
+        &dialler.f,
+        "CREATE TRIGGER stuck BEFORE DELETE ON computer_links WHEN OLD.name = 'gone'
+         BEGIN SELECT RAISE(ABORT, 'stuck'); END;",
+    );
+    dialler.while_it_dials(async {
+        dialler.is_up().await;
+        assert!(is_there());
+        sql(&dialler.f, "DROP TRIGGER stuck;");
+        eventually(|| !is_there()).await;
+    });
 }
 
 #[test]

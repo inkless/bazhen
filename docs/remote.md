@@ -202,7 +202,7 @@ ssh -T -o IgnoreUnknown=* -o BatchMode=yes -o StrictHostKeyChecking=yes -o Conne
     -o PermitLocalCommand=no -o RemoteCommand=none
     -o ControlMaster=no -o ControlPath=none
     -o ClearAllForwardings=yes -o SessionType=default -o StdinNull=no
-    -o ForkAfterAuthentication=no
+    -o ForkAfterAuthentication=no -o LogLevel=INFO
     -- <destination>
     'command -v bazhen > /dev/null && exec bazhen remote mail; exec "$SHELL" -lc "exec bazhen remote mail"'
 ```

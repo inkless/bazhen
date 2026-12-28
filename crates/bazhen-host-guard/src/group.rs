@@ -24,7 +24,7 @@ const FAR: Duration = Duration::from_hours(100 * 365 * 24);
 /// Has `command`'s child hold none of what this process was opening as it started, on macOS, where
 /// that isn't sure otherwise (`bazhen_pid::keeps_only_its_own`). Linux opens and marks in one call,
 /// and is left its faster start. Every child this process starts is given to this first.
-pub(crate) fn apart(command: &mut Command) {
+pub fn apart(command: &mut Command) {
     if cfg!(target_os = "macos") {
         bazhen_pid::keeps_only_its_own(command.as_std_mut());
     }

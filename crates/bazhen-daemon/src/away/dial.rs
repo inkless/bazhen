@@ -3,6 +3,7 @@
 //! to the letter, what they connected.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use bazhen_protocol::ids::HostId;
@@ -65,8 +66,12 @@ pub(super) fn slept_for(ours: u64, walls: u64) -> bool {
 /// The computers that are dialled, each by its entry as the human connected it.
 type Dialling = HashMap<String, (NamedComputer, CancellationToken)>;
 
-/// Keeps a line to each computer the human connected, in the environment `env`, until `stop`.
-pub(crate) async fn follow(shared: Shared, env: Env, stop: CancellationToken) {
+/// The environment ssh is given, as agents get it now.
+pub(crate) type EnvNow = Arc<dyn Fn() -> Env + Send + Sync>;
+
+/// Keeps a line to each computer the human connected, each ssh in the environment `env` gives as it
+/// starts, until `stop`.
+pub(crate) async fn follow(shared: Shared, env: EnvNow, stop: CancellationToken) {
     let mut tasks = JoinSet::new();
     let mut dialling = Dialling::new();
     let (tell, looks) = watch::channel(false);
@@ -85,10 +90,12 @@ pub(crate) async fn follow(shared: Shared, env: Env, stop: CancellationToken) {
             // Each other computer is told this one's name as a line begins.
             shared.lines.end_all(Over::Anew);
         }
+        let mut is_settled = false;
         match settle(&shared, &mut dialling).await {
-            Ok(new) => {
+            Ok((new, is_whole)) => {
+                is_settled = is_whole;
                 for (entry, over) in new {
-                    let (shared, env, looks) = (shared.clone(), env.clone(), looks.clone());
+                    let (shared, env, looks) = (shared.clone(), Arc::clone(&env), looks.clone());
                     tasks.spawn(async move {
                         tokio::select! {
                             () = over.cancelled() => {}
@@ -113,6 +120,9 @@ pub(crate) async fn follow(shared: Shared, env: Env, stop: CancellationToken) {
                     if clocks.slept(now, SystemTime::now()) {
                         shared.lines.woke();
                     }
+                    if !is_settled {
+                        break;
+                    }
                 }
             }
         }
@@ -134,16 +144,21 @@ fn is_taken_out(link: &ComputerLink, named: &NamedComputers) -> bool {
 
 /// Goes by the entries and what the human connected, as both are now: disconnects each whose entry
 /// was taken out, ends what is dialled otherwise than they connected it, and answers what is to be
-/// dialled from now on.
+/// dialled from now on, and whether each that was taken out could be disconnected.
 async fn settle(
     shared: &Shared,
     dialling: &mut Dialling,
-) -> Result<Vec<(NamedComputer, CancellationToken)>, String> {
-    let now = shared.live.now();
+) -> Result<(Vec<(NamedComputer, CancellationToken)>, bool), String> {
+    // Read before the entries: one is there before the human can connect it.
     let mut links = links(shared).await?;
+    let now = shared.live.now();
+    let mut is_whole = true;
     if now.found {
         for link in links.extract_if(.., |link| is_taken_out(link, &now.computers)) {
-            disconnect(shared, &link.name, AwayRefused::Removed).await?;
+            if let Err(err) = disconnect(shared, &link.name, AwayRefused::Removed).await {
+                tracing::error!("bazhen: {} can't be disconnected: {err}", link.name);
+                is_whole = false;
+            }
         }
     }
     let on: Vec<NamedComputer> = links
@@ -178,7 +193,7 @@ async fn settle(
         dialling.insert(name, (entry.clone(), over.clone()));
         Some((entry, over))
     });
-    Ok(new.collect())
+    Ok((new.collect(), is_whole))
 }
 
 async fn links(shared: &Shared) -> Result<Vec<ComputerLink>, String> {
@@ -226,12 +241,17 @@ pub(super) async fn disconnect(
 }
 
 /// Has a line stand to the computer of `entry`, for as long as this is awaited.
-async fn keep(shared: &Shared, env: &Env, entry: &NamedComputer, mut looks: watch::Receiver<bool>) {
+async fn keep(
+    shared: &Shared,
+    env: &EnvNow,
+    entry: &NamedComputer,
+    mut looks: watch::Receiver<bool>,
+) {
     let name = &entry.name;
     loop {
         let computer = until_due(shared, name, &mut looks).await;
         shared.lines.tries(name);
-        let mut call = match ssh::call(env, &entry.ssh) {
+        let mut call = match ssh::call(&env(), &entry.ssh) {
             Err(went) => {
                 shared.lines.tried(name, went);
                 continue;

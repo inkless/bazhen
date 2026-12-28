@@ -68,15 +68,15 @@ with the reason, and exits 4. Only messages cross: every other command refuses `
 An agent sees the names of the other computers and of the agents open there, not how a computer is reached.
 What `ssh` said when it failed is in Settings alone.
 
-**When it tries again.** At once when Bazhen starts, when this computer wakes, when you press Try again, and
-when an agent writes to one there. After that:
+**When it tries again.** At once when Bazhen starts, when this computer wakes, when you press Try again, and,
+but where the table says otherwise, when an agent writes to one there. After that:
 
 | The other computer                                                        | is tried again                                                                                                                  |
 | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
 | can't be reached, or runs no Bazhen just now                              | after 1 s, then up to every 60 s, while a message waits for it or Settings is open; else every 15 minutes, as a try may wake it |
-| ended the connection itself, as its Bazhen starts again                   | after 1 s, then up to every 60 s                                                                                                |
+| ended the connection itself, as its Bazhen starts again                   | after 1 s, then up to every 60 s, for 10 minutes while none runs there; then as in the first row                                |
 | doesn't let `ssh` in, has a key `ssh` doesn't know, or has no `bazhen`    | every 15 minutes; for a new message only where the last try is over a minute old                                                |
-| has a Bazhen of another version, or refuses this one                      | every 15 minutes                                                                                                                |
+| has a Bazhen of another version, or refuses this one                      | every 15 minutes, also when a new message is written                                                                            |
 | answers as another Bazhen than you connected, as after a new installation | not before you accept that one in Settings                                                                                      |
 
 [Remote](remote.md#how-bazhen-runs-your-ssh) has how `ssh` is run and what it needs.

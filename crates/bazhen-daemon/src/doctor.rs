@@ -58,7 +58,8 @@ pub(crate) struct Settled {
 }
 
 /// The environment the daemon captured, as doctor shows it: at start, then as each `bazhen env
-/// refresh` replaces it. Only doctor reads it, and new terminals' holders take each replacement.
+/// refresh` replaces it. Doctor reads it, and each ssh to another computer is given it; new terminals'
+/// holders take each replacement.
 /// The harnesses and their commands keep what was captured at start, since a harness reads its
 /// own state from it once, as Codex its home: given another, it would run against one home while
 /// the daemon spoke to the other's server.
@@ -74,6 +75,8 @@ pub(crate) struct Current {
 #[derive(Clone)]
 struct Shown {
     env: CapturedEnv,
+    /// What agents get now.
+    agents: Env,
     agent_cli: crate::agent_cli::Lookup,
 }
 
@@ -113,6 +116,7 @@ impl Current {
                     removed: Record::new(capture.removed.clone()),
                     asked: capture.asked.as_ref().map(asked_shell),
                 },
+                agents: capture.env.clone(),
                 agent_cli: crate::agent_cli::Lookup::of(&capture.env, exe),
             }),
         }
@@ -122,6 +126,12 @@ impl Current {
     fn shown(&self) -> (CapturedEnv, crate::agent_cli::Lookup) {
         let shown = self.shown.lock().unwrap_or_else(PoisonError::into_inner);
         (shown.env.clone(), shown.agent_cli.clone())
+    }
+
+    /// The environment agents get now.
+    pub(crate) fn agents(&self) -> Env {
+        let shown = self.shown.lock().unwrap_or_else(PoisonError::into_inner);
+        shown.agents.clone()
     }
 
     /// Asks the login shell anew, for whoever ran `bazhen env refresh` in `given`, and replaces the
@@ -172,6 +182,7 @@ impl Current {
         self.live.now().launchers.look_in(env);
         *shown = Shown {
             env: captured.clone(),
+            agents: env.clone(),
             agent_cli: crate::agent_cli::Lookup::of(env, &self.exe),
         };
         Refresh {
