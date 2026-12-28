@@ -231,7 +231,9 @@ fn two_first_starts_at_once_on_homes_of_their_own_get_a_port_each() {
             take_from(&b, one.usual, one.choices.clone())
         )
     });
-    let ports = [taken.0, taken.1].map(|taken| taken.map(|taken| taken.port));
+    let mut ports = [taken.0, taken.1].map(|taken| taken.map(|taken| taken.port));
+    // Either may be the first to try.
+    ports.sort_by_key(|port| port.as_ref().ok().copied());
     assert_eq!(ports, [Ok(one.first()), Ok(one.first() + 1)]);
 }
 
