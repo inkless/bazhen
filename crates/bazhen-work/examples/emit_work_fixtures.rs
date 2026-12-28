@@ -14,13 +14,13 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use bazhen_work::{
-    AssignmentsArgs, AssignmentsView, ChangeProjectFolderRequest, ChooseProjectPrefixRequest,
-    CreateProjectRequest, ForgetProjectRequest, LinkTaskRequest, LinksScriptAnswer,
-    MoveProjectRequest, Notebook, NotebookFile, NotebookFolder, NotebookLevel, NotebookOpened,
-    OpenNotebookRequest, OpenNotebookResponse, PrefixArgs, PrefixView, ProjectCommandResponse,
-    ProjectsArgs, ProjectsView, ReopenTaskRequest, ReopenTaskResponse, Search, SetProjectRequest,
-    SetProjectWorktreesRequest, SetTaskRequest, StartTaskRequest, TaskArgs, TaskList, TaskPage,
-    TasksArgs, TasksView,
+    AgentNotesFolder, AssignmentsArgs, AssignmentsView, ChangeProjectFolderRequest,
+    ChooseProjectPrefixRequest, CreateProjectRequest, ForgetProjectRequest, LinkTaskRequest,
+    LinksScriptAnswer, MoveProjectRequest, Notebook, NotebookFile, NotebookFolder, NotebookLevel,
+    NotebookOpened, OpenNotebookRequest, OpenNotebookResponse, PrefixArgs, PrefixView,
+    ProjectCommandResponse, ProjectsArgs, ProjectsView, ReopenTaskRequest, ReopenTaskResponse,
+    Search, SetAgentNotesFolderRequest, SetProjectRequest, SetProjectWorktreesRequest,
+    SetTaskRequest, StartTaskRequest, TaskArgs, TaskList, TaskPage, TasksArgs, TasksView,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -160,6 +160,14 @@ const MESSAGES: &[Message] = &[
     Message {
         name: "OpenNotebookResponse",
         read: read::<OpenNotebookResponse>,
+    },
+    Message {
+        name: "AgentNotesFolder",
+        read: read::<AgentNotesFolder>,
+    },
+    Message {
+        name: "SetAgentNotesFolderRequest",
+        read: read::<SetAgentNotesFolderRequest>,
     },
     Message {
         name: "Search",

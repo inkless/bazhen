@@ -22,6 +22,7 @@ mod link_script;
 mod notebook_file;
 mod notebook_level;
 mod notebook_opened;
+mod notes_folder;
 mod projects;
 mod reopen;
 mod routes;

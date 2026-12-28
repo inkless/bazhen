@@ -49,6 +49,41 @@ use crate::target::without_at;
 use crate::waits;
 use bazhen_client::paths::normalize;
 
+/// `POST /v1/agents/:id/notes-folder`, a message of the work layer, which this client can't build, so
+/// it is written here as it goes on the wire.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SetNotesFolder<'a> {
+    idempotency_key: String,
+    folder: Option<&'a str>,
+}
+
+/// The folder an agent has for its own notes, as that route answers.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct NotesFolder {
+    folder: Option<String>,
+    path: Option<String>,
+    set: bool,
+}
+
+impl NotesFolder {
+    fn said(&self, agent: &str) -> String {
+        let Some(folder) = &self.folder else {
+            return format!("{agent} has no folder for its own notes");
+        };
+        let from = if self.set {
+            ""
+        } else {
+            ", which its preset names"
+        };
+        let folder = printable(folder);
+        let path = self.path.as_deref().map(printable);
+        let path = path.map_or_default(|path| format!("\n{path}"));
+        format!("{agent} keeps its own notes in {folder}{from}{path}")
+    }
+}
+
 /// Why a task verb stopped before it was done.
 #[derive(Debug)]
 pub(crate) enum Stop {
@@ -615,6 +650,7 @@ impl Verb<'_> {
             ("now", sets, "tasks set"),
             ("labels", links, "tasks link"),
             ("remove", links, "tasks link"),
+            ("none", name == "notes", "agents notes"),
         ] {
             if self.has(option) && !allowed {
                 return usage(format!("--{option} is for {owner}"));
@@ -624,6 +660,7 @@ impl Verb<'_> {
             ("agents" | "presets" | "tasks", Some("list")) => (format!("{name} list"), 2),
             ("agents" | "presets", _) => (name.to_owned(), 1),
             ("whoami", _) => ("agents whoami".to_owned(), 1),
+            ("notes", _) => ("agents notes".to_owned(), 3),
             _ => (String::new(), usize::MAX),
         };
         if let Some(extra) = self.word(words) {
@@ -647,6 +684,7 @@ impl Verb<'_> {
                     .or_else(|e| usage(format!("the daemon has no agent {}", e.0)))
             }
             "rename" => self.rename(),
+            "notes" => self.notes(),
             "escalate" => self.escalate(),
             "withdraw" => self.withdraw(),
             "send" => self.send(out),
@@ -692,6 +730,30 @@ impl Verb<'_> {
             format!("renamed {agent} to {to}")
         }
         .into())
+    }
+
+    /// Shows the folder an agent keeps its own notes in, or sets it.
+    fn notes(&self) -> Step<Answer> {
+        let agent = agent_ref(self.word(1), "the agent whose notes folder it is")?;
+        let route = format!(
+            "/v1/agents/{}/notes-folder",
+            encode_uri_component(agent.as_str())
+        );
+        let folder = self.word(2);
+        if folder.is_some() && self.has("none") {
+            return usage("agents notes takes a folder or --none, not both");
+        }
+        let has: NotesFolder = if folder.is_some() || self.has("none") {
+            let folder = folder.map(|given| need(Some(given), "the folder"));
+            let req = SetNotesFolder {
+                idempotency_key: key()?,
+                folder: folder.transpose()?,
+            };
+            self.daemon.post(&route, &req, CALL)?
+        } else {
+            self.daemon.get(&route, CALL)?
+        };
+        Ok(has.said(agent.as_str()).into())
     }
 
     fn escalate(&self) -> Step<Answer> {

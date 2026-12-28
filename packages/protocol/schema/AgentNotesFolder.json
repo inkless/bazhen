@@ -1,0 +1,34 @@
+{
+  "$id": "AgentNotesFolder",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "folder": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "path": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "presetFolder": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "set": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "folder",
+    "path",
+    "set",
+    "presetFolder"
+  ],
+  "type": "object"
+}

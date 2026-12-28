@@ -17,7 +17,8 @@ agent, or open [the file itself](data.md#the-notebooks-files) in an editor.
   didn't look in, as too large or for want of time.
 - **Narrow it** to a project, a kind of file or a time.
 - **From its task or agent.** A task lists the files in its folder, and an agent's Details list those of its
-  task, each to open beside its terminal.
+  task and of [the folder of its own](presets.md#write-your-own), if it has one, each to open beside its
+  terminal.
 
 The `notebook` key, Mod+P, opens it with the cursor in the search: ⌘P on a Mac, Ctrl+Shift+P elsewhere
 ([Keys](keys.md)).

@@ -764,6 +764,14 @@ mod projects {
     }
 }
 
+/// What sets the folder of an agent's own notes, as the work layer reads it.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct SetNotesFolder {
+    idempotency_key: String,
+    folder: Option<String>,
+}
+
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Answering {
@@ -854,6 +862,7 @@ const REQUESTS: &[(&str, Check)] = &[
     ("POST /v1/tasks/*/notes", is::<tasks::AddTaskNoteRequest>),
     ("POST /v1/agents/*/messages", is::<mail::SendMessageRequest>),
     ("POST /v1/agents/*/rename", is::<agents::RenameAgentRequest>),
+    ("POST /v1/agents/*/notes-folder", is::<SetNotesFolder>),
     ("POST /v1/agents", is::<agents::LaunchAgentRequest>),
     (
         "POST /v1/presets/*/agents",

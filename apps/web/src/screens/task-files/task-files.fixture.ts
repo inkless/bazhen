@@ -26,6 +26,14 @@ export const holding =
     return asked === undefined ? taken(path) : texts[asked.path];
   };
 
+/** Answers what folder an agent keeps its own notes in with `folder`, and all else as `holding` does. */
+export const keepingNotes =
+  (folder: string | null, files: readonly FolderFile[], more = false) =>
+  (path: string) =>
+    path.endsWith("/notes-folder")
+      ? { folder, path: null, set: folder !== null, presetFolder: null }
+      : holding(files, {}, more)(path);
+
 const NOTEBOOK = "/v1/notebook/";
 
 /**

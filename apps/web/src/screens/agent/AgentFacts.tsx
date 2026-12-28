@@ -38,6 +38,8 @@ export type AgentFactsProps = {
     tasks: readonly { taskId: string; shortId: string | null; title: string }[];
     /** The project it is in; null for none. */
     project: string | null;
+    /** The folder of its own notes, by its project and the path there; null for none. */
+    notes: { folder: string; isEmpty: boolean } | null;
     /** What it waits on a person for, where its harness says so in words. */
     waitsOn: string | null;
     /** Null until its harness reports how full it is. */
@@ -150,6 +152,12 @@ export function AgentFacts({ agent, now, onRename, onPin }: AgentFactsProps) {
         </Fact>
       ))}
       {agent.project !== null && <Fact name="Project">{agent.project}</Fact>}
+      {agent.notes !== null && (
+        <Fact name="Notes">
+          <span className="agent-cwd">{agent.notes.folder}</span>
+          {agent.notes.isEmpty && <span className="agent-since">nothing in it yet</span>}
+        </Fact>
+      )}
       <Fact name="Harness">{harness.filter((part) => part !== null).join(" · ")}</Fact>
       <Fact name="Started as">
         <StartedAs id={agent.id} preset={agent.preset} told={agent.told} />

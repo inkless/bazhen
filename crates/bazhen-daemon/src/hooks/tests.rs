@@ -90,6 +90,7 @@ fn unlaunched(
         tracker: TaskTracker::new(),
         told: crate::testing::told(),
         folders: crate::layer::Folders::default(),
+        also_told: crate::layer::AlsoTold::default(),
         places: crate::layer::Places::default(),
         harnesses: Arc::new(production_with_cli_for_test()),
         run: Arc::new(crate::commands::Commands::new(crate::env::Env::default())),

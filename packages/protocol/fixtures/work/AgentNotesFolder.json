@@ -1,0 +1,72 @@
+[
+  {
+    "name": "example 1",
+    "parsed": {
+      "folder": "larkspur/research/size",
+      "path": "/home/ann/.local/share/bazhen/notebook/projects/larkspur/research/size",
+      "presetFolder": "larkspur/notes/ann",
+      "set": true
+    },
+    "wire": {
+      "folder": "larkspur/research/size",
+      "path": "/home/ann/.local/share/bazhen/notebook/projects/larkspur/research/size",
+      "presetFolder": "larkspur/notes/ann",
+      "set": true
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "parsed": {
+      "folder": "larkspur/research/size",
+      "path": "/home/ann/.local/share/bazhen/notebook/projects/larkspur/research/size",
+      "presetFolder": "larkspur/notes/ann",
+      "set": true
+    },
+    "wire": {
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      },
+      "folder": "larkspur/research/size",
+      "path": "/home/ann/.local/share/bazhen/notebook/projects/larkspur/research/size",
+      "presetFolder": "larkspur/notes/ann",
+      "set": true
+    }
+  },
+  {
+    "name": "example 2",
+    "parsed": {
+      "folder": null,
+      "path": null,
+      "presetFolder": null,
+      "set": false
+    },
+    "wire": {
+      "folder": null,
+      "path": null,
+      "presetFolder": null,
+      "set": false
+    }
+  },
+  {
+    "name": "example 2, with a field no version defines in each of its objects",
+    "parsed": {
+      "folder": null,
+      "path": null,
+      "presetFolder": null,
+      "set": false
+    },
+    "wire": {
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      },
+      "folder": null,
+      "path": null,
+      "presetFolder": null,
+      "set": false
+    }
+  }
+]

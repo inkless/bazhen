@@ -17,10 +17,12 @@ use bazhen_store::Gated;
 use bazhen_work_config::Snapshot;
 use serde::{Deserialize, Serialize};
 
-use crate::notebook::{TOLD, below_project, folder, folder_of, in_task, whole};
-use crate::store::projects;
+use crate::notebook::{
+    SetFolders, TOLD, below_project, folder, folder_name, folder_of, in_task, whole,
+};
 use crate::store::short_ids::task_named;
 use crate::store::task_reads::{TaskReadError, TaskReads};
+use crate::store::{notes_folders, projects};
 use crate::task_verbs::place_now;
 
 /// `GET /v1/notebook/<path>`: one file of the notebook, with the files shown beside it.
@@ -126,12 +128,6 @@ fn files_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
 pub(crate) type Projects = BTreeMap<String, String>;
 
 pub(crate) fn projects(gated: &Gated<'_>) -> rusqlite::Result<Projects> {
-    let folder_name = |name: &str| {
-        let folder = folder(Path::new(""), name);
-        folder
-            .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-    };
     let all = projects::all(gated)?.into_iter();
     Ok(all
         .filter_map(|project| Some((folder_name(&project.name)?, project.name)))
@@ -215,14 +211,14 @@ pub(crate) fn here(
 /// The folder that the file at `path`, whose address is `address`, is shown in, and the files of it.
 fn beside(
     folders: &Folders,
-    now: &Snapshot,
+    (now, set): (&Snapshot, &SetFolders),
     path: &Path,
     address: &str,
 ) -> std::io::Result<(PathBuf, FolderFiles)> {
     let original = folders.copied_from(path);
     let original = original.as_deref().unwrap_or(path);
-    let dir = folder_of(now, original).to_owned();
-    let reach = if whole(now, &dir) {
+    let dir = folder_of(now, set, original).to_owned();
+    let reach = if whole(now, set, &dir) {
         Reach::Whole
     } else {
         Reach::Own
@@ -244,16 +240,20 @@ pub(crate) async fn file(State(core): State<RouteCore>, uri: Uri) -> Response {
     };
     let (config, folders) = (crate::config::at(core.config()), core.folders());
     let on = folders.clone();
-    let (path, address) = match core.read(move |gated| Ok(here(gated, &on, &asked))).await {
-        Ok(Ok(Ok(Some(found)))) => found,
-        Ok(Ok(Ok(None))) => return missing(),
-        Ok(Ok(Err(err))) => return internal(&err),
+    let read = core.read(move |gated| {
+        let found = here(gated, &on, &asked);
+        Ok((found, notes_folders::all(gated)?))
+    });
+    let ((path, address), set) = match read.await {
+        Ok(Ok((Ok(Some(found)), set))) => (found, set),
+        Ok(Ok((Ok(None), _))) => return missing(),
+        Ok(Ok((Err(err), _))) => return internal(&err),
         Ok(Err(err)) => return internal(&err),
         Err(err) => return internal(&err),
     };
     let read = core
         .blocking(move || {
-            let (dir, files) = beside(&folders, &config.current(), &path, &address)?;
+            let (dir, files) = beside(&folders, (&config.current(), &set), &path, &address)?;
             Ok::<_, std::io::Error>((address, dir, files))
         })
         .await;

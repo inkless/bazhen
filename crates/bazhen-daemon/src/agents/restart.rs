@@ -845,21 +845,31 @@ impl Agents {
         Ok((prompt, prompt_file))
     }
 
-    /// The prompt the agent was launched with, `launch` its launch.
+    /// The prompt the agent was launched with, `launch` its launch, and what it is told besides now.
     pub(crate) async fn prompt_of(
         &self,
         agent: &AgentId,
         launch: &AgentLaunch,
     ) -> Result<Composed, AgentError> {
         let (store, reading) = (self.deps.store.clone(), agent.clone());
-        let (given, name) = self
+        let (also_told, folders) = (self.deps.also_told, self.deps.folders.clone());
+        let (given, name, besides) = self
             .deps
             .tracker
             .spawn_blocking(move || {
                 let reader = store.reader()?;
                 let reads = reader.reads();
                 let given = reads.given_prompt(reading.as_str())?;
-                Ok::<_, rusqlite::Error>((given, reads.launched_name(reading.as_str())?))
+                let name = reads.launched_name(reading.as_str())?;
+                let is_told = reads.told_words(reading.as_str())?;
+                drop(reader);
+                // One launched to be told nothing stays so.
+                let besides = if is_told {
+                    also_told.now(&store, &folders, &reading)?
+                } else {
+                    None
+                };
+                Ok::<_, rusqlite::Error>((given, name, besides))
             })
             .await
             .map_err(|err| {
@@ -869,14 +879,15 @@ impl Agents {
                 ))
             })??;
         if let Some(text) = given {
-            return Ok(Composed::given(text));
+            return Ok(Composed::given(text).and(besides.as_deref()));
         }
         // An agent launched before its prompt was kept is told what one launched now with
         // its labels is: the words it was launched with, if a layer's haven't changed since.
         let folder = self.folder_beyond(&launch.project).await?;
         let told = self.told(launch.labels.clone()).await?;
         Ok(Composed::naming(&told.prompt, folder.as_deref())
-            .named(name.as_deref().unwrap_or_default()))
+            .named(name.as_deref().unwrap_or_default())
+            .and(besides.as_deref()))
     }
 
     /// Whether a session of the agent's harness is one agent's at a time.
@@ -1179,7 +1190,8 @@ pub(crate) mod tests {
     use bazhen_harness::LaunchError;
     use bazhen_protocol::agent_events::{AgentExited, AgentReady, ReadySign};
     use bazhen_protocol::agents::{
-        Activity, ActivitySource, ExitStatus, LaunchAgentRequest, PermissionMode, RemoteStart,
+        Activity, ActivitySource, ExitStatus, LaunchAgentRequest, LaunchInstructions,
+        PermissionMode, RemoteStart,
     };
     use bazhen_protocol::names::{Effort, ModelName};
     use bazhen_store::NewEvent;
@@ -3000,6 +3012,88 @@ pub(crate) mod tests {
             (recorded_late, met.iter().any(|(_, _, taken)| *taken)),
             (vec![], true),
             "(gap, recorded after the bind, refused) of each gap met: {met:?}"
+        );
+    }
+
+    /// A layer that tells each agent started again more.
+    const TELLING: crate::layer::Layer = crate::layer::Layer {
+        also_told: Some(|_, _, agent| Ok(Some(format!("More for {agent}.")))),
+        ..crate::layer::Layer::named("work")
+    };
+
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn restarts_an_agent_on_its_launch_prompt_and_what_a_layer_tells_it_besides_which_isn_t_kept() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        let stub = StubHarness::new(pull()).resuming();
+        let f = crate::agents::tests::setup_with(crate::agents::tests::Setup {
+            harnesses: stub.served_as(bazhen_protocol::agents::HarnessId::ClaudeCode),
+            told: crate::layer::Told::new(|_| "fleet".to_owned()),
+            layers: const { &[TELLING.segment()] },
+            telling: &[TELLING],
+            ..crate::agents::tests::Setup::default()
+        });
+        let (f, agent, generation) = running_on(f, Some(ActivityValue::Idle));
+        let launched = stub.launches.lock().unwrap()[0].instructions.clone();
+        restarted(&f, &agent, &restarting("r-1", generation), unknown_exit()).unwrap();
+        let again = stub.resumes_asked.lock().unwrap()[0].0.instructions.clone();
+        let reader = f.store.reader().unwrap();
+        let kept = reader.reads().given_prompt(agent.as_str()).unwrap();
+        assert_eq!(
+            [launched, again, kept],
+            [
+                Some("fleet".to_owned()),
+                Some(format!("fleet\n\nMore for {agent}.")),
+                Some("fleet".to_owned())
+            ]
+        );
+    }
+
+    /// What an agent launched with `instructions` is told then, and at a restart under a layer that
+    /// tells it more; where `forgets`, what it was told at its launch isn't kept in between.
+    fn told_twice(instructions: Option<LaunchInstructions>, forgets: bool) -> [Option<String>; 2] {
+        let stub = StubHarness::new(pull()).resuming();
+        let f = crate::agents::tests::setup_with(crate::agents::tests::Setup {
+            harnesses: stub.served_as(bazhen_protocol::agents::HarnessId::ClaudeCode),
+            told: crate::layer::Told::new(|_| "fleet".to_owned()),
+            layers: const { &[TELLING.segment()] },
+            telling: &[TELLING],
+            ..crate::agents::tests::Setup::default()
+        });
+        let asked = LaunchAgentRequest {
+            instructions,
+            ..request("k-1")
+        };
+        f.looks(TuiTheme::Light);
+        let agent = runtime().block_on(f.launch(asked)).unwrap().agent_id;
+        if forgets {
+            let gone = runtime().block_on(f.store.run(|store| {
+                store.write(|w| w.connection().execute("DELETE FROM agent_prompts", ()))
+            }));
+            assert_eq!(gone.unwrap().unwrap(), 1);
+        }
+        let (f, agent, generation) = running((f, agent), Some(ActivityValue::Idle));
+        restarted(&f, &agent, &restarting("r-1", generation), unknown_exit()).unwrap();
+        let launched = stub.launches.lock().unwrap()[0].instructions.clone();
+        let again = stub.resumes_asked.lock().unwrap()[0].0.instructions.clone();
+        [launched, again].map(|told| told.map(|told| told.replace(agent.as_str(), "it")))
+    }
+
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn tells_an_agent_launched_on_no_instructions_nothing_besides_as_it_is_restarted() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        let told = told_twice(Some(LaunchInstructions::None), false);
+        assert_eq!(told, [None, None]);
+    }
+
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn tells_an_agent_whose_launch_prompt_was_not_kept_today_s_and_what_a_layer_tells_it_besides() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        assert_eq!(
+            told_twice(None, true),
+            ["fleet", "fleet\n\nMore for it."].map(|told| Some(told.to_owned()))
         );
     }
 

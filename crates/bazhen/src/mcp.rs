@@ -207,7 +207,7 @@ struct Spec {
 
 /// Each tool's name, description and arguments, and the words after them its verb always takes:
 /// each verb's own arguments, less what names a file.
-const SPECS: [(&str, &str, &[Param], &[&str]); 21] = [
+const SPECS: [(&str, &str, &[Param], &[&str]); 22] = [
     (
         "agents_list",
         "List the agents Bazhen runs, or with on, those open on another computer.",
@@ -224,6 +224,27 @@ const SPECS: [(&str, &str, &[Param], &[&str]); 21] = [
         &[
             word("agent", Text, true, AGENT),
             word("name", Text, true, "the agent's new name"),
+        ],
+        &[],
+    ),
+    (
+        "agents_notes",
+        "Show the folder an agent keeps its own notes in, or with folder, set it, yours too. No \
+             file is moved.",
+        &[
+            word("agent", Text, true, AGENT),
+            word(
+                "folder",
+                Text,
+                false,
+                "a project, then a folder in it, as notes/printer-setup, which need not be there",
+            ),
+            option(
+                "none",
+                Flag,
+                false,
+                "go back to the folder its preset names, or to none",
+            ),
         ],
         &[],
     ),

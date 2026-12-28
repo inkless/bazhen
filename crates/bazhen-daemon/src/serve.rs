@@ -472,6 +472,7 @@ async fn shells(
         socket: startup.paths.socket.clone(),
         tracker: tracker.clone(),
         told: shared.told.clone(),
+        also_told: layer::AlsoTold::of(store, startup.layers).map_err(Refused::Said)?,
         folders: shared.folders.clone(),
         places: layer::Places::of(store, startup.layers).map_err(Refused::Said)?,
         harnesses: Arc::new(runner.harnesses),
@@ -823,6 +824,7 @@ pub(crate) fn brought(
         .map_err(refused)?
         .unwrap_or_else(layer::Reminds::nothing);
     layer::Places::of(store, layers).map_err(refused)?;
+    layer::AlsoTold::of(store, layers).map_err(refused)?;
     let folders = layer::folders(
         layers,
         served,

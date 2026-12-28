@@ -59,7 +59,8 @@ pub(crate) fn named(id: &str, name: &str) -> String {
     }
 }
 
-fn by(who: Who<'_>) -> String {
+/// Who acted, as a sentence names them.
+pub(crate) fn by(who: Who<'_>) -> String {
     who.map_or_else(|| "the human".to_owned(), agent_named)
 }
 

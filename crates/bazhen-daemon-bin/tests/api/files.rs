@@ -225,6 +225,45 @@ fn lists_an_agent_s_own_files_to_the_human_alone_and_neither_lists_nor_opens_wha
     assert_eq!(refused.status, 403);
 }
 
+/// The human gives an agent of no preset a folder that is there already, with a page in it.
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn lists_the_page_in_a_folder_the_command_gives_an_agent_of_no_preset_also_after_a_restart() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let (mut daemon, root) = serving(0o755).unwrap();
+    daemon.make_work_project("lark").unwrap();
+    let below = "projects/lark/notes/tide-tables";
+    let own = root.canonicalize().unwrap().join(below);
+    fs::create_dir_all(&own).unwrap();
+    fs::write(own.join("tide-tables.html"), "SIZE").unwrap();
+    let launched = daemon
+        .launch_agent_with(serde_json::json!({ "idempotencyKey": "ada", "name": "ada" }))
+        .unwrap();
+    let path = format!("/v1/agents/{}/files", launched.agent_id);
+    let listed = |daemon: &Daemon| -> Vec<String> {
+        let files: FolderFiles = get(daemon, &path).unwrap().json().unwrap();
+        files.files.into_iter().map(|file| file.address).collect()
+    };
+    let before = listed(&daemon);
+    let notes = |daemon: &Daemon, args: &[&str]| {
+        let args = [&["agents", "notes", "ada"], args].concat();
+        let ran = daemon.bazhen_within(&args, &[], UP).unwrap();
+        (ran.code, ran.out())
+    };
+    let set = notes(&daemon, &["lark/notes/tide-tables"]);
+    let page = format!("{below}/tide-tables.html");
+    let after = listed(&daemon);
+    daemon.crash().unwrap();
+    daemon.restart().unwrap();
+    let said = format!(
+        "ada keeps its own notes in lark/notes/tide-tables\n{}\n",
+        own.display()
+    );
+    assert_eq!((before, set.clone()), (Vec::new(), (Some(0), said)));
+    assert_eq!(after, std::slice::from_ref(&page));
+    assert_eq!((notes(&daemon, &[]), listed(&daemon)), (set, vec![page]));
+}
+
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn answers_a_notebook_file_to_the_human_alone_and_no_such_file_alike_for_none_and_one_outside() {

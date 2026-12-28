@@ -85,6 +85,13 @@ pub fn opening(body: &[u8]) -> Option<(String, String)> {
     Some((asked.idempotency_key, asked.address))
 }
 
+/// The idempotency key and the folder that `body` says an agent keeps its notes in, read as
+/// `POST /v1/agents/{id}/notes-folder` reads it: `None` for a body the route refuses.
+pub fn keeping_notes(body: &[u8]) -> Option<(String, Option<String>)> {
+    let asked = bazhen_protocol::edge::edge::<crate::SetAgentNotesFolderRequest>(body).ok()?;
+    Some((asked.idempotency_key, asked.folder))
+}
+
 fn words(name: Option<String>, labels: Option<Vec<GivenLabel>>) -> Vec<String> {
     let labels = labels.into_iter().flatten().map(|label| label.text);
     name.into_iter().chain(labels).collect()

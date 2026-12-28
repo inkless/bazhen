@@ -7,13 +7,13 @@ use std::io::Write;
 use std::process::ExitCode;
 
 use bazhen_work::{
-    AssignmentsArgs, AssignmentsView, ChangeProjectFolderRequest, ChooseProjectPrefixRequest,
-    CreateProjectRequest, ForgetProjectRequest, LinkTaskRequest, LinksScriptAnswer,
-    MoveProjectRequest, Notebook, NotebookFile, NotebookFolder, NotebookLevel, NotebookOpened,
-    OpenNotebookRequest, OpenNotebookResponse, PrefixArgs, PrefixView, ProjectCommandResponse,
-    ProjectsArgs, ProjectsView, ReopenTaskRequest, ReopenTaskResponse, Search, SetProjectRequest,
-    SetProjectWorktreesRequest, SetTaskRequest, StartTaskRequest, TaskArgs, TaskList, TaskPage,
-    TasksArgs, TasksView,
+    AgentNotesFolder, AssignmentsArgs, AssignmentsView, ChangeProjectFolderRequest,
+    ChooseProjectPrefixRequest, CreateProjectRequest, ForgetProjectRequest, LinkTaskRequest,
+    LinksScriptAnswer, MoveProjectRequest, Notebook, NotebookFile, NotebookFolder, NotebookLevel,
+    NotebookOpened, OpenNotebookRequest, OpenNotebookResponse, PrefixArgs, PrefixView,
+    ProjectCommandResponse, ProjectsArgs, ProjectsView, ReopenTaskRequest, ReopenTaskResponse,
+    Search, SetAgentNotesFolderRequest, SetProjectRequest, SetProjectWorktreesRequest,
+    SetTaskRequest, StartTaskRequest, TaskArgs, TaskList, TaskPage, TasksArgs, TasksView,
 };
 use serde_json::{Value, json};
 
@@ -53,6 +53,8 @@ fn schema() -> Result<Value, String> {
         generator.subschema_for::<OpenNotebookRequest>(),
         generator.subschema_for::<OpenNotebookResponse>(),
         generator.subschema_for::<Search>(),
+        generator.subschema_for::<AgentNotesFolder>(),
+        generator.subschema_for::<SetAgentNotesFolderRequest>(),
     ]
     .iter()
     .map(|schema| {
