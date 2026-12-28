@@ -114,6 +114,14 @@ impl Teller {
         Ok(changed)
     }
 
+    /// Has `state` be the latest, and says whether it is another than that was.
+    pub(crate) fn put(&self, state: State) -> bool {
+        let mut latest = self.latest.lock().unwrap_or_else(PoisonError::into_inner);
+        let changed = *latest != state;
+        *latest = state;
+        changed
+    }
+
     /// Sets which sessions lack the agent's mode and instructions.
     pub(crate) fn lack(&self, sessions: Vec<String>) {
         *self.lacking.lock().unwrap_or_else(PoisonError::into_inner) = sessions;
@@ -142,6 +150,19 @@ impl Teller {
             }
             thread::sleep(pause);
             pause = longest.min(pause * 2);
+        }
+    }
+
+    /// Holds one request open to the daemon for as long as this program runs, for an agent that
+    /// takes no messages: when it ends the daemon may have started anew, and is told the state again.
+    pub(crate) fn hold_for_nothing(&self) {
+        loop {
+            let said = json!({ "session_id": self.latest().session }).to_string();
+            // A message it is handed all the same stays the daemon's, which isn't told that it was
+            // taken.
+            let _ = self.hook.tell("wait once", &said);
+            thread::sleep(AGAIN[0]);
+            self.tell();
         }
     }
 

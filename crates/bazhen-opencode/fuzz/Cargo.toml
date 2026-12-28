@@ -21,4 +21,11 @@ test = false
 doc = false
 bench = false
 
+[[bin]]
+name = "door"
+path = "fuzz_targets/door.rs"
+test = false
+doc = false
+bench = false
+
 [workspace]

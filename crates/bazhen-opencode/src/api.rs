@@ -1,8 +1,10 @@
-//! Requests to an agent's own opencode server, over loopback TCP.
+//! Requests to an agent's opencode server, over loopback TCP.
 
 use std::fmt;
 use std::io::{self, Read as _, Write as _};
 use std::net::{SocketAddr, TcpStream};
+use std::ops::Deref;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use base64::Engine as _;
@@ -10,6 +12,8 @@ use base64::engine::general_purpose::STANDARD;
 use bazhen_client::Limits;
 use bazhen_client::framing::{self, Framing};
 use serde_json::Value;
+
+use crate::gate::{Gate, Pass};
 
 /// Longer than the server takes to answer what is asked of it here.
 const ANSWERED: Duration = Duration::from_secs(30);
@@ -59,16 +63,93 @@ impl std::error::Error for ApiError {
     }
 }
 
+/// How a server is reached.
+enum Way {
+    /// At one address, for good.
+    At(SocketAddr),
+    /// Where it was found last, for as long as the gate is open.
+    Gate(Arc<Gate>),
+}
+
 pub(crate) struct Api {
-    at: SocketAddr,
-    authorization: String,
+    way: Way,
+    authorization: Option<String>,
+}
+
+/// A connection to the server, which the gate it came through can cut.
+pub(crate) struct Link {
+    stream: TcpStream,
+    pub(crate) at: SocketAddr,
+    pass: Option<Pass>,
+}
+
+impl Link {
+    pub(crate) fn through(stream: TcpStream, at: SocketAddr, pass: Pass) -> Self {
+        Self {
+            stream,
+            at,
+            pass: Some(pass),
+        }
+    }
+
+    /// Shuts the gate this came through: what answers here isn't the server it was.
+    pub(crate) fn lost(&self) {
+        if let Some(pass) = &self.pass {
+            pass.lost();
+        }
+    }
+}
+
+impl Deref for Link {
+    type Target = TcpStream;
+
+    fn deref(&self) -> &TcpStream {
+        &self.stream
+    }
+}
+
+/// The `Authorization` that opencode's own programs give for `password`.
+pub(crate) fn basic(password: &str) -> String {
+    format!("Basic {}", STANDARD.encode(format!("opencode:{password}")))
+}
+
+/// `text` as a value in a query.
+pub(crate) fn encoded(text: &str) -> String {
+    use std::fmt::Write as _;
+
+    let mut out = String::new();
+    for byte in text.bytes() {
+        if byte.is_ascii_alphanumeric() || b"-_.~/".contains(&byte) {
+            out.push(char::from(byte));
+        } else {
+            // Writing to a String never fails.
+            let _ = write!(out, "%{byte:02X}");
+        }
+    }
+    out
 }
 
 impl Api {
     pub(crate) fn new(at: SocketAddr, password: &str) -> Self {
         Self {
-            at,
-            authorization: format!("Basic {}", STANDARD.encode(format!("opencode:{password}"))),
+            way: Way::At(at),
+            authorization: Some(basic(password)),
+        }
+    }
+
+    /// Of a server that asks for no password at `at`, as one behind a launcher's command.
+    pub(crate) fn open_at(at: SocketAddr) -> Self {
+        Self {
+            way: Way::At(at),
+            authorization: None,
+        }
+    }
+
+    /// Of the server behind `gate`, which asks for no password either.
+    pub(crate) fn behind(gate: Arc<Gate>) -> Self {
+        Self {
+            way: Way::Gate(gate),
+            authorization: None,
         }
     }
 
@@ -94,15 +175,15 @@ impl Api {
     }
 
     /// Opens the stream at `path`, read as far as its head: what comes after is events.
-    pub(crate) fn stream(&self, path: &str) -> Result<TcpStream, ApiError> {
-        let mut stream = self.send("GET", path, &[]).map_err(ApiError::Io)?;
+    pub(crate) fn stream(&self, path: &str) -> Result<Link, ApiError> {
+        let stream = self.send("GET", path, &[]).map_err(ApiError::Io)?;
         stream
             .set_read_timeout(Some(ANSWERED))
             .map_err(ApiError::Io)?;
         let mut head = Vec::new();
         let mut byte = [0];
         while !head.ends_with(b"\r\n\r\n") && head.len() < LIMITS.head {
-            stream.read_exact(&mut byte).map_err(ApiError::Io)?;
+            (&*stream).read_exact(&mut byte).map_err(ApiError::Io)?;
             head.extend_from_slice(&byte);
         }
         if head.starts_with(b"HTTP/1.1 200 ") {
@@ -115,43 +196,102 @@ impl Api {
         )))
     }
 
-    fn send(&self, method: &str, path: &str, body: &[u8]) -> io::Result<TcpStream> {
-        let mut stream = TcpStream::connect_timeout(&self.at, ANSWERED)?;
-        stream.set_write_timeout(Some(ANSWERED))?;
+    fn link(&self) -> io::Result<Link> {
+        match &self.way {
+            Way::At(at) => Ok(Link {
+                stream: connected(at)?,
+                at: *at,
+                pass: None,
+            }),
+            Way::Gate(gate) => gate.link(),
+        }
+    }
+
+    fn send(&self, method: &str, path: &str, body: &[u8]) -> io::Result<Link> {
+        let link = self.link()?;
+        let login = match &self.authorization {
+            Some(authorization) => format!("Authorization: {authorization}\r\n"),
+            None => String::new(),
+        };
         let head = format!(
-            "{method} {path} HTTP/1.1\r\nHost: {}\r\nAuthorization: {}\r\n\
+            "{method} {path} HTTP/1.1\r\nHost: {}\r\n{login}\
              Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-            self.at,
-            self.authorization,
+            link.at,
             body.len()
         );
-        stream.write_all(head.as_bytes())?;
-        stream.write_all(body)?;
-        Ok(stream)
+        (&*link).write_all(head.as_bytes())?;
+        (&*link).write_all(body)?;
+        Ok(link)
     }
 
     fn exchange(&self, method: &str, path: &str, body: &[u8]) -> io::Result<Vec<u8>> {
         let by = Instant::now() + ANSWERED;
-        let mut stream = self.send(method, path, body)?;
-        let mut framing = Framing::new(LIMITS);
-        let mut response = Vec::new();
-        let mut chunk = vec![0; 64 << 10];
-        loop {
-            if let Some(end) = framing.end_of(&response) {
-                response.truncate(end);
-                return Ok(response);
-            }
-            let left = by.saturating_duration_since(Instant::now());
-            if left.is_zero() {
-                return Err(io::ErrorKind::TimedOut.into());
-            }
-            stream.set_read_timeout(Some(left))?;
-            match stream.read(&mut chunk) {
-                Ok(0) => return Err(io::ErrorKind::UnexpectedEof.into()),
-                Ok(n) => response.extend_from_slice(chunk.get(..n).unwrap_or_default()),
-                Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
-                Err(e) => return Err(e),
-            }
+        response(&*self.send(method, path, body)?, by)
+    }
+}
+
+/// A connection to `at` that no write holds up for ever.
+pub(crate) fn connected(at: &SocketAddr) -> io::Result<TcpStream> {
+    let stream = TcpStream::connect_timeout(at, ANSWERED)?;
+    stream.set_write_timeout(Some(ANSWERED))?;
+    Ok(stream)
+}
+
+/// What is at `path` of the server at `at`, asked on `stream`, which stays open for more.
+fn asked_on(mut stream: &TcpStream, at: SocketAddr, path: &str) -> Result<Value, ApiError> {
+    let head = format!("GET {path} HTTP/1.1\r\nHost: {at}\r\n\r\n");
+    let response = stream
+        .write_all(head.as_bytes())
+        .and_then(|()| response(stream, Instant::now() + ANSWERED));
+    answer(path, &response.map_err(ApiError::Io)?)
+}
+
+/// Whether what answers on `link` has `session`, asked so that `link` stays open for one request
+/// more. An error where it doesn't say.
+pub(crate) fn has_session(link: &Link, session: &str) -> Result<bool, ApiError> {
+    match asked_on(link, link.at, &format!("/api/session/{session}")) {
+        Ok(said) => Ok(said.pointer("/data/id").and_then(Value::as_str) == Some(session)),
+        Err(ApiError::Status { status: 404, .. }) => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
+/// What the server at `at` says of itself, asked twice on one connection: the door asks for the
+/// session on each before it passes a request on.
+pub(crate) fn info(at: SocketAddr) -> Result<Value, ApiError> {
+    let path = "/api/info";
+    let stream = connected(&at).map_err(ApiError::Io)?;
+    asked_on(&stream, at, path)?;
+    asked_on(&stream, at, path).map_err(|error| match error {
+        ApiError::Io(_) => ApiError::Failed(
+            "what leads to it closes each connection after one answer, and opencode's screen \
+             needs them to stay open"
+                .to_owned(),
+        ),
+        other => other,
+    })
+}
+
+/// One whole response from `stream`, which has come `by` then.
+fn response(mut stream: &TcpStream, by: Instant) -> io::Result<Vec<u8>> {
+    let mut framing = Framing::new(LIMITS);
+    let mut response = Vec::new();
+    let mut chunk = vec![0; 64 << 10];
+    loop {
+        if let Some(end) = framing.end_of(&response) {
+            response.truncate(end);
+            return Ok(response);
+        }
+        let left = by.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Err(io::ErrorKind::TimedOut.into());
+        }
+        stream.set_read_timeout(Some(left))?;
+        match stream.read(&mut chunk) {
+            Ok(0) => return Err(io::ErrorKind::UnexpectedEof.into()),
+            Ok(n) => response.extend_from_slice(chunk.get(..n).unwrap_or_default()),
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+            Err(e) => return Err(e),
         }
     }
 }

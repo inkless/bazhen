@@ -1,0 +1,6 @@
+GET /s HTTP/1.1
+Upgrade: websocket
+Connection: Upgrade
+Authorization: Basic b3BlbmNvZGU6c2VjcmV0
+
+more

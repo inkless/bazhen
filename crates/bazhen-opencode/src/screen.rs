@@ -81,7 +81,7 @@ pub(crate) fn is_root(api: &Api, session: &str) -> Result<bool, ApiError> {
 }
 
 /// The sessions at work on the agent's server.
-fn active(api: &Api) -> Result<Vec<String>, ApiError> {
+pub(crate) fn active(api: &Api) -> Result<Vec<String>, ApiError> {
     let running = api.get("/api/session/active")?;
     let running = running.get("data").and_then(Value::as_object);
     Ok(running
@@ -101,7 +101,7 @@ pub(crate) fn follow(api: &Arc<Api>, plan: &Plan, lack: impl Fn(Vec<String>) + S
     thread::spawn(move || {
         loop {
             // The server ends with this program, so one that is gone isn't asked for long.
-            let _ = watch(&api, EVENTS, &mut |named| {
+            let _ = watch(&api, EVENTS, None, &mut |named| {
                 // Those whose event was missed are at work.
                 let named = if named.is_empty() {
                     active(&api)?
@@ -114,7 +114,7 @@ pub(crate) fn follow(api: &Arc<Api>, plan: &Plan, lack: impl Fn(Vec<String>) + S
                     late.clone_from(&now);
                     lack(now);
                 }
-                seen
+                seen.map(|()| None)
             });
             thread::sleep(AGAIN);
         }

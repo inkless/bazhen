@@ -207,7 +207,8 @@ fn turn(path: &str, waits: Waits, tell: &mut dyn FnMut(&str)) -> Result<File, St
     }
 }
 
-fn given(mut command: Command, password: &str) -> Command {
+/// `command` with `password` in its environment, for opencode to give or to ask for.
+pub(crate) fn given(mut command: Command, password: &str) -> Command {
     for name in PASSWORD_NAMES {
         command.env(name, password);
     }
@@ -215,7 +216,7 @@ fn given(mut command: Command, password: &str) -> Command {
 }
 
 /// 32 random bytes, in hex.
-fn password() -> std::io::Result<String> {
+pub(crate) fn password() -> std::io::Result<String> {
     let mut bytes = [0u8; 32];
     File::open("/dev/urandom")?.read_exact(&mut bytes)?;
     let mut text = String::new();
@@ -230,16 +231,26 @@ fn password() -> std::io::Result<String> {
 /// full pipe. Once nothing takes them they are read and dropped.
 pub(crate) fn lines(from: impl Read + Send + 'static) -> mpsc::Receiver<String> {
     let (tell, told) = mpsc::channel();
+    each_line(from, move |line| {
+        // With no one to tell, the pipe is still read.
+        let _ = tell.send(line);
+    });
+    told
+}
+
+/// Gives `tell` each line `from` writes, on a thread of its own, to its end.
+pub(crate) fn each_line(
+    from: impl Read + Send + 'static,
+    mut tell: impl FnMut(String) + Send + 'static,
+) {
     thread::spawn(move || {
         let mut from = BufReader::new(from);
         let mut line = Vec::new();
         while matches!(from.by_ref().take(LINE_MAX).read_until(b'\n', &mut line), Ok(n) if n > 0) {
-            // With no one to tell, the pipe is still read.
-            let _ = tell.send(String::from_utf8_lossy(&line).trim_end().to_owned());
+            tell(String::from_utf8_lossy(&line).trim_end().to_owned());
             line.clear();
         }
     });
-    told
 }
 
 /// The first address a line names before `by`; none when the lines end first.
@@ -269,7 +280,11 @@ fn last(said: &mpsc::Receiver<String>) -> String {
 /// machine's own loopback. Any other isn't taken, since the password is sent to it.
 pub fn address_in(line: &str) -> Option<(String, SocketAddr)> {
     let said = bazhen_json::from_slice(line.as_bytes()).ok()?;
-    let url = said.get("url")?.as_str()?;
+    loopback(said.get("url")?.as_str()?)
+}
+
+/// The address `url` names, when that is plain HTTP on this machine's own loopback.
+pub(crate) fn loopback(url: &str) -> Option<(String, SocketAddr)> {
     let at: SocketAddr = url
         .strip_prefix("http://")?
         .trim_end_matches('/')

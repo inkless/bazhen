@@ -5,6 +5,8 @@
 
 #![cfg(target_os = "linux")]
 
+mod joined;
+
 use std::fs;
 use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
@@ -89,10 +91,15 @@ impl Home {
         });
         // The home is one test's alone, and tests that run at once name their sessions alike.
         let mark = format!("{}-{session}-{resume}", self.dir.display());
+        self.terminal(&format!("'{plan}'"), mark)
+    }
+
+    /// `bazhen opencode` with `words`, as a shell reads them, on a terminal of its own.
+    fn terminal(&self, words: &str, mark: String) -> Res<Screen> {
         let (keys_out, keys) = std::io::pipe()?;
         let (mut shown, shown_in) = std::io::pipe()?;
         let run = format!(
-            "stty rows {} cols {}; exec {} opencode '{plan}'",
+            "stty rows {} cols {}; exec {} opencode {words}",
             SIZE.rows,
             SIZE.cols,
             env!("CARGO_BIN_EXE_bazhen")

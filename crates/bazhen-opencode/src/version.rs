@@ -17,6 +17,17 @@ pub fn fits(version: &str) -> bool {
     matches!((number(), number()), (Some(2), Some(minor)) if minor >= 6)
 }
 
+/// Whether `version` is of an opencode 2 that a session elsewhere may be opened on, from 2.5.1 on:
+/// a session there is only made, read and shown, which that one does as 2.6 does.
+pub(crate) fn joins(version: &str) -> bool {
+    let mut parts = version.split(['.', '-', '+']);
+    let mut number = || parts.next().and_then(|part| part.parse::<u32>().ok());
+    matches!(
+        (number(), number(), number()),
+        (Some(2), Some(5), Some(1..)) | (Some(2), Some(6..), _)
+    )
+}
+
 /// The version `program` says it is of, when this doesn't work with it. For a server that says
 /// nothing: one of an older opencode doesn't know how it was asked to say where it listens. A
 /// program that says none `within` that time is waited for no longer.
@@ -49,6 +60,16 @@ pub(crate) fn check(api: &Api) -> Result<(), StartError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn joins_opencode_2_from_2_5_1_on() {
+        for taken in ["2.5.1", "2.5.9", "2.6.0", "2.6.7", "2.10.0-beta.1"] {
+            assert!(joins(taken), "{taken}");
+        }
+        for refused in ["2.5.0", "2.4.9", "1.19.6", "3.5.1", "2.5", "2", "", "local"] {
+            assert!(!joins(refused), "{refused}");
+        }
+    }
 
     #[test]
     fn takes_opencode_2_from_2_6_on() {

@@ -3,7 +3,7 @@
 //! may be over before the state is read.
 
 use std::sync::Arc;
-use std::sync::mpsc::channel;
+use std::sync::mpsc::{Receiver, channel};
 use std::thread;
 use std::time::Duration;
 
@@ -11,12 +11,12 @@ use serde_json::{Value, json};
 
 use crate::answers;
 use crate::api::{Api, ApiError};
-use crate::events::watch;
+use crate::events::{is_id, watch};
 use crate::report::{Hook, Teller};
-use crate::screen::is_root;
+use crate::screen::{active, is_root};
 
 /// The events after which another state may be read.
-const EVENTS: &str = "/api/event?types=session.execution.started\
+pub(crate) const EVENTS: &str = "/api/event?types=session.execution.started\
     &types=session.execution.succeeded&types=session.execution.failed\
     &types=session.execution.interrupted&types=permission.asked&types=permission.replied\
     &types=form.created&types=form.replied&types=form.cancelled";
@@ -24,7 +24,7 @@ const EVENTS: &str = "/api/event?types=session.execution.started\
 /// How long to wait before the events are asked for again.
 const AGAIN: Duration = Duration::from_secs(1);
 
-/// What runs and what waits on the agent's own server. Only this agent's sessions run there.
+/// What runs and what waits, of this agent's sessions: on its own server those are all there are.
 #[derive(Clone, PartialEq)]
 pub(crate) struct State {
     /// The session the agent is on.
@@ -35,6 +35,10 @@ pub(crate) struct State {
     pub(crate) permissions: Vec<Value>,
     /// The questions of those that wait, as opencode gives them.
     pub(crate) forms: Vec<Value>,
+    /// Of a server elsewhere: why it can't be reached now, and then nothing else is known.
+    pub(crate) away: Option<String>,
+    /// Of a server elsewhere: what names the computer it is on, once that is known.
+    pub(crate) on: Option<String>,
 }
 
 impl State {
@@ -45,27 +49,31 @@ impl State {
             active: Vec::new(),
             permissions: Vec::new(),
             forms: Vec::new(),
+            away: None,
+            on: None,
         }
     }
 
-    /// The state after this one, once the sessions `started` began a turn. The agent goes over to
-    /// another session with that, unless a session started it, as a subagent's is.
-    pub(crate) fn next(&self, api: &Api, started: &[String]) -> Result<Self, ApiError> {
-        let running = api.get("/api/session/active")?;
-        let mut next = Self::idle(&self.session);
-        let running = running.get("data").and_then(Value::as_object);
-        next.active = running
-            .into_iter()
-            .flat_map(|all| all.keys().cloned())
-            .collect();
-        // One whose start was missed is at work and wasn't before.
-        let missed = next.active.iter().filter(|id| !self.active.contains(id));
-        for id in missed.chain(started) {
-            if *id != next.session && is_root(api, id)? {
-                next.session.clone_from(id);
-            }
+    /// An agent whose server can't be reached: nothing is known but why.
+    pub(crate) fn away(session: &str, on: Option<&str>, why: &str) -> Self {
+        Self {
+            away: Some(why.to_owned()),
+            on: on.map(str::to_owned),
+            ..Self::idle(session)
         }
-        for id in &next.active {
+    }
+
+    /// The state of an agent on `session`, with those of `active` that are its own at work.
+    pub(crate) fn of(api: &Api, session: &str, active: Vec<String>) -> Result<Self, ApiError> {
+        let mut state = Self::idle(session);
+        state.active = active;
+        state.read_waiting(api)?;
+        Ok(state)
+    }
+
+    /// Reads what waits for an answer in the sessions at work.
+    fn read_waiting(&mut self, api: &Api) -> Result<(), ApiError> {
+        for id in &self.active {
             let waiting = |what: &str| -> Result<Vec<Value>, ApiError> {
                 let mut all = api.get(&format!("/api/session/{id}/{what}"))?;
                 let all = all.get_mut("data").map(Value::take);
@@ -74,9 +82,25 @@ impl State {
                     _ => Vec::new(),
                 })
             };
-            next.permissions.extend(waiting("permission")?);
-            next.forms.extend(waiting("form")?);
+            self.permissions.extend(waiting("permission")?);
+            self.forms.extend(waiting("form")?);
         }
+        Ok(())
+    }
+
+    /// The state after this one, once the sessions `started` began a turn. The agent goes over to
+    /// another session with that, unless a session started it, as a subagent's is.
+    pub(crate) fn next(&self, api: &Api, started: &[String]) -> Result<Self, ApiError> {
+        let mut next = Self::idle(&self.session);
+        next.active = active(api)?;
+        // One whose start was missed is at work and wasn't before.
+        let missed = next.active.iter().filter(|id| !self.active.contains(id));
+        for id in missed.chain(started) {
+            if *id != next.session && is_root(api, id)? {
+                next.session.clone_from(id);
+            }
+        }
+        next.read_waiting(api)?;
         Ok(next)
     }
 
@@ -90,10 +114,9 @@ impl State {
     /// always says there is work: a turn that is over by now still began, and the daemon is to hear
     /// of that before it hears of the messages.
     pub(crate) fn said(&self, lacking: &[String], took: &[String]) -> String {
-        let ids = |all: &[Value]| -> Vec<Value> {
-            all.iter()
-                .filter_map(|one| one.get("id").cloned())
-                .collect()
+        let ids = |all: &[Value]| -> Vec<String> {
+            let ids = all.iter().filter_map(|one| one.get("id")?.as_str());
+            ids.filter(|id| is_id(id)).map(str::to_owned).collect()
         };
         let mut said = json!({
             "session_id": self.session,
@@ -102,6 +125,11 @@ impl State {
             "forms": ids(&self.forms),
             "lacking": lacking,
         });
+        for (name, value) in [("away", &self.away), ("box", &self.on)] {
+            if let (Some(value), Some(fields)) = (value, said.as_object_mut()) {
+                fields.insert(name.to_owned(), json!(value));
+            }
+        }
         if let (false, Some(fields)) = (took.is_empty(), said.as_object_mut()) {
             fields.insert("messages".to_owned(), json!(took));
             if self.is_idle() {
@@ -129,27 +157,49 @@ pub(crate) fn follow(
     thread::spawn(move || {
         loop {
             // The server ends with this program, so one that is gone isn't asked for long.
-            let _ = watch(&api, EVENTS, &mut |started| {
+            let _ = watch(&api, EVENTS, None, &mut |started| {
                 if latest.look(&api, &started)? {
                     let _ = to_tell.send(());
                 }
-                Ok(())
+                Ok(None)
             });
             thread::sleep(AGAIN);
         }
     });
-    let telling = Arc::clone(&teller);
-    thread::spawn(move || {
-        telling.tell();
-        while changes.recv().is_ok() {
-            // Those that came meanwhile are told as one.
-            while changes.try_recv().is_ok() {}
-            telling.tell();
-        }
-    });
+    tell_each(Arc::clone(&teller), changes);
     thread::spawn(move || teller.hold(&waiting));
     move |sessions| {
         lacking.lack(sessions);
         let _ = tell_lacking.send(());
+    }
+}
+
+/// Tells the daemon the state there is now, and the latest after each of `changes`.
+pub(crate) fn tell_each(teller: Arc<Teller>, changes: Receiver<()>) {
+    thread::spawn(move || {
+        teller.tell();
+        while changes.recv().is_ok() {
+            // Those that came meanwhile are told as one.
+            while changes.try_recv().is_ok() {}
+            teller.tell();
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tells_the_requests_that_wait_by_ids_and_by_nothing_else() {
+        let mut state = State::idle("ses_one");
+        let long = "p".repeat(200);
+        state.permissions = [json!("per_a"), json!("a b"), json!(long), json!({ "a": 1 })]
+            .map(|id| json!({ "id": id, "words": "theirs" }))
+            .to_vec();
+        state.forms = vec![json!({ "id": "form_a" }), json!({ "id": 7 }), json!({})];
+        let said: Value = serde_json::from_str(&state.said(&[], &[])).unwrap();
+        assert_eq!(said["permissions"], json!(["per_a"]));
+        assert_eq!(said["forms"], json!(["form_a"]));
     }
 }

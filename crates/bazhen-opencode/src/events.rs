@@ -1,7 +1,7 @@
 //! What the agent's own server says happens on it, as its events come.
 
 use std::io::{self, Read as _};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
@@ -19,9 +19,15 @@ pub fn session_in(line: &str) -> Option<String> {
         event.get("type")?.as_str()?,
         "session.created" | "session.execution.started"
     );
-    // It goes into a path.
-    let is_id = !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
-    (is_one && is_id).then(|| id.to_owned())
+    (is_one && is_id(id)).then(|| id.to_owned())
+}
+
+/// Far more than the ids opencode makes have.
+const ID_MAX: usize = 128;
+
+/// Whether `id` is one a server gives a session or a request: it goes into a path.
+pub(crate) fn is_id(id: &str) -> bool {
+    (1..=ID_MAX).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
 }
 
 /// How long after an event `read` is called once more: one may be sent before what it tells of can
@@ -29,28 +35,42 @@ pub fn session_in(line: &str) -> Option<String> {
 const SETTLED: Duration = Duration::from_millis(500);
 
 /// Calls `read` when the events at `path` begin, after each that comes, with the sessions it names,
-/// and once more when none came for a while, until they end.
+/// and once more when none came for a while, until they end. A `read` that gives back a time is
+/// called again after that long, whether anything comes or not. With `silence` it also ends once
+/// nothing at all came for that long: a connection can be gone with no word of it.
 pub(crate) fn watch(
     api: &Api,
     path: &str,
-    read: &mut dyn FnMut(Vec<String>) -> Result<(), ApiError>,
+    silence: Option<Duration>,
+    read: &mut dyn FnMut(Vec<String>) -> Result<Option<Duration>, ApiError>,
 ) -> Result<(), ApiError> {
-    let mut events = api.stream(path)?;
+    let events = api.stream(path)?;
     let mut some = vec![0; 64 << 10];
     let mut line = Vec::new();
     let mut settled = false;
-    read(Vec::new())?;
+    let mut again = read(Vec::new())?;
+    let mut heard = Instant::now();
     loop {
-        let wait = (!settled).then_some(SETTLED);
+        let quiet = silence.map(|most| most.saturating_sub(heard.elapsed()));
+        if quiet.is_some_and(|left| left.is_zero()) {
+            return Err(ApiError::Io(io::ErrorKind::TimedOut.into()));
+        }
+        let soon = if settled { again } else { Some(SETTLED) };
+        let is_soon = soon.is_some_and(|soon| quiet.is_none_or(|left| soon <= left));
+        let wait = if is_soon { soon } else { quiet };
         events.set_read_timeout(wait).map_err(ApiError::Io)?;
-        let count = match events.read(&mut some) {
+        let count = match (&*events).read(&mut some) {
             Ok(0) => return Ok(()),
             Ok(count) => count,
             Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
-            Err(e) if !settled && waited(&e) => 0,
+            Err(e) if waited(&e) && is_soon => 0,
+            Err(e) if waited(&e) => continue,
             Err(e) => return Err(ApiError::Io(e)),
         };
         settled = count == 0;
+        if count > 0 {
+            heard = Instant::now();
+        }
         let mut named = Vec::new();
         for byte in some.iter().take(count) {
             if *byte == b'\n' {
@@ -60,7 +80,7 @@ pub(crate) fn watch(
                 line.push(*byte);
             }
         }
-        read(named)?;
+        again = read(named)?;
     }
 }
 
@@ -70,4 +90,46 @@ fn waited(error: &io::Error) -> bool {
         error.kind(),
         io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Write as _;
+    use std::net::TcpListener;
+    use std::sync::mpsc::channel;
+    use std::thread;
+
+    use super::*;
+
+    /// How `watch` ends on events that begin with one and then only a sign of life, every so
+    /// often, `signs` times. The connection stays open after them.
+    fn watched(signs: u32, silence: Duration) -> (Result<(), ApiError>, Duration) {
+        let server = TcpListener::bind("127.0.0.1:0").unwrap();
+        let at = server.local_addr().unwrap();
+        let (over, is_over) = channel::<()>();
+        let serving = thread::spawn(move || {
+            let (mut to, _) = server.accept().unwrap();
+            to.write_all(b"HTTP/1.1 200 OK\r\n\r\ndata: {}\n").unwrap();
+            for _ in 0..signs {
+                thread::sleep(SETTLED);
+                to.write_all(b":\n").unwrap();
+            }
+            let _ = is_over.recv();
+        });
+        let began = Instant::now();
+        let ended = watch(&Api::open_at(at), "/", Some(silence), &mut |_| Ok(None));
+        let took = began.elapsed();
+        drop(over);
+        serving.join().unwrap();
+        (ended, took)
+    }
+
+    #[test]
+    fn ends_when_nothing_came_for_too_long_and_not_while_there_are_signs_of_life() {
+        let silence = SETTLED * 2;
+        let (ended, took) = watched(4, silence);
+        assert!(matches!(ended, Err(ApiError::Io(_))), "{ended:?}");
+        assert!(took >= SETTLED * 4 + silence, "it ended after {took:?}");
+        assert!(took < Duration::from_secs(6), "it ended after {took:?}");
+    }
 }

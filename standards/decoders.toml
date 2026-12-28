@@ -150,6 +150,9 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-opencode/src/api.rs::answer" = "server_says"
 "crates/bazhen-opencode/src/server.rs::address_in" = "server_says"
 "crates/bazhen-opencode/src/events.rs::session_in" = "server_says"
+"crates/bazhen-opencode/src/find.rs::found_in" = "server_says"
+"crates/bazhen-opencode/src/door.rs::passed_on" = "door"
+"crates/bazhen-opencode/src/door.rs::makes_terminal" = "door"
 "crates/bazhen-soak/src/worker.rs::take_replies" = "replies"
 "crates/bazhen-soak/src/worker.rs::Replies::then" = "replies"
 "crates/bazhen-soak/src/worker.rs::printable" = "replies"
@@ -1598,6 +1601,21 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-opencode/src/api.rs::Api::exchange" = """\
   writes a request and reads its reply to where bazhen-client's Framing says it ends; the reply \
   goes to answer"""
+"crates/bazhen-opencode/src/api.rs::response" = """\
+  reads a reply to where bazhen-client's Framing says it ends; the reply goes to answer"""
+"crates/bazhen-opencode/src/door.rs::head" = """\
+  reads a request up to the end of its head, with a limit; what it read goes to passed_on, which \
+  the door target fuzzes"""
+"crates/bazhen-opencode/src/door.rs::lead" = """\
+  hands what head read to passed_on, and copies the rest between two connections unread"""
+"crates/bazhen-opencode/src/find.rs::chunks" = """\
+  hands on what the launcher's command prints, up to a limit; it goes to found_in"""
+"crates/bazhen-opencode/src/find.rs::why" = """\
+  shows a person what the command printed, as one plain line of limited length; reads nothing in it"""
+"crates/bazhen-opencode/src/find.rs::words_of" = """\
+  hands on the lines each_line gives, a few at a time; they are only shown"""
+"crates/bazhen-opencode/src/find.rs::whole" = """\
+  joins those chunks for found_in, which the server_says target fuzzes"""
 "crates/bazhen-opencode/src/api.rs::Api::send" = "writes a request; reads nothing"
 "crates/bazhen-opencode/src/api.rs::Api::stream" = """\
   writes a request and reads its reply's head, up to a limit, comparing its first line alone; the \
@@ -1613,6 +1631,8 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-opencode/src/session.rs::open" = """\
   makes a session and compares what the server gives back with what it was given; each reply was \
   read by answer, which the server_says target fuzzes"""
+"crates/bazhen-opencode/src/server.rs::each_line" = """\
+  splits what a program writes into lines, up to a length, and hands each on as text"""
 "crates/bazhen-opencode/src/server.rs::lines" = """\
   splits what opencode prints into lines, each cut at a limit; a line goes to address_in, or is \
   shown to the person"""
