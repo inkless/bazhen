@@ -142,6 +142,14 @@ const notesLine = (texts: (selector: string) => (string | null)[]) => {
   return texts(".agent-facts dd").filter((_, n) => names[n] === "Notes");
 };
 
+/** What Details say of the notes of an agent that has no folder, `card` what else it is. */
+async function unsetNotesOf(card: Parameters<typeof wireCard>[0]) {
+  const { texts } = await withFiles(keepingNotes(null, []), tasksBody({}), card);
+  const lines = notesLine(texts);
+  unmount();
+  return lines;
+}
+
 /** Types `folder` in the field that is open, as React hears it. */
 const typeFolder = (folder: string) =>
   act(() => {
@@ -260,13 +268,15 @@ describe("AgentPanel", () => {
     ]);
   });
 
-  it.each([
-    { of: "at work", card: {}, says: ["No folderSet"] },
-    { of: "that has ended", card: { state: "closed" } as const, says: [] },
-    { of: "on another computer", card: { remote: { folder: "/w" } }, says: [] },
-  ])("offers to set the folder of an agent $of: $says", async ({ card, says }) => {
-    const { texts } = await withFiles(keepingNotes(null, []), tasksBody({}), card);
-    expect(notesLine(texts)).toEqual(says);
+  it("offers to set the folder of an agent at work, not of one that has ended or is on another computer", async () => {
+    const atWork = await unsetNotesOf({});
+    const hasEnded = await unsetNotesOf({ state: "closed" });
+    const isElsewhere = await unsetNotesOf({ remote: { folder: "/w" } });
+    expect({ atWork, hasEnded, isElsewhere }).toEqual({
+      atWork: ["No folderSet"],
+      hasEnded: [],
+      isElsewhere: [],
+    });
   });
 
   it.each([
