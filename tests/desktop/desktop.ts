@@ -257,9 +257,7 @@ async function desktop(app: ElectronApplication, page: Page): Promise<Desktop> {
     opened: async () => (await recorded()).opened,
     counts: async () => (await recorded()).counts,
     pagePid: () =>
-      app.evaluate(
-        ({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.webContents.getOSProcessId() ?? 0,
-      ),
+      app.evaluate(({ webContents }) => webContents.getAllWebContents()[0]?.getOSProcessId() ?? 0),
   };
 }
 

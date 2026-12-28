@@ -301,6 +301,7 @@ by hand, the installed app ran on a Mac that no one sat at (macOS 26, Apple sili
 held, its notice showed, a stand-in for the daemon was opened from its socket, the page got ⌘N, ⌘T
 and ⌘W, and ⌘ with = and 0 zoomed. Not seen yet, and known only from Electron's source and
 documentation: on a Mac, notifications, the count drawn on the Dock and a click there; on Wayland,
+where the suite's desktop has no keyboard, whether the page has the keys as the window opens, and
 whether the desktop gives the window the focus when the app is started again.
 
 **The desktop app is the install.** One download per platform carries Electron and the four

@@ -13,7 +13,7 @@ test.afterEach(async () => {
 });
 
 const isShown = ({ app }: Desktop) =>
-  app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.isVisible() ?? false);
+  app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows()[0]?.isVisible() ?? false);
 
 /** How many seccomp filters hold the process `pid`. */
 const filters = (pid: number) =>
@@ -234,11 +234,11 @@ test("gives the page every key, the browser's own among them", async ({ desktop 
 
 /** Presses Ctrl with each of `keys` as the system would, ahead of the page, and gives its scale. */
 async function pressed({ app, page }: Desktop, ...keys: string[]) {
-  await app.evaluate(({ BrowserWindow }, codes) => {
-    const [window] = BrowserWindow.getAllWindows();
+  await app.evaluate(({ webContents }, codes) => {
+    const [shown] = webContents.getAllWebContents();
     for (const keyCode of codes) {
       for (const type of ["keyDown", "keyUp"] as const) {
-        window?.webContents.sendInputEvent({ type, keyCode, modifiers: ["control"] });
+        shown?.sendInputEvent({ type, keyCode, modifiers: ["control"] });
       }
     }
   }, keys);
@@ -263,16 +263,16 @@ test("zooms the page on Ctrl with + and -, keeps it for the next start, and undo
 
 /** Where the window is and how large. */
 const bounds = ({ app }: Desktop) =>
-  app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.getBounds());
+  app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows()[0]?.getBounds());
 const size = async (running: Desktop) => {
   const { width, height } = (await bounds(running)) ?? {};
   return { width, height };
 };
 const isFullScreen = ({ app }: Desktop) =>
-  app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.isFullScreen());
+  app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows()[0]?.isFullScreen());
 const setFullScreen = ({ app }: Desktop, to: boolean) =>
-  app.evaluate(({ BrowserWindow }, full) => {
-    BrowserWindow.getAllWindows()[0]?.setFullScreen(full);
+  app.evaluate(({ BaseWindow }, full) => {
+    BaseWindow.getAllWindows()[0]?.setFullScreen(full);
   }, to);
 
 const PLACED = { x: 210, y: 130, width: 900, height: 620 };
@@ -285,8 +285,8 @@ const settled = ({ page }: Desktop) => page.waitForTimeout(1_000);
 async function place(running: Desktop) {
   // The desktop's own first size for the window, on Wayland, would come after this one.
   await settled(running);
-  await running.app.evaluate(({ BrowserWindow }, to) => {
-    BrowserWindow.getAllWindows()[0]?.setBounds(to);
+  await running.app.evaluate(({ BaseWindow }, to) => {
+    BaseWindow.getAllWindows()[0]?.setBounds(to);
   }, PLACED);
   await expect.poll(() => size(running)).toEqual(RESIZED);
   await settled(running);
@@ -322,9 +322,7 @@ async function drawnAt({ page }: Desktop, width: number) {
 async function close({ app }: Desktop) {
   const ended = app.waitForEvent("close");
   // The app may end before it answers this, which then fails; that it ends is what counts.
-  app
-    .evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.close())
-    .catch(() => undefined);
+  app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows()[0]?.close()).catch(() => undefined);
   await ended;
 }
 
@@ -420,6 +418,54 @@ test("opens as it first did when what it kept can't be read", async ({ desktop }
   }
 });
 
+const onKeyboard = { tag: "@keyboard" };
+test(
+  "gives the page the keys as it opens, and again once back",
+  onKeyboard,
+  async ({ desktop }) => {
+    const { origin } = await serve();
+    const running = await desktop.launch(origin);
+    const { app, page } = running;
+    // Playwright tells a page it has the focus whatever the window does, so main is asked.
+    const hasKeys = () =>
+      app.evaluate(({ webContents }) => webContents.getAllWebContents()[0]?.isFocused() ?? false);
+    await expect.poll(hasKeys).toBe(true);
+    await page.getByRole("textbox", { name: "Terminal" }).focus();
+    await app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows()[0]?.hide());
+    await expect.poll(hasKeys).toBe(false);
+    expect(desktop.again().status).toBe(0);
+    await expect.poll(hasKeys).toBe(true);
+    expect(await page.evaluate(() => document.activeElement?.tagName)).toBe("TEXTAREA");
+  },
+);
+
+test("goes by the title of its page", async ({ desktop }) => {
+  const { origin } = await serve();
+  const running = await desktop.launch(origin);
+  const { app, page } = running;
+  await page.evaluate(() => {
+    document.title = "(2) Bazhen";
+  });
+  await expect
+    .poll(() => app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows()[0]?.getTitle()))
+    .toBe("(2) Bazhen");
+});
+
+test("fills with its page, also at another size", async ({ desktop }) => {
+  const { origin } = await serve();
+  const running = await desktop.launch(origin);
+  const { app, page } = running;
+  await place(running);
+  await expect
+    .poll(() => page.evaluate(() => ({ width: innerWidth, height: innerHeight })))
+    .toEqual(
+      await app.evaluate(({ BaseWindow }) => {
+        const { width, height } = BaseWindow.getAllWindows()[0]?.getContentBounds() ?? {};
+        return { width, height };
+      }),
+    );
+});
+
 test("puts the count in the page's title on its icon, and takes it off", async ({ desktop }) => {
   const { origin } = await serve();
   const running = await desktop.launch(origin);
@@ -486,10 +532,10 @@ test("opens a page again that stopped, and lets the notice stand when it stops a
   const { app, page } = await desktop.launch(origin);
   await expect(page.getByRole("heading", { name: "Stand-in" })).toBeVisible();
   // Told by main, as a page whose process is ending answers only once it has ended.
-  await app.evaluate(({ BrowserWindow }) => {
+  await app.evaluate(({ webContents }) => {
     globalThis.went = [];
     globalThis.ended = 0;
-    const shown = BrowserWindow.getAllWindows()[0]?.webContents;
+    const shown = webContents.getAllWebContents()[0];
     shown?.on("did-navigate", (_event, url) => {
       globalThis.went.push(decodeURIComponent(url));
     });
@@ -505,9 +551,10 @@ test("opens a page again that stopped, and lets the notice stand when it stops a
   const ended = () => app.evaluate(() => globalThis.ended);
   // Chromium's own page for this: the process exits. A crash waits on the system's crash handler.
   const kill = () =>
-    app.evaluate(({ BrowserWindow }) => {
-      BrowserWindow.getAllWindows()[0]
-        ?.webContents.loadURL("chrome://kill")
+    app.evaluate(({ webContents }) => {
+      webContents
+        .getAllWebContents()[0]
+        ?.loadURL("chrome://kill")
         .catch(() => undefined);
     });
   // Again if the process didn't end: one sent just as the page came once never reached its process,
@@ -532,7 +579,7 @@ test("opens a page again that stopped, and lets the notice stand when it stops a
 test("brings the running window up when it is started again", async ({ desktop }) => {
   const { origin } = await serve();
   const running = await desktop.launch(origin);
-  await running.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.hide());
+  await running.app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows()[0]?.hide());
   expect(await isShown(running)).toBe(false);
   expect(desktop.again().status).toBe(0);
   await expect.poll(() => isShown(running)).toBe(true);
@@ -542,7 +589,7 @@ test("brings the running window up when it is started again", async ({ desktop }
 test("comes up when a notification takes its page to Needs you", async ({ desktop }) => {
   const { origin } = await serve();
   const running = await desktop.launch(origin);
-  await running.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.hide());
+  await running.app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows()[0]?.hide());
   await running.page.evaluate(() => history.pushState(null, "", "/tasks"));
   expect(await isShown(running)).toBe(false);
   await running.page.evaluate(() => history.pushState(null, "", "/needs-you"));
