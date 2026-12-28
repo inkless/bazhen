@@ -3,12 +3,13 @@
 
 use std::collections::BTreeMap;
 
+use bazhen_core::text::hidden;
 use bazhen_harness::takes_launcher;
 use bazhen_protocol::agents::HarnessId;
 use bazhen_protocol::names::{LAUNCHER_NAME_RULE, LauncherName, MODEL_NAME_RULE, ModelName};
 use toml::de::DeValue;
 
-use crate::programs::{hidden, holds_hidden};
+use crate::programs::holds_hidden;
 
 /// The most launchers the file may name.
 const LAUNCHERS_MAX: usize = 16;

@@ -655,6 +655,7 @@ pub enum ApprovalDetailField {
     Path,
     Cwd,
     Files,
+    Input,
 }
 
 /// The files a permission request would change, a renamed one by both its names.
@@ -676,6 +677,38 @@ impl fmt::Debug for ApprovalFiles {
         f.debug_struct("ApprovalFiles")
             .field("names", &names.len())
             .field("total", total)
+            .finish()
+    }
+}
+
+/// Something a tool is called with, by its name there.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "ApprovalInput")]
+pub struct ApprovalInput {
+    pub name: String,
+    /// Text as it is, and any other value as JSON.
+    pub text: String,
+    /// Whether `text` is only the start of it.
+    pub cut: bool,
+    /// Whether it takes away a guard the tool has otherwise, such as its sandbox.
+    pub loosens: bool,
+}
+
+/// It may hold a secret, its name too: only how long each is is said.
+impl fmt::Debug for ApprovalInput {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Self {
+            name,
+            text,
+            cut,
+            loosens,
+        } = self;
+        f.debug_struct("ApprovalInput")
+            .field("name", &name.len())
+            .field("text", &text.len())
+            .field("cut", cut)
+            .field("loosens", loosens)
             .finish()
     }
 }
@@ -707,6 +740,18 @@ pub struct ApprovalDetail {
         schemars(with = "crate::schema::Required<ApprovalFiles>")
     )]
     pub files: Option<ApprovalFiles>,
+    /// What else the tool is called with, what loosens a guard first; empty for a request asked
+    /// before the daemon kept it.
+    #[serde(default)]
+    pub input: Vec<ApprovalInput>,
+    /// Why, in the agent's own words: its claim, never a fact of the request.
+    #[serde(default)]
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
+    pub says: Option<String>,
+    /// Whether the item's summary says all of `command`, or of `path` where there is none, so that
+    /// a screen needn't say it again.
+    #[serde(default)]
+    pub titled: bool,
     pub cut: Vec<ApprovalDetailField>,
 }
 
@@ -719,6 +764,9 @@ impl fmt::Debug for ApprovalDetail {
             path,
             cwd,
             files,
+            input,
+            says,
+            titled,
             cut,
         } = self;
         f.debug_struct("ApprovalDetail")
@@ -727,6 +775,9 @@ impl fmt::Debug for ApprovalDetail {
             .field("path", &path.as_ref().map(|_| "…"))
             .field("cwd", &cwd.as_ref().map(|_| "…"))
             .field("files", files)
+            .field("input", input)
+            .field("says", &says.as_ref().map(|_| "…"))
+            .field("titled", titled)
             .field("cut", cut)
             .finish()
     }
@@ -970,6 +1021,7 @@ crate::object::objects!(
     AskedQuestion,
     AnswerOption,
     ApprovalFiles,
+    ApprovalInput,
     Attention,
     SendMessageRequest,
     SendMessageResponse,

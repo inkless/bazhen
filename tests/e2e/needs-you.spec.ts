@@ -244,7 +244,8 @@ test("shows a paired browser the command an approval asks to run, as its owner i
     .getByRole("listitem")
     .filter({ hasText: "ship detail" });
   await expect(row.getByRole("button", { name: "Allow" })).toBeVisible();
-  await expect(row.locator("code")).toHaveText("ship detail");
+  await expect(row.getByRole("heading")).toHaveText("ship detail");
+  await expect(row.locator("code"), "and says it once").toHaveCount(0);
 });
 
 test("counts what's open on the page's title, and clears it once nothing is", async ({ page }) => {

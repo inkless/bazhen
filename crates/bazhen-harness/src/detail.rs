@@ -2,7 +2,8 @@
 
 use std::fmt;
 
-use bazhen_protocol::mail::{ApprovalDetail, ApprovalDetailField, ApprovalFiles};
+use bazhen_core::text::fit_inputs;
+use bazhen_protocol::mail::{ApprovalDetail, ApprovalDetailField, ApprovalFiles, ApprovalInput};
 
 use crate::js::Js;
 use crate::text::{utf16_len, whole};
@@ -11,6 +12,11 @@ use crate::text::{utf16_len, whole};
 const TOOL_MAX: usize = 256;
 /// The longest command, path or directory kept, in UTF-16 units: a path as long as Linux takes.
 const TEXT_MAX: usize = 4096;
+/// The longest an agent's own words are kept, in UTF-16 units.
+const SAYS_MAX: usize = 300;
+
+/// What a tool is called with that takes a guard away, unless it is false.
+const LOOSENS: [&str; 2] = ["dangerouslyDisableSandbox", "additionalPermissions"];
 
 /// What a request for `tool` asks to do, each field cut to its length and named in `cut` if it was.
 pub(crate) fn approval(
@@ -37,8 +43,47 @@ pub(crate) fn approval(
         path,
         cwd,
         files: None,
+        input: Vec::new(),
+        says: None,
+        titled: false,
         cut,
     }
+}
+
+/// `detail` with what else the request asks, `fields`, each by its name, what loosens a guard
+/// first, and named in `cut` where they are not all of it.
+pub(crate) fn with_input<'a>(
+    mut detail: ApprovalDetail,
+    fields: impl IntoIterator<Item = (&'a str, &'a Js)>,
+) -> ApprovalDetail {
+    let loosens =
+        |(name, value): &(&str, &Js)| LOOSENS.contains(name) && !matches!(value, Js::Bool(false));
+    let input = fields.into_iter().map(|field| (loosens(&field), field));
+    detail.input = input
+        .map(|(loosens, (name, value))| ApprovalInput {
+            name: name.to_owned(),
+            text: value
+                .as_str()
+                .map_or_else(|| value.stringify(), str::to_owned),
+            cut: false,
+            loosens,
+        })
+        .collect();
+    detail.input.sort_by_key(|input| !input.loosens);
+    if fit_inputs(&mut detail.input, TEXT_MAX, char::len_utf16) {
+        detail.cut.push(ApprovalDetailField::Input);
+    }
+    detail
+}
+
+/// `words` as what an agent says of its request, cut where they are long; none for blank ones.
+pub(crate) fn says(words: &str) -> Option<String> {
+    let words = words.trim();
+    let kept = whole(words, SAYS_MAX);
+    if kept.len() < words.len() {
+        return Some(format!("{kept}…"));
+    }
+    (!words.is_empty()).then(|| words.to_owned())
 }
 
 /// What a request asks beside what its [`ApprovalDetail`] shows, as JSON.

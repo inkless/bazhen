@@ -6,32 +6,32 @@ import type { HeldTask } from "../../subjects/fleet.ts";
 import { NotebookContext } from "../../shell/addresses.ts";
 import { FakeApp } from "../app.fixture.tsx";
 import { ClosedRowView, NeedRowView } from "./NeedRowView.tsx";
-import { NOTICE, agentOf, answered, needRow } from "./needs.fixture.ts";
+import { NOTICE, NO_MORE, agentOf, answered, inputOf, needRow } from "./needs.fixture.ts";
 import "./needs-you.css";
 
 export default { title: "Need row", component: NeedRowView } satisfies StoryMeta;
 
 const NOW = Date.parse("2026-12-20T10:05:00Z");
 
+type Detail = NonNullable<NeedRow["detail"]>;
+
 /** No story moves a row. */
 const still = () => false;
 
-const bash = (
-  command: string,
-  cut: NonNullable<NeedRow["detail"]>["cut"] = [],
-): NeedRow["detail"] => ({
+const bash = (command: string, cut: NonNullable<NeedRow["detail"]>["cut"] = []): Detail => ({
   command,
   cut,
   cwd: "/home/dev/api",
   files: null,
   path: null,
   tool: "Bash",
+  ...NO_MORE,
 });
 
 const ALLOW_OR_DENY = needRow("allow-or-deny", {
   actions: ["allow", "deny"],
-  summary: "Run the migration against staging",
-  detail: bash("pnpm db:migrate --env staging"),
+  summary: "pnpm db:migrate --env staging",
+  detail: { ...bash("pnpm db:migrate --env staging"), titled: true },
   refusesAt: "2026-12-20T10:30:00Z",
 });
 
@@ -114,7 +114,7 @@ export const Approvals = () => (
         agentLabel: "web (3f9a2c)",
         agentShortLabel: "3f9a2c",
         project: "web",
-        summary: "Edit a file",
+        summary: "Edit apps/web/src/main.tsx",
         detail: {
           command: null,
           cut: [],
@@ -122,6 +122,7 @@ export const Approvals = () => (
           files: null,
           path: "apps/web/src/main.tsx",
           tool: "Edit",
+          ...NO_MORE,
         },
       }),
       needRow("summary", {
@@ -151,9 +152,73 @@ const changing = (names: string[], total: number | null): NeedRow["detail"] => (
   files: { names, total },
   path: null,
   tool: "fileChange",
+  ...NO_MORE,
 });
 
 const DEEP = "/home/dev/api/packages/billing/src/invoices";
+
+const asked = (summary: string, tool: string, over: Partial<Detail> = {}) =>
+  needRow(summary, {
+    actions: ["allow", "deny"],
+    summary,
+    detail: {
+      ...NO_MORE,
+      command: null,
+      cut: [],
+      cwd: null,
+      files: null,
+      path: null,
+      tool,
+      ...over,
+    },
+  });
+
+/**
+ * What each harness asks, by a title that says it: a line the title has all of, a script out of
+ * the sandbox, an edit, a page, an MCP server's tool, and a file too long to show.
+ */
+export const Titles = () => (
+  <Rows
+    rows={[
+      asked("npm publish --tag latest", "Bash", {
+        ...bash("npm publish --tag latest"),
+        says: "Publish version 0.9.2",
+        titled: true,
+      }),
+      asked("rm -rf build dist \u2026", "Bash", {
+        ...bash("# Clean up\nrm -rf build dist\npnpm install\npnpm build"),
+        input: [
+          inputOf("dangerouslyDisableSandbox", "true", { loosens: true }),
+          inputOf("timeout", "600000"),
+        ],
+        says: "Build it again from nothing",
+      }),
+      asked("Edit src/upload.ts", "Edit", {
+        cwd: "/home/dev/api",
+        path: "/home/dev/api/src/upload.ts",
+        input: [
+          inputOf("old_string", "const TRIES = 1;"),
+          inputOf("new_string", "const TRIES = 5;\nconst WAIT_MS = 200;"),
+        ],
+      }),
+      asked("Fetch example.com", "WebFetch", {
+        input: [
+          inputOf("url", "https://example.com/docs/uploads?part=2"),
+          inputOf("prompt", "How does an upload go on after the connection drops?"),
+        ],
+      }),
+      asked("linear: create issue", "mcp__linear__create_issue", {
+        input: [inputOf("title", "Uploads stop at 2 GB"), inputOf("labels", '["bug"]')],
+      }),
+      asked("Write docs/uploads.md", "Write", {
+        cwd: "/home/dev/api",
+        path: "/home/dev/api/docs/uploads.md",
+        input: [inputOf("content", "An upload is sent in parts. ".repeat(12), { cut: true })],
+        cut: ["input"],
+      }),
+    ]}
+  />
+);
 
 /** Files to change: two, more than fit, and none known. */
 export const FileChanges = () => (
@@ -161,12 +226,12 @@ export const FileChanges = () => (
     rows={[
       needRow("two", {
         actions: ["allow", "deny"],
-        summary: "Change files",
+        summary: "Change 2 files",
         detail: changing([`${DEEP}/totals.ts`, `${DEEP}/totals.test.ts`], 2),
       }),
       needRow("many", {
         actions: ["allow", "deny"],
-        summary: "Change files: rename the invoice fields",
+        summary: "Change 310 files",
         detail: changing(
           Array.from({ length: 24 }, (_, n) => `${DEEP}/fields/field-${n + 1}.ts`),
           310,
@@ -296,7 +361,7 @@ export const CutShort = () => (
     rows={[
       needRow("command", {
         actions: ["allow", "deny"],
-        summary: "Seed the staging database",
+        summary: `psql staging -c "${"INSERT INTO t VALUES (1); ".repeat(4)}\u2026`,
         detail: bash(`psql staging -c "${"INSERT INTO t VALUES (1); ".repeat(12)}`, ["command"]),
       }),
       needRow("summary", {

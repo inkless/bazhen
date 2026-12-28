@@ -86,7 +86,7 @@ export const AttentionAction = z.enum(["allow", "deny", "reply", "resend", "dism
 export type AttentionAction = z.infer<typeof AttentionAction>;
 
 /** A field of an approval's detail. */
-export const ApprovalDetailField = z.enum(["tool", "command", "path", "cwd", "files"]);
+export const ApprovalDetailField = z.enum(["tool", "command", "path", "cwd", "files", "input"]);
 export type ApprovalDetailField = z.infer<typeof ApprovalDetailField>;
 
 /** The files a permission request would change, a renamed one by both its names. */
@@ -97,6 +97,18 @@ export const ApprovalFiles = z.object({
   total: z.int().min(0).nullable(),
 });
 export type ApprovalFiles = z.infer<typeof ApprovalFiles>;
+
+/** Something a tool is called with, by its name there. */
+export const ApprovalInput = z.object({
+  name: z.string(),
+  /** Text as it is, and any other value as JSON. */
+  text: z.string(),
+  /** Whether `text` is only the start of it. */
+  cut: z.boolean(),
+  /** Whether it takes away a guard the tool has otherwise, such as its sandbox. */
+  loosens: z.boolean(),
+});
+export type ApprovalInput = z.infer<typeof ApprovalInput>;
 
 /**
  * What a permission request asks to do, as its harness said it. Each field is cut to a length of
@@ -118,6 +130,12 @@ export const ApprovalDetail = z.object({
   cwd: z.string().nullable(),
   /** Null for a request that isn't to change files, and one asked before the daemon kept them. */
   files: ApprovalFiles.nullable().default(null),
+  /** What else the tool is called with; empty for one asked before the daemon kept it. */
+  input: z.array(ApprovalInput).default([]),
+  /** Why, in the agent's own words: its claim, never a fact of the request. */
+  says: z.string().nullable().default(null),
+  /** Whether the summary says all of `command`, or of `path` where there is none. */
+  titled: z.boolean().default(false),
   cut: z.array(ApprovalDetailField),
 });
 export type ApprovalDetail = z.infer<typeof ApprovalDetail>;

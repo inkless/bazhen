@@ -217,7 +217,16 @@
   field-sizing: content;
 }
 
+/* A shell's line: an l there must not pass for a 1. */
+.need-summary[data-line] {
+  font-family: var(--font-family-mono);
+  font-variant-ligatures: none;
+}
+
 .need-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
   margin: 0;
   padding: var(--space-10) var(--space-12);
   border-radius: var(--radius-m);
@@ -231,6 +240,28 @@
 
 .need-detail code {
   font: inherit;
+}
+
+.need-inputs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin: 0;
+}
+
+.need-inputs dt {
+  display: inline;
+  margin-inline-end: 2ch;
+  color: var(--color-text-muted);
+}
+
+.need-inputs dd {
+  display: inline;
+  margin: 0;
+}
+
+.need-inputs [data-loosens] :is(dt, dd) {
+  color: var(--color-tone-caution-fg);
 }
 
 .need-files {

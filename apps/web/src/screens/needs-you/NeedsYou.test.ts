@@ -5,7 +5,16 @@ import { wireId } from "../../subjects/subjects.fixture.ts";
 import { tasksBody } from "../fleet/fleet.fixture.ts";
 import { failureOf } from "./NeedRowView.tsx";
 import { NeedsYouScreen } from "./NeedsYou.tsx";
-import { NOTICE, agentOf, answered, mounted, needRow, needsBody } from "./needs.fixture.ts";
+import {
+  NOTICE,
+  NO_MORE,
+  agentOf,
+  answered,
+  mounted,
+  needRow,
+  needsBody,
+  inputOf,
+} from "./needs.fixture.ts";
 import { becomesNo } from "./waited.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -791,6 +800,7 @@ describe("NeedsYouScreen", () => {
     const { fake, sub, text } = screen();
     const detail = {
       tool: "Bash",
+      ...NO_MORE,
       command: "rm -rf build",
       path: null,
       cwd: "/w",
@@ -804,9 +814,107 @@ describe("NeedsYouScreen", () => {
     ]);
   });
 
+  const LS = {
+    ...NO_MORE,
+    tool: "Bash",
+    command: "ls",
+    path: null,
+    cwd: null,
+    files: null,
+    cut: [],
+  };
+
+  it("says a command once, where the title has all of it, and again where the title is cut", () => {
+    const { fake, sub, row } = screen();
+    const titled = { ...LS, titled: true };
+    const rows = [
+      needRow("title", { summary: "ls", detail: titled }),
+      needRow("box", { summary: "ls", detail: LS }),
+      needRow("cut", { summary: "l", summaryCut: true, detail: titled }),
+      needRow("bare", { summary: "CronList", detail: { ...LS, tool: "CronList", command: null } }),
+      needRow("named", { summary: "x: y", detail: { ...LS, tool: "mcp__x__y", command: null } }),
+    ];
+    act(() => fake.view(sub(1), needsBody(rows)));
+    const shown = (id: string) => [
+      row(id).querySelector(".need-summary")?.textContent,
+      row(id).querySelector(".need-detail")?.textContent,
+    ];
+    expect(["title", "box", "cut", "bare", "named"].map(shown)).toEqual([
+      ["ls", undefined],
+      ["ls", "Bash  ls"],
+      ["l\u2026", "Bash  ls"],
+      ["CronList", undefined],
+      ["x: y", "mcp__x__y"],
+    ]);
+  });
+
+  it("shows what loosens a guard before the command, even one the title has all of", () => {
+    const { fake, sub, row, text } = screen();
+    const input = [
+      inputOf("dangerouslyDisableSandbox", "true", { loosens: true }),
+      inputOf("timeout", "600"),
+    ];
+    const rows = [
+      needRow("long", { detail: { ...LS, input } }),
+      needRow("short", { summary: "ls", detail: { ...LS, input, titled: true } }),
+    ];
+    act(() => fake.view(sub(1), needsBody(rows)));
+    const box = (id: string) => row(id).querySelector(".need-detail")?.textContent;
+    expect(["long", "short"].map(box)).toEqual([
+      "dangerouslyDisableSandboxtrueBash  lstimeout600",
+      "dangerouslyDisableSandboxtruetimeout600",
+    ]);
+    expect(text("[data-need=short] [data-loosens]")).toEqual(["dangerouslyDisableSandboxtrue"]);
+  });
+
+  it("marks an input that is cut, names it above the actions, and spells out what is not drawn", () => {
+    const { fake, sub, text } = screen();
+    const input = [
+      inputOf("file_path", "/w/a\u202eb"),
+      inputOf("content", "one\n\ttwo", { cut: true }),
+    ];
+    const detail = { ...LS, tool: "Write", command: null, input, cut: ["input" as const] };
+    act(() => fake.view(sub(1), needsBody([needRow("a", { detail })])));
+    expect(text("[data-need] .need-inputs dd")).toEqual([
+      "/w/a\\u{202e}b",
+      "one\n\ttwo \u2026 cut short here",
+    ]);
+    expect(text("[data-need] .need-cut")).toEqual([
+      "This request is cut short here, in content. Read all of it in the agent's terminal before you allow it.",
+    ]);
+  });
+
+  it("says the agent's own words as the agent's, below what the request asks", () => {
+    const { fake, sub, text } = screen();
+    const detail = { ...LS, says: "Only a look" };
+    act(() => fake.view(sub(1), needsBody([needRow("a", { detail }), needRow("b")])));
+    expect(text("[data-need] .need-detail + .need-note")).toEqual(["The agent says: Only a look"]);
+    expect(text("[data-need] .need-note")).toHaveLength(1);
+  });
+
+  it("names the path a command is asked to reach, but for one its title ends with", () => {
+    const { fake, sub, row } = screen();
+    const detail = { ...LS, path: "/etc/*" };
+    const rows = [
+      needRow("told", { summary: "Reach outside its folder: /etc/*", detail }),
+      needRow("untold", { summary: "x: y", detail }),
+    ];
+    act(() => fake.view(sub(1), needsBody(rows)));
+    const box = (id: string) => row(id).querySelector(".need-detail")?.textContent;
+    expect(["told", "untold"].map(box)).toEqual(["Bash  ls", "Bash  lspath/etc/*"]);
+  });
+
   it("says above an approval's actions that it is cut short, and where all of it is", () => {
     const { fake, sub, row } = screen();
-    const detail = { tool: "Bash", command: "make", path: null, cwd: null, files: null, cut: [] };
+    const detail = {
+      ...NO_MORE,
+      tool: "Bash",
+      command: "make",
+      path: null,
+      cwd: null,
+      files: null,
+      cut: [],
+    };
     const actions = ["allow", "deny"] as const;
     const rows = [
       needRow("whole", { detail, actions: [...actions] }),
@@ -831,7 +939,7 @@ describe("NeedsYouScreen", () => {
 
   it("names every file a request would change, then how many more it would", () => {
     const { fake, sub, row } = screen();
-    const asked = { tool: "fileChange", command: null, path: null, cwd: null };
+    const asked = { ...NO_MORE, tool: "fileChange", command: null, path: null, cwd: null };
     const names = ["/w/a.rs", "/w/deep/b.rs"];
     const rows = [
       needRow("all", { detail: { ...asked, files: { names, total: 2 }, cut: [] } }),
@@ -855,7 +963,7 @@ describe("NeedsYouScreen", () => {
 
   it("says the files are only in the terminal where it can name none, and never lists none", () => {
     const { fake, sub, row } = screen();
-    const asked = { tool: "fileChange", command: null, path: null, cwd: null };
+    const asked = { ...NO_MORE, tool: "fileChange", command: null, path: null, cwd: null };
     const unnamed = (total: number | null) => ({
       detail: { ...asked, files: { names: [], total }, cut: ["files" as const] },
     });
@@ -881,7 +989,15 @@ describe("NeedsYouScreen", () => {
   it("spells out what a file's name holds that is not drawn, or turns the text around it", () => {
     const { fake, sub, text } = screen();
     const files = { names: ["/w/notes\u202egnp.sh", "/w\n/b\u200b.rs", "/w/\u05d0.rs"], total: 3 };
-    const detail = { tool: "fileChange", command: null, path: null, cwd: null, files, cut: [] };
+    const detail = {
+      ...NO_MORE,
+      tool: "fileChange",
+      command: null,
+      path: null,
+      cwd: null,
+      files,
+      cut: [],
+    };
     act(() => fake.view(sub(1), needsBody([needRow("a", { detail })])));
     expect(text("[data-need] .need-files li")).toEqual([
       "/w/notes\\u{202e}gnp.sh",
@@ -894,7 +1010,15 @@ describe("NeedsYouScreen", () => {
     const { fake, sub, text } = screen();
     const files = { names: [], total: null };
     const cut = ["files" as const];
-    const detail = { tool: "fileChange", command: null, path: null, cwd: null, files, cut };
+    const detail = {
+      ...NO_MORE,
+      tool: "fileChange",
+      command: null,
+      path: null,
+      cwd: null,
+      files,
+      cut,
+    };
     act(() => fake.view(sub(1), needsBody([needRow("a", { detail, summaryCut: true })])));
     expect(text("[data-need] .need-cut")).toEqual([
       "This request is cut short here, and the files it would change are shown only in the agent's terminal. Read all of it there before you allow it.",
@@ -904,7 +1028,15 @@ describe("NeedsYouScreen", () => {
   it("says a folder a change asks to write in is not what allowing it gives", () => {
     const { fake, sub, text } = screen();
     const files = { names: ["/w/a.rs"], total: 1 };
-    const detail = { tool: "fileChange", command: null, path: "/w", cwd: null, files, cut: [] };
+    const detail = {
+      ...NO_MORE,
+      tool: "fileChange",
+      command: null,
+      path: "/w",
+      cwd: null,
+      files,
+      cut: [],
+    };
     act(() => fake.view(sub(1), needsBody([needRow("a", { detail })])));
     expect(text("[data-need] .need-note")).toEqual([
       "It also asks to write anywhere in /w. Allowing it here allows only this change.",
@@ -915,6 +1047,7 @@ describe("NeedsYouScreen", () => {
     const { fake, sub, text } = screen();
     const detail = {
       tool: "Bash",
+      ...NO_MORE,
       command: "make",
       path: null,
       cwd: "/home/dev/api",
@@ -1195,6 +1328,7 @@ describe("the addresses in what an agent asks", () => {
       files: null,
       path: null,
       tool: "Bash",
+      ...NO_MORE,
     };
     const others = [
       needRow("allow", { summary, detail, actions: ["allow", "deny"] }),

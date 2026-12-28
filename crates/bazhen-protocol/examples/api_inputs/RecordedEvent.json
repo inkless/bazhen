@@ -4443,7 +4443,10 @@
             "names": ["/w/lk-198/src/a.rs", "/w/lk-198/src/b.rs"],
             "total": 3
           },
-          "cut": ["command", "cwd", "files"]
+          "input": [{ "name": "timeout", "text": "600", "cut": true, "loosens": false }],
+          "says": "Runs the tests",
+          "titled": true,
+          "cut": ["command", "cwd", "files", "input"]
         }
       }
     }
@@ -4472,7 +4475,18 @@
               "any": [1]
             }
           },
-          "cut": ["command", "cwd", "files"],
+          "input": [
+            {
+              "name": "timeout",
+              "text": "600",
+              "cut": true,
+              "loosens": false,
+              "fieldFromANewerDaemon": { "any": [1] }
+            }
+          ],
+          "says": "Runs the tests",
+          "titled": true,
+          "cut": ["command", "cwd", "files", "input"],
           "fieldFromANewerDaemon": {
             "any": [1]
           }
@@ -4503,6 +4517,9 @@
           "command": null,
           "path": "/w/lk-198/src/a.rs",
           "cwd": null,
+          "input": [],
+          "says": null,
+          "titled": false,
           "cut": ["tool", "path"]
         }
       }

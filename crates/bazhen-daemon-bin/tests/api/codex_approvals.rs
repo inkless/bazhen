@@ -165,7 +165,7 @@ fn names_every_file_a_change_is_to_and_makes_it_once_allowed() {
         let launched = daemon.launch_codex("codex-asker", None)?;
         daemon.prompt(&launched, "[[fake:patch:one.txt two.txt]]")?;
         let item = daemon
-            .open_item_for("Change files")
+            .open_item_for("Change 2 files")
             .map_err(|e| format!("{e}; tool outputs: {:?}", tool_outputs(&model)))?;
         let before = daemon.has_file("one.txt") || daemon.has_file("two.txt");
         daemon.answer(&item, "allow", "allow")?;

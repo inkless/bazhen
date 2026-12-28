@@ -14225,10 +14225,21 @@
               ],
               "total": 3
             },
+            "input": [
+              {
+                "name": "timeout",
+                "text": "600",
+                "cut": true,
+                "loosens": false
+              }
+            ],
+            "says": "Runs the tests",
+            "titled": true,
             "cut": [
               "command",
               "cwd",
-              "files"
+              "files",
+              "input"
             ]
           }
         },
@@ -14249,6 +14260,9 @@
             "path": "/w/lk-198/src/a.rs",
             "cwd": null,
             "files": null,
+            "input": [],
+            "says": null,
+            "titled": false,
             "cut": [
               "tool",
               "path"
@@ -14659,10 +14673,21 @@
               ],
               "total": 3
             },
+            "input": [
+              {
+                "name": "timeout",
+                "text": "600",
+                "cut": true,
+                "loosens": false
+              }
+            ],
+            "says": "Runs the tests",
+            "titled": true,
             "cut": [
               "command",
               "cwd",
-              "files"
+              "files",
+              "input"
             ]
           }
         },
@@ -14683,6 +14708,9 @@
             "path": "/w/lk-198/src/a.rs",
             "cwd": null,
             "files": null,
+            "input": [],
+            "says": null,
+            "titled": false,
             "cut": [
               "tool",
               "path"
@@ -15188,10 +15216,26 @@
                 ]
               }
             },
+            "input": [
+              {
+                "name": "timeout",
+                "text": "600",
+                "cut": true,
+                "loosens": false,
+                "fieldFromANewerDaemon": {
+                  "any": [
+                    1
+                  ]
+                }
+              }
+            ],
+            "says": "Runs the tests",
+            "titled": true,
             "cut": [
               "command",
               "cwd",
-              "files"
+              "files",
+              "input"
             ],
             "fieldFromANewerDaemon": {
               "any": [
@@ -15741,10 +15785,21 @@
               "names": [],
               "total": null
             },
+            "input": [
+              {
+                "name": "timeout",
+                "text": "600",
+                "cut": true,
+                "loosens": false
+              }
+            ],
+            "says": "Runs the tests",
+            "titled": true,
             "cut": [
               "command",
               "cwd",
-              "files"
+              "files",
+              "input"
             ]
           }
         },
@@ -15765,6 +15820,9 @@
             "path": "/w/lk-198/src/a.rs",
             "cwd": null,
             "files": null,
+            "input": [],
+            "says": null,
+            "titled": false,
             "cut": [
               "tool",
               "path"

@@ -4144,7 +4144,8 @@
                               "command",
                               "path",
                               "cwd",
-                              "files"
+                              "files",
+                              "input"
                             ],
                             "type": "string"
                           },
@@ -4188,11 +4189,49 @@
                           ],
                           "default": null
                         },
+                        "input": {
+                          "default": [],
+                          "items": {
+                            "properties": {
+                              "cut": {
+                                "type": "boolean"
+                              },
+                              "loosens": {
+                                "type": "boolean"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "text": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "text",
+                              "cut",
+                              "loosens"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
                         "path": {
                           "type": [
                             "string",
                             "null"
                           ]
+                        },
+                        "says": {
+                          "default": null,
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "titled": {
+                          "default": false,
+                          "type": "boolean"
                         },
                         "tool": {
                           "type": "string"

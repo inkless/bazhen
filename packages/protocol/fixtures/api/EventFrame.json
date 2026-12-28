@@ -14214,10 +14214,21 @@
               ],
               "total": 3
             },
+            "input": [
+              {
+                "name": "timeout",
+                "text": "600",
+                "cut": true,
+                "loosens": false
+              }
+            ],
+            "says": "Runs the tests",
+            "titled": true,
             "cut": [
               "command",
               "cwd",
-              "files"
+              "files",
+              "input"
             ]
           }
         }
@@ -14241,7 +14252,8 @@
             "cut": [
               "command",
               "cwd",
-              "files"
+              "files",
+              "input"
             ],
             "cwd": "/w/lk-198",
             "files": {
@@ -14251,7 +14263,17 @@
               ],
               "total": 3
             },
+            "input": [
+              {
+                "cut": true,
+                "loosens": false,
+                "name": "timeout",
+                "text": "600"
+              }
+            ],
             "path": null,
+            "says": "Runs the tests",
+            "titled": true,
             "tool": "Bash"
           },
           "kind": "approval",
@@ -14299,10 +14321,26 @@
                 ]
               }
             },
+            "input": [
+              {
+                "name": "timeout",
+                "text": "600",
+                "cut": true,
+                "loosens": false,
+                "fieldFromANewerDaemon": {
+                  "any": [
+                    1
+                  ]
+                }
+              }
+            ],
+            "says": "Runs the tests",
+            "titled": true,
             "cut": [
               "command",
               "cwd",
-              "files"
+              "files",
+              "input"
             ],
             "fieldFromANewerDaemon": {
               "any": [
@@ -14346,14 +14384,25 @@
             "cut": [
               "command",
               "cwd",
-              "files"
+              "files",
+              "input"
             ],
             "cwd": "/w/lk-198",
             "files": {
               "names": [],
               "total": null
             },
+            "input": [
+              {
+                "cut": true,
+                "loosens": false,
+                "name": "timeout",
+                "text": "600"
+              }
+            ],
             "path": null,
+            "says": "Runs the tests",
+            "titled": true,
             "tool": "Bash"
           },
           "kind": "approval",
@@ -14392,6 +14441,9 @@
             "command": null,
             "path": "/w/lk-198/src/a.rs",
             "cwd": null,
+            "input": [],
+            "says": null,
+            "titled": false,
             "cut": [
               "tool",
               "path"
@@ -14421,7 +14473,10 @@
             ],
             "cwd": null,
             "files": null,
+            "input": [],
             "path": "/w/lk-198/src/a.rs",
+            "says": null,
+            "titled": false,
             "tool": "Edit"
           },
           "kind": "approval",
@@ -14484,7 +14539,10 @@
             "cut": [],
             "cwd": null,
             "files": null,
+            "input": [],
             "path": null,
+            "says": null,
+            "titled": false,
             "tool": "Bash"
           },
           "kind": "approval",

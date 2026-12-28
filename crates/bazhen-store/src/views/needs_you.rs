@@ -4,6 +4,7 @@
 
 use std::cmp::Reverse;
 
+use bazhen_core::text::{fit_inputs, inputs_width};
 use bazhen_protocol::ids::{AgentId, AttentionId};
 use bazhen_protocol::mail::{
     ApprovalDetail, ApprovalDetailField, ApprovalFiles, AttentionAction, AttentionCloseReason,
@@ -16,10 +17,10 @@ use bazhen_protocol::notices::{
 };
 use bazhen_protocol::programs::APPROVER;
 use bazhen_protocol::views::{
-    CLOSED_MAX, CLOSED_SUMMARY_MAX_BYTES, DETAIL_COMMAND_MAX_BYTES, DETAIL_PATH_MAX_BYTES,
-    DETAIL_TOOL_MAX_BYTES, NEED_QUESTION_MAX_BYTES, NEED_SUMMARY_MAX_BYTES, NeedRow, NeedSource,
-    NeedsYouArgs, NeedsYouFields, NeedsYouLists, NeedsYouView, OPEN_SHOWN, ROW_TEXT_MAX_BYTES,
-    Tone, agent_label, agent_short_label, short_id,
+    CLOSED_MAX, CLOSED_SUMMARY_MAX_BYTES, DETAIL_COMMAND_MAX_BYTES, DETAIL_INPUT_MIN_BYTES,
+    DETAIL_PATH_MAX_BYTES, DETAIL_SAYS_MAX_BYTES, DETAIL_TOOL_MAX_BYTES, NEED_QUESTION_MAX_BYTES,
+    NEED_SUMMARY_MAX_BYTES, NeedRow, NeedSource, NeedsYouArgs, NeedsYouFields, NeedsYouLists,
+    NeedsYouView, OPEN_SHOWN, ROW_TEXT_MAX_BYTES, Tone, agent_label, agent_short_label, short_id,
 };
 
 use super::{ViewError, ViewerClass, cut, cut_exact, json_bytes};
@@ -366,7 +367,11 @@ fn item_need(row: ItemRow, kinds: &Kinds, view: &dyn AttentionView) -> Result<Ne
                 .open
                 .then(|| kept_detail(row.detail.as_deref()))
                 .flatten()
-                .map(shown_detail),
+                .map(shown_detail)
+                .map(|detail| ApprovalDetail {
+                    titled: detail.titled && !summary_cut,
+                    ..detail
+                }),
             asks: kept_asks(row.asks.as_deref()),
         },
     })
@@ -420,15 +425,16 @@ fn shown_detail(mut detail: ApprovalDetail) -> ApprovalDetail {
         path,
         cwd,
         files,
+        input,
+        says,
+        titled: _,
         cut,
     } = &mut detail;
+    let kept_for_input = inputs_width(input, json_bytes).min(DETAIL_INPUT_MIN_BYTES);
+    let most = DETAIL_COMMAND_MAX_BYTES - kept_for_input;
     let fields = [
         (Some(tool), DETAIL_TOOL_MAX_BYTES, ApprovalDetailField::Tool),
-        (
-            command.as_mut(),
-            DETAIL_COMMAND_MAX_BYTES,
-            ApprovalDetailField::Command,
-        ),
+        (command.as_mut(), most, ApprovalDetailField::Command),
         (
             path.as_mut(),
             DETAIL_PATH_MAX_BYTES,
@@ -451,22 +457,53 @@ fn shown_detail(mut detail: ApprovalDetail) -> ApprovalDetail {
         }
     }
     if let Some(files) = files
-        && leaves_files_out(files, command.as_deref())
+        && leaves_files_out(files, command.as_deref(), most)
         && !cut.contains(&ApprovalDetailField::Files)
     {
         cut.push(ApprovalDetailField::Files);
     }
+    let names = files.iter().flat_map(|files| &files.names);
+    let taken = written(command.as_deref().unwrap_or_default())
+        + names.map(|name| name_written(name)).sum::<usize>();
+    let left = DETAIL_COMMAND_MAX_BYTES.saturating_sub(taken);
+    if fit_inputs(input, left, json_bytes) && !cut.contains(&ApprovalDetailField::Input) {
+        cut.push(ApprovalDetailField::Input);
+    }
+    let left = left.saturating_sub(inputs_width(input, json_bytes));
+    *says = says.take().and_then(|words| fitted(words, left));
     detail
 }
 
-/// Keeps the first of `files` that fit together in the room `command` leaves, each whole; whether
-/// that leaves any out.
-fn leaves_files_out(files: &mut ApprovalFiles, command: Option<&str>) -> bool {
-    let written = |text: &str| text.chars().map(json_bytes).sum::<usize>();
-    let quotes_and_comma = 3;
-    let mut room = DETAIL_COMMAND_MAX_BYTES.saturating_sub(command.map_or(0, written));
+/// `words` of an agent's own, cut to `left` and to their most; none where that leaves nothing.
+fn fitted(mut words: String, left: usize) -> Option<String> {
+    let most = left.min(DETAIL_SAYS_MAX_BYTES);
+    if let Some(kept) = cut_exact(&words, most).map(str::len) {
+        let kept = cut_exact(&words, most.saturating_sub('…'.len_utf8())).map_or(kept, str::len);
+        words.truncate(kept);
+        if words.is_empty() {
+            return None;
+        }
+        words.push('…');
+    }
+    Some(words)
+}
+
+/// How many bytes JSON writes `text` as, but for its quotes.
+fn written(text: &str) -> usize {
+    text.chars().map(json_bytes).sum()
+}
+
+/// How many bytes JSON writes a file's `name` as in a list, with its quotes and comma.
+fn name_written(name: &str) -> usize {
+    written(name) + 3
+}
+
+/// Keeps the first of `files` that fit together in what `command` leaves of `room`, each whole;
+/// whether that leaves any out.
+fn leaves_files_out(files: &mut ApprovalFiles, command: Option<&str>, room: usize) -> bool {
+    let mut room = room.saturating_sub(command.map_or(0, written));
     let fits = files.names.iter().map_while(|name| {
-        room = room.checked_sub(written(name) + quotes_and_comma)?;
+        room = room.checked_sub(name_written(name))?;
         Some(())
     });
     let (fits, all) = (fits.count(), files.names.len());

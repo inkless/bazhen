@@ -30,6 +30,24 @@ export const NOTICE = {
   project: null,
 } as const;
 
+/** What an approval's detail says besides, where it says nothing more. */
+export const NO_MORE = {
+  input: [],
+  says: null,
+  titled: false,
+} satisfies Partial<NonNullable<NeedRow["detail"]>>;
+
+type Input = NonNullable<NeedRow["detail"]>["input"][number];
+
+/** One thing a tool is called with, whole and harmless, or what `over` makes of it. */
+export const inputOf = (name: string, text: string, over: Partial<Input> = {}): Input => ({
+  name,
+  text,
+  cut: false,
+  loosens: false,
+  ...over,
+});
+
 /** An open approval of agent "api" of "web", or what `over` makes of it. */
 export function needRow(id: string, over: Partial<NeedRow> = {}): NeedRow {
   return {

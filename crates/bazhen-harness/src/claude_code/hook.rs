@@ -5,6 +5,7 @@ use super::APPROVAL_WAIT_MS;
 use crate::detail::ToolInput;
 use crate::js::Js;
 use crate::text::{count, iso_of_unix_seconds, question, utf16_len, whole};
+use crate::title::{self, Title};
 use crate::{
     Gate, HarnessActivity, Held, Ingested, Keyed, LimitStop, Observed, Origin, Reply, SentMessage,
     SessionRef, ToolKey,
@@ -425,12 +426,15 @@ pub(super) fn read_hook(event: &str, payload: &Js) -> Hook {
                 tool: tool_key(payload),
             }
         }
-        "PermissionRequest" => Hook::Permission {
-            summary: approval_summary(payload),
-            tool: tool_key(payload),
-            detail: approval_detail(payload),
-            input: approval_input(payload),
-        },
+        "PermissionRequest" => {
+            let (summary, detail) = approval_of(payload);
+            Hook::Permission {
+                summary,
+                tool: tool_key(payload),
+                detail,
+                input: approval_input(payload),
+            }
+        }
         "UserPromptSubmit" => Hook::PromptStarted {
             prompt: str_field(payload, "prompt").unwrap_or_default().to_owned(),
             prompt_id: prompt_id_of(payload),
@@ -620,30 +624,86 @@ fn question_summary(payload: &Js) -> String {
     }
 }
 
-/// What a permission request is for, as the inbox shows it.
-fn approval_summary(payload: &Js) -> String {
-    let tool = str_field(payload, "tool_name").unwrap_or("A tool");
-    let input = match payload.field("tool_input") {
-        None | Some(Js::Null) => "{}".to_owned(),
-        Some(input) => input.stringify(),
+/// Claude Code's tools that run a shell's line, and what stands before it in a title.
+const RUNS: [(&str, &str); 3] = [
+    ("Bash", ""),
+    ("Monitor", "Monitor: "),
+    ("PowerShell", "PowerShell: "),
+];
+
+/// What names the file or folder a tool acts on.
+const PATHS: [&str; 3] = ["file_path", "notebook_path", "path"];
+
+/// What a permission request asks, as the inbox shows it: its title, and none of the rest without
+/// a tool name to say whose it is.
+fn approval_of(payload: &Js) -> (String, Option<ApprovalDetail>) {
+    let Some(tool) = str_field(payload, "tool_name") else {
+        return ("Use a tool".to_owned(), None);
     };
-    format!("{tool}: {}", whole(&input, 300))
+    let given = payload.field("tool_input");
+    let input = |name| given.and_then(|given| str_field(given, name));
+    let cwd = str_field(payload, "cwd");
+    let command = input("command");
+    let path = PATHS
+        .into_iter()
+        .find_map(|name| Some((name, input(name)?)));
+    let before = RUNS.iter().find(|(name, _)| *name == tool);
+    let title = match (before, command, path) {
+        (Some((_, before)), Some(line), _) => title::command(before, line),
+        (None, None, Some((_, path))) if mcp_words(tool).is_none() => {
+            title::on_path(verb(tool), path, cwd)
+        }
+        _ => titled(tool, input("url")),
+    };
+    // Only of a tool that runs a line is its description about the request, not a part of it.
+    let says = before
+        .and_then(|_| input("description"))
+        .and_then(crate::detail::says);
+    let path_name = path.map(|(name, _)| name);
+    let shown = |name: &str, value: &Js| {
+        let is_shown = name == "command"
+            || Some(name) == path_name
+            || (name == "description" && before.is_some());
+        is_shown && matches!(value, Js::String(_))
+    };
+    let mut detail = crate::detail::approval(tool, command, path.map(|(_, path)| path), cwd);
+    detail.says = says;
+    detail.titled = title.whole;
+    let detail = match given {
+        None | Some(Js::Null) => detail,
+        Some(Js::Object(fields)) => {
+            let rest = fields.iter().filter(|(name, value)| !shown(name, value));
+            crate::detail::with_input(detail, rest.map(|(name, value)| (name.as_str(), value)))
+        }
+        Some(other) => crate::detail::with_input(detail, [("tool_input", other)]),
+    };
+    (title.text, Some(detail))
 }
 
-/// The tool's command, the file it acts on and the directory the agent is in; none without a tool
-/// name to say whose they are.
-fn approval_detail(payload: &Js) -> Option<ApprovalDetail> {
-    let tool = str_field(payload, "tool_name")?;
-    let input = |name| payload.field("tool_input").and_then(|i| str_field(i, name));
-    let path = ["file_path", "notebook_path", "path"]
-        .into_iter()
-        .find_map(input);
-    Some(crate::detail::approval(
-        tool,
-        input("command"),
-        path,
-        str_field(payload, "cwd"),
-    ))
+/// The title of a request for `tool`, which neither runs a line nor acts on a file.
+fn titled(tool: &str, url: Option<&str>) -> Title {
+    match (tool, url) {
+        ("WebFetch", Some(url)) => title::fetch(url),
+        ("WebSearch", _) => Title::words("Search the web"),
+        ("ExitPlanMode", _) => Title::words("Go ahead with its plan"),
+        _ => Title::words(mcp_words(tool).as_deref().unwrap_or(tool)),
+    }
+}
+
+/// What a tool does to a file, as a title says it.
+fn verb(tool: &str) -> &str {
+    match tool {
+        "MultiEdit" | "NotebookEdit" => "Edit",
+        _ => tool,
+    }
+}
+
+/// An MCP server's tool in words, `linear: create issue`; none for any other.
+fn mcp_words(tool: &str) -> Option<String> {
+    let (server, name) = tool.strip_prefix("mcp__")?.split_once("__")?;
+    let words = |name: &str| name.replace('_', " ").trim().to_owned();
+    let (server, name) = (words(server), words(name));
+    (!server.is_empty() && !name.is_empty()).then(|| format!("{server}: {name}"))
 }
 
 /// What the tool is called with but for the command the detail has; none where that is all.

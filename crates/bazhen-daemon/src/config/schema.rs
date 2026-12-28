@@ -5,6 +5,7 @@
 
 use std::cell::RefCell;
 
+use bazhen_core::text::{hidden, unprintable};
 use bazhen_harness::one_answer_model;
 use bazhen_protocol::agents::{COMPACT_WINDOW_TOKENS, HarnessId};
 use bazhen_protocol::daemon::COMPUTER_NAME_MAX;
@@ -23,10 +24,9 @@ use super::{
     DENY_AFTER_MINUTES_MAX, FileConfig, HOLDER_MAX_HISTORY_LINES, HTTPS_ONLY, LOOPBACK_ONLY,
     Listen, NOT_A_RUNTIME, NamedProgram, NamedPrograms, PairingMode, RemindAt, Shell, sizes,
 };
-use crate::devices::unprintable;
 use crate::keep::{Rule, When};
 use crate::keys::{KEYS, read_keys};
-use crate::programs::{hidden, holds_hidden};
+use crate::programs::holds_hidden;
 
 /// The largest integer JavaScript holds exactly, and so the furthest a TOML integer may go, in
 /// either direction, as the TypeScript daemon read it.

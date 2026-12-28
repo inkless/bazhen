@@ -1,0 +1,161 @@
+//! Text a person reads before they decide on it: which characters of it don't show, and how what a
+//! request asks is made to fit.
+
+use bazhen_protocol::mail::ApprovalInput;
+
+/// `\p{Cc}` and `\p{Cf}` (as of Unicode 16): control characters, and those that only shape the
+/// text around them.
+#[must_use]
+pub fn control_or_format(c: char) -> bool {
+    c.is_control()
+        || matches!(c as u32,
+            0xad | 0x600..=0x605 | 0x61c | 0x6dd | 0x70f | 0x890..=0x891 | 0x8e2 | 0x180e
+            | 0x200b..=0x200f | 0x202a..=0x202e | 0x2060..=0x2064 | 0x2066..=0x206f | 0xfeff
+            | 0xfff9..=0xfffb | 0x110bd | 0x110cd | 0x13430..=0x1343f | 0x1bca0..=0x1bca3
+            | 0x1d173..=0x1d17a | 0xe0001 | 0xe0020..=0xe007f)
+}
+
+/// `\p{Cc}`, `\p{Cf}`, `\p{Zl}` and `\p{Zp}`.
+#[must_use]
+pub fn unprintable(c: char) -> bool {
+    control_or_format(c) || matches!(c, '\u{2028}' | '\u{2029}')
+}
+
+/// Whether `c` doesn't show, or shows as a space it isn't.
+#[must_use]
+pub fn hidden(c: char) -> bool {
+    unprintable(c)
+        || (c.is_whitespace() && !c.is_ascii())
+        // A blank braille cell, then `\p{Default_Ignorable_Code_Point}`, as of Unicode 16.
+        || matches!(c as u32,
+            0x2800 | 0xad | 0x34f | 0x61c | 0x115f..=0x1160 | 0x17b4..=0x17b5 | 0x180b..=0x180f
+            | 0x200b..=0x200f | 0x202a..=0x202e | 0x2060..=0x206f | 0x3164 | 0xfe00..=0xfe0f
+            | 0xfeff | 0xffa0 | 0xfff0..=0xfff8 | 0x1bca0..=0x1bca3 | 0x1d173..=0x1d17a
+            | 0xe0000..=0xe0fff)
+}
+
+/// What JSON writes around an input's name and text.
+const AROUND: usize = r#"{"name":"","text":"","cut":false,"loosens":false},"#.len();
+
+/// The most of a text that is never cut: a flag or a number is shown whole, or not at all.
+const SPARED: usize = 16;
+
+/// How much room `inputs` take whole, each character as wide as `width` says.
+pub fn inputs_width(inputs: &[ApprovalInput], width: impl Fn(char) -> usize) -> usize {
+    let texts = inputs.iter().flat_map(|input| [&input.name, &input.text]);
+    AROUND * inputs.len()
+        + texts
+            .flat_map(|text| text.chars())
+            .map(width)
+            .sum::<usize>()
+}
+
+/// Makes `inputs` fit `room` together, each character as wide as `width` says; whether that took
+/// any of them away. The longest text is cut first, from its end, and marked, so that no long one
+/// takes the room of a short one. Only where even their starts don't fit are the last left out.
+pub fn fit_inputs(
+    inputs: &mut Vec<ApprovalInput>,
+    room: usize,
+    width: impl Fn(char) -> usize,
+) -> bool {
+    let measure = |text: &str| text.chars().map(&width).sum::<usize>();
+    let mut left = room;
+    let fits = inputs.iter().map_while(|input| {
+        let least = measure(&input.text).min(SPARED);
+        left = left.checked_sub(AROUND + measure(&input.name) + least)?;
+        Some(())
+    });
+    let fits = fits.count();
+    let mut lost = fits < inputs.len();
+    inputs.truncate(fits);
+
+    let mut long: Vec<usize> = inputs.iter().map(|input| measure(&input.text)).collect();
+    long.retain(|length| *length > SPARED);
+    long.sort_unstable();
+    let mut most = SPARED;
+    let mut sharing = long.len();
+    for length in long {
+        let step = length - most;
+        if step * sharing > left {
+            most += left / sharing;
+            break;
+        }
+        left -= step * sharing;
+        most = length;
+        sharing -= 1;
+    }
+    for input in inputs {
+        let mut written = 0;
+        let end = input.text.char_indices().find_map(|(at, c)| {
+            written += width(c);
+            (written > most).then_some(at)
+        });
+        if let Some(end) = end {
+            input.text.truncate(end);
+            input.cut = true;
+            lost = true;
+        }
+    }
+    lost
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn inputs(texts: &[&str]) -> Vec<ApprovalInput> {
+        texts
+            .iter()
+            .map(|text| ApprovalInput {
+                name: "n".to_owned(),
+                text: (*text).to_owned(),
+                cut: false,
+                loosens: false,
+            })
+            .collect()
+    }
+
+    /// The length each of `texts` keeps in `room` beside what stands around it, and whether it is
+    /// marked cut; then whether anything was taken away.
+    fn fitted(texts: &[&str], room: usize) -> (Vec<(usize, bool)>, bool) {
+        let mut kept = inputs(texts);
+        let lost = fit_inputs(&mut kept, room + (AROUND + 1) * texts.len(), char::len_utf8);
+        let kept = kept.iter().map(|i| (i.text.len(), i.cut)).collect();
+        (kept, lost)
+    }
+
+    #[test]
+    fn cuts_the_longest_input_first_and_marks_it_so_that_a_short_one_stays_whole() {
+        let (long, middle) = ("x".repeat(500), "y".repeat(100));
+        assert_eq!(
+            fitted(&[&long, "true", &middle], 604),
+            (vec![(500, false), (4, false), (100, false)], false)
+        );
+        assert_eq!(
+            fitted(&[&long, "true", &middle], 304),
+            (vec![(200, true), (4, false), (100, false)], true)
+        );
+        assert_eq!(
+            fitted(&[&long, "true", &middle], 104),
+            (vec![(50, true), (4, false), (50, true)], true)
+        );
+    }
+
+    #[test]
+    fn leaves_out_the_last_inputs_only_where_not_even_their_starts_fit() {
+        let long = "x".repeat(500);
+        assert_eq!(
+            fitted(&["true", &long, &long], 36),
+            (vec![(4, false), (16, true), (16, true)], true)
+        );
+        assert_eq!(
+            fitted(&["true", &long, &long], 35),
+            (vec![(4, false), (31 + AROUND + 1, true)], true)
+        );
+    }
+
+    #[test]
+    fn never_cuts_an_input_inside_a_character() {
+        assert_eq!(fitted(&[&"é".repeat(40)], 33), (vec![(32, true)], true));
+    }
+}
