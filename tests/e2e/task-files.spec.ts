@@ -822,7 +822,7 @@ test("keeps the files beside a page as the person left them, for a page of anoth
   await row(`${other.shortId} `).click();
   await row("theirs.md").focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("heading", { name: "Theirs" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Theirs", exact: true })).toBeVisible();
   await expect(files.getByRole("button", { name: "Notebook" })).toHaveAttribute("aria-current");
   await expect(row(`${shortId} `)).toBeVisible();
   await expect(row("theirs.md").locator(":focus")).toHaveCount(1);
