@@ -48,6 +48,14 @@ struct Left {
     /// Whether what its agent left running there is still to be ended. The server is asked once, and
     /// only after a read that finds no agent on the session.
     stop: bool,
+    /// Whether it was logged that it is kept for mail, which each try finds again.
+    said: bool,
+}
+
+/// Logs that `session` of `server` isn't let go of, and `why`: nothing else tells whether the
+/// daemon or the server's other clients have it kept loaded.
+fn kept(server: &ServerId, session: &SessionKey, why: &str) {
+    tracing::info!("bazhen: {server}'s session {} is kept: {why}", session.0);
 }
 
 /// What is asked of a server's sessions.
@@ -217,6 +225,7 @@ impl Releases {
             moved,
             untold: false,
             stop: false,
+            said: false,
         });
         self.push(server, asked, None);
     }
@@ -339,6 +348,7 @@ async fn settle(shared: &Shared, clocks: &Arc<Clocks>, asked: &mut Asked) -> Res
             moved: None,
             untold: *untold,
             stop: *stop,
+            said: false,
         });
     }
     match asked {
@@ -394,6 +404,7 @@ async fn let_go(shared: &Shared, clocks: &Arc<Clocks>, left: &mut Left) -> Resul
     // up, this one perhaps among them.
     let mut locked = channel.locked().await;
     let Some(on) = locked.on() else {
+        kept(server, &left.session, "no connection to its server is up");
         return Ok(());
     };
     let stopping = match shared.hooks.releases.stopping(server) {
@@ -412,11 +423,17 @@ async fn let_go(shared: &Shared, clocks: &Arc<Clocks>, left: &mut Left) -> Resul
             let picked_up = pick_up(shared, clocks, &mut locked, on, agent, left).await;
             return picked_up.map_err(failed(SOON));
         }
+        let why = format!("agent {agent} is on it");
+        kept(server, &left.session, &why);
         return Ok(());
     }
     if let Some(agent) = &left.moved
         && holds_mail(shared, agent).await.map_err(failed(again))?
     {
+        if !std::mem::replace(&mut left.said, true) {
+            let why = format!("mail of agent {agent} may wait there");
+            kept(server, &left.session, &why);
+        }
         return Err(Later {
             wait: again,
             why: None,
@@ -427,6 +444,10 @@ async fn let_go(shared: &Shared, clocks: &Arc<Clocks>, left: &mut Left) -> Resul
     };
     left.untold = true;
     let released = session.release(&left.session, &pickup).await;
+    if let Ok(answer) = &released {
+        let of = &left.session.0;
+        tracing::info!("bazhen: let go of {server}'s session {of}: {answer}");
+    }
     let mut back = on_it(shared, server, &left.session).await;
     if left.stop && matches!(back, Ok(None)) {
         left.stop = false;
@@ -444,7 +465,9 @@ async fn let_go(shared: &Shared, clocks: &Arc<Clocks>, left: &mut Left) -> Resul
         Some(agent) => pick_up(shared, clocks, &mut locked, on, agent, left)
             .await
             .map_err(failed(SOON)),
-        None => released.map_err(|err| failed(again)(err.to_string())),
+        None => released
+            .map(drop)
+            .map_err(|err| failed(again)(err.to_string())),
     }
 }
 
@@ -601,6 +624,7 @@ mod tests {
             moved: None,
             untold: true,
             stop: false,
+            said: false,
         });
         Waiting {
             at,

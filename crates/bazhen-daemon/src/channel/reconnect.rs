@@ -1115,8 +1115,8 @@ mod tests {
             &'a mut self,
             _session: &'a SessionKey,
             _channel: &'a dyn ChannelPort,
-        ) -> BoxFuture<'a, Result<(), ChannelError>> {
-            Box::pin(async { Ok(()) })
+        ) -> BoxFuture<'a, Result<String, ChannelError>> {
+            Box::pin(async { Ok(String::new()) })
         }
 
         fn stop<'a>(

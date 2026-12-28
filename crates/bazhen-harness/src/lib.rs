@@ -509,7 +509,7 @@ pub trait Session: Send {
     ) -> BoxFuture<'a, Reloaded>;
     /// Stops the server telling this connection of `session`, which no agent is on any more, so
     /// the server may unload it. One the connection isn't told of already is no error. The session
-    /// is kept: picking it up again brings it back.
+    /// is kept: picking it up again brings it back. What the server answered is told, for the log.
     ///
     /// # Errors
     ///
@@ -518,7 +518,7 @@ pub trait Session: Send {
         &'a mut self,
         session: &'a SessionKey,
         channel: &'a dyn ChannelPort,
-    ) -> BoxFuture<'a, Result<(), ChannelError>>;
+    ) -> BoxFuture<'a, Result<String, ChannelError>>;
     /// Ends what the server runs in `session`, whose agent's program has ended: its turn, and every
     /// command left running there, those put in the background too. Nothing running there is no
     /// error. A subagent's work is its own session's ([`Session::subagents`]).

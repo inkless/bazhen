@@ -4023,6 +4023,81 @@ fn keeps_the_thread_an_agent_moved_off_until_the_mail_its_server_holds_there_is_
 }
 
 #[test]
+fn logs_what_its_server_answered_as_it_let_go_of_a_thread() {
+    let said = crate::shells::tests::Said::default();
+    let _logging = said.logging();
+    let f = releasing();
+    runtime().block_on(async {
+        let mut server = releasing_up(&f).await;
+        exits(&f, &f.agent).await;
+        let asked = told(&mut server).await;
+        unsubscribed(&mut server, &asked).await;
+        all_asked(&mut server, &[]).await;
+    });
+    let line = format!("bazhen: let go of codex's session {STUB_SESSION}: unsubscribed");
+    assert_eq!(said.times(&line), 1, "{}", said.text());
+}
+
+#[test]
+fn logs_which_agent_a_thread_is_kept_for() {
+    let said = crate::shells::tests::Said::default();
+    let _logging = said.logging();
+    let f = releasing();
+    let bob = f.launched("k-2", "bob");
+    runtime().block_on(async {
+        let mut server = releasing_up(&f).await;
+        exits(&f, &f.agent).await;
+        quiet(&mut server).await;
+    });
+    let line = format!("bazhen: codex's session {STUB_SESSION} is kept: agent {bob} is on it");
+    assert_eq!(said.times(&line), 1, "{}", said.text());
+}
+
+#[test]
+fn logs_that_a_thread_is_kept_while_no_connection_to_its_server_is_up() {
+    let said = crate::shells::tests::Said::default();
+    let _logging = said.logging();
+    let f = releasing();
+    let line = format!(
+        "bazhen: codex's session {STUB_SESSION} is kept: no connection to its server is up"
+    );
+    runtime().block_on(async {
+        drop(releasing_up(&f).await);
+        exits(&f, &f.agent).await;
+        let logged = async {
+            while said.times(&line) == 0 {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        };
+        // Judged below, with all that was logged.
+        let _ = tokio::time::timeout(SETTLES, logged).await;
+    });
+    assert_eq!(said.times(&line), 1, "{}", said.text());
+}
+
+/// It is looked at again every little while, for as long as the mail waits.
+#[test]
+fn logs_once_that_a_thread_is_kept_for_the_mail_that_may_wait_there() {
+    let said = crate::shells::tests::Said::default();
+    let _logging = said.logging();
+    let f = releasing();
+    f.queued(&f.agent, false);
+    runtime().block_on(async {
+        let (mut server, terminal, generation) = up_on_thread(&f).await;
+        titled(&f, &terminal, generation, OTHER);
+        listed(&mut server, &[OTHER]).await;
+        resumed_as(&mut server, OTHER, "idle").await;
+        instructed(&mut server).await;
+        quiet(&mut server).await;
+    });
+    let line = format!(
+        "bazhen: codex's session {THREAD} is kept: mail of agent {} may wait there",
+        f.agent
+    );
+    assert_eq!(said.times(&line), 1, "{}", said.text());
+}
+
+#[test]
 fn lets_go_of_an_ended_agents_thread_though_its_server_holds_mail_there() {
     let f = releasing();
     f.queued(&f.agent, true);
