@@ -100,10 +100,11 @@ describe("a call to another computer", () => {
     const ssh = Object.assign(new EventEmitter(), streams);
     const ends: Ended[] = [];
     callThrough(ssh, { said: () => undefined, ended: (how) => ends.push(how) });
+    const missing = Object.assign(new Error("broken"), { code: "ENOENT" });
     const fails = () => {
       const all: EventEmitter[] = [ssh.stdin, ssh.stdout, ssh.stderr, ssh];
       for (const one of all) {
-        expect(() => one.emit("error", new Error("broken"))).not.toThrow();
+        expect(() => one.emit("error", missing)).not.toThrow();
       }
     };
     fails();
@@ -112,40 +113,71 @@ describe("a call to another computer", () => {
     expect(ends).toEqual([{ code: null, complaint: "", isMissing: true }]);
   });
 
+  it("says why where there is an ssh that can't be started, and there may be no streams", () => {
+    const ssh = new EventEmitter();
+    const ends: Ended[] = [];
+    const made = callThrough(ssh, { said: () => undefined, ended: (how) => ends.push(how) });
+    made.say("a line\n");
+    made.hangUp();
+    ssh.emit("error", Object.assign(new Error("spawn ssh EMFILE"), { code: "EMFILE" }));
+    const complaint = "ssh couldn't be started: spawn ssh EMFILE";
+    expect(ends).toEqual([{ code: null, complaint, isMissing: false }]);
+  });
+
   it("ends with ssh, though a helper of ssh's holds on to its output", async () => {
-    const { ended } = through("sleep 2 & echo bye >&2; exit 1");
+    const { ended } = through("sleep 5 & echo bye >&2; exit 1");
     const before = performance.now();
     expect(await ended()).toMatchObject({ code: 1, complaint: "bye\n" });
-    expect(performance.now() - before).toBeLessThan(1_800);
+    expect(performance.now() - before).toBeLessThan(4_500);
     // A run may leave no process behind.
-    await new Promise((resolve) => setTimeout(resolve, 2_000));
-  });
+    await new Promise((resolve) => setTimeout(resolve, 5_000));
+  }, 15_000);
 });
 
 describe("what ssh is given", () => {
   it("asks nothing, lends nothing, leaves no master, and leads to the one port", () => {
-    const given = argumentsFor("mac", { socket: "/run/1", port: 7900 });
-    expect(given.slice(-5)).toEqual(["-L", "/run/1:127.0.0.1:7900", "--", "mac", COMMAND]);
-    expect(given).toEqual(
-      expect.arrayContaining([
-        "BatchMode=yes",
-        "StrictHostKeyChecking=yes",
-        "ServerAliveInterval=5",
-        "ServerAliveCountMax=2",
-        "ForwardAgent=no",
-        "ControlMaster=no",
-        "ControlPath=none",
-      ]),
-    );
-    expect(argumentsFor("mac", null)).not.toContain("-L");
+    const options = [
+      "IgnoreUnknown=*",
+      "BatchMode=yes",
+      "StrictHostKeyChecking=yes",
+      "ConnectTimeout=10",
+      "ServerAliveInterval=5",
+      "ServerAliveCountMax=2",
+      "ForwardAgent=no",
+      "ForwardX11=no",
+      "Tunnel=no",
+      "PermitLocalCommand=no",
+      "RemoteCommand=none",
+      "ControlMaster=no",
+      "ControlPath=none",
+      "ExitOnForwardFailure=no",
+      "ClearAllForwardings=no",
+      "SessionType=default",
+      "StdinNull=no",
+      "ForkAfterAuthentication=no",
+    ].flatMap((option) => ["-o", option]);
+    const leads = ["-L", "/run/1:127.0.0.1:7900"];
+    const ends = ["--", "mac", COMMAND];
+    expect(argumentsFor("mac", { socket: "/run/1", port: 7900 })).toEqual([
+      "-T",
+      ...options,
+      ...leads,
+      ...ends,
+    ]);
+    expect(argumentsFor("mac", null)).toEqual(["-T", ...options, ...ends]);
   });
 
-  it.each(["mac", "me@mac", "10.0.0.5", "ssh://me@mac:2222", "ssh://[fe80::1%en0]:22", "a_b-c.d"])(
-    "may be %s",
-    (destination) => {
-      expect(isDestination(destination)).toBe(true);
-    },
-  );
+  it.each([
+    "mac",
+    "me@mac",
+    "10.0.0.5",
+    "ssh://me@mac:2222",
+    "ssh://[fe80::1]:22",
+    "fe80::1%en0",
+    "a_b-c.d",
+  ])("may be %s", (destination) => {
+    expect(isDestination(destination)).toBe(true);
+  });
 
   it.each([
     "",
@@ -157,6 +189,11 @@ describe("what ssh is given", () => {
     "mac true",
     "mac\n",
     "$(true)",
+    "ssh://%2doX@mac",
+    "ssh://a%60id%60@mac",
+    "ssh://a%0Aid@mac",
+    "ssh://a%24HOME@mac",
+    "a%24HOME@mac",
     "a@b@c",
     "a/b",
     "m".repeat(256),
@@ -167,7 +204,12 @@ describe("what ssh is given", () => {
 
   it("is the app's environment without Bazhen's own", () => {
     const env = { PATH: "/bin", SSH_AUTH_SOCK: "/a", BAZHEN_TOKEN: "t", ELECTRON_RUN_AS_NODE: "1" };
-    expect(environmentFor(env)).toEqual({ PATH: "/bin", SSH_AUTH_SOCK: "/a" });
+    expect(environmentFor(env)).toEqual({
+      PATH: "/bin",
+      SSH_AUTH_SOCK: "/a",
+      // Or the ssh to a jump host could ask in a window.
+      SSH_ASKPASS_REQUIRE: "never",
+    });
   });
 });
 

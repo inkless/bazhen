@@ -108,17 +108,30 @@ nor changes. So a computer can be added once `ssh <name>` gets in from a termina
 anything:
 
 - **It never asks.** A key with a passphrase must be held by your agent (`ssh-add`), and a computer
-  you never connected to is refused until you ran `ssh <name>` once and said yes to its key.
+  you never connected to is refused until you ran `ssh <name>` once and said yes to its key. When
+  `ssh` isn't let in, the app says so and waits for you to try again. For a jump host (`ProxyJump`)
+  `ssh` starts a second `ssh`, which takes none of the app's options. From OpenSSH 8.4 on it opens no
+  window to ask in, but if you started the app in a terminal, it may ask there.
 - **What you name** is what you type after `ssh`: a name from your config, `host`, `user@host`, or
   `ssh://user@host:port`. No options: those go in your config.
 - **Your own forwards open too.** If your config has `LocalForward` or `RemoteForward` lines for that
-  computer, they open as in a terminal, for as long as the app is connected. One whose port is taken
-  already is left out.
+  computer, they open as in a terminal. One whose port is taken already is left out. `ssh` stays for as
+  long as a program still uses one of them, also after the app has quit. When the app makes a new
+  connection beside one that no longer answers, they may be gone until the connection after that.
+- **Your config may be one that only forwards.** The app needs a command and its own forward to run,
+  so it sets `ClearAllForwardings`, `SessionType`, `StdinNull` and `ForkAfterAuthentication` for
+  itself. An older `ssh` doesn't know the last three, so the app has it pass over what it doesn't
+  know. That holds for your config too: a misspelt line there, which a terminal would name, is passed
+  over. The oldest `ssh` the app works with is OpenSSH 6.7, of 2014, and it knows every option that
+  keeps `ssh` from asking, from trusting a new host and from lending anything.
 - **Nothing of yours is lent** to the other computer: no agent, no X11, no tunnel. No master
   connection is made or used, as any program here could then log in there through it.
 - **Finding `bazhen` there.** It is run by name, and where the short `PATH` of a command over `ssh`
   lacks it, once more by your login shell there.
-- **A lost connection** is noticed within about 15 seconds, and `ssh` ends by itself. The computer you
+- **A lost connection** is noticed within about 15 seconds, and `ssh` ends by itself. The app ends an
+  `ssh` only by closing its input, so one whose command there hangs stays until that ends. The app
+  makes no new connection until then, and says so after 15 seconds.
+- **It tries again by itself** when a connection is lost or `ssh` can't get there. The computer you
   look at is then tried again after 1 second, and up to every 30. One you don't look at and that fell
   silent is tried every 15 minutes, as a try may wake it, and at once when you switch to it or when
   this computer wakes.
@@ -127,17 +140,21 @@ anything:
 <summary>The options, for whoever builds on them</summary>
 
 ```
-ssh -T -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10
+ssh -T -o IgnoreUnknown=* -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10
     -o ServerAliveInterval=5 -o ServerAliveCountMax=2
     -o ForwardAgent=no -o ForwardX11=no -o Tunnel=no
     -o PermitLocalCommand=no -o RemoteCommand=none
     -o ControlMaster=no -o ControlPath=none -o ExitOnForwardFailure=no
+    -o ClearAllForwardings=no -o SessionType=default -o StdinNull=no
+    -o ForkAfterAuthentication=no
     -L <a socket of the app's own>:127.0.0.1:<the port of that Bazhen> -- <destination>
     'command -v bazhen > /dev/null && exec bazhen remote app; exec "$SHELL" -lc "exec bazhen remote app"'
 ```
 
-A destination has letters, digits and `._-%:[]` alone, with one `@` at most, and no part of it begins
-with `-`. The command ends as its input is closed, and `ssh` with it: nothing sends it a signal.
+A destination has letters, digits and `._-:[]` alone, with one `@` at most, and no part of it begins
+with `-`. Only a plain address may hold a `%`, as in `fe80::1%eth0`. The app adds
+`SSH_ASKPASS_REQUIRE=never` to the environment, which OpenSSH knows since 8.4. The command ends as its
+input is closed, and `ssh` with the command: nothing sends either a signal.
 
 </details>
 

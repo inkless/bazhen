@@ -205,6 +205,58 @@ describe("the line to a real Bazhen", () => {
     expect(states.map(({ kind }) => kind)).toEqual(["connecting", "up"]);
   });
 
+  it("stands though the config for that host is one that only forwards", async () => {
+    const only = [
+      "ClearAllForwardings yes",
+      "SessionType none",
+      "StdinNull yes",
+      "ForkAfterAuthentication yes",
+      "IgnoreUnknown UseKeychain",
+      "UseKeychain yes",
+    ];
+    configured(`Host other\n${OTHER}${only.map((line) => `  ${line}\n`).join("")}`);
+    const { line, status, isUp } = await lined("other");
+    await isUp();
+    expect(await status(line.pass())).toBe(200);
+  });
+
+  it("makes no second call while the first doesn't end there, and calls once it has", async () => {
+    const key = join(dir, "stuck");
+    execFileSync("ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-C", "stuck", "-f", key]);
+    // A login that hangs the first time: it says nothing, and doesn't end with its input.
+    const held = `command="mkdir ~/.stuck && exec sleep 55" ${readFileSync(`${key}.pub`, "utf8").trim()}`;
+    there(`echo '${held}' >> ~/.ssh/authorized_keys`);
+    configured(`Host stuck\n${OTHER.replace(/IdentityFile .*/, `IdentityFile ${key}`)}`);
+    const world = openWorld(undefined);
+    ends.push(world.close);
+    const states: State[] = [];
+    let calls = 0;
+    const line = lineTo(
+      { destination: "stuck", daemonId: "", port: 7_911, appId: "", name: "Mac" },
+      () => "PC",
+      {
+        ...world,
+        call: (...how) => {
+          calls += 1;
+          return world.call(...how);
+        },
+      },
+      { stands: (state) => states.push(state), leads: () => undefined, greeted: () => undefined },
+    );
+    ends.push(() => line.close());
+    line.show(true);
+    line.call();
+    const why = "The last ssh to Mac hasn't ended. Once it has, Mac is called again.";
+    await vi.waitFor(() => expect(states.at(-1)).toEqual({ kind: "away", why }), {
+      timeout: 50_000,
+      interval: 100,
+    });
+    expect([calls, sshTo("stuck").length]).toEqual([1, 1]);
+    await vi.waitFor(() => expect(calls).toBe(2), SOON);
+    line.close();
+    await vi.waitFor(() => expect(sshTo("stuck")).toEqual([]), SOON);
+  });
+
   it("tells in words that a key is held to one command", async () => {
     configured(SSH_CONFIG);
     const world = openWorld(undefined);

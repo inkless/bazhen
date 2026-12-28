@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   ANSWER_MS,
   ASLEEP_PAUSE_MS,
+  ENDING_MS,
   FIRST_PAUSE_MS,
   LONGEST_PAUSE_MS,
   PROBE_MS,
+  STOOD_MS,
   type State,
   greetingOf,
   lineTo,
@@ -23,6 +25,8 @@ interface Made {
   readonly forward: Forward | null;
   readonly heard: string[];
   isHungUp: boolean;
+  /** It doesn't end as it is hung up. */
+  isStuck: boolean;
   says(said: object): void;
   prints(text: string): void;
   ends(how?: Partial<Ended>): void;
@@ -67,6 +71,7 @@ function fakeWorld() {
           forward,
           heard: [],
           isHungUp: false,
+          isStuck: false,
           says: (said) => made.prints(`bazhen-remote ${JSON.stringify({ v: 1, ...said })}\n`),
           prints: (text) => hears.said(new TextEncoder().encode(text)),
           ends: (how = {}) => hears.ended({ ...LOST, ...how }),
@@ -75,7 +80,11 @@ function fakeWorld() {
         return {
           say: (line: string) => made.heard.push(line),
           hangUp() {
+            if (made.isHungUp) return;
             made.isHungUp = true;
+            void Promise.resolve().then(() => {
+              if (!made.isStuck) made.ends({ code: 0, complaint: "" });
+            });
           },
         };
       },
@@ -140,12 +149,92 @@ describe("the line to another computer", () => {
   it("calls again with the port its page has now", async () => {
     const { calls, leads } = started();
     calls[0]?.says(greets({ port: 7955 }));
+    await settled();
     expect([calls[0]?.isHungUp, calls[0]?.heard]).toEqual([true, []]);
     expect(calls[1]?.forward).toEqual({ socket: "/run/2", port: 7955 });
     calls[1]?.says(greets({ port: 7955 }));
     calls[1]?.says(gives());
     await settled();
     expect(leads).toEqual(["/run/2"]);
+  });
+
+  it("calls at once for the first other port, and with pauses for those after it", async () => {
+    const { calls, last, state, pass } = started();
+    last().says(greets({ port: 7955 }));
+    await settled();
+    last().says(greets({ port: 7956 }));
+    await settled();
+    expect([calls.length, state()]).toEqual([
+      2,
+      { kind: "away", why: "Bazhen on Mac is at another port each time." },
+    ]);
+    for (let time = 0; time < 60; time += 1) {
+      await pass(1_000);
+      last().says(greets({ port: 8_000 + time }));
+    }
+    expect(calls.length).toBeLessThan(8);
+  });
+
+  it("makes no call while one that was hung up still runs, and says so", async () => {
+    const { calls, line, last, state, pass } = started();
+    line.show(true);
+    last().isStuck = true;
+    await pass(ANSWER_MS + FIRST_PAUSE_MS);
+    expect([calls.length, last().isHungUp, state()]).toEqual([1, true, { kind: "connecting" }]);
+    await pass(ENDING_MS);
+    const why = "The last ssh to Mac hasn't ended. Once it has, Mac is called again.";
+    expect(state()).toEqual({ kind: "away", why });
+    await pass(60 * 60_000);
+    expect(calls).toHaveLength(1);
+    last().ends();
+    expect([calls.length, state()]).toEqual([2, { kind: "connecting" }]);
+  });
+
+  it("tries once whether Bazhen is reached, however many passes come before that", async () => {
+    const { last, line, state, world } = started();
+    let tries = 0;
+    const answer = Promise.withResolvers<boolean>();
+    world.answers = () => {
+      tries += 1;
+      return answer.promise;
+    };
+    last().says(greets());
+    for (let time = 0; time < 50; time += 1)
+      last().says(gives(`pass-${String(time).padStart(16, "0")}`));
+    answer.resolve(true);
+    await settled();
+    expect([tries, state(), line.pass()]).toEqual([1, { kind: "up" }, "pass-0000000000000049"]);
+  });
+
+  it("waits for the person where ssh isn't let in", async () => {
+    const { calls, last, state, line, pass } = started();
+    line.show(true);
+    last().ends({
+      complaint: "me@mac: Permission denied (publickey).\r\nConnection closed by UNKNOWN\r\n",
+    });
+    await pass(60 * 60_000);
+    expect([calls.length, state()]).toEqual([
+      1,
+      { kind: "stopped", why: "me@mac: Permission denied (publickey).", isRemoved: false },
+    ]);
+  });
+
+  it("calls one that comes and goes with longer pauses, until it has stood for a while", async () => {
+    const { calls, last, line, comesUp, pass } = started();
+    line.show(true);
+    for (let time = 0; time < 60; time += 1) {
+      await comesUp();
+      last().ends();
+      await pass(1_000);
+    }
+    expect(calls.length).toBeLessThan(8);
+    await pass(LONGEST_PAUSE_MS);
+    await comesUp();
+    await pass(STOOD_MS);
+    const made = calls.length;
+    last().ends();
+    await pass(FIRST_PAUSE_MS);
+    expect(calls).toHaveLength(made + 1);
   });
 
   it("gives another Bazhen at that address no id and no pass's use", async () => {

@@ -5,6 +5,10 @@ import { type Greeting, MESSAGE_MAX, type Said, asks, reader, shownLine } from "
 export const ANSWER_MS = 30_000;
 /** How long a call that may be dead has to answer before another is made beside it. */
 export const PROBE_MS = 1_000;
+/** How long an ssh that was hung up may take to end before the person is told that it doesn't. */
+export const ENDING_MS = 15_000;
+/** How long a line has to stand before the pauses begin anew. */
+export const STOOD_MS = 60_000;
 /** The first pause before a call is made again, doubled each time up to the longest. */
 export const FIRST_PAUSE_MS = 1_000;
 export const LONGEST_PAUSE_MS = 30_000;
@@ -65,17 +69,29 @@ export interface Tells {
   greeted(greeting: Greeting): void;
 }
 
+/** What ssh says where another try would only fail again: the person has to do something first. */
+const NOT_LET_IN =
+  /^(?:\S+: )?Permission denied \(|^Host key verification failed|Too many authentication failures/;
+
+/** What ssh complained of, a line each. */
+const linesOf = ({ complaint }: Ended) =>
+  complaint.split(/[\r\n]+/).map((line) => shownLine(line, MESSAGE_MAX));
+
+/** Why ssh wasn't let in; undefined where it was, or never came so far. */
+const whyNotLetIn = (how: Ended) =>
+  how.code === SSH_FAILED ? linesOf(how).find((line) => NOT_LET_IN.test(line)) : undefined;
+
 /** What to say of a call that `ended` before the other side said why. */
-export function whyEnded({ code, complaint, isMissing }: Ended, name: string): string {
+export function whyEnded(how: Ended, name: string): string {
+  const { code, isMissing } = how;
   if (isMissing) return "ssh isn't installed on this computer.";
   if (code === NOT_FOUND) return `Bazhen wasn't found on ${name}. Install it there first.`;
   if (code === NOT_KNOWN) return `Bazhen on ${name} is older than this app. Update it there.`;
-  const said = complaint
-    .split(/[\r\n]+/)
-    .map((line) => shownLine(line, MESSAGE_MAX))
-    // The person's own forwards may find their port taken: that ends no call.
-    .filter((line) => line !== "" && !/^bind |cannot listen to port|local forwarding/i.test(line));
-  return said.at(-1) ?? `The connection to ${name} ended.`;
+  // The person's own forwards may find their port taken: that ends no call.
+  const said = linesOf(how).filter(
+    (line) => line !== "" && !/^bind |cannot listen to port|local forwarding/i.test(line),
+  );
+  return whyNotLetIn(how) ?? said.at(-1) ?? `The connection to ${name} ended.`;
 }
 
 type Stops = Exclude<Said, { kind: "greeting" | "pass" }>;
@@ -90,8 +106,11 @@ function whyStopped(said: Stops, name: string): string {
 }
 
 const TOO_LONG = "It took too long to answer.";
-const isFinal = ({ code, isMissing }: Ended) =>
-  isMissing || code === NOT_FOUND || code === NOT_KNOWN;
+const isFinal = (how: Ended) =>
+  how.isMissing ||
+  how.code === NOT_FOUND ||
+  how.code === NOT_KNOWN ||
+  whyNotLetIn(how) !== undefined;
 
 /** One call of a line's. */
 interface Try {
@@ -99,13 +118,16 @@ interface Try {
   readonly call: Call;
   readonly port: number;
   pass: string | null;
-  isUp: boolean;
+  /** Whether it was asked if anything answers by its socket. */
+  isTried: boolean;
+  /** Since when it is up; null until then. */
+  upAt: number | null;
 }
 
 /**
  * The line to one other computer: it calls, says who this app is, keeps the newest pass, and calls
  * again when the line is lost. A new call is made beside one that may be dead, and takes its place
- * once it is up.
+ * once it is up. None is made while one that was hung up still runs, so there are never more than two.
  */
 export function lineTo(computer: Computer, appName: () => string, world: World, tells: Tells) {
   let { port } = computer;
@@ -114,9 +136,15 @@ export function lineTo(computer: Computer, appName: () => string, world: World, 
   let up: Try | null = null;
   /** The call that is being made. */
   let next: Try | null = null;
+  /** Those that were hung up and haven't ended. */
+  const leaving = new Set<Try>();
+  /** A call is due once they have; this stops telling of it. */
+  let stopDue: (() => void) | null = null;
   let isShown = false;
   let isClosed = false;
   let pauses = 0;
+  /** Its page was at another port than the one known, since the line last stood. */
+  let hasMoved = false;
   let askedAt = -Infinity;
   let stopWaiting: (() => void) | null = null;
   let stopPatience: (() => void) | null = null;
@@ -128,12 +156,28 @@ export function lineTo(computer: Computer, appName: () => string, world: World, 
     stopWaiting = null;
     stopPatience = null;
   };
-  /** Gives up the call being made. */
+  const hangUp = (one: Try) => {
+    leaving.add(one);
+    one.call.hangUp();
+  };
+  /** Gives up the call being made, or due. */
   const drop = () => {
     stopPatience?.();
     stopPatience = null;
-    next?.call.hangUp();
+    stopDue?.();
+    stopDue = null;
+    if (next !== null) hangUp(next);
     next = null;
+  };
+  const afresh = () => {
+    pauses = 0;
+    hasMoved = false;
+  };
+  /** The call that was up is so no longer. */
+  const lose = (one: Try) => {
+    up = null;
+    // One that comes and goes is called no faster than one that doesn't come.
+    if (one.upAt !== null && world.now() - one.upAt >= STOOD_MS) afresh();
   };
   const ask = (one: Try) => {
     askedAt = world.now();
@@ -153,7 +197,7 @@ export function lineTo(computer: Computer, appName: () => string, world: World, 
   };
   const stop = (why: string, isRemoved = false) => {
     drop();
-    up?.call.hangUp();
+    if (up !== null) hangUp(up);
     up = null;
     settle();
     isStopped = true;
@@ -172,43 +216,51 @@ export function lineTo(computer: Computer, appName: () => string, world: World, 
       return;
     }
     ({ port } = greeting);
+    if (hasMoved) {
+      away(`Bazhen on ${name} is at another port each time.`, false);
+      return;
+    }
+    hasMoved = true;
     drop();
     dial();
   };
   const passed = async (one: Try, pass: string) => {
     one.pass = pass;
-    if (one.isUp) return;
+    if (one.isTried) return;
+    one.isTried = true;
     const answers = await world.answers(one.socket);
-    if (one !== next || one.isUp) return;
+    if (one !== next) return;
     if (!answers) {
       away(`ssh to ${name} works, but it lets no connection through to Bazhen there.`, false);
       return;
     }
-    one.isUp = true;
+    one.upAt = world.now();
     next = null;
     settle();
-    pauses = 0;
     const before = up;
     up = one;
     tells.leads(one.socket);
     tells.stands({ kind: "up" });
-    before?.call.hangUp();
+    if (before !== null) hangUp(before);
   };
   const heard = (one: Try, said: Said) => {
     if (one !== up && one !== next) return;
     if (said.kind === "greeting") greeted(one, said.greeting);
     else if (said.kind === "pass") void passed(one, said.pass);
     else if (said.kind === "refused" && PASSING.has(said.code)) {
-      if (one === up) up = null;
-      one.call.hangUp();
+      if (one === up) {
+        lose(one);
+        hangUp(one);
+      }
       away(said.message, false);
     } else {
       stop(whyStopped(said, name), said.kind === "refused" && said.code === "revoked");
     }
   };
   const ended = (one: Try, how: Ended) => {
+    if (leaving.delete(one) && leaving.size === 0 && stopDue !== null) dial();
     if (one !== up && one !== next) return;
-    if (one === up) up = null;
+    if (one === up) lose(one);
     else next = null;
     if (next !== null) {
       // The one being made takes the place of the one lost.
@@ -224,6 +276,15 @@ export function lineTo(computer: Computer, appName: () => string, world: World, 
     stopWaiting = null;
     isStopped = false;
     if (up === null) tells.stands({ kind: "connecting" });
+    stopDue?.();
+    stopDue = null;
+    if (leaving.size > 0) {
+      stopDue = world.after(ENDING_MS, () => {
+        const why = `The last ssh to ${name} hasn't ended. Once it has, ${name} is called again.`;
+        if (up === null) tells.stands({ kind: "away", why });
+      });
+      return;
+    }
     const socket = world.socket();
     const take = reader();
     const call = world.call(
@@ -231,12 +292,13 @@ export function lineTo(computer: Computer, appName: () => string, world: World, 
       { socket, port },
       {
         said(bytes) {
+          if (one !== up && one !== next) return;
           for (const said of take(bytes)) heard(one, said);
         },
         ended: (how) => ended(one, how),
       },
     );
-    const one: Try = { socket, call, port, pass: null, isUp: false };
+    const one: Try = { socket, call, port, pass: null, isTried: false, upAt: null };
     next = one;
     stopPatience = world.after(ANSWER_MS, () => away(TOO_LONG, true));
   }
@@ -264,7 +326,7 @@ export function lineTo(computer: Computer, appName: () => string, world: World, 
   return {
     /** Calls the computer, also one that was stopped. */
     call() {
-      pauses = 0;
+      afresh();
       dial();
     },
     /** The pass to add to what its page asks; null while there is none. */
@@ -277,7 +339,7 @@ export function lineTo(computer: Computer, appName: () => string, world: World, 
     show(isSeen: boolean) {
       isShown = isSeen;
       if (!isSeen || stopWaiting === null) return;
-      pauses = 0;
+      afresh();
       dial();
     },
     check: () => void check(),
@@ -285,7 +347,7 @@ export function lineTo(computer: Computer, appName: () => string, world: World, 
       isClosed = true;
       drop();
       settle();
-      up?.call.hangUp();
+      if (up !== null) hangUp(up);
       up = null;
       tells.leads(null);
     },
@@ -299,13 +361,17 @@ export const greetingOf = (
 ): Promise<{ readonly greeting: Greeting } | { readonly why: string }> =>
   new Promise((resolve) => {
     const take = reader();
+    let isDone = false;
     const done = (answer: { greeting: Greeting } | { why: string }) => {
+      if (isDone) return;
+      isDone = true;
       stopPatience();
       call.hangUp();
       resolve(answer);
     };
     const call = world.call(destination, null, {
       said(bytes) {
+        if (isDone) return;
         const [first] = take(bytes);
         if (first?.kind === "greeting") done({ greeting: first.greeting });
         else if (first !== undefined && first.kind !== "pass") {
