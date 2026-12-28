@@ -1,7 +1,9 @@
+import { isApple } from "@bazhen/web-ui/keys.ts";
 import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
+import { isDesktop } from "../../host/host.ts";
 import { useBackToTerminal } from "./back-to-terminal.ts";
-import { behindModal } from "./listen.ts";
-import { listenForPageKeys } from "./page-keys.ts";
+import { type AppKeyPage, behindModal } from "./listen.ts";
+import { listenForPageKeys, listenForSteps } from "./page-keys.ts";
 
 export interface PageKeysProps {
   /** Brings the page's screen to the front, where a window shows one region at a time. */
@@ -9,6 +11,12 @@ export interface PageKeysProps {
   /** Given what goes back to the terminal, for the drawer that does it as it closes. */
   readonly backRef: RefObject<() => boolean>;
 }
+
+const PAGE: AppKeyPage = {
+  window,
+  activeElement: () => document.activeElement,
+  modalOpen: () => behindModal(document.getElementById("root")),
+};
 
 /**
  * The page's own keys, outside a terminal. It draws nothing, and is apart from the frame so that a
@@ -21,17 +29,11 @@ export function PageKeys({ show, backRef }: PageKeysProps) {
     latest.current = goBack;
     backRef.current = goBack;
   });
-  useEffect(
-    () =>
-      listenForPageKeys(
-        {
-          window,
-          activeElement: () => document.activeElement,
-          modalOpen: () => behindModal(document.getElementById("root")),
-        },
-        { back: () => latest.current() },
-      ),
-    [],
-  );
+  useEffect(() => listenForPageKeys(PAGE, { back: () => latest.current() }), []);
+  useEffect(() => {
+    const { userAgent } = navigator;
+    if (!isDesktop(userAgent)) return undefined;
+    return listenForSteps(PAGE, isApple(userAgent), (by) => window.history.go(by));
+  }, []);
   return null;
 }
