@@ -82,18 +82,17 @@ export function keepAsking(client: Client, ask: () => void, pace: Pace = "often"
 /** What was read last, from where, and when. */
 type Held<T> = { readonly from: string; readonly read: Read<T>; readonly at: number };
 
-/**
- * What the daemon answers at `from`, while it `isWanted`: read at once, then at `pace` while the page is
- * in sight, and each time the daemon is reached again. An answer that says the same is the same object. What was
- * read from elsewhere before stands until there is one.
- */
-export function useKept<T>(
+type Asking = { readonly isWanted?: boolean; readonly pace?: Pace };
+
+/** As `useKept`, with what reads it again at once, as after what it says was changed. */
+export function useReread<T>(
   from: string,
   schema: Schema<T>,
-  { isWanted = true, pace = "often" }: { isWanted?: boolean; pace?: Pace } = {},
-): Held<T> {
+  { isWanted = true, pace = "often" }: Asking = {},
+): { held: Held<T>; readAgain: () => void; keep: (data: T) => void } {
   const { client } = useStores();
   const [held, setHeld] = useState<Held<T>>({ from, read: READING, at: 0 });
+  const asks = useRef<(() => void) | null>(null);
   useEffect(() => {
     if (!isWanted) return undefined;
     let reading = new AbortController();
@@ -117,21 +116,46 @@ export function useKept<T>(
       );
     };
     ask();
+    asks.current = ask;
     const stop = keepAsking(client, ask, pace);
     return () => {
+      asks.current = null;
       stop();
       reading.abort();
     };
   }, [client, from, schema, isWanted, pace]);
-  return held;
+  const readAgain = useCallback(() => asks.current?.(), []);
+  // The answer to a change says what is there now. It is read again too, in place of a read that is on
+  // its way and may have been answered before the change.
+  const keep = useCallback(
+    (data: T) => {
+      setHeld((last) =>
+        last.from === from ? { from, read: { status: "ready", data }, at: Date.now() } : last,
+      );
+      readAgain();
+    },
+    [from, readAgain],
+  );
+  return { held, readAgain, keep };
+}
+
+/**
+ * What the daemon answers at `from`, while it `isWanted`: read at once, then at `pace` while the page is
+ * in sight, and each time the daemon is reached again. An answer that says the same is the same object. What was
+ * read from elsewhere before stands until there is one.
+ */
+export const useKept = <T>(from: string, schema: Schema<T>, asking?: Asking): Held<T> =>
+  useReread(from, schema, asking).held;
+
+/** The files in the folder, as they are now, and what reads them again at once. */
+export function useFolder({ of, id }: Folder): { files: Read<FolderFiles>; readAgain: () => void } {
+  const from = `/v1/${of}s/${encodeURIComponent(id)}/files`;
+  const { held, readAgain } = useReread(from, FolderFiles);
+  return { files: held.from === from ? held.read : READING, readAgain };
 }
 
 /** The files in the folder, as they are now. */
-export function useFolderFiles({ of, id }: Folder): Read<FolderFiles> {
-  const from = `/v1/${of}s/${encodeURIComponent(id)}/files`;
-  const held = useKept(from, FolderFiles);
-  return held.from === from ? held.read : READING;
-}
+export const useFolderFiles = (folder: Folder): Read<FolderFiles> => useFolder(folder).files;
 
 /**
  * Every folder of the notebook with its files, and when they were read: each time they come to be

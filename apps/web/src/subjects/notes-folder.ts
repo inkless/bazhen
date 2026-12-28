@@ -1,9 +1,23 @@
 import { AgentNotesFolder } from "@bazhen/protocol/web";
-import { useKept } from "./task-files.ts";
+import { useCallback } from "react";
+import { useStores } from "../store/hooks.ts";
+import { useReread } from "./task-files.ts";
 
-/** The folder an agent keeps its own notes in, as its project and the path there; null for none, or while it isn't known. */
-export function useNotesFolder(agentId: string): string | null {
+/**
+ * The folder an agent keeps its own notes in, null while it isn't known, and what sets it: to a
+ * project and a folder in it, or to null for its preset's or none.
+ */
+export function useNotesFolder(agentId: string) {
   const from = `/v1/agents/${encodeURIComponent(agentId)}/notes-folder`;
-  const { from: heldFrom, read } = useKept(from, AgentNotesFolder);
-  return heldFrom === from && "data" in read ? (read.data?.folder ?? null) : null;
+  const { client } = useStores();
+  const { held, keep } = useReread(from, AgentNotesFolder);
+  const set = useCallback(
+    async (folder: string | null) => {
+      keep(await client.act(from, { folder }, client.newKey(), AgentNotesFolder));
+    },
+    [client, from, keep],
+  );
+  const { read } = held;
+  const notes = held.from === from && "data" in read ? (read.data ?? null) : null;
+  return { notes, set };
 }

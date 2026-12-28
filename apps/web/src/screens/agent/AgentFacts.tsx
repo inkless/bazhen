@@ -10,6 +10,7 @@ import { RemoteTag } from "../../subjects/RemoteTag.tsx";
 import { contextTone, since } from "../fleet/line.ts";
 import { harnessName, presetName } from "./agent.ts";
 import { type ContextUse, contextSaid, noPercentSaid } from "./context.ts";
+import { NotesFolder, type NotesFolderProps } from "./NotesFolder.tsx";
 import { type PinProps, RenameAgent, type RenameAgentProps } from "./RenameAgent.tsx";
 import "../tasks/task-page.css";
 
@@ -38,8 +39,8 @@ export type AgentFactsProps = {
     tasks: readonly { taskId: string; shortId: string | null; title: string }[];
     /** The project it is in; null for none. */
     project: string | null;
-    /** The folder of its own notes, by its project and the path there; null for none. */
-    notes: { folder: string; isEmpty: boolean } | null;
+    /** The folder of its own notes; null while that isn't known. */
+    notes: Pick<NotesFolderProps, "folder" | "presetFolder" | "isEmpty"> | null;
     /** What it waits on a person for, where its harness says so in words. */
     waitsOn: string | null;
     /** Null until its harness reports how full it is. */
@@ -59,6 +60,8 @@ export type AgentFactsProps = {
   now: number;
   /** Left out for an agent that can't be renamed, as one that has ended. */
   onRename?: RenameAgentProps["onRename"] | undefined;
+  /** Left out for an agent whose folder can't be set, as one on another computer. */
+  onSetNotes?: NotesFolderProps["onSet"];
   onPin: PinProps["onPin"];
 };
 
@@ -114,8 +117,8 @@ function StartedAs({ id, preset, told }: StartedAsProps) {
 }
 
 /** What there is to know of an agent, a line each. What it hasn't reported has no line. */
-export function AgentFacts({ agent, now, onRename, onPin }: AgentFactsProps) {
-  const { startedBy, context, lastStartedAt } = agent;
+export function AgentFacts({ agent, now, onRename, onSetNotes, onPin }: AgentFactsProps) {
+  const { startedBy, context, lastStartedAt, notes } = agent;
   const harness = [agent.launcher, harnessName(agent.harness), agent.model];
   return (
     <dl className="agent-facts">
@@ -154,10 +157,9 @@ export function AgentFacts({ agent, now, onRename, onPin }: AgentFactsProps) {
         </Fact>
       ))}
       {agent.project !== null && <Fact name="Project">{agent.project}</Fact>}
-      {agent.notes !== null && (
+      {notes !== null && (notes.folder !== null || onSetNotes !== undefined) && (
         <Fact name="Notes">
-          <span className="agent-cwd">{agent.notes.folder}</span>
-          {agent.notes.isEmpty && <span className="agent-since">nothing in it yet</span>}
+          <NotesFolder {...notes} project={agent.project} onSet={onSetNotes} />
         </Fact>
       )}
       <Fact name="Harness">{harness.filter((part) => part !== null).join(" · ")}</Fact>

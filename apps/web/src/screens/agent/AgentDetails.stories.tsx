@@ -48,9 +48,38 @@ export const Reported = () => (
 export const NotesOfItsOwn = () => (
   <Panel
     {...agentDetails({
-      agent: { preset: null, notes: { folder: "lark/notes/tide-tables", isEmpty: true } },
+      agent: {
+        preset: null,
+        notes: { folder: "lark/notes/tide-tables", presetFolder: null, isEmpty: true },
+      },
+      onSetNotes: () => Promise.resolve(null),
     })}
   />
+);
+
+/** It has no folder for its notes, and one can be set. */
+export const NoNotesFolder = () => (
+  <Panel
+    {...agentDetails({
+      agent: { preset: null, notes: { folder: null, presetFolder: null, isEmpty: false } },
+      onSetNotes: () => Promise.resolve(null),
+    })}
+  />
+);
+
+/** The folder of its notes while it is changed: a field of its own line, and what an empty one does. */
+export const ChangingTheNotesFolder = () => (
+  <Pressed names={["Change"]}>
+    <Panel
+      {...agentDetails({
+        agent: {
+          preset: "lead",
+          notes: { folder: "lark/leads/wren", presetFolder: "lark/leads/wren", isEmpty: false },
+        },
+        onSetNotes: () => Promise.resolve(null),
+      })}
+    />
+  </Pressed>
 );
 
 /** A size worked out is said with "about"; Codex's percent is of its window, so that is all it says. */

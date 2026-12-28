@@ -155,13 +155,25 @@ describe("AgentFacts", () => {
 
   it("says where an agent keeps its own notes after its project, and that nothing is there yet", () => {
     const said = [true, false].map((isEmpty) => {
-      const notes = { folder: "notes/printer-setup", isEmpty };
+      const notes = { folder: "notes/printer-setup", presetFolder: null, isEmpty };
       const { box } = draw(AgentFacts, agentDetails({ agent: { notes } }));
       return [facts(box).slice(1, 3), box.querySelectorAll("dd")[2]?.textContent];
     });
     expect(said).toEqual([
       [["Project", "Notes"], "notes/printer-setupnothing in it yet"],
       [["Project", "Notes"], "notes/printer-setup"],
+    ]);
+  });
+
+  it("has no line for the notes of an agent that has no folder, where none can be set", () => {
+    const notes = { folder: null, presetFolder: null, isEmpty: false };
+    const lines = [undefined, onRename].map((set) => {
+      const { box } = draw(AgentFacts, { ...agentDetails({ agent: { notes } }), onSetNotes: set });
+      return facts(box).slice(1, 3);
+    });
+    expect(lines).toEqual([
+      ["Project", "Harness"],
+      ["Project", "Notes"],
     ]);
   });
 

@@ -110,6 +110,10 @@
   color: var(--color-text-muted);
 }
 
+.agent-none {
+  color: var(--color-text-muted);
+}
+
 .agent-cwd {
   font: var(--typography-code);
   letter-spacing: var(--typography-code-letter-spacing);

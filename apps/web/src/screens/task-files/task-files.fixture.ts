@@ -34,6 +34,16 @@ export const keepingNotes =
       ? { folder, path: null, set: folder !== null, presetFolder: null }
       : holding(files, {}, more)(path);
 
+/** An agent's folder that is none until it was read once, and `folder` with `files` from then on, as once it was set. */
+export function notesOnceSet(folder: string, files: readonly FolderFile[]) {
+  const asked = new Map<string, number>();
+  return (path: string) => {
+    const before = asked.get(path) ?? 0;
+    asked.set(path, before + 1);
+    return before === 0 ? keepingNotes(null, [])(path) : keepingNotes(folder, files)(path);
+  };
+}
+
 const NOTEBOOK = "/v1/notebook/";
 
 /**
