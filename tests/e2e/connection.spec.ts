@@ -18,7 +18,7 @@ test.describe("an unpaired browser", () => {
     await expect(code).toBeFocused();
     await code.fill("AAAAA-AAAAA");
     await pairs.click();
-    await expect(page.getByRole("alert")).toContainText("wrong, used or expired");
+    await expect(page.getByRole("alert")).toContainText("No code is waiting at this Bazhen.");
 
     await code.fill(await issueCode(daemonHome()));
     await page.getByLabel("Device name").fill("e2e form");
