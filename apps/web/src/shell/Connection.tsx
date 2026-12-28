@@ -1,6 +1,8 @@
+import { Button, IconButton } from "@bazhen/web-ui/Button.tsx";
 import { Icon } from "@bazhen/web-ui/Icon.tsx";
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ANOTHER_BUILD_STEPS, useConnection } from "../subjects/connection.ts";
+import { useCarryWords } from "../subjects/needs-you.ts";
 import { useToast } from "./toasts.tsx";
 
 /** What the banner says of each way the page can't hear the daemon. */
@@ -9,44 +11,108 @@ const SAID = {
   down: "Can't reach Bazhen. Showing what it last said.",
 };
 
+/** That the daemon serves another page than this one, and what the person can do about it. */
+export interface Renewal {
+  readonly isDue: boolean;
+  readonly reload: () => void;
+  /** Says no more of it until the daemon serves yet another page. */
+  readonly close: () => void;
+}
+
 /**
- * The app's one banner over what the daemon last said, at the head of the centre: while the page
- * can't reach the daemon, saying it shows what the daemon last said only once it has heard it. It is
- * read out as it changes, so its live region stays drawn when there is nothing to say. A browser
- * the daemon refuses gets the pairing form in the shell's place (`app.tsx`).
+ * Whether to say that Bazhen was updated since this page was loaded, which `reload` mends. While
+ * `isHeld` it waits, as when a reload would lose what the person has left aside.
  */
-export function ConnectionBanner() {
-  const { link } = useConnection();
-  const said = link === "unreached" || link === "down" ? SAID[link] : undefined;
+export function useRenewal(reload: () => void, isHeld: boolean): Renewal {
+  const { newPage } = useConnection();
+  const [closed, setClosed] = useState<string | null>(null);
+  return {
+    isDue: newPage !== null && newPage !== closed && !isHeld,
+    reload,
+    close: () => setClosed(newPage),
+  };
+}
+
+/**
+ * `load`, once what is half written in Needs you goes over to the next page. Where it can't, a toast
+ * says so and leaves the choice to the person.
+ */
+export function useReload(load: () => void): () => void {
+  const carry = useCarryWords();
+  const { show } = useToast();
+  return useCallback(() => {
+    if (carry()) {
+      load();
+      return;
+    }
+    show("A reload would lose what you wrote in Needs you.", {
+      failure: true,
+      detail: "This browser can't keep it. Send it first, or reload without it.",
+      action: { label: "Reload anyway", onAction: load },
+    });
+  }, [carry, load, show]);
+}
+
+/**
+ * The app's one banner, at the head of the centre. Over what the daemon last said, while the page
+ * can't reach the daemon, it says so, and that it shows what the daemon last said only once it has
+ * heard it. Once the daemon serves a newer page than this one, it says that Bazhen was updated, with
+ * the reload. The first stays until the daemon has said what it serves, so that the second takes its
+ * place and a terminal under them changes its size once. It is read out as it changes, so its live
+ * region stays drawn when there is nothing to say. A browser the daemon refuses gets the pairing
+ * form in the shell's place (`app.tsx`).
+ */
+export function ConnectionBanner({ renewal }: { renewal: Renewal }) {
+  const { link, checking } = useConnection();
+  const cut = link === "unreached" || link === "down" ? link : checking;
   return (
     <div role="status" className="bz-shell-banner-slot">
-      {said !== undefined && (
+      {cut !== null && (
         <p className="bz-shell-banner">
           <Icon name="circle-alert" size="sm" />
-          {said}
+          {SAID[cut]}
         </p>
+      )}
+      {cut === null && renewal.isDue && (
+        <div className="bz-shell-banner">
+          <Icon name="info" size="sm" />
+          <span className="bz-shell-banner-said">Bazhen was updated.</span>
+          {/* A press leaves the cursor in the terminal it is in. */}
+          <Button size="sm" preventFocusOnPress onPress={renewal.reload}>
+            Reload
+          </Button>
+          <IconButton
+            size="sm"
+            icon="x"
+            aria-label="Close"
+            preventFocusOnPress
+            onPress={renewal.close}
+          />
+        </div>
       )}
     </div>
   );
 }
 
 /**
- * Says in a toast, while the daemon is another build than this page, what to do about it, with the
- * reload. One the person closes stays closed until the builds match and differ again.
+ * Says in a toast, while the daemon speaks another protocol than this page and serves no newer page,
+ * what to do about it, with the reload. One the person closes stays closed until the builds match
+ * and differ again.
  */
 export function useAnotherBuildToast(reload: () => void): void {
-  const { anotherBuild } = useConnection();
+  const { anotherBuild, newPage } = useConnection();
+  const isSaid = anotherBuild && newPage === null;
   const { show, close } = useToast();
   const latest = useRef(reload);
   useEffect(() => {
     latest.current = reload;
   }, [reload]);
   useEffect(() => {
-    if (!anotherBuild) return undefined;
+    if (!isSaid) return undefined;
     const key = show("This page and Bazhen are different builds.", {
       detail: ANOTHER_BUILD_STEPS,
       action: { label: "Reload", onAction: () => latest.current() },
     });
     return () => close(key);
-  }, [anotherBuild, show, close]);
+  }, [isSaid, show, close]);
 }

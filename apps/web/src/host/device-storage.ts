@@ -9,25 +9,30 @@ export interface DeviceStorage {
   write(key: string, value: string | null): void;
 }
 
-/** What `win` stores for its origin: the one place in the app that reaches it, on each call. */
-export function deviceStorageOf(win: {
-  readonly localStorage: Pick<Storage, "getItem" | "setItem" | "removeItem">;
-}): DeviceStorage {
-  return {
-    read: (key) => {
-      try {
-        return win.localStorage.getItem(key);
-      } catch {
-        return null;
-      }
-    },
-    write: (key, value) => {
-      try {
-        if (value === null) win.localStorage.removeItem(key);
-        else win.localStorage.setItem(key, value);
-      } catch {
-        // Nowhere to keep it.
-      }
-    },
-  };
-}
+/** What `win` stores for its origin: with `tabStorageOf`, all in the app that reaches a storage, on each call. */
+export const deviceStorageOf = (win: { readonly localStorage: Kept }): DeviceStorage =>
+  storageIn(() => win.localStorage);
+
+/** What `win`'s tab alone stores, which goes with the tab, and stays over its reloads. */
+export const tabStorageOf = (win: { readonly sessionStorage: Kept }): DeviceStorage =>
+  storageIn(() => win.sessionStorage);
+
+type Kept = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+
+const storageIn = (kept: () => Kept): DeviceStorage => ({
+  read: (key) => {
+    try {
+      return kept().getItem(key);
+    } catch {
+      return null;
+    }
+  },
+  write: (key, value) => {
+    try {
+      if (value === null) kept().removeItem(key);
+      else kept().setItem(key, value);
+    } catch {
+      // Nowhere to keep it.
+    }
+  },
+});

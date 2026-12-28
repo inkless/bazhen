@@ -29,6 +29,9 @@ const ROUTED: [&str; 2] = ["v1", "files"];
 /// new build never reuses a name.
 const ASSETS: &str = "assets";
 
+/// The file the web build names itself in, by what its files hold.
+const BUILD_ID: &str = "/build-id";
+
 /// On every page response: no sniffing a type, no referrer, and no framing by another site.
 const HEADERS: [(&str, &str); 3] = [
     ("x-content-type-options", "nosniff"),
@@ -52,6 +55,8 @@ pub(crate) struct Bundle {
     checkout: PathBuf,
     dist: PathBuf,
     uid: u32,
+    /// The build there was as the daemon started, if one was.
+    found: Option<String>,
 }
 
 /// What the bundle has to serve.
@@ -70,8 +75,14 @@ impl Bundle {
             .nth(3)
             .unwrap_or_else(|| Path::new("/"))
             .to_path_buf();
+        Self::at(checkout.join("apps/web/dist"), checkout, uid)
+    }
+
+    /// The bundle at `dist`, with the build it holds now taken for the daemon's own. It blocks.
+    fn at(dist: PathBuf, checkout: PathBuf, uid: u32) -> Self {
         Self {
-            dist: checkout.join("apps/web/dist"),
+            found: named(&dist),
+            dist,
             checkout,
             uid,
         }
@@ -95,6 +106,14 @@ impl Bundle {
             None if bundled(&self.dist, "/index.html").is_some() => State::Served,
             None => State::Unbuilt,
         }
+    }
+
+    /// The build it serves, while that is the one the daemon started with. One built since came with
+    /// a daemon that hasn't started yet, so a page is told of it only once that one runs. It blocks,
+    /// reading the bundle.
+    pub(crate) fn build(&self) -> Option<String> {
+        named(&self.dist)
+            .filter(|build| self.found.as_ref() == Some(build) && self.state() == State::Served)
     }
 
     /// The first entry in `dist`, itself included, that isn't the user's alone to change. A
@@ -221,6 +240,15 @@ fn look(bundle: &Bundle, path: &str) -> Page {
         },
         None => Page::Missing,
     }
+}
+
+/// The name the build at `root` gives itself: a hash in hex. None where it has none, as while it is
+/// being built.
+fn named(root: &Path) -> Option<String> {
+    let (_, body) = bundled(root, BUILD_ID)?;
+    let name = String::from_utf8(body).ok()?.trim().to_owned();
+    let is_hash = name.len() == 64 && name.bytes().all(|b| b.is_ascii_hexdigit());
+    is_hash.then_some(name)
 }
 
 /// The first segment of a request's path, as it was sent.
@@ -418,11 +446,11 @@ mod tests {
 
     /// The bundle at `root`, found in the checkout it is in.
     fn at(root: &Path) -> Bundle {
-        Bundle {
-            checkout: root.parent().unwrap().to_path_buf(),
-            dist: root.to_path_buf(),
-            uid: me(),
-        }
+        Bundle::at(
+            root.to_path_buf(),
+            root.parent().unwrap().to_path_buf(),
+            me(),
+        )
     }
 
     /// The daemon's loopback HTTP routes over the bundle at `root`, with no browser paired.
@@ -498,6 +526,61 @@ mod tests {
 
     fn unbuilt(dir: &TempDir) -> PathBuf {
         dir.path().join("dist")
+    }
+
+    /// Names the build at `root` `name`, as the web build does.
+    fn name(root: &Path, name: &str) {
+        std::fs::write(root.join("build-id"), name).unwrap();
+        chmod(&root.join("build-id"), 0o644);
+    }
+
+    /// The build health says the daemon serves.
+    fn said(router: &Router) -> Option<String> {
+        let health = ask(router, "GET", "/v1/health", &[]);
+        assert_eq!(health.status, 200, "{health:?}");
+        let health: serde_json::Value = serde_json::from_str(&health.body).unwrap();
+        health["build"].as_str().map(str::to_owned)
+    }
+
+    /// A build made while the daemon runs came with the next daemon, so its page may not fit this one.
+    #[test]
+    fn says_in_health_which_build_it_serves_only_while_it_is_the_one_it_started_with() {
+        let dir = TempDir::new("web");
+        let root = bundle(&dir);
+        let (one, two) = ("1".repeat(64), "2".repeat(64));
+        name(&root, &one);
+        let router = daemon(&root, false);
+        let mut heard = vec![said(&router)];
+        name(&root, &two);
+        heard.push(said(&router));
+        heard.push(said(&daemon(&root, false)));
+        name(&root, &one);
+        heard.push(said(&router));
+        assert_eq!(
+            heard,
+            [Some(one.clone()), None, Some(two), Some(one)],
+            "at its start, after a build, from a daemon started since, and with the first build back"
+        );
+    }
+
+    #[test]
+    fn says_no_build_in_health_where_it_serves_none_or_the_build_names_none() {
+        let dir = TempDir::new("web");
+        let root = bundle(&dir);
+        let unnamed = said(&daemon(&root, false));
+        name(&root, "not a hash");
+        let misnamed = said(&daemon(&root, false));
+        name(&root, &"1".repeat(64));
+        let router = daemon(&root, false);
+        let served = said(&router).is_some();
+        // Another user could change it, so its page isn't served.
+        chmod(&root, 0o777);
+        let refused = said(&router);
+        std::fs::remove_dir_all(&root).unwrap();
+        assert_eq!(
+            (unnamed, misnamed, served, refused, said(&router)),
+            (None, None, true, None, None)
+        );
     }
 
     #[test]

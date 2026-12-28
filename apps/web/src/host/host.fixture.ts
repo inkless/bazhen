@@ -39,6 +39,7 @@ export function fakeHost(
         else stored.set(key, value);
       },
     },
+    tabStorage: { read: () => null, write: () => undefined },
     notifyPermission: () => page.permission,
     askToNotify: () => {
       page.asked += 1;

@@ -1,5 +1,6 @@
 // The web dev server's own plugins, which `apps/web/vite.config.ts` puts in front of its page.
 
+import { createHash } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -161,6 +162,39 @@ export const shipLicences = (): Plugin => ({
     this.emitFile({ type: "asset", fileName: LICENCES, source });
   },
 });
+
+/** The build's file that names it, which the daemon reads and says in its health. */
+export const BUILD_ID = "build-id";
+
+/**
+ * Names the build, in its page's `bazhen-build` meta and in the file `BUILD_ID`, so an open page can
+ * tell that the daemon has come to serve another. The name is the hash of the page, which names every
+ * script and style by its content, so a checkout built again unchanged keeps its name. The dev server has none:
+ * it changes an open page by itself.
+ */
+export const buildIdentity = (): Plugin => {
+  let id = "";
+  return {
+    name: "bazhen:build-id",
+    apply: "build",
+    transformIndexHtml: {
+      order: "post",
+      handler(html) {
+        id = createHash("sha256").update(html).digest("hex");
+        const attrs = { name: "bazhen-build", content: id };
+        return [{ tag: "meta", attrs, injectTo: "head" }];
+      },
+    },
+    generateBundle: {
+      // After the page is made, which Vite does in this hook of its own.
+      order: "post",
+      handler() {
+        if (id === "") this.error("the build made no page to name it by");
+        this.emitFile({ type: "asset", fileName: BUILD_ID, source: `${id}\n` });
+      },
+    },
+  };
+};
 
 /**
  * The proxy to the daemon on `daemonPort`. It says nothing of who a request came from: the daemon

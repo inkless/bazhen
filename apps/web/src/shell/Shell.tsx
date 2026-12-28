@@ -33,7 +33,13 @@ import { standing, usePanels } from "../subjects/panels.ts";
 import type { ProjectRow } from "../subjects/projects.ts";
 import { useAppViewport } from "./app-viewport.ts";
 import { type Beginning, BeginningContext, useIsEmpty } from "./beginning.ts";
-import { ConnectionBanner, useAnotherBuildToast } from "./Connection.tsx";
+import {
+  ConnectionBanner,
+  type Renewal,
+  useAnotherBuildToast,
+  useReload,
+  useRenewal,
+} from "./Connection.tsx";
 import { DetailsContext, DetailsTabContext } from "./DetailsButton.tsx";
 import { FrameContext, type FrameWays } from "./frame.ts";
 import { LiveGoTo } from "./go-to/LiveGoTo.tsx";
@@ -372,9 +378,11 @@ function landOn(centre: Landing) {
 /** The screen's region, which takes focus, or its scroll pane does, when nothing else holds it. */
 function Centre({
   landing,
+  renewal,
   children,
 }: {
   landing: RefObject<HTMLElement | null>;
+  renewal: Renewal;
   children: ReactNode;
 }) {
   return (
@@ -386,7 +394,7 @@ function Centre({
       tabIndex={-1}
       className="bz-shell-centre"
     >
-      <ConnectionBanner />
+      <ConnectionBanner renewal={renewal} />
       {children}
     </Landmark>
   );
@@ -529,7 +537,7 @@ function Frame({
   rail,
   startAgent: StartAgent,
   newProject: NewProject,
-  reload,
+  reload: load,
   settingsProblems,
 }: ShellProps & Required<Pick<ShellProps, "reload" | "settingsProblems">>) {
   const hintFor = useHintFor();
@@ -537,6 +545,7 @@ function Frame({
   const route = useRoute();
   const size = useSizeClass();
   useAppViewport();
+  const reload = useReload(load);
   useAnotherBuildToast(reload);
   useSettingsProblemsToast(settingsProblems);
   const frame = useRef<HTMLDivElement>(null);
@@ -550,6 +559,7 @@ function Frame({
   const [startOpen, setStartOpen] = useState(false);
   /** The path the start form was left at to read what presets say, while the person reads. */
   const [readingFrom, setReadingFrom] = useState<string | undefined>();
+  const renewal = useRenewal(reload, readingFrom !== undefined);
   const { current: panelsNow, uncover } = usePanels();
   const move = useMove();
   const uncoveredAt = useRef(move);
@@ -940,7 +950,7 @@ function Frame({
               <RailLists {...(starts && { ways: starts })}>{rail}</RailLists>
             </Landmark>
           ) : (
-            <Centre landing={centreRef}>
+            <Centre renewal={renewal} landing={centreRef}>
               {tab === "needs-you" ? (
                 screenOf(HOME)
               ) : isTab ? (
@@ -1029,7 +1039,9 @@ function Frame({
       ) : (
         railShown && railRegion
       )}
-      <Centre landing={centreRef}>{screenAndDetails}</Centre>
+      <Centre renewal={renewal} landing={centreRef}>
+        {screenAndDetails}
+      </Centre>
       {overlays}
     </div>
   );

@@ -1,4 +1,4 @@
-import type { NeedRow } from "@bazhen/protocol/web";
+import { NeedRow } from "@bazhen/protocol/web";
 import type { Client } from "../client/client.ts";
 
 /**
@@ -12,7 +12,8 @@ export const DISMISSED_MS = 10 * 60_000;
  * word came back, so it may have arrived. A denial with a reason landed, and the agent was `told`
  * the reason, may not have been (`untold`), or the daemon didn't say (`unknown`).
  */
-export type Outcome = "none" | "sent" | "unsure" | "dismissed" | "told" | "untold" | "unknown";
+export type Outcome = (typeof OUTCOMES)[number];
+const OUTCOMES = ["none", "sent", "unsure", "dismissed", "told", "untold", "unknown"] as const;
 
 /** The words a person is writing to an item's agent, and the item as it was when they began. */
 export interface Draft {
@@ -27,8 +28,9 @@ export interface Draft {
 
 /**
  * The words half typed to items that need the person, by the item's id. They are kept for the
- * page's life, or until the daemon refuses this browser, and in the page's memory alone: no
- * storage and no log sees them.
+ * page's life, or until the daemon refuses this browser, and in the page's memory: no log sees
+ * them, and no storage but the tab's own, from when a page that `carry` was asked of goes until the
+ * next one starts.
  */
 export interface Drafts {
   readonly of: (id: string) => Draft | undefined;
@@ -61,18 +63,66 @@ export interface Drafts {
   readonly discard: (id: string) => void;
   /** The items open now by the latest word; `all` is false where more are open than `ids`. */
   readonly seeOpen: (ids: readonly string[], all: boolean) => void;
+  /**
+   * Has the next page of this tab take over the words, as before a reload; false where the tab
+   * can't store them, and they would be lost. Those of an item the person dismissed stay behind.
+   */
+  readonly carry: () => boolean;
   /** Calls `wake` on each change, until the returned stop. */
   readonly watch: (wake: () => void) => () => void;
 }
 
+/** What takes the words from one page of the tab to the next. */
+export interface Carrier {
+  /** The tab's storage. */
+  readonly storage: {
+    readonly read: (key: string) => string | null;
+    readonly write: (key: string, value: string | null) => void;
+  };
+  /** Calls `pack` as the page goes. */
+  readonly onLeave: (pack: () => void) => void;
+}
+
+export const CARRIED_KEY = "bazhen.carriedWords";
+
+const partOf = (value: unknown, name: string): unknown => Reflect.get(Object(value), name);
+
 const holds = ({ typing, text, putAway }: Draft) => typing || (text !== "" && !putAway);
+
+/** Whether `draft` has something of the person's in it, though its box is closed or put away. */
+const isWorthKeeping = (draft: Draft) => holds({ ...draft, typing: false, putAway: false });
+
+/** The draft a page left as `value`, or null where this one can't read it. */
+function unpacked(value: unknown): Draft | null {
+  const row = NeedRow.safeParse(partOf(value, "row"));
+  const text = partOf(value, "text");
+  if (!row.success || typeof text !== "string") return null;
+  const outcome = OUTCOMES.find((one) => one === partOf(value, "outcome")) ?? "none";
+  const putAway = partOf(value, "putAway") === true;
+  const draft = { row: row.data, text, typing: false, outcome, putAway };
+  return isWorthKeeping(draft) ? draft : null;
+}
+
+/** Takes what the page before left in `storage`, which keeps none of it. */
+function takeCarried(storage: Carrier["storage"]): readonly Draft[] {
+  const left = storage.read(CARRIED_KEY);
+  if (left === null) return [];
+  storage.write(CARRIED_KEY, null);
+  try {
+    const values: unknown = JSON.parse(left);
+    return Array.isArray(values) ? values.flatMap((value) => unpacked(value) ?? []) : [];
+  } catch {
+    return [];
+  }
+}
 
 /** One for the whole page, so words outlive the screen they were typed on. */
 export function createDrafts(
   client: Pick<Client, "onUnpaired">,
   later: (run: () => void, ms: number) => void,
+  { storage, onLeave }: Carrier,
 ): Drafts {
-  const drafts = new Map<string, Draft>();
+  const drafts = new Map(takeCarried(storage).map((draft) => [draft.row.id, draft]));
   /** The latest dismissal of each item whose words are kept for its undo. */
   const dismissals = new Map<string, object>();
   const wakes = new Set<() => void>();
@@ -117,6 +167,18 @@ export function createDrafts(
     dismissals.delete(id);
     if (draft?.putAway === true && drafts.delete(id)) settle();
   };
+  /** The words as the next page takes them, or null for none. */
+  const packed = () => {
+    const words = [...drafts.values()].filter(
+      (draft) => draft.outcome !== "dismissed" && isWorthKeeping(draft),
+    );
+    return words.length === 0 ? null : JSON.stringify(words);
+  };
+  let isCarrying = false;
+  onLeave(() => {
+    if (isCarrying) storage.write(CARRIED_KEY, packed());
+  });
+  settle();
   client.onUnpaired((why) => {
     // Only a browser that was cut off gives them up: one that lost its key pairs again and goes on.
     if (why !== "removed") return;
@@ -162,6 +224,14 @@ export function createDrafts(
     },
     seeOpen(ids, all) {
       open = { ids, all };
+    },
+    carry() {
+      const words = packed();
+      // Only to see that they fit: they are stored as the page goes, which it may yet not do.
+      storage.write(CARRIED_KEY, words);
+      isCarrying = storage.read(CARRIED_KEY) === words;
+      storage.write(CARRIED_KEY, null);
+      return isCarrying;
     },
     watch(wake) {
       wakes.add(wake);

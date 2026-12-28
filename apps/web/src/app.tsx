@@ -200,7 +200,10 @@ export function createApp(client: Client, host: Host, streams: StreamEnv): App {
     changes: createChanges(client),
     comments: createComments(host.storage, window, client),
     sends: createSends(),
-    drafts: createDrafts(client, (run, ms) => void window.setTimeout(run, ms)),
+    drafts: createDrafts(client, (run, ms) => void window.setTimeout(run, ms), {
+      storage: host.tabStorage,
+      onLeave: (pack) => window.addEventListener("pagehide", pack),
+    }),
     theme: createThemeChoice(client, page, log),
     log,
   };

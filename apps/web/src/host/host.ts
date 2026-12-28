@@ -1,4 +1,4 @@
-import { type DeviceStorage, deviceStorageOf } from "./device-storage.ts";
+import { type DeviceStorage, deviceStorageOf, tabStorageOf } from "./device-storage.ts";
 
 /** What a host can do that a screen may ask of it; a desktop shell lists what its bridge has. */
 export type Capability = "notify" | "badge" | "openExternal" | "copy" | "download";
@@ -22,6 +22,8 @@ export interface Host {
   readonly capabilities: ReadonlySet<Capability>;
   /** What the person chose on this device. */
   readonly storage: DeviceStorage;
+  /** What this tab or window keeps for its next page. */
+  readonly tabStorage: DeviceStorage;
   notifyPermission(): NotifyPermission;
   /** Whether the page is in sight now: a notification of what it shows would only repeat it. */
   shown(): boolean;
@@ -104,6 +106,7 @@ export function browserHost(win: Window & typeof globalThis = window): Host {
     },
     capabilities,
     storage: deviceStorageOf(win),
+    tabStorage: tabStorageOf(win),
     notifyPermission: permission,
     shown,
     onShown(listener) {

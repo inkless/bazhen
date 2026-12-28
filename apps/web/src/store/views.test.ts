@@ -68,6 +68,8 @@ function fakeClient() {
     onUnpaired: listen(unpaireds),
     onPaired: listen(paireds),
     onAnotherBuild: () => () => undefined,
+    onNewPage: () => () => undefined,
+    onChecked: () => () => undefined,
     onServed: () => () => undefined,
     onComputer: () => () => undefined,
     checkPairing: () => undefined,

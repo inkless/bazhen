@@ -6,6 +6,7 @@
       "appVersion": "0.1.0",
       "protocolId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "page": "http://127.0.0.1:7900",
+      "build": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
       "runtimes": [
         {
           "kind": "holder",
@@ -39,7 +40,8 @@
       ],
       "page": "http://127.0.0.1:7900",
       "daemonId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-      "computerName": "Mac"
+      "computerName": "Mac",
+      "build": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
     }
   },
   {
@@ -190,6 +192,7 @@
       "appVersion": "0.1.0",
       "protocolId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "page": "http://127.0.0.1:7900",
+      "build": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
       "runtimes": [
         {
           "kind": "holder",
@@ -238,7 +241,8 @@
       ],
       "page": "http://127.0.0.1:7900",
       "daemonId": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-      "computerName": "Mac"
+      "computerName": "Mac",
+      "build": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
     }
   },
   {

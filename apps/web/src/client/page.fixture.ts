@@ -1,6 +1,8 @@
 import type { ClientEnv, SocketEvents } from "./client.ts";
 
 export const PAGE = "page-protocol";
+/** The build the page is of. */
+export const BUILD = "page-build";
 
 interface FakeSocket {
   path: string;
@@ -68,6 +70,7 @@ export function fakePage(health: () => Response = () => healthOf(PAGE)) {
     },
     newKey: () => `key-${++keys}`,
     protocol: PAGE,
+    build: BUILD,
     log: () => undefined,
   };
   /** Moves the clock on by `ms`, running each timer that falls due on the way, in order; one already overdue runs late. */
@@ -114,7 +117,13 @@ export function fakePage(health: () => Response = () => healthOf(PAGE)) {
   };
 }
 
-export function healthOf(protocolId: string, page?: string, computerName?: string): Response {
+/** The health of a daemon; `build` is the one of the page it serves. */
+export function healthOf(
+  protocolId: string,
+  page?: string,
+  computerName?: string,
+  build?: string,
+): Response {
   const said = { appVersion: "1", protocolId, runtimes: [], status: "ok", page, computerName };
-  return Response.json(said);
+  return Response.json({ ...said, build });
 }
