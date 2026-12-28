@@ -78,7 +78,10 @@ export interface Hears {
 /** A call to another computer. */
 export interface Call {
   say(line: string): void;
-  /** Ends its input. The command there ends by that, and ssh by the command. No signal is sent. */
+  /**
+   * Ends its input, and hears no more of its output. The command there ends by that, and ssh by the
+   * command. No signal is sent.
+   */
   hangUp(): void;
 }
 
@@ -165,6 +168,8 @@ export function callThrough(ssh: Running, hears: Hears): Call {
     },
     hangUp() {
       ssh.stdin?.end();
+      // Whatever still comes would take this computer's time for nothing.
+      ssh.stdout?.destroy();
     },
   };
 }

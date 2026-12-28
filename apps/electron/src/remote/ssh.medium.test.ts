@@ -69,6 +69,13 @@ describe("a call to another computer", () => {
     expect(all).toHaveLength(1);
   });
 
+  it("hears nothing more once it is hung up, and ends though the other side never would", async () => {
+    const { made, said, ended } = through("cat > /dev/null; exec head -c 4000000 /dev/zero");
+    made.hangUp();
+    await ended();
+    expect(said()).toHaveLength(0);
+  });
+
   it("tells what ssh complained of last, and no more than a few thousand letters of it", async () => {
     const { ended } = through(`head -c 9000 /dev/zero | tr '\\0' a >&2; echo denied >&2; exit 255`);
     const { code, complaint } = await ended();

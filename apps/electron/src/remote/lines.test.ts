@@ -1,6 +1,15 @@
 import { array, check, constantFrom, json, oneof, property, string } from "fast-check";
 import { describe, expect, it } from "vitest";
-import { BEFORE_MAX, LINE_MAX, MESSAGE_MAX, type Said, asks, reader, shownLine } from "./lines.ts";
+import {
+  AFTER_MAX,
+  BEFORE_MAX,
+  LINE_MAX,
+  MESSAGE_MAX,
+  type Said,
+  asks,
+  reader,
+  shownLine,
+} from "./lines.ts";
 
 const ID = "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d";
 const PASS = "3q2-7wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
@@ -17,7 +26,7 @@ const UNREADABLE: Said = { kind: "unreadable" };
 const bytes = (text: string) => new TextEncoder().encode(text);
 /** What is understood of `parts`, each of which comes in one read. */
 const read = (...parts: string[]) => {
-  const take = reader();
+  const take = reader(() => 0);
   return parts.flatMap((part) => take(bytes(part)));
 };
 
@@ -37,7 +46,7 @@ describe("the lines of another computer's Bazhen", () => {
   it("are read alike however the reads cut them", () => {
     const all = `noise é\n${greets({ name: "Büro 🖥️" })}${gives()}`;
     const whole = read(all);
-    const take = reader();
+    const take = reader(() => 0);
     const singly = [...bytes(all)].flatMap((byte) => take(Uint8Array.of(byte)));
     expect(whole.map(({ kind }) => kind)).toEqual(["greeting", "pass"]);
     expect(singly).toEqual(whole);
@@ -111,6 +120,24 @@ describe("the lines of another computer's Bazhen", () => {
     const room = Math.floor((BEFORE_MAX - greets().length) / noise.length);
     expect(read(noise.repeat(room), greets())).toEqual([GREETED]);
     expect(read(noise.repeat(BEFORE_MAX / noise.length + 1), greets())).toEqual([UNREADABLE]);
+  });
+
+  it("end the reading where more comes in a minute than passes ever need", () => {
+    let now = 0;
+    const take = reader(() => now);
+    const takes = (text: string) => take(bytes(text));
+    expect(takes(greets())).toEqual([GREETED]);
+    const minutes = Array.from({ length: 5 }, () => {
+      const said = takes(`${"\n".repeat(AFTER_MAX - gives().length)}${gives()}`);
+      now += 60_000;
+      return said;
+    });
+    expect(minutes).toEqual(minutes.map(() => [GIVEN]));
+    expect(takes("\n".repeat(AFTER_MAX))).toEqual([]);
+    now += 59_999;
+    expect(takes(`\n${gives()}`)).toEqual([UNREADABLE]);
+    now += 60_000;
+    expect(takes(gives())).toEqual([]);
   });
 
   it("tell in their own words why the command goes no further, and nothing after", () => {
