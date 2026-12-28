@@ -9,12 +9,11 @@ import { type Route, taskRoute } from "../../shell/routes.ts";
 import type { SizeClass } from "../../shell/Shell.tsx";
 import { useToast } from "../../shell/toasts.tsx";
 import { WayBack } from "../../shell/WayBack.tsx";
-import { atName } from "../../subjects/agent-name.tsx";
-import { useFleet } from "../../subjects/fleet.ts";
 import { type NotebookFolder, placeOf, useNotebookFile } from "../../subjects/task-files.ts";
 import { isMissing } from "../agent/agent.ts";
 import { useClock } from "../live.ts";
 import { useNotebookChoices } from "../notebook/choices.tsx";
+import { useNameOf } from "../page-name.ts";
 import { NOT_LISTED, OpenFile } from "./FileOf.tsx";
 import "../tasks/task-page.css";
 
@@ -49,7 +48,9 @@ export function NotebookFileScreen({ path, size, now }: NotebookFileScreenProps)
   if (folder === undefined || file === undefined) {
     return (
       <PageMessage title={isGone ? "There's no such file in the notebook." : NOT_LISTED}>
-        <PageLink to={back.to}>{back.name === null ? "Back" : `Back to ${back.name}`}</PageLink>
+        <PageLink to={back.to} going="back">
+          {back.name === null ? "Back" : `Back to ${back.name}`}
+        </PageLink>
       </PageMessage>
     );
   }
@@ -116,38 +117,19 @@ function ProjectLink({ project }: { project: string }) {
 const calledIn = ({ task, below, project, path }: NotebookFolder): string =>
   task?.shortId ?? (below === "" && project === null ? path : below);
 
-const NAMES: Readonly<Partial<Record<Route["name"], string>>> = {
-  "needs-you": "Needs you",
-  shell: "the shell",
-  tasks: "Tasks",
-  notebook: "Notebook",
-  settings: "Settings",
-};
-
-/** What a task's page is called by the `id` in its address, which is short where the task has one. */
-const namedBy = (id: string) => (id.startsWith("task_") ? "the task" : id);
-
 /**
- * The page the person came to the notebook from and its name, or the task whose folder it is where
- * they came by the file's address: the notebook's first page for a folder of no task. A page with no name to give has none.
+ * The page the person came to this one from and its name, or the task whose folder it is where they
+ * came by the file's address: the notebook's first page for a folder of no task. A page with no name to give has none.
  */
 function useWayBack(task: NotebookFolder["task"]): { to: Route; name: string | null } {
   const from = useCameFrom();
-  const fleet = useFleet();
+  const name = useNameOf(from);
   if (from === undefined) {
     if (task === null) return { to: { name: "notebook" }, name: "Notebook" };
     return { to: taskRoute(task.id, task.shortId ?? null), name: task.shortId ?? "the task" };
   }
-  if (from.name === "task") {
-    const isThis = from.id === task?.id;
-    return { to: from, name: (isThis ? task.shortId : undefined) ?? namedBy(from.id) };
-  }
-  if (from.name === "agent") {
-    const agents = fleet.status === "loading" ? undefined : fleet.data?.agents;
-    const name = agents?.find(({ id }) => id === from.id)?.name ?? "";
-    return { to: from, name: atName(name) || "the agent" };
-  }
-  return { to: from, name: NAMES[from.name] ?? null };
+  const isThis = from.name === "task" && from.id === task?.id;
+  return { to: from, name: (isThis ? task.shortId : undefined) ?? name };
 }
 
 /** Copies the page's address, where the page can copy. */

@@ -41,7 +41,7 @@ export function Frame({ page, path, pictures, isListed = ALL_LISTED }: FrameProp
   const [emptied, setEmptied] = useState(0);
   const follow = useCallback(
     (to: Route, wasEmptied: boolean) => {
-      goTo(to);
+      goTo(to, "into");
       // For a link to the page itself. Another frame in place of one that still holds the page has
       // Safari's Back leave the app after a jump in it.
       if (wasEmptied) setEmptied((n) => n + 1);

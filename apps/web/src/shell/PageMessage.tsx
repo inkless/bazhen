@@ -39,7 +39,7 @@ export function PageMessage({ title, children }: PageMessageProps) {
 }
 
 /** A link drawn as the buttons beside it, such as a way on from a `PageMessage`. */
-export const PageLink = (link: Pick<RouteLinkProps, "to" | "label" | "children">) => (
+export const PageLink = (link: Pick<RouteLinkProps, "to" | "label" | "going" | "children">) => (
   <RouteLink {...link} className="bz-shell-page-link" />
 );
 

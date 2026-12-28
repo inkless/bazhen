@@ -2,12 +2,20 @@ import { EmptyState } from "@bazhen/web-ui/EmptyState.tsx";
 import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
 import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
 import { type ReactNode, useLayoutEffect, useRef } from "react";
-import { LinksTaken, navigateWithin, RouteLink, useRoute } from "../../shell/router.tsx";
+import {
+  type Going,
+  LinksTaken,
+  navigateWithin,
+  RouteLink,
+  useCameFrom,
+  useRoute,
+} from "../../shell/router.tsx";
 import type { Route, RouteOf } from "../../shell/routes.ts";
 import { scrollPaneIn } from "../../shell/ScrollPane.tsx";
 import { WayBack } from "../../shell/WayBack.tsx";
 import { type Folder, type FolderFiles, type Read, placeOf } from "../../subjects/task-files.ts";
 import { inTerminal } from "../../terminal/focus.ts";
+import { fileName } from "../page-name.ts";
 import { NOT_LISTED, OpenFile, unlisted } from "../task-files/FileOf.tsx";
 import "./agent-task.css";
 
@@ -36,15 +44,18 @@ export function FilesInPlace({ agentId, folders, now, children }: FilesInPlacePr
   const path = route?.name === "agent" && route.id === agentId ? route.file : undefined;
   const found = path === undefined ? undefined : fileAt(path, folders);
   const agent: RouteOf<"agent"> = { name: "agent", id: agentId };
+  const from = useCameFrom();
+  /** The file whose link opened this one, which is behind it. */
+  const opener = from?.name === "agent" && from.id === agentId ? from.file : undefined;
   const { box, openerRef } = useFocusMoved(path, found !== undefined);
-  const take = (to: Route) => {
+  const take = (to: Route, going: Going) => {
     if (to.name === "notebook-file" && fileAt(to.path, folders) !== undefined) {
       if (path === undefined) openerRef.current = document.activeElement;
-      navigateWithin({ ...agent, file: to.path });
+      navigateWithin({ ...agent, file: to.path }, going);
       return true;
     }
     if (path === undefined || to.name !== "agent" || to.id !== agentId) return false;
-    navigateWithin(agent);
+    navigateWithin(to, going);
     return true;
   };
   return (
@@ -61,7 +72,16 @@ export function FilesInPlace({ agentId, folders, now, children }: FilesInPlacePr
                 problem={unlisted(found.folder, found.files)}
                 name={found.name}
                 now={now}
-                back={<WayBack to={agent}>Back</WayBack>}
+                back={
+                  opener === undefined ? (
+                    <WayBack to={agent}>Back</WayBack>
+                  ) : (
+                    <WayBack to={{ ...agent, file: opener }}>
+                      <span className="visually-hidden">Back to </span>
+                      {fileName(opener)}
+                    </WayBack>
+                  )
+                }
                 aside={<InNotebook path={path}>Open in the notebook</InNotebook>}
               />
             )}
@@ -103,7 +123,7 @@ function NoFile({ agent, path, folders }: NoFileProps) {
         <ErrorState key={problem} message={problem} />
       ))}
       <EmptyState title={isCut ? NOT_LISTED : "This agent has no such file now."}>
-        <RouteLink to={agent} className="task-link">
+        <RouteLink to={agent} going="back" className="task-link">
           Back to the agent
         </RouteLink>
         <InNotebook path={path}>Look in the notebook</InNotebook>

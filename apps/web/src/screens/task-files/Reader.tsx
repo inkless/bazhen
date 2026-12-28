@@ -4,10 +4,12 @@ import { Icon } from "@bazhen/web-ui/Icon.tsx";
 import { Sheet } from "@bazhen/web-ui/Sheet.tsx";
 import {
   Fragment,
+  type MouseEvent,
   type ReactNode,
   use,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -15,7 +17,7 @@ import {
 import { useHost } from "../../host/hooks.ts";
 import { DestinationContext } from "../../shell/addresses.ts";
 import { RouteLink } from "../../shell/router.tsx";
-import { ScrollPane } from "../../shell/ScrollPane.tsx";
+import { ScrollPane, scrollPaneIn } from "../../shell/ScrollPane.tsx";
 import {
   type FileContent,
   type FolderFile,
@@ -113,8 +115,19 @@ export function Reader(props: ReaderProps) {
   const { idOf, goTo } = useHeadings();
   const headings = page === undefined ? [] : [...page.headings.values()];
   const written = ago(modifiedAt, now);
+  const article = useRef<HTMLElement>(null);
+  const { leaveAt, backAt } = useNotebookChoices();
+  const isDrawn = page !== undefined && (wanted.size === 0 || areRead);
+  useLayoutEffect(() => {
+    const top = isDrawn ? backAt(place) : null;
+    if (top !== null && article.current !== null) scrollPaneIn(article.current)?.scrollTo(0, top);
+  }, [isDrawn, place, backAt]);
+  const onFollowed = ({ target, currentTarget }: MouseEvent<HTMLElement>) => {
+    if (!(target instanceof Element) || target.closest(".md a") === null) return;
+    leaveAt(place, scrollPaneIn(currentTarget)?.scrollTop ?? 0);
+  };
   return (
-    <article className="reader" aria-label={path}>
+    <article ref={article} className="reader" aria-label={path} onClickCapture={onFollowed}>
       <header className="reader-head">
         {back}
         <div className="reader-title">

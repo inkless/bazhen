@@ -37,6 +37,10 @@ export interface NotebookChoices extends Narrowed, SearchBox {
   /** How far it was scrolled when it last showed what `of` says; its top if that wasn't last. */
   readonly topOf: (of: string) => number;
   readonly scrolled: (of: string, top: number) => void;
+  /** Keeps how far the file at `place` is scrolled as the person follows a link in it. */
+  readonly leaveAt: (place: string, top: number) => void;
+  /** How far the file at `place` was scrolled then, told once, for when they come back; null if they didn't. */
+  readonly backAt: (place: string) => number | null;
   /** The file, by its place, that a folder is to open at with all its files listed; null once it did. */
   readonly listing: string | null;
   readonly list: (place: string | null) => void;
@@ -52,6 +56,16 @@ function useOwnChoices(): NotebookChoices {
   const [chosen, choose] = useState<Chosen>(FIRST);
   const kept = useRef<ReadLists<"written", Written> | null>(null);
   const place = useRef({ of: "", top: 0 });
+  const [tops] = useState(() => new Map<string, number>());
+  const leaveAt = useCallback((at: string, top: number) => void tops.set(at, top), [tops]);
+  const backAt = useCallback(
+    (at: string) => {
+      const top = tops.get(at) ?? null;
+      tops.delete(at);
+      return top;
+    },
+    [tops],
+  );
   const [seen, setSeen] = useState<readonly (string | null)[]>([]);
   const see = useCallback((projects: readonly (string | null)[]) => {
     setSeen((last) => {
@@ -70,6 +84,8 @@ function useOwnChoices(): NotebookChoices {
       listing,
       list,
       kept,
+      leaveAt,
+      backAt,
       topOf: (of) => (place.current.of === of ? place.current.top : 0),
       scrolled: (of, top) => {
         place.current = { of, top };
@@ -78,7 +94,7 @@ function useOwnChoices(): NotebookChoices {
       narrow: (to) => choose((last) => ({ ...last, ...to, isAll: false })),
       showAll: (isAll) => choose((last) => ({ ...last, isAll })),
     }),
-    [chosen, seen, see, box, listing],
+    [chosen, seen, see, box, listing, leaveAt, backAt],
   );
 }
 
