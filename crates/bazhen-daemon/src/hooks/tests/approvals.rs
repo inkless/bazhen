@@ -28,6 +28,24 @@ impl Fixture {
         });
     }
 
+    /// Has the agent's screen wait for an answer to the requests `ids`, and to no other.
+    async fn asks_on_screen(&self, ids: &[&str]) {
+        let all = ids.iter().map(|id| {
+            let key = ToolKey {
+                key: (*id).to_owned(),
+                caller: None,
+                prompt_id: None,
+            };
+            (key, format!("asks {id}"))
+        });
+        let fact = Observed::AskedOnScreen(all.collect());
+        let of = (&fact, Some("session-1"), None);
+        let mut held = None;
+        let hooks = &self.shared.hooks;
+        let applied = hooks.requests(&self.shared, &self.agent, of, &mut held);
+        applied.await.unwrap();
+    }
+
     /// Sets the agent's state as its row records it, as a close would, from a test's runtime.
     async fn set_state_now(&self, state: &'static str) {
         let agent = self.agent.clone();
@@ -49,20 +67,7 @@ impl Fixture {
 fn opens_what_only_the_screen_can_answer_once_and_closes_it_when_that_asks_no_more() {
     let f = fixture();
     let asked = |ids: &[&str]| {
-        let all = ids.iter().map(|id| {
-            let key = ToolKey {
-                key: (*id).to_owned(),
-                caller: None,
-                prompt_id: None,
-            };
-            (key, format!("asks {id}"))
-        });
-        let fact = Observed::AskedOnScreen(all.collect());
-        let of = (&fact, Some("session-1"), None);
-        let hooks = &f.shared.hooks;
-        let mut held = None;
-        let applied = hooks.requests(&f.shared, &f.agent, of, &mut held);
-        runtime().block_on(applied).unwrap();
+        runtime().block_on(f.asks_on_screen(ids));
         let reader = f.shared.store.reader().unwrap();
         let open = reader.reads().open_attention(f.agent.as_str()).unwrap();
         let open = open.into_iter().map(|item| {
