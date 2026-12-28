@@ -4,7 +4,7 @@ import type { PaletteScope } from "@bazhen/web-ui/palette-scope.ts";
 import { APP_KEY_TABLE, type AppAction, chordFor, isProjectAction } from "../keys/table.ts";
 import { saidAgent } from "../../subjects/agent-name.tsx";
 import type { NamedFile } from "../../subjects/notebook.ts";
-import { type Fit, placedBy, plain } from "../../subjects/place.ts";
+import { bare, type Fit, foundByName, placedBy } from "../../subjects/place.ts";
 import { type NamedTask, taskName } from "../../subjects/tasks.ts";
 import { type Route, taskRoute } from "../routes.ts";
 
@@ -91,36 +91,31 @@ const holds = (query: string) => {
     texts.some((text) => text?.toLowerCase().includes(wanted) === true);
 };
 
-/** Whether a name is all that was typed, in capitals or not; an agent's empty name never is. */
-const isTyped = (query: string) => {
-  const typed = query.trim().toUpperCase();
-  return (name: string | null) => typed !== "" && name?.toUpperCase() === typed;
-};
-
 /** Those `isFirst` holds for before the rest, each in the order they came. */
 const firstOf = <T>(items: readonly T[], isFirst: (item: T) => boolean): T[] => [
   ...items.filter(isFirst),
   ...items.filter((item) => !isFirst(item)),
 ];
 
-/** The agents found by their name, project or headline, those named by what was typed first. */
+/** The agents found by their name, and then those found by their project or headline. */
 function agentItems(sources: GoToSources, query: string): PaletteItem[] {
-  const hit = holds(query);
-  const typed = isTyped(query);
-  const found = sources.agents.filter(({ label, name, project, headline }) =>
-    hit(label, name, project, headline?.text),
+  const found = foundByName(
+    sources.agents,
+    query,
+    ({ name }) => name,
+    ({ label, project, headline }) => [label, project, headline?.text],
   );
-  return firstOf(found, ({ name }) => typed(name)).map(({ id, label, project, headline }) => {
+  return found.map(({ id, label, project, headline }) => {
     const detail = [project, headline?.text].filter((part) => part != null).join(" · ");
     const said = { label: saidAgent(label) };
     return { id: `agent:${id}`, label, said, ...(detail !== "" && { detail }) };
   });
 }
 
-/** Whether a short id is all that was typed, with its dash or without. */
+/** Whether a short id is all that was typed, with its dash, a space or neither. */
 const isTypedId = (query: string) => {
-  const typed = plain(query.trim());
-  return (shortId: string | null) => shortId !== null && plain(shortId) === typed;
+  const typed = bare(query);
+  return (shortId: string | null) => shortId !== null && bare(shortId) === typed;
 };
 
 /**
@@ -130,11 +125,11 @@ const isTypedId = (query: string) => {
 function taskItems(sources: GoToSources, query: string): PaletteItem[] {
   const hit = holds(query);
   const typed = isTypedId(query);
-  const start = plain(query.trim());
+  const start = bare(query);
   const named = sources.tasks.filter((task) => hit(taskName(task)));
   const others = sources.tasks.filter(
     (task) =>
-      task.shortId !== null && plain(task.shortId).startsWith(start) && !named.includes(task),
+      task.shortId !== null && bare(task.shortId).startsWith(start) && !named.includes(task),
   );
   const found = [...named, ...others];
   return firstOf(found, ({ shortId }) => typed(shortId)).map(({ id, shortId, title }) => ({
@@ -173,20 +168,23 @@ function filesFound(sources: GoToSources, query: string): FoundFiles {
 }
 
 function shellItems(sources: GoToSources, query: string): PaletteItem[] {
-  const hit = holds(query);
   const labelOf = (id: string) => sources.agents.find((a) => a.id === id)?.label ?? "an agent";
-  return sources.shells
-    .filter((s) => !GONE.has(s.state) && hit(s.label, s.cwd))
-    .map(({ id, label, cwd, linkedAgentId }) => {
-      const shell = { id: `shell:${id}`, label };
-      if (linkedAgentId === null) return { ...shell, detail: cwd };
-      const agent = labelOf(linkedAgentId);
-      return {
-        ...shell,
-        detail: `with ${agent}`,
-        said: { detail: `with ${saidAgent(agent)}` },
-      };
-    });
+  const open = sources.shells.filter(({ state }) => !GONE.has(state));
+  return foundByName(
+    open,
+    query,
+    ({ label }) => label,
+    ({ cwd }) => [cwd],
+  ).map(({ id, label, cwd, linkedAgentId }) => {
+    const shell = { id: `shell:${id}`, label };
+    if (linkedAgentId === null) return { ...shell, detail: cwd };
+    const agent = labelOf(linkedAgentId);
+    return {
+      ...shell,
+      detail: `with ${agent}`,
+      said: { detail: `with ${saidAgent(agent)}` },
+    };
+  });
 }
 
 const agentCount = ({ agents }: GoToProject) =>
@@ -195,10 +193,11 @@ const agentCount = ({ agents }: GoToProject) =>
     : `${agents.length} ${agents.length === 1 ? "agent" : "agents"} · active now`;
 
 function projectItems(sources: GoToSources, query: string): PaletteItem[] {
-  const hit = holds(query);
-  return sources.projects
-    .filter((p) => hit(p.name))
-    .map((p) => ({ id: `project:${p.id}`, label: p.name, detail: agentCount(p) }));
+  return foundByName(sources.projects, query, ({ name }) => name).map((p) => ({
+    id: `project:${p.id}`,
+    label: p.name,
+    detail: agentCount(p),
+  }));
 }
 
 function actionItems(sources: GoToSources, query: string): PaletteItem[] {

@@ -12,15 +12,16 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-const PROJECTS = ["lark", "Fern", "fernhill"].map((name) => ({ id: `id of ${name}`, name }));
+const named = (...names: string[]) => names.map((name) => ({ id: `id of ${name}`, name }));
+const PROJECTS = named("lark", "Fern", "fernhill");
 
 /** The list, and the names of the projects chosen in it. */
-function draw() {
+function draw(projects = PROJECTS) {
   const chosen: string[] = [];
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   roots.push(root);
   const onChoose = ({ name }: { name: string }) => void chosen.push(name);
-  const props = { projects: PROJECTS, current: "id of lark", onChoose, isFilterFocused: true };
+  const props = { projects, current: "id of lark", onChoose, isFilterFocused: true };
   act(() => root.render(createElement(ProjectList, props)));
   return chosen;
 }
@@ -74,4 +75,13 @@ it("chooses the first of those found on Enter, and nothing where none is", () =>
   expect(filter("moss")).toEqual([]);
   enter();
   expect(chosen).toEqual(["Fern"]);
+});
+
+it("finds a project by its name without the dash or by its parts, the one named so first", () => {
+  draw(named("old-lark-web", "lark-web"));
+  expect(["larkweb", "lark web", "web old"].map(filter)).toEqual([
+    ["lark-web", "old-lark-web"],
+    ["lark-web", "old-lark-web"],
+    ["old-lark-web"],
+  ]);
 });
