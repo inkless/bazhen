@@ -132,12 +132,6 @@ pub fn add_messages(generator: &mut SchemaGenerator) -> Result<Vec<String>, Stri
         generator.subschema_for::<DismissAttentionRequest>(),
         generator.subschema_for::<DismissAttentionResponse>(),
         generator.subschema_for::<DismissNoticeRequest>(),
-        generator.subschema_for::<ConfirmProgramRequest>(),
-        generator.subschema_for::<ConnectComputerRequest>(),
-        generator.subschema_for::<SwitchApproverRequest>(),
-        generator.subschema_for::<SwitchApproverResponse>(),
-        generator.subschema_for::<ProgramOffer>(),
-        generator.subschema_for::<TryProgramResponse>(),
         generator.subschema_for::<DismissNoticeResponse>(),
         generator.subschema_for::<ReopenNeedRequest>(),
         generator.subschema_for::<ReopenNeedResponse>(),
@@ -207,6 +201,7 @@ pub fn add_messages(generator: &mut SchemaGenerator) -> Result<Vec<String>, Stri
         generator.subschema_for::<WaitRequest>(),
         generator.subschema_for::<WaitResponse>(),
     ];
+    let settings = settings_messages(generator);
     let devices = device_messages(generator);
     let theme = theme_messages(generator);
     let tasks = task_messages(generator);
@@ -214,12 +209,26 @@ pub fn add_messages(generator: &mut SchemaGenerator) -> Result<Vec<String>, Stri
     add_definitions(generator);
     let all = [
         messages.as_slice(),
+        settings.as_slice(),
         devices.as_slice(),
         theme.as_slice(),
         tasks.as_slice(),
         views.as_slice(),
     ];
     names(&all.concat())
+}
+
+/// Adds the messages of what the human alone decides in Settings: which programs may run, and which
+/// computers are connected to.
+fn settings_messages(generator: &mut SchemaGenerator) -> [Schema; 6] {
+    [
+        generator.subschema_for::<ConfirmProgramRequest>(),
+        generator.subschema_for::<ConnectComputerRequest>(),
+        generator.subschema_for::<SwitchApproverRequest>(),
+        generator.subschema_for::<SwitchApproverResponse>(),
+        generator.subschema_for::<ProgramOffer>(),
+        generator.subschema_for::<TryProgramResponse>(),
+    ]
 }
 
 /// Adds the devices' messages: how one is paired, proves itself and is revoked.
