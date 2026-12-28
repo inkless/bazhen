@@ -2,7 +2,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal as Xterm } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
-import { MAX_ROWS, type TuiTheme } from "@bazhen/protocol/web";
+import { type Colours, MAX_ROWS, type TuiTheme } from "@bazhen/protocol/web";
 import { terminalFontFamily } from "@bazhen/web-ui/font.ts";
 import {
   type GridSize,
@@ -53,6 +53,8 @@ export interface SessionOptions {
   readonly keyMap: () => KeyMap;
   /** The terminal set its program was started for, which it is drawn in whatever the page's. */
   readonly theme: TuiTheme;
+  /** Whose colours it is drawn in, on that side of theirs. */
+  readonly colours: Colours;
   readonly settings: TerminalSettings;
   /** Settles when a font the terminal opened without has arrived; null if it opened with it. */
   readonly lateFont: Promise<void> | null;
@@ -92,7 +94,7 @@ export interface Session {
   /** Its text as it is now. */
   text(): BufferText;
   /** Draws in another terminal set, on the same stream. */
-  paint(theme: TuiTheme): void;
+  paint(theme: TuiTheme, colours: Colours): void;
   /** Takes the device's settings as they are now, on the same stream. */
   use(settings: TerminalSettings): void;
   /** Has a long press on the cursor's line paste, or not, as the device has one or lost it. */
@@ -127,6 +129,7 @@ export function openSession(
     kind,
     keyMap,
     theme,
+    colours,
     settings,
     lateFont,
     guardsClose,
@@ -139,7 +142,7 @@ export function openSession(
   let fontFamily = terminalFontFamily(settings.fontFamily);
   let fontSize = settings.fontSize ?? defaultFontSize();
   const term = new Xterm({
-    theme: terminalTheme(theme),
+    theme: terminalTheme(theme, colours),
     fontFamily,
     fontSize,
     macOptionIsMeta: settings.optionIsMeta,
@@ -450,8 +453,8 @@ export function openSession(
     copyAgain: writes.again,
     openLink: () => links.open(),
     text: () => bufferText(term.buffer.active),
-    paint(next) {
-      term.options.theme = terminalTheme(next);
+    paint(next, drawnIn) {
+      term.options.theme = terminalTheme(next, drawnIn);
     },
     use(next) {
       term.options.macOptionIsMeta = next.optionIsMeta;

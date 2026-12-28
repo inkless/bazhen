@@ -7,12 +7,17 @@
          nothing in one may take it to an address. -->
     <meta http-equiv="Content-Security-Policy" content="frame-src 'none'" />
     <title>Bazhen</title>
-    <!-- Before the first paint, so a device's pinned theme never flashes the system's. Storage
-         can throw (site data blocked), and then the system's theme stands. -->
+    <!-- The page's ground, which the app fills in: what is around the page is drawn in it, as
+         Safari's bar and the desktop app's window are. -->
+    <meta name="theme-color" />
+    <!-- Before the first paint, so a device's pinned theme never flashes the system's, nor its
+         colours Bazhen's own. Storage can throw (site data blocked), and then those stand. -->
     <script>
       try {
         const theme = localStorage.getItem("bazhen.theme");
         if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
+        const colors = localStorage.getItem("bazhen.colours");
+        if (colors !== null) document.documentElement.dataset.colors = colors;
       } catch {}
     </script>
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />

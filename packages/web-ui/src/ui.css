@@ -501,6 +501,63 @@ pre {
   cursor: default;
 }
 
+/* A tile for each theme, drawn in its own colours: the page's are around it alone. */
+.colours-switch {
+  display: grid;
+  inline-size: 100%;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: var(--space-8);
+}
+
+.colours-tile {
+  position: relative;
+  display: grid;
+  gap: var(--space-8);
+  padding: var(--space-8);
+  border: var(--stroke-hairline) solid var(--color-border);
+  border-radius: var(--radius-m);
+  color: var(--color-text-secondary);
+  font: var(--typography-label);
+  letter-spacing: var(--typography-label-letter-spacing);
+  cursor: pointer;
+}
+
+.colours-tile[data-hovered] {
+  background: var(--color-surface-hover);
+}
+
+.colours-tile[data-selected] {
+  border-color: var(--color-text);
+  background: var(--selection-ground);
+  color: var(--color-text);
+}
+
+.colours-sides {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  overflow: hidden;
+  border: var(--stroke-hairline) solid var(--color-border-strong);
+  border-radius: var(--radius-xs);
+  forced-color-adjust: none;
+}
+
+.colours-side {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-8);
+}
+
+.colours-dots {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.colours-dot {
+  inline-size: var(--space-8);
+  block-size: var(--space-8);
+  border-radius: var(--radius-pill);
+}
+
 .segment-count {
   font: var(--typography-caption);
   letter-spacing: var(--typography-caption-letter-spacing);
@@ -1015,13 +1072,13 @@ pre {
 @media (forced-colors: active) {
   /* A picked control's mark lies inside it and a focus ring outside, and a control has one outline:
      picked and focused, the two lines of a double one are both. */
-  :is(.segment, .tab, .toggle-button)[data-selected],
+  :is(.segment, .colours-tile, .tab, .toggle-button)[data-selected],
   .button[aria-pressed="true"] {
     outline: var(--focus-ring-width) solid Highlight;
     outline-offset: calc(-1 * var(--focus-ring-width));
   }
 
-  :is(.segment, .tab, .toggle-button)[data-selected][data-focus-visible],
+  :is(.segment, .colours-tile, .tab, .toggle-button)[data-selected][data-focus-visible],
   .button[aria-pressed="true"][data-focus-visible] {
     outline: calc(3 * var(--focus-ring-width)) double Highlight;
     outline-offset: calc(-1 * var(--focus-ring-width));

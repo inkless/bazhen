@@ -1,6 +1,8 @@
 import { describe, expect, test } from "vitest";
 import {
+  COLOURS_KEY,
   loadTheme,
+  parseColours,
   parseTheme,
   saveTheme,
   THEME_KEY,
@@ -125,5 +127,39 @@ describe("the theme store", () => {
       undefined,
     ]);
     expect(calls).toBe(2);
+  });
+
+  test("keeps the colours chosen beside light or dark, and none for Bazhen's own", () => {
+    const page = fakePage(true);
+    const store = themeStore(page.host);
+    store.chooseColours("gruvbox");
+    const chosen = [store.colours(), page.items.get(COLOURS_KEY), page.root.dataset["colors"]];
+    store.choose("light");
+    const after = store.colours();
+    store.chooseColours("bazhen");
+    expect([chosen, after, page.items.has(COLOURS_KEY), page.root.dataset]).toEqual([
+      ["gruvbox", "gruvbox", "gruvbox"],
+      "gruvbox",
+      false,
+      { theme: "light" },
+    ]);
+  });
+
+  test("draws Bazhen's own colours when nothing, or nothing it knows, is stored", () => {
+    expect([null, "Gruvbox", "gruvbox"].map(parseColours)).toEqual(["bazhen", "bazhen", "gruvbox"]);
+  });
+
+  test("follows another tab's colours without touching its light or dark", () => {
+    const page = fakePage(false, "dark");
+    const store = themeStore(page.host);
+    page.otherTab(COLOURS_KEY, "gruvbox");
+    const followed = [store.theme(), store.colours(), page.root.dataset["colors"]];
+    page.otherTab(null, null);
+    expect([followed, store.theme(), store.colours(), page.root.dataset["colors"]]).toEqual([
+      ["dark", "gruvbox", "gruvbox"],
+      "system",
+      "bazhen",
+      undefined,
+    ]);
   });
 });

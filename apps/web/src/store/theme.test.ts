@@ -1,3 +1,4 @@
+import type { Colours } from "@bazhen/protocol/web";
 import { themeStore, type Theme } from "@bazhen/web-ui/theme.ts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fakeStores } from "./stores.fixture.ts";
@@ -40,12 +41,15 @@ function open(
     logged,
     /** The theme as the page is drawn in it, and as its next first paint will be. */
     drawn: () => [root.dataset["theme"] ?? "system", items.get("bazhen.theme") ?? "system"],
+    /** Whose colours, likewise. */
+    colours: () => [root.dataset["colors"] ?? "bazhen", items.get("bazhen.colours") ?? "bazhen"],
     asked: () => sent.flatMap((s) => (s.type === "act" ? [[s.path, s.body]] : [])),
   };
 }
 
 const theme = (chosen: Theme) => ["/v1/theme", { theme: chosen }];
 const look = (looks: "light" | "dark") => ["/v1/theme/look", { look: looks }];
+const colours = (chosen: Colours) => ["/v1/theme/colours", { colours: chosen }];
 const refused = () => Promise.reject(new Error("shut"));
 
 afterEach(() => vi.useRealTimers());
@@ -53,13 +57,13 @@ afterEach(() => vi.useRealTimers());
 describe("the theme choice", () => {
   it("draws the page as the daemon tells, and remembers it for the next first paint", () => {
     const page = open({ stored: "light" });
-    page.choice.told({ theme: "dark", look: "dark" });
+    page.choice.told({ theme: "dark", look: "dark", colours: "bazhen" });
     expect([page.drawn(), page.asked()]).toEqual([["dark", "dark"], []]);
   });
 
   it("draws a choice at once, and keeps it until the daemon tells of itself again", async () => {
     const page = open({}, () => kept(2));
-    page.choice.told({ theme: "light", look: "light" });
+    page.choice.told({ theme: "light", look: "light", colours: "bazhen" });
     page.choice.choose("dark");
     const seen = [page.drawn(), page.choice.outcome()];
     await settle();
@@ -72,7 +76,7 @@ describe("the theme choice", () => {
 
   it("goes back to the daemon's theme if a choice fails, and gives why", async () => {
     const page = open({}, refused);
-    page.choice.told({ theme: "light", look: "light" });
+    page.choice.told({ theme: "light", look: "light", colours: "bazhen" });
     page.choice.choose("dark");
     await settle();
     expect([page.drawn(), page.choice.outcome()]).toEqual([
@@ -92,9 +96,9 @@ describe("the theme choice", () => {
     const answer = Promise.withResolvers();
     const page = open({}, () => answer.promise);
     page.choice.choose("dark");
-    page.choice.told({ theme: "light", look: "light" });
+    page.choice.told({ theme: "light", look: "light", colours: "bazhen" });
     const during = page.drawn();
-    page.choice.told({ theme: "dark", look: "dark" });
+    page.choice.told({ theme: "dark", look: "dark", colours: "bazhen" });
     answer.resolve(kept(0));
     await settle();
     expect([during, page.drawn()]).toEqual([
@@ -128,7 +132,7 @@ describe("the theme choice", () => {
     page.choice.subscribe(() => seen.push([page.choice.theme(), page.choice.outcome()]));
     page.choice.choose("dark");
     await settle();
-    page.choice.told({ theme: "light", look: "light" });
+    page.choice.told({ theme: "light", look: "light", colours: "bazhen" });
     expect(seen).toEqual([
       ["dark", null],
       ["dark", { kept: 0 }],
@@ -137,14 +141,72 @@ describe("the theme choice", () => {
   });
 });
 
+describe("the choice of colours", () => {
+  const GRUVBOX = { theme: "light", look: "light", colours: "gruvbox" } as const;
+
+  it("draws the page in those the daemon tells, and remembers them for the next first paint", () => {
+    const page = open({});
+    page.choice.told(GRUVBOX);
+    expect([page.colours(), page.drawn(), page.asked()]).toEqual([
+      ["gruvbox", "gruvbox"],
+      ["light", "light"],
+      [],
+    ]);
+  });
+
+  it("draws those chosen at once, and says how many terminals kept their old ones", async () => {
+    const page = open({}, () => kept(2));
+    page.choice.chooseColours("gruvbox");
+    const seen = [page.colours(), page.choice.outcome()];
+    await settle();
+    seen.push(page.colours(), page.choice.outcome());
+    expect([seen, page.asked()]).toEqual([
+      [["gruvbox", "gruvbox"], null, ["gruvbox", "gruvbox"], { kept: 2 }],
+      [colours("gruvbox")],
+    ]);
+  });
+
+  it("goes back to the daemon's if it fails, and leaves light and dark as they are", async () => {
+    const page = open({}, refused);
+    page.choice.told({ ...GRUVBOX, theme: "dark", look: "dark" });
+    page.choice.chooseColours("bazhen");
+    await settle();
+    expect([page.colours(), page.drawn(), page.choice.outcome()]).toEqual([
+      ["gruvbox", "gruvbox"],
+      ["dark", "dark"],
+      { error: new Error("shut") },
+    ]);
+  });
+
+  it("is asked for beside a choice of light or dark still under way, and both stand", async () => {
+    const answer = Promise.withResolvers();
+    const page = open(
+      {},
+      () => answer.promise,
+      () => kept(0),
+    );
+    page.choice.choose("dark");
+    page.choice.chooseColours("gruvbox");
+    page.choice.told({ ...GRUVBOX, theme: "light" });
+    answer.resolve(kept(0));
+    page.choice.told({ ...GRUVBOX, theme: "dark", look: "dark" });
+    await settle();
+    expect([page.asked(), page.drawn(), page.colours()]).toEqual([
+      [theme("dark"), colours("gruvbox")],
+      ["dark", "dark"],
+      ["gruvbox", "gruvbox"],
+    ]);
+  });
+});
+
 describe("the look of terminals under the system's theme", () => {
   it("is this page's once it is used, asked for only where it differs", async () => {
     const page = open({ device: "dark" }, () => kept(0));
     page.choice.used();
-    page.choice.told({ theme: "system", look: "dark" });
+    page.choice.told({ theme: "system", look: "dark", colours: "bazhen" });
     page.choice.used();
     const same = page.asked();
-    page.choice.told({ theme: "system", look: "light" });
+    page.choice.told({ theme: "system", look: "light", colours: "bazhen" });
     page.choice.used();
     page.choice.used();
     await settle();
@@ -153,7 +215,7 @@ describe("the look of terminals under the system's theme", () => {
 
   it("stays the one chosen however the page is used, while one is chosen", () => {
     const page = open({ device: "dark" });
-    page.choice.told({ theme: "light", look: "light" });
+    page.choice.told({ theme: "light", look: "light", colours: "bazhen" });
     page.choice.used();
     expect(page.asked()).toEqual([]);
   });
@@ -168,7 +230,7 @@ describe("the look of terminals under the system's theme", () => {
   it("is asked for again at the next use a while after asking failed, and not before", async () => {
     vi.useFakeTimers();
     const page = open({ device: "dark" }, refused, () => kept(0));
-    page.choice.told({ theme: "system", look: "light" });
+    page.choice.told({ theme: "system", look: "light", colours: "bazhen" });
     page.choice.used();
     await vi.advanceTimersByTimeAsync(4999);
     page.choice.used();

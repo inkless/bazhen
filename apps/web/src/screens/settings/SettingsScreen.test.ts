@@ -160,6 +160,19 @@ describe("the settings screen", () => {
     ]);
   });
 
+  it("shows whose colors the page is drawn in, and asks for others as they are picked", async () => {
+    const { sent } = open();
+    const before = picked("Colors");
+    await act(async () => pick("Colors", "AaAaGruvbox"));
+    const asked = { type: "act", path: "/v1/theme/colours", body: { colours: "gruvbox" } };
+    expect([before, picked("Colors"), sent.filter((s) => s.type === "act"), problems()]).toEqual([
+      ["AaAaBazhen"],
+      ["AaAaGruvbox"],
+      [expect.objectContaining(asked)],
+      [],
+    ]);
+  });
+
   it.each([
     [1, "1 terminal kept its old colors."],
     [2, "2 terminals kept their old colors."],

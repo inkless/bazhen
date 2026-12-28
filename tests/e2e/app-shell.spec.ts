@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import {
   appPage,
+  chooseColours,
   chooseTheme,
   expect,
   startAgent,
@@ -11,7 +12,10 @@ import {
 } from "./page.ts";
 import { launchProbe } from "./probe.ts";
 
-test.afterEach(() => chooseTheme("system"));
+test.afterEach(async () => {
+  await chooseTheme("system");
+  await chooseColours("bazhen");
+});
 
 /** Starts an agent and opens its page, which has Details; one that is but a message has none. */
 async function openAgent(page: Page): Promise<void> {
@@ -71,6 +75,31 @@ test("a theme picked in Settings applies at once and outlives a reload", async (
   await page.reload();
   await expect(html).toHaveAttribute("data-theme", "dark");
   await expect(page.getByRole("radio", { name: "Dark" }).first()).toBeChecked();
+});
+
+test("colors picked in Settings are drawn on every open page, and before a reload's first paint", async ({
+  page,
+  context,
+}) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  const other = await context.newPage();
+  await other.emulateMedia({ colorScheme: "light" });
+  await other.goto(appPage());
+  await page.goto(`${appPage()}/settings`);
+  await page.getByRole("radiogroup", { name: "Colors" }).getByText("Gruvbox").click();
+  const ground = "background-color";
+  await expect(page.locator("body")).toHaveCSS(ground, "rgb(29, 32, 33)");
+  await expect(other.locator("html")).toHaveAttribute("data-colors", "gruvbox");
+  await expect(other.locator("body")).not.toHaveCSS(ground, "rgb(29, 32, 33)");
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute(
+    "content",
+    "rgb(29, 32, 33)",
+  );
+  // With the app's module never loading, only the page's head can have set it.
+  await page.route("**/src/main.tsx", (route) => route.abort());
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-colors", "gruvbox");
+  await expect(page.locator("#root")).toBeEmpty();
 });
 
 test("a choice picked low in Settings doesn't scroll the app out of view", async ({ page }) => {

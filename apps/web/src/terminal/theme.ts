@@ -1,17 +1,17 @@
 import type { ITheme } from "@xterm/xterm";
-import type { TuiTheme } from "@bazhen/protocol/web";
-import { terminalColours, type Resolved } from "@bazhen/web-ui/token-values.ts";
+import type { Colours, TuiTheme } from "@bazhen/protocol/web";
+import { terminalColours, type Resolved } from "@bazhen/web-ui/terminal-values.ts";
 
 const ANSI_TOKEN = "color-terminal-ansi-";
 /** `bright-red` as xterm.js names it, `brightRed`. */
 const camelCase = (name: string) => name.replace(/-(\w)/g, (_, c: string) => c.toUpperCase());
 
 /**
- * xterm.js's colours for one terminal set, by its name, from the same resolved tokens the contrast
+ * xterm.js's colours for one terminal set of `colours`, by its name, from the same resolved tokens the contrast
  * test reads, so what it passes is what the terminal draws. The page's scheme has no part in it.
  */
-export function terminalTheme(set: TuiTheme): ITheme {
-  const colours: ReadonlyMap<string, Resolved> = terminalColours(set);
+export function terminalTheme(set: TuiTheme, drawnIn: Colours): ITheme {
+  const colours: ReadonlyMap<string, Resolved> = terminalColours(set, drawnIn);
   const colour = (name: string) => {
     const resolved = colours.get(`color-terminal-${name}`);
     if (resolved === undefined) throw new Error(`the terminal set has no color-terminal-${name}`);

@@ -2,6 +2,7 @@ import "./settings.css";
 import { Button, IconButton } from "@bazhen/web-ui/Button.tsx";
 import { isApple } from "@bazhen/web-ui/keys.ts";
 import { SegmentedControl, type Segment } from "@bazhen/web-ui/SegmentedControl.tsx";
+import { ColoursSwitch } from "@bazhen/web-ui/ColoursSwitch.tsx";
 import { ThemeSwitch } from "@bazhen/web-ui/ThemeSwitch.tsx";
 import { type ChangeEvent, type ReactNode, type SubmitEvent, useId, useRef, useState } from "react";
 import {
@@ -124,9 +125,11 @@ function ThemeSetting() {
     <section className="settings-item">
       <h2>Theme</h2>
       <ThemeSwitch store={choice} describedBy={`${id}-help`} />
+      <ColoursSwitch store={choice} describedBy={`${id}-help`} />
       <p id={`${id}-help`}>
-        For Bazhen, its shells and agents, on all your devices. With System, each device follows its
-        own setting, and terminals follow the device you are using.
+        For Bazhen, its shells and agents, on all your devices. All colors come in light and dark.
+        With System, each device follows its own setting, and terminals follow the device you are
+        using.
       </p>
       <div role="status">{problem !== null && <p className="settings-problem">{problem}</p>}</div>
       {/* Picking what is already picked does nothing. */}

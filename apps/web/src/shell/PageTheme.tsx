@@ -2,6 +2,12 @@ import { useEffect } from "react";
 import { useHost } from "../host/hooks.ts";
 import { useThemeChoice, useThemeFollowed } from "../subjects/theme.ts";
 
+/** Says the page's ground to what draws around it: Safari's bar, and the desktop app's window. */
+function sayGround() {
+  const said = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  if (said !== null) said.content = getComputedStyle(document.body).backgroundColor;
+}
+
 /**
  * Has the page follow the theme, and terminals look as the page in use does while the theme is the
  * system's: a page opened, shown, focused, touched or typed in, or shown as its device turns dark
@@ -11,6 +17,16 @@ export function PageTheme(): null {
   const host = useHost();
   const { choice } = useThemeChoice();
   const isTold = useThemeFollowed();
+  useEffect(() => {
+    sayGround();
+    const stop = choice.subscribe(sayGround);
+    const dark = window.matchMedia("(prefers-color-scheme: dark)");
+    dark.addEventListener("change", sayGround);
+    return () => {
+      stop();
+      dark.removeEventListener("change", sayGround);
+    };
+  }, [choice]);
   useEffect(() => {
     if (!isTold) return undefined;
     const used = () => {
