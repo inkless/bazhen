@@ -675,9 +675,23 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-daemon/src/worktree_routes.rs::forced" = """\
   hands its body to edge::edge for RemoveWorktreeRequest, which the protocol's edge target fuzzes; \
   decodes nothing itself"""
-"crates/bazhen-daemon/src/web.rs::page" = """\
-  reads only the request's method and path, never its body; the file bytes look hands back go to \
-  the response as they are, unparsed"""
+"crates/bazhen-daemon/src/web.rs::build_name" = """\
+  the bytes of the web build's own build-id file, from the folder bundled read it in or from the \
+  daemon's pack: taken only as the 64 hex digits of a hash"""
+"crates/bazhen-daemon/src/web/packed.rs::read" = """\
+  hands the pack the daemon was built with to Pack::new"""
+"crates/bazhen-daemon/src/web/packed.rs::Pack::new" = """\
+  keeps the pack the daemon was built with, whose list files reads"""
+"crates/bazhen-daemon/src/web/packed.rs::files" = """\
+  the list at the head of the pack the daemon was built with, no peer's: every size is \
+  checked against the bytes there are, as any_bytes_list_only_files_within_them draws them"""
+"crates/bazhen-daemon/src/web/packed.rs::Pack::unpacked" = """\
+  unpacks a file of the pack the daemon was built with, no peer's, by flate2, whose error is \
+  no file"""
+"crates/bazhen-daemon/src/web/packed.rs::Pack::file" = """\
+  hands a file Pack::unpacked read on as the body of a response"""
+"crates/bazhen-daemon/src/web/packed.rs::Pack::build" = """\
+  hands the build-id file Pack::unpacked read to web.rs's build_name"""
 "crates/bazhen-daemon/src/web.rs::bundled" = """\
   reads a bundle file whole and hands its bytes back unparsed, as the response body; the path it \
   takes is refused whole if a segment is empty, starts with a dot, or carries a backslash or %, \

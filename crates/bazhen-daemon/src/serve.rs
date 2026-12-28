@@ -940,7 +940,7 @@ async fn listen(
     };
     say_whom_it_serves(
         startup,
-        web.as_ref().map(|(bundle, state)| (bundle.dist(), state)),
+        web.as_ref().map(|(bundle, state)| (bundle.place(), state)),
     );
     tracing::info!(
         "bazhen daemon listening on {url} (data: {})",

@@ -8,18 +8,29 @@
 //! The path is read as it was sent. The TypeScript daemon's router decoded escapes, and the URL
 //! parser in front of it dropped `.` and `..` segments; a browser sends neither for the bundle's
 //! files, and here a segment that still carries one names no file.
+//!
+//! A daemon may carry the build in its own program instead, packed (`packed`). It then serves that
+//! one and looks at no folder, by the same rules for a path and with the same answers.
+
+mod packed;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use axum::body::Body;
 use axum::extract::Request;
 use axum::http::{Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use bazhen_fs_trust::{Refused, Untrusted, Writers, ancestry_refusal, untrusted};
 use bazhen_protocol::nullable::Nullable;
 
+use packed::Packed;
+
 /// What the page answers when there is no bundle to serve.
 pub(crate) const NOT_BUILT: &str = "The web app isn't built. Run `make build`, then reload.";
+
+/// Why a daemon that carries a build serves none.
+const UNREADABLE: &str = "the build in the daemon's program can't be read";
 
 /// The first segments of a path the app never takes: the API's, and the file grants'. Matched as
 /// sent, as the router matches them: any other spelling reaches no route, and loads the app.
@@ -50,13 +61,23 @@ const HEADERS: [(&str, &str); 3] = [
 /// another can as well edit the source the daemon is built from. A binary run from anywhere
 /// else, as `/tmp/x/release/` or a `CARGO_TARGET_DIR` outside a checkout, names whatever is three
 /// directories up from it, and serves nothing another user could have put there.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub(crate) struct Bundle {
     checkout: PathBuf,
     dist: PathBuf,
     uid: u32,
     /// The build there was as the daemon started, if one was.
     found: Option<String>,
+    /// The build the daemon carries, which it serves in place of whatever `dist` holds.
+    carried: Option<Carried>,
+}
+
+/// A build the daemon carries in its own program: only who can change the program can change it, so
+/// there is no folder to check, and it is always the daemon's own.
+#[derive(Debug, Clone)]
+struct Carried {
+    program: PathBuf,
+    pack: Arc<dyn Packed>,
 }
 
 /// What the bundle has to serve.
@@ -85,7 +106,29 @@ impl Bundle {
             dist,
             checkout,
             uid,
+            carried: None,
         }
+    }
+
+    /// The build `pack` holds, which the daemon that runs from `program` carries.
+    pub(crate) fn carried(program: &Path, pack: Arc<dyn Packed>) -> Self {
+        Self {
+            checkout: PathBuf::new(),
+            dist: PathBuf::new(),
+            uid: 0,
+            found: None,
+            carried: Some(Carried {
+                program: program.to_path_buf(),
+                pack,
+            }),
+        }
+    }
+
+    /// Where the build is, as the log and doctor name it: its folder, or the program it is in.
+    pub(crate) fn place(&self) -> &Path {
+        self.carried
+            .as_ref()
+            .map_or_else(|| self.dist(), |carried| &carried.program)
     }
 
     pub(crate) fn dist(&self) -> &Path {
@@ -94,6 +137,13 @@ impl Bundle {
 
     /// Whether it is built, and served. It blocks, reading the bundle.
     pub(crate) fn state(&self) -> State {
+        if let Some(carried) = &self.carried {
+            return if carried.pack.has_page() {
+                State::Served
+            } else {
+                State::Refused(UNREADABLE.to_owned())
+            };
+        }
         if std::fs::symlink_metadata(&self.dist)
             .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
         {
@@ -112,8 +162,20 @@ impl Bundle {
     /// a daemon that hasn't started yet, so a page is told of it only once that one runs. It blocks,
     /// reading the bundle.
     pub(crate) fn build(&self) -> Option<String> {
+        if let Some(carried) = &self.carried {
+            return carried.pack.build();
+        }
         named(&self.dist)
             .filter(|build| self.found.as_ref() == Some(build) && self.state() == State::Served)
+    }
+
+    /// The build's file at a request's path, and its type. It blocks, reading the file.
+    fn file(&self, path: &str) -> Option<(&'static str, Body)> {
+        if let Some(carried) = &self.carried {
+            return carried.pack.file(path);
+        }
+        let (file, body) = bundled(&self.dist, path)?;
+        Some((content_type(&file), Body::from(body)))
     }
 
     /// The first entry in `dist`, itself included, that isn't the user's alone to change. A
@@ -165,7 +227,7 @@ impl Bundle {
 pub(crate) fn app(bundle: &Bundle, state: &State) -> (Nullable<String>, Option<String>) {
     match state {
         State::Served => (
-            Nullable::Value(bundle.dist.to_string_lossy().into_owned()),
+            Nullable::Value(bundle.place().to_string_lossy().into_owned()),
             None,
         ),
         State::Unbuilt => (Nullable::Null, None),
@@ -206,10 +268,10 @@ pub(crate) async fn page(bundle: Arc<Bundle>, request: Request) -> Response {
 }
 
 /// What the bundle has for a path.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug)]
 enum Page {
     File {
-        body: Vec<u8>,
+        body: Body,
         kind: &'static str,
         asset: bool,
     },
@@ -223,21 +285,16 @@ fn look(bundle: &Bundle, path: &str) -> Page {
     if bundle.state() != State::Served {
         return Page::NotBuilt;
     }
-    let root = bundle.dist();
     let asset = first(path) == ASSETS;
-    let file = bundled(root, path).or_else(|| {
+    let file = bundle.file(path).or_else(|| {
         if asset {
             None
         } else {
-            bundled(root, "/index.html")
+            bundle.file("/index.html")
         }
     });
     match file {
-        Some((file, body)) => Page::File {
-            body,
-            kind: content_type(&file),
-            asset,
-        },
+        Some((kind, body)) => Page::File { body, kind, asset },
         None => Page::Missing,
     }
 }
@@ -246,6 +303,11 @@ fn look(bundle: &Bundle, path: &str) -> Page {
 /// being built.
 fn named(root: &Path) -> Option<String> {
     let (_, body) = bundled(root, BUILD_ID)?;
+    build_name(body)
+}
+
+/// The name a `BUILD_ID` file holding `body` gives its build, if it is a hash in hex.
+fn build_name(body: Vec<u8>) -> Option<String> {
     let name = String::from_utf8(body).ok()?.trim().to_owned();
     let is_hash = name.len() == 64 && name.bytes().all(|b| b.is_ascii_hexdigit());
     is_hash.then_some(name)
@@ -269,19 +331,23 @@ fn plain(segment: &str) -> bool {
     plain_name(segment) && !segment.contains('%')
 }
 
+/// `path`, a request's, as a path from the build's root, if each of its segments is `plain`.
+fn inside(path: &str) -> Option<&str> {
+    let below = path.strip_prefix('/')?;
+    below.split('/').all(plain).then_some(below)
+}
+
 /// The bundle's file at `path`, where it really is, and what it holds. Only a plain file inside
 /// the bundle counts: no dotfile, no empty, `.` or `..` segment, no escape left encoded, no name
 /// spelled other than the bundle spells it, and nothing a symlink leads out to.
 fn bundled(root: &Path, path: &str) -> Option<(PathBuf, Vec<u8>)> {
-    let segments: Vec<&str> = path.split('/').skip(1).collect();
-    if !segments.iter().all(|segment| plain(segment)) {
-        return None;
-    }
+    let below = inside(path)?;
+    let segments: Vec<&str> = below.split('/').collect();
     let base = std::fs::canonicalize(root).ok()?;
     if !spelled(&base, &segments) {
         return None;
     }
-    let file = std::fs::canonicalize(base.join(segments.join("/"))).ok()?;
+    let file = std::fs::canonicalize(base.join(below)).ok()?;
     let inside = file
         .strip_prefix(&base)
         .is_ok_and(|rest| !rest.as_os_str().is_empty());
@@ -383,7 +449,6 @@ const MIMES: &[(&str, &str)] = &[
 #[cfg(test)]
 mod tests {
     use axum::Router;
-    use axum::body::Body;
     use proptest::prelude::*;
     use tower::ServiceExt;
 
@@ -1184,6 +1249,128 @@ mod tests {
         );
         // What it leads to would be served from where it is: it is the link that keeps it out.
         assert_eq!(at(&planted).state(), State::Served);
+    }
+
+    /// Every header an answer of the page's may carry.
+    const READ: [&str; 6] = [
+        "content-type",
+        "cache-control",
+        "content-security-policy",
+        "x-content-type-options",
+        "referrer-policy",
+        "content-length",
+    ];
+
+    /// Where the daemon that carries a build runs from, with no checkout around it.
+    const PROGRAM: &str = "/opt/bazhen/bazhen-daemon";
+
+    /// The build at `root`, as a daemon carries it.
+    fn carried(root: &Path) -> Bundle {
+        Bundle::carried(
+            Path::new(PROGRAM),
+            packed::read(packed::tests::packed(root)),
+        )
+    }
+
+    /// A build in a folder and the same one carried are one page: whatever the path and however it
+    /// is spelled, the status, the headers and the body are the same.
+    #[test]
+    fn answers_every_path_from_a_build_it_carries_as_from_the_same_build_in_a_folder() {
+        let dir = TempDir::new("web-carried");
+        let root = bundle(&dir);
+        name(&root, &"1".repeat(64));
+        let (folder, program) = (serving(at(&root)), serving(carried(&root)));
+        let paths = [
+            "/",
+            "/index.html",
+            "/icon.svg",
+            "/build-id",
+            "/assets/index-abc123.js",
+            "/agents/agent_1",
+            "/notebook/notes/plan.md",
+            "/favicon.ico",
+            "/a.b/c",
+            "/assets",
+            "/assets/",
+            "/assets/index-gone.js",
+            "/assets/gone/index.html",
+            "/ASSETS/index-abc123.js",
+            "/assets/INDEX-abc123.js",
+            "/%61ssets/index-abc123.js",
+            "/Icon.svg",
+            "/icon.svg/",
+            "//icon.svg",
+            "/./icon.svg",
+            "/.env",
+            "/linked.txt",
+            "/../secret.txt",
+            "/%2e%2e/secret.txt",
+            "/assets/../../secret.txt",
+            "/assets/..%2f..%2fsecret.txt",
+            "/assets/up%2fsecret.txt",
+            "/files",
+            "/files/grant/plan.md",
+            "/v1/nothing",
+            "/V1/health",
+        ];
+        for path in paths {
+            for method in ["GET", "HEAD", "POST"] {
+                let asked = |router| asking(router, method, path, &[], &READ);
+                assert_eq!(asked(&program), asked(&folder), "{method} {path}");
+            }
+        }
+        let page = asking(&program, "GET", "/assets/index-abc123.js", &[], &[]);
+        assert_eq!((page.status, page.body.as_str()), (200, SCRIPT));
+    }
+
+    #[test]
+    fn finds_no_file_in_a_build_it_carries_by_a_name_no_request_may_give() {
+        let dir = TempDir::new("web-carried");
+        let program = carried(&bundle(&dir));
+        let found = [
+            "/icon.svg",
+            "/.env",
+            "/assets/up%2fsecret.txt",
+            "/assets/up\\secret.txt",
+            "icon.svg",
+        ]
+        .map(|path| program.file(path).is_some());
+        assert_eq!(found, [true, false, false, false, false]);
+    }
+
+    #[test]
+    fn says_in_health_the_name_of_the_build_it_carries_if_that_is_a_hash() {
+        let dir = TempDir::new("web-carried");
+        let root = bundle(&dir);
+        let health = |bundle| {
+            said(&routed(bundle, |shared| {
+                crate::testing::let_in(shared, |shared| http(&shared))
+            }))
+        };
+        let unnamed = health(carried(&root));
+        name(&root, "not a hash");
+        let misnamed = health(carried(&root));
+        name(&root, &"1".repeat(64));
+        assert_eq!(
+            [unnamed, misnamed, health(carried(&root))],
+            [None, None, Some("1".repeat(64))]
+        );
+    }
+
+    #[test]
+    fn names_its_program_to_doctor_as_where_a_build_it_carries_is() {
+        let dir = TempDir::new("web-carried");
+        let (page, doctor) = seen(&carried(&bundle(&dir)));
+        assert_eq!(
+            (page.status, page.body.as_str(), doctor),
+            (200, INDEX, (Nullable::Value(PROGRAM.to_owned()), None))
+        );
+    }
+
+    #[test]
+    fn serves_no_page_from_a_pack_it_cant_read_and_says_so_to_doctor() {
+        let bundle = Bundle::carried(Path::new(PROGRAM), packed::read(b"not a pack".to_vec()));
+        assert_eq!(seen(&bundle), refused(UNREADABLE));
     }
 
     #[test]

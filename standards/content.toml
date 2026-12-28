@@ -11,7 +11,6 @@
 "crates/bazhen-daemon/src/channel/rpc.rs::Reply.to" = "a channel's sending half, whose Debug shows no value"
 "crates/bazhen-daemon/src/channel/rpc.rs::RequestId::Text.0" = "a JSON-RPC request's id"
 "crates/bazhen-daemon/src/stream/hub.rs::JoinError::Snapshot.0" = "why a screen couldn't be taken: an error's text"
-"crates/bazhen-daemon/src/web.rs::Page::File.body" = "a web asset built into the daemon"
 "crates/bazhen-harness/src/codex/approvals.rs::RequestId::Text.0" = "a JSON-RPC request's id"
 "crates/bazhen-harness/src/codex/threads.rs::Setting::Text.0" = "a Codex setting Bazhen chose"
 "crates/bazhen-harness/src/one_answer.rs::Listing.argv" = "the command that lists MCP servers, never the question or its rules"
