@@ -23,11 +23,13 @@ const asked = async (answers: RequestListener) =>
 
 describe("asking a page's Bazhen", () => {
   it("shows the pass, and gives the answer whole", async () => {
+    const requests: string[] = [];
     const said = await asked(({ headers, url }, answer) => {
-      answer.write(`${url} `);
-      answer.end(headers.authorization);
+      requests.push(`${url} ${headers.authorization}`);
+      answer.write("in two ");
+      answer.end("parts");
     });
-    expect(said).toBe("/v1/keys Bearer pass");
+    expect([requests, said]).toEqual([["/v1/keys Bearer pass"], "in two parts"]);
   });
 
   it("takes nothing but a yes, and goes nowhere else for one", async () => {
