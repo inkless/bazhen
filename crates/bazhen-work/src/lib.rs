@@ -127,7 +127,6 @@ pub const fn layer() -> Layer {
         reminds: Some(reminders::reminds),
         folder: Some(notebook::folder),
         project: Some(starts_in::project),
-        keep: &notebook::KEEP,
         waits: task_wait::WAITS,
         views: views::VIEWS,
         agent_views: &[views::PROJECTS],

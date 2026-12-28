@@ -49,8 +49,8 @@ pub(crate) struct InForce {
     /// The size a launch that names none has its harness compact at.
     pub(crate) shorten_at: Option<u32>,
     pub(crate) desktop_notifications: bool,
-    /// `[[keep]]`: which files' old versions are kept. None, and the layers' own rules hold.
-    pub(crate) keep: Option<Arc<[Rule]>>,
+    /// `[[keep]]`: which files' old versions are kept, and no others.
+    pub(crate) keep: Arc<[Rule]>,
 }
 
 impl InForce {
@@ -65,7 +65,7 @@ impl InForce {
             remind_at: config.remind_at,
             shorten_at: config.shorten_at,
             desktop_notifications: config.desktop_notifications,
-            keep: config.keep.clone().map(Arc::from),
+            keep: config.keep.clone().into(),
         }
     }
 
@@ -141,12 +141,9 @@ impl Live {
     }
 
     /// The rules old versions are kept by, asked for at each look: the config file's as they are
-    /// then, or `shipped` where it has none.
-    pub(crate) fn keeping(self, shipped: Arc<[Rule]>) -> impl Fn() -> Arc<[Rule]> {
-        move || {
-            let now = self.now();
-            Arc::clone(now.keep.as_ref().unwrap_or(&shipped))
-        }
+    /// then.
+    pub(crate) fn keeping(self) -> impl Fn() -> Arc<[Rule]> {
+        move || Arc::clone(&self.now().keep)
     }
 }
 

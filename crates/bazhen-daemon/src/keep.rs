@@ -29,7 +29,7 @@ const DATE: &str = "{date}";
 
 /// When a file's version is kept.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum When {
+pub(crate) enum When {
     /// Each version, added to its day's file.
     Changed,
     /// Each day's last version.

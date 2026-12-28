@@ -372,9 +372,20 @@ fn kept(root: &std::path::Path, text: &str) -> Res<Vec<String>> {
     Ok(kept)
 }
 
+/// The rules README gives to copy.
+const HANDOFFS_AND_DECISIONS: &str = r#"
+[[keep]]
+files = "**/handoff.md"
+to = "handoffs/{date}.md"
+
+[[keep]]
+files = "**/standing-decisions.md"
+to = "old-decisions/{date}.md"
+"#;
+
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn keeps_handoffs_and_decisions_changed_while_no_daemon_ran_and_by_the_user_s_rules_only_theirs() {
+fn keeps_files_changed_while_no_daemon_ran_by_the_user_s_rules_and_only_theirs() {
     bazhen_test_signal::require_sandbox().unwrap();
     let (mut daemon, root) = serving(0o755).unwrap();
     let mut change = |text: &str, rules: &str, copies: usize| -> Res<Vec<String>> {
@@ -394,14 +405,50 @@ fn keeps_handoffs_and_decisions_changed_while_no_daemon_ran_and_by_the_user_s_ru
         wait_within("the copies", UP, || Ok(kept(&root, text)?.len() >= copies))?;
         kept(&root, text)
     };
-    let shipped = change("FIRST", "", 2).unwrap();
+    let two = change("FIRST", HANDOFFS_AND_DECISIONS, 2).unwrap();
     let mine = "[[keep]]\nfiles = \"notes/plan.md\"\nto = \"mine/{date}.md\"\n";
-    let own = change("SECOND", mine, 1).unwrap();
+    let one = change("SECOND", mine, 1).unwrap();
     assert_eq!(
-        (shipped, own),
+        (two, one),
         (
             vec!["handoffs".to_owned(), "old-decisions".to_owned()],
             vec!["mine".to_owned()],
+        )
+    );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn takes_a_file_for_an_old_version_by_the_user_s_rules_and_none_without_one() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let (mut daemon, root) = serving(0o755).unwrap();
+    for beside in ["handoffs", "old-decisions"] {
+        let folder = root.join("notes").join(beside);
+        fs::create_dir(&folder).unwrap();
+        fs::write(folder.join("2026-12-24.md"), "OLD").unwrap();
+    }
+    let marked = |daemon: &Daemon| -> Res<Vec<String>> {
+        let listed: Notebook = get(daemon, "/v1/notebook")?.json()?;
+        let files = listed.folders.into_iter().flat_map(|folder| folder.files);
+        let mut marked: Vec<_> = files.filter(|file| file.kept).map(|f| f.path).collect();
+        marked.sort();
+        Ok(marked)
+    };
+    let without = marked(&daemon).unwrap();
+    let notebook = format!("[notebook]\npath = \"{}\"\n", root.display());
+    daemon.crash().unwrap();
+    daemon
+        .write_config(&format!("{notebook}{HANDOFFS_AND_DECISIONS}"))
+        .unwrap();
+    daemon.restart().unwrap();
+    assert_eq!(
+        (without, marked(&daemon).unwrap()),
+        (
+            vec![],
+            vec![
+                "handoffs/2026-12-24.md".to_owned(),
+                "old-decisions/2026-12-24.md".to_owned()
+            ],
         )
     );
 }

@@ -62,7 +62,6 @@ use crate::alert::failure;
 pub use crate::attention::{SUMMARY_MAX, printable};
 pub use crate::callers::Caller;
 pub use crate::devices::whole;
-pub use crate::keep::When;
 use crate::keep::{Rule, copied_from};
 use crate::listing;
 pub use crate::listing::{Everything, Most, Reach};
@@ -132,9 +131,6 @@ pub struct Layer {
     /// The project an agent starts in, which the core records as a plain label. At most one layer
     /// gives it, or the daemon refuses to start; with none, it is the one the start names, or none.
     pub project: Option<PlaceOf>,
-    /// Which files' old versions are kept, under the folder whose files the daemon serves, where the
-    /// user's `[[keep]]` names none.
-    pub keep: &'static [Keep],
     /// Run in the write that records an agent closed, whoever closed it, its writes the system's;
     /// answers the ids of the events it appended, which join the close's. Where it fails, what it
     /// wrote is undone and said in the daemon's log, and the close goes ahead.
@@ -216,7 +212,6 @@ impl Layer {
             reminds: None,
             folder: None,
             project: None,
-            keep: &[],
             on_close: None,
             finished: None,
             on_attention: None,
@@ -513,33 +508,6 @@ impl Places {
     }
 }
 
-/// One rule of [`Layer::keep`], its words as `[[keep]]` in `config.toml` takes them.
-#[derive(Debug, Clone, Copy)]
-pub struct Keep {
-    /// The files, as a pattern under the folder served.
-    pub files: &'static str,
-    /// Where their old versions go, beside each.
-    pub to: &'static str,
-    pub when: When,
-}
-
-/// The rules of `layers` for keeping old versions.
-///
-/// # Errors
-///
-/// A line naming the layer whose rule can't be used, and why.
-pub(crate) fn keep(layers: &[Layer]) -> Result<Vec<Rule>, String> {
-    let rules = layers
-        .iter()
-        .flat_map(|layer| layer.keep.iter().map(move |rule| (layer, rule)));
-    rules
-        .map(|(layer, rule)| {
-            Rule::new(rule.files, rule.to, rule.when)
-                .map_err(|(key, why)| format!("the {} layer's {key} {why}", layer.name))
-        })
-        .collect()
-}
-
 /// The folder each agent may use beyond the one it is launched in, as the layer that gives one
 /// names it.
 #[derive(Debug, Clone, Default)]
@@ -566,7 +534,7 @@ impl fmt::Debug for FoldersOf {
 pub(crate) type KeptBy = Arc<dyn Fn() -> Arc<[Rule]> + Send + Sync>;
 
 impl Folders {
-    /// The same, with old versions told by the rules `rules` answers, and not by the layers' own.
+    /// The same, with old versions told by the rules `rules` answers.
     pub(crate) fn kept_by(self, rules: KeptBy) -> Self {
         Self(self.0.map(|given| FoldersOf { rules, ..given }))
     }
@@ -2518,15 +2486,13 @@ pub(crate) fn reminds(layers: &[Layer], config: &Path) -> Result<Option<Reminds>
 ///
 /// # Errors
 ///
-/// A line naming the first two layers that both give it, or the one whose rule for keeping old
-/// versions can't be used.
+/// A line naming the first two layers that both give it.
 pub(crate) fn folders(layers: &[Layer], served: &Path, linkless: bool) -> Result<Folders, String> {
     let of = given_by_one(layers, "an agent's folder", |layer| layer.folder)?;
-    let shipped: Arc<[Rule]> = keep(layers)?.into();
     Ok(Folders(of.filter(|_| linkless).map(|of| FoldersOf {
         of,
         served: served.to_owned(),
-        rules: Arc::new(move || Arc::clone(&shipped)),
+        rules: Arc::new(|| Arc::new([])),
     })))
 }
 
@@ -3312,33 +3278,6 @@ mod tests {
     }
 
     #[test]
-    fn keeps_old_versions_by_every_layer_s_rules_and_names_the_layer_of_one_it_can_t_use() {
-        const fn layer(name: &'static str, keep: &'static [Keep]) -> Layer {
-            Layer {
-                keep,
-                ..Layer::named(name)
-            }
-        }
-        const NOTES: &[Keep] = &[Keep {
-            files: "**/notes.md",
-            to: "old/{date}.md",
-            when: When::Daily,
-        }];
-        const NOWHERE: &[Keep] = &[Keep {
-            files: "**/notes.md",
-            to: "old.md",
-            when: When::Daily,
-        }];
-        let notes = Rule::new("**/notes.md", "old/{date}.md", When::Daily).unwrap();
-        assert_eq!(
-            super::keep(&[layer("a", &[]), layer("b", NOTES), layer("c", NOTES)]),
-            Ok(vec![notes.clone(), notes])
-        );
-        let refused = super::keep(&[layer("a", NOTES), layer("b", NOWHERE)]).unwrap_err();
-        assert!(refused.starts_with("the b layer's to must be"), "{refused}");
-    }
-
-    #[test]
     fn tells_agents_from_the_config_folder_through_the_one_layer_that_gives_it() {
         fn giving(config: &Path) -> Told {
             let config = config.display().to_string();
@@ -3399,15 +3338,10 @@ mod tests {
     }
 
     #[test]
-    fn marks_old_versions_by_the_layers_rules_and_by_the_user_s_once_those_are_in_force() {
+    fn marks_old_versions_by_the_rules_in_force_and_none_without_one() {
         let served = crate::testing::TempDir::new("served");
         let layer = Layer {
             folder: Some(|served, project| served.join(project)),
-            keep: &[Keep {
-                files: "**/notes.md",
-                to: "old/{date}.md",
-                when: When::Daily,
-            }],
             ..Layer::named("work")
         };
         let folders = folders(&[layer], served.path(), true).unwrap();
@@ -3420,8 +3354,8 @@ mod tests {
             let kept = listed.files.into_iter().filter(|file| file.kept);
             kept.map(|file| file.path).collect()
         };
-        assert_eq!(kept(&folders), ["old/2026-12-24.md"]);
-        let mine = Rule::new("**/notes.md", "mine/{date}.md", When::Daily).unwrap();
+        assert_eq!(kept(&folders), [""; 0]);
+        let mine = Rule::new("**/notes.md", "mine/{date}.md", crate::keep::When::Daily).unwrap();
         let rules: Arc<[Rule]> = Arc::new([mine]);
         let folders = folders.kept_by(Arc::new(move || Arc::clone(&rules)));
         assert_eq!(kept(&folders), ["mine/2026-12-24.md"]);

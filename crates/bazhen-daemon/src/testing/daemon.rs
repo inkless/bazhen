@@ -23,6 +23,8 @@ use super::{Failed, Store, TempDir, try_paused};
 use crate::agents::{Agents, AgentsDeps, prompts};
 use crate::budget::{Budget, Machine, roomy};
 use crate::callers::Caller;
+use crate::in_force::{InForce, Live};
+use crate::keep::{Rule, When};
 use crate::layer::{ActingCore, Launcher, RouteCore, WorkCore};
 use crate::mail::{PushTo, Queued};
 use crate::routes::path_id::PathId;
@@ -164,6 +166,7 @@ impl Daemon {
         let tracker = TaskTracker::new();
         let (handing, handed) = tokio::sync::mpsc::unbounded_channel();
         let fake = Fake::default();
+        let live = Live::default();
         let agents = Arc::new(Agents::new(AgentsDeps {
             store: store.clone(),
             terminals: Arc::new(fake.clone()),
@@ -173,12 +176,13 @@ impl Daemon {
             tracker: tracker.clone(),
             told: told.clone(),
             folders: crate::layer::folders(layers, &dir.path().join("notebook"), true)
-                .map_err(Failed::from)?,
+                .map_err(Failed::from)?
+                .kept_by(Arc::new(live.clone().keeping())),
             places,
             harnesses: Arc::new(stub.served_as(harness)),
             run: Arc::new(crate::commands::Commands::new(crate::env::Env::default())),
             worktrees: crate::worktrees::Worktrees::for_test(&home.to_string_lossy()),
-            live: crate::in_force::Live::default(),
+            live: live.clone(),
             hook_built: true,
             turns: Arc::default(),
             tokens: AgentTokens::new(run.join("agents"), uid, store.clone()),
@@ -214,6 +218,7 @@ impl Daemon {
         };
         let (to, peer) = (launch("launch-1")?, launch("launch-2")?);
         let mut shared = Shared::new(&"f".repeat(64), Stop::default(), store)
+            .with_live(live)
             .with_hooks(Arc::clone(agents.hooks()))
             .with_agents(agents)
             .with_on_items(on_items)
@@ -241,6 +246,22 @@ impl Daemon {
     /// The stub serving the agents' harness, with what each call it has had was given.
     pub fn stub(&self) -> &StubHarness {
         &self.stub
+    }
+
+    /// Has the settings in force be the one rule that keeps the old versions of `files` at `to`, as
+    /// a `[[keep]]` of the user's that was applied.
+    ///
+    /// # Errors
+    ///
+    /// Which of the two can't be used, and why.
+    pub fn try_keep(&self, files: &str, to: &str) -> Result<(), Failed> {
+        let rule = Rule::new(files, to, When::Changed)
+            .map_err(|(key, why)| Failed::from(format!("{key} {why}")))?;
+        self.shared.live.replace(InForce {
+            keep: Arc::new([rule]),
+            ..InForce::default()
+        });
+        Ok(())
     }
 
     /// The daemon's store.

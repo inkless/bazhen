@@ -13,7 +13,6 @@ use bazhen_protocol::daemon::{HttpCallers, SocketConnections};
 use bazhen_store::{AppendError, OpenError, Store};
 
 use crate::in_force::{InForce, Live};
-use crate::keep::Rule;
 use crate::retention;
 use crate::writer::{self, Writer};
 use tokio::net::{TcpListener, UnixListener};
@@ -901,13 +900,6 @@ fn without_terminals(startup: &Startup) -> Live {
     ))
 }
 
-/// What answers the rules old versions are kept by, or why a layer's own can't be used.
-fn keeping(startup: &Startup, live: Live) -> Result<impl Fn() -> Arc<[Rule]> + use<>, Refused> {
-    let shipped = layer::keep(startup.layers)
-        .map_err(|why| Refused::Said(format!("bazhen won't start: {why}")))?;
-    Ok(live.keeping(shipped.into()))
-}
-
 /// Serves the socket and loopback HTTP, on `http`, with the layers' `layered` routes, until a stop,
 /// then drains them, and says why it stopped. With `runner`, it runs shells on its terminals, and
 /// ends the runtime's watches at the drain, and the layers launch agents on them.
@@ -927,7 +919,7 @@ async fn listen(
     let live = runner
         .as_ref()
         .map_or_else(|| without_terminals(startup), |runner| runner.live.clone());
-    let rules: layer::KeptBy = Arc::new(keeping(startup, live.clone())?);
+    let rules: layer::KeptBy = Arc::new(live.clone().keeping());
     let (told, mail, reminds, folders) = words;
     let folders = folders.kept_by(Arc::clone(&rules));
     let brought = (open, waits, (told, mail, reminds, folders));
