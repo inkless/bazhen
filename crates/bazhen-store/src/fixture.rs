@@ -174,6 +174,10 @@ const PAST_THE_GOLDEN: &[(&str, &str)] = &[
         "2026-12-28-device-apps",
         "keeps_every_device_from_before_other_computers_with_no_apps_id",
     ),
+    (
+        "2026-12-28-mail-away",
+        "keeps_all_mail_from_before_other_computers_as_no_other_computers",
+    ),
 ];
 
 const MIGRATION_TESTS: &str = include_str!("migrations/tests.rs");

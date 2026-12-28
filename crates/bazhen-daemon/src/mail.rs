@@ -38,7 +38,7 @@ use crate::channel::reconnect::Channel;
 use crate::channel::rpc::Rpc;
 use crate::channels::follow::Follows;
 use crate::hooks;
-use crate::layer::{MailWording, PeerMail, WordMail};
+use crate::layer::{MailWording, PeerMail, PeerPlace, WordMail};
 use crate::routes::{PathId, Shared, fail, internal};
 
 /// A message's limit in the mailbox, once composed, in UTF-16 code units as `body.length` counts
@@ -119,6 +119,10 @@ pub(crate) enum Sending {
         state: String,
     },
     ToSelf,
+    /// The human wrote to an agent on another computer.
+    HumanAway,
+    /// No such computer, or no such agent on it, as this says.
+    NotAway(String),
     /// The composed message, at this many UTF-16 code units, is past `MAIL_LIMIT`.
     TooLong(usize),
     Once(OnceError),
@@ -130,9 +134,14 @@ pub(crate) enum Sending {
 impl std::fmt::Display for Sending {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Invalid(message) | Self::NoAgent(message) | Self::Internal(message) => {
-                f.write_str(message)
-            }
+            Self::Invalid(message)
+            | Self::NoAgent(message)
+            | Self::NotAway(message)
+            | Self::Internal(message) => f.write_str(message),
+            Self::HumanAway => f.write_str(
+                "messages to another computer come from agents: ask one to send it, or open that \
+                 computer's Bazhen",
+            ),
             Self::Unnamed(reference) if AgentId::parse(reference).is_some() => {
                 write!(f, "no agent {reference}")
             }
@@ -284,6 +293,9 @@ pub(crate) async fn send(
     let sent = async {
         let req =
             edge::<SendMessageRequest>(&body).map_err(|refused| Sending::Invalid(refused.0))?;
+        if let Some(on) = req.on.clone() {
+            return crate::away::send(&shared, caller_of(caller), reference, on, req).await;
+        }
         let agents = shared.agents.clone().ok_or(Sending::Unavailable)?;
         let from = worded(&shared.mail, caller_of(caller)).await?;
         shared
@@ -454,8 +466,10 @@ pub(crate) fn send_in(
         wording.word(&PeerMail {
             from: caller,
             name: &sender.name,
-            harness: &sender.harness,
-            cwd: &sender.cwd,
+            place: PeerPlace::Here {
+                harness: &sender.harness,
+                cwd: &sender.cwd,
+            },
             body: said.body,
         })
     };
@@ -1183,11 +1197,13 @@ pub(crate) fn refusal(err: &Sending) -> Response {
         Sending::Invalid(_) | Sending::TooLong(_) => {
             (StatusCode::BAD_REQUEST, ErrorCode::InvalidRequest)
         }
-        Sending::Unnamed(_) | Sending::NoAgent(_) => (StatusCode::NOT_FOUND, ErrorCode::NotFound),
+        Sending::Unnamed(_) | Sending::NoAgent(_) | Sending::NotAway(_) => {
+            (StatusCode::NOT_FOUND, ErrorCode::NotFound)
+        }
         Sending::Gone { .. } | Sending::Once(OnceError::Conflict(_)) => {
             (StatusCode::CONFLICT, ErrorCode::Conflict)
         }
-        Sending::ToSelf => (StatusCode::FORBIDDEN, ErrorCode::Forbidden),
+        Sending::ToSelf | Sending::HumanAway => (StatusCode::FORBIDDEN, ErrorCode::Forbidden),
         Sending::Unavailable => (StatusCode::SERVICE_UNAVAILABLE, ErrorCode::Unavailable),
         Sending::Once(_) | Sending::Internal(_) => return internal(err),
     };

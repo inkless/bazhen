@@ -72,6 +72,20 @@ impl TempDir {
         Self::under(&std::env::temp_dir(), name)
     }
 
+    /// One in memory where the system has a folder there, for a test whose many writes each wait for
+    /// a disk otherwise, up to 0.1 s on a busy one.
+    ///
+    /// # Errors
+    ///
+    /// Making the directory.
+    pub fn try_in_memory(name: &str) -> Result<Self, Failed> {
+        let memory = Path::new("/dev/shm");
+        if memory.is_dir() {
+            return Self::under(memory, name);
+        }
+        Self::try_new(name)
+    }
+
     /// One under `/tmp`, for a socket bound at a long fixed path below it, as Codex's is: macOS's
     /// temp dir alone takes half of the 104 bytes a socket's path can have there.
     ///

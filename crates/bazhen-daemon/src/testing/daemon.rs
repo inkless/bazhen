@@ -90,6 +90,23 @@ pub struct Daemon {
     thread: Option<Thread>,
 }
 
+/// A daemon's parts once it runs.
+struct Running {
+    shared: Shared,
+    agents: Arc<Agents>,
+    tracker: TaskTracker,
+    fake: Fake,
+    handed: UnboundedReceiver<Queued>,
+    thread: Thread,
+}
+
+/// The harness the stub is served as. Any: the stub serves it as it would any, and the daemon asks
+/// the stub.
+fn served() -> HarnessId {
+    let [harness, ..] = HarnessId::ALL;
+    harness
+}
+
 /// The folders `layers` give agents in the notebook of a daemon in `dir`, its rules `live`'s.
 fn folders(layers: &[crate::layer::Layer], dir: &TempDir, live: &Live) -> Result<Folders, Failed> {
     let [notebook, config] = ["notebook", "config"].map(|name| dir.path().join(name));
@@ -125,7 +142,16 @@ impl Daemon {
         terminals: u64,
         layers: &[bazhen_store::Segment],
     ) -> Result<Self, Failed> {
-        Self::try_on(stub, terminals, layers, &[])
+        Self::try_on(TempDir::try_new("mail")?, stub, terminals, layers, &[])
+    }
+
+    /// The daemon, its store in memory where the system has a folder there.
+    ///
+    /// # Errors
+    ///
+    /// As [`Daemon::try_with`].
+    pub fn try_in_memory(stub: StubHarness) -> Result<Self, Failed> {
+        Self::try_on(TempDir::try_in_memory("mail")?, stub, 100, &[], &[])
     }
 
     /// The daemon, as [`Daemon::try_with`], its store opened with `layers`, whose hooks on an
@@ -140,16 +166,23 @@ impl Daemon {
         layers: &[crate::layer::Layer],
     ) -> Result<Self, Failed> {
         let segments: Vec<_> = layers.iter().map(crate::layer::Layer::segment).collect();
-        Self::try_on(stub, terminals, &segments, layers)
+        Self::try_on(
+            TempDir::try_new("mail")?,
+            stub,
+            terminals,
+            &segments,
+            layers,
+        )
     }
 
-    fn try_on(
-        stub: StubHarness,
+    /// The daemon over the store in `dir`, which it makes where there is none, launching no agent.
+    fn over(
+        dir: &TempDir,
+        stub: &StubHarness,
         terminals: u64,
         segments: &[bazhen_store::Segment],
         layers: &[crate::layer::Layer],
-    ) -> Result<Self, Failed> {
-        let dir = TempDir::try_new("mail")?;
+    ) -> Result<Running, Failed> {
         let path = dir.path().join("bazhen.db");
         let opened = bazhen_store::Store::open_layered(&path, segments)?;
         let (store, thread) = crate::writer::start(opened, &path)?;
@@ -169,8 +202,7 @@ impl Daemon {
             Arc::new(Machine(Mutex::new(roomy()))),
             Box::new(|_| {}),
         );
-        // Any harness: the stub serves it as it would any, and the daemon asks the stub.
-        let [harness, ..] = HarnessId::ALL;
+        let harness = served();
         let tracker = TaskTracker::new();
         let (handing, handed) = tokio::sync::mpsc::unbounded_channel();
         let fake = Fake::default();
@@ -183,7 +215,7 @@ impl Daemon {
             socket: "/run/b.sock".to_owned(),
             tracker: tracker.clone(),
             told: told.clone(),
-            folders: folders(layers, &dir, &live)?,
+            folders: folders(layers, dir, &live)?,
             places,
             harnesses: Arc::new(stub.served_as(harness)),
             run: Arc::new(crate::commands::Commands::new(crate::env::Env::default())),
@@ -198,6 +230,67 @@ impl Daemon {
             handing,
             on_close,
         }));
+        let mut shared = Shared::new(&"f".repeat(64), Stop::default(), store)
+            .with_live(live)
+            .with_hooks(Arc::clone(agents.hooks()))
+            .with_agents(Arc::clone(&agents))
+            .with_on_items(on_items)
+            .with_layer_waits(waits);
+        shared.told = told;
+        shared.mail = super::shipped::mail();
+        shared.push = Some(PushTo(Arc::new(Port)));
+        Ok(Running {
+            shared,
+            agents,
+            tracker,
+            fake,
+            handed,
+            thread,
+        })
+    }
+
+    /// Ends the daemon and starts it again over the same store, with the same agents, as a restart
+    /// does: what it held in memory is gone. For one whose store has no layers.
+    ///
+    /// # Errors
+    ///
+    /// As [`Daemon::try_with`].
+    pub fn try_restart(&mut self) -> Result<(), Failed> {
+        if let Some(thread) = self.thread.take() {
+            thread.finish();
+        }
+        let Running {
+            shared,
+            tracker,
+            fake,
+            handed,
+            thread,
+            ..
+        } = Self::over(&self.dir, &self.stub, 100, &[], &[])?;
+        self.shared = shared;
+        self.tracker = tracker;
+        self.fake = fake;
+        self.handed = Mutex::new(handed);
+        self.thread = Some(thread);
+        Ok(())
+    }
+
+    fn try_on(
+        dir: TempDir,
+        stub: StubHarness,
+        terminals: u64,
+        segments: &[bazhen_store::Segment],
+        layers: &[crate::layer::Layer],
+    ) -> Result<Self, Failed> {
+        let Running {
+            shared,
+            agents,
+            tracker,
+            fake,
+            handed,
+            thread,
+        } = Self::over(&dir, &stub, terminals, segments, layers)?;
+        let harness = served();
         let runtime = try_paused()?;
         let launch = |key: &str| -> Result<AgentId, Failed> {
             let request = LaunchAgentRequest {
@@ -223,15 +316,6 @@ impl Daemon {
             Ok(launched.agent_id)
         };
         let (to, peer) = (launch("launch-1")?, launch("launch-2")?);
-        let mut shared = Shared::new(&"f".repeat(64), Stop::default(), store)
-            .with_live(live)
-            .with_hooks(Arc::clone(agents.hooks()))
-            .with_agents(agents)
-            .with_on_items(on_items)
-            .with_layer_waits(waits);
-        shared.told = told;
-        shared.mail = super::shipped::mail();
-        shared.push = Some(PushTo(Arc::new(Port)));
         let daemon = Self {
             shared,
             tracker,

@@ -171,6 +171,7 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen/src/attach/direct.rs::Direct::keys" = "attach"
 "crates/bazhen-protocol/src/wire.rs::well_formed" = "wire"
 "crates/bazhen-protocol/src/wire.rs::from_slice" = "wire"
+"crates/bazhen-protocol/src/away.rs::MailLine::read" = "edge"
 "crates/bazhen-protocol/src/edge.rs::edge" = "edge"
 "crates/bazhen-protocol/src/edge.rs::is_object" = "edge"
 "crates/bazhen-protocol/src/edge.rs::object" = "edge"
@@ -422,6 +423,13 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   flushes the connection; reads no bytes"""
 "crates/bazhen-daemon/src/accept.rs::Lingering::poll_shutdown" = """\
   reads what a closing client still sends only to drop it, counting its length; parses nothing"""
+"crates/bazhen-daemon/src/away.rs::over" = """\
+  hands each text frame of its socket to line::hear as it came; reads nothing itself"""
+"crates/bazhen-daemon/src/away/line.rs::hear" = """\
+  hands a line whole to MailLine::read, which the protocol's edge target fuzzes; reads nothing \
+  itself"""
+"crates/bazhen-daemon/src/away/line.rs::reading" = """\
+  runs a query of the store it is given off the daemon's thread, and reads no bytes"""
 "crates/bazhen-daemon/src/launchers.rs::KeptServer::read" = """\
   reads the file the daemon keeps a launcher's server address in, and hands its text as it is to \
   the session's kept, fuzzed by the launcher_started target"""

@@ -24,6 +24,7 @@ use serde_json::value::RawValue;
 use bazhen_protocol::mail_events::MessageObserved;
 
 use crate::agent_events::AgentChange;
+use crate::away::AwayChange;
 use crate::mail_events::{AttentionChange, MailChange};
 use crate::projections;
 
@@ -107,6 +108,13 @@ pub enum NewEvent {
         attention: AttentionId,
         actor: String,
         change: AttentionChange,
+    },
+    /// A change to a message sent to an agent of another computer, whose row its writer keeps
+    /// beside it, as the text is no event's.
+    Away {
+        message: MessageId,
+        actor: String,
+        change: AwayChange,
     },
 }
 
@@ -224,6 +232,7 @@ impl NewEvent {
             Self::Mail { change, .. } => change.name(),
             Self::MessageObserved { .. } => "message.observed",
             Self::Attention { change, .. } => change.name(),
+            Self::Away { change, .. } => change.name(),
         }
     }
 
@@ -241,7 +250,7 @@ impl NewEvent {
             Self::AttachmentStarted { attachment, .. }
             | Self::AttachmentEnded { attachment, .. } => attachment.as_str(),
             Self::Agent { agent, .. } => agent.as_str(),
-            Self::Mail { message, .. } => message.as_str(),
+            Self::Mail { message, .. } | Self::Away { message, .. } => message.as_str(),
             Self::MessageObserved { observed, .. } => observed.as_str(),
             Self::Attention { attention, .. } => attention.as_str(),
         }
@@ -252,7 +261,8 @@ impl NewEvent {
             Self::Agent { actor, .. }
             | Self::Mail { actor, .. }
             | Self::MessageObserved { actor, .. }
-            | Self::Attention { actor, .. } => actor,
+            | Self::Attention { actor, .. }
+            | Self::Away { actor, .. } => actor,
             Self::DevicePaired { .. }
             | Self::DeviceRevoked { .. }
             | Self::NoticeClosed { .. }
@@ -284,6 +294,7 @@ impl NewEvent {
             Self::Mail { change, .. } => change.payload(),
             Self::MessageObserved { payload, .. } => serde_json::to_string(payload),
             Self::Attention { change, .. } => change.payload(),
+            Self::Away { change, .. } => change.payload(),
         }
     }
 }

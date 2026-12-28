@@ -4,9 +4,9 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use crate::ids::{AgentId, AttentionId, MessageId, ObservedId};
+use crate::ids::{AgentId, AttentionId, HostId, MessageId, ObservedId};
 use crate::mail_events::ApprovalDecision;
-use crate::names::Refused;
+use crate::names::{AgentName, ComputerName, Refused};
 use crate::views::ObservedRow;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -301,8 +301,8 @@ pub struct Message {
     pub state: MailboxState,
 }
 
-/// Who wrote a message: the human, an agent, or Bazhen itself, as a task verb tells an agent what
-/// happened. `unknown` for mail from before senders were kept that no agent sent, which may be
+/// Who wrote a message: the human, an agent, Bazhen itself, as a task verb tells an agent what
+/// happened, or an agent of another computer. `unknown` for mail from before senders were kept that no agent sent, which may be
 /// the human's or Bazhen's.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -314,6 +314,18 @@ pub enum MessageSender {
         agent_id: AgentId,
     },
     Bazhen,
+    /// By that computer's word, which is never that the human wrote it.
+    Away {
+        computer: HostId,
+        /// What that computer went by here as the message came.
+        on: ComputerName,
+        #[serde(rename = "agentId")]
+        agent_id: AgentId,
+        /// Absent for an agent from before agents had names.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "schema", schemars(with = "AgentName"))]
+        name: Option<AgentName>,
+    },
     Unknown,
 }
 
@@ -795,6 +807,14 @@ pub struct SendMessageRequest {
     pub idempotency_key: String,
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::MessageBody"))]
     pub body: String,
+    /// The other computer whose agent the path names; absent for an agent of this one.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::nullable::optional"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "ComputerName"))]
+    pub on: Option<ComputerName>,
 }
 
 /// A message's body is mail an agent or the human wrote: it shows only how long it is.
@@ -803,6 +823,7 @@ impl std::fmt::Debug for SendMessageRequest {
         f.debug_struct("SendMessageRequest")
             .field("idempotency_key", &self.idempotency_key)
             .field("body", &self.body.len())
+            .field("on", &self.on)
             .finish()
     }
 }
@@ -1003,6 +1024,24 @@ mod tests {
     }
 
     #[test]
+    fn a_sender_on_another_computer_is_read_whole_or_not_at_all() {
+        let written = r#"{"kind":"away","computer":"host_01900000000070008000000000000001","on":"mac","agentId":"agent_01900000000070008000000000000001","name":"ada"}"#;
+        let sender: MessageSender = serde_json::from_str(written).unwrap();
+        assert_eq!(serde_json::to_string(&sender).unwrap(), written);
+        for broken in [
+            written.replace(r#""on":"mac""#, r#""on":"the mac""#),
+            written.replace("host_", "agent_"),
+            written.replace(r#""name":"ada""#, r#""name":"the human""#),
+            written.replace(r#","on":"mac""#, ""),
+        ] {
+            assert!(
+                serde_json::from_str::<MessageSender>(&broken).is_err(),
+                "{broken}"
+            );
+        }
+    }
+
+    #[test]
     fn shows_no_words_of_a_message_in_debug() {
         let agent = AgentId::parse("agent_01900000000070008000000000000001").unwrap();
         let message = AgentMessage {
@@ -1022,6 +1061,7 @@ mod tests {
             words: Some("token s3cret".to_owned()),
             composed: Some(false),
             answers: None,
+            away: None,
         };
         let shown = format!("{message:?} {queued:?}");
         assert!(!shown.contains("s3cret"), "{shown}");

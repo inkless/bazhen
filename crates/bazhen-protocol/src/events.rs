@@ -228,6 +228,12 @@ pub const EVENT_KINDS: &[EventKind] = &[
     ),
     registered("mailbox.requeued", "message", &["reason"]),
     registered(
+        "message.sent_away",
+        "message",
+        &["from", "computer", "on", "to"],
+    ),
+    registered("message.away_moved", "message", &["state"]),
+    registered(
         "attention.opened",
         "attention",
         &[

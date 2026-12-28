@@ -5,6 +5,7 @@ use bazhen_protocol::agents::{
     RelaunchAgentRequest, RenameAgentRequest, RespawnAgentRequest, RestartAgentRequest,
     SignalAgentRequest,
 };
+use bazhen_protocol::away::MailLine;
 use bazhen_protocol::daemon::EnvRefreshRequest;
 use bazhen_protocol::edge::{
     EdgeCheck, MAX_SAFE_INTEGER, edge, hook_refusal_logged, is_object, object,
@@ -126,6 +127,10 @@ fuzz_target!(|body: &[u8]| {
     settled::<ShellDecline>(body);
     settled::<HookAck>(body);
     settled::<SendMessageRequest>(body);
+    settled::<MailLine>(body);
+    if let Ok(line) = MailLine::read(body) {
+        let _ = line.message.map(|message| message.held());
+    }
     settled::<EnvRefreshRequest>(body);
     settled::<AnswerAttentionRequest>(body);
     settled::<ReplyAttentionRequest>(body);

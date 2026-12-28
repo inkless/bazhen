@@ -39,6 +39,10 @@ pub(crate) fn outcome(via: &Via, path: &str, headers: &[(&str, &str)]) -> Res<Ou
         Err(HandshakeError::Failure(tungstenite::Error::Http(response))) => {
             let status = response.status().as_u16();
             let body = response.body().as_deref().unwrap_or_default();
+            // As the daemon answers an upgrade of a path that isn't there.
+            if body.is_empty() {
+                return Ok(Outcome::Refused(status, String::new()));
+            }
             let said: ErrorResponse = serde_json::from_slice(body).map_err(|e| {
                 format!(
                     "{path} was refused {status}: {e}: {}",

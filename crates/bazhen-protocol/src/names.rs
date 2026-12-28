@@ -11,6 +11,13 @@ use crate::ids::{Kind, is_id, kind};
 /// The most characters an agent's name has.
 pub const AGENT_NAME_MAX: usize = 40;
 
+/// The most characters another computer's name has.
+pub const COMPUTER_SHORT_NAME_MAX: usize = 40;
+
+/// Why a computer's name isn't one, as the protocol words it.
+pub const COMPUTER_NAME_RULE: &str =
+    "a computer's name is 1 to 40 letters, digits, - or _, and starts with a letter or digit";
+
 /// The prefix of every kind of Bazhen id: no name is a whole id of any.
 const ID_PREFIXES: [&str; 13] = [
     "host", "env", "agent", "task", "asgn", "attn", "ntc", "msg", "term", "dev", "att", "lease",
@@ -109,6 +116,48 @@ fn is_agent_name(text: &str) -> bool {
         && text.len() <= AGENT_NAME_MAX
         && bytes.all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
         && !ID_PREFIXES.iter().any(|prefix| is_id(prefix, text))
+}
+
+/// What another computer goes by here: 1 to 40 letters, digits, `-` or `_`, starting with a letter or
+/// digit, so it can stand in a command an agent is told to run.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct ComputerName(String);
+
+/// Text that isn't a computer's name; it says the rule, in the protocol's words.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NotAComputerName;
+
+impl fmt::Display for NotAComputerName {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(COMPUTER_NAME_RULE)
+    }
+}
+
+impl std::error::Error for NotAComputerName {}
+
+impl ComputerName {
+    /// # Errors
+    ///
+    /// `NotAComputerName`, saying the rule, when `text` isn't one.
+    pub fn parse(text: &str) -> Result<Self, NotAComputerName> {
+        let mut bytes = text.bytes();
+        let starts = bytes.next().is_some_and(|b| b.is_ascii_alphanumeric());
+        let rest = bytes.all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+        (starts && rest && text.len() <= COMPUTER_SHORT_NAME_MAX)
+            .then(|| Self(text.to_owned()))
+            .ok_or(NotAComputerName)
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    /// Whether both name the same computer: how a name is written in capitals doesn't count.
+    #[must_use]
+    pub fn is(&self, other: &Self) -> bool {
+        self.0.eq_ignore_ascii_case(&other.0)
+    }
 }
 
 /// How hard a harness has its model think, by the harness's own word for it: 1 to 40 ASCII letters,
@@ -291,6 +340,21 @@ fn agent_name_pattern() -> String {
 }
 
 #[cfg(feature = "schema")]
+impl schemars::JsonSchema for ComputerName {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "ComputerName".into()
+    }
+
+    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({
+            "type": "string",
+            "pattern": format!("^[A-Za-z0-9][A-Za-z0-9_-]{{0,{}}}$", COMPUTER_SHORT_NAME_MAX - 1),
+            "x-bazhen-message": COMPUTER_NAME_RULE,
+        })
+    }
+}
+
+#[cfg(feature = "schema")]
 impl schemars::JsonSchema for AgentName {
     fn schema_name() -> std::borrow::Cow<'static, str> {
         "AgentName".into()
@@ -401,6 +465,16 @@ impl TryFrom<String> for AgentName {
     }
 }
 
+impl TryFrom<String> for ComputerName {
+    type Error = Refused;
+    fn try_from(value: String) -> Result<Self, Refused> {
+        Self::parse(&value).map_err(|_| Refused {
+            what: "a computer's name",
+            value,
+        })
+    }
+}
+
 impl TryFrom<String> for AgentRef {
     type Error = Refused;
     fn try_from(value: String) -> Result<Self, Refused> {
@@ -477,6 +551,12 @@ impl From<AgentName> for String {
     }
 }
 
+impl From<ComputerName> for String {
+    fn from(name: ComputerName) -> Self {
+        name.0
+    }
+}
+
 impl From<AgentRef> for String {
     fn from(name: AgentRef) -> Self {
         name.0
@@ -520,6 +600,12 @@ impl From<Preset> for String {
 }
 
 impl fmt::Display for AgentName {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl fmt::Display for ComputerName {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.0)
     }
@@ -716,6 +802,33 @@ mod name_base_tests {
         ] {
             assert_eq!(name_base(project), base, "{project}");
         }
+    }
+}
+
+#[cfg(test)]
+mod computer_name_tests {
+    use super::{COMPUTER_SHORT_NAME_MAX, ComputerName};
+
+    #[test]
+    fn takes_a_name_that_can_stand_in_a_command_and_nothing_else() {
+        let longest = "m".repeat(COMPUTER_SHORT_NAME_MAX);
+        for name in ["mac", "Work-Mac", "7", "a_b", longest.as_str()] {
+            let parsed = ComputerName::parse(name).unwrap();
+            assert_eq!(parsed.as_str(), name);
+        }
+        let over = "m".repeat(COMPUTER_SHORT_NAME_MAX + 1);
+        for text in [
+            "", "-x", "--on", "_a", "a b", "a;b", "a\n", "$(a)", "a.b", "é", &over,
+        ] {
+            assert!(ComputerName::parse(text).is_err(), "{text:?}");
+        }
+    }
+
+    #[test]
+    fn is_the_same_name_however_it_is_written_in_capitals() {
+        let name = |text| ComputerName::parse(text).unwrap();
+        assert!(name("Mac").is(&name("mAC")));
+        assert!(!name("mac").is(&name("mac2")));
     }
 }
 

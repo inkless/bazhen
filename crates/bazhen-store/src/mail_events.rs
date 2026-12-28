@@ -10,6 +10,7 @@ use bazhen_protocol::mail_events::{
     AttentionAnswered, AttentionClosed, AttentionOpened, MailAccepted, MailOffered, MailQueued,
     MailRequeued, MailSeen, MailUndeliverable, MessageObserved, UndeliverableReason,
 };
+use bazhen_protocol::names::AgentName;
 use rusqlite::types::Value;
 use rusqlite::{OptionalExtension, Transaction};
 
@@ -106,10 +107,12 @@ pub(crate) fn project_mail(
     };
     match change {
         MailChange::Queued(payload) => {
+            let away = payload.away.as_ref();
             tx.execute(
                 "INSERT INTO mailbox (id, agent_session_id, from_agent_id, body, state,
-                   created_event_id, updated_event_id, words, composed, answers)
-                 VALUES (?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?)",
+                   created_event_id, updated_event_id, words, composed, answers, away_computer,
+                   away_on, away_agent, away_name)
+                 VALUES (?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     id,
                     payload.agent_id.as_str(),
@@ -120,6 +123,11 @@ pub(crate) fn project_mail(
                     &payload.words,
                     payload.composed,
                     payload.answers.as_ref().map(Id::as_str),
+                    away.map(|away| away.computer.as_str()),
+                    away.map(|away| away.on.as_str()),
+                    away.map(|away| away.agent_id.as_str()),
+                    away.and_then(|away| away.name.as_ref())
+                        .map(AgentName::as_str),
                 ),
             )?;
             Ok(())

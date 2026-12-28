@@ -477,6 +477,7 @@ pub(crate) const HUMANS_ONLY: &[(&str, &str)] = &[
         "/v1/pass/computer",
         "get another computer's desktop app a pass",
     ),
+    ("/v1/computers/line", "speak for another computer"),
     ("/v1/pairing", "pair a browser"),
     ("/v1/devices", "list paired devices"),
     ("/v1/keys", "read the human's key bindings"),

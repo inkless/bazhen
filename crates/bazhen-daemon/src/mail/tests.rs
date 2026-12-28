@@ -159,8 +159,10 @@ fn sends_an_agents_words_alone_each_line_quoted_where_no_layer_words_its_mail() 
         unworded.word(&crate::layer::PeerMail {
             from: &from,
             name: "ada",
-            harness: "codex",
-            cwd: "/w",
+            place: crate::layer::PeerPlace::Here {
+                harness: "codex",
+                cwd: "/w",
+            },
             body,
         })
     };

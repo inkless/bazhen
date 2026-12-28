@@ -4,8 +4,9 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::ids::{AgentId, AttentionId, MessageId};
+use crate::ids::{AgentId, AttentionId, HostId, MessageId};
 use crate::mail::{AttentionCloseReason, AttentionKind};
+use crate::names::{AgentName, AgentRef, ComputerName};
 
 /// The payload of `mailbox.queued`: a message for an agent, delivered at least once through its
 /// harness. Its `Debug` shows neither the body nor the words: either may hold what someone typed.
@@ -16,7 +17,7 @@ pub struct MailQueued {
     pub agent_id: AgentId,
     pub body: String,
     /// The agent whose own words the body is, after a line naming it that the body starts with;
-    /// absent for the human's mail and for mail Bazhen composes.
+    /// absent for the human's mail, for mail Bazhen composes and for mail from another computer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(with = "AgentId"))]
     pub from: Option<AgentId>,
@@ -35,6 +36,84 @@ pub struct MailQueued {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(with = "AttentionId"))]
     pub answers: Option<AttentionId>,
+    /// The agent of another computer that wrote it; absent for every other sender.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "AwaySender"))]
+    pub away: Option<AwaySender>,
+}
+
+/// An agent of another computer, as that computer said it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "AwaySender", rename_all = "camelCase")]
+pub struct AwaySender {
+    pub computer: HostId,
+    /// What that computer went by here as the message came.
+    pub on: ComputerName,
+    pub agent_id: AgentId,
+    /// Absent for an agent from before agents had names.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "AgentName"))]
+    pub name: Option<AgentName>,
+}
+
+/// The payload of `message.sent_away`: an agent wrote to one of another computer. The text is kept
+/// with the message alone.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "MessageSentAway")]
+pub struct MessageSentAway {
+    pub from: AgentId,
+    pub computer: HostId,
+    /// What that computer went by as it was written.
+    pub on: ComputerName,
+    /// The agent it is for, as its sender named it.
+    #[cfg_attr(feature = "schema", schemars(with = "String"))]
+    pub to: AgentRef,
+}
+
+/// Where a message to an agent of another computer stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum AwayState {
+    /// Here, and not known to be there.
+    Waiting,
+    /// There, and its agent hasn't it yet, or not any more.
+    Arrived,
+    /// Its agent has it in a turn that isn't over.
+    Read,
+    Delivered,
+    /// It was there, and its agent can't get it any more.
+    Gone,
+    /// That computer didn't take it, and won't.
+    Refused,
+}
+
+impl AwayState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Waiting => "waiting",
+            Self::Arrived => "arrived",
+            Self::Read => "read",
+            Self::Delivered => "delivered",
+            Self::Gone => "gone",
+            Self::Refused => "refused",
+        }
+    }
+
+    /// Whether it moves no more.
+    pub fn ended(self) -> bool {
+        matches!(self, Self::Delivered | Self::Gone | Self::Refused)
+    }
+}
+
+/// The payload of `message.away_moved`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "MessageAwayMoved")]
+pub struct MessageAwayMoved {
+    pub state: AwayState,
 }
 
 impl std::fmt::Debug for MailQueued {
@@ -46,6 +125,7 @@ impl std::fmt::Debug for MailQueued {
             words,
             composed,
             answers,
+            away,
         } = self;
         f.debug_struct("MailQueued")
             .field("agent_id", agent_id)
@@ -54,6 +134,7 @@ impl std::fmt::Debug for MailQueued {
             .field("words", &words.as_ref().map(String::len))
             .field("composed", composed)
             .field("answers", answers)
+            .field("away", away)
             .finish()
     }
 }
@@ -293,6 +374,9 @@ pub struct AttentionClosed {
 }
 
 crate::object::objects!(
+    AwaySender,
+    MessageSentAway,
+    MessageAwayMoved,
     MailQueued,
     MailOffered,
     MailSeen,

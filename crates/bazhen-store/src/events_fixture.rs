@@ -92,6 +92,8 @@ const PAST_THE_GOLDEN: &[&str] = &[
     "agent.unpinned",
     "terminal.cwd_changed",
     "terminal.theme_changed",
+    "message.sent_away",
+    "message.away_moved",
     "attention.reopened",
     "notice.reopened",
     "task.reopened",

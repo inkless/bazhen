@@ -2,11 +2,14 @@
 //! towards delivery, and who sent it.
 
 use bazhen_protocol::agents::{Activity, ActivitySource};
-use bazhen_protocol::ids::{AgentId, AttentionId, MessageId, ObservedId};
+use bazhen_protocol::ids::{AgentId, AttentionId, HostId, MessageId, ObservedId};
 use bazhen_protocol::mail::{
     AgentMessage, AgentMessagesResponse, ListedMessage, MailboxState, MessageSender,
 };
-use bazhen_protocol::mail_events::{MailQueued, MailRequeued, MessageObserved, RequeueReason};
+use bazhen_protocol::mail_events::{
+    AwaySender, MailQueued, MailRequeued, MessageObserved, RequeueReason,
+};
+use bazhen_protocol::names::{AgentName, ComputerName};
 use rusqlite::OptionalExtension;
 use rusqlite::types::Type;
 
@@ -75,29 +78,45 @@ impl std::fmt::Debug for NewMail<'_> {
     }
 }
 
-/// The message in the first nine columns of `row`, as the reads of an agent's mail select them.
+/// The message in the first twelve columns of `row`, as the reads of an agent's mail select them.
 fn mailed_as(row: &rusqlite::Row<'_>) -> rusqlite::Result<AgentMessage> {
     let id: String = row.get(0)?;
     let to: String = row.get(1)?;
     Ok(AgentMessage {
         id: MessageId::parse(&id).ok_or_else(|| unreadable_id(0))?,
         to: AgentId::parse(&to).ok_or_else(|| unreadable_id(1))?,
-        sender: sender_of(row.get(2)?, row.get(3)?, 2)?,
-        text: row.get(4)?,
-        state: state_at(5, row.get(5)?)?,
-        sent_at: row.get(6)?,
-        settled_at: row.get(7)?,
-        answers: answers_of(row.get(8)?, 8)?,
+        sender: sender_of(row, 2)?,
+        text: row.get(8)?,
+        state: state_at(9, row.get(9)?)?,
+        sent_at: row.get(10)?,
+        settled_at: row.get(11)?,
+        answers: answers_of(row.get(12)?, 12)?,
     })
 }
 
-/// Who sent a row: the agent `from` names, else Bazhen for composed mail and the human for the
-/// rest, or nobody known for mail from before that was kept.
-fn sender_of(
-    from: Option<String>,
-    composed: Option<bool>,
-    at: usize,
-) -> rusqlite::Result<MessageSender> {
+/// Who sent a row, which `sender_of` reads from these columns.
+const SENDER: &str = "m.from_agent_id, m.composed, m.away_computer, m.away_on, m.away_agent, \
+                      m.away_name";
+
+/// Whether anyone knows who sent a row.
+const KNOWN_SENDER: &str =
+    "(m.from_agent_id IS NOT NULL OR m.composed IS NOT NULL OR m.away_computer IS NOT NULL)";
+
+/// Who sent a row whose [`SENDER`] starts at the column `at`: an agent of another computer, the
+/// agent `from_agent_id` names, else Bazhen for composed mail and the human for the rest, or nobody
+/// known for mail from before that was kept.
+fn sender_of(row: &rusqlite::Row<'_>, at: usize) -> rusqlite::Result<MessageSender> {
+    if let Some(computer) = row.get::<_, Option<String>>(at + 2)? {
+        let away = away_of(row, &computer, at + 2)?;
+        return Ok(MessageSender::Away {
+            computer: away.computer,
+            on: away.on,
+            agent_id: away.agent_id,
+            name: away.name,
+        });
+    }
+    let from: Option<String> = row.get(at)?;
+    let composed: Option<bool> = row.get(at + 1)?;
     match (from, composed) {
         (Some(from), _) => AgentId::parse(&from)
             .map(|agent_id| MessageSender::Agent { agent_id })
@@ -106,6 +125,21 @@ fn sender_of(
         (None, Some(false)) => Ok(MessageSender::Human),
         (None, None) => Ok(MessageSender::Unknown),
     }
+}
+
+/// The agent of another computer `computer` that the columns after `at` name.
+fn away_of(row: &rusqlite::Row<'_>, computer: &str, at: usize) -> rusqlite::Result<AwaySender> {
+    let on: String = row.get(at + 1)?;
+    let agent: String = row.get(at + 2)?;
+    let name: Option<String> = row.get(at + 3)?;
+    Ok(AwaySender {
+        computer: HostId::parse(computer).ok_or_else(|| unreadable_id(at))?,
+        on: ComputerName::parse(&on).map_err(|_| unreadable_id(at + 1))?,
+        agent_id: AgentId::parse(&agent).ok_or_else(|| unreadable_id(at + 2))?,
+        name: name
+            .map(|name| AgentName::parse(&name).map_err(|_| unreadable_id(at + 3)))
+            .transpose()?,
+    })
 }
 
 /// The item a row answers; none where it answers none.
@@ -247,17 +281,19 @@ impl Reads<'_> {
     pub fn message(self, id: &str) -> rusqlite::Result<Option<Message>> {
         self.0
             .query_row(
-                "SELECT agent_session_id, body, state, from_agent_id, composed, words, answers
-                 FROM mailbox WHERE id = ?",
+                &format!(
+                    "SELECT m.agent_session_id, m.body, m.state, m.words, m.answers, {SENDER}
+                     FROM mailbox m WHERE m.id = ?"
+                ),
                 [id],
                 |row| {
                     Ok(Message {
                         agent: row.get(0)?,
                         body: row.get(1)?,
                         state: state_at(2, row.get(2)?)?,
-                        sender: sender_of(row.get(3)?, row.get(4)?, 3)?,
-                        words: row.get(5)?,
-                        answers: answers_of(row.get(6)?, 6)?,
+                        words: row.get(3)?,
+                        answers: answers_of(row.get(4)?, 4)?,
+                        sender: sender_of(row, 5)?,
                     })
                 },
             )
@@ -273,21 +309,18 @@ impl Reads<'_> {
     /// `SQLite`'s, or a stored id or state the protocol doesn't name, as a failure to read its
     /// column.
     pub fn agent_messages(self, agent: &str, limit: u32) -> rusqlite::Result<Vec<AgentMessage>> {
-        let mut statement = self.0.prepare(
-            "SELECT id, agent_session_id, from_agent_id, composed, text, state, sent_at, settled_at,
-                    answers
-             FROM (
-               SELECT m.id, m.agent_session_id, m.from_agent_id, m.composed,
-                      coalesce(m.words, m.body) AS text, m.state, c.ts AS sent_at,
-                      CASE WHEN m.state IN ('seen', 'delivered', 'undeliverable') THEN s.ts END
-                        AS settled_at,
+        let mut statement = self.0.prepare(&format!(
+            "SELECT * FROM (
+               SELECT m.id, m.agent_session_id, {SENDER},
+                      coalesce(m.words, m.body), m.state, c.ts,
+                      CASE WHEN m.state IN ('seen', 'delivered', 'undeliverable') THEN s.ts END,
                       m.answers, m.created_event_id
                FROM mailbox m JOIN events c ON c.id = m.created_event_id
                LEFT JOIN events s ON s.id = m.settled_event_id
                WHERE m.agent_session_id = ?1 OR m.from_agent_id = ?1
                ORDER BY m.created_event_id DESC LIMIT ?2
-             ) ORDER BY created_event_id",
-        )?;
+             ) ORDER BY created_event_id"
+        ))?;
         let rows = statement.query_map((agent, limit), mailed_as)?;
         rows.collect()
     }
@@ -325,12 +358,14 @@ impl Reads<'_> {
             .last()
             .and_then(|(event, _)| u64::try_from(*event).ok());
         let count: i64 = self.0.query_row(
-            "SELECT (SELECT count(*) FROM mailbox m JOIN events e ON e.id = m.created_event_id
+            &format!(
+                "SELECT (SELECT count(*) FROM mailbox m JOIN events e ON e.id = m.created_event_id
                      WHERE (m.agent_session_id = ?1 OR m.from_agent_id = ?1)
-                       AND (m.from_agent_id IS NOT NULL OR m.composed IS NOT NULL))
+                       AND {KNOWN_SENDER})
                   + (SELECT count(*) FROM observed_messages o JOIN events e
                        ON e.id = o.created_event_id
-                     WHERE o.from_agent_id = ?1 OR o.to_agent_id = ?1)",
+                     WHERE o.from_agent_id = ?1 OR o.to_agent_id = ?1)"
+            ),
             [agent],
             |row| row.get(0),
         )?;
@@ -350,19 +385,19 @@ impl Reads<'_> {
         limit: u32,
         before: i64,
     ) -> rusqlite::Result<Vec<(i64, AgentMessage)>> {
-        let mut statement = self.0.prepare(
-            "SELECT m.id, m.agent_session_id, m.from_agent_id, m.composed,
+        let mut statement = self.0.prepare(&format!(
+            "SELECT m.id, m.agent_session_id, {SENDER},
                     coalesce(m.words, m.body), m.state, c.ts,
                     CASE WHEN m.state IN ('seen', 'delivered', 'undeliverable') THEN s.ts END,
                     m.answers, m.created_event_id
              FROM mailbox m JOIN events c ON c.id = m.created_event_id
              LEFT JOIN events s ON s.id = m.settled_event_id
              WHERE (m.agent_session_id = ?1 OR m.from_agent_id = ?1) AND m.created_event_id < ?3
-               AND (m.from_agent_id IS NOT NULL OR m.composed IS NOT NULL)
-             ORDER BY m.created_event_id DESC LIMIT ?2",
-        )?;
+               AND {KNOWN_SENDER}
+             ORDER BY m.created_event_id DESC LIMIT ?2"
+        ))?;
         let rows = statement.query_map((agent, limit, before), |row| {
-            Ok((row.get(9)?, mailed_as(row)?))
+            Ok((row.get(13)?, mailed_as(row)?))
         })?;
         rows.collect()
     }
@@ -603,11 +638,25 @@ impl Writer<'_> {
     ) -> Result<(MessageId, u64), AppendError> {
         let urandom = crate::urandom().map_err(AppendError::NoId)?;
         let message = MessageId::mint(crate::now_ms(), urandom);
-        let (from, composed) = match mail.sender {
-            MessageSender::Agent { agent_id } => (Some(agent_id), None),
-            MessageSender::Human => (None, Some(false)),
-            MessageSender::Bazhen => (None, Some(true)),
-            MessageSender::Unknown => (None, None),
+        let (from, composed, away) = match mail.sender {
+            MessageSender::Agent { agent_id } => (Some(agent_id), None, None),
+            MessageSender::Human => (None, Some(false), None),
+            MessageSender::Bazhen => (None, Some(true), None),
+            MessageSender::Away {
+                computer,
+                on,
+                agent_id,
+                name,
+            } => {
+                let away = AwaySender {
+                    computer,
+                    on,
+                    agent_id,
+                    name,
+                };
+                (None, None, Some(away))
+            }
+            MessageSender::Unknown => (None, None, None),
         };
         let id = self.append(&NewEvent::Mail {
             message: message.clone(),
@@ -621,6 +670,7 @@ impl Writer<'_> {
                 words: mail.words.map(str::to_owned),
                 composed,
                 answers: mail.answers,
+                away,
             }),
         })?;
         Ok((message, id))

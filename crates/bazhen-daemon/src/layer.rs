@@ -33,7 +33,7 @@ use bazhen_protocol::folders::{FolderFile, FolderFiles};
 pub use bazhen_protocol::ids::{AgentId, AttentionId};
 pub use bazhen_protocol::mail::{AskedQuestion, AttentionAction, SendMessageResponse};
 pub use bazhen_protocol::names::{
-    AgentName, Effort, LabelWord, LauncherName, ModelName, NameOrNone, PastSessionId,
+    AgentName, ComputerName, Effort, LabelWord, LauncherName, ModelName, NameOrNone, PastSessionId,
 };
 /// Where a prompt a layer gives names the folder its agent may use beyond its own, and where it says
 /// its agent's name. The core puts the folder's path there as it files the prompt, since only the
@@ -999,10 +999,30 @@ pub struct PeerMail<'a> {
     pub from: &'a AgentId,
     /// The sender's name; empty for an agent from before agents had names.
     pub name: &'a str,
-    pub harness: &'a str,
-    /// The folder the sender was started in.
-    pub cwd: &'a str,
+    pub place: PeerPlace<'a>,
     pub body: &'a str,
+}
+
+/// Where the sender of a message is.
+#[derive(Clone, Copy)]
+pub enum PeerPlace<'a> {
+    Here {
+        harness: &'a str,
+        /// The folder the sender was started in.
+        cwd: &'a str,
+    },
+    /// On another computer, which goes by this name here.
+    Away { on: &'a ComputerName },
+}
+
+/// By its harness or its computer: its folder may name what a person typed.
+impl fmt::Debug for PeerPlace<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Here { harness, .. } => harness,
+            Self::Away { on } => on.as_str(),
+        })
+    }
 }
 
 /// Its words are the sender's, and its folder may name what a person typed: it shows the sender
@@ -1011,7 +1031,7 @@ impl fmt::Debug for PeerMail<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("PeerMail")
             .field("from", &self.from)
-            .field("harness", &self.harness)
+            .field("place", &self.place)
             .field("body", &self.body.len())
             .finish_non_exhaustive()
     }
@@ -3628,8 +3648,10 @@ mod tests {
         let said = PeerMail {
             from: &from,
             name: "ada",
-            harness: "codex",
-            cwd: "/w",
+            place: PeerPlace::Here {
+                harness: "codex",
+                cwd: "/w",
+            },
             body: "hi",
         };
         let word = |layers: &[Layer]| {
