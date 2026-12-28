@@ -1,0 +1,108 @@
+/* The path up from the files beside a page. It stays put while they scroll. */
+.beside-head {
+  flex: none;
+  padding: var(--space-8) var(--space-12);
+  color: var(--color-text-muted);
+  font: var(--typography-body);
+  letter-spacing: var(--typography-body-letter-spacing);
+}
+
+/* What is pressed has room about its words, which start on the line of the files' own. */
+.beside-head > nav {
+  margin-inline-start: calc(-1 * var(--space-4));
+  overflow-wrap: anywhere;
+}
+
+.beside-head i {
+  margin-inline: var(--space-2);
+  font-style: normal;
+}
+
+.beside-head button {
+  position: relative;
+  min-block-size: 0;
+  padding: var(--space-2) var(--space-4);
+  border: 0;
+  border-radius: var(--radius-s);
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.beside-head button:hover {
+  background: var(--color-surface-hover);
+  color: var(--color-text);
+}
+
+.beside-head button[aria-current] {
+  background: var(--selection-ground);
+  color: var(--color-text);
+  font: var(--typography-body-strong);
+  letter-spacing: var(--typography-body-strong-letter-spacing);
+}
+
+.beside-head button[aria-current]:hover {
+  background: var(--color-surface-selected-hover);
+}
+
+.beside-head > .task-link {
+  display: block;
+  padding-block: var(--space-2);
+  font: var(--typography-body);
+  letter-spacing: var(--typography-body-letter-spacing);
+  overflow-wrap: anywhere;
+}
+
+/* A finger needs the height: over the path, and under the title, as the two stay near each other. */
+@media (pointer: coarse) {
+  .beside-head {
+    padding-block: var(--space-16) var(--space-4);
+  }
+
+  .beside-head button::after {
+    position: absolute;
+    inset-block: calc(-1 * var(--space-16)) calc(-1 * var(--space-4));
+    inset-inline: 0;
+    content: "";
+  }
+
+  .beside-head > .task-link {
+    padding-block: var(--space-4) var(--space-16);
+  }
+}
+
+@media (forced-colors: active) {
+  .beside-head button[aria-current] {
+    outline: var(--focus-ring-width) solid Highlight;
+    outline-offset: calc(-1 * var(--focus-ring-width));
+  }
+
+  .beside-head button[aria-current]:focus-visible {
+    outline: calc(3 * var(--focus-ring-width)) double Highlight;
+    outline-offset: calc(-1 * var(--focus-ring-width));
+  }
+}
+
+.beside-files {
+  padding: 0 var(--space-8) var(--space-8);
+}
+
+.beside-into {
+  padding-block-end: var(--space-8);
+}
+
+.beside-into > h2 {
+  margin: 0;
+  color: var(--color-text);
+  font: var(--typography-body-bold);
+  letter-spacing: var(--typography-body-bold-letter-spacing);
+  overflow-wrap: anywhere;
+}
+
+/* The sheet has the room about them already. */
+.reader-files-sheet > :is(.beside-head, .beside-files) {
+  padding-inline: 0;
+}

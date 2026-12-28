@@ -991,6 +991,22 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/NotebookFolder.json"),
     ),
     (
+        "NotebookLevel.json",
+        include_str!("../../../../packages/protocol/schema/NotebookLevel.json"),
+    ),
+    (
+        "NotebookRow.json",
+        include_str!("../../../../packages/protocol/schema/NotebookRow.json"),
+    ),
+    (
+        "NotebookRowFile.json",
+        include_str!("../../../../packages/protocol/schema/NotebookRowFile.json"),
+    ),
+    (
+        "NotebookRowKind.json",
+        include_str!("../../../../packages/protocol/schema/NotebookRowKind.json"),
+    ),
+    (
         "Notice.json",
         include_str!("../../../../packages/protocol/schema/Notice.json"),
     ),

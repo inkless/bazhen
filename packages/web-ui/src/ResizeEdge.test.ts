@@ -14,7 +14,7 @@ afterEach(() => {
 });
 
 /** An edge of a region of 372px that can have 320 to 600, and each size it was given since. */
-function drawn(side: "start" | "top" = "start") {
+function drawn(side: "start" | "end" | "top" = "start") {
   const given: (number | "reset")[] = [];
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   roots.push(root);
@@ -102,6 +102,20 @@ describe("ResizeEdge", () => {
     key("keyup", "ArrowDown");
     expect([during, given]).toEqual([
       ["0 -40px", 412, "horizontal"],
+      [412, 388],
+    ]);
+  });
+
+  it("makes a region larger the other way at its end, by the pointer and by the keys", () => {
+    const given = drawn("end");
+    pointer("pointerdown", 500);
+    pointer("pointermove", 540);
+    const during = [line(), width(), edge()?.getAttribute("aria-orientation")];
+    pointer("pointerup", 540);
+    for (const name of ["ArrowRight", "ArrowRight", "ArrowLeft"]) key("keydown", name);
+    key("keyup", "ArrowLeft");
+    expect([during, given]).toEqual([
+      ["40px", 412, "vertical"],
       [412, 388],
     ]);
   });

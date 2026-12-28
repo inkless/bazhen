@@ -44,6 +44,7 @@ const everywhere = (screen: Screen): Screens => ({
   "task-file": screen,
   notebook: screen,
   "notebook-file": screen,
+  "notebook-folder": screen,
   settings: screen,
   presets: screen,
 });

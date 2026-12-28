@@ -49,7 +49,7 @@ function codeOf(error: unknown): { readonly code?: string } {
 }
 
 /** `error` over what `last` had read. */
-const failed = <T>(error: unknown, last: Read<T>): Read<T> => ({
+export const failed = <T>(error: unknown, last: Read<T>): Read<T> => ({
   status: "failed",
   message: error instanceof Error ? error.message : "it can't be read",
   ...codeOf(error),
@@ -65,7 +65,7 @@ type Pace = "often" | "on return";
  * Calls `ask` at `pace` while the page is in sight, and each time the daemon is reached again, until
  * what it returns is called.
  */
-function keepAsking(client: Client, ask: () => void, pace: Pace = "often"): () => void {
+export function keepAsking(client: Client, ask: () => void, pace: Pace = "often"): () => void {
   const askInSight = () => {
     if (document.visibilityState === "visible") ask();
   };

@@ -60,3 +60,32 @@ export const OverARegion = () => {
     </div>
   );
 };
+
+export const AfterARegion = () => {
+  const [width, setWidth] = useState(240);
+  return (
+    <div style={{ display: "flex", blockSize: 160 }}>
+      <section
+        style={{
+          position: "relative",
+          boxSizing: "border-box",
+          inlineSize: width,
+          paddingInline: "var(--space-16)",
+          borderInlineEnd: "var(--stroke-hairline) solid var(--color-border)",
+        }}
+      >
+        <ResizeEdge
+          label="Width of the region"
+          side="end"
+          size={width}
+          least={160}
+          most={320}
+          onResize={setWidth}
+          onReset={() => setWidth(240)}
+        />
+        <p>What is resized.</p>
+      </section>
+      <p style={{ flex: 1, paddingInline: "var(--space-16)" }}>What gives way.</p>
+    </div>
+  );
+};

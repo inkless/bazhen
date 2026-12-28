@@ -1,7 +1,7 @@
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
 import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useHost } from "../../host/hooks.ts";
 import { PageLink, PageMessage } from "../../shell/PageMessage.tsx";
 import { LinksTaken, RouteLink, navigate, useCameFrom } from "../../shell/router.tsx";
@@ -9,9 +9,15 @@ import { type Route, taskRoute } from "../../shell/routes.ts";
 import type { SizeClass } from "../../shell/Shell.tsx";
 import { useToast } from "../../shell/toasts.tsx";
 import { WayBack } from "../../shell/WayBack.tsx";
-import { type NotebookFolder, placeOf, useNotebookFile } from "../../subjects/task-files.ts";
+import {
+  type NotebookFile,
+  type NotebookFolder,
+  placeOf,
+  useNotebookFile,
+} from "../../subjects/task-files.ts";
 import { isMissing } from "../agent/agent.ts";
 import { useClock } from "../live.ts";
+import { Beside, BesideOnPhone, useStanding } from "../notebook/Beside.tsx";
 import { useNotebookChoices } from "../notebook/choices.tsx";
 import { useNameOf } from "../page-name.ts";
 import { NOT_LISTED, OpenFile } from "./FileOf.tsx";
@@ -29,23 +35,30 @@ export type NotebookFileScreenProps = {
 
 /**
  * The file at `path` of the notebook, with the files of its folder beside it. An address it had before
- * its task was in a project gives way to the one it has now.
+ * its task was in a project gives way to the one it has now. While the next file is read, the files
+ * beside the one before it stay.
  */
 export function NotebookFileScreen({ path, size, now }: NotebookFileScreenProps) {
   const read = useNotebookFile(path);
   const clock = useClock(TICK_MS, now);
-  const { address, folder } = ("data" in read && read.data) || {};
+  const found = "data" in read ? read.data : undefined;
+  const [last, setLast] = useState<NotebookFile>();
+  if (found !== undefined && found !== last) setLast(found);
+  const isRead = read.status !== "reading";
+  const { address, folder } = (isRead ? found : last) ?? {};
   const back = useWayBack(folder?.task ?? null);
-  const place = address === undefined ? path : placeOf({ address });
+  const place = isRead && address !== undefined ? placeOf({ address }) : path;
+  const shown = folder && { folder, place, isRead };
+  const { stands, stand } = useStanding(shown);
   useEffect(() => {
     if (place !== path) navigate({ name: "notebook-file", path: place }, { replace: true });
   }, [place, path]);
-  if (read.status === "reading") return <Skeleton label="Loading the file" />;
+  const file = folder?.files.find((one) => one.address === address);
+  if (!isRead && file === undefined) return <Skeleton label="Loading the file" />;
   const isGone = read.status === "failed" && isMissing(read.code ?? null);
   const problem = read.status === "failed" ? `Couldn't list the files: ${read.message}` : null;
   if (!isGone && folder === undefined) return <ErrorState message={problem ?? ""} />;
-  const file = isGone ? undefined : folder?.files.find((one) => one.address === address);
-  if (folder === undefined || file === undefined) {
+  if (isGone || shown === undefined || file === undefined || stands === null) {
     return (
       <PageMessage title={isGone ? "There's no such file in the notebook." : NOT_LISTED}>
         <PageLink to={back.to} going="back">
@@ -54,12 +67,14 @@ export function NotebookFileScreen({ path, size, now }: NotebookFileScreenProps)
       </PageMessage>
     );
   }
-  const { task, project } = folder;
-  const called = calledIn(folder);
+  const { project } = shown.folder;
+  const called = calledIn(shown.folder);
+  const tree = <Beside {...shown} stands={stands} stand={stand} />;
   return (
     <OpenFile
-      list={folder}
+      list={shown.folder}
       file={file}
+      next={isRead ? null : path}
       now={clock}
       problem={problem}
       name={
@@ -82,16 +97,10 @@ export function NotebookFileScreen({ path, size, now }: NotebookFileScreenProps)
         </WayBack>
       }
       tools={size !== "compact" && <CopyLink />}
-      above={
-        <div className="reader-of">
-          <span>{called || project || "Notebook"}</span>
-          {task !== null && (
-            <RouteLink to={taskRoute(task.id, task.shortId ?? null)} className="task-link">
-              Go to the task
-            </RouteLink>
-          )}
-        </div>
-      }
+      beside={{
+        page: tree,
+        sheet: size === "compact" ? <BesideOnPhone {...shown} now={clock} /> : tree,
+      }}
     />
   );
 }

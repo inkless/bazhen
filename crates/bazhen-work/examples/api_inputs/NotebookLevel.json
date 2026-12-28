@@ -1,0 +1,231 @@
+[
+  {
+    "name": "example 1",
+    "wire": {
+      "project": null,
+      "task": {
+        "id": "task_01900000000070008000000000000001",
+        "shortId": "LK-214",
+        "title": "Let people sort the list"
+      },
+      "rows": [
+        {
+          "name": "LK-214",
+          "address": "projects/larkspur/tasks/LK-214",
+          "kind": "folder",
+          "file": null,
+          "project": null,
+          "task": {
+            "id": "task_01900000000070008000000000000001",
+            "shortId": "LK-214",
+            "title": "Let people sort the list"
+          }
+        },
+        {
+          "name": "node_modules",
+          "address": "projects/larkspur/tasks/node_modules",
+          "kind": "leftOut",
+          "file": null,
+          "project": null,
+          "task": null
+        },
+        {
+          "name": "a plan.md",
+          "address": "projects/larkspur/tasks/a%20plan.md",
+          "kind": "file",
+          "file": {
+            "bytes": 2048,
+            "modifiedAt": "2026-12-25T10:00:00.000Z"
+          },
+          "project": null,
+          "task": null
+        }
+      ],
+      "rest": 12,
+      "next": "a plan.md",
+      "cut": false,
+      "hidden": true
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "project": null,
+      "task": {
+        "id": "task_01900000000070008000000000000001",
+        "shortId": "LK-214",
+        "title": "Let people sort the list",
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
+      "rows": [
+        {
+          "name": "LK-214",
+          "address": "projects/larkspur/tasks/LK-214",
+          "kind": "folder",
+          "file": null,
+          "project": null,
+          "task": {
+            "id": "task_01900000000070008000000000000001",
+            "shortId": "LK-214",
+            "title": "Let people sort the list",
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "name": "node_modules",
+          "address": "projects/larkspur/tasks/node_modules",
+          "kind": "leftOut",
+          "file": null,
+          "project": null,
+          "task": null,
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "name": "a plan.md",
+          "address": "projects/larkspur/tasks/a%20plan.md",
+          "kind": "file",
+          "file": {
+            "bytes": 2048,
+            "modifiedAt": "2026-12-25T10:00:00.000Z",
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          "project": null,
+          "task": null,
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        }
+      ],
+      "rest": 12,
+      "next": "a plan.md",
+      "cut": false,
+      "hidden": true,
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "example 2",
+    "wire": {
+      "project": "larkspur",
+      "task": {
+        "id": "task_01900000000070008000000000000001",
+        "title": "Let people sort the list"
+      },
+      "rows": [
+        {
+          "name": "larkspur",
+          "address": "projects/larkspur",
+          "kind": "folder",
+          "file": null,
+          "project": "larkspur",
+          "task": null
+        },
+        {
+          "name": "task_01900000000070008000000000000001",
+          "address": "tasks/task_01900000000070008000000000000001",
+          "kind": "folder",
+          "file": null,
+          "project": null,
+          "task": {
+            "id": "task_01900000000070008000000000000001",
+            "title": "Let people sort the list"
+          }
+        }
+      ],
+      "rest": 0,
+      "next": null,
+      "cut": true,
+      "hidden": false
+    }
+  },
+  {
+    "name": "example 2, with a field no version defines in each of its objects",
+    "wire": {
+      "project": "larkspur",
+      "task": {
+        "id": "task_01900000000070008000000000000001",
+        "title": "Let people sort the list",
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
+      "rows": [
+        {
+          "name": "larkspur",
+          "address": "projects/larkspur",
+          "kind": "folder",
+          "file": null,
+          "project": "larkspur",
+          "task": null,
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "name": "task_01900000000070008000000000000001",
+          "address": "tasks/task_01900000000070008000000000000001",
+          "kind": "folder",
+          "file": null,
+          "project": null,
+          "task": {
+            "id": "task_01900000000070008000000000000001",
+            "title": "Let people sort the list",
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        }
+      ],
+      "rest": 0,
+      "next": null,
+      "cut": true,
+      "hidden": false,
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "example 3",
+    "wire": {
+      "project": null,
+      "task": null,
+      "rows": [],
+      "rest": 0,
+      "next": null,
+      "cut": false,
+      "hidden": true
+    }
+  },
+  {
+    "name": "example 3, with a field no version defines in each of its objects",
+    "wire": {
+      "project": null,
+      "task": null,
+      "rows": [],
+      "rest": 0,
+      "next": null,
+      "cut": false,
+      "hidden": true,
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  }
+]

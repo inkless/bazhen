@@ -102,11 +102,11 @@ terminal/       xterm.js and its stream: a widget the Agent and Shell screens em
 
 Three kinds, kept apart:
 
-| Kind                | Examples                                                                                                                 | Where it lives                                                                               | Survives                                          |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| **Server state**    | Agents, shells, Needs-you items, tasks                                                                                   | `store/`: one store per open view                                                            | Nothing: rebuilt from the daemon on every connect |
-| **UI state**        | Which row is selected, a menu open, a form's draft                                                                       | The component that owns it, or `shell/` when two screens share it                            | Nothing                                           |
-| **Persisted state** | Theme, current project, what is open beside a terminal, where and how large, the terminal's key map, notification choice | Per device: device storage. Per person: the daemon's settings, which come in as server state | Reloads                                           |
+| Kind                | Examples                                                                                                                                                                                       | Where it lives                                                                               | Survives                                          |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| **Server state**    | Agents, shells, Needs-you items, tasks                                                                                                                                                         | `store/`: one store per open view                                                            | Nothing: rebuilt from the daemon on every connect |
+| **UI state**        | Which row is selected, a menu open, a form's draft                                                                                                                                             | The component that owns it, or `shell/` when two screens share it                            | Nothing                                           |
+| **Persisted state** | Theme, current project, what is open beside a terminal, where and how large, the notebook's open folders and how wide its files are beside a page, the terminal's key map, notification choice | Per device: device storage. Per person: the daemon's settings, which come in as server state | Reloads                                           |
 
 **The store is ours.** Each open view's store holds the applied body, an id-to-row map and the id
 order beside it, and a listener set per key, read through `useSyncExternalStore` with selectors.
@@ -383,7 +383,8 @@ params _(planned)_, read through one hook, `useRoute()`, on path URLs (`/` goes 
 `/needs-you`, `/agents/:id`, `/agents/:id/files/*path` (the same page, with that file of the notebook
 open in its Details), `/shells/:id`, `/tasks`, `/tasks/:id`, `/tasks/:id/files` (the same page,
 opened at its files), each by the task's short id (`/tasks/LK-214`), which one opened by its long id
-turns into, `/notebook/*path`, `/settings`, and `/presets`, what agents start with, with a page for
+turns into, `/notebook/*path`, a file of the notebook, or with a slash at its end a folder of it,
+`/settings`, and `/presets`, what agents start with, with a page for
 each part: `/presets/:key`, `/presets/all/text`, `/presets/all/reminders` and
 `/presets/tools/:harness`; later `/projects/:id`. `/tasks/:id/files/*path`, where a
 task's file had its page before, turns into the file's in the notebook. Routes never take `/v1`, `/assets` or `/files`. The daemon
@@ -431,14 +432,25 @@ the browser reads it. An address that a cut text ends in stays words, as half of
 and so does everything a permission request shows: a person reads there what they allow.
 
 **The notebook's files.** Each file of the notebook has one page, at its path there, whichever task or
-agent it is of: `NotebookFileScreen.tsx`, in the centre, with the files of its folder beside it. The
-daemon says which folder that is (`GET /v1/notebook/*path`), so the page knows no folder's name. A task's
+agent it is of: `NotebookFileScreen.tsx`, in the centre, with the files it is among beside it. The
+daemon says whose folder that is (`GET /v1/notebook/*path`), so the page knows no folder's name. A task's
 page lists what its folder holds, and each opens there. Back names the page the person came to the
 notebook from and returns to it, however many files they picked in the list since. From a file opened
 by a link in another it names that one, which in Markdown is scrolled to where it was left; an HTML
 page's frame is closed to the app, so it starts at its top. By the file's address alone it goes to its
 task. In a
 room too narrow for the list beside it, the file's name opens the list.
+
+**The notebook's folders.** A folder is read as it is opened, never the whole
+(`GET /v1/notebook-level`, `subjects/notebook-level.ts`): at most 200 rows, and the next 200 where the
+person asks. The open ones are read again as the files of a page are. The first page shows what was
+written last or the folders (`ByFolder.tsx`), as this device was left in each project
+(`store/notebook-view.ts`); a kind, a time or a word gives the list in place of either. Beside a page
+the tree starts at its task, else its project, else its folder at the top (`Beside.tsx`), under the
+path up from there. It stays where the person put it for each page in it they go to, and starts anew
+for one outside. A closed folder that holds the page is marked in its place. A tree draws only the rows in sight (`PageTree` of web-ui), so what scrolls it is
+around it. A compact window has no tree: each folder is a page (`FolderScreen.tsx`), and over a file
+the list goes a folder at a time. A folder that tools fill is named there, and doesn't open.
 
 Agents write these files, so what one holds is never trusted. The reader (`Reader.tsx`) opens only a file
 in its folder's current list, at the address the list gives, and reads at most 1 MiB, or 10 MiB of a web page or a picture. A PNG, JPEG, GIF or WebP is one by its first bytes,

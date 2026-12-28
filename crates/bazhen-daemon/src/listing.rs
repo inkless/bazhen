@@ -129,6 +129,143 @@ pub(crate) fn one(root: &Path, top: &Path, path: &Path, by: By<'_>) -> Option<Fo
     listing.listed.files.pop()
 }
 
+/// One folder's own folders and files, a part of them at a time ([`level`]).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Level {
+    /// Folders first, each kind in the order asked for.
+    pub rows: Vec<LevelRow>,
+    /// How many rows are after these.
+    pub rest: usize,
+    /// Whether the folder holds more names than are read, so some are in no part of it.
+    pub cut: bool,
+    /// Whether it holds a name that no list shows, as one that starts with a dot.
+    pub hidden: bool,
+}
+
+/// A folder or a file in a [`Level`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LevelRow {
+    pub name: String,
+    /// As [`FolderFile::address`], for a folder too.
+    pub address: String,
+    pub kind: LevelKind,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LevelKind {
+    /// `left_out` where every list leaves it out ([`Skips`]), so it has no level of its own.
+    Folder { left_out: bool },
+    File {
+        bytes: u64,
+        /// As [`FolderFile::modified_at`].
+        modified_at: String,
+    },
+}
+
+/// The most rows a [`Level`] has.
+const LEVEL: usize = 200;
+
+/// The most names a [`Level`] is made from.
+const NAMES: usize = 50_000;
+
+/// What is directly in the folder at `at` below `root`, in the order of what `key` makes of each
+/// name, after the one `after` names, there still or not: a folder's name with a slash at its end, or
+/// a file's. Never more is asked of the disk about a name than its row shows. None where no such
+/// folder is there, or only through a link, or it is left out or in one that is.
+pub(crate) fn level<K: Ord>(
+    root: &Path,
+    at: &Path,
+    after: Option<&str>,
+    key: impl Fn(&str) -> K,
+    by: By<'_>,
+) -> io::Result<Option<Level>> {
+    let plain = at.iter().all(|name| name.to_str().is_some_and(plain_name));
+    if !plain || at.ancestors().any(|folder| by.skips.has(folder)) {
+        return Ok(None);
+    }
+    let handle = match opened(root, at) {
+        Err(err) if absent(&err) => return Ok(None),
+        handle => handle?,
+    };
+    if !handle.metadata()?.is_dir() {
+        return Ok(None);
+    }
+    let mut level = Level::default();
+    let mut names = Vec::new();
+    for (looked, entry) in Dir::read_from(&handle)?.enumerate() {
+        let entry = entry?;
+        let name = entry.file_name();
+        if matches!(name.to_bytes(), b"." | b"..") {
+            continue;
+        }
+        if looked >= NAMES {
+            level.cut = true;
+            break;
+        }
+        let Some(name) = name.to_str().ok().filter(|name| plain_name(name)) else {
+            level.hidden = true;
+            continue;
+        };
+        let kind = match entry.file_type() {
+            // Some disks don't say in a folder's list what each entry is.
+            FileType::Unknown => kind_of(&handle, name),
+            kind => Some(kind),
+        };
+        match kind {
+            Some(FileType::Directory) => names.push((false, key(name), name.to_owned())),
+            Some(FileType::RegularFile) => names.push((true, key(name), name.to_owned())),
+            _ => {}
+        }
+    }
+    if let Some(after) = after {
+        let folder = after.strip_suffix('/');
+        let name = folder.unwrap_or(after);
+        let shown = (folder.is_none(), key(name), name.to_owned());
+        names.retain(|row| *row > shown);
+    }
+    names.sort_unstable();
+    level.rest = names.len().saturating_sub(LEVEL);
+    for (file, _, name) in names.into_iter().take(LEVEL) {
+        let path = at.join(&name);
+        let kind = if file {
+            // One that went away since has no row.
+            let Ok(stat) = statat(&handle, &*name, AtFlags::SYMLINK_NOFOLLOW) else {
+                continue;
+            };
+            let (bytes, modified_at) = size_and_time(&stat);
+            LevelKind::File { bytes, modified_at }
+        } else {
+            LevelKind::Folder {
+                left_out: by.skips.has(&path),
+            }
+        };
+        let Some(address) = address(&path) else {
+            continue;
+        };
+        level.rows.push(LevelRow {
+            name,
+            address,
+            kind,
+        });
+    }
+    Ok(Some(level))
+}
+
+/// What `name` is in the folder `at`, a link as itself, if it can be told.
+fn kind_of(at: &File, name: &str) -> Option<FileType> {
+    let stat = statat(at, name, AtFlags::SYMLINK_NOFOLLOW).ok()?;
+    Some(FileType::from_raw_mode(stat.st_mode))
+}
+
+/// The size and the time of a file of `stat`, as a list shows them.
+fn size_and_time(stat: &Stat) -> (u64, String) {
+    let bytes = u64::try_from(stat.st_size).unwrap_or_default();
+    (
+        bytes.min(MAX_SAFE_INTEGER),
+        crate::paired::iso(stat.st_mtime.clamp(0, LATEST) * 1_000),
+    )
+}
+
 /// Every file below `root`, by folder: `whole` says of a folder whether all below it is one, and one
 /// that isn't has only its own files. Each is read as [`list`] reads it, until `left` is reached or
 /// `goes_on` says no more: those that aren't whole first, then the others, the one changed last first,
@@ -410,13 +547,12 @@ impl<'a> Listing<'a> {
         let Some((path, address)) = path.to_str().zip(address(&whole)) else {
             return;
         };
+        let (bytes, modified_at) = size_and_time(stat);
         self.listed.files.push(FolderFile {
             path: path.to_owned(),
             address,
-            bytes: u64::try_from(stat.st_size)
-                .unwrap_or_default()
-                .min(MAX_SAFE_INTEGER),
-            modified_at: crate::paired::iso(stat.st_mtime.clamp(0, LATEST) * 1_000),
+            bytes,
+            modified_at,
             kept: original.is_some(),
         });
     }
@@ -1113,5 +1249,137 @@ mod tests {
         ] {
             assert_eq!(one(none), None, "{none}");
         }
+    }
+
+    /// Each row of the level at `at`, a folder's name with a slash at its end, and one left out with
+    /// two; and how many are after them.
+    fn level_of(served: &Served, at: &str, after: Option<&str>) -> Option<(Vec<String>, usize)> {
+        let skips = skips();
+        let level = level(
+            &served.root,
+            Path::new(at),
+            after,
+            str::to_lowercase,
+            by(&skips),
+        );
+        let level = level.unwrap()?;
+        let named = |row: LevelRow| match row.kind {
+            LevelKind::Folder { left_out: false } => format!("{}/", row.name),
+            LevelKind::Folder { left_out: true } => format!("{}//", row.name),
+            LevelKind::File { .. } => row.name,
+        };
+        Some((level.rows.into_iter().map(named).collect(), level.rest))
+    }
+
+    #[test]
+    fn a_level_has_its_own_folders_first_then_its_files_in_the_order_asked_and_names_one_left_out()
+    {
+        let served = notebook(&[
+            "p/b.md",
+            "p/C.md",
+            "p/a.md",
+            "p/z/deep/d.md",
+            "p/Hay/e",
+            "p/heap/f",
+        ]);
+        assert_eq!(
+            level_of(&served, "p", None),
+            Some((
+                ["Hay/", "heap//", "z/", "a.md", "b.md", "C.md"]
+                    .map(str::to_owned)
+                    .into(),
+                0
+            ))
+        );
+        assert_eq!(
+            level_of(&served, "", None),
+            Some((vec!["p/".to_owned(), "t/".to_owned()], 0))
+        );
+    }
+
+    #[test]
+    fn a_level_goes_on_after_the_last_row_shown_also_once_that_is_gone() {
+        let served = notebook(&["p/m/x", "p/a/x"]);
+        for i in 0..LEVEL {
+            fs::write(served.root.join(format!("p/{i:03}")), "").unwrap();
+        }
+        let (first, more) = level_of(&served, "p", None).unwrap();
+        assert_eq!(
+            (first.len(), &*first[1], &*first[LEVEL - 1], more),
+            (LEVEL, "m/", "197", 2)
+        );
+        let rest = |after| level_of(&served, "p", Some(after)).unwrap();
+        assert_eq!(rest("197"), (vec!["198".to_owned(), "199".to_owned()], 0));
+        fs::remove_file(served.root.join("p/197")).unwrap();
+        assert_eq!(rest("197"), (vec!["198".to_owned(), "199".to_owned()], 0));
+        assert_eq!(rest("199"), (Vec::new(), 0));
+        // A folder's place isn't that of a file with its name.
+        assert_eq!(rest("a/").0.first().map(String::as_str), Some("m/"));
+        let files = rest("n/").0;
+        assert_eq!((files.len(), files[0].as_str()), (LEVEL - 1, "000"));
+    }
+
+    #[test]
+    fn a_level_is_of_a_folder_there_and_never_through_a_link_or_of_one_left_out() {
+        let served = notebook(&["p/a.md", "p/heap/in/b.md", "p/.git/config"]);
+        symlink("p", served.root.join("link")).unwrap();
+        symlink(&served.root, served.root.join("p/up")).unwrap();
+        symlink("a.md", served.root.join("p/link.md")).unwrap();
+        for none in [
+            "none",
+            "link",
+            "p/up",
+            "p/a.md",
+            "p/heap",
+            "p/heap/in",
+            "p/.git",
+            "p/..",
+            "..",
+        ] {
+            assert_eq!(level_of(&served, none, None), None, "{none}");
+        }
+        assert_eq!(
+            level_of(&served, "p", None),
+            Some((vec!["heap//".to_owned(), "a.md".to_owned()], 0))
+        );
+    }
+
+    #[test]
+    fn a_level_tells_a_file_s_size_time_and_address_and_that_it_hides_a_name() {
+        let served = notebook(&["p/a b.md", "q/.env"]);
+        let file = File::options()
+            .write(true)
+            .open(served.root.join("p/a b.md"))
+            .unwrap();
+        file.set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(7))
+            .unwrap();
+        let none = Skips::default();
+        let of = |at| {
+            level(&served.root, Path::new(at), None, str::to_owned, by(&none))
+                .unwrap()
+                .unwrap()
+        };
+        let row = LevelRow {
+            name: "a b.md".to_owned(),
+            address: "p/a%20b.md".to_owned(),
+            kind: LevelKind::File {
+                bytes: 1,
+                modified_at: "1970-01-01T00:00:07.000Z".to_owned(),
+            },
+        };
+        assert_eq!(
+            of("p"),
+            Level {
+                rows: vec![row],
+                ..Level::default()
+            }
+        );
+        assert_eq!(
+            of("q"),
+            Level {
+                hidden: true,
+                ..Level::default()
+            }
+        );
     }
 }

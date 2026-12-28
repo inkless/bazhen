@@ -414,6 +414,12 @@ export type NewTaskBrief = z.infer<typeof NewTaskBrief>;
 export const NewTaskTitle = z.string().trim().min(1).max(200).refine(checks.newTaskTitle, checks.newTaskTitle.message);
 export type NewTaskTitle = z.infer<typeof NewTaskTitle>;
 
+export const NotebookRowFile = z.object({ bytes: z.number().int().min(0).max(9007199254740991), modifiedAt: z.string().regex(new RegExp("^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$")) });
+export type NotebookRowFile = z.infer<typeof NotebookRowFile>;
+
+export const NotebookRowKind = z.enum(["folder", "leftOut", "file"]);
+export type NotebookRowKind = z.infer<typeof NotebookRowKind>;
+
 export const NoticeAction = z.enum(["dismiss"]);
 export type NoticeAction = z.infer<typeof NoticeAction>;
 
@@ -999,6 +1005,9 @@ export type NeedsYouFields = z.infer<typeof NeedsYouFields>;
 export const NotebookFolder = z.object({ below: z.string(), files: z.array(z.object({ address: z.string(), bytes: z.number().int().min(0).max(9007199254740991), kept: z.boolean(), modifiedAt: z.string().regex(new RegExp("^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$")), path: z.string() })), more: z.boolean(), path: z.string(), project: z.string().nullable(), task: FolderTask.nullable() });
 export type NotebookFolder = z.infer<typeof NotebookFolder>;
 
+export const NotebookRow = z.object({ address: z.string(), file: NotebookRowFile.nullable(), kind: NotebookRowKind, name: z.string(), project: z.string().nullable(), task: FolderTask.nullable() });
+export type NotebookRow = z.infer<typeof NotebookRow>;
+
 export const Notice = z.object({ actions: z.array(z.string()), closeReason: z.string().nullable(), closedBy: z.string().nullable(), closedFrom: ClosedFrom.nullable(), id: z.string().regex(new RegExp("^ntc_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), kind: z.string(), openedAt: Timestamp, state: NoticeState, summary: z.string() });
 export type Notice = z.infer<typeof Notice>;
 
@@ -1253,6 +1262,9 @@ export type Notebook = z.infer<typeof Notebook>;
 
 export const NotebookFile = z.object({ address: z.string(), folder: NotebookFolder });
 export type NotebookFile = z.infer<typeof NotebookFile>;
+
+export const NotebookLevel = z.object({ cut: z.boolean(), hidden: z.boolean(), next: z.string().nullable(), project: z.string().nullable(), rest: z.number().int().min(0).max(4294967295), rows: z.array(NotebookRow), task: FolderTask.nullable() });
+export type NotebookLevel = z.infer<typeof NotebookLevel>;
 
 export const PastSessionsResponse = z.object({ sessions: z.array(PastSession) });
 export type PastSessionsResponse = z.infer<typeof PastSessionsResponse>;

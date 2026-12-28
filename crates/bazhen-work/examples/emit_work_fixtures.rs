@@ -16,10 +16,10 @@ use std::process::ExitCode;
 use bazhen_work::{
     AssignmentsArgs, AssignmentsView, ChangeProjectFolderRequest, ChooseProjectPrefixRequest,
     CreateProjectRequest, ForgetProjectRequest, LinkTaskRequest, LinksScriptAnswer,
-    MoveProjectRequest, Notebook, NotebookFile, NotebookFolder, PrefixArgs, PrefixView,
-    ProjectCommandResponse, ProjectsArgs, ProjectsView, ReopenTaskRequest, ReopenTaskResponse,
-    Search, SetProjectRequest, SetProjectWorktreesRequest, SetTaskRequest, StartTaskRequest,
-    TaskArgs, TaskList, TaskPage, TasksArgs, TasksView,
+    MoveProjectRequest, Notebook, NotebookFile, NotebookFolder, NotebookLevel, PrefixArgs,
+    PrefixView, ProjectCommandResponse, ProjectsArgs, ProjectsView, ReopenTaskRequest,
+    ReopenTaskResponse, Search, SetProjectRequest, SetProjectWorktreesRequest, SetTaskRequest,
+    StartTaskRequest, TaskArgs, TaskList, TaskPage, TasksArgs, TasksView,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -143,6 +143,10 @@ const MESSAGES: &[Message] = &[
     Message {
         name: "NotebookFolder",
         read: read::<NotebookFolder>,
+    },
+    Message {
+        name: "NotebookLevel",
+        read: read::<NotebookLevel>,
     },
     Message {
         name: "Search",

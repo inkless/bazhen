@@ -766,6 +766,9 @@ task. `bazhen tasks show <task>` prints its path.
 Folders that tools fill, `node_modules`, `__pycache__`, `venv` and `target`, are left out wherever the
 notebook's files are listed or searched, as are names that start with a dot. A link to a file in one
 of the four still opens it.
+The Notebook's first page shows what was written last, or its folders, which open one at a time; the
+four are named there and don't open. `GET /v1/notebook-level?at=<folder>`, for you and no agent, answers
+what is directly in one folder, 200 rows at a time.
 `GET /v1/search?find=<words>`, for you and no agent, finds the tasks and folders that have every word in
 their name or in one of their files. It looks inside notes (`.md`), web pages and `.txt` files, and knows
 every other file by its name alone. It keeps no index: each search reads the files, for 3 seconds at

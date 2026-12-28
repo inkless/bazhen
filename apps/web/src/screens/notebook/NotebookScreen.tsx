@@ -3,7 +3,9 @@ import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
 import { use, useCallback, useEffect, useMemo } from "react";
 import { DestinationContext, soughtBy } from "../../shell/addresses.ts";
 import { useProjects } from "../../shell/project.tsx";
+import type { SizeClass } from "../../shell/Shell.tsx";
 import { useFleet } from "../../subjects/fleet.ts";
+import { useNotebookView } from "../../subjects/notebook-view.ts";
 import { usePagedLists } from "../../subjects/paged.ts";
 import type { Narrowed } from "../../subjects/search.ts";
 import { readWritten, writtenId } from "../../subjects/written.ts";
@@ -11,7 +13,7 @@ import { timesOf } from "../list/when.ts";
 import { useClock } from "../live.ts";
 import { Found } from "../search/Found.tsx";
 import { useNotebookChoices } from "./choices.tsx";
-import type { Picked } from "./folders.ts";
+import { idOf, type Picked } from "./folders.ts";
 import { NotebookPage } from "./NotebookPage.tsx";
 
 /** How often the files' ages move on. */
@@ -27,7 +29,7 @@ const nameOf = (picked: Picked) =>
  * The notebook's first page, live. It opens in the project the rest of the app is in, so it waits for
  * the projects too. `now` pins the clock its ages are counted to.
  */
-export function NotebookScreen({ now }: { now?: number }) {
+export function NotebookScreen({ size, now }: { size: SizeClass; now?: number }) {
   const clock = useClock(TICK_MS, now);
   const fleet = useFleet();
   const { projects, current, isRead } = useProjects();
@@ -39,6 +41,7 @@ export function NotebookScreen({ now }: { now?: number }) {
   const known = projects.map(({ name, isNone }) => (isNone ? null : name));
   const { query, pick, narrow, see } = choices;
   const picked = choices.picked ?? startsIn;
+  const view = useNotebookView();
   const isSought = query.trim() !== "" && !isWaiting;
   const today = new Date(clock).setHours(0, 0, 0, 0);
   const project = nameOf(picked);
@@ -85,6 +88,9 @@ export function NotebookScreen({ now }: { now?: number }) {
     <NotebookPage
       choices={choices}
       picked={picked}
+      size={size}
+      shows={view.of(idOf(picked)).shows}
+      onShow={(shows) => view.show(idOf(picked), shows)}
       list={list}
       onMore={onMore}
       known={known}

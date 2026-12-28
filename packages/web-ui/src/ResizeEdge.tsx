@@ -6,9 +6,9 @@ const KEY_STEP = 16;
 
 export type ResizeEdgeProps = {
   label: string;
-  /** Whether it is the region's start edge, dragged sideways, or its top one, dragged up and down. */
-  side?: "start" | "top";
-  /** The size of what is after the edge, in px, and the least and the most it can have. */
+  /** Whether it is the region's start or end edge, dragged sideways, or its top one, dragged up and down. */
+  side?: "start" | "end" | "top";
+  /** The size of the region, in px, and the least and the most it can have. */
   size: number;
   least: number;
   most: number;
@@ -19,8 +19,8 @@ export type ResizeEdgeProps = {
 };
 
 /**
- * The edge at the start or the top of a region, dragged or moved with the arrow keys to make that
- * larger. Only its line moves on the way, so that what is slow to draw at another size is drawn at
+ * The edge at the start, the end or the top of a region, dragged or moved with the arrow keys to make
+ * that larger. Only its line moves on the way, so that what is slow to draw at another size is drawn at
  * the last alone. The region is its containing block.
  */
 export function ResizeEdge({
@@ -46,7 +46,7 @@ export function ResizeEdge({
   const { moveProps } = useMove({
     onMove({ deltaX, deltaY, pointerType }) {
       const from = asked.current ?? size;
-      const by = side === "top" ? deltaY : deltaX;
+      const by = side === "top" ? deltaY : side === "end" ? -deltaX : deltaX;
       const isKey = pointerType === "keyboard";
       asked.current = isKey ? within(from - by * KEY_STEP) : from - by;
       setMoved(within(asked.current));
@@ -56,7 +56,7 @@ export function ResizeEdge({
     },
   });
   const shown = moved ?? size;
-  const line = `${size - shown}px`;
+  const line = `${side === "end" ? shown - size : size - shown}px`;
   return (
     <div
       {...moveProps}

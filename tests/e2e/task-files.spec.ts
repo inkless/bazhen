@@ -97,7 +97,8 @@ test("opens a task's file from its page, goes about in it, and back", async ({ p
   const plan = page.getByRole("article", { name: "plan.md" });
   const files = page.getByRole("navigation", { name: "Files beside it" });
   await expect(plan.getByRole("heading", { name: "The plan" })).toBeVisible();
-  await expect(files.locator("[aria-current]")).toHaveText(/plan\.md$/);
+  await expect(files.getByRole("link", { name: title })).toBeVisible();
+  await expect(files.locator("[aria-current=page]")).toHaveText("plan.md");
   const end = plan.getByRole("heading", { name: "The end" });
   await expect(end).not.toBeInViewport();
   await page
@@ -110,12 +111,14 @@ test("opens a task's file from its page, goes about in it, and back", async ({ p
   await expect(page).toHaveURL(pageOf(shortId, "plan.md"));
   await plan.getByRole("link", { name: "the notes" }).click();
   await expect(page.getByRole("heading", { name: "The notes" })).toBeVisible();
-  await files.getByRole("link", { name: odd }).click();
+  await files.getByRole("row", { name: "files" }).click();
+  await files.getByRole("link", { name: "a b#c%2e?.txt" }).click();
   await expect(page.getByText("<b>as it is</b>", { exact: true })).toBeVisible();
   // The address names the file alone, so it opens the same one on its own.
   await page.reload();
   await expect(page.getByText("<b>as it is</b>", { exact: true })).toBeVisible();
-  await files.getByRole("link", { name: "files/a.bin" }).click();
+  // Its folder is open there too, as it is the page's.
+  await files.getByRole("link", { name: "a.bin" }).click();
   await expect(page.getByText("It is neither text nor a kind of picture")).toBeVisible();
   await page.getByRole("link", { name: `Back to ${shortId}` }).click();
   await expect(page).toHaveURL(new RegExp(`/tasks/${shortId}$`));
@@ -256,7 +259,7 @@ test("lists a folder's files over one of them in a narrow window, from the noteb
   await page.setViewportSize({ width: 390, height: 844 });
   const texts = { "a.md": "a", "b.md": "b", "c.md": "c", "d.md": "# The newest\n" };
   const { agentId, shortId, title, folder, finish } = await taskWith(page, texts);
-  const list = page.getByRole("dialog", { name: "All 4 files" });
+  const list = page.getByRole("dialog", { name: "Files" });
   const name = page.getByRole("button", { name: "d.md, choose another file" });
   const listed = async () => {
     await expect(page).toHaveURL(pageOf(shortId, "d.md"));
@@ -469,7 +472,7 @@ async function toRest(sheet: Locator, height: number) {
 test("shows a file alone in a narrow window, never wider than it", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const wide = `| ${"a".repeat(90)} | b |\n| - | - |\n| c | ${"d".repeat(90)} |`;
-  const { taskId, shortId, finish } = await taskWith(page, {
+  const { taskId, shortId, title, finish } = await taskWith(page, {
     "plan.md": `# The plan\n\n${"w".repeat(300)}\n\n${wide}\n\n${LONG}\n\n## The end\n`,
     "handoff.md": "# Where it stands\n",
   });
@@ -492,11 +495,11 @@ test("shows a file alone in a narrow window, never wider than it", async ({ page
 
   const choose = page.getByRole("button", { name: "plan.md, choose another file" });
   await choose.click();
-  const files = page.getByRole("dialog", { name: "All 2 files" });
-  await expect(files.locator("[aria-current]")).toHaveText(/plan\.md$/);
-  await expect(files.getByRole("link", { name: "Go to the task" })).toBeVisible();
+  const files = page.getByRole("dialog", { name: "Files" });
+  await expect(files.locator("[aria-current=page]")).toHaveText(/^plan\.md/);
+  await expect(files.getByRole("link", { name: title })).toBeVisible();
   await toRest(files, 844);
-  await files.getByRole("button", { name: "plan.md" }).click();
+  await files.getByRole("link", { name: "plan.md" }).click();
   await expect(files).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "The end" })).toBeInViewport();
   await expect(choose).toBeFocused();
@@ -520,7 +523,7 @@ test("keys pressed before the list has slid in are the list's", async ({ page })
   const { taskId, finish } = await taskWith(page, { "plan.md": "a", "handoff.md": "b" });
   await page.goto(appPage(`/tasks/${taskId}/files/plan.md`));
   const choose = page.getByRole("button", { name: "plan.md, choose another file" });
-  const files = page.getByRole("dialog", { name: "All 2 files" });
+  const files = page.getByRole("dialog", { name: "Files" });
   await choose.click();
   await toRest(files, 844);
   await expect(choose).toBeFocused();
@@ -548,7 +551,7 @@ test("a file chosen just as the list comes to rest has focus in its text, which 
   });
   await page.goto(appPage(`/tasks/${taskId}/files/plan.md`));
   await page.getByRole("button", { name: "plan.md, choose another file" }).click();
-  const files = page.getByRole("dialog", { name: "All 2 files" });
+  const files = page.getByRole("dialog", { name: "Files" });
   await expect(files.getByRole("link", { name: "handoff.md" })).toBeAttached();
   // The browser says that a slide is over a little after the list is at its edge. A choice made
   // between the two has the list closing as that is said, which is sent here so as to be sure of it.
@@ -579,6 +582,202 @@ test("a file chosen just as the list comes to rest has focus in its text, which 
   await finish();
 });
 
+test("goes through the notebook by its folders, which are as they were left after a reload", async ({
+  page,
+}) => {
+  // Only the rows in sight are drawn, and every other test's projects stand before its own.
+  await page.setViewportSize({ width: 1280, height: 2400 });
+  const { shortId, title, folder, finish } = await taskWith(page, {
+    "plan.md": "# The plan\n",
+    "pages/look.md": "# How it looks\n",
+    "node_modules/a/readme.md": "# Not ours\n",
+  });
+  writeInTwoProjects(folder);
+  await page.goto(appPage("/notebook"));
+  await showAllProjects(page);
+  await page.getByRole("radio", { name: "Folders" }).check({ force: true });
+  const tree = page.getByRole("treegrid", { name: "Folders" });
+  const row = (name: string) => tree.getByRole("row", { name });
+  // The task is in no project, so its folder is among what is in none.
+  await row("tasks").click();
+  await row(`${shortId} ${title}`).click();
+  await expect(row("node_modules")).toHaveAttribute("aria-disabled", "true");
+  await row("pages").click();
+  await expect(row("look.md")).toBeVisible();
+
+  // By the keys: up to the folder, into it again and to the file.
+  await row("pages").focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(row("look.md")).toHaveCount(0);
+  await page.keyboard.press("ArrowRight");
+  await expect(row("look.md")).toBeVisible();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(pageOf(shortId, "pages/look.md"));
+
+  // Beside the page they start at the task, opened at the page, and lead up.
+  const files = page.getByRole("navigation", { name: "Files beside it" });
+  await expect(files.getByRole("row")).toHaveText([
+    "node_modulesnot shown",
+    "pages",
+    "look.md",
+    "plan.md",
+  ]);
+  await files.getByRole("button", { name: "Notebook" }).click();
+  await expect(files.getByRole("row", { name: "tasks" })).toBeVisible();
+  await expect(files.getByRole("row", { name: "look.md" })).toHaveCount(0);
+
+  await page.goto(appPage("/notebook"));
+  await showAllProjects(page);
+  await expect(row("look.md")).toBeVisible();
+  await finish();
+});
+
+test.describe("on a tablet held upright", () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 820, height: 1180 } });
+
+  test("a page tapped in the sheet's tree has focus in its text once the sheet is gone", async ({
+    page,
+  }) => {
+    const { taskId, finish } = await taskWith(page, {
+      "plan.md": "# The plan\n",
+      "handoff.md": "# Where it stands\n",
+    });
+    await page.goto(appPage(`/tasks/${taskId}/files/plan.md`));
+    await page.getByRole("button", { name: "plan.md, choose another file" }).tap();
+    const files = page.getByRole("dialog", { name: "Files" });
+    await toRest(files, 1180);
+    await files.getByRole("row", { name: "handoff.md" }).tap();
+    await expect(files).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "handoff.md" })).toBeFocused();
+    await finish();
+  });
+});
+
+/** So many files that they are shown in two parts, and stand many windows high. */
+const MANY: Files = Object.fromEntries(
+  Array.from({ length: 230 }, (_, i) => [`many/${i}.md`, `# Page ${i}\n`]),
+);
+
+test("comes back to the folders at their place, with all that was shown, and marks an open file far down in sight", async ({
+  page,
+}) => {
+  const { shortId, title, finish } = await taskWith(page, MANY);
+  await page.goto(appPage("/notebook"));
+  await showAllProjects(page);
+  await page.getByRole("radio", { name: "Folders" }).check({ force: true });
+  const tree = page.getByRole("treegrid", { name: "Folders" });
+  const row = (name: string) => tree.getByRole("row", { name: new RegExp(`^${name}`) });
+  const pane = `document.querySelector(".notebook-tree").closest(".bz-scroll-pane")`;
+  /** Scrolls on until a row is in sight, as it is drawn only there, and from the top again at the end. */
+  const to = async (name: string) => {
+    await expect(async () => {
+      await page.evaluate(`{
+        const pane = ${pane};
+        const isAtEnd = pane.scrollTop + pane.clientHeight >= pane.scrollHeight - 1;
+        pane.scrollTo(0, isAtEnd ? 0 : pane.scrollTop + pane.clientHeight * 0.7);
+      }`);
+      await expect(row(name)).toBeInViewport({ ratio: 1, timeout: 100 });
+    }).toPass({ intervals: [0] });
+  };
+  // Every other test's projects stand before what is in none.
+  await to("tasks");
+  await row("tasks").click();
+  await to(`${shortId} ${title}`);
+  await row(`${shortId} ${title}`).click();
+  await row("many").click();
+  await expect(row("0.md")).toBeVisible();
+  await to("Show 30 more");
+  await row("Show 30 more").press("Enter");
+  // The keys go on from the first of those that came, whose link has focus.
+  await expect(row("200.md").locator(":focus")).toHaveCount(1);
+  await to("220.md");
+  const top = async () => (await row("220.md").boundingBox())?.y;
+  // By the keys: a list lets no pointer at its rows for a moment after it was scrolled, and a click
+  // that waits for that scrolls it on.
+  await row("220.md").focus();
+  const before = await top();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(pageOf(shortId, "many/220.md"));
+
+  const files = page.getByRole("navigation", { name: "Files beside it" });
+  const open = files.getByRole("row", { name: /^220/ });
+  await expect(open).toBeInViewport();
+  await page.goBack();
+  await expect.poll(top).toBe(before);
+  await finish();
+});
+
+test("keeps the files beside a page as the person left them, for a page of another task too", async ({
+  page,
+}) => {
+  const other = await taskWith(page, { "theirs.md": "# Theirs\n" });
+  const { shortId, taskId, finish } = await taskWith(page, { "ours.md": "# Ours\n" });
+  await page.setViewportSize({ width: 1280, height: 2400 });
+  await page.goto(appPage(`/tasks/${taskId}/files/ours.md`));
+  await expect(page).toHaveURL(pageOf(shortId, "ours.md"));
+  const files = page.getByRole("navigation", { name: "Files beside it" });
+  const row = (name: string) => files.getByRole("row", { name });
+  await files.getByRole("button", { name: "Notebook" }).click();
+  await row("tasks").click();
+  await row(`${other.shortId} `).click();
+  await row("theirs.md").focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "Theirs" })).toBeVisible();
+  await expect(files.getByRole("button", { name: "Notebook" })).toHaveAttribute("aria-current");
+  await expect(row(`${shortId} `)).toBeVisible();
+  await expect(row("theirs.md").locator(":focus")).toHaveCount(1);
+  await other.finish();
+  await finish();
+});
+
+test("has the files beside a page as wide as they were dragged, after a reload too", async ({
+  page,
+}) => {
+  const { shortId, taskId, finish } = await taskWith(page, { "plan.md": "# The plan\n" });
+  await page.goto(appPage(`/tasks/${taskId}/files/plan.md`));
+  await expect(page).toHaveURL(pageOf(shortId, "plan.md"));
+  const files = page.getByRole("navigation", { name: "Files beside it" });
+  const width = async () => (await files.boundingBox())?.width;
+  await expect.poll(width).toBe(280);
+  const edge = files.getByRole("separator", { name: "Width of the files" });
+  const at = await edge.boundingBox();
+  const x = (at?.x ?? 0) + (at?.width ?? 0) / 2;
+  await page.mouse.move(x, 450);
+  await page.mouse.down();
+  await page.mouse.move(x + 30, 450, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(width).toBe(310);
+  await page.reload();
+  await expect.poll(width).toBe(310);
+  await edge.dblclick();
+  await expect.poll(width).toBe(280);
+  await finish();
+});
+
+test("goes through the notebook a folder a page on a phone, and back by the browser", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { shortId, title, finish } = await taskWith(page, { "pages/look.md": "# How it looks\n" });
+  await page.goto(appPage("/notebook"));
+  await showAllProjects(page);
+  await page.getByRole("radio", { name: "Folders" }).check({ force: true });
+  const notebook = page.getByRole("region", { name: "Notebook" });
+  await notebook.getByRole("link", { name: "tasks", exact: true }).click();
+  await page.getByRole("link", { name: `${shortId} ${title}` }).click();
+  await expect(page.getByRole("heading", { name: `${shortId} ${title}` })).toBeVisible();
+  await page.reload();
+  await page.getByRole("link", { name: "pages", exact: true }).click();
+  await page.getByRole("link", { name: "look.md" }).click();
+  await expect(page).toHaveURL(pageOf(shortId, "pages/look.md"));
+  await page.getByRole("link", { name: "Back to pages" }).click();
+  await expect(page).toHaveURL(new RegExp(`/${shortId}/pages/$`));
+  await page.goBack();
+  await expect(page.getByRole("heading", { name: "How it looks" })).toBeVisible();
+  await finish();
+});
+
 test("follows a link from one task's folder into another's, and back to where it began", async ({
   page,
 }) => {
@@ -597,7 +796,7 @@ test("follows a link from one task's folder into another's, and back to where it
   await expect(page).toHaveURL(pageOf(shortId, "plan.md"));
   await expect(page.getByRole("link", { name: `Back to ${shortId}` })).toBeVisible();
   await page.getByRole("link", { name: "theirs" }).click();
-  await files.getByRole("link", { name: "Go to the task" }).click();
+  await files.getByRole("link", { name: other.title }).click();
   await expect(page).toHaveURL(new RegExp(`/tasks/${other.shortId}$`));
   await other.finish();
   await finish();
@@ -752,10 +951,9 @@ test("shows the pictures beside a page in it, and asks no one outside for any", 
   await expect(plan.getByText("Picture: Cut short (damaged)")).toBeVisible();
   await expect(plan.getByRole("img")).toHaveCount(1);
 
-  await page
-    .getByRole("navigation", { name: "Files beside it" })
-    .getByRole("link", { name: "files/page.html" })
-    .click();
+  const files = page.getByRole("navigation", { name: "Files beside it" });
+  await files.getByRole("row", { name: "files" }).click();
+  await files.getByRole("link", { name: "page.html" }).click();
   const look = page.frameLocator("iframe").getByRole("img", { name: "How it looks" });
   await expect(look).toHaveJSProperty("naturalWidth", 2);
   await expect(page.getByText("1 picture isn't shown: it is too large or damaged.")).toBeVisible();

@@ -1,15 +1,21 @@
 import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
 import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
 import type { StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { NOW, TEN } from "../../subjects/notebook.fixture.ts";
+import { fileRow, levelsOf, shelfOf } from "../../subjects/notebook-level.fixture.ts";
+import { useNotebookView } from "../../subjects/notebook-view.ts";
 import type { Paged } from "../../subjects/paged.ts";
 import { answerOf, foundFile, foundTask, RELOAD } from "../../subjects/search.fixture.ts";
 import type { SearchResult } from "../../subjects/search.ts";
+import { wireId } from "../../subjects/subjects.fixture.ts";
 import { on } from "../../subjects/written.fixture.ts";
 import type { Written } from "../../subjects/written.ts";
 import { SearchResults } from "../search/SearchResults.tsx";
+import { useSizeClass } from "../../shell/size.ts";
 import { type NotebookChoices, useNotebookChoices } from "./choices.tsx";
+import { FakeApp } from "../app.fixture.tsx";
+import { idOf, type Picked } from "./folders.ts";
 import { NotebookPage, type NotebookPageProps } from "./NotebookPage.tsx";
 
 export default { title: "Notebook", component: NotebookPage } satisfies StoryMeta;
@@ -83,15 +89,25 @@ type ShownProps = Partial<Omit<NotebookPageProps, "choices">> & {
   chosen?: Partial<NotebookChoices>;
 };
 
-function Shown({ picked: first = "all", typed = "", chosen, ...props }: ShownProps) {
+function Shown({
+  picked: first = "all",
+  typed = "",
+  shows = "latest",
+  chosen,
+  ...props
+}: ShownProps) {
   const choices = useNotebookChoices();
   const [query, find] = useState(typed);
+  const [isShown, show] = useState(shows);
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "90vh" }}>
       <NotebookPage
         choices={{ ...choices, query, find, ...chosen }}
         picked={choices.picked ?? first}
         list={listOf(WRITTEN)}
+        size={useSizeClass()}
+        shows={isShown}
+        onShow={show}
         onMore={nothing}
         known={TEN}
         now={NOW}
@@ -221,6 +237,66 @@ export const LongNames = () => <Shown list={listOf(LONG)} known={[]} />;
 
 /** No project made, and nothing written. */
 export const Empty = () => <Shown list={listOf([])} known={[]} />;
+
+const task = (n: number, title: string) => ({
+  task: { id: wireId("task", n), shortId: `LK-${n}`, title },
+});
+
+/** A project with an open folder of tasks, one of them open, and a folder that tools fill. */
+const SHELF = shelfOf(
+  [
+    "projects/larkspur/tasks/LK-214/pages/merge.html",
+    "projects/larkspur/tasks/LK-214/plan.md",
+    "projects/larkspur/tasks/LK-214/journal.md",
+    "projects/larkspur/tasks/LK-207/notes.md",
+    "projects/larkspur/tasks/LK-198/plan.md",
+    "projects/larkspur/node_modules/a.js",
+    "projects/larkspur/handoffs/2026-12-20.md",
+    "projects/larkspur/playbook.md",
+    "projects/larkspur/standing-decisions.md",
+    "projects/quince/plan.md",
+    "reading/list.md",
+  ].map((path) => fileRow(path)),
+  {
+    "projects/larkspur": { project: "larkspur" },
+    "projects/quince": { project: "quince" },
+    "projects/larkspur/node_modules": { kind: "leftOut" },
+    "projects/larkspur/tasks/LK-214": task(214, "Keep both when the same paragraph changed"),
+    "projects/larkspur/tasks/LK-207": task(207, "Say which device a kept paragraph came from"),
+    "projects/larkspur/tasks/LK-198": task(198, "Move old notes to the new table"),
+  },
+);
+
+/** The page of what is `picked`, by its folders, with those `open` as the person left them. */
+function ShownByFolder({ picked, open }: { picked: Picked; open: readonly string[] }) {
+  const { open: keep } = useNotebookView();
+  useLayoutEffect(() => keep(idOf(picked), open), [keep, picked, open]);
+  return <Shown picked={picked} shows="folders" />;
+}
+
+const NONE: readonly string[] = [];
+const OPEN = ["projects/larkspur/tasks/", "projects/larkspur/tasks/LK-214/"];
+
+/** The folders of one project, in place of what was written last. */
+export const Folders = () => (
+  <FakeApp answer={levelsOf(SHELF)}>
+    <ShownByFolder picked={LARKSPUR} open={OPEN} />
+  </FakeApp>
+);
+
+/** Every project, each a folder, and what is in none. */
+export const FoldersOfAll = () => (
+  <FakeApp answer={levelsOf(SHELF)}>
+    <ShownByFolder picked="all" open={NONE} />
+  </FakeApp>
+);
+
+/** A notebook with nothing in it, by its folders. */
+export const FoldersEmpty = () => (
+  <FakeApp answer={levelsOf({ "": [] })}>
+    <ShownByFolder picked="all" open={NONE} />
+  </FakeApp>
+);
 
 /** Before it is read. */
 export const Loading = () => (

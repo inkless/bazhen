@@ -1,0 +1,80 @@
+/* One folder's rows on a phone, each as high as a finger needs. */
+.folder-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: 48px;
+  padding: var(--space-8) var(--space-12);
+  border: 0;
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  font: var(--typography-body);
+  letter-spacing: var(--typography-body-letter-spacing);
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.folder-row > span {
+  flex: 1;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.folder-row-id {
+  margin-inline-end: var(--space-4);
+  font: var(--typography-body-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.folder-row small {
+  display: block;
+  color: var(--color-text-muted);
+  font: var(--typography-body-sm);
+  letter-spacing: var(--typography-body-sm-letter-spacing);
+}
+
+.folder-row > .icon {
+  flex: none;
+  color: var(--color-text-muted);
+}
+
+.folder-row:not([data-off]):hover {
+  background: var(--color-surface-hover);
+}
+
+.folder-row[data-off] {
+  color: var(--color-text-muted);
+  cursor: default;
+}
+
+.folder-row[aria-current] {
+  background: var(--selection-ground);
+  font: var(--typography-body-strong);
+  letter-spacing: var(--typography-body-strong-letter-spacing);
+}
+
+.folder-row[aria-current]:hover {
+  background: var(--color-surface-selected-hover);
+}
+
+.folder-row:focus-visible {
+  outline: var(--focus-ring-width) var(--focus-ring-style) var(--color-focus-ring);
+  outline-offset: calc(-1 * var(--focus-ring-width));
+}
+
+.folder-says {
+  margin: var(--space-12) var(--space-4) 0;
+  color: var(--color-text-muted);
+  font: var(--typography-body);
+  letter-spacing: var(--typography-body-letter-spacing);
+}
+
+@media (forced-colors: active) {
+  .folder-row[aria-current] {
+    outline: var(--focus-ring-width) solid Highlight;
+    outline-offset: calc(-1 * var(--focus-ring-width));
+  }
+}

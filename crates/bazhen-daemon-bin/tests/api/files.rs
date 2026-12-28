@@ -8,7 +8,7 @@ use std::time::{Duration, SystemTime};
 
 use bazhen_protocol::folders::FolderFiles;
 use bazhen_protocol::tasks::TaskDetail;
-use bazhen_work::{Notebook, NotebookFile, Search, SearchPart};
+use bazhen_work::{Notebook, NotebookFile, NotebookLevel, Search, SearchPart};
 
 use crate::support::{Daemon, Reply, Res, UP, wait_within};
 
@@ -314,6 +314,35 @@ fn lists_the_whole_notebook_to_the_human_alone_at_addresses_that_open_those_very
         ]
     );
     assert_eq!((listed.more, refused.status), (false, 403));
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn answers_one_folder_of_the_notebook_to_the_human_alone_without_a_way_out_of_it() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let (daemon, root) = serving(0o755).unwrap();
+    symlink(daemon.in_work("."), root.join("notes/beyond")).unwrap();
+    fs::create_dir(root.join("notes/a b")).unwrap();
+    let path = "/v1/notebook-level?at=notes";
+    let level: NotebookLevel = get(&daemon, path).unwrap().json().unwrap();
+    let rows: Vec<_> = (level.rows.iter())
+        .map(|row| (row.name.as_str(), row.address.as_str()))
+        .collect();
+    let refusals = ["notes/beyond", "notes/gone", "notes/..", "..", "/"]
+        .map(|at| get(&daemon, &format!("/v1/notebook-level?at={at}")).unwrap())
+        .map(|reply| (reply.status, reply.error().unwrap().message));
+    let (agent, _terminal) = daemon.program(&["sh", "-c", "exec sleep 600"]).unwrap();
+    let token = daemon.token_of(&agent).unwrap();
+    let as_agent = [("bazhen-agent-token", token.as_str())];
+    let refused = daemon
+        .call_with("GET", path, &as_agent, None::<&()>)
+        .unwrap();
+    assert_eq!(rows, [("a b", "notes/a%20b"), ("plan.md", "notes/plan.md")]);
+    assert_eq!(
+        refusals,
+        [(); 5].map(|()| (404, "no such folder".to_owned()))
+    );
+    assert_eq!(refused.status, 403);
 }
 
 #[test]

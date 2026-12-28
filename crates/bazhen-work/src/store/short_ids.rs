@@ -7,7 +7,8 @@ use bazhen_protocol::ids::TaskId;
 use bazhen_protocol::ids::kind;
 use bazhen_protocol::short_ids::{Named, ShortId};
 use bazhen_store::Gated;
-use rusqlite::OptionalExtension;
+use rusqlite::types::Value;
+use rusqlite::{OptionalExtension, params_from_iter};
 
 /// The prefix of a task in no project, which no project can have: theirs have two letters or more.
 const NO_PROJECT: &str = "T";
@@ -225,16 +226,48 @@ pub(crate) fn task_named(
             row.get(0)
         })
         .optional()?;
-    id.map(|id| {
-        TaskId::parse(&id).ok_or_else(|| {
-            rusqlite::Error::FromSqlConversionFailure(
-                0,
-                rusqlite::types::Type::Text,
-                "not a task's id".into(),
-            )
-        })
+    id.map(|id| task_id(&id)).transpose()
+}
+
+/// The stored `id` of a task.
+fn task_id(id: &str) -> rusqlite::Result<TaskId> {
+    TaskId::parse(id).ok_or_else(|| {
+        rusqlite::Error::FromSqlConversionFailure(
+            0,
+            rusqlite::types::Type::Text,
+            "not a task's id".into(),
+        )
     })
-    .transpose()
+}
+
+/// The id and the title of each task there is of `named`, all in one query, with its short id. They are
+/// as many as a page has rows: a query takes only so many values.
+///
+/// # Errors
+///
+/// `SQLite`'s, or a stored id that isn't a task's.
+pub(crate) fn titled(
+    gated: &Gated<'_>,
+    named: &[ShortId],
+) -> rusqlite::Result<Vec<(Option<ShortId>, TaskId, String)>> {
+    if named.is_empty() {
+        return Ok(Vec::new());
+    }
+    let sql = format!(
+        "SELECT id, title, short_prefix, short_number FROM tasks
+         WHERE (short_prefix, short_number) IN (VALUES {})",
+        vec!["(?, ?)"; named.len()].join(", ")
+    );
+    let named = named.iter().flat_map(|short| {
+        let (prefix, number) = (short.prefix().to_owned(), short.number());
+        [Value::from(prefix), Value::from(number)]
+    });
+    gated.query_map(&sql, params_from_iter(named), |row| {
+        let id: String = row.get(0)?;
+        let prefix: String = row.get(2)?;
+        let short = ShortId::new(&prefix, row.get(3)?);
+        Ok((short, task_id(&id)?, row.get(1)?))
+    })
 }
 
 #[cfg(test)]

@@ -10,6 +10,7 @@ import { RailFleet } from "./screens/fleet/RailFleet.tsx";
 import { NeedsYouScreen } from "./screens/needs-you/NeedsYou.tsx";
 import { NeedsYouSignals } from "./screens/needs-you/signals.tsx";
 import { NotebookChoicesProvider } from "./screens/notebook/choices.tsx";
+import { FolderScreen } from "./screens/notebook/FolderScreen.tsx";
 import { NotebookScreen } from "./screens/notebook/NotebookScreen.tsx";
 import { NewProject } from "./screens/new-project/NewProject.tsx";
 import { PairBrowser } from "./screens/pairing/PairBrowser.tsx";
@@ -40,6 +41,7 @@ import { type Screens, Shell } from "./shell/Shell.tsx";
 import { createCloseTimes } from "./store/close-times.ts";
 import { createComments, forgetGone } from "./store/comments.ts";
 import { createDock } from "./store/dock.ts";
+import { createNotebookView } from "./store/notebook-view.ts";
 import { createPanels } from "./store/panels.ts";
 import { createChanges } from "./store/changes.ts";
 import { createDrafts } from "./store/drafts.ts";
@@ -92,7 +94,11 @@ const SCREENS: Screens = {
     details: (route) => route.name === "shell" && <ShellPageDetails id={route.id} />,
   },
   tasks: { centre: () => <TasksScreen /> },
-  notebook: { centre: () => <NotebookScreen /> },
+  notebook: { centre: (_, size) => <NotebookScreen size={size} /> },
+  "notebook-folder": {
+    centre: (route) =>
+      route.name === "notebook-folder" && <FolderScreen key={route.path} path={route.path} />,
+  },
   task: {
     centre: (route, size) =>
       route.name === "task" && (
@@ -190,6 +196,7 @@ export function createApp(client: Client, host: Host, streams: StreamEnv): App {
     shellTries: createShellTries(),
     dock: createDock(),
     panels: createPanels(host.storage),
+    notebookView: createNotebookView(host.storage),
     changes: createChanges(client),
     comments: createComments(host.storage, window, client),
     sends: createSends(),

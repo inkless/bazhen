@@ -46,20 +46,29 @@ const OF = { project: "larkspur", below: "tasks/LK-214", path: "projects/larkspu
 
 /** Another task's folder, which a page may take a picture from. */
 const THEIRS = shelving(
-  [fileAt("cart.png", { address: "tasks/LK-90/cart.png", bytes: PICTURE.size })],
+  [fileAt("cart.png", { address: "projects/larkspur/tasks/LK-90/cart.png", bytes: PICTURE.size })],
   { "cart.png": PICTURE },
 );
 
 /** What is asked of either folder. */
 const answering = (over: Partial<NotebookFolder> = {}) => {
-  const ours = shelving(FILES, TEXTS, { ...OF, ...over });
+  const of = { ...OF, ...over };
+  const files = FILES.map((file) => ({
+    ...file,
+    address: file.address.replace("tasks/LK-214", of.path),
+  }));
+  const ours = shelving(files, TEXTS, of);
   return (path: string) => (path.includes("/LK-90/") ? THEIRS : ours)(path);
 };
 
 const Shown = ({ path, over }: { path: string; over?: Partial<NotebookFolder> }) => (
   <FakeApp answer={answering(over)}>
     <div style={{ display: "flex", flexDirection: "column", height: "90vh" }}>
-      <NotebookFileScreen path={`tasks/LK-214/${path}`} size={useSizeClass()} now={NOW} />
+      <NotebookFileScreen
+        path={`${over?.path ?? OF.path}/${path}`}
+        size={useSizeClass()}
+        now={NOW}
+      />
     </div>
   </FakeApp>
 );
