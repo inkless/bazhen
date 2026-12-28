@@ -310,8 +310,7 @@ other-programs:
 	$(MAKE) build-daemon
 	$(MAKE) build-cli
 	$(MAKE) build-holder-release
-	install -D -t "$(BZ_OTHER_PROGRAMS)/release" target/release/bazhen target/release/bazhen-daemon target/release/bazhen-hook
-	install -D -t "$(BZ_OTHER_PROGRAMS)/release-holder" target/release-holder/bazhen-holder
+	exec tests/computers/programs.sh $(value ARGS)
 
 .PHONY: test-computers
 test-computers: ## Another computer's Bazhen over ssh, in tests/computers/other.sh: a sandbox only

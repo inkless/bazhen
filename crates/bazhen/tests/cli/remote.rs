@@ -156,7 +156,7 @@ fn remote_app_refuses_to_go_on_with_another_daemon_or_one_at_another_port() -> R
 
 #[test]
 fn remote_app_says_the_device_was_removed_once_the_daemon_closes_it_out() -> Res<()> {
-    let s = scene(vec![gives(&[1], |stream| stream.close(1008))])?;
+    let s = scene(vec![gives(&[1], |stream| stream.ends_with(1008))])?;
     let mut run = app(&s)?;
     run.feed(&line(ID))?;
     run.printed("refused")?;

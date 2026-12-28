@@ -974,8 +974,8 @@ impl EventStream {
         Ok(())
     }
 
-    /// Closes the stream with `code`.
-    pub(crate) fn close(&self, code: u16) -> Res<()> {
+    /// Ends the stream, saying `code`.
+    pub(crate) fn ends_with(&self, code: u16) -> Res<()> {
         let [hi, lo] = code.to_be_bytes();
         (&*self.stream).write_all(&[0x88, 2, hi, lo])?;
         Ok(())

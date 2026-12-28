@@ -246,6 +246,13 @@ pub(crate) const KNOWN_MISMATCHES: Known<'static> = &[
         OWNER_STRINGS,
         LONE,
     ),
+    (
+        "ComputerPassRequest",
+        "/name",
+        "loneSurrogate",
+        OWNER_STRINGS,
+        LONE,
+    ),
     ("PairRequest", "/code", "loneSurrogate", OWNER_STRINGS, LONE),
     ("PairRequest", "/name", "loneSurrogate", OWNER_STRINGS, LONE),
     (
