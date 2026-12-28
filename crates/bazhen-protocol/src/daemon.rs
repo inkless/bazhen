@@ -576,6 +576,29 @@ pub struct EnvRefreshResponse {
     pub unchanged: Vec<AgentId>,
 }
 
+/// What `bazhen start --login-env` prints for the desktop app, in one line: where the Bazhen it
+/// started, or found, answers.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "AppStart", rename_all = "camelCase")]
+pub struct AppStart {
+    pub socket: String,
+    /// As in a health answer.
+    pub page: String,
+    /// The folder it keeps its data in; absent where Bazhen ran already, as another start chose it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "String"))]
+    pub data_folder: Option<String>,
+    /// Whether Bazhen ran already, so nothing was started.
+    pub already: bool,
+    /// The login shell that was asked.
+    pub shell: String,
+    /// Why it gave no environment, in words to show; absent where it did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "String"))]
+    pub failed: Option<String>,
+}
+
 /// `POST /v1/config/apply`: what became of applying `config.toml` as it is now. A setting is given
 /// by its name, never its value.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -707,6 +730,7 @@ impl schemars::JsonSchema for ErrorCode {
 }
 
 crate::object::objects!(
+    AppStart,
     RuntimeHealthReport,
     HealthResponse,
     StoreHealth,

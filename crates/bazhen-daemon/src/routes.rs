@@ -882,6 +882,8 @@ fn core_routes(on: On) -> Listed {
         .socket_only("/config/apply", post(crate::in_force::apply))
         // The same for Settings, on a paired device, which only HTTP has.
         .http_only("/config/reload", post(crate::in_force::reload))
+        // What `bazhen env refresh` does on this machine, for the page.
+        .http_only("/daemon/env/ask", post(crate::doctor::look_again))
 }
 
 /// The core's routes for the listener `on` and `layers`', under `/v1`: each refusing an upgrade
@@ -2076,6 +2078,7 @@ mod tests {
                 "/computers/{computer}/retry",
                 "/computers/{computer}/forget",
                 "/config/reload",
+                "/daemon/env/ask",
             ]
         );
     }

@@ -159,8 +159,8 @@ pub(crate) struct Daemon {
     /// Whether dropping this removes the home, which a second daemon on it leaves to the first.
     owns_home: bool,
     binary: PathBuf,
-    cli: PathBuf,
-    port: u16,
+    pub(crate) cli: PathBuf,
+    pub(crate) port: u16,
     /// What the daemon runs with, but its port; the CLI reaches this daemon with it too.
     pub(super) env: Vec<(String, String)>,
     child: Option<Child>,
@@ -1454,6 +1454,23 @@ impl Daemon {
         port::retrying([self.port], |[port]| {
             self.port = port;
             let ran = self.bazhen_within(&["start"], env, START)?;
+            let out = ran.out();
+            Ok(if port::taken(&out, port) {
+                Start::Taken(out)
+            } else {
+                Start::Started(ran)
+            })
+        })
+    }
+
+    /// `bazhen start --login-env` with `env`, as the desktop app runs it: from an environment that
+    /// names no home. On a port drawn afresh as in `cli_start`.
+    pub(crate) fn app_start(&mut self, env: &[(&str, &str)]) -> Res<Ran> {
+        port::retrying([self.port], |[port]| {
+            self.port = port;
+            let mut command = self.cli_command(&["start", "--login-env"]);
+            command.env_remove("BAZHEN_HOME").envs(env.iter().copied());
+            let ran = ran(&mut command, START, "bazhen start --login-env")?;
             let out = ran.out();
             Ok(if port::taken(&out, port) {
                 Start::Taken(out)

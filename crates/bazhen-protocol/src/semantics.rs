@@ -12,8 +12,8 @@
 //! way a client of the build before would misread.
 
 /// How many times the protocol has changed in a way its schema doesn't show.
-pub const REVISION: u32 = 12;
+pub const REVISION: u32 = 13;
 
 /// Why `REVISION` last moved.
 pub const REASON: &str =
-    "A paired browser proves itself with a key of its own and shows a pass; it has no cookie.";
+    "A paired browser may have the login shell asked again, at `/v1/daemon/env/ask`.";

@@ -463,6 +463,57 @@ fn start_runs_the_bazhen_daemon_beside_it_through_a_link_too_and_names_the_targe
     Ok(())
 }
 
+/// The daemon's program is all `bazhen` runs, so nothing started from it ever has them.
+#[test]
+fn start_with_login_env_runs_the_daemons_program_with_none_of_the_desktop_apps_variables() -> Res<()>
+{
+    let s = Scene::new()?;
+    let script = "#!/bin/sh\necho \"$*\"\n/usr/bin/env\nexit 3\n";
+    let binary = cli_beside(&s.root.join("bin"), Some(script))?;
+    let apps = [
+        ("APPDIR", "/tmp/.mount_Bazhen"),
+        ("APPIMAGE", "/a/Bazhen.AppImage"),
+        ("ELECTRON_RUN_AS_NODE", "1"),
+        ("LD_LIBRARY_PATH", "/tmp/.mount_Bazhen/usr/lib"),
+        ("XDG_DATA_DIRS", "/tmp/.mount_Bazhen/usr/share:/usr/share"),
+        ("BAZHEN_NOTEBOOK", "/the/persons"),
+    ];
+    let ran = s.run_of(&binary, &["start", "--login-env"], &apps)?;
+    let lines: Vec<&str> = ran.stdout.lines().collect();
+    assert_eq!((ran.code, lines.first()), (3, Some(&"start --login-env")));
+    assert!(lines.contains(&"XDG_DATA_DIRS=/usr/share"), "{lines:?}");
+    assert!(lines.contains(&"BAZHEN_NOTEBOOK=/the/persons"), "{lines:?}");
+    let left = ["mount_Bazhen", "APPIMAGE", "ELECTRON", "LD_LIBRARY_PATH"];
+    assert!(
+        !left.iter().any(|name| ran.stdout.contains(name)),
+        "{lines:?}"
+    );
+    // A plain start hands on all it has.
+    let plain = s.run_of(&binary, &["start"], &apps)?;
+    let has = |name: &&str| plain.stdout.contains(*name);
+    assert!(left.iter().all(has), "{}", plain.stdout);
+    Ok(())
+}
+
+#[test]
+fn start_with_login_env_takes_no_home_and_no_port_and_starts_nothing_with_one() -> Res<()> {
+    let s = Scene::new()?;
+    let binary = cli_beside(&s.root.join("bin"), Some("#!/bin/sh\necho started\n"))?;
+    for (option, value) in [("--home", "/h"), ("--port", "7999")] {
+        let ran = s.run_of(&binary, &["start", "--login-env", option, value], &[])?;
+        let first = ran.stderr.lines().next().unwrap_or_default();
+        assert_eq!(
+            (ran.code, ran.stdout.as_str(), first),
+            (
+                2,
+                "",
+                &*format!("start takes no {option} with --login-env, which finds both itself")
+            )
+        );
+    }
+    Ok(())
+}
+
 #[test]
 fn config_check_runs_the_bazhen_daemon_beside_it_whatever_bazhen_socket_holds() -> Res<()> {
     let s = Scene::new()?;

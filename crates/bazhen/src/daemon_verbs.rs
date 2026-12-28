@@ -19,6 +19,7 @@ use bazhen_protocol::programs::{SwitchApproverRequest, SwitchApproverResponse};
 use bazhen_protocol::record::Record;
 
 use crate::absent::{Presence, presence, unanswering_text, unbound_text};
+use crate::app_env::without_the_apps;
 use crate::args::Parsed;
 use crate::call::{CALL, Daemon, Failed};
 use crate::fmt::{encode_uri_component, local, printable};
@@ -32,11 +33,32 @@ const SLOW_CALL: Duration = Duration::from_secs(30);
 
 /// The daemon's binary, built beside this one.
 const DAEMON_BIN: &str = "bazhen-daemon";
+/// The option the desktop app starts Bazhen with.
+const LOGIN_ENV: &str = "login-env";
 
 /// Runs the daemon's own start-up, which detaches it and reports whether it came up: the
 /// `bazhen-daemon` beside this binary, which finds its holder, hook and web build from where it is.
-pub(crate) fn start(p: &Parsed, out: &mut Out) -> Exit {
-    run_daemon("start", "bazhen start", p, out)
+/// For the desktop app, which has no terminal's environment, the daemon's program is run without what
+/// the app and its package added to its own, and looks for the home as a terminal would.
+pub(crate) fn start(p: &Parsed, usage: &str, out: &mut Out) -> Exit {
+    if !p.has(LOGIN_ENV) {
+        return run_daemon("start", "bazhen start", p, out);
+    }
+    if let Some(named) = ["home", "port"].into_iter().find(|&name| p.has(name)) {
+        out.err(&format!(
+            "start takes no --{named} with --{LOGIN_ENV}, which finds both itself\n{usage}"
+        ));
+        return Exit::Usage;
+    }
+    let command = "bazhen start --login-env";
+    let Some(mut daemon) = daemon_program(command, out) else {
+        return Exit::Failed;
+    };
+    daemon
+        .args(["start", "--login-env"])
+        .env_clear()
+        .envs(without_the_apps(std::env::vars_os().collect()));
+    exits_as(&mut daemon, command, out)
 }
 
 /// Has the daemon's program say what is wrong with the config file, so a daemon the file keeps from
@@ -113,13 +135,9 @@ pub(crate) fn config_apply(daemon: &Daemon, out: &mut Out) -> Result<Exit, Faile
 
 /// Runs the daemon's program with `verb` for `command`, and exits as it does.
 fn run_daemon(verb: &str, command: &str, p: &Parsed, out: &mut Out) -> Exit {
-    let Some(bin) = beside(DAEMON_BIN).filter(|bin| bin.is_file()) else {
-        out.err(&format!(
-            "{command} runs the {DAEMON_BIN} built beside it, and finds none: `make build-daemon` builds it"
-        ));
+    let Some(mut daemon) = daemon_program(command, out) else {
         return Exit::Failed;
     };
-    let mut daemon = Command::new(bin);
     daemon.arg(verb);
     if let Some(home) = p.value("home") {
         daemon.env("BAZHEN_HOME", home);
@@ -127,6 +145,22 @@ fn run_daemon(verb: &str, command: &str, p: &Parsed, out: &mut Out) -> Exit {
     if let Some(port) = p.value("port") {
         daemon.env("BAZHEN_PORT", port);
     }
+    exits_as(&mut daemon, command, out)
+}
+
+/// The daemon's program, for `command` to run; none, and said, where it isn't built.
+fn daemon_program(command: &str, out: &mut Out) -> Option<Command> {
+    let bin = beside(DAEMON_BIN).filter(|bin| bin.is_file());
+    if bin.is_none() {
+        out.err(&format!(
+            "{command} runs the {DAEMON_BIN} built beside it, and finds none: `make build-daemon` builds it"
+        ));
+    }
+    bin.map(Command::new)
+}
+
+/// Runs `daemon` for `command`, and exits as it does.
+fn exits_as(daemon: &mut Command, command: &str, out: &mut Out) -> Exit {
     match daemon.status() {
         Ok(status) => status
             .code()

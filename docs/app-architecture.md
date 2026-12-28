@@ -361,17 +361,30 @@ shell's PATH from a directory the user owns, leaving an existing `bazhen` alone 
 
 **One home.** An app opened from the Dock or a launcher has the GUI's environment, not the
 login shell's, and where Bazhen lives comes from the environment (`BAZHEN_HOME`, the XDG
-directories, `XDG_RUNTIME_DIR`, macOS's `TMPDIR`). So the installed `bazhen` captures the login
-shell's environment once _(planned; today the daemon asks the login shell what agents get,
-`crates/bazhen-daemon/src/env/login.rs`, but finds its own home in the starter's environment)_. It spawns the shell in a process group of its own and bounds
-it with a timeout; on the timeout the group (the shell and its rc files' children) is ended through
-`bazhen-host-guard`, the one chokepoint allowed to signal it (`standards/signals.toml`), so the
-capture adds no signal path of its own. The shell writes its environment between markers, NUL
-separated; a timeout,
-a missing marker or a shell that exits at once is a failure, and then the app starts nothing and
-offers `bazhen start` in a terminal. From a good capture it strips what the GUI and the package
-add (`ELECTRON_*`, `NODE_OPTIONS`, `CHROME_*`, an AppImage's variables) and starts the daemon by
-absolute path under it. Otherwise the app and its daemon could resolve two homes.
+directories, `XDG_RUNTIME_DIR`, macOS's `TMPDIR`). So the app starts Bazhen with
+`bazhen start --login-env` _(the app doesn't yet; the command is there)_:
+
+- `bazhen` first takes out what the app and its package added (`crates/bazhen/src/app_env.rs`):
+  `ELECTRON_*`, `CHROME_DESKTOP`, an AppImage's `APPDIR`, `APPIMAGE`, `ARGV0` and `OWD`, its folders
+  in `PATH`, `XDG_DATA_DIRS`, `LD_LIBRARY_PATH` and `GSETTINGS_SCHEMA_DIR`, and three more where they
+  hold what Electron sets. `NODE_OPTIONS` and the other `CHROME_*` are the person's, and stay. All
+  that starts afterwards starts from there.
+- The daemon's program asks the login shell (`crates/bazhen-daemon/src/env/login.rs`), and takes from
+  its answer where Bazhen's home is and the daemon's own `BAZHEN_*` settings. A value that isn't a
+  full path is refused, as in a terminal. The shell runs in a process group of its own, for 10 s at
+  most; then the group is ended through `bazhen-host-guard`, the one chokepoint allowed to signal it
+  (`standards/signals.toml`).
+- A shell that gives no answer doesn't keep Bazhen from starting. It starts on the environment the
+  app has, and the daemon doesn't wait for the shell again. If the shell's files name another home,
+  that is a second one, so the warning names the data folder in use and says so.
+- The app reads one line of JSON (`AppStart` in `crates/bazhen-protocol/src/daemon.rs`): the socket,
+  which a `BAZHEN_HOME` moves, the page's address, the data folder, whether Bazhen ran already, and
+  why the shell gave no answer. Of a Bazhen that ran already it names no data folder, as two homes
+  may share a socket.
+
+"Look again" is `POST /v1/daemon/env/ask`, for a paired page and never an agent: the daemon asks the
+login shell again over what it was started in. Agents and shells started from then on have the
+answer; the daemon's home stays where it is until it is started again.
 
 **Where the page comes from** _(planned; today the daemon serves the build from `apps/web/dist`
 on disk, `crates/bazhen-daemon/src/web.rs`)_. The daemon carries the built page in its binary and serves it; the

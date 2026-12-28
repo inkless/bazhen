@@ -2471,6 +2471,135 @@ mod tests {
         );
     }
 
+    /// A login shell that takes a moment, which counts how often it is asked, and how often while it
+    /// is being asked already.
+    #[derive(Default)]
+    struct Slow {
+        asking: std::sync::atomic::AtomicUsize,
+        asked: std::sync::atomic::AtomicUsize,
+        at_once: std::sync::atomic::AtomicUsize,
+    }
+
+    impl crate::env::Asks for Slow {
+        fn ask<'a>(
+            &'a self,
+            starter: &'a crate::env::Env,
+            whence: crate::env::login::Whence,
+            rules: &'a crate::env::EnvRules,
+        ) -> bazhen_harness::BoxFuture<'a, crate::env::Answered> {
+            use std::sync::atomic::Ordering::SeqCst;
+            Box::pin(async move {
+                self.asked.fetch_add(1, SeqCst);
+                if self.asking.fetch_add(1, SeqCst) > 0 {
+                    self.at_once.fetch_add(1, SeqCst);
+                }
+                tokio::time::sleep(Duration::from_millis(20)).await;
+                self.asking.fetch_sub(1, SeqCst);
+                crate::env::tests::Echo.ask(starter, whence, rules).await
+            })
+        }
+
+        fn terminal<'a>(
+            &'a self,
+            starter: &'a crate::env::Env,
+            whence: crate::env::login::Whence,
+            rules: &'a crate::env::EnvRules,
+        ) -> bazhen_harness::BoxFuture<'a, crate::env::Terminal> {
+            crate::env::tests::Echo.terminal(starter, whence, rules)
+        }
+    }
+
+    /// The status and the body of each answer.
+    type Answers = Vec<(u16, serde_json::Value)>;
+
+    /// What a paired page's Look again answers, and what it has new terminals start with, `times` at
+    /// once, of a Bazhen started in `source` whose login shell is asked through `asks`.
+    fn looked_again(
+        name: &str,
+        source: &[(&str, &str)],
+        asks: Arc<dyn crate::env::Asks>,
+        times: usize,
+    ) -> (Answers, Vec<std::collections::BTreeMap<String, String>>) {
+        let home = TempDir::new(name);
+        let startup = startup(home.path());
+        let path = home.path().join("bazhen.db");
+        let (store, thread) =
+            crate::writer::start(bazhen_store::Store::open(&path).unwrap(), &path).unwrap();
+        let fake = crate::terminals::fake::Fake::default();
+        let mut shared = doctored(&startup, &store, &fake);
+        let source: Vec<_> = source.iter().map(|(n, v)| (n.into(), v.into())).collect();
+        let captured = crate::env::capture(
+            &source,
+            &startup.settings.config.env_rules,
+            jiff::Timestamp::UNIX_EPOCH,
+        );
+        shared.doctor = Some(Arc::new(Settled::of(crate::doctor::Settings {
+            exe: Path::new("/nowhere/target/release/bazhen-daemon"),
+            config: &startup.settings,
+            install: crate::holder::Install::None("no build".to_owned()),
+            capture: &captured,
+            asks,
+            live: Live::new(InForce::default()),
+            hook: None,
+            notifier: None,
+        })));
+        let device =
+            bazhen_protocol::ids::DeviceId::parse("dev_0190a7b2c3d47e8f9a0b1c2d3e4f5a6b").unwrap();
+        let press = || {
+            answered(crate::doctor::look_again(
+                axum::extract::State(shared.clone()),
+                Ok(crate::paired::PairedDevice(device.clone())),
+            ))
+        };
+        let presses = (0..times).map(|_| press());
+        let answers = runtime().block_on(futures_util::future::join_all(presses));
+        thread.finish();
+        let envs = fake.state.lock().unwrap().envs.clone();
+        (
+            answers,
+            envs.into_iter().map(|[agents, _]| agents).collect(),
+        )
+    }
+
+    #[test]
+    fn looks_again_over_what_bazhen_was_started_in_and_answers_as_a_refresh_does() {
+        let echo = Arc::new(crate::env::tests::Echo);
+        let started_in = [("HOME", "/h"), ("BAZHEN_HOME", "/b")];
+        let (answers, envs) = looked_again("look-again", &started_in, echo, 1);
+        let answer = &answers[0].1;
+        assert_eq!(
+            (answers[0].0, &answer["shell"], &answer["kept"], envs),
+            (
+                200,
+                &serde_json::json!("/bin/echo-sh"),
+                &serde_json::json!(2),
+                vec![std::collections::BTreeMap::from(
+                    [("HOME", "/h"), ("FROM_RC", "1")].map(|(n, v)| (n.to_owned(), v.to_owned()))
+                )]
+            )
+        );
+    }
+
+    #[test]
+    fn changes_nothing_where_the_login_shell_gives_no_answer_to_looking_again() {
+        let echo = Arc::new(crate::env::tests::Echo);
+        let (answers, envs) = looked_again("look-again-hung", &[("HANGS", "1")], echo, 1);
+        assert_eq!((answers[0].0, envs.len()), (503, 0));
+        let said = answers[0].1["message"].as_str().unwrap_or_default();
+        assert!(said.ends_with("Nothing changed"), "{said}");
+    }
+
+    #[test]
+    fn asks_the_login_shell_for_each_who_looks_again_one_after_the_other() {
+        use std::sync::atomic::Ordering::SeqCst;
+        let slow = Arc::new(Slow::default());
+        let asks = Arc::clone(&slow) as Arc<dyn crate::env::Asks>;
+        let (answers, envs) = looked_again("look-again-twice", &[], asks, 2);
+        let statuses: Vec<_> = answers.iter().map(|(status, _)| *status).collect();
+        assert_eq!((statuses, envs.len()), (vec![200, 200], 2));
+        assert_eq!((slow.asked.load(SeqCst), slow.at_once.load(SeqCst)), (2, 0));
+    }
+
     #[test]
     fn refuses_a_body_that_is_no_environment_in_words_that_quote_none_of_it_and_logs_no_value() {
         let home = TempDir::new("unrefreshed");

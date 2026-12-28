@@ -37,7 +37,11 @@ pub struct Inputs {
 impl Inputs {
     /// This process's inputs, read from its environment, for the user `uid`.
     pub fn current(home_flag: Option<&str>, uid: u32) -> Self {
-        let var = |name: &str| std::env::var(name).ok();
+        Self::of(home_flag, uid, |name| std::env::var(name).ok())
+    }
+
+    /// The inputs an environment gives in which `var` reads a variable, for the user `uid`.
+    pub fn of(home_flag: Option<&str>, uid: u32, var: impl Fn(&str) -> Option<String>) -> Self {
         Self {
             home_flag: home_flag.map(str::to_owned),
             bazhen_home: var("BAZHEN_HOME"),

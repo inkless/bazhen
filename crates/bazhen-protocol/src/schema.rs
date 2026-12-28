@@ -18,8 +18,8 @@ use crate::agents::{
 use crate::changes::AgentChangesResponse;
 use crate::computers::{ComputersResponse, ConnectComputerRequest};
 use crate::daemon::{
-    ApplyConfigResponse, DoctorResponse, EnvRefreshRequest, EnvRefreshResponse, ErrorResponse,
-    HealthResponse, ReloadConfigResponse, StopResponse,
+    AppStart, ApplyConfigResponse, DoctorResponse, EnvRefreshRequest, EnvRefreshResponse,
+    ErrorResponse, HealthResponse, ReloadConfigResponse, StopResponse,
 };
 use crate::events::typed::{TypedEventFrame, TypedRecordedEvent};
 use crate::events::{ClientEventFrame, EventFrame, EventStreamQuery};
@@ -135,10 +135,6 @@ pub fn add_messages(generator: &mut SchemaGenerator) -> Result<Vec<String>, Stri
         generator.subschema_for::<DismissNoticeResponse>(),
         generator.subschema_for::<ReopenNeedRequest>(),
         generator.subschema_for::<ReopenNeedResponse>(),
-        generator.subschema_for::<DoctorResponse>(),
-        generator.subschema_for::<EnvRefreshRequest>(),
-        generator.subschema_for::<EnvRefreshResponse>(),
-        generator.subschema_for::<ErrorResponse>(),
         generator.subschema_for::<EscalateRequest>(),
         generator.subschema_for::<EscalateResponse>(),
         generator.subschema_for::<EventFrame>(),
@@ -147,7 +143,6 @@ pub fn add_messages(generator: &mut SchemaGenerator) -> Result<Vec<String>, Stri
         generator.subschema_for::<TypedEventFrame>(),
         generator.subschema_for::<TypedRecordedEvent>(),
         generator.subschema_for::<FleetAgent>(),
-        generator.subschema_for::<HealthResponse>(),
         generator.subschema_for::<HookAck>(),
         generator.subschema_for::<HookReply>(),
         generator.subschema_for::<HookRequest>(),
@@ -183,9 +178,6 @@ pub fn add_messages(generator: &mut SchemaGenerator) -> Result<Vec<String>, Stri
         generator.subschema_for::<SignalAgentRequest>(),
         generator.subschema_for::<TerminalScreen>(),
         generator.subschema_for::<StateSnapshot>(),
-        generator.subschema_for::<ApplyConfigResponse>(),
-        generator.subschema_for::<ReloadConfigResponse>(),
-        generator.subschema_for::<StopResponse>(),
         generator.subschema_for::<StreamClientFrame>(),
         generator.subschema_for::<StreamServerFrame>(),
         generator.subschema_for::<FolderFiles>(),
@@ -202,6 +194,7 @@ pub fn add_messages(generator: &mut SchemaGenerator) -> Result<Vec<String>, Stri
         generator.subschema_for::<WaitResponse>(),
     ];
     let settings = settings_messages(generator);
+    let daemon = daemon_messages(generator);
     let devices = device_messages(generator);
     let theme = theme_messages(generator);
     let tasks = task_messages(generator);
@@ -210,6 +203,7 @@ pub fn add_messages(generator: &mut SchemaGenerator) -> Result<Vec<String>, Stri
     let all = [
         messages.as_slice(),
         settings.as_slice(),
+        daemon.as_slice(),
         devices.as_slice(),
         theme.as_slice(),
         tasks.as_slice(),
@@ -228,6 +222,21 @@ fn settings_messages(generator: &mut SchemaGenerator) -> [Schema; 6] {
         generator.subschema_for::<SwitchApproverResponse>(),
         generator.subschema_for::<ProgramOffer>(),
         generator.subschema_for::<TryProgramResponse>(),
+    ]
+}
+
+/// Adds the daemon's own messages: its start, its state, its settings and its errors.
+fn daemon_messages(generator: &mut SchemaGenerator) -> [Schema; 9] {
+    [
+        generator.subschema_for::<AppStart>(),
+        generator.subschema_for::<DoctorResponse>(),
+        generator.subschema_for::<EnvRefreshRequest>(),
+        generator.subschema_for::<EnvRefreshResponse>(),
+        generator.subschema_for::<ErrorResponse>(),
+        generator.subschema_for::<HealthResponse>(),
+        generator.subschema_for::<ApplyConfigResponse>(),
+        generator.subschema_for::<ReloadConfigResponse>(),
+        generator.subschema_for::<StopResponse>(),
     ]
 }
 

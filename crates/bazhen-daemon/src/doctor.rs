@@ -27,12 +27,13 @@ use bazhen_protocol::record::Record;
 use crate::budget::Counts;
 use crate::callers::{Caller, caller_of};
 use crate::env::login::Whence;
-use crate::env::{Answered, Asks, Capture, Env, EnvRules, LoginShell, Refreshed};
+use crate::env::{Answered, Asks, Capture, Env, EnvRules, LoginShell, Refreshed, Starter};
 use crate::holder::{Install, holder_doctor};
 use crate::hook_link::InstalledHook;
 use crate::in_force::Live;
 use crate::launchers::Started;
 use crate::notifier::AsksPermission;
+use crate::paired::{NotPaired, PairedDevice};
 use crate::peer::{PeerRead, PeerSocket, Peers};
 use crate::routes::{Shared, fail, internal};
 use crate::terminals::Terminals;
@@ -69,6 +70,10 @@ pub(crate) struct Current {
     asks: Arc<dyn Asks>,
     /// Whose launchers' commands are looked up in the environment agents are given now.
     live: Live,
+    /// What Bazhen was started in, which the login shell is asked over again.
+    starter: Starter,
+    /// Held while it is, so the answer that counts is to the question asked last.
+    asking: tokio::sync::Mutex<()>,
     shown: StdMutex<Shown>,
 }
 
@@ -108,6 +113,8 @@ impl Current {
             rules: rules.clone(),
             asks,
             live,
+            starter: capture.starter.clone(),
+            asking: tokio::sync::Mutex::default(),
             shown: StdMutex::new(Shown {
                 env: CapturedEnv {
                     captured_at: capture.at.clone(),
@@ -143,8 +150,23 @@ impl Current {
     ) -> Result<Refresh, String> {
         let raw: Env = given.iter().map(|(n, v)| (n.into(), v.into())).collect();
         let whence = Whence::of(&raw);
-        let starter = crate::env::refreshed(given, &self.rules).filtered.env;
-        let Answered { shell, base, env } = self.asks.ask(&starter, whence, &self.rules).await;
+        let env = crate::env::refreshed(given, &self.rules).filtered.env;
+        self.replaced(&Starter { env, whence }, terminals).await
+    }
+
+    /// The same for the person, who has Bazhen look again from where it was started. One at a time:
+    /// they may have changed an rc file since the one before.
+    async fn ask_again(&self, terminals: &dyn Terminals) -> Result<Refresh, String> {
+        let _turn = self.asking.lock().await;
+        self.replaced(&self.starter, terminals).await
+    }
+
+    async fn replaced(
+        &self,
+        Starter { env, whence }: &Starter,
+        terminals: &dyn Terminals,
+    ) -> Result<Refresh, String> {
+        let Answered { shell, base, env } = self.asks.ask(env, *whence, &self.rules).await;
         match env {
             Ok(refreshed) => Ok(self.replace(shell, &base, refreshed, terminals)),
             Err(failed) => Err(format!(
@@ -548,12 +570,35 @@ pub(crate) async fn refresh_env(State(shared): State<Shared>, body: Bytes) -> Re
         );
     };
     let (Some(shells), Some(settled)) = (&shared.shells, &shared.doctor) else {
-        return internal(&"the environment refreshed on a daemon that runs no terminals");
+        return internal(&NO_TERMINALS);
     };
     let refresh = settled
         .current
         .refresh(req.env.entries(), &**shells.terminals())
         .await;
+    replaced(&shared, refresh).await
+}
+
+const NO_TERMINALS: &str = "the environment refreshed on a daemon that runs no terminals";
+
+/// `POST /v1/daemon/env/ask`, over HTTP alone: Look again, for a paired device. The login shell is
+/// asked anew over what Bazhen was started in, so the request carries nothing.
+pub(crate) async fn look_again(
+    State(shared): State<Shared>,
+    device: Result<PairedDevice, NotPaired>,
+) -> Response {
+    if let Err(refused) = device {
+        return refused.into_response();
+    }
+    let (Some(shells), Some(settled)) = (&shared.shells, &shared.doctor) else {
+        return internal(&NO_TERMINALS);
+    };
+    let refresh = settled.current.ask_again(&**shells.terminals()).await;
+    replaced(&shared, refresh).await
+}
+
+/// What is answered of a `refresh`: what it replaced, and who keeps what was before.
+async fn replaced(shared: &Shared, refresh: Result<Refresh, String>) -> Response {
     let refresh = match refresh {
         Ok(refresh) => refresh,
         Err(why) => {

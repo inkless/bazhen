@@ -47,7 +47,7 @@ const VALUED: &[&str] = &[
 const REPEATED: [&str; 1] = ["option"];
 
 /// The options that are on or off.
-const SWITCHES: [&str; 17] = [
+const SWITCHES: [&str; 18] = [
     "help",
     "all",
     "cascade",
@@ -65,6 +65,7 @@ const SWITCHES: [&str; 17] = [
     "no-worktree",
     "remove",
     "none",
+    "login-env",
 ];
 
 /// What the command line said.

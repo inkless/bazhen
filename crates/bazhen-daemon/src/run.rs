@@ -11,15 +11,17 @@ use bazhen_host_guard::Kept;
 
 use crate::config::check::check;
 use crate::config::{InvalidConfig, OriginsFrom, Settings, load_settings};
-use crate::detach::{Detach, SESSION_ARG, WAITS, detach};
-use crate::env::Env;
+use crate::detach::{App, Detach, SESSION_ARG, WAITS, detach};
 use crate::env::login::{PRINT_ARG, print};
+use crate::env::{Env, Here, on_login};
 use crate::layer::Layer;
 use crate::private_dir::ensure_private_dir;
 use crate::serve::{Startup, serve};
 use crate::session::leads_own_session;
 
-const USAGE: &str = "usage: bazhen-daemon [start | check]";
+const USAGE: &str = "usage: bazhen-daemon [start [--login-env] | check]";
+/// Has `start` look for the home by what the login shell says, for the desktop app.
+const LOGIN_ENV_ARG: &str = "--login-env";
 const NOT_DETACHED: &str = "bazhen-daemon --session serves only as the daemon `bazhen-daemon start` starts, which leads a \
      session of its own";
 
@@ -30,6 +32,8 @@ enum Verb {
     /// Serve as the daemon `start` detached, which leads a session of its own from the fork.
     Detached,
     Start,
+    /// The same for the desktop app, whose environment isn't a terminal's.
+    StartOnLogin,
     /// Say what is wrong with the config file, and start nothing.
     Check,
     /// Print the environment, for the login shell a daemon asks for it.
@@ -41,6 +45,7 @@ fn verb(args: &[OsString]) -> Option<Verb> {
         [] => Some(Verb::Serve),
         [one] if one == SESSION_ARG => Some(Verb::Detached),
         [one] if one == "start" => Some(Verb::Start),
+        [one, by] if one == "start" && by == LOGIN_ENV_ARG => Some(Verb::StartOnLogin),
         [one] if one == "check" => Some(Verb::Check),
         [one] if one == PRINT_ARG => Some(Verb::Environment),
         _ => None,
@@ -72,6 +77,12 @@ pub fn run(args: &[OsString], layers: &'static [Layer]) -> ExitCode {
         return ExitCode::from(u8::from(printed.is_err()));
     }
     let uid = rustix::process::getuid().as_raw();
+    if verb == Verb::StartOnLogin {
+        return start_on_login(uid, &mut err).unwrap_or_else(|message| {
+            let _ = writeln!(err, "{message}");
+            ExitCode::FAILURE
+        });
+    }
     let inputs = Inputs::current(None, uid);
     if verb == Verb::Check {
         return match check(&inputs, &variable) {
@@ -93,7 +104,13 @@ pub fn run(args: &[OsString], layers: &'static [Layer]) -> ExitCode {
         }
     };
     match verb {
-        Verb::Start => start(&settings, uid, &mut err),
+        Verb::Start => start(
+            &settings,
+            uid,
+            &std::env::vars_os().collect(),
+            None,
+            &mut err,
+        ),
         _ if !may_serve(&verb, leads_own_session()) => {
             let _ = writeln!(err, "{NOT_DETACHED}");
             ExitCode::FAILURE
@@ -139,7 +156,37 @@ fn startup(settings: Settings, uid: u32, inputs: Inputs, layers: &'static [Layer
     }
 }
 
-fn start(settings: &Settings, uid: u32, err: &mut dyn Write) -> ExitCode {
+/// `start` with the home and the settings of the daemon's own that a terminal of the person's would
+/// give it, as their login shell says.
+fn start_on_login(uid: u32, err: &mut dyn Write) -> Result<ExitCode, String> {
+    // Before the shell is started: it is ended by its group, which only an unreaped child holds.
+    let _: Kept = bazhen_host_guard::keep_exited_children()
+        .map_err(|e| format!("bazhen can't keep its exited children: {e}"))?;
+    let printer = std::env::current_exe().map_err(|e| format!("bazhen can't find itself: {e}"))?;
+    let found = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|e| format!("bazhen can't start its runtime: {e}"))?
+        .block_on(on_login(std::env::vars_os().collect(), &Here { printer }));
+    let given = |name: &str| found.env.get(OsStr::new(name));
+    let inputs = Inputs::of(None, uid, |name| given(name)?.to_str().map(str::to_owned));
+    let settings = load_settings(&inputs, &|name| given(name).map(|v| as_node_reads(v)))
+        .map_err(|InvalidConfig(message)| message)?;
+    let app = App {
+        shell: &found.shell,
+        failed: found.failed,
+        data_folder: &settings.paths.data,
+    };
+    Ok(start(&settings, uid, &found.env, Some(app), err))
+}
+
+fn start(
+    settings: &Settings,
+    uid: u32,
+    env: &Env,
+    app: Option<App<'_>>,
+    err: &mut dyn Write,
+) -> ExitCode {
     let paths = &settings.paths;
     // So the kernel keeps the daemon once it exits, for the wait on it to see why the start failed.
     let ready = bazhen_host_guard::keep_exited_children()
@@ -157,7 +204,6 @@ fn start(settings: &Settings, uid: u32, err: &mut dyn Write) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let env: Env = std::env::vars_os().collect();
     detach(
         &Detach {
             exe: &exe,
@@ -165,9 +211,10 @@ fn start(settings: &Settings, uid: u32, err: &mut dyn Write) -> ExitCode {
             state: Path::new(&paths.state),
             port: settings.port(),
             protocol_id: bazhen_protocol::id::protocol_id(),
-            env: &env,
+            env,
             rules: &settings.config.env_rules,
             waits: WAITS,
+            app,
         },
         &mut std::io::stdout(),
         err,
@@ -208,6 +255,8 @@ mod tests {
                 verb(&args(&["check"])),
                 verb(&args(&["--environment"])),
                 verb(&args(&["check", "now"])),
+                verb(&args(&["start", "--login-env"])),
+                verb(&args(&["--login-env"])),
                 verb(&args(&["start", "now"])),
                 verb(&args(&["stop"])),
             ],
@@ -217,6 +266,8 @@ mod tests {
                 Some(Verb::Detached),
                 Some(Verb::Check),
                 Some(Verb::Environment),
+                None,
+                Some(Verb::StartOnLogin),
                 None,
                 None,
                 None

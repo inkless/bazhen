@@ -257,7 +257,8 @@ fn launchds(printed: &str) -> Option<Env> {
 
 /// Why a login shell gave no environment, by a fixed name: what `bazhen start` repeats of the log
 /// is only ever one of these.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub(crate) enum Failed {
     Unstarted,
     TimedOut,

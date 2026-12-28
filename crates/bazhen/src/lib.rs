@@ -7,6 +7,7 @@
 //! Its decoders are public so the fuzz targets in `fuzz/` can reach them.
 
 mod absent;
+mod app_env;
 mod args;
 pub mod attach;
 mod call;
@@ -273,7 +274,10 @@ Ctrl-C, which may wait up to 5 s for a call to the daemon to end; when the daemo
 tries again until it is back.";
 
 const DAEMON_USAGE: &str =
-    "usage: bazhen <start|stop|status|doctor|env refresh> [--home <dir>] [--port <port>]";
+    "usage: bazhen <start|stop|status|doctor|env refresh> [--home <dir>] [--port <port>]
+  bazhen start --login-env
+start --login-env is what Bazhen's desktop app runs. It finds Bazhen's home by the environment your login
+shell has, never by the app's own, and prints where Bazhen answers as one line of JSON.";
 
 const HELP_USAGE: &str = "usage: bazhen [<command>] --help
 --help runs nothing: it prints all of this, or with a command only the part that command is in, as
@@ -618,7 +622,7 @@ fn dispatch(
         Handler::Follow => events::run_follow(v, daemon, out),
         Handler::Attach => attach::run(v, Path::new(&daemon.socket()), daemon, out),
         Handler::Screen => screen::run(v, daemon, out),
-        Handler::Start => Ok(daemon_verbs::start(v, out)),
+        Handler::Start => Ok(daemon_verbs::start(v, DAEMON_USAGE, out)),
         Handler::ConfigCheck => Ok(daemon_verbs::config_check(v, out)),
         Handler::Links => Ok(daemon_verbs::links(v, TASKS_USAGE, out)),
         Handler::Stop => daemon_verbs::stop(daemon, out),
