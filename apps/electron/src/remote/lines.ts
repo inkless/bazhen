@@ -12,6 +12,9 @@ const VERSION = 1;
 export const LINE_MAX = 16_384;
 /** The most that is read before the greeting, which what a login there prints comes before. */
 export const BEFORE_MAX = 262_144;
+/** The most that is read in a minute after it, room for a hundred passes: one is due every 8 minutes. */
+export const AFTER_MAX = 65_536;
+const MINUTE_MS = 60_000;
 const NAME_MAX = 64;
 /** The most of a refusal's message that is shown. */
 export const MESSAGE_MAX = 300;
@@ -106,12 +109,15 @@ function saidIn(json: string): Said | null {
 
 /**
  * Reads the command's output as it comes. The greeting comes first, once, then the passes. Nothing
- * more is read after a refusal, or a line that can't be understood.
+ * more is read after a refusal, a line that can't be understood, or more in a minute than passes
+ * need, as reading takes this computer's time.
  */
-export function reader(): (bytes: Uint8Array) => readonly Said[] {
+export function reader(now: () => number): (bytes: Uint8Array) => readonly Said[] {
   /** The bytes of the line that hasn't ended. */
   let line: number[] = [];
-  let before = 0;
+  /** How much was read before the greeting, or since `since` after it. */
+  let count = 0;
+  let since = 0;
   let isGreeted = false;
   let isOver = false;
 
@@ -132,21 +138,28 @@ export function reader(): (bytes: Uint8Array) => readonly Said[] {
     const say = (said: Said | null) => {
       if (said === null) return;
       all.push(said);
-      isGreeted ||= said.kind === "greeting";
+      if (said.kind === "greeting") {
+        isGreeted = true;
+        count = 0;
+        since = now();
+      }
       isOver = said.kind !== "greeting" && said.kind !== "pass";
     };
+    if (isGreeted && now() - since >= MINUTE_MS) {
+      count = 0;
+      since = now();
+    }
     for (const byte of bytes) {
       if (isOver) break;
-      if (!isGreeted) before += 1;
+      count += 1;
       if (byte === 0x0a) {
         say(understood(line));
         line = [];
       } else {
         line.push(byte);
       }
-      if (!isOver && (line.length > LINE_MAX || (!isGreeted && before > BEFORE_MAX))) {
-        say(UNREADABLE);
-      }
+      const isTooMuch = line.length > LINE_MAX || count > (isGreeted ? AFTER_MAX : BEFORE_MAX);
+      if (!isOver && isTooMuch) say(UNREADABLE);
     }
     return all;
   };

@@ -288,7 +288,7 @@ export function lineTo(computer: Computer, appName: () => string, world: World, 
       return;
     }
     const socket = world.socket();
-    const take = reader();
+    const take = reader(() => world.now());
     const call = world.call(
       computer.destination,
       { socket, port },
@@ -359,10 +359,10 @@ export function lineTo(computer: Computer, appName: () => string, world: World, 
 /** Asks who the Bazhen at `destination` is, as a computer is added: no device is made of it there. */
 export const greetingOf = (
   destination: string,
-  world: Pick<World, "call" | "after">,
+  world: Pick<World, "call" | "after" | "now">,
 ): Promise<{ readonly greeting: Greeting } | { readonly why: string }> =>
   new Promise((resolve) => {
-    const take = reader();
+    const take = reader(() => world.now());
     let isDone = false;
     const done = (answer: { greeting: Greeting } | { why: string }) => {
       if (isDone) return;

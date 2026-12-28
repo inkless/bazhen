@@ -118,6 +118,14 @@ from a page that comes up by itself, so another computer's page doesn't get what
 click in it or in the strip, or press its key. Leave it within 10 seconds, and it can't come up
 again for a minute.
 
+A link to `localhost` on another computer's page, as an agent there prints for a site it runs, opens
+in your browser at this computer's own port. Bazhen forwards no port but its own, so forward that one
+yourself first. For `http://localhost:3000` on the computer you reach by `ssh dev-box`:
+
+```sh
+ssh -N -L 127.0.0.1:3000:localhost:3000 dev-box
+```
+
 To remove one, right-click it in the strip. The app forgets it, with all its page kept here, and
 takes itself off the list of devices there if that computer is reached just then. If it isn't, remove
 the app there too, in Settings under Devices.
