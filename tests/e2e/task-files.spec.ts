@@ -702,6 +702,8 @@ test("has the pages opened last over what was written, the last first, on anothe
   await other.close();
 
   await page.goto(appPage("/notebook"));
+  await showAllProjects(page);
+  await page.getByRole("radio", { name: "Latest" }).check({ force: true });
   await expect(page.getByRole("region", { name: /^Written / }).first()).toBeVisible();
   await expect(opened).toHaveCount(0);
   await finish();
