@@ -421,6 +421,13 @@ if [ "$1" = build ]; then
   # tests: the library's artifact and its dep-info, naming STUB_DEP_INFO's files, else the
   # library's source.
   case "$*" in *"--message-format json"*)
+    # With STUB_BUILD_NEEDS_TESTS=1, a crate whose feature `tripwire` leans on what only its tests
+    # turn on in another crate: the build fails with that feature on. =2 fails it either way.
+    case "${STUB_BUILD_NEEDS_TESTS:-} $*" in "1 "*--all-features*|"1 "*tripwire*|"2 "*)
+      printf '{"reason":"compiler-message","message":{"level":"error","message":"unresolved import `y::testing`","code":{"code":"E0432"},"spans":[{"is_primary":true,"file_name":"crates/x/src/lib.rs","line_start":21}]}}\n'
+      echo "error: could not compile \`hook\` (lib) due to 1 previous error" >&2
+      exit 101 ;;
+    esac
     deps="$CARGO_TARGET_DIR/debug/deps"
     mkdir -p "$deps"
     {

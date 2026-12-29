@@ -449,6 +449,46 @@ fn refuses_a_break_of_a_module_file_compiled_only_under_a_dev_only_feature() -> 
     )
 }
 
+/// The verdict of `TEST`, as `expected` gives it for its control's short name, under a break of its
+/// crate, whose own tests turn its feature `tripwire` on, with a build of that crate that fails as
+/// `STUB_BUILD_NEEDS_TESTS` says.
+fn with_a_build_that_needs_tests(
+    needs: &str,
+    expected: impl Fn(&str) -> Vec<(Outcome, String, bool)>,
+) -> Result<()> {
+    with_fixture(|fx| {
+        let metadata = tripwire_metadata();
+        let extra = [("metadata.json", metadata.as_str())];
+        let short = controlled_branch(fx, &[breaks_b()], &[FAILS_UNDER_A_BREAK], &extra)?;
+        let judgement = judged(fx, &[("STUB_BUILD_NEEDS_TESTS", needs)])?;
+        assert_eq!(verdicts(&judgement), expected(&short), "{}", fx.stub_log());
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn controls_a_test_of_a_crate_that_builds_only_without_the_feature_its_tests_turn_on() -> Result<()>
+{
+    bazhen_test_signal::require_sandbox().unwrap();
+    with_a_build_that_needs_tests("1", |short| {
+        controlled(&format!(" (by the break in {short})"))
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn says_that_the_crate_s_build_fails_without_the_break_and_the_compiler_s_errors() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    with_a_build_that_needs_tests("2", |short| {
+        unheld(&format!(
+            "the break in {short}: `cargo build -p hook` fails at HEAD, without the break, so what \
+             it compiles is unknown: error[E0432]: unresolved import `y::testing` \
+             (crates/x/src/lib.rs:21)"
+        ))
+    })
+}
+
 /// Cargo's metadata for a crate that turns its feature `tripwire` on in its own tests, by a
 /// dev-dependency on itself.
 fn tripwire_metadata() -> String {
