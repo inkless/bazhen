@@ -583,24 +583,20 @@ fn counts_holder_terminals_outside_a_scope_saying_to_start_them_anew_only_when_s
     let one =
         json!({ "binary": "/h", "build": "b", "reason": null, "holders": [on_b(json!(false))] });
     let runtimes = json!([{ "kind": "holder", "state": "healthy", "version": null }]);
-    says(
-        &doctored(
-            &s,
-            json!({ "containment": scoped(), "holder": several, "runtimes": runtimes }),
-        )?
-        .stdout,
-        &[
+    let mut outside = Vec::new();
+    for holder in [several, one.clone()] {
+        let over = json!({ "containment": scoped(), "holder": holder, "runtimes": runtimes });
+        let said = doctored(&s, over)?.stdout;
+        let lines = said.lines().filter(|l| l.contains("outside a scope"));
+        outside.extend(lines.map(str::to_owned));
+    }
+    assert_eq!(
+        outside,
+        [
             "  2 holder terminals run outside a scope; close them and start them anew to contain them",
-        ],
-    )?;
-    says(
-        &doctored(
-            &s,
-            json!({ "containment": scoped(), "holder": one, "runtimes": runtimes }),
-        )?
-        .stdout,
-        &["  1 holder terminal runs outside a scope; close it and start it anew to contain it"],
-    )?;
+            "  1 holder terminal runs outside a scope; close it and start it anew to contain it",
+        ]
+    );
     let uncontained = json!({ "state": "uncontained", "why": "no systemd user manager" });
     section_is(
         &doctored(
