@@ -303,8 +303,11 @@
   letter-spacing: var(--typography-caption-bold-letter-spacing);
 }
 
+/* As quiet as the model's name, so the state is what stands out. */
 .agent-line-left {
-  color: var(--color-text-secondary);
+  color: var(--color-text-muted);
+  font: var(--typography-caption);
+  letter-spacing: var(--typography-caption-letter-spacing);
 }
 
 .agent-line-model {
