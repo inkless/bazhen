@@ -66,17 +66,19 @@ describe("the sheet with a terminal's text", () => {
     expect([words(), copyAll()]).toEqual(["This terminal has no text yet.", null]);
   });
 
-  it("opens with the word that was pressed selected", async () => {
-    await opened(null, { text: "one two\nthree", pressed: { start: 4, end: 7 } });
-    expect(getSelection()?.toString()).toBe("two");
-  });
-
-  it("selects nothing where a blank line was pressed, or nothing was", async () => {
-    await opened(null, { text: "one\n\ntwo", pressed: { start: 4, end: 4 } });
-    const blank = getSelection()?.toString();
-    await act(async () => root?.unmount());
-    await opened(null);
-    expect([blank, getSelection()?.toString()]).toEqual(["", ""]);
+  it("opens with the word that was pressed selected, and nothing where a blank line was or nothing was pressed", async () => {
+    const selected: (string | undefined)[] = [];
+    for (const over of [
+      { text: "one two\nthree", pressed: { start: 4, end: 7 } },
+      { text: "one\n\ntwo", pressed: { start: 4, end: 4 } },
+      {},
+    ]) {
+      await opened(null, over);
+      selected.push(getSelection()?.toString());
+      await act(async () => root?.unmount());
+      getSelection()?.removeAllRanges();
+    }
+    expect(selected).toEqual(["two", "", ""]);
   });
 
   it("selects again what Safari drops as its dialog loses focus for a moment, and not what was cleared", async () => {
