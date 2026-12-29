@@ -30,6 +30,7 @@ dependencies = [
  "bazhen-json",
  "bazhen-opencode",
  "bazhen-panic",
+ "bazhen-pid",
  "bazhen-protocol",
  "bazhen-worktrees",
  "clap",
@@ -121,6 +122,15 @@ name = "bazhen-panic"
 version = "0.1.0"
 dependencies = [
  "tracing",
+]
+
+[[package]]
+name = "bazhen-pid"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "rustix",
+ "thiserror",
 ]
 
 [[package]]

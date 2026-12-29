@@ -212,9 +212,9 @@ describe("the command in ~/.local/bin", () => {
     ["a program", (path: string) => writeFileSync(path, "another")],
     ["a link elsewhere", (path: string) => symlinkSync("/opt/bazhen", path)],
     ["a link to a folder named alike", (path: string) => symlinkSync(`${places.root}-2/b`, path)],
-  ])("leaves %s that has its name", async (_what, make) => {
+  ])("leaves %s that has its name", async (_what, puts) => {
     mkdirSync(dirname(places.command), { recursive: true });
-    make(places.command);
+    puts(places.command);
     const before = lstatSync(places.command).ino;
     await link(places);
     expect([nameOf(places), lstatSync(places.command).ino]).toEqual(["taken", before]);
