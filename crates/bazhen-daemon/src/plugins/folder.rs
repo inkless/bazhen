@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 use bazhen_client::errno_name;
 use bazhen_core::text::hidden;
+use bazhen_store::{PluginFile, WholePlugin};
 
 use super::toml::{Part, parse};
 use crate::devices::sha256_hex;
@@ -20,41 +21,18 @@ use crate::programs::{holds_hidden, read_shown};
 const FILES_MAX: usize = 32;
 
 /// The file that says what a plugin is.
-const ABOUT: &str = "plugin.toml";
+pub(super) const ABOUT: &str = "plugin.toml";
 
 /// A plugin as its folder holds it now.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Plugin {
-    title: String,
-    parts: Vec<Part>,
-    /// The folder it is in, as the config directory or `config.toml` names it, and where that leads
-    /// where it isn't the folder itself.
-    folder: String,
-    leads_to: Option<String>,
-    /// By path in the folder.
-    files: BTreeMap<String, PluginFile>,
+    pub(super) title: String,
+    pub(super) parts: Vec<Part>,
+    /// What a person confirms of it, and its fingerprint.
+    pub(super) whole: WholePlugin,
+    pub(super) fingerprint: String,
     /// What isn't part of it, by path in the folder.
-    passed_over: Vec<String>,
-    /// The files it makes, as `config.toml` names them.
-    pages: Vec<String>,
-    /// What a person confirms of it.
-    fingerprint: String,
-}
-
-#[derive(Clone, PartialEq, Eq)]
-struct PluginFile {
-    text: String,
-    is_program: bool,
-}
-
-/// The text is a file of the user's: it shows only how long it is.
-impl fmt::Debug for PluginFile {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("PluginFile")
-            .field("text", &self.text.len())
-            .field("is_program", &self.is_program)
-            .finish()
-    }
+    pub(super) passed_over: Vec<String>,
 }
 
 /// What it does and what it holds, in one line.
@@ -64,18 +42,18 @@ impl fmt::Display for Plugin {
             f,
             "\"{}\", {} files in {}",
             self.title,
-            self.files.len(),
-            self.folder
+            self.whole.files.len(),
+            self.whole.folder
         )?;
-        if let Some(to) = &self.leads_to {
+        if let Some(to) = &self.whole.leads_to {
             write!(f, ", which leads to {to}")?;
         }
         for part in &self.parts {
             let (name, run, limit) = (part.name, &part.run, part.time_limit_seconds);
             write!(f, "; [{name}] runs {run} for at most {limit} seconds")?;
         }
-        if !self.pages.is_empty() {
-            write!(f, "; pages: {}", self.pages.join(", "))?;
+        if !self.whole.pages.is_empty() {
+            write!(f, "; pages: {}", self.whole.pages.join(", "))?;
         }
         write!(f, "; fingerprint {}", self.fingerprint)?;
         if !self.passed_over.is_empty() {
@@ -133,18 +111,20 @@ pub(super) fn plugin_in(
         };
         return Err(format!("\"{run}\", which [{name}] runs, {why}"));
     }
-    let mut plugin = Plugin {
-        title: contents.title,
-        parts: contents.parts,
+    let whole = WholePlugin {
+        name: name.to_owned(),
         folder: named,
         leads_to,
         files,
-        passed_over,
         pages: pages.to_vec(),
-        fingerprint: String::new(),
     };
-    plugin.fingerprint = fingerprint(name, &plugin);
-    Ok(plugin)
+    Ok(Plugin {
+        title: contents.title,
+        parts: contents.parts,
+        fingerprint: fingerprint(&whole),
+        whole,
+        passed_over,
+    })
 }
 
 /// `path` as a screen can show it, or why `what` can't be used.
@@ -222,16 +202,16 @@ fn file(root: &Path, path: &str, meta: &Metadata) -> Result<PluginFile, String> 
     })
 }
 
-/// SHA-256 over all that a person confirms of `plugin`, called `name`: each field with its length
+/// SHA-256 over all that a person confirms of `plugin`: each field with its length
 /// before it and each list with its count, so that no two plugins give the same input.
-fn fingerprint(name: &str, plugin: &Plugin) -> String {
+pub(super) fn fingerprint(plugin: &WholePlugin) -> String {
     let mut input = String::new();
     let mut add = |field: &str| {
         input.push_str(&field.len().to_string());
         input.push(':');
         input.push_str(field);
     };
-    add(name);
+    add(&plugin.name);
     add(&plugin.folder);
     // Empty where it leads nowhere else, which no path is.
     add(plugin.leads_to.as_deref().unwrap_or_default());

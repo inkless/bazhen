@@ -1,7 +1,7 @@
 # Plugins
 
-**Not finished yet: Bazhen reads your plugins and says in its log what it found, but you can't confirm or
-run one so far.** Until then, [programs](programs.md) do this work.
+**Not finished yet: Bazhen reads, keeps and stops your plugins, but there is no screen to confirm one on,
+and nothing runs one so far.** Until then, [programs](programs.md) do this work.
 
 A plugin is a folder with a `plugin.toml` and one or more scripts of yours. It can do three things: say how
 the links on tasks stand, pass on an alert when something needs you, or make a page.
@@ -29,7 +29,36 @@ You will read all of a plugin before it may run, so it must be something a perso
 - **Left out:** what starts with a dot, and `__pycache__`, `node_modules`, `target` and `venv`. They aren't
   part of the plugin and don't count.
 
-Bazhen reads the first 16 plugins by name, and its log says how many more there are.
+Of the plugins that wait for you, Bazhen reads the first 16 by name, and its log says how many more there
+are. Each that you confirmed or stopped is read beside them.
+
+## Confirming and stopping
+
+A plugin runs only once you confirmed it, on a [paired device](other-devices.md). An agent can't confirm or stop
+one, and neither can a command.
+
+- **You confirm all of it:** its name, every file with its text and whether it is a program, where its folder
+  is and leads, and its `pages`. If any of that changes between your look and your press, Bazhen refuses, and
+  you read it again.
+- **What runs is a copy of its own,** which Bazhen compares with what you confirmed before each run. When you,
+  an agent or a `git pull` change the folder, the copy goes on as before until you confirm the change. It goes
+  on as well when the folder is deleted, renamed or can't be read.
+- **Stop** starts nothing of it again until you confirm it anew. A run under way ends within its time limit. A
+  stopped plugin stays in the list until you delete its folder.
+- **A renamed folder is a new plugin.** The one with the old name goes on until you stop it.
+- **Each time, a notice in Needs you** says what was confirmed or stopped, and on which device.
+
+What a script reads or runs outside its folder isn't covered.
+
+A script starts in `/`, with few of your variables and always with `BAZHEN_SOCKET`. It finds its other files
+by its own path, and can't write beside them. One part of a plugin runs once at a time, but two scripts of one
+plugin can run at once, so they must bear that if they share a file.
+
+An update of Bazhen may take another `api`. A plugin you confirmed for the old number then stops, and a notice
+in Needs you says so. It runs again once you change its `plugin.toml` and confirm that.
+
+The copies are in `data/plugins` in Bazhen's folder, in folders that can't be written. If you delete Bazhen's
+data by hand, run `chmod -R u+w` on that folder first.
 
 ## plugin.toml
 

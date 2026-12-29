@@ -40,6 +40,7 @@ use crate::keys::Keys;
 use crate::layer::Routes;
 use crate::paired::{self, Gated, Pairing, Viewer};
 use crate::peer::Peers;
+use crate::plugin_routes;
 use crate::program_routes;
 use crate::programs::Programs;
 use crate::shell_routes;
@@ -133,7 +134,7 @@ pub(crate) struct Shared {
     pub(crate) live: Live,
     /// The programs the human named and confirmed.
     pub(crate) programs: Arc<Programs>,
-    /// What the plugins' folders hold.
+    /// The plugins the human keeps and confirmed.
     pub(crate) plugins: Arc<crate::plugins::Plugins>,
     /// What applies the config file, where this daemon runs terminals.
     pub(crate) applier: Option<Arc<crate::in_force::Applier>>,
@@ -290,6 +291,12 @@ impl Shared {
     /// The same, running the human's `programs`.
     pub(crate) fn with_programs(mut self, programs: Programs) -> Self {
         self.programs = Arc::new(programs);
+        self
+    }
+
+    /// The same, reading and running the human's `plugins`.
+    pub(crate) fn with_plugins(mut self, plugins: crate::plugins::Plugins) -> Self {
+        self.plugins = Arc::new(plugins);
         self
     }
 
@@ -758,6 +765,10 @@ impl Listed {
             .http_only("/programs/{name}/confirm", post(program_routes::confirm))
             .http_only("/programs/{name}/stop", post(program_routes::stop))
             .http_only("/programs/{name}/try", post(program_routes::try_now))
+            // As is a plugin.
+            .http_only("/plugins/{name}/offer", get(plugin_routes::offer))
+            .http_only("/plugins/{name}/confirm", post(plugin_routes::confirm))
+            .http_only("/plugins/{name}/stop", post(plugin_routes::stop))
             .http_only("/approver/try", post(program_routes::try_approver))
             // The human turns one on from the paired device that showed what ssh gets.
             .http_only("/computers/{id}/connect", post(computers::connect))
@@ -2175,6 +2186,9 @@ mod tests {
                 "/programs/{name}/confirm",
                 "/programs/{name}/stop",
                 "/programs/{name}/try",
+                "/plugins/{name}/offer",
+                "/plugins/{name}/confirm",
+                "/plugins/{name}/stop",
                 "/approver/try",
                 "/computers/{id}/connect",
                 "/computers/{id}/change",

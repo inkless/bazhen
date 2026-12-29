@@ -1,0 +1,250 @@
+use std::cell::RefCell;
+use std::fs;
+use std::os::unix::fs::PermissionsExt as _;
+
+use super::super::confirm::tests::Fixture;
+use super::*;
+
+/// The most a run of these tests keeps of what it prints.
+const KEPT: usize = 4096;
+
+/// A limit that a script of these tests never comes near, however busy the computer is.
+const AMPLE: u32 = 60;
+
+/// Makes the plugin `name` run `send` for `[alerts]` and `links` for `[links]`, and confirms it.
+fn confirmed(w: &Fixture, name: &str, send: &str, links: &str) {
+    confirmed_within(w, name, send, links, AMPLE);
+}
+
+/// The same, with `send` for at most `limit` seconds.
+fn confirmed_within(w: &Fixture, name: &str, send: &str, links: &str, limit: u32) {
+    let part = |part: &str, run: &str, limit: u32| {
+        format!("[{part}]\nrun = \"{run}\"\ntime_limit_seconds = {limit}\n")
+    };
+    let about = format!(
+        "api = \"0.1\"\ntitle = \"T\"\n{}{}",
+        part("alerts", "send.sh", limit),
+        part("links", "links.sh", AMPLE)
+    );
+    fs::write(w.folder(name).join("plugin.toml"), about).unwrap();
+    for (file, text) in [("send.sh", send), ("links.sh", links)] {
+        let file = w.folder(name).join(file);
+        fs::write(&file, format!("#!/bin/sh\n{text}\n")).unwrap();
+        fs::set_permissions(file, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    w.confirm_what_is_shown(name);
+}
+
+async fn run(
+    w: &Fixture,
+    name: &str,
+    part: &'static str,
+    words: &str,
+) -> Result<TryProgramResponse, PluginError> {
+    w.plugins
+        .run(&w.store, name, part, words.as_bytes(), KEPT)
+        .await
+}
+
+/// How `part` of `name` last ended: "never", "well", or why it failed.
+fn last(w: &Fixture, name: &str, part: &str) -> String {
+    let parts = w.row(name).parts;
+    let row = parts.into_iter().find(|row| row.name == part).unwrap();
+    row.last_run.map_or_else(
+        || "never".to_owned(),
+        |run| run.problem.unwrap_or_else(|| "well".to_owned()),
+    )
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_part_runs_from_its_closed_copy_with_its_words_in_the_root_folder_and_with_the_daemons_socket()
+{
+    bazhen_test_signal::require_sandbox().unwrap();
+    let w = Fixture::new("plugin-runs", &["p"]);
+    let send = "read -r word\necho \"$word $PWD $BAZHEN_SOCKET\"\ncat \"${0%/*}/words\"\n\
+                touch \"${0%/*}/left\" 2>/dev/null || echo closed";
+    fs::write(w.folder("p").join("words"), "beside\n").unwrap();
+    confirmed(&w, "p", send, "true");
+    let ended = w.rt.block_on(run(&w, "p", "alerts", "hello\n")).unwrap();
+    assert_eq!(ended.stdout, "hello / /run/this.sock\nbeside\nclosed\n");
+    assert_eq!(
+        (ended.exit_code, last(&w, "p", "alerts")),
+        (Some(0), "well".to_owned())
+    );
+    assert_eq!(last(&w, "p", "links"), "never");
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn one_that_fails_says_what_it_said_and_a_good_one_beside_it_goes_on() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let w = Fixture::new("plugin-fails", &["bad", "good"]);
+    // The script itself holds no such character, or it couldn't be confirmed.
+    let send = "printf 'no \\033[31manswer\\n' >&2\nexit 3";
+    confirmed(&w, "bad", send, "true");
+    confirmed(&w, "good", "echo fine", "true");
+    let bad = w.rt.block_on(run(&w, "bad", "alerts", "")).unwrap();
+    let good = w.rt.block_on(run(&w, "good", "alerts", "")).unwrap();
+    assert_eq!((bad.exit_code, good.stdout.as_str()), (Some(3), "fine\n"));
+    assert_eq!(
+        last(&w, "bad", "alerts"),
+        "it exited with 3\nno  [31manswer"
+    );
+    assert_eq!(last(&w, "good", "alerts"), "well");
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn one_that_hangs_is_ended_at_its_limit_and_holds_up_no_other_and_no_other_part() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let w = Fixture::new("plugin-hangs", &["bad", "good"]);
+    // Long enough that the two beside it end first on a busy computer too.
+    confirmed_within(&w, "bad", "sleep 60", "echo links", 5);
+    confirmed(&w, "good", "echo fine", "true");
+    w.rt.block_on(async {
+        let mut hangs = std::pin::pin!(run(&w, "bad", "alerts", ""));
+        let beside = async {
+            let links = run(&w, "bad", "links", "").await.unwrap().stdout;
+            let good = run(&w, "good", "alerts", "").await.unwrap().stdout;
+            (links, good)
+        };
+        let beside = tokio::select! {
+            biased;
+            ended = &mut hangs => panic!("the one that hangs ended first: {ended:?}"),
+            beside = beside => beside,
+        };
+        assert_eq!(beside, ("links\n".to_owned(), "fine\n".to_owned()));
+        let why = "it didn't end within 5 seconds";
+        assert_eq!(hangs.await.unwrap().problem.as_deref(), Some(why));
+    });
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn one_part_runs_once_at_a_time() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let w = Fixture::new("plugin-turns", &["p"]);
+    let send = format!(
+        "mkdir '{0}' || exit 9\nsleep 0.3\nrmdir '{0}'",
+        w.home.join("running").display()
+    );
+    confirmed(&w, "p", &send, "true");
+    let codes = w.rt.block_on(async {
+        let (one, two) = tokio::join!(run(&w, "p", "alerts", ""), run(&w, "p", "alerts", ""));
+        [one, two].map(|ran| ran.unwrap().exit_code)
+    });
+    assert_eq!(codes, [Some(0), Some(0)]);
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_stop_lets_a_run_under_way_end_and_starts_no_other() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let w = Fixture::new("plugin-stop-running", &["p"]);
+    let began = w.home.join("began");
+    confirmed(
+        &w,
+        "p",
+        &format!("touch '{}'\nsleep 0.5\necho ended", began.display()),
+        "true",
+    );
+    let under_way = w.rt.block_on(async {
+        let (ran, ()) = tokio::join!(run(&w, "p", "alerts", ""), async {
+            while !began.exists() {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            w.stop_now("p").await.unwrap();
+        });
+        ran.unwrap().stdout
+    });
+    assert_eq!(under_way, "ended\n");
+    let after = w.rt.block_on(run(&w, "p", "alerts", ""));
+    assert!(
+        matches!(after, Err(PluginError::NotConfirmed(_))),
+        "{after:?}"
+    );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_run_keeps_no_more_of_what_it_prints_than_it_is_asked_to() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let w = Fixture::new("plugin-kept", &["p"]);
+    confirmed(&w, "p", "echo 12345678", "true");
+    let ran =
+        w.rt.block_on(w.plugins.run(&w.store, "p", "alerts", b"", 4));
+    assert_eq!(ran.unwrap().stdout, "1234");
+}
+
+#[test]
+fn one_that_isnt_confirmed_was_altered_or_has_no_such_part_starts_nothing() {
+    let w = Fixture::new("plugin-starts-nothing", &["p"]);
+    let ask = |part| {
+        w.rt.block_on(run(&w, "p", part, ""))
+            .map(|_| "ran")
+            .map_err(|err| err.to_string())
+    };
+    assert_eq!(ask("alerts"), Err("no plugin p is confirmed".to_owned()));
+    w.confirm_what_is_shown("p");
+    assert_eq!(ask("links"), Err("the plugin p has no [links]".to_owned()));
+    w.read();
+    assert_eq!(last(&w, "p", "alerts"), "never");
+    w.sql("UPDATE plugin_files SET is_program = 0");
+    let why = "the plugin p doesn't run: what was confirmed was changed in the daemon's database: \
+               confirm it again";
+    assert_eq!(ask("alerts"), Err(why.to_owned()));
+    // The parts of what was confirmed can't be told from it any more.
+    let known = w.plugins.known();
+    let run = &known.runs[&("p".to_owned(), "alerts")];
+    assert_eq!(run.problem.as_deref(), Some(why));
+}
+
+#[test]
+fn one_confirmed_anew_before_a_run_starts_runs_as_it_is_confirmed_now() {
+    let w = Fixture::new("plugin-run-anew", &["p"]);
+    w.confirm_what_is_shown("p");
+    let begun = RefCell::new(Vec::new());
+    let folder = w.rt.block_on(
+        w.plugins
+            .with_what_is_in_force(&w.store, "p", async |held| {
+                let confirmed = Arc::new(held.confirmed);
+                begun.borrow_mut().push(confirmed.fingerprint.clone());
+                if begun.borrow().len() == 1 {
+                    fs::write(w.folder("p").join("send.sh"), "#!/bin/sh\ntrue\n").unwrap();
+                    w.confirm_now("p").await;
+                }
+                w.plugins.ready(&w.store, confirmed).await
+            }),
+    );
+    let begun = begun.into_inner();
+    let now = w.plugins.held(&w.store, "p").unwrap().unwrap().confirmed;
+    let copy = w.home.join("copies").join(&now.fingerprint);
+    assert_eq!(folder.map_err(|err| err.to_string()), Ok(copy));
+    assert_eq!((begun.len(), &begun[1]), (2, &now.fingerprint));
+}
+
+#[test]
+fn the_open_views_are_built_again_after_each_reading_and_each_run() {
+    let w = Fixture::new("plugin-nudges", &["p"]);
+    let nudged = || w.plugins.world.nudge.was_nudged();
+    w.confirm_what_is_shown("p");
+    let stored = w.plugins.stored(&w.store).unwrap();
+    let mut seen = vec![("nothing was read", nudged())];
+    w.keep(stored.held);
+    seen.push(("what is confirmed", nudged()));
+    w.plugins.keep_found(w.plugins.find(&stored.decided));
+    seen.push(("the folders", nudged()));
+    w.offer("p").unwrap();
+    seen.push(("the same folder", nudged()));
+    fs::write(w.folder("p").join("send.sh"), "#!/bin/sh\ntrue\n").unwrap();
+    w.offer("p").unwrap();
+    seen.push(("a changed folder", nudged()));
+    w.sql("UPDATE plugin_files SET is_program = 0");
+    w.rt.block_on(run(&w, "p", "alerts", "")).unwrap_err();
+    seen.push(("a run", nudged()));
+    let builds = |what| !matches!(what, "nothing was read" | "the same folder");
+    for (what, nudged) in seen {
+        assert_eq!(nudged, builds(what), "{what}");
+    }
+}

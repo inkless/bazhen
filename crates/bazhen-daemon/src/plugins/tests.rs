@@ -5,6 +5,7 @@ use std::time::Duration;
 use super::folder::tests::fill;
 use super::toml::tests::KNOWN;
 use super::*;
+use crate::config::NamedPlugin;
 use crate::testing::{TempDir, runtime};
 
 impl Plugins {
@@ -26,7 +27,23 @@ fn home(name: &str, names: &[&str]) -> TempDir {
 }
 
 fn found(home: &TempDir, named: &NamedPlugins) -> Found {
-    find(&home.path().join(FOLDER), home.path(), named, &KNOWN)
+    decided(home, named, &[])
+}
+
+/// The same, where a device confirmed or stopped each of `kept`.
+fn decided(home: &TempDir, named: &NamedPlugins, kept: &[(&str, bool)]) -> Found {
+    let kept = kept.iter();
+    Places {
+        dir: &home.path().join(FOLDER),
+        home: home.path(),
+        named,
+        parts: &KNOWN,
+    }
+    .find(
+        &kept
+            .map(|&(name, stopped)| (name.to_owned(), stopped))
+            .collect(),
+    )
 }
 
 fn unnamed(home: &TempDir) -> Found {
@@ -164,7 +181,7 @@ fn a_read_that_never_ends_holds_up_neither_a_reload_nor_the_stop() {
     let (began, begins) = mpsc::channel();
     let (_held, holds) = mpsc::channel::<()>();
     let holds = Mutex::new(holds);
-    let read = move || {
+    let read = move |_: &Decided| {
         began.send(()).unwrap();
         // Ends only with the test.
         let _ = holds.lock().unwrap().recv();
@@ -172,10 +189,21 @@ fn a_read_that_never_ends_holds_up_neither_a_reload_nor_the_stop() {
     };
     let (plugins, stop) = (Arc::new(Plugins::default()), CancellationToken::new());
     let runtime = runtime();
-    let following = runtime.spawn(follow(Arc::clone(&plugins), read, stop.clone()));
+    let following = runtime.spawn(follow(
+        Arc::clone(&plugins),
+        || Ok::<_, String>(Stored::default()),
+        read,
+        async |_| {},
+        stop.clone(),
+    ));
     runtime.block_on(async {
-        tokio::task::yield_now().await;
-        begins.recv_timeout(SOON).unwrap();
+        // Without blocking, as what is confirmed is read first on this same runtime.
+        let has_started = async {
+            while begins.try_recv().is_err() {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        };
+        tokio::time::timeout(SOON, has_started).await.unwrap();
         plugins.read_again();
         stop.cancel();
         let ended = tokio::time::timeout(SOON, following).await;
@@ -188,7 +216,7 @@ fn reads_again_when_asked_and_once_for_all_that_asked_meanwhile() {
     let (began, begins) = mpsc::channel();
     let (go, goes) = mpsc::channel::<()>();
     let goes = Mutex::new(goes);
-    let read = move || {
+    let read = move |_: &Decided| {
         began.send(()).unwrap();
         let _ = goes.lock().unwrap().recv();
         Found::default()
@@ -199,7 +227,13 @@ fn reads_again_when_asked_and_once_for_all_that_asked_meanwhile() {
         .build()
         .map(crate::testing::Runtime::from)
         .unwrap();
-    let following = runtime.spawn(follow(Arc::clone(&plugins), read, stop.clone()));
+    let following = runtime.spawn(follow(
+        Arc::clone(&plugins),
+        || Ok::<_, String>(Stored::default()),
+        read,
+        async |_| {},
+        stop.clone(),
+    ));
     begins.recv_timeout(SOON).unwrap();
     plugins.read_again();
     plugins.read_again();

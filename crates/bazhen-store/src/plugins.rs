@@ -55,6 +55,7 @@ pub struct ConfirmedPlugin {
 pub struct PluginChange {
     pub id: i64,
     pub name: String,
+    pub fingerprint: String,
     pub folder: String,
     /// Whether it stopped the plugin.
     pub stopped: bool,
@@ -79,19 +80,20 @@ pub enum PluginError {
     Sqlite(#[from] rusqlite::Error),
 }
 
-const CHANGE: &str = "SELECT id, name, folder, stopped, at, device_id, device_name,
-    device_paired_at FROM plugin_confirmations";
+const CHANGE: &str = "SELECT id, name, fingerprint, folder, stopped, at, device_id,
+    device_name, device_paired_at FROM plugin_confirmations";
 
 fn change(row: &Row<'_>) -> rusqlite::Result<PluginChange> {
     Ok(PluginChange {
         id: row.get(0)?,
         name: row.get(1)?,
-        folder: row.get(2)?,
-        stopped: row.get(3)?,
-        at: row.get(4)?,
-        device_id: row.get(5)?,
-        device_name: row.get(6)?,
-        device_paired_at: row.get(7)?,
+        fingerprint: row.get(2)?,
+        folder: row.get(3)?,
+        stopped: row.get(4)?,
+        at: row.get(5)?,
+        device_id: row.get(6)?,
+        device_name: row.get(7)?,
+        device_paired_at: row.get(8)?,
     })
 }
 

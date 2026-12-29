@@ -1,24 +1,37 @@
 //! The plugins the human keeps, each a folder with a `plugin.toml` and its scripts: in the config
 //! directory's `plugins`, or where `[plugins]` in `config.toml` says. They are read beside the
-//! daemon's start and again once a Reload was applied. Nothing of one is confirmed, copied or run
-//! yet: what a reading found is said in the log where it differs from the one before.
+//! daemon's start and again once a Reload was applied, and what a reading found is said in the log
+//! where it differs from the one before. As with programs, what runs is the daemon's own copy of what
+//! a paired device confirmed ([`crate::own_copy`]), until it confirms a change or stops it.
 
+mod confirm;
 mod folder;
+mod rows;
+mod runs;
 pub mod toml;
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use bazhen_client::errno_name;
 use bazhen_protocol::programs::{PROGRAM_NAME_MAX, PROGRAMS_MAX, is_program_name};
+use bazhen_protocol::views::PluginRun;
+use bazhen_store::ConfirmedPlugin;
 use tokio::sync::{Notify, oneshot};
 use tokio_util::sync::CancellationToken;
 
 use crate::attention::printable;
-use crate::config::{NamedPlugin, NamedPlugins, under_home};
+use crate::config::{NamedPlugins, under_home};
+use crate::env::Env;
+use crate::in_force::Live;
 use crate::layer::PluginPart;
-use folder::Plugin;
+use crate::own_copy::Copies;
+use crate::views::Nudge;
+use crate::writer::Writer;
+pub(crate) use confirm::PluginError;
+use folder::{ABOUT, Plugin, fingerprint};
+use toml::{Part, parse};
 
 /// The folder of the config directory the plugins are in.
 pub(crate) const FOLDER: &str = "plugins";
@@ -26,9 +39,9 @@ pub(crate) const FOLDER: &str = "plugins";
 /// What one reading of every plugin's folder found.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Found {
-    /// By name, the first [`PROGRAMS_MAX`].
+    /// By name: the first [`PROGRAMS_MAX`] that were never confirmed, and each that was.
     plugins: BTreeMap<String, Entry>,
-    /// How many more there are.
+    /// How many more there are that were never confirmed.
     more: usize,
     /// What is wrong with the folder of plugins, or with `[plugins]` itself.
     problems: Vec<String>,
@@ -40,6 +53,11 @@ struct Entry {
     read: Result<Plugin, String>,
     /// Whether the folder of plugins has one of its name too, which isn't used.
     beside: bool,
+    /// Whether there is no folder where the plugin should be.
+    is_missing: bool,
+    /// Whether the folder of plugins or `config.toml` has its name at all, if only as a link that
+    /// leads nowhere.
+    is_named: bool,
 }
 
 /// The names in the folder of plugins `dir` that can be plugins', and what is wrong with it.
@@ -78,38 +96,152 @@ fn names_in(dir: &Path) -> (BTreeSet<String>, Option<String>) {
     (names, problem)
 }
 
-/// Reads the plugins in the folder `dir` and those `named` in `config.toml`, whose folder there
-/// counts over one of the same name in `dir`. `home` is what `~/` leads to, and `parts` are those a
-/// plugin may have.
-pub(crate) fn find(dir: &Path, home: &Path, named: &NamedPlugins, parts: &[PluginPart]) -> Found {
-    let (there, problem) = names_in(dir);
-    let all: BTreeSet<_> = there.iter().chain(named.named.keys()).collect();
-    let more = all.len().saturating_sub(PROGRAMS_MAX);
-    let unset = NamedPlugin::default();
-    let plugins = all.into_iter().take(PROGRAMS_MAX).map(|name| {
-        let is_there = there.contains(name);
-        let mut beside = false;
-        let read = match named.named.get(name).map_or(Ok(&unset), Result::as_ref) {
-            Err(why) => Err(format!("[{FOLDER}.{name}] in config.toml: {why}")),
-            Ok(NamedPlugin {
-                folder: Some(folder),
-                pages,
-            }) => {
-                beside = is_there;
-                folder::plugin_in(name, &under_home(home, folder), pages, parts)
-            }
-            Ok(_) if !is_there => Err(format!(
-                "there is no {FOLDER}/{name}, and [{FOLDER}.{name}] in config.toml names no folder"
-            )),
-            Ok(NamedPlugin { pages, .. }) => folder::plugin_in(name, &dir.join(name), pages, parts),
+/// Where plugins are looked for.
+#[derive(Clone, Copy)]
+pub(crate) struct Places<'a> {
+    /// The folder of plugins.
+    pub(crate) dir: &'a Path,
+    /// What `~/` leads to.
+    pub(crate) home: &'a Path,
+    /// Those in `config.toml`, whose folder there counts over one of the same name in `dir`.
+    pub(crate) named: &'a NamedPlugins,
+    /// The parts a plugin may have.
+    pub(crate) parts: &'a [PluginPart],
+}
+
+/// The plugins a device confirmed or stopped, by name: whether it stopped them.
+type Decided = BTreeMap<String, bool>;
+
+impl Places<'_> {
+    /// Reads the plugin `name`.
+    fn one(&self, name: &str) -> Entry {
+        let there = self.dir.join(name);
+        // One that can't be looked at is there: reading it says why it can't be used.
+        let is_there = match std::fs::symlink_metadata(&there) {
+            Ok(_) => !there.is_file(),
+            Err(err) => err.kind() != std::io::ErrorKind::NotFound,
         };
-        (name.clone(), Entry { read, beside })
-    });
-    Found {
-        plugins: plugins.collect(),
-        more,
-        problems: named.problem.clone().into_iter().chain(problem).collect(),
+        let is_named = is_there || self.named.named.contains_key(name);
+        let entry = |read, beside, is_missing| Entry {
+            read,
+            beside,
+            is_missing,
+            is_named,
+        };
+        let plugin = match self.named.named.get(name).map(Result::as_ref).transpose() {
+            Err(why) => {
+                let why = format!("[{FOLDER}.{name}] in config.toml: {why}");
+                return entry(Err(why), false, false);
+            }
+            Ok(plugin) => plugin,
+        };
+        let elsewhere = plugin.and_then(|plugin| plugin.folder.as_deref());
+        if elsewhere.is_none() && !is_there {
+            let why = if plugin.is_some() {
+                format!(
+                    "there is no {FOLDER}/{name}, and [{FOLDER}.{name}] in config.toml names no folder"
+                )
+            } else {
+                format!("there is no {FOLDER}/{name}")
+            };
+            return entry(Err(why), false, true);
+        }
+        let folder = elsewhere.map_or(there, |folder| under_home(self.home, folder));
+        let is_missing =
+            std::fs::metadata(&folder).is_err_and(|err| err.kind() == std::io::ErrorKind::NotFound);
+        let pages = plugin.map_or(&[][..], |plugin| &plugin.pages);
+        let read = folder::plugin_in(name, &folder, pages, self.parts);
+        entry(read, elsewhere.is_some() && is_there, is_missing)
     }
+
+    /// Reads every plugin that is listed: those `decided` on, but for a stopped one whose folder is
+    /// gone, and the first others.
+    fn find(&self, decided: &Decided) -> Found {
+        let (there, problem) = names_in(self.dir);
+        let all: BTreeSet<&String> = there.iter().chain(self.named.named.keys()).collect();
+        let (waiting, more): (Vec<_>, Vec<_>) = all
+            .into_iter()
+            .filter(|name| !decided.contains_key(*name))
+            .enumerate()
+            .partition(|(at, _)| *at < PROGRAMS_MAX);
+        let listed = waiting
+            .into_iter()
+            .map(|(_, name)| name)
+            .chain(decided.keys());
+        let plugins = listed.map(|name| (name.clone(), self.one(name)));
+        Found {
+            plugins: plugins
+                .filter(|(name, entry)| !(entry.is_missing && decided.get(name) == Some(&true)))
+                .collect(),
+            more: more.len(),
+            problems: self
+                .named
+                .problem
+                .clone()
+                .into_iter()
+                .chain(problem)
+                .collect(),
+        }
+    }
+}
+
+/// What a device confirmed of a plugin, as this Bazhen reads it.
+#[derive(Debug)]
+struct Held {
+    confirmed: ConfirmedPlugin,
+    /// Its title and its parts, or why it doesn't run.
+    read: Result<(String, Vec<Part>), WontRun>,
+}
+
+/// Why a confirmed plugin doesn't run.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+enum WontRun {
+    /// It isn't what was confirmed.
+    #[error("what was confirmed was changed in the daemon's database: confirm it again")]
+    Altered,
+    /// This Bazhen doesn't take it, as after an update that raised the number of the rules.
+    #[error("{0}")]
+    Unfit(String),
+}
+
+impl Held {
+    fn of(confirmed: ConfirmedPlugin, parts: &[PluginPart]) -> Self {
+        let read = if fingerprint(&confirmed.plugin) == confirmed.fingerprint {
+            let about = confirmed.plugin.files.get(ABOUT);
+            about
+                .ok_or_else(|| format!("it has no {ABOUT}"))
+                .and_then(|about| parse(&about.text, parts))
+                .map(|contents| (contents.title, contents.parts))
+                .map_err(WontRun::Unfit)
+        } else {
+            Err(WontRun::Altered)
+        };
+        Self { confirmed, read }
+    }
+
+    fn is_altered(&self) -> bool {
+        self.read == Err(WontRun::Altered)
+    }
+
+    fn parts(&self) -> &[Part] {
+        self.read.as_ref().map_or(&[], |(_, parts)| parts)
+    }
+}
+
+/// What the store has of all plugins.
+#[derive(Debug, Default)]
+pub(crate) struct Stored {
+    decided: Decided,
+    /// Each that is confirmed.
+    held: Vec<Held>,
+}
+
+/// A confirmed plugin that this Bazhen doesn't take.
+#[derive(Debug)]
+pub(crate) struct Unfit {
+    name: String,
+    fingerprint: String,
+    why: String,
 }
 
 /// A line for the log: whether it says that something can't be used, and its words.
@@ -125,18 +257,7 @@ impl Found {
             }
         }
         for (name, entry) in &self.plugins {
-            let had = before.plugins.get(name);
-            if had == Some(entry) {
-                continue;
-            }
-            lines.push(match &entry.read {
-                Ok(plugin) => (false, format!("the plugin {name}: {plugin}")),
-                Err(why) => (true, format!("the plugin {name} can't be used: {why}")),
-            });
-            if entry.beside {
-                let used = "isn't used, as config.toml names another folder for it";
-                lines.push((false, format!("{FOLDER}/{name} {used}")));
-            }
+            lines.extend(news_of(name, before.plugins.get(name), entry));
         }
         for name in before.plugins.keys() {
             if !self.plugins.contains_key(name) {
@@ -144,64 +265,255 @@ impl Found {
             }
         }
         if self.more > 0 && self.more != before.more {
-            let first = format!("only the first {PROGRAMS_MAX} plugins by name are read");
+            let first = format!("only the first {PROGRAMS_MAX} plugins that wait are read");
             lines.push((true, format!("{first}, and there are {} more", self.more)));
         }
         lines
     }
 }
 
-/// What was last read of the plugins, and what asks for them to be read again.
+/// What to say of the plugin `name`, which was `had` before.
+fn news_of(name: &str, had: Option<&Entry>, entry: &Entry) -> Vec<Line> {
+    if had == Some(entry) {
+        return Vec::new();
+    }
+    let mut lines = vec![match &entry.read {
+        Ok(plugin) => (false, format!("the plugin {name}: {plugin}")),
+        Err(why) => (true, format!("the plugin {name} can't be used: {why}")),
+    }];
+    if entry.beside {
+        let used = "isn't used, as config.toml names another folder for it";
+        lines.push((false, format!("{FOLDER}/{name} {used}")));
+    }
+    lines
+}
+
+fn say(lines: Vec<Line>) {
+    for (wrong, line) in lines {
+        let line = printable(&line);
+        if wrong {
+            tracing::warn!("bazhen: {line}");
+        } else {
+            tracing::info!("bazhen: {line}");
+        }
+    }
+}
+
+/// Where the daemon keeps and runs plugins.
+#[derive(Default)]
+pub(crate) struct World {
+    /// The config directory's folder of plugins.
+    pub(crate) dir: PathBuf,
+    /// The user's home, which `~/` in a plugin's folder is.
+    pub(crate) home: PathBuf,
+    pub(crate) live: Live,
+    pub(crate) parts: Vec<PluginPart>,
+    /// The folder the copies are kept in.
+    pub(crate) folder: PathBuf,
+    pub(crate) uid: u32,
+    /// The environment captured for agents, of which a plugin is given few.
+    pub(crate) env: Env,
+    /// The daemon's own socket, which every run is given.
+    pub(crate) socket: String,
+    /// What has the open views built again, as no event says what was read or how a run ended.
+    pub(crate) nudge: Nudge,
+}
+
+/// What the daemon knows of the plugins now.
 #[derive(Debug, Default)]
+struct Known {
+    /// None before the first reading ended.
+    found: Option<Found>,
+    /// What is confirmed, by its fingerprint, which has its name in it.
+    held: BTreeMap<String, Held>,
+    /// How each part of a plugin last ended, by the plugin's name and the part's.
+    runs: BTreeMap<(String, &'static str), PluginRun>,
+}
+
+/// The plugins: what was last read of them, what is confirmed, and what asks for them to be read
+/// again.
+#[derive(Default)]
 pub(crate) struct Plugins {
-    found: Mutex<Found>,
+    world: World,
+    copies: Copies,
+    known: Mutex<Known>,
     again: Notify,
 }
 
+/// By the names it holds: the environment may hold a secret of the user's.
+impl std::fmt::Debug for Plugins {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let known = self.known();
+        let found = known.found.as_ref();
+        f.debug_struct("Plugins")
+            .field("found", &found.map(|found| found.plugins.keys()))
+            .finish_non_exhaustive()
+    }
+}
+
 impl Plugins {
+    pub(crate) fn new(mut world: World) -> Self {
+        let env = std::mem::take(&mut world.env);
+        let copies =
+            Copies::new(world.folder.clone(), world.uid, env).given("BAZHEN_SOCKET", &world.socket);
+        Self {
+            world,
+            copies,
+            ..Self::default()
+        }
+    }
+
+    fn known(&self) -> MutexGuard<'_, Known> {
+        self.known.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     /// Has the folders read again. Asked twice while they are read, they are read once more.
     pub(crate) fn read_again(&self) {
         self.again.notify_one();
     }
 
-    /// Keeps what was `found`, and says in the log what of it is new.
-    fn keep(&self, found: Found) {
-        let mut kept = self.found.lock().unwrap_or_else(PoisonError::into_inner);
-        for (wrong, line) in found.news(&kept) {
-            let line = printable(&line);
-            if wrong {
-                tracing::warn!("bazhen: {line}");
-            } else {
-                tracing::info!("bazhen: {line}");
+    /// Reads what a device decided of each plugin, and what is confirmed.
+    ///
+    /// # Errors
+    ///
+    /// Why the store wasn't read.
+    pub(crate) fn stored(&self, store: &Writer) -> rusqlite::Result<Stored> {
+        let reader = store.reader()?;
+        let mut decided = Decided::new();
+        let mut held = Vec::new();
+        for change in reader.reads().newest_plugin_changes()? {
+            if !change.stopped
+                && let Some(confirmed) = reader.reads().plugin_in_force(&change.name)?
+            {
+                held.push(Held::of(confirmed, &self.world.parts));
             }
+            decided.insert(change.name, change.stopped);
         }
-        *kept = found;
+        Ok(Stored { decided, held })
+    }
+
+    /// Reads the folder of every plugin that is listed, which on a disk that doesn't answer never
+    /// ends.
+    pub(crate) fn find(&self, decided: &Decided) -> Found {
+        self.in_places(|places| places.find(decided))
+    }
+
+    fn in_places<T>(&self, look: impl FnOnce(&Places<'_>) -> T) -> T {
+        let now = self.world.live.now();
+        look(&Places {
+            dir: &self.world.dir,
+            home: &self.world.home,
+            named: &now.plugins,
+            parts: &self.world.parts,
+        })
+    }
+
+    /// Keeps what is confirmed, and answers which of it this Bazhen doesn't take.
+    fn keep_held(&self, held: Vec<Held>) -> Vec<Unfit> {
+        let unfit = held.iter().filter_map(|held| match &held.read {
+            Err(WontRun::Unfit(why)) => Some(Unfit {
+                name: held.confirmed.plugin.name.clone(),
+                fingerprint: held.confirmed.fingerprint.clone(),
+                why: why.clone(),
+            }),
+            Err(WontRun::Altered) | Ok(_) => None,
+        });
+        let unfit = unfit.collect();
+        self.known().held = held
+            .into_iter()
+            .map(|held| (held.confirmed.fingerprint.clone(), held))
+            .collect();
+        self.world.nudge.nudge();
+        unfit
+    }
+
+    /// Keeps what a reading of the folders found, and says in the log what of it is new.
+    fn keep_found(&self, found: Found) {
+        let mut known = self.known();
+        let before = known.found.take().unwrap_or_default();
+        say(found.news(&before));
+        known.found = Some(found);
+        drop(known);
+        self.world.nudge.nudge();
+    }
+
+    /// Keeps what `name` was just read as, where it is listed: one that isn't stays among those that
+    /// are only counted.
+    fn keep_one(&self, name: &str, entry: &Entry) {
+        let mut known = self.known();
+        let listed = known.found.as_mut();
+        let Some(had) = listed.and_then(|found| found.plugins.get_mut(name)) else {
+            return;
+        };
+        let news = news_of(name, Some(had), entry);
+        if news.is_empty() {
+            return;
+        }
+        had.clone_from(entry);
+        drop(known);
+        say(news);
+        self.world.nudge.nudge();
+    }
+
+    /// Tells the human of each confirmed plugin that no longer runs, once for each reason.
+    pub(crate) async fn tell(store: &Writer, unfit: Vec<Unfit>) {
+        for of in unfit {
+            let why = printable(&of.why);
+            let told = store
+                .run(move |store| store.plugin_no_longer_runs(&of.name, &of.fingerprint, &why))
+                .await;
+            let failed = match told {
+                Ok(Ok(_)) => continue,
+                Ok(Err(err)) => err.to_string(),
+                Err(err) => err.to_string(),
+            };
+            tracing::warn!("bazhen: no notice says that a plugin no longer runs: {failed}");
+        }
     }
 }
 
-/// Has `look` read the folders now, and again each time `plugins` is asked to, until `stop`.
-pub(crate) async fn follow(
+/// What `work` answers, on a thread of its own: the daemon's end waits for those of the runtime, and
+/// a read on a disk that doesn't answer never ends.
+///
+/// # Errors
+///
+/// Why it gave nothing.
+async fn aside<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Result<T, String> {
+    let (sent, answer) = oneshot::channel();
+    std::thread::Builder::new()
+        .name("plugins".to_owned())
+        .spawn(move || {
+            // Nobody hears it once the daemon stops.
+            let _ = sent.send(work());
+        })
+        .map_err(|err| err.to_string())?;
+    answer.await.map_err(|_| "it panicked".to_owned())
+}
+
+/// Reads the plugins now, and again each time `plugins` is asked to, until `stop`: first what the
+/// store has, by `stored`, of which `tell` is given each confirmed one that this Bazhen doesn't take;
+/// then their folders, by `find`. One that doesn't answer holds up later readings, but no notice.
+pub(crate) async fn follow<E: std::fmt::Display + Send + 'static>(
     plugins: Arc<Plugins>,
-    look: impl Fn() -> Found + Send + Sync + 'static,
+    stored: impl Fn() -> Result<Stored, E> + Send + Sync + 'static,
+    find: impl Fn(&Decided) -> Found + Send + Sync + 'static,
+    tell: impl AsyncFn(Vec<Unfit>),
     stop: CancellationToken,
 ) {
-    let look = Arc::new(look);
+    let (stored, find) = (Arc::new(stored), Arc::new(find));
+    let once = async || {
+        let stored = Arc::clone(&stored);
+        let Stored { decided, held } =
+            aside(move || stored().map_err(|err| err.to_string())).await??;
+        tell(plugins.keep_held(held)).await;
+        let find = Arc::clone(&find);
+        plugins.keep_found(aside(move || find(&decided)).await?);
+        Ok::<_, String>(())
+    };
     let following = async {
         loop {
-            let (sent, found) = oneshot::channel();
-            let look = Arc::clone(&look);
-            // A thread of its own: the daemon's end waits for those of the runtime, and a read on a
-            // disk that doesn't answer never ends.
-            let started = std::thread::Builder::new()
-                .name("plugins".to_owned())
-                .spawn(move || {
-                    // Nobody hears it once the daemon stops.
-                    let _ = sent.send(look());
-                });
-            match (started, found.await) {
-                (Ok(_), Ok(found)) => plugins.keep(found),
-                (Err(err), _) => tracing::warn!("bazhen: the plugins weren't read: {err}"),
-                (Ok(_), Err(_)) => tracing::warn!("bazhen: the plugins weren't read: it panicked"),
+            if let Err(why) = once().await {
+                tracing::warn!("bazhen: the plugins weren't read: {why}");
             }
             plugins.again.notified().await;
         }

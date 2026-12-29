@@ -68,6 +68,7 @@ use crate::listing::By;
 pub use crate::listing::{Everything, Level, LevelKind, LevelRow, Most, Reach};
 pub use crate::mail::{CLOSED_CALLER, GONE, MAIL_LIMIT, length};
 use crate::mail::{Queued, Sending};
+use crate::plugins::{PluginError, Plugins};
 use crate::programs::{ProgramError, Programs};
 pub use crate::reading::{FileReader, Stamp, Words};
 pub use crate::routes::path_id::PathId;
@@ -1454,7 +1455,7 @@ pub struct ActingCore {
 /// The handle of what a layer starts beside the daemon, which writes for the system and runs the
 /// programs the human confirmed.
 #[derive(Debug, Clone)]
-pub struct WorkCore(Handle, Arc<Programs>);
+pub struct WorkCore(Handle, Arc<Programs>, Arc<Plugins>);
 
 /// What a run of one of the human's programs printed, up to
 /// [`bazhen_host_guard::OUTPUT_MAX`] bytes, and how it failed, if it did.
@@ -1899,7 +1900,7 @@ impl ActingCore {
 }
 
 impl WorkCore {
-    pub(crate) const fn new(
+    pub(crate) fn new(
         store: Writer,
         owner: Owner,
         layer: &'static str,
@@ -1914,7 +1915,14 @@ impl WorkCore {
                 agents,
             },
             programs,
+            Arc::default(),
         )
+    }
+
+    /// The same, running the human's `plugins`.
+    pub(crate) fn with_plugins(mut self, plugins: Arc<Plugins>) -> Self {
+        self.2 = plugins;
+        self
     }
 
     /// Runs the program the human confirmed as `name` once, with `words` on its stdin, after any
@@ -1928,6 +1936,34 @@ impl WorkCore {
                 stdout: ended.stdout,
             }),
             Err(ProgramError::NotConfirmed(_)) => None,
+            Err(err) => Some(Printed {
+                stdout: String::new(),
+                failure: Some(err.to_string()),
+            }),
+        }
+    }
+
+    /// Runs `part` of the plugin the human confirmed as `name` once, with `words` on its stdin, after
+    /// any run of the same part under way, and keeps the first `kept` bytes of what it prints; none
+    /// where no plugin is confirmed by that name, or the one that is has no such part. Another part of
+    /// it, and any other plugin, may run meanwhile. Dropping what this answers ends the run.
+    pub async fn run_plugin(
+        &self,
+        name: &str,
+        part: &'static str,
+        words: &str,
+        kept: usize,
+    ) -> Option<Printed> {
+        let ran = self
+            .2
+            .run(&self.0.store, name, part, words.as_bytes(), kept)
+            .await;
+        match ran {
+            Ok(ended) => Some(Printed {
+                failure: failure(&ended),
+                stdout: ended.stdout,
+            }),
+            Err(PluginError::NotConfirmed(_) | PluginError::NoPart { .. }) => None,
             Err(err) => Some(Printed {
                 stdout: String::new(),
                 failure: Some(err.to_string()),
@@ -3073,7 +3109,7 @@ pub(crate) fn start(
     layers: &[Layer],
     agents: &Launcher,
     ran: Option<&Arc<Agents>>,
-    programs: &Arc<Programs>,
+    (programs, plugins): (&Arc<Programs>, &Arc<Plugins>),
     token: &CancellationToken,
     tracker: &TaskTracker,
 ) -> Result<(), String> {
@@ -3082,7 +3118,9 @@ pub(crate) fn start(
     }
     for (layer, owner) in owners(store, layers)? {
         let (agents, programs) = (Arc::clone(agents), Arc::clone(programs));
-        let core = WorkCore::new(store.clone(), owner, layer.name, agents, programs);
+        let plugins = Arc::clone(plugins);
+        let core =
+            WorkCore::new(store.clone(), owner, layer.name, agents, programs).with_plugins(plugins);
         (layer.start)(core, token.clone(), tracker);
     }
     Ok(())
@@ -3563,7 +3601,7 @@ mod tests {
                 &[working],
                 &Launcher::default(),
                 None,
-                &Arc::default(),
+                (&Arc::default(), &Arc::default()),
                 &token,
                 &tracker,
             )
@@ -4254,7 +4292,7 @@ mod tests {
                 &[keeping],
                 &Launcher::default(),
                 None,
-                &Arc::default(),
+                (&Arc::default(), &Arc::default()),
                 &token,
                 &tracker,
             )
@@ -6576,13 +6614,13 @@ mod tests {
         let launches = [Some(&f.agents), None].map(|ran| {
             let agents = Launcher::default();
             let (token, tracker) = (CancellationToken::new(), TaskTracker::new());
-            let programs = Arc::default();
+            let (programs, plugins) = (Arc::default(), Arc::default());
             start(
                 &f.store,
                 &[LAYER],
                 &agents,
                 ran,
-                &programs,
+                (&programs, &plugins),
                 &token,
                 &tracker,
             )

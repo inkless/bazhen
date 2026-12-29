@@ -12,6 +12,7 @@ mod config;
 mod hub;
 mod keys;
 mod pass;
+pub(crate) mod plugins;
 mod programs;
 pub(crate) mod route;
 
@@ -23,8 +24,9 @@ use std::time::Duration;
 use bazhen_protocol::views::{
     AGENT, AGENT_LIST, AGENT_NAMES, AgentArgs, AgentListArgs, AgentNamesArgs, BodyError, COMPUTERS,
     CONFIG, ComputersArgs, ConfigArgs, JsonObject, KEYS, KeysArgs, NEEDS_YOU, NeedsYouArgs,
-    PROGRAMS, ProgramsArgs, RECENT_FOLDERS, RecentFoldersArgs, SHELL, SHELL_LIST, ShellArgs,
-    ShellListArgs, THEME, ThemeArgs, ThemeFields, ThemeLists, ThemeView, ViewBody,
+    PLUGINS, PROGRAMS, PluginsArgs, ProgramsArgs, RECENT_FOLDERS, RecentFoldersArgs, SHELL,
+    SHELL_LIST, ShellArgs, ShellListArgs, THEME, ThemeArgs, ThemeFields, ThemeLists, ThemeView,
+    ViewBody,
 };
 use bazhen_store::{AgentSources, AgentView, Kinds, Owner, Reader, Reads, ViewError, ViewerClass};
 use serde::Serialize;
@@ -130,6 +132,11 @@ const CORE: &[Spec] = &[
         build: Build::Core(computers::build),
     },
     Spec {
+        name: PLUGINS,
+        args: canonical::<PluginsArgs>,
+        build: Build::Core(plugins::build),
+    },
+    Spec {
         name: PROGRAMS,
         args: canonical::<ProgramsArgs>,
         build: Build::Core(programs::build),
@@ -179,6 +186,7 @@ pub(crate) struct Inputs {
     kinds: Arc<Kinds>,
     keys: Arc<Keys>,
     programs: Arc<crate::programs::Programs>,
+    plugins: Arc<crate::plugins::Plugins>,
     live: crate::in_force::Live,
     lines: crate::away::Lines,
     applier: Option<Arc<crate::in_force::Applier>>,
@@ -205,6 +213,7 @@ impl Inputs {
             kinds,
             keys: Arc::default(),
             programs: Arc::default(),
+            plugins: Arc::default(),
             live: crate::in_force::Live::default(),
             lines: crate::away::Lines::default(),
             applier: None,
@@ -223,6 +232,7 @@ impl Inputs {
             kinds,
             keys: Arc::clone(&shared.keys),
             programs: Arc::clone(&shared.programs),
+            plugins: Arc::clone(&shared.plugins),
             live: shared.live.clone(),
             lines: shared.lines.clone(),
             applier: shared.applier.clone(),

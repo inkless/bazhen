@@ -30,6 +30,7 @@ use crate::former_folder;
 use crate::guard::{self, Allowlists};
 use crate::layer::{self, Launcher, Layer, Routes};
 use crate::lock::{Claim, InUse, Lock, claim, claim_folder};
+use crate::plugins::Plugins;
 use crate::port;
 use crate::private_dir::ensure_private_dir;
 use crate::probe::{probe, silence};
@@ -994,6 +995,9 @@ async fn listen(
         (watching, commands) = (Some(watched), Some(runs));
     }
     Step::Agents.begins();
+    let shared = shared
+        .clone()
+        .with_plugins(plugins(startup, &shared, commands.as_ref())?);
     let_go(&shared, &tracker, startup, commands.as_ref()).await;
     start_layers(startup, &shared, &launcher, stop.token(), &tracker).await?;
     let allow = admitted(startup);
@@ -1033,7 +1037,7 @@ async fn listen(
         move || rules(),
         skips,
     ));
-    follow_plugins(startup, &shared, &tracker)?;
+    follow_plugins(&shared, &tracker);
     tracker.spawn(retention::every_hour(token.clone(), move || {
         let (store, stop) = (store.clone(), retiring.clone());
         async move { retention::prune(&store, jiff::Timestamp::now(), &stop).await }
@@ -1069,21 +1073,36 @@ async fn web_state(shared: &Shared) -> Option<(Arc<crate::web::Bundle>, State)> 
     Some((bundle, state.unwrap_or(State::Unbuilt)))
 }
 
-/// Has the plugins' folders read beside the daemon, until it stops.
-fn follow_plugins(
+/// The plugins, whose runs are given few of the variables that `commands` captured.
+fn plugins(
     startup: &Startup,
     shared: &Shared,
-    tracker: &TaskTracker,
-) -> Result<(), Refused> {
-    let parts = layer::plugin_parts(startup.layers).map_err(Refused::Said)?;
-    let [config, home] = [&startup.paths.config, &startup.home].map(PathBuf::from);
-    let (dir, live) = (config.join(crate::plugins::FOLDER), shared.live.clone());
+    commands: Option<&Arc<Commands>>,
+) -> Result<Plugins, Refused> {
+    Ok(Plugins::new(crate::plugins::World {
+        dir: Path::new(&startup.paths.config).join(crate::plugins::FOLDER),
+        home: PathBuf::from(&startup.home),
+        live: shared.live.clone(),
+        parts: layer::plugin_parts(startup.layers).map_err(Refused::Said)?,
+        folder: Path::new(&startup.paths.data).join("plugins"),
+        uid: startup.uid,
+        env: commands.map_or_else(crate::env::Env::new, |commands| commands.env()),
+        socket: startup.paths.socket.clone(),
+        nudge: shared.hooks.approvals.nudge.clone(),
+    }))
+}
+
+/// Has the plugins' folders read beside the daemon, until it stops.
+fn follow_plugins(shared: &Shared, tracker: &TaskTracker) {
+    let (plugins, store) = (Arc::clone(&shared.plugins), shared.store.clone());
+    let (reads, looks, finds) = (store.clone(), Arc::clone(&plugins), Arc::clone(&plugins));
     tracker.spawn(crate::plugins::follow(
-        Arc::clone(&shared.plugins),
-        move || crate::plugins::find(&dir, &home, &live.now().plugins, &parts),
+        plugins,
+        move || looks.stored(&reads),
+        move |decided| finds.find(decided),
+        async move |unfit| Plugins::tell(&store, unfit).await,
         shared.stop.token().clone(),
     ));
-    Ok(())
 }
 
 /// Runs each layer's hook at start, then starts the layers' own work, which launches agents through
@@ -1099,7 +1118,7 @@ async fn start_layers(
     let (store, layers, ran) = (&shared.store, startup.layers, shared.agents.as_ref());
     Step::Layers.begins();
     layer::at_start(store, layers, ran).await.map_err(refused)?;
-    let programs = &shared.programs;
+    let programs = (&shared.programs, &shared.plugins);
     layer::start(store, layers, launcher, ran, programs, token, tracker).map_err(refused)
 }
 

@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use bazhen_client::{Unread, errno_name, read_regular};
 use bazhen_core::text::hidden;
+use bazhen_host_guard::OUTPUT_MAX;
 use bazhen_protocol::ids::DeviceId;
 use bazhen_protocol::programs::{PROGRAM_TEXT_MAX, ProgramOffer, ProgramText, TryProgramResponse};
 use bazhen_store::Confirmation;
@@ -419,7 +420,7 @@ impl Programs {
             .ok_or(ProgramError::NotConfirmed(name))?;
         let limit = Duration::from_secs(confirmed.time_limit_seconds.into());
         let ready = async || Ok(self.ready(store, confirmed.clone()).await?.path);
-        self.copies.run(input, limit, ready).await
+        self.copies.run(input, limit, OUTPUT_MAX, ready).await
     }
 
     /// The copy of what was `confirmed`, if that is whole and still in force once the copy is

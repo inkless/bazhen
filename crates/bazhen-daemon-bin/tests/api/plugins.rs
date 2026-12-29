@@ -1,13 +1,17 @@
-//! Plugins in their folders, as a daemon reads them beside its start and again at a Reload.
+//! Plugins in their folders, as a daemon reads them beside its start and again at a Reload, and as a
+//! paired phone confirms and stops them. No part of the daemon runs one yet.
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 use std::time::Duration;
 
+use bazhen_protocol::plugins::{ConfirmPluginRequest, PluginOffer};
+use bazhen_protocol::views::{PluginRow, PluginState, PluginsView, ViewResponse};
+use serde::Serialize;
 use serde_json::json;
 
-use crate::support::{Daemon, Res, wait_within};
+use crate::support::{Daemon, Reply, Res, UP, wait_within};
 
 const ABOUT: &str = "api = \"0.1\"\ntitle = \"Tickets\"\n[links]\nrun = \"links.sh\"\n\
                      patterns = [\"https://example.atlassian.net/browse/*\"]\n";
@@ -64,4 +68,203 @@ fn reads_a_broken_plugin_beside_a_good_one_at_its_start_and_again_at_a_reload() 
     let reloaded = daemon.browser("POST", "/v1/config/reload", &shows, Some(&json!({})))?;
     assert_eq!(reloaded.status, 200);
     says(&daemon, "bad", 1, ": \"Mended\", 2 files in ")
+}
+
+const ALERTS: &str = "api = \"0.1\"\ntitle = \"Tickets\"\n[alerts]\nrun = \"send.sh\"\n";
+const SEND: &str = "#!/bin/sh\necho one\n";
+
+/// Makes the plugin `name`, whose script holds `send`.
+fn write(daemon: &Daemon, name: &str, send: &str) -> Res<()> {
+    let folder = daemon.home.join("config/plugins").join(name);
+    fs::create_dir_all(&folder)?;
+    fs::write(folder.join("plugin.toml"), ALERTS)?;
+    fs::write(folder.join("send.sh"), send)?;
+    fs::set_permissions(folder.join("send.sh"), fs::Permissions::from_mode(0o755))?;
+    Ok(())
+}
+
+/// What `/v1/plugins/tickets/{verb}` answers the browser that shows `pass`.
+fn ask(
+    daemon: &Daemon,
+    pass: &str,
+    method: &str,
+    verb: &str,
+    body: Option<&impl Serialize>,
+) -> Res<Reply> {
+    let url = daemon.url();
+    let headers = [("Origin", url.as_str()), ("authorization", pass)];
+    daemon.browser(
+        method,
+        &format!("/v1/plugins/tickets/{verb}"),
+        &headers,
+        body,
+    )
+}
+
+/// The status of a Reload that the browser that shows `pass` asks for.
+fn reload(daemon: &Daemon, pass: &str) -> Res<u16> {
+    let url = daemon.url();
+    let shows = [("Origin", url.as_str()), ("authorization", pass)];
+    let reloaded = daemon.browser("POST", "/v1/config/reload", &shows, Some(&json!({})))?;
+    Ok(reloaded.status)
+}
+
+fn offer(daemon: &Daemon, pass: &str) -> Res<PluginOffer> {
+    ask(daemon, pass, "GET", "offer", None::<&()>)?.json()
+}
+
+/// The status of confirming what `fingerprint` names.
+fn confirm(daemon: &Daemon, pass: &str, fingerprint: &str) -> Res<u16> {
+    let body = ConfirmPluginRequest {
+        fingerprint: fingerprint.to_owned(),
+    };
+    Ok(ask(daemon, pass, "POST", "confirm", Some(&body))?.status)
+}
+
+fn view(daemon: &Daemon) -> Res<PluginsView> {
+    let read: ViewResponse = daemon
+        .call("GET", "/v1/views/plugins", None::<&()>)?
+        .json()?;
+    Ok(serde_json::from_value(serde_json::to_value(read.body)?)?)
+}
+
+/// The rows of the view, once `tickets` stands as `state`: the folders are read beside the start.
+fn rows_once(daemon: &Daemon, state: PluginState) -> Res<Vec<PluginRow>> {
+    rows_once_of(daemon, "tickets", state)
+}
+
+fn rows_once_of(daemon: &Daemon, name: &str, state: PluginState) -> Res<Vec<PluginRow>> {
+    let mut rows = Vec::new();
+    wait_within("the plugin's state", UP, || {
+        rows = view(daemon)?.lists.plugins;
+        // Before the first reading it has no folder read.
+        let found = rows.iter().find(|row| row.id == name);
+        Ok(found.is_some_and(|row| {
+            row.state == state && (row.title.is_some() || row.problem.is_some())
+        }))
+    })?;
+    Ok(rows)
+}
+
+/// Kills the daemon as a crash would, and starts it again. What a phone shows from then on, paired
+/// anew, as each start takes another port.
+fn started_again(daemon: &mut Daemon) -> Res<String> {
+    daemon.crash()?;
+    daemon.restart()?;
+    daemon.pair_browser("Phone", &daemon.url())
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn only_a_paired_device_confirms_or_stops_a_plugin_and_no_agent_reads_one() -> Res<()> {
+    bazhen_test_signal::require_sandbox()?;
+    let mut daemon = Daemon::unstarted()?;
+    write(&daemon, "tickets", SEND)?;
+    daemon.restart()?;
+    let phone = daemon.pair_browser("Phone", &daemon.url())?;
+    rows_once(&daemon, PluginState::Waiting)?;
+    let (agent, _terminal) = daemon.program(&["sh", "-c", "exec sleep 600"])?;
+    let token = daemon.token_of(&agent)?;
+    let body = ConfirmPluginRequest {
+        fingerprint: offer(&daemon, &phone)?.fingerprint,
+    };
+    let url = daemon.url();
+    let on_socket = [("bazhen-agent-token", token.as_str())];
+    let as_agent = [("Origin", url.as_str()), on_socket[0]];
+    let mut refused = Vec::new();
+    for (method, verb) in [("GET", "offer"), ("POST", "confirm"), ("POST", "stop")] {
+        let path = format!("/v1/plugins/tickets/{verb}");
+        let unpaired = [("Origin", url.as_str())];
+        let replies = [
+            daemon.call(method, &path, Some(&body))?,
+            daemon.call_with(method, &path, &on_socket, Some(&body))?,
+            daemon.browser(method, &path, &unpaired, Some(&body))?,
+            daemon.browser(method, &path, &as_agent, Some(&body))?,
+        ];
+        refused.push((verb, replies.map(|reply| reply.status)));
+    }
+    // The socket has no such route, and an agent there is refused before any route is looked for.
+    let on_socket_and_in_browsers = [404, 403, 401, 401];
+    assert_eq!(
+        refused,
+        ["offer", "confirm", "stop"].map(|verb| (verb, on_socket_and_in_browsers))
+    );
+    let path = "/v1/views/plugins";
+    let read = [
+        daemon
+            .call_with("GET", path, &on_socket, None::<&()>)?
+            .status,
+        daemon.browser("GET", path, &as_agent, None::<&()>)?.status,
+    ];
+    assert_eq!(read, [403, 401]);
+    let rows = rows_once(&daemon, PluginState::Waiting)?;
+    assert!(
+        rows.iter().all(|row| row.confirmation.is_none()),
+        "{rows:?}"
+    );
+    Ok(())
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn keeps_what_a_phone_confirmed_or_stopped_of_a_plugin_when_started_again_after_a_crash() -> Res<()>
+{
+    bazhen_test_signal::require_sandbox()?;
+    let mut daemon = Daemon::unstarted()?;
+    write(&daemon, "tickets", SEND)?;
+    write(&daemon, "broken", SEND)?;
+    fs::write(daemon.home.join("config/plugins/broken/plugin.toml"), "")?;
+    daemon.restart()?;
+    let phone = daemon.pair_browser("Phone", &daemon.url())?;
+    let shown = offer(&daemon, &phone)?.fingerprint;
+    write(&daemon, "tickets", "#!/bin/sh\necho two\n")?;
+    let stale = confirm(&daemon, &phone, &shown)?;
+    let shown = offer(&daemon, &phone)?.fingerprint;
+    assert_eq!((stale, confirm(&daemon, &phone, &shown)?), (409, 204));
+    let copy = daemon
+        .home
+        .join("data/plugins")
+        .join(&shown)
+        .join("send.sh");
+    assert_eq!(fs::read_to_string(copy)?, "#!/bin/sh\necho two\n");
+
+    let phone = started_again(&mut daemon)?;
+    // What was confirmed is listed before any folder is read, and the broken one only then.
+    rows_once_of(&daemon, "broken", PluginState::Unusable)?;
+    rows_once(&daemon, PluginState::Confirmed)?;
+    write(&daemon, "tickets", SEND)?;
+    let changed = offer(&daemon, &phone)?;
+    let confirmed = changed.confirmed.ok_or("nothing is confirmed")?;
+    assert_eq!(confirmed.files[1].text, "#!/bin/sh\necho two\n");
+    rows_once(&daemon, PluginState::Changed)?;
+    let stop = || -> Res<u16> { Ok(ask(&daemon, &phone, "POST", "stop", None::<&()>)?.status) };
+    assert_eq!([stop()?, stop()?], [204, 409]);
+
+    started_again(&mut daemon)?;
+    let rows = rows_once(&daemon, PluginState::Stopped)?;
+    assert!(
+        rows.iter().all(|row| row.confirmation.is_none()),
+        "{rows:?}"
+    );
+    Ok(())
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_daemon_with_no_folder_of_plugins_works_and_reads_one_made_later_at_a_reload() -> Res<()> {
+    bazhen_test_signal::require_sandbox()?;
+    let mut daemon = Daemon::unstarted()?;
+    daemon.restart()?;
+    let phone = daemon.pair_browser("Phone", &daemon.url())?;
+    assert!(!daemon.home.join("config/plugins").exists());
+    assert_eq!(view(&daemon)?.lists.plugins, []);
+    let unknown = ask(&daemon, &phone, "GET", "offer", None::<&()>)?.status;
+    assert_eq!(unknown, 404);
+
+    write(&daemon, "tickets", SEND)?;
+    assert_eq!(reload(&daemon, &phone)?, 200);
+    rows_once(&daemon, PluginState::Waiting)?;
+    // The reading at the start has ended by now, and had nothing to say.
+    assert!(!daemon.log().contains("can't read plugins/"));
+    Ok(())
 }
