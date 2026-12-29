@@ -226,11 +226,19 @@ fn say_started(o: &Detach<'_>, own: bool, said: &str, out: &mut dyn Write, err: 
         let _ = writeln!(beside, "{}", chosen.text());
     }
     if let Some(fallback) = fallback {
+        let advice = match &o.app {
+            None => fallback.advice().to_owned(),
+            // A terminal may look for another home, which `bazhen start` there would begin on.
+            Some(_) => format!(
+                "Once it answers, stop this Bazhen with `BAZHEN_SOCKET={} bazhen stop`, then open \
+                 the app again. Agents and shells keep running.",
+                crate::harnesses::word(&o.socket.display().to_string())
+            ),
+        };
         let _ = writeln!(
             err,
-            "warning: your login shell gave no environment: {}. {}",
-            fallback.text(),
-            fallback.advice()
+            "warning: your login shell gave no environment: {}. {advice}",
+            fallback.text()
         );
     }
     if let Some(App {
@@ -617,7 +625,8 @@ mod tests {
             dir.join(RELEASE).display(),
             health()
         );
-        told(app, &stand_in(dir, &serves), dir)
+        let (told, err) = told(app, &stand_in(dir, &serves), dir);
+        (told, err.replace(&dir.display().to_string(), "/run"))
     }
 
     /// The same of a start that another's daemon came before, its own still alive.
@@ -675,10 +684,10 @@ mod tests {
             err,
             format!(
                 "warning: your login shell gave no environment: {why}, so agents get the \
-                 environment it was started in. Once it answers, restart Bazhen in a new terminal of \
-                 yours: `bazhen stop`, then `bazhen start`. Agents and shells keep running.\nBazhen \
-                 keeps its data in /data/bazhen. If your shell's files set {moves}, this isn't the Bazhen your \
-                 terminals use\n"
+                 environment it was started in. Once it answers, stop this Bazhen with \
+                 `BAZHEN_SOCKET='/run/bazhen.sock' bazhen stop`, then open the app again. Agents and \
+                 shells keep running.\nBazhen keeps its data in /data/bazhen. If your shell's files \
+                 set {moves}, this isn't the Bazhen your terminals use\n"
             )
         );
     }
