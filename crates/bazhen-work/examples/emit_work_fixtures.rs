@@ -20,7 +20,7 @@ use bazhen_work::{
     NotebookOpened, OpenNotebookRequest, OpenNotebookResponse, PrefixArgs, PrefixView,
     ProjectCommandResponse, ProjectsArgs, ProjectsView, ReopenTaskRequest, ReopenTaskResponse,
     Search, SetAgentNotesFolderRequest, SetProjectRequest, SetProjectWorktreesRequest,
-    SetTaskRequest, StartTaskRequest, TaskArgs, TaskList, TaskPage, TasksArgs, TasksView,
+    SetTaskRequest, Spending, StartTaskRequest, TaskArgs, TaskList, TaskPage, TasksArgs, TasksView,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -172,6 +172,10 @@ const MESSAGES: &[Message] = &[
     Message {
         name: "Search",
         read: read::<Search>,
+    },
+    Message {
+        name: "Spending",
+        read: read::<Spending>,
     },
 ];
 

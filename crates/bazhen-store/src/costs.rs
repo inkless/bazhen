@@ -1,6 +1,10 @@
 //! What each agent spent on each day, worked out from the running totals its harness's sessions
 //! report. A total is counted from the session's last one, whichever agent has the session, so no
 //! spend is counted twice; where a total can't tell new spend from old, nothing is counted.
+//!
+//! A cost keeps its agent's id, name and harness alone. What else is asked of it, as the project it
+//! was spent in, is read from the agent's own row: whoever removes agents from the store loses that
+//! for all they spent.
 
 use bazhen_core::cost::{Spend, Spent};
 use bazhen_protocol::ids::AgentId;
@@ -117,7 +121,7 @@ fn most(a: Spend, b: Spend) -> Spend {
 }
 
 /// The five columns of a spend from `row`, the first at `at`.
-fn spend(row: &Row<'_>, at: usize) -> rusqlite::Result<Spend> {
+pub(crate) fn spend(row: &Row<'_>, at: usize) -> rusqlite::Result<Spend> {
     let column = |n: usize| {
         let value: i64 = row.get(at + n)?;
         u64::try_from(value).map_err(|_| rusqlite::Error::IntegralValueOutOfRange(at + n, value))

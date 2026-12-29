@@ -59,7 +59,7 @@ never starts a second agent.
 
 An agent may launch, close, respawn, restart, relaunch and signal other agents, list shells, and make and
 change projects and worktrees. It may not open or close shells, use `--force` or `--confirm-busy` when
-closing, or follow events. [How Bazhen tells an agent from you](who-is-calling.md).
+closing, follow events, or see with `bazhen spending` what agents spend. [How Bazhen tells an agent from you](who-is-calling.md).
 
 ## Which Bazhen a command reaches
 

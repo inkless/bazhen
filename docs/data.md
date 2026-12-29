@@ -43,7 +43,10 @@ agent of that project takes the task. How to read all this in the app, and keep 
 
 Bazhen saves what each agent spends a day with each model: for Claude Code its own estimate in dollars, at
 list price even on a subscription, and for Codex tokens, without a price. It is a guide, not a bill.
-Nothing in the app shows it yet. To read it (in `$BAZHEN_HOME/data` if you set that):
+`bazhen spending` shows it by day, project and agent. An agent is "not known" where it worked and its
+harness never said what it spent, as opencode doesn't, nor a Claude Code agent started through a launcher.
+
+For more, as each model, read the database (in `$BAZHEN_HOME/data` if you set that):
 
 ```sh
 sqlite3 -readonly ~/.local/share/bazhen/bazhen.db "SELECT day, agent_name, harness, model,
@@ -52,7 +55,8 @@ sqlite3 -readonly ~/.local/share/bazhen/bazhen.db "SELECT day, agent_name, harne
   FROM agent_costs ORDER BY day DESC, agent_name, model"
 ```
 
-A day is this computer's, by when the report came. Codex's model is the one the agent was launched with, if
+A cost's project is that of its agent, so removing an agent from the database loses the project of what it
+spent. A day is this computer's, by when the report came. Codex's model is the one the agent was launched with, if
 its launch named one. A day can read low, as this isn't counted:
 
 - a resumed session's first spend, where its total can't tell new from old

@@ -1695,6 +1695,26 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/SocketConnections.json"),
     ),
     (
+        "Spending.json",
+        include_str!("../../../../packages/protocol/schema/Spending.json"),
+    ),
+    (
+        "SpendingAgent.json",
+        include_str!("../../../../packages/protocol/schema/SpendingAgent.json"),
+    ),
+    (
+        "SpendingAmount.json",
+        include_str!("../../../../packages/protocol/schema/SpendingAmount.json"),
+    ),
+    (
+        "SpendingDay.json",
+        include_str!("../../../../packages/protocol/schema/SpendingDay.json"),
+    ),
+    (
+        "SpendingProject.json",
+        include_str!("../../../../packages/protocol/schema/SpendingProject.json"),
+    ),
+    (
         "StartDetail.json",
         include_str!("../../../../packages/protocol/schema/StartDetail.json"),
     ),

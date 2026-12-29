@@ -15,6 +15,7 @@ mod away;
 #[cfg(test)]
 mod commute;
 mod copies;
+mod cost_reads;
 mod costs;
 mod devices;
 mod events;
@@ -71,6 +72,7 @@ pub use away::{
 /// Every event type, with the payload keys a frame of it keeps.
 pub use bazhen_protocol::events::{EVENT_KINDS, EventKind, HumanActor};
 pub use copies::copy_to_go_back_to;
+pub use cost_reads::AgentCosts;
 pub use devices::{
     BROWSER_IDLE, Computer, DeviceRow, DismissError, Dismissal, NewDevice, PairError, Paired,
     RevokeError, Revoked, TOUCH_EVERY, Viewer, is_desktop,
