@@ -88,6 +88,13 @@ impl Caller {
         }
     }
 
+    /// Whether anything says an agent may be calling, so what it is told to do is an agent's to do.
+    pub fn may_be_agent(&self) -> bool {
+        self.agent_id.as_deref().is_some_and(|id| !id.is_empty())
+            || self.token.is_some()
+            || self.codex_thread.is_some()
+    }
+
     /// The headers that say who calls, each name with its value, in the order requests carry
     /// them. A token that isn't one is left out.
     ///

@@ -39,6 +39,7 @@ use crate::budget::Counts;
 use crate::channel::reconnect::Channel;
 use crate::failure::failure_detail;
 use crate::hooks::limits;
+use crate::launchers::Unfound;
 use crate::shells::RUNTIME;
 use crate::terminals::{Kind, NewTerminal, Recorded, Restart, TerminalError};
 use crate::tokens::Minted;
@@ -48,6 +49,8 @@ use crate::waits::{Judged, Watching};
 pub(super) enum Failed {
     /// The harness wouldn't, or couldn't, give the command to start its session.
     Harness(LaunchError),
+    /// The harness's own program isn't there to start.
+    Unfound(Unfound),
     /// The runtime didn't start the process.
     Terminal(TerminalError),
     /// The agent's new token couldn't be made.
@@ -68,7 +71,7 @@ impl Failed {
         failure_detail(&self.why())
     }
 
-    /// The failure's own words, as nothing has cut or redacted them yet.
+    /// The failure's own words, for whoever reads them, as nothing has cut or redacted them yet.
     pub(super) fn why(&self) -> String {
         match self {
             Self::Harness(
@@ -77,6 +80,7 @@ impl Failed {
                 | LaunchError::Unloading(why),
             )
             | Self::Token(why) => why.clone(),
+            Self::Unfound(unfound) => unfound.to_agent(),
             Self::Terminal(err) => err.to_string(),
             Self::Exists(terminal) => format!("terminal {terminal} isn't proved gone"),
             Self::Starting(terminal) => format!("terminal {terminal} may still be starting"),
@@ -97,6 +101,7 @@ impl Failed {
                 TerminalError::Stale(_) | TerminalError::Gone(_) | TerminalError::ProcessState(_),
             ) => RespawnRejectedReason::TerminalChanged,
             Self::Harness(LaunchError::Unavailable(_) | LaunchError::Unloading(_))
+            | Self::Unfound(_)
             | Self::Terminal(_)
             | Self::Token(_)
             | Self::Exists(_)
@@ -115,6 +120,7 @@ impl Failed {
             Self::Harness(LaunchError::Refused(_)) => RelaunchRejectedReason::HarnessRefused,
             Self::Exists(_) | Self::Starting(_) => RelaunchRejectedReason::TerminalExists,
             Self::Harness(LaunchError::Unavailable(_) | LaunchError::Unloading(_))
+            | Self::Unfound(_)
             | Self::Terminal(_)
             | Self::Token(_)
             | Self::Unlocated => RelaunchRejectedReason::Unavailable,
@@ -127,8 +133,12 @@ impl Failed {
 
     /// The failure as the command's answer. A harness's refusal answers with its own reason
     /// alone, as the TypeScript daemon's `launch_failed` did.
-    fn answer(self, id: &str) -> AgentError {
+    fn answer(self, id: &str, to_person: bool) -> AgentError {
         match self {
+            Self::Unfound(unfound) => AgentError::Unavailable(format!(
+                "agent {id} could not be started again: {}",
+                unfound.told(to_person)
+            )),
             Self::Terminal(err) => from_runtime(id, Doing::Start, err),
             Self::Harness(LaunchError::Refused(why)) => {
                 AgentError::HarnessRefused(failure_detail(&why))
@@ -584,13 +594,13 @@ impl Agents {
         let started = self.start_again(&agent, terminal, again).await;
         match started {
             // Left requested, for the daemon to settle once it can tell.
-            Err(failed) if failed.unknown() => Err(failed.answer(id)),
+            Err(failed) if failed.unknown() => Err(failed.answer(id, by.is_none())),
             Err(failed) => {
-                let (rejecting, by) = (agent.clone(), asker(by));
+                let (rejecting, asker) = (agent.clone(), asker(by));
                 let rejected = AgentChange::RespawnRejected(failed.respawn_rejected());
-                self.write(move |w| append_as(w, &rejecting, &by, rejected))
+                self.write(move |w| append_as(w, &rejecting, &asker, rejected))
                     .await?;
-                Err(failed.answer(id))
+                Err(failed.answer(id, by.is_none()))
             }
             Ok(resumed) => {
                 let done = Done {
@@ -698,13 +708,13 @@ impl Agents {
             .await;
         match started {
             // Left requested, for the daemon to settle once it can tell.
-            Err(failed) if failed.unknown() => Err(failed.answer(id)),
+            Err(failed) if failed.unknown() => Err(failed.answer(id, by.is_none())),
             Err(failed) => {
-                let (rejecting, by) = (agent.clone(), asker(by));
+                let (rejecting, asker) = (agent.clone(), asker(by));
                 let rejected = AgentChange::RelaunchRejected(failed.relaunch_rejected());
-                self.write(move |w| append_as(w, &rejecting, &by, rejected))
+                self.write(move |w| append_as(w, &rejecting, &asker, rejected))
                     .await?;
-                Err(failed.answer(id))
+                Err(failed.answer(id, by.is_none()))
             }
             Ok(resumed) => {
                 let done = Done {
@@ -729,12 +739,12 @@ impl Agents {
 
     /// Refuses a start on `server` whose harness's own program is nowhere to be found, before
     /// anything is started. A launcher's command is the person's own, and is left to fail itself.
-    pub(super) fn installed(&self, server: &ServerId) -> Result<(), LaunchError> {
+    pub(super) fn installed(&self, server: &ServerId) -> Result<(), Unfound> {
         if server.launcher.is_some() {
             return Ok(());
         }
         match self.in_force().launchers.unfound(server.harness) {
-            Some(why) => Err(LaunchError::Unavailable(why)),
+            Some(unfound) => Err(unfound),
             None => Ok(()),
         }
     }
@@ -1066,7 +1076,7 @@ impl Agents {
                 "this environment cannot run {server}"
             )))
         })?;
-        self.installed(&server).map_err(Failed::Harness)?;
+        self.installed(&server).map_err(Failed::Unfound)?;
         let model = again.launch.model.clone();
         let model = model.or_else(|| self.model_there(&again));
         let instructions_changed =
@@ -1199,8 +1209,8 @@ pub(crate) mod tests {
     use super::*;
     use crate::agents::elsewhere::tests::{beside_devbox, finding, found_there, through_devbox};
     use crate::agents::tests::{
-        Fixture, UNFOUND, behind_gateway, gateway, gateway_digest, no_claude, request, stubbed,
-        through_gateway,
+        ASK_THEM, Fixture, RESTART_IT, UNFOUND, behind_gateway, gateway, gateway_digest, no_claude,
+        request, stubbed, through_gateway,
     };
     use crate::launchers::Launchers;
     use crate::testing::runtime;
@@ -2224,6 +2234,36 @@ pub(crate) mod tests {
                 unfound(TerminalError::Gone("no terminal".to_owned())),
             ],
             [[true, true], [true, true]]
+        );
+    }
+
+    #[test]
+    fn tells_an_agent_whose_relaunch_finds_no_program_to_ask_the_person_and_keeps_that() {
+        let (_bin, env) = no_claude();
+        let stub = StubHarness::new(pull()).resuming();
+        let told = |by_agent: bool| {
+            let (f, agent, generation) = lost(&stub);
+            let by = by_agent.then(|| f.launched_by(None, "k-by"));
+            f.agents.in_force().launchers.look_in(&env);
+            let failed = runtime().block_on(f.agents.relaunch(
+                agent.as_str(),
+                &relaunching("r-1", generation, None),
+                by.as_ref(),
+                recording(&f, &Calls::default()),
+            ));
+            let kept = f.last("agent.relaunch_rejected")["detail"]
+                .as_str()
+                .unwrap()
+                .to_owned();
+            [failed.unwrap_err().to_string(), kept]
+                .map(|said| [RESTART_IT, ASK_THEM].map(|end| said.ends_with(end)))
+        };
+        assert_eq!(
+            [told(false), told(true)],
+            [
+                [[true, false], [false, true]],
+                [[false, true], [false, true]],
+            ]
         );
     }
 

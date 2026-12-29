@@ -186,7 +186,7 @@ the harnesses' own sessions are left out.
 **A variable you only typed before `bazhen start` isn't in it,** as it isn't in a new tab. Either:
 
 - set it in your shell's rc file, then run `bazhen env refresh`. Agents and shells started from then on
-  have it
+  have it. Codex's own server and the lists of models keep what Bazhen started with until you restart it
 - or name it in `passthrough`: Bazhen then takes it from wherever `bazhen start` or `bazhen env refresh`
   runs. That also gives back one Bazhen leaves out, such as `SSH_CONNECTION`, `SSH_TTY` or a forwarded
   `SSH_AUTH_SOCK`, which name one SSH login and end with it. It wins over your desktop session's own

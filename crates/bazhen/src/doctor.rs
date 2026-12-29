@@ -81,7 +81,7 @@ fn notifications_line(n: &Notifications, macos: bool) -> String {
 }
 
 /// Everything `bazhen doctor` prints of `d`.
-pub(crate) fn lines(d: &DoctorResponse, macos: bool) -> Vec<String> {
+pub(crate) fn lines(d: &DoctorResponse, macos: bool, to_agent: bool) -> Vec<String> {
     let mut out = build_lines(&d.app_version, &d.protocol_id, "");
     for r in &d.runtimes {
         out.push(runtime_line(r));
@@ -140,7 +140,7 @@ pub(crate) fn lines(d: &DoctorResponse, macos: bool) -> Vec<String> {
         out.extend(containment_lines(c, holders));
     }
     out.extend(d.lingering.into_iter().flat_map(logout_lines));
-    out.extend(environment_lines(&d.env));
+    out.extend(environment_lines(&d.env, to_agent));
     out
 }
 
@@ -162,7 +162,8 @@ fn logout_lines(lingering: bool) -> Vec<String> {
 }
 
 /// What agents start from: when and where it was taken, and what was removed, by count alone.
-fn environment_lines(env: &CapturedEnv) -> Vec<String> {
+/// An agent is given no command that restarts Bazhen: it does what it reads.
+fn environment_lines(env: &CapturedEnv, to_agent: bool) -> Vec<String> {
     let mut out = Vec::new();
     let source = match env.source {
         EnvSource::Start => "at start",
@@ -191,9 +192,15 @@ fn environment_lines(env: &CapturedEnv) -> Vec<String> {
             Some(StartedInside::Shell) => "the Bazhen shell",
             None => "the terminal",
         };
+        let advice = if to_agent {
+            "Bazhen has to be restarted. Only the person can do that: ask them."
+        } else {
+            "restart Bazhen in a new terminal of yours: `bazhen stop`, then `bazhen start`. Agents \
+             and shells keep running."
+        };
         out.push(format!(
             "  warning: your login shell ({shell}) gave no environment: {why}, so agents get the one \
-             of {whose} Bazhen was started in; once it answers, run bazhen env refresh"
+             of {whose} Bazhen was started in. Once it answers, {advice}"
         ));
     }
     let removed: Vec<String> = env

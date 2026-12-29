@@ -1402,6 +1402,41 @@ pub struct LaunchersResponse {
     #[serde(deserialize_with = "Option::deserialize")]
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
     pub problem: Option<String>,
+    /// That an agent can be started through nothing: no harness's own program is on the `PATH`
+    /// agents get, and `config.toml` names no launcher. Absent where one is found, where the daemon
+    /// can't know, and from an older one.
+    #[serde(
+        default,
+        deserialize_with = "crate::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "NoneFound"))]
+    pub none_found: Option<NoneFound>,
+}
+
+/// No harness's program was found.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "NoneFound")]
+pub struct NoneFound {
+    /// The login shell that didn't say where to look, so there may be one all the same. Absent where
+    /// it did, and where none was asked.
+    #[serde(
+        default,
+        deserialize_with = "crate::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "UnansweredShell"))]
+    pub unanswered: Option<UnansweredShell>,
+}
+
+/// A login shell that gave no environment, and why.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "UnansweredShell")]
+pub struct UnansweredShell {
+    pub shell: String,
+    pub why: String,
 }
 
 /// A session on a launcher's own computer, which a launch may go on with.
@@ -1629,6 +1664,8 @@ crate::object::objects!(
     HarnessModel,
     HarnessModelsResponse,
     ListedLauncher,
+    UnansweredShell,
+    NoneFound,
     LaunchersResponse,
     RemoteSession,
     RemoteSessionsResponse,

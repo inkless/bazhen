@@ -43,6 +43,18 @@
   color: var(--color-text-secondary);
 }
 
+.welcome-none > button {
+  margin-block-start: var(--space-8);
+}
+
+.welcome-none a {
+  color: var(--color-link);
+}
+
+.welcome-none > [role="status"] > p {
+  padding-block-start: var(--space-8);
+}
+
 @media (width < 600px) {
   .welcome {
     margin-block-start: 0;

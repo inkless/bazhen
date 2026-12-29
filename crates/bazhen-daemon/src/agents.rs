@@ -53,7 +53,7 @@ use crate::channels::Channels;
 use crate::failure::failure_detail;
 use crate::hooks::limits;
 use crate::in_force::{InForce, Live};
-use crate::launchers::Found;
+use crate::launchers::{Found, Unfound};
 use crate::layer::{Naming, PlaceAsked, ToldNow, Worktree};
 use crate::pairing::random_bytes;
 use crate::shells::{RUNTIME, ShellError, resolve_directory};
@@ -397,9 +397,21 @@ fn replayed(w: &StoreWriter<'_>, key: &str, asked: &Asked) -> Result<Option<Repl
 enum StartFailed {
     /// Nothing started: the launch is recorded failed.
     Refused(String),
+    /// Nothing started, as the harness's own program isn't there.
+    Unfound(Unfound),
     /// Its terminal's create reached the runtime, which didn't say what came of it: the agent is
     /// left launched, its token kept, for the daemon to settle once it can tell.
     Unknown(String),
+}
+
+impl StartFailed {
+    /// Why, for a person, or else for an agent.
+    fn told(&self, to_person: bool) -> String {
+        match self {
+            Self::Unfound(unfound) => unfound.told(to_person),
+            Self::Refused(why) | Self::Unknown(why) => why.clone(),
+        }
+    }
 }
 
 /// What an agent's launch needs.
@@ -692,6 +704,8 @@ struct Launching<'a> {
     /// The channel to its server, for a harness that has one.
     channel: Option<&'a Channel>,
     agent: AgentId,
+    /// Whether a person asked for it, not an agent.
+    by_person: bool,
     terminal: TerminalId,
     environment: EnvironmentId,
     cwd: String,
@@ -1365,6 +1379,7 @@ impl Agents {
         let terminal: TerminalId = minted()?;
         // Taken before the agent is recorded, so nothing else settles it while it starts.
         let _turn = self.deps.turns.take(agent.as_str()).await;
+        let by_person = by.is_none() && given.as_ref().is_none_or(|given| given.by_person);
         let recording = Recording {
             agent: agent.clone(),
             terminal: terminal.clone(),
@@ -1379,7 +1394,7 @@ impl Agents {
             launcher: found
                 .as_ref()
                 .map(|found| Through::of(found, req.launcher_digest.as_deref())),
-            by_person: by.is_none() && given.as_ref().is_none_or(|given| given.by_person),
+            by_person,
             cols: req.cols,
             rows: req.rows,
             launched_by: by.cloned(),
@@ -1389,20 +1404,18 @@ impl Agents {
         };
         let recorded = self
             .record_launch(&key, asked.clone(), recording, naming)
-            .await;
+            .await
+            .inspect_err(|_| self.deps.prompts.remove(&agent))?;
         let (recorded, wrote) = match recorded {
-            Ok(Ok(recorded)) => recorded,
-            Ok(Err(prior)) => return Ok(prior.into()),
-            Err(err) => {
-                self.deps.prompts.remove(&agent);
-                return Err(err);
-            }
+            Ok(recorded) => recorded,
+            Err(prior) => return Ok(prior.into()),
         };
         let launching = Launching {
             server,
             harness,
             channel,
             agent,
+            by_person,
             terminal,
             environment: recorded.environment,
             cwd: recorded.step.as_ref().map_or(cwd, Step::cwd),
@@ -1646,10 +1659,11 @@ impl Agents {
 
     /// Why nothing can be started for `launching`, for a person: its harness's program is missing, or
     /// takes no such effort.
-    async fn startable(&self, launching: &Launching<'_>) -> Result<(), String> {
+    async fn startable(&self, launching: &Launching<'_>) -> Result<(), StartFailed> {
         self.installed(&launching.server)
-            .map_err(|err| Failed::Harness(err).why())?;
-        self.takes_effort_late(launching).await
+            .map_err(StartFailed::Unfound)?;
+        let fits = self.takes_effort_late(launching).await;
+        fits.map_err(StartFailed::Refused)
     }
 
     /// Checks the effort of a launch whose harness's server took too long to start for
@@ -1714,7 +1728,8 @@ impl Agents {
     }
 
     /// Starts what `launched` recorded, once the folder `step` names is there, and records how it
-    /// went, answering the key with it, and what there is to say of that folder.
+    /// went, answering the key with it, and what there is to say of that folder. A failure is
+    /// answered in words for a person or for an agent, as `launching` says, and kept in an agent's.
     async fn settle_start(
         &self,
         key: &str,
@@ -1725,13 +1740,13 @@ impl Agents {
     ) -> Result<(LaunchAgentResponse, Option<String>), AgentError> {
         let agent = launching.agent.clone();
         let name = launching.name.clone();
-        let channel = launching.channel;
+        let (by_person, channel) = (launching.by_person, launching.channel);
         let prepared = self.prepared(&mut launching, step).await;
         let (started, said) = match prepared {
             Ok(said) => {
                 let started = match self.startable(&launching).await {
                     Ok(()) => self.start(launching).await,
-                    Err(why) => Err(StartFailed::Refused(why)),
+                    Err(failed) => Err(failed),
                 };
                 (started, said)
             }
@@ -1755,14 +1770,14 @@ impl Agents {
                     TerminalError::Unknown(cause),
                 ))
             }
-            Err(StartFailed::Refused(cause)) => {
-                let detail = failure_detail(&cause);
+            Err(failed) => {
+                let detail = failure_detail(&failed.told(false));
                 tracing::error!("bazhen: agent {agent} failed to launch: {detail}");
                 self.deps.prompts.remove(&agent);
                 self.failed(key, asked, launched, &detail).await?;
                 Err(AgentError::LaunchFailed {
                     agent: agent.as_str().to_owned(),
-                    why: detail,
+                    why: failure_detail(&failed.told(by_person)),
                 })
             }
         }
@@ -2023,6 +2038,7 @@ impl Agents {
             harness,
             channel,
             agent,
+            by_person: _,
             terminal,
             environment,
             cwd,
@@ -3930,6 +3946,9 @@ pub(crate) mod tests {
 
     /// How the words begin that a start gets when its program can't be found.
     pub(crate) const UNFOUND: &str = "Bazhen can't find Claude Code: ";
+    /// How they end for a person, and for an agent.
+    pub(crate) const RESTART_IT: &str = "`bazhen start`. Agents and shells keep running.";
+    pub(crate) const ASK_THEM: &str = "Only the person can do that: ask them.";
 
     /// A `PATH` of one folder, which holds a `wrapper` that runs, and no `claude`.
     pub(crate) fn no_claude() -> (TempDir, crate::env::Env) {
@@ -3957,7 +3976,6 @@ pub(crate) mod tests {
             else {
                 panic!("launched");
             };
-            assert_eq!(f.last("agent.failed")["detail"], why.as_str());
             let why = why.split_inclusive(": ").next().unwrap().to_owned();
             (why, stub.launches.lock().unwrap().len())
         };
@@ -3981,6 +3999,32 @@ pub(crate) mod tests {
                 ("no server", 1),
             ]
             .map(|(why, asked)| (why.to_owned(), asked))
+        );
+    }
+
+    #[test]
+    fn tells_an_agent_whose_start_finds_no_program_to_ask_the_person_and_keeps_that() {
+        let (_bin, env) = no_claude();
+        let told = |by_agent: bool| {
+            let f = stubbed(&StubHarness::new(pull()));
+            let by = by_agent.then(|| f.launched_by(None, "k-1"));
+            f.agents.in_force().launchers.look_in(&env);
+            let refused = runtime().block_on(f.agents.launch_as(&request("k-2"), by.as_ref()));
+            let Err(AgentError::LaunchFailed { why, .. }) = refused else {
+                panic!("launched");
+            };
+            let kept = f.last("agent.failed")["detail"]
+                .as_str()
+                .unwrap()
+                .to_owned();
+            [why, kept].map(|said| [RESTART_IT, ASK_THEM].map(|end| said.ends_with(end)))
+        };
+        assert_eq!(
+            [told(false), told(true)],
+            [
+                [[true, false], [false, true]],
+                [[false, true], [false, true]],
+            ]
         );
     }
 

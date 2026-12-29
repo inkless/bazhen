@@ -1103,6 +1103,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/NewTaskTitle.json"),
     ),
     (
+        "NoneFound.json",
+        include_str!("../../../../packages/protocol/schema/NoneFound.json"),
+    ),
+    (
         "Notebook.json",
         include_str!("../../../../packages/protocol/schema/Notebook.json"),
     ),
@@ -1997,6 +2001,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
     (
         "TurnedAwayRow.json",
         include_str!("../../../../packages/protocol/schema/TurnedAwayRow.json"),
+    ),
+    (
+        "UnansweredShell.json",
+        include_str!("../../../../packages/protocol/schema/UnansweredShell.json"),
     ),
     (
         "UnaskedVerb.json",

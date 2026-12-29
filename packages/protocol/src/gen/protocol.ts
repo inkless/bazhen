@@ -843,6 +843,9 @@ export type TuiTheme = z.infer<typeof TuiTheme>;
 export const TurnedAway = z.enum(["name_taken", "no_name"]);
 export type TurnedAway = z.infer<typeof TurnedAway>;
 
+export const UnansweredShell = z.object({ shell: z.string(), why: z.string() });
+export type UnansweredShell = z.infer<typeof UnansweredShell>;
+
 export const UnaskedVerb = z.object({ readOnly: z.boolean(), verb: z.string() });
 export type UnaskedVerb = z.infer<typeof UnaskedVerb>;
 
@@ -1097,6 +1100,9 @@ export type MessageSender = z.infer<typeof MessageSender>;
 
 export const NeedsYouFields = z.object({ approverBy: ApproverBy.optional(), approverHarness: HarnessId.optional(), approverOn: z.boolean().default(false), approverProblem: z.string().optional(), closedCount: z.number().int().min(0).max(9007199254740991), filesFolder: z.string().optional(), openCount: z.number().int().min(0).max(9007199254740991), openings: z.array(z.number().int().min(0).max(9007199254740991)), unansweredAt: z.array(Timestamp) });
 export type NeedsYouFields = z.infer<typeof NeedsYouFields>;
+
+export const NoneFound = z.object({ unanswered: UnansweredShell.optional() });
+export type NoneFound = z.infer<typeof NoneFound>;
 
 export const NotebookFolder = z.object({ below: z.string(), files: z.array(z.object({ address: z.string(), bytes: z.number().int().min(0).max(9007199254740991), kept: z.boolean(), modifiedAt: z.string().regex(new RegExp("^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$")), path: z.string() })), more: z.boolean(), path: z.string(), project: z.string().nullable(), task: FolderTask.nullable() });
 export type NotebookFolder = z.infer<typeof NotebookFolder>;
@@ -1377,7 +1383,7 @@ export type HolderHelloReply = z.infer<typeof HolderHelloReply>;
 export const KeysView = z.object({ fields: KeysFields, lists: KeysLists });
 export type KeysView = z.infer<typeof KeysView>;
 
-export const LaunchersResponse = z.object({ launchers: z.array(ListedLauncher), problem: z.string().nullable() });
+export const LaunchersResponse = z.object({ launchers: z.array(ListedLauncher), noneFound: NoneFound.optional(), problem: z.string().nullable() });
 export type LaunchersResponse = z.infer<typeof LaunchersResponse>;
 
 export const Link = z.object({ address: z.string(), id: z.string().regex(new RegExp("^link_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), labels: z.array(LinkLabel), name: z.string().nullable(), notReadSince: Timestamp.optional() });

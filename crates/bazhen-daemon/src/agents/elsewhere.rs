@@ -287,8 +287,8 @@ impl Agents {
     ) -> Result<Settled, AgentError> {
         let name = &found.name;
         check_asked(name, req)?;
-        if let Some(why) = self.in_force().launchers.unfound(ELSEWHERE) {
-            return Err(AgentError::Unavailable(why));
+        if let Some(unfound) = self.in_force().launchers.unfound(ELSEWHERE) {
+            return Err(AgentError::Unavailable(unfound.told(by.is_none())));
         }
         self.may_run(found, by, req.launcher_digest.as_deref())
             .await?;

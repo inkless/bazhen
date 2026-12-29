@@ -539,7 +539,7 @@ async fn shells(
         places: layer::Places::of(store, startup.layers).map_err(Refused::Said)?,
         harnesses: Arc::new(runner.harnesses),
         run: Arc::clone(&runner.commands),
-        worktrees: Worktrees::new(runner.commands.env(), &startup.paths),
+        worktrees: Worktrees::new(&runner.commands.env(), &startup.paths),
         live: runner.live,
         hook_built: runner.hook.is_some(),
         tokens: AgentTokens::new(run.join("agents"), startup.uid, store.clone()),
@@ -816,7 +816,7 @@ async fn run_on(
                 config: Some(PathBuf::from(&startup.paths.config)),
                 folder: Path::new(&startup.paths.data).join("programs"),
                 uid: startup.uid,
-                env: commands.env().clone(),
+                env: commands.env(),
                 origin: startup.external_origins.first().cloned(),
                 tracker: tracker.clone(),
                 stop: stop.clone(),
@@ -1113,7 +1113,7 @@ async fn let_go(
     ));
     if let Some(commands) = commands {
         crate::channels::start(shared, commands, tracker, shared.stop.token());
-        let (doctor, started) = (shared.doctor.clone(), commands.env().clone());
+        let (doctor, started) = (shared.doctor.clone(), commands.env());
         let env = move || {
             let settled = doctor.as_ref();
             settled.map_or_else(|| started.clone(), |settled| settled.current.agents())
@@ -2654,8 +2654,147 @@ mod tests {
         let echo = Arc::new(crate::env::tests::Echo);
         let (answers, envs) = looked_again("look-again-hung", &[("HANGS", "1")], echo, 1, &[]);
         assert_eq!((answers[0].0, envs.len()), (503, 0));
-        let said = answers[0].1["message"].as_str().unwrap_or_default();
-        assert!(said.ends_with("Nothing changed"), "{said}");
+        assert_eq!(
+            answers[0].1["message"],
+            "your login shell, /bin/echo-sh, didn't say where to look: it didn't answer within \
+             10 s. Nothing changed"
+        );
+    }
+
+    /// Whether the harnesses' commands and the approver run with what the login shell's files add,
+    /// and with what a refresh brought, once `asks` asked for both of a Bazhen started with neither,
+    /// whose `PATH` it is given.
+    fn own_commands_after<F>(name: &str, asks: impl FnOnce(Shared, String) -> F) -> [String; 2]
+    where
+        F: std::future::Future<Output = axum::response::Response>,
+    {
+        use bazhen_harness::RunPort as _;
+        let home = TempDir::new(name);
+        let startup = startup(home.path());
+        std::fs::create_dir_all(&startup.home).unwrap();
+        let claude = home.path().join("claude");
+        let says = r#"cat > /dev/null
+printf '{"is_error":false,"result":"%s %s"}' "${FROM_RC-none}" "${REFRESHED-none}""#;
+        std::fs::write(&claude, format!("#!/bin/sh\n{says}\n")).unwrap();
+        let runs = std::os::unix::fs::PermissionsExt::from_mode(0o700);
+        std::fs::set_permissions(&claude, runs).unwrap();
+        let path = format!("{}:/usr/bin:/bin", home.path().display());
+        let captured = crate::env::capture(
+            &[("PATH".into(), path.clone().into())],
+            &startup.settings.config.env_rules,
+            jiff::Timestamp::UNIX_EPOCH,
+        );
+        let faked = faked(&startup);
+        let doctor = Settled::of(crate::doctor::Settings {
+            exe: Path::new("/nowhere/target/release/bazhen-daemon"),
+            config: &startup.settings,
+            install: crate::holder::Install::None("no build".to_owned()),
+            capture: &captured,
+            asks: Arc::new(crate::env::tests::Echo),
+            live: faked.live.clone(),
+            hook: None,
+            notifies: false,
+            logout: nowhere(),
+        });
+        let runner = Runner {
+            commands: doctor.current.commands(),
+            doctor,
+            ..faked
+        };
+        let (_lock, (store, writer)) = prepare(&startup, QUICK.drain).unwrap();
+        let ran = runtime().block_on(async {
+            let (tracker, stop) = (TaskTracker::new(), CancellationToken::new());
+            let started = run_on(&startup, &store, runner, &tracker, &stop, served(&store));
+            let (shared, _, commands) = started.await.ok().unwrap();
+            let answer = asks(shared.clone(), path).await;
+            assert_eq!(answer.status().as_u16(), 200);
+            let argv = ["claude".to_owned()];
+            let harness = commands.run(&argv, Duration::from_secs(30)).await.unwrap();
+            let own = shared.own.as_ref().unwrap();
+            let approver = own.ask(&store, "a request").await.unwrap().unwrap();
+            let harness: serde_json::Value = serde_json::from_str(&harness.stdout).unwrap();
+            [
+                harness["result"].as_str().unwrap().to_owned(),
+                approver.text,
+            ]
+        });
+        writer.finish();
+        ran
+    }
+
+    /// What `GET /v1/launchers` says is found, of a Bazhen whose agents get a `PATH` that holds
+    /// nothing, and whose login shell, asked for it, gave no answer for `failed`.
+    fn none_found(name: &str, failed: Option<crate::env::login::Failed>) -> serde_json::Value {
+        let home = TempDir::new(name);
+        let startup = startup(home.path());
+        std::fs::create_dir_all(&startup.home).unwrap();
+        let env = [("PATH".into(), home.path().as_os_str().to_owned())];
+        let rules = &startup.settings.config.env_rules;
+        let mut captured = crate::env::capture(&env, rules, jiff::Timestamp::UNIX_EPOCH);
+        captured.asked = Some(crate::env::LoginShell {
+            shell: "/bin/zsh".to_owned(),
+            fallback: failed.map(|why| crate::env::Fallback { why, inside: None }),
+        });
+        let faked = faked(&startup);
+        faked.live.now().launchers.look_in(&captured.env);
+        let doctor = Settled::of(crate::doctor::Settings {
+            exe: Path::new("/nowhere/target/release/bazhen-daemon"),
+            config: &startup.settings,
+            install: crate::holder::Install::None("no build".to_owned()),
+            capture: &captured,
+            asks: Arc::new(crate::env::tests::Echo),
+            live: faked.live.clone(),
+            hook: None,
+            notifies: false,
+            logout: nowhere(),
+        });
+        let runner = Runner { doctor, ..faked };
+        let (_lock, (store, writer)) = prepare(&startup, QUICK.drain).unwrap();
+        let (_, mut listed) = runtime().block_on(async {
+            let (tracker, stop) = (TaskTracker::new(), CancellationToken::new());
+            let started = run_on(&startup, &store, runner, &tracker, &stop, served(&store));
+            let (shared, ..) = started.await.ok().unwrap();
+            answered(crate::agent_routes::launchers(axum::extract::State(shared))).await
+        });
+        writer.finish();
+        listed["noneFound"].take()
+    }
+
+    #[test]
+    fn tells_the_page_that_no_program_is_found_and_when_the_login_shell_didn_t_say_where_to_look() {
+        let failed = Some(crate::env::login::Failed::TimedOut);
+        assert_eq!(
+            [
+                none_found("none-found", None),
+                none_found("no-answer", failed)
+            ],
+            [
+                serde_json::json!({}),
+                serde_json::json!({
+                    "unanswered": { "shell": "/bin/zsh", "why": "it didn't answer within 10 s" }
+                })
+            ]
+        );
+    }
+
+    #[test]
+    fn looking_again_has_the_harnesses_commands_and_the_approver_run_in_what_it_found() {
+        let ran = own_commands_after("own-look-again", |shared, _| {
+            let device = "dev_0190a7b2c3d47e8f9a0b1c2d3e4f5a6b";
+            let device = bazhen_protocol::ids::DeviceId::parse(device).unwrap();
+            let device = Ok(crate::paired::PairedDevice(device));
+            crate::doctor::look_again(axum::extract::State(shared), device)
+        });
+        assert_eq!(ran, ["1 none", "1 none"]);
+    }
+
+    #[test]
+    fn a_refresh_leaves_the_harnesses_commands_and_the_approver_in_what_they_had() {
+        let ran = own_commands_after("own-refresh", |shared, path| {
+            let body = serde_json::json!({ "env": { "PATH": path, "REFRESHED": "1" } });
+            crate::doctor::refresh_env(axum::extract::State(shared), body.to_string().into())
+        });
+        assert_eq!(ran, ["none none", "none none"]);
     }
 
     #[test]
