@@ -9,7 +9,7 @@ use bazhen_protocol::stream::AttachmentMode;
 use bazhen_testkit::fake_responses::{FAKE_QUESTION, FakeResponses};
 use serde_json::json;
 
-use crate::support::{Daemon, Res, UP, terminal, tool_outputs, wait_within};
+use crate::support::{Daemon, Res, UP, requests_on, terminal, tool_outputs, wait_within};
 
 /// Why the human denies a request.
 const DENIED_FOR: &str = "Use the staging copy instead.";
@@ -197,13 +197,19 @@ fn answers_the_agents_question_from_the_inbox_the_humans_text_going_back_as_the_
     let run = || -> Res<_> {
         let launched = daemon.launch_codex("codex-asker", None)?;
         daemon.prompt(&launched, "[[fake:ask]]")?;
-        wait_within("the model asked", UP, || {
-            Ok(model.requests().iter().any(|r| r.contains("[[fake:ask]]")))
+        // Codex's request for a title carries the prompt too, offers no tools, and may come first.
+        let thread = daemon.session_of(launched.agent_id.as_str())?;
+        let turn = || {
+            let mut turns = requests_on(&model, &thread).into_iter();
+            turns.find(|r| r.contains("[[fake:ask]]"))
+        };
+        wait_within("the model asked in the agent's turn", UP, || {
+            Ok(turn().is_some())
         })?;
         // Codex answers the call itself where the tool isn't allowed: say what it made of the
         // call rather than time out on an item that never opens.
-        let offered = model.requests().iter().any(|r| {
-            serde_json::from_str::<serde_json::Value>(r)
+        let offered = turn().is_some_and(|r| {
+            serde_json::from_str::<serde_json::Value>(&r)
                 .ok()
                 .and_then(|r| r.get("tools").cloned())
                 .is_some_and(|t| t.to_string().contains(r#""name":"request_user_input""#))
