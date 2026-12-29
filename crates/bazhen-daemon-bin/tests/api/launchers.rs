@@ -1,16 +1,24 @@
 //! Claude Code started through a launcher config.toml names: a wrapper of the test's own, which
 //! refuses the option a wrapper may need for itself.
 
+#[cfg(target_os = "linux")]
+use std::collections::BTreeSet;
 use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
 use std::time::Duration;
 
 use bazhen_holder_proto::body::Signal;
+#[cfg(target_os = "linux")]
+use bazhen_protocol::agents::LaunchAgentResponse;
 use bazhen_protocol::agents::{ActivityValue, AgentState, LaunchersResponse};
 use bazhen_protocol::mail::{AttentionKind, MailboxState};
+#[cfg(target_os = "linux")]
+use bazhen_protocol::shells::TuiTheme;
 use bazhen_testkit::fake_anthropic::FakeAnthropic;
 use serde_json::json;
 
+#[cfg(target_os = "linux")]
+use crate::launch::{TURNS, colours};
 use crate::support::{Daemon, Res, UP, printed_after, terminal, wait_within};
 
 /// Past a turn that runs a tool once allowed.
@@ -144,6 +152,73 @@ fn an_agent_started_through_a_wrapper_gets_mail_asks_the_inbox_and_goes_through_
         (200, true, true, true),
         "respawned, its launcher shown, and both tools run once allowed"
     );
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn an_agent_through_a_wrapper_follows_light_and_dark_once_restarted_with_its_claude_code_on_auto() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeAnthropic::start().unwrap();
+    let daemon = daemon(&model, "exec").unwrap();
+    let run = || -> Res<()> {
+        let launch = |key: &str| -> Res<_> {
+            let launched = daemon.launch_agent_with(json!({
+                "idempotencyKey": key,
+                "launcher": "gateway",
+                "launcherDigest": shown(&daemon)?,
+            }))?;
+            daemon.takes_typing(&launched, "x")?;
+            Ok(launched)
+        };
+        let seen = |launched: &LaunchAgentResponse| -> Res<BTreeSet<String>> {
+            Ok(colours(&daemon.styled_screen(&terminal(launched)?)?))
+        };
+        daemon.choose_theme("light")?;
+        let agent = launch("before")?;
+        let dark = seen(&agent)?;
+        daemon.claude_settings(json!({ "theme": "auto" }))?;
+        let after = launch("after")?;
+        let light = seen(&after)?;
+        let theme = |of: &LaunchAgentResponse| -> Res<TuiTheme> {
+            Ok(daemon.shown_agent(of.agent_id.as_str())?.theme)
+        };
+        assert_eq!(
+            (theme(&agent)?, theme(&after)?),
+            (TuiTheme::Dark, TuiTheme::Light),
+            "the themes of the terminals of one started before auto was chosen and one after"
+        );
+
+        // A restart goes on with a conversation, so it has one first.
+        let id = agent.agent_id.as_str();
+        daemon.prompt(&agent, "hello there")?;
+        wait_within("the answer in the transcript", UP, || {
+            Ok(daemon.transcript(id)?.contains(r#""type":"assistant""#))
+        })?;
+        daemon.doing_becomes(id, ActivityValue::Idle, UP)?;
+        let restarted = daemon.bazhen(&["agents", "restart", id])?;
+        assert_eq!(restarted.code, Some(0), "{}", restarted.stderr);
+        daemon.takes_typing(&agent, "y")?;
+        // Whether it has colours only the one theme has, and ones only the other has. Each is
+        // compared before the next wait, so one that never turns fails within falsify's limit.
+        let turns_to = |own: &BTreeSet<String>, others: &BTreeSet<String>| -> Res<_> {
+            let mut drawn = (false, false);
+            let _ = wait_within("only the colours of the theme", TURNS, || {
+                let now = seen(&agent)?;
+                let has = |of: &BTreeSet<String>, not: &BTreeSet<String>| {
+                    of.difference(not).any(|colour| now.contains(colour))
+                };
+                drawn = (has(own, others), has(others, own));
+                Ok(drawn == (true, false))
+            });
+            Ok(drawn)
+        };
+        assert_eq!(turns_to(&light, &dark)?, (true, false), "restarted");
+        daemon.choose_theme("dark")?;
+        assert_eq!(turns_to(&dark, &light)?, (true, false), "at work");
+        Ok(())
+    };
+    daemon.explained(run()).unwrap();
 }
 
 /// How the reminder Bazhen ships for a memory that was shortened begins.
