@@ -190,8 +190,9 @@ fn default_run(i: &Inputs) -> String {
     }
 }
 
-/// The longest a stopping daemon takes to drain its connections. It removes its socket as its drain
-/// begins, just before it stops listening, and holds its start-up lock to the end.
+/// What a stopping daemon gives its connections, its terminals' streams and its work, together, to
+/// end. It removes its socket as it begins to drain its connections, just before it stops listening,
+/// and holds its start-up lock until its process has gone.
 pub const DRAIN: Duration = Duration::from_secs(5);
 
 /// How long a start or a `stop` waits on a lock another daemon holds without answering: a drain,
