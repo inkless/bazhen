@@ -3914,6 +3914,45 @@ test-e2e: lint
             .is_some_and(|w| w.starts_with(['$', '{', '<']))
     }
 
+    /// This crate's unit tests, the ones here among them, as `READERS` and `WEB_READ_BY` name them.
+    const HERE: &str = "bazhen-xtask::bin/bazhen-xtask";
+
+    /// The tracked files the tests here read for the targets they make and the scripts they name.
+    /// Of the web's, only those whose change runs these tests: what they found in another would
+    /// show on main alone. A page makes no target, and its config, which imports scripts, is read.
+    fn scanned() -> Vec<String> {
+        let mut files = tracked(&["."]);
+        files.retain(|file| {
+            !in_web(file)
+                || WEB_READ_BY
+                    .iter()
+                    .any(|(read, by)| *by == HERE && file.starts_with(read))
+        });
+        files
+    }
+
+    #[test]
+    fn scans_of_the_web_only_the_files_whose_change_runs_the_scan() {
+        let files = scanned();
+        let unrun: Vec<&String> = files
+            .iter()
+            .filter(|file| in_web(file))
+            .filter(|file| match on_pr(&[file.as_str()]).rust {
+                Rust::Only(run) => !run.contains(HERE),
+                Rust::All => false,
+            })
+            .collect();
+        assert!(unrun.is_empty(), "{unrun:#?}");
+        // Controls: the web's one file that imports scripts, and files beside the web's.
+        for file in [
+            "apps/web/vite.config.ts",
+            "scripts/check.sh",
+            "crates/bazhen-test-real/src/args.rs",
+        ] {
+            assert!(files.iter().any(|f| f == file), "{file} isn't read");
+        }
+    }
+
     /// The files the scan passes over, as text other code checks, which start no process: each
     /// Rust file here names no `Command`, which the test checks, and a `.toml` is data.
     const MAKE_AS_TEXT: [&str; 6] = [
@@ -3927,7 +3966,7 @@ test-e2e: lint
 
     /// The files where the scan reads `make` before a word worked out as the program runs, each
     /// with why that makes no target the scan misses.
-    const MAKE_UNREAD: [(&str, &str); 8] = [
+    const MAKE_UNREAD: [(&str, &str); 7] = [
         (
             "crates/bazhen-daemon/src/run.rs",
             "says it can't make a directory",
@@ -3945,10 +3984,6 @@ test-e2e: lint
             "stubs make in a shell to test a step",
         ),
         (
-            "scripts/token-source.ts",
-            "says what a token's components make",
-        ),
-        (
             "scripts/check.sh",
             "makes the steps a Makefile line passes it, which `makes_first` reads from that line",
         ),
@@ -3964,7 +3999,7 @@ test-e2e: lint
     )];
 
     /// Every target of the Makefile `text` that a gated job could make: those its steps name,
-    /// those any tracked file names to make, and what each of them makes in turn. A file in
+    /// those any file of `scanned` names to make, and what each of them makes in turn. A file in
     /// `MAKE_QUOTED` counts as making each target it quotes outside its tests; one that makes a target it works out
     /// and is in neither that nor `MAKE_UNREAD` fails the test. A script `SCRIPTS` places for the
     /// check job alone is passed over, as `places_each_script_by_what_reads_it` holds no gated job
@@ -3987,7 +4022,7 @@ test-e2e: lint
                 roots.insert(target);
             }
         }
-        for file in tracked(&["."]) {
+        for file in scanned() {
             let skipped = file == "Makefile"
                 || MAKE_AS_TEXT.contains(&file.as_str())
                 || script(&file) == Some(CHECK)
@@ -4130,8 +4165,8 @@ test-e2e: lint
                 .any(|dir| file.starts_with(dir))
             || !file.contains('/');
         // This file's tables and guards read every script, as xtask's reader in `READERS` says.
-        // The web client and the design are read by vite, which `make dev` and e2e run, and
-        // `Reach` can't say api: a script they name runs everything.
+        // The web client's config is read by vite, which `make dev` and e2e run, and `Reach` can't
+        // say api: a script it names runs everything.
         if unread {
             ScriptReader::Unread
         } else if file == "crates/bazhen-xtask/src/affected.rs" {
@@ -4141,17 +4176,10 @@ test-e2e: lint
                 vec![rest.split('/').next().unwrap_or_default().to_owned()],
                 false,
             )
-        } else if file.starts_with("apps/") || file.starts_with("design/") {
+        } else if file.starts_with("apps/") {
             ScriptReader::Unknown
         } else if file.starts_with("tests/e2e/") {
             ScriptReader::By(Vec::new(), true)
-        } else if in_web(file) {
-            let crates = WEB_READ_BY
-                .iter()
-                .filter(|(at, _)| file.starts_with(at))
-                .map(|(_, krate)| (*krate).to_owned())
-                .collect();
-            ScriptReader::By(crates, false)
         } else if let Some(reach) = script(file) {
             ScriptReader::By(
                 reach.crates.iter().map(|k| (*k).to_owned()).collect(),
@@ -4274,11 +4302,11 @@ test-e2e: lint
             .filter(|f| !in_web(f))
             .filter_map(|f| script(f).map(|reach| (*f, reach)))
             .collect();
-        for file in &files {
-            let Ok(text) = fs::read_to_string(root.join(file)) else {
+        for file in scanned() {
+            let Ok(text) = fs::read_to_string(root.join(&file)) else {
                 continue;
             };
-            wrong.extend(misread(file, &text, &placed));
+            wrong.extend(misread(&file, &text, &placed));
         }
         wrong.extend(run_by_gated_jobs(&files, &placed));
         assert!(wrong.is_empty(), "{wrong:#?}");

@@ -269,8 +269,19 @@ impl Drop for Scene {
 
 impl Scene {
     fn new(name: &str) -> Res<Self> {
-        let dir = std::env::temp_dir().join(format!("bz-joined-{name}-{}", std::process::id()));
-        fs::create_dir_all(&dir)?;
+        let mut n = 0;
+        let dir = loop {
+            let own = format!("bz-joined-{name}-{}-{n}", std::process::id());
+            let dir = std::env::temp_dir().join(own);
+            match fs::create_dir(&dir) {
+                // Left by a test that was killed, in a process of the same number.
+                Err(taken) if taken.kind() == ErrorKind::AlreadyExists => n += 1,
+                made => {
+                    made?;
+                    break dir;
+                }
+            }
+        };
         // Links, so no test writes a program: one still open for writing can't be started.
         symlink(SCREEN, dir.join("opencode"))?;
         Ok(Self(dir))
@@ -973,7 +984,8 @@ fn opens_two_at_once_whether_the_command_lets_them_join_or_refuses_the_second() 
         server.holds("ses_one", None);
         server.holds("ses_two", None);
         scene.leads_to(&server, None)?;
-        scene.write("slow", "")?;
+        // The first to ask is held until the second has asked too, or was refused.
+        scene.write("holds", "")?;
         if refuses {
             scene.write("alone", "")?;
         }
