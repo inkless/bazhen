@@ -239,7 +239,7 @@ impl Git {
     }
 
     /// Whether a repository of its own is checked out in `checkout` in a submodule's place.
-    async fn has_submodule(&self, checkout: &str) -> Result<bool, Error> {
+    pub(crate) async fn has_submodule(&self, checkout: &str) -> Result<bool, Error> {
         let args = ["ls-files", "--stage", "-z"];
         let out = self.output(checkout, &args, "", ASK).await?;
         if out.code != Some(0) {
@@ -255,7 +255,7 @@ impl Git {
     }
 
     /// What is changed in `checkout` and in no commit.
-    async fn changed(&self, checkout: &str) -> Result<Option<String>, Error> {
+    pub(crate) async fn changed(&self, checkout: &str) -> Result<Option<String>, Error> {
         // A submodule's own state is asked of it by a git that runs in it, with its settings.
         let args = [
             "status",

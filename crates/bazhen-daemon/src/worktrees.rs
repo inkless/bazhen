@@ -325,7 +325,9 @@ pub(crate) mod held {
             timeout: Duration,
         ) -> BoxFuture<'a, Result<Output, RunError>> {
             Box::pin(async move {
-                self.gate.acquire().await.unwrap().forget();
+                if argv.iter().any(|word| word == "add") {
+                    self.gate.acquire().await.unwrap().forget();
+                }
                 self.plain.run_holding(argv, held, timeout).await
             })
         }

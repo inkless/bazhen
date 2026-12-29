@@ -1618,7 +1618,7 @@ mod tests {
         let work = runtime.spawn_blocking(move || {
             begun.send(()).unwrap();
             // Longer than the store takes to close, also on a busy disk.
-            std::thread::sleep(Duration::from_secs(8));
+            std::thread::sleep(Duration::from_secs(6));
         });
         begins.recv().unwrap();
         end(runtime, writer, Duration::from_millis(100));

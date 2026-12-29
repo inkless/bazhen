@@ -52,7 +52,7 @@ impl Repo {
     }
 
     /// The names of what is in the folder of LK-1's worktrees, sorted.
-    fn beside_it(&self) -> Vec<String> {
+    pub(super) fn beside_it(&self) -> Vec<String> {
         let held = std::fs::read_dir(self.dir.join("trees/LK-1"));
         let mut names: Vec<_> = held
             .into_iter()
