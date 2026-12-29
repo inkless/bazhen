@@ -12,14 +12,15 @@ use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
+use bazhen_client::layout::Layout;
 use bazhen_harness::{BoxFuture, ChannelPort, Harness, Output, RunError, RunPort, ServerId};
 use bazhen_host_guard::scope::under_user_manager;
 use bazhen_host_guard::{Ended, run_kept};
 use bazhen_protocol::agents::{HarnessId, UnansweredShell};
 use bazhen_protocol::daemon::{
     AgentShell, AgentsSettings, AskedShell, CapturedEnv, Codex, ConfigFile, DoctorResponse,
-    EnvRefreshRequest, EnvRefreshResponse, EnvSource, ErrorCode, HookClient, Notifications,
-    OriginsFrom, SocketConnections, ToolCalls, Web,
+    EnvRefreshRequest, EnvRefreshResponse, EnvSource, ErrorCode, HookClient, Installed,
+    Notifications, OriginsFrom, SocketConnections, ToolCalls, Web,
 };
 use bazhen_protocol::edge::edge;
 use bazhen_protocol::ids::AgentId;
@@ -35,6 +36,7 @@ use crate::env::{Answered, Asks, Capture, Env, EnvRules, LoginShell, Refreshed, 
 use crate::holder::{Install, holder_doctor};
 use crate::hook_link::InstalledHook;
 use crate::in_force::Live;
+use crate::installed::installed;
 use crate::launchers::Started;
 use crate::paired::{NotPaired, PairedDevice};
 use crate::peer::{PeerRead, PeerSocket, Peers};
@@ -45,6 +47,8 @@ use crate::terminals::Terminals;
 #[derive(Debug, Clone)]
 pub(crate) struct Settled {
     pub(crate) hook_client: HookClient,
+    /// Who installed this Bazhen, as its folder said when it started; none for a checkout.
+    pub(crate) installed: Option<Installed>,
     pub(crate) config: ConfigFile,
     pub(crate) agents: AgentsSettings,
     pub(crate) web: Web,
@@ -346,20 +350,22 @@ pub(crate) struct Settings<'a> {
 }
 
 /// The hook client agents run beside this daemon: the copy of `bazhen-hook` this start
-/// installed, or, before one is built, the curl script in the crate's source.
-fn hook_client(exe: &Path, hook: Option<&InstalledHook>) -> HookClient {
+/// installed; or, in a checkout before one is built, the curl script in the crate's source; or, in an
+/// install without one, where it should be.
+fn hook_client(layout: &Layout, hook: Option<&InstalledHook>) -> HookClient {
     if let Some(hook) = hook {
         return HookClient {
             path: hook.client.to_string_lossy().into_owned(),
             fallback: false,
         };
     }
-    let dir = exe.parent().unwrap_or_else(|| Path::new("/"));
+    let path = layout.beside(if layout.is_install() {
+        "bazhen-hook"
+    } else {
+        "../../crates/bazhen-hook/bazhen-hook.sh"
+    });
     HookClient {
-        path: dir
-            .join("../../crates/bazhen-hook/bazhen-hook.sh")
-            .to_string_lossy()
-            .into_owned(),
+        path: path.to_string_lossy().into_owned(),
         fallback: true,
     }
 }
@@ -368,8 +374,10 @@ impl Settled {
     pub(crate) fn of(settings: Settings<'_>) -> Self {
         let config = &settings.config.config;
         let capture = settings.capture;
+        let layout = Layout::of(settings.exe);
         Self {
-            hook_client: hook_client(settings.exe, settings.hook),
+            hook_client: hook_client(&layout, settings.hook),
+            installed: installed(&layout),
             config: ConfigFile {
                 path: settings.config.config_file.path.clone(),
                 found: settings.config.config_file.found,
@@ -738,9 +746,7 @@ pub(crate) async fn doctor(
         protocol_id: shared.health.protocol_id.clone(),
         runtimes,
         hook_client: settled.hook_client,
-        // This daemon reads its callers without the peer reader's program, so says nothing of
-        // one, as a daemon older than it.
-        peer_reader: Nullable::Absent,
+        installed: settled.installed,
         agent_cli: Some(agent_cli),
         config: settled.config,
         agents: settled.agents,

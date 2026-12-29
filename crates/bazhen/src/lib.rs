@@ -299,6 +299,7 @@ start --login-env is what Bazhen's desktop app runs. It finds Bazhen's home by t
 shell has, never by the app's own, and prints where Bazhen answers as one line of JSON.";
 
 const HELP_USAGE: &str = "usage: bazhen [<command>] --help
+  bazhen --version
 --help runs nothing: it prints all of this, or with a command only the part that command is in, as
 bazhen agents send --help prints that of bazhen agents.";
 
@@ -557,9 +558,15 @@ fn not_running(socket: &paths::Socket, in_thread: bool) -> String {
 }
 
 /// Runs the command line this process was given.
-pub fn main() -> ExitCode {
+pub fn main(version: &str) -> ExitCode {
     let mut out = Out::default();
-    ExitCode::from(run(std::env::args_os().skip(1).collect(), &mut out).code())
+    let args: Vec<OsString> = std::env::args_os().skip(1).collect();
+    // It asks no daemon, whose version `bazhen status` says.
+    if args == ["--version"] {
+        out.line(&format!("bazhen {version}"));
+        return ExitCode::SUCCESS;
+    }
+    ExitCode::from(run(args, &mut out).code())
 }
 
 fn run(args: Vec<OsString>, out: &mut Out) -> Exit {

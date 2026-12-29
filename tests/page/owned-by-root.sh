@@ -1,6 +1,6 @@
 #!/bin/sh
-# Builds a daemon that carries its page, puts it with the other programs in a folder root owns, as a
-# package does, and runs its tests: `tests/page/owned-by-root.sh <user>`, as root, which builds and
+# Builds a daemon that carries its page, puts it with the other programs in one flat folder root owns,
+# as a package does, and runs its tests: `tests/page/owned-by-root.sh <user>`, as root, which builds and
 # tests as <user>. The tests find the folder in BZ_ROOTS_PROGRAMS.
 set -eu
 
@@ -21,7 +21,7 @@ as_me() {
 }
 
 as_me make page-programs
-install -D -o root -g root -t "$programs/target/release" \
-  target/release/bazhen target/release/bazhen-daemon target/release/bazhen-hook
-install -D -o root -g root -t "$programs/target/release-holder" target/release-holder/bazhen-holder
+install -D -o root -g root -t "$programs" target/release/bazhen target/release/bazhen-daemon \
+  target/release/bazhen-hook target/release-holder/bazhen-holder
+echo '{"by":"homebrew"}' >"$programs/install.json"
 as_me BZ_ROOTS_PROGRAMS="$programs" make test-page

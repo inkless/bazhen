@@ -100,7 +100,7 @@ fn unlaunched(
             launchers: crate::agents::tests::gateway(&["wrapper", "claude"]),
             ..Default::default()
         }),
-        hook_built: true,
+        no_hook: None,
         turns: Arc::default(),
         tokens: AgentTokens::new(run.join("agents"), uid, store.clone()),
         prompts: prompts::daemon_prompts(&run, uid),

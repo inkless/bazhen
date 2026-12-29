@@ -327,7 +327,6 @@ test-line: ## The desktop app's line to that computer, over ssh: a sandbox only,
 .PHONY: page-programs
 page-programs:
 	$(MAKE) build-daemon-packed
-	$(MAKE) build-cli
 	$(MAKE) build-holder-release
 
 # On the release builds, and in the folder of root's, that tests/page/owned-by-root.sh makes first.
@@ -410,8 +409,10 @@ build-daemon: ## The Rust daemon's release build
 
 # The daemon as it is installed, its page in its own program: the web build, once it has passed the
 # kill check (scripts/page-check.ts). It takes the place of build-daemon's until that runs again.
+# The CLI is built with it, as both say the commit they were built from. No other build says it: each
+# commit would link them again, which takes most of a minute.
 .PHONY: build-daemon-packed
-build-daemon-packed: ## The Rust daemon's release build with the web app in it, checked first
+build-daemon-packed: ## The Rust daemon's release build with the web app in it, checked first, and the CLI
 	$(MAKE) web-build
 	exec scripts/build-daemon-packed.sh $(value ARGS)
 
@@ -425,8 +426,8 @@ build-engine: ## The holder engine's release build
 	exec cargo build --release --quiet --locked -p bazhen-holder-engine $(value ARGS)
 
 .PHONY: build-hook
-build-hook: ## The hook client and the peer reader's release builds
-	exec cargo build --release --quiet --locked -p bazhen-hook -p bazhen-peer $(value ARGS)
+build-hook: ## The hook client's release build
+	exec cargo build --release --quiet --locked -p bazhen-hook $(value ARGS)
 
 .PHONY: build-holder
 build-holder: ## The holder's, its engine's and the chaos tests' stand-in daemon's debug builds

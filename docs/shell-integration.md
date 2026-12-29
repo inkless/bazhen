@@ -40,8 +40,9 @@ It is off by default, because a command line can hold a secret: `export TOKEN=â€
    test -n "$BAZHEN_SHELL_INTEGRATION"; and test -r "$BAZHEN_SHELL_INTEGRATION/fish"; and source "$BAZHEN_SHELL_INTEGRATION/fish"
    ```
 
-The integration needs the `bazhen-hook` client (`make build-hook`). Without it, the daemon says
-so at start and shells report nothing.
+The integration needs the `bazhen-hook` client beside the daemon. Without it, the daemon says so at
+start and shells report nothing: in a checkout, `make build-hook` builds it; an install without it is
+broken, so install Bazhen again.
 
 ## Restarting with the last command
 

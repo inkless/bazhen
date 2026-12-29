@@ -72,6 +72,22 @@ fn prints_every_verbs_usage_for_no_verb_one_it_doesnt_know_or_one_with_no_namesp
     Ok(())
 }
 
+/// What this build of the CLI says it is, before the commit it may add.
+const NUMBER: &str = concat!("bazhen ", env!("CARGO_PKG_VERSION"));
+
+#[test]
+fn says_its_version_asking_no_daemon_and_takes_no_other_word_with_it() -> Res<()> {
+    let s = Scene::new()?;
+    let said = s.bazhen(&["--version"])?;
+    let line = said.stdout.trim_end();
+    let commit = line.strip_prefix(NUMBER).ok_or(line.to_owned())?;
+    assert_eq!((said.code, said.stderr.as_str()), (0, ""));
+    assert!(commit.is_empty() || commit.starts_with('+'), "{line}");
+    assert_eq!(s.daemon.routes(), Vec::<String>::new());
+    assert_eq!(s.bazhen(&["status", "--version"])?.code, 2);
+    Ok(())
+}
+
 /// An agent reads the part it needs, not all of it, and no command runs for it.
 #[test]
 fn prints_with_help_the_part_of_the_usage_the_command_is_in_and_runs_nothing() -> Res<()> {

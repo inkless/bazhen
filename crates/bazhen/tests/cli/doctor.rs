@@ -259,27 +259,86 @@ fn warns_when_codexs_app_server_cant_be_told_for_one() -> Res<()> {
 }
 
 #[test]
-fn says_which_program_reads_who_calls_and_which_bazhen_agents_find_warning_when_wrong() -> Res<()> {
+fn says_who_installed_bazhen_and_where_or_what_is_wrong_with_what_should_say_it() -> Res<()> {
     let s = Scene::new()?;
-    let found = doctored(
-        &s,
-        json!({ "peerReader": { "path": "/r/target/release/bazhen-peer" } }),
-    )?;
-    says(
-        &found.stdout,
-        &[
-            "hook client: /repo/target/release/bazhen-hook",
-            "peer reader: /r/target/release/bazhen-peer",
-        ],
-    )?;
-    let none = doctored(&s, json!({ "peerReader": null }))?;
-    says(
-        &none.stdout,
-        &[
-            "peer reader: none",
-            "  warning: the daemon can't read which process calls on its socket, so a call from inside an agent that presents nothing passes as yours; make build builds bazhen-peer, so this install is incomplete",
-        ],
-    )?;
+    for (by, said) in [
+        ("app", "the desktop app"),
+        ("homebrew", "Homebrew"),
+        ("npm", "npm"),
+        ("cargo", "Cargo"),
+        ("archive", "hand, from an archive"),
+    ] {
+        let installed = json!({ "installed": { "folder": "/opt/bazhen", "by": by } });
+        let line = format!("installed by: {said}, in /opt/bazhen");
+        let out = doctored(&s, installed)?.stdout;
+        assert_eq!(
+            after(&out, &line),
+            Some("holder: healthy holder/1.2"),
+            "{out}"
+        );
+    }
+    let unknown = doctored(&s, json!({ "installed": { "folder": "/opt/bazhen" } }))?.stdout;
+    let line = "installed by: not known, in /opt/bazhen";
+    assert_eq!(
+        after(&unknown, line),
+        Some("holder: healthy holder/1.2"),
+        "{unknown}"
+    );
+    let problem = "/opt/bazhen/install.json names nobody this Bazhen knows";
+    let broken = json!({ "installed": { "folder": "/opt/bazhen", "problem": problem } });
+    let broken = doctored(&s, broken)?.stdout;
+    let warned =
+        format!("  warning: {problem}, so this install of Bazhen is broken: install Bazhen again");
+    assert_eq!(after(&broken, line), Some(warned.as_str()), "{broken}");
+    Ok(())
+}
+
+/// What doctor says of an install, by what is missing from it, to the person or to an agent: which
+/// file, and never to build it.
+#[test]
+fn says_of_a_program_missing_from_an_install_to_install_again_and_to_an_agent_to_ask() -> Res<()> {
+    let s = Scene::new()?;
+    let lacking = json!({
+        "installed": { "folder": "/opt/bazhen", "by": "archive" },
+        "hookClient": { "path": "/opt/bazhen/bazhen-hook", "fallback": true },
+        "agentCli": { "expected": null, "onPath": null },
+        "web": {
+            "externalOrigins": [],
+            "app": null,
+            "appRefused": "/opt/bazhen/bazhen-daemon has no page in it",
+        },
+    });
+    doctored(&s, lacking)?;
+    for (env, mend) in [
+        (&[][..], ": install Bazhen again"),
+        (
+            &[("BAZHEN_AGENT_ID", "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d")][..],
+            ". Only the person can mend that: ask them.",
+        ),
+    ] {
+        let out = s.bazhen_with(&["doctor"], env)?.stdout;
+        let broken = format!("so this install of Bazhen is broken{mend}");
+        let hook = format!(
+            "  warning: no agent can be started: /opt/bazhen/bazhen-hook isn't there, {broken}"
+        );
+        let cli = format!("  warning: /opt/bazhen/bazhen isn't there, {broken}");
+        let page =
+            format!("web app: not served: /opt/bazhen/bazhen-daemon has no page in it, {broken}");
+        assert_eq!(
+            after(&out, "hook client: none"),
+            Some(hook.as_str()),
+            "{out}"
+        );
+        assert_eq!(after(&out, "agent CLI: none"), Some(cli.as_str()), "{out}");
+        assert!(out.lines().any(|line| line == page), "{out}");
+        assert!(!out.contains("make "), "{out}");
+    }
+    Ok(())
+}
+
+#[test]
+fn says_which_bazhen_agents_find_warning_when_wrong() -> Res<()> {
+    let s = Scene::new()?;
     let cli: &[(Value, &[&str])] = &[
         (
             json!({ "expected": "/r/bazhen", "onPath": "/r/bazhen" }),

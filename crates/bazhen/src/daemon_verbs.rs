@@ -1,11 +1,13 @@
 //! The verbs on the daemon itself: start it, stop it, say how it is, refresh the environment it
 //! gives agents, and pair and list the browsers that may reach it.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
+use bazhen_client::Caller;
+use bazhen_client::layout::{Layout, Reader, program};
 use bazhen_client::paths::LOCK_WAIT;
 use bazhen_protocol::agents::StateSnapshot;
 use bazhen_protocol::daemon::{
@@ -150,13 +152,27 @@ fn run_daemon(verb: &str, command: &str, p: &Parsed, out: &mut Out) -> Exit {
 
 /// The daemon's program, for `command` to run; none, and said, where it isn't built.
 fn daemon_program(command: &str, out: &mut Out) -> Option<Command> {
-    let bin = beside(DAEMON_BIN).filter(|bin| bin.is_file());
-    if bin.is_none() {
-        out.err(&format!(
-            "{command} runs the {DAEMON_BIN} built beside it, and finds none: `make build-daemon` builds it"
-        ));
+    let layout = match program() {
+        Ok(program) => Layout::of(&program),
+        Err(err) => {
+            out.err(&format!("bazhen can't find itself: {err}"));
+            return None;
+        }
+    };
+    let bin = layout.beside(DAEMON_BIN);
+    if bin.is_file() {
+        return Some(Command::new(bin));
     }
-    bin.map(Command::new)
+    let reader = Reader::of(&Caller::from_env());
+    out.err(&layout.broken_without(&bin, reader).map_or_else(
+        || {
+            format!(
+                "{command} runs the {DAEMON_BIN} built beside it, and finds none: `make build-daemon` builds it"
+            )
+        },
+        |broken| format!("{command} needs its daemon: {broken}"),
+    ));
+    None
 }
 
 /// Runs `daemon` for `command`, and exits as it does.
@@ -171,12 +187,6 @@ fn exits_as(daemon: &mut Command, command: &str, out: &mut Out) -> Exit {
             Exit::Failed
         }
     }
-}
-
-/// `name` in the directory this binary is in, symlinks resolved.
-fn beside(name: &str) -> Option<PathBuf> {
-    let exe = std::env::current_exe().ok()?.canonicalize().ok()?;
-    exe.parent().map(|dir| dir.join(name))
 }
 
 /// Idempotent: a daemon that isn't running is already stopped. One that holds the start-up lock
@@ -514,6 +524,7 @@ pub(crate) fn devices(
 #[cfg(test)]
 mod tests {
     use std::os::unix::net::UnixListener;
+    use std::path::PathBuf;
     use std::thread;
 
     use bazhen_client::paths::lock_of;

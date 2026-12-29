@@ -345,12 +345,52 @@ impl Daemon {
         Ok(daemon)
     }
 
-    /// As `released`, running the daemon at `program`, where it is, with what is beside it.
+    /// The release builds as an install has them: flat in `folder`, with no checkout near them, and
+    /// started by `bazhen start`. The agents' `bazhen` is a link to the one there.
     #[cfg(target_os = "linux")]
-    pub(crate) fn released_at(program: &Path) -> Res<Self> {
-        let mut daemon = Self::released()?;
-        daemon.binary = program.to_path_buf();
-        Ok(daemon)
+    pub(crate) fn installed_at(folder: &Path) -> Res<Self> {
+        let daemon = Self::released()?;
+        fs::remove_dir_all(daemon.home.join("target"))?;
+        daemon.run_from(folder)
+    }
+
+    /// As `installed_at`, in a folder of the person's own, `tools/bazhen` in the home, with `says`
+    /// as its `install.json`, if it has one.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn installed(says: Option<&str>) -> Res<Self> {
+        let daemon = Self::released()?;
+        fs::remove_dir_all(daemon.home.join("target"))?;
+        let folder = daemon.home.join("tools/bazhen");
+        fs::create_dir_all(&folder)?;
+        let builds = Builds::released()?;
+        for built in [&builds.daemon, &builds.cli, &builds.hook, &builds.holder] {
+            let name = built.file_name().ok_or("a build with no name")?;
+            fs::copy(built, folder.join(name))?;
+        }
+        if let Some(says) = says {
+            fs::write(folder.join("install.json"), says)?;
+        }
+        daemon.run_from(&folder)
+    }
+
+    /// The same daemon, not yet started, on the programs in `folder`.
+    #[cfg(target_os = "linux")]
+    fn run_from(mut self, folder: &Path) -> Res<Self> {
+        self.binary = folder.join("bazhen-daemon");
+        self.cli = folder.join("bazhen");
+        let link = self.linked_cli();
+        fs::remove_file(&link)?;
+        std::os::unix::fs::symlink(&self.cli, link)?;
+        [self.port] = port::free()?;
+        self.by_cli = true;
+        self.login_env(&[])?;
+        Ok(self)
+    }
+
+    /// The link to `bazhen` on the daemon's PATH.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn linked_cli(&self) -> PathBuf {
+        self.home.join("cli/bazhen")
     }
 
     /// The daemon's program, where it runs from.
@@ -1257,16 +1297,21 @@ impl Daemon {
 
     /// An agent running `argv` in place of Claude Code: its id and its terminal's.
     pub(crate) fn program(&self, argv: &[&str]) -> Res<(String, String)> {
-        self.launched(argv, false)
+        self.launched(argv, None)
     }
 
     /// As `program`, with the program first giving the sign of life Claude Code's first prompt
     /// gives, from inside its terminal, so the daemon shows the agent running.
     pub(crate) fn running_program(&self, argv: &[&str]) -> Res<(String, String)> {
-        self.launched(argv, true)
+        self.program_reporting(&self.binary.with_file_name("bazhen-hook"), argv)
     }
 
-    fn launched(&self, argv: &[&str], running: bool) -> Res<(String, String)> {
+    /// As `running_program`, reporting through `hook`.
+    pub(crate) fn program_reporting(&self, hook: &Path, argv: &[&str]) -> Res<(String, String)> {
+        self.launched(argv, Some(hook))
+    }
+
+    fn launched(&self, argv: &[&str], hook: Option<&Path>) -> Res<(String, String)> {
         let mut terminal = String::new();
         let launch = || {
             let launched =
@@ -1274,9 +1319,8 @@ impl Daemon {
             terminal = super::terminal(&launched)?;
             Ok(launched.agent_id.to_string())
         };
-        let agent = if running {
-            let hook = self.binary.with_file_name("bazhen-hook");
-            self.programs.as_next_running_agent(&hook, argv, launch)?
+        let agent = if let Some(hook) = hook {
+            self.programs.as_next_running_agent(hook, argv, launch)?
         } else {
             self.programs.as_next_agent(argv, launch)?
         };

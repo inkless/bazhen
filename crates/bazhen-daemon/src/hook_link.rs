@@ -6,16 +6,60 @@ use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+use bazhen_client::layout::{Layout, Reader, broken};
 use bazhen_runtime_holder::{InstallOptions, install_holder, prune_holder_builds};
 
 use crate::private_dir::ensure_private_dir;
 
 const HOOK_COMMAND: &str = "bazhen-hook";
 
-/// The hook client built beside the daemon at `exe`, if one is.
-pub(crate) fn built_beside(exe: &Path) -> Option<PathBuf> {
-    let built = exe.parent()?.join(HOOK_COMMAND);
-    built.is_file().then_some(built)
+/// Why no agent can be launched: there is no hook client for it to report through.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum NoHook {
+    /// A checkout in which it isn't built.
+    Unbuilt,
+    /// An install without it, which is broken: where it should be.
+    Gone(PathBuf),
+}
+
+impl NoHook {
+    pub(crate) fn told(&self, reader: Reader) -> String {
+        let why = match self {
+            Self::Unbuilt => {
+                return "this daemon can't launch agents: bazhen-hook, which they report through, \
+                        isn't built. Build it with make build-hook, then start the daemon again"
+                    .to_owned();
+            }
+            Self::Gone(path) => broken(&format!("{} isn't there", path.display()), reader),
+        };
+        format!("this daemon can't launch agents: {why}")
+    }
+}
+
+/// The hook client beside the daemon. An install without one is broken, as is logged.
+fn built_in(layout: &Layout) -> Result<PathBuf, NoHook> {
+    let built = layout.beside(HOOK_COMMAND);
+    if built.is_file() {
+        return Ok(built);
+    }
+    if !layout.is_install() {
+        return Err(NoHook::Unbuilt);
+    }
+    let gone = NoHook::Gone(built);
+    tracing::warn!("bazhen: {}", gone.told(Reader::Person));
+    Err(gone)
+}
+
+/// Installs the hook client of `layout` in `dir`, or says why there is none.
+pub(crate) fn install(
+    layout: &Layout,
+    dir: &Path,
+    uid: u32,
+) -> (Option<InstalledHook>, Option<NoHook>) {
+    match built_in(layout) {
+        Ok(built) => (Some(install_hook_client(&built, dir, uid)), None),
+        Err(none) => (None, Some(none)),
+    }
 }
 
 /// Where in `dir` a start links the hook client, whether or not one is built.

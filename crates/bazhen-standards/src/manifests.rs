@@ -441,6 +441,10 @@ fn root_failures(mut manifest: Table) -> Vec<Finding> {
     let (mut got, mut want) = (BTreeMap::new(), BTreeMap::new());
     flatten(&manifest, "", &mut got);
     flatten(&pin(ROOT_TABLES), "", &mut want);
+    // The number a release changes, and nothing any gate builds by.
+    if let Some(package) = got.get_mut("workspace.package") {
+        package.remove("version");
+    }
     for (header, values) in &got {
         let shown = if header.is_empty() {
             "the top"

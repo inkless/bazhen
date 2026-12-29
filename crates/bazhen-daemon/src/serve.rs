@@ -93,6 +93,8 @@ impl Serving {
 /// What serving needs from the settings.
 #[derive(Debug, Clone)]
 pub(crate) struct Startup {
+    /// What the daemon says its version is.
+    pub(crate) version: String,
     pub(crate) paths: Paths,
     /// The settings as loaded, which the terminals and doctor read.
     pub(crate) settings: Settings,
@@ -541,7 +543,7 @@ async fn shells(
         run: Arc::clone(&runner.commands),
         worktrees: Worktrees::new(&runner.commands.env(), &startup.paths),
         live: runner.live,
-        hook_built: runner.hook.is_some(),
+        no_hook: runner.no_hook.clone(),
         tokens: AgentTokens::new(run.join("agents"), startup.uid, store.clone()),
         prompts: daemon_prompts(run, startup.uid),
         login_shell: startup.settings.config.login_shell.clone(),
@@ -753,6 +755,10 @@ fn say_whom_it_serves(startup: &Startup, web: Option<(&Path, &State)>) {
             "bazhen: not serving the web app from {}: {why}; serving only the API until then",
             bundle.display()
         ),
+        Some((_, State::Broken(what))) => tracing::warn!(
+            "bazhen: serving only the API: {}",
+            bazhen_client::layout::broken(what, bazhen_client::layout::Reader::Person)
+        ),
         None => {}
     }
 }
@@ -922,6 +928,7 @@ fn shared(
         stop.clone(),
         store.clone(),
     )
+    .with_version(&startup.version)
     .with_external_origins(startup.external_origins.clone())
     .with_told(told)
     .with_folders(folders)
@@ -1339,6 +1346,7 @@ mod tests {
             socket: at("run/bazhen.sock"),
         };
         Startup {
+            version: "0.1.0-dev+abc".to_owned(),
             paths: paths.clone(),
             settings: Settings {
                 paths,
@@ -1610,6 +1618,7 @@ mod tests {
             shell: "/bin/sh".to_owned(),
             streams: None,
             hook: None,
+            no_hook: None,
             harnesses: bazhen_harness::Harnesses::new(Vec::new()),
             live,
             commands: Arc::new(Commands::new(crate::env::Env::new())),

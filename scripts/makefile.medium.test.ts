@@ -64,7 +64,7 @@ describe("the root Makefile under make", () => {
     expect(
       lines.filter((line) => line.startsWith("exec cargo ")).map((line) => line.trimEnd()),
     ).toEqual([
-      "exec cargo build --release --quiet --locked -p bazhen-hook -p bazhen-peer",
+      "exec cargo build --release --quiet --locked -p bazhen-hook",
       "exec cargo build --release --quiet --locked -p bazhen",
     ]);
     expect(lines.at(-1)).toBe(
@@ -76,7 +76,7 @@ describe("the root Makefile under make", () => {
   // A client that isn't built makes the timed sh exit at once, quicker than any real run.
   it("builds the release hook client and CLI before either bench-hook target times them", () => {
     const both = [
-      "exec cargo build --release --quiet --locked -p bazhen-hook -p bazhen-peer",
+      "exec cargo build --release --quiet --locked -p bazhen-hook",
       "exec cargo build --release --quiet --locked -p bazhen",
     ];
     expect([builds("test-bench"), builds("bench-hook")]).toEqual([both, both]);

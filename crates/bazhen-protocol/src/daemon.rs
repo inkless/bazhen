@@ -104,12 +104,33 @@ pub struct HookClient {
     pub fallback: bool,
 }
 
-/// The program the daemon reads which process calls on its socket with.
+/// An install of Bazhen, one folder with its programs, as against a checkout's build.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(remote = "PeerReader")]
-pub struct PeerReader {
-    pub path: String,
+#[serde(remote = "Installed", rename_all = "camelCase")]
+pub struct Installed {
+    pub folder: String,
+    /// Who put it there; absent where that isn't known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "InstalledBy"))]
+    pub by: Option<InstalledBy>,
+    /// What is wrong with the file that should say who; absent too where there is no such file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "String"))]
+    pub problem: Option<String>,
+}
+
+/// Who puts an install of Bazhen in its folder, as its `install.json` names them: Bazhen's desktop
+/// app, a package manager, or a person who unpacked an archive.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "lowercase")]
+pub enum InstalledBy {
+    App,
+    Homebrew,
+    Npm,
+    Cargo,
+    Archive,
 }
 
 /// The `bazhen` agents run: the first on the PATH the daemon captured for them, and the one built
@@ -487,13 +508,10 @@ pub struct DoctorResponse {
     pub protocol_id: String,
     pub runtimes: Vec<RuntimeHealthReport>,
     pub hook_client: HookClient,
-    /// Null when none is installed, an incomplete install; absent from an older daemon.
-    #[serde(
-        default,
-        skip_serializing_if = "Nullable::is_absent",
-        deserialize_with = "Nullable::present"
-    )]
-    pub peer_reader: Nullable<PeerReader>,
+    /// Absent from a daemon that runs in a checkout.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "Installed"))]
+    pub installed: Option<Installed>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(with = "AgentCli"))]
     pub agent_cli: Option<AgentCli>,
@@ -734,7 +752,7 @@ crate::object::objects!(
     HealthResponse,
     StoreHealth,
     HookClient,
-    PeerReader,
+    Installed,
     AgentCli,
     ConfigFile,
     AgentsSettings,

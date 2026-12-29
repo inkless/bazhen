@@ -95,8 +95,10 @@ all too, also for a change to `apps/electron/src/remote/`.
 
 `make test-real ARGS=page` tests the daemon that carries its page, as an installed one does.
 `tests/page/owned-by-root.sh <user>`, as root, has `<user>` build the page, that daemon and the other
-programs, puts a copy in a folder of root's, then has `<user>` run `make test-page`: the daemon there,
-and one in a folder of its own, each with no checkout around it, must serve the page as it was built.
+programs, puts them flat in a folder of root's, as an install has them, then has `<user>` run
+`make test-page`: the daemon there, and one in a folder of its own, each with no checkout around it,
+must serve the page as it was built. `crates/bazhen-daemon-bin/tests/api/page/install.rs` starts both
+as a person does, and takes each program away in turn.
 CI's api job runs it last, as it leaves that daemon where the other suites' release build was.
 
 `make test-real ARGS=desktop` drives the desktop window (`tests/desktop`) on an X server and a

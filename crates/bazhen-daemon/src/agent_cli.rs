@@ -4,6 +4,7 @@
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 
+use bazhen_client::layout::Layout;
 use bazhen_protocol::daemon::AgentCli;
 use rustix::fs::{Access, access};
 
@@ -53,9 +54,9 @@ pub(crate) struct Lookup {
     built: PathBuf,
 }
 
-/// The `bazhen` built beside `exe`, the daemon, resolved through links, if one runs there.
-pub(crate) fn built(exe: &Path) -> Option<String> {
-    runnable(&exe.parent()?.join("bazhen"))
+/// The `bazhen` beside the daemon, resolved through links, if one runs there.
+pub(crate) fn built(layout: &Layout) -> Option<String> {
+    runnable(&layout.beside("bazhen"))
 }
 
 impl Lookup {
