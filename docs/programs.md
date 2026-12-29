@@ -83,16 +83,10 @@ confirm.
 ## Labels on a task's links
 
 A task can link to a pull request, a ticket or any address, with up to 5 short labels. You and agents set
-them with `bazhen tasks link`. A program named `links` can keep them up to date, for example with "CI
-failing". Bazhen only shows them: it reads nothing at an address and tells no agent of a label.
-
-For GitHub pull requests there is a script ready to use, which needs `gh` and `jq`
-([links-github.sh](examples/links-github.sh)):
-
-```sh
-bazhen tasks links example > ~/bin/links
-chmod +x ~/bin/links
-```
+them with `bazhen tasks link`. A [plugin](plugins.md#how-links-stand) can keep them up to date, for example
+with "CI failing", and there is one ready to use for GitHub and one for Jira. A program named `links` does the
+same for the links that no plugin wants. Bazhen only shows the labels: it reads nothing at an address and tells
+no agent of a label.
 
 ```toml
 [programs.links]
@@ -130,12 +124,4 @@ echo '{"id":"link_01900000000070008000000000000000","address":"https://…"}' |
   ~/bin/links | bazhen tasks links check
 ```
 
-**One script can call others,** so yours can answer for tickets and leave pull requests to the example. Name
-each by its full path. What it calls isn't part of what you confirm:
-
-```sh
-#!/bin/sh
-links=$(cat)
-printf '%s\n' "$links" | "$HOME/bin/links-github.sh"
-printf '%s\n' "$links" | "$HOME/bin/links-tickets"
-```
+**For more than one site,** make a plugin for each. Each is then given its own links alone.

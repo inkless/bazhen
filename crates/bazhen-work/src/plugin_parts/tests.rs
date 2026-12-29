@@ -2,7 +2,7 @@ use super::*;
 
 /// What a `[links]` of `text` is refused for.
 fn links_of(text: &str) -> Result<(), String> {
-    links(&text.parse().unwrap())
+    Links::of(&text.parse().unwrap()).map(drop)
 }
 
 const PATTERNS: &str = "patterns = [\"https://github.com/*/*/pull/*\"]\n";
@@ -67,4 +67,54 @@ fn the_example_jira_links_is_taken_with_the_site_its_script_asks() {
     let table: Table = about.parse().unwrap();
     let pattern = format!("{site}/browse/*");
     assert_eq!(table["links"]["patterns"], Value::from(vec![pattern]));
+}
+
+#[test]
+fn links_are_read_every_5_minutes_unless_it_says_otherwise() {
+    let every = |rest: &str| {
+        let table = format!("{PATTERNS}{rest}").parse().unwrap();
+        Links::of(&table).unwrap().every
+    };
+    assert_eq!(every(""), Duration::from_mins(5));
+    assert_eq!(every("every_minutes = 60"), Duration::from_mins(60));
+}
+
+#[test]
+fn a_link_is_wanted_that_fits_a_pattern_whatever_follows_a_question_mark_or_a_hash() {
+    let table = "patterns = [\"https://a.example/*/x\", \"https://b.example/**\"]";
+    let links = Links::of(&table.parse().unwrap()).unwrap();
+    for (address, wanted) in [
+        ("https://a.example/1/x", true),
+        ("https://a.example/1/x?tab=2/3#4", true),
+        ("https://a.example/1/x#4", true),
+        ("https://a.example/1/2/x", false),
+        ("https://a.example/1/x/", false),
+        ("http://a.example/1/x", false),
+        ("https://b.example/1/2/3", true),
+        ("https://b.example", true),
+        ("https://b.example.org/1", false),
+        ("https://c.example/?https://b.example/1", false),
+    ] {
+        assert_eq!(links.wants(address), wanted, "{address}");
+    }
+}
+
+#[test]
+fn the_example_github_links_wants_a_pull_request_and_its_pages_and_no_issue() {
+    let about = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/examples/plugins/github-links/plugin.toml"
+    );
+    let about: Table = std::fs::read_to_string(about).unwrap().parse().unwrap();
+    let links = Links::of(about["links"].as_table().unwrap()).unwrap();
+    for (rest, wanted) in [
+        ("lark/nest/pull/7", true),
+        ("lark/nest/pull/7/files", true),
+        ("lark/nest/pull/7#issuecomment-1", true),
+        ("lark/nest/issues/7", false),
+        ("lark/nest", false),
+    ] {
+        let address = format!("https://github.com/{rest}");
+        assert_eq!(links.wants(&address), wanted, "{address}");
+    }
 }

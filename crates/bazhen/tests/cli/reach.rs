@@ -617,24 +617,6 @@ fn tasks_links_check_runs_the_bazhen_daemon_beside_it_on_its_own_stdin_and_exits
 }
 
 #[test]
-fn tasks_links_example_prints_the_script_the_docs_show_to_the_byte_with_no_daemon() -> Res<()> {
-    let s = Scene::new()?;
-    let shown = include_str!("../../../../docs/examples/links-github.sh");
-    let socket = [("BAZHEN_SOCKET", "relative.sock")];
-    let binary = cli_beside(&s.root.join("bin"), None)?;
-    assert_eq!(
-        s.run_of(&binary, &["tasks", "links", "example"], &socket)?,
-        Ran {
-            code: 0,
-            stdout: shown.to_owned(),
-            stderr: String::new()
-        }
-    );
-    assert_eq!(s.daemon.routes(), Vec::<String>::new());
-    Ok(())
-}
-
-#[test]
 fn reaches_the_home_of_home_over_bazhen_home_given_with_a_trailing_slash_too_refusing_a_relative_one()
 -> Res<()> {
     let s = Scene::new()?;

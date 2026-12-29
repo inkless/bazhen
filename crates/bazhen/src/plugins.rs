@@ -15,8 +15,9 @@ use crate::out::Out;
 
 pub(crate) const PLUGINS_USAGE: &str = "usage: bazhen plugins example <name> [--home <dir>]
 example writes a plugin to begin from into the folder Bazhen reads your plugins in, as a folder of its
-name, never over one that is there. It needs no running daemon. The names there are: jira-links, which
-labels links to Jira tickets with their status.";
+name, never over one that is there. It needs no running daemon. The names there are: github-links, which
+labels links to GitHub's pull requests with how they stand, and jira-links, which labels links to Jira
+tickets with their status.";
 
 struct Example {
     name: &'static str,
@@ -26,23 +27,42 @@ struct Example {
     next: &'static str,
 }
 
-const EXAMPLES: [Example; 1] = [Example {
-    name: "jira-links",
-    files: &[
-        (
-            "plugin.toml",
-            include_str!("../../../docs/examples/plugins/jira-links/plugin.toml"),
-            0o644,
-        ),
-        (
-            "links.sh",
-            include_str!("../../../docs/examples/plugins/jira-links/links.sh"),
-            0o755,
-        ),
-    ],
-    next: "Next, put in your Jira site's address and your token. The comments in its two files, \
+const EXAMPLES: [Example; 2] = [
+    Example {
+        name: "github-links",
+        files: &[
+            (
+                "plugin.toml",
+                include_str!("../../../docs/examples/plugins/github-links/plugin.toml"),
+                0o644,
+            ),
+            (
+                "links.sh",
+                include_str!("../../../docs/examples/plugins/github-links/links.sh"),
+                0o755,
+            ),
+        ],
+        next: "Next, see that jq and gh are installed and that gh is signed in (gh auth status), then \
+               press Reload in Settings and confirm the plugin there; docs/plugins.md says more.",
+    },
+    Example {
+        name: "jira-links",
+        files: &[
+            (
+                "plugin.toml",
+                include_str!("../../../docs/examples/plugins/jira-links/plugin.toml"),
+                0o644,
+            ),
+            (
+                "links.sh",
+                include_str!("../../../docs/examples/plugins/jira-links/links.sh"),
+                0o755,
+            ),
+        ],
+        next: "Next, put in your Jira site's address and your token. The comments in its two files, \
            plugin.toml and links.sh, say what goes where; docs/plugins.md says more.",
-}];
+    },
+];
 
 /// Writes the example named into the plugins of the home the command is for, and says where it is and
 /// what comes next.

@@ -171,7 +171,7 @@ pub(crate) const TASKS_USAGE: &str = "usage:
   bazhen tasks set <task> [--waits-on <task>,<task>|none] [--later|--now]
   bazhen tasks link <task> <address> [--name <name>] [--labels <label>[:<tone>],…|none]
   bazhen tasks link <task> <address> --remove
-  bazhen tasks links <example | check>
+  bazhen tasks links check
   bazhen tasks note [<task>] <text>
   bazhen tasks wait <task> done [--timeout <seconds>] [--json]
 You and any agent may do each of these to any task. <preset> is one of the presets bazhen presets lists.
