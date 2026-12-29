@@ -414,6 +414,17 @@ fn terminal_lines(t: &Terminals) -> Vec<String> {
     out
 }
 
+/// What to know of terminals on an older holder build: a restart starts the agent again on the
+/// holder it has.
+const ON_AN_OLDER_BUILD: [&str; 2] = [
+    "  An older build goes on working, and a restarted agent stays on it. Only a new terminal gets",
+    "  the new build, as when you close an agent and start it again on its session.",
+];
+
+/// The same of a terminal whose holder this build can't speak to.
+const ON_AN_UNSERVED_HOLDER: &str = "shares no protocol with this build, so Bazhen can't show it; \
+                                     only a new terminal gets the new build";
+
 /// Holder builds: the one new terminals run, and how many terminals run each.
 fn holder_lines(h: &Holder) -> Vec<String> {
     let mut out = vec![match &h.build {
@@ -427,11 +438,15 @@ fn holder_lines(h: &Holder) -> Vec<String> {
         ),
     }];
     let mut groups: Vec<(String, usize)> = Vec::new();
+    let mut is_any_older = false;
     for holder in &h.holders {
         let named = match &holder.build {
             None => "an unknown build".to_owned(),
             Some(b) if Some(b) == h.build.as_ref() => b.clone(),
-            Some(b) => format!("{b} (older build; restart to upgrade)"),
+            Some(b) => {
+                is_any_older = true;
+                format!("{b} (older build)")
+            }
         };
         let key = format!("on {named}, protocol {}", holder.protocol.join(", "));
         match groups.iter_mut().find(|(k, _)| *k == key) {
@@ -443,6 +458,9 @@ fn holder_lines(h: &Holder) -> Vec<String> {
         let noun = if count == 1 { "terminal" } else { "terminals" };
         out.push(format!("  {count} {noun} {key}"));
     }
+    if is_any_older {
+        out.extend(ON_AN_OLDER_BUILD.map(str::to_owned));
+    }
     out.extend(h.holders.iter().filter_map(holder_line));
     out
 }
@@ -452,7 +470,7 @@ fn holder_line(h: &RunningHolder) -> Option<String> {
     let socket = h.socket.as_deref()?;
     let Nullable::Value(pid) = h.holder_pid else {
         return Some(format!(
-            "  {}: shares no protocol with this build; restart it ({socket})",
+            "  {}: {ON_AN_UNSERVED_HOLDER} ({socket})",
             h.terminal_id
         ));
     };

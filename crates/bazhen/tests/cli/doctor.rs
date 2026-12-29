@@ -425,9 +425,11 @@ fn counts_terminals_by_holder_build_and_lists_each_holder_once_the_daemon_says_t
         &[
             &format!("holder: build {NEW} ({binary})"),
             &format!("  2 terminals on {NEW}, protocol 1.2"),
-            &format!("  1 terminal on {OLD} (older build; restart to upgrade), protocol 1.2"),
+            &format!("  1 terminal on {OLD} (older build), protocol 1.2"),
             "  1 terminal on an unknown build, protocol 1.2",
-            &format!("  1 terminal on {OLD} (older build; restart to upgrade), protocol 1.3, 1.2"),
+            &format!("  1 terminal on {OLD} (older build), protocol 1.3, 1.2"),
+            "  An older build goes on working, and a restarted agent stays on it. Only a new terminal gets",
+            "  the new build, as when you close an agent and start it again on its session.",
         ],
     )?;
     let with = |id: &str, pid: Value, stats: Value, build: Option<&str>, protocol: &[&str]| {
@@ -470,7 +472,7 @@ fn counts_terminals_by_holder_build_and_lists_each_holder_once_the_daemon_says_t
             "  term_a: pid 4242, 9.8 MiB resident (engine 2.0 MiB, ring 1.0 MiB), 812 history lines (/r/holders/term_a.sock)",
             "  term_b: pid 4243, resident size unknown (engine 0.0 MiB, ring 0.0 MiB), 0 history lines (/r/holders/term_b.sock)",
             "  term_c: pid 4244, memory not reported (/r/holders/term_c.sock)",
-            "  term_d: shares no protocol with this build; restart it (/r/holders/term_d.sock)",
+            "  term_d: shares no protocol with this build, so Bazhen can't show it; only a new terminal gets the new build (/r/holders/term_d.sock)",
         ],
     )
 }
