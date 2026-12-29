@@ -365,7 +365,8 @@ fn terminal_of(state: &StateSnapshot, target: &str) -> Result<String, String> {
             ..
         }) => Ok(terminal),
         Some(Named { unserved: true, .. }) => Err(format!(
-            "{target} runs on a holder this build can't speak to: restart it, then attach"
+            "{target} runs on a holder this build can't speak to, so it can't be attached to or \
+             closed: it runs until its holder's process is ended"
         )),
         Some(_) => Err(format!("{target} has no running terminal to attach to")),
     }

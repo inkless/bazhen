@@ -14,7 +14,9 @@ the binary's SHA-256. New terminals run that copy. Nothing writes to it again, s
 
 After a rebuild, the next daemon start installs the new build beside the old one. Terminals
 opened from then on run the new build. Terminals already open keep the build they started on
-until they close, and `bazhen doctor` marks them as on an older build. At each start, the daemon
+until they close, and `bazhen doctor` marks them as on an older build. They go on working.
+Restarting an agent keeps its terminal, and so its build: to move it to the new one, close the
+agent and start it again on its session. At each start, the daemon
 removes the builds no process of yours runs, once they are ten minutes old. It removes nothing
 when `ps` can't say what runs: when it fails, when it doesn't list the daemon itself, or when
 the state directory's path isn't printable ASCII without a backslash, which `ps` doesn't
@@ -179,7 +181,7 @@ and a runaway in one terminal can't take memory from the rest. A logout can end 
   exits, so nothing runs that the daemon doesn't know of.
 - **Not contained**: terminals on macOS, which has no cgroups; and holders started
   before containment, or by a daemon that couldn't contain them. Doctor counts the holders outside
-  a scope; restarting a terminal starts its new holder in one.
+  a scope. Only a new terminal starts in one: restarting an agent keeps the holder it has.
 
 A daemon started from inside a Bazhen terminal, by you or an agent, stays in that terminal's scope
 and counts against its memory cap: start it outside one to avoid that.
