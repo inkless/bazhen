@@ -10,10 +10,10 @@ use schemars::{JsonSchema, Schema, SchemaGenerator};
 
 use crate::agents::{
     AgentCommandResponse, CallerResponse, CloseAgentRequest, DefaultAgentNameRequest,
-    DefaultAgentNameResponse, FleetAgent, HarnessModelsResponse, LaunchAgentRequest,
-    LaunchAgentResponse, LaunchersResponse, PastSessionsResponse, PinAgentRequest,
-    RelaunchAgentRequest, RemoteSessionsResponse, RenameAgentRequest, RespawnAgentRequest,
-    RestartAgentRequest, SignalAgentRequest, StateSnapshot,
+    DefaultAgentNameResponse, HarnessModelsResponse, LaunchAgentRequest, LaunchAgentResponse,
+    LaunchersResponse, PastSessionsResponse, PinAgentRequest, RelaunchAgentRequest,
+    RemoteSessionsResponse, RenameAgentRequest, RespawnAgentRequest, RestartAgentRequest,
+    SignalAgentRequest, StateSnapshot,
 };
 use crate::changes::AgentChangesResponse;
 use crate::computers::{ComputersResponse, ConnectComputerRequest};
@@ -142,7 +142,6 @@ pub fn add_messages(generator: &mut SchemaGenerator) -> Result<Vec<String>, Stri
         generator.subschema_for::<EventStreamQuery>(),
         generator.subschema_for::<TypedEventFrame>(),
         generator.subschema_for::<TypedRecordedEvent>(),
-        generator.subschema_for::<FleetAgent>(),
         generator.subschema_for::<HookAck>(),
         generator.subschema_for::<HookReply>(),
         generator.subschema_for::<HookRequest>(),
@@ -327,13 +326,11 @@ fn names(schemas: &[Schema]) -> Result<Vec<String>, String> {
         .collect()
 }
 
-/// Adds the definitions the protocol names that no message holds: what a client checks with, and
-/// what a program reads from the CLI.
+/// Adds the definitions the protocol names that no message holds: what a client checks with.
 fn add_definitions(generator: &mut SchemaGenerator) {
     generator.subschema_for::<AgentColor>();
     generator.subschema_for::<AgentIcon>();
     generator.subschema_for::<CompactWindowTokens>();
-    generator.subschema_for::<FleetAgents>();
     generator.subschema_for::<NoticeAction>();
     generator.subschema_for::<ShellCommandLine>();
     generator.subschema_for::<TaskBrief>();
@@ -492,20 +489,6 @@ impl JsonSchema for NoticeAction {
 
     fn json_schema(_: &mut SchemaGenerator) -> Schema {
         schemars::json_schema!({ "type": "string", "enum": ["dismiss"] })
-    }
-}
-
-/// The agents `bazhen agents --json` prints, in order.
-#[derive(Debug)]
-pub struct FleetAgents;
-
-impl JsonSchema for FleetAgents {
-    fn schema_name() -> Cow<'static, str> {
-        "FleetAgents".into()
-    }
-
-    fn json_schema(generator: &mut SchemaGenerator) -> Schema {
-        Vec::<FleetAgent>::json_schema(generator)
     }
 }
 

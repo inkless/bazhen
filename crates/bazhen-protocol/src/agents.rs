@@ -1,18 +1,16 @@
-//! Agents, the snapshot of everything the daemon holds, and the fleet as `bazhen agents --json`
-//! prints it.
+//! Agents, and the snapshot of everything the daemon holds.
 
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::ids::{AgentId, AssignmentId, AttentionId, EnvironmentId, TaskId, TerminalId};
-use crate::mail::{Attention, AttentionKind, Message, ObservedMessage};
+use crate::ids::{AgentId, EnvironmentId, TaskId, TerminalId};
+use crate::mail::{Attention, Message, ObservedMessage};
 use crate::names::{
-    AgentName, Effort, LabelWord, LauncherName, ModelName, NameOrNone, PastSessionId, Preset,
+    AgentName, Effort, LabelWord, LauncherName, ModelName, NameOrNone, PastSessionId,
 };
 use crate::notices::Notice;
 use crate::shells::{BusyShell, NeedsRestart, Shell, TuiTheme};
-use crate::short_ids::ShortId;
 use crate::tasks::{Assignment, Task};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -781,105 +779,6 @@ impl StateSnapshot {
     }
 }
 
-/// What an agent last reported doing, and how long ago, by the clock of the CLI that printed it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(remote = "FleetSignal", rename_all = "camelCase")]
-pub struct FleetSignal {
-    pub value: ActivityValue,
-    pub source: ActivitySource,
-    pub age_seconds: u64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Timestamp"))]
-    pub resets_at: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(remote = "FleetHeadline", rename_all = "camelCase")]
-pub struct FleetHeadline {
-    pub text: String,
-    pub task_id: TaskId,
-    #[serde(
-        default,
-        deserialize_with = "crate::nullable::optional",
-        skip_serializing_if = "Option::is_none"
-    )]
-    #[cfg_attr(feature = "schema", schemars(with = "ShortId"))]
-    pub short_id: Option<ShortId>,
-    pub age_seconds: u64,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(remote = "FleetTask", rename_all = "camelCase")]
-pub struct FleetTask {
-    pub task_id: TaskId,
-    #[serde(
-        default,
-        deserialize_with = "crate::nullable::optional",
-        skip_serializing_if = "Option::is_none"
-    )]
-    #[cfg_attr(feature = "schema", schemars(with = "ShortId"))]
-    pub short_id: Option<ShortId>,
-    pub assignment_id: AssignmentId,
-    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<Preset>"))]
-    pub preset: Option<Preset>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(remote = "FleetAttention")]
-pub struct FleetAttention {
-    pub id: AttentionId,
-    pub kind: AttentionKind,
-}
-
-/// One agent as `bazhen agents --json` prints it for a program. The fields are in the order it
-/// prints them.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(remote = "FleetAgent", rename_all = "camelCase")]
-pub struct FleetAgent {
-    pub id: AgentId,
-    pub name: String,
-    pub harness: HarnessId,
-    pub state: AgentState,
-    pub project: String,
-    pub cwd: String,
-    /// Where it works, when that isn't this computer: `cwd` is then only its folder here.
-    #[cfg_attr(
-        feature = "schema",
-        schemars(with = "crate::schema::Required<RemoteWork>")
-    )]
-    pub remote: Option<RemoteWork>,
-    #[cfg_attr(
-        feature = "schema",
-        schemars(with = "crate::schema::Required<AgentId>")
-    )]
-    pub launched_by: Option<AgentId>,
-    #[cfg_attr(
-        feature = "schema",
-        schemars(with = "crate::schema::Required<FleetSignal>")
-    )]
-    pub signal: Option<FleetSignal>,
-    pub listening: bool,
-    /// How much it has in the background, as its harness last said; null for nothing, or where that
-    /// isn't known.
-    #[cfg_attr(
-        feature = "schema",
-        schemars(with = "crate::schema::Required<BackgroundCount>")
-    )]
-    pub background: Option<BackgroundCount>,
-    #[cfg_attr(
-        feature = "schema",
-        schemars(with = "crate::schema::Required<FleetHeadline>")
-    )]
-    pub headline: Option<FleetHeadline>,
-    pub tasks: Vec<FleetTask>,
-    pub attention: Vec<FleetAttention>,
-}
-
 /// `POST /v1/agents/:id/rename`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -1610,11 +1509,6 @@ crate::object::objects!(
     StartDetail,
     Agent,
     StateSnapshot,
-    FleetSignal,
-    FleetHeadline,
-    FleetTask,
-    FleetAttention,
-    FleetAgent,
     PinAgentRequest,
     RenameAgentRequest,
     CallerResponse,

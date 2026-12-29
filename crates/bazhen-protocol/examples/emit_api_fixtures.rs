@@ -20,7 +20,7 @@ use std::sync::LazyLock;
 
 use bazhen_protocol::agents::{
     AgentCommandResponse, CallerResponse, CloseAgentRequest, DefaultAgentNameRequest,
-    DefaultAgentNameResponse, FleetAgent, HarnessId, HarnessModelsResponse, LaunchAgentRequest,
+    DefaultAgentNameResponse, HarnessId, HarnessModelsResponse, LaunchAgentRequest,
     LaunchAgentResponse, LaunchersResponse, PastSessionsResponse, PinAgentRequest,
     RelaunchAgentRequest, RemoteSessionsResponse, RenameAgentRequest, RespawnAgentRequest,
     RestartAgentRequest, SignalAgentRequest, StateSnapshot,
@@ -97,29 +97,18 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use serde_json::value::RawValue;
 
-/// What the protocol makes of an example: as a fixture records it, its numbers as JavaScript
-/// writes them, and as this crate prints it, for a message whose keys' order is held too.
-struct Parsed {
-    recorded: String,
-    printed: String,
-}
+/// What the protocol makes of an example, as a fixture records it, its numbers as JavaScript
+/// writes them.
+type Read = fn(&Value) -> Result<String, String>;
 
-type Read = fn(&Value) -> Result<Parsed, String>;
-
-/// One message: its name, how this crate reads it, and whether a client prints it for a program
-/// to read, which holds the order of its keys too.
+/// One message: its name, and how this crate reads it.
 struct Message {
     name: &'static str,
     read: Read,
-    printed: bool,
 }
 
 const fn message(name: &'static str, read: Read) -> Message {
-    Message {
-        name,
-        read,
-        printed: false,
-    }
+    Message { name, read }
 }
 
 /// Every message the fixtures hold, read as `crates/bazhen-protocol/tests/fixtures.rs` reads it:
@@ -162,10 +151,6 @@ const MESSAGES: &[Message] = &[
     message("EventFrame", read_frame),
     message("EventStreamQuery", read::<EventStreamQuery>),
     message("FinishTaskRequest", read::<FinishTaskRequest>),
-    Message {
-        printed: true,
-        ..message("FleetAgent", read::<FleetAgent>)
-    },
     message("HealthResponse", read::<HealthResponse>),
     message("HookAck", read::<HookAck>),
     message("HookReply", read::<HookReply>),
@@ -281,7 +266,7 @@ impl serde_json::ser::Formatter for JsNumbers {
     }
 }
 
-fn parsed<T: Serialize>(decoded: &T) -> Result<Parsed, String> {
+fn parsed<T: Serialize>(decoded: &T) -> Result<String, String> {
     let mut recorded = Vec::new();
     decoded
         .serialize(&mut serde_json::Serializer::with_formatter(
@@ -289,18 +274,15 @@ fn parsed<T: Serialize>(decoded: &T) -> Result<Parsed, String> {
             JsNumbers,
         ))
         .map_err(|e| e.to_string())?;
-    Ok(Parsed {
-        recorded: String::from_utf8(recorded).map_err(|e| e.to_string())?,
-        printed: serde_json::to_string(decoded).map_err(|e| e.to_string())?,
-    })
+    String::from_utf8(recorded).map_err(|e| e.to_string())
 }
 
-fn read<T: DeserializeOwned + Serialize>(wire: &Value) -> Result<Parsed, String> {
+fn read<T: DeserializeOwned + Serialize>(wire: &Value) -> Result<String, String> {
     parsed(&serde_json::from_value::<T>(wire.clone()).map_err(|e| e.to_string())?)
 }
 
 /// A request as the daemon's edge takes it, which gives it back as the protocol parses it.
-fn at_edge<T: DeserializeOwned + Serialize + EdgeCheck>(wire: &Value) -> Result<Parsed, String> {
+fn at_edge<T: DeserializeOwned + Serialize + EdgeCheck>(wire: &Value) -> Result<String, String> {
     parsed(&edge::<T>(wire.to_string().as_bytes()).map_err(|refused| refused.to_string())?)
 }
 
@@ -319,14 +301,14 @@ static CUT: LazyLock<Vec<(&'static str, bool)>> = LazyLock::new(|| {
 
 /// An event as a client reads it off the stream: a payload its type sends whole read through its
 /// Rust type, and one it cuts left with only the keys it sends.
-fn read_event(wire: &Value) -> Result<Parsed, String> {
+fn read_event(wire: &Value) -> Result<String, String> {
     let event: Event = serde_json::from_value(wire.clone()).map_err(|e| e.to_string())?;
     parsed(&typed_event(event)?)
 }
 
 /// A frame as a client of this build reads it off the stream: its event, if it holds one, read as
 /// [`read_event`] reads one.
-fn read_frame(wire: &Value) -> Result<Parsed, String> {
+fn read_frame(wire: &Value) -> Result<String, String> {
     match serde_json::from_value(wire.clone()).map_err(|e| e.to_string())? {
         EventFrame::Event { event } => parsed(&EventFrame::Event {
             event: typed_event(event)?,
@@ -355,7 +337,7 @@ fn typed_event(mut event: Event) -> Result<Event, String> {
 
 /// An event's type and its payload as the store records it, the payload read whole through its
 /// type's Rust payload.
-fn read_recorded(wire: &Value) -> Result<Parsed, String> {
+fn read_recorded(wire: &Value) -> Result<String, String> {
     #[derive(Serialize)]
     struct Recorded<'a> {
         #[serde(rename = "type")]
@@ -463,16 +445,11 @@ fn fixture(message: &Message) -> Result<String, String> {
             .map_err(|e| format!("{}, {name}: {e}", message.name))?;
         let parsed =
             (message.read)(&value).map_err(|e| format!("{}, {name}: {e}", message.name))?;
-        let text = if message.printed {
-            format!(r#","text":{}"#, quoted(&parsed.printed)?)
-        } else {
-            String::new()
-        };
         written.push(format!(
-            r#"{{"name":{},"wire":{},"parsed":{}{text}}}"#,
+            r#"{{"name":{},"wire":{},"parsed":{}}}"#,
             quoted(&name)?,
             wire.get(),
-            parsed.recorded,
+            parsed,
         ));
     }
     Ok(pretty(&format!("[{}]", written.join(","))))
