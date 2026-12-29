@@ -175,6 +175,8 @@ function configuration(electronVersion: string, version: string): Configuration 
       category: "public.app-category.developer-tools",
       icon: join(APP, "bazhen.icns"),
       minimumSystemVersion: MAC,
+      // Of its own accord it leaves out what follows a +.
+      bundleShortVersion: version,
       // We sign it ourselves, once it is whole.
       identity: null,
     },
