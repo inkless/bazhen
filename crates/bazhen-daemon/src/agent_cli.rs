@@ -1,51 +1,14 @@
 //! The `bazhen` agents run, beside the one built with this daemon: a different one is another
 //! build, which the agents' commands can't be sure to speak the daemon's protocol with.
 
-use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 
 use bazhen_client::layout::Layout;
 use bazhen_protocol::daemon::AgentCli;
-use rustix::fs::{Access, access};
 
 use crate::env::Env;
 use crate::kept_program;
-
-/// Where a command the agents run is looked for: the captured environment's `PATH` and `HOME`.
-#[derive(Debug, Clone)]
-pub(crate) struct Search {
-    path: Option<OsString>,
-    home: Option<OsString>,
-}
-
-impl Search {
-    pub(crate) fn of(env: &Env) -> Self {
-        let var = |name: &str| env.get(OsStr::new(name)).cloned();
-        Self {
-            path: var("PATH"),
-            home: var("HOME"),
-        }
-    }
-
-    /// Whether there is a `PATH` to look on.
-    pub(crate) fn has_path(&self) -> bool {
-        self.path.is_some()
-    }
-
-    /// The first `program` on the `PATH`, as a shell finds it, resolved through links; one named
-    /// by its whole path is looked for there alone. A relative `PATH` entry means the agent's own
-    /// directory, which isn't known here, so it is skipped.
-    pub(crate) fn find(&self, program: &str) -> Option<String> {
-        if program.starts_with('/') {
-            return runnable(Path::new(program));
-        }
-        let home = self.home.as_deref();
-        std::env::split_paths(self.path.as_deref().unwrap_or_default())
-            .map(|entry| expanded(entry.as_os_str(), home))
-            .filter(|dir| dir.is_absolute())
-            .find_map(|dir| runnable(&dir.join(program)))
-    }
-}
+use crate::search::{Search, runnable};
 
 /// What doctor reads the agents' `bazhen` from: where a command is looked for, the CLI built beside
 /// the daemon, and the copy of that one this start kept, if there was one.
@@ -132,33 +95,11 @@ fn same_bytes(one: &Path, other: &Path) -> bool {
         && matches!((std::fs::read(one), std::fs::read(other)), (Ok(one), Ok(other)) if one == other)
 }
 
-/// `file` as a shell would run it, resolved through links; none for anything it would skip.
-fn runnable(file: &Path) -> Option<String> {
-    let found = std::fs::metadata(file).ok()?;
-    if !found.is_file() || access(file, Access::EXEC_OK).is_err() {
-        return None;
-    }
-    let real = std::fs::canonicalize(file).ok()?;
-    Some(real.to_string_lossy().into_owned())
-}
-
-/// `entry` as bash reads a `PATH` entry: a leading `~` is the home directory, when that is
-/// absolute.
-fn expanded(entry: &OsStr, home: Option<&OsStr>) -> PathBuf {
-    let entry = Path::new(entry);
-    let Some(home) = home.map(Path::new).filter(|home| home.is_absolute()) else {
-        return entry.to_owned();
-    };
-    // Only a whole first component of `~` is one: `~user` is left as it is.
-    entry
-        .strip_prefix("~")
-        .map_or_else(|_| entry.to_owned(), |rest| home.join(rest))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::testing::TempDir;
+    use std::ffi::OsString;
     use std::os::unix::fs::{PermissionsExt as _, symlink};
 
     struct Root {

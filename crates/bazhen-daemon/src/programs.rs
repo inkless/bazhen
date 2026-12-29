@@ -18,6 +18,7 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
 use crate::approver;
+pub(crate) use crate::config::holds_hidden;
 use crate::config::{NamedProgram, under_home};
 use crate::devices::sha256_hex;
 use crate::env::Env;
@@ -130,14 +131,6 @@ fn text_of(confirmed: Confirmation) -> ProgramText {
         time_limit_seconds: confirmed.time_limit_seconds,
         text: confirmed.text,
     }
-}
-
-/// Why what holds the hidden `c` can't be used.
-pub(crate) fn holds_hidden(c: char) -> String {
-    format!(
-        "holds a character that doesn't show: U+{:04X}",
-        u32::from(c)
-    )
 }
 
 /// The text of the program at `path`, or why it can't be confirmed.

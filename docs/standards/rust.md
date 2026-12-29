@@ -71,7 +71,9 @@ own when:
   its neighbours must not build;
 - it separates logic from I/O, so the logic is tested with no socket, file or process;
 - a second program uses it, as the CLI and the daemon both speak the API's messages;
-- it is a boundary a check pins by path, as a signal chokepoint is.
+- it is a boundary a check pins by path, as a signal chokepoint is;
+- it is one subject of a crate too large for one compiler: `rustc` takes a whole crate at once,
+  tests and all, and its memory grows with the lines (about 1 GiB for each 45,000 of the daemon's).
 
 Otherwise it is a module. Each crate costs a public API at its seam (`unreachable_pub` leaves no
 half-way), with `# Errors` docs and a typed error; a manifest the checks read; a fuzz crate if it
@@ -133,7 +135,9 @@ The crates this gives, by what builds them:
   so the rule that names a harness only in its adapters' crates holds for it. It builds no async
   or web library: it asks its server over loopback with `bazhen-client`'s framing.
 - **The daemon.** `bazhen-daemon`, the binary, which wires the rest together under tokio and serves
-  the API with axum. `bazhen-core`, what Bazhen decides about agents, mail, tasks and presets,
+  the API with axum. `bazhen-config`, what the person has set and what of it is in force:
+  `config.toml`, the environment agents and shells are given, the keys and the launchers. It knows
+  no caller, no database and no HTTP. `bazhen-core`, what Bazhen decides about agents, mail, tasks and presets,
   without I/O. `bazhen-store`, the home's SQLite database. `bazhen-harness`, the harness adapters,
   one crate until their dependencies differ. `bazhen-runtime-holder`, the daemon's side of its
   holder terminals. `bazhen-host-guard`, its signals and process identity (§ Signals).
@@ -164,7 +168,7 @@ The crates this gives, by what builds them:
   and HTML, and `make check` runs both rails first. The other checks and scripts in `scripts/` are
   moving into these rails one by one; until each moves, the TypeScript one is the check.
 
-`HEAVY_ALLOWED` lists the daemon, the store, the host guard, the holder runtime, the stand-in
+`HEAVY_ALLOWED` lists the daemon, its settings, the store, the host guard, the holder runtime, the stand-in
 daemon and `bazhen-tools`.
 
 wezterm's `wezterm cli` and zellij's client are thin clients of a server over a Unix socket, and

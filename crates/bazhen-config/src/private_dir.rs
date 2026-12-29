@@ -6,7 +6,7 @@ use std::path::Path;
 /// Why a directory can't be the daemon's private one.
 #[derive(Debug, thiserror::Error)]
 #[error("refusing to use {path} as a private directory: {reason}")]
-pub(crate) struct UnsafePrivateDir {
+pub struct UnsafePrivateDir {
     path: String,
     reason: String,
 }
@@ -14,7 +14,11 @@ pub(crate) struct UnsafePrivateDir {
 /// Creates `path` mode 0700, or tightens it to that, so only this user can reach what is in it.
 /// Anything `uid` doesn't own, or a symlink that could redirect what is in it, is refused rather
 /// than repaired.
-pub(crate) fn ensure_private_dir(path: &Path, uid: u32) -> Result<(), UnsafePrivateDir> {
+///
+/// # Errors
+///
+/// `path` is refused, or can't be made or changed.
+pub fn ensure_private_dir(path: &Path, uid: u32) -> Result<(), UnsafePrivateDir> {
     let refuse = |reason: String| UnsafePrivateDir {
         path: path.display().to_string(),
         reason,

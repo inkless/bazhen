@@ -2,7 +2,7 @@
 //! what no agent may inherit. And what the daemon itself is given of the one `bazhen start` ran in,
 //! plus Bazhen's own settings.
 
-pub(crate) mod login;
+pub mod login;
 
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
@@ -14,7 +14,7 @@ use bazhen_protocol::daemon::StartedInside;
 use bazhen_protocol::record::Record;
 use serde::{Deserialize, Serialize};
 
-pub(crate) use crate::config::EnvRules;
+pub use crate::config::EnvRules;
 use crate::starting::Step;
 use login::{Failed, Whence};
 
@@ -91,7 +91,7 @@ const HOMES: &[&str] = &[
 ];
 
 /// An environment, by name. A name or value needn't be UTF-8; each is passed on as it came.
-pub(crate) type Env = BTreeMap<OsString, OsString>;
+pub type Env = BTreeMap<OsString, OsString>;
 
 /// How many variables each denying rule removed, each rule where it first removed one, as a
 /// JavaScript object keeps its keys.
@@ -106,9 +106,9 @@ fn tally(removed: &mut Removed, rule: &str, count: u64) {
 
 /// What filtering kept, and how many variables each denying rule removed.
 #[derive(Clone, Default, PartialEq, Eq)]
-pub(crate) struct Filtered {
-    pub(crate) env: Env,
-    pub(crate) removed: Removed,
+pub struct Filtered {
+    pub env: Env,
+    pub removed: Removed,
 }
 
 /// By name alone: a value may be a secret.
@@ -173,7 +173,7 @@ struct Handoff {
 /// plus Bazhen's own settings, which the daemon reads and strips again before any agent sees
 /// them, and a record of what was removed. So the daemon never holds a parent harness's session
 /// variables or messaging socket. `failed` is what became of a login shell already asked, if any.
-pub(crate) fn hand_off(
+pub fn hand_off(
     source: &Env,
     rules: &EnvRules,
     at: jiff::Timestamp,
@@ -204,24 +204,24 @@ pub(crate) fn hand_off(
 /// What terminals start with, how many variables each denying rule removed, for `bazhen
 /// doctor`, and when it was captured.
 #[derive(Clone, PartialEq, Eq)]
-pub(crate) struct Capture {
+pub struct Capture {
     /// What agents start from.
-    pub(crate) env: Env,
+    pub env: Env,
     /// What shells start from, which run their login files themselves.
-    pub(crate) shells: Env,
-    pub(crate) removed: Removed,
-    pub(crate) at: String,
+    pub shells: Env,
+    pub removed: Removed,
+    pub at: String,
     /// The login shell asked for it; none for a daemon run in the foreground.
-    pub(crate) asked: Option<LoginShell>,
+    pub asked: Option<LoginShell>,
     /// What the login shell is asked over when the person has Bazhen look again.
-    pub(crate) starter: Starter,
+    pub starter: Starter,
 }
 
 /// The environment Bazhen was started in, less what no agent may inherit, and where that was.
 #[derive(Clone, Default, PartialEq, Eq)]
-pub(crate) struct Starter {
-    pub(crate) env: Env,
-    pub(crate) whence: Whence,
+pub struct Starter {
+    pub env: Env,
+    pub whence: Whence,
 }
 
 /// By name alone: a value may be a secret.
@@ -236,16 +236,16 @@ impl std::fmt::Debug for Starter {
 
 /// A login shell asked for the environment of a new terminal.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct LoginShell {
-    pub(crate) shell: String,
-    pub(crate) fallback: Option<Fallback>,
+pub struct LoginShell {
+    pub shell: String,
+    pub fallback: Option<Fallback>,
 }
 
 /// Why agents get the environment Bazhen was started in, and what that was inside.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Fallback {
-    pub(crate) why: Failed,
-    pub(crate) inside: Option<StartedInside>,
+pub struct Fallback {
+    pub why: Failed,
+    pub inside: Option<StartedInside>,
 }
 
 /// What begins the daemon's line in its log about a login shell that gave no environment.
@@ -253,7 +253,7 @@ const FELL_BACK: &str = "bazhen: the login shell gave no environment: ";
 
 impl Fallback {
     /// What `bazhen start` and the log say of it, by fixed words alone.
-    pub(crate) fn text(self) -> String {
+    pub fn text(self) -> String {
         let whose = match self.inside {
             Some(StartedInside::Agent) => "the environment of the agent it was started in",
             Some(StartedInside::Shell) => "the environment of the Bazhen shell it was started in",
@@ -264,7 +264,7 @@ impl Fallback {
 
     /// What whoever ran `bazhen start` can do about it. An agent is given no command: it does what it
     /// reads, and the person's Bazhen isn't its to stop.
-    pub(crate) fn advice(self) -> &'static str {
+    pub fn advice(self) -> &'static str {
         match self.inside {
             Some(StartedInside::Agent) => {
                 "Once it answers, Bazhen has to be restarted. Only the person can do that: ask them."
@@ -277,12 +277,12 @@ impl Fallback {
     }
 
     /// The daemon's line of it in its log.
-    pub(crate) fn logged(self) -> String {
+    pub fn logged(self) -> String {
         format!("{FELL_BACK}{}", self.text())
     }
 
     /// The one `log` tells of last, if any: only a whole line it could have written counts.
-    pub(crate) fn last_in(log: &str) -> Option<Self> {
+    pub fn last_in(log: &str) -> Option<Self> {
         let insides = [None, Some(StartedInside::Agent), Some(StartedInside::Shell)];
         log.lines().rev().find_map(|line| {
             let said = line.strip_prefix(FELL_BACK)?;
@@ -313,9 +313,9 @@ impl std::fmt::Debug for Capture {
 /// that is empty or holds `=` or a NUL, a value that holds a NUL, or a name a holder refuses would
 /// fail every terminal and agent started after.
 #[derive(Clone, PartialEq, Eq)]
-pub(crate) struct Refreshed {
-    pub(crate) filtered: Filtered,
-    pub(crate) refused: Vec<String>,
+pub struct Refreshed {
+    pub filtered: Filtered,
+    pub refused: Vec<String>,
 }
 
 /// By name alone: a value may be a secret.
@@ -329,7 +329,7 @@ impl std::fmt::Debug for Refreshed {
 }
 
 /// `given`, as [`Refreshed`] says, in the order it lists its variables.
-pub(crate) fn refreshed(given: &[(String, String)], rules: &EnvRules) -> Refreshed {
+pub fn refreshed(given: &[(String, String)], rules: &EnvRules) -> Refreshed {
     let mut refused = Vec::new();
     let mut passed = Vec::with_capacity(given.len());
     for (name, value) in given {
@@ -382,7 +382,7 @@ fn left(source: &[(OsString, OsString)]) -> Option<&OsString> {
 /// What agents and shells get from this start on. A daemon `bazhen start` detached asks the login
 /// shell, and falls back on the environment it was started in where that fails. One run in the
 /// foreground keeps what it was given.
-pub(crate) async fn at_start(
+pub async fn at_start(
     source: &[(OsString, OsString)],
     rules: &EnvRules,
     asks: &dyn Asks,
@@ -436,11 +436,11 @@ pub(crate) async fn at_start(
 
 /// What `bazhen start --login-env` goes by: the environment it was run in, with what says where
 /// Bazhen's home is, and how the daemon itself is set, as the person's login shell has them.
-pub(crate) struct OnLogin {
-    pub(crate) env: Env,
-    pub(crate) shell: String,
+pub struct OnLogin {
+    pub env: Env,
+    pub shell: String,
     /// Why the shell gave none, so all of `env` is the starter's.
-    pub(crate) failed: Option<Failed>,
+    pub failed: Option<Failed>,
 }
 
 /// By name alone: a value may be a secret.
@@ -462,7 +462,7 @@ fn is_daemons(name: &OsStr) -> bool {
 
 /// `starter` as a terminal of the person's would have started Bazhen from, so that both find one
 /// home. `config.toml`, which is in that home, has no say yet in what the shell is given.
-pub(crate) async fn on_login(starter: Env, asks: &dyn Asks) -> OnLogin {
+pub async fn on_login(starter: Env, asks: &dyn Asks) -> OnLogin {
     let own = |names: &[&str]| names.iter().map(|&name| name.to_owned()).collect();
     let rules = EnvRules {
         deny: own(&PER_AGENT),
@@ -490,22 +490,43 @@ pub(crate) async fn on_login(starter: Env, asks: &dyn Asks) -> OnLogin {
 }
 
 /// The person's login shell, and what a terminal app starts it with.
-pub(crate) struct Terminal {
+pub struct Terminal {
     pub(crate) shell: String,
     pub(crate) base: Env,
+}
+
+/// The environment by name alone: a value may be a secret of the user's.
+impl std::fmt::Debug for Terminal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Terminal")
+            .field("shell", &self.shell)
+            .field("base", &self.base.keys().collect::<Vec<_>>())
+            .finish()
+    }
 }
 
 /// What the person's login shell was asked with, and what it answered.
-pub(crate) struct Answered {
-    pub(crate) shell: String,
+pub struct Answered {
+    pub shell: String,
     /// What a terminal app starts with, which a shell is given to run its login files over.
-    pub(crate) base: Env,
+    pub base: Env,
     /// Less what no process's environment can carry.
-    pub(crate) env: Result<Refreshed, Failed>,
+    pub env: Result<Refreshed, Failed>,
+}
+
+/// The environment by name alone, as [`Terminal`]'s.
+impl std::fmt::Debug for Answered {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Answered")
+            .field("shell", &self.shell)
+            .field("base", &self.base.keys().collect::<Vec<_>>())
+            .field("env", &self.env)
+            .finish()
+    }
 }
 
 /// Asks the person's login shell what environment a new terminal of theirs has.
-pub(crate) trait Asks: Send + Sync {
+pub trait Asks: Send + Sync {
     /// For whoever ran `bazhen start` or `bazhen env refresh` in `starter`, taken `whence`.
     fn ask<'a>(
         &'a self,
@@ -530,7 +551,7 @@ pub(crate) trait Asks: Send + Sync {
 
 /// This machine's login shell, which runs the daemon's own program to print what it has.
 #[derive(Debug)]
-pub(crate) struct Here {
+pub struct Here {
     /// The program as it was started, whose folder may be gone by the time a shell is asked again.
     started: PathBuf,
     /// The copy of it that is kept, once it is made.
@@ -538,7 +559,7 @@ pub(crate) struct Here {
 }
 
 impl Here {
-    pub(crate) fn new(started: PathBuf) -> Self {
+    pub fn new(started: PathBuf) -> Self {
         Self {
             started,
             kept: OnceLock::new(),
@@ -546,7 +567,7 @@ impl Here {
     }
 
     /// Has each shell asked from now on run `copy`.
-    pub(crate) fn run_kept(&self, copy: PathBuf) {
+    pub fn run_kept(&self, copy: PathBuf) {
         // A start keeps one copy.
         let _ = self.kept.set(copy);
     }
@@ -588,7 +609,7 @@ impl Asks for Here {
         Box::pin(async move {
             let base = login::terminal_env(starter, whence, rules).await;
             Terminal {
-                shell: crate::runner::login_shell(&base),
+                shell: crate::env::login_shell(&base),
                 base,
             }
         })
@@ -596,7 +617,7 @@ impl Asks for Here {
 }
 
 /// The variables of `env` that are text, which is all a holder takes.
-fn text(env: Env) -> Vec<(String, String)> {
+pub(crate) fn text(env: Env) -> Vec<(String, String)> {
     env.into_iter()
         .filter_map(|(n, v)| Some((n.into_string().ok()?, v.into_string().ok()?)))
         .collect()
@@ -606,11 +627,7 @@ fn text(env: Env) -> Vec<(String, String)> {
 /// existed.
 /// `source` is the environment in the order the process was given it, which is the order its
 /// removals are counted in.
-pub(crate) fn capture(
-    source: &[(OsString, OsString)],
-    rules: &EnvRules,
-    now: jiff::Timestamp,
-) -> Capture {
+pub fn capture(source: &[(OsString, OsString)], rules: &EnvRules, now: jiff::Timestamp) -> Capture {
     let Filtered { env, mut removed } = filter_env(source.iter().map(|(n, v)| (n, v)), rules);
     let Some(handed) = handoff(left(source)) else {
         let whole = source.iter().cloned().collect();
@@ -644,59 +661,21 @@ pub(crate) fn capture(
     }
 }
 
+/// The shell `SHELL` names, as a new terminal tab would run it; a relative or missing one is
+/// `/bin/sh`.
+pub fn login_shell(env: &Env) -> String {
+    env.get(std::ffi::OsStr::new("SHELL"))
+        .and_then(|shell| shell.to_str())
+        .filter(|shell| shell.starts_with('/'))
+        .unwrap_or("/bin/sh")
+        .to_owned()
+}
+
 #[cfg(test)]
-pub(crate) mod tests {
+mod tests {
     use super::*;
 
-    /// A login shell whose rc files add a variable no agent may inherit and one no holder takes,
-    /// or, asked for one with `HANGS` set, never end.
-    pub(crate) struct Echo;
-
-    impl Echo {
-        const SHELL: &str = "/bin/echo-sh";
-    }
-
-    impl Asks for Echo {
-        fn terminal<'a>(
-            &'a self,
-            starter: &'a Env,
-            _: Whence,
-            _: &'a EnvRules,
-        ) -> BoxFuture<'a, Terminal> {
-            let terminal = Terminal {
-                shell: Self::SHELL.to_owned(),
-                base: starter.clone(),
-            };
-            Box::pin(std::future::ready(terminal))
-        }
-
-        fn ask<'a>(
-            &'a self,
-            starter: &'a Env,
-            _: Whence,
-            rules: &'a EnvRules,
-        ) -> BoxFuture<'a, Answered> {
-            let mut env = starter.clone();
-            env.insert("FROM_RC".into(), "1".into());
-            let hangs = env.contains_key(std::ffi::OsStr::new("HANGS"));
-            env.insert("TMUX".into(), "/tmp/t".into());
-            env.insert("__proto__".into(), "x".into());
-            let answered = if hangs {
-                Err(Failed::TimedOut)
-            } else {
-                Ok(refreshed(&text(env), rules))
-            };
-            let shell = Self::SHELL.to_owned();
-            let base = starter.clone();
-            Box::pin(async move {
-                Answered {
-                    shell,
-                    base,
-                    env: answered,
-                }
-            })
-        }
-    }
+    use crate::testing::Echo;
 
     /// What a daemon detached from `source` starts with.
     fn started(source: &[(&str, &str)]) -> Capture {
@@ -1178,5 +1157,23 @@ pub(crate) mod tests {
         std::fs::remove_file(&kept).unwrap();
         seen.push(here.missing());
         assert_eq!(seen, [None, Some(started), None, Some(kept)]);
+    }
+
+    #[test]
+    fn runs_the_shell_shell_names_and_sh_for_one_that_isnt_a_full_path() {
+        let with = |shell: Option<&str>| -> Env {
+            shell
+                .map(|s| (OsString::from("SHELL"), OsString::from(s)))
+                .into_iter()
+                .collect()
+        };
+        assert_eq!(
+            [
+                login_shell(&with(Some("/usr/bin/fish"))),
+                login_shell(&with(Some("zsh"))),
+                login_shell(&with(None)),
+            ],
+            ["/usr/bin/fish", "/bin/sh", "/bin/sh"]
+        );
     }
 }

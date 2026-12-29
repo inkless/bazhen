@@ -19,6 +19,8 @@ pub(crate) mod stub_harness;
 mod views_read;
 mod views_socket;
 
+#[cfg(test)]
+pub(crate) use bazhen_config::testing::Echo;
 pub use browser::Browser;
 pub use daemon::{Daemon, HeldCreates, pull, taking};
 #[cfg(test)]

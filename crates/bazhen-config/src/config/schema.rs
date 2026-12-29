@@ -25,9 +25,9 @@ use super::{
     LOOPBACK_ONLY, Listen, NOT_A_RUNTIME, NamedPlugin, NamedPlugins, NamedProgram, NamedPrograms,
     RemindAt, Shell, sizes,
 };
+use crate::config::holds_hidden;
 use crate::keep::{Rule, When};
 use crate::keys::{KEYS, read_keys};
-use crate::programs::holds_hidden;
 
 /// The largest integer JavaScript holds exactly, and so the furthest a TOML integer may go, in
 /// either direction, as the TypeScript daemon read it.
@@ -618,7 +618,7 @@ fn users_path(key: &str, value: Option<&DeValue<'_>>) -> Result<String, String> 
     }
 }
 
-pub(super) const PLUGINS: &str = crate::plugins::FOLDER;
+pub(super) const PLUGINS: &str = super::PLUGINS_FOLDER;
 
 /// `[plugins]`, whatever it holds: an entry that can't be used is kept with why.
 fn plugins(value: &DeValue<'_>) -> NamedPlugins {

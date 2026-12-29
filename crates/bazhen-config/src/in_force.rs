@@ -10,12 +10,10 @@ use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::Duration;
 
-use axum::extract::State;
-use axum::response::{IntoResponse as _, Response};
 use bazhen_client::paths::Inputs;
 use bazhen_harness::Harnesses;
 use bazhen_protocol::agents::HarnessId;
-use bazhen_protocol::daemon::{ApplyConfigResponse, ReloadConfigResponse};
+use bazhen_protocol::daemon::ApplyConfigResponse;
 use bazhen_protocol::keys::KeysResponse;
 use bazhen_protocol::names::LauncherName;
 
@@ -27,40 +25,38 @@ use crate::config::{
 use crate::keep::Rule;
 use crate::keys::KEYS;
 use crate::launchers::Launchers;
-use crate::paired::{NotPaired, PairedDevice};
-use crate::routes::{Shared, internal};
 
 /// The settings that count at once, all of one moment.
 #[derive(Debug, Default)]
-pub(crate) struct InForce {
+pub struct InForce {
     /// Whether there was a config file.
-    pub(crate) found: bool,
-    pub(crate) programs: NamedPrograms,
+    pub found: bool,
+    pub programs: NamedPrograms,
     /// What the file says of plugins, whose folders are read again after it is applied.
-    pub(crate) plugins: NamedPlugins,
+    pub plugins: NamedPlugins,
     /// What the file sets that does nothing any more, by name.
-    pub(crate) unused: Vec<&'static str>,
+    pub unused: Vec<&'static str>,
     /// The human's key bindings, as they are served.
-    pub(crate) keys: Arc<KeysResponse>,
-    pub(crate) launchers: Launchers,
+    pub keys: Arc<KeysResponse>,
+    pub launchers: Launchers,
     /// How the automatic approver is asked, from the next request on.
-    pub(crate) approver: ApproverSettings,
+    pub approver: ApproverSettings,
     /// How long the human is asked about a permission request that comes from now on before the
     /// answer is no. None, and they are asked until they answer.
-    pub(crate) deny_after: Option<Duration>,
+    pub deny_after: Option<Duration>,
     /// When an agent's memory is nearly full.
-    pub(crate) remind_at: RemindAt,
+    pub remind_at: RemindAt,
     /// The size a launch that names none has its harness compact at.
-    pub(crate) shorten_at: Option<u32>,
-    pub(crate) desktop_notifications: bool,
+    pub shorten_at: Option<u32>,
+    pub desktop_notifications: bool,
     /// `computer.name`: what the person calls this computer.
-    pub(crate) computer_name: Option<String>,
+    pub computer_name: Option<String>,
     /// `[[keep]]`: which files' old versions are kept, and no others.
-    pub(crate) keep: Arc<[Rule]>,
+    pub keep: Arc<[Rule]>,
 }
 
 impl InForce {
-    pub(crate) fn of(config: &Config, found: bool, launchers: Launchers) -> Self {
+    pub fn of(config: &Config, found: bool, launchers: Launchers) -> Self {
         Self {
             found,
             programs: config.programs.clone(),
@@ -142,67 +138,67 @@ fn launcher(name: &LauncherName) -> String {
 /// The settings in force, which an apply replaces as one. Whoever needs two that belong together
 /// takes both from one [`Live::now`].
 #[derive(Debug, Clone, Default)]
-pub(crate) struct Live(Arc<RwLock<Arc<InForce>>>);
+pub struct Live(Arc<RwLock<Arc<InForce>>>);
 
 impl Live {
-    pub(crate) fn new(now: InForce) -> Self {
+    pub fn new(now: InForce) -> Self {
         Self(Arc::new(RwLock::new(Arc::new(now))))
     }
 
-    pub(crate) fn now(&self) -> Arc<InForce> {
+    pub fn now(&self) -> Arc<InForce> {
         Arc::clone(&self.0.read().unwrap_or_else(PoisonError::into_inner))
     }
 
-    pub(crate) fn replace(&self, now: InForce) {
+    pub fn replace(&self, now: InForce) {
         *self.0.write().unwrap_or_else(PoisonError::into_inner) = Arc::new(now);
     }
 
     /// The rules old versions are kept by, asked for at each look: the config file's as they are
     /// then.
-    pub(crate) fn keeping(self) -> impl Fn() -> Arc<[Rule]> {
+    pub fn keeping(self) -> impl Fn() -> Arc<[Rule]> {
         move || Arc::clone(&self.now().keep)
     }
 }
 
 /// Where a mistake in the config file is, never what it says, which may quote a value.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub(crate) struct Place {
+pub struct Place {
     /// Counted from 1.
-    pub(crate) line: Option<usize>,
+    pub line: Option<usize>,
     /// The setting it is in, by its path; none for a key that isn't one, which may be anything.
-    pub(crate) setting: Option<String>,
+    pub setting: Option<String>,
 }
 
 /// What of the config file doesn't count, as the last apply found it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub(crate) struct Pending {
+pub struct Pending {
     /// Whether there is a file that couldn't be read, which has no mistake to place.
-    pub(crate) unread: bool,
+    pub unread: bool,
     /// Any of which kept the whole file from counting.
-    pub(crate) mistakes: Vec<Place>,
+    pub mistakes: Vec<Place>,
     /// The settings that wait for a restart.
-    pub(crate) after_restart: Vec<String>,
+    pub after_restart: Vec<String>,
 }
 
 /// What applies the config file to the daemon that runs.
 #[derive(Debug)]
-pub(crate) struct Applier {
-    pub(crate) live: Live,
+pub struct Applier {
+    pub live: Live,
     /// What the daemon found its settings from, the environment it started in among it.
-    pub(crate) inputs: Inputs,
-    pub(crate) env: fn(&str) -> Option<String>,
+    pub inputs: Inputs,
+    pub env: fn(&str) -> Option<String>,
     /// The settings it started with, which those that need a restart still are.
-    pub(crate) started: Settings,
-    pub(crate) harnesses: Arc<Harnesses>,
+    pub started: Settings,
+    pub harnesses: Arc<Harnesses>,
     /// Held through an apply, so two at once can't leave the older file in force.
-    pub(crate) applying: Mutex<()>,
-    pub(crate) pending: Mutex<Pending>,
+    pub applying: Mutex<()>,
+    pub pending: Mutex<Pending>,
 }
 
 impl Applier {
     /// Puts into force what the config file says now of the settings that count at once, and says
     /// which others wait for a restart; with a mistake in the file, says that and changes nothing.
-    pub(crate) fn apply(&self) -> ApplyConfigResponse {
+    pub fn apply(&self) -> ApplyConfigResponse {
         let _one_at_a_time = self.applying.lock().unwrap_or_else(PoisonError::into_inner);
         let (answer, pending) = self.put();
         *self.pending.lock().unwrap_or_else(PoisonError::into_inner) = pending;
@@ -210,7 +206,7 @@ impl Applier {
     }
 
     /// What of the file last applied doesn't count; nothing before the first apply.
-    pub(crate) fn pending(&self) -> Pending {
+    pub fn pending(&self) -> Pending {
         let pending = self.pending.lock();
         pending.unwrap_or_else(PoisonError::into_inner).clone()
     }
@@ -407,52 +403,5 @@ fn waiting(config: &Config, settings: &Settings) -> impl Iterator<Item = String>
     named(&settings).collect::<Vec<_>>().into_iter()
 }
 
-/// `POST /v1/config/apply`, on the socket alone: applies the config file as it is now.
-pub(crate) async fn apply(State(shared): State<Shared>) -> Response {
-    match applied(shared).await {
-        Ok(answer) => axum::Json(answer).into_response(),
-        Err(failed) => internal(&failed),
-    }
-}
-
-/// `POST /v1/config/reload`, over HTTP alone: the same, for a paired device, which is told where a
-/// mistake is by the `config` view and never what it says.
-pub(crate) async fn reload(
-    State(shared): State<Shared>,
-    device: Result<PairedDevice, NotPaired>,
-) -> Response {
-    if let Err(refused) = device {
-        return refused.into_response();
-    }
-    match applied(shared).await {
-        Ok(answer) => axum::Json(ReloadConfigResponse {
-            applied: answer.mistakes.is_empty(),
-        })
-        .into_response(),
-        Err(failed) => internal(&failed),
-    }
-}
-
-/// What became of applying the file, once the open pages are told to read again.
-async fn applied(shared: Shared) -> Result<ApplyConfigResponse, String> {
-    let applier = shared
-        .applier
-        .ok_or("the config applied to a daemon that runs no terminals")?;
-    let answer = tokio::task::spawn_blocking(move || applier.apply())
-        .await
-        .map_err(|err| crate::joined::said(&err))?;
-    // No event says it, and the open pages show the programs and what of the file doesn't count.
-    shared.hooks.approvals.nudge.nudge();
-    // Nor what reads the plugins' folders, which a refused file leaves as they were read.
-    if answer.mistakes.is_empty() {
-        shared.plugins.read_again();
-    }
-    // Nor what tells the other computers this one's name.
-    shared.lines.settle();
-    Ok(answer)
-}
-
 #[cfg(test)]
 mod tests;
-#[cfg(test)]
-pub(crate) use tests::applier_on;

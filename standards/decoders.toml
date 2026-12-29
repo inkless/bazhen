@@ -236,12 +236,12 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-holder/src/process.rs::cmdline_args" = "proc_args"
 "crates/bazhen-holder/src/process.rs::procargs2_args" = "proc_args"
 "crates/bazhen-holder/src/process.rs::procargs2_env" = "proc_args"
-"crates/bazhen-daemon/src/config.rs::parse_config" = "config"
-"crates/bazhen-daemon/src/env_frame.rs::read" = "env_frame"
-"crates/bazhen-daemon/src/env_frame.rs::Whole::is_in" = "env_frame"
-"crates/bazhen-daemon/src/env_sources.rs::session_of" = "env_sources"
-"crates/bazhen-daemon/src/env_sources.rs::shell_of" = "env_sources"
-"crates/bazhen-daemon/src/config/check.rs::mistakes" = "config"
+"crates/bazhen-config/src/config.rs::parse_config" = "config"
+"crates/bazhen-config/src/env_frame.rs::read" = "env_frame"
+"crates/bazhen-config/src/env_frame.rs::Whole::is_in" = "env_frame"
+"crates/bazhen-config/src/env_sources.rs::session_of" = "env_sources"
+"crates/bazhen-config/src/env_sources.rs::shell_of" = "env_sources"
+"crates/bazhen-config/src/config/check.rs::mistakes" = "config"
 "crates/bazhen-daemon/src/plugins/toml.rs::parse" = "plugin_toml"
 "crates/bazhen-pid/src/listener.rs::socket_inode" = "unix_diag"
 "crates/bazhen-pid/src/listener.rs::reply" = "unix_diag"
@@ -436,7 +436,7 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   itself"""
 "crates/bazhen-daemon/src/away/line.rs::reading" = """\
   runs a query of the store it is given off the daemon's thread, and reads no bytes"""
-"crates/bazhen-daemon/src/launchers.rs::KeptServer::read" = """\
+"crates/bazhen-config/src/launchers.rs::KeptServer::read" = """\
   reads the file the daemon keeps a launcher's server address in, and hands its text as it is to \
   the session's kept, fuzzed by the launcher_started target"""
 "crates/bazhen-daemon/src/doctor.rs::Logout::lingering" = """\
@@ -987,7 +987,7 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   hands its caller's input to run_until; reads and parses nothing itself"""
 "crates/bazhen-host-guard/src/group.rs::feed" = """\
   writes the input its caller made to a child's stdin; parses nothing"""
-"crates/bazhen-daemon/src/commands.rs::output" = """\
+"crates/bazhen-config/src/commands.rs::output" = """\
   takes a run's streams as text through Ran::text and hands them on with its exit; parses \
   nothing"""
 "crates/bazhen-host-guard/src/scope/probe.rs::said" = """\
@@ -1067,15 +1067,15 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-daemon/src/installed.rs::bytes" = """\
   returns the bytes of an install file or of Cargo's list, at most so many, which bazhen_json's \
   and toml's parsers decode"""
-"crates/bazhen-daemon/src/config.rs::config_bytes" = """\
+"crates/bazhen-config/src/config.rs::config_bytes" = """\
   reads config.toml only to hand its bytes to parse_config and to check.rs's read, whose steps the \
   config target fuzzes; parses nothing itself"""
-"crates/bazhen-daemon/src/config/check.rs::read" = """\
+"crates/bazhen-config/src/config/check.rs::read" = """\
   hands config.toml's bytes to judged, which does what mistakes does, which the config target \
   fuzzes; parses nothing itself"""
-"crates/bazhen-daemon/src/config/check.rs::judged" = """\
+"crates/bazhen-config/src/config/check.rs::judged" = """\
   what mistakes does, which the config target fuzzes, before the settings are dropped"""
-"crates/bazhen-daemon/src/in_force.rs::Applier::put" = """\
+"crates/bazhen-config/src/in_force.rs::Applier::put" = """\
   has check.rs's read read config.toml, whose bytes the config target fuzzes through mistakes"""
 "crates/bazhen-falsify/src/rust_half.rs::cargo_config_refused" = """\
   reads cargo configs only to hand their text to config_failures; parses nothing itself"""
@@ -1968,24 +1968,24 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   reads what the daemon this start spawned appended to its own log, lossily as text, only for \
   Step::last_in and Fallback::last_in to compare each whole line with fixed ones (by strip_prefix \
   and equality); parses nothing"""
-"crates/bazhen-daemon/src/env/login.rs::ask" = """\
+"crates/bazhen-config/src/env/login.rs::ask" = """\
   runs the login shell and hands what it printed to env_frame::read, which the env_frame target \
   fuzzes; parses nothing of its own"""
-"crates/bazhen-daemon/src/env/login.rs::failed" = """\
+"crates/bazhen-config/src/env/login.rs::failed" = """\
   sorts a run by how it ended; reads none of its bytes"""
-"crates/bazhen-daemon/src/env/login.rs::mark" = """\
+"crates/bazhen-config/src/env/login.rs::mark" = """\
   reads 16 random bytes from /dev/urandom and formats them; parses nothing"""
-"crates/bazhen-daemon/src/env_frame.rs::fence" = """\
+"crates/bazhen-config/src/env_frame.rs::fence" = """\
   puts a mark between two NULs; parses nothing"""
-"crates/bazhen-daemon/src/env_frame.rs::Whole::fmt" = """\
+"crates/bazhen-config/src/env_frame.rs::Whole::fmt" = """\
   shows the length of the fence it looks for; reads none of its bytes"""
-"crates/bazhen-daemon/src/env_frame.rs::Whole::new" = """\
+"crates/bazhen-config/src/env_frame.rs::Whole::new" = """\
   puts a mark between two NULs through fence; parses nothing"""
-"crates/bazhen-daemon/src/env_frame.rs::framed" = """\
+"crates/bazhen-config/src/env_frame.rs::framed" = """\
   writes the frame read reads; parses nothing"""
-"crates/bazhen-daemon/src/env.rs::matches" = """\
+"crates/bazhen-config/src/env.rs::matches" = """\
   compares a variable's name with an agents.env rule byte for byte; parses nothing"""
-"crates/bazhen-daemon/src/env.rs::denying" = """\
+"crates/bazhen-config/src/env.rs::denying" = """\
   finds the agents.env rule a variable's name matches, through matches; parses nothing"""
 "crates/bazhen-store/src/lib.rs::urandom" = """\
   reads 16 random bytes from /dev/urandom for an id; parses nothing"""
@@ -2542,9 +2542,9 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   shows only how long output is; reads none of it"""
 "crates/bazhen-fs-trust/src/lib.rs::put_beneath" = """\
   writes the bytes it is given to a file as they are; reads none of them"""
-"crates/bazhen-daemon/src/keep.rs::read" = """\
+"crates/bazhen-config/src/keep.rs::read" = """\
   takes in a file whole, up to a size, for its copy; never looks into it"""
-"crates/bazhen-daemon/src/keep.rs::section" = """\
+"crates/bazhen-config/src/keep.rs::section" = """\
   puts a heading line before a file's bytes; never looks into them"""
 
 # A carrier's bytes are found by the methods of its own crate that use the field holding them, so

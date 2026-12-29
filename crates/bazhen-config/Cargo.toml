@@ -1,0 +1,42 @@
+[package]
+name = "bazhen-config"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[features]
+# What a test of a crate above builds the settings from (src/testing.rs). On in this crate's own
+# tests, through its dev-dependency on itself; off as it ships.
+testing = []
+
+[dependencies]
+bazhen-client = { workspace = true }
+bazhen-core = { workspace = true }
+bazhen-fs-trust = { workspace = true }
+bazhen-harness = { workspace = true }
+bazhen-holder-proto = { workspace = true }
+bazhen-host-guard = { workspace = true, features = ["holders"] }
+bazhen-protocol = { workspace = true }
+futures-util = { workspace = true }
+jiff = { workspace = true }
+rustix = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tokio-util = { workspace = true }
+toml = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+bazhen-config = { workspace = true, features = ["testing"] }
+bazhen-test-signal = { workspace = true }
+proptest = { workspace = true }
+tokio = { workspace = true, features = ["macros", "test-util"] }
+tracing-subscriber = { workspace = true }
+
+[lints]
+workspace = true

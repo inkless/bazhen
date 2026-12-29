@@ -31,6 +31,7 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
 use super::rpc::{self, Heard, Inbound, Rpc};
+pub use crate::launchers::Kept;
 
 /// The first wait before connecting again after a connection ends or fails.
 pub const FIRST_RETRY: Duration = Duration::from_secs(1);
@@ -77,13 +78,6 @@ pub enum Event {
     /// The server can't be reached, and nothing starts it but a launch: what holds of each bound
     /// session until one does. Told once until a connection is up again.
     Unserved(Vec<Keyed>),
-}
-
-/// Where a server whose address only its start says was last reached, kept over the daemon's own
-/// restarts.
-pub trait Kept: Send + Sync {
-    fn read(&self) -> Option<String>;
-    fn write(&self, address: &str);
 }
 
 /// What the channel needs of the daemon.

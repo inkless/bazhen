@@ -71,7 +71,8 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::{SETTING_MAX_BYTES, build, view};
-    use crate::in_force::{Applier, Pending, Place, applier_on};
+    use crate::in_force::{Applier, Pending, Place};
+    use crate::in_force_routes::applier_on;
     use crate::testing::TempDir;
     use crate::views::Inputs;
 

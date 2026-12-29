@@ -3560,7 +3560,11 @@ pub(crate) mod tests {
         let reads = reader.reads();
         assert!(reads.person_started_launcher(&digest).unwrap());
         assert_eq!(
-            f.agents.in_force().launchers.started(reads).unwrap(),
+            f.agents
+                .in_force()
+                .launchers
+                .started(|name, digest| reads.launcher_started(name, digest))
+                .unwrap(),
             [(
                 LauncherName::parse("gateway").unwrap(),
                 LauncherStarted::Yes

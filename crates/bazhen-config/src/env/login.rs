@@ -20,7 +20,7 @@ use crate::env_frame;
 use crate::env_sources::{session_of, shell_of};
 
 /// The argument this program prints its environment with, for the login shell that runs it.
-pub(crate) const PRINT_ARG: &str = "--environment";
+pub const PRINT_ARG: &str = "--environment";
 
 /// Set while a login shell is asked, so a line of an rc file can be skipped then.
 const ASKING: &str = "BAZHEN_ENV_CAPTURE";
@@ -29,7 +29,7 @@ const PRINTER: &str = "BAZHEN_ENV_PRINTER";
 const MARK: &str = "BAZHEN_ENV_MARK";
 
 /// How long a login shell may take over its rc files.
-pub(crate) const LIMIT: Duration = Duration::from_secs(10);
+pub const LIMIT: Duration = Duration::from_secs(10);
 /// How long the session, or the system's account of the user, may take to answer.
 const LOOKUP: Duration = Duration::from_secs(2);
 /// The most of a login shell's output that is read: what its rc files print, and the environment.
@@ -76,7 +76,7 @@ const LINUX_PATH: &str = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbi
 /// Where an environment was taken: inside what, and whether over an SSH login.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct Whence {
+pub struct Whence {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) inside: Option<StartedInside>,
     #[serde(default)]
@@ -94,7 +94,7 @@ const AGENT_MARKS: [&str; 5] = [
 
 impl Whence {
     /// Read from an environment before anything is removed from it.
-    pub(crate) fn of(source: &Env) -> Self {
+    pub fn of(source: &Env) -> Self {
         let set = |name: &str| source.get(OsStr::new(name)).is_some_and(|v| !v.is_empty());
         let inside = if AGENT_MARKS.into_iter().any(set) {
             Some(StartedInside::Agent)
@@ -110,7 +110,7 @@ impl Whence {
     }
 
     /// Who reads what is said to whoever ran a command there.
-    pub(crate) fn reader(self) -> Reader {
+    pub fn reader(self) -> Reader {
         match self.inside {
             Some(StartedInside::Agent) => Reader::Agent,
             Some(StartedInside::Shell) | None => Reader::Person,
@@ -268,7 +268,7 @@ fn launchds(printed: &str) -> Option<Env> {
 /// is only ever one of these.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub(crate) enum Failed {
+pub enum Failed {
     Unstarted,
     TimedOut,
     Unanswered,
@@ -277,7 +277,7 @@ pub(crate) enum Failed {
 impl Failed {
     pub(crate) const ALL: [Self; 3] = [Self::Unstarted, Self::TimedOut, Self::Unanswered];
 
-    pub(crate) fn why(self) -> &'static str {
+    pub fn why(self) -> &'static str {
         match self {
             Self::Unstarted => "it couldn't be started",
             Self::TimedOut => "it didn't answer within 10 s",
@@ -359,7 +359,11 @@ fn mark() -> String {
 }
 
 /// Prints this process's environment as [`ask`] reads it, for the shell it runs.
-pub(crate) fn print(
+///
+/// # Errors
+///
+/// Writing to `out`.
+pub fn print(
     env: impl Iterator<Item = (OsString, OsString)>,
     out: &mut dyn std::io::Write,
 ) -> std::io::Result<()> {

@@ -508,7 +508,7 @@ const E2E_ROOTS: [&str; 5] = [
 /// `(a, b)`: a's own code, in `src/` or `build.rs`, runs b's binary or reads b's files, which no
 /// cargo dependency shows; so what a builds changes with b. With `TESTED_WITH` and `NOT_EDGES`,
 /// kept to what the sources show by `names_each_edge_its_sources_show`.
-pub(crate) const RUNS: [(&str, &str); 35] = [
+pub(crate) const RUNS: [(&str, &str); 36] = [
     ("bazhen", "bazhen-daemon-bin"),
     ("bazhen-daemon", "bazhen"),
     ("bazhen-daemon", "bazhen-capped"),
@@ -522,6 +522,7 @@ pub(crate) const RUNS: [(&str, &str); 35] = [
     ("bazhen-soak", "bazhen-daemon-bin"),
     ("bazhen-soak", "bazhen-hook"),
     ("bazhen-standards", "bazhen"),
+    ("bazhen-standards", "bazhen-config"),
     ("bazhen-standards", "bazhen-core"),
     ("bazhen-standards", "bazhen-daemon"),
     ("bazhen-standards", "bazhen-daemon-bin"),
@@ -563,10 +564,15 @@ pub(crate) const TESTED_WITH: [(&str, &str); 9] = [
 /// Pairs the source scan finds that are no edge, each with why: the name is data, and a never
 /// runs or reads b.
 #[cfg(test)]
-const NOT_EDGES: [(&str, &str, &str); 25] = [
+const NOT_EDGES: [(&str, &str, &str); 26] = [
     ("bazhen-client", "bazhen-daemon-bin", LAYOUT_PATHS),
     ("bazhen-client", "bazhen-holder", LAYOUT_PATHS),
     ("bazhen-client", "bazhen-hook", LAYOUT_PATHS),
+    (
+        "bazhen-config",
+        "bazhen",
+        "the folder of a home, in its tests' throwaway homes",
+    ),
     ("bazhen-falsify", "bazhen", FALSIFY_FIXTURES),
     ("bazhen-falsify", "bazhen-daemon-bin", FALSIFY_FIXTURES),
     ("bazhen-falsify", "bazhen-hook", FALSIFY_FIXTURES),

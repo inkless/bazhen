@@ -33,8 +33,7 @@ pub(crate) use confirm::PluginError;
 use folder::{ABOUT, Plugin, fingerprint};
 use toml::{Part, parse};
 
-/// The folder of the config directory the plugins are in.
-pub(crate) const FOLDER: &str = "plugins";
+pub(crate) use crate::config::PLUGINS_FOLDER as FOLDER;
 
 /// What one reading of every plugin's folder found.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

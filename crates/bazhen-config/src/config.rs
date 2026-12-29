@@ -4,8 +4,8 @@
 //! the words the TypeScript daemon used; only `[programs]` and `[plugins]` don't ([`NamedPrograms`]). `packages/protocol/fixtures/config/` holds what that
 //! daemon made of each case, and this one is held to it.
 
-pub(crate) mod check;
-pub(crate) mod js;
+pub mod check;
+pub mod js;
 mod launchers;
 mod schema;
 mod sizes;
@@ -25,7 +25,7 @@ use bazhen_protocol::stream::HISTORY_LINES;
 use bazhen_protocol::text::{is_origin, is_plain_remote};
 use toml::de::DeTable;
 
-pub(crate) use check::line;
+pub use check::line;
 pub use check::{Mistake, mistakes};
 pub use launchers::{NamedLauncher, NamedLaunchers};
 
@@ -45,7 +45,7 @@ pub struct Settings {
 
 impl Settings {
     /// The port the daemon serves on.
-    pub(crate) fn port(&self) -> u16 {
+    pub fn port(&self) -> u16 {
         self.config.port.unwrap_or(self.unnamed_port)
     }
 }
@@ -123,7 +123,7 @@ pub struct ApproverSettings {
 }
 
 impl ApproverSettings {
-    pub(crate) fn harness(&self) -> HarnessId {
+    pub fn harness(&self) -> HarnessId {
         self.harness.unwrap_or(HarnessId::ClaudeCode)
     }
 }
@@ -171,7 +171,7 @@ pub struct NamedPlugin {
 }
 
 /// Where `path`, as the file writes one, leads: under `home` where it starts with `~/`.
-pub(crate) fn under_home(home: &Path, path: &str) -> PathBuf {
+pub fn under_home(home: &Path, path: &str) -> PathBuf {
     match path.strip_prefix("~/") {
         Some(under) => home.join(under),
         None => PathBuf::from(path),
@@ -654,6 +654,17 @@ impl OriginsFrom {
             Self::Config => "config",
         }
     }
+}
+
+/// The plugins' folder, beside `config.toml`, and the table that names them.
+pub const PLUGINS_FOLDER: &str = "plugins";
+
+/// Why what holds the hidden `c` can't be used.
+pub fn holds_hidden(c: char) -> String {
+    format!(
+        "holds a character that doesn't show: U+{:04X}",
+        u32::from(c)
+    )
 }
 
 #[cfg(test)]

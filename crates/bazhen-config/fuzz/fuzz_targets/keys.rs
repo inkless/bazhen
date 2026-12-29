@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use bazhen_daemon::config::parse_config;
+use bazhen_config::config::parse_config;
 use bazhen_protocol::keys::TERMINAL_TEXT_MAX;
 use libfuzzer_sys::fuzz_target;
 

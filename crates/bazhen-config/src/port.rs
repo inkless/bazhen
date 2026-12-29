@@ -13,7 +13,9 @@ use bazhen_client::{Unread, read_regular};
 use tokio::net::TcpListener;
 
 use crate::config::DEFAULT_PORT;
-use crate::guard::LOOPBACK;
+
+/// The daemon's own loopback name; it never listens anywhere else.
+pub const LOOPBACK: &str = "127.0.0.1";
 
 /// The file in the state folder that holds the port a first start chose. `scripts/vite-plugins.ts`
 /// reads it too.
@@ -34,7 +36,7 @@ const RETRY: Duration = Duration::from_millis(50);
 
 /// Why the daemon has no port to serve on.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
-pub(crate) enum NoPort {
+pub enum NoPort {
     #[error("bazhen can't listen on http://{LOOPBACK}:{port}: {why}")]
     Untaken { port: u16, why: String },
     #[error(
@@ -107,14 +109,14 @@ fn keep(file: &Path, port: u16) -> std::io::Result<()> {
 
 /// The port a first start chose as 7900 was in use.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Chosen(u16);
+pub struct Chosen(u16);
 
 /// What begins the daemon's line in its log about a port it chose.
 const CHOSE: &str = "bazhen: chose a port: ";
 
 impl Chosen {
     /// All of what `bazhen start` and the log say of it.
-    pub(crate) fn text(self) -> String {
+    pub fn text(self) -> String {
         let Self(port) = self;
         format!(
             "port {DEFAULT_PORT} is in use by something else, so Bazhen took {port}, and keeps it \
@@ -128,7 +130,7 @@ impl Chosen {
     }
 
     /// The one `log` tells of, if any: only a whole line it could have written counts.
-    pub(crate) fn last_in(log: &str) -> Option<Self> {
+    pub fn last_in(log: &str) -> Option<Self> {
         log.lines().rev().find_map(|line| {
             let said = line.strip_prefix(CHOSE)?;
             CHOICES.map(Self).find(|chosen| chosen.text() == said)
@@ -138,23 +140,23 @@ impl Chosen {
 
 /// What a start takes its port by.
 #[derive(Debug)]
-pub(crate) struct Wanted<'a> {
+pub struct Wanted<'a> {
     /// The one named, which nothing replaces.
-    pub(crate) named: Option<u16>,
-    pub(crate) state: &'a Path,
+    pub named: Option<u16>,
+    pub state: &'a Path,
     /// Whose absence makes a start a first one.
-    pub(crate) database: &'a Path,
+    pub database: &'a Path,
     /// The dev server's, which is no choice.
-    pub(crate) web: Option<u16>,
+    pub web: Option<u16>,
 }
 
 /// The port a start took.
 #[derive(Debug)]
-pub(crate) struct Taken {
-    pub(crate) http: TcpListener,
-    pub(crate) port: u16,
+pub struct Taken {
+    pub http: TcpListener,
+    pub port: u16,
     /// The port where none is named: the kept one or 7900.
-    pub(crate) unnamed: u16,
+    pub unnamed: u16,
 }
 
 /// Takes the port `wanted` says. The caller holds the start-up lock, so no other start on this home
@@ -163,7 +165,7 @@ pub(crate) struct Taken {
 /// # Errors
 ///
 /// [`NoPort`], with nothing taken.
-pub(crate) async fn take(wanted: &Wanted<'_>) -> Result<Taken, NoPort> {
+pub async fn take(wanted: &Wanted<'_>) -> Result<Taken, NoPort> {
     take_from(wanted, DEFAULT_PORT, CHOICES).await
 }
 

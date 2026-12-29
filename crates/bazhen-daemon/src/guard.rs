@@ -1,8 +1,7 @@
 //! Who may reach the daemon over HTTP: the Host and Origin allowlists, and where a pass counts.
 //! Pure: the HTTP layers apply them.
 
-/// The daemon's own loopback name; it never listens anywhere else.
-pub(crate) const LOOPBACK: &str = "127.0.0.1";
+use crate::port::LOOPBACK;
 
 /// What a request may name as its Host, and the origins a browser may act from.
 #[derive(Debug, Clone, PartialEq, Eq)]

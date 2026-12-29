@@ -906,9 +906,9 @@ fn core_routes(on: On) -> Listed {
         // Over HTTP, anything able to send a request could end the daemon.
         .socket_only("/daemon/stop", post(stop))
         // Only the command on this machine applies it.
-        .socket_only("/config/apply", post(crate::in_force::apply))
+        .socket_only("/config/apply", post(crate::in_force_routes::apply))
         // The same for Settings, on a paired device, which only HTTP has.
-        .http_only("/config/reload", post(crate::in_force::reload))
+        .http_only("/config/reload", post(crate::in_force_routes::reload))
         // What `bazhen env refresh` does on this machine, for the page.
         .http_only("/daemon/env/ask", post(crate::doctor::look_again))
 }

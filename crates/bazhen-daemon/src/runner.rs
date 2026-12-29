@@ -14,7 +14,7 @@ use crate::agent_cli;
 use crate::budget::Budget;
 use crate::commands::Commands;
 use crate::doctor::{self, Settled};
-use crate::env::{self, Env};
+use crate::env::{self, login_shell};
 use crate::harnesses::{self, World};
 use crate::holder::{self, Holder, no_holder_refusal, runtime_env};
 use crate::hook_link;
@@ -24,16 +24,6 @@ use crate::launchers::Launchers;
 use crate::serve::{Refused, Startup};
 use crate::starting::Step;
 use crate::terminals::Terminals;
-
-/// The shell `SHELL` names, as a new terminal tab would run it; a relative or missing one is
-/// `/bin/sh`.
-pub(crate) fn login_shell(env: &Env) -> String {
-    env.get(std::ffi::OsStr::new("SHELL"))
-        .and_then(|shell| shell.to_str())
-        .filter(|shell| shell.starts_with('/'))
-        .unwrap_or("/bin/sh")
-        .to_owned()
-}
 
 /// What the daemon's shells run on, and what doctor says of it.
 #[derive(Debug)]
@@ -186,7 +176,6 @@ pub(crate) async fn holders(startup: &Startup) -> Result<Runner, Refused> {
 
 #[cfg(test)]
 mod tests {
-    use std::ffi::OsString;
     use std::sync::mpsc;
     use std::time::{Duration, Instant};
 
@@ -223,24 +212,6 @@ mod tests {
         assert!(
             still,
             "the copy had ended, so nothing was there to wait for"
-        );
-    }
-
-    #[test]
-    fn runs_the_shell_shell_names_and_sh_for_one_that_isnt_a_full_path() {
-        let with = |shell: Option<&str>| -> Env {
-            shell
-                .map(|s| (OsString::from("SHELL"), OsString::from(s)))
-                .into_iter()
-                .collect()
-        };
-        assert_eq!(
-            [
-                login_shell(&with(Some("/usr/bin/fish"))),
-                login_shell(&with(Some("zsh"))),
-                login_shell(&with(None)),
-            ],
-            ["/usr/bin/fish", "/bin/sh", "/bin/sh"]
         );
     }
 }

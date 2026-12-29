@@ -14,8 +14,8 @@ use rustix::process::Pid;
 
 use crate::env::login::Failed;
 use crate::env::{Env, EnvRules, Fallback, hand_off};
-use crate::guard::LOOPBACK;
 use crate::port::Chosen;
+use crate::port::LOOPBACK;
 use crate::probe::{Answer, page_port, probe, silence};
 use crate::serve::HELD_EXIT;
 use crate::session::in_own_session;

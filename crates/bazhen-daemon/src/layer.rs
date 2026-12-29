@@ -62,6 +62,7 @@ use crate::alert::failure;
 pub use crate::attention::{SUMMARY_MAX, printable, printable_lines};
 pub use crate::callers::Caller;
 pub use crate::devices::whole;
+pub use crate::keep::Skips;
 use crate::keep::{Rule, copied_from};
 use crate::listing;
 use crate::listing::By;
@@ -615,34 +616,6 @@ impl AlsoTold {
             return Ok(None);
         };
         (store.reader()?).gated(owner, |gated| of(gated, folders, agent.as_str()))?
-    }
-}
-
-/// Which folders are left out ([`Layer::skips`]), each told by its path below the folder served.
-#[derive(Clone)]
-pub struct Skips(Arc<dyn Fn(&Path) -> bool + Send + Sync>);
-
-impl Skips {
-    /// Those that `skips` says so of. It is asked of each folder a list comes by.
-    pub fn new(skips: impl Fn(&Path) -> bool + Send + Sync + 'static) -> Self {
-        Self(Arc::new(skips))
-    }
-
-    pub(crate) fn has(&self, folder: &Path) -> bool {
-        (self.0)(folder)
-    }
-}
-
-/// None.
-impl Default for Skips {
-    fn default() -> Self {
-        Self::new(|_| false)
-    }
-}
-
-impl fmt::Debug for Skips {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Skips").finish_non_exhaustive()
     }
 }
 
