@@ -111,7 +111,7 @@ pub(super) fn found(
     goes_on: &(dyn Fn() -> bool + Sync),
 ) -> std::io::Result<Search> {
     // With nothing typed it is a list of what is new, for which one of a folder's files is enough.
-    let extent = if wanted.words.words.is_empty() {
+    let extent = if wanted.is_empty() {
         Extent::of(bounds.listed)
     } else {
         Extent::whole(bounds.listed)
@@ -134,7 +134,7 @@ pub(super) fn found(
     let reader = folders.reader()?;
     let (mut found, left_out) = if wanted.is_of_names() {
         (Vec::new(), 0)
-    } else if wanted.words.words.is_empty() {
+    } else if wanted.is_empty() {
         (all(&things, wanted), 0)
     } else {
         let looked = sights(&things, wanted, reader.as_ref(), bounds, goes_on);
@@ -156,7 +156,7 @@ pub(super) fn found(
         thing.is_some_and(|thing| wanted.is_in(thing.project.as_deref()))
     });
     let name_count = u64::try_from(names.len()).unwrap_or(u64::MAX);
-    if wanted.called.is_none() {
+    if wanted.called.is_none() && !wanted.is_empty() {
         names::gather(&mut names);
     }
     let mut counts = SearchCounts::default();
@@ -209,7 +209,7 @@ fn called(
     wanted: &Wanted,
     goes_on: &dyn Fn() -> bool,
 ) -> Called {
-    if wanted.words.words.is_empty() {
+    if wanted.is_empty() && !wanted.files {
         return Called::default();
     }
     let (names, is_cut) = names::rows(things, projects, wanted, false, goes_on);
