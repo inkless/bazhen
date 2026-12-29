@@ -322,6 +322,9 @@ OpencodeStarter.why = "a readiness sign, recorded as the adapter gives it"
 "crates/bazhen-client/src/lib.rs".why = """\
   the Codex thread header a call presents, read from the agent's environment, or given by the MCP \
   server that serves a Codex thread"""
+"crates/bazhen-service/src/unit.rs".names = ["\"BAZHEN_CLAUDE_PERMISSION_MODE"]
+"crates/bazhen-service/src/unit.rs".why = """\
+  a service starts with the settings of Bazhen's own that its install was given, this one among them"""
 "crates/bazhen/src/mcp.rs".names = ["\"Codex", "in_codex_thread"]
 "crates/bazhen/src/mcp.rs".why = """\
   the MCP server Bazhen gives each Codex thread, whose sandbox refuses the daemon's socket: it \
@@ -468,6 +471,7 @@ bazhen-opencode = "what runs in an opencode agent's terminal, and the plan its a
 bazhen-hook = "the hook client a harness runs, which reports to the daemon"
 bazhen-peer = "caller identity from the process tree, which the daemon trusts"
 bazhen-host-guard = "the daemon's signal chokepoint and its bounded runs"
+bazhen-service = "how systemd starts the daemon: the unit, and what it runs, which becomes the daemon"
 bazhen-runtime-holder = "the daemon's side of holder terminals"
 bazhen-holder = "the terminal runtime: one process per terminal"
 bazhen-holder-engine = "the holder's screen engine"

@@ -253,3 +253,14 @@ fn reads_a_choice_from_no_line_but_one_the_daemon_could_have_written() {
         [Some(chosen), None, None, None]
     );
 }
+
+#[test]
+fn logs_the_port_it_chose_as_a_start_of_the_service_looks_for_it() {
+    let chosen = Chosen(7901);
+    assert_eq!(
+        chosen
+            .logged()
+            .strip_prefix(bazhen_service::hand_over::CHOSE_PORT),
+        Some(chosen.text().as_str())
+    );
+}

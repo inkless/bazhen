@@ -1,8 +1,9 @@
 //! `bazhen <namespace> <verb>`: the daemon's command-line client. It holds no logic of the
 //! daemon's: every verb is a call to the daemon's API over its Unix socket, except `start` and
-//! `config check`, which run the daemon's own program, `plugins example`, which writes files, and
-//! `terminals attach`, which holds a terminal's stream open over that socket. Only the verbs whose
-//! object is Bazhen itself (`start`, `stop`, `status`, `doctor`) have no namespace.
+//! `config check`, which run the daemon's own program, `service`, which has systemd start it,
+//! `plugins example`, which writes files, and `terminals attach`, which holds a terminal's stream
+//! open over that socket. Only the verbs whose object is Bazhen itself (`start`, `stop`, `status`,
+//! `doctor`) have no namespace.
 //!
 //! Its decoders are public so the fuzz targets in `fuzz/` can reach them.
 
@@ -29,6 +30,7 @@ mod redaction;
 mod remote;
 pub mod reply;
 mod screen;
+mod service;
 mod shells;
 mod spending;
 mod target;
@@ -361,6 +363,7 @@ pub(crate) fn usage() -> String {
     [
         HELP_USAGE,
         DAEMON_USAGE,
+        service::SERVICE_USAGE,
         CONFIG_USAGE,
         DEVICES_USAGE,
         REMOTE_USAGE,
@@ -383,7 +386,7 @@ pub(crate) fn usage() -> String {
 }
 
 /// Each namespace, with the usage a verb it doesn't have is answered with.
-const NAMESPACES: [(&str, &str); 16] = [
+const NAMESPACES: [(&str, &str); 17] = [
     ("agents", AGENTS_USAGE),
     ("tasks", TASKS_USAGE),
     ("inbox", INBOX_USAGE),
@@ -399,6 +402,7 @@ const NAMESPACES: [(&str, &str); 16] = [
     ("approver", APPROVER_USAGE),
     ("terminals", TERMINALS_USAGE),
     ("env", DAEMON_USAGE),
+    ("service", service::SERVICE_USAGE),
     ("config", CONFIG_USAGE),
 ];
 
@@ -435,6 +439,9 @@ enum Handler {
     Stop,
     Status,
     Doctor,
+    Service,
+    /// What the service's unit runs.
+    ServiceRun,
     Pair,
     Devices,
     Remote,
@@ -457,7 +464,7 @@ fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
     use Handler::{
         ApproverOff, Attach, ConfigApply, ConfigCheck, Devices, Doctor, EnvRefresh, Find, Fleet,
         Follow, Lifecycle, Links, Mcp, Opencode, Pair, PluginExample, Projects, Remote, RemoteMail,
-        Screen, Shells, Spending, Start, Status, Stop, Wait, Worktrees,
+        Screen, Service, ServiceRun, Shells, Spending, Start, Status, Stop, Wait, Worktrees,
     };
     Some(match (p.word(0)?, p.word(1)) {
         ("mcp", _) => (Mcp, 0),
@@ -467,6 +474,8 @@ fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
         ("stop", _) => (Stop, 0),
         ("status", _) => (Status, 0),
         ("doctor", _) => (Doctor, 0),
+        ("service", Some("install" | "remove" | "status")) => (Service, 0),
+        ("service", Some("run")) => (ServiceRun, 0),
         ("agents", None | Some("list")) => (Fleet(AGENTS_USAGE), 0),
         ("agents", Some("whoami" | "rename" | "notes" | "send")) => (Fleet(AGENTS_USAGE), 1),
         (
@@ -515,13 +524,15 @@ fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
 fn most_words(handler: Handler, p: &args::Parsed) -> Option<(usize, &'static str)> {
     use Handler::{
         ApproverOff, ConfigApply, ConfigCheck, Devices, Doctor, EnvRefresh, Find, Links, Mcp,
-        Opencode, Pair, PluginExample, Remote, RemoteMail, Start, Status, Stop,
+        Opencode, Pair, PluginExample, Remote, RemoteMail, Service, ServiceRun, Start, Status,
+        Stop,
     };
     match handler {
         Mcp => Some((1, mcp::MCP_USAGE)),
         Opencode => Some((opencode::most_words(p), opencode::OPENCODE_USAGE)),
         Start | Stop | Status | Doctor => Some((1, DAEMON_USAGE)),
         Find => Some((1, FIND_USAGE)),
+        Service | ServiceRun => Some((2, service::SERVICE_USAGE)),
         EnvRefresh => Some((2, DAEMON_USAGE)),
         ApproverOff => Some((2, APPROVER_USAGE)),
         ConfigCheck | ConfigApply => Some((2, CONFIG_USAGE)),
@@ -635,6 +646,7 @@ fn run(args: Vec<OsString>, out: &mut Out) -> Exit {
         handler,
         Handler::Start
             | Handler::Find
+            | Handler::ServiceRun
             | Handler::ConfigCheck
             | Handler::Links
             | Handler::PluginExample
@@ -676,6 +688,8 @@ fn dispatch(
         .ok()
         .and_then(|d| i64::try_from(d.as_millis()).ok())
         .unwrap_or(0);
+    // Where the home is, for what goes by the service.
+    let home = || inputs(v.value("home"), true);
     let result = match handler {
         Handler::Fleet(usage_text) => tasks::run(v, daemon, now_ms, usage_text, out),
         Handler::Lifecycle => lifecycle::run(v, daemon, out),
@@ -687,12 +701,24 @@ fn dispatch(
         Handler::Follow => events::run_follow(v, daemon, out),
         Handler::Attach => attach::run(v, Path::new(&daemon.socket()), daemon, out),
         Handler::Screen => screen::run(v, daemon, out),
-        Handler::Start => Ok(daemon_verbs::start(v, DAEMON_USAGE, out)),
+        Handler::Start => Ok(daemon_verbs::start(
+            v,
+            DAEMON_USAGE,
+            daemon,
+            &home().paths,
+            out,
+        )),
         Handler::Find => Ok(daemon_verbs::find(v, FIND_USAGE, out)),
         Handler::ConfigCheck => Ok(daemon_verbs::config_check(v, out)),
         Handler::Links => Ok(daemon_verbs::links(v, TASKS_USAGE, out)),
         Handler::PluginExample => Ok(plugins::example(v, out)),
-        Handler::Stop => daemon_verbs::stop(daemon, out),
+        Handler::Stop => {
+            let env = std::env::vars_os().collect();
+            let service = service::Service::of(&socket.path, &home().paths, env);
+            daemon_verbs::stop(daemon, service.as_ref(), out)
+        }
+        Handler::Service => service::run(v, socket, daemon, &home(), out),
+        Handler::ServiceRun => Ok(service::hand_over(&home(), out)),
         Handler::Status => daemon_verbs::status(daemon, out),
         Handler::Doctor => daemon_verbs::doctor(daemon, out),
         Handler::Pair => daemon_verbs::pair(daemon, out),

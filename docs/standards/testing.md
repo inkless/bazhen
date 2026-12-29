@@ -46,6 +46,7 @@ Engineering at Google_.
 | medium | `crates/bazhen-stand-in-daemon/tests/chaos.rs`    | holders under a daemon's faults        | `make test-real ARGS=holder`                       |
 | medium | `crates/bazhen-host-guard/tests/containment.rs`   | holders in real systemd scopes         | `make test-containment`, CI's containment job only |
 | large  | `crates/bazhen-daemon-bin/tests/make_dev.rs`      | `make dev`'s daemon and vite, a pty    | `make test-real ARGS=api`                          |
+| large  | `crates/bazhen-daemon-bin/tests/service.rs`       | the daemon as a real systemd service   | `make test-containment`, CI's containment job only |
 | large  | `crates/bazhen-daemon-bin/tests/api`              | the daemon as a process, holders, CLI  | `make test-real ARGS=rust`                         |
 | large  | `crates/bazhen-daemon-bin/tests/api/fleet.rs`     | 25 real agents on a daemon killed -9   | `make test-real ARGS=fleet`, never CI              |
 | large  | `crates/bazhen-daemon-bin/tests/api/computers.rs` | another computer's Bazhen over ssh     | `make test-real ARGS=computers`                    |

@@ -1,14 +1,14 @@
 //! The verbs on the daemon itself: start it, stop it, say how it is, refresh the environment it
 //! gives agents, and pair and list the browsers that may reach it.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 use bazhen_client::Caller;
 use bazhen_client::layout::{Layout, Reader, program};
-use bazhen_client::paths::LOCK_WAIT;
+use bazhen_client::paths::{Inputs, LOCK_WAIT};
 use bazhen_protocol::agents::StateSnapshot;
 use bazhen_protocol::daemon::{
     ApplyConfigResponse, DoctorResponse, EnvRefreshRequest, EnvRefreshResponse, HealthResponse,
@@ -26,6 +26,7 @@ use crate::args::Parsed;
 use crate::call::{CALL, Daemon, Failed};
 use crate::fmt::{encode_uri_component, local, printable};
 use crate::out::Out;
+use crate::service::{self, Service, Way};
 use crate::{Exit, doctor};
 
 /// How long a stopped daemon may take to stop answering.
@@ -42,10 +43,27 @@ const LOGIN_ENV: &str = "login-env";
 /// `bazhen-daemon` beside this binary, which finds its holder, hook and web build from where it is.
 /// For the desktop app, which has no terminal's environment, the daemon's program is run without what
 /// the app and its package added to its own and without the files the app has open, and looks for the
-/// home as a terminal would.
-pub(crate) fn start(p: &Parsed, usage: &str, out: &mut Out) -> Exit {
+/// home as a terminal would. Where this Bazhen is installed as a service, systemd starts it.
+pub(crate) fn start(
+    p: &Parsed,
+    usage: &str,
+    daemon: &Daemon,
+    inputs: &Inputs,
+    out: &mut Out,
+) -> Exit {
     if !p.has(LOGIN_ENV) {
-        return run_daemon("start", "bazhen start", p, out);
+        let port = p.value("port").map(str::to_owned);
+        let port = port.or_else(|| std::env::var("BAZHEN_PORT").ok());
+        let env = std::env::vars_os().collect();
+        let said = match service::way(daemon, inputs, env, port.as_deref(), false) {
+            Way::Through(service) => return service.start(daemon, out),
+            Way::ByHand(said) => said,
+        };
+        let exit = run_daemon("start", "bazhen start", p, out);
+        if let Some(said) = said.filter(|_| exit.code() == 0) {
+            out.line(&said);
+        }
+        return exit;
     }
     if let Some(named) = ["home", "port"].into_iter().find(|&name| p.has(name)) {
         out.err(&format!(
@@ -54,21 +72,24 @@ pub(crate) fn start(p: &Parsed, usage: &str, out: &mut Out) -> Exit {
         return Exit::Usage;
     }
     let command = "bazhen start --login-env";
-    let Some(mut daemon) = daemon_program(command, out) else {
+    let Some(mut own) = daemon_program(command, out) else {
         return Exit::Failed;
     };
-    daemon
-        .args(["start", "--login-env"])
+    let env = without_the_apps(std::env::vars_os().collect());
+    own.args(["start", "--login-env"])
         .env_clear()
-        .envs(without_the_apps(std::env::vars_os().collect()));
+        .envs(env.clone());
     // Electron leaves its files open to its children: its connection to the screen, its caches and
     // their locks. The daemon would hold them for as long as it runs.
-    bazhen_pid::keeps_only_its_own(&mut daemon);
+    bazhen_pid::keeps_only_its_own(&mut own);
     // The app's profile is for the app alone. The start goes on where it can't be left, and the
     // daemon says so in its log: what is said here, the app shows.
     #[cfg(target_os = "linux")]
     let _: std::io::Result<()> = bazhen_pid::next_leaves_lax_profile();
-    exits_as(&mut daemon, command, out)
+    match service::way(daemon, inputs, env, None, true) {
+        Way::Through(service) => service.start_for_app(daemon, &mut own, out),
+        Way::ByHand(_) => exits_as(&mut own, command, out),
+    }
 }
 
 /// Has the daemon's program ask the login shell which `bazhen` it would run, for the desktop app. It
@@ -162,6 +183,11 @@ fn run_daemon(verb: &str, command: &str, p: &Parsed, out: &mut Out) -> Exit {
 
 /// The daemon's program, for `command` to run; none, and said, where it isn't built.
 fn daemon_program(command: &str, out: &mut Out) -> Option<Command> {
+    daemon_path(command, out).map(Command::new)
+}
+
+/// Where that program is.
+pub(crate) fn daemon_path(command: &str, out: &mut Out) -> Option<PathBuf> {
     let layout = match program() {
         Ok(program) => Layout::of(&program),
         Err(err) => {
@@ -171,7 +197,7 @@ fn daemon_program(command: &str, out: &mut Out) -> Option<Command> {
     };
     let bin = layout.beside(DAEMON_BIN);
     if bin.is_file() {
-        return Some(Command::new(bin));
+        return Some(bin);
     }
     let reader = Reader::of(&Caller::from_env());
     out.err(&layout.broken_without(&bin, reader).map_or_else(
@@ -203,14 +229,30 @@ fn exits_as(daemon: &mut Command, command: &str, out: &mut Out) -> Exit {
 /// with no socket is stopping or still starting, so `stop` waits, for as long as a stopping daemon
 /// drains and a little more, until the lock frees, or the socket answers and it can be told to stop.
 /// Once told, it is stopped when it no longer answers and has let go of the lock, whether or not
-/// it acknowledged the stop.
-pub(crate) fn stop(daemon: &Daemon, out: &mut Out) -> Result<Exit, Failed> {
+/// it acknowledged the stop. One that crashed and that its `service` is about to start again is
+/// waited for too, else it would be back a second after it was said not to run.
+pub(crate) fn stop(
+    daemon: &Daemon,
+    service: Option<&Service>,
+    out: &mut Out,
+) -> Result<Exit, Failed> {
     let socket = daemon.socket();
     let begun = Instant::now();
     let mut waited = false;
     let mut doubted = false;
+    let mut awaited = false;
     while !daemon.answers()? {
         match presence(Path::new(&socket)) {
+            Presence::Absent if service.is_some_and(Service::comes_back) => {
+                if Service::overdue(begun) {
+                    out.err(&format!(
+                        "{} Try again once it answers.",
+                        Service::waited_in_vain()
+                    ));
+                    return Ok(Exit::Failed);
+                }
+                sleep(Duration::from_millis(100));
+            }
             Presence::Absent => {
                 out.line(if waited {
                     "bazhen stopped; agents keep running"
@@ -227,6 +269,16 @@ pub(crate) fn stop(daemon: &Daemon, out: &mut Out) -> Result<Exit, Failed> {
                 waited = true;
                 sleep(Duration::from_millis(100));
             }
+            // The service's, starting again, holds the lock while the socket of the one that crashed
+            // is still there.
+            seen @ Presence::Unanswering(_)
+                if !seen.listens()
+                    && !Service::overdue(begun)
+                    && service.is_some_and(Service::comes_back) =>
+            {
+                awaited = true;
+                sleep(Duration::from_millis(100));
+            }
             // A daemon that bound its socket between the health call and the look has not been
             // given time to answer: only one that stays silent is stuck.
             Presence::Unanswering(_) if !doubted => {
@@ -235,6 +287,9 @@ pub(crate) fn stop(daemon: &Daemon, out: &mut Out) -> Result<Exit, Failed> {
                 continue;
             }
             Presence::Unanswering(why) => {
+                if awaited && Service::overdue(begun) {
+                    out.err(&Service::waited_in_vain());
+                }
                 out.err(&unanswering_text(Path::new(&socket), &why));
                 return Ok(Exit::Failed);
             }
