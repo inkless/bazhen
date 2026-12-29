@@ -142,6 +142,16 @@ impl Store {
         })
     }
 
+    /// Opens a notice that the plugin `name` fails, as it last ended as `how` says, unless the human has
+    /// one of its failures open already; whether it opened one.
+    ///
+    /// # Errors
+    ///
+    /// The append's; no notice is opened then.
+    pub fn plugin_failed(&mut self, name: &str, how: &str) -> Result<bool, AppendError> {
+        self.fails(PLUGIN_FAILED, &format!("The plugin {name}"), how)
+    }
+
     /// Opens a notice that the plugin `name`, confirmed as `fingerprint`, no longer runs, for `why`,
     /// unless one in these words was opened since it was confirmed, which the human may have dismissed;
     /// whether it opened one. None is opened where that isn't what is in force: another may have been

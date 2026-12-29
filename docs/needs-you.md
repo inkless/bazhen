@@ -66,4 +66,4 @@ Failed turns, messages that couldn't be delivered, and what an agent raises offe
 sends the agent a message, **Send the message again**, or **Dismiss**. What you replied is listed under
 Agent messages in the agent's Details.
 
-To hear of all this on your phone, see [An alert on your phone](programs.md#an-alert-on-your-phone).
+To hear of all this on your phone, see [An alert on your phone](plugins.md#an-alert-on-your-phone).

@@ -198,7 +198,7 @@ pub struct PluginPart {
 }
 
 /// The part that passes on what needs the human.
-const ALERTS: PluginPart = PluginPart {
+pub const ALERTS: PluginPart = PluginPart {
     name: "alerts",
     keys: &[],
     check: |_| Ok(()),
@@ -1977,11 +1977,27 @@ impl WorkCore {
         words: &str,
         kept: usize,
     ) -> Option<Printed> {
-        let ran = self
-            .2
-            .run(&self.0.store, name, part, words.as_bytes(), kept)
-            .await;
-        match ran {
+        let turn = self.plugin_turn(name, part).await;
+        self.run_plugin_in_turn(name, part, words, kept, turn).await
+    }
+
+    /// The turn to run `part` of the plugin `name`, once a run of it under way has ended.
+    pub async fn plugin_turn(&self, name: &str, part: &'static str) -> Turn {
+        self.2.next_turn(name, part).await
+    }
+
+    /// The same as [`Self::run_plugin`], for who holds the `turn` of that part.
+    pub async fn run_plugin_in_turn(
+        &self,
+        name: &str,
+        part: &'static str,
+        words: &str,
+        kept: usize,
+        turn: Turn,
+    ) -> Option<Printed> {
+        let (store, words) = (&self.0.store, words.as_bytes());
+        let ran = self.2.run_in_turn(store, name, part, words, kept, turn);
+        match ran.await {
             Ok(ended) => Some(Printed {
                 failure: failure(&ended),
                 stdout: ended.stdout,
@@ -1992,6 +2008,17 @@ impl WorkCore {
                 failure: Some(err.to_string()),
             }),
         }
+    }
+
+    /// Opens a notice that the plugin `name` fails, as [`Self::program_failed`] does of a program.
+    ///
+    /// # Errors
+    ///
+    /// Why none was opened.
+    pub async fn plugin_failed(&self, name: String, how: String) -> Result<(), HookError> {
+        let opened = self.0.store.run(move |s| s.plugin_failed(&name, &how));
+        opened.await??;
+        Ok(())
     }
 
     /// By name, each plugin that is confirmed, runs and has `part`, as it is confirmed now.

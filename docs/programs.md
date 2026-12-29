@@ -43,7 +43,9 @@ latest. If you didn't make one, stop the program, then remove that device under 
 ## An alert on your phone
 
 Confirm a program named `notify`, and Bazhen runs it when a request needs you and no Bazhen page is in
-sight. The script hands the alert to whatever service you use; Bazhen itself sends nothing.
+sight. The script hands the alert to whatever service you use; Bazhen itself sends nothing. A
+[plugin](plugins.md#an-alert-on-your-phone) you confirmed for alerts goes first: while there is one, `notify`
+isn't run.
 
 It gets two lines on its stdin: the project (or `Bazhen`), and what is needed. There is no third line with a
 link any more, so a script that still reads one gets nothing there.

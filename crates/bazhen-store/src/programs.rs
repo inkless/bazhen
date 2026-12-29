@@ -3,7 +3,7 @@
 //! and each opens a notice in the same transaction. A program that keeps failing opens one too.
 
 use bazhen_protocol::events::NoticeOpened;
-use bazhen_protocol::ids::{DeviceId, NoticeId};
+use bazhen_protocol::ids::DeviceId;
 use bazhen_protocol::notices::{ASKED_CHANGED, PROGRAM_CONFIRMED, PROGRAM_FAILED, PROGRAM_STOPPED};
 use bazhen_protocol::time::timestamp_ms;
 use rusqlite::{OptionalExtension, Row};
@@ -131,7 +131,7 @@ impl Store {
     ///
     /// [`ProgramError`]; no notice is opened then.
     pub fn program_failed(&mut self, name: &str, how: &str) -> Result<bool, ProgramError> {
-        self.fails(&format!("The program {name}"), how)
+        Ok(self.fails(PROGRAM_FAILED, &format!("The program {name}"), how)?)
     }
 
     /// The same of the automatic approver: a request came to the human for it.
@@ -140,25 +140,27 @@ impl Store {
     ///
     /// [`ProgramError`]; no notice is opened then.
     pub fn approver_failed(&mut self, how: &str) -> Result<bool, ProgramError> {
-        self.fails("The automatic approver", how)
+        Ok(self.fails(PROGRAM_FAILED, "The automatic approver", how)?)
     }
 
-    fn fails(&mut self, who: &str, how: &str) -> Result<bool, ProgramError> {
+    /// Opens a notice of `kind` that `who` fails, last as `how` says, unless one of that is open;
+    /// whether it opened one.
+    pub(crate) fn fails(&mut self, kind: &str, who: &str, how: &str) -> Result<bool, AppendError> {
         self.write(|w| {
             let fails = format!("{who} fails: ");
             let told: bool = w.connection().query_row(
                 "SELECT EXISTS (SELECT 1 FROM notices
                  WHERE kind = ? AND state = 'open' AND instr(summary, ?) = 1)",
-                (PROGRAM_FAILED, &fails),
+                (kind, &fails),
                 |row| row.get(0),
             )?;
             if told {
                 return Ok(false);
             }
             w.append(&NewEvent::NoticeOpened {
-                notice: NoticeId::mint(crate::now_ms(), crate::urandom()?),
+                notice: w.mint()?,
                 payload: NoticeOpened {
-                    kind: PROGRAM_FAILED.to_owned(),
+                    kind: kind.to_owned(),
                     summary: fails + how,
                     device: None,
                 },

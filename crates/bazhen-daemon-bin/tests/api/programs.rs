@@ -15,12 +15,12 @@ use serde::Serialize;
 
 use crate::support::{Daemon, Reply, Res, UP, wait_within};
 
-const CONFIG: &str = "[programs.notify]\nfile = \"~/alert.sh\"\n";
+pub(crate) const CONFIG: &str = "[programs.notify]\nfile = \"~/alert.sh\"\n";
 const ONE: &str = "#!/bin/sh\necho one\n";
 const TWO: &str = "#!/bin/sh\necho two\n";
 
 /// Past the seconds a daemon that starts holds its first alert back.
-const ALERTED: Duration = Duration::from_secs(30);
+pub(crate) const ALERTED: Duration = Duration::from_secs(30);
 
 /// A daemon whose `config.toml` is `toml`, its home's `alert.sh` holding [`ONE`], and what
 /// of a phone paired with it.
@@ -42,7 +42,7 @@ fn started_again(daemon: &mut Daemon, toml: &str) -> Res<String> {
     daemon.pair_browser("Phone", &daemon.url())
 }
 
-fn write(daemon: &Daemon, text: &str) -> Res<()> {
+pub(crate) fn write(daemon: &Daemon, text: &str) -> Res<()> {
     Ok(fs::write(daemon.home.join("alert.sh"), text)?)
 }
 
@@ -75,12 +75,12 @@ fn post(daemon: &Daemon, pass: &str, verb: &str) -> Res<Reply> {
     ask(daemon, pass, "POST", verb, None::<&()>)
 }
 
-fn offer(daemon: &Daemon, pass: &str) -> Res<ProgramOffer> {
+pub(crate) fn offer(daemon: &Daemon, pass: &str) -> Res<ProgramOffer> {
     ask(daemon, pass, "GET", "offer", None::<&()>)?.json()
 }
 
 /// The status of confirming what `digest` names.
-fn confirm(daemon: &Daemon, pass: &str, digest: &str) -> Res<u16> {
+pub(crate) fn confirm(daemon: &Daemon, pass: &str, digest: &str) -> Res<u16> {
     let body = ConfirmProgramRequest {
         digest: digest.to_owned(),
     };

@@ -156,6 +156,13 @@ struct Fake {
     turn: Arc<tokio::sync::Mutex<()>>,
     /// Whether a page is in sight.
     seen: AtomicBool,
+    /// The plugin that sends, whose turn is `plugins_turn`; none for the program.
+    plugin: Mutex<Option<&'static str>>,
+    plugins_turn: Arc<tokio::sync::Mutex<()>>,
+    /// Whether who sends can't be said.
+    unsaid: AtomicBool,
+    /// Who told what `told` holds.
+    by: Mutex<Vec<String>>,
 }
 
 impl Tell for Fake {
@@ -163,13 +170,30 @@ impl Tell for Fake {
         self.seen.load(Ordering::Relaxed)
     }
 
-    fn turn(&self) -> Answering<'_, Turn> {
-        Box::pin(Arc::clone(&self.turn).lock_owned())
+    fn who(&self) -> Answering<'_, Result<Sender, String>> {
+        let plugin = self.plugin.lock().unwrap().map(str::to_owned);
+        let who = plugin.map_or(Sender::Program, Sender::Plugin);
+        let unsaid = self.unsaid.load(Ordering::Relaxed);
+        Box::pin(std::future::ready(if unsaid {
+            Err("the store is away".to_owned())
+        } else {
+            Ok(who)
+        }))
     }
 
-    fn tell<'a>(&'a self, words: &'a str, turn: Turn) -> Answering<'a, Ran> {
+    fn turn<'a>(&'a self, who: &'a Sender) -> Answering<'a, Turn> {
+        Box::pin(Arc::clone(self.turn_of(who)).lock_owned())
+    }
+
+    fn tell<'a>(&'a self, who: &'a Sender, words: &'a str, turn: Turn) -> Answering<'a, Ran> {
         Box::pin(async move {
+            let own = Arc::ptr_eq(
+                tokio::sync::OwnedMutexGuard::mutex(&turn),
+                self.turn_of(who),
+            );
+            assert!(own, "{who} runs in a turn of its own");
             let _turn = turn;
+            self.by.lock().unwrap().push(who.to_string());
             let what = words.lines().nth(1).unwrap_or_default().to_owned();
             self.told.lock().unwrap().push((Instant::now(), what));
             if let Some(held) = &self.held {
@@ -187,6 +211,22 @@ impl Fake {
             outcomes: Mutex::new(outcomes.into_iter().collect()),
             ..Self::default()
         }
+    }
+
+    fn turn_of(&self, who: &Sender) -> &Arc<tokio::sync::Mutex<()>> {
+        match who {
+            Sender::Plugin(_) => &self.plugins_turn,
+            Sender::Program => &self.turn,
+        }
+    }
+
+    /// Has the plugin `name` send from now on, or the program.
+    fn sends(&self, name: Option<&'static str>) {
+        *self.plugin.lock().unwrap() = name;
+    }
+
+    fn by(&self) -> Vec<String> {
+        self.by.lock().unwrap().clone()
     }
 
     fn told(&self) -> Vec<String> {
@@ -480,4 +520,158 @@ fn with_no_program_confirmed_a_request_is_let_go_with_no_notice() {
     let on = fake.told().len();
     followed.end();
     assert_eq!((off, on), ((1, vec![]), 2));
+}
+
+const NOTIFY: &str = "the program notify";
+const PHONE: &str = "the plugin phone";
+
+fn exits(code: u8) -> Ran {
+    Ran::Failed(format!("it exited with {code}"))
+}
+
+#[test]
+fn the_first_by_name_of_the_plugins_with_alerts_sends_and_the_program_where_there_is_none() {
+    let part = |plugin: &str| ConfirmedPart {
+        plugin: plugin.to_owned(),
+        fingerprint: String::new(),
+        table: toml::Table::new(),
+    };
+    assert_eq!(
+        [
+            Sender::of(vec![part("pager"), part("phone")]).to_string(),
+            Sender::of(Vec::new()).to_string(),
+        ],
+        ["the plugin pager", NOTIFY]
+    );
+}
+
+#[test]
+fn a_plugin_confirmed_between_two_alerts_sends_the_next_and_once_stopped_notify_does() {
+    let fake = Arc::new(Fake::default());
+    let followed = Followed::new("alert-plugin", &fake);
+    for sends in [None, Some("phone"), None] {
+        fake.sends(sends);
+        followed.asks(AttentionKind::Approval);
+        followed.pass(Duration::from_mins(2));
+    }
+    followed.end();
+    assert_eq!(fake.by(), [NOTIFY, PHONE, NOTIFY]);
+}
+
+#[test]
+fn what_a_plugin_failed_to_send_goes_with_notify_once_it_is_stopped_and_both_count_its_three_runs()
+{
+    let fake = Arc::new(Fake::ending([exits(1), exits(2), exits(3)]));
+    let followed = Followed::new("alert-handed-over", &fake);
+    fake.sends(Some("phone"));
+    followed.asks(AttentionKind::Approval);
+    followed.pass(Duration::from_secs(1));
+    fake.sends(None);
+    followed.pass(Duration::from_mins(5));
+    let notices = followed.notices();
+    followed.end();
+    assert_eq!(fake.by(), [PHONE, NOTIFY, NOTIFY]);
+    assert_eq!(fake.told(), ["A tool call needs your approval"; 3]);
+    assert_eq!(
+        notices,
+        ["program_failed: The program notify fails: it exited with 3"]
+    );
+}
+
+/// Who sends once `first` had to wait for its turn and `then` was to send meanwhile, and whether
+/// both turns are free after it.
+fn changed_while_it_waits(
+    name: &'static str,
+    first: Option<&'static str>,
+    then: Option<&'static str>,
+) -> (Vec<String>, bool) {
+    let fake = Arc::new(Fake::default());
+    let followed = Followed::new(name, &fake);
+    let waits_for = first.map_or(&fake.turn, |_| &fake.plugins_turn);
+    let runs = Arc::clone(waits_for).try_lock_owned().unwrap();
+    fake.sends(first);
+    followed.asks(AttentionKind::Approval);
+    followed.pass(Duration::from_secs(20));
+    fake.sends(then);
+    drop(runs);
+    followed.pass(Duration::from_secs(1));
+    let free = [&fake.turn, &fake.plugins_turn].map(|turn| turn.try_lock().is_ok());
+    followed.end();
+    (fake.by(), free == [true, true])
+}
+
+#[test]
+fn one_confirmed_while_the_loop_waits_for_notifys_turn_sends_and_the_turn_is_given_back() {
+    let ended = changed_while_it_waits("alert-confirmed-meanwhile", None, Some("phone"));
+    assert_eq!(ended, (vec![PHONE.to_owned()], true));
+}
+
+#[test]
+fn notify_sends_for_one_stopped_while_the_loop_waits_for_its_turn_which_is_given_back() {
+    let ended = changed_while_it_waits("alert-stopped-meanwhile", Some("phone"), None);
+    assert_eq!(ended, (vec![NOTIFY.to_owned()], true));
+}
+
+#[test]
+fn one_stopped_just_before_its_run_costs_no_run_and_no_minute() {
+    let fake = Arc::new(Fake::ending([Ran::Gone, exits(1), exits(2)]));
+    let followed = Followed::new("alert-gone", &fake);
+    fake.sends(Some("phone"));
+    followed.asks(AttentionKind::Approval);
+    followed.pass(Duration::from_secs(1));
+    fake.sends(None);
+    followed.pass(Duration::from_mins(4));
+    let notices = followed.notices();
+    followed.end();
+    assert_eq!(fake.by(), [PHONE, NOTIFY, NOTIFY, NOTIFY]);
+    assert_eq!(
+        notices,
+        Vec::<String>::new(),
+        "two failed runs, then a good one"
+    );
+    assert!(fake.apart()[0] < 10, "{:?}", fake.apart());
+}
+
+#[test]
+fn a_sender_that_is_always_gone_is_tried_at_most_a_dozen_times_a_minute() {
+    let fake = Arc::new(Fake::ending(vec![Ran::Gone; 1000]));
+    let followed = Followed::new("alert-always-gone", &fake);
+    fake.sends(Some("phone"));
+    followed.asks(AttentionKind::Approval);
+    followed.pass(Duration::from_mins(1));
+    let tried = fake.told().len();
+    let notices = followed.notices();
+    followed.end();
+    assert!((2..=12).contains(&tried), "{tried} times");
+    assert_eq!(notices, Vec::<String>::new());
+}
+
+#[test]
+fn after_three_failed_runs_of_a_plugin_the_notice_names_it() {
+    let fake = Arc::new(Fake::ending([exits(1), exits(2), exits(3)]));
+    let followed = Followed::new("alert-plugin-fails", &fake);
+    fake.sends(Some("phone"));
+    followed.asks(AttentionKind::Approval);
+    followed.pass(Duration::from_mins(5));
+    let notices = followed.notices();
+    followed.end();
+    assert_eq!(fake.by(), [PHONE; 3]);
+    assert_eq!(
+        notices,
+        ["plugin_failed: The plugin phone fails: it exited with 3"]
+    );
+}
+
+#[test]
+fn who_sends_is_asked_again_when_the_store_did_not_say() {
+    let fake = Arc::new(Fake::default());
+    let followed = Followed::new("alert-unsaid", &fake);
+    fake.unsaid.store(true, Ordering::Relaxed);
+    followed.asks(AttentionKind::Approval);
+    followed.pass(Duration::from_secs(20));
+    let unsaid = fake.told().len();
+    fake.unsaid.store(false, Ordering::Relaxed);
+    followed.pass(Duration::from_secs(6));
+    followed.end();
+    assert_eq!((unsaid, fake.by()), (0, vec![NOTIFY.to_owned()]));
 }

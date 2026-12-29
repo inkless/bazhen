@@ -1,5 +1,6 @@
-//! The human's own script, run when something needs them and no dashboard is in sight: the program
-//! they confirmed under the name [`PROGRAM`]. It is given two lines on its stdin: whose request it
+//! The human's own script, run when something needs them and no dashboard is in sight: that of the
+//! first plugin by name they confirmed that has `[alerts]`, else the program they confirmed under the
+//! name [`PROGRAM`]. Who it is is asked at each alert. It is given two lines on its stdin: whose request it
 //! is, and what kind. What it sends passes through others and shows on a locked phone, so no word of
 //! an agent's is among them.
 //!
@@ -13,13 +14,13 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bazhen_core::text::hidden;
-use bazhen_daemon::layer::{Turn, WorkCore, says};
+use bazhen_daemon::layer::{ALERTS, ConfirmedPart, OUTPUT_MAX, Turn, WorkCore, says};
 use bazhen_store::Unanswered;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
-/// The name whose confirmed program is the alert.
+/// The name whose confirmed program is the alert where no plugin is.
 const PROGRAM: &str = "notify";
 
 /// How long a page in sight holds a request back. A dashboard left open on a desk is in sight all
@@ -45,12 +46,40 @@ const LOOK_EVERY: Duration = Duration::from_secs(5);
 /// How long after a commit the store is read, so a run of commits is read once.
 const GATHER: Duration = Duration::from_millis(250);
 
+/// Whose script tells the human.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Sender {
+    /// The plugin of that name.
+    Plugin(String),
+    /// The program [`PROGRAM`], confirmed or not.
+    Program,
+}
+
+impl Sender {
+    /// Who sends where `confirmed` are the plugins in force with `[alerts]`, by name.
+    fn of(confirmed: Vec<ConfirmedPart>) -> Self {
+        let first = confirmed.into_iter().next();
+        first.map_or(Self::Program, |first| Self::Plugin(first.plugin))
+    }
+}
+
+impl std::fmt::Display for Sender {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Plugin(name) => write!(f, "the plugin {name}"),
+            Self::Program => write!(f, "the program {PROGRAM}"),
+        }
+    }
+}
+
 /// How one run ended.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Ran {
     Sent,
     /// No program is confirmed under the name, so the human wants no alerts.
     Off,
+    /// The plugin was stopped before its run began, so nobody was told and another may be.
+    Gone,
     /// How it failed, in words that hold nothing the script printed.
     Failed(String),
 }
@@ -62,29 +91,51 @@ pub(crate) trait Tell: Send + Sync {
     /// Whether a page is in sight at `now`.
     fn seen(&self, now: Instant) -> bool;
 
-    /// The turn to tell, once whatever else runs has ended.
-    fn turn(&self) -> Answering<'_, Turn>;
+    /// Who tells the human now, or why that can't be said.
+    fn who(&self) -> Answering<'_, Result<Sender, String>>;
 
-    /// Tells `words`, for who holds the `turn`.
-    fn tell<'a>(&'a self, words: &'a str, turn: Turn) -> Answering<'a, Ran>;
+    /// The turn of `who` to tell, once whatever else of it runs has ended.
+    fn turn<'a>(&'a self, who: &'a Sender) -> Answering<'a, Turn>;
+
+    /// Has `who` tell `words`, in its `turn`.
+    fn tell<'a>(&'a self, who: &'a Sender, words: &'a str, turn: Turn) -> Answering<'a, Ran>;
 }
 
-/// The confirmed program.
+/// What the human confirmed.
 impl Tell for WorkCore {
     fn seen(&self, now: Instant) -> bool {
         self.seen(now)
     }
 
-    fn turn(&self) -> Answering<'_, Turn> {
-        Box::pin(self.program_turn(PROGRAM))
+    fn who(&self) -> Answering<'_, Result<Sender, String>> {
+        Box::pin(async {
+            let confirmed = self.confirmed_plugins(ALERTS.name).await;
+            confirmed.map(Sender::of).map_err(|err| err.to_string())
+        })
     }
 
-    fn tell<'a>(&'a self, words: &'a str, turn: Turn) -> Answering<'a, Ran> {
+    fn turn<'a>(&'a self, who: &'a Sender) -> Answering<'a, Turn> {
+        match who {
+            Sender::Plugin(name) => Box::pin(self.plugin_turn(name, ALERTS.name)),
+            Sender::Program => Box::pin(self.program_turn(PROGRAM)),
+        }
+    }
+
+    fn tell<'a>(&'a self, who: &'a Sender, words: &'a str, turn: Turn) -> Answering<'a, Ran> {
         Box::pin(async move {
-            match self.run_program_in_turn(PROGRAM, words, turn).await {
-                Some(printed) => printed.failure.map_or(Ran::Sent, Ran::Failed),
-                None => Ran::Off,
-            }
+            let (ran, none) = match who {
+                Sender::Plugin(name) => {
+                    let ran = self.run_plugin_in_turn(name, ALERTS.name, words, OUTPUT_MAX, turn);
+                    (ran.await, Ran::Gone)
+                }
+                Sender::Program => {
+                    let ran = self.run_program_in_turn(PROGRAM, words, turn);
+                    (ran.await, Ran::Off)
+                }
+            };
+            ran.map_or(none, |printed| {
+                printed.failure.map_or(Ran::Sent, Ran::Failed)
+            })
         })
     }
 }
@@ -232,10 +283,10 @@ async fn following(core: &WorkCore, tell: &dyn Tell) {
     let since_ms = jiff::Timestamp::now().as_millisecond()
         - i64::try_from(LOOK_BACK.as_millis()).unwrap_or(i64::MAX);
     let mut waiting = Waiting::new(Instant::now());
-    let mut warned = false;
-    let mut turn = None;
+    let (mut warned, mut unsure) = (false, false);
+    let mut turn: Option<(Sender, Turn)> = None;
     loop {
-        let held = turn.take();
+        let mut held = turn.take();
         committed.mark_unchanged();
         let read = read(core).await;
         let unread = read.is_err();
@@ -245,12 +296,25 @@ async fn following(core: &WorkCore, tell: &dyn Tell) {
                 let now = Instant::now();
                 let due = waiting.due(tell.seen(now), now);
                 if !due.is_empty() {
-                    match held {
-                        Some(held) => run(&mut waiting, &due, core, tell, held).await,
-                        // Getting it may take as long as a Try: what is due is looked at again.
-                        None => turn = Some(tell.turn().await),
+                    match (tell.who().await, held.take()) {
+                        (Ok(who), Some((of, turn))) if who == of => {
+                            if run(&mut waiting, &due, core, tell, (who, turn)).await {
+                                continue;
+                            }
+                        }
+                        (Ok(who), others) => {
+                            drop(others);
+                            // Getting it may take as long as a Try: what is due, and who sends it, is
+                            // looked at again.
+                            let got = tell.turn(&who).await;
+                            turn = Some((who, got));
+                            continue;
+                        }
+                        (Err(err), _) if !std::mem::replace(&mut unsure, true) => {
+                            tracing::warn!("bazhen: who alerts the human can't be read: {err}");
+                        }
+                        (Err(_), _) => {}
                     }
-                    continue;
                 }
             }
             Err(err) if !std::mem::replace(&mut warned, true) => {
@@ -270,25 +334,40 @@ async fn following(core: &WorkCore, tell: &dyn Tell) {
     }
 }
 
-/// Tells of `due` in this `turn`, and takes in how that ended.
-async fn run(waiting: &mut Waiting, due: &[u64], core: &WorkCore, tell: &dyn Tell, turn: Turn) {
+/// Has `who` tell of `due` in its `turn`, and takes in how that ended; whether it was still there to.
+async fn run(
+    waiting: &mut Waiting,
+    due: &[u64],
+    core: &WorkCore,
+    tell: &dyn Tell,
+    (who, turn): (Sender, Turn),
+) -> bool {
     let started = Instant::now();
-    let how = match tell.tell(&waiting.words(due), turn).await {
-        Ran::Off => return waiting.told(due),
+    let how = match tell.tell(&who, &waiting.words(due), turn).await {
+        Ran::Gone => return false,
+        Ran::Off => {
+            waiting.told(due);
+            return true;
+        }
         Ran::Sent => {
             waiting.next = started + APART;
-            return waiting.told(due);
+            waiting.told(due);
+            return true;
         }
         Ran::Failed(how) => how,
     };
     waiting.next = started + APART;
-    tracing::warn!("bazhen: the program {PROGRAM} failed to alert the human: {how}");
-    if !waiting.failed(due) {
-        return;
+    tracing::warn!("bazhen: {who} failed to alert the human: {how}");
+    if waiting.failed(due) {
+        let opened = match who {
+            Sender::Plugin(name) => core.plugin_failed(name, how).await,
+            Sender::Program => core.program_failed(PROGRAM, how).await,
+        };
+        if let Err(err) = opened {
+            tracing::warn!("bazhen: the notice that alerts fail couldn't be opened: {err}");
+        }
     }
-    if let Err(err) = core.program_failed(PROGRAM, how).await {
-        tracing::warn!("bazhen: the notice that alerts fail couldn't be opened: {err}");
-    }
+    true
 }
 
 #[cfg(test)]

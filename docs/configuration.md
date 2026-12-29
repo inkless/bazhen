@@ -84,6 +84,7 @@ model = "sonnet" # or "gpt-6-luna" for codex
 launcher = "gateway" # example: one of your [launchers], for that harness
 
 [programs.notify] # example: a script Bazhen may run once you confirm it; see programs.md
+# A plugin you confirmed that has [alerts] is run in place of notify; see plugins.md
 file = "~/bin/notify" # absolute, or under your home as ~/
 time_limit_seconds = 10 # 1 to 120
 
