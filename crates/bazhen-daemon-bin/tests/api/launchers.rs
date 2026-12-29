@@ -175,6 +175,9 @@ fn an_agent_through_a_wrapper_follows_light_and_dark_once_restarted_with_its_cla
             Ok(colours(&daemon.styled_screen(&terminal(launched)?)?))
         };
         daemon.choose_theme("light")?;
+        // The first Claude Code in a new home walks its logo in, and a screen read before it is
+        // there lacks the logo's colour, which both themes have: it would then count as light's.
+        daemon.claude_settings(json!({ "prefersReducedMotion": true }))?;
         let agent = launch("before")?;
         let dark = seen(&agent)?;
         daemon.claude_settings(json!({ "theme": "auto" }))?;
