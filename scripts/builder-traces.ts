@@ -1,9 +1,9 @@
 // What a build may leave of whoever made it in a file people download, which is nobody's business: the
 // computer's name, the user's, and the folders it was made in. `node scripts/builder-traces.ts
 // <file or folder>...` fails where one is in there, also inside a .tar.gz and the daemon's page.
-import { readFileSync, readdirSync, lstatSync, readlinkSync } from "node:fs";
+import { readFileSync, readdirSync, lstatSync, readlinkSync, realpathSync } from "node:fs";
 import { homedir, hostname, tmpdir, userInfo } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
 import { isMain } from "./is-main.ts";
@@ -18,13 +18,26 @@ export interface Builder {
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
+/**
+ * The folders that tell of whoever has the home `home`, the checkout `root` and the folder `passing` for
+ * what is passing, each by both names where a link leads to it, as to a Mac's.
+ */
+export function foldersOf(home: string, root: string, passing: string): string[] {
+  const own = [home, root];
+  // Everybody's says nothing of anyone. A Mac's is one of a few folders in one of the user's own.
+  if (realpathSync(passing) !== realpathSync("/tmp")) {
+    own.push(/\/T\/?$/.test(passing) ? dirname(passing) : passing);
+  }
+  const plain = own.map((folder) => folder.replace(/\/+$/, ""));
+  return [...new Set([...plain, ...plain.map((folder) => realpathSync(folder))])];
+}
+
 export function thisBuilder(): Builder {
-  // Everybody's, so it says nothing of anyone.
-  const passing = [tmpdir()].filter((folder) => folder !== "/tmp");
   return {
-    computer: hostname(),
+    // Without its network's name, with which it is found too.
+    computer: hostname().replace(/\..*/, ""),
     user: userInfo().username,
-    folders: [homedir(), ROOT, ...passing].map((folder) => folder.replace(/\/+$/, "")),
+    folders: foldersOf(homedir(), ROOT, tmpdir()),
   };
 }
 

@@ -2,7 +2,7 @@
 // would: none is right because the settings it was made by are.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { lstatSync, mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, rmSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { listPackage } from "@electron/asar";
@@ -13,10 +13,13 @@ import { FONT } from "../apps/electron/src/own-font.ts";
 import { FILES, isWhole } from "../apps/electron/src/programs.ts";
 import { filesAt, thisBuilder, traceFailures } from "./builder-traces.ts";
 import { debVersion } from "./desktop-version.ts";
+import { isMacProgram, systemOf, unsigned } from "./mac-programs.ts";
 
 const at = (path: string) => fileURLToPath(new URL(`../${path}`, import.meta.url));
 const ELECTRON = at("apps/electron/node_modules/electron/dist");
 const PROGRAM = "bazhen-desktop";
+/** The first macOS the app is for. */
+export const MAC = "13.0";
 
 /** The switches in Electron's program, each as it has to be. The last two are as Electron has them. */
 const FUSES: readonly [fuse: FuseV1Options, name: string, isOn: boolean][] = [
@@ -76,10 +79,15 @@ function withoutFuses(program: Buffer): Buffer {
   return blank;
 }
 
-/** Tells the files that are Electron's own, byte for byte but for the fuses, from ours. */
+/** What says which file `data` is, whatever its fuses are and whoever signed it. */
+const plainHashOf = (data: Buffer) =>
+  hashOf(withoutFuses(isMacProgram(data) ? unsigned(data) : data));
+
+/** Tells the files that are Electron's own, byte for byte but for the fuses and the signature, from ours. */
 function electronsOwn(): (file: string, data: Buffer) => boolean {
-  const known = new Set(filesAt(ELECTRON).map((file) => hashOf(withoutFuses(readFileSync(file)))));
-  return (_file, data) => known.has(hashOf(withoutFuses(data)));
+  const files = filesAt(ELECTRON).filter((file) => lstatSync(file).isFile());
+  const known = new Set(files.map((file) => plainHashOf(readFileSync(file))));
+  return (_file, data) => known.has(plainHashOf(data));
 }
 
 /** The switch that takes Chromium's sandbox away. Electron's own program knows it, and nothing of ours. */
@@ -101,17 +109,20 @@ export function sandboxFailures(
     });
 }
 
-/** What is wrong with the app in the folder `app`, however it was packed. */
-async function appFailures(app: string): Promise<string[]> {
-  const resources = join(app, "resources");
+/**
+ * What is wrong with the app that has its fuses in `program` and the rest in the folder `resources`,
+ * however it was packed. `carried` holds Bazhen's programs as they were built.
+ */
+async function appFailures(program: string, resources: string, carried: string): Promise<string[]> {
   const bazhen = join(resources, "bazhen");
   const by = readFileSync(join(bazhen, "install.json"), "utf8");
   return [
-    ...(await fuseFailures(join(app, PROGRAM))),
+    ...(await fuseFailures(program)),
     ...archiveFailures(join(resources, "app.asar")),
     ...(isWhole(bazhen) && readdirSync(bazhen).length === FILES.length
       ? []
       : [`${bazhen} isn't ${FILES.join(", ")}`]),
+    ...FILES.flatMap((name) => sameFile(join(bazhen, name), join(carried, name))),
     ...(JSON.parse(by).by === "app" ? [] : [`${bazhen} says it is installed by ${by}`]),
     ...["default_app.asar", "app"]
       .filter((name) => readdirSync(resources).includes(name))
@@ -141,31 +152,33 @@ export async function linuxFailures(
   folder: string,
   work: string,
   version: string,
+  carried: string,
 ): Promise<string[]> {
   rmSync(work, { recursive: true, force: true });
   mkdirSync(work, { recursive: true });
   const deb = the(folder, ".deb");
   const image = the(folder, ".AppImage");
-  const run = (program: string, ...args: string[]) =>
+  const runIn = (program: string, ...args: string[]) =>
     execFileSync(program, args, {
       cwd: work,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "inherit"],
     });
   const debs = join(work, "deb");
-  run("dpkg-deb", "--raw-extract", deb, debs);
-  const listed = run("dpkg-deb", "--contents", deb).split("\n").filter(Boolean);
-  const says = run("dpkg-deb", "--show", "--showformat", "${Version}", deb);
+  runIn("dpkg-deb", "--raw-extract", deb, debs);
+  const listed = runIn("dpkg-deb", "--contents", deb).split("\n").filter(Boolean);
+  const says = runIn("dpkg-deb", "--show", "--showformat", "${Version}", deb);
   // The runtime unpacks the file: nothing in it is started.
-  run(image, "--appimage-extract");
+  runIn(image, "--appimage-extract");
   const images = join(work, "squashfs-root");
 
   const isElectrons = electronsOwn();
   const builder = thisBuilder();
   const packed = [debs, images];
+  const onLinux = (app: string) => appFailures(join(app, PROGRAM), join(app, "resources"), carried);
   return [
-    ...(await appFailures(join(debs, "opt/Bazhen"))),
-    ...(await appFailures(images)),
+    ...(await onLinux(join(debs, "opt/Bazhen"))),
+    ...(await onLinux(images)),
     ...packed.flatMap((one) => sandboxFailures(one, isElectrons)),
     ...packed.flatMap((one) => traceFailures(one, builder, isElectrons)),
     ...ownerFailures(listed).map((line) => `${deb} has a file that others may change: ${line}`),
@@ -189,4 +202,91 @@ export async function linuxFailures(
       ? []
       : [`${image} has another launcher entry`]),
   ];
+}
+
+/** All that is in `folder`: each file by what it holds and who may run it, each link by where it leads. */
+const contentsOf = (folder: string): Map<string, string> =>
+  new Map(
+    filesAt(folder).map((file) => {
+      const { mode } = lstatSync(file);
+      const is = lstatSync(file).isSymbolicLink()
+        ? `leads to ${readlinkSync(file)}`
+        : `${(mode & 0o777).toString(8)} ${hashOf(readFileSync(file))}`;
+      return [relative(folder, file), is];
+    }),
+  );
+
+/** The files that aren't the same in the folders `one` and `other`, or are in only one of them. */
+export function differences(one: string, other: string): string[] {
+  const [ones, others] = [contentsOf(one), contentsOf(other)];
+  return [...new Set([...ones.keys(), ...others.keys()])]
+    .filter((path) => ones.get(path) !== others.get(path))
+    .toSorted()
+    .map((path) => `${path} isn't the same in ${one} and ${other}`);
+}
+
+/** Each program in `app` that asks for a newer macOS than the app does. */
+function systemFailures(app: string): string[] {
+  const [major = 0, minor = 0] = MAC.split(".").map(Number);
+  return filesAt(app)
+    .filter((file) => lstatSync(file).isFile())
+    .flatMap((file) => {
+      const data = readFileSync(file);
+      if (!isMacProgram(data)) return [];
+      const [needs, point] = systemOf(data) ?? [Infinity, 0];
+      const isNewer = needs > major || (needs === major && point > minor);
+      return isNewer ? [`${file} needs macOS ${needs}.${point}, not ${MAC}`] : [];
+    });
+}
+
+const run = (program: string, ...args: string[]) =>
+  execFileSync(program, args, { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
+
+/** What is wrong with the files for a Mac in `folder`; they are unpacked in the new folder `work`. */
+export async function macFailures(
+  folder: string,
+  work: string,
+  version: string,
+  carried: string,
+): Promise<string[]> {
+  rmSync(work, { recursive: true, force: true });
+  mkdirSync(work, { recursive: true });
+  const zipped = join(work, "zip");
+  run("ditto", "-x", "-k", the(folder, ".zip"), zipped);
+  const mount = join(work, "dmg");
+  mkdirSync(mount);
+  run("hdiutil", "attach", the(folder, ".dmg"), "-readonly", "-nobrowse", "-mountpoint", mount);
+  try {
+    const app = join(mount, "Bazhen.app");
+    const says = (key: string) =>
+      run("plutil", "-extract", key, "raw", join(app, "Contents/Info.plist")).trim();
+    const due = {
+      CFBundleIdentifier: APP_ID,
+      CFBundleShortVersionString: version,
+      LSMinimumSystemVersion: MAC,
+    };
+    // It throws where the signature doesn't hold, and has said why.
+    for (const one of [app, join(zipped, "Bazhen.app")]) {
+      run("codesign", "--verify", "--deep", "--strict", one);
+    }
+    const isElectrons = electronsOwn();
+    return [
+      ...differences(app, join(zipped, "Bazhen.app")),
+      ...readdirSync(zipped)
+        .filter((name) => name !== "Bazhen.app")
+        .map((name) => `the .zip holds ${name}`),
+      ...(readlinkSync(join(mount, "Applications")) === "/Applications"
+        ? []
+        : ["the .dmg's link leads elsewhere"]),
+      ...(await appFailures(app, join(app, "Contents/Resources"), carried)),
+      ...systemFailures(app),
+      ...sandboxFailures(mount, isElectrons),
+      ...traceFailures(mount, thisBuilder(), isElectrons),
+      ...Object.entries(due)
+        .filter(([key, value]) => says(key) !== value)
+        .map(([key, value]) => `the app's ${key} is ${says(key)}, not ${value}`),
+    ];
+  } finally {
+    run("hdiutil", "detach", mount);
+  }
 }

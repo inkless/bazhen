@@ -564,8 +564,9 @@ binds an app key.
 
 **Packaging and updates.** `make desktop-files` packs the app for the system it runs on, around the
 programs in the archive of `make release-archive`, into `target/desktop/`
-(`scripts/desktop-files.ts`). For Linux that is a .deb and an AppImage, x86-64 or Arm. It stops where
-the app's version (`apps/electron/package.json`) isn't Bazhen's. electron-builder does the packing, but
+(`scripts/desktop-files.ts`). For Linux that is a .deb and an AppImage, x86-64 or Arm; for a Mac with
+Apple's own processor, a .dmg and a .zip of the same app, for macOS 13 and later. It stops where the
+app's version (`apps/electron/package.json`) isn't Bazhen's. electron-builder does the packing, but
 these are ours:
 
 - **The AppImage's last step** (`scripts/app-image.ts`). electron-builder's start script gives up
@@ -578,6 +579,9 @@ these are ours:
   have user namespaces in `/etc/apparmor.d/io.github.bazhen.app`, where AppArmor runs and can read it;
   the other takes it away when the package is removed. No program of the package runs with root's rights,
   and nothing is linked into `/usr/bin`.
+- **The Mac's signature**, by no one, as `make desktop-app` gives it. electron-builder would sign
+  Bazhen's programs anew too; so they stay as they were built. The .dmg and the .zip are made of the app
+  once it is signed.
 
 It then unpacks both files again and stops where one isn't as it has to be (`scripts/desktop-checks.ts`):
 the fuses read back from the program, the app's archive holding its built code and nothing more, no file
@@ -585,11 +589,13 @@ beside Electron's own that names the switch against the sandbox, every file root
 nothing of the builder's name, computer and folders in any of them (`scripts/builder-traces.ts`, which
 `make release-archive` runs too). Off are the fuses `runAsNode`, `nodeOptions`, `nodeCliInspect` and
 `grantFileProtocolExtraPrivileges`; on are `onlyLoadAppFromAsar` and `embeddedAsarIntegrityValidation`.
+On a Mac it also looks at the signature, at the macOS each program asks for, and that both files hold the
+same app.
 
 `.github/workflows/desktop-files.yml` builds the files and tries them, for a change to the packaging and
 when started by hand. It keeps and uploads nothing.
 
-_(Planned)_ A dmg on the Mac, every bundled program signed and notarized there. electron-updater ships
+_(Planned)_ On the Mac, every bundled program signed by us and notarized. electron-updater ships
 with the first build anyone else installs, since the app shows the daemon's pages and keystrokes in
 Chromium. An update installs the new programs
 beside the old and restarts only a daemon the app started, at a quiet moment or with consent.
@@ -600,7 +606,8 @@ major, so a release keeps that major, or the updater says which terminals would 
 today's window grows with the app: it starts, proves the daemon, loads the page, holds the baseline,
 passes the keys, starts the daemon under the login shell's environment, and restarts on update
 with live holders. It can't start the packed app, whose fuses keep Playwright out, so
-`tests/packed/try.ts` tries that from outside, on a throwaway machine (docs/standards/testing.md).
+`tests/packed/try.ts` and `try-mac.ts` try that from outside, on a throwaway machine
+(docs/standards/testing.md).
 
 ## 7. Routes, sizes, focus
 

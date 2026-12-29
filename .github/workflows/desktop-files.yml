@@ -9,6 +9,7 @@ on:
   pull_request:
     paths:
       - ".github/workflows/desktop-files.yml"
+      - "apps/electron/bazhen.icns"
       - "apps/electron/pack/**"
       - "apps/electron/package.json"
       - "apps/electron/src/programs.ts"
@@ -19,6 +20,7 @@ on:
       - "scripts/app-image.ts"
       - "scripts/builder-traces.ts"
       - "scripts/desktop-*.ts"
+      - "scripts/mac-programs.ts"
       - "scripts/release-archive.*"
       - "tests/packed/**"
 
@@ -34,14 +36,14 @@ env:
 
 jobs:
   # Built where a release is: a program built on a newer system asks for its newer glibc.
-  linux:
+  files:
     name: desktop files (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, ubuntu-22.04-arm]
+        os: [ubuntu-22.04, ubuntu-22.04-arm, macos-26]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -58,11 +60,20 @@ jobs:
       - run: make release-archive
       - run: make desktop-files
       - name: Give the runner a desktop, and mark it disposable
+        if: runner.os == 'Linux'
         run: tests/packed/desktop.sh
       - name: Try the AppImage
+        if: runner.os == 'Linux'
         run: tests/packed/try.sh image target/desktop/*.AppImage
       - name: Try the .deb
+        if: runner.os == 'Linux'
         run: tests/packed/try.sh deb target/desktop/*.deb
+      - name: Mark the Mac disposable
+        if: runner.os == 'macOS'
+        run: sudo touch /etc/bazhen-disposable-host
+      - name: Try the app out of the .dmg
+        if: runner.os == 'macOS'
+        run: node tests/packed/try-mac.ts target/desktop/*.dmg
 
   # Ubuntu since 23.10 keeps Chromium's sandbox to programs with an AppArmor profile. Nothing passes
   # between machines, so this one builds for itself, in a container of the older system.
