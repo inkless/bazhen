@@ -409,7 +409,8 @@ every script in the page for a signal sent, a kill typed into a shell or a progr
 `eval` and `new Function`, and searches every file for the names of Node's ways to do either. It
 stops at what it finds, and at a file it can't read or doesn't know. Three word lists the code view
 colours languages by hold the word `kill`, and pass by their exact text. The bytes it checked are
-what the daemon's `packed-page` feature then takes in. CI runs the check on every change that
+what the daemon's `packed-page` feature then takes in, and once the daemon is built the page in it is
+held against their hash (`scripts/page-in-program.ts`). CI runs the check on every change that
 reaches the client, too. A daemon built in a checkout any other way serves the checkout's
 `apps/web/dist`, for as long as nobody else can change it.
 
@@ -444,6 +445,39 @@ daemon itself.
 changed. A checkout's own builds leave it out, as each commit would link the programs again.
 `bazhen --version` says the command's, `bazhen status` and `doctor` the daemon's. It is for people:
 programs compare the protocol's id.
+
+A release's tag is `v` and its version, `v0.1.0`. A beta's is `v0.1.0-beta.1`, then `-beta.2`: it is a
+release like any other, and comes before the one it is a beta of. No other ending names a release.
+
+**What a release is.** `make release-archive` writes
+`target/archive/bazhen-<version>-<system>.tar.gz` for the system it runs on: one folder with the four
+programs, `install.json` (`{"by": "archive"}`) and `licences.txt`. Three of the programs are built with
+the `dist` profile, the holder with `release-holder`. It stops where one of these fails:
+
+- **The page** is checked right before cargo takes it in, also when it was built elsewhere, and
+  looked for in the finished daemon.
+- **The holder's protocol** keeps the major number it had in the last release, a beta too
+  (`scripts/holder-major.ts`, which each pull request runs too). With another major, every terminal
+  open during the update would be lost, so ask the repository's owner first. Before the first
+  release there is nothing to hold it to.
+- **The oldest Linux.** A release for Linux is built on Ubuntu 22.04. `scripts/program-needs.ts`
+  refuses a program that asks for a glibc above 2.34, or for a library a bare system may lack.
+- **The licences.** `scripts/licences.ts` lists those of every crate in the four programs, by the
+  lockfile, of Rust's standard library and of the page. A crate that brings no licence text stops it,
+  unless its maker's text is kept in `licences/`. `make deny` judges the crates' licences, and the web
+  build those of the page's packages, colour grammars, icons and themes, by the same list in
+  `deny.toml`. Neither sees C code inside a crate, which is SQLite alone, in the public domain, nor code
+  copied into ours by hand.
+- **The name** is what the `bazhen` in it says to `--version`. Between releases that names the commit;
+  a release's own number is refused where files were changed.
+
+Order, times, owners and rights in the archive are fixed, and the builder's folders are left out of the
+programs, so the same commit gives the same archive wherever the same Rust, C compiler, linker and node
+build it. Between two computers nobody checks that.
+
+`make test-archive ARGS=<archive>` tries one as a person would (docs/standards/testing.md).
+`.github/workflows/archive.yml` builds and tries one on Linux, x86-64 and Arm, and on a Mac, for a
+change to the packaging and when started by hand. It keeps and uploads nothing.
 
 **Proving and starting the daemon** _(planned; today `/v1/health` names the page's address but
 carries no instance id)_. The app asks the daemon over its owner-only Unix socket for

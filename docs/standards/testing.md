@@ -101,6 +101,12 @@ must serve the page as it was built. `crates/bazhen-daemon-bin/tests/api/page/in
 as a person does, and takes each program away in turn.
 CI's api job runs it last, as it leaves that daemon where the other suites' release build was.
 
+`make test-archive ARGS=<archive>` tries what `make release-archive` built, in containers of Ubuntu
+22.04 and Fedora that hold the archive alone, as root and as a plain user, with no network.
+`tests/archive/try.sh` unpacks it and uses it: the version, the page, a shell, a stand-in agent that
+reports through its hook, `bazhen doctor`, the stop, and that nothing is left running. It runs by itself
+on a disposable Mac. CI does both in `archive.yml`, only for a change to the packaging.
+
 `make test-real ARGS=desktop` drives the desktop window (`tests/desktop`) on an X server and a
 Wayland compositor that draw to no screen, with Chromium's sandbox on. Its image is a stage of its
 own, so it runs alone, and only when it is named.

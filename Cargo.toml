@@ -178,8 +178,8 @@ panic = "unwind"
 
 # A binary shipped to users: full LTO over one codegen unit, the smallest build and the fastest to
 # run, slower to build than anyone should wait for at a desk. It aborts on a panic, as `release`
-# does, so the holder never ships from it: the holder always ships from `release-holder`. Nothing
-# ships yet, so nothing builds it.
+# does, so the holder never ships from it: the holder always ships from `release-holder`. Only
+# `make release-archive` builds it.
 [profile.dist]
 inherits = "release"
 lto = true

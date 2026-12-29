@@ -38,3 +38,19 @@ export function unpacked(pack: Buffer): Map<string, Buffer> {
   if (at !== pack.length) throw new Error(`its files end at ${at} of its ${pack.length} bytes`);
   return files;
 }
+
+/** Every whole pack in `program`, a program one was built into. */
+export function packsIn(program: Buffer): Buffer[] {
+  const packs: Buffer[] = [];
+  const start = `${VERSION}\n`;
+  for (let at = program.indexOf(start); at >= 0; at = program.indexOf(start, at + 1)) {
+    const end = program.indexOf("\n\n", at);
+    if (end < 0) break;
+    const entries = program.toString("utf8", at + start.length, end).split("\n");
+    const sizes = entries.map((entry) => Number(/^(\d+) .+$/.exec(entry)?.[1]));
+    const length = end + 2 - at + sizes.reduce((sum, size) => sum + size, 0);
+    // Not a number where a line isn't an entry.
+    if (at + length <= program.length) packs.push(program.subarray(at, at + length));
+  }
+  return packs;
+}

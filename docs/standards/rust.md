@@ -921,8 +921,8 @@ The root `Cargo.toml` holds the profiles, and `ROOT_TABLES` in
   its engine (§ Panics).
 - **`dist`** is for a binary shipped to users: full LTO over one codegen unit, the smallest
   build and the fastest to run. Its whole-program link runs on one core and grows with every
-  crate the daemon links. Nothing ships yet, so nothing builds it. It exists so that the setting
-  a release job will want is written down and pinned, not rediscovered. It aborts on a panic, as
+  crate the daemon links, so only `make release-archive` builds it: at 4 jobs the three programs
+  took 304 s, against 215 s in `release`, and the archive is 7% smaller. It aborts on a panic, as
   `release` does, so the holder never ships from it: the holder always ships from
   `release-holder`. A holder built to abort only warns at start that a panic will end it.
 

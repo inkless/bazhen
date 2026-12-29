@@ -199,6 +199,9 @@ importers:
       smol-toml:
         specifier: 1.9.1
         version: 1.9.1
+      tm-grammars:
+        specifier: 1.34.0
+        version: 1.34.0
       typescript:
         specifier: 7.0.2
         version: 7.0.2
@@ -1631,6 +1634,9 @@ packages:
     resolution: {integrity: sha512-r3yUlyWK2Y942xGPwo7OOb0Qsb6/XtFfcyZxbCbvHjhg5BsyjbWwaWIrubnOprzT22aJQo5JgC4ChRlg6AscgA==}
     engines: {node: '>=14.0.0'}
 
+  tm-grammars@1.34.0:
+    resolution: {integrity: sha512-CNJRvMBahhvcRy2Cxikd5i6lkaAvOkvyaVgetglGhPbwNGKk+Fn0u8aWT/geNOFaejqKupWTS5s7T0iqe32DgA==}
+
   trim-lines@3.0.1:
     resolution: {integrity: sha512-kRj8B+YHZCc9kQYdWfJB2/oUl9rA99qbowYYBtr4ui4mZyAQ2JpvVBd/6U2YloATfqBhBTSMhTpgBHtU0Mf3Rg==}
 
@@ -2802,6 +2808,8 @@ snapshots:
   tinypool@2.2.0: {}
 
   tinyrainbow@3.2.1: {}
+
+  tm-grammars@1.34.0: {}
 
   trim-lines@3.0.1: {}
 

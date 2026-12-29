@@ -179,6 +179,9 @@ feature = ["holders", "packed-page", "sandbox-tripwire", "schema", "testing"]
   sets a host runner, RUSTFLAGS and CARGO_ALIAS_XTASK to show scripts/xtask.sh fails a run xtask \
   never saw"""
 "scripts/check-standards.ts" = "names them to find them"
+"scripts/release-archive.sh" = """\
+  leaves the builder's folders out of a release's programs, by --remap-path-prefix alone; no gate \
+  builds through it"""
 "crates/bazhen-standards/src/flags.rs" = "names them to find them, and plants them to check they are found"
 "crates/bazhen-standards/src/configs.rs" = "pins the cargo config and scripts/xtask.sh, which override the wrappers"
 "scripts/check-standards.test.ts" = "plants them to check they are found"

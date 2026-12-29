@@ -1,7 +1,7 @@
 # Gruvbox
 
 By Pavel Pertsev, from <https://github.com/morhetz/gruvbox>, whose README gives its licence as
-MIT/X11.
+MIT/X11 and which holds no text of it. `NOTICE` says so where the page's licences are listed.
 
 Dark is Gruvbox's hard contrast (`#1d2021`), light its medium one (`#fbf1c7`). What is not as
 Gruvbox has it:

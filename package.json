@@ -19,6 +19,7 @@
     "oxlint": "1.95.0",
     "oxlint-tsgolint": "7.0.2009",
     "smol-toml": "1.9.1",
+    "tm-grammars": "1.34.0",
     "typescript": "7.0.2",
     "vite": "8.4.0",
     "vitest": "5.1.2"

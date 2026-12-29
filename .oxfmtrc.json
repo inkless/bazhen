@@ -5,6 +5,7 @@
     "dist/**",
     "pnpm-lock.yaml",
     ".oxlintrc.json",
+    "licences/*/**",
     "packages/protocol/schema/**",
     "packages/protocol/src/gen/protocol.ts",
     "packages/protocol/src/gen/constants.ts",
