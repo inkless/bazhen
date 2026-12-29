@@ -77,6 +77,14 @@ async function reader(
   return { ...page, texts, asked, dropped: frame.dropped };
 }
 
+/** Presses the button in a page's line that begins with `name`, or is called that. */
+const pressPanel = (element: HTMLElement, name: string) =>
+  act(async () =>
+    [...element.querySelectorAll<HTMLElement>(".reader-room-buttons button")]
+      .find((one) => (one.getAttribute("aria-label") ?? one.textContent).startsWith(name))
+      ?.click(),
+  );
+
 /** What the daemon was told of the files the person opened. */
 const saidOpened = (sent: ReturnType<typeof mount>["fake"]["sent"]) =>
   sent.flatMap((one) =>
@@ -384,6 +392,66 @@ describe("NotebookFileScreen", () => {
       act(() => void edge()?.dispatchEvent(key));
     }
     expect(width()).toBe("296px");
+  });
+
+  it("puts away what stands beside a page, each by its button, and all but the answers at once", async () => {
+    const own = shelving([fileAt("a.html")], { "a.html": ASKING });
+    const { element } = await reader("a.html", eitherFolder("-decisions/", decisions, own));
+    await settle();
+    const beside = () => [
+      element.querySelector(".reader-files") !== null,
+      element.querySelector(".answers") !== null,
+      ...[...element.querySelectorAll(".reader-room-buttons button")].map((one) =>
+        one.getAttribute("aria-pressed"),
+      ),
+    ];
+    const seen = [beside()];
+    for (const name of ["Files", "Focus on the page", "Focus on the page", "Answers"]) {
+      await pressPanel(element, name);
+      seen.push(beside());
+    }
+    expect(seen).toEqual([
+      [true, true, "true", "true", "false"],
+      [false, true, "false", "true", "false"],
+      [false, true, "false", "true", "true"],
+      [false, true, "false", "true", "false"],
+      [false, false, "false", "false", "false"],
+    ]);
+  });
+
+  it("counts on the answers' button what is still open", async () => {
+    const own = shelving([fileAt("a.html")], { "a.html": ASKING });
+    const { element } = await reader("a.html", eitherFolder("-decisions/", decisions, own));
+    await settle();
+    const count = () => element.querySelector(".reader-open")?.textContent;
+    const before = count();
+    await act(async () => element.querySelector<HTMLElement>(".answers input")?.click());
+    expect([before, count()]).toEqual(["3 open", "2 open"]);
+  });
+
+  it("has the outline in its button while a page is focused on", async () => {
+    const text = "# One\n\n## Two\n";
+    const { element } = await reader("a.md", shelving([fileAt("a.md")], { "a.md": text }));
+    const isBeside = () => element.querySelector(".reader-outline") !== null;
+    const before = isBeside();
+    await pressPanel(element, "Focus on the page");
+    expect([before, isBeside()]).toEqual([true, false]);
+    expect(element.querySelector(".reader[data-focus] > .reader-head > .reader-narrow")).not.toBe(
+      null,
+    );
+  });
+
+  it.each([
+    ["compact", []],
+    ["medium", ["Files"]],
+  ] as const)("offers no focus in a %s window, which has no fleet beside it", async (size, had) => {
+    const answer = shelving([fileAt("a.txt")]);
+    const wide = await reader("a.txt", answer);
+    const wideHas = wide.element.querySelectorAll('[aria-label="Focus on the page"]').length;
+    const { element, texts } = await reader("a.txt", answer, size);
+    const has = element.querySelectorAll('[aria-label="Focus on the page"]').length;
+    expect([wideHas, has]).toEqual([1, 0]);
+    expect(texts(".reader-room-buttons button")).toEqual(had);
   });
 
   it("goes back to the page the person came from by its name, and to its task from an address", async () => {

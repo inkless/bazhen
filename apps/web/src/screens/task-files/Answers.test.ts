@@ -67,7 +67,8 @@ async function drawn({
     place: "tasks/LK-214/decide.html",
     asks,
     of: OF,
-    beside,
+    stands: beside,
+    width: null,
     asked: null,
     onShow,
     onOther,
@@ -270,8 +271,8 @@ describe("Answers", () => {
     const { draw, sent } = await drawn({ reply: () => reply.promise });
     await pick("After a day");
     await press("Send to");
-    await draw({ beside: null });
-    await draw({ beside });
+    await draw({ stands: "under" });
+    await draw({ stands: beside });
     await press("Send to");
     await act(async () => reply.resolve({ messageId: wireId("msg", 1) }));
     expect([sent().length, sendButton()?.textContent, count()]).toEqual([
@@ -284,11 +285,11 @@ describe("Answers", () => {
   it("takes no press on what sends as the sheet opens, where the bar's button was", async () => {
     const { draw } = await drawn();
     await pick("After a day");
-    await draw({ beside: null });
+    await draw({ stands: "under" });
     await press("Answer");
     expect([inSheet()?.textContent, inSheet()?.disabled]).toEqual(["Send to agent @LK-214", true]);
     await vi.waitFor(() => expect(inSheet()?.disabled).toBe(false), { timeout: 3000 });
-    await draw({ beside });
+    await draw({ stands: beside });
   });
 
   it("names what is wrong with what the page asks", async () => {
@@ -310,5 +311,14 @@ describe("Answers", () => {
     expect(document.activeElement?.closest("[data-number]")?.getAttribute("data-number")).toBe("2");
     await press("3. Who hears");
     expect(onShow.mock.calls).toEqual([[3]]);
+  });
+
+  it("takes the focus there too where the panel was put away, once it is back", async () => {
+    const { draw } = await drawn();
+    await draw({ stands: "away" });
+    expect(element.textContent).toBe("");
+    await draw({ asked: { number: 2 } });
+    await draw({ stands: beside });
+    expect(document.activeElement?.closest("[data-number]")?.getAttribute("data-number")).toBe("2");
   });
 });

@@ -1,10 +1,10 @@
 /* The answers to a page's decisions, beside it or in a sheet under a bar. */
 .answers {
+  position: relative;
   display: flex;
   flex: none;
   flex-direction: column;
   box-sizing: border-box;
-  inline-size: 380px;
   border-inline-start: var(--stroke-hairline) solid var(--color-border);
   background: var(--color-surface);
 }

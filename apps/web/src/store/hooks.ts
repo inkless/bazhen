@@ -18,6 +18,7 @@ import type { DockStore } from "./dock.ts";
 import type { Drafts } from "./drafts.ts";
 import type { NotebookViewStore } from "./notebook-view.ts";
 import type { PageAnswersStore } from "./page-answers.ts";
+import type { PageLayoutStore } from "./page-layout.ts";
 import type { PageSends } from "./page-sends.ts";
 import type { PanelsStore } from "./panels.ts";
 import type { PresetsStore } from "./presets.ts";
@@ -44,6 +45,8 @@ export interface Stores {
   readonly panels: PanelsStore;
   /** How this device shows the Notebook. */
   readonly notebookView: NotebookViewStore;
+  /** What stands around a page of it in this window. */
+  readonly pageLayout: PageLayoutStore;
   readonly changes: ChangesStore;
   readonly comments: CommentsStore;
   /** What the person answers the decisions of agents' pages with. */

@@ -1,3 +1,4 @@
+import type { PageDecisions } from "@bazhen/protocol/web";
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
 import { Icon } from "@bazhen/web-ui/Icon.tsx";
@@ -28,6 +29,7 @@ import {
   useRecalled,
 } from "../../shell/router.tsx";
 import type { Route } from "../../shell/routes.ts";
+import { useAppKey } from "../../shell/keys/AppKeys.tsx";
 import type { SizeClass } from "../../shell/Shell.tsx";
 import { ScrollPane, scrollPaneIn } from "../../shell/ScrollPane.tsx";
 import {
@@ -41,14 +43,16 @@ import {
 } from "../../subjects/task-files.ts";
 import { useFileLink } from "../../subjects/file-link.ts";
 import { useSaidOpened } from "../../subjects/notebook-opened.ts";
+import { useAnswersTo } from "../../subjects/page-answers.ts";
 import { mayAsk, usePageDecisions } from "../../subjects/page-decisions.ts";
+import { usePageLayout } from "../../subjects/page-layout.ts";
 import type { NotebookFolder } from "../../subjects/task-files.ts";
 import { ago } from "../fleet/line.ts";
 import { useNotebookChoices } from "../notebook/choices.tsx";
 import { fileName } from "../page-name.ts";
 import { MORE } from "./FilesSection.tsx";
 import { Answers } from "./Answers.tsx";
-import { useFilesWidth } from "./files-width.tsx";
+import { answersIn } from "./answering.ts";
 import { isPicture, kindOf, sizeOf } from "./files.ts";
 import { fileRoute } from "./folder.ts";
 import { Markdown } from "./Markdown.tsx";
@@ -58,6 +62,8 @@ import { linksOf } from "./links.ts";
 import { type Heading, readMarkdown } from "./page.ts";
 import { Picture } from "./Picture.tsx";
 import { PictureOver } from "./PictureOver.tsx";
+import { useReaderWidths } from "./reader-widths.tsx";
+import { RoomButtons } from "./RoomButtons.tsx";
 import { PicturesContext, marked, picturesOf, toMark, usePictures } from "./pictures.ts";
 import "./files.css";
 import "../tasks/task-page.css";
@@ -89,7 +95,7 @@ export type ReaderProps = {
   answersOf?: Pick<NotebookFolder, "task" | "project">;
 };
 
-const NO_DECISIONS: readonly { readonly number: number; readonly question: string }[] = [];
+const NO_DECISIONS: PageDecisions["decisions"] = [];
 
 const NO_PICTURES: ReadonlyMap<string, number> = new Map();
 
@@ -154,7 +160,14 @@ export function Reader(props: ReaderProps) {
   /** The decision whose link in the page was clicked, and the one to show there. */
   const [asked, setAsked] = useState<{ readonly number: number } | null>(null);
   const [toShow, setToShow] = useState<{ readonly number: number } | null>(null);
-  const answer = useCallback((number: number) => setAsked({ number }), []);
+  const { showAnswers, ...layout } = usePageLayout();
+  const answer = useCallback(
+    (number: number) => {
+      setAsked({ number });
+      showAnswers(true);
+    },
+    [showAnswers],
+  );
   const wanted = useMemo(
     () => frame?.wanted ?? (page === undefined ? NO_PICTURES : picturesOf(page, place)),
     [frame, page, place],
@@ -181,10 +194,20 @@ export function Reader(props: ReaderProps) {
   const room = useRef<HTMLDivElement>(null);
   /** Where the answers stand beside the page. */
   const [besideIt, setBesideIt] = useState<HTMLElement | null>(null);
-  const { files, isAskedBeside } = useFilesWidth(room, {
-    hasOutline: headings.length > 0,
-    asks: isAsked,
+  // Only where the files beside it are the notebook's, which has the screen for itself, and in a
+  // window with room for any of it.
+  const hasRoom = beside !== undefined && size !== "compact";
+  const mayFocus = hasRoom && size !== "medium";
+  const focus = mayFocus ? layout.focus : null;
+  const hasOutline = headings.length > 0 && focus === null;
+  const { files, answers, fit } = useReaderWidths(room, {
+    hasFiles: focus?.files ?? layout.files,
+    hasOutline,
+    asks: isAsked && size !== "compact",
+    hasAnswers: layout.answers,
   });
+  useAppKey("page.focus", mayFocus ? layout.toggleFocus : undefined);
+  const { open } = answersIn(decisions, useAnswersTo(place));
   const { leaveAt, backAt } = useNotebookChoices();
   const isDrawn = page !== undefined && (wanted.size === 0 || areRead);
   useLayoutEffect(() => {
@@ -204,13 +227,14 @@ export function Reader(props: ReaderProps) {
     }
     return isTaken(to, going);
   };
-  const answers = isAsked && answersOf !== undefined && (
+  const answering = isAsked && answersOf !== undefined && (
     <Answers
       key={place}
       place={place}
       asks={asks}
       of={answersOf}
-      beside={isAskedBeside ? besideIt : null}
+      stands={fit.answers ? (besideIt ?? "away") : "under"}
+      width={answers}
       asked={asked}
       onShow={(number) => setToShow({ number })}
       onOther={readAgain}
@@ -221,6 +245,7 @@ export function Reader(props: ReaderProps) {
       ref={article}
       className="reader"
       data-beside={beside !== undefined || undefined}
+      data-focus={focus !== null || undefined}
       aria-label={called}
     >
       <header className="reader-head">
@@ -254,6 +279,25 @@ export function Reader(props: ReaderProps) {
           </Button>
         )}
         {tools}
+        {hasRoom && (
+          <RoomButtons
+            files={
+              fit.files
+                ? { isOn: files !== null, onToggle: () => layout.showFiles(files === null) }
+                : null
+            }
+            answers={
+              fit.answers
+                ? {
+                    isOn: answers !== null,
+                    onToggle: () => showAnswers(answers === null),
+                    open: open.length,
+                  }
+                : null
+            }
+            focus={mayFocus ? { isOn: focus !== null, onToggle: layout.toggleFocus } : null}
+          />
+        )}
       </header>
       <div ref={room} className="reader-room">
         {beside === undefined ? (
@@ -365,16 +409,16 @@ export function Reader(props: ReaderProps) {
             )}
           </ScrollPane>
         </LinksTaken>
-        {isAskedBeside && <div ref={setBesideIt} className="reader-answers" />}
+        {answers !== null && <div ref={setBesideIt} className="reader-answers" />}
         {over !== undefined && <PictureOver key={over} path={over} known={pictures.get(over)} />}
-        {headings.length > 0 && (
+        {hasOutline && (
           <nav className="reader-outline" aria-label="On this page">
             <p>On this page</p>
             <Outline headings={headings} onHeading={goTo} />
           </nav>
         )}
       </div>
-      {answers}
+      {answering}
     </article>
   );
 }

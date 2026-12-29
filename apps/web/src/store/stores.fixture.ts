@@ -14,6 +14,7 @@ import { createCloseTimes } from "./close-times.ts";
 import { createComments } from "./comments.ts";
 import type { KeptStorage } from "./kept.ts";
 import { createPageAnswers } from "./page-answers.ts";
+import { createPageLayout } from "./page-layout.ts";
 import { createPageSends } from "./page-sends.ts";
 import { createConnection } from "./connection.ts";
 import { createDock } from "./dock.ts";
@@ -205,6 +206,7 @@ export function fakeStores(
     dock: createDock(),
     panels: createPanels({ read: () => null, write: () => undefined }),
     notebookView: createNotebookView({ read: () => null, write: () => undefined }),
+    pageLayout: createPageLayout(),
     changes: createChanges(client),
     sends: createSends(),
     comments: createComments(device, { addEventListener: () => undefined }, client),

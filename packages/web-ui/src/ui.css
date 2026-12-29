@@ -2286,8 +2286,8 @@ pre {
   cursor: row-resize;
 }
 
-/* While it is dragged, all of the page is the edge: a frame under the pointer would take its moves. */
-.resize-edge[data-moving]::before {
+/* From the press on, all of the page is the edge: a frame under the pointer would take its moves. */
+.resize-edge:is(:active, [data-moving])::before {
   position: fixed;
   inset: 0;
   content: "";

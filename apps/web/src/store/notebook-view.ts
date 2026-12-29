@@ -12,6 +12,8 @@ export interface ProjectView {
 export interface NotebookViewState {
   /** How wide the files beside a page were made, in px; null for as wide as is usual. */
   readonly width: number | null;
+  /** How wide the answers to a page's decisions were made, the same way. */
+  readonly answersWidth: number | null;
   /** By what is picked in the switch of projects, those changed last at the end. */
   readonly views: Readonly<Record<string, ProjectView>>;
 }
@@ -23,6 +25,7 @@ export interface NotebookViewStore {
   readonly show: (picked: string, shows: Shows) => void;
   readonly open: (picked: string, folders: readonly string[]) => void;
   readonly size: (px: number | null) => void;
+  readonly sizeAnswers: (px: number | null) => void;
   /** Calls `wake` on each change, until the returned stop. */
   readonly watch: (wake: () => void) => () => void;
 }
@@ -37,6 +40,9 @@ export const NOTEBOOK_VIEW_KEY = "bazhen.notebook";
 
 /** The least width the files beside a page can have, in px. */
 export const LEAST_FILES = 200;
+
+/** The least width the answers to a page's decisions can have, in px. */
+export const LEAST_ANSWERS = 300;
 
 /** The most that is kept: projects come and go, and so do folders. */
 const MOST_VIEWS = 100;
@@ -64,13 +70,16 @@ function viewOf(value: unknown): ProjectView {
   };
 }
 
+const widthOf = (value: unknown, least: number): number | null =>
+  Number.isInteger(value) && Number(value) >= least ? Number(value) : null;
+
 /** What is stored says, each part by itself, of which any may be missing or unreadable. */
 function kept(stored: string | null): NotebookViewState {
   const value = parsed(stored);
-  const width = part(value, "width");
   const views = Object.entries(Object(part(value, "views")));
   return {
-    width: Number.isInteger(width) && Number(width) >= LEAST_FILES ? Number(width) : null,
+    width: widthOf(part(value, "width"), LEAST_FILES),
+    answersWidth: widthOf(part(value, "answersWidth"), LEAST_ANSWERS),
     views: Object.fromEntries(views.map(([picked, view]) => [picked, viewOf(view)])),
   };
 }
@@ -106,6 +115,7 @@ export function createNotebookView(storage: ViewStorage): NotebookViewStore {
     show: (picked, shows) => changeView(picked, { shows }),
     open: (picked, folders) => changeView(picked, { open: folders.slice(-MOST_OPEN) }),
     size: (width) => change((last) => ({ ...last, width })),
+    sizeAnswers: (answersWidth) => change((last) => ({ ...last, answersWidth })),
     watch(wake) {
       wakes.add(wake);
       return () => {
