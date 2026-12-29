@@ -11,7 +11,6 @@ mod away;
 mod budget;
 mod callers;
 mod change_routes;
-mod channel;
 mod channels;
 mod computer;
 mod deny_after;
@@ -81,12 +80,12 @@ mod worktrees;
 pub(crate) use bazhen_access::{
     accept, devices, guard, pairing, passes, peer, proof, socket, tokens,
 };
+pub(crate) use bazhen_channel as channel;
 pub use bazhen_client::layout::version;
 pub use bazhen_config::config;
 pub(crate) use bazhen_config::{
     commands, env, in_force, keep, keys, launchers, port, private_dir, search, starting,
 };
 pub(crate) use bazhen_store::writer;
-pub use channel::{reconnect, rpc};
 pub use run::run;
 pub use stream::said;

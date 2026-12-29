@@ -1,0 +1,33 @@
+[package]
+name = "bazhen-channel"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[features]
+# The server's side of a channel, for a test of a crate above (src/testing.rs). On in this crate's own
+# tests, through its dev-dependency on itself; off as it ships.
+testing = []
+
+[dependencies]
+bazhen-config = { workspace = true }
+bazhen-harness = { workspace = true }
+bazhen-json = { workspace = true }
+bazhen-protocol = { workspace = true }
+futures-util = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["macros"] }
+tokio-tungstenite = { workspace = true }
+tokio-util = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+bazhen-channel = { workspace = true, features = ["testing"] }
+proptest = { workspace = true }
+tokio = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true

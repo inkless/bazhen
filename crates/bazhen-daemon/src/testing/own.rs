@@ -4,11 +4,10 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-use futures_util::{SinkExt as _, StreamExt as _};
+pub(crate) use bazhen_channel::testing::Server;
+use bazhen_channel::testing::{try_accepted, try_heard, try_say};
 use serde_json::Value;
-use tokio::net::{UnixListener, UnixStream};
-use tokio_tungstenite::WebSocketStream;
-use tokio_tungstenite::tungstenite::Message;
+use tokio::net::UnixListener;
 
 use super::{Store, TempDir, try_paused, try_runtime};
 use crate::routes::Shared;
@@ -159,12 +158,8 @@ pub(crate) async fn bounded<T>(test: impl Future<Output = T>) -> T {
     within(Duration::from_secs(5), test).await
 }
 
-/// A server's side of one connection: a WebSocket it accepted.
-pub(crate) type Server = WebSocketStream<UnixStream>;
-
 pub(crate) async fn accepted(listener: &UnixListener) -> Server {
-    let (stream, _) = listener.accept().await.unwrap();
-    tokio_tungstenite::accept_async(stream).await.unwrap()
+    try_accepted(listener).await.unwrap()
 }
 
 /// The next message the client sent, once any ask before it for what a thread runs in the
@@ -182,11 +177,7 @@ pub(crate) async fn heard(server: &mut Server) -> Value {
 const LEFT_RUNNING: &str = "thread/backgroundTerminals/list";
 
 async fn message(server: &mut Server) -> Value {
-    loop {
-        if let Message::Text(text) = server.next().await.unwrap().unwrap() {
-            return serde_json::from_str(text.as_str()).unwrap();
-        }
-    }
+    try_heard(server).await.unwrap()
 }
 
 async fn runs_nothing(server: &mut Server, asked: &Value) {
@@ -204,7 +195,7 @@ pub(crate) async fn left_nothing(server: &mut Server) {
 }
 
 pub(crate) async fn say(server: &mut Server, value: Value) {
-    server.send(Message::text(value.to_string())).await.unwrap();
+    try_say(server, &value).await.unwrap();
 }
 
 /// A gate blocking readings wait at until it opens.

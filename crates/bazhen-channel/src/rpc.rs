@@ -640,8 +640,9 @@ impl ChannelPort for Rpc {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::redaction::hides_the_secret;
-    use crate::testing::{Server, TempDir, accepted, bounded, heard, paused, runtime, say, within};
+    use crate::testing::{
+        Server, TempDir, accepted, bounded, heard, hides_the_secret, paused, runtime, say, within,
+    };
     use futures_util::FutureExt as _;
     use serde_json::json;
     use tokio::net::UnixListener;
@@ -1087,7 +1088,9 @@ mod tests {
 
     mod properties {
         use super::super::*;
-        use proptest::prelude::{Just, Strategy, any, prop, prop_assert_eq, prop_oneof, proptest};
+        use proptest::prelude::{
+            Just, Strategy, any, prop, prop_assert, prop_assert_eq, prop_oneof, proptest,
+        };
         use serde_json::json;
 
         fn method() -> impl Strategy<Value = String> {
@@ -1163,7 +1166,8 @@ mod tests {
 
             #[test]
             fn never_panics_on_any_text(text in ".{0,64}") {
-                let _ = decode(&text);
+                let read = decode(&text);
+                prop_assert!(read.is_none() || text.trim_start().starts_with('{'), "{read:?}");
             }
 
             #[test]
@@ -1171,7 +1175,7 @@ mod tests {
                 let text = encoded(&message);
                 let at = cut.index(text.len() + 1);
                 if let Some(head) = text.get(..at) {
-                    let _ = decode(head);
+                    prop_assert_eq!(decode(head).is_some(), at == text.len());
                 }
             }
         }

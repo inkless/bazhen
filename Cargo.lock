@@ -217,6 +217,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "bazhen-channel"
+version = "0.1.0"
+dependencies = [
+ "bazhen-channel",
+ "bazhen-config",
+ "bazhen-harness",
+ "bazhen-json",
+ "bazhen-protocol",
+ "futures-util",
+ "proptest",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "tokio-tungstenite",
+ "tokio-util",
+ "tracing",
+]
+
+[[package]]
 name = "bazhen-client"
 version = "0.1.0"
 dependencies = [
@@ -268,6 +287,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "bazhen-access",
+ "bazhen-channel",
  "bazhen-client",
  "bazhen-config",
  "bazhen-core",
@@ -300,7 +320,6 @@ dependencies = [
  "sha2",
  "thiserror",
  "tokio",
- "tokio-tungstenite",
  "tokio-util",
  "toml",
  "tower",
@@ -315,6 +334,7 @@ name = "bazhen-daemon-bin"
 version = "0.1.0-dev"
 dependencies = [
  "bazhen-access",
+ "bazhen-channel",
  "bazhen-client",
  "bazhen-daemon",
  "bazhen-harness",
@@ -722,6 +742,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "bazhen-access",
+ "bazhen-channel",
  "bazhen-client",
  "bazhen-core",
  "bazhen-daemon",

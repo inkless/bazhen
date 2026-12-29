@@ -99,8 +99,8 @@ HEAVY_CRATES = [
 test = "nextest and clippy's --all-targets build the test configuration"
 feature = """\
   bazhen-holder's sandbox-tripwire, the schema of the protocol crates and of bazhen-work's views, \
-  and the testing of bazhen-access, bazhen-config, bazhen-daemon and bazhen-store (the parts their \
-  tests, and those of the crates above, build them from, src/testing.rs), are each on in every test \
+  and the testing of bazhen-access, bazhen-channel, bazhen-config, bazhen-daemon and bazhen-store (the \
+  parts their tests, and those of the crates above, build them from, src/testing.rs), are each on in every test \
   build, by the crate's dev-dependency on itself (those the daemon's tests need by bazhen-work's \
   too), which the workspace's clippy and nextest build; and off in the crate as it ships, which \
   lint checks too, in each crate's as-shipped pass (`alone_as_shipped` in \
@@ -199,6 +199,9 @@ bazhen-access = """\
 bazhen-capped = """\
   builds no runtime: it takes bazhen-host-guard without the holders feature, which alone brings \
   tokio, but Cargo.lock, which this reads, lists an optional dependency all the same"""
+bazhen-channel = """\
+  the daemon's connection to a harness's own server: a WebSocket under tokio, which only the daemon \
+  holds"""
 bazhen-config = """\
   the daemon's settings: it asks the person's login shell under tokio, through the host guard's \
   bounded runs, as only the daemon does"""
@@ -457,6 +460,7 @@ bazhen-store = "the daemon's database: its tables, migrations and event log"
 bazhen-protocol = "the daemon's wire: every type its API and events carry"
 bazhen-core = "the daemon's rules over sessions, with no I/O"
 bazhen-access = "the connections to the daemon, and whether they may be made: callers' processes, paired devices, passes and tokens"
+bazhen-channel = "the daemon's connection to a harness's own server, whatever is said over it"
 bazhen-config = "what the person has set, and what of it is in force: the daemon's settings"
 bazhen-harness = "the harness adapters: how each harness is launched and read"
 bazhen-opencode = "what runs in an opencode agent's terminal, and the plan its adapter gives it"
@@ -524,7 +528,7 @@ bazhen-config.deps = [
   "bazhen-protocol",
   "tokio",
 ]
-bazhen-config.taken_by = ["bazhen-access", "bazhen-daemon"]
+bazhen-config.taken_by = ["bazhen-access", "bazhen-channel", "bazhen-daemon"]
 bazhen-config.never = "a caller, a database, HTTP, a terminal or an agent: it says what is set, not who asks"
 bazhen-access.deps = [
   "axum",
@@ -542,12 +546,15 @@ bazhen-access.deps = [
 ]
 bazhen-access.taken_by = ["bazhen-daemon"]
 bazhen-access.never = "a route, a terminal or an agent's life: it says who connects and whether they may, not what they ask for"
+bazhen-channel.deps = ["bazhen-config", "bazhen-harness", "bazhen-json", "bazhen-protocol", "tokio"]
+bazhen-channel.taken_by = ["bazhen-daemon"]
+bazhen-channel.never = "an agent, a task or a terminal: it carries what an adapter says to its harness's server and back, not whose it is or what it means"
 
 # The most lines of Rust a crate may have under src/, tests and all: one rustc takes them at once, and
 # its memory grows with them, for the daemon up to the cap of the test build. The number falls with each
 # part that leaves it: what is left, with room for small changes (docs/standards/rust.md § Crates).
 [CRATE_LINES_MAX]
-bazhen-daemon = 138_000
+bazhen-daemon = 136_000
 
 # The words a name holding AI workflow has, each with why: what the core never knows.
 # A name holds one when, lower case and without `_`, it contains it, so a word here is written
@@ -663,6 +670,9 @@ fleet = "the fleet: its prompt, and agents seen as a team on tasks"
 # may grow, since a name that only looks like workflow must stay possible; the check names each
 # entry main doesn't hold, for review.
 [WORKFLOW_FREE]
+
+[WORKFLOW_FREE."bazhen-channel"]
+"Driver.tasks" = "the tokio tasks a channel to a harness's server runs, not work-layer tasks"
 
 [WORKFLOW_FREE."bazhen-config"]
 HANDOFF = "the variable `bazhen start` leaves the daemon its record in, no handoff file of a task"
