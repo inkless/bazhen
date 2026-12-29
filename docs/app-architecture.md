@@ -579,7 +579,7 @@ these are ours:
   runtime, which needs `fusermount3` and not libfuse2. The licences of what is in it are in
   `licences/appimage-runtime/`.
 - **The .deb's two scripts**, which run as root. The first puts an AppArmor profile that lets the app
-  have user namespaces in `/etc/apparmor.d/io.github.bazhen.app`, where AppArmor runs and can read it;
+  have user namespaces in `/etc/apparmor.d/dev.bazhen.app`, where AppArmor runs and can read it;
   the other takes it away when the package is removed. No program of the package runs with root's rights,
   and nothing is linked into `/usr/bin`.
 - **The Mac's signature**, by no one, as `make desktop-app` gives it. electron-builder would sign

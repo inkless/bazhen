@@ -14,7 +14,7 @@ export type Json =
   | { readonly [k: string]: Json };
 type JsonObject = { readonly [k: string]: Json };
 
-const VENDOR = "me.guangda.bazhen";
+const VENDOR = "dev.bazhen";
 const TYPES = new Set([
   "color",
   "dimension",

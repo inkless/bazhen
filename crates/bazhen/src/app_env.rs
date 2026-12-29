@@ -7,7 +7,7 @@ use std::path::{Component, Path};
 
 /// The app's name to a Mac: `APP_ID` in apps/electron/src/app-id.ts. The packed app's trial there
 /// (tests/packed/try-mac.ts) fails where the two differ.
-const APP_ID: &str = "io.github.bazhen.app";
+const APP_ID: &str = "dev.bazhen.app";
 
 /// Electron's own.
 const ELECTRON: &[u8] = b"ELECTRON_";
@@ -147,19 +147,16 @@ mod tests {
     #[test]
     fn takes_out_what_a_mac_says_of_our_app_and_leaves_what_it_says_of_another() {
         let ours = [
-            ("__CFBundleIdentifier", "io.github.bazhen.app"),
+            ("__CFBundleIdentifier", "dev.bazhen.app"),
             (
                 "XPC_SERVICE_NAME",
-                "application.io.github.bazhen.app.3252274.3252813",
+                "application.dev.bazhen.app.3252274.3252813",
             ),
             ("MallocNanoZone", "0"),
         ];
         let others = [
             ("__CFBundleIdentifier", "com.apple.Terminal"),
-            (
-                "XPC_SERVICE_NAME",
-                "application.io.github.bazhen.apprentice.1.2",
-            ),
+            ("XPC_SERVICE_NAME", "application.dev.bazhen.apprentice.1.2"),
             ("MallocNanoZone", "1"),
             ("__CF_USER_TEXT_ENCODING", "0x1F5:0x0:0x0"),
         ];

@@ -4,7 +4,7 @@
   "version": "2025.10",
   "description": "Bazhen's design tokens. Each platform's code is generated from them (make tokens).",
   "$extensions": {
-    "me.guangda.bazhen": {
+    "dev.bazhen": {
       "themes": {
         "bazhen": "Bazhen",
         "gruvbox": "Gruvbox",

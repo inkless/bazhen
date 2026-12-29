@@ -36,9 +36,9 @@ import {
   works,
 } from "./trial.ts";
 
-const ENTRY = "/usr/share/applications/io.github.bazhen.app.desktop";
+const ENTRY = "/usr/share/applications/dev.bazhen.app.desktop";
 /** The package's own profile, and the one docs/desktop-app.md has people write for a build of theirs. */
-const PROFILE = "/etc/apparmor.d/io.github.bazhen.app";
+const PROFILE = "/etc/apparmor.d/dev.bazhen.app";
 const THEIRS = "/etc/apparmor.d/bazhen-desktop";
 
 /** The AppArmor profile a process is in, with its mode. */
@@ -208,7 +208,7 @@ async function deb(file: string): Promise<void> {
   need(left.length === 0, `The package left ${left.join(" and ")}`);
   if (restricts === "1") {
     const loaded = sudo("cat", "/sys/kernel/security/apparmor/profiles");
-    need(!loaded.includes("io.github.bazhen.app"), "Its profile is still loaded");
+    need(!loaded.includes("dev.bazhen.app"), "Its profile is still loaded");
   }
   need(readFileSync(THEIRS, "utf8") === theirs, `The package changed ${THEIRS}`);
   await answers(opened);

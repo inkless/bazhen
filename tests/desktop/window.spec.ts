@@ -787,7 +787,7 @@ test("runs as installed, in Chromium's sandbox, from the entry a launcher reads"
   desktop,
 }) => {
   const share = desktop.installer("install");
-  const entry = join(share, "applications", "io.github.bazhen.app.desktop");
+  const entry = join(share, "applications", "dev.bazhen.app.desktop");
   const [, program = ""] = /^Exec="(.*)"$/m.exec(readFileSync(entry, "utf8")) ?? [];
   const { origin } = await serve();
   const running = await desktop.launch(origin, program);

@@ -33,7 +33,7 @@ describe("installOnMac", () => {
     ]);
     expect(ran).toEqual([
       "plutil -replace CFBundleDisplayName -string Bazhen",
-      "plutil -replace CFBundleIdentifier -string io.github.bazhen.app",
+      "plutil -replace CFBundleIdentifier -string dev.bazhen.app",
       "plutil -replace CFBundleName -string Bazhen",
       "plutil -replace CFBundleIconFile -string bazhen.icns",
       "codesign --force --deep --sign -",
