@@ -147,31 +147,60 @@ pub fn copies_beside(rules: &[Rule], folder: &Path) -> BTreeSet<PathBuf> {
     named.map(|rule| rule.beside.clone()).collect()
 }
 
-/// Whether the folders' names `at` fit the pattern's `parts`.
-fn among(parts: &[String], at: &[&str]) -> bool {
-    match (parts.split_first(), at.split_first()) {
-        (None, None) => true,
-        (Some((part, rest)), _) if part == "**" => {
-            among(rest, at)
-                || at
-                    .split_first()
-                    .is_some_and(|(_, below)| among(parts, below))
-        }
-        (Some((part, rest)), Some((name, below))) => fits(part, name) && among(rest, below),
-        _ => false,
-    }
+/// Whether the names `at`, of folders one in another, fit a pattern's `parts`: a part `**` fits any
+/// number of them, none too, and in every other part each `*` stands for any text.
+#[must_use]
+pub fn among(parts: &[String], at: &[&str]) -> bool {
+    fit(
+        parts,
+        at,
+        |part| part == "**",
+        |part, name| fits(part, name),
+    )
 }
 
 /// Whether `name` fits `part`, in which each `*` stands for any text.
 fn fits(part: &str, name: &str) -> bool {
-    match part.split_once('*') {
-        None => part == name,
-        Some((before, after)) => name.strip_prefix(before).is_some_and(|rest| {
-            (0..=rest.len())
-                .filter_map(|i| rest.get(i..))
-                .any(|rest| fits(after, rest))
-        }),
+    fit(
+        part.as_bytes(),
+        name.as_bytes(),
+        |part| *part == b'*',
+        PartialEq::eq,
+    )
+}
+
+/// Whether `items` fit `pattern`, each part of it one item that it `takes`, but for a part that
+/// `is_any`, which fits any number of them. Where the search fails it goes back to the last such part
+/// alone, as what an earlier one could fit more of, that one can too: so its steps are at most the
+/// product of the two lengths.
+fn fit<P, I>(
+    pattern: &[P],
+    items: &[I],
+    is_any: impl Fn(&P) -> bool,
+    takes: impl Fn(&P, &I) -> bool,
+) -> bool {
+    let (mut part, mut item) = (0, 0);
+    // The part after the last that fits any number, and the first item that one hasn't taken.
+    let mut back = None;
+    while let Some(this) = items.get(item) {
+        match (pattern.get(part), back) {
+            (Some(any), _) if is_any(any) => {
+                part += 1;
+                back = Some((part, item));
+            }
+            (Some(one), _) if takes(one, this) => {
+                part += 1;
+                item += 1;
+            }
+            (_, Some((after, first))) => {
+                part = after;
+                item = first + 1;
+                back = Some((after, item));
+            }
+            (_, None) => return false,
+        }
     }
+    pattern.iter().skip(part).all(is_any)
 }
 
 /// The time and size of each file as it was last found kept: the same again, it isn't read.
@@ -433,6 +462,66 @@ mod tests {
 
     fn rule(when: When) -> Rule {
         Rule::new("**/notes.md", "old/{date}.md", when).unwrap()
+    }
+
+    /// What a pattern's search was before it was bounded, whose answers it still gives.
+    mod unbounded {
+        pub(super) fn among(parts: &[String], at: &[&str]) -> bool {
+            match (parts.split_first(), at.split_first()) {
+                (None, None) => true,
+                (Some((part, rest)), _) if part == "**" => {
+                    among(rest, at)
+                        || at
+                            .split_first()
+                            .is_some_and(|(_, below)| among(parts, below))
+                }
+                (Some((part, rest)), Some((name, below))) => fits(part, name) && among(rest, below),
+                _ => false,
+            }
+        }
+
+        fn fits(part: &str, name: &str) -> bool {
+            match part.split_once('*') {
+                None => part == name,
+                Some((before, after)) => name.strip_prefix(before).is_some_and(|rest| {
+                    (0..=rest.len())
+                        .filter_map(|i| rest.get(i..))
+                        .any(|rest| fits(after, rest))
+                }),
+            }
+        }
+    }
+
+    fn fit_of(pattern: &str, place: &str) -> bool {
+        let parts: Vec<_> = pattern.split('/').map(str::to_owned).collect();
+        among(&parts, &place.split('/').collect::<Vec<_>>())
+    }
+
+    #[test]
+    fn a_long_place_is_held_to_a_pattern_of_many_wildcards_in_bounded_time() {
+        let folders = "a/".repeat(500);
+        let name = "a".repeat(1_000);
+        for (pattern, place) in [
+            (format!("{}b", "**/a/".repeat(200)), &folders),
+            (format!("{}b", "*a".repeat(499)), &name),
+        ] {
+            let began = std::time::Instant::now();
+            assert!(!fit_of(&pattern, place));
+            assert!(fit_of(&pattern, &format!("{place}b")));
+            assert!(began.elapsed() < Duration::from_secs(5));
+        }
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn a_bounded_search_answers_as_the_unbounded_one_did(
+            pattern in "([ab/\u{e9}]|[*]|/[*][*]/){0,8}",
+            place in "[ab/\u{e9}]{0,8}",
+        ) {
+            let parts: Vec<_> = pattern.split('/').map(str::to_owned).collect();
+            let at: Vec<_> = place.split('/').collect();
+            proptest::prop_assert_eq!(among(&parts, &at), unbounded::among(&parts, &at));
+        }
     }
 
     #[test]
