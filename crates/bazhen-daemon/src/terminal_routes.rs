@@ -199,13 +199,13 @@ mod tests {
     }
 
     /// What `router` answers a GET of `path` with, reaching it from this machine.
-    fn got(runtime: &tokio::runtime::Runtime, router: axum::Router, path: &str) -> (u16, Value) {
+    fn got(runtime: &crate::testing::Runtime, router: axum::Router, path: &str) -> (u16, Value) {
         got_with(runtime, router, path, &[])
     }
 
     /// `got`, with `headers` too.
     fn got_with(
-        runtime: &tokio::runtime::Runtime,
+        runtime: &crate::testing::Runtime,
         router: axum::Router,
         path: &str,
         headers: &[(&str, &str)],
@@ -239,7 +239,7 @@ mod tests {
     }
 
     /// A harness with one shell open, its id, and the runtime its requests run on.
-    fn opened() -> (Harness, String, tokio::runtime::Runtime) {
+    fn opened() -> (Harness, String, crate::testing::Runtime) {
         let h = setup(100);
         let runtime = crate::testing::runtime();
         let id = runtime.block_on(h.open("o")).unwrap();

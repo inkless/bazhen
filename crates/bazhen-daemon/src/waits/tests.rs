@@ -432,11 +432,12 @@ async fn served(router: axum::Router, limits: Limits) -> Served {
     }
 }
 
-fn multi() -> tokio::runtime::Runtime {
+fn multi() -> crate::testing::Runtime {
     tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
         .enable_all()
         .build()
+        .map(crate::testing::Runtime::from)
         .unwrap()
 }
 

@@ -83,7 +83,7 @@ pub struct Daemon {
     /// The other agent, which sends it some.
     pub peer: AgentId,
     /// The runtime the daemon runs on, its clock paused.
-    pub runtime: tokio::runtime::Runtime,
+    pub runtime: super::Runtime,
     /// What the agents' writes handed over, which `hand_over_all` delivers.
     handed: Mutex<UnboundedReceiver<Queued>>,
     dir: TempDir,

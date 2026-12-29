@@ -840,7 +840,7 @@ struct Served {
     path: std::path::PathBuf,
     stop: tokio_util::sync::CancellationToken,
     tracker: TaskTracker,
-    runtime: tokio::runtime::Runtime,
+    runtime: crate::testing::Runtime,
 }
 
 fn served() -> Served {
@@ -854,6 +854,7 @@ fn served() -> Served {
         .worker_threads(2)
         .enable_all()
         .build()
+        .map(crate::testing::Runtime::from)
         .unwrap();
     let router = crate::routes::socket_router(f.shared.clone());
     let listener = runtime.block_on(async { tokio::net::UnixListener::bind(&path).unwrap() });
@@ -1280,7 +1281,7 @@ fn takes_another_hook_of_the_agent_while_a_session_start_waits_on_its_start() {
 /// A launch whose create the fake runtime holds until the test lets it go: the launch is
 /// recorded, and its start, which binds the agent to its session, isn't yet.
 struct Launching {
-    rt: tokio::runtime::Runtime,
+    rt: crate::testing::Runtime,
     held: crate::terminals::fake::Held,
     launch: tokio::task::JoinHandle<Result<LaunchAgentResponse, crate::agents::AgentError>>,
     f: Fixture,

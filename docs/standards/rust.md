@@ -816,7 +816,10 @@ Only code that serves many connections at once is async, and only the daemon's c
 async runtime (§ Crates). A crate the CLI or the hook shares stays blocking.
 
 - **tokio, multi-threaded, built in `main`** with `tokio::runtime::Builder`, and in tests by a
-  helper (§ Lints says why not its macros).
+  helper (§ Lints says why not its macros). A test of the daemon runs its futures on
+  `bazhen_daemon::testing::Runtime`, which `try_runtime()` and `try_paused()` give and any tokio
+  runtime turns into: tokio's own `block_on` is compiled again for each future it is given, and
+  the tests give it over a thousand (§ Build profiles).
 - **Every task has an owner.** A `TaskTracker` or a `JoinSet` holds each spawned task, and
   shutdown waits for them: a task nothing awaits loses its error. Once tokio is a dependency,
   `clippy.toml` disallows `tokio::spawn` and `tokio::task::spawn`, so a spawn goes through one.
@@ -893,14 +896,16 @@ The root `Cargo.toml` holds the profiles, and `ROOT_TABLES` in
   (`debug = "line-tables-only"`): a panic's backtrace still names each frame's function, file and
   line, though in optimized code, such as bazhen-client's opt-level 3 build, an inlined frame may
   fold into its caller; a debugger sees no locals. The test gates' build is the largest a gate
-  makes, and its peak is mostly the LLVM codegen of bazhen-daemon's unit tests. In test-real's
-  container at 8 jobs, line tables peaked at 3.7-4.0 GiB of the 6 GiB cap, about two thirds of it,
-  where full debuginfo peaked at 4.1-5.4, and built in 42-51 s against 55-72. That rests on two or
-  three runs of each, and the gap between the two ranges is small: a clear shift, not a proven
-  bound. The setting is in `dev`, not a `test` profile of its own: `test` applies to every crate
-  `cargo test` builds, dependencies too, so a `test` that differs from `dev` makes `cargo build`
-  (`make build-holder`, the holder the containment tests start) and the tests build each crate
-  twice.
+  makes, and its peak is mostly the LLVM codegen of bazhen-daemon's unit tests. When line tables
+  came in, in test-real's container at 8 jobs, they peaked at 3.7-4.0 GiB where full debuginfo
+  peaked at 4.1-5.4, and built in 42-51 s against 55-72: two or three runs of each, so a clear
+  shift, not a proven bound. The crate has grown by two fifths since. `testing::Runtime` (§ Async
+  and the daemon) took a clean build's peak from 5.0-5.1 GiB back to 3.9-4.4, and that of building
+  again after ten commits from 5.4-5.8 to 4.9-5.1, of a 6 GiB cap (`MAX_BUILD_JOBS` in
+  `crates/bazhen-xtask/src/gate.rs`). The setting is in `dev`, not a `test` profile of its own:
+  `test` applies to every crate `cargo test` builds, dependencies too, so a `test` that differs from
+  `dev` makes `cargo build` (`make build-holder`, the holder the containment tests start) and the
+  tests build each crate twice.
 - **`standards`** is `dev` at opt-level 1, for the standards checker alone: only
   `scripts/xtask.sh standards` builds with it. The checker parses every source of the repository on
   one core: 70 s unoptimized, 14 s so. Its first run in a checkout, build included, takes about

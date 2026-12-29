@@ -12,7 +12,7 @@ struct Fixture {
     programs: Arc<Programs>,
     store: Writer,
     phone: DeviceId,
-    rt: tokio::runtime::Runtime,
+    rt: crate::testing::Runtime,
 }
 
 const SCRIPT: &str = "#!/bin/sh\necho one\n";

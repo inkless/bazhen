@@ -1687,7 +1687,7 @@ mod tests {
 
     /// The socket's router over `served`, listening on `rt`, and what stops it.
     fn listen(
-        rt: &tokio::runtime::Runtime,
+        rt: &crate::testing::Runtime,
         served: &Served,
     ) -> (std::net::SocketAddr, crate::routes::Stop) {
         let stop = crate::routes::Stop::default();
@@ -1760,6 +1760,7 @@ mod tests {
             .worker_threads(2)
             .enable_all()
             .build()
+            .map(crate::testing::Runtime::from)
             .unwrap();
         let (address, stop) = listen(&rt, &served);
         let mut ws = dial(address);

@@ -118,6 +118,7 @@ mod tests {
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
+            .map(crate::testing::Runtime::from)
             .unwrap();
         let mut wrong = Vec::new();
         for (is_http, paths) in [(false, socket), (true, http)] {
@@ -136,6 +137,7 @@ mod tests {
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
+            .map(crate::testing::Runtime::from)
             .unwrap();
         let (status, body) = runtime.block_on(async {
             let request = Request::builder()

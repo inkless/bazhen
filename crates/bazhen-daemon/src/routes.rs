@@ -2052,6 +2052,7 @@ mod tests {
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
+            .map(crate::testing::Runtime::from)
             .unwrap();
         runtime.block_on(async {
             let response = router.oneshot(request).await.unwrap();
@@ -2281,6 +2282,7 @@ mod tests {
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
+            .map(crate::testing::Runtime::from)
             .unwrap();
         runtime.block_on(async {
             let response = router.oneshot(request).await.unwrap();

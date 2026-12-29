@@ -499,10 +499,11 @@ mod tests {
         linger: LINGER,
     };
 
-    fn runtime() -> tokio::runtime::Runtime {
+    fn runtime() -> crate::testing::Runtime {
         tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
+            .map(crate::testing::Runtime::from)
             .unwrap()
     }
 
@@ -769,6 +770,7 @@ mod tests {
             .enable_all()
             .start_paused(true)
             .build()
+            .map(crate::testing::Runtime::from)
             .unwrap()
             .block_on(async {
                 let (server, mut peer) = tokio::io::duplex(2 * LINGER_BYTES);

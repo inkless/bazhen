@@ -53,7 +53,7 @@ struct Fixture {
     shared: Shared,
     handed: StdMutex<tokio::sync::mpsc::UnboundedReceiver<crate::mail::Queued>>,
     agent: AgentId,
-    runtime: tokio::runtime::Runtime,
+    runtime: crate::testing::Runtime,
     dir: TempDir,
     thread: Option<Thread>,
 }
@@ -70,7 +70,7 @@ fn fixture(deadlines: Deadlines) -> Fixture {
     fixture_on(deadlines, runtime())
 }
 
-fn fixture_on(deadlines: Deadlines, runtime: tokio::runtime::Runtime) -> Fixture {
+fn fixture_on(deadlines: Deadlines, runtime: crate::testing::Runtime) -> Fixture {
     fixture_of(
         HarnessId::ClaudeCode,
         production_for_test(),
@@ -90,7 +90,7 @@ fn fixture_of(
     harness: HarnessId,
     harnesses: bazhen_harness::Harnesses,
     deadlines: Deadlines,
-    runtime: tokio::runtime::Runtime,
+    runtime: crate::testing::Runtime,
 ) -> Fixture {
     let dir = TempDir::new("mailbox");
     let path = dir.path().join("bazhen.db");

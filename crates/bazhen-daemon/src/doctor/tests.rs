@@ -54,11 +54,12 @@ impl RunPort for Counted {
 }
 
 /// A runtime whose clock moves only when every task waits, so each wait is as long as asked.
-fn paused() -> tokio::runtime::Runtime {
+fn paused() -> crate::testing::Runtime {
     tokio::runtime::Builder::new_current_thread()
         .enable_time()
         .start_paused(true)
         .build()
+        .map(crate::testing::Runtime::from)
         .unwrap()
 }
 

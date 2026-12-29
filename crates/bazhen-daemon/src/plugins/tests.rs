@@ -197,6 +197,7 @@ fn reads_again_when_asked_and_once_for_all_that_asked_meanwhile() {
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(1)
         .build()
+        .map(crate::testing::Runtime::from)
         .unwrap();
     let following = runtime.spawn(follow(Arc::clone(&plugins), read, stop.clone()));
     begins.recv_timeout(SOON).unwrap();
