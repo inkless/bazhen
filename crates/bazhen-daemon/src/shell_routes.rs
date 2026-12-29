@@ -418,6 +418,7 @@ fn owned(done: Result<bool, ShellError>) -> Response {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::shells::Asked as _;
 
     #[test]
     fn takes_a_name_trimmed_and_refuses_one_a_client_couldnt_show() {

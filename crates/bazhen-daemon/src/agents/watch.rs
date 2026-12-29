@@ -255,7 +255,9 @@ mod tests {
 
     use super::*;
     use crate::agents::tests::{Fixture, request, setup_with};
-    use crate::terminals::fake::{MARK, marked_recorded_at, recorded_at};
+    use crate::terminals::fake::MARK;
+    use crate::testing::fake::Acts as _;
+    use crate::testing::fake::{marked_recorded_at, recorded_at};
     use crate::testing::runtime;
 
     /// A launched agent: the fixture, its terminal, and the generation its terminal runs.

@@ -2323,6 +2323,7 @@ pub(crate) mod tests {
     use super::*;
     use crate::budget::{Machine, roomy};
     use crate::terminals::fake::Fake;
+    use crate::testing::fake::Acts as _;
     use crate::testing::stub_harness::{
         STUB_ARGV, STUB_FORKED, STUB_SESSION, StubHarness, codex_through_for_test,
         production_for_test, pull, stub_models,

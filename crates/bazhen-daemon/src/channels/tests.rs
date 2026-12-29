@@ -38,6 +38,7 @@ use crate::hooks::Hooks;
 use crate::hooks::approvals::Responder;
 use crate::routes::{PathId, Stop};
 use crate::terminals::fake::Fake;
+use crate::testing::fake::Acts as _;
 use crate::testing::stub_harness::{STUB_SESSION, StubHarness, pull};
 use crate::testing::{Server, TempDir, accepted, bounded, left_nothing, runtime, say, within};
 use crate::tokens::AgentTokens;

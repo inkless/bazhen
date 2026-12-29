@@ -889,8 +889,10 @@ mod tests {
     use super::*;
     use crate::agents::restart::tests::{exited, exited_on, lost};
     use crate::agents::tests::{Fixture, request, setup_with, stubbed};
-    use crate::terminals::fake::{HOLDER_PID, Held, MARK, recorded_at};
+    use crate::terminals::fake::{HOLDER_PID, Held, MARK};
     use crate::terminals::{Event, TerminalError};
+    use crate::testing::fake::Acts as _;
+    use crate::testing::fake::recorded_at;
     use crate::testing::stub_harness::{STUB_SESSION, StubHarness, pull};
     use crate::testing::{Said, runtime};
     use crate::unanswered::UNANSWERED_FOR;

@@ -888,7 +888,7 @@ async fn run_on(
         ),
     }
     shared.streams =
-        crate::stream::route::Streams::on_holders(store, streaming, &watched.shells, tracker, stop);
+        crate::stream_route::Streams::on_holders(store, streaming, &watched.shells, tracker, stop);
     // A harness that takes mail by push runs a command of its own to hand it over.
     shared.push = Some(crate::mail::PushTo(
         Arc::clone(&commands) as Arc<dyn bazhen_harness::RunPort>
@@ -1214,7 +1214,7 @@ async fn let_go(
 /// watches of them and its connections, each for no longer than `deadline` leaves it. Holders run on.
 /// A hurry cuts short only the wait for the hub's work: every stream is closed all the same.
 async fn end_terminals(
-    streams: Option<crate::stream::route::Streams>,
+    streams: Option<crate::stream_route::Streams>,
     shells: Option<Arc<Shells>>,
     deadline: &Deadline,
     hurry: &CancellationToken,
@@ -1308,6 +1308,8 @@ mod tests {
     use tokio::net::UnixStream;
 
     use super::*;
+    use crate::testing::fake::Acts as _;
+    use crate::testing::shells::Asked as _;
     use crate::testing::{TempDir, runtime};
 
     /// The locks and the store a start has once it has its port.
@@ -2243,7 +2245,7 @@ mod tests {
                  '{locator}', 'holder', 1, 1 FROM host;
              UPDATE agent_sessions SET terminal_id = '{KEPT_TERMINAL}' WHERE id = '{KEPT}';
              {more}",
-            locator = crate::terminals::fake::recorded_at(KEPT_TERMINAL, 0).locator,
+            locator = crate::testing::fake::recorded_at(KEPT_TERMINAL, 0).locator,
         );
         let read = |store: &Writer| {
             let store = store.clone();
@@ -4143,7 +4145,7 @@ printf '{"is_error":false,"result":"%s %s"}' "${FROM_RC-none}" "${REFRESHED-none
     #[derive(Default)]
     struct Closed(std::sync::atomic::AtomicBool);
 
-    impl crate::stream::route::Views for Closed {
+    impl crate::stream_route::Views for Closed {
         fn join(
             &self,
             _: bazhen_protocol::ids::TerminalId,
@@ -4198,8 +4200,8 @@ printf '{"is_error":false,"result":"%s %s"}' "${FROM_RC-none}" "${REFRESHED-none
         bazhen_test_signal::require_sandbox().unwrap();
         runtime().block_on(async {
             let views = Arc::new(Closed::default());
-            let streams = crate::stream::route::Streams {
-                views: Arc::clone(&views) as Arc<dyn crate::stream::route::Views>,
+            let streams = crate::stream_route::Streams {
+                views: Arc::clone(&views) as Arc<dyn crate::stream_route::Views>,
                 running: Arc::new(|_| Box::pin(std::future::ready(Ok(true)))),
                 protocol_id: Arc::from("build"),
                 closing: crate::stream::closing::ClosingBudget::new(

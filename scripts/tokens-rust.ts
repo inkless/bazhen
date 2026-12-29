@@ -7,7 +7,7 @@ import { contextIn, FIRST_THEME, type ResolvedColour, type Scheme } from "./toke
 
 export const RUST_OUT = "crates/bazhen-holder-proto/src/terminal_colours.rs";
 export const PROTOCOL_OUT = "crates/bazhen-protocol/src/theme/colours.rs";
-export const PALETTES_OUT = "crates/bazhen-daemon/src/terminals/palettes.rs";
+export const PALETTES_OUT = "crates/bazhen-terminals/src/terminals/palettes.rs";
 
 type Sets = Readonly<Record<string, Readonly<Record<string, ResolvedColour>>>>;
 

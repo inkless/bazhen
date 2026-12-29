@@ -295,7 +295,6 @@ dependencies = [
  "bazhen-daemon",
  "bazhen-fs-trust",
  "bazhen-harness",
- "bazhen-holder-engine",
  "bazhen-holder-proto",
  "bazhen-host-guard",
  "bazhen-json",
@@ -307,6 +306,7 @@ dependencies = [
  "bazhen-runtime-holder",
  "bazhen-secret",
  "bazhen-store",
+ "bazhen-terminals",
  "bazhen-test-signal",
  "bazhen-worktrees",
  "flate2",
@@ -314,7 +314,6 @@ dependencies = [
  "hyper",
  "jiff",
  "proptest",
- "regex-automata",
  "rusqlite",
  "rustix",
  "serde",
@@ -348,6 +347,7 @@ dependencies = [
  "bazhen-panic",
  "bazhen-protocol",
  "bazhen-store",
+ "bazhen-terminals",
  "bazhen-test-signal",
  "bazhen-testkit",
  "bazhen-work",
@@ -708,6 +708,37 @@ dependencies = [
 ]
 
 [[package]]
+name = "bazhen-terminals"
+version = "0.1.0"
+dependencies = [
+ "bazhen-client",
+ "bazhen-config",
+ "bazhen-holder-engine",
+ "bazhen-holder-proto",
+ "bazhen-host-guard",
+ "bazhen-protocol",
+ "bazhen-runtime-holder",
+ "bazhen-secret",
+ "bazhen-store",
+ "bazhen-terminals",
+ "bazhen-test-signal",
+ "futures-util",
+ "jiff",
+ "proptest",
+ "regex-automata",
+ "rusqlite",
+ "rustix",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "tracing-subscriber",
+ "unicode-segmentation",
+]
+
+[[package]]
 name = "bazhen-test-real"
 version = "0.1.0"
 dependencies = [
@@ -775,6 +806,7 @@ dependencies = [
  "bazhen-page-marks",
  "bazhen-protocol",
  "bazhen-store",
+ "bazhen-terminals",
  "bazhen-test-signal",
  "bazhen-work",
  "bazhen-work-config",
