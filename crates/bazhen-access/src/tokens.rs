@@ -9,14 +9,14 @@ use std::io::Write as _;
 use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 
+use bazhen_config::private_dir::{UnsafePrivateDir, ensure_private_dir};
 use bazhen_protocol::ids::AgentId;
 use bazhen_store::Reads;
+use bazhen_store::writer::Writer;
 use sha2::{Digest as _, Sha256};
 
 use crate::devices::token_of;
 use crate::pairing::random_bytes;
-use crate::private_dir::{UnsafePrivateDir, ensure_private_dir};
-use crate::writer::Writer;
 
 /// A token as the daemon mints it: 32 bytes, base64url. Anything else is never one.
 fn is_token(text: &str) -> bool {
@@ -27,7 +27,7 @@ fn is_token(text: &str) -> bool {
 }
 
 /// The hash the store keeps of `token`: its SHA-256, in lowercase hex.
-pub(crate) fn hash_of(token: &str) -> String {
+pub fn hash_of(token: &str) -> String {
     Sha256::digest(token.as_bytes())
         .iter()
         .fold(String::with_capacity(64), |mut hex, b| {
@@ -43,7 +43,7 @@ pub(crate) fn hash_of(token: &str) -> String {
 /// # Errors
 ///
 /// When no random bytes can be read.
-pub(crate) fn unheld() -> std::io::Result<String> {
+pub fn unheld() -> std::io::Result<String> {
     Ok(hash_of(&token_of(random_bytes()?)))
 }
 
@@ -52,7 +52,7 @@ pub(crate) fn unheld() -> std::io::Result<String> {
 /// # Errors
 ///
 /// `SQLite`'s.
-pub(crate) fn agent_of(reads: Reads<'_>, token: &str) -> rusqlite::Result<Option<AgentId>> {
+pub fn agent_of(reads: Reads<'_>, token: &str) -> rusqlite::Result<Option<AgentId>> {
     if !is_token(token) {
         return Ok(None);
     }
@@ -72,7 +72,7 @@ fn token_file(name: &str) -> Option<(&str, bool)> {
 }
 
 /// Whether `text` is lowercase hex, as the daemon names an agent and a start's own part of a file.
-pub(crate) fn is_hex(text: &str) -> bool {
+pub fn is_hex(text: &str) -> bool {
     !text.is_empty()
         && text
             .bytes()
@@ -80,13 +80,13 @@ pub(crate) fn is_hex(text: &str) -> bool {
 }
 
 /// Whether `name` is shaped as the daemon names an agent in its files.
-pub(crate) fn is_agent(name: &str) -> bool {
+pub fn is_agent(name: &str) -> bool {
     name.strip_prefix("agent_").is_some_and(is_hex)
 }
 
 /// Why no token could be minted for a start.
 #[derive(Debug, thiserror::Error)]
-pub(crate) enum MintError {
+pub enum MintError {
     #[error(transparent)]
     Unsafe(#[from] UnsafePrivateDir),
     #[error("the token file {path} is unsafe: {reason}")]
@@ -99,7 +99,7 @@ pub(crate) enum MintError {
 
 /// Agents' token files, in `dir`, which is kept private to `uid`, and the hashes the store keeps.
 #[derive(Debug, Clone)]
-pub(crate) struct AgentTokens {
+pub struct AgentTokens {
     dir: PathBuf,
     uid: u32,
     store: Writer,
@@ -108,23 +108,23 @@ pub(crate) struct AgentTokens {
 /// A token minted for one start of an agent, until the start goes ahead or is refused.
 #[derive(Debug)]
 #[must_use = "a start's token is kept once it goes ahead, or abandoned once it is refused"]
-pub(crate) struct Minted {
+pub struct Minted {
     tokens: AgentTokens,
     agent: AgentId,
     /// The file the start's process reads its token from.
-    pub(crate) file: PathBuf,
+    pub file: PathBuf,
     /// The hash the agent's token had before, which a refused start gives back.
     previous: Option<String>,
 }
 
 impl AgentTokens {
-    pub(crate) fn new(dir: PathBuf, uid: u32, store: Writer) -> Self {
+    pub fn new(dir: PathBuf, uid: u32, store: Writer) -> Self {
         Self { dir, uid, store }
     }
 
     /// Removes the agent's token files, once nothing will run on them again; one a mint has yet
     /// to finish writing is the mint's.
-    pub(crate) fn forget(&self, agent: &AgentId) {
+    pub fn forget(&self, agent: &AgentId) {
         remove_others(&self.dir, agent, None);
     }
 
@@ -135,7 +135,7 @@ impl AgentTokens {
     ///
     /// A directory that can't be made private, a file that can't be written, or one that isn't,
     /// once written, a regular file of the daemon user's that only it can read; or the store's.
-    pub(crate) async fn mint(&self, agent: &AgentId) -> Result<Minted, MintError> {
+    pub async fn mint(&self, agent: &AgentId) -> Result<Minted, MintError> {
         let (file, hash) = write_token(&self.dir, self.uid, agent)?;
         let id = agent.as_str().to_owned();
         let previous = self
@@ -161,7 +161,7 @@ impl AgentTokens {
 impl Minted {
     /// The start went ahead: the agent's bare id no longer names it, and no process of an
     /// earlier start runs to read its own file.
-    pub(crate) async fn kept(self) {
+    pub async fn kept(self) {
         let id = self.agent.as_str().to_owned();
         let kept = self
             .tokens
@@ -180,7 +180,7 @@ impl Minted {
     /// The start was refused: the agent's running process, if it has one, has its token back. An
     /// agent that had none keeps the one minted, whose file is gone: no process holds it, and its
     /// bare id still names it.
-    pub(crate) async fn abandoned(self) {
+    pub async fn abandoned(self) {
         if let Some(previous) = self.previous {
             let id = self.agent.as_str().to_owned();
             let restored = self
@@ -200,7 +200,7 @@ impl Minted {
 }
 
 /// What a store job answered, or why it didn't run or failed, in words.
-fn stored<T>(job: Result<rusqlite::Result<T>, crate::writer::Closed>) -> Result<T, String> {
+fn stored<T>(job: Result<rusqlite::Result<T>, bazhen_store::writer::Closed>) -> Result<T, String> {
     job.map_err(|closed| closed.to_string())?
         .map_err(|err| err.to_string())
 }
@@ -281,7 +281,7 @@ pub(crate) fn remove(path: &Path) {
 
 /// Why the sweep couldn't run.
 #[derive(Debug, thiserror::Error)]
-pub(crate) enum ForgetError {
+pub enum ForgetError {
     #[error(transparent)]
     Unsafe(#[from] UnsafePrivateDir),
     #[error(transparent)]
@@ -296,7 +296,7 @@ pub(crate) enum ForgetError {
 /// # Errors
 ///
 /// A `dir` that can't be made private, or `SQLite`'s.
-pub(crate) fn forget_ended(dir: &Path, uid: u32, reads: Reads<'_>) -> Result<(), ForgetError> {
+pub fn forget_ended(dir: &Path, uid: u32, reads: Reads<'_>) -> Result<(), ForgetError> {
     forget_ended_files(dir, uid, reads, token_file, remove)
 }
 
@@ -307,7 +307,7 @@ pub(crate) fn forget_ended(dir: &Path, uid: u32, reads: Reads<'_>) -> Result<(),
 /// # Errors
 ///
 /// A `dir` that can't be made private, or `SQLite`'s.
-pub(crate) fn forget_ended_files(
+pub fn forget_ended_files(
     dir: &Path,
     uid: u32,
     reads: Reads<'_>,
@@ -335,37 +335,17 @@ pub(crate) fn forget_ended_files(
 }
 
 #[cfg(test)]
-pub(crate) mod tests {
+mod tests {
     use std::path::Path;
 
     use bazhen_store::Store;
 
     use super::*;
-    use crate::testing::TempDir;
-
-    pub(crate) const LIVE: &str = "agent_0190a1b2c3d47abc8def0123456789ab";
-    pub(crate) const CLOSED: &str = "agent_0190a1b2c3d47abc8def0123456789ac";
-    pub(crate) const UNKNOWN: &str = "agent_0190a1b2c3d47abc8def0123456789ad";
-    const TOKEN: &str = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+    use crate::testing::{CLOSED, LIVE, TOKEN, TempDir, UNKNOWN, try_store};
 
     /// A store holding a live agent on `TOKEN` and a closed one on another.
-    pub(crate) fn store(dir: &Path) -> Store {
-        let path = dir.join("bazhen.db");
-        let store = Store::open(&path).unwrap();
-        let db = rusqlite::Connection::open(&path).unwrap();
-        db.execute_batch(&format!(
-            "INSERT INTO events (host_id, ts, type, entity_type, entity_id, actor, payload)
-               SELECT id, '2026-11-20T00:00:00.000Z', 'x', 'x', 'x', 'system', '{{}}' FROM host;
-             INSERT INTO environments (id, kind, created_event_id) VALUES ('env_local', 'local', 1);
-             INSERT INTO agent_sessions (id, environment_id, harness, project, cwd, state,
-               token_hash, created_event_id, updated_event_id) VALUES
-               ('{LIVE}', 'env_local', 'claude-code', 'p', '/', 'running', '{}', 1, 1),
-               ('{CLOSED}', 'env_local', 'claude-code', 'p', '/', 'closed', '{}', 1, 1);",
-            hash_of(TOKEN),
-            hash_of(&TOKEN.replace('A', "B")),
-        ))
-        .unwrap();
-        store
+    fn store(dir: &Path) -> Store {
+        try_store(dir).unwrap()
     }
 
     #[test]
@@ -456,7 +436,7 @@ pub(crate) mod tests {
         dir: std::path::PathBuf,
         store: Writer,
         issuer: AgentTokens,
-        _thread: crate::writer::Thread,
+        _thread: bazhen_store::writer::Thread,
     }
 
     impl Tokens {
@@ -473,7 +453,8 @@ pub(crate) mod tests {
                     [UPGRADED],
                 )
                 .unwrap();
-            let (store, thread) = crate::writer::start(Store::open(&path).unwrap(), &path).unwrap();
+            let (store, thread) =
+                bazhen_store::writer::start(Store::open(&path).unwrap(), &path).unwrap();
             let tokens_dir = dir.path().join("agents");
             let uid = rustix::process::getuid().as_raw();
             Self {

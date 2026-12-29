@@ -13,10 +13,10 @@ use rustix::process::Pid;
 use serde_json::Value;
 use tokio::sync::Semaphore;
 
-use crate::config::js;
+use bazhen_config::config::js;
 
 /// How long one reading may take: the peer is waiting on its own reply meanwhile.
-pub(crate) const READ: Duration = Duration::from_secs(2);
+pub const READ: Duration = Duration::from_secs(2);
 
 /// The most readings at once; more wait their turn.
 pub(crate) const MAX_READING: usize = 8;
@@ -30,7 +30,7 @@ pub(crate) const BACKLOGGED: &str = "the connection waited in the backlog while 
 /// or why there is none, and the epoch microsecond it was accepted by, which its peer's process
 /// must have started by.
 #[derive(Debug, Clone)]
-pub(crate) struct PeerSocket {
+pub struct PeerSocket {
     end: End,
     accepted: u64,
     /// The process the kernel named as a Unix socket's peer as it was accepted, for the log alone:
@@ -42,7 +42,7 @@ pub(crate) struct PeerSocket {
 /// name for its peer can be a process other than the one that connected
 /// (`bazhen_peer::PINS_CONNECTOR`), the process it named then.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Accepted {
+pub struct Accepted {
     pub(crate) at: u64,
     pub(crate) connector: Option<Connector>,
 }
@@ -66,14 +66,14 @@ fn accepted_now() -> u64 {
 
 impl PeerSocket {
     /// The process the kernel named at accept, for the log alone: never who the caller is.
-    pub(crate) fn named(&self) -> Option<Pid> {
+    pub fn named(&self) -> Option<Pid> {
         self.named
     }
 
     /// `socket`, accepted now, before any request on it is read: where the kernel's name for its
     /// peer can be another process than the one that connected, the one it names now is pinned,
     /// and each request read as that one, or refused when it can't be read now.
-    pub(crate) fn accepted_now(socket: BorrowedFd<'_>) -> Self {
+    pub fn accepted_now(socket: BorrowedFd<'_>) -> Self {
         Self::accepted_at(socket, accepted_now())
     }
 
@@ -116,7 +116,7 @@ impl PeerSocket {
 /// running at its deadline, which says nothing of the caller but that it wasn't read in time; or to
 /// be tried again, when what was read of the caller changed meanwhile.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum PeerRead {
+pub enum PeerRead {
     Read(Peer),
     Unread(String),
     Late,
@@ -131,7 +131,7 @@ type ReadFn = dyn Fn(BorrowedFd<'_>, Accepted) -> Result<Peer, Refused> + Send +
 /// deadline. One given up on keeps its own copy of the connection's fd until it ends, so the peer
 /// sees the close no sooner.
 #[derive(Clone)]
-pub(crate) struct Peers {
+pub struct Peers {
     turns: Arc<Semaphore>,
     deadline: Duration,
     read: Arc<ReadFn>,
@@ -147,9 +147,15 @@ pub(crate) type DaemonLine = dyn Fn() -> Result<Vec<i32>, String> + Send + Sync;
 
 /// What `reading_of` reads beyond the caller's own line, each only when the reading turns on it.
 #[derive(Clone, Copy)]
-pub(crate) struct Probes<'a> {
+pub struct Probes<'a> {
     pub(crate) served: &'a Served,
     pub(crate) daemon_line: &'a DaemonLine,
+}
+
+impl std::fmt::Debug for Probes<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Probes").finish_non_exhaustive()
+    }
 }
 
 /// The probes that read this host.
@@ -160,7 +166,7 @@ const PROBES: Probes<'static> = Probes {
 
 /// No session holds a Codex app-server, and the daemon's line holds no process of a caller's.
 #[cfg(any(test, feature = "testing"))]
-pub(crate) const UNPROBED: Probes<'static> = Probes {
+pub const UNPROBED: Probes<'static> = Probes {
     served: &|_| Ok(false),
     daemon_line: &|| Ok(Vec::new()),
 };
@@ -193,14 +199,23 @@ impl std::fmt::Debug for Peers {
 
 impl Default for Peers {
     fn default() -> Self {
-        Self::with(READ, |socket, accepted: Accepted| {
+        Self::read_by(READ, |socket, accepted: Accepted| {
             bazhen_peer::of(socket, accepted.at, accepted.connector)
         })
     }
 }
 
 impl Peers {
-    pub(crate) fn with(
+    /// Peers read by `read`, for a test to say who calls.
+    #[cfg(feature = "testing")]
+    pub fn with(
+        deadline: Duration,
+        read: impl Fn(BorrowedFd<'_>, Accepted) -> Result<Peer, Refused> + Send + Sync + 'static,
+    ) -> Self {
+        Self::read_by(deadline, read)
+    }
+
+    fn read_by(
         deadline: Duration,
         read: impl Fn(BorrowedFd<'_>, Accepted) -> Result<Peer, Refused> + Send + Sync + 'static,
     ) -> Self {
@@ -214,23 +229,24 @@ impl Peers {
     }
 
     /// The warns about the callers these read, which they share with every copy of them.
-    pub(crate) fn warned(&self) -> Warned {
+    pub fn warned(&self) -> Warned {
         self.warned.clone()
     }
 
     /// What reads beyond a caller's own line.
-    pub(crate) fn probes(&self) -> Probes<'static> {
+    pub fn probes(&self) -> Probes<'static> {
         self.probes
     }
 
     /// These, reading beyond a caller's own line with `probes`.
     #[cfg(any(test, feature = "testing"))]
-    pub(crate) fn with_probes(self, probes: Probes<'static>) -> Self {
+    #[must_use]
+    pub fn with_probes(self, probes: Probes<'static>) -> Self {
         Self { probes, ..self }
     }
 
     /// Who is at the other end of `socket`. The deadline runs from the reading's turn.
-    pub(crate) async fn read(&self, socket: &PeerSocket) -> PeerRead {
+    pub async fn read(&self, socket: &PeerSocket) -> PeerRead {
         let (fd, connector) = match &socket.end {
             End::Unreadable(why) => return PeerRead::Unread(why.clone()),
             End::Retry(why) => return PeerRead::Retry(why.clone()),
@@ -269,7 +285,7 @@ fn unread(why: &Refused) -> PeerRead {
 
 /// The processes the daemon's terminals run, as their locators record them.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
-pub(crate) struct TerminalPids {
+pub struct TerminalPids {
     /// Each live agent terminal's root process: its holder's child.
     pub(crate) agents: HashMap<i32, AgentId>,
     /// Each live shell terminal's root process.
@@ -282,7 +298,7 @@ pub(crate) struct TerminalPids {
 }
 
 /// The pids `terminals` record, as the TypeScript store read them.
-pub(crate) fn terminal_pids(terminals: &[LiveTerminal]) -> TerminalPids {
+pub fn terminal_pids(terminals: &[LiveTerminal]) -> TerminalPids {
     let mut pids = TerminalPids::default();
     for terminal in terminals {
         let (root, runtime) = pids_of(&terminal.locator);
@@ -317,7 +333,7 @@ fn pids_of(locator: &str) -> (Option<i32>, Option<i32>) {
 }
 
 /// The root process a terminal's locator records, as `terminal_pids` reads it.
-pub(crate) fn root_of(locator: &str) -> Option<i32> {
+pub fn root_of(locator: &str) -> Option<i32> {
     pids_of(locator).0
 }
 
@@ -350,7 +366,7 @@ fn js_number_of(value: &Value, in_array: bool) -> f64 {
 /// How a Codex tool call is known: by the app-server among the caller and its ancestors, or only by
 /// the `CODEX_THREAD_ID` in its own environment.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Via {
+pub enum Via {
     Server,
     Environment,
 }
@@ -361,7 +377,7 @@ pub(crate) enum Via {
 /// meanwhile. `Respawning` is under the holder of the agent's terminal, which is being respawned,
 /// in no process the store records yet: it names whom to wait for, never who the caller is.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Reading {
+pub enum Reading {
     Agent(AgentId, How),
     Codex(Via),
     Outside,
@@ -374,7 +390,7 @@ pub(crate) enum Reading {
 
 /// How a caller reads as an agent's: the process read, and whether the agent's root process is it or an ancestor, or leads its session.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct How {
+pub struct How {
     pub(crate) pid: i32,
     pub(crate) by: By,
 }
@@ -388,7 +404,7 @@ pub(crate) enum By {
 impl How {
     /// Why `agent` is the caller, for a refusal to name the cause, such as a browser first started
     /// from an agent's terminal.
-    pub(crate) fn of(&self, agent: &AgentId) -> String {
+    pub fn of(&self, agent: &AgentId) -> String {
         let (pid, agent) = (self.pid, agent.as_str());
         match self.by {
             By::Ancestry => {
@@ -606,12 +622,18 @@ enum Kind {
 /// the log would grow by a line each. Nothing flushes a count when callers stop, so the last of a
 /// burst can go unsaid until its kind comes again.
 #[derive(Clone)]
-pub(crate) struct Warned {
+pub struct Warned {
     every: Duration,
     now: Arc<dyn Fn() -> Instant + Send + Sync>,
     kinds: Arc<Mutex<HashMap<Kind, Slot>>>,
     /// The pid of the caller warned about, where a request's own copy knows them.
     caller: Option<String>,
+}
+
+impl std::fmt::Debug for Warned {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Warned").finish_non_exhaustive()
+    }
 }
 
 struct Slot {
@@ -636,7 +658,8 @@ impl Warned {
     }
 
     /// These, each warn naming the caller's process: the one `read` found, else `named`.
-    pub(crate) fn about(&self, read: Option<&PeerRead>, named: Option<Pid>) -> Self {
+    #[must_use]
+    pub fn about(&self, read: Option<&PeerRead>, named: Option<Pid>) -> Self {
         let pid = match read {
             Some(PeerRead::Read(peer)) => Some(peer.pid),
             _ => named,
@@ -684,17 +707,17 @@ impl Warned {
     }
 
     /// Says a caller was refused for `why`, what it presented not being its own.
-    pub(crate) fn credentials(&self, why: &str) {
+    pub fn credentials(&self, why: &str) {
         self.warn(Kind::Credentials, &format!("refused a caller: {why}"));
     }
 
     /// Says an agent was refused what isn't open to it, for `why`.
-    pub(crate) fn closed(&self, why: &str) {
+    pub fn closed(&self, why: &str) {
         self.warn(Kind::Closed, &format!("refused a caller: {why}"));
     }
 
     /// Says a browser that asked to be paired wasn't, for `why`, which holds nothing it sent.
-    pub(crate) fn not_paired(&self, why: &'static str) {
+    pub fn not_paired(&self, why: &'static str) {
         self.warn(
             Kind::NotPaired(why),
             &format!("didn't pair a browser: {why}"),
@@ -711,7 +734,7 @@ impl Warned {
 
     /// Says a caller was identified through the writer's connection, as no reader could open the
     /// store, for `why`: every call would, until the daemon is restarted.
-    pub(crate) fn store_unopened(&self, why: &str) {
+    pub fn store_unopened(&self, why: &str) {
         self.warn(
             Kind::Unopened,
             &format!(
@@ -730,7 +753,7 @@ impl Warned {
 /// # Errors
 ///
 /// `terminals`'.
-pub(crate) fn reading<E>(
+pub fn reading<E>(
     read: PeerRead,
     warned: &Warned,
     probes: Probes<'_>,
@@ -1433,7 +1456,7 @@ mod tests {
 
     #[test]
     fn refuses_a_peer_it_cant_read_for_sure_never_taking_it_for_the_human_and_says_why() {
-        let said = crate::shells::tests::Said::default();
+        let said = crate::testing::Said::default();
         let _logging = said.logging();
         let read = |read| {
             reading(read, &Warned::default(), UNPROBED, || {
@@ -1482,7 +1505,7 @@ mod tests {
 
     #[test]
     fn logs_the_first_refusal_of_a_reason_and_not_one_line_for_every_caller_after_it() {
-        let said = crate::shells::tests::Said::default();
+        let said = crate::testing::Said::default();
         let _logging = said.logging();
         let warned = warned_by(&Arc::default());
         for _ in 0..200 {
@@ -1505,7 +1528,7 @@ mod tests {
 
     #[test]
     fn names_the_caller_s_process_in_each_refusal_it_logs_where_one_is_known() {
-        let said = crate::shells::tests::Said::default();
+        let said = crate::testing::Said::default();
         let _logging = said.logging();
         let in_no_terminal = chain(15, 15, &[10, 1]);
         for (read, named) in [
@@ -1535,7 +1558,7 @@ mod tests {
 
     #[test]
     fn logs_the_first_of_each_reason_whatever_was_logged_of_the_others() {
-        let said = crate::shells::tests::Said::default();
+        let said = crate::testing::Said::default();
         let _logging = said.logging();
         let warned = warned_by(&Arc::default());
         let reads = [
@@ -1562,7 +1585,7 @@ mod tests {
 
     #[test]
     fn logs_a_reason_again_after_the_interval_with_how_many_it_withheld_and_counts_afresh() {
-        let said = crate::shells::tests::Said::default();
+        let said = crate::testing::Said::default();
         let _logging = said.logging();
         let clock = Arc::new(std::sync::atomic::AtomicU64::new(0));
         let warned = warned_by(&clock);

@@ -1,7 +1,6 @@
 //! The Rust daemon: it owns a home's terminals and serves the API on the home's Unix socket and on
 //! loopback HTTP.
 
-mod accept;
 mod agent_cli;
 mod agent_routes;
 mod agents;
@@ -18,13 +17,11 @@ mod computer;
 mod deny_after;
 mod descriptors;
 mod detach;
-mod devices;
 mod doctor;
 mod events;
 pub mod failure;
 pub mod files;
 mod former_folder;
-mod guard;
 mod harnesses;
 mod heartbeat;
 mod holder;
@@ -44,16 +41,12 @@ mod notifier;
 mod notify;
 mod own_copy;
 mod paired;
-mod pairing;
-mod passes;
-mod peer;
 mod plugin_routes;
 pub mod plugins;
 mod presence;
 mod probe;
 mod program_routes;
 mod programs;
-pub mod proof;
 mod readiness;
 mod reading;
 #[cfg(test)]
@@ -68,7 +61,6 @@ mod serve;
 mod session;
 mod shell_routes;
 mod shells;
-mod socket;
 mod stays;
 mod stopping;
 mod stream;
@@ -77,7 +69,6 @@ mod terminals;
 #[cfg(feature = "testing")]
 pub mod testing;
 mod titles;
-mod tokens;
 mod turns;
 mod unanswered;
 mod views;
@@ -85,13 +76,16 @@ mod waits;
 mod web;
 mod worktree_routes;
 mod worktrees;
-mod writer;
 
+pub(crate) use bazhen_access::{
+    accept, devices, guard, pairing, passes, peer, proof, socket, tokens,
+};
 pub use bazhen_client::layout::version;
 pub use bazhen_config::config;
 pub(crate) use bazhen_config::{
     commands, env, in_force, keep, keys, launchers, port, private_dir, search, starting,
 };
+pub(crate) use bazhen_store::writer;
 pub use channel::{reconnect, rpc};
 pub use run::run;
 pub use stream::said;

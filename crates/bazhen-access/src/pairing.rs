@@ -9,7 +9,7 @@ use std::collections::VecDeque;
 use std::io::Read as _;
 
 /// How long a code works.
-pub(crate) const CODE_LIFETIME_MS: i64 = 5 * 60 * 1000;
+pub const CODE_LIFETIME_MS: i64 = 5 * 60 * 1000;
 /// The code's letters: base32's, so each random byte's low five bits pick one without bias.
 const ALPHABET: &[u8; 32] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 const CODE_LENGTH: usize = bazhen_protocol::notices::PAIRING_CODE_LENGTH;
@@ -28,7 +28,7 @@ const OLDER_LENGTH: usize = 8;
 
 /// Why a code pairs nothing, in the words the pairing form shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub(crate) enum NotTaken {
+pub enum NotTaken {
     #[error(
         "No code is waiting at this Bazhen. Yours may be from another computer: run `bazhen devices \
          pair` on the one this page comes from, and enter the code it prints."
@@ -58,7 +58,7 @@ pub(crate) enum NotTaken {
 
 impl NotTaken {
     /// The same for the log.
-    pub(crate) fn logged(self) -> &'static str {
+    pub fn logged(self) -> &'static str {
         match self {
             Self::NoneWaiting => "no code is waiting here, so its code may be another computer's",
             Self::RanOut => "its code ran out",
@@ -73,7 +73,7 @@ impl NotTaken {
 /// The live code, and what became of the last ones before it. Times are milliseconds on a clock
 /// that only runs forward, given by the caller, so stepping the wall clock doesn't stretch it.
 #[derive(Debug, Default)]
-pub(crate) struct PairingCodes {
+pub struct PairingCodes {
     live: Option<LiveCode>,
     /// Each by its hash, the newest last.
     past: VecDeque<(String, NotTaken)>,
@@ -85,7 +85,7 @@ fn digest(code: &str) -> String {
 
 /// Equal in time whatever the text, for two hashes of one length: `subtle` compares every byte
 /// behind an optimization barrier, so the comparison says nothing of where they differ.
-pub(crate) fn same(a: &str, b: &str) -> bool {
+pub fn same(a: &str, b: &str) -> bool {
     use subtle::ConstantTimeEq as _;
     bool::from(a.as_bytes().ct_eq(b.as_bytes()))
 }
@@ -124,7 +124,12 @@ fn code_from(random: [u8; CODE_LENGTH]) -> String {
         .collect()
 }
 
-pub(crate) fn random_bytes<const N: usize>() -> std::io::Result<[u8; N]> {
+/// `N` random bytes, from the system.
+///
+/// # Errors
+///
+/// The system's, when it gives none.
+pub fn random_bytes<const N: usize>() -> std::io::Result<[u8; N]> {
     let mut bytes = [0u8; N];
     std::fs::File::open("/dev/urandom")?.read_exact(&mut bytes)?;
     Ok(bytes)
@@ -132,7 +137,11 @@ pub(crate) fn random_bytes<const N: usize>() -> std::io::Result<[u8; N]> {
 
 impl PairingCodes {
     /// A new code, replacing any earlier one.
-    pub(crate) fn issue(&mut self, now: i64) -> std::io::Result<String> {
+    ///
+    /// # Errors
+    ///
+    /// The system's, when it gives no random bytes.
+    pub fn issue(&mut self, now: i64) -> std::io::Result<String> {
         Ok(self.issue_from(now, random_bytes()?))
     }
 
@@ -161,7 +170,11 @@ impl PairingCodes {
     }
 
     /// Takes `typed` where it is the live code, which that uses up.
-    pub(crate) fn take(&mut self, typed: &str, now: i64) -> Result<(), NotTaken> {
+    ///
+    /// # Errors
+    ///
+    /// Why the code isn't taken.
+    pub fn take(&mut self, typed: &str, now: i64) -> Result<(), NotTaken> {
         let typed = normalize_code(typed);
         // Hashing both sides gives equal lengths, so the comparison's time says nothing of the
         // code.

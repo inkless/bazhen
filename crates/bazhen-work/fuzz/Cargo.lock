@@ -125,6 +125,36 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "72b3254f16251a8381aa12e40e3c4d2f0199f8c6508fbecb9d91f575e0fbb8c6"
 
 [[package]]
+name = "bazhen-access"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64",
+ "bazhen-config",
+ "bazhen-core",
+ "bazhen-json",
+ "bazhen-peer",
+ "bazhen-pid",
+ "bazhen-protocol",
+ "bazhen-store",
+ "futures-util",
+ "graviola",
+ "hyper",
+ "hyper-util",
+ "rusqlite",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2",
+ "subtle",
+ "thiserror",
+ "tokio",
+ "tokio-util",
+ "tower",
+ "tracing",
+]
+
+[[package]]
 name = "bazhen-cgroup"
 version = "0.1.0"
 dependencies = [
@@ -175,7 +205,7 @@ name = "bazhen-daemon"
 version = "0.1.0"
 dependencies = [
  "axum",
- "base64",
+ "bazhen-access",
  "bazhen-client",
  "bazhen-config",
  "bazhen-core",
@@ -195,9 +225,7 @@ dependencies = [
  "bazhen-worktrees",
  "flate2",
  "futures-util",
- "graviola",
  "hyper",
- "hyper-util",
  "jiff",
  "regex-automata",
  "rusqlite",
@@ -205,7 +233,6 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
- "subtle",
  "thiserror",
  "tokio",
  "tokio-tungstenite",
@@ -403,6 +430,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "thiserror",
+ "tokio",
  "tracing",
  "unicode-segmentation",
 ]

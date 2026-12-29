@@ -99,11 +99,11 @@ HEAVY_CRATES = [
 test = "nextest and clippy's --all-targets build the test configuration"
 feature = """\
   bazhen-holder's sandbox-tripwire, the schema of the protocol crates and of bazhen-work's views, \
-  and the testing of bazhen-config and bazhen-daemon (the parts their tests, and those of the \
-  crates above, build them from, src/testing.rs), are each on in every test build, by the crate's \
-  dev-dependency on itself (bazhen-daemon's testing by bazhen-work's too), which the workspace's clippy and nextest build; \
-  and off in the crate as it ships, which lint \
-  checks too, in each crate's as-shipped pass (`alone_as_shipped` in \
+  and the testing of bazhen-access, bazhen-config, bazhen-daemon and bazhen-store (the parts their \
+  tests, and those of the crates above, build them from, src/testing.rs), are each on in every test \
+  build, by the crate's dev-dependency on itself (those the daemon's tests need by bazhen-work's \
+  too), which the workspace's clippy and nextest build; and off in the crate as it ships, which \
+  lint checks too, in each crate's as-shipped pass (`alone_as_shipped` in \
   crates/bazhen-xtask/src/gate.rs). CFG_VALUES holds it to those, and to bazhen-host-guard's \
   holders, which is the other way round: on by default, so every build has it but \
   bazhen-capped's, which takes the crate without it, and bazhen-capped's own two passes lint the \
@@ -193,6 +193,9 @@ feature = ["holders", "packed-page", "sandbox-tripwire", "schema", "testing"]
 # The members that may reach a crate in HEAVY_CRATES, each with why. A member that depends on
 # one of them reaches the heavy crate too, so it needs its own entry.
 [HEAVY_ALLOWED]
+bazhen-access = """\
+  who connects to the daemon and whether they may: it serves the listeners' connections with hyper \
+  and axum under tokio, and finds an agent by its token in the store, as only the daemon does"""
 bazhen-capped = """\
   builds no runtime: it takes bazhen-host-guard without the holders feature, which alone brings \
   tokio, but Cargo.lock, which this reads, lists an optional dependency all the same"""
@@ -218,7 +221,7 @@ bazhen-soak = """\
 bazhen-stand-in-daemon = """\
   the chaos tests' stand-in for the daemon's side of holder terminals: it attaches through the \
   daemon's holder runtime, under tokio, and only the holder suite runs it"""
-bazhen-store = "the daemon's SQLite seam: it builds SQLite, which only the daemon needs"
+bazhen-store = "the daemon's SQLite seam: it builds SQLite, and its writer answers under tokio, which only the daemon needs"
 bazhen-test-real = """\
   builds no runtime: it takes bazhen-host-guard without the holders feature, which alone brings \
   tokio, but Cargo.lock, which this reads, lists an optional dependency all the same; \
@@ -380,15 +383,18 @@ OpencodeStarter.why = "a readiness sign, recorded as the adapter gives it"
 ]
 "crates/bazhen-config/src/env/login.rs".why = """\
   what each harness sets for the commands it runs, by which a start inside an agent is told"""
-"crates/bazhen-daemon/src/peer.rs".names = [
+"crates/bazhen-access/src/peer.rs".names = [
   "Codex",
   "codex_server",
   "codex_server_in",
   "codex_server_session",
 ]
-"crates/bazhen-daemon/src/peer.rs".why = """\
+"crates/bazhen-access/src/peer.rs".why = """\
   caller identity, as callers.rs: a Codex app-server among the caller's ancestors, the session \
   it is in, and whether one runs in the caller's session. Permanent"""
+"crates/bazhen-access/src/testing/agents.rs".names = ["\"claude-code"]
+"crates/bazhen-access/src/testing/agents.rs".why = """\
+  a test's two agents, written into the store as rows, which name the harness they are on"""
 "crates/bazhen-standards/src/frozen.rs".names = ["\"codex", "\"codex-fixtures", "\"Codex"]
 "crates/bazhen-standards/src/frozen.rs".why = """\
   holds the fixtures frozen when the Rust daemon took over, one folder of them what the TypeScript \
@@ -450,6 +456,7 @@ bazhen-daemon = "the daemon: its API, harness sessions, the inbox, callers and p
 bazhen-store = "the daemon's database: its tables, migrations and event log"
 bazhen-protocol = "the daemon's wire: every type its API and events carry"
 bazhen-core = "the daemon's rules over sessions, with no I/O"
+bazhen-access = "the connections to the daemon, and whether they may be made: callers' processes, paired devices, passes and tokens"
 bazhen-config = "what the person has set, and what of it is in force: the daemon's settings"
 bazhen-harness = "the harness adapters: how each harness is launched and read"
 bazhen-opencode = "what runs in an opencode agent's terminal, and the plan its adapter gives it"
@@ -504,7 +511,8 @@ bazhen-xtask = "the repository's own commands, run as cargo xtask"
 
 # The crates split from the daemon by subject, each with every workspace crate it takes, and every
 # one of HEAVY_CRATES, but for what only its tests build; and the line it never crosses. A
-# dependency added or dropped fails until its entry says so (docs/standards/rust.md § Crates).
+# dependency added or dropped fails until its entry says so. Where taken_by names crates, only they
+# take it, but for their tests (docs/standards/rust.md § Crates).
 [CRATE_DEPS]
 bazhen-config.deps = [
   "bazhen-client",
@@ -516,13 +524,30 @@ bazhen-config.deps = [
   "bazhen-protocol",
   "tokio",
 ]
+bazhen-config.taken_by = ["bazhen-access", "bazhen-daemon"]
 bazhen-config.never = "a caller, a database, HTTP, a terminal or an agent: it says what is set, not who asks"
+bazhen-access.deps = [
+  "axum",
+  "bazhen-config",
+  "bazhen-core",
+  "bazhen-json",
+  "bazhen-peer",
+  "bazhen-pid",
+  "bazhen-protocol",
+  "bazhen-store",
+  "hyper",
+  "rusqlite",
+  "tokio",
+  "tower",
+]
+bazhen-access.taken_by = ["bazhen-daemon"]
+bazhen-access.never = "a route, a terminal or an agent's life: it says who connects and whether they may, not what they ask for"
 
 # The most lines of Rust a crate may have under src/, tests and all: one rustc takes them at once, and
 # its memory grows with them, for the daemon up to the cap of the test build. The number falls with each
 # part that leaves it: what is left, with room for small changes (docs/standards/rust.md § Crates).
 [CRATE_LINES_MAX]
-bazhen-daemon = 145_000
+bazhen-daemon = 138_000
 
 # The words a name holding AI workflow has, each with why: what the core never knows.
 # A name holds one when, lower case and without `_`, it contains it, so a word here is written

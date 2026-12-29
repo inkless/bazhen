@@ -17,12 +17,12 @@ const DEFAULT_NAME: &str = "Browser";
 const NAME_MAX: usize = 64;
 
 /// What is kept of a token: its SHA-256, in lowercase hex.
-pub(crate) fn hash_token(token: &str) -> String {
+pub fn hash_token(token: &str) -> String {
     sha256_hex(token)
 }
 
 /// `text`'s SHA-256, in lowercase hex.
-pub(crate) fn sha256_hex(text: &str) -> String {
+pub fn sha256_hex(text: &str) -> String {
     Sha256::digest(text.as_bytes())
         .iter()
         .fold(String::with_capacity(64), |mut hex, b| {
@@ -32,21 +32,21 @@ pub(crate) fn sha256_hex(text: &str) -> String {
 }
 
 /// A fresh token, as unpadded base64url.
-pub(crate) fn token_of(random: [u8; 32]) -> String {
+pub fn token_of(random: [u8; 32]) -> String {
     base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(random)
 }
 
 /// A device name as it may be stored and shown: printable, trimmed, and not too long. Control
 /// and format characters, bidi overrides among them, and the line and paragraph separators could
 /// disguise a name or break the line it is shown on.
-pub(crate) fn device_name(requested: Option<&str>) -> String {
+pub fn device_name(requested: Option<&str>) -> String {
     requested
         .and_then(printable_name)
         .unwrap_or_else(|| DEFAULT_NAME.to_owned())
 }
 
 /// `requested` as [`device_name`] has it; none where nothing of it shows.
-pub(crate) fn printable_name(requested: &str) -> Option<String> {
+pub fn printable_name(requested: &str) -> Option<String> {
     let printable: String = requested.chars().filter(|&c| !unprintable(c)).collect();
     let name = whole(trim(&printable), NAME_MAX);
     (!name.is_empty()).then(|| name.to_owned())
@@ -66,7 +66,7 @@ pub fn whole(text: &str, max: usize) -> &str {
 
 /// The streams each device holds open.
 #[derive(Debug, Clone, Default)]
-pub(crate) struct Holds {
+pub struct Holds {
     open: Arc<Mutex<Open>>,
 }
 
@@ -82,7 +82,7 @@ struct Open {
 /// stream cut sends its device nothing more but a policy close, though the daemon then stops; one
 /// the daemon ended first is never cut after, so it closes as the daemon's other streams do.
 #[derive(Debug, Clone)]
-pub(crate) struct Cut {
+pub struct Cut {
     ended: CancellationToken,
     cut: Arc<AtomicBool>,
 }
@@ -105,23 +105,23 @@ impl Cut {
 
     /// Whether the stream's device was revoked or lapsed: once it is, the stream's device is sent
     /// nothing more but its close.
-    pub(crate) fn is_cut(&self) -> bool {
+    pub fn is_cut(&self) -> bool {
         self.cut.load(Ordering::Acquire)
     }
 
     /// Whether the stream has ended, cut or with the daemon.
-    pub(crate) fn has_ended(&self) -> bool {
+    pub fn has_ended(&self) -> bool {
         self.ended.is_cancelled()
     }
 
     /// Resolves once the stream has ended, cut or with the daemon.
-    pub(crate) async fn ended(&self) {
+    pub async fn ended(&self) {
         self.ended.cancelled().await;
     }
 
     /// The close an ended stream is sent: a policy close if it was cut, so the page doesn't open
     /// it again, else the daemon's going away.
-    pub(crate) fn close_code(&self) -> u16 {
+    pub fn close_code(&self) -> u16 {
         if self.is_cut() {
             close_code::POLICY
         } else {
@@ -132,7 +132,7 @@ impl Cut {
 
 /// A stream's place among its device's: dropped as the stream ends.
 #[derive(Debug)]
-pub(crate) struct Hold {
+pub struct Hold {
     cut: Cut,
 }
 
@@ -145,7 +145,7 @@ impl Drop for Hold {
 
 impl Holds {
     /// A stream `device` opens, ending with `until` or when the device is closed out.
-    pub(crate) fn hold(&self, device: &str, until: &CancellationToken) -> Hold {
+    pub fn hold(&self, device: &str, until: &CancellationToken) -> Hold {
         let cut = Cut::new(until.child_token());
         let mut open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
         if open.revoked.contains(device) {
@@ -164,7 +164,7 @@ impl Holds {
     }
 
     /// Ends every stream `device` holds, and any it goes on to open.
-    pub(crate) fn revoke(&self, device: &str) {
+    pub fn revoke(&self, device: &str) {
         let streams = {
             let mut open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
             open.revoked.insert(device.to_owned());
@@ -176,7 +176,7 @@ impl Holds {
     }
 
     /// Ends every stream `device` holds, as it lapsed. It may open others once it is paired again.
-    pub(crate) fn end(&self, device: &str) {
+    pub fn end(&self, device: &str) {
         let open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
         for stream in open.streams.get(device).into_iter().flatten() {
             stream.cut();
@@ -184,7 +184,7 @@ impl Holds {
     }
 
     /// The devices holding a stream open.
-    pub(crate) fn devices(&self) -> Vec<String> {
+    pub fn devices(&self) -> Vec<String> {
         let open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
         open.streams
             .iter()
@@ -196,7 +196,7 @@ impl Holds {
 
 /// How the stream held for `hold` ends, which it does when the hold does.
 impl Hold {
-    pub(crate) fn cut(&self) -> &Cut {
+    pub fn cut(&self) -> &Cut {
         &self.cut
     }
 }

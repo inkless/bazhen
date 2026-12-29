@@ -196,7 +196,7 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-work/src/fuzzed.rs::asked_of_projects" = "projects"
 "crates/bazhen-work/src/fuzzed.rs::searched" = "search"
 "crates/bazhen-daemon/src/files.rs::below" = "files_path"
-"crates/bazhen-daemon/src/proof.rs::check" = "proof"
+"crates/bazhen-access/src/proof.rs::check" = "proof"
 "crates/bazhen-hook/src/shell_report.rs::report_body" = "shell_report"
 "crates/bazhen-hook/src/shell_report.rs::micros" = "shell_report"
 "crates/bazhen-capped/src/cover.rs::children_in" = "readers"
@@ -417,17 +417,17 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   runs `codex --version` through the RunPort and calls policy::read, which receives Codex's \
   config/read answer already parsed by the channel's frame decoder, which the rpc_frame target \
   fuzzes; reads no bytes"""
-"crates/bazhen-daemon/src/accept.rs::Lingering::poll_read" = """\
+"crates/bazhen-access/src/accept.rs::Lingering::poll_read" = """\
   hands a connection's bytes to hyper as they came, which parses them; reads nothing itself"""
-"crates/bazhen-daemon/src/accept.rs::Lingering::poll_write" = """\
+"crates/bazhen-access/src/accept.rs::Lingering::poll_write" = """\
   writes the bytes hyper hands it to the connection; reads none"""
-"crates/bazhen-daemon/src/accept.rs::Lingering::poll_write_vectored" = """\
+"crates/bazhen-access/src/accept.rs::Lingering::poll_write_vectored" = """\
   writes the bytes hyper hands it to the connection; reads none"""
-"crates/bazhen-daemon/src/accept.rs::Lingering::is_write_vectored" = """\
+"crates/bazhen-access/src/accept.rs::Lingering::is_write_vectored" = """\
   says whether the connection takes vectored writes; reads no bytes"""
-"crates/bazhen-daemon/src/accept.rs::Lingering::poll_flush" = """\
+"crates/bazhen-access/src/accept.rs::Lingering::poll_flush" = """\
   flushes the connection; reads no bytes"""
-"crates/bazhen-daemon/src/accept.rs::Lingering::poll_shutdown" = """\
+"crates/bazhen-access/src/accept.rs::Lingering::poll_shutdown" = """\
   reads what a closing client still sends only to drop it, counting its length; parses nothing"""
 "crates/bazhen-daemon/src/away.rs::over" = """\
   hands each text frame of its socket to line::hear as it came; reads nothing itself"""
@@ -445,7 +445,7 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-daemon/src/doctor.rs::server_marked" = """\
   connects to a server and hands the connection to Peers::read, which asks the kernel for the \
   peer; reads no bytes"""
-"crates/bazhen-daemon/src/devices.rs::token_of" = """\
+"crates/bazhen-access/src/devices.rs::token_of" = """\
   encodes random bytes the daemon read itself as base64url; parses nothing"""
 "crates/bazhen-daemon/src/failure.rs::replace" = """\
   matches failure_detail's patterns over the byte-per-UTF-16-unit copy of a &str it is handed, and \
@@ -453,11 +453,11 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-daemon/src/paired.rs::dismiss" = """\
   reads its body only as serde_json's derive for DismissNoticeRequest, one string field, refusing \
   anything else whole"""
-"crates/bazhen-daemon/src/pairing.rs::code_from" = """\
+"crates/bazhen-access/src/pairing.rs::code_from" = """\
   maps random bytes the daemon read itself to the code's letters; parses nothing"""
-"crates/bazhen-daemon/src/pairing.rs::random_bytes" = """\
+"crates/bazhen-access/src/pairing.rs::random_bytes" = """\
   reads a fixed count of bytes from /dev/urandom and hands them back; parses nothing"""
-"crates/bazhen-daemon/src/pairing.rs::PairingCodes::issue_from" = """\
+"crates/bazhen-access/src/pairing.rs::PairingCodes::issue_from" = """\
   hands random bytes the daemon read itself to code_from; parses nothing"""
 "crates/bazhen-daemon/src/agent_routes.rs::launch" = """\
   hands its body to bazhen_protocol::edge::edge for LaunchAgentRequest, which the protocol's edge \
@@ -1910,7 +1910,7 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   boxes the HolderTold that told makes; reads no bytes"""
 "crates/bazhen-daemon/src/holder.rs::Holder::runtime" = """\
   hands out the HolderRuntime it keeps, for views to stream from; reads no bytes"""
-"crates/bazhen-daemon/src/peer.rs::Peers::read" = """\
+"crates/bazhen-access/src/peer.rs::Peers::read" = """\
   hands a connection's fd to bazhen_peer::of, which asks the kernel for the peer; reads no bytes"""
 "crates/bazhen-daemon/src/readiness.rs::StoreSource::read" = """\
   opens the store's reader connection and runs the query it is given; reads no bytes"""
@@ -2553,7 +2553,7 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 # a field another crate can read is listed here with why its bytes aren't from outside.
 
 [PUBLIC_BYTE_FIELDS]
-"crates/bazhen-daemon/src/proof.rs::Proof::key" = """\
+"crates/bazhen-access/src/proof.rs::Proof::key" = """\
   a point proof::check read whole and checked a signature by, which the proof target fuzzes"""
 "crates/bazhen-store/src/devices.rs::NewDevice::public_key" = """\
   the same point, as proof::check returned it, for a row of the store"""

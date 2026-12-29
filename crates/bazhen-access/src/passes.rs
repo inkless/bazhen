@@ -18,7 +18,7 @@ use crate::devices::{hash_token, token_of};
 use crate::pairing::random_bytes;
 
 /// How long a pass lets its device in.
-pub(crate) const PASS_LIFETIME_MS: u32 = 10 * 60 * 1000;
+pub const PASS_LIFETIME_MS: u32 = 10 * 60 * 1000;
 /// How long a nonce waits for its proof.
 const NONCE_LIFETIME_MS: i64 = 30 * 1000;
 /// How long a ticket opens its file. The page asks for another before then.
@@ -31,7 +31,7 @@ const GIVEN: usize = 8;
 
 /// The nonces, passes and tickets in force.
 #[derive(Clone, Default)]
-pub(crate) struct Passes(Arc<Mutex<InForce>>);
+pub struct Passes(Arc<Mutex<InForce>>);
 
 #[derive(Default)]
 struct InForce {
@@ -54,10 +54,10 @@ impl fmt::Debug for Passes {
 
 /// Whose a pass is.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Held {
-    pub(crate) device: DeviceId,
+pub struct Held {
+    pub device: DeviceId,
     /// The one origin it counts at; any, for the desktop app's, here or on another computer.
-    pub(crate) origin: Option<String>,
+    pub origin: Option<String>,
 }
 
 impl Passes {
@@ -66,13 +66,17 @@ impl Passes {
     }
 
     /// Forgets all of it, as a restart does.
-    #[cfg(test)]
-    pub(crate) fn forget(&self) {
+    #[cfg(feature = "testing")]
+    pub fn forget(&self) {
         *self.in_force() = InForce::default();
     }
 
     /// A nonce for one proof. Not to be called where `proof::can_check` is false.
-    pub(crate) fn nonce(&self, now: i64) -> io::Result<String> {
+    ///
+    /// # Errors
+    ///
+    /// The system's, when it gives no random bytes.
+    pub fn nonce(&self, now: i64) -> io::Result<String> {
         let mut in_force = self.in_force();
         let mut code = match &in_force.codes {
             Some(codes) => codes.clone(),
@@ -90,7 +94,7 @@ impl Passes {
 
     /// Uses `nonce` up, and says whether it counted: this daemon gave it, not too long ago, and it
     /// wasn't used before. Not to be called where `proof::can_check` is false.
-    pub(crate) fn spend(&self, nonce: &str, now: i64) -> bool {
+    pub fn spend(&self, nonce: &str, now: i64) -> bool {
         let Ok(nonce) = URL_SAFE_NO_PAD.decode(nonce) else {
             return false;
         };
@@ -116,7 +120,11 @@ impl Passes {
     }
 
     /// A pass for `held`.
-    pub(crate) fn give(&self, held: Held, now: i64) -> io::Result<String> {
+    ///
+    /// # Errors
+    ///
+    /// The system's, when it gives no random bytes.
+    pub fn give(&self, held: Held, now: i64) -> io::Result<String> {
         let pass = token_of(random_bytes()?);
         let mut in_force = self.in_force();
         in_force.passes.retain(|_, (_, ends)| now < *ends);
@@ -126,14 +134,18 @@ impl Passes {
     }
 
     /// Whose `pass` is, while it is good.
-    pub(crate) fn held(&self, pass: &str, now: i64) -> Option<Held> {
+    pub fn held(&self, pass: &str, now: i64) -> Option<Held> {
         let in_force = self.in_force();
         let (held, ends) = in_force.passes.get(&hash_token(pass))?;
         (now < *ends).then(|| held.clone())
     }
 
     /// A ticket to the file at `address`, as a request's path names it.
-    pub(crate) fn ticket(&self, address: &str, now: i64) -> io::Result<String> {
+    ///
+    /// # Errors
+    ///
+    /// The system's, when it gives no random bytes.
+    pub fn ticket(&self, address: &str, now: i64) -> io::Result<String> {
         let ticket = token_of(random_bytes()?);
         let mut in_force = self.in_force();
         in_force.tickets.retain(|_, (_, ends)| now < *ends);
@@ -146,7 +158,7 @@ impl Passes {
 
     /// Whether `ticket` opens the file at `address`, which it does as often as asked while good: a
     /// browser may fetch a link twice.
-    pub(crate) fn opens(&self, ticket: &str, address: &str, now: i64) -> bool {
+    pub fn opens(&self, ticket: &str, address: &str, now: i64) -> bool {
         self.in_force()
             .tickets
             .get(&hash_token(ticket))

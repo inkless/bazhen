@@ -25,13 +25,18 @@ pub(crate) const SCHEMA: Guard = Guard {
 };
 
 /// The daemon's parts for tests, among them a runtime in memory and fake terminals, and tokio's
-/// `test-util`, which pauses its clock, that they lean on; and its settings' parts, which the
-/// daemon's own tests build them from. Any feature named `testing` the
-/// manifests turn on outside a dev-dependency is refused, a third-party crate's too, as is any
-/// forwarding to one: that fails safe, and no crate of the workspace has one.
+/// `test-util`, which pauses its clock, that they lean on; and the parts of its settings, its store
+/// and who may reach it that the tests of the crates above build them from. Any feature named
+/// `testing` the manifests turn on outside a dev-dependency is refused, a third-party crate's too,
+/// as is any forwarding to one: that fails safe, and no crate of the workspace has one.
 pub(crate) const TESTING: Guard = Guard {
     feature: "testing",
-    declarers: &["bazhen-config", "bazhen-daemon"],
+    declarers: &[
+        "bazhen-access",
+        "bazhen-config",
+        "bazhen-daemon",
+        "bazhen-store",
+    ],
     builds: None,
     turns_on: Some(("tokio", "test-util")),
 };
@@ -330,6 +335,34 @@ mod tests {
                 "the shipped build reaches bazhen-config feature \"testing\"",
             ]
         );
+    }
+
+    #[test]
+    fn finds_the_testing_feature_of_access_and_of_the_store_wherever_a_shipped_build_would_get_it()
+    {
+        for name in ["bazhen-access", "bazhen-store"] {
+            let mut packages = clean();
+            packages.push(member(
+                name,
+                &json!({ "testing": [] }),
+                &json!([{ "name": name, "kind": "dev", "features": ["testing"] }]),
+            ));
+            assert_eq!(found(&packages), Vec::<String>::new(), "{name}");
+            packages.push(member(
+                "bazhen-daemon",
+                &json!({ "testing": [format!("{name}/testing")] }),
+                &json!([{ "name": name, "kind": null, "features": ["testing"] }]),
+            ));
+            let tree = format!("{name} v0.1.0 (/r/crates/{name})\n{name} feature \"testing\"\n");
+            assert_eq!(
+                [found(&packages), in_tree(&tree)].concat(),
+                [
+                    format!("bazhen-daemon's feature `testing` turns on `{name}/testing`"),
+                    format!("bazhen-daemon turns on {name}'s `testing` in a normal dependency"),
+                    format!("the shipped build reaches {name} feature \"testing\""),
+                ]
+            );
+        }
     }
 
     #[test]

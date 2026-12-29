@@ -8,8 +8,9 @@ use std::sync::{Arc, mpsc};
 use std::thread::JoinHandle;
 
 use bazhen_protocol::ids::HostId;
-use bazhen_store::{Kinds, Owner, Reader, Store};
 use tokio::sync::{oneshot, watch};
+
+use crate::{Kinds, Owner, Reader, Store};
 
 /// A job, which answers what to send whoever asked once the commit it made is announced.
 type Job = Box<dyn FnOnce(&mut Store) -> Reply + Send>;
@@ -23,11 +24,11 @@ enum Work {
 /// The store has closed: the daemon is stopping.
 #[derive(Debug, thiserror::Error)]
 #[error("the store has closed")]
-pub(crate) struct Closed;
+pub struct Closed;
 
 /// A handle on the writer thread, cloned into whatever writes.
 #[derive(Debug, Clone)]
-pub(crate) struct Writer {
+pub struct Writer {
     work: mpsc::Sender<Work>,
     committed: watch::Receiver<u64>,
     path: PathBuf,
@@ -67,7 +68,7 @@ impl FileId {
 
 /// The writer thread, joined once the daemon has stopped serving.
 #[derive(Debug)]
-pub(crate) struct Thread {
+pub struct Thread {
     work: mpsc::Sender<Work>,
     thread: JoinHandle<()>,
 }
@@ -86,7 +87,7 @@ impl std::fmt::Debug for Work {
 /// # Errors
 ///
 /// The OS's, when it can't start a thread, or `SQLite`'s reading the newest event.
-pub(crate) fn start(store: Store, path: &Path) -> std::io::Result<(Writer, Thread)> {
+pub fn start(store: Store, path: &Path) -> std::io::Result<(Writer, Thread)> {
     let newest = store
         .reads()
         .latest_event_id()
@@ -141,7 +142,7 @@ impl Writer {
     /// # Errors
     ///
     /// [`Closed`] once the daemon has closed the store.
-    pub(crate) async fn run<T: Send + 'static>(
+    pub async fn run<T: Send + 'static>(
         &self,
         job: impl FnOnce(&mut Store) -> T + Send + 'static,
     ) -> Result<T, Closed> {
@@ -164,10 +165,7 @@ impl Writer {
     /// # Errors
     ///
     /// [`Closed`] once the daemon has closed the store.
-    pub(crate) fn queue(
-        &self,
-        job: impl FnOnce(&mut Store) + Send + 'static,
-    ) -> Result<(), Closed> {
+    pub fn queue(&self, job: impl FnOnce(&mut Store) + Send + 'static) -> Result<(), Closed> {
         let job: Job = Box::new(move |store| {
             job(store);
             Box::new(|| {})
@@ -182,12 +180,12 @@ impl Writer {
     }
 
     /// Which daemon the store makes this.
-    pub(crate) fn host(&self) -> Option<&HostId> {
+    pub fn host(&self) -> Option<&HostId> {
         self.host.as_ref()
     }
 
     /// The id of the newest event committed, changing as each commit adds one.
-    pub(crate) fn committed(&self) -> watch::Receiver<u64> {
+    pub fn committed(&self) -> watch::Receiver<u64> {
         self.committed.clone()
     }
 
@@ -223,7 +221,7 @@ impl Writer {
     ///
     /// `SQLite`'s where it can't open one, and `SQLITE_CANTOPEN`, carrying why, where the one it
     /// opens doesn't read the store.
-    pub(crate) fn reader(&self) -> rusqlite::Result<Reader> {
+    pub fn reader(&self) -> rusqlite::Result<Reader> {
         let committed = *self.committed.borrow();
         let reader = Reader::open(&self.path)?;
         self.holds_its_path().map_err(not_the_store)?;
@@ -248,7 +246,7 @@ impl Writer {
     /// Why a connection of its own can't be opened and read, as when the store's files were
     /// removed from under the daemon, or reads a file that isn't the store's, as when a new store
     /// was made at its path since; none when one can. It blocks on the open.
-    pub(crate) fn unreadable(&self) -> Option<String> {
+    pub fn unreadable(&self) -> Option<String> {
         self.reader().err().map(|err| err.to_string())
     }
 
@@ -269,7 +267,7 @@ impl Writer {
     /// # Errors
     ///
     /// Why the file at the path isn't the store's, or can't be told to be.
-    pub(crate) fn holds_its_path(&self) -> Result<(), String> {
+    pub fn holds_its_path(&self) -> Result<(), String> {
         let at = FileId::at(&self.path)
             .map_err(|err| format!("the store's path can't be read: {err}"))?;
         if self.file == Some(at) {
@@ -284,12 +282,12 @@ impl Writer {
     }
 
     /// The event types the store's events may have, the core's and its layers'.
-    pub(crate) fn kinds(&self) -> Arc<Kinds> {
+    pub fn kinds(&self) -> Arc<Kinds> {
         Arc::clone(&self.kinds)
     }
 
     /// What the layer named `layer` owns, if the store opened with it.
-    pub(crate) fn owner(&self, layer: &str) -> Option<Owner> {
+    pub fn owner(&self, layer: &str) -> Option<Owner> {
         self.owners
             .iter()
             .find(|(name, _)| *name == layer)
@@ -306,10 +304,10 @@ fn not_the_store(why: String) -> rusqlite::Error {
     )
 }
 
-#[cfg(test)]
+#[cfg(feature = "testing")]
 impl Writer {
     /// A writer whose store has already closed, for routes that never reach it.
-    pub(crate) fn closed() -> Self {
+    pub fn closed() -> Self {
         let (work, _) = mpsc::channel();
         Self {
             work,
@@ -328,7 +326,7 @@ impl Writer {
 #[cfg(feature = "testing")]
 impl Writer {
     /// How many jobs have been sent to the writer so far.
-    pub(crate) fn jobs_sent(&self) -> u64 {
+    pub fn jobs_sent(&self) -> u64 {
         self.sent.load(std::sync::atomic::Ordering::Relaxed)
     }
 }
@@ -336,7 +334,7 @@ impl Writer {
 impl Thread {
     /// Closes the store once the work sent before this is done, and waits for that. Work sent
     /// after is refused as [`Closed`].
-    pub(crate) fn finish(self) {
+    pub fn finish(self) {
         let _ = self.work.send(Work::Close);
         if self.thread.join().is_err() {
             tracing::error!("bazhen: the store's writer panicked");
@@ -348,10 +346,10 @@ impl Thread {
 mod tests {
     use bazhen_protocol::events::DevicePaired;
     use bazhen_protocol::ids::DeviceId;
-    use bazhen_store::{AppendError, NewEvent};
 
     use super::*;
     use crate::testing::{TempDir, runtime};
+    use crate::{AppendError, NewEvent};
 
     fn created(n: u8) -> NewEvent {
         NewEvent::DevicePaired {

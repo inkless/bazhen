@@ -1,6 +1,6 @@
 #![no_main]
 
-use bazhen_daemon::proof::{PROOF_MAX, check};
+use bazhen_access::proof::{PROOF_MAX, check};
 use libfuzzer_sys::fuzz_target;
 
 // Any text at all, as a DPoP header could carry it: checking it never panics, and one that is taken
