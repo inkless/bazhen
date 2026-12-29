@@ -4,6 +4,7 @@
 //! - `[[fake:bash:<command>]]`: a call to opencode's shell tool running `<command>`, then `done`
 //!   once it has run. A request that offers no such tool, as opencode's own for a title doesn't,
 //!   gets a text reply.
+//! - `[[fake:background:<command>]]`: the same, with the command left running in the background.
 //! - `[[fake:execute:<code>]]`: the same, of its `execute` tool running the JavaScript `<code>`.
 //! - `[[fake:slow:<ms>]]`: the reply, sent `<ms>` milliseconds late.
 //! - opencode's own request for a summary, as it compacts a conversation: `SUMMARY`.
@@ -101,16 +102,18 @@ fn reply_to(path: &str, body: &[u8], requests: &Mutex<Vec<String>>) -> Reply {
             .filter_map(|tool| tool.pointer("/function/name")?.as_str())
             .find(|name| names.contains(name))
     };
-    let shell = markers(&user, "bash")
-        .last()
-        .copied()
-        .zip(offered(&SHELL_TOOLS))
-        .map(|(command, tool)| {
-            call(
-                tool,
-                &json!({ "command": command, "description": "test command" }),
-            )
-        });
+    let runs = |marker: &str, more: Value| {
+        let command = markers(&user, marker).last().copied();
+        command.zip(offered(&SHELL_TOOLS)).map(|(command, tool)| {
+            let mut asked = json!({ "command": command, "description": "test command" });
+            if let (Some(asked), Value::Object(more)) = (asked.as_object_mut(), more) {
+                asked.extend(more);
+            }
+            call(tool, &asked)
+        })
+    };
+    let shell =
+        runs("bash", json!({})).or_else(|| runs("background", json!({ "background": true })));
     let execute = markers(&user, "execute")
         .last()
         .copied()
@@ -220,6 +223,8 @@ mod tests {
             called.contains(r#""name":"shell""#) && called.contains(r#"\"command\":\"ls\""#),
             "{called}"
         );
+        let leaves = json!([{ "role": "user", "content": "[[fake:background:ls]]" }]);
+        assert!(asked(&leaves, &tools).contains(r#"\"background\":true"#));
         let ran = json!([user, { "role": "tool", "content": "a file" }]);
         assert!(asked(&ran, &tools).contains(r#""content":"done""#));
         assert!(asked(&json!([user]), &json!([])).contains(r#""content":"ok""#));

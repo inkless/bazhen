@@ -11,8 +11,8 @@ use std::time::Duration;
 
 use bazhen_holder_proto::body::Signal;
 use bazhen_protocol::agents::{
-    ActivitySource, ActivityValue, AgentCommand, AgentState, ExternalRefKind,
-    HarnessModelsResponse, LaunchAgentResponse,
+    ActivitySource, ActivityValue, AgentCommand, AgentState, BackgroundCount, BackgroundKind,
+    ExternalRefKind, HarnessModelsResponse, LaunchAgentResponse,
 };
 use bazhen_protocol::mail::{
     Attention, AttentionAction, AttentionCloseReason, AttentionState, MailboxState,
@@ -527,6 +527,41 @@ fn stays_idle_through_a_restart_of_the_daemon() {
     };
     let ran = run();
     assert_eq!(shown(&daemon, ran).unwrap(), vec![ActivityValue::Idle]);
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn says_it_left_a_shell_running_once_idle_to_a_new_daemon_too_and_nothing_once_it_ended() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeChat::start().unwrap();
+    let mut daemon = daemon(&model).unwrap();
+    let shell = BackgroundCount {
+        running: 1,
+        kind: Some(BackgroundKind::Shell),
+        jobs: 0,
+        next_job_at: None,
+    };
+    let mut run = || -> Res<()> {
+        let until_over = "while [ ! -e over ]; do sleep 0.2; done\n";
+        fs::write(daemon.in_work("until-over.sh"), until_over)?;
+        let launched = launch(&daemon, "leaves", json!({ "cwd": daemon.work() }))?;
+        let agent = launched.agent_id.as_str();
+        let becomes = |daemon: &Daemon, what: &str, left: Option<&BackgroundCount>| {
+            wait_within(what, UP, || {
+                Ok(daemon.shown_agent(agent)?.background.as_ref() == left)
+            })
+        };
+        daemon.prompt(&launched, "[[fake:background:sh until-over.sh]]")?;
+        becomes(&daemon, "the shell left running", Some(&shell))?;
+        daemon.doing_becomes(agent, ActivityValue::Idle, UP)?;
+        daemon.crash()?;
+        daemon.restart()?;
+        becomes(&daemon, "the shell again", Some(&shell))?;
+        fs::write(daemon.in_work("over"), "")?;
+        becomes(&daemon, "nothing once it ended", None)
+    };
+    let ran = run();
+    shown(&daemon, ran).unwrap();
 }
 
 #[test]

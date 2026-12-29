@@ -20,7 +20,7 @@ use crate::StartError;
 use crate::api::{Api, ApiError, encoded, info};
 use crate::children;
 use crate::door;
-use crate::events::watch;
+use crate::events::{Followed, watch};
 use crate::find::{LINE_MAX, Unfound, Word, find};
 use crate::gate::Gate;
 use crate::kin::Kin;
@@ -558,13 +558,13 @@ fn keep(server: &[String], gate: &Arc<Gate>, turn: u64, opened: &Opened, report:
     let session = opened.session.as_str();
     let api = Api::behind(Arc::clone(gate));
     // One that is deleted ends with no other event.
-    let events = format!("{EVENTS}&types=session.deleted");
+    let mut events = Followed::new(&format!("{EVENTS}&types=session.deleted"));
     let mut kin = Kin::new(session);
     let mut pauses = Pauses::new();
     loop {
         let began = Instant::now();
         let mut soon = READ_AGAIN[0];
-        let ended = watch(&api, &events, Some(SILENCE), &mut |_| {
+        let ended = watch(&api, &events.path(), Some(SILENCE), &mut |_| {
             let read = kin.active(&api);
             match read.and_then(|active| State::of(&api, session, active)) {
                 Ok(mut state) => {
@@ -582,6 +582,9 @@ fn keep(server: &[String], gate: &Arc<Gate>, turn: u64, opened: &Opened, report:
                 }
             }
         });
+        if events.drops_jobs(&ended) {
+            continue;
+        }
         if began.elapsed() >= AGAIN[1] {
             pauses = Pauses::new();
         }

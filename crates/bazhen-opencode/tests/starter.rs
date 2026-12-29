@@ -33,12 +33,15 @@ struct Says {
     /// How often it is asked for its plugins before they are loaded. Until then it names models of
     /// its own alone, as opencode does.
     loads_after: u64,
+    /// Whether it knows background jobs. One that doesn't refuses to be asked for their events.
+    has_jobs: bool,
 }
 
 const AS_ASKED: Says = Says {
     version: "2.6.6",
     keeps_rules: true,
     loads_after: 0,
+    has_jobs: true,
 };
 
 type Sessions = Arc<Mutex<HashMap<String, Value>>>;
@@ -250,6 +253,9 @@ fn answer(stream: &TcpStream, sessions: &Sessions, says: &Says) -> Res<()> {
     let path = first.split(' ').nth(1).ok_or("no path")?;
     if known && path.starts_with("/api/event?types=") {
         drop(held);
+        if !says.has_jobs && path.contains("experimental.job.updated") {
+            return reply(stream, "400 Bad Request", &json!({}));
+        }
         return events(stream, path, sessions);
     }
     let (status, said) = match path {
@@ -265,6 +271,13 @@ fn answer(stream: &TcpStream, sessions: &Sessions, says: &Says) -> Res<()> {
             let id = made.get("id").and_then(Value::as_str).ok_or("no id")?;
             held.insert(id.to_owned(), json!(made));
             ("200 OK", json!({ "data": made }))
+        }
+        "/api/experimental/job" if says.has_jobs => {
+            let jobs = held.get("jobs").cloned();
+            (
+                "200 OK",
+                json!({ "data": jobs.unwrap_or_else(|| json!([])) }),
+            )
         }
         "/api/session/active" => {
             let active = held.get("active").cloned();
@@ -868,7 +881,7 @@ fn gives_the_other_sessions_theirs_while_the_server_fails_on_one_and_that_one_la
 fn state(session: &str, active: &[&str], permissions: &[&str], forms: &[&str]) -> Value {
     json!({
         "session_id": session, "active": active, "permissions": permissions, "forms": forms,
-        "lacking": [],
+        "background": [], "lacking": [],
     })
 }
 
@@ -895,6 +908,57 @@ fn tells_what_runs_and_what_waits_after_each_event() -> Res<()> {
         scene.event("permission.asked", "ses_one");
         thread::sleep(Duration::from_millis(800));
         assert_eq!(told(&scene, "State", 4)?.len(), 4);
+        Ok(())
+    })
+}
+
+#[test]
+fn tells_what_runs_in_the_background_until_it_ends_and_no_more_of_its_words_than_are_kept()
+-> Res<()> {
+    let scene = Scene::new("jobs", AS_ASKED)?;
+    let has = |jobs: Value| {
+        let held = scene.sessions.lock();
+        let mut held = held.unwrap_or_else(PoisonError::into_inner);
+        held.insert("jobs".to_owned(), jobs);
+    };
+    let job = |id: &str, status: &str, command: &str| json!({ "kind": "shell", "id": id, "sessionID": "ses_one", "status": status, "title": "t", "command": command });
+    while_it_runs(&scene, reporting(&scene, "ses_one"), || {
+        told(&scene, "State", 1)?;
+        let long = "é".repeat(1_001);
+        has(json!([
+            job("sh_a", "running", &long),
+            job("sh_b", "completed", "ls")
+        ]));
+        scene.event("experimental.job.updated", "ses_one");
+        let left = json!([
+            { "id": "sh_a", "kind": "shell", "title": "t", "command": "é".repeat(1_000) },
+        ]);
+        assert_eq!(told(&scene, "State", 2)?[1]["background"], left);
+        has(json!([]));
+        scene.event("experimental.job.updated", "ses_one");
+        let over = &told(&scene, "State", 3)?[2];
+        assert_eq!(*over, state("ses_one", &[], &[], &[]));
+        Ok(())
+    })
+}
+
+#[test]
+fn tells_each_state_of_a_server_that_knows_no_background_jobs() -> Res<()> {
+    let says = Says {
+        has_jobs: false,
+        ..AS_ASKED
+    };
+    let scene = Scene::new("no-jobs", says)?;
+    while_it_runs(&scene, reporting(&scene, "ses_one"), || {
+        told(&scene, "State", 1)?;
+        scene.now(&["ses_one"], &[], &[]);
+        scene.event("permission.asked", "ses_one");
+        let working = state("ses_one", &["ses_one"], &[], &[]);
+        let asked = Instant::now();
+        while told(&scene, "State", 1)?.len() < 2 && asked.elapsed() < Duration::from_secs(5) {
+            thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(told(&scene, "State", 1)?.last(), Some(&working));
         Ok(())
     })
 }
@@ -1008,7 +1072,7 @@ fn mail(scene: &Scene, prompts: &Value) -> Res<()> {
 fn took(session: &str, messages: &[&str]) -> Value {
     json!({
         "session_id": session, "active": [session], "permissions": [], "forms": [],
-        "lacking": [], "messages": messages,
+        "background": [], "lacking": [], "messages": messages,
     })
 }
 

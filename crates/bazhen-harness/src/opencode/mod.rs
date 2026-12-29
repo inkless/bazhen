@@ -3,6 +3,7 @@
 //! it, and reports as a hook does. This says what the starter is to do, and reads its reports.
 
 mod asks;
+mod background;
 mod mail;
 mod models;
 mod remote;
@@ -369,6 +370,7 @@ impl Harness for Opencode {
                 let doing = Observed::Activity(doing(&said));
                 // A message is delivered once the work it began is known.
                 let facts = started.into_iter().chain([doing]);
+                let facts = facts.chain(background::left(&said));
                 let facts = facts.chain(mail::taken(&said));
                 let facts = facts
                     .chain(asks_on_screen(&said, context.elsewhere))

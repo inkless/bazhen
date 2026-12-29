@@ -7,11 +7,12 @@ use std::sync::mpsc::{Receiver, channel};
 use std::thread;
 use std::time::Duration;
 
+use bazhen_protocol::agents::BACKGROUND_MAX;
 use serde_json::{Value, json};
 
 use crate::answers;
 use crate::api::{Api, ApiError};
-use crate::events::{is_id, watch};
+use crate::events::{Followed, is_id, watch};
 use crate::report::{Hook, Teller};
 use crate::screen::{active, is_root};
 
@@ -20,6 +21,12 @@ pub(crate) const EVENTS: &str = "/api/event?types=session.execution.started\
     &types=session.execution.succeeded&types=session.execution.failed\
     &types=session.execution.interrupted&types=permission.asked&types=permission.replied\
     &types=form.created&types=form.replied&types=form.cancelled";
+
+/// Where a server lists its background jobs.
+const JOBS: &str = "/api/experimental/job";
+
+/// The most of a job's words that is told, which is what the daemon keeps of them.
+const WORDS_MAX: usize = 1_000;
 
 /// How long to wait before the events are asked for again.
 const AGAIN: Duration = Duration::from_secs(1);
@@ -35,6 +42,8 @@ pub(crate) struct State {
     pub(crate) permissions: Vec<Value>,
     /// The questions of those that wait, as opencode gives them.
     pub(crate) forms: Vec<Value>,
+    /// What runs in the background, as the daemon is told it.
+    background: Vec<Value>,
     /// Of a server elsewhere: why it can't be reached now, and then nothing else is known.
     pub(crate) away: Option<String>,
     /// Of a server elsewhere: what names the computer it is on, once that is known.
@@ -49,6 +58,7 @@ impl State {
             active: Vec::new(),
             permissions: Vec::new(),
             forms: Vec::new(),
+            background: Vec::new(),
             away: None,
             on: None,
         }
@@ -68,6 +78,8 @@ impl State {
         let mut state = Self::idle(session);
         state.active = active;
         state.read_waiting(api)?;
+        // Others' jobs are on that server too.
+        state.background = background(api, &format!("?sessionID={session}&descendants=true"))?;
         Ok(state)
     }
 
@@ -101,6 +113,7 @@ impl State {
             }
         }
         next.read_waiting(api)?;
+        next.background = background(api, "")?;
         Ok(next)
     }
 
@@ -123,6 +136,7 @@ impl State {
             "active": self.active,
             "permissions": ids(&self.permissions),
             "forms": ids(&self.forms),
+            "background": self.background,
             "lacking": lacking,
         });
         for (name, value) in [("away", &self.away), ("box", &self.on)] {
@@ -140,6 +154,34 @@ impl State {
     }
 }
 
+/// The jobs that run in the background, of those `asked` for; none where the server doesn't say.
+fn background(api: &Api, asked: &str) -> Result<Vec<Value>, ApiError> {
+    let listed = match api.get(&format!("{JOBS}{asked}")) {
+        Ok(listed) => listed,
+        Err(error @ ApiError::Io(_)) => return Err(error),
+        Err(_) => return Ok(Vec::new()),
+    };
+    let jobs = listed.get("data").and_then(Value::as_array);
+    let running = jobs.into_iter().flatten().filter_map(running);
+    Ok(running.take(BACKGROUND_MAX).collect())
+}
+
+/// `job` as the daemon is told it, while it runs.
+fn running(job: &Value) -> Option<Value> {
+    let words = |name: &str| {
+        let words = job.get(name)?.as_str()?;
+        Some(words.chars().take(WORDS_MAX).collect::<String>())
+    };
+    (words("status")? == "running").then(|| {
+        json!({
+            "id": words("id"),
+            "kind": words("kind"),
+            "title": words("title"),
+            "command": words("command"),
+        })
+    })
+}
+
 /// Tells the daemon each state of the agent on `session`, from now until this program ends.
 /// Gives back what tells it which sessions lack the agent's mode and instructions.
 pub(crate) fn follow(
@@ -155,15 +197,18 @@ pub(crate) fn follow(
     let (lacking, tell_lacking) = (Arc::clone(&teller), to_tell.clone());
     let (waiting, api, latest) = (Arc::clone(api), Arc::clone(api), Arc::clone(&teller));
     thread::spawn(move || {
+        let mut events = Followed::new(EVENTS);
         loop {
             // The server ends with this program, so one that is gone isn't asked for long.
-            let _ = watch(&api, EVENTS, None, &mut |started| {
+            let ended = watch(&api, &events.path(), None, &mut |started| {
                 if latest.look(&api, &started)? {
                     let _ = to_tell.send(());
                 }
                 Ok(None)
             });
-            thread::sleep(AGAIN);
+            if !events.drops_jobs(&ended) {
+                thread::sleep(AGAIN);
+            }
         }
     });
     tell_each(Arc::clone(&teller), changes);

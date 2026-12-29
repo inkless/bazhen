@@ -191,9 +191,16 @@ impl Api {
             stream.set_read_timeout(None).map_err(ApiError::Io)?;
             return Ok(stream);
         }
-        Err(ApiError::Failed(format!(
-            "opencode gave no events at {path}"
-        )))
+        let status = head.split(|byte| *byte == b' ').nth(1);
+        let status = status.and_then(|status| std::str::from_utf8(status).ok()?.parse().ok());
+        Err(match status {
+            Some(status) => ApiError::Status {
+                path: path.to_owned(),
+                status,
+                why: "it gave no events".to_owned(),
+            },
+            None => ApiError::Failed(format!("opencode gave no events at {path}")),
+        })
     }
 
     fn link(&self) -> io::Result<Link> {
