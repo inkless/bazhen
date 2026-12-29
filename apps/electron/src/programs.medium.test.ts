@@ -107,7 +107,8 @@ describe("putting an app's programs on this computer", () => {
   });
 
   it("takes no version that would lead elsewhere", async () => {
-    await expect(put(carried("a"), places, "../0.1.0")).rejects.toThrow(/isn't a version/);
+    const came = await put(carried("a"), places, "../0.1.0").catch(String);
+    expect(came).toBe('Error: "../0.1.0" isn\'t a version');
   });
 });
 

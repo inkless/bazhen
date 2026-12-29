@@ -105,6 +105,7 @@ class Programs {
 cd "${this.#plan}"
 echo "$0 $*" >> ran
 n=$(wc -l < ran)
+[ -e "$n.code" ] || { echo "no test planned start $n" >&2; exit 1; }
 cat "$n.said" >&2
 while [ ! -e "$n.go" ]; do sleep 0.05; done
 cat "$n.answer"

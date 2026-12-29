@@ -82,7 +82,7 @@ describe("a start of Bazhen", () => {
   });
 
   it("is of a bazhen named by its whole path alone", async () => {
-    await expect(started("bazhen", none)).rejects.toThrow("bazhen isn't a whole path");
+    expect(await started("bazhen", none).catch(String)).toBe("Error: bazhen isn't a whole path");
   });
 });
 
@@ -129,6 +129,6 @@ describe("the version", () => {
   });
 
   it("isn't made up where it says none", async () => {
-    await expect(versionOf(bazhen("echo hello"))).rejects.toThrow(/says no version/);
+    expect(await versionOf(bazhen("echo hello")).catch(String)).toMatch(/ says no version$/);
   });
 });

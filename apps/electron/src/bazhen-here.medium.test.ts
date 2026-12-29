@@ -63,6 +63,7 @@ describe("Bazhen on this computer", () => {
 
   it("has its command where that is wanted", async () => {
     await app("0.1.0").setUp(true);
+    expect(existsSync(command())).toBe(true);
     expect(readFileSync(command(), "utf8")).toContain("bazhen 0.1.0");
   });
 
