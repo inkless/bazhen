@@ -1,5 +1,13 @@
 import { Button } from "@bazhen/web-ui/Button.tsx";
-import { type MouseEvent, useCallback, useId, useLayoutEffect, useRef, useState } from "react";
+import {
+  type MouseEvent,
+  type ReactNode,
+  useCallback,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { RailHead, useStartFirst } from "../../shell/RailLists.tsx";
 import { type PresetBook, definitionOf } from "../../subjects/presets.ts";
 import { RenameAgentForm } from "../agent/RenameAgent.tsx";
@@ -31,7 +39,7 @@ export type FleetListProps = LineProps & {
   project: string;
   /** The project each is under a heading of, where they are of several; one function across draws. */
   groupOf?: ((agent: FleetRow) => FleetGroup | undefined) | undefined;
-  /** Where they are of several projects, each one's follow another's. */
+  /** Where they are of several projects, those pinned first, and in each part one's follow another's. */
   agents: readonly FleetRow[];
   /** How many of all projects' live agents were read, of how many; null when that can't be read. */
   read: number;
@@ -42,7 +50,7 @@ export type FleetListProps = LineProps & {
   onUnpin: (agent: Unpinned) => void;
 };
 
-/** The rail's agents: the live ones of one project, or of all under a heading each. */
+/** The rail's agents: the live ones of one project, or of all: those pinned, then each project's. */
 export function FleetList({
   project,
   groupOf,
@@ -57,7 +65,8 @@ export function FleetList({
   const complete = read === liveCount;
   /** Whether the keyboard is in the list: a press leaves focus on a line too, but doesn't use it. */
   const [isKeyed, setKeyed] = useState(false);
-  const shown = useHeldOrder({ agents, complete }, isKeyed);
+  const inSection = groupOf === undefined ? 0 : agents.filter((agent) => agent.pinned).length;
+  const shown = useHeldOrder({ agents, complete, pinned: inSection }, isKeyed);
   const keys = useLineKeys(shown.lines, lineProps.current);
   const startFirst = useStartFirst();
   const more = liveCount === null || read < liveCount;
@@ -69,9 +78,9 @@ export function FleetList({
     const list = keys.list.current;
     const isInside = () => list?.contains(document.activeElement) === true;
     // React tells of no blur as a focused line or button is taken away.
-    const isLost = isKeyed && !isInside();
+    const isLost = (keys.takeMoved() || isKeyed) && !isInside();
     if (resorted.current === null && !isLost) return;
-    const byKeyboard = resorted.current ?? true;
+    const byKeyboard = resorted.current ?? isKeyed;
     resorted.current = null;
     keys.focusStop();
     if (byKeyboard && !isInside()) list?.focus({ preventScroll: true });
@@ -96,7 +105,11 @@ export function FleetList({
     } else isUnpinned.current = false;
   };
 
-  const linesOf = (those: readonly FleetRow[], labelledBy: string) => {
+  const linesOf = (
+    those: readonly FleetRow[],
+    labelledBy: string,
+    projectIn?: (agent: FleetRow) => string | undefined,
+  ) => {
     const rest = those.findIndex(({ pinned }) => !pinned);
     return (
       <ul aria-labelledby={labelledBy}>
@@ -117,6 +130,7 @@ export function FleetList({
                 preset={definitionOf(line, lineProps.presets)}
                 delta={since(changedAt(line), lineProps.now)}
                 left={leftRunning(line.background, lampOf(line).word, lineProps.now)}
+                project={projectIn?.(line)}
                 current={line.id === lineProps.current}
                 tabStop={line.id === keys.stop}
                 onOpen={lineProps.onOpen}
@@ -128,22 +142,26 @@ export function FleetList({
       </ul>
     );
   };
-  const drawn =
-    groupOf === undefined
-      ? linesOf(shown.lines, id)
-      : [...Map.groupBy(shown.lines, (line) => groupOf(line)?.id ?? "")].map(([group, those]) => {
-          const [first] = those;
-          const headed = `${id}-${group}`;
-          return (
-            <div key={group} className="fleet-group">
-              <div className="fleet-group-head">
-                <h3 id={headed}>{first && groupOf(first)?.name}</h3>
-                <span className="fleet-list-count">{those.length}</span>
-              </div>
-              {linesOf(those, headed)}
-            </div>
-          );
-        });
+  const groupsOf = (groupIn: (agent: FleetRow) => FleetGroup | undefined) => {
+    const top = shown.lines.slice(0, shown.pinned);
+    const under = Map.groupBy(shown.lines.slice(shown.pinned), (line) => groupIn(line)?.id ?? "");
+    const nameIn = (agent: FleetRow) => groupIn(agent)?.name;
+    return (
+      <>
+        {top.length > 0 && (
+          <Group name="Pinned" count={top.length}>
+            {(headed) => linesOf(top, headed, nameIn)}
+          </Group>
+        )}
+        {[...under].map(([group, those]) => (
+          <Group key={group} name={those[0] && nameIn(those[0])} count={those.length}>
+            {(headed) => linesOf(those, headed)}
+          </Group>
+        ))}
+      </>
+    );
+  };
+  const drawn = groupOf === undefined ? linesOf(shown.lines, id) : groupsOf(groupOf);
 
   return (
     <section
@@ -157,6 +175,7 @@ export function FleetList({
         setKeyed(event.target !== event.currentTarget && event.target.matches(":focus-visible"));
       }}
       onBlur={(event) => {
+        keys.onBlur();
         if (!event.currentTarget.contains(event.relatedTarget)) setKeyed(false);
       }}
       onKeyDown={keys.onKeyDown}
@@ -199,6 +218,28 @@ export function FleetList({
         </p>
       )}
     </section>
+  );
+}
+
+/** Agents under a heading of their own, whose id `children` is given. */
+function Group({
+  name,
+  count,
+  children,
+}: {
+  name: string | undefined;
+  count: number;
+  children: (headed: string) => ReactNode;
+}) {
+  const headed = useId();
+  return (
+    <div className="fleet-group">
+      <div className="fleet-group-head">
+        <h3 id={headed}>{name}</h3>
+        <span className="fleet-list-count">{count}</span>
+      </div>
+      {children(headed)}
+    </div>
   );
 }
 

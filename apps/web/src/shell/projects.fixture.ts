@@ -5,7 +5,7 @@ import { wireId } from "../subjects/subjects.fixture.ts";
 /** Projects by name, in the fleet's order, each with the numbers of its live agents. */
 export type Groups = readonly (readonly [project: string, agents: readonly number[]])[];
 
-const row = (n: number, project: string, needsYou: boolean): AgentListRow => ({
+const row = (n: number, project: string, needsYou: boolean, pinned: boolean): AgentListRow => ({
   id: wireId("agent", n),
   label: `agent-${n}`,
   name: `agent-${n}`,
@@ -15,7 +15,7 @@ const row = (n: number, project: string, needsYou: boolean): AgentListRow => ({
   activity: "working",
   background: null,
   needsYou,
-  pinned: false,
+  pinned,
   shells: { total: 0, busy: 0 },
   startOverdueAt: null,
   startPhase: null,
@@ -28,13 +28,14 @@ const row = (n: number, project: string, needsYou: boolean): AgentListRow => ({
 });
 
 /**
- * The fleet view's body with `groups`, the agents numbered in `needing` waiting on the person, and
- * `unread` more live that it leaves out.
+ * The fleet view's body with `groups`, the agents numbered in `needing` waiting on the person,
+ * `unread` more live that it leaves out, and those numbered in `pinned` pinned.
  */
 export const projectsBody = (
   groups: Groups,
   needing: readonly number[] = [],
   unread = 0,
+  pinned: readonly number[] = [],
 ): ViewBody => ({
   fields: { liveCount: groups.flatMap(([, ns]) => ns).length + unread },
   lists: {
@@ -44,7 +45,9 @@ export const projectsBody = (
       project,
       agentIds: ns.map((n) => wireId("agent", n)),
     })),
-    agents: groups.flatMap(([project, ns]) => ns.map((n) => row(n, project, needing.includes(n)))),
+    agents: groups.flatMap(([project, ns]) =>
+      ns.map((n) => row(n, project, needing.includes(n), pinned.includes(n))),
+    ),
   },
 });
 
@@ -85,7 +88,7 @@ export const aProject = (name: string, agents: readonly number[] = []): Project 
   folder: `/made/${name}`,
   isNone: false,
   place: 1,
-  agents: agents.map((n) => row(n, name, false)),
+  agents: agents.map((n) => row(n, name, false, false)),
 });
 
 /** No project, with the agents numbered in `agents` live. */

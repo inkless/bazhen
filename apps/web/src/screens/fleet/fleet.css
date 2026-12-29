@@ -6,7 +6,7 @@
 }
 
 /* The line under those pinned, clear of the ground of a line picked on either side of it. Where the
-   rail shows all projects it is between them, and the pin alone says who is pinned. */
+   rail shows all projects it is between them, and under the section of those pinned. */
 .fleet-list > ul > .fleet-list-rest::before,
 .fleet-group + .fleet-group::before {
   display: block;
@@ -38,7 +38,7 @@
   letter-spacing: var(--typography-label-letter-spacing);
 }
 
-/* A project's name over its agents where the rail shows all, in sight for as long as they are. It
+/* A project's name over its agents where the rail shows all, and Pinned over those pinned, in sight for as long as they are. It
    reaches over the room the list's box leaves for a line's focus ring. */
 .fleet-group-head {
   position: sticky;
@@ -283,8 +283,8 @@
   overflow-wrap: anywhere;
 }
 
-/* One row. Where it is short of room, the model's name is cut: the state, with what runs in the
-   background, and the context stay whole. */
+/* One row. Where it is short of room, the project's name is cut to its first letters, then the
+   model's: the state, with what runs in the background, and the context stay whole. */
 .agent-line-foot {
   display: flex;
   align-items: center;
@@ -308,6 +308,21 @@
   color: var(--color-text-muted);
   font: var(--typography-caption);
   letter-spacing: var(--typography-caption-letter-spacing);
+}
+
+.agent-line-project {
+  flex: 0 10000000 auto;
+  overflow: hidden;
+  min-width: 6ch;
+  /* As far from the dot before it as its name is. */
+  margin-inline-start: calc(-1 * var(--space-4));
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+/* What an agent left running is as quiet, and would read on into the project's name. */
+.agent-line-project::before {
+  content: "· " / "";
 }
 
 .agent-line-model {

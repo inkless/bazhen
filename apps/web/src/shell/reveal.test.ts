@@ -53,10 +53,33 @@ function lines(isHeaded = false) {
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   const select = (selected: number) =>
     act(() => root.render(createElement(Box, { selected, isHeaded })));
-  return { select, box: theBox };
+  return { select, box: theBox, root };
 }
 
+/** A list of agents in two sections, the open one, six lines down, in the first or the second. */
+const Sections = ({ list, isFirst }: { list: string; isFirst: boolean }) => {
+  const open = createElement("button", { "data-agent": "a", "data-current": true, "data-line": 5 });
+  const sections = [isFirst, !isFirst].map((isHere, at) =>
+    createElement("ul", { key: at }, isHere && open),
+  );
+  const drawn = createElement("section", { key: list, className: "fleet-list" }, sections);
+  return createElement("div", useRevealedLines(), drawn);
+};
+
 describe("useRevealedLines", () => {
+  it("leaves the list where it is as the open agent changes section, and shows it in another list", () => {
+    const { box, root } = lines();
+    const show = (list: string, isFirst: boolean) =>
+      act(() => root.render(createElement(Sections, { list, isFirst })));
+    show("all", true);
+    const seen = [box().scrollTop];
+    box().scrollTop = 0;
+    show("all", false);
+    seen.push(box().scrollTop);
+    show("lark", false);
+    expect([...seen, box().scrollTop]).toEqual([6 * LINE - BOX, 0, 6 * LINE - BOX]);
+  });
+
   it("shows the line that becomes selected whole, below the box or above it", () => {
     const { select, box } = lines();
     select(0);

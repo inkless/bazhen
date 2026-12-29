@@ -36,6 +36,9 @@ You try a change as its user would. You change no code…
 | `priority`    | A project's agents are listed by it, highest first; 0 unless given. Agents you pin stand before them |
 | `notesFolder` | Gives each agent a folder of its own for notes                                                       |
 
+With all projects shown, the agents you pin stand in a section above every project, in the projects'
+order and then by `priority`.
+
 A `notesFolder` is below the project's folder in the [notebook](notebook.md), or below its
 `tasks/` for an agent in no project. `{{name}}` is the name the agent is launched with, so Bazhen's lead,
 with `leads/{{name}}`, keeps its notes in `leads/ada/` when it is named `ada`. Names in the path are of

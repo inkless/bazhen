@@ -15,15 +15,17 @@ export const presetOf = ({ labels }: Labelled): string | null => labels["role"] 
 export const definitionOf = (agent: Labelled, book: PresetBook): PresetDefinition | undefined =>
   book.get(presetOf(agent) ?? "");
 
+/** `agents` with those pinned first, each part as it comes. */
+export const pinnedFirst = <A extends Pick<AgentListRow, "pinned">>(agents: readonly A[]): A[] =>
+  agents.toSorted((a, b) => Number(b.pinned) - Number(a.pinned));
+
 /** `agents` with those pinned first, in each part a higher priority first, and equals as they come. */
 export const byPriority = <A extends Labelled & Pick<AgentListRow, "pinned">>(
   agents: readonly A[],
   book: PresetBook,
 ): A[] => {
   const priority = (agent: A) => definitionOf(agent, book)?.priority ?? 0;
-  return agents.toSorted(
-    (a, b) => Number(b.pinned) - Number(a.pinned) || priority(b) - priority(a),
-  );
+  return pinnedFirst(agents.toSorted((a, b) => priority(b) - priority(a)));
 };
 
 function useRead(): Presets {

@@ -38,6 +38,8 @@ export function useLineKeys(
   const listed = (id: string | undefined) => lines.some((line) => line.id === id);
   const stop = [focused, current].find(listed) ?? lines[0]?.id;
 
+  /** What has focus of a line, kept as it is taken away, which React tells of no blur for. */
+  const lit = useRef<Element | null>(null);
   const refocus = useRef<string | null>(null);
   useEffect(() => {
     if (renaming !== null || refocus.current === null) return;
@@ -55,6 +57,15 @@ export function useLineKeys(
       const line = list.current?.querySelector<HTMLElement>(`${LINES}[tabindex="0"]`);
       line?.focus({ preventScroll: true });
     },
+    /** Whether this draw made the line with focus anew in another section, which took focus from it. */
+    takeMoved: () => {
+      const was = lit.current;
+      if (was === null || was.isConnected) return false;
+      lit.current = null;
+      const id = agentOf(was);
+      const all = list.current?.querySelectorAll(LINES) ?? [];
+      return [...all].some((line) => agentOf(line) === id);
+    },
     renaming,
     /** Closes the rename field, giving focus back to the line if the field still had it. */
     onRenamed: () => {
@@ -63,7 +74,12 @@ export function useLineKeys(
       setRenaming(null);
     },
     onFocus: (event: FocusEvent) => {
-      if (event.target.matches(PARTS)) setFocused(agentOf(event.target));
+      const isOnLine = event.target.matches(PARTS);
+      lit.current = isOnLine ? event.target : null;
+      if (isOnLine) setFocused(agentOf(event.target));
+    },
+    onBlur: () => {
+      lit.current = null;
     },
     onKeyDown: (event: KeyboardEvent) => {
       const { target, key } = event;

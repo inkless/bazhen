@@ -91,10 +91,21 @@ const listsIn = (container: HTMLElement) =>
     [...list.querySelectorAll(".agent-line-title")].map((title) => title.textContent),
   ]);
 
+/** What names the list `line` is in. */
+const headingOver = (line: Element | null) =>
+  document.getElementById(line?.closest("ul")?.getAttribute("aria-labelledby") ?? "")?.textContent;
+
+/** Gives focus to `line` as a mouse does, with no ring. */
+function pressedInto(line: HTMLElement | null) {
+  if (line === null) throw new Error("no such line");
+  vi.spyOn(line, "matches").mockImplementation((what) => what !== ":focus-visible");
+  act(() => line.focus());
+}
+
 /** The project an agent is under, by its label. */
 const byName = ({ project }: FleetRow) => ({ id: project ?? "", name: project ?? "" });
 
-const pin = (id: string) => fleetLine(id, { pinned: true });
+const pin = (id: string, over: Partial<FleetRow> = {}) => fleetLine(id, { ...over, pinned: true });
 
 /** The pin's button on the line of agent `id`. */
 const pinOf = (container: HTMLElement, id: string) =>
@@ -128,7 +139,7 @@ describe("FleetList", () => {
 
   it("puts each project's agents under its name and their number, and rules none of them off", () => {
     const fern = { project: "fern" };
-    const agents = [pin("a"), fleetLine("b"), fleetLine("c", fern)];
+    const agents = [fleetLine("a"), fleetLine("b"), fleetLine("c", fern)];
     const { container, texts } = draw({ agents, project: "All projects", groupOf: byName });
     expect([texts(".fleet-list-head"), texts(".fleet-group-head"), listsIn(container)]).toEqual([
       ["All projects3 agents"],
@@ -137,6 +148,105 @@ describe("FleetList", () => {
         ["lark", ["@a", "@b"]],
         ["fern", ["@c"]],
       ],
+    ]);
+  });
+
+  it("puts the pinned agents of all projects in a section above them, once, and only while there are any", () => {
+    const fern = { project: "fern" };
+    const { container, show, texts } = draw({
+      agents: [pin("a"), pin("c", fern), fleetLine("b")],
+      project: "All projects",
+      groupOf: byName,
+    });
+    const seen = [[texts(".fleet-list-head"), texts(".fleet-group-head"), listsIn(container)]];
+    show({ agents: [fleetLine("a"), fleetLine("b"), fleetLine("c", fern)] });
+    seen.push([texts(".fleet-list-head"), texts(".fleet-group-head"), listsIn(container)]);
+    expect(seen).toEqual([
+      [
+        ["All projects3 agents"],
+        ["Pinned2", "lark1"],
+        [
+          ["Pinned", ["@a", "@c"]],
+          ["lark", ["@b"]],
+        ],
+      ],
+      [
+        ["All projects3 agents"],
+        ["lark2", "fern1"],
+        [
+          ["lark", ["@a", "@b"]],
+          ["fern", ["@c"]],
+        ],
+      ],
+    ]);
+  });
+
+  it("names the project of an agent on its line only in the section of those pinned", () => {
+    const agents = [pin("a"), pin("c", { project: "fern" }), fleetLine("b")];
+    const { show, texts } = draw({ agents, groupOf: byName });
+    const seen = [texts(".agent-line-project")];
+    show({ groupOf: undefined });
+    expect([...seen, texts(".agent-line-project")]).toEqual([["lark", "fern"], []]);
+  });
+
+  it("keeps an agent in its section while the order is held, whatever its pin says by then", () => {
+    const fern = { project: "fern" };
+    const { container, show, texts, point } = draw({
+      agents: [pin("a"), fleetLine("b"), fleetLine("c", fern)],
+      groupOf: byName,
+    });
+    point("pointerover");
+    show({ agents: [pin("c", fern), fleetLine("a"), fleetLine("b")] });
+    const seen = [listsIn(container), texts(".fleet-list-head button")];
+    act(() => container.querySelector<HTMLElement>(".fleet-list-head button")?.click());
+    expect([...seen, listsIn(container)]).toEqual([
+      [
+        ["Pinned", ["@a"]],
+        ["lark", ["@b"]],
+        ["fern", ["@c"]],
+      ],
+      ["2 updates held while you look · Re-sort"],
+      [
+        ["Pinned", ["@c"]],
+        ["lark", ["@a", "@b"]],
+      ],
+    ]);
+  });
+
+  it("takes an agent unpinned here back to its project at once, with the focus its line had", () => {
+    const { container, show, point } = draw({
+      agents: [pin("a"), pin("b"), fleetLine("c")],
+      groupOf: byName,
+    });
+    point("pointerover");
+    const line = container.querySelector<HTMLElement>('[data-agent="a"] .agent-line-open');
+    // Focused by a press, which the keyboard's hold doesn't count.
+    pressedInto(line);
+    press(pinOf(container, "a"), "mouse");
+    show({ agents: [pin("b"), fleetLine("a"), fleetLine("c")] });
+    expect([listsIn(container), document.activeElement?.getAttribute("aria-label")]).toEqual([
+      [
+        ["Pinned", ["@b"]],
+        ["lark", ["@a", "@c"]],
+      ],
+      "agent a, working",
+    ]);
+  });
+
+  it("goes by the arrows from the last pinned agent to the first of the projects, and back", () => {
+    const { container } = draw({ agents: [pin("a"), fleetLine("b")], groupOf: byName });
+    act(() => container.querySelector<HTMLElement>(".agent-line-open")?.focus());
+    const to = ["ArrowDown", "ArrowUp"].map((key) => {
+      const pressed = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+      act(() => void document.activeElement?.dispatchEvent(pressed));
+      return [
+        headingOver(document.activeElement),
+        document.activeElement?.getAttribute("aria-label"),
+      ];
+    });
+    expect(to).toEqual([
+      ["lark", "agent b, working"],
+      ["Pinned", "agent a, working"],
     ]);
   });
 
