@@ -48,6 +48,15 @@ it("stops at another major than the last release's, also on the commit tagged fo
   expect(holderMajorFailures(repo)).toEqual(stopped);
 });
 
+it("holds a beta's protocol to the beta before it", () => {
+  speaks("1.9");
+  git("tag", "v0.1.0-beta.1");
+  speaks("2.0");
+  git("tag", "v0.1.0-beta.2");
+  const stopped = [expect.stringContaining("2.0, and v0.1.0-beta.1 speaks 1.9")];
+  expect(holderMajorFailures(repo)).toEqual(stopped);
+});
+
 it("stops in a checkout without its history, which can't show the releases", () => {
   speaks("1.9");
   speaks("1.10");

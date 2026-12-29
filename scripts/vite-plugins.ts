@@ -147,7 +147,8 @@ export const LICENCES = "licences.txt";
 
 /**
  * Ships, as `LICENCES`, the licence of each package with code in the build, of the grammars code is
- * coloured by, and of the icons and colours copied from others, as they ask. A licence that isn't allowed stops the build.
+ * coloured by, and of the icons and colours copied from others, as they ask. A licence that isn't
+ * allowed stops the build.
  */
 export const shipLicences = (): Plugin => ({
   name: "bazhen:licences",

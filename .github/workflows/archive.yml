@@ -14,6 +14,7 @@ on:
       - ".github/workflows/archive.yml"
       - "licences/**"
       - "scripts/build-daemon-packed.sh"
+      - "scripts/commit.sh"
       - "scripts/holder-major.ts"
       - "scripts/licences.ts"
       - "scripts/page-in-program.ts"

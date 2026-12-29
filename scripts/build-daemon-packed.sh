@@ -1,8 +1,8 @@
 #!/bin/sh
-# `make build-daemon-packed` and `make release-archive`, after the web build: checks the packed page, puts the bytes it checked
-# where the daemon's `packed-page` feature takes them in, and builds the daemon, its hook client and
-# the CLI, which says the same commit in its version as the daemon. The file is empty in the
-# repository, and is again when this ends, however it ends.
+# `make build-daemon-packed` and `make release-archive`, after the web build: checks the packed page,
+# puts the bytes it checked where the daemon's `packed-page` feature takes them in, and builds the
+# daemon, its hook client and the CLI, which says the same commit in its version as the daemon. The
+# file is empty in the repository, and is again when this ends, however it ends.
 set -eu
 cd "$(dirname "$0")/.."
 page=crates/bazhen-daemon/page.pack

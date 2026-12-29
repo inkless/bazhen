@@ -9,14 +9,27 @@ import { isMain } from "./is-main.ts";
 
 export const PROTOCOL_FILE = "crates/bazhen-holder-proto/src/version.rs";
 
-const RELEASE = /^v\d+\.\d+\.\d+$/;
+/** A release's tag, `v0.1.0`, or a beta's, `v0.1.0-beta.1`, which people run as well. */
+const RELEASE = /^v(\d+)\.(\d+)\.(\d+)(?:-beta\.(\d+))?$/;
 
-/** The newest of `tags` that names a release. */
+/** The numbers releases are in order by: a beta comes before what it is a beta of. */
+const numbersOf = (tag: string): number[] =>
+  (RELEASE.exec(tag) ?? []).slice(1).map((part) => Number(part ?? Infinity));
+
+/** Whether the release with the numbers `a` came after the one with `b`. */
+function isNewer(a: readonly number[], b: readonly number[]): boolean {
+  const at = a.findIndex((part, i) => part !== b[i]);
+  return at >= 0 && (a[at] ?? 0) > (b[at] ?? 0);
+}
+
+/** The newest of `tags` that names a release, a beta too. */
 export const lastRelease = (tags: readonly string[]): string | undefined =>
   tags
     .filter((tag) => RELEASE.test(tag))
-    .toSorted((a, b) => a.localeCompare(b, "en", { numeric: true }))
-    .at(-1);
+    .reduce<string | undefined>(
+      (last, tag) => (last === undefined || isNewer(numbersOf(tag), numbersOf(last)) ? tag : last),
+      undefined,
+    );
 
 /** The version the holder speaks, in `source`, its `PROTOCOL_FILE`. */
 export function protocolVersion(source: string): string {

@@ -1,7 +1,7 @@
 // The last step of `make release-archive` (scripts/release-archive.sh): puts a release's four
 // programs, who installed them and their licences in one archive,
-// `node scripts/release-archive.ts <folder> <system> <licences> <program>...`, in that folder, and says
-// where. The same files at the same commit give the same bytes.
+// `node scripts/release-archive.ts <folder> <system> <licences> <program>...`, in that folder, and
+// says where. The same files at the same commit give the same bytes.
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
@@ -15,10 +15,11 @@ const PROGRAMS = "bazhen bazhen-daemon bazhen-holder bazhen-hook";
 
 /**
  * The archive's name, by what the `bazhen` in it `said` to --version, for `system`. Only a version
- * between releases says its commit, so one of a release may not have `changed` files.
+ * between releases says its commit, so one of a release, a beta too, may not have `changed` files.
  */
 export function archiveName(said: string, system: string, changed: boolean): string {
-  const [, version, dev, commit] = /^bazhen (\d+\.\d+\.\d+(-dev)?(\+[\w-]+)?)\n$/.exec(said) ?? [];
+  const [, version, dev, commit] =
+    /^bazhen (\d+\.\d+\.\d+(?:-beta\.\d+|(-dev)(\+[\w-]+)?)?)\n$/.exec(said) ?? [];
   if (version === undefined) throw new Error(`${JSON.stringify(said)} isn't a version`);
   if (dev !== undefined && commit === undefined) throw new Error(`${version} names no commit`);
   if (dev === undefined && changed) {

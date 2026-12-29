@@ -1,7 +1,8 @@
 #!/bin/sh
-# `make release-archive`, after the web build, with any arguments for cargo: builds a release's four programs for the system it runs
-# on, checks what a release has to pass, and puts them in one archive, in target/archive/. It stops at
-# the first thing that is wrong. A release for Linux is built on Ubuntu 22.04, the oldest it is for.
+# `make release-archive`, after the web build, with any arguments for cargo: builds a release's four
+# programs for the system it runs on, checks what a release has to pass, and puts them in one archive,
+# in target/archive/. It stops at the first thing that is wrong. A release for Linux is built on Ubuntu
+# 22.04, the oldest it is for.
 set -eu
 cd "$(dirname "$0")/.."
 # The programs are taken from there below, so never from an older build.

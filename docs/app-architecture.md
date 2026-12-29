@@ -446,6 +446,9 @@ changed. A checkout's own builds leave it out, as each commit would link the pro
 `bazhen --version` says the command's, `bazhen status` and `doctor` the daemon's. It is for people:
 programs compare the protocol's id.
 
+A release's tag is `v` and its version, `v0.1.0`. A beta's is `v0.1.0-beta.1`, then `-beta.2`: it is a
+release like any other, and comes before the one it is a beta of. No other ending names a release.
+
 **What a release is.** `make release-archive` writes
 `target/archive/bazhen-<version>-<system>.tar.gz` for the system it runs on: one folder with the four
 programs, `install.json` (`{"by": "archive"}`) and `licences.txt`. Three of the programs are built with
@@ -453,10 +456,10 @@ the `dist` profile, the holder with `release-holder`. It stops where one of thes
 
 - **The page** is checked right before cargo takes it in, also when it was built elsewhere, and
   looked for in the finished daemon.
-- **The holder's protocol** keeps the major number it had in the last release
-  (`scripts/holder-major.ts`, which each pull request runs too). With another major, every terminal open during
-  the update would be lost, so ask the repository's owner first. Before the first release there is
-  nothing to hold it to, and it says so.
+- **The holder's protocol** keeps the major number it had in the last release, a beta too
+  (`scripts/holder-major.ts`, which each pull request runs too). With another major, every terminal
+  open during the update would be lost, so ask the repository's owner first. Before the first
+  release there is nothing to hold it to.
 - **The oldest Linux.** A release for Linux is built on Ubuntu 22.04. `scripts/program-needs.ts`
   refuses a program that asks for a glibc above 2.34, or for a library a bare system may lack.
 - **The licences.** `scripts/licences.ts` lists those of every crate in the four programs, by the

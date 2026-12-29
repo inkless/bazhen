@@ -1,5 +1,6 @@
 // The licences of what is in the web page: of each package with code in it, of the grammars it
-// colours code by, and of the icons and colours this repository copied from others. The fonts' are files of their own in the page.
+// colours code by, and of the icons and colours this repository copied from others. The fonts' are
+// files of their own in the page.
 import { existsSync, readFileSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
