@@ -33,8 +33,9 @@ const AGAIN: Duration = Duration::from_secs(3);
 /// once.
 pub(crate) const LAUNCHED: Duration = Duration::from_secs(60);
 
-/// What Claude Code's TUI shows once it is up.
-pub(crate) const BANNER: &str = "Claude Code";
+/// What Claude Code's TUI shows once it is up: its name before its version. The name alone can be in
+/// what it asks before that, as whether to trust a folder.
+pub(crate) const BANNER: &str = "Claude Code v";
 
 /// How much `explanation` shows of each Claude Code debug log: its hook lines, then its end. A
 /// holder's log gets as much of its end.
@@ -116,7 +117,7 @@ impl Daemon {
     /// Waits until another Claude Code session can reach the agent named `name` with
     /// `SendMessage`. Claude Code draws its banner before then: a send by name finds no one
     /// until the session's record, `sessions/<pid>.json` under `CLAUDE_CONFIG_DIR` as Claude Code
-    /// 2.1.332 keeps it, names it and holds the path of its messaging socket, which is up.
+    /// 2.1.353 keeps it, names it and holds the path of its messaging socket, which is up.
     pub(crate) fn reachable_by_name(&self, name: &str) -> Res<()> {
         let sessions = self.home.join("claude/sessions");
         let records = || -> Vec<serde_json::Value> {
@@ -140,7 +141,7 @@ impl Daemon {
         .map_err(|e| {
             format!(
                 "{e}: no record in {} names it with a messaging socket that is up. Claude Code may \
-                 keep its session records in another form than 2.1.332 did. The records: {:?}",
+                 keep its session records in another form than 2.1.353 did. The records: {:?}",
                 sessions.display(),
                 records()
             )

@@ -156,14 +156,16 @@ test("an agent whose process ended is respawned from its page, onto a fresh term
   };
   await expect.poll(stateOf, { timeout: 10_000 }).toBe("exited");
   // It never reached a model; given a conversation, its session can be resumed. That one is no real
-  // one, so the new TUI gives up on it: what is tested is the new process in the page's terminal.
+  // one, so the new process says so and ends: what is tested is that it ran in the page's terminal.
   await giveAgentTranscript(agentId);
   await page.goto(appPage(`/agents/${agentId}`));
   const details = page.getByRole("complementary", { name: "Details" });
   const respawn = details.getByRole("button", { name: "Respawn" });
   await respawn.click();
   await expect.poll(() => generationOf(page, agentId), { timeout: 20_000 }).toBe(1);
-  await expect.poll(() => screen(page), { timeout: 20_000 }).toContain("Claude Code");
+  await expect
+    .poll(() => screen(page), { timeout: 20_000 })
+    .toContain("No conversation found with session ID");
 });
 
 test("a running agent at work is restarted from its page once that is confirmed", async ({

@@ -67,9 +67,11 @@ fn waits_at_the_trust_question_says_so_past_its_deadline_and_runs_once_the_human
         "[agents]\nstart_deadline_seconds = 2\n",
     )
     .unwrap();
-    // Beside the work directory, which no harness has been told to trust.
+    // Beside the work directory, which no harness has been told to trust. It is a repository of its
+    // own, as Claude Code asks about the one a folder is in, and Codex's sandbox leaves an empty
+    // `.git` in the temporary folder above.
     let elsewhere = daemon.home.join("claude-elsewhere");
-    fs::create_dir(&elsewhere).unwrap();
+    fs::create_dir_all(elsewhere.join(".git")).unwrap();
     let launched = daemon
         .launch_agent_with(json!({ "idempotencyKey": "untrusted", "cwd": elsewhere }))
         .unwrap();
