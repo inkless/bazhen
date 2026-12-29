@@ -265,12 +265,13 @@ test("finds a file by where it is, from the Notebook's key and in Go to", async 
     notebook.getByRole("searchbox", { name: "Search everything written" }),
   ).toBeFocused();
   await page.keyboard.type(`${shortId.replace("-", "")}/pic`);
-  const row = notebook.getByRole("region", { name: "In the name" }).getByRole("listitem").first();
-  await expect(row).toContainText("1 more file fits");
+  const row = notebook.getByRole("region", { name: "Names" }).getByRole("listitem").first();
+  await expect(row).toContainText("2 files");
+  await expect(row.getByRole("link", { name: "pictures" })).toBeVisible();
   // Pressed again, the key picks what is typed, for the next to take its place.
   await page.keyboard.press("Control+Shift+P");
   await page.keyboard.type(`${folder}/pictures/index.html`);
-  await row.getByRole("link", { name: "pictures/index.html" }).click();
+  await row.getByRole("link", { name: "index.html" }).click();
   await expect(page).toHaveURL(pageOf(shortId, "pictures/index.html"));
 
   await page.getByRole("banner").getByRole("button", { name: "Go to" }).click();

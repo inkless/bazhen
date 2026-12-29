@@ -81,7 +81,7 @@ test("a finished task is found by a word of its brief and by its number, whateve
 
   await box.fill(String(shortId));
   await expect(
-    tasks.getByRole("region", { name: "In the name" }).getByRole("link", { name: title }),
+    tasks.getByRole("region", { name: "Names" }).getByRole("link", { name: title }),
   ).toBeVisible();
 });
 
@@ -105,7 +105,7 @@ test("a tap on a phone leads from what goes on now to every task, and to one fou
   const putOff = phone.getByRole("region", { name: "Put off" });
   await expect(putOff.getByRole("link", { name: title })).toBeVisible();
   await phone.getByRole("searchbox", { name: "Search tasks and their pages" }).fill(title);
-  const found = phone.getByRole("region", { name: "In the name" });
+  const found = phone.getByRole("region", { name: "Names" });
   await found.getByRole("link", { name: title }).tap();
   await expect(phone).toHaveURL(new RegExp(`/tasks/${shortId}$`));
   await context.close();
