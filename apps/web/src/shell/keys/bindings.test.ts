@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { bindingsFrom, NOTHING_SERVED, PROBLEMS_SHOWN } from "./bindings.ts";
+import { matchAppKey } from "./match.ts";
 import { chordFor, DEFAULT_BINDINGS, defaultBindings } from "./table.ts";
 
 const MAC = true;
@@ -59,6 +60,25 @@ describe("bindingsFrom", () => {
       ["mod+j"],
       ["mod+k"],
     ]);
+  });
+
+  it("has no key for the steps through the shells but config.toml's, which works in the desktop window", () => {
+    const app = { "shell.previous": ["mod+alt+arrowleft"], "shell.next": ["mod+alt+arrowright"] };
+    const stepped = (apple: boolean) =>
+      ["ArrowLeft", "ArrowRight"].map((key) => {
+        const held = { ctrlKey: !apple, shiftKey: !apple, altKey: true, metaKey: apple };
+        const pressed = {
+          type: "keydown",
+          key,
+          code: key,
+          isComposing: false,
+          keyCode: 0,
+          ...held,
+        };
+        return matchAppKey(pressed, bound(app, apple, true).keys, apple, true);
+      });
+    expect([keysOf("shell.previous", {}), keysOf("shell.next", {})]).toEqual([[], []]);
+    expect([stepped(LINUX), stepped(MAC)]).toEqual([Object.keys(app), Object.keys(app)]);
   });
 
   it("leaves an action config.toml unbinds with no key", () => {

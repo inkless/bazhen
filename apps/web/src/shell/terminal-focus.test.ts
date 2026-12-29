@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { navigate, navigateFromHere } from "./router.tsx";
+import { followSteps, navigate, navigateFromHere } from "./router.tsx";
 import { draw, isIn, key, point, told } from "./drawn-terminal.fixture.ts";
 import { focusTerminal, followPresses, inputOf } from "./terminal-focus.ts";
 
@@ -185,12 +185,38 @@ describe("navigate", () => {
     expect(opened).toEqual([true, false]);
   });
 
-  it("takes no focus when it replaces, nor when the browser goes back", () => {
+  it("takes no focus when it replaces, which is no step of the browser's", () => {
+    const stopSteps = followSteps();
     const own = draw("own", { agent: "a" });
+    navigate({ name: "tasks" });
     navigate(agent, { replace: true });
-    const replaced = isIn(own);
-    window.dispatchEvent(new PopStateEvent("popstate"));
-    expect([replaced, isIn(own)]).toEqual([false, false]);
+    stopSteps();
+    expect([window.location.pathname, isIn(own)]).toEqual(["/agents/a", false]);
+  });
+
+  it("takes focus as the browser steps to an agent or a shell, a file open beside it or not", async () => {
+    const stopSteps = followSteps();
+    const own = draw("own", { agent: "a" });
+    const other = draw("term");
+    const seen = [];
+    for (const [path, input] of [
+      ["/agents/a", own],
+      ["/shells/term", other],
+      ["/agents/a/files/x.md", own],
+    ] as const) {
+      for (const to of ["/tasks", path]) {
+        window.history.replaceState(null, "", to);
+        window.dispatchEvent(new PopStateEvent("popstate"));
+      }
+      await told();
+      seen.push(isIn(input));
+      input.blur();
+      // A step within the agent, as from a file open beside it.
+      window.dispatchEvent(new PopStateEvent("popstate"));
+      seen.push(isIn(input));
+    }
+    stopSteps();
+    expect(seen).toEqual([true, false, true, false, true, false]);
   });
 
   it("opens what was awaited, without focus once the person has pressed something", () => {

@@ -284,6 +284,100 @@ test("leaves a zoom key that config.toml gives to an action to the page, and has
     .toBeCloseTo(near(0), 2);
 });
 
+/**
+ * Presses `keyCode` `times` with Ctrl and Shift, once the page has said what it takes, and answers
+ * whether main held each press back from what has the focus, and what the page was given. A press sent
+ * so that main lets through lands in the page itself, whatever has the focus: only main's word tells
+ * that a frame would have had it.
+ */
+async function ctrlShift({ app, page }: Desktop, keyCode: string, times = 1) {
+  const held = await app.evaluate(
+    async ({ webContents }, asked) => {
+      const [shown] = webContents.getAllWebContents();
+      const seen: boolean[] = [];
+      const see = (event: { defaultPrevented: boolean }, press: { type: string; key: string }) => {
+        if (press.type === "keyDown" && press.key !== "Control") seen.push(event.defaultPrevented);
+      };
+      // After the app's own, which has decided by then.
+      shown?.on("before-input-event", see);
+      shown?.sendInputEvent({ type: "keyDown", keyCode: "Control", modifiers: ["control"] });
+      // Main asked before this, so it is answered before this is.
+      await shown?.executeJavaScript("0");
+      for (let n = 0; n < asked.times; n += 1) {
+        for (const type of ["keyDown", "keyUp"] as const) {
+          shown?.sendInputEvent({ type, keyCode: asked.keyCode, modifiers: ["control", "shift"] });
+        }
+        // What main gave the page before this has come to it.
+        await shown?.executeJavaScript("0");
+      }
+      shown?.sendInputEvent({ type: "keyUp", keyCode: "Control" });
+      shown?.off("before-input-event", see);
+      return seen;
+    },
+    { keyCode, times },
+  );
+  return { held, given: await page.evaluate(() => globalThis.keys.splice(0)) };
+}
+
+/** Whether main sees the keyboard in a frame of the page, not in the page itself. */
+const isInFrame = ({ app }: Desktop) =>
+  app.evaluate(({ webContents }) => {
+    const [shown] = webContents.getAllWebContents();
+    return shown?.focusedFrame !== null && shown?.focusedFrame !== shown?.mainFrame;
+  });
+
+test("gives the page a key it takes from a frame that has the focus, and leaves the frame every other", async ({
+  desktop,
+}) => {
+  const server = await serve();
+  server.adds(
+    `<iframe title="A page" sandbox="" srcdoc="<textarea aria-label='Text'></textarea>"></iframe>` +
+      `<script>window.takes = ["ctrl+shift+arrowleft"];` +
+      `addEventListener("bazhen-presses", (asked) => asked.detail.push(...window.takes))</script>`,
+  );
+  const running = await desktop.launch(server.origin);
+  const { page } = running;
+  const text = page.frameLocator('[title="A page"]').getByRole("textbox", { name: "Text" });
+  await text.click();
+  await expect.poll(() => isInFrame(running)).toBe(true);
+  const once = ["Control+Shift+ArrowLeft"];
+  expect(await ctrlShift(running, "Left")).toEqual({ held: [true], given: once });
+  expect((await ctrlShift(running, "Right")).held).toEqual([false]);
+
+  await page.evaluate(() => Object.assign(window, { takes: [] }));
+  expect((await ctrlShift(running, "Left")).held).toEqual([false]);
+
+  // The page's own keys come to it once, as before.
+  await page.evaluate(() => Object.assign(window, { takes: ["ctrl+shift+arrowleft"] }));
+  await page.getByRole("textbox", { name: "Terminal" }).click();
+  await expect.poll(() => isInFrame(running)).toBe(false);
+  expect(await ctrlShift(running, "Left")).toEqual({ held: [false], given: once });
+});
+
+test("goes on from a frame that a key took away: that key again, held, and then what is typed", async ({
+  desktop,
+}) => {
+  const server = await serve();
+  // As the web app's page does on Back, which leads from a file to an agent's terminal.
+  server.adds(
+    `<iframe title="A page" sandbox="" srcdoc="<textarea aria-label='Text'></textarea>"></iframe>` +
+      `<script>addEventListener("bazhen-presses", (asked) => asked.detail.push("ctrl+shift+BracketLeft"));` +
+      `addEventListener("keydown", (event) => { if (event.code !== "BracketLeft") return;` +
+      ` event.preventDefault(); document.querySelector('[title="A page"]')?.remove();` +
+      ` document.querySelector("textarea").focus(); })</script>`,
+  );
+  const running = await desktop.launch(server.origin);
+  const { page } = running;
+  await page.frameLocator('[title="A page"]').getByRole("textbox", { name: "Text" }).click();
+  await expect.poll(() => isInFrame(running)).toBe(true);
+  // The second is the page's own, as the frame is gone.
+  const { held, given } = await ctrlShift(running, "[", 2);
+  expect([held, given.length]).toEqual([[true, false], 2]);
+  // This goes to what has the focus, as a key of the keyboard's does.
+  await page.keyboard.type("a");
+  await expect(page.getByRole("textbox", { name: "Terminal" })).toHaveValue("a");
+});
+
 /** Where the window is and how large. */
 const bounds = ({ app }: Desktop) =>
   app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows()[0]?.getBounds());

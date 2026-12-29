@@ -27,9 +27,21 @@ const projectKeys = (apple: boolean, desktop: boolean) =>
     (place) => defaultBindings(apple, desktop).find((b) => b.action === `project.${place}`)?.chords,
   );
 
+const stepKeys = (apple: boolean) =>
+  ["back", "forward", "shell.previous", "shell.next"].map(
+    (action) => defaultBindings(apple, true).find((b) => b.action === action)?.chords,
+  );
+
 describe("the app keys table", () => {
   it("writes every default as an app's key map takes it, so none is Mod with Shift", () => {
     expect(chords.filter(({ chord }) => canonical(chord, "app") === null)).toEqual([]);
+  });
+
+  it("steps through the pages on a browser's keys, and through the shells on none", () => {
+    expect([stepKeys(true), stepKeys(false)]).toEqual([
+      [["mod+["], ["mod+]"], [], []],
+      [["mod+["], ["mod+]"], [], []],
+    ]);
   });
 
   it("warns only of a key that is one of its action's defaults", () => {

@@ -6,6 +6,7 @@ import type { Locator, Page } from "@playwright/test";
 import { workDir } from "./env.ts";
 import { openNeeds, raiseQuestion } from "./needs.ts";
 import { appPage, daemonHome, expect, get, launch, test, uniqueName } from "./page.ts";
+import { launchProbe } from "./probe.ts";
 import { actOf, startOn } from "./tasks.ts";
 
 type Files = Readonly<Record<string, string | Uint8Array>>;
@@ -926,6 +927,69 @@ test("shows a picture on its own, and takes no page for one by its name", async 
 
 /** How far down its window `link` stands. */
 const top = async (link: Locator) => (await link.boundingBox())?.y;
+
+test("goes between an agent and a page of the notebook by a key, past the jumps in that page", async ({
+  page,
+}) => {
+  const { agentId, shortId, finish } = await taskWith(page, {
+    "page.html": `<h1>The page</h1><a href="#end">Down</a>${TALL}<p id="end">End</p>${TALL}`,
+  });
+  const agent = new RegExp(`/agents/${agentId}$`);
+  const cursor = page.locator(".docked-room-main .xterm-helper-textarea");
+  await page.goto(appPage(`/agents/${agentId}`));
+  await page.getByRole("link", { name: "page.html" }).click();
+  await page.getByRole("link", { name: "Open in the notebook" }).click();
+  await expect(page).toHaveURL(pageOf(shortId, "page.html"));
+  const drawn = page.frameLocator("iframe");
+  for (let n = 0; n < 2; n += 1) {
+    await drawn.getByRole("link", { name: "Down" }).click();
+    await expect(drawn.getByText("End")).toBeInViewport();
+    // The frame has the keys until something outside it does.
+    await page.getByRole("banner").getByRole("button", { name: "Go to" }).focus();
+    await page.keyboard.press("Control+Shift+BracketLeft");
+    await expect(page).toHaveURL(besideAgent(agentId, shortId, "page.html"));
+    await expect(cursor).toBeFocused();
+    await page.keyboard.press("Control+Shift+BracketRight");
+    await expect(page).toHaveURL(pageOf(shortId, "page.html"));
+  }
+  await page.keyboard.press("Control+Shift+BracketLeft");
+  await page.keyboard.press("Control+Shift+BracketLeft");
+  await expect(page).toHaveURL(agent);
+  await finish();
+});
+
+test("goes back two pages on two presses, from inside a page of the notebook as the desktop app gives them, and what is typed next is the agent's", async ({
+  page,
+}) => {
+  const { agentId, shortId, finish } = await taskWith(page, {
+    "page.html": `<h1>The page</h1><textarea aria-label="Text"></textarea>`,
+  });
+  await page.goto(appPage(`/agents/${agentId}`));
+  await page.getByRole("link", { name: "page.html" }).click();
+  await page.getByRole("link", { name: "Open in the notebook" }).click();
+  await expect(page).toHaveURL(pageOf(shortId, "page.html"));
+  const file = page.url();
+  // Another agent, whose program tells what it is sent.
+  const program = await launchProbe(page);
+  for (const to of [appPage("/tasks"), file]) {
+    await page.evaluate(`history.pushState(null, "", ${JSON.stringify(to)});
+      dispatchEvent(new PopStateEvent("popstate"))`);
+  }
+  const text = page.frameLocator("iframe").getByRole("textbox", { name: "Text" });
+  await text.click();
+  await page.keyboard.type("in it");
+  await expect(text).toHaveValue("in it");
+  await page.evaluate(`for (const type of ["keydown", "keyup", "keydown", "keyup"])
+    dispatchEvent(new KeyboardEvent(type, { key: "{", code: "BracketLeft", ctrlKey: true,
+      shiftKey: true, bubbles: true, cancelable: true }))`);
+  await expect(page).toHaveURL(new RegExp(`/agents/${program.agentId}$`));
+  const cursor = page.locator(".docked-room-main .xterm-helper-textarea");
+  await expect(cursor).toBeFocused();
+  const since = program.mark();
+  await page.keyboard.press("x");
+  await expect.poll(() => program.received(since)).toMatch(/78$/);
+  await finish();
+});
 
 /** A picture `width` by `height` pixels, in one colour. */
 const pictureOf = (page: Page, width: number, height: number) =>

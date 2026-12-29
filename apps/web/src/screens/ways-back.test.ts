@@ -12,7 +12,7 @@ import { TOLD } from "./presets/agent-text.fixture.ts";
 import { PICTURE, fileAt, shelving } from "./task-files/task-files.fixture.ts";
 import { settle } from "./tasks/forms.fixture.ts";
 import { followOpenFiles } from "../shell/open-files.ts";
-import { navigate, navigateInstead } from "../shell/router.tsx";
+import { followSteps, navigate, navigateInstead } from "../shell/router.tsx";
 import { rowsBody } from "../shell/projects.fixture.ts";
 import { type Route, pathOf } from "../shell/routes.ts";
 import { LEAD, presetDefinition, presetsAnswer } from "../subjects/presets.fixture.ts";
@@ -78,7 +78,9 @@ async function load(width: number) {
   );
   sent = asked;
   const { Root, Page } = createApp(stores.client, fakeHost().host, fakeStreams({ screen: "" }));
-  root = createRoot(document.body.appendChild(document.createElement("div")));
+  const page = document.body.appendChild(document.createElement("div"));
+  page.id = "root";
+  root = createRoot(page);
   act(() => root?.render(createElement(Root, null, createElement(Page))));
   await settle();
 }
@@ -95,10 +97,12 @@ class LoadedFont {
 }
 
 let stop = () => {};
+let stopSteps = () => {};
 let takeRoom: () => void;
 beforeEach(() => {
   takeRoom = treeRoom();
   window.history.replaceState(null, "", "/tasks");
+  stopSteps = followSteps();
   stop = followOpenFiles();
   fakeCanvas();
   // The room a terminal and its Details have. A tree draws no row without a width.
@@ -113,6 +117,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   stop();
+  stopSteps();
   listed.splice(0, listed.length, ...FILES);
   act(() => root?.unmount());
   root = undefined;
@@ -238,6 +243,105 @@ describe("the way back from a file of the notebook", () => {
 /** What is open over the page, by its name. */
 const over = () => document.querySelector('[role="dialog"]')?.getAttribute("aria-label");
 const state = () => [over(), window.location.pathname, pane()?.scrollTop];
+
+/** Presses Ctrl+Shift with the bracket for `by`, and waits until the page has stepped. */
+const stepByKey = (by: -1 | 1) =>
+  stepBack(() => {
+    const code = by < 0 ? "BracketLeft" : "BracketRight";
+    const init = { code, key: "x", ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true };
+    (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", init));
+  });
+/** Whether the cursor is in the agent's own terminal. */
+const isTyping = () =>
+  document.activeElement?.matches(".docked-room-main .xterm-helper-textarea") === true;
+
+/** Where the steps from a page lead, and whether the cursor is in a terminal there. */
+const AT_AGENT = ["agents", true];
+const AT_NEEDS = ["needs-you", false];
+const AT_PAGE = ["notebook", false];
+
+type Opening = {
+  readonly from: string;
+  readonly open: () => Promise<void>;
+  readonly steps: readonly (-1 | 1)[];
+  readonly seen: readonly (typeof AT_AGENT)[];
+};
+const THERE_AND_BACK = { steps: [-1, 1, -1], seen: [AT_AGENT, AT_PAGE, AT_AGENT] } as const;
+/** Each way to come from the agent's page to a file in the notebook. */
+const OPENINGS: readonly Opening[] = [
+  {
+    from: "its Details",
+    open: async () => {
+      await press('.agent-with-task li a[href$="design.md"]', "");
+      await follow("Open in the notebook");
+    },
+    ...THERE_AND_BACK,
+  },
+  {
+    from: "a link in its terminal, or Go to",
+    open: () => go(file("design.md")),
+    ...THERE_AND_BACK,
+  },
+  {
+    from: "Needs you",
+    open: async () => {
+      await go({ name: "needs-you" });
+      act(() => navigate(file("design.md"), { going: "into" }));
+      await settle();
+    },
+    steps: [-1, -1, 1, 1, -1, -1],
+    seen: [AT_NEEDS, AT_AGENT, AT_NEEDS, AT_PAGE, AT_NEEDS, AT_AGENT],
+  },
+];
+
+describe("the keys Back and Forward", () => {
+  it.each(OPENINGS)("go between an agent and a page opened from $from", async (way) => {
+    await load(WIDE);
+    await go(AGENT);
+    await way.open();
+    const seen = [];
+    for (const by of way.steps) {
+      await stepByKey(by);
+      seen.push([window.location.pathname.split("/")[1], isTyping()]);
+    }
+    expect(seen).toEqual(way.seen);
+  });
+
+  it("close a picture over the page, by Back, and leave the page", async () => {
+    await load(WIDE);
+    await go(AGENT);
+    await go(file("design.md"));
+    await follow("the cart");
+    const first = over();
+    await stepByKey(-1);
+    expect([first, state().slice(0, 2)]).toEqual([
+      "cart.png",
+      [undefined, `/notebook/${FOLDER}/design.md`],
+    ]);
+  });
+
+  it("go through the pages one by one however the person moved, ways back among them", async () => {
+    await load(WIDE);
+    await go(AGENT);
+    await go(file("design.md"));
+    await follow("the shot");
+    await follow("Back to design.md");
+    await go({ name: "settings" });
+    await go(BO);
+    const passed = [];
+    for (let n = 0; n < 5; n += 1) {
+      await stepByKey(-1);
+      passed.push(window.location.pathname);
+    }
+    const back = [...passed];
+    for (let n = 0; n < 5; n += 1) await stepByKey(1);
+    const design = `/notebook/${FOLDER}/design.md`;
+    expect([back, window.location.pathname]).toEqual([
+      ["/settings", design, `/notebook/${FOLDER}/shot.txt`, design, `/agents/${ID}`],
+      `/agents/${OTHER}`,
+    ]);
+  });
+});
 
 describe("a picture a page of the notebook links to", () => {
   const AT = `/notebook/${FOLDER}/design.md`;

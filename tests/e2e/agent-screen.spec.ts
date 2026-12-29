@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { appPage, expect, screen, test } from "./page.ts";
+import { appPage, expect, screen, SHELL_STEPS, test, withConfig } from "./page.ts";
 import { launchProbe } from "./probe.ts";
 
 // The web app's page of an agent, end to end: the page, the daemon and a holder. The agent's
@@ -132,22 +132,24 @@ test("the keyboard alone closes a busy shell beside an agent, once asked about i
 test("stepping between shells goes on typing in the next, and leaves an agent its own keys", async ({
   page,
 }) => {
-  const program = await agent(page);
-  const since = program.mark();
-  await page.keyboard.press("Control+j");
-  await page.keyboard.press("Control+\\");
-  await expect.poll(() => program.received(since)).toContain(hex("\n\x1c"));
-  const first = await shellHere(page);
-  await shellHere(page);
-  const dock = page.getByRole("complementary", { name: "Shells for this agent" });
-  await dock.getByRole("textbox", { name: "Terminal input" }).focus();
-  await page.keyboard.press("Control+Shift+BracketLeft");
-  await page.keyboard.type("echo $((40 + 3))-next");
-  await page.keyboard.press("Enter");
-  await expect.poll(() => screen(page, first), { timeout: 15_000 }).toContain("43-next");
-  await page.keyboard.press("Control+Shift+KeyJ");
-  await expect(dock).toHaveCount(0);
-  const hidden = program.mark();
-  await page.keyboard.type("x");
-  await expect.poll(() => program.received(hidden)).toContain(hex("x"));
+  await withConfig(SHELL_STEPS, async () => {
+    const program = await agent(page);
+    const since = program.mark();
+    await page.keyboard.press("Control+j");
+    await page.keyboard.press("Control+\\");
+    await expect.poll(() => program.received(since)).toContain(hex("\n\x1c"));
+    const first = await shellHere(page);
+    await shellHere(page);
+    const dock = page.getByRole("complementary", { name: "Shells for this agent" });
+    await dock.getByRole("textbox", { name: "Terminal input" }).focus();
+    await page.keyboard.press("Control+Alt+Shift+ArrowLeft");
+    await page.keyboard.type("echo $((40 + 3))-next");
+    await page.keyboard.press("Enter");
+    await expect.poll(() => screen(page, first), { timeout: 15_000 }).toContain("43-next");
+    await page.keyboard.press("Control+Shift+KeyJ");
+    await expect(dock).toHaveCount(0);
+    const hidden = program.mark();
+    await page.keyboard.type("x");
+    await expect.poll(() => program.received(hidden)).toContain(hex("x"));
+  });
 });

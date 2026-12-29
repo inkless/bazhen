@@ -25,7 +25,7 @@ const DIGITS = "0123456789".split("");
  * chord with a modifier is matched by this, not by the character the key types: off Apple's
  * platforms Mod holds Shift, so Ctrl+Shift+/ types "?", and on a Mac Option+K types "˚".
  */
-const PRESS_CODES: Readonly<Record<string, string>> = {
+export const PRESS_CODES: Readonly<Record<string, string>> = {
   ...Object.fromEntries(LETTERS.map((c) => [c, `Key${c.toUpperCase()}`])),
   ...Object.fromEntries(DIGITS.map((d) => [d, `Digit${d}`])),
   "/": "Slash",

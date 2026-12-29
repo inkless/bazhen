@@ -1,4 +1,5 @@
 import type { AppKeyPage } from "./listen.ts";
+import type { Step } from "../steps.ts";
 import { type AppKeyEvent, typesText } from "./match.ts";
 
 /** What the page's own keys do. */
@@ -18,34 +19,28 @@ const alone = (event: PressEvent) =>
   !(event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) &&
   !(event.repeat || event.isComposing || event.keyCode === 229);
 
-const STEPS: Readonly<Record<string, -1 | 1>> = {
-  ArrowLeft: -1,
-  ArrowRight: 1,
-  BracketLeft: -1,
-  BracketRight: 1,
-};
+const STEPS: Readonly<Record<string, Step>> = { ArrowLeft: -1, ArrowRight: 1 };
 
-/** The step a browser takes on `event`: Cmd+[ and ] on Apple's platforms, Alt+Left and Right elsewhere. */
-function stepOf({ code, altKey, ctrlKey, metaKey, shiftKey }: PressEvent, apple: boolean) {
-  const isHeld = apple ? metaKey && !altKey : altKey && !metaKey;
-  if (!isHeld || ctrlKey || shiftKey || code.startsWith("Bracket") !== apple) return undefined;
+/** The presses `listenForSteps` takes, as the desktop app is told of them. */
+export const STEP_PRESSES = ["alt+arrowleft", "alt+arrowright"] as const;
+
+/** The step a browser takes on `event` off Apple's platforms. */
+function stepOf({ code, altKey, ctrlKey, metaKey, shiftKey }: PressEvent) {
+  if (!altKey || ctrlKey || metaKey || shiftKey) return undefined;
   return Object.hasOwn(STEPS, code) ? STEPS[code] : undefined;
 }
 
 /**
- * Takes the page back and forward on the keys a browser does, and returns the stop, for the desktop
- * window, which has none. Alt with an arrow is left to a terminal or a field with focus, as shells
- * move by words with it; no program is sent Cmd. It is left while a modal is open too.
+ * Takes the page back and forward on Alt with Left and Right, as a browser does off Apple's
+ * platforms, and returns the stop, for the desktop window, which has none. They are left to a
+ * terminal or a field with focus, as shells move by words with them, where Back and Forward's own
+ * keys go on. They are left while a modal is open too.
  */
-export function listenForSteps(
-  page: AppKeyPage,
-  apple: boolean,
-  step: (by: -1 | 1) => void,
-): () => void {
+export function listenForSteps(page: AppKeyPage, step: (by: Step) => void): () => void {
   const down = (event: Event) => {
     if (!isPress(event) || event.defaultPrevented || event.repeat || page.modalOpen()) return;
-    const by = stepOf(event, apple);
-    if (by === undefined || (!apple && typesText(page.activeElement()))) return;
+    const by = stepOf(event);
+    if (by === undefined || typesText(page.activeElement())) return;
     event.preventDefault();
     step(by);
   };

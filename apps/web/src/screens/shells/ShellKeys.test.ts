@@ -2,6 +2,7 @@
 import { act, createElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { AppKeysProvider } from "../../shell/keys/AppKeys.tsx";
+import { NOTHING_SERVED } from "../../shell/keys/bindings.ts";
 import { appKeyHandlers } from "../../shell/keys/listen.ts";
 import { EVERY, ProjectsProvider } from "../../shell/project.tsx";
 import { rowsBody } from "../../shell/projects.fixture.ts";
@@ -28,6 +29,15 @@ const shell = (n: number): Route => ({ name: "shell", id: wireId("term", n) });
 const at = (n: number) => `/shells/${wireId("term", n)}`;
 const done = () => ({ eventIds: [], terminalId: wireId("term", 9) });
 
+/** Keys for the steps from one shell to the next, which have no default. */
+const STEPS = {
+  ...NOTHING_SERVED,
+  app: [
+    { id: "shell.previous", chords: ["mod+alt+arrowleft"] },
+    { id: "shell.next", chords: ["mod+alt+arrowright"] },
+  ],
+};
+
 /**
  * The keys on the page of `route`, in the project larkspur or with all `shown`, over a client that
  * answers as `answer` says. Agent 1 is live in the project fern.
@@ -37,7 +47,11 @@ function keysOn(route: Route, answer: () => unknown = done, shown: string = wire
   const page = mount((path) => (path === "/v1/presets" ? presetsAnswer([]) : answer()));
   page.host.stored.set("bazhen.project", shown);
   const handlers = appKeyHandlers(() => undefined);
-  const keys = createElement(AppKeysProvider, { handlers }, createElement(ShellKeys));
+  const keys = createElement(
+    AppKeysProvider,
+    { handlers, served: STEPS },
+    createElement(ShellKeys),
+  );
   page.render(createElement(ProjectsProvider, null, keys));
   act(() => {
     page.fake.view(page.fake.subOf("agents"), fleetBody([wireAgent(1, { project: "fern" })]));
@@ -125,8 +139,8 @@ describe("ShellKeys", () => {
       wireShell(3),
     );
     const paths = [];
-    for (const code of ["BracketRight", "BracketRight", "BracketRight", "BracketLeft"]) {
-      paths.push((await press(code))[1]);
+    for (const code of ["ArrowRight", "ArrowRight", "ArrowRight", "ArrowLeft"]) {
+      paths.push((await press(code, true))[1]);
     }
     expect(paths).toEqual([at(3), at(2), at(1), at(2)]);
   });
@@ -134,9 +148,9 @@ describe("ShellKeys", () => {
   it("leaves the steps to the page with no other shell to go to, and on an agent's shell", async () => {
     const { list } = keysOn(shell(1));
     list(wireShell(1));
-    const alone = await press("BracketRight");
+    const alone = await press("ArrowRight", true);
     list(wireShell(1, { linkedAgentId: wireId("agent", 1) }), wireShell(2), wireShell(3));
-    const agents = await press("BracketRight");
+    const agents = await press("ArrowRight", true);
     expect([alone, agents]).toEqual([
       [false, at(1)],
       [false, at(1)],

@@ -277,6 +277,10 @@ export async function withConfig(toml: string, run: () => Promise<void>): Promis
   }
 }
 
+/** Keys for `withConfig` that step from one shell to the next, which have no default. */
+export const SHELL_STEPS =
+  '[keys.app]\nshell.previous = "mod+alt+arrowleft"\nshell.next = "mod+alt+arrowright"\n';
+
 /** Chooses the theme of the page, the shells and what starts, as Settings does. */
 export const chooseTheme = (theme: "system" | "light" | "dark") =>
   socketCall(daemonHome(), "POST", "/v1/theme", { idempotencyKey: crypto.randomUUID(), theme });

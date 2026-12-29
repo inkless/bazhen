@@ -14,6 +14,7 @@ import type { ServedKeys } from "../../subjects/keys.ts";
 import { type KeyMap, keyMapFrom } from "../../terminal/keymap.ts";
 import { DeviceKeysContext, KeyMapContext } from "../../terminal/streams.ts";
 import { type AppBindings, bindingsFrom, NOTHING_SERVED } from "./bindings.ts";
+import { answerAsked, pressesOf } from "./frame-keys.ts";
 import { type AppKeyHandlers, appKeyHandlers, behindModal, listenForAppKeys } from "./listen.ts";
 import type { AppAction } from "./table.ts";
 
@@ -57,6 +58,11 @@ export function AppKeysProvider({
       ),
     [handlers],
   );
+  useEffect(() => {
+    const { userAgent } = navigator;
+    if (!isDesktop(userAgent)) return undefined;
+    return answerAsked(window, () => pressesOf(handlers, latest.current, isApple(userAgent)));
+  }, [handlers]);
   return (
     <Handlers value={handlers}>
       <Served value={served}>
