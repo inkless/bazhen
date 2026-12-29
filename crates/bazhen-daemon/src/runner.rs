@@ -60,11 +60,17 @@ pub(crate) struct Runner {
 }
 
 /// Keeps the daemon's own program, `exe`, in `dir`, and has `here` run that copy from then on. It is
-/// the largest of Bazhen's programs, and run only as a shell is asked again: no start waits for it.
+/// the largest of Bazhen's programs, and run only as a shell is asked again: no start waits for it. Nor
+/// does a stop, which would for a thread of the runtime's: a copy it cuts off is pruned by a later start.
 fn keep_own(here: Arc<env::Here>, exe: PathBuf, dir: PathBuf, uid: u32) {
-    drop(tokio::task::spawn_blocking(move || {
-        here.run_kept(kept_program::keep("bazhen-daemon", &exe, &dir, uid).path);
-    }));
+    let copying = std::thread::Builder::new()
+        .name("own-copy".to_owned())
+        .spawn(move || {
+            here.run_kept(kept_program::keep("bazhen-daemon", &exe, &dir, uid).path);
+        });
+    if let Err(err) = copying {
+        tracing::warn!("bazhen: the daemon's own program isn't kept: {err}");
+    }
 }
 
 /// The holder runtime, with the build installed for its new terminals, or why the daemon can't
@@ -181,8 +187,44 @@ pub(crate) async fn holders(startup: &Startup) -> Result<Runner, Refused> {
 #[cfg(test)]
 mod tests {
     use std::ffi::OsString;
+    use std::sync::mpsc;
+    use std::time::{Duration, Instant};
 
     use super::*;
+    use crate::testing::TempDir;
+
+    #[test]
+    fn a_daemon_that_stops_doesnt_wait_until_its_own_program_is_copied() {
+        let home = TempDir::new("own-copy");
+        let (exe, dir) = (home.path().join("exe"), home.path().join("daemon"));
+        // A copy of it stands still as it opens this, as on a disk that doesn't answer.
+        let made = std::process::Command::new("mkfifo").arg(&exe).status();
+        assert!(made.unwrap().success());
+        let here = Arc::new(env::Here::new(exe.clone()));
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let uid = rustix::process::getuid().as_raw();
+        runtime.block_on(async { keep_own(here, exe.clone(), dir.clone(), uid) });
+        let started = Instant::now();
+        let copying = || std::fs::read_dir(&dir).is_ok_and(|mut copies| copies.next().is_some());
+        while !copying() {
+            assert!(started.elapsed() < Duration::from_secs(5), "no copy began");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let (stopped, stop) = mpsc::channel();
+        std::thread::spawn(move || {
+            drop(runtime);
+            let _ = stopped.send(());
+        });
+        let stop = stop.recv_timeout(Duration::from_secs(2));
+        let still = copying();
+        // Lets the copy end, which refuses what isn't a regular file.
+        std::fs::OpenOptions::new().write(true).open(&exe).unwrap();
+        assert!(stop.is_ok(), "the runtime waited for the copy");
+        assert!(
+            still,
+            "the copy had ended, so nothing was there to wait for"
+        );
+    }
 
     #[test]
     fn runs_the_shell_shell_names_and_sh_for_one_that_isnt_a_full_path() {
