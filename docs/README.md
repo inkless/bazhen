@@ -23,9 +23,9 @@ New here? Start with the [README](../README.md).
 
 **From other devices**
 
-- [Opening Bazhen from another device](other-devices.md): which way to take, and pairing
-- [Another computer](remote.md): over SSH
-- [Caddy](caddy.md): from a phone, with HTTPS
+- [Opening Bazhen from another device](other-devices.md): a phone, a tablet or a computer, over SSH, and pairing
+- [Another computer](remote.md): the SSH port forward in full, and the desktop app
+- [Caddy](caddy.md): a domain of your own, which is less safe than SSH
 
 **Agents and tasks from a shell**
 

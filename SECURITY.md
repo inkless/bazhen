@@ -21,7 +21,8 @@ In scope:
 - The daemon's HTTP and WebSocket API, on its Unix socket and on `127.0.0.1`, the only address it
   listens on, over plain HTTP: the Host and Origin checks, pairing and paired devices, including
   requests a reverse proxy on the same machine forwards ([docs/caddy.md](docs/caddy.md)). The
-  daemon has no LAN listener and terminates no TLS itself ([docs/other-devices.md](docs/other-devices.md)).
+  daemon has no LAN listener and terminates no TLS itself. An SSH port forward is the recommended way in
+  from every other device ([docs/other-devices.md](docs/other-devices.md)).
 - The passes `bazhen remote app` gives the desktop app on another computer
   ([docs/remote.md](docs/remote.md#the-desktop-app-on-another-computer)): one that an agent gets, that
   stands where an agent can read it, or that counts after the device was removed.
@@ -49,6 +50,9 @@ Out of scope:
 - What a launcher's program does. An agent can start others through a launcher in `config.toml`
   only once a person has asked for a start through it as its entry stands, but Bazhen checks that entry
   alone, not the program it names, as with any program on the `PATH`.
-- A setup the docs refuse or warn against, such as a forwarder pointed at the web dev server.
+- A setup the docs refuse or warn against, such as a forwarder pointed at the web dev server, or a proxy
+  that is open to the internet or lets in more than your own devices. Behind such a proxy, pairing is the
+  only lock ([docs/other-devices.md](docs/other-devices.md#a-domain-of-your-own)). A way past pairing is in
+  scope, whatever the proxy.
 - A bug in a dependency, or in the Rust toolchain, that Bazhen's use of it doesn't expose.
   Report it upstream. If Bazhen does expose it, report it here too.

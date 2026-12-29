@@ -1,16 +1,34 @@
 # Opening Bazhen from another device
 
-Bazhen listens on `127.0.0.1` only, over plain HTTP, and never on your network. To reach it from
-elsewhere, bring a way of your own to that port:
+Bazhen listens on `127.0.0.1` only, over plain HTTP, and never on your network. To open it on a laptop, a
+phone or a tablet, forward a port to it over SSH. That needs no setting in Bazhen, and it is the way we
+recommend for every device:
 
-| From                         | Use                                                                         |
-| ---------------------------- | --------------------------------------------------------------------------- |
-| A laptop or another computer | A port forwarded over SSH: [Another computer](remote.md). Nothing to set up |
-| The same, on another network | The same, through Tailscale or another VPN                                  |
-| A phone or tablet            | Caddy, with HTTPS, on Bazhen's own computer: [Caddy](caddy.md)              |
+1. On the other device, forward its port 7900 to `127.0.0.1`, port 7900, on Bazhen's computer. From a computer:
 
-**A paired device can do anything you can.** Never put Bazhen on the public internet, and let the way in
-filter who reaches it, as Caddy's `remote_ip` does.
+   ```sh
+   ssh -N -L 127.0.0.1:7900:127.0.0.1:7900 <user>@<daemon-host>
+   ```
+
+   On a phone or tablet, an SSH app does it: see [below](#a-phone-or-tablet).
+
+2. Open `http://127.0.0.1:7900` in the browser there.
+3. [Pair](#pairing) the browser.
+
+`<daemon-host>` is Bazhen's computer, and `<user>` your account there. 7900 is Bazhen's port unless
+`bazhen status` says another. On another network, reach the computer's SSH port through Tailscale or another
+VPN. [Another computer](remote.md) says more: a port that is taken, what each part of the command is for, and
+the desktop app, which does all this by itself.
+
+**A paired device can do anything you can.** Never put Bazhen on the public internet.
+
+## A phone or tablet
+
+Use an SSH app that can forward a local port, with a login on Bazhen's computer. Give it the forward above:
+local port 7900, to `127.0.0.1`, port 7900. Keep it connected, and open `http://127.0.0.1:7900` in the browser.
+
+This was tried with Termius, on an iPhone and an iPad. On the iPad it once paused while Safari was in front:
+what was typed didn't show until one switched to Termius and back.
 
 ## Pairing
 
@@ -27,15 +45,22 @@ when you clear its data, pairs again. Bazhen's own computer tells you each time 
 To see or remove devices, open Devices in Settings, or run `bazhen devices` and
 `bazhen devices revoke <id>`, which also closes the views that device has open.
 
-A browser keeps its pairing by address, port included, so pair it at the address you will go on using.
+A browser keeps its pairing by address, port included, so always open `http://127.0.0.1:7900`.
+`http://localhost:7900` works too, but it is another address, and pairs by itself.
 The [desktop app](desktop-app.md) never needs to pair.
 
 **A paired browser's key isn't kept from programs that run as the same user,** your agents included. One
 that copies the key from the browser's files can do what that browser can, until you remove the device.
 
-## Giving Bazhen an address
+## A domain of your own
 
-Through a proxy, name the address exactly as the browser shows it: scheme, host and any port.
+> **SSH is safer, and what we recommend.** Over SSH, a stranger has to get past your SSH login and then
+> pairing. Through a proxy, whoever it lets in reaches the pairing page, so pairing is the only lock, and a
+> mistake in the proxy's setup lets in more people than you meant. So let in only your own devices, as Caddy's
+> `remote_ip` does, on your home network or a VPN, and never open it to the internet.
+
+Bazhen can also be opened at an address of your own, through a proxy with HTTPS on Bazhen's own computer:
+[Caddy](caddy.md) says how. Name the address exactly as the browser shows it: scheme, host and any port.
 
 ```toml
 [web]
