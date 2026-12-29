@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
+import { PING_EVERY_MS, type StreamEnv } from "../client/terminal-stream.ts";
 import { fakeCanvas } from "./canvas.fixture.ts";
 import { DEFAULT_KEY_MAP } from "./keymap.ts";
 import { BUILT_IN } from "./settings.ts";
@@ -51,10 +52,10 @@ const boundTo = (text: string): Look => ({ ...LOOK, keyMap: new Map([["ctrl+j", 
 const story = (name: string): unknown => Reflect.get(globalThis, name);
 
 /** A terminal open on the page and attached to a fake daemon's. */
-async function shown(look: Look) {
+async function shown(look: Look, env: StreamEnv = fakeStreams({ screen: "$ " })) {
   const parent = document.createElement("div");
   document.body.append(parent);
-  const view = showTerminal(fakeStreams({ screen: "$ " }), parent, {
+  const view = showTerminal(env, parent, {
     terminalId: "term_story",
     generation: 1,
     look,
@@ -144,5 +145,32 @@ it(
     view.hide();
     const after = shownSession(env, "term_story");
     expect([before, own === null, open, after]).toEqual([null, false, [own, null], null]);
+  },
+);
+
+it(
+  "leaves no timer of its stream running once the test that showed it is over",
+  { timeout: LIMIT_MS },
+  async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const streams = fakeStreams({ screen: "$ " });
+    const fired: number[] = [];
+    // After every `afterEach`, the one of all tests too, which ends them.
+    onTestFinished(() => {
+      fired.length = 0;
+      vi.advanceTimersByTime(PING_EVERY_MS);
+      vi.useRealTimers();
+      expect(fired).toEqual([]);
+    });
+    await shown(LOOK, {
+      ...streams,
+      setTimeout: (run, ms) =>
+        streams.setTimeout(() => {
+          fired.push(ms);
+          run();
+        }, ms),
+    });
+    vi.advanceTimersByTime(PING_EVERY_MS);
+    expect(fired).toContain(PING_EVERY_MS);
   },
 );

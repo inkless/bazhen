@@ -32,6 +32,35 @@ const asked = (path: string, frame: unknown) => {
   Reflect.set(globalThis, "storyRoom", room);
 };
 
+/** What ends each timer that a stream of a fake daemon has running. */
+const running = new Map<number, () => void>();
+
+/**
+ * A view off the page keeps its stream for minutes, so unmounting it ends none of these. After each
+ * test `tests/support/fast-check-setup.ts` does, by `storyEnds`: a story loads this file in a
+ * browser, where there is no Vitest to ask.
+ */
+Reflect.set(globalThis, "storyEnds", () => {
+  for (const end of running.values()) end();
+  running.clear();
+});
+
+function startTimer(run: () => void, ms: number): number {
+  // The clock it was started on, which a test may since have put back.
+  const clear = window.clearTimeout.bind(window);
+  const timer = window.setTimeout(() => {
+    running.delete(timer);
+    run();
+  }, ms);
+  running.set(timer, () => clear(timer));
+  return timer;
+}
+
+function endTimer(timer: number): void {
+  running.delete(timer);
+  window.clearTimeout(timer);
+}
+
 /**
  * Streams over a fake daemon, as a real one answers: a hello with a snapshot, an engage with the
  * lease, which a view that is hidden gives up, and what a driver types with its echo. A test reads
@@ -147,8 +176,8 @@ export function fakeStreams(scene: Scene): StreamEnv {
     },
     now: () => clock,
     random: () => 0,
-    setTimeout: (run, ms) => window.setTimeout(run, ms),
-    clearTimeout: (timer) => window.clearTimeout(timer),
+    setTimeout: startTimer,
+    clearTimeout: endTimer,
     visible: () => true,
     onVisibility: () => () => undefined,
     onOnline: () => () => undefined,
