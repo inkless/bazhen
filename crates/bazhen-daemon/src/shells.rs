@@ -275,6 +275,13 @@ pub(crate) struct ShellsDeps {
     /// With `shells.retype_last_command` on, what each new shell reports its lines with; without
     /// it, shells report nothing.
     pub(crate) integration: Option<Integration>,
+    /// How many of the shells' reports wait to be handled at most: as many as the socket serves
+    /// connections. The report routes are served there alone, and a connection has one request at a
+    /// time, so it is every report that can be waiting while its hook waits too. A hook that hangs up
+    /// frees its connection for another while its report still waits, so more can come behind a slow
+    /// store: those wait for room, and no more work than this is held. Nothing caps the rate on a
+    /// connection, so this is the bound.
+    pub(crate) reports_waiting: usize,
     /// Commands on shells and agents, one at a time by what each acts on, shared with the
     /// agents.
     pub(crate) turns: Arc<Turns>,
@@ -1824,6 +1831,7 @@ pub(crate) mod tests {
             Box::new(|_| {}),
         );
         let shells = Shells::new(ShellsDeps {
+            reports_waiting: 16,
             turns: Arc::default(),
             store: store.clone(),
             terminals: Arc::new(fake.clone()),
@@ -1890,6 +1898,7 @@ pub(crate) mod tests {
         /// new shells told to report with `integration`.
         pub(crate) fn again(&self, integration: Option<Integration>) -> Shells {
             Shells::new(ShellsDeps {
+                reports_waiting: 16,
                 turns: Arc::default(),
                 store: self.store.clone(),
                 terminals: Arc::new(self.fake.clone()),

@@ -21,14 +21,6 @@ use super::{ShellError, Shells};
 /// a forged time, can't keep every later report out.
 const AHEAD_MICROS: u64 = 60_000_000;
 
-/// How many reports wait for the keeper at most. The shells' report routes are served on the
-/// socket alone, which serves no more connections at once than this, each one request at a time,
-/// so it is every report that can be waiting while its hook waits too. A hook that hangs up frees its
-/// connection for another while its report still waits, so more can come behind a slow store:
-/// those wait for room, and no more work than this is held. Nothing caps the rate on a
-/// connection, so this is the bound.
-const WAITING_AT_MOST: usize = crate::accept::SOCKET_MAX;
-
 /// What a shell's integration reported, as its log names it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ReportKind {
@@ -103,10 +95,15 @@ pub(crate) struct Keeper {
 }
 
 impl Keeper {
-    /// Where reports are sent, the keeper started on `tracker` at the first.
-    fn jobs(&self, tracker: &TaskTracker, stop: &CancellationToken) -> &mpsc::Sender<Job> {
+    /// Where reports are sent, the keeper started on `tracker` at the first, with room for `most`.
+    fn jobs(
+        &self,
+        tracker: &TaskTracker,
+        stop: &CancellationToken,
+        most: usize,
+    ) -> &mpsc::Sender<Job> {
         self.jobs.get_or_init(|| {
-            let (jobs, taken) = mpsc::channel(WAITING_AT_MOST);
+            let (jobs, taken) = mpsc::channel(most);
             tracker.spawn(keep(taken, stop.clone()));
             jobs
         })
@@ -200,7 +197,11 @@ impl Shells {
             run: Box::pin(async move { answer.send(done.await).is_ok() }),
         };
         self.keeper
-            .jobs(&self.deps.tracker, &self.deps.stop)
+            .jobs(
+                &self.deps.tracker,
+                &self.deps.stop,
+                self.deps.reports_waiting,
+            )
             .send(job)
             .await
             .map_err(|_| {

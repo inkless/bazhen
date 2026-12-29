@@ -591,6 +591,7 @@ async fn shells(
         on_close: crate::layer::OnCloses::of(store, startup.layers).map_err(Refused::Said)?,
     }));
     let shells = Shells::new(ShellsDeps {
+        reports_waiting: accept::SOCKET_MAX,
         turns,
         store: store.clone(),
         terminals: runner.terminals,
@@ -2066,6 +2067,7 @@ mod tests {
         };
         let (kept, gone) = runtime().block_on(async {
             let before = Shells::new(ShellsDeps {
+                reports_waiting: accept::SOCKET_MAX,
                 turns: Arc::default(),
                 store: store.clone(),
                 terminals: Arc::new(fake.clone()),
@@ -2442,6 +2444,7 @@ mod tests {
                 ..faked(&startup)
             };
             let before = Shells::new(ShellsDeps {
+                reports_waiting: accept::SOCKET_MAX,
                 turns: Arc::default(),
                 store: store.clone(),
                 terminals: Arc::clone(&runner.terminals),
@@ -2508,6 +2511,7 @@ mod tests {
             ..faked(startup)
         };
         let shells = Shells::new(crate::shells::ShellsDeps {
+            reports_waiting: accept::SOCKET_MAX,
             turns: Arc::default(),
             store: store.clone(),
             terminals: runner.terminals,
@@ -3247,6 +3251,7 @@ printf '{"is_error":false,"result":"%s %s"}' "${FROM_RC-none}" "${REFRESHED-none
             ..faked(&startup)
         };
         let shells = Shells::new(crate::shells::ShellsDeps {
+            reports_waiting: accept::SOCKET_MAX,
             turns: Arc::default(),
             store: store.clone(),
             terminals: runner.terminals,
@@ -3319,6 +3324,7 @@ printf '{"is_error":false,"result":"%s %s"}' "${FROM_RC-none}" "${REFRESHED-none
             ..faked(&startup)
         };
         let shells = Shells::new(crate::shells::ShellsDeps {
+            reports_waiting: accept::SOCKET_MAX,
             turns: Arc::default(),
             store: f.store.clone(),
             terminals: runner.terminals,

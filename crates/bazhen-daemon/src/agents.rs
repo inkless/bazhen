@@ -2585,6 +2585,7 @@ pub(crate) mod tests {
         /// Shells on the agents' own runtime, store, budget and turns, as serve.rs builds them.
         pub(crate) fn shells(&self) -> Arc<crate::shells::Shells> {
             Arc::new(crate::shells::Shells::new(crate::shells::ShellsDeps {
+                reports_waiting: crate::accept::SOCKET_MAX,
                 turns: Arc::clone(&self.agents.deps.turns),
                 store: self.store.clone(),
                 terminals: Arc::new(self.fake.clone()),
