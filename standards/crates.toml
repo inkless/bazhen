@@ -182,6 +182,9 @@ feature = ["holders", "packed-page", "sandbox-tripwire", "schema", "testing"]
 "scripts/release-archive.sh" = """\
   leaves the builder's folders out of a release's programs, by --remap-path-prefix alone; no gate \
   builds through it"""
+"scripts/build-rust-tests.sh" = """\
+  empties the wrappers as the test gate does, so that the gate finds its own build there and makes \
+  none; the gate still runs the tests"""
 "crates/bazhen-standards/src/flags.rs" = "names them to find them, and plants them to check they are found"
 "crates/bazhen-standards/src/configs.rs" = "pins the cargo config and scripts/xtask.sh, which override the wrappers"
 "scripts/check-standards.test.ts" = "plants them to check they are found"

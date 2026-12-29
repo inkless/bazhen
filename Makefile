@@ -207,6 +207,11 @@ test-rust: ## The Rust tests, less those that signal processes
 test-rust-all: ## The Rust tests, those that signal processes too: a sandbox only
 	exec scripts/xtask.sh capped --memory 6G --time 30m -- scripts/xtask.sh xtask gate test-all $(value ARGS)
 
+# For CI's small Macs, before test-rust-all, which then finds all of it built.
+.PHONY: build-rust-tests
+build-rust-tests: ## Builds the Rust tests, the daemon's last and alone, so that the build stays small
+	exec scripts/xtask.sh capped --memory 6G --time 30m -- scripts/build-rust-tests.sh $(value ARGS)
+
 .PHONY: coverage-rust
 coverage-rust: ## Which code the Rust tests run, less those that signal processes, in target/coverage/rust: on demand, no gate
 	$(MAKE) install
