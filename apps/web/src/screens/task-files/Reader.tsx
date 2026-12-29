@@ -5,7 +5,6 @@ import { Icon } from "@bazhen/web-ui/Icon.tsx";
 import { Popover } from "@bazhen/web-ui/Popover.tsx";
 import { Sheet } from "@bazhen/web-ui/Sheet.tsx";
 import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
-import { bringIntoSight, scrollerOf, topIn } from "@bazhen/web-ui/scroller.ts";
 import {
   Fragment,
   type ReactNode,
@@ -23,7 +22,6 @@ import {
   type Going,
   LinksTaken,
   openOver,
-  RouteLink,
   useLinksTaken,
   useOver,
   useRecalled,
@@ -50,11 +48,9 @@ import type { NotebookFolder } from "../../subjects/task-files.ts";
 import { ago } from "../fleet/line.ts";
 import { useNotebookChoices } from "../notebook/choices.tsx";
 import { fileName } from "../page-name.ts";
-import { MORE } from "./FilesSection.tsx";
 import { Answers } from "./Answers.tsx";
 import { answerTo, answersIn, picksIn } from "./answering.ts";
 import { isPicture, kindOf, sizeOf } from "./files.ts";
-import { fileRoute } from "./folder.ts";
 import { Markdown } from "./Markdown.tsx";
 import { Frame, doesEmpty } from "./Frame.tsx";
 import { useHeadings } from "./headings.ts";
@@ -91,8 +87,8 @@ export type ReaderProps = {
   aside?: ReactNode;
   /** What can be done with the file, at the end of its line. */
   tools?: ReactNode;
-  /** Stands in place of the folder's files: beside the page, or in the list its name opens. */
-  beside?: { readonly page: ReactNode; readonly over: ReactNode };
+  /** The files to choose from: beside the page, null where they never are, and in the list its name opens. */
+  beside: { readonly page: ReactNode; readonly over: ReactNode };
   /** Whose the file is, where what it asks to decide can be answered beside it. */
   answersOf?: Pick<NotebookFolder, "task" | "project">;
 };
@@ -220,7 +216,7 @@ export function Reader(props: ReaderProps) {
   const [covered, setCovered] = useState(0);
   // Only where the files beside it are the notebook's, which has the screen for itself, and in a
   // window with room for any of it.
-  const hasRoom = beside !== undefined && size !== "compact";
+  const hasRoom = beside.page !== null && size !== "compact";
   const mayFocus = hasRoom && size !== "medium";
   const focus = mayFocus ? layout.focus : null;
   const hasOutline = headings.length > 0 && focus === null;
@@ -270,17 +266,19 @@ export function Reader(props: ReaderProps) {
     <article
       ref={article}
       className="reader"
-      data-beside={beside !== undefined || undefined}
+      data-beside={beside.page !== null || undefined}
       data-focus={focus !== null || undefined}
       aria-label={called}
     >
       <header className="reader-head">
         {back}
         <div className="reader-title">
-          {list.files.length > 1 || beside !== undefined ? (
+          {list.files.length > 1 || beside.page !== null ? (
             <h1>
               <span className="reader-wide">{breaking(called)}</span>
-              <FileChoice size={size} list={list} path={called} place={shownAt} beside={beside} />
+              <FileChoice size={size} path={called} place={shownAt}>
+                {beside.over}
+              </FileChoice>
             </h1>
           ) : (
             <h1>{breaking(called)}</h1>
@@ -330,28 +328,15 @@ export function Reader(props: ReaderProps) {
         className="reader-room"
         style={covered === 0 ? undefined : { paddingBlockEnd: covered }}
       >
-        {beside === undefined ? (
-          <nav className="reader-files" aria-label="Files beside it">
-            <ul>
-              {list.files.map((one) => (
-                <li key={one.path}>
-                  <FileLink file={one} />
-                </li>
-              ))}
-            </ul>
-            {list.more && <p>{MORE}</p>}
+        {beside.page !== null && files !== null && (
+          <nav
+            className="reader-files"
+            aria-label="Files beside it"
+            style={{ inlineSize: files.width }}
+          >
+            <div className="reader-tree">{beside.page}</div>
+            {files.edge}
           </nav>
-        ) : (
-          files !== null && (
-            <nav
-              className="reader-files"
-              aria-label="Files beside it"
-              style={{ inlineSize: files.width }}
-            >
-              <div className="reader-tree">{beside.page}</div>
-              {files.edge}
-            </nav>
-          )
         )}
         <LinksTaken value={take}>
           <ScrollPane key={shownAt} label={called}>
@@ -480,19 +465,6 @@ const breaking = (path: string) =>
     </Fragment>
   ));
 
-const FileLink = ({ file }: { file: FolderFile }) => (
-  <RouteLink to={fileRoute(file)} className="reader-file">
-    <FileLabel path={file.path} />
-  </RouteLink>
-);
-
-const FileLabel = ({ path }: { path: string }) => (
-  <>
-    <Icon name="file-text" size="sm" />
-    <span>{breaking(path)}</span>
-  </>
-);
-
 type OutlineProps = {
   headings: readonly Heading[];
   onHeading: (slug: string) => void;
@@ -574,57 +546,21 @@ function WhileDrawn({ onGone }: { onGone: () => void }) {
   return null;
 }
 
-type FilesOverProps = Pick<ReaderProps, "list"> & { path: string; onStay: () => void };
-
-/** The folder's files over the page, the one at `path` that is open in sight; picked, it stays open. */
-function FilesOver({ list, path, onStay }: FilesOverProps) {
-  const open = useRef<HTMLButtonElement>(null);
-  useLayoutEffect(() => {
-    const { current: row } = open;
-    const pane = row && scrollerOf(row);
-    if (pane) bringIntoSight(pane, topIn(pane, row), row.clientHeight);
-  }, []);
-  return (
-    <>
-      <ul>
-        {list.files.map((one) => (
-          <li key={one.path}>
-            {one.path === path ? (
-              <button
-                ref={open}
-                type="button"
-                className="reader-file"
-                aria-current="page"
-                onClick={onStay}
-              >
-                <FileLabel path={path} />
-              </button>
-            ) : (
-              <FileLink file={one} />
-            )}
-          </li>
-        ))}
-      </ul>
-      {list.more && <p>{MORE}</p>}
-    </>
-  );
-}
-
 /**
  * The file's name in a room with no list beside, which opens the list to choose another from. It is
  * open from the start where the person asked for all of the folder's files.
  */
 function FileChoice({
   size,
-  list,
   path,
   place,
-  beside,
-}: Pick<ReaderProps, "size" | "list"> & {
+  children,
+}: Pick<ReaderProps, "size"> & {
   path: string;
   /** Its path in the notebook. */
   place: string;
-  beside: ReaderProps["beside"] | undefined;
+  /** The list. */
+  children: ReactNode;
 }) {
   /** The file it was opened at, so going to another closes it. */
   const [openAt, setOpenAt] = useState<string | null>(null);
@@ -661,12 +597,13 @@ function FileChoice({
       }
     });
   }, []);
+  const isTaken = useLinksTaken();
   /** The page that is open is there under the list. Another takes focus, which its row lets go of. */
-  const take = (to: Route) => {
+  const take = (to: Route, going: Going) => {
     const isThis = to.name === "notebook-file" && to.path === place;
     if (isThis) setOpenAt(null);
     else if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-    return isThis;
+    return isThis || isTaken(to, going);
   };
   const end = path.lastIndexOf("/") + 1;
   return (
@@ -686,21 +623,13 @@ function FileChoice({
       </button>
       <OverPage
         size={size}
-        title={
-          beside !== undefined || list.more || list.files.length === 1
-            ? "Files"
-            : `All ${list.files.length} files`
-        }
+        title="Files"
         under={button}
         isOpen={isOpen}
         onOpenChange={(isNowOpen) => setOpenAt(isNowOpen ? place : null)}
       >
         <div className="reader-files-over">
-          {beside === undefined ? (
-            <FilesOver list={list} path={path} onStay={() => setOpenAt(null)} />
-          ) : (
-            <LinksTaken value={take}>{beside.over}</LinksTaken>
-          )}
+          <LinksTaken value={take}>{children}</LinksTaken>
           <WhileDrawn onGone={onGone} />
         </div>
       </OverPage>

@@ -454,9 +454,9 @@ for (const { on, use } of [
       const file = page.getByRole("article", { name: path });
       const large = file.getByRole("link", { name: "Open in the notebook" });
       const name = file.getByRole("button", { name: `${path}, choose another file` });
-      const list = page.getByRole("dialog", { name: "All 2 files" });
+      const list = page.getByRole("dialog", { name: "Files" });
       const close = async () => {
-        await list.getByRole("button", { name: path }).press("Enter");
+        await list.getByRole("link", { name: path.slice("notes/".length) }).press("Enter");
         await expect(list).toHaveCount(0);
       };
 
@@ -533,9 +533,11 @@ test("floats the files and the outline of a file in Details under their buttons,
   await details.getByRole("link", { name: "handoffs/33.md" }).click();
   const choose = (name: string) =>
     details.getByRole("button", { name: `${name}, choose another file` });
-  const list = page.getByRole("dialog", { name: "All 35 files" });
+  const list = page.getByRole("dialog", { name: "Files" });
   await choose("handoffs/33.md").click();
-  // The oldest is the last, so it is scrolled to.
+  await expect(list.getByRole("link", { name: "33.md" })).toBeInViewport({ ratio: 1 });
+  // It is after every file of the folder that is open, so it is scrolled to.
+  await list.getByRole("row", { name: "33.md" }).press("End");
   await list.getByRole("link", { name: "plan.md" }).click();
   await expect(list).toHaveCount(0);
   await expect(details.getByRole("region", { name: "plan.md" })).toBeFocused();
@@ -546,7 +548,7 @@ test("floats the files and the outline of a file in Details under their buttons,
   const before = await places();
   const button = await choose("plan.md").boundingBox();
   await choose("plan.md").click();
-  await expect(list.getByRole("button", { name: "plan.md" })).toBeInViewport({ ratio: 1 });
+  await expect(list.getByRole("link", { name: "plan.md" })).toBeInViewport({ ratio: 1 });
   expect(await places()).toEqual(before);
   const box = await list.boundingBox();
   expect(box?.y).toBeGreaterThanOrEqual((button?.y ?? 0) + (button?.height ?? 0));

@@ -23,7 +23,7 @@ export type Page = {
 export type BesideProps = Page & Stood;
 
 /** Where the list stands: the folder it starts at, those open in it, and the page beside it. */
-type Standing = {
+export type Standing = {
   readonly top: string;
   readonly open: ReadonlySet<string>;
   readonly place: string;
@@ -39,10 +39,10 @@ const at = (top: string, place: string, open: Iterable<string> = []): Standing =
 });
 
 /** Where a list stands, and what puts it elsewhere. */
-type Stood = { stands: Standing; stand: (stands: Standing) => void };
+export type Stood = { stands: Standing; stand: (stands: Standing) => void };
 
 /** The path of the folder that a list starts at of itself: what a page in `folder` belongs to. */
-const ownOf = (folder: NotebookFolder) => stepsTo(folder).at(-1)?.path ?? "";
+export const ownOf = (folder: NotebookFolder) => stepsTo(folder).at(-1)?.path ?? "";
 
 /**
  * Where the files beside a page stand: at what the page belongs to, and then where the person put them
@@ -50,15 +50,15 @@ const ownOf = (folder: NotebookFolder) => stepsTo(folder).at(-1)?.path ?? "";
  * list, which a narrow window takes away.
  */
 export function useStanding(
-  page: Page | undefined,
+  page: (Pick<Page, "place" | "isRead"> & { own: string }) | undefined,
 ): Omit<Stood, "stands"> & { stands: Standing | null } {
   const [stands, stand] = useState<Standing | null>(null);
   if (page === undefined || page.place === stands?.place) return { stands, stand };
-  const { folder, place, isRead } = page;
+  const { own, place, isRead } = page;
   const isInside = stands !== null && isIn(place, stands.top);
   // What a page outside belongs to isn't known before it is read.
   if (!isInside && !isRead) return { stands, stand };
-  const now = isInside ? at(stands.top, place, stands.open) : at(ownOf(folder), place);
+  const now = isInside ? at(stands.top, place, stands.open) : at(own, place);
   stand(now);
   return { stands: now, stand };
 }
@@ -82,7 +82,7 @@ export const Beside = (props: BesideProps) => (
  * they are drawn.
  */
 export function BesideOnPhone({ now, ...page }: Page & { now: number }) {
-  const { stands, stand } = useStanding(page);
+  const { stands, stand } = useStanding({ ...page, own: ownOf(page.folder) });
   if (stands === null) return null;
   return (
     <Above {...page} stands={stands} stand={stand} at={stands.into}>
@@ -135,7 +135,7 @@ function Above({
   );
 }
 
-function WholeTree({
+export function WholeTree({
   stands: { top, open, place },
   onOpenChange,
 }: {
@@ -143,7 +143,9 @@ function WholeTree({
   onOpenChange: (open: ReadonlySet<string>) => void;
 }) {
   const tree = useTree({ top: { at: top }, open, place });
-  return <NotebookTree tree={tree} label="Files" open={open} onOpenChange={onOpenChange} />;
+  return (
+    <NotebookTree tree={tree} label="Files" place={place} open={open} onOpenChange={onOpenChange} />
+  );
 }
 
 const NONE_OPEN: ReadonlySet<string> = new Set();
@@ -151,7 +153,7 @@ const NONE_OPEN: ReadonlySet<string> = new Set();
 type OneFolderProps = { stands: Standing; onInto: (path: string) => void; now: number };
 
 /** One folder of the list, the page's own at first, with the way out of it up to where the list starts. */
-function OneFolder({ stands: { top, place, into: path }, onInto, now }: OneFolderProps) {
+export function OneFolder({ stands: { top, place, into: path }, onInto, now }: OneFolderProps) {
   const tree = useTree({ top: { at: path }, open: NONE_OPEN, place, now });
   const up = above(path);
   const box = useRef<HTMLDivElement>(null);
@@ -174,7 +176,7 @@ function OneFolder({ stands: { top, place, into: path }, onInto, now }: OneFolde
         </div>
       )}
       <div ref={box}>
-        <FolderRows tree={tree} onInto={onInto} />
+        <FolderRows tree={tree} onInto={onInto} place={place} />
       </div>
     </>
   );

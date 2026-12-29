@@ -1,7 +1,7 @@
 import { EmptyState } from "@bazhen/web-ui/EmptyState.tsx";
 import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
 import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
-import { type ReactNode, useLayoutEffect, useRef } from "react";
+import { type ReactNode, useLayoutEffect, useMemo, useRef } from "react";
 import {
   dropFile,
   type Going,
@@ -16,9 +16,20 @@ import type { Route, RouteOf } from "../../shell/routes.ts";
 import { scrollPaneIn } from "../../shell/ScrollPane.tsx";
 import type { SizeClass } from "../../shell/Shell.tsx";
 import { WayBack } from "../../shell/WayBack.tsx";
-import { type Folder, type FolderFiles, type Read, placeOf } from "../../subjects/task-files.ts";
+import {
+  type Folder,
+  type FolderFile,
+  type FolderFiles,
+  type Read,
+  placeOf,
+  useNotebookFile,
+} from "../../subjects/task-files.ts";
 import { inTerminal } from "../../terminal/focus.ts";
 import { fileName } from "../page-name.ts";
+import { isMissing } from "./agent.ts";
+import { useStanding } from "../notebook/Beside.tsx";
+import { InFolder } from "../notebook/InFolder.tsx";
+import { isIn } from "../notebook/steps.ts";
 import { NOT_LISTED, OpenFile, unlisted } from "../task-files/FileOf.tsx";
 import "./agent-task.css";
 
@@ -47,7 +58,10 @@ export type FilesInPlaceProps = {
 export function FilesInPlace({ agentId, folders, size, now, children }: FilesInPlaceProps) {
   const route = useRoute();
   const path = route?.name === "agent" && route.id === agentId ? route.file : undefined;
-  const found = path === undefined ? undefined : fileAt(path, folders);
+  const { found, isLookedFor, isGone } = useFileAt(path, folders);
+  const { stands, stand } = useStanding(
+    found && { own: topOf(found.file), place: placeOf(found.file), isRead: true },
+  );
   const agent: RouteOf<"agent"> = { name: "agent", id: agentId };
   const from = useCameFrom();
   /** The file whose link opened this one, which is behind it. */
@@ -58,11 +72,11 @@ export function FilesInPlace({ agentId, folders, size, now, children }: FilesInP
     recalled: isRecalled ? path : undefined,
     // Not where only what was listed before they left has it: it may be gone since.
     isFound: found !== undefined && found.files.status !== "reading",
-    areListed: folders.every(({ files }) => files.status === "ready"),
+    areListed: !isLookedFor && folders.every(({ files }) => files.status === "ready"),
   });
   const { box, openerRef } = useFocusMoved(path, { isDrawn: found !== undefined, isRecalled });
   const take = (to: Route, going: Going) => {
-    if (to.name === "notebook-file" && fileAt(to.path, folders) !== undefined) {
+    if (to.name === "notebook-file" && folderAt(to.path, folders) !== undefined) {
       if (path === undefined) openerRef.current = document.activeElement;
       navigateWithin({ ...agent, file: to.path }, going);
       return true;
@@ -77,13 +91,23 @@ export function FilesInPlace({ agentId, folders, size, now, children }: FilesInP
         {path !== undefined && (
           <div className="agent-file">
             {found === undefined ? (
-              <NoFile agent={agent} path={path} folders={folders} />
+              <NoFile
+                agent={agent}
+                path={path}
+                folders={folders}
+                isLookedFor={isLookedFor}
+                isGone={isGone}
+              />
             ) : (
               <OpenFile
                 list={found.list}
                 file={found.file}
                 problem={unlisted(found.folder, found.files)}
                 name={found.name}
+                beside={{
+                  page: null,
+                  over: stands && <InFolder size={size} now={now} stands={stands} stand={stand} />,
+                }}
                 size={size}
                 now={now}
                 back={
@@ -122,15 +146,19 @@ type NoFileProps = {
   agent: Route;
   path: string;
   folders: readonly ShownFolder[];
+  /** Whether it is asked for by itself, as no list has it. */
+  isLookedFor: boolean;
+  /** Whether it was, and isn't there. */
+  isGone: boolean;
 };
 
-/** In the file's place while the lists that may name it are read, or once none of them does. */
-function NoFile({ agent, path, folders }: NoFileProps) {
-  if (folders.some(({ files }) => files.status === "reading")) {
+/** In the file's place while what may name it is read, or once nothing does. */
+function NoFile({ agent, path, folders, isLookedFor, isGone }: NoFileProps) {
+  if (isLookedFor || folders.some(({ files }) => files.status === "reading")) {
     return <Skeleton label="Loading the file" />;
   }
   const problems = folders.flatMap(({ folder, files }) => unlisted(folder, files) ?? []);
-  const isCut = folders.some(({ files }) => "data" in files && files.data?.more);
+  const isCut = !isGone && folders.some(({ files }) => "data" in files && files.data?.more);
   return (
     <>
       {problems.map((problem) => (
@@ -146,14 +174,45 @@ function NoFile({ agent, path, folders }: NoFileProps) {
   );
 }
 
-/** The file at `path` of the notebook and the one of `folders` it is in, if it is in one. */
-function fileAt(path: string, folders: readonly ShownFolder[]) {
-  for (const shown of folders) {
-    const list = "data" in shown.files ? shown.files.data : undefined;
-    const file = list?.files.find((one) => placeOf(one) === path);
-    if (list !== undefined && file !== undefined) return { ...shown, list, file };
-  }
-  return undefined;
+/** The path in the notebook of the folder that `file` is listed in. */
+const topOf = (file: FolderFile) => placeOf(file).slice(0, -(file.path.length + 1));
+
+const listOf = ({ files }: ShownFolder) => ("data" in files ? files.data : undefined);
+
+/** The one of `folders` that lists the file at `path` of the notebook, or else that it would be in. */
+function folderAt(path: string, folders: readonly ShownFolder[]) {
+  const isListed = (shown: ShownFolder) =>
+    listOf(shown)?.files.some((one) => placeOf(one) === path);
+  const holds = (shown: ShownFolder) => {
+    const first = listOf(shown)?.files[0];
+    return first !== undefined && isIn(path, topOf(first));
+  };
+  return folders.find(isListed) ?? folders.find(holds);
+}
+
+/**
+ * The file at `path` of the notebook, and the one of `folders` it is in, if it is in one. A list ends
+ * at so many files and is a while old, so a file it doesn't name is asked for by itself.
+ */
+function useFileAt(path: string | undefined, folders: readonly ShownFolder[]) {
+  const shown = path === undefined ? undefined : folderAt(path, folders);
+  const list = shown && listOf(shown);
+  const listed = list?.files.find((one) => placeOf(one) === path);
+  const isAsked = shown !== undefined && listed === undefined;
+  const read = useNotebookFile(path ?? "", isAsked);
+  const answer = isAsked && "data" in read ? read.data : undefined;
+  const asked = useMemo(() => {
+    const file = answer?.folder.files.find(({ address }) => address === answer.address);
+    if (list === undefined || file === undefined) return undefined;
+    return { file, list: { files: [...list.files, file], more: true } };
+  }, [answer, list]);
+  const inList = list && listed && { file: listed, list };
+  const at = inList ?? asked;
+  return {
+    found: shown && at && { ...shown, ...at },
+    isLookedFor: isAsked && read.status === "reading",
+    isGone: isAsked && read.status === "failed" && isMissing(read.code ?? null),
+  };
 }
 
 type Recalled = {

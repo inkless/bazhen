@@ -3,6 +3,8 @@ import type { ReactNode } from "react";
 import { useSizeClass } from "../../shell/size.ts";
 import { FakeApp } from "../app.fixture.tsx";
 import { NOW } from "../fleet/fleet.fixture.ts";
+import { useStanding } from "../notebook/Beside.tsx";
+import { InFolder } from "../notebook/InFolder.tsx";
 import { OpenFile } from "./FileOf.tsx";
 import { NotebookFileScreen } from "./NotebookFileScreen.tsx";
 import { PLAN, fileAt, shelving } from "./task-files.fixture.ts";
@@ -42,13 +44,16 @@ const InDetails = ({ press, children }: { press: string; children: ReactNode }) 
   </FakeApp>
 );
 
+const OWN = "tasks/LK-214";
+
 const CHOOSE = "plan.md, choose another file";
 
-/** The files of a folder, as an agent's Details list them. */
+/** The files of one folder, as an agent's Details list them. */
 export const Files = () => {
   const size = useSizeClass();
   const file = FILES[PLAN_AT];
-  if (file === undefined) return null;
+  const { stands, stand } = useStanding({ own: OWN, place: `${OWN}/plan.md`, isRead: true });
+  if (file === undefined || stands === null) return null;
   return (
     <InDetails press={CHOOSE}>
       <OpenFile
@@ -56,6 +61,10 @@ export const Files = () => {
         file={file}
         size={size}
         name="Sync conflicts"
+        beside={{
+          page: null,
+          over: <InFolder size={size} now={NOW} stands={stands} stand={stand} />,
+        }}
         back={null}
         now={NOW}
       />

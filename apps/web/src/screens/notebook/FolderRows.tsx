@@ -13,10 +13,12 @@ export type FolderRowsProps = {
   tree: LiveTree;
   /** Goes into the folder at a path; without it each has a page of its own. */
   onInto?: ((path: string) => void) | undefined;
+  /** The page that is open, by its path in the notebook. */
+  place?: string;
 };
 
 /** What is directly in one folder, for a room too narrow for a tree: a folder is gone into. */
-export function FolderRows({ tree: { rows, showMore }, onInto }: FolderRowsProps) {
+export function FolderRows({ tree: { rows, showMore }, onInto, place }: FolderRowsProps) {
   const listed = rows.filter(({ is }) => is !== "note" && is !== "action");
   return (
     <>
@@ -24,7 +26,7 @@ export function FolderRows({ tree: { rows, showMore }, onInto }: FolderRowsProps
         <ul className="task-rows">
           {listed.map((row) => (
             <li key={row.id}>
-              <FolderRow row={row} onInto={onInto} />
+              <FolderRow row={row} onInto={onInto} place={place} />
             </li>
           ))}
         </ul>
@@ -49,7 +51,13 @@ export function FolderRows({ tree: { rows, showMore }, onInto }: FolderRowsProps
   );
 }
 
-function FolderRow({ row, onInto }: { row: PageTreeRow; onInto: FolderRowsProps["onInto"] }) {
+type FolderRowProps = {
+  row: PageTreeRow;
+  onInto: FolderRowsProps["onInto"];
+  place: string | undefined;
+};
+
+function FolderRow({ row, onInto, place }: FolderRowProps) {
   const { is, id, label, lead, aside } = row;
   const inner = (
     <>
@@ -63,7 +71,13 @@ function FolderRow({ row, onInto }: { row: PageTreeRow; onInto: FolderRowsProps[
       {is === "folder" && <Icon name="chevron-right" size="sm" />}
     </>
   );
-  if (is === "page") return <PageLink path={id}>{inner}</PageLink>;
+  if (is === "page") {
+    return (
+      <PageLink path={id} isOpen={id === place}>
+        {inner}
+      </PageLink>
+    );
+  }
   if (is !== "folder") {
     return (
       <div className="folder-row" data-off>
@@ -91,8 +105,10 @@ function FolderRow({ row, onInto }: { row: PageTreeRow; onInto: FolderRowsProps[
   );
 }
 
-const PageLink = ({ path, children }: { path: string; children: ReactNode }) => (
-  <RouteLink to={{ name: "notebook-file", path }} className="folder-row">
+type PageLinkProps = { path: string; isOpen: boolean; children: ReactNode };
+
+const PageLink = ({ path, isOpen, children }: PageLinkProps) => (
+  <RouteLink to={{ name: "notebook-file", path }} className="folder-row" isWithin={isOpen}>
     {children}
   </RouteLink>
 );

@@ -804,7 +804,10 @@ the notebook, and Back there to the agent with the file still open.
 agent's task and the agent each have a folder, so a reload, a link and the browser's Back show the same
 (`screens/agent/FilesInPlace.tsx`). It says what is seen: coming to it opens Details, and hiding them, or
 showing another panel in their place, goes to the agent's own address. Details that
-only give way to a narrower window keep it. To the shell it is the same place as the agent
+only give way to a narrower window keep it. Its name opens the files of the
+folder it is in, that one alone, as the notebook lists them (`screens/notebook/InFolder.tsx`), and one picked
+there opens in the same place. The folder's list ends at 500 files, so one it doesn't name is asked for by
+itself. To the shell it is the same place as the agent
 (`useMove`), so opening a file or going back from it leaves Details at full size, and puts away nothing
 that is open over the page; `navigateWithin` makes such a move. Going to the agent itself, from the fleet
 say, brings its terminal in view, and leaves a file that is open there open.

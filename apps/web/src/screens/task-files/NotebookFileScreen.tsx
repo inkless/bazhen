@@ -17,7 +17,7 @@ import {
 } from "../../subjects/task-files.ts";
 import { isMissing } from "../agent/agent.ts";
 import { useClock } from "../live.ts";
-import { Beside, BesideOnPhone, useStanding } from "../notebook/Beside.tsx";
+import { Beside, BesideOnPhone, ownOf, useStanding } from "../notebook/Beside.tsx";
 import { useNotebookChoices } from "../notebook/choices.tsx";
 import { useNameOf } from "../page-name.ts";
 import { NOT_LISTED, OpenFile } from "./FileOf.tsx";
@@ -49,7 +49,7 @@ export function NotebookFileScreen({ path, size, now }: NotebookFileScreenProps)
   const back = useWayBack(folder?.task ?? null);
   const place = isRead && address !== undefined ? placeOf({ address }) : path;
   const shown = folder && { folder, place, isRead };
-  const { stands, stand } = useStanding(shown);
+  const { stands, stand } = useStanding(shown && { ...shown, own: ownOf(shown.folder) });
   useEffect(() => {
     if (place !== path) navigate({ name: "notebook-file", path: place }, { replace: true });
   }, [place, path]);
