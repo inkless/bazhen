@@ -109,7 +109,7 @@ fn finds_the_shells_of_a_daemon_whose_socket_was_removed_once_that_is_ended_as_t
     let mut daemon = Daemon::by_cli_on_xdg(None).unwrap();
     daemon.restart().unwrap();
     let shell = daemon.open_shell(serde_json::json!({})).unwrap();
-    // As a logout removes `$XDG_RUNTIME_DIR` and a login makes it anew.
+    // The socket goes with its folder, which is there again for the next start.
     let runtime = daemon.home.join("run time");
     std::fs::remove_dir_all(&runtime).unwrap();
     DirBuilder::new().mode(0o700).create(&runtime).unwrap();
