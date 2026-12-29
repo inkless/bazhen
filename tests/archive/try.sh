@@ -39,7 +39,7 @@ tar -xzf "$1" -C "$work/unpacked"
 name=$(basename "$1" .tar.gz)
 folder=$work/unpacked/$name
 [ "$(ls "$work/unpacked")" = "$name" ] || fail "it holds $(ls "$work/unpacked"), not only $name"
-files=$(cd "$folder" && LC_ALL=C ls -A | tr '\n' ' ')
+files=$(cd "$folder" && for file in * .[!.]*; do if [ -e "$file" ]; then printf '%s ' "$file"; fi; done)
 [ "$files" = "bazhen bazhen-daemon bazhen-holder bazhen-hook install.json licences.txt " ] ||
   fail "its folder holds $files"
 ok "unpacked as $(id -un) on $(uname -sm)"
@@ -150,7 +150,7 @@ left() {
   if [ -d /proc/self ]; then
     for exe in /proc/[0-9]*/exe; do readlink "$exe" 2>/dev/null || true; done | grep "^$work/" || true
   else
-    ps -axo command= | grep "^$work/" || true
+    ps -axo command= | awk -v at="$work/" 'index($0, at) == 1'
   fi
 }
 nothing_left() {
