@@ -407,7 +407,8 @@ is. `make web-build` packs its build into one file, `apps/web/dist.pack`, each f
 `make build-daemon-packed` runs the kill check on that file (`scripts/page-check.ts`): it reads
 every script in the page for a signal sent, a kill typed into a shell or a program started, refuses
 `eval` and `new Function`, and searches every file for the names of Node's ways to do either. It
-stops at what it finds, and at a file it can't read or doesn't know. Three word lists the code view
+stops at what it finds, and at a file it can't read or doesn't know. The one kind of picture it knows
+beside an SVG is a PNG, which has to begin as one. Three word lists the code view
 colours languages by hold the word `kill`, and pass by their exact text. The bytes it checked are
 what the daemon's `packed-page` feature then takes in. CI runs the check on every change that
 reaches the client, too. A daemon built in a checkout any other way serves the checkout's

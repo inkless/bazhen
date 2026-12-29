@@ -13,6 +13,9 @@ import { rawSignalCalls, startsKill, tsCode } from "./signal-paths.ts";
 
 /** The files that run nothing, by their names' ends: searched for `NAMES` alone. */
 const INERT = /(?:\.(?:css|txt|webmanifest|woff2)|^build-id)$/;
+/** A picture, which runs nothing either, where the file begins as every PNG does. */
+const PICTURE = /\.png$/;
+const PNG_SIGNATURE = Buffer.from("89504e470d0a1a0a", "hex");
 const SCRIPT = /\.js$/;
 /** What may hold scripts between its tags. */
 const MARKUP = /\.(?:html|svg)$/;
@@ -153,6 +156,11 @@ export async function pageFailures(files: PageFiles): Promise<string[]> {
     for (const m of Buffer.from(bytes).toString("latin1").matchAll(NAMES))
       out.push(`${name}: it names ${m[0]}`);
     if (INERT.test(name)) continue;
+    if (PICTURE.test(name)) {
+      if (!PNG_SIGNATURE.equals(bytes.subarray(0, PNG_SIGNATURE.length)))
+        out.push(`${name}: it doesn't begin as a PNG does`);
+      continue;
+    }
     if (!SCRIPT.test(name) && !MARKUP.test(name)) {
       out.push(`${name}: a kind of file the check doesn't know`);
       continue;
