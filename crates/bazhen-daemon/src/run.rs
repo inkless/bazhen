@@ -116,7 +116,15 @@ pub fn run(args: &[OsString], version: &str, layers: &'static [Layer]) -> ExitCo
             let _ = writeln!(err, "{NOT_DETACHED}");
             ExitCode::FAILURE
         }
-        _ => serve(&startup(settings, uid, inputs, version, layers)),
+        _ => {
+            #[cfg(target_os = "linux")]
+            if let Some(profile) = bazhen_pid::lax_profile() {
+                tracing::info!(
+                    "bazhen: runs in the AppArmor profile of what started it: {profile}"
+                );
+            }
+            serve(&startup(settings, uid, inputs, version, layers))
+        }
     }
 }
 

@@ -64,6 +64,10 @@ pub(crate) fn start(p: &Parsed, usage: &str, out: &mut Out) -> Exit {
     // Electron leaves its files open to its children: its connection to the screen, its caches and
     // their locks. The daemon would hold them for as long as it runs.
     bazhen_pid::keeps_only_its_own(&mut daemon);
+    // The app's profile is for the app alone. The start goes on where it can't be left, and the
+    // daemon says so in its log: what is said here, the app shows.
+    #[cfg(target_os = "linux")]
+    let _: std::io::Result<()> = bazhen_pid::next_leaves_lax_profile();
     exits_as(&mut daemon, command, out)
 }
 

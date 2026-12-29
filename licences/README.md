@@ -15,3 +15,8 @@ one stops the web build until somebody has looked again.
   It gives its licence in words of its own.
 - `yaml.tmbundle/YAML-license.txt`: from <https://github.com/textmate/yaml.tmbundle/blob/e54ceae3b719506dba7e481a77cea4a8b576ae46/Syntaxes/YAML-license.txt>.
   It lies beside the grammar, and so stands in place of what the README there says.
+
+The runtime that Bazhen's AppImage begins with is a ready program of the AppImage project's, with other
+people's code in it. `appimage-runtime/` has the licence of each, unchanged, and goes into the AppImage
+(`scripts/app-image.ts`, which names the runtime): another runtime needs them looked at again.
+`appimage-runtime/README.txt` says where the sources are.

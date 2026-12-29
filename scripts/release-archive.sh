@@ -38,3 +38,4 @@ archive=target/archive
 rm -rf "$archive"
 mkdir -p "$archive"
 node scripts/release-archive.ts "$PWD/$archive" "$system" "$licences" "$@"
+node scripts/builder-traces.ts "$archive"

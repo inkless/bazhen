@@ -7,9 +7,9 @@
 //! And whether a child's pid stays its own until it is waited for: SIGCHLD's disposition
 //! (`children_kept`, `keep_exited_children`); which processes another descends from (`parent`,
 //! `ancestors`), from the fields of its `/proc/<pid>/stat` (`stat`); what a child is before it
-//! execs (`leads_a_session`, `keeps_only_its_own`); a signal's action and mask, set back for a
-//! process about to die by it (`default_action`, `unblock`); and on macOS, what libproc answers,
-//! never with an `errno` an earlier call left (`answered`, `short_info`).
+//! execs (`leads_a_session`, `keeps_only_its_own`, `next_leaves_lax_profile`); a signal's action and
+//! mask, set back for a process about to die by it (`default_action`, `unblock`); and on macOS, what
+//! libproc answers, never with an `errno` an earlier call left (`answered`, `short_info`).
 
 use std::io;
 use std::os::fd::BorrowedFd;
@@ -18,11 +18,15 @@ use rustix::process::{Pid, RawPid};
 
 mod ancestry;
 pub mod listener;
+#[cfg(target_os = "linux")]
+mod profile;
 mod sigchld;
 pub mod stat;
 mod sys;
 
 pub use ancestry::{MAX_ANCESTORS, Unwalked, ancestors, parent, walk};
+#[cfg(target_os = "linux")]
+pub use profile::{lax_profile, next_leaves_lax_profile};
 pub use sigchld::{Kept, children_kept, keep_exited_children};
 
 /// Sets `signal`'s action back to its default, as a process about to die by it needs.

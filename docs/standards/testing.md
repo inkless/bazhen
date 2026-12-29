@@ -107,6 +107,16 @@ CI's api job runs it last, as it leaves that daemon where the other suites' rele
 reports through its hook, `bazhen doctor`, the stop, and that nothing is left running. It runs by itself
 on a disposable Mac. CI does both in `archive.yml`, only for a change to the packaging.
 
+`make test-desktop-files ARGS="<trial> <file>"`, the trial being `image`, `deb` or `refused`, tries
+what `make desktop-files` built, on a host that exists to be thrown away: it installs the .deb as
+root. `tests/packed/try.ts` opens the app as a desktop does, looks at its processes for Chromium's
+sandbox, presses "Set up" through Chromium's own debugging port, and uses the Bazhen it set up. It
+then quits the app, or removes the package, and sees that Bazhen runs on with nothing of the app's.
+`refused` is for a system that keeps the sandbox from an AppImage. `tests/packed/desktop.sh` gives a
+bare Ubuntu what it needs. CI does all three in `desktop-files.yml`, only for a change to the
+packaging: the first two on Ubuntu 22.04, where it builds, and the last two on 24.04, for which
+`make desktop-files-on-jammy` builds in a container.
+
 `make test-real ARGS=desktop` drives the desktop window (`tests/desktop`) on an X server and a
 Wayland compositor that draw to no screen, with Chromium's sandbox on. Its image is a stage of its
 own, so it runs alone, and only when it is named.

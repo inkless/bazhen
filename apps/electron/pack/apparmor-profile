@@ -1,0 +1,10 @@
+# Lets Bazhen's desktop app have Chromium's sandbox, which needs user namespaces: Ubuntu keeps them to
+# programs with a profile. It limits nothing.
+abi <abi/4.0>,
+include <tunables/global>
+
+profile io.github.bazhen.app /opt/Bazhen/bazhen-desktop flags=(unconfined) {
+  userns,
+
+  include if exists <local/io.github.bazhen.app>
+}

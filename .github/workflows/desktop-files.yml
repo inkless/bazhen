@@ -1,0 +1,87 @@
+name: Desktop files
+
+# The desktop app as the files people download (`make desktop-files`), built and tried on each system
+# it is for. As in archive.yml, nothing is kept and nothing uploaded, there is no secret and no cache,
+# and no required check waits for it: it runs for a change to the packaging itself, and when started
+# by hand: `gh workflow run desktop-files.yml --ref <branch>`.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/desktop-files.yml"
+      - "apps/electron/pack/**"
+      - "apps/electron/package.json"
+      - "apps/electron/src/programs.ts"
+      - "crates/bazhen-pid/src/profile.rs"
+      - "crates/bazhen/src/app_env.rs"
+      - "licences/appimage-runtime/**"
+      - "package.json"
+      - "scripts/app-image.ts"
+      - "scripts/builder-traces.ts"
+      - "scripts/desktop-*.ts"
+      - "scripts/release-archive.*"
+      - "tests/packed/**"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  HUSKY: 0
+
+jobs:
+  # Built where a release is: a program built on a newer system asks for its newer glibc.
+  linux:
+    name: desktop files (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-22.04-arm]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The releases' tags, which the holder's protocol is held against.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
+      - run: pnpm install --frozen-lockfile
+      - run: make release-archive
+      - run: make desktop-files
+      - name: Give the runner a desktop, and mark it disposable
+        run: tests/packed/desktop.sh
+      - name: Try the AppImage
+        run: tests/packed/try.sh image target/desktop/*.AppImage
+      - name: Try the .deb
+        run: tests/packed/try.sh deb target/desktop/*.deb
+
+  # Ubuntu since 23.10 keeps Chromium's sandbox to programs with an AppArmor profile. Nothing passes
+  # between machines, so this one builds for itself, in a container of the older system.
+  restricted:
+    name: desktop files (tried on ubuntu-24.04)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - run: make desktop-files-on-jammy
+      - name: Give the runner a desktop, and mark it disposable
+        run: tests/packed/desktop.sh
+      - name: Try the .deb, which brings its profile
+        run: tests/packed/try.sh deb target/desktop/*.deb
+      - name: See the AppImage say that this system needs the .deb
+        run: tests/packed/try.sh refused target/desktop/*.AppImage
