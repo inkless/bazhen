@@ -111,6 +111,9 @@ function liesOutside(at: string): void {
 const ofAMac = (env: readonly string[]) =>
   env.filter((one) => /^(__CF|XPC_|Malloc|DYLD_)/.test(one)).join(" ") || "nothing";
 
+/** What a Mac gives every program of whoever is logged in: their ssh agent, and how they write. */
+const EVERYONES = new Set(["SSH_AUTH_SOCK", "__CF_USER_TEXT_ENCODING"]);
+
 const [file = ""] = process.argv.slice(2);
 if (!isMac || file === "") {
   console.error("usage, on a Mac: node tests/packed/try-mac.ts <.dmg>");
@@ -136,9 +139,7 @@ run("hdiutil", "detach", MOUNT);
 rmSync(APP, { recursive: true });
 await answers(opened);
 const second = await shell();
-// These a Mac gives an app: whether one reaches an agent is said below, and doesn't fail the trial yet.
-const others = added.filter((name) => ofAMac([`${name}=`]) === "nothing");
-await startsAnAgent(others);
+await startsAnAgent(added.filter((name) => !EVERYONES.has(name)));
 const env = readFileSync(join(home, "agent-env"), "utf8").split("\n");
 console.log(`of a Mac's own a new agent has: ${ofAMac(env)}`);
 ok("ejected and deleted, and Bazhen runs on");
