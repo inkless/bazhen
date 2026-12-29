@@ -325,16 +325,19 @@ for (const [does, first] of [
 test("a chart's worker reaches no address, no other script and nothing the browser keeps", async ({
   page,
 }) => {
-  const asked: string[] = [];
-  page.on("request", (request) => asked.push(new URL(request.url()).pathname));
+  // Counted where they arrive: the browser's own list also names those the page's rules refused.
+  const arrived: string[] = [];
+  await page.context().route("**/reached", async (route) => {
+    arrived.push(route.request().method());
+    await route.fulfill({ headers: { "access-control-allow-origin": "*" }, body: "" });
+  });
   await drawn(page, "chart-drawer--taken-over", "light");
-  asked.length = 0;
   await page.getByRole("button", { name: "Reaches out" }).click();
   await expect.poll(() => chartsIn(page)).toEqual(["nothing", "nothing", "nothing"]);
-  expect(asked).toEqual([]);
+  expect(arrived).toEqual([]);
   // It would have been seen: the page itself may ask for the same.
   await page.evaluate("fetch('/reached')");
-  expect(asked).toEqual(["/reached"]);
+  expect(arrived).toEqual(["GET"]);
 });
 
 test("the gallery lists exactly the stories the story files export", async ({ page }) => {
