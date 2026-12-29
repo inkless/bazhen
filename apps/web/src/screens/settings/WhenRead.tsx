@@ -10,6 +10,7 @@ import { usePlugins } from "../../subjects/plugins.ts";
 import type { usePresets } from "../../subjects/presets.ts";
 import { usePrograms } from "../../subjects/programs.ts";
 import { useProjectRows } from "../../subjects/projects.ts";
+import { useUpdates } from "../../subjects/updates.ts";
 import { useTogether } from "../live.ts";
 
 /** How long the page waits for a read that doesn't come, before it is drawn without it. */
@@ -36,6 +37,7 @@ export function WhenRead({ devices, presets, children }: WhenReadProps) {
     useNeedsYou(0),
     useComputers(),
     useKeys(),
+    useUpdates(),
   ];
   const inApp = useAppComputers();
   const isRead =

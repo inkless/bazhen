@@ -945,6 +945,8 @@ says that Bazhen was updated, with Reload: health names the build served, for as
 the daemon started with, and the page's own is in its `bazhen-build` meta, which the dev server's page
 lacks. Where that build speaks another protocol, the daemon refuses the page's terminals, so the banner
 says that they have stopped, and can't be closed. The reload takes what is half written in Needs you over to the new page in the tab's storage.
+With neither to say, the banner says that a newer version of Bazhen is here, until the person closes
+that, which holds for that version on every device (`NewVersion.tsx`).
 A daemon that speaks another protocol, and serves no newer page, gets a toast with Reload and the
 steps to restart it, which closes once the builds match. While Bazhen has no project, live agent or open shell, and nothing needs the
 person, Needs you draws `Welcome` in place of its head and its empty state. No screen uses Suspense

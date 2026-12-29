@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ANOTHER_BUILD_STEPS, useConnection } from "../subjects/connection.ts";
 import { useCarryWords } from "../subjects/needs-you.ts";
 import { useQuietReturn } from "../terminal/quiet-return.ts";
+import { useUpdates } from "../subjects/updates.ts";
+import { NewVersionLine } from "./NewVersion.tsx";
 import { useToast } from "./toasts.tsx";
 
 /** What the banner says of each way the page can't hear the daemon. */
@@ -60,13 +62,16 @@ export function useReload(load: () => void): () => void {
  * heard it. Once the daemon serves a newer page than this one, it says that Bazhen was updated, with
  * the reload; where the daemon speaks another protocol too, it refuses this page's terminals, so the
  * banner says that they have stopped and can't be closed. The first stays until the daemon has said what it serves, so that the second takes its
- * place and a terminal under them changes its size once. It is read out as it changes, so its live
+ * place and a terminal under them changes its size once. With neither to say, it says that a newer
+ * version of Bazhen is here, until the person closes that. It is read out as it changes, so its live
  * region stays drawn when there is nothing to say. A browser the daemon refuses gets the pairing
  * form in the shell's place (`app.tsx`). In the moment after the page is shown again it says nothing
  * of a lost connection, as one lost meanwhile is being replaced.
  */
 export function ConnectionBanner({ renewal }: { renewal: Renewal }) {
   const { link, checking, anotherBuild } = useConnection();
+  const updates = useUpdates();
+  const newer = updates.status === "ready" ? updates.data.newer : null;
   const away = link === "unreached" || link === "down" ? link : null;
   const isQuiet = useQuietReturn(away !== null);
   // Only what was said stays until the check is done: after a quiet return it would come up late.
@@ -113,6 +118,9 @@ export function ConnectionBanner({ renewal }: { renewal: Renewal }) {
             />
           )}
         </div>
+      )}
+      {cut === null && !renewal.isDue && newer !== null && !newer.closed && (
+        <NewVersionLine update={newer} />
       )}
     </div>
   );

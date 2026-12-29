@@ -202,6 +202,7 @@ describe("the settings screen", () => {
     "Approver",
     "Computers",
     "Devices",
+    "Updates",
     "config.toml",
     "Terminal font",
     "Terminal text size",
@@ -215,6 +216,7 @@ describe("the settings screen", () => {
     "needs_you",
     "computers",
     "keys",
+    "updates",
   ];
 
   it("draws none of its parts until each is read, so that none pushes down another", async () => {

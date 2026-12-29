@@ -1,0 +1,38 @@
+.new-version {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: var(--space-12);
+  max-inline-size: 420px;
+}
+
+.new-version :is(p, ul) {
+  margin: 0;
+}
+
+.new-version ul {
+  padding-inline-start: var(--space-16);
+}
+
+.new-version li {
+  overflow-wrap: anywhere;
+}
+
+.new-version a {
+  color: var(--color-link);
+}
+
+.new-version-how {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  gap: var(--space-8);
+  padding-block-start: var(--space-12);
+  border-block-start: var(--stroke-hairline) solid var(--color-border);
+}
+
+.new-version-how p code {
+  white-space: nowrap;
+  font: var(--typography-code);
+  letter-spacing: var(--typography-code-letter-spacing);
+}
