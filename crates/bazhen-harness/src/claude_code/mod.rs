@@ -195,12 +195,7 @@ impl ClaudeCode {
     /// when either sets a status line, or the user's isn't a command, Bazhen sets none, and that
     /// agent reports no usage.
     fn status_line(&self, cwd: &str) -> StatusLineChoice {
-        let theirs = [
-            managed_settings().to_owned(),
-            joined(cwd, &[".claude", "settings.local.json"]),
-            joined(cwd, &[".claude", "settings.json"]),
-        ];
-        if theirs
+        if settings_over_the_users(cwd)
             .iter()
             .any(|file| !matches!(self.settings_line(file), SettingsLine::Unset))
         {
@@ -237,6 +232,21 @@ impl ClaudeCode {
         }
     }
 
+    /// Whether Claude Code draws for the light or dark of its terminal by itself in `cwd`: the
+    /// settings file that counts first of those naming a theme says `auto`. A launcher's own
+    /// settings can't be read here, and one that sets another theme draws in that.
+    fn follows_its_terminal(&self, cwd: &str) -> bool {
+        let users = joined(&self.config_dir(), &["settings.json"]);
+        let theme = settings_over_the_users(cwd)
+            .into_iter()
+            .chain([users])
+            .find_map(|file| {
+                let settings = Js::parse((self.deps.read_file)(&file)?.as_bytes())?;
+                Some(settings.field("theme")?.as_str()?.to_owned())
+            });
+        theme.as_deref() == Some("auto")
+    }
+
     /// The user's Claude Code folder, where its settings and transcripts are.
     fn config_dir(&self) -> String {
         (self.deps.user_env)("CLAUDE_CONFIG_DIR")
@@ -270,10 +280,14 @@ impl ClaudeCode {
     /// for this launch only.
     ///
     /// Through a launcher the hooks come from a plugin folder: `--settings` may be the launcher's
-    /// own to give, and a plugin can set neither a theme nor a status line.
+    /// own to give, and a plugin can set neither a theme nor a status line. It is drawn in the
+    /// theme only where the settings say that Claude Code follows its terminal: one that draws for
+    /// dark, as one does that no theme was chosen for, can't be read on a light terminal.
     fn spec(&self, id: &str, session: &[&str], request: &LaunchRequest) -> LaunchSpec {
         let launcher = request.launcher.as_ref();
-        let theme = request.theme.filter(|_| launcher.is_none());
+        let theme = request
+            .theme
+            .filter(|_| launcher.is_none() || self.follows_its_terminal(&request.cwd));
         let mut argv = launcher.map_or_else(|| vec!["claude".to_owned()], |l| l.command.clone());
         argv.extend(session.iter().map(|&word| word.to_owned()));
         if let Some(name) = &request.name {
@@ -358,6 +372,16 @@ impl ClaudeCode {
         }
         Js::Object(settings)
     }
+}
+
+/// The settings files that count over the user's own for a session in `cwd`, the first that
+/// counts first.
+fn settings_over_the_users(cwd: &str) -> [String; 3] {
+    [
+        managed_settings().to_owned(),
+        joined(cwd, &[".claude", "settings.local.json"]),
+        joined(cwd, &[".claude", "settings.json"]),
+    ]
 }
 
 /// The permission rules for the verbs that run unasked.

@@ -2216,6 +2216,58 @@ fn a_start_through_a_launcher_keeps_its_choices_but_says_it_draws_for_no_theme()
     assert_eq!(spec.theme, None);
 }
 
+/// The theme a start in `/work` through a launcher says it draws for, asked for light, given these
+/// settings files; its environment names the terminal's colours only with one.
+fn drawn_through_a_launcher(files: &[(&str, &str)]) -> Option<TuiTheme> {
+    let request = LaunchRequest {
+        cwd: "/work".to_owned(),
+        theme: Some(TuiTheme::Light),
+        ..through_a_launcher()
+    };
+    let spec = ready(ClaudeCode::new(deps(files, None)).launch(&request, None)).unwrap();
+    assert!(!spec.argv.iter().any(|a| a == "--settings"));
+    let hint = [("COLORFGBG".to_owned(), "0;15".to_owned())];
+    let told = spec.theme.map_or(&[][..], |_| &hint[..]);
+    assert_eq!(spec.env, told);
+    spec.theme
+}
+
+#[test]
+fn a_start_through_a_launcher_draws_for_the_theme_only_where_the_nearest_settings_say_auto() {
+    const USERS: &str = "/home/u/.claude/settings.json";
+    const PROJECTS: &str = "/work/.claude/settings.json";
+    const LOCAL: &str = "/work/.claude/settings.local.json";
+    let (auto, dark) = (r#"{"theme":"auto"}"#, r#"{"theme":"dark"}"#);
+    let follows: [&[(&str, &str)]; 5] = [
+        &[(USERS, auto)],
+        &[(USERS, dark), (PROJECTS, auto)],
+        &[(PROJECTS, dark), (LOCAL, auto)],
+        &[(LOCAL, dark), (managed_settings(), auto)],
+        &[
+            (USERS, auto),
+            (PROJECTS, "{not json"),
+            (LOCAL, r#"{"model":"opus"}"#),
+        ],
+    ];
+    for files in follows {
+        assert_eq!(
+            drawn_through_a_launcher(files),
+            Some(TuiTheme::Light),
+            "{files:?}"
+        );
+    }
+    let stays: [&[(&str, &str)]; 5] = [
+        &[],
+        &[(USERS, dark)],
+        &[(USERS, auto), (PROJECTS, dark)],
+        &[(PROJECTS, auto), (LOCAL, dark)],
+        &[(LOCAL, auto), (managed_settings(), dark)],
+    ];
+    for files in stays {
+        assert_eq!(drawn_through_a_launcher(files), None, "{files:?}");
+    }
+}
+
 #[test]
 fn a_launch_adds_its_folder_in_its_settings_and_never_by_the_flag_that_loads_from_it() {
     let harness = ClaudeCode::new(deps(&[], None));

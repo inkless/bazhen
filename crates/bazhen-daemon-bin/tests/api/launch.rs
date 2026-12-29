@@ -256,11 +256,11 @@ fn previews_the_name_the_next_launch_asking_for_none_takes_and_refuses_a_folder_
 /// machine: short enough that one that never turns fails on its colours before falsify's least
 /// limit, 10 s, ends the test.
 #[cfg(target_os = "linux")]
-const TURNS: std::time::Duration = std::time::Duration::from_secs(5);
+pub(crate) const TURNS: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// The colours `styled` sets, each once.
 #[cfg(target_os = "linux")]
-fn colours(styled: &str) -> std::collections::BTreeSet<String> {
+pub(crate) fn colours(styled: &str) -> std::collections::BTreeSet<String> {
     styled
         .split("\x1b[")
         .filter_map(|after| after.split_once('m'))

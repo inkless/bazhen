@@ -148,8 +148,12 @@ launched agent_… on a-whole-model-id at high effort
 **An agent keeps its launcher** for every later start, and doesn't start while the launcher is gone from
 the file. An agent it starts gets the plain harness, unless that start names the launcher too.
 
-A Claude Code agent started through a launcher doesn't report its cost, and isn't given Bazhen's light or
-dark theme. How full its memory is [Bazhen reads from its conversation](presets.md#when-an-agents-memory-runs-out).
+**To have a Claude Code agent through a launcher follow light and dark**, choose Auto once with `/theme` in
+Claude Code, then restart the agent. Without it, its terminal stays dark. Bazhen can't see a theme that the
+launcher sets itself: that one counts over yours, and may be hard to read in the other light.
+
+A Claude Code agent started through a launcher doesn't report its cost. How full its memory is
+[Bazhen reads from its conversation](presets.md#when-an-agents-memory-runs-out).
 
 With `tool = "opencode"`, a launcher leads to an opencode server on another computer instead, and has
 settings of its own: see [opencode on another computer](opencode-elsewhere.md).

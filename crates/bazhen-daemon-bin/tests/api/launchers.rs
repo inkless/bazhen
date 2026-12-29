@@ -1,16 +1,22 @@
 //! Claude Code started through a launcher config.toml names: a wrapper of the test's own, which
 //! refuses the option a wrapper may need for itself.
 
+#[cfg(target_os = "linux")]
+use std::collections::BTreeSet;
 use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
 use std::time::Duration;
 
 use bazhen_holder_proto::body::Signal;
+#[cfg(target_os = "linux")]
+use bazhen_protocol::agents::LaunchAgentResponse;
 use bazhen_protocol::agents::{ActivityValue, AgentState, LaunchersResponse};
 use bazhen_protocol::mail::{AttentionKind, MailboxState};
 use bazhen_testkit::fake_anthropic::FakeAnthropic;
 use serde_json::json;
 
+#[cfg(target_os = "linux")]
+use crate::launch::{TURNS, colours};
 use crate::support::{Daemon, Res, UP, printed_after, terminal, wait_within};
 
 /// Past a turn that runs a tool once allowed.
@@ -143,6 +149,68 @@ fn an_agent_started_through_a_wrapper_gets_mail_asks_the_inbox_and_goes_through_
         daemon.explained(run()).unwrap(),
         (200, true, true, true),
         "respawned, its launcher shown, and both tools run once allowed"
+    );
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn an_agent_through_a_wrapper_follows_light_and_dark_once_restarted_with_its_claude_code_on_auto() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeAnthropic::start().unwrap();
+    let daemon = daemon(&model, "exec").unwrap();
+    let run = || -> Res<_> {
+        let launch = |key: &str| -> Res<_> {
+            let launched = daemon.launch_agent_with(json!({
+                "idempotencyKey": key,
+                "launcher": "gateway",
+                "launcherDigest": shown(&daemon)?,
+            }))?;
+            daemon.takes_typing(&launched, "x")?;
+            Ok(launched)
+        };
+        let seen = |launched: &LaunchAgentResponse| -> Res<BTreeSet<String>> {
+            Ok(colours(&daemon.styled_screen(&terminal(launched)?)?))
+        };
+        daemon.choose_theme("light")?;
+        let agent = launch("before")?;
+        let dark = seen(&agent)?;
+        daemon.claude_settings(json!({ "theme": "auto" }))?;
+        let light = seen(&launch("after")?)?;
+        assert_ne!(light, dark, "one on auto starts as one on no theme");
+
+        // A restart goes on with a conversation, so it has one first.
+        let id = agent.agent_id.as_str();
+        daemon.prompt(&agent, "hello there")?;
+        wait_within("the answer in the transcript", UP, || {
+            Ok(daemon.transcript(id)?.contains(r#""type":"assistant""#))
+        })?;
+        daemon.doing_becomes(id, ActivityValue::Idle, UP)?;
+        let restarted = daemon.bazhen(&["agents", "restart", id])?;
+        assert_eq!(restarted.code, Some(0), "{}", restarted.stderr);
+        daemon.takes_typing(&agent, "y")?;
+        // One that never turns fails the comparison below.
+        let turns_to = |own: &BTreeSet<String>, others: &BTreeSet<String>| -> Res<_> {
+            let mut drawn = (false, false);
+            let _ = wait_within("only the colours of the theme", TURNS, || {
+                let now = seen(&agent)?;
+                let has = |of: &BTreeSet<String>, not: &BTreeSet<String>| {
+                    of.difference(not).any(|colour| now.contains(colour))
+                };
+                drawn = (has(own, others), has(others, own));
+                Ok(drawn == (true, false))
+            });
+            Ok(drawn)
+        };
+        let started = turns_to(&light, &dark)?;
+        daemon.choose_theme("dark")?;
+        Ok((started, turns_to(&dark, &light)?))
+    };
+    let (started, turned) = daemon.explained(run()).unwrap();
+    assert_eq!(
+        (started, turned),
+        ((true, false), (true, false)),
+        "whether it has colours of the page's theme alone, and of the other's alone"
     );
 }
 

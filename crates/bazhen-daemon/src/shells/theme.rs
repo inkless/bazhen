@@ -147,7 +147,7 @@ impl Shells {
     /// old one, or its old colours, as an older holder does. One still opening is started in what is
     /// recorded here. A running one's holder is told even when the record has the theme already, as
     /// an earlier try may have reached one and not the other. An agent's that was started in no
-    /// theme, as through a launcher, stays in none and takes the colours alone.
+    /// theme, as one through a launcher may be, stays in none and takes the colours alone.
     async fn draw(
         &self,
         id: &str,
