@@ -12,6 +12,8 @@ use bazhen_holder_proto::body::Signal;
 use bazhen_protocol::agents::LaunchAgentResponse;
 use bazhen_protocol::agents::{ActivityValue, AgentState, LaunchersResponse};
 use bazhen_protocol::mail::{AttentionKind, MailboxState};
+#[cfg(target_os = "linux")]
+use bazhen_protocol::shells::TuiTheme;
 use bazhen_testkit::fake_anthropic::FakeAnthropic;
 use serde_json::json;
 
@@ -159,7 +161,7 @@ fn an_agent_through_a_wrapper_follows_light_and_dark_once_restarted_with_its_cla
     bazhen_test_signal::require_sandbox().unwrap();
     let model = FakeAnthropic::start().unwrap();
     let daemon = daemon(&model, "exec").unwrap();
-    let run = || -> Res<_> {
+    let run = || -> Res<()> {
         let launch = |key: &str| -> Res<_> {
             let launched = daemon.launch_agent_with(json!({
                 "idempotencyKey": key,
@@ -176,8 +178,16 @@ fn an_agent_through_a_wrapper_follows_light_and_dark_once_restarted_with_its_cla
         let agent = launch("before")?;
         let dark = seen(&agent)?;
         daemon.claude_settings(json!({ "theme": "auto" }))?;
-        let light = seen(&launch("after")?)?;
-        assert_ne!(light, dark, "one on auto starts as one on no theme");
+        let after = launch("after")?;
+        let light = seen(&after)?;
+        let theme = |of: &LaunchAgentResponse| -> Res<TuiTheme> {
+            Ok(daemon.shown_agent(of.agent_id.as_str())?.theme)
+        };
+        assert_eq!(
+            (theme(&agent)?, theme(&after)?),
+            (TuiTheme::Dark, TuiTheme::Light),
+            "the themes of the terminals of one started before auto was chosen and one after"
+        );
 
         // A restart goes on with a conversation, so it has one first.
         let id = agent.agent_id.as_str();
@@ -189,7 +199,8 @@ fn an_agent_through_a_wrapper_follows_light_and_dark_once_restarted_with_its_cla
         let restarted = daemon.bazhen(&["agents", "restart", id])?;
         assert_eq!(restarted.code, Some(0), "{}", restarted.stderr);
         daemon.takes_typing(&agent, "y")?;
-        // One that never turns fails the comparison below.
+        // Whether it has colours only the one theme has, and ones only the other has. Each is
+        // compared before the next wait, so one that never turns fails within falsify's limit.
         let turns_to = |own: &BTreeSet<String>, others: &BTreeSet<String>| -> Res<_> {
             let mut drawn = (false, false);
             let _ = wait_within("only the colours of the theme", TURNS, || {
@@ -202,16 +213,12 @@ fn an_agent_through_a_wrapper_follows_light_and_dark_once_restarted_with_its_cla
             });
             Ok(drawn)
         };
-        let started = turns_to(&light, &dark)?;
+        assert_eq!(turns_to(&light, &dark)?, (true, false), "restarted");
         daemon.choose_theme("dark")?;
-        Ok((started, turns_to(&dark, &light)?))
+        assert_eq!(turns_to(&dark, &light)?, (true, false), "at work");
+        Ok(())
     };
-    let (started, turned) = daemon.explained(run()).unwrap();
-    assert_eq!(
-        (started, turned),
-        ((true, false), (true, false)),
-        "whether it has colours of the page's theme alone, and of the other's alone"
-    );
+    daemon.explained(run()).unwrap();
 }
 
 /// How the reminder Bazhen ships for a memory that was shortened begins.
