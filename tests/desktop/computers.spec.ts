@@ -28,13 +28,16 @@ const serve = async () => {
 const portOf = ({ origin }: StandIn) => Number(new URL(origin).port);
 
 /** What `look` finds, once it finds something. */
-async function found<T>(look: () => Promise<T | null> | T | null): Promise<T> {
+async function found<T>(look: () => Promise<T | null> | T | null, timeout = 5_000): Promise<T> {
   let seen: T | null = null;
   await expect
-    .poll(async () => {
-      seen = await look();
-      return seen !== null;
-    })
+    .poll(
+      async () => {
+        seen = await look();
+        return seen !== null;
+      },
+      { timeout },
+    )
     .toBe(true);
   if (seen === null) throw new Error("it was there, and is gone");
   return seen;
@@ -160,7 +163,7 @@ const saysYes = (app: ElectronApplication, item = "Remove") =>
     };
   }, item);
 /** The page of the app's own that says `heading`, once there is one. */
-const noticeOf = (app: ElectronApplication, heading: string) =>
+const noticeOf = (app: ElectronApplication, heading: string, timeout?: number) =>
   found(async () => {
     for (const page of app.windows()) {
       // A page on its way to another can't be read, and is looked at again.
@@ -168,7 +171,7 @@ const noticeOf = (app: ElectronApplication, heading: string) =>
       if (says === heading) return page;
     }
     return null;
-  });
+  }, timeout);
 /** Asks the app from this computer's page to add the computer at `destination`; gives its answer. */
 const add = async (running: Desktop, destination = "my-dev-box", name: string | null = null) =>
   (await homePage(running)).evaluate(([to, as]) => globalThis.bazhenDesktop?.add(to, as), [
@@ -193,7 +196,7 @@ const told = async (running: Desktop) =>
   );
 /** The dialogs it asked that page to open so far. */
 const openings = async (running: Desktop) =>
-  (await homePage(running)).evaluate(() => globalThis.openings);
+  readIn(await homePage(running), () => globalThis.openings);
 /** Adds a second computer, called Mac, with this computer's page before the person. */
 async function addMac(desktop: Launcher, running: Desktop) {
   const mac = await serve();
@@ -325,7 +328,8 @@ test("opens it once Bazhen on this computer runs, and not after the person went 
   const WAITS = "Computers are added and edited in its Settings.";
   expect(await texts(notice, "p")).not.toContain(WAITS);
   await press(tiles, "Add a computer");
-  await expect.poll(() => texts(notice, "p")).toContain(WAITS);
+  // The notice is loaded anew to say so.
+  await expect.poll(() => texts(notice, "p").catch(() => [])).toContain(WAITS);
   await press(tiles, "dev box");
   await press(tiles, thisOne);
   await desktop.daemon(here.origin);
@@ -334,7 +338,8 @@ test("opens it once Bazhen on this computer runs, and not after the person went 
   expect(await openings(second)).toEqual([]);
 
   await desktop.stopDaemon();
-  await noticeOf(second.app, "Bazhen isn't running on this computer.");
+  // The page that was open stays for ten seconds.
+  await noticeOf(second.app, "Bazhen isn't running on this computer.", 20_000);
   await press(tiles, "Add a computer");
   await desktop.daemon(here.origin);
   await expect.poll(() => openings(second)).toEqual([{ what: "add" }]);
