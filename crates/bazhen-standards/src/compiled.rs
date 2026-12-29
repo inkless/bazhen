@@ -1,8 +1,9 @@
-//! bazhen-daemon's product code doesn't reach `bazhen_harness::compiled`. `compiled` holds every
-//! adapter the build has, served or not, so its tests and fuzz targets can drive one; the daemon
-//! serves what `production` gives it, so no user reaches an adapter before it is served. The
-//! daemon's tests may call it. Reached by its path, a `use` that names it, or a bare `compiled(…)`
-//! in a file that glob-imports the crate. An accepted gap: the crate imported by another name
+//! No crate's product code reaches `bazhen_harness::compiled`. `compiled` holds every adapter the
+//! build has, served or not, so its tests and fuzz targets can drive one; the daemon serves what
+//! `production` gives it, so no user reaches an adapter before it is served. Every crate's `src` is
+//! read but `bazhen-harness`'s own, since what the daemon is built of are crates too; their tests
+//! may call it. Reached by its path, a `use` that names it, or a bare `compiled(…)` in a file that
+//! glob-imports the crate. An accepted gap: the crate imported by another name
 //! (`use bazhen_harness as h;`, then `h::compiled`).
 
 use std::collections::BTreeSet;
@@ -13,12 +14,13 @@ use crate::finding::Finding;
 use crate::rust_source::{Sources, flat, group, is, is_punct, line};
 use crate::test_code::product;
 
-const DAEMON: &str = "crates/bazhen-daemon/src/";
+/// The crate that defines `compiled`, whose own code builds and calls it.
+const ADAPTERS: &str = "bazhen-harness";
 
 pub fn failures(sources: &Sources, test_only: &BTreeSet<String>) -> Vec<Finding> {
     let mut out = Vec::new();
     for (file, source) in &sources.parsed {
-        if !file.starts_with(DAEMON) || test_only.contains(file) {
+        if !ships(file) || test_only.contains(file) {
             continue;
         }
         let code = product(source.lexed.tokens.clone());
@@ -40,6 +42,14 @@ pub fn failures(sources: &Sources, test_only: &BTreeSet<String>) -> Vec<Finding>
         }));
     }
     out
+}
+
+/// Whether `file` is of a crate's `src`, and not the adapters' own.
+fn ships(file: &str) -> bool {
+    let mut parts = file.split('/');
+    parts.next() == Some("crates")
+        && parts.next().is_some_and(|name| name != ADAPTERS)
+        && parts.next() == Some("src")
 }
 
 #[derive(Default)]
@@ -156,7 +166,27 @@ mod tests {
     }
 
     #[test]
-    fn lets_the_daemons_tests_other_crates_and_other_names_called_compiled_be() {
+    fn refuses_it_in_every_crate_but_the_adapters_own() {
+        let reaches = "use bazhen_harness::compiled;\n";
+        assert_eq!(
+            found(&[
+                ("crates/bazhen-config/src/launchers.rs", reaches),
+                ("crates/bazhen-harness/src/x.rs", reaches),
+                ("crates/bazhen-harness/fuzz/fuzz_targets/x.rs", reaches),
+                ("crates/bazhen-harness-more/src/x.rs", reaches),
+                ("crates/bazhen-work/src/main.rs", reaches),
+                ("crates/bazhen-work/benches/x.rs", reaches),
+            ]),
+            [
+                "crates/bazhen-config/src/launchers.rs:1",
+                "crates/bazhen-harness-more/src/x.rs:1",
+                "crates/bazhen-work/src/main.rs:1",
+            ]
+        );
+    }
+
+    #[test]
+    fn lets_tests_and_other_names_called_compiled_be() {
         assert_eq!(
             found(&[
                 (
@@ -169,10 +199,6 @@ mod tests {
                 ),
                 (
                     "crates/bazhen-daemon/tests/api.rs",
-                    "use bazhen_harness::compiled;\n"
-                ),
-                (
-                    "crates/bazhen-cli/src/x.rs",
                     "use bazhen_harness::compiled;\n"
                 ),
                 (
