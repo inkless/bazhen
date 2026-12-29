@@ -26,7 +26,7 @@ use bazhen_protocol::mail_events::{AwayRefused, AwayState};
 use bazhen_protocol::names::{AgentName, ComputerName};
 use bazhen_protocol::remote::RemoteRefusal;
 use bazhen_protocol::views::{COMPUTER_TEXT_MAX_BYTES, TurnedAway, TurnedAwayRow};
-use bazhen_store::{NewMail, OtherComputer, Taken, Unnamed, Writer as StoreWriter};
+use bazhen_store::{AppendError, NewMail, OtherComputer, Taken, Unnamed, Writer as StoreWriter};
 use futures_util::{Sink, SinkExt, Stream, StreamExt};
 use tokio::sync::mpsc;
 use tokio::time::{Instant, MissedTickBehavior};
@@ -127,7 +127,8 @@ impl std::fmt::Display for Ended {
                 let code: String = why.code.chars().take(CODE_LOGGED_MAX).collect();
                 write!(f, "the other end refused it: {code:?}")
             }
-            Self::Refused(why) => write!(f, "refused: {}", why.message),
+            // Why a line can't be read may quote them too.
+            Self::Refused(why) => write!(f, "refused: {}", why.code),
             Self::Failed(why) => write!(f, "the store failed: {why}"),
         }
     }
@@ -360,8 +361,8 @@ fn unnamed(why: Unnamed) -> RemoteRefusal {
     match why {
         Unnamed::Taken => refusal(
             "name_taken",
-            "another computer goes by that name here: give this one its own, [computer] name in its \
-             config.toml",
+            "that name is taken here, by this computer or another: give one of the two its own, \
+             [computer] name in its config.toml",
         ),
         Unnamed::Nameless => refusal(
             "no_name",
@@ -392,22 +393,31 @@ enum Unrecorded {
     Refused(RemoteRefusal),
 }
 
+/// The computer whose place the one recorded took, if any did.
+type Recorded = Result<Option<HostId>, Unrecorded>;
+
 /// Records the computer that greeted, as the one the human connected as `link` where this end
 /// dialled it. One that is refused isn't recorded, but where another was connected, or this one is
-/// known by another way: then the link keeps which one it was, for the human to accept.
+/// known by another way: then the link keeps which one it was, for the human to accept. Where it is
+/// recorded, answers the one that link led to before, if it was another, with the messages given up
+/// that waited for that one. This computer goes by `here`.
 fn record(
     w: &StoreWriter<'_>,
+    here: Option<ComputerName>,
     computer: &OtherComputer,
     link: Option<&ComputerName>,
-) -> rusqlite::Result<Result<(), Unrecorded>> {
-    let refused = |code, why| Ok(Err(Unrecorded::Refused(refusal(code, why))));
-    let computers = w.reads().computers()?;
+) -> Result<(Recorded, Vec<MessageId>), AppendError> {
+    let refused = |code, why| {
+        let why = Unrecorded::Refused(refusal(code, why));
+        Ok((Err(why), Vec::new()))
+    };
+    let computers = w.reads().computers_named(here)?;
     let Some(name) = link else {
         if let Err(why) = computers.called(computer) {
-            return Ok(Err(Unrecorded::Unnamed(why)));
+            return Ok((Err(Unrecorded::Unnamed(why)), Vec::new()));
         }
         w.computer_greeted(computer)?;
-        return Ok(Ok(()));
+        return Ok((Ok(None), Vec::new()));
     };
     let Some(link) = computers.links.iter().find(|link| link.name.is(name)) else {
         let why = "the human connected no computer by that name";
@@ -427,9 +437,10 @@ fn record(
         let why = "that Bazhen is known here by another way, and the human must accept it first";
         return refused("another_computer", why);
     }
+    let left = computers.left_by(link, &computer.id).cloned();
     w.computer_greeted(computer)?;
-    w.link_answered(name, &computer.id)?;
-    Ok(Ok(()))
+    let gave_up = w.link_answered(name, &computer.id)?;
+    Ok((Ok(left), gave_up))
 }
 
 impl<'a> Talk<'a> {
@@ -483,18 +494,20 @@ impl<'a> Talk<'a> {
             host: theirs.host,
         };
         let of = greeted.clone();
-        let recorded = shared
-            .store
-            .run(move |store| store.write(|w| record(w, &of, link.as_ref())))
-            .await
-            .map_err(|_| Ended::Stopping)?;
-        recorded.map_err(failed)?.map_err(|why| match why {
+        let here = super::called(shared);
+        let recorded = told::giving_up(shared, AwayRefused::Replaced, move |w| {
+            record(w, here, &of, link.as_ref())
+        });
+        let left = recorded.await.map_err(failed)?.map_err(|why| match why {
             Unrecorded::Unnamed(why) => {
                 turn_away(shared, &greeted, why);
                 Ended::Refused(unnamed(why))
             }
             Unrecorded::Refused(why) => Ended::Refused(why),
         })?;
+        if let Some(left) = left {
+            shared.lines.end(&left, Over::Disconnected);
+        }
         let place = shared
             .lines
             .stand(&me, &computer, side.link.is_some())
@@ -631,6 +644,7 @@ impl<'a> Talk<'a> {
         let took = {
             let (agents, id) = (Arc::clone(&self.agents), id.clone());
             let computer = self.computer.clone();
+            let here = super::called(self.shared);
             self.shared
                 .store
                 .run(move |store| {
@@ -638,7 +652,7 @@ impl<'a> Talk<'a> {
                     let took = store.write_durable(|w| {
                         // Read each time: the human may have connected another by its name since,
                         // and an answer to it would go there.
-                        let computers = w.reads().computers()?;
+                        let computers = w.reads().computers_named(here)?;
                         let on = match computers.called_by_id(&computer) {
                             Ok(on) => on,
                             Err(why) => {

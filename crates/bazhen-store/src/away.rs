@@ -62,6 +62,14 @@ pub struct ComputerLink {
     pub instead: Option<OtherComputer>,
 }
 
+impl ComputerLink {
+    /// The computer it leads to, or led to before its destination was another.
+    #[must_use]
+    pub fn led_to(&self) -> Option<&HostId> {
+        self.computer.as_ref().or(self.before.as_ref())
+    }
+}
+
 /// Why a computer that connected by itself has no name here.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Unnamed {
@@ -88,6 +96,8 @@ pub enum Named {
 /// The other computers, and what the human connected.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Computers {
+    /// What this computer goes by itself.
+    pub here: Option<ComputerName>,
     pub known: Vec<OtherComputer>,
     pub links: Vec<ComputerLink>,
 }
@@ -97,6 +107,18 @@ impl Computers {
         self.links
             .iter()
             .find(|link| link.computer.as_ref() == Some(id))
+    }
+
+    /// The computer that `link` led to and no other link does, where `id`, another, answers there now.
+    #[must_use]
+    pub fn left_by(&self, link: &ComputerLink, id: &HostId) -> Option<&HostId> {
+        let old = link.led_to()?;
+        let mut others = self.links.iter().filter(|other| !other.name.is(&link.name));
+        let is_left = old != id && !others.any(|other| other.computer.as_ref() == Some(old));
+        self.known
+            .iter()
+            .map(|known| &known.id)
+            .find(|known| is_left && *known == old)
     }
 
     /// The name `computer` said it has, else what the human connected it as, else its host's.
@@ -120,10 +142,10 @@ impl Computers {
     }
 
     /// What `computer` goes by here. What the human connected it as is always its own, and it goes by
-    /// what it says it is called where that is no other's: the name of none the human connected, nor
-    /// what any other known one says. A computer that connected by itself has only what it says, and
-    /// that must be nobody's: neither the name of a computer the human connected, which answered
-    /// there, nor what any other known one says it is called. It keeps a name it had first: one the
+    /// what it says it is called where that is no other's: not this computer's own, the name of none
+    /// the human connected, nor what any other known one says. A computer that connected by itself has only what it says, and
+    /// that must be nobody's: neither this computer's, nor the name of one the human connected, which
+    /// answered there, nor what any other known one says it is called. It keeps a name it had first: one the
     /// human connected that says it later goes by what they connected it as.
     ///
     /// # Errors
@@ -148,6 +170,7 @@ impl Computers {
                     .iter()
                     .any(|known| known.id == computer.id && says(known));
             connected
+                || self.here.as_ref().is_some_and(|here| here.is(own))
                 || self.known.iter().any(|other| {
                     other.id != computer.id
                         && says(other)
@@ -371,8 +394,19 @@ impl Reads<'_> {
             .query_row("SELECT id FROM host", (), |row| host(row, 0))
     }
 
+    /// Those of [`Self::computers`] by the names they go by here, on a computer that goes by `here`:
+    /// what asks for a name asks for them so.
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s, or a stored row that doesn't read as the protocol's.
+    pub fn computers_named(self, here: Option<ComputerName>) -> rusqlite::Result<Computers> {
+        let computers = self.computers()?;
+        Ok(Computers { here, ..computers })
+    }
+
     /// Every other computer that greeted this one and wasn't forgotten since, and all the human
-    /// connected.
+    /// connected. Which name each goes by takes [`Self::computers_named`].
     ///
     /// # Errors
     ///
@@ -389,8 +423,21 @@ impl Reads<'_> {
                 })
             })?
             .collect::<rusqlite::Result<_>>()?;
-        let links = self
-            .0
+        let links = self.computer_links()?;
+        Ok(Computers {
+            here: None,
+            known,
+            links,
+        })
+    }
+
+    /// All the human connected.
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s, or a stored row that doesn't read as the protocol's.
+    pub fn computer_links(self) -> rusqlite::Result<Vec<ComputerLink>> {
+        self.0
             .prepare(
                 "SELECT name, destination, computer_id, instead_id, instead_name, instead_host,
                    before_id
@@ -415,8 +462,7 @@ impl Reads<'_> {
                         .transpose()?,
                 })
             })?
-            .collect::<rusqlite::Result<_>>()?;
-        Ok(Computers { known, links })
+            .collect()
     }
 
     /// The agents of this computer that can be written to, the newest first, at most `limit`.
@@ -698,7 +744,7 @@ impl Writer<'_> {
         destination: &str,
         accepts: Option<&HostId>,
     ) -> Result<Connected, AppendError> {
-        let links = self.reads().computers()?.links;
+        let links = self.reads().computer_links()?;
         let before = links
             .into_iter()
             .find(|link| link.name.is(name) && link.destination == destination);
@@ -725,19 +771,18 @@ impl Writer<'_> {
                destination = excluded.destination",
             (name.as_str(), destination, crate::now()),
         )?;
-        let mut gave_up = Vec::new();
-        if let Some(computer) = accepted {
-            self.computer_greeted(&computer)?;
-            self.link_answered(name, &computer.id)?;
-            if let Some(replaced) = before.and_then(|link| link.computer) {
-                gave_up = self.leave(&replaced, AwayRefused::Replaced)?;
+        let gave_up = match accepted {
+            None => Vec::new(),
+            Some(computer) => {
+                self.computer_greeted(&computer)?;
+                self.link_answered(name, &computer.id)?
             }
-        }
+        };
         Ok(Connected::Yes { gave_up })
     }
 
     /// Takes back that the human connected `name`, and gives up what waits for the computer that
-    /// answered there, for `why`; answers those messages, or none where nothing was connected so.
+    /// answered there, or did before its destination was another, for `why`; answers those messages, or none where nothing was connected so.
     ///
     /// # Errors
     ///
@@ -747,7 +792,7 @@ impl Writer<'_> {
         name: &ComputerName,
         why: AwayRefused,
     ) -> Result<Option<Vec<MessageId>>, AppendError> {
-        let links = self.reads().computers()?.links;
+        let links = self.reads().computer_links()?;
         let Some(link) = links.into_iter().find(|link| link.name.is(name)) else {
             return Ok(None);
         };
@@ -755,8 +800,9 @@ impl Writer<'_> {
             "DELETE FROM computer_links WHERE name = ?",
             [link.name.as_str()],
         )?;
-        let computer = link.computer.as_ref();
-        let gave_up = computer.map_or_else(|| Ok(Vec::new()), |id| self.leave(id, why))?;
+        let gave_up = link
+            .led_to()
+            .map_or_else(|| Ok(Vec::new()), |id| self.leave(id, why))?;
         Ok(Some(gave_up))
     }
 
@@ -837,18 +883,30 @@ impl Writer<'_> {
         Ok(())
     }
 
-    /// Records that `computer`, which greeted already, answered where the human connected `link`.
+    /// Records that `computer`, which greeted already, answered where the human connected `link`, and
+    /// gives up what waits for another that link led to before, whose agents were others; answers
+    /// those messages.
     ///
     /// # Errors
     ///
-    /// `SQLite`'s.
-    pub fn link_answered(&self, link: &ComputerName, computer: &HostId) -> rusqlite::Result<()> {
+    /// The append's.
+    pub fn link_answered(
+        &self,
+        link: &ComputerName,
+        computer: &HostId,
+    ) -> Result<Vec<MessageId>, AppendError> {
+        let computers = self.reads().computers()?;
+        let of = computers.links.iter().find(|of| of.name.is(link));
+        let left = of.and_then(|of| computers.left_by(of, computer));
         self.connection().execute(
             "UPDATE computer_links SET computer_id = ?, before_id = NULL, instead_id = NULL,
                instead_name = NULL, instead_host = NULL WHERE name = ?",
             (computer.as_str(), link.as_str()),
         )?;
-        Ok(())
+        left.map_or_else(
+            || Ok(Vec::new()),
+            |left| self.leave(left, AwayRefused::Replaced),
+        )
     }
 
     /// Records that `computer` answered at `link` and was refused: the human connected another there,

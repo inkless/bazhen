@@ -198,7 +198,7 @@ async fn settle(
 
 async fn links(shared: &Shared) -> Result<Vec<ComputerLink>, String> {
     let store = shared.store.clone();
-    let read = move || Ok(store.reader()?.reads().computers()?.links);
+    let read = move || store.reader()?.reads().computer_links();
     tokio::task::spawn_blocking(read)
         .await
         .map_err(|err| crate::joined::said(&err))?
@@ -218,11 +218,11 @@ pub(super) async fn disconnect(
 ) -> Result<bool, String> {
     let of = name.clone();
     let left = told::giving_up(shared, why, move |w| {
-        let computers = w.reads().computers()?;
-        let link = computers.links.iter().find(|link| link.name.is(&of));
-        let computer = link.and_then(|link| link.computer.clone());
+        let links = w.reads().computer_links()?;
+        let link = links.iter().find(|link| link.name.is(&of));
+        let computer = link.and_then(|link| link.led_to().cloned());
         let others = |id: &HostId| {
-            let mut links = computers.links.iter();
+            let mut links = links.iter();
             links.any(|link| !link.name.is(&of) && link.computer.as_ref() == Some(id))
         };
         // One the human connected by another name too keeps its line.
@@ -326,7 +326,7 @@ async fn leads(shared: &Shared, name: &ComputerName) -> Result<(Option<HostId>, 
     let (store, name) = (shared.store.clone(), name.clone());
     let read = move || {
         let reader = store.reader()?;
-        let links = reader.reads().computers()?.links;
+        let links = reader.reads().computer_links()?;
         let link = links.into_iter().find(|link| link.name.is(&name));
         let Some(computer) = link.and_then(|link| link.computer) else {
             return Ok((None, false));

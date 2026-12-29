@@ -108,7 +108,7 @@ function Computer({ row, is, mayAct, calledThere, heading }: ComputerProps) {
       <Help row={row} is={is} calledThere={calledThere} />
       {said !== null && (
         <p>
-          ssh said: <code>{said}</code>
+          ssh, or that computer, said: <code>{said}</code>
         </p>
       )}
       {(since !== null || tries !== null) && (
@@ -151,9 +151,9 @@ function Help({ row, is, calledThere }: Pick<ComputerProps, "row" | "is" | "call
   if (held === "name_taken") {
     return (
       <p>
-        {calledThere !== null && `This computer is called ${calledThere}. `}If the other one is
-        gone, forget it in Settings there. Else give this one another name in config.toml, under{" "}
-        <code>[computer]</code>.
+        {calledThere !== null && `This computer is called ${calledThere}. `}If one that is gone has
+        that name, forget it in Settings there. Else give this one another name in config.toml,
+        under <code>[computer]</code>.
       </p>
     );
   }

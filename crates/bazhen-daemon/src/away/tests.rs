@@ -192,6 +192,8 @@ impl Pipe {
             (self.clone(), to),
             move |(pipe, to), line: String| async move {
                 let read = MailLine::read(line.as_bytes()).unwrap();
+                // Decided once there is room for the line, so one the rule saw pass has arrived.
+                let room = to.reserve().await.map_err(drop)?;
                 let does = (pipe.rule.lock().unwrap())(dialler, &read);
                 if does == Do::CutBefore {
                     pipe.cut.cancel();
@@ -199,7 +201,7 @@ impl Pipe {
                 if pipe.cut.is_cancelled() {
                     return Err(());
                 }
-                to.send(line).await.map_err(drop)?;
+                room.send(line);
                 pipe.passed.lock().unwrap().push((dialler, read));
                 if does == Do::CutAfter {
                     pipe.cut.cancel();
@@ -1503,6 +1505,119 @@ fn goes_to_the_agent_that_had_the_name_as_it_was_written_though_another_has_it_a
     rename(&p.mac, &p.mac.peer, "mac-to");
     p.until_state(id.lock().unwrap().as_ref().unwrap(), AwayState::Arrived);
     assert_eq!(words(&p.mac, &p.mac.to), ["hi"]);
+}
+
+#[test]
+fn a_message_written_with_no_line_up_is_for_the_agent_that_had_the_name_and_never_for_the_next() {
+    let p = pair();
+    let id = p.sent("mac-to", "hi");
+    p.mac.try_set_state(&p.mac.to.clone(), "closed").unwrap();
+    rename(&p.mac, &p.mac.peer, "mac-to");
+    let is_settled = || sent_state(&p.pc, &id) != AwayState::Waiting;
+    p.until(&Pipe::whole(), eventually(is_settled));
+    assert_eq!(sent_state(&p.pc, &id), AwayState::Refused);
+    assert_eq!(words(&p.mac, &p.mac.peer), [""; 0]);
+    let [told] = words(&p.pc, &p.pc.peer).try_into().unwrap();
+    assert!(
+        told.contains("didn't arrive: mac-to on mac is closed."),
+        "{told}"
+    );
+}
+
+#[test]
+fn a_message_written_with_no_line_up_to_a_name_never_said_goes_to_who_has_it_as_it_arrives() {
+    let p = pair();
+    let id = p.sent("mac-new", "hi");
+    rename(&p.mac, &p.mac.peer, "mac-new");
+    p.until_state(&id, AwayState::Arrived);
+    assert_eq!(words(&p.mac, &p.mac.peer), ["hi"]);
+}
+
+#[test]
+fn keeps_who_was_open_there_after_a_line_until_that_computer_says_anew_or_is_let_go() {
+    let lines = Lines::default();
+    let (me, there) = (host(1), host(2));
+    let stands = || lines.stand(&me, &there, true).unwrap();
+    let last = || lines.last_said(&there).map(|agents| agents.to_vec());
+    let first = stands();
+    first.has(vec![bob()]);
+    assert_eq!(last(), None, "the line says it");
+    drop(first);
+    assert_eq!(last(), Some(vec![bob()]));
+    // A line that said nothing yet, then one that took its place.
+    let quiet = stands();
+    assert_eq!(last(), Some(vec![bob()]));
+    quiet.has(vec![]);
+    let next = stands();
+    assert_eq!(last(), Some(vec![]));
+    drop(quiet);
+    next.has(vec![bob()]);
+    lines.end(&there, Over::Disconnected);
+    let after = stands();
+    assert_eq!(last(), None);
+    drop((next, after));
+    assert_eq!(last(), None);
+    let again = stands();
+    again.has(vec![bob()]);
+    drop(again);
+    lines.end(&there, Over::Disconnected);
+    assert_eq!(last(), None);
+}
+
+#[test]
+fn a_computer_that_says_what_this_one_is_called_never_goes_by_it() {
+    let f = daemon("pc");
+    let taken = Err("name_taken".to_owned());
+    // By its host's name, until its human gives it another.
+    assert_eq!(begins(&f, Side::dialled(), &host(1), "PC"), taken);
+    set_name(&f, "desk");
+    assert_eq!(begins(&f, Side::dialled(), &host(1), "PC"), Ok(()));
+    assert_eq!(begins(&f, Side::dialled(), &host(2), "Desk"), taken);
+    connect(&f, "mac");
+    let to = f.to.clone();
+    scripted(&f, dialling("mac"), |mut far| async move {
+        far.greet(&host(3), Some("Desk"));
+        far.say(|line| line.message = Some(message(message_id(1).as_str(), &to, "hi")));
+        assert!(far.next(|line| line.took).await.refused.is_none());
+    });
+    let (_, sender, _) = only(&f, &f.to);
+    let MessageSender::Away { on, .. } = sender else {
+        panic!("from {sender:?}")
+    };
+    assert_eq!(on, name("mac"));
+    let none = f.runtime.block_on(send_on(&f, "k", "bob", "desk", "hi"));
+    assert_eq!(none.0, 404, "{none:?}");
+}
+
+#[test]
+fn a_new_ssh_gives_up_what_waits_for_the_one_before_only_as_another_computer_answers() {
+    let f = daemon("pc");
+    connect(&f, "mac");
+    assert_eq!(begins(&f, dialling("mac"), &host(1), "Mac"), Ok(()));
+    let id = kept(f.runtime.block_on(send_on(&f, "k", "bob", "mac", "hi")));
+    assert!(connects_by(&f, "mac", "new-host", None));
+    assert_eq!(begins(&f, dialling("mac"), &host(1), "Mac"), Ok(()));
+    assert!(connects_by(&f, "mac", "newer-host", None));
+    assert_eq!(sent_state(&f, &id), AwayState::Waiting);
+    assert_eq!(begins(&f, dialling("mac"), &host(2), "Mac"), Ok(()));
+    assert_eq!(sent_state(&f, &id), AwayState::Refused);
+    let [told] = words(&f, &f.peer).try_into().unwrap();
+    let why = "was given up: the human connected another Bazhen in the place of mac.";
+    assert!(told.contains(why), "{told}");
+}
+
+#[test]
+fn logs_the_code_alone_of_a_line_it_cant_read() {
+    let f = daemon("mac");
+    let ended = scripted(&f, Side::dialled(), |mut far| async move {
+        far.greet(&host(1), Some("pc"));
+        far.next(|line| line.agents).await;
+        let line = json!({ "v": 1, "state": { "id": message_id(1), "is": "said\nby them" } });
+        far.says.send(line.to_string()).unwrap();
+        let why = far.next(|line| line.refused).await;
+        assert_eq!(why.code, "bad_line");
+    });
+    assert_eq!(ended.to_string(), "refused: bad_line");
 }
 
 /// A number from 0 to `most`, from the seed's stream.

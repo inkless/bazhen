@@ -25,10 +25,10 @@ use axum::extract::State;
 use axum::extract::ws::rejection::WebSocketUpgradeRejection;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade, close_code};
 use axum::response::Response;
-use bazhen_protocol::away::{AwayAgent, MAIL_AGENTS_MAX, MAIL_LINE_MAX_BYTES};
+use bazhen_protocol::away::{AwayAgent, MAIL_AGENTS_MAX, MAIL_LINE_MAX_BYTES, computer_name};
 use bazhen_protocol::ids::{AgentId, HostId};
 use bazhen_protocol::mail::AwayHeld;
-use bazhen_protocol::names::AgentRef;
+use bazhen_protocol::names::{AgentRef, ComputerName};
 use bazhen_protocol::views::{TURNED_AWAY_SHOWN, TurnedAwayRow};
 use futures_util::{SinkExt, StreamExt};
 use tokio::sync::{Notify, watch};
@@ -39,6 +39,7 @@ pub(crate) use self::dial::follow;
 pub(crate) use self::list::{Elsewhere, elsewhere, list};
 pub(crate) use self::send::send;
 use crate::accept::Held;
+use crate::in_force::InForce;
 use crate::mail::{Sending, refusal};
 use crate::routes::{Shared, not_found};
 use crate::socket::{self, Ending, closing};
@@ -107,6 +108,19 @@ fn written(at: jiff::Timestamp) -> String {
     format!("{at:.3}")
 }
 
+/// What this computer goes by in a command: what the person calls it, else its host's short name.
+pub(crate) fn called_here(now: &InForce, host: &str) -> Option<ComputerName> {
+    now.computer_name
+        .as_deref()
+        .and_then(computer_name)
+        .or_else(|| computer_name(host.split('.').next().unwrap_or_default()))
+}
+
+/// The same, of the computer `shared` serves.
+fn called(shared: &Shared) -> Option<ComputerName> {
+    called_here(&shared.live.now(), &shared.host)
+}
+
 /// Whether `to` names `agent`, by its id or its name.
 fn is(agent: &AwayAgent, to: &AgentRef) -> bool {
     let name = agent.name.as_ref();
@@ -133,6 +147,9 @@ struct Registry {
 #[derive(Debug, Default)]
 struct Standing {
     lines: HashMap<HostId, Up>,
+    /// The agents each computer said last are open there, kept once its line ended until it says
+    /// anew: a message written meanwhile is for the one that had the name.
+    last: HashMap<HostId, Arc<[AwayAgent]>>,
     /// How many ever stood, which tells one from the next to the same computer.
     stood: u64,
 }
@@ -295,9 +312,14 @@ impl Lines {
         self.changed();
     }
 
-    /// Ends the line to `computer`, if one stands, for `why`.
+    /// Ends the line to `computer`, if one stands, for `why`; who was open on one that is let go is
+    /// kept no more.
     fn end(&self, computer: &HostId, why: Over) {
-        if let Some(up) = self.standing().lines.get(computer) {
+        let mut standing = self.standing();
+        if why == Over::Disconnected {
+            standing.last.remove(computer);
+        }
+        if let Some(up) = standing.lines.get(computer) {
             up.over.tell(why);
         }
     }
@@ -320,7 +342,11 @@ impl Lines {
             if up.ours != ours && !lower_dialled {
                 return None;
             }
+            let is_let_go = up.over.why.get() == Some(&Over::Disconnected);
             up.over.tell(Over::Replaced);
+            if let Some(agents) = up.agents.clone().filter(|_| !is_let_go) {
+                standing.last.insert(computer.clone(), agents);
+            }
         }
         standing.stood += 1;
         let nth = standing.stood;
@@ -347,6 +373,12 @@ impl Lines {
     fn agents(&self, computer: &HostId) -> Option<Arc<[AwayAgent]>> {
         self.standing().lines.get(computer)?.agents.clone()
     }
+
+    /// The agents `computer` said last were open there, where it hasn't said on a line that stands:
+    /// others may be by now.
+    fn last_said(&self, computer: &HostId) -> Option<Arc<[AwayAgent]>> {
+        self.standing().last.get(computer).cloned()
+    }
 }
 
 impl Place {
@@ -357,6 +389,7 @@ impl Place {
             && up.nth == self.nth
         {
             up.agents = Some(agents.into());
+            standing.last.remove(&self.computer);
         }
         drop(standing);
         self.lines.changed();
@@ -371,7 +404,14 @@ impl Drop for Place {
             .get(&self.computer)
             .is_some_and(|up| up.nth == self.nth)
         {
-            standing.lines.remove(&self.computer);
+            let agents = standing
+                .lines
+                .remove(&self.computer)
+                .and_then(|up| up.agents);
+            let is_let_go = self.over.why.get() == Some(&Over::Disconnected);
+            if let Some(agents) = agents.filter(|_| !is_let_go) {
+                standing.last.insert(self.computer.clone(), agents);
+            }
         }
         drop(standing);
         self.lines.changed();
