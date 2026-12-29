@@ -333,8 +333,15 @@ page alone, which takes and gives nothing but the list of computers:
 - Main reads two things of the page: the count in its title, which it puts on the icon where the
   desktop shows one, and its address, since a clicked notification takes the page to `/needs-you`
   and Electron brings no window up for it by itself.
+- The menu's Settings and its two reloads are the web app's own actions, those of Go to. Main asks for
+  one of the page shown, whichever computer's, by a DOM event that goes one way (`menu-asks.ts`): the
+  page learns which item was picked and nothing of the app. A page that does it cancels the event, so
+  main knows an older one, and one that hasn't answered in 3 seconds. Main loads such a page anew
+  itself, which doesn't bring back one in an endless loop: only closing the app does. For the rest it
+  says in a box why it isn't done. Where a notice is shown, Reload Page looks
+  for that Bazhen at once. Manage Computers goes over the bridge, as `+` in the strip does.
 - On Linux there is no menu, and closing the window quits. On a Mac the menu holds what a Mac app
-  can't do without, closing hides the window, and the Dock brings it back. Starting the app again
+  can't do without and four items of the app's own, with no key. Closing hides the window, and the Dock brings it back. Starting the app again
   brings up the window that is open.
 - The page knows the window by the engine's name in its user agent, and binds three keys there that
   a tab keeps for itself: start an agent, open a shell, and close the shell the focus is in, Ctrl+Shift

@@ -1,28 +1,54 @@
+import type { MenuItemConstructorOptions } from "electron";
 import { describe, expect, it } from "vitest";
-import { manners } from "./platform.ts";
+import { type Picked, manners } from "./platform.ts";
 
-const roles = (platform: NodeJS.Platform) =>
-  manners(platform).menu?.flatMap(({ submenu }) =>
-    Array.isArray(submenu) ? submenu.flatMap(({ role }) => role ?? []) : [],
-  );
+/** Each menu's items: the system's by their role, and the app's own by what they say. */
+const menuOf = (platform: NodeJS.Platform, does: (picked: Picked) => void = () => undefined) =>
+  manners(platform).menu?.(does) ?? [];
+const itemsIn = ({ submenu }: MenuItemConstructorOptions) =>
+  Array.isArray(submenu) ? submenu : [];
+const pressAll = (items: readonly MenuItemConstructorOptions[]) => {
+  for (const { click } of items) if (click !== undefined) Reflect.apply(click, null, []);
+};
+const said = (platform: NodeJS.Platform) =>
+  menuOf(platform).map((one) => [
+    one.label,
+    itemsIn(one).map(({ role, label, type }) => role ?? label ?? type),
+  ]);
 
 describe("manners", () => {
-  it("gives a Mac only the menu items a Mac app must have, none that takes a key of the page's", () => {
-    expect(roles("darwin")).toEqual([
-      "about",
-      "hide",
-      "hideOthers",
-      "unhide",
-      "quit",
-      "undo",
-      "redo",
-      "cut",
-      "copy",
-      "paste",
-      "selectAll",
-      "minimize",
-      "togglefullscreen",
+  it("gives a Mac the menus a Mac app must have, with the app's own items beside them", () => {
+    expect(said("darwin")).toEqual([
+      [
+        "Bazhen",
+        [
+          "about",
+          "separator",
+          "Settings…",
+          "Manage Computers…",
+          "Reload config.toml",
+          "separator",
+          "hide",
+          "hideOthers",
+          "unhide",
+          "separator",
+          "quit",
+        ],
+      ],
+      ["Edit", ["undo", "redo", "separator", "cut", "copy", "paste", "selectAll"]],
+      ["View", ["Reload Page"]],
+      ["Window", ["minimize", "togglefullscreen"]],
     ]);
+  });
+
+  it("has each of its own items do its one thing, on no key, which the page would lose", () => {
+    const picked: Picked[] = [];
+    const own = menuOf("darwin", (what) => picked.push(what))
+      .flatMap(itemsIn)
+      .filter(({ click }) => click !== undefined);
+    pressAll(own);
+    expect(picked).toEqual(["settings", "computers", "config.reload", "page.reload"]);
+    expect(own.map(({ accelerator }) => accelerator)).toEqual(own.map(() => undefined));
   });
 
   it("gives every other system no menu, so each chord reaches the page", () => {

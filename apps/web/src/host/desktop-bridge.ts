@@ -22,8 +22,10 @@ export interface DesktopComputers {
   readonly others: readonly DesktopComputer[];
 }
 
-/** What the person asked the app for that the page has the dialog of. */
+/** What the person asked the app for that the page has in its Settings. */
 export type DesktopOpening =
+  /** The list of computers itself. */
+  | { readonly what: "computers" }
   | { readonly what: "add" }
   | { readonly what: "edit"; readonly id: string };
 

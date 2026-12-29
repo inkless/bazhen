@@ -269,9 +269,11 @@ describe("what the person asks for in the app's strip", () => {
     expect(title()).toBe("Add a computer");
   });
 
-  it("opens nothing for what only a newer app asks for", async () => {
+  it("opens nothing for the list itself, nor for what only a newer app asks for", async () => {
     const { open: ask } = open([BOX]);
-    await act(async () => void Reflect.apply(ask, null, [{ what: "computers" }]));
+    await act(async () => ask({ what: "computers" }));
+    expect(title()).toBeUndefined();
+    await act(async () => void Reflect.apply(ask, null, [{ what: "later" }]));
     expect(title()).toBeUndefined();
     await act(async () => ask({ what: "add" }));
     expect(title()).toBe("Add a computer");
@@ -284,9 +286,10 @@ describe("what the person asks for in the app's strip", () => {
     });
     const { open: ask } = open([BOX]);
     const before = [...seen];
+    await act(async () => ask({ what: "computers" }));
     await act(async () => ask({ what: "add" }));
     vi.restoreAllMocks();
-    expect([before, seen]).toEqual([[], ["Computers"]]);
+    expect([before, seen]).toEqual([[], ["Computers", "Computers"]]);
   });
 
   it("leaves a window that is open as it is, with what is typed in it", async () => {

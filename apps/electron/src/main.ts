@@ -1,7 +1,7 @@
 import { tmpdir, userInfo } from "node:os";
 import { type BaseWindow, Menu, app } from "electron";
 import { APP_ID } from "./app-id.ts";
-import { manners } from "./platform.ts";
+import { type Picked, manners } from "./platform.ts";
 import { socketPath } from "./socket.ts";
 import { openWindow, raise } from "./window.ts";
 
@@ -9,6 +9,13 @@ import { openWindow, raise } from "./window.ts";
 const DESKTOP_NAME = `${APP_ID}.desktop`;
 
 const { menu, hidesOnClose, spellcheck } = manners(process.platform);
+
+/**
+ * The menu is there before the window, and tells it here of what is picked. Linux has no menu, so the
+ * desktop suite says it here in its place.
+ */
+const PICKED = "bazhen-picked";
+const events: NodeJS.EventEmitter = app;
 
 /** Has closing `window` hide it, until the app quits. */
 function hideOnClose(window: BaseWindow): void {
@@ -33,9 +40,10 @@ function start(): void {
   const { uid } = userInfo();
   const runtimeDir = process.env["XDG_RUNTIME_DIR"];
   const socket = socketPath({ platform: process.platform, runtimeDir, tmp: tmpdir(), uid });
-  const window = openWindow(socket, uid, spellcheck);
+  const { window, pick } = openWindow(socket, uid, spellcheck);
   if (hidesOnClose) hideOnClose(window);
   app.on("second-instance", () => raise(window));
+  events.on(PICKED, pick);
   // On a Mac: a click on the Dock icon, and on a notification.
   app.on("activate", () => raise(window));
   app.on("did-become-active", () => raise(window));
@@ -43,7 +51,8 @@ function start(): void {
 
 app.setDesktopName(DESKTOP_NAME);
 app.enableSandbox();
-Menu.setApplicationMenu(menu === null ? null : Menu.buildFromTemplate([...menu]));
+const does = (picked: Picked) => void events.emit(PICKED, picked);
+Menu.setApplicationMenu(menu === null ? null : Menu.buildFromTemplate(menu(does)));
 
 if (app.requestSingleInstanceLock()) void app.whenReady().then(start);
 else app.quit();

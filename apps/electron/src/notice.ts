@@ -38,6 +38,9 @@ ${commands("bazhen stop", "bazhen start")}
   },
 };
 
+/** What the notice for `what` says first. */
+export const noticeSays = (what: Says): string => NOTICES[what].says;
+
 const STYLE = `
 body { display: grid; place-items: center; }
 main { width: min(360px, 100vw - 48px); }
