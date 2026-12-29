@@ -1,0 +1,25 @@
+# The fuzz target of what a harness's own server sends. libFuzzer needs nightly, so this crate is a workspace
+# of its own, built only by `cargo +nightly fuzz` (.github/workflows/fuzz.yml).
+[package]
+name = "bazhen-channel-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "MIT OR Apache-2.0"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+bazhen-channel = { path = ".." }
+bazhen-json = { path = "../../bazhen-json" }
+libfuzzer-sys = "=0.4.13"
+
+[[bin]]
+name = "rpc_frame"
+path = "fuzz_targets/rpc_frame.rs"
+test = false
+doc = false
+bench = false
+
+[workspace]

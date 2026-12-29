@@ -156,6 +156,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "bazhen-channel"
+version = "0.1.0"
+dependencies = [
+ "bazhen-config",
+ "bazhen-harness",
+ "bazhen-json",
+ "bazhen-protocol",
+ "futures-util",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "tokio-tungstenite",
+ "tokio-util",
+ "tracing",
+]
+
+[[package]]
 name = "bazhen-client"
 version = "0.1.0"
 dependencies = [
@@ -200,6 +217,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "bazhen-access",
+ "bazhen-channel",
  "bazhen-client",
  "bazhen-config",
  "bazhen-core",
@@ -229,7 +247,6 @@ dependencies = [
  "sha2",
  "thiserror",
  "tokio",
- "tokio-tungstenite",
  "tokio-util",
  "toml",
  "tower",
@@ -243,7 +260,6 @@ name = "bazhen-daemon-fuzz"
 version = "0.0.0"
 dependencies = [
  "bazhen-daemon",
- "bazhen-json",
  "libfuzzer-sys",
  "serde_json",
  "unicode-segmentation",

@@ -1,6 +1,6 @@
 #![no_main]
 
-use bazhen_daemon::rpc::{Frame, Inbound, decode};
+use bazhen_channel::rpc::{Frame, Inbound, decode};
 use libfuzzer_sys::fuzz_target;
 
 // Any bytes at all, as a harness's server could send them in a text frame: reading them never

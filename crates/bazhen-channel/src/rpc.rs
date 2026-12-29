@@ -640,8 +640,9 @@ impl ChannelPort for Rpc {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::redaction::hides_the_secret;
-    use crate::testing::{Server, TempDir, accepted, bounded, heard, paused, runtime, say, within};
+    use crate::testing::{
+        Server, TempDir, accepted, bounded, heard, hides_the_secret, paused, runtime, say, within,
+    };
     use futures_util::FutureExt as _;
     use serde_json::json;
     use tokio::net::UnixListener;

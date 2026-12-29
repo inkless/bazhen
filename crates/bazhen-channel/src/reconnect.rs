@@ -31,7 +31,7 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
 use super::rpc::{self, Heard, Inbound, Rpc};
-pub use crate::launchers::Kept;
+pub use bazhen_config::launchers::Kept;
 
 /// The first wait before connecting again after a connection ends or fails.
 pub const FIRST_RETRY: Duration = Duration::from_secs(1);
@@ -415,7 +415,7 @@ impl Channel {
     /// # Errors
     ///
     /// Why no server could be reached or started, after one try that could start it.
-    pub(crate) async fn connect_to_launch(&self) -> Result<(), ChannelError> {
+    pub async fn connect_to_launch(&self) -> Result<(), ChannelError> {
         let before = self.shared.link.borrow().unstarted;
         // Asked each time none is up: a try that began before this may not have started the
         // server, and one that was up can be gone before this saw it. Not once it has failed.
@@ -440,19 +440,19 @@ impl Channel {
 
     /// What the harness's start command installs now, as [`Install::doing`] words it, while a
     /// start that installs first runs.
-    pub(crate) fn installing(&self) -> Option<StartDetail> {
+    pub fn installing(&self) -> Option<StartDetail> {
         self.shared.installing().clone()
     }
 
     /// Whether a connection is up.
-    #[cfg(test)]
-    pub(crate) fn up(&self) -> bool {
+    #[cfg(feature = "testing")]
+    pub fn up(&self) -> bool {
         self.shared.link.borrow().is_up()
     }
 
     /// The connection up now, if one is: a request on it fails at once once it drops, rather
     /// than waiting for the next, as one through [`Channel`] does.
-    pub(crate) fn connection(&self) -> Option<Rpc> {
+    pub fn connection(&self) -> Option<Rpc> {
         self.shared.link.borrow().up.clone().filter(Rpc::open)
     }
 
