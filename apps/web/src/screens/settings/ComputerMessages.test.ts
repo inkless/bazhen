@@ -273,7 +273,9 @@ describe("computers that aren't in this app", () => {
     ]);
   });
 
-  it("are all a browser has, which can turn one off once told that it can't turn it on", async () => {
+  it("are all a browser has, if any, which can turn one off once told that it can't turn it on", async () => {
+    await open(computersBody([]));
+    expect(headings()).toEqual([]);
     const acted = await open(computersBody([computerRow()]));
     expect([headings(), buttons(), drawn()]).toEqual([["Computers"], [], ["on"]]);
     await flip();
@@ -283,11 +285,6 @@ describe("computers that aren't in this app", () => {
     ]);
     await press("Turn off");
     expect([acted(), focused()]).toEqual([[[`${PATH}/disconnect`, {}]], "Computers"]);
-  });
-
-  it("aren't there in a browser where there are none", async () => {
-    await open(computersBody([]));
-    expect(headings()).toEqual([]);
   });
 
   it("can only be looked at from a device that isn't paired", async () => {
