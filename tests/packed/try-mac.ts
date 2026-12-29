@@ -7,6 +7,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { APP_ID } from "../../apps/electron/src/app-id.ts";
 import {
   addedTo,
   all,
@@ -31,7 +32,6 @@ import {
 } from "./trial.ts";
 
 const APP = "/Applications/Bazhen.app";
-const ID = "io.github.bazhen.app";
 const MOUNT = "/Volumes/Bazhen";
 
 const run = (program: string, ...args: string[]) =>
@@ -72,7 +72,7 @@ async function opens(): Promise<string> {
 async function quits(port: string): Promise<void> {
   const asked = spawnSync(
     "osascript",
-    ["-e", "with timeout of 20 seconds", "-e", `quit app id "${ID}"`, "-e", "end timeout"],
+    ["-e", "with timeout of 20 seconds", "-e", `quit app id "${APP_ID}"`, "-e", "end timeout"],
     { encoding: "utf8" },
   );
   if (asked.status !== 0) {
@@ -111,6 +111,26 @@ function liesOutside(at: string): void {
 const ofAMac = (env: readonly string[]) =>
   env.filter((one) => /^(__CF|XPC_|Malloc|DYLD_)/.test(one)).join(" ") || "nothing";
 
+/** What names our app among them: the daemon itself has none of these either (crates/bazhen/src/app_env.rs). */
+const naming = (env: readonly string[]) =>
+  env.filter(
+    (one) =>
+      one === `__CFBundleIdentifier=${APP_ID}` ||
+      one.startsWith(`XPC_SERVICE_NAME=application.${APP_ID}.`) ||
+      one === "MallocNanoZone=0",
+  );
+
+function isNotOfTheApp(): void {
+  need(naming(main()?.env ?? []).length === 3, "The app itself isn't named by a Mac as we expect");
+  const env = bazhens().flatMap((one) => one.env);
+  need(
+    env.some((one) => one.startsWith("BAZHEN_")),
+    "No environment of Bazhen's can be read",
+  );
+  need(naming(env).length === 0, `Bazhen has of the app's: ${naming(env).join(" ")}`);
+  ok("nothing of Bazhen's has a variable that names the app");
+}
+
 /** What a Mac gives every program of whoever is logged in: their ssh agent, and how they write. */
 const EVERYONES = new Set(["SSH_AUTH_SOCK", "__CF_USER_TEXT_ENCODING"]);
 
@@ -134,6 +154,7 @@ console.log(`of a Mac's own the app has: ${ofAMac(main()?.env ?? [])}`);
 const opened = await works(versionIn(file));
 liesOutside(MOUNT);
 liesOutside(APP);
+isNotOfTheApp();
 await quits(port);
 run("hdiutil", "detach", MOUNT);
 rmSync(APP, { recursive: true });

@@ -12,6 +12,7 @@ on:
       - "apps/electron/bazhen.icns"
       - "apps/electron/pack/**"
       - "apps/electron/package.json"
+      - "apps/electron/src/app-id.ts"
       - "apps/electron/src/programs.ts"
       - "crates/bazhen-pid/src/profile.rs"
       - "crates/bazhen/src/app_env.rs"

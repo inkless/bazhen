@@ -5,6 +5,10 @@ use std::ffi::{OsStr, OsString};
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Component, Path};
 
+/// The app's name to a Mac: `APP_ID` in apps/electron/src/app-id.ts. The packed app's trial there
+/// (tests/packed/try-mac.ts) fails where the two differ.
+const APP_ID: &str = "io.github.bazhen.app";
+
 /// Electron's own.
 const ELECTRON: &[u8] = b"ELECTRON_";
 
@@ -12,14 +16,17 @@ const ELECTRON: &[u8] = b"ELECTRON_";
 /// person's, so they stay.
 const APPS: [&str; 5] = ["CHROME_DESKTOP", "APPDIR", "APPIMAGE", "ARGV0", "OWD"];
 
-/// Set by Electron to these values, `NO_AT_BRIDGE` once it has a window and `EGL_PLATFORM` on
-/// Wayland alone. Another value is the person's.
+/// Set by Electron to these values, `NO_AT_BRIDGE` once it has a window, `EGL_PLATFORM` on Wayland
+/// alone and `MallocNanoZone` by the bundle's Info.plist, and by a Mac to the app's id. Another
+/// value is the person's, or another app's.
 /// The same value of their own can't be told from it: only their login shell or session gives it back.
-const APPS_VALUES: [(&str, &str); 4] = [
+const APPS_VALUES: [(&str, &str); 6] = [
     ("FC_FONTATIONS", "1"),
     ("DBUS_SESSION_BUS_ADDRESS", "disabled:"),
     ("NO_AT_BRIDGE", "1"),
     ("EGL_PLATFORM", "wayland"),
+    ("MallocNanoZone", "0"),
+    ("__CFBundleIdentifier", APP_ID),
 ];
 
 /// The lists an `AppImage`'s launcher puts folders of its mount in, which is gone once the app ends.
@@ -54,6 +61,14 @@ fn is_apps(name: &OsStr, value: &OsStr) -> bool {
         || APPS_VALUES
             .iter()
             .any(|(apps, set)| name == *apps && value == *set)
+        || name == "XPC_SERVICE_NAME" && is_apps_service(value)
+}
+
+/// Whether launchd calls our app so: `application.<its id>.<numbers>`.
+fn is_apps_service(service: &OsStr) -> bool {
+    let id = service.as_bytes().strip_prefix(b"application.");
+    id.and_then(|id| id.strip_prefix(APP_ID.as_bytes()))
+        .is_some_and(|numbers| numbers.starts_with(b"."))
 }
 
 /// Whether `APPDIR` can be a package's folder: people set it for reasons of their own too.
@@ -127,6 +142,29 @@ mod tests {
         ];
         assert_eq!(cleaned(&electrons), owned(&[]));
         assert_eq!(cleaned(&persons), owned(&persons));
+    }
+
+    #[test]
+    fn takes_out_what_a_mac_says_of_our_app_and_leaves_what_it_says_of_another() {
+        let ours = [
+            ("__CFBundleIdentifier", "io.github.bazhen.app"),
+            (
+                "XPC_SERVICE_NAME",
+                "application.io.github.bazhen.app.3252274.3252813",
+            ),
+            ("MallocNanoZone", "0"),
+        ];
+        let others = [
+            ("__CFBundleIdentifier", "com.apple.Terminal"),
+            (
+                "XPC_SERVICE_NAME",
+                "application.io.github.bazhen.apprentice.1.2",
+            ),
+            ("MallocNanoZone", "1"),
+            ("__CF_USER_TEXT_ENCODING", "0x1F5:0x0:0x0"),
+        ];
+        assert_eq!(cleaned(&ours), owned(&[]));
+        assert_eq!(cleaned(&others), owned(&others));
     }
 
     /// As electron-builder's launcher leaves them, in an older version and in today's.
