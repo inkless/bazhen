@@ -76,7 +76,12 @@ export function PanelButton({
   );
 }
 
-export type HidePanelProps = { panel: string; action: AppAction; onHide: () => void };
+export type HidePanelProps = {
+  panel: string;
+  /** What its key does, where it can have one. */
+  action?: AppAction | undefined;
+  onHide: () => void;
+};
 
 /** The × in a panel's own head, which hides it as its button does. */
 export function HidePanel({ panel, action, onHide }: HidePanelProps) {

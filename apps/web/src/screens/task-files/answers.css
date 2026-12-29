@@ -1,4 +1,4 @@
-/* The answers to a page's decisions, beside it or in a sheet under a bar. */
+/* The answers to a page's decisions, beside it or in a sheet over its foot. */
 .answers {
   position: relative;
   display: flex;
@@ -9,47 +9,172 @@
   background: var(--color-surface);
 }
 
-.answers > h2 {
+.answers-top {
+  display: flex;
+  flex: none;
+  gap: var(--space-8);
+  align-items: center;
+  padding: var(--space-8) var(--space-8) var(--space-8) var(--space-16);
+  border-block-end: var(--stroke-hairline) solid var(--color-border);
+}
+
+.answers-top > h2 {
   margin: 0;
-  padding: var(--space-12) var(--space-16) 0;
   font: var(--typography-title);
   letter-spacing: var(--typography-title-letter-spacing);
 }
 
-.answers-body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-20);
-  padding: var(--space-16);
+.answers-top > .answers-count {
+  color: var(--color-text-muted);
+  font: var(--typography-body-sm);
+  letter-spacing: var(--typography-body-sm-letter-spacing);
 }
 
-.answers > .answers-body {
+.answers > .answers-list {
+  display: flex;
   flex: 1;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-block-size: 0;
+  padding: var(--space-8);
   overflow: auto;
 }
 
 .answers-one {
   display: flex;
+  flex: none;
   flex-direction: column;
-  gap: var(--space-8);
-  scroll-margin-block-start: var(--space-12);
+  gap: var(--space-10);
+  padding: var(--space-10);
+  border: var(--stroke-hairline) solid var(--color-border);
+  border-radius: var(--radius-l);
+  background: var(--elevation-0-surface);
 }
 
-.answers-title {
+.answers-answering {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.answers-one .need-choices {
+  margin-inline: calc(-1 * var(--space-4));
   padding: 0;
+  border: 0;
+}
+
+.answers-head {
+  display: flex;
+  gap: var(--space-8);
+  align-items: center;
+}
+
+.answers-title,
+.answers-line {
+  display: flex;
+  gap: var(--space-8);
+  align-items: baseline;
+  box-sizing: border-box;
   border: 0;
   background: none;
   color: var(--color-text);
+  text-align: start;
+  cursor: pointer;
+}
+
+.answers-title {
+  flex: 1;
+  min-inline-size: 0;
+  padding: 0;
   font: var(--typography-body-strong);
   letter-spacing: var(--typography-body-strong-letter-spacing);
-  text-align: start;
   overflow-wrap: anywhere;
-  cursor: pointer;
+}
+
+.answers-line {
+  flex: none;
+  inline-size: 100%;
+  min-block-size: var(--size-hit-min);
+  padding: var(--space-6) var(--space-10);
+  border-radius: var(--radius-m);
+  font: var(--typography-body-sm);
+  letter-spacing: var(--typography-body-sm-letter-spacing);
 }
 
 @media (hover: hover) {
   .answers-title:hover {
     text-decoration: underline;
+  }
+
+  .answers-line:hover {
+    background: var(--color-surface-hover);
+  }
+}
+
+.answers-line-words {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-inline-size: 0;
+  color: var(--color-text-muted);
+}
+
+.answers-line-words > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.answers-line-words > .answers-line-question {
+  color: var(--color-text);
+  font: var(--typography-body);
+  letter-spacing: var(--typography-body-letter-spacing);
+}
+
+.answers-line-words strong {
+  color: var(--color-text);
+}
+
+/* The number a decision has here and in the page, drawn the same in both. */
+.answers-number {
+  flex: none;
+  box-sizing: border-box;
+  min-inline-size: 20px;
+  padding: 1px 5px;
+  border: 1.5px solid var(--color-border-strong);
+  border-radius: var(--radius-pill);
+  color: var(--color-text-muted);
+  font: var(--typography-caption);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.answers-one .answers-number {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+
+.answers-number[data-done] {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.answers-steps {
+  display: flex;
+  flex: none;
+}
+
+/* As large as a finger needs, and the question's line no taller for it. */
+@media (pointer: coarse) {
+  .answers-head {
+    margin-block: calc(-1 * var(--space-10));
+  }
+
+  .answers-title {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-content: center;
   }
 }
 
@@ -85,21 +210,14 @@
   color: var(--color-tone-caution-fg);
 }
 
-.answers-foot,
-.answers-bar {
+.answers-foot {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-8) var(--space-12);
-  align-items: center;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-8);
   padding: var(--space-10) var(--space-16);
   border-block-start: var(--stroke-hairline) solid var(--color-border);
   background: var(--color-surface);
-  font: var(--typography-body);
-  letter-spacing: var(--typography-body-letter-spacing);
-}
-
-.answers-foot > :is(.select, .answers-why) {
-  flex: 1 1 100%;
 }
 
 .answers-count {
@@ -107,22 +225,109 @@
   min-inline-size: 0;
 }
 
-/* What sends them stays in sight at the sheet's end, under the answers and never over one. */
-.sheet-body:has(> .answers-sheet) {
-  display: flex;
-  padding: 0;
+/* Over the page's foot, at one of three heights: what of it is lower than the page isn't seen. */
+.answers-over {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  overflow: clip;
+  pointer-events: none;
 }
 
 .answers-sheet {
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline: 0;
   display: flex;
-  flex: 1;
   flex-direction: column;
-  min-inline-size: 0;
+  box-sizing: border-box;
+  border: var(--stroke-hairline) solid var(--color-border);
+  border-block-end: 0;
+  border-start-start-radius: var(--radius-l);
+  border-start-end-radius: var(--radius-l);
+  background: var(--color-surface);
+  box-shadow: var(--elevation-2-shadow);
+  transition: translate 280ms cubic-bezier(0.3, 0.8, 0.3, 1);
+  touch-action: none;
+  pointer-events: auto;
 }
 
-.answers-sheet .answers-body {
+.answers-sheet[data-held] {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .answers-sheet {
+    transition: none;
+  }
+}
+
+/* The whole head is the handle's, but for the button in it. */
+.answers-handle {
+  position: relative;
+  flex: none;
+  block-size: 44px;
+  margin-block-end: -30px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.answers-handle::before {
+  position: absolute;
+  inset-block-start: 6px;
+  inset-inline: 0;
+  inline-size: 36px;
+  block-size: 4px;
+  margin-inline: auto;
+  border-radius: 2px;
+  background: var(--color-border-strong);
+  content: "";
+}
+
+.answers-low {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  min-block-size: 40px;
+  padding: 0 var(--space-8) var(--space-2) var(--space-16);
+  font: var(--typography-body-strong);
+  letter-spacing: var(--typography-body-strong-letter-spacing);
+  pointer-events: none;
+}
+
+.answers-low > button {
+  pointer-events: auto;
+}
+
+.answers-sheet > .answers-list {
   flex: 1;
-  overflow: auto;
+  min-block-size: 0;
+  overflow: hidden;
   /* A field brought into sight stands clear of what is under it. */
   scroll-padding-block-end: var(--space-12);
+}
+
+.answers-sheet[data-at="full"] > .answers-list {
+  overflow: hidden auto;
+  overscroll-behavior: none;
+  touch-action: pan-y;
+}
+
+.answers-middle {
+  padding: var(--space-4) var(--space-12) var(--space-12);
+}
+
+.answers-middle > .answers-foot {
+  padding-inline: var(--space-4);
+  border: 0;
+}
+
+.answers-rest {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: 0 var(--space-8) var(--space-12);
 }

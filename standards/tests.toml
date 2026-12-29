@@ -73,6 +73,7 @@ COUNTED_KILLS_TARGETS = ["test-falsify", "test-falsify-base", "test-mutants-hold
 "apps/web/src/screens/notebook/NotebookTree.tsx" = "apps/web/src/screens/notebook/NotebookScreen.test.ts"
 "apps/web/src/screens/notebook/OpenedLast.tsx" = "apps/web/src/screens/notebook/NotebookScreen.test.ts"
 "apps/web/src/screens/notebook/use-tree.ts" = "apps/web/src/screens/notebook/NotebookScreen.test.ts"
+"apps/web/src/screens/task-files/OneDecision.tsx" = "apps/web/src/screens/task-files/Answers.test.ts"
 "apps/web/src/screens/task-files/RoomButtons.tsx" = "apps/web/src/screens/task-files/NotebookFileScreen.test.ts"
 "apps/web/src/subjects/page-layout.ts" = "apps/web/src/screens/task-files/NotebookFileScreen.test.ts"
 "apps/web/src/subjects/notebook-level.fixture.ts" = "apps/web/src/subjects/notebook-level.test.ts"

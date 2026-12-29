@@ -155,7 +155,9 @@ function errorsOf(page: Page, id: string): readonly string[] {
   // React's development build does.
   page.on("console", (message) => {
     if (message.type() !== "error") return;
-    if (FRAMED.has(id) && SCRIPT_KEPT_OUT.includes(message.text())) return;
+    // The app sends a page that asks for decisions to a place in it.
+    const said = message.text().replace(/#bz-[\w-]+(?=' because )/, "");
+    if (FRAMED.has(id) && SCRIPT_KEPT_OUT.includes(said)) return;
     errors.push(message.text());
   });
   return errors;
@@ -196,8 +198,12 @@ function holds(id: string, scheme: Scheme, size: Size): void {
         const framed = page.frameLocator("iframe");
         await expect(framed.getByText(words)).toBeVisible();
         await expect.soft(framed.locator("script"), "the frame's scripts").toHaveCount(0);
-        await expect.soft(framed.locator("iframe"), "the app's empty frame").toHaveCount(1);
-        const empty = framed.frameLocator("iframe").locator("head > *, body > *");
+        // One for each of the app's marks, which holds a frame and nothing else, then the empty one.
+        const other = `iframe[name]:not([srcdoc="<iframe></iframe>"])`;
+        await expect.soft(framed.locator(other), "frames of anyone else").toHaveCount(0);
+        const last = "iframe:not([name])";
+        await expect.soft(framed.locator(last), "the app's empty frame").toHaveCount(1);
+        const empty = framed.frameLocator(last).locator("head > *, body > *");
         await expect.soft(empty, "what the app's empty frame holds").toHaveCount(0);
       }
       await passesAxe(page);
@@ -1053,20 +1059,24 @@ test("Tab pressed as a sheet slides leaves it neither off the window nor on it o
 });
 
 /**
- * Opens the answers' sheet, puts focus in its last field while it still slides in, and shortens what
- * the user sees to 508px as the app does for a soft keyboard. Answers where the sheet was then, and
- * where it and the field are once all is still.
+ * Gives a sheet a field at its end as it comes, puts focus there while it still slides in, and
+ * shortens what the user sees to 508px as the app does for a soft keyboard. Answers where the sheet
+ * was then, and where it and the field are once all is still.
  */
 const TYPED_IN_AS_IT_SLIDES = `(async () => {
   const frame = () => new Promise(requestAnimationFrame);
-  [...document.querySelectorAll("button")].find((it) => it.textContent === "Answer").click();
-  let scroller = null;
-  while ((scroller?.scrollTop ?? 0) < 50) {
+  let body = null;
+  while (body === null) {
     await frame();
-    scroller = document.querySelector("[data-sheet-scroll]");
+    body = document.querySelector(".sheet-body");
   }
+  const field = document.createElement("textarea");
+  const above = document.createElement("div");
+  above.style.blockSize = "900px";
+  body.append(above, field);
+  const scroller = document.querySelector("[data-sheet-scroll]");
+  while (scroller.scrollTop < 50) await frame();
   const from = scroller.scrollTop;
-  const field = [...document.querySelectorAll("[role=dialog] textarea")].at(-1);
   field.focus({ preventScroll: true });
   const root = document.documentElement;
   root.style.setProperty("--app-top", "0px");
@@ -1087,9 +1097,9 @@ test("a soft keyboard that comes as a sheet slides in lets it arrive, its field 
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  await page.goto("/gallery.html?frame=file-in-the-notebook--decisions&scheme=light");
-  await expect(page.getByRole("button", { name: "Answer", exact: true })).toBeVisible();
-  expect(await read(page, TYPED_IN_AS_IT_SLIDES)).toEqual({
+  await page.addInitScript(`globalThis.typedIn = ${TYPED_IN_AS_IT_SLIDES}`);
+  await page.goto("/gallery.html?frame=sheet--bottom&scheme=light");
+  expect(await read(page, "globalThis.typedIn")).toEqual({
     wasSliding: true,
     isOpen: true,
     isInSight: true,

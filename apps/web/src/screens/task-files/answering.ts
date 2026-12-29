@@ -1,5 +1,6 @@
 import type { PageDecision } from "@bazhen/protocol/web";
-import type { PageAnswer, PageAnswers, Sending } from "../../subjects/page-answers.ts";
+import type { PageAnswer, PageAnswers, Sending, SentAnswer } from "../../subjects/page-answers.ts";
+import type { Picked } from "./marks.ts";
 
 export type Decision = PageDecision;
 export type AnsweredBy = PageAnswers;
@@ -11,6 +12,34 @@ export const isOutdated = ({ shown }: Decision, answer: PageAnswer | undefined):
 /** Whether what `decision` asks now was answered already. */
 export const wasSent = ({ question, shown }: Decision, { sent }: AnsweredBy): boolean =>
   sent.get(question)?.shown === shown;
+
+/** What `decision` is answered by as it asks now, sent or not; undefined where it is open. */
+export function answerTo(
+  decision: Decision,
+  { given, sent }: AnsweredBy,
+): PageAnswer | SentAnswer | undefined {
+  const { question, shown } = decision;
+  const answer = given.get(question);
+  const isSaid = answer !== undefined && (answer.pick !== null || answer.words.trim() !== "");
+  if (isSaid && !isOutdated(decision, answer)) return answer;
+  const before = sent.get(question);
+  return before?.shown === shown ? before : undefined;
+}
+
+/** What each of `decisions` is answered by, for the page to show: the option by where it stands. */
+export function picksIn(
+  decisions: readonly Decision[],
+  answers: AnsweredBy,
+): ReadonlyMap<number, Picked> {
+  const picks = new Map<number, Picked>();
+  for (const decision of decisions) {
+    const answer = answerTo(decision, answers);
+    if (answer === undefined) continue;
+    const at = decision.options.findIndex(({ label }) => label === answer.pick);
+    picks.set(decision.number, at === -1 ? "words" : at + 1);
+  }
+  return picks;
+}
 
 /** What of `decisions` can be sent as it is answered, and the `shown` of each that stays open. */
 export function answersIn(

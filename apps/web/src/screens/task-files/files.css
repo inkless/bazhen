@@ -8,6 +8,7 @@
 }
 
 .reader {
+  position: relative;
   container: reader / inline-size;
   display: flex;
   flex: 1;
@@ -129,6 +130,7 @@
 .reader-room {
   display: flex;
   flex: 1;
+  box-sizing: border-box;
   min-block-size: 0;
 }
 

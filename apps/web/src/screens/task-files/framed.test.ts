@@ -22,22 +22,32 @@ const siteOf = (href: string) => new Map([["//e.example", site]]).get(href);
 const withLinks = (text: string) =>
   new DOMParser().parseFromString(framed(text, undefined, hrefOf, siteOf) ?? "", "text/html");
 
-/** Where the app's own links to the decisions `asked` stand in `text`: each with what is around it. */
-function linkedTo(text: string, ...asked: string[]) {
-  const links = asked.map((question, n) => ({
-    number: n + 1,
-    question,
-    href: `http://localhost/x/${n + 1}`,
-    id: `x-${n + 1}`,
-  }));
-  const html = framed(text, undefined, hrefOf, siteOf, links) ?? "";
-  const page = new DOMParser().parseFromString(html, "text/html");
-  return [...page.querySelectorAll('[id^="x-"]')].map((link) => {
-    const beside = link.parentElement;
-    const words = [...(beside?.childNodes ?? [])].map((node) => node.textContent);
-    return [link.getAttribute("href"), beside?.localName, words.join("|")];
-  });
+const own = "http://localhost/x/1";
+
+/** What a frame draws of `text` once the app wrote a link into its first paragraph, in `frame` or none. */
+function withOurs(text: string, frame: string | null = null, more: Record<string, string> = {}) {
+  const named: Record<string, string> = frame === null ? {} : { target: frame };
+  const into = (page: Document) => {
+    const place = page.querySelector("p");
+    return () => {
+      const link = page.createElement("a");
+      const all = Object.entries({ href: own, ...named, ...more });
+      for (const [name, value] of all) link.setAttribute(name, value);
+      link.append("ours");
+      place?.append(link);
+      return place !== null;
+    };
+  };
+  const style = "<style>@layer x { a { color: red !important } }</style>";
+  const ours = { style, links: [{ href: own, frame }], into };
+  const html = framed(text, undefined, hrefOf, siteOf, ours) ?? "";
+  return new DOMParser().parseFromString(html, "text/html");
 }
+const LINK = `<a href="${own}">ours</a>`;
+
+const unreadable = () => {
+  throw new TypeError("not a function");
+};
 
 const isDrawnWith = (length: number) =>
   framed(`<img src="data:image/png,${"x".repeat(length)}">`) !== undefined;
@@ -98,6 +108,10 @@ describe("a page to be framed", () => {
     expect(pages.at(-1)?.querySelector("textarea")?.textContent).toBe("there");
   });
 
+  it("isn't drawn where it can't be read", () => {
+    expect(framed("<p>Hi</p><img src=x>", unreadable)).toBeUndefined();
+  });
+
   it("starts where its link to an address is, with nothing of the page's own changed", () => {
     const html = String(framed(`<p>Hi</p><a href="b.html">b</a>`, undefined, hrefOf));
     const [before, rule, after] = startingAt(html, given).split(/(<style>[^<]*<\/style>)/);
@@ -148,35 +162,41 @@ describe("a page to be framed", () => {
     expect(links).toEqual([out, out, out, out, { href: given }, {}]);
   });
 
-  it("has a link of the app's in each decision that still asks what it is for", () => {
-    const text =
-      '<h2 data-decision="One?">One</h2><h2 data-decision="Two, now?">Two</h2>' +
-      '<h2 data-decision=" Three\n?">Three</h2>';
-    expect(linkedTo(text, "One?", "Two?", "Three ?")).toEqual([
-      ["http://localhost/x/1", "h2", "One |Answer"],
-      ["http://localhost/x/3", "h2", "Three |Answer"],
-    ]);
+  it("has what the app writes into it, and the app's style ahead of the page's", () => {
+    const page = withOurs("<style>a { color: blue }</style><p>Hi </p>");
+    expect(page.querySelector("p")?.innerHTML).toBe(`Hi ${LINK}`);
+    const styles = [...page.querySelectorAll("style")].map((one) => one.textContent);
+    expect(styles).toEqual(["@layer x { a { color: red !important } }", "a { color: blue }"]);
+  });
+
+  it("closes off what the app writes as it does the page's own", () => {
+    const page = withOurs("<p></p>", null, { ping: "/p", download: "", target: "_top" });
+    expect(page.querySelector("p")?.innerHTML).toBe(LINK);
+    expect(withOurs("<p></p>", null, { href: "/other" }).querySelector("p")?.innerHTML).toBe(
+      "<a>ours</a>",
+    );
   });
 
   it.each([
-    [
-      "the heading of a part",
-      "<section data-decision=Q><h3>Q</h3><p>why</p></section>",
-      "h3",
-      "Q ",
-    ],
-    ["the first cell of a row", "<table><tr data-decision=Q><td>a<td>b</table>", "td", "a "],
-    ["the first item of a list", "<ul data-decision=Q><li>a</li><li>b</li></ul>", "li", "a "],
-    ["what is after a picture", "<p><img data-decision=Q></p>", "p", "| "],
-    ["what is after a link", '<p><a data-decision=Q href="b.html">a</a></p>', "p", "a| "],
-  ])("has it in %s", (_, text, name, words) => {
-    expect(linkedTo(text, "Q")).toEqual([["http://localhost/x/1", name, `${words}|Answer`]]);
+    "<p>Hi</p>",
+    "<p>Hi</p><!-- ",
+    "<p>Hi</p><textarea>there",
+    '<p>Hi</p><iframe name="f-0"></iframe>',
+  ])("ends in a frame for each link of the app's that goes to one, after %s", (text) => {
+    const page = withOurs(text, "f-0");
+    const frames = [...page.querySelectorAll("iframe")];
+    expect(frames.map(({ name, srcdoc }) => [name, srcdoc])).toEqual([
+      ["f-0", "<iframe></iframe>"],
+      ["", ""],
+    ]);
+    expect(page.querySelector<HTMLAnchorElement>("p a")?.target).toBe("f-0");
   });
 
-  it("has none for a decision that isn't drawn, nor one more for a copy of its address", () => {
-    const copy = '<a href="http://localhost/x/1">Answer</a>';
-    const text = `${copy}<h2 data-decision=Q>Q</h2><iframe data-decision=R></iframe>`;
-    expect(linkedTo(text, "Q", "R")).toEqual([["http://localhost/x/1", "h2", "Q |Answer"]]);
-    expect(withLinks(copy).querySelector("a")?.hasAttribute("href")).toBe(false);
+  it("takes the address of a link of the app's off one of the page's own", () => {
+    const page = withOurs(`<p></p><a href="${own}">copy</a>`);
+    expect([...page.querySelectorAll("a")].map((one) => one.outerHTML)).toEqual([
+      LINK,
+      "<a>copy</a>",
+    ]);
   });
 });
