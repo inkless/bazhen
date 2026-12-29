@@ -35,9 +35,7 @@ it("holds the app as it is, its links too, with an entry, an icon and the runtim
   const stage = join(folder, "stage");
   expect(readFileSync(join(stage, "bazhen-desktop"), "utf8")).toBe("the app");
   expect(readlinkSync(join(stage, "link"))).toBe("bazhen-desktop");
-  expect(readFileSync(join(stage, "io.github.bazhen.app.desktop"), "utf8")).toContain(
-    'Exec="AppRun"',
-  );
+  expect(readFileSync(join(stage, "dev.bazhen.app.desktop"), "utf8")).toContain('Exec="AppRun"');
   expect(existsSync(join(stage, ".DirIcon"))).toBe(true);
   expect(existsSync(join(stage, "licences-appimage/libfuse-3.15.0.txt"))).toBe(true);
 });

@@ -3,8 +3,8 @@
 abi <abi/4.0>,
 include <tunables/global>
 
-profile io.github.bazhen.app /opt/Bazhen/bazhen-desktop flags=(unconfined) {
+profile dev.bazhen.app /opt/Bazhen/bazhen-desktop flags=(unconfined) {
   userns,
 
-  include if exists <local/io.github.bazhen.app>
+  include if exists <local/dev.bazhen.app>
 }

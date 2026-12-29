@@ -71,7 +71,7 @@ function source(files: Record<string, Json> = {}, input?: Json) {
   return {
     resolver: {
       version: "2025.10",
-      $extensions: { "me.guangda.bazhen": { themes: { bazhen: "Bazhen" } } },
+      $extensions: { "dev.bazhen": { themes: { bazhen: "Bazhen" } } },
       sets: {
         primitives: { sources: ref("primitives.json") },
         base: { sources: ref("base.json") },
@@ -170,7 +170,7 @@ function themed(files: Record<string, Json> = {}, leftOut: readonly string[] = [
     ...plain,
     resolver: {
       ...plain.resolver,
-      $extensions: { "me.guangda.bazhen": { themes: { bazhen: "Bazhen", clay: "Clay" } } },
+      $extensions: { "dev.bazhen": { themes: { bazhen: "Bazhen", clay: "Clay" } } },
       modifiers: {
         ...modifiers,
         theme: {

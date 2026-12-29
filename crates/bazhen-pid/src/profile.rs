@@ -67,7 +67,7 @@ mod tests {
     #[test]
     fn asks_for_no_profile_out_of_one_that_limits_nothing() {
         assert_eq!(
-            asks("lax", "io.github.bazhen.app (unconfined)\n"),
+            asks("lax", "dev.bazhen.app (unconfined)\n"),
             "exec unconfined"
         );
     }

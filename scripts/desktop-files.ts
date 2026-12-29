@@ -32,7 +32,9 @@ const TARGET = join(ROOT, "target/desktop");
 const WORK = join(ROOT, "target/desktop-work");
 const PROGRAM = "bazhen-desktop";
 const SAYS = "Your agents and shells, in a window of their own";
-const SITE = "https://github.com/inkless/bazhen";
+const SITE = "https://bazhen.dev/";
+/** Where its source is, and where people write. */
+const REPOSITORY = "https://github.com/inkless/bazhen";
 
 const ARCHES: Readonly<Record<string, readonly [arch: Arch, image: string]>> = {
   x64: [Arch.x64, "x86_64"],
@@ -126,7 +128,7 @@ const LICENCES: Readonly<Record<string, string>> = {
   "design/fonts/geist/OFL.txt": "Geist-OFL.txt",
 };
 
-const COPYRIGHT = `Bazhen, ${SITE}
+const COPYRIGHT = `Bazhen, ${REPOSITORY}
 Licensed under MIT OR Apache-2.0.
 
 The licences are in /opt/Bazhen:
@@ -201,7 +203,7 @@ function configuration(electronVersion: string, version: string): Configuration 
     deb: {
       artifactName: `${PROGRAM}_${version}_\${arch}.\${ext}`,
       // No one's own address: this is where people write.
-      maintainer: `The Bazhen authors <${SITE}/issues>`,
+      maintainer: `The Bazhen authors <${REPOSITORY}/issues>`,
       packageCategory: "devel",
       synopsis: SAYS,
       description:

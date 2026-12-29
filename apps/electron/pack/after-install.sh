@@ -3,7 +3,7 @@
 # and nothing else, have Chromium's sandbox.
 [ "$1" = configure ] || exit 0
 carried=/opt/Bazhen/resources/apparmor-profile
-profile=/etc/apparmor.d/io.github.bazhen.app
+profile=/etc/apparmor.d/dev.bazhen.app
 
 apparmor_status --enabled >/dev/null 2>&1 || exit 0
 # An AppArmor from before such profiles, as Ubuntu 22.04's, can't read it, and needs none.
