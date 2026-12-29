@@ -5,6 +5,7 @@ import {
   type Receiver,
   answersIn,
   isOutdated,
+  picksIn,
   recommendedIn,
   receiversOf,
 } from "./answering.ts";
@@ -127,5 +128,26 @@ describe("receiversOf", () => {
 
   it("keep the chosen one while it is open, whoever is on the task by now", () => {
     expect([to(["a"], "p", "d")[0], to(["a"], "p", "c")[0]]).toEqual(["ad", "a"]);
+  });
+});
+
+describe("what the page shows of the answers", () => {
+  it("is the option picked, or that there are words alone, sent or not", () => {
+    const answers = by({ "Go?": ["No", "but later"], "When?": [null, "in May"] }, { "Who?": "s3" });
+    expect([...picksIn(ALL, answers)]).toEqual([
+      [1, 2],
+      [2, "words"],
+      [3, "words"],
+    ]);
+  });
+
+  it("is nothing for what was answered before it asked something else, or not at all", () => {
+    const answers = by({ "Go?": ["No", "", "old"], "When?": [null, " "] }, { "Who?": "old" });
+    expect([...picksIn(ALL, answers)]).toEqual([]);
+  });
+
+  it("is what was sent, where what is given since was given to something else", () => {
+    const answers = by({ "Go?": ["No", "", "old"] }, { "Go?": "s1" });
+    expect([...picksIn(ALL, answers)]).toEqual([[1, "words"]]);
   });
 });

@@ -3,6 +3,8 @@
  * computer; this is for one that never comes, so that the click still leads somewhere.
  */
 const MOST_TO_LOAD_MS = 3000;
+/** How long a step back may take to bring anything into the frame it left empty. */
+const MOST_TO_RETURN_MS = 300;
 /** How long after the browser emptied the frame it may take to tell what for. */
 const MOST_TO_TELL_MS = 100;
 
@@ -17,9 +19,10 @@ export type Leaving = {
   readonly onMove: () => void;
   /**
    * Calls `goOn` once the history is as it was before the click the browser blocked, and tells it how
-   * that left the page. One more click meanwhile changes nothing.
+   * that left the page. One more click meanwhile changes nothing. `isEmpty` looks whether the frame has
+   * no page in it now.
    */
-  readonly leave: (goOn: (left: Left) => void) => void;
+  readonly leave: (goOn: (left: Left) => void, isEmpty: () => boolean) => void;
   /** Calls nothing any more. */
   readonly stop: () => void;
 };
@@ -52,8 +55,8 @@ export function leavingFrom({ history, doesEmpty, onEmptied }: LeavingFrom): Lea
     next = undefined;
   };
   return {
-    onLoad: (isEmpty) => {
-      isEmptied = isEmpty;
+    onLoad: (isNowEmpty) => {
+      isEmptied = isNowEmpty;
       if (next !== undefined) next();
       else if (isEmptied) {
         clearTimeout(timer);
@@ -63,7 +66,7 @@ export function leavingFrom({ history, doesEmpty, onEmptied }: LeavingFrom): Lea
     onMove: () => {
       if (next !== undefined) stop();
     },
-    leave: (goOn) => {
+    leave: (goOn, isEmpty) => {
       if (next !== undefined) return;
       const go = (left: Left) => {
         stop();
@@ -72,7 +75,11 @@ export function leavingFrom({ history, doesEmpty, onEmptied }: LeavingFrom): Lea
       const undo = () => {
         stop();
         next = () => go(isEmptied ? "empty" : "back");
-        timer = setTimeout(next, MOST_TO_LOAD_MS);
+        // Chromium may leave a page that was sent to a place in itself empty, and say nothing of it.
+        timer = setTimeout(() => {
+          if (isEmpty()) go("empty");
+          else timer = setTimeout(() => go(isEmptied ? "empty" : "back"), MOST_TO_LOAD_MS);
+        }, MOST_TO_RETURN_MS);
         history.back();
       };
       stop();

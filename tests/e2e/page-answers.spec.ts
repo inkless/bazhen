@@ -75,14 +75,23 @@ async function besideThePage(page: Page, body: (stage: Stage) => Promise<void>) 
 const panel = (page: Page) => page.getByRole("complementary", { name: "Your answers" });
 const sendButton = (page: Page) => panel(page).getByRole("button", { name: /^Send(?! to:)/ });
 const receiver = (page: Page) => panel(page).getByRole("button", { name: /^Send to:/ });
-const sent = (page: Page) => panel(page).getByText(/^Sent to/);
+/** The line of each decision that isn't at hand, which says what was answered. */
+const lineOf = (page: Page, question: string) =>
+  panel(page).getByRole("button", { name: question });
+const sent = (page: Page) => panel(page).getByRole("button", { name: /· sent$/ });
 
-/** Picks an answer to each decision, the second with words of the person's own. */
+/** Picks an answer in the page and one in the panel, the second with words of the person's own. */
 async function answer(page: Page) {
   const beside = panel(page);
-  await beside.getByRole("radio", { name: /^After a day/ }).check(SOON);
+  const made = page.frameLocator("iframe");
+  await made.getByRole("link", { name: "Pick After a day" }).click(SOON);
+  await expect(beside.getByRole("radio", { name: /^After a day/ })).toBeChecked();
+  await lineOf(page, "Who hears of it?").click();
   await beside.getByRole("radio", { name: /^Support/ }).check();
-  await beside.getByRole("textbox").nth(1).fill('By mail,\nnot "chat" & <b>once</b>');
+  // Nothing is open any more, so none is at hand.
+  await lineOf(page, "Who hears of it?").click();
+  await beside.getByRole("button", { name: "Add a note" }).click();
+  await beside.getByRole("textbox").fill('By mail,\nnot "chat" & <b>once</b>');
   await expect(beside.getByRole("status")).toHaveText("2 of 2 answered");
 }
 
@@ -117,7 +126,8 @@ test("answers beside a page stay once its agent is closed, and go to another onl
     await expect(panel(page)).toContainText("takes no messages any more", SOON);
     await expect(sendButton(page)).toBeDisabled();
     await page.reload();
-    await expect(panel(page).getByRole("radio", { checked: true })).toHaveCount(2, SOON);
+    await expect(lineOf(page, "When is it cleared?")).toContainText("After a day", SOON);
+    await expect(lineOf(page, "Who hears of it?")).toContainText("Support");
     const other = await startOther();
     await expect(receiver(page)).toBeVisible(SOON);
     await expect(sendButton(page)).toBeDisabled();

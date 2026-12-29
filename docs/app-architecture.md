@@ -728,6 +728,20 @@ time, and an unchanged one only once, but one that was too slow again after a mi
 something else by then has nothing sent. The message says which words are the page's and which the
 human's, and the page's stay one line each inside the quotes.
 
+The app puts a number beside each decision in the page and a ring before each answer (`marks.ts`), as
+links of its own that the browser blocks and tells it of. Chromium empties a frame as it blocks a link
+in it, so there each opens in a hidden frame of its own, which shows the press by being empty until
+the app has taken the step back (`pressing.ts`). A press in the page only picks: a pick is taken back in the panel,
+by a second press on it, as the browser's Forward may press a link in the page once more. That is taken for
+no press where the person has acted elsewhere since. An answer takes the press on all of it, but by its
+ring alone where the page's style leaves it no place of its own, or where something in it scrolls or
+opens by a press (`covering.ts`). What is
+answered and which decision is at hand, the same in the page and the panel, shows in the page with no
+script: the app sends the frame to a place in it (`showing.ts`), and the style, in a layer the page
+can't outdo, keeps what that place says once another is gone to. In a narrow window the panel is a
+sheet over the page's foot, at one of three heights (`AnswerSheet.tsx`), and not modal, so that the
+page can be pressed above it.
+
 Agents write these files, so what one holds is never trusted. The reader (`Reader.tsx`) opens only a file
 in its folder's current list, at the address the list gives, and reads at most 1 MiB, or 10 MiB of a web page or a picture. A PNG, JPEG, GIF or WebP is one by its first bytes,
 whatever its name, and is drawn from a blob of that type (`Picture.tsx`), if it has no more than 50

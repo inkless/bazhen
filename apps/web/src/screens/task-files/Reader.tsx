@@ -43,7 +43,7 @@ import {
 } from "../../subjects/task-files.ts";
 import { useFileLink } from "../../subjects/file-link.ts";
 import { useSaidOpened } from "../../subjects/notebook-opened.ts";
-import { useAnswersTo } from "../../subjects/page-answers.ts";
+import { usePageAnswers } from "../../subjects/page-answers.ts";
 import { mayAsk, usePageDecisions } from "../../subjects/page-decisions.ts";
 import { usePageLayout } from "../../subjects/page-layout.ts";
 import type { NotebookFolder } from "../../subjects/task-files.ts";
@@ -52,18 +52,20 @@ import { useNotebookChoices } from "../notebook/choices.tsx";
 import { fileName } from "../page-name.ts";
 import { MORE } from "./FilesSection.tsx";
 import { Answers } from "./Answers.tsx";
-import { answersIn } from "./answering.ts";
+import { answerTo, answersIn, picksIn } from "./answering.ts";
 import { isPicture, kindOf, sizeOf } from "./files.ts";
 import { fileRoute } from "./folder.ts";
 import { Markdown } from "./Markdown.tsx";
-import { Frame } from "./Frame.tsx";
+import { Frame, doesEmpty } from "./Frame.tsx";
 import { useHeadings } from "./headings.ts";
 import { linksOf } from "./links.ts";
 import { type Heading, readMarkdown } from "./page.ts";
 import { Picture } from "./Picture.tsx";
 import { PictureOver } from "./PictureOver.tsx";
+import type { Press } from "./marks.ts";
 import { useReaderWidths } from "./reader-widths.tsx";
 import { RoomButtons } from "./RoomButtons.tsx";
+import type { Hand } from "./showing.ts";
 import { PicturesContext, marked, picturesOf, toMark, usePictures } from "./pictures.ts";
 import "./files.css";
 import "../tasks/task-page.css";
@@ -151,23 +153,43 @@ export function Reader(props: ReaderProps) {
   const frame = useMemo(
     () =>
       isFramed
-        ? marked(text, place, mayBe, routeTo, destinationOf, decisions, unguessed)
+        ? marked(text, place, mayBe, routeTo, destinationOf, decisions, unguessed, doesEmpty())
         : undefined,
     [isFramed, text, place, mayBe, routeTo, destinationOf, decisions, unguessed],
   );
   const hasAsks = asks !== undefined && asks.decisions.length + asks.mistakes.length > 0;
   const isAsked = frame !== undefined && hasAsks;
-  /** The decision whose link in the page was clicked, and the one to show there. */
-  const [asked, setAsked] = useState<{ readonly number: number } | null>(null);
-  const [toShow, setToShow] = useState<{ readonly number: number } | null>(null);
   const { showAnswers, ...layout } = usePageLayout();
-  const answer = useCallback(
-    (number: number) => {
-      setAsked({ number });
-      showAnswers(true);
-    },
-    [showAnswers],
+  const answered = usePageAnswers(place);
+  const { give, last } = answered;
+  const { open } = answersIn(decisions, answered);
+  /** The decision the person went to, there or in the panel. */
+  const [wentTo, setWentTo] = useState<{ readonly place: string; readonly hand: Hand } | null>(
+    null,
   );
+  const firstOpen = decisions.find(({ shown: one }) => open.includes(one))?.number;
+  const hand = useMemo((): Hand | null => {
+    if (wentTo?.place === place) return wentTo.hand;
+    return firstOpen === undefined ? null : { number: firstOpen, goes: false };
+  }, [wentTo, place, firstOpen]);
+  const setHand = (to: Hand) => setWentTo({ place, hand: to });
+  const shownInPage = useMemo(
+    () => ({ picks: picksIn(decisions, answered), hand }),
+    [decisions, answered, hand],
+  );
+  /** What is pressed in the page is at hand in the panel, which has what can be sent, and says it. */
+  const press = (pressed: Press) => {
+    // The page that stands may be of before the file asked something else.
+    const decision = decisions.find((one) => one.shown === pressed.shown);
+    if (decision === undefined) return;
+    setHand({ number: decision.number, goes: false });
+    showAnswers(true);
+    if (pressed.is === "decision" || last.status === "sending") return;
+    const { label, shown: said } = pressed;
+    // It picks and never takes back: the browser's Forward may press it once more.
+    if (answerTo(decision, answered)?.pick === label) return;
+    give(decision.question, { pick: label, shown: said });
+  };
   const wanted = useMemo(
     () => frame?.wanted ?? (page === undefined ? NO_PICTURES : picturesOf(page, place)),
     [frame, page, place],
@@ -194,6 +216,8 @@ export function Reader(props: ReaderProps) {
   const room = useRef<HTMLDivElement>(null);
   /** Where the answers stand beside the page. */
   const [besideIt, setBesideIt] = useState<HTMLElement | null>(null);
+  /** How much of the room's foot the answers cover, where they stand over it. */
+  const [covered, setCovered] = useState(0);
   // Only where the files beside it are the notebook's, which has the screen for itself, and in a
   // window with room for any of it.
   const hasRoom = beside !== undefined && size !== "compact";
@@ -207,7 +231,6 @@ export function Reader(props: ReaderProps) {
     hasAnswers: layout.answers,
   });
   useAppKey("page.focus", mayFocus ? layout.toggleFocus : undefined);
-  const { open } = answersIn(decisions, useAnswersTo(place));
   const { leaveAt, backAt } = useNotebookChoices();
   const isDrawn = page !== undefined && (wanted.size === 0 || areRead);
   useLayoutEffect(() => {
@@ -233,10 +256,13 @@ export function Reader(props: ReaderProps) {
       place={place}
       asks={asks}
       of={answersOf}
-      stands={fit.answers ? (besideIt ?? "away") : "under"}
+      stands={fit.answers ? (besideIt ?? "away") : "over"}
       width={answers}
-      asked={asked}
-      onShow={(number) => setToShow({ number })}
+      room={room}
+      onCover={setCovered}
+      hand={hand}
+      onHand={setHand}
+      onHide={() => showAnswers(false)}
       onOther={readAgain}
     />
   );
@@ -299,7 +325,11 @@ export function Reader(props: ReaderProps) {
           />
         )}
       </header>
-      <div ref={room} className="reader-room">
+      <div
+        ref={room}
+        className="reader-room"
+        style={covered === 0 ? undefined : { paddingBlockEnd: covered }}
+      >
         {beside === undefined ? (
           <nav className="reader-files" aria-label="Files beside it">
             <ul>
@@ -343,8 +373,9 @@ export function Reader(props: ReaderProps) {
                 path={path}
                 pictures={areRead ? pictures : undefined}
                 isListed={has}
-                onAnswer={answer}
-                shown={toShow}
+                onPress={press}
+                onStuck={() => setToName({ text, place, unguessed: toMark() })}
+                shown={shownInPage}
               />
             )}
             <div className="reader-page">

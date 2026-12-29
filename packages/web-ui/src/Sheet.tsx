@@ -11,6 +11,7 @@ import {
 import { Button } from "./Button.tsx";
 import type { Opening } from "./Dialog.tsx";
 import { useScrollFocus } from "./scroll-focus.ts";
+import { keepFieldShown } from "./show-field.ts";
 import { toEdge } from "./sheet-edge.ts";
 
 export type SheetProps = Opening & {
@@ -211,43 +212,11 @@ function LeaveFocus({
   return null;
 }
 
-/**
- * A soft keyboard takes room from the sheet after the browser brought the field typed in into sight,
- * and may leave it past what the sheet now shows. So each time the room changes it is brought back,
- * by what scrolls inside the sheet alone: `scrollIntoView` would also scroll the sheet, which slides
- * by scrolling, and one stopped as it slides in closes.
- */
+/** Keeps the field typed in where it can be seen, however much room a soft keyboard leaves the sheet. */
 function ShowField({ sheet }: { sheet: RefObject<HTMLDivElement | null> }) {
   useEffect(() => {
     const content = sheet.current?.querySelector("[data-sheet-content]");
-    if (content === null || content === undefined) return undefined;
-    const observer = new ResizeObserver(() => {
-      const field = document.activeElement;
-      if (field?.matches("input, textarea") !== true || !content.contains(field)) return;
-      const scroller = scrollerOf(field, content);
-      if (scroller !== null) scroller.scrollTop += pastEdge(field, scroller);
-    });
-    observer.observe(content);
-    return () => observer.disconnect();
+    return content ? keepFieldShown(content) : undefined;
   }, [sheet]);
   return null;
-}
-
-/** What scrolls `typed` up and down inside `content`, or null where nothing does. */
-function scrollerOf(typed: Element, content: Element): Element | null {
-  for (let at = typed.parentElement; at !== null && at !== content; at = at.parentElement) {
-    const { overflowY } = getComputedStyle(at);
-    if (overflowY === "auto" || overflowY === "scroll") return at;
-  }
-  return null;
-}
-
-/** How far `typed` is past the nearer edge of what `scroller` shows, less than 0 over its top. */
-function pastEdge(typed: Element, scroller: Element): number {
-  const { scrollPaddingTop, scrollPaddingBottom } = getComputedStyle(scroller);
-  const [shown, at] = [scroller.getBoundingClientRect(), typed.getBoundingClientRect()];
-  // `auto` is no number.
-  const over = at.top - shown.top - (Number.parseFloat(scrollPaddingTop) || 0);
-  const under = at.bottom - shown.bottom + (Number.parseFloat(scrollPaddingBottom) || 0);
-  return over < 0 ? over : Math.max(0, Math.min(under, over));
 }

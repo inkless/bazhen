@@ -1,36 +1,20 @@
-import { Button } from "@bazhen/web-ui/Button.tsx";
+import { Button, IconButton } from "@bazhen/web-ui/Button.tsx";
 import { Select } from "@bazhen/web-ui/Select.tsx";
-import { Sheet } from "@bazhen/web-ui/Sheet.tsx";
-import { TextArea } from "@bazhen/web-ui/TextArea.tsx";
 import type { PageDecisions } from "@bazhen/protocol/web";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { type RefObject, use, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { PanelCorner } from "../../shell/PanelCorner.tsx";
 import { AgentLabel } from "../../subjects/agent-name.tsx";
 import { useAgentsOn, useFleet } from "../../subjects/fleet.ts";
-import {
-  type AnswerSend,
-  NO_ANSWER,
-  type PageAnswer,
-  type SentAnswer,
-  usePageAnswers,
-} from "../../subjects/page-answers.ts";
+import { type AnswerSend, usePageAnswers } from "../../subjects/page-answers.ts";
 import type { NotebookFolder } from "../../subjects/task-files.ts";
-import { Choices } from "../needs-you/Choices.tsx";
-import {
-  type Decision,
-  answersIn,
-  hasEnded,
-  isOutdated,
-  receiversOf,
-  recommendedIn,
-  wasSent,
-} from "./answering.ts";
+import { AnswerSheet, HeightContext } from "./AnswerSheet.tsx";
+import { type Decision, answersIn, hasEnded, receiversOf, recommendedIn } from "./answering.ts";
+import { DecisionLine, OneDecision } from "./OneDecision.tsx";
 import type { PanelWidth } from "./reader-widths.tsx";
+import type { Hand } from "./showing.ts";
 import "../needs-you/needs-you.css";
 import "./answers.css";
-
-/** The most characters a message has, which one answer may fill. */
-const MOST_WORDS = 20_000;
 
 export type AnswersProps = {
   /** The page's path in the notebook, which its answers are kept by. */
@@ -38,34 +22,34 @@ export type AnswersProps = {
   asks: PageDecisions;
   /** Whose the page is, which says who its answers may go to. */
   of: Pick<NotebookFolder, "task" | "project">;
-  /** Where it stands beside the page, "under" it as a bar that opens it, or "away" as the person has it. */
-  stands: HTMLElement | "under" | "away";
+  /** Where it stands beside the page, "over" its foot as a sheet, or "away" as the person has it. */
+  stands: HTMLElement | "over" | "away";
   /** How wide it is beside the page. */
   width: PanelWidth | null;
-  /** The decision whose link in the page was clicked; another object each time. */
-  asked: { readonly number: number } | null;
-  /** Shows a decision in the page. */
-  onShow: (number: number) => void;
+  /** The page and what is around it, which the sheet stands over, and what of its foot that covers. */
+  room: RefObject<HTMLElement | null>;
+  onCover: (px: number) => void;
+  /** The decision at hand, in the page too. */
+  hand: Hand | null;
+  onHand: (hand: Hand) => void;
+  /** Puts it away. */
+  onHide: () => void;
   /** The page asks something else, or may. */
   onOther: () => void;
 };
 
-/** What a page asks the person to decide, their answers, and what sends them to an agent. */
+/** How long a pick is seen before the next decision is at hand, in milliseconds. */
+const SEEN_MS = 450;
+
+/**
+ * What a page asks the person to decide, their answers, and what sends them to an agent. One decision
+ * is at hand, the same as in the page, and the others are a line each.
+ */
 export function Answers(props: AnswersProps) {
-  const { place, asks, of, stands, width, asked, onShow, onOther } = props;
+  const { place, asks, of, stands, width, room, onCover, hand, onHand, onHide, onOther } = props;
   const { decisions, mistakes, address } = asks;
   const answers = usePageAnswers(place);
   const { give, last, chosen, choose, send, isKept } = answers;
-  const [isOpen, setOpen] = useState(false);
-  const [openedFor, setOpenedFor] = useState(asked);
-  if (asked !== openedFor) {
-    setOpenedFor(asked);
-    setOpen(true);
-  }
-  // Else it would open by itself once the room is narrow again.
-  if (stands !== "under" && isOpen) setOpen(false);
-  /** Those sent that the person answers again, by what stands for them. */
-  const [again, setAgain] = useState<ReadonlySet<string>>(new Set());
 
   const fleet = useFleet();
   const on = useAgentsOn(of.task?.id ?? null);
@@ -82,167 +66,186 @@ export function Answers(props: AnswersProps) {
   const recommended = recommendedIn(decisions, answers);
   const isSending = last.status === "sending";
   const failed = failedWords(last);
-  const hasDecisions = decisions.length > 0;
-  const isAnswered = hasDecisions && open.length === 0 && sending.length === 0;
-  const count = isAnswered
-    ? "All answered"
-    : `${decisions.length - open.length} of ${decisions.length} answered`;
+  const total = decisions.length;
+  const hasDecisions = total > 0;
+  const isAnswered = hasDecisions && open.length === 0;
+  const count =
+    isAnswered && sending.length === 0
+      ? "All answered"
+      : `${total - open.length} of ${total} answered`;
 
-  const id = useId();
-  const body = useRef<HTMLDivElement>(null);
-  const latest = useRef<{ readonly number: number } | null>(null);
-  /** The one it was drawn with was for the page before. */
-  const taken = useRef(asked);
-  /** Takes the person to the decision they asked for, once it is drawn. */
-  const arrive = useCallback(() => {
-    const number = latest.current?.number;
-    const one = body.current?.querySelector<HTMLElement>(`[data-number="${number}"]`);
-    if (!one) return;
-    latest.current = null;
-    one.scrollIntoView({ block: "start" });
-    one.querySelector<HTMLElement>("input, textarea, .answers-again button")?.focus({
-      preventScroll: true,
-    });
-  }, []);
+  /** What was at hand when the person was through with it, so that none is until they go to one. */
+  const [doneWith, setDoneWith] = useState<{ readonly hand: Hand | null } | null>(null);
+  // The sheet keeps the last one, as half of it shows no other, until all is sent.
+  const isThrough = stands !== "over" || sending.length === 0;
+  const isDone = doneWith !== null && doneWith.hand === hand && isThrough;
+  const current = isDone ? undefined : decisions.find(({ number }) => number === hand?.number);
+  const latest = useRef(hand);
   useEffect(() => {
-    if (asked !== null && taken.current !== asked) {
-      taken.current = asked;
-      latest.current = asked;
-    }
-    // Put away, it is asked for before it is there.
-    if (typeof stands !== "string") arrive();
-  }, [asked, stands, arrive]);
-
-  const show = (number: number) => {
-    setOpen(false);
-    onShow(number);
+    latest.current = hand;
+  }, [hand]);
+  const later = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(later.current), []);
+  const goTo = (number: number) => {
+    clearTimeout(later.current);
+    setDoneWith(null);
+    onHand({ number, goes: true });
+  };
+  /** Goes to the next of `left` after decision `from`, or to none where that was the last. */
+  const goOn = (from: number, left: readonly Decision[]) => {
+    const next = left.find(({ number }) => number > from) ?? left[0];
+    if (next === undefined) setDoneWith({ hand: latest.current });
+    else goTo(next.number);
+  };
+  const isOpen = ({ shown }: Decision) => open.includes(shown);
+  /** Goes on from `from` once its pick was seen, unless the person went elsewhere meanwhile. */
+  const goOnSoon = (from: number) => {
+    const left = decisions.filter((one) => one.number !== from && isOpen(one));
+    clearTimeout(later.current);
+    later.current = setTimeout(() => {
+      if (latest.current?.number === from) goOn(from, left);
+    }, SEEN_MS);
+  };
+  const acceptAll = () => {
+    for (const { question, ...over } of recommended) give(question, over);
+    const taken = new Set(recommended.map(({ question }) => question));
+    goOn(
+      0,
+      decisions.filter((one) => isOpen(one) && !taken.has(one.question)),
+    );
   };
   const sendAll = async () => {
     if (to === null) return;
     const came = await send({ address, to, sending, open });
     if (came.status === "refused" && came.isOther) onOther();
-    if (came.status === "none") setAgain(new Set());
+    if (came.status === "none") setDoneWith({ hand: latest.current });
   };
 
-  const inside = (
-    <>
-      <div ref={body} className="answers-body">
-        {recommended.length > 0 && (
-          <div>
-            <Button
-              size="sm"
-              isDisabled={isSending}
-              onPress={() => recommended.forEach(({ question, ...over }) => give(question, over))}
-            >
-              Accept all recommendations
-            </Button>
-          </div>
-        )}
-        {decisions.map((decision) => {
-          const { number, question, shown } = decision;
-          const sent = answers.sent.get(question);
-          const isDone = wasSent(decision, answers) && !answers.given.has(question);
-          return (
-            <section
-              key={question}
-              data-number={number}
-              className="answers-one"
-              aria-labelledby={`${id}-${number}`}
-            >
-              <button
-                type="button"
-                id={`${id}-${number}`}
-                className="answers-title"
-                aria-describedby={`${id}-shows`}
-                onClick={() => show(number)}
-              >
-                {`${number}. ${question}`}
-              </button>
-              {isDone && sent !== undefined && <Sent sent={sent} />}
-              {isDone && !again.has(shown) ? (
-                <div className="answers-again">
-                  <Button size="sm" onPress={() => setAgain(new Set([...again, shown]))}>
-                    Answer again
-                  </Button>
-                </div>
-              ) : (
-                <One
-                  decision={decision}
-                  answer={answers.given.get(question)}
-                  isDisabled={isSending}
-                  onGive={(over) => give(question, over)}
+  if (stands === "away") return null;
+  const isOver = stands === "over";
+  const line = (decision: Decision) => (
+    <DecisionLine
+      key={decision.question}
+      decision={decision}
+      answers={answers}
+      onOpen={() => goTo(decision.number)}
+    />
+  );
+  const step = (by: number) => {
+    const at = decisions.findIndex((one) => one === current);
+    const next = decisions[(at + by + total) % total];
+    if (next !== undefined) goTo(next.number);
+  };
+  const whole = (decision: Decision) => {
+    const { number, question, shown } = decision;
+    return (
+      <OneDecision
+        // What it asks now may have been answered before, and is another then.
+        key={`${question} ${shown}`}
+        decision={decision}
+        answers={answers}
+        isDisabled={isSending}
+        takesFocus={hand?.goes === true}
+        {...(isOver &&
+          total > 1 && {
+            steps: (
+              <span className="answers-steps">
+                <IconButton
+                  size="sm"
+                  icon="chevron-left"
+                  aria-label="The decision before"
+                  onPress={() => step(-1)}
                 />
-              )}
-            </section>
-          );
-        })}
-        <span id={`${id}-shows`} hidden>
-          Shows it in the page.
-        </span>
-        {mistakes.map(({ number, question, says }) => (
-          <p key={`${number} ${says}`} className="answers-said">
-            {number === null
-              ? `Something is wrong with what the page asks: ${says}.`
-              : `${number}. ${question ?? "A decision"} can't be answered here: ${says}.`}
-          </p>
-        ))}
-      </div>
-      {hasDecisions && (
-        <div className="answers-foot">
-          {all.length > 0 && !isPlain && (
-            <Select
-              label="Send to"
-              showLabel
-              choices={all.map((one) => ({
-                id: one.id,
-                label: one.label,
-                note: hasEnded(one) ? "not running" : null,
-              }))}
-              selected={to?.id ?? null}
-              onSelect={(one) => choose({ id: one.id, label: one.label, isUsual: false })}
-              placeholder="Choose an agent"
-            />
-          )}
-          {failed !== null && (
-            <p role="alert" className="answers-why">
-              {failed}
-            </p>
-          )}
-          {to !== null && hasEnded(to) && (
-            <p className="answers-why">
-              <AgentLabel label={to.label} /> isn't running. It gets them once it is started again.
-            </p>
-          )}
-          {chosen !== null && to === null && fleet.status === "ready" && (
-            <p className="answers-why">
-              <AgentLabel label={chosen.label} /> takes no messages any more.
-            </p>
-          )}
-          {all.length === 0 && fleet.status === "ready" && (
-            <p className="answers-why">No agent is open to send them to. Your answers stay here.</p>
-          )}
-          {!isKept && (
-            <p className="answers-why">
-              This browser couldn't save your answers. They are lost when you close or reload this
-              page.
-            </p>
-          )}
-          <span className="answers-count" role="status">
-            {count}
-          </span>
-          <SendButton
-            to={to?.label ?? null}
-            isAtOnce={stands !== "under"}
-            isDisabled={to === null || sending.length === 0}
-            isPending={isSending}
-            onSend={() => void sendAll()}
-          />
-        </div>
+                <IconButton
+                  size="sm"
+                  icon="chevron-right"
+                  aria-label="The next decision"
+                  onPress={() => step(1)}
+                />
+              </span>
+            ),
+          })}
+        onShow={() => goTo(number)}
+        onGive={(over) => {
+          // It stays at hand while it is answered, where the first open one was so by itself.
+          onHand({ number, goes: false });
+          give(question, over);
+        }}
+        onDone={() => goOnSoon(number)}
+      />
+    );
+  };
+  const wrong = mistakes.map(({ number, question, says }) => (
+    <p key={`${number} ${says}`} className="answers-said">
+      {number === null
+        ? `Something is wrong with what the page asks: ${says}.`
+        : `${number}. ${question ?? "A decision"} can't be answered here: ${says}.`}
+    </p>
+  ));
+  const accept = recommended.length > 0 && (
+    <div>
+      <Button size="sm" variant="quiet" isDisabled={isSending} onPress={acceptAll}>
+        {recommended.length === total
+          ? "Accept all recommendations"
+          : recommended.length === 1
+            ? "Accept the recommendation left"
+            : `Accept the ${recommended.length} recommendations left`}
+      </Button>
+    </div>
+  );
+  const whom = (
+    <>
+      {all.length > 0 && !isPlain && (
+        <Select
+          label="Send to"
+          showLabel
+          choices={all.map((one) => ({
+            id: one.id,
+            label: one.label,
+            note: hasEnded(one) ? "not running" : null,
+          }))}
+          selected={to?.id ?? null}
+          onSelect={(one) => choose({ id: one.id, label: one.label, isUsual: false })}
+          placeholder="Choose an agent"
+        />
+      )}
+      {failed !== null && (
+        <p role="alert" className="answers-why">
+          {failed}
+        </p>
+      )}
+      {to !== null && hasEnded(to) && (
+        <p className="answers-why">
+          <AgentLabel label={to.label} /> isn't running. It gets them once it is started again.
+        </p>
+      )}
+      {chosen !== null && to === null && fleet.status === "ready" && (
+        <p className="answers-why">
+          <AgentLabel label={chosen.label} /> takes no messages any more.
+        </p>
+      )}
+      {all.length === 0 && fleet.status === "ready" && (
+        <p className="answers-why">No agent is open to send them to. Your answers stay here.</p>
+      )}
+      {!isKept && (
+        <p className="answers-why">
+          This browser couldn't save your answers. They are lost when you close or reload this page.
+        </p>
       )}
     </>
   );
-  if (stands === "away") return null;
-  if (stands !== "under") {
+  const foot = hasDecisions && (
+    <>
+      {whom}
+      <SendButton
+        to={to?.label ?? null}
+        isDisabled={to === null || sending.length === 0}
+        isPending={isSending}
+        onSend={() => void sendAll()}
+      />
+    </>
+  );
+  if (!isOver) {
     return createPortal(
       <aside
         className="answers"
@@ -250,58 +253,88 @@ export function Answers(props: AnswersProps) {
         style={width === null ? undefined : { inlineSize: width.width }}
       >
         {width?.edge}
-        <h2>Your answers</h2>
-        {inside}
+        <div className="answers-top">
+          <h2>Your answers</h2>
+          {hasDecisions && (
+            <span className="answers-count" role="status">
+              {count}
+            </span>
+          )}
+          <PanelCorner panel="your answers" onHide={onHide} />
+        </div>
+        <div className="answers-list">
+          {decisions.map((one) => (one === current ? whole(one) : line(one)))}
+          {accept}
+          {wrong}
+        </div>
+        {foot !== false && <div className="answers-foot">{foot}</div>}
       </aside>,
       stands,
     );
   }
+  const next = decisions.find(isOpen);
   return (
-    <>
-      <div className="answers-bar">
-        <span className="answers-count">
-          {hasDecisions ? count : "What this page asks can't be answered here"}
-        </span>
-        <Button variant={hasDecisions ? "primary" : "secondary"} onPress={() => setOpen(true)}>
-          {hasDecisions ? (isAnswered ? "Your answers" : "Answer") : "See why"}
-        </Button>
-      </div>
-      <Sheet title="Your answers" side="bottom" isOpen={isOpen} onOpenChange={setOpen}>
-        <div className="answers-sheet">
-          {inside}
-          <WhenDrawn onDrawn={arrive} />
-        </div>
-      </Sheet>
-    </>
+    <AnswerSheet
+      room={room}
+      hand={hand}
+      onCover={onCover}
+      count={hasDecisions ? count : "What this page asks can't be answered here"}
+      opens={!hasDecisions ? "See why" : isAnswered ? "Your answers" : "Answer"}
+      isReady={isAnswered && sending.length > 0}
+      middle={
+        !hasDecisions
+          ? wrong
+          : current !== undefined
+            ? whole(current)
+            : next !== undefined && (
+                <Button variant="primary" onPress={() => goTo(next.number)}>
+                  Go on answering
+                </Button>
+              )
+      }
+      rest={
+        hasDecisions && (
+          <>
+            {decisions.filter((one) => one !== current).map(line)}
+            {accept}
+            {wrong}
+          </>
+        )
+      }
+      foot={foot}
+    />
   );
 }
 
-/** How long after the sheet is drawn it takes a press on what sends, in milliseconds. */
-const CALM = 1000;
+/** How long after the sheet came to a height it takes a press on what sends, in milliseconds. */
+const CALM_MS = 1000;
 
 /**
- * Sends the answers. In the sheet it stands where the bar's button was, so a second tap on that one
- * would send a draft unread: there it waits until the sheet has been still for a moment.
+ * Sends the answers. In the sheet it may stand where the button was that brought that up, so a second
+ * tap would send a draft unread: there it waits until the sheet has been still for a moment.
  */
 function SendButton({
   to,
-  isAtOnce,
   isDisabled,
   isPending,
   onSend,
 }: {
   /** The label of the agent they go to, or null for none yet. */
   to: string | null;
-  isAtOnce: boolean;
   isDisabled: boolean;
   isPending: boolean;
   onSend: () => void;
 }) {
-  const [isCalm, setCalm] = useState(isAtOnce);
+  const height = use(HeightContext);
+  const [isCalm, setCalm] = useState(height === null);
   useEffect(() => {
-    const timer = setTimeout(() => setCalm(true), CALM);
-    return () => clearTimeout(timer);
-  }, []);
+    if (height === null) return undefined;
+    const timer = setTimeout(() => setCalm(true), CALM_MS);
+    return () => {
+      clearTimeout(timer);
+      setCalm(false);
+    };
+  }, [height]);
   return (
     <Button
       variant="primary"
@@ -325,87 +358,4 @@ function failedWords(last: AnswerSend): string | null {
   if (last.status === "refused") return `Not sent: ${last.why}.`;
   if (last.status !== "unsure") return null;
   return `They may not have arrived: ${last.why}.`;
-}
-
-/** What one decision offers, and the person's own words. */
-function One({
-  decision,
-  answer,
-  isDisabled,
-  onGive,
-}: {
-  decision: Decision;
-  answer: PageAnswer | undefined;
-  isDisabled: boolean;
-  onGive: (over: Partial<PageAnswer>) => void;
-}) {
-  const { question, options, shown } = decision;
-  const { pick, words } = answer ?? NO_ANSWER;
-  const isOld = isOutdated(decision, answer);
-  return (
-    <>
-      {isOld && (
-        <p className="answers-why">
-          {pick === null
-            ? "This decision changed since you wrote your answer."
-            : `This decision changed since you picked “${pick}”. Pick again.`}
-        </p>
-      )}
-      <Choices
-        ask={{ question, many: false, options }}
-        name={question}
-        picks={pick === null || isOld ? [] : [pick]}
-        isDisabled={isDisabled}
-        onPick={(picks) => onGive({ pick: picks[0] ?? null, shown })}
-      />
-      <TextArea
-        rows={1}
-        label={
-          <>
-            Add to it, or answer in your own words
-            <span className="visually-hidden">: {question}</span>
-          </>
-        }
-        value={words}
-        maxLength={MOST_WORDS}
-        isReadOnly={isDisabled}
-        // Going on writing is no yes to what the decision became, nor to what it was before.
-        onChange={(now) => onGive({ words: now, shown: isOld ? "" : shown })}
-      />
-      {isOld && words.trim() !== "" && (
-        <div>
-          <Button size="sm" isDisabled={isDisabled} onPress={() => onGive({ pick: null, shown })}>
-            {pick === null ? "Keep my words" : "Keep only my words"}
-          </Button>
-        </div>
-      )}
-    </>
-  );
-}
-
-const CLOCK: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
-
-/** What the person said, as this browser keeps it, then whom it went to and when. */
-const Sent = ({ sent: { pick, words, to, at } }: { sent: SentAnswer }) => (
-  <>
-    <p className="answers-told">
-      {pick !== null && <strong>{pick}</strong>} {words}
-    </p>
-    <p className="answers-said">
-      Sent to <AgentLabel label={to} />, {new Intl.DateTimeFormat(undefined, CLOCK).format(at)}
-    </p>
-  </>
-);
-
-/** Calls `onDrawn` once what it stands in is drawn and still. */
-function WhenDrawn({ onDrawn }: { onDrawn: () => void }) {
-  const latest = useRef(onDrawn);
-  useEffect(() => {
-    latest.current = onDrawn;
-  });
-  useEffect(() => {
-    const timer = setTimeout(() => latest.current(), 0);
-    return () => clearTimeout(timer);
-  }, []);
-  return null;
 }

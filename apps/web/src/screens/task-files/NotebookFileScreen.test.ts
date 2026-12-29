@@ -77,6 +77,12 @@ async function reader(
   return { ...page, texts, asked, dropped: frame.dropped };
 }
 
+/** Has the app read again what is open, as when the person comes back to it. */
+const readAgain = async () => {
+  await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+  await settle();
+};
+
 /** Presses the button in a page's line that begins with `name`, or is called that. */
 const pressPanel = (element: HTMLElement, name: string) =>
   act(async () =>
@@ -427,6 +433,50 @@ describe("NotebookFileScreen", () => {
     const before = count();
     await act(async () => element.querySelector<HTMLElement>(".answers input")?.click());
     expect([before, count()]).toEqual(["3 open", "2 open"]);
+  });
+
+  it("picks beside the page what is pressed in it, takes nothing back by a second press, and picks nothing once the page asks something else", async () => {
+    // A browser that leaves the page as it is where it blocks a link.
+    vi.stubGlobal("CSS", { supports: () => false, escape: String });
+    const files = [fileAt("a.html"), fileAt("slow.png")];
+    const texts: Record<string, unknown> = { "a.html": ASKING };
+    const asked = decisions();
+    const own = eitherFolder(
+      "files/tasks/LK-214/slow.png",
+      () => new Promise(() => undefined),
+      shelving(files, texts),
+    );
+    const { element } = await reader(
+      "a.html",
+      eitherFolder("-decisions/", () => asked, own),
+    );
+    await settle();
+    const drawn = () => String(element.querySelector("iframe")?.getAttribute("srcdoc"));
+    const page = new DOMParser().parseFromString(drawn(), "text/html");
+    const pressIt = async (label: string) => {
+      const link = page.querySelector(`[aria-label="Pick ${label}"]`);
+      const blockedURI = link?.getAttribute("href");
+      const event = Object.assign(new Event("securitypolicyviolation"), { blockedURI });
+      await act(async () => void document.dispatchEvent(event));
+      const one = element.querySelector("[data-number]");
+      const picked = one?.querySelector("input:checked")?.closest("label")?.textContent;
+      return [one?.getAttribute("data-number"), picked];
+    };
+    await pressPanel(element, "Answers");
+    expect(element.querySelector(".answers")).toBeNull();
+    expect(await pressIt("No")).toEqual(["2", "No"]);
+    expect(await pressIt("No")).toEqual(["2", "No"]);
+    await pressPanel(element, "Answers");
+    // It has a picture now that takes long to read, so the page stands as it was.
+    const before = drawn();
+    texts["a.html"] = `<img src="slow.png">${ASKING}`;
+    files[0] = fileAt("a.html", { modifiedAt: ago(60) });
+    await readAgain();
+    asked.decisions = ASKS.decisions.map((one) => ({ ...one, shown: "9".repeat(64) }));
+    await readAgain();
+    expect(drawn()).toBe(before);
+    await pressIt("Yes");
+    expect(element.querySelector(".answers")).toBeNull();
   });
 
   it("has the outline in its button while a page is focused on", async () => {
@@ -949,7 +999,7 @@ describe("NotebookFileScreen", () => {
     act(() => fake.up());
     await settle();
     const names = [...element.querySelectorAll(".page-tree-name, .reader-file")];
-    expect(before?.getAttribute("srcdoc")).toContain(">Answer</a>");
+    expect(before?.getAttribute("srcdoc")).toContain(">1</a>");
     expect(names.map((one) => one.textContent)).toContain("b.txt");
     expect(element.querySelector("iframe")).toBe(before);
   });

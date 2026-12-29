@@ -51,15 +51,29 @@ const IN_PLACE: Manner = { ...TELLS, target: null };
  */
 const IN_A_TAB: Manner = { ...TELLS, target: "_blank", rel: "noopener noreferrer" };
 
-/** A link of the app's own, written beside a decision the page asks for. */
-export interface Beside {
-  /** Which of the page's decisions it is, counted from 1. */
-  readonly number: number;
-  /** What that asks: a page that has other words there by now gets no link. */
-  readonly question: string;
+/** A link of the app's own, whose address the page can't guess. */
+export interface OwnLink {
   readonly href: string;
-  readonly id: string;
+  /** The name of the frame at the page's end that a click has go there, or null for the page itself. */
+  readonly frame: string | null;
 }
+
+/** What the app writes into a page. */
+export interface Ours {
+  /** Its style, which stands ahead of all the page's: the first layer wins with what is important. */
+  readonly style: string;
+  readonly links: readonly OwnLink[];
+  /**
+   * Finds its places in `page` while that has all it came with. What it answers writes into them once
+   * the page is closed off, and tells whether there was any.
+   */
+  readonly into: (page: Document) => () => boolean;
+}
+
+const NOTHING: Ours = { style: "", links: [], into: () => () => false };
+
+/** What an empty frame of the app's holds, so that it is told from one the browser emptied. */
+const HELD = "<iframe></iframe>";
 
 /** How often a page is read again at most; what still isn't clean then isn't drawn. */
 const MOST_ROUNDS = 5;
@@ -79,12 +93,25 @@ const STEP = /(?:[^<]*<){1,8}[^<]*/g;
 /** How many steps are between two counts of its elements, which take longer. */
 const COUNTED = 64;
 
+/**
+ * What a page or one of its elements is asked, by what the browser itself has for that: in a page and
+ * in a form, an element of the same name stands in its place.
+ */
+export const allIn = (page: Document, selector: string): readonly Element[] =>
+  Array.from(Document.prototype.querySelectorAll.call(page, selector));
+const firstIn = (page: Document, selector: string) =>
+  Document.prototype.querySelector.call(page, selector);
+const rootOf = (page: Document): Element | null =>
+  Reflect.get(Document.prototype, "documentElement", page);
+const lastOf = (element: Element): Element | null =>
+  Reflect.get(Element.prototype, "lastElementChild", element);
+const attributesOf = (element: Element): NamedNodeMap =>
+  Reflect.get(Element.prototype, "attributes", element);
+
 /** How deep the last element of `page` stands, which is where what is read next goes. */
 function depthOf(page: Document): number {
-  let depth = 0;
-  for (let at = page.documentElement?.lastElementChild; at != null; at = at.lastElementChild) {
-    depth += 1;
-  }
+  let depth = -1;
+  for (let at = rootOf(page); at !== null; at = lastOf(at)) depth += 1;
   return depth;
 }
 
@@ -95,12 +122,12 @@ function isLight(html: string, until: number): boolean {
   page.open();
   let step = 0;
   for (const [part] of html.matchAll(STEP)) {
-    page.write(part);
+    Document.prototype.write.call(page, part);
     if (performance.now() > until || depthOf(page) > DEEPEST) return false;
     if (step % COUNTED === 0 && all.length > MOST_ELEMENTS) return false;
     step += 1;
   }
-  page.close();
+  Document.prototype.close.call(page);
   return all.length <= MOST_ELEMENTS && hasFewAttributes(all);
 }
 
@@ -108,7 +135,8 @@ function isLight(html: string, until: number): boolean {
 function hasFewAttributes(all: HTMLCollectionOf<Element>): boolean {
   let count = 0;
   let length = 0;
-  for (const { attributes } of Array.from(all)) {
+  for (const element of Array.from(all)) {
+    const attributes = attributesOf(element);
     count += attributes.length;
     if (attributes.length > MOST_ATTRIBUTES || count > MOST_ATTRIBUTES_IN_ALL) return false;
     for (const { name, value } of Array.from(attributes)) length += name.length + value.length;
@@ -120,7 +148,7 @@ function hasFewAttributes(all: HTMLCollectionOf<Element>): boolean {
 /** Gives each picture of `page` the address `srcOf` has for it, and answers whether one had one. */
 function placed(page: Document, srcOf: (src: string) => string | undefined): boolean {
   let had = false;
-  for (const image of page.querySelectorAll("img[src]")) {
+  for (const image of allIn(page, "img[src]")) {
     const src = srcOf(image.getAttribute("src") ?? "");
     if (src === undefined) continue;
     image.setAttribute("src", src);
@@ -148,7 +176,7 @@ function linked(page: Document, hrefOf: HrefOf, siteOf: HrefOf, given: Map<strin
     else link.setAttribute(name, value);
     had = true;
   };
-  for (const link of page.querySelectorAll("a[href], area[href]")) {
+  for (const link of allIn(page, "a[href], area[href]")) {
     const href = link.getAttribute("href") ?? "";
     let manner = given.get(href);
     if (manner === undefined) {
@@ -174,109 +202,36 @@ function closed(
   given: ReadonlyMap<string, Manner>,
 ): boolean {
   let had = false;
-  for (const element of page.querySelectorAll(GONE)) {
+  for (const element of allIn(page, GONE)) {
     if (ours.includes(element)) continue;
     element.remove();
     had = true;
   }
-  for (const element of page.querySelectorAll("*")) {
+  for (const element of allIn(page, "*")) {
     if (ours.includes(element)) continue;
-    for (const name of element.getAttributeNames()) {
-      const value = element.getAttribute(name) ?? "";
+    for (const { name, value } of Array.from(attributesOf(element))) {
       if (!name.endsWith("href") || value.startsWith("#")) continue;
       if (PICTURES.has(element.localName) && value.startsWith("data:image/")) continue;
       if (LINKS.has(element.localName) && name === "href" && given.has(value)) continue;
-      element.removeAttribute(name);
+      Element.prototype.removeAttribute.call(element, name);
       had = true;
     }
   }
   return had;
 }
 
-/** What an element that asks for a decision can be headed by, and by which of its parts in a table or list. */
-const HEADINGS = "h1, h2, h3, h4, h5, h6, summary, legend, figcaption";
-const CELLS: Readonly<Record<string, string>> = {
-  table: "caption, td, th",
-  thead: "td, th",
-  tbody: "td, th",
-  tfoot: "td, th",
-  tr: "td, th",
-  ul: "li",
-  ol: "li",
-  dl: "dt, dd",
-};
-
-/** What can't hold a link that is one, or that shows: the link comes after it. */
-const CLOSED_TO_LINKS =
-  "a, button, select, textarea, input, img, br, hr, wbr, area, svg, math, picture, video, audio, " +
-  "canvas, meter, progress, style, title, xmp, noembed, noframes";
-
-/**
- * How a link of the app's looks in a page, whatever its styles say of links: as the words around it,
- * whose colour can be read there. Its focus shows as the browser has it.
- */
-const PLAIN_LINK = [
-  "all: unset",
-  "outline: revert",
-  "font: 0.875rem system-ui, sans-serif",
-  "color: inherit",
-  "text-decoration: underline",
-  "white-space: nowrap",
-  // What the page's own styles put before or after its words stays in its box, and takes no click
-  // elsewhere.
-  "display: inline-block",
-  "contain: paint",
-  "cursor: pointer",
-]
-  .map((rule) => `${rule} !important`)
-  .join("; ");
-
-/** Words as they compare: the daemon gives them with no line's end and nothing that doesn't show. */
-const compared = (words: string) => words.replace(/[\p{C}\p{Z}\s]/gu, "");
-
-/** Where in the element `asks` a link stands: in what heads it, if that is of no other mark's. */
-function placeIn(asks: Element): Element {
-  const parts = asks.querySelectorAll(CELLS[asks.localName] ?? HEADINGS);
-  const isOwn = (part: Element) => part.closest("[data-decision], [data-option]") === asks;
-  return [...parts].find(isOwn) ?? asks;
-}
-
-/**
- * Writes each of `links` beside its decision of `page`, whose `asked` are all that it had, and answers
- * whether it wrote one. A decision that was taken out, or asks something else, gets none.
- */
-function besides(
-  page: Document,
-  asked: readonly Element[],
-  links: readonly Beside[],
-  given: Map<string, Manner>,
-): boolean {
-  let had = false;
-  for (const { number, question, href, id } of links) {
-    const asks = asked[number - 1];
-    if (!asks?.isConnected || page.head.contains(asks)) continue;
-    if (compared(asks.getAttribute("data-decision") ?? "") !== compared(question)) continue;
-    const link = page.createElement("a");
-    link.setAttribute("href", href);
-    link.setAttribute("id", id);
-    link.setAttribute("style", PLAIN_LINK);
-    link.textContent = "Answer";
-    const place = placeIn(asks);
-    const whole = place.closest(CLOSED_TO_LINKS);
-    // A space, not a margin: it goes where the link begins a line.
-    if (whole === null) place.append(" ", link);
-    else whole.after(" ", link);
-    given.set(href, IN_PLACE);
-    had = true;
-  }
-  return had;
-}
-
-/** The last frame of `page`, if it is one that only is there, whoever wrote it. */
-function markerIn(page: Document): Element | null {
-  const last = [...page.querySelectorAll("iframe")].at(-1);
-  const isBare = last?.attributes.length === 1 && last.hidden && last.childNodes.length === 0;
-  return isBare ? last : null;
+/** The frames of `page` that are the last things in it, if they are those the app put there. */
+function endIn(page: Document, names: readonly string[]): readonly Element[] | null {
+  const last = allIn(page, "iframe").slice(-names.length - 1);
+  const isOurs = (frame: Element, n: number) => {
+    if (!(frame instanceof HTMLIFrameElement)) return false;
+    const name = names[n];
+    const has = name === undefined ? 1 : 3;
+    const isNamed = name === undefined || (frame.name === name && frame.srcdoc === HELD);
+    const isBare = frame.attributes.length === has && frame.childNodes.length === 0;
+    return isBare && frame.hidden && isNamed;
+  };
+  return last.length === names.length + 1 && last.every(isOurs) ? last : null;
 }
 
 /**
@@ -287,42 +242,60 @@ function markerIn(page: Document): Element | null {
  * that in a tab of its own. One to a place in the page goes there; opened in
  * a tab of its own, it shows nothing of the file.
  *
- * `srcOf` may give a picture another address, by the one it has. Each of `links` is written beside its
- * decision, last of all, so that nothing of the page is read with it; its address must be one the page
- * can't guess.
+ * `srcOf` may give a picture another address, by the one it has. `ours` is written in once nothing of
+ * the page is left to take, and read again with it.
  *
  * What is handed out is the very string that was read and found to have nothing to take: the same
  * text after another start, or written out again, may be read as other elements.
  */
-export function framed(
+export function framed(...asked: Parameters<typeof read>): string | undefined {
+  try {
+    return read(...asked);
+  } catch {
+    // A page that can't be read is shown as its text.
+    return undefined;
+  }
+}
+
+function read(
   text: string,
   srcOf: (src: string) => string | undefined = () => undefined,
   hrefOf: HrefOf = () => undefined,
   siteOf: HrefOf = () => undefined,
-  links: readonly Beside[] = [],
+  ours: Ours = NOTHING,
 ): string | undefined {
   const until = performance.now() + MOST_MS;
   const given = new Map<string, Manner>();
-  let html = FRONT + text + MARKER;
+  const front = FRONT + ours.style;
+  const names = ours.links.flatMap(({ frame }) => frame ?? []);
+  const end = names
+    .map((name) => `<iframe hidden name="${name}" srcdoc="${HELD}"></iframe>`)
+    .join("");
+  let html = front + text + end + MARKER;
   for (let round = 0; round < MOST_ROUNDS; round += 1) {
     if (!isLight(html, until)) return undefined;
     let page = new DOMParser().parseFromString(html, "text/html");
     // Text that ends in a field or a comment it never closes takes it for words of its own. Written
     // out again without it, that is closed.
-    const isOpen = markerIn(page) === null;
+    const isOpen = endIn(page, names) === null;
     if (isOpen) {
-      page = new DOMParser().parseFromString(html.slice(0, -MARKER.length), "text/html");
+      const own = html.slice(0, -(end + MARKER).length);
+      page = new DOMParser().parseFromString(own, "text/html");
     }
     // The first of each, as nothing of the file's can come before them.
-    const ours = [page.querySelector("meta"), page.querySelector("base"), markerIn(page)];
-    const asked = round === 0 ? [...page.querySelectorAll("[data-decision]")] : [];
+    const first = ["meta", "base", ...(ours.style === "" ? [] : ["style"])];
+    const kept = [...first.map((one) => firstIn(page, one)), ...(endIn(page, names) ?? [])];
+    const write = round === 0 ? ours.into(page) : null;
     const hadPicture = placed(page, srcOf);
     const hadLink = linked(page, hrefOf, siteOf, given);
-    const wasClosed = !closed(page, ours, given);
-    const hasNew = round === 0 && besides(page, asked, links, given);
+    const wasClosed = !closed(page, kept, given);
+    const hasNew = write?.() === true;
+    if (hasNew) {
+      for (const { href, frame } of ours.links) given.set(href, { ...TELLS, target: frame });
+    }
     if (wasClosed && !hadPicture && !hadLink && !isOpen && !hasNew) return html;
-    for (const element of ours) element?.remove();
-    html = FRONT + page.documentElement.outerHTML + MARKER;
+    for (const element of kept) element?.remove();
+    html = front + (rootOf(page)?.outerHTML ?? "") + end + MARKER;
   }
   return undefined;
 }

@@ -5,7 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } fr
 import { LinksTaken } from "../../shell/router.tsx";
 import { fileRoute } from "./folder.ts";
 import { Frame } from "./Frame.tsx";
+import type { Press } from "./marks.ts";
 import { type InPage, type InPages, marked } from "./pictures.ts";
+import type { Shown } from "./showing.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -35,11 +37,29 @@ const page = (text: string, path = "x.html") => {
   if (made === undefined) throw new Error("it isn't drawn");
   return made;
 };
-/** A page that asks for two decisions, with the app's link beside each. */
-const asking = () => {
-  const asked = ["Go?", "When?"].map((question, n) => ({ number: n + 1, question }));
+/** Gives the app time to look at the frames of a page's marks. */
+const look = () => act(() => new Promise((done) => setTimeout(done, 60)));
+/** Gives it time to send the page to all its places. */
+const settled = () => act(() => new Promise((done) => setTimeout(done, 200)));
+/** A page that asks for two decisions, marked by the app. */
+const asking = (inFrames = false) => {
+  const asked = ["Go?", "When?"].map((question, n) => ({
+    number: n + 1,
+    question,
+    shown: `${n + 1}`,
+    options: [],
+  }));
   const text = "<h2 data-decision='Go?'>Go</h2><h2 data-decision='When?'>When</h2>";
-  const made = marked(text, "x.html", () => false, undefined, undefined, asked);
+  const made = marked(
+    text,
+    "x.html",
+    () => false,
+    () => undefined,
+    () => null,
+    asked,
+    "1-2",
+    inFrames,
+  );
   if (made === undefined) throw new Error("it isn't drawn");
   return made;
 };
@@ -166,20 +186,81 @@ describe("Frame", () => {
     expect(await block(TWO_AT)).toBe("/notebook/tasks/b/two.html");
   });
 
-  it("shows a decision in the page each time it is asked to, in place", async () => {
+  it("shows in the page what is answered and at hand, in place, and all of it again once it is loaded anew", async () => {
     const made = asking();
-    const replace = vi.fn<(to: string) => void>();
-    const drawAt = (to: { number: number } | null) => {
-      const drawn = { page: made, path: "x.html", pictures: undefined, shown: to };
+    const { placeOf, handAt } = made.marks;
+    const gone: string[] = [];
+    const drawAt = (now: Shown) => {
+      const drawn = { page: made, path: "x.html", pictures: undefined, shown: now };
       return act(async () => root.render(createElement(Frame, drawn)));
     };
-    await drawAt(null);
-    Object.defineProperty(frame(), "contentWindow", { value: { location: { replace } } });
-    await drawAt({ number: 2 });
-    await drawAt({ number: 2 });
-    const [, second] = [...made.answers.values()];
-    const there = [`about:srcdoc#${second?.id}`];
-    expect(replace.mock.calls).toEqual([there, there]);
+    const load = () => act(async () => void frame()?.dispatchEvent(new Event("load")));
+    /** The places it was sent to since. */
+    const places = async () => {
+      await act(() => new Promise((done) => setTimeout(done, 200)));
+      return gone.splice(0);
+    };
+    await drawAt({ picks: new Map([[1, "words"]]), hand: { number: 2, goes: true } });
+    const location = { replace: (to: string) => gone.push(to) };
+    const inside: { length: number; location: object; 0: object } = { length: 1, location, 0: {} };
+    Object.defineProperty(frame(), "contentWindow", { value: inside });
+    await load();
+    // It was there before the page was: that it is at hand doesn't move the page.
+    expect(await places()).toEqual([
+      `about:srcdoc#${placeOf(1, "words")}`,
+      `about:srcdoc#${handAt(2, false)}`,
+    ]);
+    const went = { picks: new Map([[1, "words"]] as const), hand: { number: 1, goes: true } };
+    await drawAt(went);
+    expect(await places()).toEqual([`about:srcdoc#${handAt(1, true)}`]);
+    // A browser says so too of a page that only went to a place in itself.
+    await load();
+    expect(await places()).toEqual([]);
+    inside[0] = {};
+    await load();
+    expect(await places()).toEqual([`about:srcdoc#${placeOf(1, "words")}`]);
+  });
+
+  it("tells of a press in a page that still stands by what it asks, and shows no answers to the next", async () => {
+    const onPress = vi.fn<(press: Press) => void>();
+    const gone: string[] = [];
+    const drawAt = (made: typeof TWO, now: Shown, pictures?: InPages) => {
+      const drawn = { page: made, path: "x.html", pictures, shown: now, onPress };
+      return act(async () => root.render(createElement(Frame, drawn)));
+    };
+    const before = asking();
+    await drawAt(before, { picks: new Map(), hand: null }, new Map());
+    await settled();
+    const inside = { length: 1, 0: {}, location: { replace: (to: string) => gone.push(to) } };
+    Object.defineProperty(frame(), "contentWindow", { value: inside });
+    await act(async () => void frame()?.dispatchEvent(new Event("load")));
+    // The next has a picture that is still being read.
+    await drawAt(TWO, { picks: new Map([[1, 1]]), hand: { number: 1, goes: true } });
+    await settled();
+    expect(gone).toEqual([]);
+    const [address = ""] = before.marks.presses.keys();
+    await block(address);
+    expect(onPress.mock.calls).toEqual([[{ is: "decision", number: 1, shown: "1" }]]);
+  });
+
+  it("tells of a press by the frame the browser emptied for it, once, and takes the step back", async () => {
+    const made = asking(true);
+    const back = vi.spyOn(window.history, "back").mockReturnValue();
+    const onPress = vi.fn<(press: Press) => void>();
+    const drawn = { page: made, path: "x.html", pictures: undefined, onPress };
+    await act(async () => root.render(createElement(Frame, drawn)));
+    const inside = { length: 3, 0: { length: 1 }, 1: { length: 1 } };
+    Object.defineProperty(frame(), "contentWindow", { value: inside });
+    await look();
+    inside[1].length = 0;
+    await look();
+    expect(frame()?.style.pointerEvents).toBe("none");
+    inside[1].length = 1;
+    await look();
+    expect(frame()?.style.pointerEvents).toBe("");
+    expect(onPress.mock.calls).toEqual([[{ is: "decision", number: 2, shown: "2" }]]);
+    expect(back).toHaveBeenCalledOnce();
+    vi.restoreAllMocks();
   });
 
   describe("in a browser that empties a frame it blocks", () => {
@@ -275,15 +356,15 @@ describe("Frame", () => {
     });
   });
 
-  it("tells which decision's link was clicked, and goes nowhere", async () => {
+  it("tells which of the app's marks was pressed, and goes nowhere", async () => {
     const made = asking();
-    const onAnswer = vi.fn<(number: number) => void>();
-    const drawn = { page: made, path: "x.html", pictures: undefined, onAnswer };
+    const onPress = vi.fn<(press: Press) => void>();
+    const drawn = { page: made, path: "x.html", pictures: undefined, onPress };
     await act(async () => root.render(createElement(Frame, drawn)));
-    const [, second = ""] = [...made.answers.keys()];
+    const [, second = ""] = [...made.marks.presses.keys()];
     expect(made.html).toContain(`href="${second}"`);
     expect(await block(second)).toBe("/");
-    expect(onAnswer.mock.calls).toEqual([[2]]);
+    expect(onPress.mock.calls).toEqual([[{ is: "decision", number: 2, shown: "2" }]]);
   });
 
   it("leaves a link to who takes the links around it", async () => {

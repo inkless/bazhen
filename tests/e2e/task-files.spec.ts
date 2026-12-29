@@ -1026,9 +1026,166 @@ test("leaves a page alone on the screen, from its button and from Go to, and bri
   await page.keyboard.press("Enter");
   await expect.poll(shown).toEqual([1, 1, 0]);
   // A press on a decision in the page asks for its answers.
-  await page.frameLocator("iframe").getByRole("link", { name: "Answer" }).click();
+  await page.frameLocator("iframe").getByRole("link", { name: "Decision 1: answer it" }).click();
   await expect.poll(shown).toEqual([1, 1, 1]);
-  await expect(answers.getByRole("radio", { name: "Yes" })).toBeFocused();
+  await expect(answers.getByRole("radiogroup", { name: "Now?" })).toBeVisible();
+  await finish();
+});
+
+/** The page of a decision shows its option `label` as picked, or as not picked. */
+const showsPicked = (page: Page, label: string, isPicked: boolean) =>
+  expect(
+    page.frameLocator("iframe").getByRole("link", { name: `Pick ${label}`, exact: true }),
+  ).toHaveCSS("opacity", isPicked ? "0.15" : "0", { pseudo: "after" });
+
+test("an answer is picked in the page and beside it, both show it, and Back still leaves the page", async ({
+  page,
+}) => {
+  const { taskId, finish } = await taskWith(page, { "decide.html": DECIDE, "a.md": "# A\n" });
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto(appPage(`/tasks/${taskId}/files/a.md`));
+  await expect(page.getByRole("heading", { name: "A", exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "decide.html" }).click();
+  const answers = page.getByRole("complementary", { name: "Your answers" });
+  const made = page.frameLocator("iframe");
+  const pick = (label: string) =>
+    made.getByRole("link", { name: `Pick ${label}`, exact: true }).click();
+  const picked = answers.getByRole("radio", { checked: true });
+  await pick("No");
+  await expect(picked).toHaveAccessibleName(/^No/);
+  await showsPicked(page, "No", true);
+  await showsPicked(page, "Yes", false);
+  // A second press in the page takes nothing back.
+  await pick("No");
+  await expect(picked).toHaveAccessibleName(/^No/);
+  await pick("Yes");
+  await expect(picked).toHaveAccessibleName(/^Yes/);
+  await showsPicked(page, "Yes", true);
+  await showsPicked(page, "No", false);
+  // Beside the page it does, in both.
+  await picked.click();
+  await expect(picked).toHaveCount(0);
+  await showsPicked(page, "Yes", false);
+  await page.goBack();
+  await expect(page).toHaveURL(/a\.md$/);
+  await finish();
+});
+
+/** Two decisions, and a link to a picture. */
+const DECIDE_TWO = `<p><a href="shot.png">The shot</a></p>
+<h2 data-decision="Now?">Now?</h2><p data-option="Yes">Yes<p data-option="No">No
+<h2 data-decision="How?">How?</h2><p data-option="Fast">Fast<p data-option="Slow">Slow`;
+
+test("the browser's Forward puts back no answer that was changed beside the page", async ({
+  page,
+}) => {
+  const { taskId, finish } = await taskWith(page, { "decide.html": DECIDE_TWO });
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto(appPage(`/tasks/${taskId}/files/decide.html`));
+  const answers = page.getByRole("complementary", { name: "Your answers" });
+  const made = page.frameLocator("iframe");
+  await made.getByRole("link", { name: "Pick No", exact: true }).click();
+  await showsPicked(page, "No", true);
+  await answers.getByRole("button", { name: /Now\?/ }).click();
+  await answers.getByRole("radio", { name: /^Yes/ }).click();
+  await showsPicked(page, "Yes", true);
+  await page.evaluate("history.forward()");
+  // Taken once what Forward did is over.
+  await made.getByRole("link", { name: "Pick Fast" }).click();
+  await showsPicked(page, "Fast", true);
+  await showsPicked(page, "Yes", true);
+  await showsPicked(page, "No", false);
+  await finish();
+});
+
+test("a page that asks stays with its answers as the browser loads its frame again", async ({
+  page,
+}) => {
+  const { taskId, finish } = await taskWith(page, { "decide.html": DECIDE_TWO });
+  await page.goto(appPage(`/tasks/${taskId}/files/decide.html`));
+  const made = page.frameLocator("iframe");
+  await made.getByRole("link", { name: "Pick No", exact: true }).click();
+  await showsPicked(page, "No", true);
+  const drawn = await (await page.locator("iframe").elementHandle())?.contentFrame();
+  await drawn?.evaluate("document.body.dataset.isOld = ''; location.reload();");
+  await expect(made.locator("body:not([data-is-old])")).toBeVisible();
+  await showsPicked(page, "No", true);
+  await made.getByRole("link", { name: "Pick Slow" }).click();
+  await showsPicked(page, "Slow", true);
+  await showsPicked(page, "No", true);
+  await expect(page).toHaveURL(/decide\.html$/);
+  await finish();
+});
+
+test("a picture opens over a page that asks as quickly the second time", async ({ page }) => {
+  const { taskId, folder, finish } = await taskWith(page, { "decide.html": DECIDE_TWO });
+  write(folder, { "shot.png": await pictureOf(page, 300, 150) });
+  await page.goto(appPage(`/tasks/${taskId}/files/decide.html`));
+  const over = page.getByRole("dialog", { name: "shot.png" });
+  const shot = page.frameLocator("iframe").getByRole("link", { name: "The shot" });
+  for (const time of ["first", "second", "third"]) {
+    await shot.click();
+    await expect(over, `the ${time} time`).toBeVisible({ timeout: 2000 });
+    await page.keyboard.press("Escape");
+    await expect(over).toHaveCount(0);
+  }
+  await finish();
+});
+
+/** Options with no place of their own, and one with what is scrolled and opened in it. */
+const DECIDE_LAID_OUT = `<style>.row { display: contents } pre { overflow: auto; width: 300px }</style>
+<h2 data-decision="How?">How?</h2>
+<div class="row" data-option="Fast"><p>In a day</p></div>
+<div class="row" data-option="Slow"><p>In a week</p></div>
+<div data-option="Never"><pre>${"a long line of code ".repeat(20)}</pre>
+<details><summary>More</summary><p>All of it</p></details></div>`;
+
+test("an answer is picked by its ring alone where all of it would be in the way of the page", async ({
+  page,
+}) => {
+  const { taskId, finish } = await taskWith(page, { "decide.html": DECIDE_LAID_OUT });
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto(appPage(`/tasks/${taskId}/files/decide.html`));
+  const made = page.frameLocator("iframe");
+  await made.getByText("More", { exact: true }).click();
+  await expect(made.getByText("All of it")).toBeVisible();
+  const code = made.locator("pre");
+  await code.hover();
+  await page.mouse.wheel(100, 0);
+  await expect.poll(() => code.evaluate((one) => one.scrollLeft)).toBeGreaterThan(0);
+  await made.getByText("In a day").click();
+  for (const label of ["Fast", "Slow", "Never"]) {
+    await showsPicked(page, label, false);
+  }
+  for (const label of ["Never", "Fast", "Slow"]) {
+    await made.getByRole("link", { name: `Pick ${label}` }).click();
+    await showsPicked(page, label, true);
+  }
+  await showsPicked(page, "Fast", false);
+  await showsPicked(page, "Never", false);
+  await finish();
+});
+
+test("on a phone the answers come up from the page's foot for a press in it, and go down again", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { taskId, finish } = await taskWith(page, { "decide.html": DECIDE });
+  await page.goto(appPage(`/tasks/${taskId}/files/decide.html`));
+  const sheet = page.getByRole("region", { name: "Your answers" });
+  const top = () => topOf(sheet);
+  await expect(sheet.getByRole("button", { name: "Answer", exact: true })).toBeVisible();
+  const low = await top();
+  await page.frameLocator("iframe").getByRole("link", { name: "Pick No" }).click();
+  await expect(sheet.getByRole("radio", { checked: true })).toHaveAccessibleName(/^No/);
+  await expect.poll(top).toBeLessThan(low - 100);
+  const half = await top();
+  // It was the only one, so the bar leads to what sends it.
+  await sheet.getByRole("button", { name: "Review and send" }).click();
+  await expect.poll(top).toBeLessThan(half - 50);
+  await expect(sheet.getByRole("button", { name: /^Send/ })).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("Escape");
+  await expect.poll(top).toBe(low);
   await finish();
 });
 
@@ -1765,6 +1922,33 @@ const HEAVY: Readonly<Record<string, string>> = {
     `<p ${Array.from({ length: 400 }, (_, i) => `a${i}`).join(" ")}>`.repeat(501),
 };
 
+/** Much style, of one element and in a rule. */
+const STYLED: Readonly<Record<string, string>> = {
+  "own.html": `<p style="${" overflow:".repeat(40_000)}">Hi</p>`,
+  "rule.html": `<style>p { --x: ${" overflow:".repeat(20_000)} }</style>`,
+};
+
+test("has the answers of a page to press however much style it has", async ({ page }) => {
+  const asks = `<h2 data-decision="Now?">Now?</h2><p data-option="Yes">Yes<p data-option="No">No`;
+  const files = Object.entries(STYLED).map(([path, style]) => [path, `${asks}</p>${style}`]);
+  const { taskId, finish } = await taskWith(page, Object.fromEntries(files));
+  for (const path of Object.keys(STYLED)) {
+    await page.goto(appPage(`/tasks/${taskId}/files/${path}`));
+    await page.frameLocator("iframe").getByRole("link", { name: "Pick No" }).click();
+    await showsPicked(page, "No", true);
+  }
+  await finish();
+});
+
+test("draws an HTML file whatever the fields of its form are called", async ({ page }) => {
+  const { taskId, finish } = await taskWith(page, {
+    "form.html": `<h1>The form</h1><form><input name="getAttributeNames"></form>`,
+  });
+  await page.goto(appPage(`/tasks/${taskId}/files/form.html`));
+  await expect(page.frameLocator("iframe").locator("input")).toHaveCount(1);
+  await finish();
+});
+
 test("shows an HTML file that would hold the app up as its text", async ({ page }) => {
   // The last is all words from there on, so the app couldn't tell whether the browser emptied it.
   const files = { ...HEAVY, "words.html": "<p>Hi</p><plaintext>there" };
@@ -1796,22 +1980,21 @@ test("a soft keyboard covers neither the answer being written nor what sends it"
     .join("");
   const { taskId, finish } = await taskWith(page, { "decide.html": `<h1>Decide</h1>${asks}` });
   await page.goto(appPage(`/tasks/${taskId}/files/decide.html`));
-  await page.getByRole("button", { name: "Answer", exact: true }).click();
-  const sheet = page.getByRole("dialog", { name: "Your answers" });
-  await toRest(sheet, 844);
+  await page.frameLocator("iframe").getByRole("link", { name: "Decision 3: answer it" }).click();
+  const sheet = page.getByRole("region", { name: "Your answers" });
+  await sheet.getByRole("button", { name: "Answer in your own words" }).click();
   const words = sheet.getByRole("textbox", { name: /: Third\?$/ });
-  await words.click();
+  await expect(words).toBeFocused();
   await page.evaluate("bazhenKeyboard(336)");
-  await toRest(sheet, 844 - 336);
   const send = sheet.getByRole("button", { name: /^Send/ });
   await expect.poll(() => bottomOf(send)).toBeLessThanOrEqual(844 - 336);
   await expect.poll(async () => (await topOf(send)) - (await bottomOf(words))).toBeGreaterThan(0);
-  expect(await topOf(words)).toBeGreaterThan(await bottomOf(sheet.getByRole("heading").first()));
+  expect(await topOf(words)).toBeGreaterThan(await bottomOf(sheet.getByRole("status")));
   await page.keyboard.type("Not yet");
   await expect(words).toHaveValue("Not yet");
 
   await page.evaluate("bazhenKeyboard(0)");
-  await toRest(sheet, 844);
+  await expect.poll(() => bottomOf(send)).toBeGreaterThan(844 - 336);
   await expect(words).toHaveValue("Not yet");
   await finish();
 });

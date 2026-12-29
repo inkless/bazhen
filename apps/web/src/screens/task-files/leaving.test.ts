@@ -7,14 +7,32 @@ afterEach(() => void vi.useRealTimers());
 /** A frame that has drawn its page, in a browser that empties it for a click it blocks, or doesn't. */
 function framed({ doesEmpty = true } = {}) {
   const seen: (Left | "step back" | "emptied")[] = [];
+  let isEmpty = false;
   const leaving = leavingFrom({
     history: { back: () => seen.push("step back") },
     doesEmpty,
     onEmptied: () => seen.push("emptied"),
   });
-  const load = (is: "page" | "empty") => leaving.onLoad(is === "empty");
+  const load = (is: "page" | "empty") => {
+    isEmpty = is === "empty";
+    leaving.onLoad(isEmpty);
+  };
+  /** The page is there again, and not loaded yet. */
+  const comes = () => {
+    isEmpty = false;
+  };
   load("page");
-  return { seen, leaving, load, click: () => leaving.leave((left) => seen.push(left)) };
+  return {
+    seen,
+    leaving,
+    load,
+    comes,
+    click: () =>
+      leaving.leave(
+        (left) => seen.push(left),
+        () => isEmpty,
+      ),
+  };
 }
 
 describe("leaving a frame", () => {
@@ -36,10 +54,11 @@ describe("leaving a frame", () => {
   });
 
   it("waits for a slow browser to empty the frame, and to bring the page back", () => {
-    const { seen, click, load } = framed();
+    const { seen, click, load, comes } = framed();
     click();
     vi.advanceTimersByTime(2000);
     load("empty");
+    comes();
     vi.advanceTimersByTime(2000);
     expect(seen).toEqual(["step back"]);
     load("page");
@@ -52,6 +71,16 @@ describe("leaving a frame", () => {
     click();
     load("empty");
     load("empty");
+    expect(seen).toEqual(["step back", "empty"]);
+  });
+
+  it("goes on soon where the step back brings nothing and the browser doesn't say so", () => {
+    const { seen, click, load } = framed();
+    click();
+    load("empty");
+    vi.advanceTimersByTime(400);
+    expect(seen).toEqual(["step back", "empty"]);
+    vi.runAllTimers();
     expect(seen).toEqual(["step back", "empty"]);
   });
 
