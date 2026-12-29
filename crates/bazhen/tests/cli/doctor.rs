@@ -567,7 +567,7 @@ fn says_what_a_logout_ends_only_where_the_daemon_says_whether_the_user_lingers()
 }
 
 #[test]
-fn counts_holder_terminals_outside_a_scope_saying_to_restart_them_only_when_scopes_are_made()
+fn counts_holder_terminals_outside_a_scope_saying_to_start_them_anew_only_when_scopes_are_made()
 -> Res<()> {
     let s = Scene::new()?;
     let on_b = |contained: Value| {
@@ -589,7 +589,9 @@ fn counts_holder_terminals_outside_a_scope_saying_to_restart_them_only_when_scop
             json!({ "containment": scoped(), "holder": several, "runtimes": runtimes }),
         )?
         .stdout,
-        &["  2 holder terminals run outside a scope; restart them to contain them"],
+        &[
+            "  2 holder terminals run outside a scope; close them and start them anew to contain them",
+        ],
     )?;
     says(
         &doctored(
@@ -597,7 +599,7 @@ fn counts_holder_terminals_outside_a_scope_saying_to_restart_them_only_when_scop
             json!({ "containment": scoped(), "holder": one, "runtimes": runtimes }),
         )?
         .stdout,
-        &["  1 holder terminal runs outside a scope; restart it to contain it"],
+        &["  1 holder terminal runs outside a scope; close it and start it anew to contain it"],
     )?;
     let uncontained = json!({ "state": "uncontained", "why": "no systemd user manager" });
     section_is(

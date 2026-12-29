@@ -551,8 +551,8 @@ fn containment_lines(c: &Containment, holders: &[RunningHolder]) -> Vec<String> 
             format!("{outside} holder terminals run")
         };
         let fix = match (c, outside) {
-            (Containment::Scoped { .. }, 1) => "; restart it to contain it",
-            (Containment::Scoped { .. }, _) => "; restart them to contain them",
+            (Containment::Scoped { .. }, 1) => "; close it and start it anew to contain it",
+            (Containment::Scoped { .. }, _) => "; close them and start them anew to contain them",
             _ => "",
         };
         out.push(format!("  {which} outside a scope{fix}"));

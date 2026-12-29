@@ -46,11 +46,11 @@ fn finds_the_target_as_the_daemon_does_and_says_why_one_cant_be_attached() -> Re
         ("nobody", "no agent, shell or terminal is named nobody"),
         (
             "stale",
-            "stale runs on a holder this build can't speak to: restart it, then attach",
+            "stale runs on a holder this build can't speak to, so it can't be attached to or closed: it runs until its holder's process is ended",
         ),
         (
             "STALE",
-            "STALE runs on a holder this build can't speak to: restart it, then attach",
+            "STALE runs on a holder this build can't speak to, so it can't be attached to or closed: it runs until its holder's process is ended",
         ),
         ("gone", "gone has no running terminal to attach to"),
     ];
