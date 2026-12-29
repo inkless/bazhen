@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import {
   Autocomplete,
   Button as AriaButton,
@@ -50,6 +50,8 @@ export interface PaletteGroup {
   /** The kind, as each row's first column and the group's heading say: "Agent". */
   readonly label: string;
   readonly items: readonly PaletteItem[];
+  /** Whether it comes after the others are shown. It stands below them all, so it moves none. */
+  readonly isLate?: boolean;
 }
 
 export interface CommandPaletteProps {
@@ -61,6 +63,13 @@ export interface CommandPaletteProps {
   scopes: readonly PaletteScope[];
   /** What matches `query` in `scope`, or in every scope when none is chosen. */
   results: (query: string, scope: PaletteScope | undefined) => readonly PaletteGroup[];
+  /**
+   * Whether the late groups for `query` are still to come. What `results` has of them until then is of
+   * the query before: it is shown, so that the list keeps its height, and can't be picked.
+   */
+  isWaiting?: (query: string, scope: PaletteScope | undefined) => boolean;
+  /** Told what is typed, at opening and at each change. */
+  onSearch?: (query: string, scope: PaletteScope | undefined) => void;
   /** The picked item's id. The palette stays open; whoever opened it closes it. */
   onAction: (id: string) => void;
   /** Draw chords for Apple's keyboards; the device's own by default. */
@@ -93,8 +102,11 @@ export function CommandPalette({ isOpen, onOpenChange, ...body }: CommandPalette
 
 type PaletteProps = Omit<CommandPaletteProps, "isOpen" | "onOpenChange">;
 
+const NONE = "Nothing matches.";
+const SEARCHING = "Searching…";
+
 const countText = (count: number) =>
-  count === 0 ? "Nothing matches." : count === 1 ? "1 result" : `${count} results`;
+  count === 0 ? NONE : count === 1 ? "1 result" : `${count} results`;
 
 /** The `?` list as a group: each scope, picked to narrow to it. */
 const helpGroup = (scopes: readonly PaletteScope[], query: string): PaletteGroup => ({
@@ -108,8 +120,28 @@ const helpGroup = (scopes: readonly PaletteScope[], query: string): PaletteGroup
   })),
 });
 
+/**
+ * What is shown while the pointer is over the list: what was `held` as it came, and below that the late
+ * groups, should they have come since.
+ */
+function kept(held: Shown | undefined, fresh: Shown): Shown {
+  if (held === undefined || held.text !== fresh.text || held.scope !== fresh.scope) return fresh;
+  if (!held.isWaiting || fresh.isWaiting) return held;
+  const own = held.groups.filter(({ isLate }) => isLate !== true);
+  return { ...fresh, groups: [...own, ...fresh.groups.filter(({ isLate }) => isLate === true)] };
+}
+
 /** The palette's body, drawn afresh at each opening, so it starts empty and unscoped each time. */
-function Palette({ label, scopes, results, onAction, apple, defaultQuery = "" }: PaletteProps) {
+function Palette({
+  label,
+  scopes,
+  results,
+  isWaiting,
+  onSearch,
+  onAction,
+  apple,
+  defaultQuery = "",
+}: PaletteProps) {
   useKeepFocus();
   const [initial] = useState(
     () =>
@@ -123,30 +155,42 @@ function Palette({ label, scopes, results, onAction, apple, defaultQuery = "" }:
   // What was shown as the pointer came over the list: kept while it stays there and the query
   // doesn't change, so rows that change under it can't move what it is about to press.
   const [held, setHeld] = useState<Shown>();
+  /** Whether Enter was pressed before there was anything to pick. */
+  const [entered, setEntered] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const helping = scope?.key === HELP_SCOPE.key;
   const fresh: Shown = {
     text,
     scope,
+    isWaiting: !helping && isWaiting?.(text, scope) === true,
     groups: (helping ? [helpGroup(scopes, text)] : results(text, scope)).filter(
       (group) => group.items.length > 0,
     ),
   };
-  const shown = held !== undefined && held.text === text && held.scope === scope ? held : fresh;
-  const count = shown.groups.reduce((n, group) => n + group.items.length, 0);
+  const shown = kept(held, fresh);
+  const canPick = (group: PaletteGroup) => !shown.isWaiting || group.isLate !== true;
+  const pickable = shown.groups.filter(canPick).flatMap((group) => group.items);
+  const isEmpty = shown.isWaiting && pickable.length === 0;
+  const first = pickable[0]?.id;
 
   const change = (value: string) => {
     const scoped = scope === undefined ? parseScope(value, [...scopes, HELP_SCOPE]) : undefined;
     setScope((current) => scoped?.scope ?? current);
     setText(scoped?.query ?? value);
+    setEntered(false);
+  };
+  const widen = () => {
+    setScope(undefined);
+    setEntered(false);
   };
   const unscope = () => {
-    setScope(undefined);
+    widen();
     input.current?.focus();
   };
   const key: TextFieldProps["onKeyDown"] = (event) => {
-    if (event.key === "Backspace" && text === "" && scope !== undefined) setScope(undefined);
+    if (event.key === "Backspace" && text === "" && scope !== undefined) widen();
     else event.continuePropagation();
+    if (event.key === "Enter" && isEmpty && !event.nativeEvent.isComposing) setEntered(true);
   };
   const pick = (id: string) => {
     const chosen = helping ? scopes.find((s) => s.key === id) : undefined;
@@ -156,6 +200,20 @@ function Palette({ label, scopes, results, onAction, apple, defaultQuery = "" }:
       setText("");
     }
   };
+
+  const tell = useEffectEvent((query: string, of: PaletteScope | undefined) =>
+    onSearch?.(query, of),
+  );
+  useEffect(() => {
+    tell(text, scope);
+  }, [text, scope]);
+  const isDue = entered && !isEmpty;
+  const pickFirst = useEffectEvent(() => {
+    if (first !== undefined) onAction(first);
+  });
+  useEffect(() => {
+    if (isDue) pickFirst();
+  }, [isDue]);
 
   return (
     <Autocomplete inputValue={text} onInputChange={change}>
@@ -192,13 +250,21 @@ function Palette({ label, scopes, results, onAction, apple, defaultQuery = "" }:
           aria-label={label}
           className="command-palette-menu"
           onAction={(id) => typeof id === "string" && pick(id)}
-          renderEmptyState={() => <p className="command-palette-empty">Nothing matches.</p>}
+          renderEmptyState={() => (
+            <p className="command-palette-empty">{isEmpty ? SEARCHING : NONE}</p>
+          )}
         >
           {shown.groups.map((group) => (
             <MenuSection key={group.id} id={group.id}>
               <Header className="visually-hidden">{group.label}</Header>
               {group.items.map((item) => (
-                <Row key={item.id} item={item} kind={item.kind ?? group.label} apple={apple} />
+                <Row
+                  key={item.id}
+                  item={item}
+                  kind={item.kind ?? group.label}
+                  isDisabled={!canPick(group)}
+                  apple={apple}
+                />
               ))}
             </MenuSection>
           ))}
@@ -210,7 +276,7 @@ function Palette({ label, scopes, results, onAction, apple, defaultQuery = "" }:
         <span>Esc to close</span>
         <span className="command-palette-hint">{hintFor(scopes, scope, text)}</span>
       </div>
-      <LiveStatus text={countText(count)} />
+      <LiveStatus text={isEmpty ? SEARCHING : countText(pickable.length)} />
     </Autocomplete>
   );
 }
@@ -220,6 +286,7 @@ interface Shown {
   readonly text: string;
   readonly scope: PaletteScope | undefined;
   readonly groups: readonly PaletteGroup[];
+  readonly isWaiting: boolean;
 }
 
 function Said({ drawn, said }: { drawn: string; said: string | undefined }) {
@@ -235,15 +302,18 @@ function Said({ drawn, said }: { drawn: string; said: string | undefined }) {
 function Row({
   item,
   kind,
+  isDisabled,
   apple,
 }: {
   item: PaletteItem;
   kind: string;
+  isDisabled: boolean;
   apple: boolean | undefined;
 }) {
   return (
     <MenuItem
       id={item.id}
+      isDisabled={isDisabled}
       textValue={item.said?.label ?? item.label}
       className="command-palette-item"
     >

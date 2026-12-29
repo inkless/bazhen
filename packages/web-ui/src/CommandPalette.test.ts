@@ -112,6 +112,44 @@ const headingOf = (section: Element) =>
 
 const chip = () => document.querySelector('button[aria-label^="Remove the"]');
 
+const itemsOf = (labels: readonly string[]) => labels.map((id) => ({ id, label: id }));
+
+/** The palette over one agent, "lark-lead", and the names that came last, for the query they are of. */
+function late() {
+  const picked: string[] = [];
+  const asked: string[] = [];
+  const root = createRoot(document.body.appendChild(document.createElement("div")));
+  roots.push(root);
+  const answer = (of: string | null, names: readonly string[]) =>
+    act(() =>
+      root.render(
+        createElement(CommandPalette, {
+          isOpen: true,
+          onOpenChange: () => undefined,
+          label: "Go to",
+          scopes: [ACTIONS],
+          results: (query) => [
+            {
+              id: "agents",
+              label: "Agent",
+              items: itemsOf(["lark-lead"].filter((name) => query !== "" && name.includes(query))),
+            },
+            { id: "names", label: "Name", isLate: true, items: itemsOf(names) },
+          ],
+          isWaiting: (query) => query !== of,
+          onSearch: (query) => asked.push(query),
+          onAction: (id) => picked.push(id),
+        }),
+      ),
+    );
+  answer("", []);
+  return { picked, asked, answer };
+}
+
+const active = () =>
+  document.querySelector('[role="menuitem"][data-focused] [slot="label"]')?.textContent;
+const said = () => document.querySelector('[role="dialog"]')?.textContent;
+
 describe("CommandPalette", () => {
   it("shows each group's rows, a row's kind beside it and its key", () => {
     open();
@@ -193,5 +231,75 @@ describe("CommandPalette", () => {
       ["lark-lead", "fern-worker", "Keyboard shortcuts"],
       ["fern-worker", "lark-lead", "Keyboard shortcuts"],
     ]);
+  });
+
+  describe("with rows that come late", () => {
+    it("keeps Enter until they are there where nothing else is, then picks the first", () => {
+      const { picked, asked, answer } = late();
+      type("mail");
+      press("Enter");
+      expect([picked, said()?.includes("Searching…")]).toEqual([[], true]);
+      answer("mail", ["old-mailbox", "mailbox.html"]);
+      expect([picked, asked]).toEqual([["old-mailbox"], ["", "mail"]]);
+      answer("mail", ["mailbox.html"]);
+      expect(picked).toEqual(["old-mailbox"]);
+    });
+
+    it("lets go of Enter once more is typed, and keeps it when it is pressed again", () => {
+      const { picked, answer } = late();
+      type("mail");
+      press("Enter");
+      type("mailb");
+      answer("mailb", ["old-mailbox"]);
+      expect([picked, active()]).toEqual([[], "old-mailbox"]);
+      type("mailbox.");
+      press("Enter");
+      answer("mailbox.", ["mailbox.html"]);
+      expect(picked).toEqual(["mailbox.html"]);
+    });
+
+    it("picks at once what stands above them, past which no arrow goes until they come", () => {
+      const { picked, answer } = late();
+      type("la");
+      answer("la", ["lantern"]);
+      type("lark");
+      press("ArrowDown");
+      press("Enter");
+      answer("lark", ["lark", "lark.md"]);
+      expect([picked, active(), rows()]).toEqual([
+        ["lark-lead"],
+        "lark-lead",
+        ["lark-lead", "lark", "lark.md"],
+      ]);
+    });
+
+    it("shows those of the query before until then, and picks none of them", () => {
+      const { picked, answer } = late();
+      type("mail");
+      answer("mail", ["old-mailbox"]);
+      type("mailbox.");
+      const row = document.querySelector<HTMLElement>('[role="menuitem"]');
+      act(() => row?.click());
+      press("ArrowDown");
+      press("Enter");
+      expect([rows(), row?.getAttribute("aria-disabled"), picked]).toEqual([
+        ["old-mailbox"],
+        "true",
+        [],
+      ]);
+      answer("mailbox.", ["mailbox.html"]);
+      expect(picked).toEqual(["mailbox.html"]);
+    });
+
+    it("puts them below the rows that the pointer holds", () => {
+      const { answer } = late();
+      type("lark");
+      const list = document.querySelector(".command-palette-list");
+      act(() => {
+        list?.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
+      });
+      answer("lark", ["lark.md"]);
+      expect(rows()).toEqual(["lark-lead", "lark.md"]);
+    });
   });
 });
