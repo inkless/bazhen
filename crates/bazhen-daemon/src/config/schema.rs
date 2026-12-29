@@ -7,7 +7,7 @@ use std::cell::RefCell;
 
 use bazhen_core::text::{hidden, unprintable};
 use bazhen_harness::one_answer_model;
-use bazhen_protocol::agents::{COMPACT_WINDOW_TOKENS, HarnessId};
+use bazhen_protocol::agents::{COMPACT_WINDOW_TOKENS, HarnessId, NOTES_FOLDER_MAX_CHARS};
 use bazhen_protocol::daemon::COMPUTER_NAME_MAX;
 use bazhen_protocol::detach_keys::DetachKeys;
 use bazhen_protocol::names::{
@@ -26,8 +26,8 @@ use toml::value::Datetime;
 use super::launchers::launchers;
 use super::{
     DENY_AFTER_MINUTES_MAX, EVERY_BROWSER_PAIRS, FileConfig, HOLDER_MAX_HISTORY_LINES, HTTPS_ONLY,
-    LOOPBACK_ONLY, Listen, NOT_A_RUNTIME, NamedComputer, NamedComputers, NamedProgram,
-    NamedPrograms, RemindAt, Shell, sizes,
+    LOOPBACK_ONLY, Listen, NOT_A_RUNTIME, NamedComputer, NamedComputers, NamedPlugin, NamedPlugins,
+    NamedProgram, NamedPrograms, RemindAt, Shell, sizes,
 };
 use crate::keep::{Rule, When};
 use crate::keys::{KEYS, read_keys};
@@ -531,7 +531,7 @@ fn computer_name(value: &DeValue<'_>, path: &str) -> Checked<String> {
 
 pub(super) const PROGRAMS: &str = "programs";
 
-/// The longest path a program's entry may name, in bytes.
+/// The longest path a program's or a plugin's entry may name, in bytes.
 const PROGRAM_FILE_MAX: usize = 1024;
 
 /// `[programs]`, whatever it holds: an entry that can't be used is kept with why.
@@ -554,13 +554,13 @@ fn programs(value: &DeValue<'_>) -> NamedPrograms {
         .collect();
     let misnamed = entries.len() - named.len();
     let problems: Vec<String> = [
-        (misnamed > 0).then(|| format!(
-            "{misnamed} of its names can't be used: a name is 1 to {PROGRAM_NAME_MAX} of a-z, 0-9 and -"
-        )),
-        (named.len() > PROGRAMS_MAX).then(|| format!(
-            "it names {} programs, and only the first {PROGRAMS_MAX} by name are read",
-            named.len()
-        )),
+        (misnamed > 0).then(|| misnamed_of(misnamed)),
+        (named.len() > PROGRAMS_MAX).then(|| {
+            format!(
+                "it names {} programs, and only the first {PROGRAMS_MAX} by name are read",
+                named.len()
+            )
+        }),
     ]
     .into_iter()
     .flatten()
@@ -589,19 +589,7 @@ fn program(name: &str, entry: &DeValue<'_>) -> Result<NamedProgram, String> {
     {
         return Err("it takes file and time_limit_seconds alone".to_owned());
     }
-    let file = match entry.get("file").map(toml::Spanned::get_ref) {
-        Some(DeValue::String(file))
-            if (file.starts_with('/') || file.starts_with("~/"))
-                && file.len() <= PROGRAM_FILE_MAX
-                && std::path::Path::new(file.as_ref()).file_name().is_some() =>
-        {
-            if let Some(c) = file.chars().find(|&c| hidden(c)) {
-                return Err(format!("its file {}", holds_hidden(c)));
-            }
-            file.to_string()
-        }
-        _ => return Err("its file is a path that starts with / or ~/".to_owned()),
-    };
+    let file = users_path("file", entry.get("file").map(toml::Spanned::get_ref))?;
     let time_limit_seconds = match entry.get("time_limit_seconds").map(toml::Spanned::get_ref) {
         None => PROGRAM_SECONDS_DEFAULT,
         Some(value) => number(value)
@@ -615,6 +603,95 @@ fn program(name: &str, entry: &DeValue<'_>) -> Result<NamedProgram, String> {
         file,
         time_limit_seconds,
     })
+}
+
+/// The path `value` names, absolute or under the user's home as `~/`, or why `key` can't be it.
+fn users_path(key: &str, value: Option<&DeValue<'_>>) -> Result<String, String> {
+    match value {
+        Some(DeValue::String(path))
+            if (path.starts_with('/') || path.starts_with("~/"))
+                && path.len() <= PROGRAM_FILE_MAX
+                && std::path::Path::new(path.as_ref()).file_name().is_some() =>
+        {
+            match path.chars().find(|&c| hidden(c)) {
+                Some(c) => Err(format!("its {key} {}", holds_hidden(c))),
+                None => Ok(path.to_string()),
+            }
+        }
+        _ => Err(format!("its {key} is a path that starts with / or ~/")),
+    }
+}
+
+pub(super) const PLUGINS: &str = crate::plugins::FOLDER;
+
+/// `[plugins]`, whatever it holds: an entry that can't be used is kept with why.
+fn plugins(value: &DeValue<'_>) -> NamedPlugins {
+    let DeValue::Table(entries) = value else {
+        return NamedPlugins {
+            problem: Some("plugins is a table: write [plugins.<name>]".to_owned()),
+            ..NamedPlugins::default()
+        };
+    };
+    let named: std::collections::BTreeMap<_, _> = entries
+        .iter()
+        .filter(|(name, _)| is_program_name(name.get_ref()))
+        .map(|(name, entry)| (name.get_ref().to_string(), plugin(entry.get_ref())))
+        .collect();
+    let misnamed = entries.len() - named.len();
+    let problem = (misnamed > 0).then(|| misnamed_of(misnamed));
+    NamedPlugins { named, problem }
+}
+
+fn plugin(entry: &DeValue<'_>) -> Result<NamedPlugin, String> {
+    let DeValue::Table(entry) = entry else {
+        return Err("it is a table, with folder and pages".to_owned());
+    };
+    if entry
+        .keys()
+        .any(|key| !["folder", "pages"].contains(&key.get_ref().as_ref()))
+    {
+        return Err("it takes folder and pages alone".to_owned());
+    }
+    let folder = entry.get("folder").map(toml::Spanned::get_ref);
+    let folder = folder.map(|folder| users_path("folder", Some(folder)));
+    let pages = match entry.get("pages").map(toml::Spanned::get_ref) {
+        None => Vec::new(),
+        Some(DeValue::Array(pages)) => pages
+            .iter()
+            .map(|page| page_path(page.get_ref()))
+            .collect::<Result<_, _>>()?,
+        Some(_) => return Err(PAGES_RULE.to_owned()),
+    };
+    Ok(NamedPlugin {
+        folder: folder.transpose()?,
+        pages,
+    })
+}
+
+const PAGES_RULE: &str =
+    "its pages is a list of files it makes, each a project and a path in it, in quotes";
+
+/// One of a plugin's pages. Whether its project is there is known once the plugin is offered.
+fn page_path(page: &DeValue<'_>) -> Result<String, String> {
+    let DeValue::String(page) = page else {
+        return Err(PAGES_RULE.to_owned());
+    };
+    if let Some(c) = page.chars().find(|&c| hidden(c)) {
+        return Err(format!("one of its pages {}", holds_hidden(c)));
+    }
+    if !(1..=NOTES_FOLDER_MAX_CHARS).contains(&page.chars().count()) {
+        return Err(format!(
+            "each of its pages is 1 to {NOTES_FOLDER_MAX_CHARS} characters"
+        ));
+    }
+    Ok(page.to_string())
+}
+
+/// What is wrong with a table that has `misnamed` names no program or plugin can have.
+fn misnamed_of(misnamed: usize) -> String {
+    format!(
+        "{misnamed} of its names can't be used: a name is 1 to {PROGRAM_NAME_MAX} of a-z, 0-9 and -"
+    )
 }
 
 pub(super) const COMPUTERS: &str = "computers";
@@ -787,7 +864,7 @@ pub(super) const LAUNCHERS: &str = "launchers";
 /// what it says holds only when nothing is wrong.
 pub(super) fn file_config(root: &DeTable<'_>) -> (FileConfig, Vec<Issue>) {
     let mut strict = root.iter().filter(|(key, _)| {
-        ![PROGRAMS, COMPUTERS, LAUNCHERS, KEYS].contains(&key.get_ref().as_ref())
+        ![PROGRAMS, PLUGINS, COMPUTERS, LAUNCHERS, KEYS].contains(&key.get_ref().as_ref())
     });
     // The parser refused the whole file for one, so nothing else was said of it.
     if let Some((at, why)) = strict.find_map(|(_, value)| unreadable(value)) {
@@ -870,6 +947,26 @@ fn permissions_table(permissions: &Table<'_, '_>, out: &mut FileConfig) {
     permissions.strict(&["deny_after_minutes"]);
 }
 
+/// Reads into `out` the tables in which a mistake stops no daemon, but `[keys]`.
+fn named_tables(top: &Table<'_, '_>, out: &mut FileConfig) {
+    out.programs = top
+        .entries
+        .get(PROGRAMS)
+        .map_or_default(|v| programs(v.get_ref()));
+    out.plugins = top
+        .entries
+        .get(PLUGINS)
+        .map_or_default(|v| plugins(v.get_ref()));
+    out.computers = top
+        .entries
+        .get(COMPUTERS)
+        .map_or_default(|v| computers(v.get_ref()));
+    out.launchers = top
+        .entries
+        .get(LAUNCHERS)
+        .map_or_default(|v| launchers(v.get_ref()));
+}
+
 fn read(top: &Table<'_, '_>) -> FileConfig {
     top.refuse(
         "bank",
@@ -936,18 +1033,7 @@ fn read(top: &Table<'_, '_>) -> FileConfig {
     if let Some(permissions) = top.table("permissions") {
         permissions_table(&permissions, &mut out);
     }
-    out.programs = top
-        .entries
-        .get(PROGRAMS)
-        .map_or_default(|v| programs(v.get_ref()));
-    out.computers = top
-        .entries
-        .get(COMPUTERS)
-        .map_or_default(|v| computers(v.get_ref()));
-    out.launchers = top
-        .entries
-        .get(LAUNCHERS)
-        .map_or_default(|v| launchers(v.get_ref()));
+    named_tables(top, &mut out);
     top.strict(&[
         "bank",
         "daemon",
@@ -965,6 +1051,7 @@ fn read(top: &Table<'_, '_>) -> FileConfig {
         "approver",
         "permissions",
         PROGRAMS,
+        PLUGINS,
         COMPUTERS,
         LAUNCHERS,
         KEYS,

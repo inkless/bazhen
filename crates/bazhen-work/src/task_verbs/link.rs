@@ -156,7 +156,7 @@ impl EdgeCheck for LinkTaskRequest {
 
 /// Whether `address` is one a link holds: `http` or `https`, a host, and only characters an address
 /// is written in, so none can end or disguise its line, or take more room as JSON.
-fn is_address(address: &str) -> bool {
+pub(crate) fn is_address(address: &str) -> bool {
     let after = address
         .strip_prefix("https://")
         .or_else(|| address.strip_prefix("http://"));

@@ -22,6 +22,7 @@ mod notebook_file;
 mod notebook_level;
 mod notebook_opened;
 mod notes_folder;
+mod plugin_parts;
 mod presets;
 mod projects;
 mod reminders;
@@ -42,6 +43,7 @@ mod views;
 mod waiting_questions;
 mod whole_notebook;
 
+pub use bazhen_protocol::agents::NOTES_FOLDER_MAX_CHARS;
 pub use link_script::{LinksScriptAnswer, check_links};
 pub use notebook_file::{FolderTask, NotebookFile, NotebookFolder};
 pub use notebook_level::{NotebookLevel, NotebookRow, NotebookRowFile, NotebookRowKind};
@@ -49,7 +51,7 @@ pub use notebook_opened::{
     NOTEBOOK_ADDRESS_MAX_CHARS, NotebookOpened, OpenNotebookRequest, OpenNotebookResponse,
     OpenedFile,
 };
-pub use notes_folder::{AgentNotesFolder, NOTES_FOLDER_MAX_CHARS, SetAgentNotesFolderRequest};
+pub use notes_folder::{AgentNotesFolder, SetAgentNotesFolderRequest};
 pub use projects::{
     ChangeProjectFolderRequest, ChooseProjectPrefixRequest, CreateProjectRequest,
     ForgetProjectRequest, MoveProjectRequest, PROJECT_FOLDER_MAX_BYTES, PROJECT_NAME_MAX_CHARS,
@@ -147,6 +149,7 @@ pub const fn layer() -> Layer {
         views: views::VIEWS,
         agent_views: &[views::PROJECTS],
         state: Some(state::STATE),
+        plugin_parts: &plugin_parts::PARTS,
         ..Layer::named("work")
     }
 }

@@ -27,7 +27,7 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
 use crate::approver;
-use crate::config::NamedProgram;
+use crate::config::{NamedProgram, under_home};
 use crate::devices::sha256_hex;
 use crate::env::Env;
 use crate::in_force::Live;
@@ -162,9 +162,19 @@ pub(crate) fn holds_hidden(c: char) -> String {
     )
 }
 
-/// The text of the program at `path`, or why it can't be confirmed: a person must be able to read
-/// all of it.
+/// The text of the program at `path`, or why it can't be confirmed.
 fn read_text(path: &Path) -> Result<String, String> {
+    let text = read_shown(path)?;
+    if text.starts_with("#!") {
+        Ok(text)
+    } else {
+        Err("it doesn't start with #! and what runs it".to_owned())
+    }
+}
+
+/// The text of the file at `path`, or why it can't be confirmed: a person must be able to read all
+/// of it.
+pub(crate) fn read_shown(path: &Path) -> Result<String, String> {
     let bytes = read_regular(path, PROGRAM_TEXT_MAX as u64).map_err(|unread| match unread {
         Unread::NotAFile => "it isn't a regular file".to_owned(),
         Unread::TooLarge { max } => format!("it is over {max} bytes"),
@@ -178,9 +188,6 @@ fn read_text(path: &Path) -> Result<String, String> {
         });
     match found {
         Some((at, c)) => Err(format!("line {at} {}", holds_hidden(c))),
-        None if !text.starts_with("#!") => {
-            Err("it doesn't start with #! and what runs it".to_owned())
-        }
         None => Ok(text),
     }
 }
@@ -301,10 +308,7 @@ impl Programs {
     }
 
     fn path_of(&self, file: &str) -> PathBuf {
-        match file.strip_prefix("~/") {
-            Some(under) => self.world.home.join(under),
-            None => PathBuf::from(file),
-        }
+        under_home(&self.world.home, file)
     }
 
     /// The hash of the text `program` holds now, or why it can't be confirmed; the file is read

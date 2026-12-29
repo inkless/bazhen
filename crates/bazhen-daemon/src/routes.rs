@@ -133,6 +133,8 @@ pub(crate) struct Shared {
     pub(crate) live: Live,
     /// The programs the human named and confirmed.
     pub(crate) programs: Arc<Programs>,
+    /// What the plugins' folders hold.
+    pub(crate) plugins: Arc<crate::plugins::Plugins>,
     /// What applies the config file, where this daemon runs terminals.
     pub(crate) applier: Option<Arc<crate::in_force::Applier>>,
     /// The automatic approver; none on a daemon that runs no terminals.
@@ -194,6 +196,7 @@ impl Shared {
             keys: Arc::default(),
             live: Live::default(),
             programs: Arc::default(),
+            plugins: Arc::default(),
             applier: None,
             own: None,
             hooks: Arc::new(crate::hooks::Hooks::default()),

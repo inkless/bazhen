@@ -171,6 +171,61 @@ pub struct Layer {
     /// does every wait whose condition reads the state. It must not panic, as a view's builder
     /// must not: the core catches no panic of it, and the daemon aborts on one.
     pub state: Option<LayerState>,
+    /// The parts a plugin may have that are the layer's: each named as none of the core's and no
+    /// other layer's is, or the daemon refuses to start.
+    pub plugin_parts: &'static [PluginPart],
+}
+
+/// One thing a plugin can do, which its `plugin.toml` has as the table `name`. The program each part
+/// runs and its time limit are the core's to read.
+#[derive(Debug, Clone, Copy)]
+pub struct PluginPart {
+    pub name: &'static str,
+    /// The keys its table takes beside `run` and `time_limit_seconds`.
+    pub keys: &'static [&'static str],
+    /// Checks the values of `keys` in its table, and says why one can't be used.
+    pub check: fn(&toml::Table) -> Result<(), String>,
+}
+
+/// The part that passes on what needs the human.
+const ALERTS: PluginPart = PluginPart {
+    name: "alerts",
+    keys: &[],
+    check: |_| Ok(()),
+};
+
+/// The parts a plugin may have: the core's own, then those of `layers`.
+///
+/// # Errors
+///
+/// A line naming the first part named as an earlier one is, or as a key every plugin has.
+pub(crate) fn plugin_parts(layers: &[Layer]) -> Result<Vec<PluginPart>, String> {
+    let mut parts = vec![ALERTS];
+    for layer in layers {
+        for part in layer.plugin_parts {
+            let taken = ["api", "title"].contains(&part.name);
+            if taken || parts.iter().any(|known| known.name == part.name) {
+                return Err(format!(
+                    "layer {} brings the part {} of a plugin, whose name is taken",
+                    layer.name, part.name
+                ));
+            }
+            parts.push(*part);
+        }
+    }
+    Ok(parts)
+}
+
+/// The folders that tools fill with files nobody wrote, by their names. Those that start with a dot,
+/// as `.venv`, are hidden already. One that holds what was built, as `dist`, isn't one: a page made
+/// for the human may be in it.
+const FILLED: [&str; 4] = ["__pycache__", "node_modules", "target", "venv"];
+
+/// Whether `dir` is called as a folder that a tool fills.
+#[must_use]
+pub fn called_filled(dir: &Path) -> bool {
+    let name = dir.file_name().and_then(|name| name.to_str());
+    name.is_some_and(|name| FILLED.contains(&name))
 }
 
 /// Why a layer's hook on the core's own writes failed, which the daemon's log says.
@@ -235,6 +290,7 @@ impl Layer {
             views: &[],
             agent_views: &[],
             state: None,
+            plugin_parts: &[],
         }
     }
 
@@ -4046,6 +4102,40 @@ mod tests {
                 Err("layers notes and other both fill the section tasks of /v1/state".to_owned()),
             ]
         );
+    }
+
+    #[test]
+    fn refuses_a_layer_whose_part_of_a_plugin_is_named_as_another_or_as_what_every_plugin_has() {
+        const fn part(name: &'static str) -> PluginPart {
+            PluginPart {
+                name,
+                keys: &[],
+                check: |_| Ok(()),
+            }
+        }
+        const OWN: &[PluginPart] = &[part("notes")];
+        const CORES: &[PluginPart] = &[part("alerts")];
+        const TITLE: &[PluginPart] = &[part("title")];
+        let brought = |parts: &[&'static [PluginPart]]| {
+            let layers: Vec<_> = parts
+                .iter()
+                .map(|plugin_parts| Layer {
+                    plugin_parts,
+                    ..LAYER
+                })
+                .collect();
+            plugin_parts(&layers)
+                .map(|parts| parts.iter().map(|part| part.name).collect::<Vec<_>>())
+        };
+        let taken = |name| {
+            Err(format!(
+                "layer notes brings the part {name} of a plugin, whose name is taken"
+            ))
+        };
+        assert_eq!(brought(&[OWN]), Ok(vec!["alerts", "notes"]));
+        assert_eq!(brought(&[OWN, OWN]), taken("notes"));
+        assert_eq!(brought(&[CORES]), taken("alerts"));
+        assert_eq!(brought(&[TITLE]), taken("title"));
     }
 
     #[test]

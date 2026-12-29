@@ -6,7 +6,7 @@ use std::path::Path;
 use bazhen_client::paths::Inputs;
 use toml::de::{DeTable, DeValue};
 
-use super::schema::{self, COMPUTERS, Issue, LAUNCHERS, PROGRAMS};
+use super::schema::{self, COMPUTERS, Issue, LAUNCHERS, PLUGINS, PROGRAMS};
 use super::{
     Config, FileConfig, InvalidConfig, config_bytes, config_file, document, is_there,
     resolve_config,
@@ -197,20 +197,24 @@ fn judged(bytes: &[u8], env: &dyn Fn(&str) -> Option<String>) -> Result<Config, 
 /// which begins what it says.
 const TOGETHER: [&str; 3] = ["agents.shell", "web.external_origins", "web.listen"];
 
-/// What keeps a program, another computer, a launcher or a key binding from being used, which stops no daemon.
+/// What keeps a program, a plugin, another computer, a launcher or a key binding from being used, which stops no daemon.
 fn unusable(root: &DeTable<'_>, config: &FileConfig) -> Vec<Issue> {
     let programs = config.programs.named.iter();
     let programs = programs.map(|(name, entry)| (name.as_str(), entry.as_ref().err()));
+    let plugins = config.plugins.named.iter();
+    let plugins = plugins.map(|(name, entry)| (name.as_str(), entry.as_ref().err()));
     let computers = config.computers.named.iter();
     let computers = computers.map(|(name, entry)| (name.as_str(), entry.as_ref().err()));
     let launchers = config.launchers.named.iter();
     let launchers = launchers.map(|(name, entry)| (name.as_str(), entry.as_ref().err()));
     let entries = programs
         .map(|(name, why)| (PROGRAMS, Some(name), why))
+        .chain(plugins.map(|(name, why)| (PLUGINS, Some(name), why)))
         .chain(computers.map(|(name, why)| (COMPUTERS, Some(name), why)))
         .chain(launchers.map(|(name, why)| (LAUNCHERS, Some(name), why)));
     [
         (PROGRAMS, None, config.programs.problem.as_ref()),
+        (PLUGINS, None, config.plugins.problem.as_ref()),
         (COMPUTERS, None, config.computers.problem.as_ref()),
         (LAUNCHERS, None, config.launchers.problem.as_ref()),
     ]
@@ -243,7 +247,7 @@ fn start_of(root: &DeTable<'_>, table: &str, name: Option<&str>) -> Option<usize
 }
 
 /// The line, from 1, that the byte `at` is on.
-fn line(text: &str, at: usize) -> usize {
+pub(crate) fn line(text: &str, at: usize) -> usize {
     text.bytes().take(at).filter(|&b| b == b'\n').count() + 1
 }
 
@@ -389,6 +393,30 @@ file = "~/bin/approver"
                 ),
                 at(30, r#"(top level): Unrecognized key: "colours""#),
             ]
+        );
+    }
+
+    #[test]
+    fn finds_each_mistake_under_plugins_on_its_line_and_quotes_nothing_of_it() {
+        let text = "[plugins.status]\nfolder = \"SECRET\"\n[plugins.fine]\n[plugins.Upper]\n\
+                    [plugins.odd]\nSECRET = 1\n";
+        assert_eq!(
+            found(text),
+            [
+                at(
+                    1,
+                    "plugins: 1 of its names can't be used: a name is 1 to 32 of a-z, 0-9 and -"
+                ),
+                at(
+                    1,
+                    "plugins.status: its folder is a path that starts with / or ~/"
+                ),
+                at(5, "plugins.odd: it takes folder and pages alone"),
+            ]
+        );
+        assert_eq!(
+            found("plugins = 7\n"),
+            [at(1, "plugins: plugins is a table: write [plugins.<name>]")]
         );
     }
 

@@ -882,6 +882,7 @@ pub(crate) fn brought(
         .map_err(refused)?
         .unwrap_or_else(layer::Reminds::nothing);
     layer::Places::of(store, layers).map_err(refused)?;
+    layer::plugin_parts(layers).map_err(refused)?;
     layer::AlsoTold::of(store, layers).map_err(refused)?;
     let folders = layer::folders(
         layers,
@@ -990,14 +991,7 @@ async fn listen(
     start_layers(startup, &shared, &launcher, stop.token(), &tracker).await?;
     let allow = admitted(startup);
     let url = format!("http://{}:{}", guard::LOOPBACK, startup.port);
-    let web = match shared.web.clone() {
-        Some(bundle) => {
-            let read = Arc::clone(&bundle);
-            let state = tokio::task::spawn_blocking(move || read.state()).await;
-            Some((bundle, state.unwrap_or(State::Unbuilt)))
-        }
-        None => None,
-    };
+    let web = web_state(&shared).await;
     say_whom_it_serves(
         startup,
         web.as_ref().map(|(bundle, state)| (bundle.place(), state)),
@@ -1032,6 +1026,7 @@ async fn listen(
         move || rules(),
         skips,
     ));
+    follow_plugins(startup, &shared, &tracker)?;
     tracker.spawn(retention::every_hour(token.clone(), move || {
         let (store, stop) = (store.clone(), retiring.clone());
         async move { retention::prune(&store, jiff::Timestamp::now(), &stop).await }
@@ -1057,6 +1052,31 @@ async fn listen(
     drain(&tracker, serving.drain, &hurry).await;
     end_terminals(streams, ending, serving.drain, &hurry).await;
     Ok(stop.reason().unwrap_or(Reason::Requested))
+}
+
+/// The web UI it serves, if any, and whether that is built.
+async fn web_state(shared: &Shared) -> Option<(Arc<crate::web::Bundle>, State)> {
+    let bundle = shared.web.clone()?;
+    let read = Arc::clone(&bundle);
+    let state = tokio::task::spawn_blocking(move || read.state()).await;
+    Some((bundle, state.unwrap_or(State::Unbuilt)))
+}
+
+/// Has the plugins' folders read beside the daemon, until it stops.
+fn follow_plugins(
+    startup: &Startup,
+    shared: &Shared,
+    tracker: &TaskTracker,
+) -> Result<(), Refused> {
+    let parts = layer::plugin_parts(startup.layers).map_err(Refused::Said)?;
+    let [config, home] = [&startup.paths.config, &startup.home].map(PathBuf::from);
+    let (dir, live) = (config.join(crate::plugins::FOLDER), shared.live.clone());
+    tracker.spawn(crate::plugins::follow(
+        Arc::clone(&shared.plugins),
+        move || crate::plugins::find(&dir, &home, &live.now().plugins, &parts),
+        shared.stop.token().clone(),
+    ));
+    Ok(())
 }
 
 /// Runs each layer's hook at start, then starts the layers' own work, which launches agents through
@@ -1457,6 +1477,62 @@ mod tests {
             serving.await.unwrap().unwrap();
         });
         writer.finish();
+    }
+
+    /// Starts a daemon on `home` whose `config.toml` is `toml`, waits until its log holds `said`, asks
+    /// it for its health, and stops it: that answer, and its log.
+    fn started_on(home: &TempDir, toml: &str, said: &str) -> (String, String) {
+        let mut startup = startup(home.path());
+        let file = crate::config::parse_config("/c/config.toml", toml.as_bytes()).unwrap();
+        startup.settings.config = crate::config::resolve_config(&file, &|_| None).unwrap();
+        let socket = PathBuf::from(&startup.paths.socket);
+        let (_lock, (store, writer)) = prepare(&startup, QUICK.drain).unwrap();
+        let log = crate::shells::tests::Said::default();
+        let _logging = log.logging();
+        let answer = runtime().block_on(async {
+            let tracker = TaskTracker::new();
+            let serving =
+                tracker.spawn(async move { bound_listen(&startup, QUICK, store, None).await });
+            let health = b"GET /v1/health HTTP/1.1\r\nhost: x\r\nconnection: close\r\n\r\n";
+            let answer = ask(&socket, health).await;
+            let asked = Instant::now();
+            while !log.text().contains(said) && asked.elapsed() < Duration::from_secs(5) {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            ask(&socket, STOP).await;
+            serving.await.unwrap().unwrap();
+            answer
+        });
+        writer.finish();
+        (answer, log.text())
+    }
+
+    #[test]
+    fn starts_and_serves_with_no_folder_of_plugins_and_says_nothing_of_that() {
+        let home = TempDir::new("start-bare");
+        // What it says of this one tells that they were read.
+        let odd = "the plugin odd can't be used";
+        let (answer, log) = started_on(&home, "[plugins]\nodd = 7\n", odd);
+        assert!(answer.starts_with("HTTP/1.1 200 OK"), "{answer}");
+        assert!(log.contains(odd), "{log}");
+        assert_eq!(log.matches("plugins/").count(), 0, "{log}");
+    }
+
+    #[test]
+    fn starts_and_serves_with_a_broken_plugin_and_mistakes_under_plugins_and_says_what_is_wrong() {
+        let home = TempDir::new("broken-plugins");
+        std::fs::create_dir_all(home.path().join("config/plugins/empty")).unwrap();
+        let toml = "[plugins]\nUpper = 7\nodd = 7\n";
+        let wrong = [
+            "the plugin empty can't be used: it has no plugin.toml",
+            "1 of its names can't be used",
+            "the plugin odd can't be used: [plugins.odd] in config.toml: it is a table",
+        ];
+        let (answer, log) = started_on(&home, toml, wrong[2]);
+        assert!(answer.starts_with("HTTP/1.1 200 OK"), "{answer}");
+        for said in wrong {
+            assert!(log.contains(said), "{said} isn't in {log}");
+        }
     }
 
     #[test]

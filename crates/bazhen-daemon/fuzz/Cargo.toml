@@ -61,6 +61,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "plugin_toml"
+path = "fuzz_targets/plugin_toml.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "proof"
 path = "fuzz_targets/proof.rs"
 test = false

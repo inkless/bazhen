@@ -1,7 +1,7 @@
 //! Where everything lives and how the daemon is configured, as the TypeScript daemon read it: each
 //! setting from the environment, then `config.toml`, then the default. The file is strict: a key
 //! it doesn't know, or a value it doesn't take, refuses to start, naming the file and the key, with
-//! the words the TypeScript daemon used; only `[programs]` and `[computers]` don't ([`NamedPrograms`]). `packages/protocol/fixtures/config/` holds what that
+//! the words the TypeScript daemon used; only `[programs]`, `[plugins]` and `[computers]` don't ([`NamedPrograms`]). `packages/protocol/fixtures/config/` holds what that
 //! daemon made of each case, and this one is held to it.
 
 pub(crate) mod check;
@@ -14,7 +14,7 @@ mod sizes;
 mod fixture;
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use bazhen_client::paths::{self, Inputs, Paths};
@@ -25,6 +25,7 @@ use bazhen_protocol::stream::HISTORY_LINES;
 use bazhen_protocol::text::{is_origin, is_plain_remote};
 use toml::de::DeTable;
 
+pub(crate) use check::line;
 pub use check::{Mistake, mistakes};
 pub use launchers::{NamedLauncher, NamedLaunchers};
 
@@ -97,6 +98,7 @@ pub struct Config {
     pub history_lines: u32,
     pub terminal_caps: TerminalCaps,
     pub programs: NamedPrograms,
+    pub plugins: NamedPlugins,
     pub computers: NamedComputers,
     /// `[keys]`. As with `[programs]`, nothing in it refuses to start: what can't be used is skipped.
     pub keys: ReadKeys,
@@ -164,6 +166,33 @@ pub struct NamedProgram {
     /// As written: absolute, or under the user's home as `~/`.
     pub file: String,
     pub time_limit_seconds: u32,
+}
+
+/// `[plugins]`: what differs of a plugin from its folder being in the config directory's own. As with
+/// `[programs]`, nothing in it refuses to start.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct NamedPlugins {
+    /// Each name, with what its entry says or why it can't be used.
+    pub named: BTreeMap<String, Result<NamedPlugin, String>>,
+    pub problem: Option<String>,
+}
+
+/// A plugin as its entry has it.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct NamedPlugin {
+    /// Where it is kept, as written: absolute, or under the user's home as `~/`. None, and it is in
+    /// the config directory.
+    pub folder: Option<String>,
+    /// The files it makes, each a project and a path in it.
+    pub pages: Vec<String>,
+}
+
+/// Where `path`, as the file writes one, leads: under `home` where it starts with `~/`.
+pub(crate) fn under_home(home: &Path, path: &str) -> PathBuf {
+    match path.strip_prefix("~/") {
+        Some(under) => home.join(under),
+        None => PathBuf::from(path),
+    }
 }
 
 /// `agents.env`: the variables kept from agents, and those let through.
@@ -266,6 +295,8 @@ pub struct FileConfig {
     pub listen: Option<Listen>,
     /// `[programs]`.
     pub programs: NamedPrograms,
+    /// `[plugins]`.
+    pub plugins: NamedPlugins,
     /// `[computers]`.
     pub computers: NamedComputers,
     /// `[keys]`.
@@ -485,6 +516,7 @@ pub fn resolve_config(
         external_origins: origins.origins,
         external_origins_from: origins.from,
         programs: file.programs.clone(),
+        plugins: file.plugins.clone(),
         computers: file.computers.clone(),
         keys: file.keys.clone(),
         launchers: file.launchers.clone(),
@@ -649,8 +681,8 @@ mod tests {
 
     use super::{
         ApproverSettings, ComputerName, FileConfig, HarnessId, InvalidConfig, LauncherName,
-        ModelName, NamedComputer, NamedComputers, NamedProgram, NamedPrograms, RemindAt,
-        load_settings, parse_config, resolve_config,
+        ModelName, NamedComputer, NamedComputers, NamedPlugin, NamedProgram, NamedPrograms,
+        RemindAt, load_settings, parse_config, resolve_config,
     };
 
     /// A directory of the test's own, removed when the test ends, whether or not it passed.
@@ -994,6 +1026,65 @@ mod tests {
             assert_eq!(read.port, Some(7901), "{entry}");
             assert_eq!(read.programs.named["bad"], Err(why.to_owned()), "{entry}");
             assert!(read.programs.named["good"].is_ok(), "{entry}");
+        }
+    }
+
+    /// What `[plugins]` with `entry` as its `p` reads to, the port beside it read all the same.
+    fn plugin(entry: &str) -> Result<NamedPlugin, String> {
+        let text = format!("daemon.port = 7901\n[plugins]\np = {entry}\n");
+        let read = parse_config("/c/config.toml", text.as_bytes()).unwrap();
+        assert_eq!(read.port, Some(7901), "{entry}");
+        resolve_config(&read, NO_ENV).unwrap().plugins.named["p"].clone()
+    }
+
+    #[test]
+    fn a_plugin_is_a_folder_elsewhere_and_the_pages_it_makes_and_may_name_neither() {
+        let read = |folder: Option<&str>, pages: &[&str]| {
+            Ok(NamedPlugin {
+                folder: folder.map(str::to_owned),
+                pages: pages.iter().map(|&page| page.to_owned()).collect(),
+            })
+        };
+        assert_eq!(plugin("{}"), read(None, &[]));
+        assert_eq!(
+            plugin("{ folder = \"~/work/status\", pages = [\"a/b.html\", \"c/d.html\"] }"),
+            read(Some("~/work/status"), &["a/b.html", "c/d.html"])
+        );
+    }
+
+    #[test]
+    fn a_plugins_entry_that_cant_be_used_says_why_and_the_rest_of_the_file_still_holds() {
+        let folder = "its folder is a path that starts with / or ~/";
+        let pages =
+            "its pages is a list of files it makes, each a project and a path in it, in quotes";
+        for (entry, why) in [
+            ("7", "it is a table, with folder and pages"),
+            ("{ file = \"/a\" }", "it takes folder and pages alone"),
+            ("{ folder = 7 }", folder),
+            ("{ folder = \"work\" }", folder),
+            (
+                "{ folder = \"/a\\u202Eb\" }",
+                "its folder holds a character that doesn't show: U+202E",
+            ),
+            ("{ pages = \"a/b.html\" }", pages),
+            ("{ pages = [7] }", pages),
+            (
+                "{ pages = [\"a\\u200Bb\"] }",
+                "one of its pages holds a character that doesn't show: U+200B",
+            ),
+        ] {
+            assert_eq!(plugin(entry), Err(why.to_owned()), "{entry}");
+        }
+    }
+
+    #[test]
+    fn a_page_is_named_in_1_to_200_characters() {
+        let page = |page: &str| plugin(&format!("{{ pages = [\"{page}\"] }}")).map(|_| ());
+        let longest = "é".repeat(200);
+        assert_eq!(page(&longest), Ok(()));
+        for wrong in ["", &format!("{longest}é")] {
+            let rule = Err("each of its pages is 1 to 200 characters".to_owned());
+            assert_eq!(page(wrong), rule, "{wrong}");
         }
     }
 

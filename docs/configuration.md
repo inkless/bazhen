@@ -17,8 +17,8 @@ bazhen config apply  # takes the file, and says what counts now and what after a
 
 **Reload** in Settings does the same as `apply`. With a mistake anywhere in the
 file, neither changes anything, and a restart stops with a message that names it. So check the file
-before you restart. (Only a mistake under `[programs]` or `[keys]` doesn't stop a start: Settings or the
-shortcut list shows it.) `bazhen doctor` says what Bazhen runs with.
+before you restart. (Only a mistake under `[programs]`, `[plugins]` or `[keys]` doesn't stop a start: Settings,
+the log or the shortcut list shows it.) `bazhen doctor` says what Bazhen runs with.
 
 `[daemon]`, `[notebook]`, `[agents]`, `[web]`, `[shells]` and `[terminals]` count after a restart. So does a
 change to a Codex launcher's `command` or `tool`; its `model`, `effort` and `models` count at once.
@@ -89,6 +89,10 @@ launcher = "gateway" # example: one of your [launchers], for that harness
 [programs.notify] # example: a script Bazhen may run once you confirm it; see programs.md
 file = "~/bin/notify" # absolute, or under your home as ~/
 time_limit_seconds = 10 # 1 to 120
+
+[plugins.status] # example: only for a plugin kept elsewhere, or one that makes pages; see plugins.md
+folder = "~/work/status" # absolute, or under your home as ~/; left out, it is in plugins/ beside this file
+pages = ["website/status.html"] # the files it makes, each a project and a path in it
 
 [computers.mac] # example: another computer whose agents yours may write to, once you press Connect; see messages.md
 ssh = "my-mac" # what you type after ssh to get there

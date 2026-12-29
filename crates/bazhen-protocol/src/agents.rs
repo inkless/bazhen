@@ -713,6 +713,10 @@ pub struct Agent {
 /// NUL it counts. A longer one is refused, so a folder bounds what a view writes of it.
 pub const CWD_MAX_BYTES: usize = 4095;
 
+/// The most characters an agent's notes folder is set by, and a page of a plugin: a project and a path
+/// in it.
+pub const NOTES_FOLDER_MAX_CHARS: usize = 200;
+
 /// How long after its request a start is overdue, in milliseconds: twice the time a holder has
 /// to answer, after which one that started has answered, and the daemon settles one that didn't.
 pub const START_OVERDUE_AFTER_MS: u64 = 4000;

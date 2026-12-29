@@ -18,6 +18,7 @@ New here? Start with the [README](../README.md).
 - [Presets](presets.md): what agents are told, and reminders
 - [The approver](approver.md): a model that answers permission requests for you
 - [Programs you confirm](programs.md): alerts on your phone, labels on links
+- [Plugins](plugins.md): folders of scripts, not finished yet
 - [Shell integration](shell-integration.md): a shell's last command, back after a restart
 
 **From other devices**
