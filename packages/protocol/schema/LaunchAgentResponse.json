@@ -6,6 +6,11 @@
       "pattern": "^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
       "type": "string"
     },
+    "effort": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9\\._-]{0,39}$",
+      "type": "string",
+      "x-bazhen-message": "an effort is 1 to 40 letters, digits, '.', '_' or '-', and starts with a letter or digit"
+    },
     "eventIds": {
       "items": {
         "maximum": 9007199254740991,
@@ -13,6 +18,11 @@
         "type": "integer"
       },
       "type": "array"
+    },
+    "model": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9\\._:/\\[\\]-]{0,99}$",
+      "type": "string",
+      "x-bazhen-message": "a model is 1 to 100 letters, digits, '.', '_', ':', '/', '-', '[' or ']', and starts with a letter or digit"
     },
     "terminalId": {
       "pattern": "^term_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",

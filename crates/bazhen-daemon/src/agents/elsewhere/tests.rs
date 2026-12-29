@@ -160,6 +160,25 @@ fn starts_where_the_look_found_its_one_repository_and_records_that_it_works_ther
 }
 
 #[test]
+fn a_new_session_there_starts_at_the_launcher_s_effort_and_one_gone_on_with_at_its_own() {
+    let stub = finding(found_there());
+    let f = setup_with(Setup {
+        harnesses: Harnesses::new(vec![(
+            HarnessId::Opencode,
+            Box::new(stub.clone().binding(ExternalRefKind::OpencodeSession)),
+        )]),
+        launchers: devbox().on(Some("maker/big"), Some("high")),
+        ..Setup::default()
+    });
+    let on = [through_devbox("k-1"), on_session("k-2", "ses_1")].map(|asked| {
+        let answer = runtime().block_on(f.launch(asked)).unwrap();
+        (answer.model, answer.effort)
+    });
+    let own = (ModelName::parse("maker/big"), Effort::parse("high"));
+    assert_eq!(on, [own, (None, None)]);
+}
+
+#[test]
 fn goes_on_with_a_session_there_in_its_own_folder_and_on_its_own_model() {
     let stub = finding(found_there());
     let f = beside_devbox(&stub);

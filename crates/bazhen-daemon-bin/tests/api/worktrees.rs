@@ -275,6 +275,8 @@ fn codex_in(daemon: &Daemon, repo: &str, brief: &str) -> Res<(String, LaunchAgen
         agent_id,
         terminal_id,
         event_ids: Vec::new(),
+        model: None,
+        effort: None,
     };
     Ok((task, agent))
 }

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import type { HarnessId, HarnessModel } from "@bazhen/protocol/web";
+import type { HarnessId, HarnessModel, ListedLauncher } from "@bazhen/protocol/web";
 import { act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
@@ -54,8 +54,8 @@ const failed: OfferedModels = {
 const BY_DEFAULT = "Default is the model that Claude Code's own settings pick.";
 
 /** Draws the field for a launcher whose entry names `models`, over a harness that has Opus. */
-const through = (models: string[], isContinued = false) => {
-  const launchers = [listedLauncher({ models })];
+const through = (models: string[], isContinued = false, own: Partial<ListedLauncher> = {}) => {
+  const launchers = [listedLauncher({ models, ...own })];
   const [startWith] = startsWith({ status: "ready", launchers, problem: null }).slice(-1);
   return draw(null, listing(OPUS), isContinued, startWith);
 };
@@ -68,6 +68,29 @@ describe("ModelField", () => {
       says: BY_DEFAULT,
       asked: ["claude-code"],
     });
+  });
+
+  it("names the model and effort config.toml gives a launcher as Default, but not for a past conversation", () => {
+    const own = { model: "big", effort: "high" };
+    expect(
+      [through([], false, own), through([], false, { effort: "high" }), through([], true, own)].map(
+        ({ says }) => says,
+      ),
+    ).toEqual([
+      "Default is big at high effort, as config.toml says for claude-gateway.",
+      "Default is the model that claude-gateway picks at high effort, as config.toml says for claude-gateway.",
+      "Default leaves the model to claude-gateway, which may keep the conversation's own.",
+    ]);
+  });
+
+  it("speaks of a launcher's effort under Default alone, as another model goes without it", () => {
+    const launchers = [listedLauncher({ models: ["big", "small"], model: "big", effort: "high" })];
+    const [startWith] = startsWith({ status: "ready", launchers, problem: null }).slice(-1);
+    const small = { id: "small", name: "small", description: null };
+    expect([null, small].map((model) => draw(model, listing(), false, startWith).says)).toEqual([
+      "Default is big at high effort, as config.toml says for claude-gateway.",
+      "",
+    ]);
   });
 
   it("offers a launcher's own models, asking no harness, and leaves Default to the launcher", () => {

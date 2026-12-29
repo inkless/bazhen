@@ -371,13 +371,15 @@ impl Starting {
             .await;
         match launched {
             Ok(LaunchedNamed {
+                answer,
                 wrote: Some(response),
                 folder,
-                ..
             }) => {
                 let said: Vec<String> = moved.into_iter().chain(folder).collect();
                 Ok(CreateTaskResponse {
                     notice: (!said.is_empty()).then(|| said.join("\n")),
+                    model: answer.model,
+                    effort: answer.effort,
                     ..response
                 })
             }
@@ -631,6 +633,8 @@ impl Starting {
             agent_id: Some(agent.clone()),
             event_ids,
             notice: None,
+            model: None,
+            effort: None,
         };
         tx.answered(&self.key, &self.kept, &response)
             .map_err(|err| once_named(&self.key, err))?;

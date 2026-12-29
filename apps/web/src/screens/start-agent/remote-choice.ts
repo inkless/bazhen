@@ -83,7 +83,7 @@ export function useRemoteChoice(startWith: StartWith, isOpen: boolean): RemoteCh
   const isPath = folder.startsWith("/");
   const models = useRemoteModels(tab === "new" && isPath ? way : null, folder);
   if (!isRemote) return null;
-  const startsOn = model ?? launcher.models[0];
+  const startsOn = model ?? launcher.model;
   const offered = foundIn(models.read)?.models.find((one) => one.id === startsOn);
   const efforts = offered?.efforts ?? [];
   const effort = efforts.find((one) => one === picks.effort) ?? null;

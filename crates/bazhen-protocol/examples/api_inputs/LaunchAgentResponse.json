@@ -36,5 +36,28 @@
         "any": [1]
       }
     }
+  },
+  {
+    "name": "on a model and an effort",
+    "wire": {
+      "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "eventIds": [1, 2],
+      "model": "maker-big-5",
+      "effort": "high"
+    }
+  },
+  {
+    "name": "on a model and an effort, with a field no version defines in each of its objects",
+    "wire": {
+      "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "eventIds": [1, 2],
+      "model": "maker-big-5",
+      "effort": "high",
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
   }
 ]

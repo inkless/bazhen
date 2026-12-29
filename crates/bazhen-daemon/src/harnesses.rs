@@ -225,6 +225,8 @@ mod tests {
                 tool,
                 command: vec!["/w/wrap".to_owned(), name.to_owned()],
                 models: Vec::new(),
+                model: None,
+                effort: None,
                 remote: false,
             };
             (LauncherName::parse(name).unwrap(), Ok(launcher))

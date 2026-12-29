@@ -54,6 +54,16 @@ export const currentOf = (picked: StartWith, read: ReadLaunchers): StartWith =>
         : "the launchers haven't been read again",
   };
 
+/**
+ * What config.toml says a new session through a launcher starts on, with the effort unless another is
+ * picked; null where it says nothing.
+ */
+export function ownDefault({ name, launcher }: StartWith, isEffortPicked = false): string | null {
+  if (launcher?.model === undefined && launcher?.effort === undefined) return null;
+  const { model = `the model that ${name} picks`, effort } = launcher;
+  return effort === undefined || isEffortPicked ? model : `${model} at ${effort} effort`;
+}
+
 /** The models `one` offers: a launcher's are those its entry names, and a harness is asked. */
 export const modelsOf = ({ harness, launcher }: StartWith, lists: ModelLists): OfferedModels =>
   launcher === null

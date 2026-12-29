@@ -15,7 +15,7 @@ use bazhen_protocol::agents::{
 };
 use bazhen_protocol::ids::AgentId;
 use bazhen_protocol::names::{
-    LauncherName, NameOrNone, PAST_SESSION_ID_RULE, PastSessionId, Preset,
+    Effort, LauncherName, ModelName, NameOrNone, PAST_SESSION_ID_RULE, PastSessionId, Preset,
 };
 use bazhen_protocol::shells::Shell;
 use serde::Serialize;
@@ -655,21 +655,8 @@ fn launch(p: &Parsed, daemon: &Daemon, out: &mut Out) -> Step<Said> {
         folder: p.value("dir").map(str::to_owned),
         session: p.value("session").map(str::to_owned),
     };
-    let session = p
-        .value("session")
-        .filter(|_| !elsewhere)
-        .map(|s| {
-            PastSessionId::parse(s).map_or_else(
-                || {
-                    usage(format!(
-                        "--session: {PAST_SESSION_ID_RULE}, not {}",
-                        printable(s)
-                    ))
-                },
-                Ok,
-            )
-        })
-        .transpose()?;
+    let session = p.value("session").filter(|_| !elsewhere);
+    let session = session.map(past_session).transpose()?;
     // What a launcher runs is shown to a person, never to an agent.
     let shown = match &launcher {
         Some(launcher) if by_person(daemon)? => Some(launcher),
@@ -735,8 +722,46 @@ fn launch(p: &Parsed, daemon: &Daemon, out: &mut Out) -> Step<Said> {
         } else {
             ""
         };
-        format!("launched {label}{project}")
+        let on = ran_on(&r, launcher.as_ref().filter(|_| p.has("session")));
+        format!("launched {label}{on}{project}")
     })))
+}
+
+/// What the agent of `r` was started on, with that it isn't what the launcher names where it went on
+/// `through` one with a session: what that names is for new ones.
+fn ran_on(r: &LaunchAgentResponse, through: Option<&ListedLauncher>) -> String {
+    let on = on_model(r.model.as_ref(), r.effort.as_ref());
+    let names = |launcher: &&ListedLauncher| launcher.model.is_some() || launcher.effort.is_some();
+    let Some(launcher) = through.filter(names) else {
+        return on;
+    };
+    let own = if on.is_empty() {
+        " on the session's own model"
+    } else {
+        &on
+    };
+    let name = &launcher.name;
+    format!("{own}: the model and effort {name} names are for new sessions")
+}
+
+/// The words for the `model` and `effort` an agent was started on; empty for none.
+pub(crate) fn on_model(model: Option<&ModelName>, effort: Option<&Effort>) -> String {
+    let model = model.map(|model| format!(" on {}", model.as_str()));
+    let effort = effort.map(|effort| format!(" at {} effort", effort.as_str()));
+    model.unwrap_or_default() + &effort.unwrap_or_default()
+}
+
+/// `--session`, the id of a past session on this computer.
+fn past_session(given: &str) -> Step<PastSessionId> {
+    PastSessionId::parse(given).map_or_else(
+        || {
+            usage(format!(
+                "--session: {PAST_SESSION_ID_RULE}, not {}",
+                printable(given)
+            ))
+        },
+        Ok,
+    )
 }
 
 /// `--permission-mode`, one of the modes `harness` takes.

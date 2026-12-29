@@ -356,6 +356,13 @@ fn holds_a_codex_launcher_back_whole_for_the_server_its_first_command_started() 
 }
 
 #[test]
+fn a_codex_launcher_s_model_and_effort_count_at_once_as_its_server_runs_the_same() {
+    let home = Home::started_on("apply-codex-model", CODEX);
+    let on = format!("{CODEX}model = \"maker-big-5\"\neffort = \"high\"\n");
+    assert_eq!(home.applying(&on), answer(&["launchers.gate"], &[]));
+}
+
+#[test]
 fn starts_no_codex_agent_through_a_launcher_the_daemon_has_no_server_of() {
     let claude = CODEX.replace("codex", "claude-code");
     for (name, before) in [("apply-codex-new", ""), ("apply-codex-was", &claude)] {

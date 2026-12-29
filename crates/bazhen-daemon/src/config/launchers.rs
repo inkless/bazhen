@@ -6,7 +6,9 @@ use std::collections::BTreeMap;
 use bazhen_core::text::hidden;
 use bazhen_harness::{ELSEWHERE, takes_launcher};
 use bazhen_protocol::agents::HarnessId;
-use bazhen_protocol::names::{LAUNCHER_NAME_RULE, LauncherName, MODEL_NAME_RULE, ModelName};
+use bazhen_protocol::names::{
+    EFFORT_RULE, Effort, LAUNCHER_NAME_RULE, LauncherName, MODEL_NAME_RULE, ModelName,
+};
 use toml::de::DeValue;
 
 use crate::programs::holds_hidden;
@@ -19,8 +21,8 @@ const WORD_MAX: usize = 1024;
 /// The most models a launcher offers.
 const MODELS_MAX: usize = 32;
 
-const KEYS: [&str; 3] = ["tool", "command", "models"];
-const REMOTE_KEYS: [&str; 4] = ["tool", "server", "remote", "model"];
+const KEYS: [&str; 5] = ["tool", "command", "models", "model", "effort"];
+const REMOTE_KEYS: [&str; 5] = ["tool", "server", "remote", "model", "effort"];
 
 /// What `[launchers]` says: each entry, or why it can't be used, by name.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -37,9 +39,12 @@ pub struct NamedLauncher {
     pub tool: HarnessId,
     /// The program, by its name or absolute path, then its arguments. No shell reads them.
     pub command: Vec<String>,
-    /// The models offered for it, in the file's order. For a server elsewhere at most one, that of
-    /// its new sessions.
+    /// The models offered for it, in the file's order. None for a server elsewhere, which is asked.
     pub models: Vec<ModelName>,
+    /// What its new sessions start on where a launch names no model.
+    pub model: Option<ModelName>,
+    /// The effort they start at, on that model.
+    pub effort: Option<Effort>,
     /// Whether its agents work on another computer: `command` then starts none, and says where
     /// their server is.
     pub remote: bool,
@@ -111,7 +116,7 @@ fn launcher(name: &str, entry: &DeValue<'_>) -> Result<NamedLauncher, String> {
     if tool == ELSEWHERE {
         if !only(&REMOTE_KEYS) {
             return Err(format!(
-                "for {} it takes tool, server, remote and model alone",
+                "for {} it takes tool, server, remote, model and effort alone",
                 tool.as_str()
             ));
         }
@@ -121,20 +126,30 @@ fn launcher(name: &str, entry: &DeValue<'_>) -> Result<NamedLauncher, String> {
                 tool.as_str()
             ));
         }
+        let command = command("server", get("server"))?;
+        let model = get("model").map(model_there).transpose()?;
+        let effort = get("effort").map(effort).transpose()?;
+        if effort.is_some() && model.is_none() {
+            return Err("its effort is a model's: name its model too".to_owned());
+        }
         return Ok(NamedLauncher {
             tool,
-            command: command("server", get("server"))?,
-            models: get("model").map(model).transpose()?.into_iter().collect(),
+            command,
+            models: Vec::new(),
+            model,
+            effort,
             remote: true,
         });
     }
     if !only(&KEYS) {
-        return Err("it takes tool, command and models alone".to_owned());
+        return Err("it takes tool, command, models, model and effort alone".to_owned());
     }
     Ok(NamedLauncher {
         tool,
         command: command("command", get("command"))?,
         models: get("models").map_or_else(|| Ok(Vec::new()), models)?,
+        model: get("model").map(model).transpose()?,
+        effort: get("effort").map(effort).transpose()?,
         remote: false,
     })
 }
@@ -144,8 +159,26 @@ fn may_name(tool: HarnessId) -> bool {
     takes_launcher(tool) || tool == ELSEWHERE
 }
 
-/// The model of an opencode's new sessions, which names its provider too.
+/// The model of a launcher's new sessions, as its harness names it.
 fn model(value: &DeValue<'_>) -> Result<ModelName, String> {
+    let named = match value {
+        DeValue::String(name) => ModelName::parse(name),
+        _ => None,
+    };
+    named.ok_or_else(|| format!("its model: {MODEL_NAME_RULE}"))
+}
+
+/// The effort they start at, in the harness's own word.
+fn effort(value: &DeValue<'_>) -> Result<Effort, String> {
+    let named = match value {
+        DeValue::String(word) => Effort::parse(word),
+        _ => None,
+    };
+    named.ok_or_else(|| format!("its effort: {EFFORT_RULE}"))
+}
+
+/// The model of an opencode's new sessions, which names its provider too.
+fn model_there(value: &DeValue<'_>) -> Result<ModelName, String> {
     let named = match value {
         DeValue::String(name) => ModelName::parse(name),
         _ => None,
@@ -251,6 +284,8 @@ mod tests {
                 .iter()
                 .map(|m| ModelName::parse(m).unwrap())
                 .collect(),
+            model: None,
+            effort: None,
             remote: false,
         }
     }
@@ -310,7 +345,7 @@ mod tests {
             (&format!("{tool}\ncommand = [\"-wrapper\"]"), program),
             (
                 &format!("{tool}\n{COMMAND}\nshell = 99999999999999999999"),
-                "it takes tool, command and models alone",
+                "it takes tool, command, models, model and effort alone",
             ),
         ];
         for (body, why) in cases {
@@ -324,27 +359,41 @@ mod tests {
 
     #[test]
     fn reads_what_finds_an_opencode_elsewhere_and_the_model_of_its_new_sessions() {
-        let elsewhere = |models: &[&str]| NamedLauncher {
+        let elsewhere = |model: Option<&str>, effort: Option<&str>| NamedLauncher {
             tool: HarnessId::Opencode,
             command: vec!["devbox".to_owned(), "connect".to_owned()],
             remote: true,
-            ..wrapped(models)
+            model: model.and_then(ModelName::parse),
+            effort: effort.and_then(Effort::parse),
+            ..wrapped(&[])
         };
         let body = "tool = \"opencode\"\nserver = [\"devbox\", \"connect\"]\nremote = true";
         assert_eq!(
             read(&one(body)),
-            Ok(with(&[("mine", Ok(elsewhere(&[])))], None))
+            Ok(with(&[("mine", Ok(elsewhere(None, None)))], None))
         );
         assert_eq!(
             read(&one(&format!("{body}\nmodel = \"maker/big\""))),
-            Ok(with(&[("mine", Ok(elsewhere(&["maker/big"])))], None))
+            Ok(with(
+                &[("mine", Ok(elsewhere(Some("maker/big"), None)))],
+                None
+            ))
+        );
+        let at = format!("{body}\nmodel = \"maker/big\"\neffort = \"high\"");
+        assert_eq!(
+            read(&one(&at)),
+            Ok(with(
+                &[("mine", Ok(elsewhere(Some("maker/big"), Some("high"))))],
+                None
+            ))
         );
     }
 
     #[test]
     fn keeps_an_opencode_it_cant_use_with_why() {
         let server = "server = [\"devbox\"]";
-        let keys = "for opencode it takes tool, server, remote and model alone";
+        let keys = "for opencode it takes tool, server, remote, model and effort alone";
+        let alone = "its effort is a model's: name its model too";
         let remote = "for opencode it needs remote = true: its server is another computer's";
         let model = "its model is named with its provider, such as \"provider/model\"";
         let words = "its server is a list of 1 to 32 words, such as [\"wrapper\", \"run\"]";
@@ -363,6 +412,7 @@ mod tests {
             (format!("{server}\nremote = true\nmodel = \"big\""), model),
             (format!("{server}\nremote = true\nmodel = \"/big\""), model),
             (format!("{server}\nremote = true\nmodel = [\"a/b\"]"), model),
+            (format!("{server}\nremote = true\neffort = \"high\""), alone),
         ] {
             assert_eq!(
                 read(&one(&format!("tool = \"opencode\"\n{body}"))),
@@ -374,10 +424,40 @@ mod tests {
         assert_eq!(
             read(&one(&format!("tool = \"codex\"\n{COMMAND}\nremote = true"))),
             Ok(with(
-                &[("mine", Err("it takes tool, command and models alone"))],
+                &[(
+                    "mine",
+                    Err("it takes tool, command, models, model and effort alone")
+                )],
                 None
             ))
         );
+    }
+
+    #[test]
+    fn reads_the_model_and_effort_a_launcher_s_new_sessions_start_on() {
+        let starts_on = |more: &str| {
+            let file = read(&one(&format!("tool = \"codex\"\n{COMMAND}\n{more}"))).unwrap();
+            let read = file.launchers.named.into_values().next().unwrap();
+            read.map(|read| (read.model, read.effort))
+        };
+        let (big, high) = (ModelName::parse("maker-big-5[1m]"), Effort::parse("high"));
+        assert_eq!(
+            [
+                starts_on("model = \"maker-big-5[1m]\"\neffort = \"high\""),
+                starts_on("effort = \"high\""),
+                starts_on("models = [\"small\"]"),
+            ],
+            [Ok((big, high.clone())), Ok((None, high)), Ok((None, None))]
+        );
+        let word = format!("its effort: {EFFORT_RULE}");
+        for (more, why) in [
+            ("model = \"a b\"", format!("its model: {MODEL_NAME_RULE}")),
+            ("model = [\"big\"]", format!("its model: {MODEL_NAME_RULE}")),
+            ("effort = \"--high\"", word.clone()),
+            ("effort = 3", word),
+        ] {
+            assert_eq!(starts_on(more), Err(why), "{more}");
+        }
     }
 
     #[test]

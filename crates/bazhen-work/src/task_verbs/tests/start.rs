@@ -611,6 +611,25 @@ pub(super) fn moved_to(f: &Fixture, agent: &AgentId, cwd: &Path) {
 }
 
 #[test]
+fn answers_the_model_its_agent_was_started_on_and_nothing_of_one_left_to_the_harness() {
+    let f = fixture();
+    let answered = |key: &str, model: Option<&str>| {
+        let mut body = launching(key, "worker", None);
+        body["launch"]["cwd"] = json!("~/repo");
+        if let Some(model) = model {
+            body["launch"]["model"] = json!(model);
+        }
+        let (status, answer) = create_as(&f, None, &body);
+        assert_eq!(status, 200, "{answer}");
+        answer.get("model").cloned()
+    };
+    assert_eq!(
+        [answered("m1", Some("maker-big-5")), answered("m2", None)],
+        [Some(json!("maker-big-5")), None]
+    );
+}
+
+#[test]
 fn refuses_a_launcher_not_run_here_rather_than_launch_the_harness_by_itself() {
     let f = fixture();
     led(&f, "p", &f.to);

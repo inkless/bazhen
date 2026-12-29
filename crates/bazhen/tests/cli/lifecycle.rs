@@ -825,6 +825,40 @@ fn devbox(started: &str) -> Value {
 }
 
 #[test]
+fn launch_says_the_model_and_effort_it_started_on_and_that_a_session_keeps_its_own() -> Res<()> {
+    let s = Scene::new()?;
+    s.daemon.takes(None)?;
+    launchers(
+        &s,
+        &json!([{ "name": "gateway", "harness": "claude-code", "command": ["wrapper", "claude"], "models": [], "model": "maker-big-5", "effort": "high", "started": "yes", "digest": "a".repeat(64), "problem": null }]),
+    )?;
+    let answers = |on: Value| -> Res<()> {
+        let mut answer = json!({ "agentId": AGENT, "terminalId": TERM, "eventIds": [1, 2] });
+        if let (Some(answer), Value::Object(on)) = (answer.as_object_mut(), on) {
+            answer.extend(on);
+        }
+        s.daemon
+            .answer::<agents::LaunchAgentResponse>("POST /v1/agents", answer)?;
+        Ok(())
+    };
+    answers(json!({ "model": "maker-big-5", "effort": "high" }))?;
+    assert_eq!(
+        s.bazhen(&["agents", "launch", "gateway"])?,
+        ok(format!("launched {AGENT} on maker-big-5 at high effort\n"))
+    );
+    answers(json!({}))?;
+    let session = "019a8f3c-5b7e-7d21-9f4a-0c1e2d3b4a52";
+    assert_eq!(
+        s.bazhen(&["agents", "launch", "gateway", "--session", session])?,
+        ok(format!(
+            "launched {AGENT} on the session's own model: the model and effort gateway names are \
+             for new sessions\n"
+        ))
+    );
+    Ok(())
+}
+
+#[test]
 fn lists_the_sessions_on_a_launchers_own_computer_having_shown_what_that_runs() -> Res<()> {
     let s = Scene::new()?;
     launchers(&s, &devbox("no"))?;

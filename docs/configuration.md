@@ -20,8 +20,8 @@ file, neither changes anything, and a restart stops with a message that names it
 before you restart. (Only a mistake under `[programs]` or `[keys]` doesn't stop a start: Settings or the
 shortcut list shows it.) `bazhen doctor` says what Bazhen runs with.
 
-`[daemon]`, `[notebook]`, `[agents]`, `[web]`, `[shells]` and `[terminals]` count after a restart. So does a launcher
-for Codex.
+`[daemon]`, `[notebook]`, `[agents]`, `[web]`, `[shells]` and `[terminals]` count after a restart. So does a
+change to a Codex launcher's `command` or `tool`; its `model`, `effort` and `models` count at once.
 
 ## The port
 
@@ -97,6 +97,8 @@ ssh = "my-mac" # what you type after ssh to get there
 tool = "claude-code" # or "codex"
 command = ["my-wrapper", "claude"] # the program and its first arguments
 models = ["opus"] # models the app offers for it
+model = "a-whole-model-id" # what new sessions through it start on; left out, the harness picks
+effort = "high" # how hard that model thinks, in the harness's own word
 
 [terminals]
 max_open = 100 # agents' and shells' terminals open at once
@@ -128,6 +130,20 @@ in `command`: `bazhen doctor` and other programs on this computer can show it.
 **You start a new or changed launcher first.** Bazhen shows you its command, and refuses the start if the
 file has changed since. Until then no agent can use it. Bazhen checks the entry, not the program it
 names: whoever can change that program changes what runs.
+
+**`model` and `effort`** are what a new session starts on when its launch names none. `--model` and
+`--effort` come before them. With `--model` for another model, `effort` is left out too, as it was chosen
+for this one. The command's answer names both:
+
+```
+launched agent_… on a-whole-model-id at high effort
+```
+
+- An agent keeps the model and effort it was started on for every later start, whatever the file says by
+  then.
+- A launch that goes on with a session (`--session`) takes neither: the session has its own. The answer
+  says that too.
+- Write the model's whole id. An alias such as `opus` stands for another model once a newer one is out.
 
 **An agent keeps its launcher** for every later start, and doesn't start while the launcher is gone from
 the file. An agent it starts gets the plain harness, unless that start names the launcher too.

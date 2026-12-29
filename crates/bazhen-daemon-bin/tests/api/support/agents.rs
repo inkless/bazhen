@@ -249,6 +249,8 @@ impl Daemon {
             terminal_id: self.shown_agent(on.agent_id.as_str())?.terminal_id,
             agent_id: on.agent_id,
             event_ids: Vec::new(),
+            model: None,
+            effort: None,
         };
         let up = if harness == "codex" {
             CODEX_READY

@@ -19,7 +19,8 @@ const devbox = (more: Partial<ListedLauncher> = {}) =>
     name: "devbox",
     harness: "opencode",
     command: ["devbox-server", "up"],
-    models: ["maker/big"],
+    models: [],
+    model: "maker/big",
     remote: true,
     started: "yes",
     digest: DIGEST,
@@ -55,6 +56,10 @@ const refusal = (code: string, message: string) =>
 /** Longer than what is typed is left to stand before it is asked for. */
 const SETTLED_MS = 350;
 const settled = (ms = 0) => act(async () => new Promise((resolve) => setTimeout(resolve, ms)));
+
+/** What stands under Model. */
+const says = () =>
+  document.getElementById(labelled("Model")?.getAttribute("aria-describedby") ?? "")?.textContent;
 
 /** The dialog, which closes once it has started an agent or led to one. */
 function Form({ asksProject }: { asksProject: boolean }) {
@@ -241,6 +246,20 @@ describe("RemoteFields", () => {
           effort: "high",
         }),
       ],
+    ]);
+  });
+
+  it("speaks of the launcher's effort until another effort or another model is picked", async () => {
+    await pick({ launcher: devbox({ effort: "high" }) });
+    await settled(SETTLED_MS);
+    const byDefault = says();
+    give(labelled("Effort"), "low");
+    const atLow = says();
+    give(labelled("Model"), "maker/small");
+    expect([byDefault, atLow, says()]).toEqual([
+      "Default is maker/big at high effort, as config.toml says for devbox.",
+      "Default is maker/big, as config.toml says for devbox.",
+      "",
     ]);
   });
 
