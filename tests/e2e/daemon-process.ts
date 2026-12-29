@@ -28,6 +28,8 @@ export interface DaemonSetup {
   readonly anthropic?: string;
   /** The folder its agents trust: where they work, unless it says another. */
   readonly trusted?: string;
+  /** The `PATH` a new terminal has, in place of one with the agents' programs on it. */
+  readonly path?: string;
 }
 
 /**
@@ -42,6 +44,7 @@ export function daemonEnv({
   config = "",
   anthropic,
   trusted = workDir(),
+  path,
 }: DaemonSetup): Record<string, string> {
   // Private, as a daemon's home is.
   mkdirSync(home, { recursive: true, mode: 0o700 });
@@ -56,7 +59,7 @@ export function daemonEnv({
     BAZHEN_PORT: String(daemonPort),
     BAZHEN_WEB_PORT: String(appPort),
     // A `claude` that runs a program a spec queued as the next agent, or else Claude Code.
-    PATH: `${programsOnPath(home, join(claudeBin, "claude"))}:${claudeBin}:${callerPath()}`,
+    PATH: path ?? `${programsOnPath(home, join(claudeBin, "claude"))}:${claudeBin}:${callerPath()}`,
     ...agentHomes(home, trusted, { anthropic }),
   };
 }
@@ -94,6 +97,11 @@ function loginShell(home: string, env: Record<string, string>): string {
 export const startDaemon = (setup: DaemonSetup) => {
   const env = daemonEnv(setup);
   runToEnd({ ...env, SHELL: loginShell(setup.home, env) }, [daemonCommand, "start"]);
+};
+
+/** Has a new terminal open with what `setup` describes from now on, its daemon running on. */
+export const changeTerminals = (setup: DaemonSetup) => {
+  loginShell(setup.home, daemonEnv(setup));
 };
 
 /** Stops the daemon `setup` describes over its socket, as `bazhen stop` does. */

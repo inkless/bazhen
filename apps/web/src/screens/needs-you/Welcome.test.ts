@@ -11,9 +11,14 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const { mount, unmount } = mounted();
 afterEach(unmount);
 
-/** Needs you in a shell that says `isEmpty`, once the daemon has answered with `body`. */
-function needsYou(isEmpty: boolean | undefined, body = needsBody([])) {
-  const page = mount();
+/** Needs you in a shell that says `isEmpty`, once the daemon has answered with `body`, and each
+ * request with what `answer` makes of its path. */
+function needsYou(
+  isEmpty: boolean | undefined,
+  body = needsBody([]),
+  answer?: (path: string) => unknown,
+) {
+  const page = mount(answer);
   const pressed: string[] = [];
   const beginning = { isEmpty, startAgent: () => pressed.push("start") };
   page.render(
@@ -77,5 +82,56 @@ describe("the welcome", () => {
       ["Welcome to Bazhen"],
       ["Show closed"],
     ]);
+  });
+});
+
+const NEED_ONE = "You need Claude Code, Codex or opencode on the computer Bazhen runs on.";
+const FOUND = { launchers: [], problem: null };
+const NONE = { ...FOUND, noneFound: {} };
+const LOOKED = {
+  shell: "/bin/zsh",
+  capturedAt: "t",
+  kept: 1,
+  removed: {},
+  refused: [],
+  unchanged: [],
+};
+
+/** The welcome of a Bazhen that answers each reading of the launchers with the next of `readings`,
+ * and Look again with what it found. `says` is whether it needs one, and whether none is found. */
+async function welcome(readings: unknown[]) {
+  const page = needsYou(true, needsBody([]), (path) =>
+    path === "/v1/launchers" ? readings.shift() : LOOKED,
+  );
+  await act(async () => {});
+  const lookAgain = () =>
+    [...page.element.querySelectorAll("button")].find((b) => b.textContent === "Look again");
+  const press = () => act(async () => lookAgain()?.click());
+  const says = () => [page.text(".welcome-note").includes(NEED_ONE), lookAgain() !== undefined];
+  return { press, says };
+}
+
+describe("the welcome where Bazhen finds no agent program", () => {
+  it("says that none is found in place of what is needed, until Bazhen, looking again, finds one", async () => {
+    const { says, press } = await welcome([NONE, NONE, FOUND]);
+    const before = says();
+    await press();
+    const still = says();
+    await press();
+    expect([before, still, says()]).toEqual([
+      [false, true],
+      [false, true],
+      [true, false],
+    ]);
+  });
+});
+
+describe("the welcome where one is found, or that isn't known", () => {
+  it.each([
+    ["one is found, or the daemon can't know, or is older than the page", FOUND],
+    ["the launchers can't be read", null],
+  ])("says what it always has where %s", async (_, reading) => {
+    const { says } = await welcome([reading]);
+    expect(says()).toEqual([true, false]);
   });
 });

@@ -390,7 +390,10 @@ directories, `XDG_RUNTIME_DIR`, macOS's `TMPDIR`). So the app starts Bazhen with
 
 "Look again" is `POST /v1/daemon/env/ask`, for a paired page and never an agent: the daemon asks the
 login shell again over what it was started in. Agents and shells started from then on have the
-answer; the daemon's home stays where it is until it is started again.
+answer, and so do the commands Bazhen runs for itself: Codex's server, the lists of models and the
+approver. The daemon's home stays where it is until it is started again. The welcome page has the
+button where none of Claude Code, Codex and opencode is found and `config.toml` names no launcher
+(`noneFound` in `GET /v1/launchers`), and reads that again after each press.
 
 **Where the page comes from.** An installed daemon carries the built page in its own program and
 serves it from there (`crates/bazhen-daemon/src/web.rs`); the desktop app opens

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { ShownOnce, Pressed, type StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
 import { BeginningContext } from "../../shell/beginning.ts";
 import { NewProjectContext } from "../../shell/new-project.ts";
@@ -147,6 +148,104 @@ export const Welcome = () => (
       </BeginningContext>
     </NewProjectContext>
   </FakeApp>
+);
+
+const NONE_FOUND = { launchers: [], problem: null, noneFound: {} };
+const LOOKED = {
+  shell: "/bin/zsh",
+  capturedAt: "2026-12-20T10:05:00Z",
+  kept: 40,
+  removed: {},
+  refused: [],
+  unchanged: [],
+};
+
+/** The welcome of a Bazhen that finds no agent program, `looks` what comes of looking again. */
+const NoProgram = ({
+  read = NONE_FOUND,
+  looks = () => LOOKED,
+  children,
+}: {
+  read?: unknown;
+  looks?: () => unknown;
+  children?: (screen: ReactNode) => ReactNode;
+}) => {
+  const screen = <NeedsYouScreen now={NOW} />;
+  return (
+    <FakeApp
+      serve={() => ({ body: needsBody([]) })}
+      answer={(path) => (path === "/v1/launchers" ? read : looks())}
+    >
+      <NewProjectContext value={doNothing}>
+        <BeginningContext value={{ isEmpty: true, startAgent: doNothing }}>
+          {children === undefined ? (
+            <ShownOnce selector=".welcome-none">{screen}</ShownOnce>
+          ) : (
+            children(screen)
+          )}
+        </BeginningContext>
+      </NewProjectContext>
+    </FakeApp>
+  );
+};
+
+/** None of Claude Code, Codex and opencode is on the computer. */
+export const WelcomeNoneFound = () => <NoProgram />;
+
+/** The same where the login shell didn't say, as Bazhen started, where programs are. */
+export const WelcomeMaybeOne = () => (
+  <NoProgram
+    read={{
+      ...NONE_FOUND,
+      noneFound: { unanswered: { shell: "/bin/zsh", why: "it didn't answer within 10 s" } },
+    }}
+  />
+);
+
+/** "Look again" pressed, the login shell yet to answer. */
+export const WelcomeLooking = () => (
+  <NoProgram looks={() => new Promise(() => undefined)}>
+    {(screen) => (
+      <Pressed names={["Look again"]} until='[role="progressbar"]'>
+        {screen}
+      </Pressed>
+    )}
+  </NoProgram>
+);
+
+/** "Look again" pressed, and still none found. */
+export const WelcomeStillNone = () => (
+  <NoProgram>
+    {(screen) => (
+      <Pressed names={["Look again"]} until='.welcome-none [role="status"] > p'>
+        {screen}
+      </Pressed>
+    )}
+  </NoProgram>
+);
+
+/** "Look again" pressed, and the login shell gave no answer. */
+export const WelcomeNoAnswer = () => (
+  <NoProgram
+    looks={() =>
+      Promise.reject(
+        Object.assign(new Error("unavailable"), {
+          problem: {
+            code: "unavailable",
+            message:
+              "your login shell, /bin/zsh, gave no environment: it didn't answer within 10 s. " +
+              "Nothing changed",
+          },
+        }),
+      )
+    }
+  >
+    {(screen) => (
+      <Pressed names={["Look again"]} until='.welcome-none [role="status"] > p'>
+        {screen}
+      </Pressed>
+    )}
+  </NoProgram>
 );
 
 /** One of each kind of row, with notifications blocked, and closed rows not yet asked for. */
