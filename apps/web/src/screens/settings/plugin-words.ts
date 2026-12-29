@@ -13,6 +13,8 @@ const LISTED = new Intl.ListFormat("en-GB");
 /** The daemon's reason `text` as a sentence of its own or the end of one. */
 export const ended = (text: string) => (/[.!?…]$/u.test(text) ? text : `${text}.`);
 
+const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
 /** Where a plugin stands, and what the person can do about it. */
 export interface PluginStanding {
   readonly said: string;
@@ -29,7 +31,8 @@ export function pluginStanding(plugin: PluginRow): PluginStanding {
       ? ""
       : wontRun === null
         ? " What you confirmed still runs."
-        : ` It doesn't run: ${ended(wontRun)}`;
+        : // Its folder may be mended by now, and what was confirmed isn't.
+          ` ${changed.length > 0 ? "What you confirmed" : "It"} doesn't run, as ${ended(wontRun)}`;
   const words: Record<PluginRow["state"], PluginStanding> = {
     waiting: {
       said: "Waiting for you. It doesn't run until you confirm it.",
@@ -56,7 +59,7 @@ export function pluginStanding(plugin: PluginRow): PluginStanding {
       // Often one reason for both, as an `api` that is no longer taken.
       said:
         wontRun !== null && why.endsWith(wontRun)
-          ? `Doesn't run, and can't be confirmed: ${ended(why)}`
+          ? `Doesn't run, and can't be confirmed. ${capital(ended(wontRun))}`
           : `Can't be confirmed: ${ended(why)}${still}`,
       read: null,
     },

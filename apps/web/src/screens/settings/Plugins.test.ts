@@ -79,7 +79,7 @@ describe("the plugins in Settings", () => {
     await open(pluginsBody([confirmedPlugin({ title: null, wontRun: "it is old", parts: [] })]));
     expect([words("li h3"), words(".program-said")]).toEqual([
       ["tickets"],
-      ["It doesn't run: it is old."],
+      ["It doesn't run, as it is old."],
     ]);
   });
 

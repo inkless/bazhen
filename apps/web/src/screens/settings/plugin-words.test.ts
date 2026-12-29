@@ -16,8 +16,8 @@ import {
 } from "./plugin-words.ts";
 import { when } from "./program-words.ts";
 
-const OLD_API = "plugin.toml: this plugin is for 0.1. This Bazhen takes 0.2: see docs/plugins.md";
-const ALTERED = "what was confirmed was changed in the daemon's database: confirm it again";
+const OLD_API = "its plugin.toml is for api 0.1 and this Bazhen takes 0.2: see docs/plugins.md";
+const ALTERED = "Bazhen's record of what you confirmed was changed. Read it and confirm it again";
 
 describe("pluginStanding", () => {
   it.each<[string, PluginRow, string, string | null]>([
@@ -72,25 +72,41 @@ describe("pluginStanding", () => {
     [
       "is for an api that is no longer taken",
       confirmedPlugin({ state: "unusable", title: null, problem: OLD_API, wontRun: OLD_API }),
-      `Doesn't run, and can't be confirmed: ${OLD_API}.`,
+      "Doesn't run, and can't be confirmed. Its plugin.toml is for api 0.1 and this Bazhen takes 0.2: see docs/plugins.md.",
       null,
     ],
     [
       "was changed in the database and has a mistake",
       confirmedPlugin({ state: "unusable", problem: "it has no title", wontRun: ALTERED }),
-      `Can't be confirmed: it has no title. It doesn't run: ${ALTERED}.`,
+      `Can't be confirmed: it has no title. It doesn't run, as ${ALTERED}.`,
+      null,
+    ],
+    [
+      "is for an api that is no longer taken, and was mended in its folder",
+      confirmedPlugin({ state: "changed", changed: ["files"], title: null, wontRun: OLD_API }),
+      `Its files changed since you confirmed it. What you confirmed doesn't run, as ${OLD_API}.`,
+      "Read the change",
+    ],
+    [
+      "has another mistake that also keeps it from running",
+      confirmedPlugin({
+        state: "unusable",
+        problem: "plugin.toml: it has no title",
+        wontRun: "it has no title",
+      }),
+      "Doesn't run, and can't be confirmed. It has no title.",
       null,
     ],
     [
       "was changed in the database",
       confirmedPlugin({ wontRun: ALTERED }),
-      `It doesn't run: ${ALTERED}.`,
+      `It doesn't run, as ${ALTERED}.`,
       "Read and confirm",
     ],
     [
       "was changed in the database and in its folder",
       confirmedPlugin({ state: "changed", wontRun: ALTERED }),
-      `It changed since you confirmed it. It doesn't run: ${ALTERED}.`,
+      `It changed since you confirmed it. It doesn't run, as ${ALTERED}.`,
       "Read and confirm",
     ],
   ])("of one that %s", (_, row, said, read) => {

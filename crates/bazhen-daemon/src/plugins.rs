@@ -196,7 +196,7 @@ struct Held {
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 enum WontRun {
     /// It isn't what was confirmed.
-    #[error("what was confirmed was changed in the daemon's database: confirm it again")]
+    #[error("Bazhen's record of what you confirmed was changed. Read it and confirm it again")]
     Altered,
     /// This Bazhen doesn't take it, as after an update that raised the number of the rules.
     #[error("{0}")]

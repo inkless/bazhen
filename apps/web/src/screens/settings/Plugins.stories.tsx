@@ -128,7 +128,7 @@ export const Stopped = () => (
   />
 );
 
-const OLD_API = "this plugin is for 0.1. This Bazhen takes 0.2: see docs/plugins.md";
+const OLD_API = "its plugin.toml is for api 0.1 and this Bazhen takes 0.2: see docs/plugins.md";
 
 /** Confirmed, and not run: for an `api` no longer taken, and changed in the database. */
 export const WontRun = () => (
@@ -139,11 +139,11 @@ export const WontRun = () => (
         title: null,
         parts: [],
         state: "unusable",
-        problem: `plugin.toml: ${OLD_API}`,
+        problem: OLD_API,
         wontRun: OLD_API,
       }),
       confirmedPlugin({
-        wontRun: "what was confirmed was changed in the daemon's database: confirm it again",
+        wontRun: "Bazhen's record of what you confirmed was changed. Read it and confirm it again",
         parts: [],
       }),
     ])}

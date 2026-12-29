@@ -483,7 +483,8 @@ export const PluginNotices = () => (
         label: "Plugin failed",
         tone: "danger",
         actions: ["dismiss"],
-        summary: "The plugin tickets no longer runs: this plugin is for 0.1. This Bazhen takes 0.2",
+        summary:
+          "The plugin tickets no longer runs: its plugin.toml is for api 0.1 and this Bazhen takes 0.2: see docs/plugins.md",
       }),
     ]}
   />

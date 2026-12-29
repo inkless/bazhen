@@ -191,8 +191,8 @@ fn one_that_isnt_confirmed_was_altered_or_has_no_such_part_starts_nothing() {
     w.read();
     assert_eq!(last(&w, "p", "alerts"), "never");
     w.sql("UPDATE plugin_files SET is_program = 0");
-    let why = "the plugin p doesn't run: what was confirmed was changed in the daemon's database: \
-               confirm it again";
+    let why = "the plugin p doesn't run: Bazhen's record of what you confirmed was changed. \
+               Read it and confirm it again";
     assert_eq!(ask("alerts"), Err(why.to_owned()));
     // The parts of what was confirmed can't be told from it any more.
     let known = w.plugins.known();

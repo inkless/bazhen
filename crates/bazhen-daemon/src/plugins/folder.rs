@@ -93,7 +93,14 @@ pub(super) fn plugin_in(
         Err(err) => return Err(format!("can't read {ABOUT}: {}", errno_name(&err))),
         Ok(meta) => file(&root, ABOUT, &meta)?,
     };
-    let contents = parse(&about.text, known).map_err(|why| format!("{ABOUT}: {why}"))?;
+    let contents = parse(&about.text, known).map_err(|why| {
+        // By how it starts: further on it can quote the file.
+        if why.starts_with(&format!("its {ABOUT} ")) {
+            why
+        } else {
+            format!("{ABOUT}: {why}")
+        }
+    })?;
     let (listed, passed_over) = list(&root)?;
     let mut files = BTreeMap::from([(ABOUT.to_owned(), about)]);
     for (path, meta) in listed.into_iter().filter(|(path, _)| path != ABOUT) {

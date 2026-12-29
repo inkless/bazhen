@@ -183,6 +183,22 @@ fn says_that_it_has_no_plugin_toml_whatever_else_is_in_it() {
 }
 
 #[test]
+fn a_reason_names_plugin_toml_once_whatever_a_key_of_it_is_called() {
+    let folder = Folder::new("plugin-names-toml");
+    let why = |text: &str| {
+        folder.put(ABOUT, text.as_bytes());
+        folder.count().unwrap_err()
+    };
+    assert_eq!(
+        why("api = \"0.2\"\n"),
+        "its plugin.toml is for api 0.2 and this Bazhen takes 0.1: see docs/plugins.md"
+    );
+    assert_eq!(why("api = \"0.1\"\n"), "plugin.toml: it has no title");
+    let of_a_key = why(&format!("{ABOUT_ALERTS}\"its plugin.toml \" = 1\n"));
+    assert!(of_a_key.starts_with("plugin.toml: "), "{of_a_key}");
+}
+
+#[test]
 fn runs_only_a_file_of_its_own_that_is_marked_as_a_program_and_starts_with_what_runs_it() {
     let folder = Folder::new("plugin-run");
     let why = |run: &str| {
