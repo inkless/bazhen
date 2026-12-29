@@ -875,11 +875,20 @@ mod tests {
 
     use std::convert::Infallible;
 
+    use bazhen_holder_proto::body::{Cols, Rows};
+
     use super::*;
     use crate::stream::closing::MAX_CLOSING_BYTES;
     use crate::stream::hub::HubOptions;
-    use crate::stream::hub::tests::{Fake, Log, size};
+    use crate::stream::testing::{Fake, Log};
     use crate::testing::{paused, runtime};
+
+    fn size(cols: u64, rows: u64) -> Size {
+        Size {
+            cols: Cols::new(cols).unwrap(),
+            rows: Rows::new(rows).unwrap(),
+        }
+    }
 
     const WAIT: Duration = Duration::from_secs(5);
     const BUILD: &str = "this-build";
@@ -919,7 +928,7 @@ mod tests {
         fn new(
             running: impl Fn(&TerminalId) -> Result<bool, String> + Send + Sync + 'static,
         ) -> Self {
-            let (fake, log) = (Fake::new("", 0), Log::default());
+            let (fake, log) = (Fake::new(size(80, 24), "", 0), Log::default());
             let hub = Hub::new(
                 fake.clone(),
                 log.clone(),
