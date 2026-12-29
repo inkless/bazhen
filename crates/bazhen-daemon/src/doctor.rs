@@ -15,7 +15,7 @@ use axum::response::{IntoResponse, Response};
 use bazhen_harness::{BoxFuture, ChannelPort, Harness, Output, RunError, RunPort, ServerId};
 use bazhen_host_guard::scope::under_user_manager;
 use bazhen_host_guard::{Ended, run_kept};
-use bazhen_protocol::agents::HarnessId;
+use bazhen_protocol::agents::{HarnessId, UnansweredShell};
 use bazhen_protocol::daemon::{
     AgentShell, AgentsSettings, AskedShell, CapturedEnv, Codex, ConfigFile, DoctorResponse,
     EnvRefreshRequest, EnvRefreshResponse, EnvSource, ErrorCode, HookClient, Notifications,
@@ -29,6 +29,7 @@ use tokio::process::Command;
 
 use crate::budget::Counts;
 use crate::callers::{Caller, caller_of};
+use crate::commands::Commands;
 use crate::env::login::Whence;
 use crate::env::{Answered, Asks, Capture, Env, EnvRules, LoginShell, Refreshed, Starter};
 use crate::holder::{Install, holder_doctor};
@@ -124,6 +125,9 @@ pub(crate) struct Current {
     live: Live,
     /// What Bazhen was started in, which the login shell is asked over again.
     starter: Starter,
+    /// What runs the daemon's own commands, the approver's among them, which go by what a person had
+    /// Bazhen look at.
+    commands: Arc<Commands>,
     /// Held while a login shell is asked, over that or for a refresh, so the answer that counts is to
     /// the question asked last.
     asking: tokio::sync::Mutex<()>,
@@ -136,6 +140,15 @@ struct Shown {
     /// What agents get now.
     agents: Env,
     agent_cli: crate::agent_cli::Lookup,
+}
+
+/// Who had the login shell asked anew.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AskedBy {
+    /// A person, by Look again in a paired page.
+    Person,
+    /// Whoever ran `bazhen env refresh`, which an agent may.
+    Refresh,
 }
 
 /// By what it counts alone: the lookup holds values from the environment.
@@ -167,6 +180,7 @@ impl Current {
             asks,
             live,
             starter: capture.starter.clone(),
+            commands: Arc::new(Commands::new(capture.env.clone())),
             asking: tokio::sync::Mutex::default(),
             shown: StdMutex::new(Shown {
                 env: CapturedEnv {
@@ -188,6 +202,22 @@ impl Current {
         (shown.env.clone(), shown.agent_cli.clone())
     }
 
+    /// What runs the daemon's own commands, in the environment of the start or of the last time a
+    /// person had Bazhen look again.
+    pub(crate) fn commands(&self) -> Arc<Commands> {
+        Arc::clone(&self.commands)
+    }
+
+    /// The login shell that gave no answer, where agents get what Bazhen was started in for it.
+    pub(crate) fn unanswered(&self) -> Option<UnansweredShell> {
+        let shown = self.shown.lock().unwrap_or_else(PoisonError::into_inner);
+        let asked = shown.env.asked.as_ref()?;
+        Some(UnansweredShell {
+            shell: asked.shell.clone(),
+            why: asked.failed.clone()?,
+        })
+    }
+
     /// The environment agents get now.
     pub(crate) fn agents(&self) -> Env {
         let shown = self.shown.lock().unwrap_or_else(PoisonError::into_inner);
@@ -204,24 +234,27 @@ impl Current {
         let raw: Env = given.iter().map(|(n, v)| (n.into(), v.into())).collect();
         let whence = Whence::of(&raw);
         let env = crate::env::refreshed(given, &self.rules).filtered.env;
-        self.replaced(&Starter { env, whence }, terminals).await
+        let starter = Starter { env, whence };
+        self.replaced(&starter, AskedBy::Refresh, terminals).await
     }
 
     /// The same for the person, who has Bazhen look again from where it was started. One at a time:
     /// they may have changed an rc file since the one before.
     async fn ask_again(&self, terminals: &dyn Terminals) -> Result<Refresh, String> {
-        self.replaced(&self.starter, terminals).await
+        self.replaced(&self.starter, AskedBy::Person, terminals)
+            .await
     }
 
     async fn replaced(
         &self,
         Starter { env, whence }: &Starter,
+        by: AskedBy,
         terminals: &dyn Terminals,
     ) -> Result<Refresh, String> {
         let _turn = self.asking.lock().await;
         let Answered { shell, base, env } = self.asks.ask(env, *whence, &self.rules).await;
         match env {
-            Ok(refreshed) => Ok(self.replace(shell, &base, refreshed, terminals)),
+            Ok(refreshed) => Ok(self.replace(shell, &base, refreshed, by, terminals)),
             Err(failed) => Err(format!(
                 "your login shell, {shell}, gave no environment: {}. Nothing changed",
                 failed.why()
@@ -231,12 +264,14 @@ impl Current {
 
     /// Replaces the environment with what `shell` answered over `base`: for new agents, for new
     /// shells, which start from `base`, and for doctor, all in one step under one lock, so no two
-    /// refreshes leave them apart, each with the time it was taken.
+    /// refreshes leave them apart, each with the time it was taken. The daemon's own commands get it
+    /// only where a person had Bazhen look: they go by nothing an agent handed over.
     fn replace(
         &self,
         shell: String,
         base: &Env,
         refreshed: Refreshed,
+        by: AskedBy,
         terminals: &dyn Terminals,
     ) -> Refresh {
         let env = &refreshed.filtered.env;
@@ -255,6 +290,9 @@ impl Current {
         let of = crate::holder::runtime_env;
         terminals.replace_env(of(env), of(base));
         self.live.now().launchers.look_in(env);
+        if by == AskedBy::Person {
+            self.commands.replace(env.clone());
+        }
         *shown = Shown {
             env: captured.clone(),
             agents: env.clone(),

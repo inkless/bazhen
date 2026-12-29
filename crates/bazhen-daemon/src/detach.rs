@@ -228,8 +228,9 @@ fn say_started(o: &Detach<'_>, own: bool, said: &str, out: &mut dyn Write, err: 
     if let Some(fallback) = fallback {
         let _ = writeln!(
             err,
-            "warning: your login shell gave no environment: {}",
-            fallback.text()
+            "warning: your login shell gave no environment: {}. {}",
+            fallback.text(),
+            fallback.advice()
         );
     }
     if let Some(App {
@@ -673,10 +674,11 @@ mod tests {
         assert_eq!(
             err,
             format!(
-                "warning: your login shell gave no environment: {}\nBazhen keeps its data in \
-                 /data/bazhen. If your shell's files set {moves}, this isn't the Bazhen your \
-                 terminals use\n",
-                fallback.text()
+                "warning: your login shell gave no environment: {why}, so agents get the \
+                 environment it was started in. Once it answers, restart Bazhen in a new terminal of \
+                 yours: `bazhen stop`, then `bazhen start`. Agents and shells keep running.\nBazhen \
+                 keeps its data in /data/bazhen. If your shell's files set {moves}, this isn't the Bazhen your \
+                 terminals use\n"
             )
         );
     }
@@ -850,8 +852,8 @@ mod tests {
                 "bazhen waits for your login shell, which says what environment a new terminal \
                  has; it gives it 10s\n\
                  warning: your login shell gave no environment: it didn't answer within 10 s, so \
-                 agents get the environment of the agent it was started in. Once it answers, run \
-                 `bazhen env refresh`\n"
+                 agents get the environment of the agent it was started in. Once it answers, \
+                 Bazhen has to be restarted. Only the person can do that: ask them.\n"
                     .to_owned()
             )
         );

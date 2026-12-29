@@ -800,7 +800,7 @@ pub fn through(
 }
 
 /// The program that is a harness, where no launcher starts it.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct OwnProgram {
     /// What a person calls it.
     pub name: &'static str,

@@ -18,6 +18,48 @@ use crate::config::{NamedLauncher, NamedLaunchers};
 use crate::env::Env;
 use crate::private_dir::ensure_private_dir;
 
+/// A harness's own program that is nowhere on the `PATH` agents start with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Unfound(OwnProgram);
+
+impl Unfound {
+    fn what(self) -> String {
+        format!(
+            "Bazhen can't find {}: it isn't installed, or isn't on the PATH agents get.",
+            self.0.name
+        )
+    }
+
+    /// What a person is told, with how it is found once it is there.
+    pub(crate) fn to_person(self) -> String {
+        format!(
+            "{} Once `{}` runs in a new terminal of yours, restart Bazhen there: `bazhen stop`, \
+             then `bazhen start`. Agents and shells keep running.",
+            self.what(),
+            self.0.program
+        )
+    }
+
+    /// What an agent is told, and what is kept for whoever reads it later. It names no command: an
+    /// agent does what it reads, and the person's Bazhen isn't its to stop.
+    pub(crate) fn to_agent(self) -> String {
+        format!(
+            "{} Bazhen has to be restarted before it finds `{}`. Only the person can do that: ask \
+             them.",
+            self.what(),
+            self.0.program
+        )
+    }
+
+    pub(crate) fn told(self, to_person: bool) -> String {
+        if to_person {
+            self.to_person()
+        } else {
+            self.to_agent()
+        }
+    }
+}
+
 /// Whether a person has started each launcher as it is now.
 pub(crate) type Started = BTreeMap<LauncherName, LauncherStarted>;
 
@@ -281,6 +323,7 @@ impl Launchers {
         LaunchersResponse {
             launchers: launchers.collect(),
             problem: self.problem.clone(),
+            none_found: None,
         }
     }
 
@@ -363,16 +406,23 @@ impl Launchers {
     /// Why an agent of `tool`, through no launcher, can't have started: its own program is nowhere
     /// on the `PATH` agents start with. None where it is there, or where only the login shell, or
     /// no `PATH`, can say.
-    pub(crate) fn unfound(&self, tool: HarnessId) -> Option<String> {
-        let OwnProgram { name, program } = own_program(tool);
+    pub(crate) fn unfound(&self, tool: HarnessId) -> Option<Unfound> {
+        let own = own_program(tool);
         let search = self.search();
-        if self.login || !search.has_path() || search.find(program).is_some() {
+        if self.login || !search.has_path() || search.find(own.program).is_some() {
             return None;
         }
-        Some(format!(
-            "Bazhen can't find {name}: it isn't installed, or isn't on the PATH agents get. \
-             Once `{program}` runs in a new terminal of yours, run `bazhen env refresh`"
-        ))
+        Some(Unfound(own))
+    }
+
+    /// Whether no agent can be started through anything: no harness's own program is found, as
+    /// [`Self::unfound`] says, and `config.toml` names no launcher, not even one that can't be used.
+    pub(crate) fn finds_none(&self) -> bool {
+        self.named.is_empty()
+            && self.problem.is_none()
+            && HarnessId::ALL
+                .iter()
+                .all(|&tool| self.unfound(tool).is_some())
     }
 
     fn search(&self) -> Search {
@@ -689,14 +739,28 @@ mod tests {
     }
 
     #[test]
-    fn says_a_harness_s_own_program_is_nowhere_on_the_path_and_how_it_is_found_once_it_is() {
+    fn tells_a_person_how_a_missing_program_is_found_once_it_is_there_and_an_agent_to_ask_them() {
         let mut world = world(&[]);
-        let unfound = |world: &World| HarnessId::ALL.map(|tool| world.launchers().unfound(tool));
+        let unfound = |world: &World| {
+            HarnessId::ALL.map(|tool| {
+                let unfound = world.launchers().unfound(tool)?;
+                Some([true, false].map(|to_person| unfound.told(to_person)))
+            })
+        };
         let says = |name: &str, program: &str| {
-            Some(format!(
-                "Bazhen can't find {name}: it isn't installed, or isn't on the PATH agents get. \
-             Once `{program}` runs in a new terminal of yours, run `bazhen env refresh`"
-            ))
+            let what = format!(
+                "Bazhen can't find {name}: it isn't installed, or isn't on the PATH agents get."
+            );
+            Some([
+                format!(
+                    "{what} Once `{program}` runs in a new terminal of yours, restart Bazhen \
+                     there: `bazhen stop`, then `bazhen start`. Agents and shells keep running."
+                ),
+                format!(
+                    "{what} Bazhen has to be restarted before it finds `{program}`. Only the \
+                     person can do that: ask them."
+                ),
+            ])
         };
         let codex = says("Codex", "codex");
         let opencode = says("opencode", "opencode");
@@ -721,6 +785,31 @@ mod tests {
     #[test]
     fn says_no_program_is_missing_with_no_path_to_look_on() {
         assert_eq!(Launchers::default().unfound(HarnessId::Codex), None);
+    }
+
+    #[test]
+    fn finds_none_only_where_every_harness_s_own_program_is_missing_and_no_launcher_is_named() {
+        let finds_none = |world: &World| world.launchers().finds_none();
+        let own = HarnessId::ALL.map(|tool| own_program(tool).program);
+        let with_one = own.map(|name| {
+            let world = world(&[]);
+            program(&world.bin().join(name));
+            (name, finds_none(&world))
+        });
+        assert_eq!(with_one, own.map(|name| (name, false)));
+        assert!(finds_none(&world(&[])));
+
+        let usable = world(&[("mine", Ok(entry(TOOL, &["wrapper"])))]);
+        let broken = world(&[("bad", Err("it is a table"))]);
+        let mut unread = world(&[]);
+        unread.read.problem = Some("launchers is a table".to_owned());
+        let mut login = world(&[]);
+        login.login = true;
+        assert_eq!(
+            [&usable, &broken, &unread, &login].map(finds_none),
+            [false; 4]
+        );
+        assert!(!Launchers::default().finds_none(), "with no PATH");
     }
 
     #[test]

@@ -393,5 +393,79 @@
       ],
       "problem": null
     }
+  },
+  {
+    "name": "none, and no harness's own program found",
+    "wire": {
+      "launchers": [],
+      "problem": null,
+      "noneFound": {}
+    },
+    "parsed": {
+      "launchers": [],
+      "problem": null,
+      "noneFound": {}
+    }
+  },
+  {
+    "name": "none found, as the login shell didn't say where to look",
+    "wire": {
+      "launchers": [],
+      "problem": null,
+      "noneFound": {
+        "unanswered": {
+          "shell": "/bin/zsh",
+          "why": "it didn't answer within 10 s"
+        }
+      }
+    },
+    "parsed": {
+      "launchers": [],
+      "problem": null,
+      "noneFound": {
+        "unanswered": {
+          "shell": "/bin/zsh",
+          "why": "it didn't answer within 10 s"
+        }
+      }
+    }
+  },
+  {
+    "name": "none found, with a field no version defines in each of its objects",
+    "wire": {
+      "launchers": [],
+      "problem": null,
+      "noneFound": {
+        "unanswered": {
+          "shell": "/bin/zsh",
+          "why": "it didn't answer within 10 s",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        },
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "launchers": [],
+      "problem": null,
+      "noneFound": {
+        "unanswered": {
+          "shell": "/bin/zsh",
+          "why": "it didn't answer within 10 s"
+        }
+      }
+    }
   }
 ]

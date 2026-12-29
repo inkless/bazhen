@@ -251,17 +251,28 @@ pub(crate) struct Fallback {
 const FELL_BACK: &str = "bazhen: the login shell gave no environment: ";
 
 impl Fallback {
-    /// All of what `bazhen start` and the log say of it, by fixed words alone.
+    /// What `bazhen start` and the log say of it, by fixed words alone.
     pub(crate) fn text(self) -> String {
         let whose = match self.inside {
             Some(StartedInside::Agent) => "the environment of the agent it was started in",
             Some(StartedInside::Shell) => "the environment of the Bazhen shell it was started in",
             None => "the environment it was started in",
         };
-        format!(
-            "{}, so agents get {whose}. Once it answers, run `bazhen env refresh`",
-            self.why.why()
-        )
+        format!("{}, so agents get {whose}", self.why.why())
+    }
+
+    /// What whoever ran `bazhen start` can do about it. An agent is given no command: it does what it
+    /// reads, and the person's Bazhen isn't its to stop.
+    pub(crate) fn advice(self) -> &'static str {
+        match self.inside {
+            Some(StartedInside::Agent) => {
+                "Once it answers, Bazhen has to be restarted. Only the person can do that: ask them."
+            }
+            Some(StartedInside::Shell) | None => {
+                "Once it answers, restart Bazhen in a new terminal of yours: `bazhen stop`, then \
+                 `bazhen start`. Agents and shells keep running."
+            }
+        }
     }
 
     /// The daemon's line of it in its log.

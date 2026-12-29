@@ -141,7 +141,7 @@ pub(crate) async fn holders(startup: &Startup) -> Result<Runner, Refused> {
         logout: doctor::Logout::of(startup.uid),
     });
     Ok(Runner {
-        commands: Arc::new(Commands::new(captured.env.clone())),
+        commands: doctor.current.commands(),
         streams: Some(holder.runtime()),
         terminals: Arc::new(holder),
         budget: Arc::new(budget),

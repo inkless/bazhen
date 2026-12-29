@@ -365,3 +365,46 @@ fn a_paired_page_alone_has_the_login_shell_asked_again_and_new_agents_have_its_a
     assert_eq!(added("after")?.as_deref(), Some("since"));
     Ok(())
 }
+
+/// What the page is told where no program is found, and why a start of Codex under `key` failed.
+fn without_codex(daemon: &Daemon, key: &str) -> Res<(Option<serde_json::Value>, String)> {
+    let listed: serde_json::Value = daemon.call("GET", "/v1/launchers", None::<&()>)?.json()?;
+    let asked = json!({ "idempotencyKey": key, "harness": "codex", "cwd": daemon.work() });
+    let started = daemon.call("POST", "/v1/agents", Some(&asked))?;
+    Ok((listed.get("noneFound").cloned(), started.error()?.message))
+}
+
+/// The stand-in only says that it ran, so each start of it fails.
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_codex_installed_since_is_found_and_run_once_a_paired_page_looks_again() -> Res<()> {
+    bazhen_test_signal::require_sandbox()?;
+    let mut daemon = Daemon::by_cli("")?;
+    let bare = ("PATH", "/usr/bin:/bin");
+    daemon.login_env(&[bare])?;
+    told(&daemon.app_start(&[bare])?)?;
+    let phone = daemon.pair_browser("Phone", &daemon.url())?;
+    let phones = [("authorization", phone.as_str())];
+    let looked = || -> Res<u16> { Ok(look_again(&daemon, &phones)?.status) };
+    let none = Some(json!({}));
+    assert_eq!(without_codex(&daemon, "none")?.0, none);
+    assert_eq!((looked()?, without_codex(&daemon, "still")?.0), (200, none));
+
+    let bin = daemon.home.join("installed");
+    std::fs::create_dir(&bin)?;
+    let codex = bin.join("codex");
+    std::fs::write(&codex, "#!/bin/sh\necho the stand-in ran >&2\nexit 3\n")?;
+    std::fs::set_permissions(&codex, std::fs::Permissions::from_mode(0o755))?;
+    daemon.login_env(&[("PATH", &format!("{}:/usr/bin:/bin", bin.display()))])?;
+    let refreshed = daemon.bazhen(&["env", "refresh"])?;
+    assert_eq!(refreshed.code, Some(0), "{refreshed:?}");
+    let (found, why) = without_codex(&daemon, "refreshed")?;
+    assert_eq!(found, None);
+    assert!(why.contains("No such file or directory"), "{why}");
+
+    assert_eq!(looked()?, 200);
+    let (found, why) = without_codex(&daemon, "looked")?;
+    assert_eq!(found, None);
+    assert!(why.contains("the stand-in ran"), "{why}");
+    Ok(())
+}

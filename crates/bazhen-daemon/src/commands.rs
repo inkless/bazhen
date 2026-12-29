@@ -5,6 +5,7 @@
 //! first [`bazhen_host_guard::OUTPUT_MAX`] bytes of each of its stdout and stderr, or as many as its caller asks for;
 //! nothing runs through a shell.
 
+use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 use bazhen_harness::{BoxFuture, Output, RunError, RunPort};
@@ -13,27 +14,36 @@ use tokio::process::Command;
 
 use crate::env::Env;
 
-/// Runs a harness's commands in `env`, and in it alone.
+/// Runs a harness's commands in `env`, and in it alone. It is what the login shell answered as Bazhen
+/// started, or since then as a person had Bazhen look again: never what `bazhen env refresh` brought.
 pub(crate) struct Commands {
-    env: Env,
+    env: Mutex<Env>,
 }
 
 /// Its environment by name alone: a value may be a secret of the user's.
 impl std::fmt::Debug for Commands {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Commands")
-            .field("env", &self.env.keys().collect::<Vec<_>>())
+            .field("env", &self.env().keys().collect::<Vec<_>>())
             .finish()
     }
 }
 
 impl Commands {
     pub(crate) fn new(env: Env) -> Self {
-        Self { env }
+        Self {
+            env: Mutex::new(env),
+        }
     }
 
-    pub(crate) const fn env(&self) -> &Env {
-        &self.env
+    pub(crate) fn env(&self) -> Env {
+        let env = self.env.lock().unwrap_or_else(PoisonError::into_inner);
+        env.clone()
+    }
+
+    /// Runs in `env` each command that starts from now on; one that runs ends on what it began with.
+    pub(crate) fn replace(&self, env: Env) {
+        *self.env.lock().unwrap_or_else(PoisonError::into_inner) = env;
     }
 
     /// The command `argv` is in this environment.
@@ -42,7 +52,7 @@ impl Commands {
             return Err(refused("no command was named".to_owned()));
         };
         let mut command = Command::new(program);
-        command.args(rest).env_clear().envs(&self.env);
+        command.args(rest).env_clear().envs(self.env());
         Ok(command)
     }
 }
@@ -165,6 +175,28 @@ mod tests {
                 stdout: "out yes unset".to_owned(),
                 stderr: "err".to_owned(),
             })
+        );
+    }
+
+    #[test]
+    fn runs_what_starts_once_its_environment_is_replaced_in_the_new_one_alone() {
+        let run = commands(&[("PATH", "/usr/bin:/bin"), ("OLD", "1")]);
+        let words = argv(&[
+            "sh",
+            "-c",
+            r#"printf '%s %s' "${OLD-unset}" "${NEW-unset}""#,
+        ]);
+        let printed = |command| {
+            let ran = runtime().block_on(run_kept(command, LONG));
+            output(LONG, ran).map(|output| output.stdout)
+        };
+        let begun = run.command(&words).unwrap();
+        let env = [("PATH", "/usr/bin:/bin"), ("NEW", "2")];
+        run.replace(env.map(|(n, v)| (n.into(), v.into())).into());
+        let since = run.command(&words).unwrap();
+        assert_eq!(
+            [printed(begun), printed(since)],
+            [Ok("1 unset".to_owned()), Ok("unset 2".to_owned())]
         );
     }
 

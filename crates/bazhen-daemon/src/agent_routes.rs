@@ -12,7 +12,7 @@ use axum::response::{IntoResponse, Response};
 use bazhen_harness::BoxFuture;
 use bazhen_protocol::agents::{
     AgentCommandResponse, CloseAgentRequest, DefaultAgentNameRequest, HarnessId,
-    HarnessModelsResponse, LaunchAgentRequest, PastSessionsResponse, PinAgentRequest,
+    HarnessModelsResponse, LaunchAgentRequest, NoneFound, PastSessionsResponse, PinAgentRequest,
     RelaunchAgentRequest, RenameAgentRequest, RespawnAgentRequest, RestartAgentRequest,
     SignalAgentRequest,
 };
@@ -192,7 +192,14 @@ pub(crate) async fn launchers(State(shared): State<Shared>) -> Response {
         let started = shared
             .store
             .run(move |store| of.launchers.started(store.reads()));
-        Ok::<_, AgentError>(now.launchers.listed(&started.await??))
+        let mut listed = now.launchers.listed(&started.await??);
+        listed.none_found = now.launchers.finds_none().then(|| NoneFound {
+            unanswered: shared
+                .doctor
+                .as_ref()
+                .and_then(|settled| settled.current.unanswered()),
+        });
+        Ok::<_, AgentError>(listed)
     };
     match listed.await {
         Ok(listed) => axum::Json(listed).into_response(),

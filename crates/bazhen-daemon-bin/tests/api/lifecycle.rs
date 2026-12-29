@@ -158,7 +158,7 @@ fn names_the_program_a_respawn_failed_for_want_of_and_respawns_once_the_env_is_r
         "{} {said}",
         refused.status
     );
-    // What the words say to do, once a new terminal finds the program.
+    // Claude Code has no server of its own for the daemon to start, so a refresh is enough for it.
     daemon.login_env(&[]).unwrap();
     daemon.bazhen(&["env", "refresh"]).unwrap();
     let respawned = daemon.respawn_as(&agent, 0, &["sleep", "300"]).unwrap();

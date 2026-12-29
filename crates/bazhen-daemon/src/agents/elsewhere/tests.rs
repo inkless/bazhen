@@ -7,7 +7,7 @@ use bazhen_protocol::agents::{
 use bazhen_store::AgentLaunch;
 
 use super::*;
-use crate::agents::tests::{Fixture, Setup, request, setup_with};
+use crate::agents::tests::{ASK_THEM, Fixture, RESTART_IT, Setup, no_claude, request, setup_with};
 use crate::agents::{Given, Refusal, unnamed};
 use crate::launchers::Launchers;
 use crate::layer::Worktree;
@@ -78,6 +78,10 @@ pub(crate) fn found_there() -> Looked {
 
 /// Agents on `stub`, which is opencode, and on Claude Code, `devbox` in their `config.toml`.
 pub(crate) fn beside_devbox(stub: &StubHarness) -> Fixture {
+    beside(devbox(), stub)
+}
+
+fn beside(launchers: Launchers, stub: &StubHarness) -> Fixture {
     setup_with(Setup {
         harnesses: Harnesses::new(vec![
             (HarnessId::ClaudeCode, Box::new(StubHarness::new(pull()))),
@@ -86,7 +90,7 @@ pub(crate) fn beside_devbox(stub: &StubHarness) -> Fixture {
                 Box::new(stub.clone().binding(ExternalRefKind::OpencodeSession)),
             ),
         ]),
-        launchers: devbox(),
+        launchers,
         shorten_at: Some(400_000),
         ..Setup::default()
     })
@@ -516,6 +520,26 @@ fn only_an_agent_in_auto_lists_and_starts_sessions_there() {
     assert_eq!(
         (recorded.permission_mode, recorded.remote.is_some()),
         (None, true)
+    );
+}
+
+#[test]
+fn tells_an_agent_that_starts_one_there_without_opencode_here_to_ask_the_person() {
+    let (_bin, env) = no_claude();
+    let found = Launchers::one("devbox", HarnessId::Opencode, &["wrapper"]).remote(None);
+    let f = beside(found.on_path(), &finding(found_there()));
+    let by = started_in(&f, Some(PermissionMode::Auto));
+    f.agents.in_force().launchers.look_in(&env);
+    let refused = [None, Some(&by)].map(|by| {
+        let req = through_devbox("k-2");
+        let started = f.agents.launch_as(&req, by);
+        runtime().block_on(started).unwrap_err().to_string()
+    });
+    let ends = |end: &str| refused.each_ref().map(|said| said.ends_with(end));
+    assert_eq!(
+        [ends(RESTART_IT), ends(ASK_THEM)],
+        [[true, false], [false, true]],
+        "{refused:?}"
     );
 }
 

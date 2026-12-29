@@ -155,6 +155,11 @@ impl Daemon {
         open(&self.socket, &self.caller, path, within)
     }
 
+    /// Whether an agent may be reading what is printed.
+    pub(crate) fn may_be_for_an_agent(&self) -> bool {
+        self.caller.may_be_agent()
+    }
+
     pub(crate) fn at(socket: impl Into<PathBuf>) -> Self {
         Self {
             socket: socket.into(),
