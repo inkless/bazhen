@@ -80,6 +80,15 @@ describe("the page where nothing is yet", () => {
   });
 });
 
+describe("the daily look for updates", () => {
+  const says = "Looks for updates once a day. Settings turns it off.";
+
+  it("is said under the button that sets Bazhen up, before it is pressed", () => {
+    const html = htmlOf(stagePage(NOTHING));
+    expect(html.indexOf(says)).toBeGreaterThan(html.lastIndexOf("</nav>"));
+  });
+});
+
 describe("the box for the command", () => {
   it("is as it was left", () => {
     expect([box(true), box(false)]).toEqual([true, false]);

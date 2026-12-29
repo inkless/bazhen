@@ -24,7 +24,8 @@ you built with `make desktop-app` brings none: start Bazhen in a terminal, with 
 
 - **Set up** puts the programs in `~/.local/share/bazhen-app`, a folder for each version, and starts
   Bazhen. It needs no password. With its box ticked you also have `bazhen` in your terminals, as
-  `~/.local/bin/bazhen`. Another program of that name there stays as it is.
+  `~/.local/bin/bazhen`. Another program of that name there stays as it is. From then on Bazhen
+  [looks for updates](configuration.md#updates) once a day, until you turn that off in Settings.
 - **Each time you open the app** it starts the Bazhen it set up, if none runs.
 - **Once it is open** it starts none by itself, so `bazhen stop` holds. The window then says that Bazhen
   isn't running, with a button that starts it.

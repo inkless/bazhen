@@ -31,6 +31,7 @@ import { Programs } from "./Programs.tsx";
 import { PresetList } from "./PresetList.tsx";
 import { ProjectOrder } from "./ProjectOrder.tsx";
 import { SpendingPart } from "./SpendingPart.tsx";
+import { Updates } from "./Updates.tsx";
 import { WhenRead } from "./WhenRead.tsx";
 
 /** The choice that stores nothing, and so leaves the default. */
@@ -50,11 +51,11 @@ interface SettingsScreenProps {
 
 /**
  * The theme, the order of the person's projects, the plugins and programs they confirm, the computers
- * the desktop app shows and those they connected for messages, the devices they paired, what of
- * config.toml doesn't count, and what this device keeps for itself, each setting applied as it is
- * chosen or saved. A config.toml with something wrong in it is said first. At every `size` but
- * compact, whose tabs lead elsewhere, a link goes back to where the person was. It opens at its top,
- * or `at` its plugins.
+ * the desktop app shows and those they connected for messages, the devices they paired, whether Bazhen
+ * looks for updates, what of config.toml doesn't count, and what this device keeps for itself, each
+ * setting applied as it is chosen or saved. A config.toml with something wrong in it is said first.
+ * At every `size` but compact, whose tabs lead elsewhere, a link goes back to where the person was.
+ * It opens at its top, or `at` its plugins.
  */
 export function SettingsScreen({ at, size }: SettingsScreenProps) {
   const device = useDevice();
@@ -80,6 +81,7 @@ export function SettingsScreen({ at, size }: SettingsScreenProps) {
             <Programs />
             <OtherComputers />
             <Devices {...devices} />
+            <Updates />
             <ConfigFile ref={configFile} />
             <p>The settings below are kept in this browser, and each device has its own.</p>
             {!isKept && (

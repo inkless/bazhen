@@ -5,6 +5,7 @@ import { configBody } from "../../subjects/config.fixture.ts";
 import { pluginsBody } from "../../subjects/plugins.fixture.ts";
 import { programsBody } from "../../subjects/programs.fixture.ts";
 import type { Serve } from "../../subjects/subjects.fixture.ts";
+import { updatesBody } from "../../subjects/updates.fixture.ts";
 import { needsBody } from "../needs-you/needs.fixture.ts";
 
 /** Every view the Settings page waits for, with nothing in it. */
@@ -16,6 +17,7 @@ const EMPTY: Readonly<Record<string, ViewBody>> = {
   needs_you: needsBody([]),
   computers: computersBody([]),
   keys: { fields: { problemCount: 0, keysFileLeft: false }, lists: {} },
+  updates: updatesBody(null),
 };
 
 /** Answers each of them, those in `bodies` with what is there; one that is undefined there stays unread. */

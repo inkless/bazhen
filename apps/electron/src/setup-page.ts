@@ -68,6 +68,7 @@ label { font: var(--label); }
 input { margin: 0 8px 0 0; vertical-align: -2px; accent-color: currentColor; }
 .set-up p { margin: 4px 0 0; font: var(--caption); }
 #where { margin-left: 21px; }
+.looks { margin-top: 16px; font: var(--caption); }
 #linked:checked ~ nav .bare, #linked:not(:checked) ~ nav .linked { display: none; }`;
 
 /** What a program said, as it said it, which the keyboard can scroll. */
@@ -100,7 +101,8 @@ function noticeOf(stage: Exclude<Stage, { kind: "none" }>): Notice {
         says: "Set up Bazhen",
         how: `<p>Bazhen goes in your own folder and needs no password.
 It keeps running when this app is closed.</p>
-${setUp(stage.name, stage.isLinked, "Set up", "primary")}`,
+${setUp(stage.name, stage.isLinked, "Set up", "primary")}
+<p class="looks">Looks for updates once a day. Settings turns it off.</p>`,
       };
     case "setting-up":
       return { says: "Setting up Bazhen…", how: "" };

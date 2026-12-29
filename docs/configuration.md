@@ -249,5 +249,7 @@ version you have. Nothing is downloaded or installed.
   it. From then on it asks nothing.
 - **It asks with `curl`,** which has to be there for this alone. Behind a proxy, set `https_proxy` where your
   login shell sets its environment; Bazhen doesn't read `~/.curlrc`.
+- **A newer version** gets a line at the head of Bazhen's page, with what is new in it. Closed, it stays
+  so on all your devices until there is one newer still; Settings names it all the same.
 - **`bazhen doctor`** says when it last looked, what came of it, and how to update.
 - A Bazhen you built from a checkout never asks.
