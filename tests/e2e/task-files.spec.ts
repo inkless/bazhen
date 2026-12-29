@@ -971,6 +971,67 @@ test("has the files beside a page as wide as they were dragged, after a reload t
   await finish();
 });
 
+const DECIDE = `<h1>Decide</h1><h2 data-decision="Now?">Now?</h2>
+<p data-option="Yes">Yes<p data-option="No">No`;
+
+test("has the files and the answers beside a web page as wide as they were dragged, however quickly", async ({
+  page,
+}) => {
+  const { taskId, finish } = await taskWith(page, { "decide.html": DECIDE });
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto(appPage(`/tasks/${taskId}/files/decide.html`));
+  const files = page.getByRole("navigation", { name: "Files beside it" });
+  const answers = page.getByRole("complementary", { name: "Your answers" });
+  const widths = async () =>
+    Promise.all([files, answers].map(async (it) => (await it.boundingBox())?.width));
+  await expect.poll(widths).toEqual([280, 360]);
+  for (const [name, by] of [
+    ["Width of the files", 40],
+    ["Width of your answers", -60],
+  ] as const) {
+    const at = await page.getByRole("separator", { name }).boundingBox();
+    const x = (at?.x ?? 0) + (at?.width ?? 0) / 2;
+    await page.mouse.move(x, 450);
+    await page.mouse.down();
+    // Else the page's frame takes the pointer, and no move from there on reaches the app.
+    const under = `document.elementFromPoint(${x + by}, 450)?.getAttribute("aria-label")`;
+    expect(await page.evaluate(under)).toBe(name);
+    await page.mouse.move(x + by, 450);
+    await page.mouse.up();
+  }
+  await expect.poll(widths).toEqual([320, 420]);
+  await page.reload();
+  await expect.poll(widths).toEqual([320, 420]);
+  await finish();
+});
+
+test("leaves a page alone on the screen, from its button and from Go to, and brings back what was there", async ({
+  page,
+}) => {
+  const { taskId, finish } = await taskWith(page, { "decide.html": DECIDE });
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto(appPage(`/tasks/${taskId}/files/decide.html`));
+  const fleet = page.locator(".bz-shell-rail");
+  const files = page.getByRole("navigation", { name: "Files beside it" });
+  const answers = page.getByRole("complementary", { name: "Your answers" });
+  const shown = async () =>
+    Promise.all([fleet, files, answers].map((it) => it.isVisible().then(Number)));
+  await expect.poll(shown).toEqual([1, 1, 1]);
+  await page.getByRole("button", { name: "Focus on the page" }).click();
+  await expect.poll(shown).toEqual([0, 0, 1]);
+  await page.getByRole("button", { name: "Answers 1 open" }).click();
+  await expect.poll(shown).toEqual([0, 0, 0]);
+  await page.getByRole("button", { name: /^Go to/ }).click();
+  await page.keyboard.type("focus on the page");
+  await page.keyboard.press("Enter");
+  await expect.poll(shown).toEqual([1, 1, 0]);
+  // A press on a decision in the page asks for its answers.
+  await page.frameLocator("iframe").getByRole("link", { name: "Answer" }).click();
+  await expect.poll(shown).toEqual([1, 1, 1]);
+  await expect(answers.getByRole("radio", { name: "Yes" })).toBeFocused();
+  await finish();
+});
+
 test("goes through the notebook a folder a page on a phone, and back by the browser", async ({
   page,
 }) => {
