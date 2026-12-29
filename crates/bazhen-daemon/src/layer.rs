@@ -25,6 +25,7 @@ use axum::response::Response;
 use axum::routing::MethodRouter;
 use bazhen_fs_trust::{folder_beneath, rename_beneath};
 use bazhen_harness::Harnesses;
+pub use bazhen_host_guard::OUTPUT_MAX;
 use bazhen_protocol::agents::LaunchAgentRequest;
 use bazhen_protocol::agents::StateSnapshot;
 pub use bazhen_protocol::agents::{HarnessId, LaunchAgentResponse, PermissionMode};
@@ -62,13 +63,14 @@ use crate::alert::failure;
 pub use crate::attention::{SUMMARY_MAX, printable, printable_lines};
 pub use crate::callers::Caller;
 pub use crate::devices::whole;
-pub use crate::keep::Skips;
 use crate::keep::{Rule, copied_from};
+pub use crate::keep::{Skips, among};
 use crate::listing;
 use crate::listing::By;
 pub use crate::listing::{Everything, Level, LevelKind, LevelRow, Most, Reach};
 pub use crate::mail::{CLOSED_CALLER, GONE, MAIL_LIMIT, length};
 use crate::mail::{Queued, Sending};
+pub use crate::plugins::ConfirmedPart;
 use crate::plugins::{PluginError, Plugins};
 use crate::programs::{ProgramError, Programs};
 pub use crate::reading::{FileReader, Stamp, Words};
@@ -1942,6 +1944,18 @@ impl WorkCore {
                 failure: Some(err.to_string()),
             }),
         }
+    }
+
+    /// By name, each plugin that is confirmed, runs and has `part`, as it is confirmed now.
+    ///
+    /// # Errors
+    ///
+    /// Why the store wasn't read.
+    pub async fn confirmed_plugins(
+        &self,
+        part: &'static str,
+    ) -> Result<Vec<ConfirmedPart>, HookError> {
+        Ok(self.2.with_part(&self.0.store, part).await?)
     }
 
     /// Runs `job` in one write transaction on the writer's thread, committed only when it answers

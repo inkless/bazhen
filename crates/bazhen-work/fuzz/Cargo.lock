@@ -420,6 +420,7 @@ dependencies = [
  "bazhen-protocol",
  "bazhen-store",
  "bazhen-work-config",
+ "futures-util",
  "jiff",
  "rusqlite",
  "serde",

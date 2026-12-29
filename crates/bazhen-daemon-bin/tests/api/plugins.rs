@@ -1,5 +1,5 @@
 //! Plugins in their folders, as a daemon reads them beside its start and again at a Reload, and as a
-//! paired phone confirms and stops them. No part of the daemon runs one yet.
+//! paired phone confirms and stops them, and what one that is confirmed says of a task's link.
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
@@ -266,5 +266,47 @@ fn a_daemon_with_no_folder_of_plugins_works_and_reads_one_made_later_at_a_reload
     rows_once(&daemon, PluginState::Waiting)?;
     // The reading at the start has ended by now, and had nothing to say.
     assert!(!daemon.log().contains("can't read plugins/"));
+    Ok(())
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_task_s_link_shows_what_a_confirmed_plugin_says_and_not_what_its_folder_came_to_say() -> Res<()>
+{
+    bazhen_test_signal::require_sandbox()?;
+    let mut daemon = Daemon::unstarted()?;
+    let folder = daemon.home.join("config/plugins/tickets");
+    let labels = |label: &str| {
+        format!("#!/bin/sh\nsed 's/\"labels\":\\[\\]/\"labels\":[{{\"text\":\"{label}\"}}]/'\n")
+    };
+    plugin(&folder, ABOUT)?;
+    fs::write(folder.join("links.sh"), labels("In progress"))?;
+    daemon.restart()?;
+    let new = json!({ "idempotencyKey": "new", "title": "t", "brief": "b" });
+    let made: serde_json::Value = daemon.call("POST", "/v1/tasks", Some(&new))?.json()?;
+    let id = made.get("taskId").and_then(serde_json::Value::as_str);
+    let task = format!("/v1/tasks/{}", id.ok_or("no task made")?);
+    let address = "https://example.atlassian.net/browse/LK-1";
+    let link = json!({ "idempotencyKey": "link", "address": address });
+    let linked = daemon.call("POST", &format!("{task}/link"), Some(&link))?;
+    let phone = daemon.pair_browser("Phone", &daemon.url())?;
+    let shown = offer(&daemon, &phone)?.fingerprint;
+    assert_eq!(
+        (linked.status, confirm(&daemon, &phone, &shown)?),
+        (200, 204)
+    );
+    fs::write(folder.join("links.sh"), labels("Changed"))?;
+    // It looks as it starts.
+    started_again(&mut daemon)?;
+    let mut label = serde_json::Value::Null;
+    wait_within("a label", Duration::from_secs(20), || {
+        let read: serde_json::Value = daemon.call("GET", &task, None::<&()>)?.json()?;
+        label = read
+            .pointer("/links/0/labels/0/text")
+            .cloned()
+            .unwrap_or_default();
+        Ok(!label.is_null())
+    })?;
+    assert_eq!(label, json!("In progress"));
     Ok(())
 }

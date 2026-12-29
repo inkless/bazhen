@@ -79,11 +79,11 @@ impl Plugins {
 
     /// What `work` answers, given what runs as `name`. Where another was confirmed before anything of
     /// it started, `work` begins once more with that one.
-    async fn with_what_is_in_force<T>(
+    async fn with_what_is_in_force<T, F: Future<Output = Result<T, PluginError>>>(
         self: &Arc<Self>,
         store: &Writer,
         name: &str,
-        work: impl AsyncFn(Held) -> Result<T, PluginError>,
+        work: impl Fn(Held) -> F,
     ) -> Result<T, PluginError> {
         loop {
             let (from, asked) = (store.clone(), name.to_owned());
