@@ -1,10 +1,11 @@
 import type { NotebookFolder } from "../../subjects/task-files.ts";
 import type { StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
+import { type Serve, wireId } from "../../subjects/subjects.fixture.ts";
 import { FakeApp } from "../app.fixture.tsx";
-import { NOW, ago } from "../fleet/fleet.fixture.ts";
+import { NOW, ago, fleetBody, tasksBody, wireAgent } from "../fleet/fleet.fixture.ts";
 import { useSizeClass } from "../../shell/size.ts";
 import { NotebookFileScreen } from "./NotebookFileScreen.tsx";
-import { PAGE, PICTURE, PLAN, fileAt, shelving } from "./task-files.fixture.ts";
+import { ASKING, ASKS, PAGE, PICTURE, PLAN, fileAt, shelving } from "./task-files.fixture.ts";
 
 export default { title: "File in the notebook", component: NotebookFileScreen } satisfies StoryMeta;
 
@@ -14,6 +15,7 @@ const FILES = [
   fileAt("handoff.md", { bytes: 3_080 }),
   fileAt("files/compare.html", { bytes: 812 }),
   fileAt("files/shots.html", { bytes: 1_204 }),
+  fileAt("decide.html", { bytes: 1_620 }),
   fileAt("files/archive.html", { bytes: 14_680_064 }),
   fileAt("shots.md", { bytes: 402 }),
   fileAt("files/before.png", { bytes: PICTURE.size, modifiedAt: ago(7200) }),
@@ -37,6 +39,7 @@ const TEXTS = {
   "files/after.png": PICTURE.slice(0, 40),
   "scratch/cart.db": "SQLite format 3\0",
   "files/compare.html": PAGE,
+  "decide.html": ASKING,
   "files/before-and-after-the-second-try/a-comparison-of-three-carts.md":
     "# Three carts\n\nThe second keeps what was in it.\n",
   "scratch/totals.csv": "payment,before,after\nsettled,0,0\nrefused,0,3\n",
@@ -58,11 +61,31 @@ const answering = (over: Partial<NotebookFolder> = {}) => {
     address: file.address.replace("tasks/LK-214", of.path),
   }));
   const ours = shelving(files, TEXTS, of);
-  return (path: string) => (path.includes("/LK-90/") ? THEIRS : ours)(path);
+  return (path: string) => {
+    const asked = path.split("/v1/notebook-decisions/")[1];
+    if (asked !== undefined) return { ...ASKS, address: asked };
+    if (path === "/v1/notebook-answers") return { messageId: wireId("msg", 1) };
+    return (path.includes("/LK-90/") ? THEIRS : ours)(path);
+  };
 };
 
-const Shown = ({ path, over }: { path: string; over?: Partial<NotebookFolder> }) => (
-  <FakeApp answer={answering(over)}>
+/** Two agents of the project, the first on the page's task if `isHeld`. */
+const agents =
+  (isHeld: boolean): Serve =>
+  ({ view }) => {
+    if (view === "work.assignments") {
+      return { body: tasksBody(isHeld ? { 1: "Keep the cart" } : {}) };
+    }
+    const names = ["LK-214", "LK-lead"];
+    return {
+      body: fleetBody(names.map((name, n) => wireAgent(n + 1, { name, project: "larkspur" }))),
+    };
+  };
+
+type ShownProps = { path: string; over?: Partial<NotebookFolder>; serve?: Serve };
+
+const Shown = ({ path, over, serve }: ShownProps) => (
+  <FakeApp answer={answering(over)} {...(serve && { serve })}>
     <div style={{ display: "flex", flexDirection: "column", height: "90vh" }}>
       <NotebookFileScreen
         path={`${over?.path ?? OF.path}/${path}`}
@@ -78,6 +101,12 @@ export const Markdown = () => <Shown path="plan.md" />;
 
 /** A page of HTML, in a frame that runs and loads nothing. */
 export const Html = () => <Shown path="files/compare.html" />;
+
+/** A page that asks for decisions, answered beside it, to the agent on its task. */
+export const Decisions = () => <Shown path="decide.html" serve={agents(true)} />;
+
+/** One whose task no agent is on, so the person says who gets the answers. */
+export const DecisionsForAnyone = () => <Shown path="decide.html" serve={agents(false)} />;
 
 /** A web page too large to show, and the way to it in the browser. */
 export const HtmlTooLarge = () => <Shown path="files/archive.html" />;

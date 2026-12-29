@@ -12,7 +12,7 @@ import { type FolderFile, useAskingAgain, useReadFile } from "../../subjects/tas
 import type { Destination } from "../../shell/addresses.ts";
 import { type Route, pathOf } from "../../shell/routes.ts";
 import { LONGEST_LINK, pathFrom } from "./files.ts";
-import { framed } from "./framed.ts";
+import { type Beside, framed } from "./framed.ts";
 import { type Page, withCharacters } from "./page.ts";
 
 /**
@@ -246,12 +246,24 @@ export interface Marked {
   readonly wanted: ReadonlyMap<string, number>;
   /** Where each of its links leads, by the address the page has for it. */
   readonly links: ReadonlyMap<string, Route>;
+  /** Which decision each link of the app's own is to answer, by its address. */
+  readonly answers: ReadonlyMap<string, Asked>;
+}
+
+/** A decision a page asks for, and the id of the app's link beside it. */
+export type Asked = Pick<Beside, "number" | "id">;
+
+/** A word for the marks of one text, which none of its own are taken for. A UUID needs https. */
+export function toMark(): string {
+  const random = crypto.getRandomValues(new Uint32Array(4));
+  return [...random].map((part) => part.toString(36)).join("-");
 }
 
 /**
  * `framed` of `text`, the file at `path`, with a mark for each picture that `mayBe` a file, and with
  * its links to the files `routeTo` has a route for, and to where `destinationOf` says a whole address
- * leads: a page of the app or a site.
+ * leads: a page of the app or a site. Each of `asked` has a link beside it, to answer it. All of them
+ * are named by `unguessed`: the same text drawn again with the same one is the same page.
  */
 export function marked(
   text: string,
@@ -259,10 +271,10 @@ export function marked(
   mayBe: (path: string) => boolean,
   routeTo: (path: string) => Route | undefined = () => undefined,
   destinationOf: (address: string) => Destination | null = () => null,
+  asked: readonly Pick<Beside, "number" | "question">[] = [],
+  unguessed: string = toMark(),
 ): Marked | undefined {
-  // Not to be guessed, so none of the file's own words are taken for one. A UUID needs https.
-  const random = crypto.getRandomValues(new Uint32Array(4));
-  const mark = `data:image/${[...random].map((part) => part.toString(36)).join("-")}.`;
+  const mark = `data:image/${unguessed}.`;
   const paths: string[] = [];
   const wanted = new Map<string, number>();
   const links = new Map<string, Route>();
@@ -288,8 +300,16 @@ export function marked(
     const to = destinationOf(href);
     return to !== null && "outside" in to ? to.outside : undefined;
   };
-  const html = framed(text, srcOf, hrefOf, siteOf);
-  return html === undefined ? undefined : { html, mark, paths, wanted, links };
+  // Of the app's own origin too, so that the browser reports it whole. None is ever gone to.
+  const beside = asked.map(({ number, question }) => ({
+    number,
+    question,
+    href: new URL(`/answer/${unguessed}/${number}`, window.location.origin).href,
+    id: `answer-${unguessed}-${number}`,
+  }));
+  const html = framed(text, srcOf, hrefOf, siteOf, beside);
+  const answers = new Map(beside.map(({ href, number, id }) => [href, { number, id }]));
+  return html === undefined ? undefined : { html, mark, paths, wanted, links, answers };
 }
 
 /**

@@ -41,10 +41,13 @@ import {
 } from "../../subjects/task-files.ts";
 import { useFileLink } from "../../subjects/file-link.ts";
 import { useSaidOpened } from "../../subjects/notebook-opened.ts";
+import { mayAsk, usePageDecisions } from "../../subjects/page-decisions.ts";
+import type { NotebookFolder } from "../../subjects/task-files.ts";
 import { ago } from "../fleet/line.ts";
 import { useNotebookChoices } from "../notebook/choices.tsx";
 import { fileName } from "../page-name.ts";
 import { MORE } from "./FilesSection.tsx";
+import { Answers } from "./Answers.tsx";
 import { useFilesWidth } from "./files-width.tsx";
 import { isPicture, kindOf, sizeOf } from "./files.ts";
 import { fileRoute } from "./folder.ts";
@@ -55,7 +58,7 @@ import { linksOf } from "./links.ts";
 import { type Heading, readMarkdown } from "./page.ts";
 import { Picture } from "./Picture.tsx";
 import { PictureOver } from "./PictureOver.tsx";
-import { PicturesContext, marked, picturesOf, usePictures } from "./pictures.ts";
+import { PicturesContext, marked, picturesOf, toMark, usePictures } from "./pictures.ts";
 import "./files.css";
 import "../tasks/task-page.css";
 
@@ -82,7 +85,11 @@ export type ReaderProps = {
   tools?: ReactNode;
   /** Stands in place of the folder's files: beside the page, or in the list its name opens. */
   beside?: { readonly page: ReactNode; readonly over: ReactNode };
+  /** Whose the file is, where what it asks to decide can be answered beside it. */
+  answersOf?: Pick<NotebookFolder, "task" | "project">;
 };
+
+const NO_DECISIONS: readonly { readonly number: number; readonly question: string }[] = [];
 
 const NO_PICTURES: ReadonlyMap<string, number> = new Map();
 
@@ -92,7 +99,7 @@ const NO_PICTURES: ReadonlyMap<string, number> = new Map();
  */
 export function Reader(props: ReaderProps) {
   const { back, name, list, file, read, now, problem = null, next = null } = props;
-  const { size, aside, tools, beside } = props;
+  const { size, aside, tools, beside, answersOf } = props;
   const { path, bytes, modifiedAt } = file;
   const held = next === null && "data" in read ? read.data : undefined;
   const text = held?.is === "text" ? held.text : undefined;
@@ -117,10 +124,37 @@ export function Reader(props: ReaderProps) {
   const { has, routeTo } = useMemo(() => linksOf(JSON.parse(named), list.more), [named, list.more]);
   const mayBe = useCallback((to: string) => routeTo(to) !== undefined, [routeTo]);
   const destinationOf = use(DestinationContext);
+  const mayAskIt = useMemo(() => isFramed && mayAsk(text), [isFramed, text]);
+  const isAsking = mayAskIt && answersOf !== undefined;
+  const { read: readAsks, readAgain } = usePageDecisions(file.address, isAsking);
+  // It says something else now, and so may what it asks.
+  const readFor = useRef(text);
+  useEffect(() => {
+    if (readFor.current === text) return;
+    readFor.current = text;
+    readAgain();
+  }, [text, readAgain]);
+  const asks = isAsking && "data" in readAsks ? readAsks.data : undefined;
+  const decisions = asks?.decisions ?? NO_DECISIONS;
+  // Another for each text, and for that the same: else a file more in the folder drew the page anew.
+  const [toName, setToName] = useState({ text, place, unguessed: toMark() });
+  if (toName.text !== text || toName.place !== place) {
+    setToName({ text, place, unguessed: toMark() });
+  }
+  const { unguessed } = toName;
   const frame = useMemo(
-    () => (isFramed ? marked(text, place, mayBe, routeTo, destinationOf) : undefined),
-    [isFramed, text, place, mayBe, routeTo, destinationOf],
+    () =>
+      isFramed
+        ? marked(text, place, mayBe, routeTo, destinationOf, decisions, unguessed)
+        : undefined,
+    [isFramed, text, place, mayBe, routeTo, destinationOf, decisions, unguessed],
   );
+  const hasAsks = asks !== undefined && asks.decisions.length + asks.mistakes.length > 0;
+  const isAsked = frame !== undefined && hasAsks;
+  /** The decision whose link in the page was clicked, and the one to show there. */
+  const [asked, setAsked] = useState<{ readonly number: number } | null>(null);
+  const [toShow, setToShow] = useState<{ readonly number: number } | null>(null);
+  const answer = useCallback((number: number) => setAsked({ number }), []);
   const wanted = useMemo(
     () => frame?.wanted ?? (page === undefined ? NO_PICTURES : picturesOf(page, place)),
     [frame, page, place],
@@ -145,7 +179,12 @@ export function Reader(props: ReaderProps) {
   const shownAt = next ?? place;
   const article = useRef<HTMLElement>(null);
   const room = useRef<HTMLDivElement>(null);
-  const files = useFilesWidth(room, headings.length > 0);
+  /** Where the answers stand beside the page. */
+  const [besideIt, setBesideIt] = useState<HTMLElement | null>(null);
+  const { files, isAskedBeside } = useFilesWidth(room, {
+    hasOutline: headings.length > 0,
+    asks: isAsked,
+  });
   const { leaveAt, backAt } = useNotebookChoices();
   const isDrawn = page !== undefined && (wanted.size === 0 || areRead);
   useLayoutEffect(() => {
@@ -165,6 +204,18 @@ export function Reader(props: ReaderProps) {
     }
     return isTaken(to, going);
   };
+  const answers = isAsked && answersOf !== undefined && (
+    <Answers
+      key={place}
+      place={place}
+      asks={asks}
+      of={answersOf}
+      beside={isAskedBeside ? besideIt : null}
+      asked={asked}
+      onShow={(number) => setToShow({ number })}
+      onOther={readAgain}
+    />
+  );
   return (
     <article
       ref={article}
@@ -233,16 +284,23 @@ export function Reader(props: ReaderProps) {
             <div className="reader-page">
               {next !== null && <Skeleton label="Loading the file" />}
               {problem !== null && <ErrorState message={problem} />}
+              {asks === undefined && isAsking && readAsks.status === "failed" && (
+                <p className="reader-said">
+                  {`This page asks you to decide something, but that couldn't be read: ${readAsks.message}`}
+                </p>
+              )}
               {next === null && read.status === "failed" && (
                 <p className="reader-said">{`Couldn't read the file: ${read.message}`}</p>
               )}
             </div>
-            {frame !== undefined && (
+            {frame !== undefined && !(isAsking && readAsks.status === "reading") && (
               <Frame
                 page={frame}
                 path={path}
                 pictures={areRead ? pictures : undefined}
                 isListed={has}
+                onAnswer={answer}
+                shown={toShow}
               />
             )}
             <div className="reader-page">
@@ -307,6 +365,7 @@ export function Reader(props: ReaderProps) {
             )}
           </ScrollPane>
         </LinksTaken>
+        {isAskedBeside && <div ref={setBesideIt} className="reader-answers" />}
         {over !== undefined && <PictureOver key={over} path={over} known={pictures.get(over)} />}
         {headings.length > 0 && (
           <nav className="reader-outline" aria-label="On this page">
@@ -315,6 +374,7 @@ export function Reader(props: ReaderProps) {
           </nav>
         )}
       </div>
+      {answers}
     </article>
   );
 }

@@ -1,5 +1,6 @@
 import type { Client } from "../client/client.ts";
 import { ProblemError } from "../client/http.ts";
+import { type KeptStorage, type StorageEvents, createKept } from "./kept.ts";
 
 /** A line of a file's diff: old and new lines are numbered apart. An unchanged one is new. */
 export interface LinePlace {
@@ -77,20 +78,6 @@ export interface CommentsStore {
   readonly watch: (wake: () => void) => () => void;
 }
 
-/** Where they are kept: the host's storage, of which this layer sees no more than this. */
-interface CommentStorage {
-  readonly read: (key: string) => string | null;
-  readonly write: (key: string, value: string | null) => void;
-}
-
-/** Tells of what another tab stores. */
-interface StorageEvents {
-  readonly addEventListener: (
-    type: "storage",
-    listener: (event: { readonly key: string | null }) => void,
-  ) => void;
-}
-
 export const COMMENTS_KEY = "bazhen.comments";
 
 const part = (value: unknown, name: string): unknown => Reflect.get(Object(value), name);
@@ -161,52 +148,28 @@ function movedBy<T extends { readonly at: Quoted }>(one: T, to: (at: Quoted) => 
 
 /** One for the whole page, so that comments outlive the panel they were written in. */
 export function createComments(
-  storage: CommentStorage,
+  storage: KeptStorage,
   events: StorageEvents,
   client: Pick<Client, "onUnpaired">,
 ): CommentsStore {
-  let state = parseComments(storage.read(COMMENTS_KEY));
-  const wakes = new Set<() => void>();
-  /** The agents whose comments only this page has, as they couldn't be stored. */
-  const unkept = new Set<string>();
-  const show = (next: ReadonlyMap<string, AgentComments>) => {
-    state = next;
-    for (const wake of wakes) wake();
-  };
-  const of = (agentId: string) => state.get(agentId) ?? NO_COMMENTS;
-  const change = (agentId: string, make: (was: AgentComments) => AgentComments) => {
-    const next = new Map(state);
-    const was = of(agentId);
-    const now = make(was);
-    if (now === was) return;
-    if (isNone(now)) next.delete(agentId);
-    else next.set(agentId, now);
-    const stored = next.size === 0 ? null : JSON.stringify(Object.fromEntries(next));
-    storage.write(COMMENTS_KEY, stored);
-    // A write that fails is dropped without a word.
-    if (storage.read(COMMENTS_KEY) === stored) unkept.clear();
-    else unkept.add(agentId);
-    show(next);
-  };
+  const kept = createKept(
+    {
+      key: COMMENTS_KEY,
+      none: NO_COMMENTS,
+      isNone,
+      parse: parseComments,
+      write: (all) => JSON.stringify(Object.fromEntries(all)),
+    },
+    storage,
+    events,
+    client,
+  );
+  const { of, change } = kept;
   const redraft = (agentId: string, over: Partial<CommentDraft>) =>
     change(agentId, ({ comments, draft }) => ({
       comments,
       draft: draft === null ? null : { ...draft, ...over },
     }));
-  events.addEventListener("storage", ({ key }) => {
-    // A null key is another tab clearing all of storage.
-    if (key !== null && key !== COMMENTS_KEY) return;
-    const next = new Map(parseComments(storage.read(COMMENTS_KEY)));
-    for (const agentId of unkept) next.set(agentId, of(agentId));
-    show(next);
-  });
-  client.onUnpaired((why) => {
-    // Only a browser that was cut off gives them up: one that lost its key pairs again and goes on.
-    if (why !== "removed") return;
-    storage.write(COMMENTS_KEY, null);
-    unkept.clear();
-    show(new Map());
-  });
   return {
     of,
     open: (agentId, at) =>
@@ -236,7 +199,7 @@ export function createComments(
         ),
         draft,
       })),
-    agents: () => [...state.keys()],
+    agents: kept.ids,
     forget: (agentId) => change(agentId, () => NO_COMMENTS),
     follow: (agentId, to) =>
       change(agentId, (was) => {
@@ -246,13 +209,8 @@ export function createComments(
           draft !== was.draft || comments.some((one, nth) => one !== was.comments[nth]);
         return isMoved ? { comments, draft } : was;
       }),
-    isKept: (agentId) => !unkept.has(agentId) || isNone(of(agentId)),
-    watch(wake) {
-      wakes.add(wake);
-      return () => {
-        wakes.delete(wake);
-      };
-    },
+    isKept: kept.isKept,
+    watch: kept.watch,
   };
 }
 

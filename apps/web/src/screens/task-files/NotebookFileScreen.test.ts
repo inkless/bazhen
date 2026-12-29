@@ -17,7 +17,7 @@ import { mounted } from "../needs-you/needs.fixture.ts";
 import { press, settle } from "../tasks/forms.fixture.ts";
 import type { SizeClass } from "../../shell/Shell.tsx";
 import { NotebookFileScreen } from "./NotebookFileScreen.tsx";
-import { fileAt, shelving } from "./task-files.fixture.ts";
+import { ASKING, ASKS, fileAt, shelving } from "./task-files.fixture.ts";
 
 const { mount, unmount } = mounted();
 let takeRoom: () => void;
@@ -30,6 +30,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
   window.history.replaceState(null, "", "/");
 });
+
+/** What the daemon reads in `ASKING`, or why it couldn't. */
+const decisions = () => ({ ...ASKS, address: "tasks/LK-214/a.html" });
+const fail = () => {
+  throw new Error("no answer came");
+};
 
 /** An image the browser has read as soon as it is asked for. */
 class Loaded extends Image {
@@ -860,5 +866,33 @@ describe("NotebookFileScreen", () => {
     await settle();
     expect(markdown.element.querySelectorAll(".md img, .md canvas")).toHaveLength(1);
     expect(markdown.texts(".md-picture")).toEqual(["Picture: Gone (in another folder)"]);
+  });
+
+  it("keeps a page that asks for decisions as it is while files are added beside it", async () => {
+    const texts = { "a.html": ASKING, "b.txt": "b" };
+    let files = [fileAt("a.html")];
+    const answer = eitherFolder("/notebook-decisions/", decisions, (path) =>
+      shelving(files, texts)(path),
+    );
+    const { element, fake } = await reader("a.html", answer);
+    await settle();
+    const before = element.querySelector("iframe");
+    files = [fileAt("a.html"), fileAt("b.txt")];
+    act(() => fake.up());
+    await settle();
+    const names = [...element.querySelectorAll(".page-tree-name, .reader-file")];
+    expect(before?.getAttribute("srcdoc")).toContain(">Answer</a>");
+    expect(names.map((one) => one.textContent)).toContain("b.txt");
+    expect(element.querySelector("iframe")).toBe(before);
+  });
+
+  it("says that what a page asks couldn't be read, over the page", async () => {
+    const own = shelving([fileAt("a.html")], { "a.html": ASKING });
+    const { element, texts } = await reader("a.html", eitherFolder("-decisions/", fail, own));
+    await settle();
+    expect(texts(".reader-said")).toEqual([
+      "This page asks you to decide something, but that couldn't be read: no answer came",
+    ]);
+    expect(element.querySelectorAll("iframe, .answers-bar")).toHaveLength(1);
   });
 });

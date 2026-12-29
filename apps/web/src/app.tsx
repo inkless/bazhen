@@ -43,6 +43,8 @@ import { navigate } from "./shell/router.tsx";
 import { type Screens, Shell } from "./shell/Shell.tsx";
 import { createCloseTimes } from "./store/close-times.ts";
 import { createComments, forgetGone } from "./store/comments.ts";
+import { createPageAnswers } from "./store/page-answers.ts";
+import { createPageSends } from "./store/page-sends.ts";
 import { createDock } from "./store/dock.ts";
 import { createNotebookView } from "./store/notebook-view.ts";
 import { createPanels } from "./store/panels.ts";
@@ -207,6 +209,8 @@ export function createApp(client: Client, host: Host, streams: StreamEnv): App {
     notebookView: createNotebookView(host.storage),
     changes: createChanges(client),
     comments: createComments(host.storage, window, client),
+    pageAnswers: createPageAnswers(host.storage, window, client),
+    pageSends: createPageSends(() => client.newKey()),
     sends: createSends(),
     drafts: createDrafts(client, (run, ms) => void window.setTimeout(run, ms), {
       storage: host.tabStorage,

@@ -35,6 +35,14 @@ const page = (text: string, path = "x.html") => {
   if (made === undefined) throw new Error("it isn't drawn");
   return made;
 };
+/** A page that asks for two decisions, with the app's link beside each. */
+const asking = () => {
+  const asked = ["Go?", "When?"].map((question, n) => ({ number: n + 1, question }));
+  const text = "<h2 data-decision='Go?'>Go</h2><h2 data-decision='When?'>When</h2>";
+  const made = marked(text, "x.html", () => false, undefined, undefined, asked);
+  if (made === undefined) throw new Error("it isn't drawn");
+  return made;
+};
 const LINKED = page('<a href="b/two.html#end">two</a><a href="gone.html">gone</a>', "tasks/x.html");
 const TWO_AT = `${window.location.origin}/notebook/tasks/b/two.html`;
 /** Tells the app the browser blocked a frame's way to `blockedURI`, and gives it time to go on. */
@@ -158,6 +166,22 @@ describe("Frame", () => {
     expect(await block(TWO_AT)).toBe("/notebook/tasks/b/two.html");
   });
 
+  it("shows a decision in the page each time it is asked to, in place", async () => {
+    const made = asking();
+    const replace = vi.fn<(to: string) => void>();
+    const drawAt = (to: { number: number } | null) => {
+      const drawn = { page: made, path: "x.html", pictures: undefined, shown: to };
+      return act(async () => root.render(createElement(Frame, drawn)));
+    };
+    await drawAt(null);
+    Object.defineProperty(frame(), "contentWindow", { value: { location: { replace } } });
+    await drawAt({ number: 2 });
+    await drawAt({ number: 2 });
+    const [, second] = [...made.answers.values()];
+    const there = [`about:srcdoc#${second?.id}`];
+    expect(replace.mock.calls).toEqual([there, there]);
+  });
+
   describe("in a browser that empties a frame it blocks", () => {
     const CART_AT = `${window.location.origin}/notebook/tasks/b/cart.png`;
     const PAGE = page('<a href="b/cart.png">cart</a><a href="b/two.html">two</a>', "tasks/x.html");
@@ -249,6 +273,17 @@ describe("Frame", () => {
       await click(CART_AT, 1);
       expect(took).not.toHaveBeenCalled();
     });
+  });
+
+  it("tells which decision's link was clicked, and goes nowhere", async () => {
+    const made = asking();
+    const onAnswer = vi.fn<(number: number) => void>();
+    const drawn = { page: made, path: "x.html", pictures: undefined, onAnswer };
+    await act(async () => root.render(createElement(Frame, drawn)));
+    const [, second = ""] = [...made.answers.keys()];
+    expect(made.html).toContain(`href="${second}"`);
+    expect(await block(second)).toBe("/");
+    expect(onAnswer.mock.calls).toEqual([[2]]);
   });
 
   it("leaves a link to who takes the links around it", async () => {

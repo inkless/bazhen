@@ -1,5 +1,6 @@
 import { asksLevel, fileRow, levelsOf, shelfOf } from "../../subjects/notebook-level.fixture.ts";
 import { wireId } from "../../subjects/subjects.fixture.ts";
+import type { PageDecisions } from "@bazhen/protocol/web";
 import type { FolderFile, NotebookFolder } from "../../subjects/task-files.ts";
 import { ago } from "../fleet/fleet.fixture.ts";
 import { taken } from "../tasks/forms.fixture.ts";
@@ -172,3 +173,68 @@ and <a href="#pick">what I'd pick</a>.</p>
 </body>
 </html>
 `;
+
+/** A page that asks for three decisions, as an agent marks them. */
+export const ASKING = `<!doctype html>
+<html lang="en">
+<head>
+<title>Keep the cart: what to decide</title>
+<style>
+  body { font: 16px/1.5 system-ui; margin: 24px; max-width: 720px; }
+  table { border-collapse: collapse; }
+  td { border: 1px solid #bbb; padding: 8px 12px; }
+</style>
+</head>
+<body>
+<h1>Keep the cart: what to decide</h1>
+<p>A refused card empties the cart today. Three things are yours to say before it is built.</p>
+<h2 data-decision="When is the cart cleared?">When is the cart cleared?</h2>
+<p data-option="Once it is paid: a refused card leaves it as it was (recommended)">Once it is paid is one change, in the step that settles the payment.</p>
+<p data-option="After a day: a copy is kept and cleaned up">After a day needs a copy, and something that cleans it up.</p>
+<h2 data-decision="Does the bank's reason show?">Does the bank's reason show?</h2>
+<table>
+  <tr data-option="Yes: beside the card (recommended)"><td>Yes</td><td>Beside the card, in the bank's own words.</td></tr>
+  <tr data-option="No"><td>No</td><td>Only that it was refused.</td></tr>
+</table>
+<h2 data-decision="Who hears of a refused card?">Who hears of a refused card?</h2>
+<ul>
+  <li data-option="Nobody">Nobody: it is in the log.</li>
+  <li data-option="Support: by mail, once a day">Support, once a day.</li>
+</ul>
+</body>
+</html>
+`;
+
+/** What the daemon reads in `ASKING`. */
+export const ASKS: Omit<PageDecisions, "address"> = {
+  decisions: [
+    {
+      number: 1,
+      question: "When is the cart cleared?",
+      shown: "1".repeat(64),
+      options: [
+        { label: "Once it is paid", why: "a refused card leaves it as it was", recommended: true },
+        { label: "After a day", why: "a copy is kept and cleaned up", recommended: false },
+      ],
+    },
+    {
+      number: 2,
+      question: "Does the bank's reason show?",
+      shown: "2".repeat(64),
+      options: [
+        { label: "Yes", why: "beside the card", recommended: true },
+        { label: "No", why: null, recommended: false },
+      ],
+    },
+    {
+      number: 3,
+      question: "Who hears of a refused card?",
+      shown: "3".repeat(64),
+      options: [
+        { label: "Nobody", why: null, recommended: false },
+        { label: "Support", why: "by mail, once a day", recommended: false },
+      ],
+    },
+  ],
+  mistakes: [],
+};

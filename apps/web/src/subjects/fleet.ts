@@ -96,6 +96,30 @@ export function useAgentTasks(beside: Async<unknown>): ReadonlyMap<string, HeldT
   return live.data ?? NONE_HELD;
 }
 
+/** The agents on a task, and whether those are known to be all. */
+export interface AgentsOn {
+  readonly ids: ReadonlySet<string>;
+  readonly areAll: boolean;
+}
+
+const NOT_KNOWN: AgentsOn = { ids: new Set(), areAll: false };
+
+/** The agents on the task `taskId`, also those that hold others too. */
+export function useAgentsOn(taskId: string | null): AgentsOn {
+  const select = useCallback(
+    ({ lists: { assignments: rows = [] }, fields }: ViewBody): AgentsOn => ({
+      ids: new Set(
+        rows.filter((row) => row.taskId === taskId).map(({ agentId }) => String(agentId)),
+      ),
+      areAll: fields.assignmentCount === rows.length,
+    }),
+    [taskId],
+  );
+  const live = useView(ASSIGNMENTS_REF, select);
+  if (live.status !== "ready") return NOT_KNOWN;
+  return live.stale ? { ...live.data, areAll: false } : live.data;
+}
+
 /** What an agent has worked on, as far as this build can read it. */
 export interface TasksOf {
   /** The tasks it holds, in the order they were given. */
