@@ -14,8 +14,8 @@ use bazhen_protocol::shells::TerminalState;
 use bazhen_store::{Actor, NewEvent, ShellRow, TerminalChange};
 
 use super::{ShellError, Shells, locator_of, recorded};
-use crate::devices::whole;
 use crate::terminals::ShellForeground;
+use bazhen_protocol::text::whole;
 
 impl Shells {
     /// One read of the running shells' foregrounds, recording what changed. A failure is said

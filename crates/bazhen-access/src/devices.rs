@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use axum::extract::ws::close_code;
 use bazhen_core::text::unprintable;
-use bazhen_protocol::text::trim;
+use bazhen_protocol::text::{trim, whole};
 use tokio_util::sync::CancellationToken;
 
 const DEFAULT_NAME: &str = "Browser";
@@ -32,18 +32,6 @@ pub fn printable_name(requested: &str) -> Option<String> {
     let printable: String = requested.chars().filter(|&c| !unprintable(c)).collect();
     let name = whole(trim(&printable), NAME_MAX);
     (!name.is_empty()).then(|| name.to_owned())
-}
-
-/// At most `max` UTF-16 units of `text`, never half a surrogate pair.
-pub fn whole(text: &str, max: usize) -> &str {
-    let mut units = 0;
-    for (at, c) in text.char_indices() {
-        units += c.len_utf16();
-        if units > max {
-            return text.get(..at).unwrap_or(text);
-        }
-    }
-    text
 }
 
 /// The streams each device holds open.

@@ -22,10 +22,10 @@ use tokio_util::sync::CancellationToken;
 
 use crate::agents::Agents;
 use crate::deny_after::Clock;
-use crate::devices::whole;
 use crate::failure::failure_detail;
 use crate::routes::Shared;
 use crate::writer::Writer;
+use bazhen_protocol::text::whole;
 
 mod own;
 
