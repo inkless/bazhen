@@ -10,7 +10,7 @@ use crate::text::background;
 use crate::{ChannelPort, Keyed, Observed};
 use bazhen_protocol::agents::{BACKGROUND_MAX, BackgroundItem, BackgroundKind};
 use serde_json::json;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 /// The commands of each thread with an agent on it, on the current connection.
@@ -20,6 +20,9 @@ pub(super) struct Commands {
     running: HashMap<String, Vec<BackgroundItem>>,
     /// Those the daemon was last told are in the background, by their ids.
     told: HashMap<String, Vec<String>>,
+    /// Those that started or ended since a thread's list was asked for, which may not know it:
+    /// Codex says that a command started before it lists it.
+    since: HashMap<String, HashSet<String>>,
 }
 
 fn shell(id: &str, command: &str) -> BackgroundItem {
@@ -70,9 +73,26 @@ impl Commands {
     pub(super) fn forget(&mut self, thread: &str) {
         self.running.remove(thread);
         self.told.remove(thread);
+        self.since.remove(thread);
+    }
+
+    /// Its server is about to be asked for all `thread` runs.
+    pub(super) fn asked(&mut self, thread: &str) {
+        self.since.insert(thread.to_owned(), HashSet::new());
+    }
+
+    fn said(&mut self, thread: &str, id: &str) {
+        if let Some(since) = self.since.get_mut(thread) {
+            since.insert(id.to_owned());
+        }
     }
 
     pub(super) fn started(&mut self, thread: &str, command: BackgroundItem) {
+        self.said(thread, &command.id);
+        self.runs(thread, command);
+    }
+
+    fn runs(&mut self, thread: &str, command: BackgroundItem) {
         let running = self.running.entry(thread.to_owned()).or_default();
         if !running.iter().any(|item| item.id == command.id) {
             running.push(command);
@@ -81,6 +101,7 @@ impl Commands {
 
     /// The item `id` of `thread` ended: a fact where it was in the background.
     pub(super) fn ended(&mut self, thread: &str, id: &str) -> Option<Keyed> {
+        self.said(thread, id);
         if let Some(running) = self.running.get_mut(thread) {
             running.retain(|item| item.id != id);
         }
@@ -90,13 +111,17 @@ impl Commands {
         Some(on(thread, over))
     }
 
-    /// Its server says that `listed` is all `thread` runs.
-    fn are(&mut self, thread: &str, listed: Vec<BackgroundItem>) {
+    /// Its server says that `listed` is all `thread` runs, but for those it spoke `since` of.
+    fn are(&mut self, thread: &str, listed: Vec<BackgroundItem>, since: &HashSet<String>) {
         if let Some(running) = self.running.get_mut(thread) {
-            running.retain(|item| listed.iter().any(|listed| listed.id == item.id));
+            running.retain(|item| {
+                since.contains(&item.id) || listed.iter().any(|listed| listed.id == item.id)
+            });
         }
         for command in listed {
-            self.started(thread, command);
+            if !since.contains(&command.id) {
+                self.runs(thread, command);
+            }
         }
     }
 
@@ -122,6 +147,7 @@ impl Commands {
     /// The server is gone, and all it ran with it.
     pub(super) fn gone(&mut self) -> Vec<Keyed> {
         self.running.clear();
+        self.since.clear();
         self.told
             .drain()
             .filter(|(_, told)| !told.is_empty())
@@ -147,8 +173,9 @@ impl Threads {
         moved: Option<&str>,
     ) -> Option<Keyed> {
         let had = moved.and_then(|from| self.commands.told.remove(from));
+        let since = self.commands.since.remove(thread).unwrap_or_default();
         if let Some(listed) = listed {
-            self.commands.are(thread, listed);
+            self.commands.are(thread, listed, &since);
         }
         let in_turn = self.activity.get(thread).copied();
         let left = self

@@ -283,6 +283,7 @@ impl CodexSession {
         thread: &str,
         moved: Option<&str>,
     ) -> Option<Keyed> {
+        lock(&self.threads).commands.asked(thread);
         let listed = background::list(thread, channel).await;
         lock(&self.threads).picked_up(thread, listed, moved)
     }
