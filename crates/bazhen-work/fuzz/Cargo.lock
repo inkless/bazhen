@@ -205,7 +205,6 @@ name = "bazhen-daemon"
 version = "0.1.0"
 dependencies = [
  "axum",
- "base64",
  "bazhen-access",
  "bazhen-client",
  "bazhen-config",
@@ -226,9 +225,7 @@ dependencies = [
  "bazhen-worktrees",
  "flate2",
  "futures-util",
- "graviola",
  "hyper",
- "hyper-util",
  "jiff",
  "regex-automata",
  "rusqlite",
@@ -236,7 +233,6 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
- "subtle",
  "thiserror",
  "tokio",
  "tokio-tungstenite",

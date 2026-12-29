@@ -124,10 +124,11 @@ fn code_from(random: [u8; CODE_LENGTH]) -> String {
         .collect()
 }
 
+/// `N` random bytes, from the system.
 ///
 /// # Errors
 ///
-/// The system's, when it gives no random bytes.
+/// The system's, when it gives none.
 pub fn random_bytes<const N: usize>() -> std::io::Result<[u8; N]> {
     let mut bytes = [0u8; N];
     std::fs::File::open("/dev/urandom")?.read_exact(&mut bytes)?;
