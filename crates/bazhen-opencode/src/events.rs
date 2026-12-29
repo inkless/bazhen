@@ -30,6 +30,40 @@ pub(crate) fn is_id(id: &str) -> bool {
     (1..=ID_MAX).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
 }
 
+/// The events of background jobs, which opencode calls experimental.
+const JOBS: &str = "&types=experimental.job.updated";
+
+/// Which events are followed: those at a path, and those of background jobs unless the server
+/// doesn't know them, as it refuses all for one it doesn't know.
+pub(crate) struct Followed {
+    path: String,
+    has_jobs: bool,
+}
+
+impl Followed {
+    pub(crate) fn new(path: &str) -> Self {
+        Self {
+            path: path.to_owned(),
+            has_jobs: true,
+        }
+    }
+
+    pub(crate) fn path(&self) -> String {
+        let jobs = if self.has_jobs { JOBS } else { "" };
+        format!("{}{jobs}", self.path)
+    }
+
+    /// Whether the events `ended` as they were refused for those of the jobs, which are left out
+    /// from then on.
+    pub(crate) fn drops_jobs(&mut self, ended: &Result<(), ApiError>) -> bool {
+        let refused = matches!(ended, Err(ApiError::Status { status: 400, .. }));
+        self.has_jobs && refused && {
+            self.has_jobs = false;
+            true
+        }
+    }
+}
+
 /// How long after an event `read` is called once more: one may be sent before what it tells of can
 /// be read.
 const SETTLED: Duration = Duration::from_millis(500);

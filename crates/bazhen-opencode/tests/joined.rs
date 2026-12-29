@@ -231,6 +231,13 @@ impl Server {
                 all.sort_by_key(|one| one["id"].to_string());
                 ok(json!({ "data": all }))
             }
+            // As opencode does, it lists only the jobs of the session asked for and those it started.
+            (_, "/api/experimental/job") => {
+                let of = query.strip_prefix("sessionID=ses_one&descendants=true");
+                let jobs = of.map_or("jobs of all", |_| "jobs");
+                let jobs = held.waits.get(jobs).cloned();
+                ok(json!({ "data": jobs.unwrap_or_else(|| json!([])) }))
+            }
             (_, "/api/session/active") => {
                 let all = held.active.iter().map(|id| (id.clone(), json!({})));
                 ok(json!({ "data": Value::Object(all.collect()) }))
@@ -902,6 +909,10 @@ fn tells_only_what_its_own_session_and_those_it_started_do() -> Res<()> {
         let waits = json!([{ "id": what }]);
         server.held().waits.insert(of.to_owned(), waits);
     }
+    for (of, id) in [("jobs", "sh_ours"), ("jobs of all", "sh_theirs")] {
+        let jobs = json!([{ "kind": "shell", "id": id, "status": "running", "command": "make" }]);
+        server.held().waits.insert(of.to_owned(), jobs);
+    }
     scene.leads_to(&server, None)?;
     let _screen = scene.open(scene.plan(Some("ses_one")))?;
     scene.is_there()?;
@@ -910,6 +921,7 @@ fn tells_only_what_its_own_session_and_those_it_started_do() -> Res<()> {
     wait_for("work told", || active().is_some_and(|all| all != json!([])))?;
     assert_eq!(active(), Some(json!(["ses_grandchild"])));
     assert_eq!(scene.last()["permissions"], json!(["per_ours"]));
+    assert_eq!(scene.last()["background"][0]["id"], json!("sh_ours"));
     let told = scene.read("told");
     assert!(
         !told.contains("theirs") && !told.contains("ses_other"),

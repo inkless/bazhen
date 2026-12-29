@@ -1429,6 +1429,27 @@ fn a_thread_picked_up_in_a_turn_has_in_the_background_only_what_was_there_before
 }
 
 #[test]
+fn what_codex_says_of_a_command_while_it_lists_them_wins_over_the_list() {
+    let codex = Arc::new(served(&[]));
+    let mut s = session(&codex);
+    runs(&codex, "c1", "make", Some("71"));
+    // As its list was taken, c1 still ran and c2 wasn't in it yet.
+    let heard = Arc::clone(&codex);
+    let wire = Wire::new(move |method, _| {
+        if method == "thread/resume" {
+            return Ok(result("working"));
+        }
+        ends(&heard, "c1");
+        runs(&heard, "c2", "sleep 9", Some("72"));
+        Ok(json!({ "data": [{ "itemId": "c1", "command": "make" }], "nextCursor": null }))
+    });
+    connected(&mut *s, &wire, &[bound_to(THREAD)]);
+    let turn = turn(Some("completed"));
+    let turn_ends = notify(&codex, Some(&agent()), "turn/completed", &turn);
+    assert_eq!(left(&turn_ends), vec![commands(&[("c2", "sleep 9")])]);
+}
+
+#[test]
 fn an_agent_that_moves_to_another_thread_leaves_what_the_last_one_ran_there() {
     let codex = served(&[]);
     let mut s = session(&codex);

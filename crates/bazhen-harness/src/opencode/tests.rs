@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use bazhen_core::mail::{mail_label, quote_labels};
 use bazhen_opencode::{Effect, Rule};
-use bazhen_protocol::agents::PermissionMode;
+use bazhen_protocol::agents::{BackgroundItem, BackgroundKind, PermissionMode};
 use bazhen_protocol::ids::{AgentId, EnvironmentId};
 use bazhen_protocol::mail::{
     ApprovalDetail, ApprovalDetailField, ApprovalFiles, HOOK_REPLY_MAX_BYTES,
@@ -474,6 +474,45 @@ fn says_what_an_agent_elsewhere_asks_on_its_screen_and_hands_over_no_request() {
     for request in forms.chain([permission("shell", &["ls"], None)]) {
         assert_eq!(read("PermissionRequest", &request), Ingested::nothing());
     }
+}
+
+#[test]
+fn has_in_the_background_what_the_starter_names_as_so_now_and_says_nothing_where_it_names_none() {
+    let left = |state: Value| {
+        let said = read("State", &state).observed.into_iter();
+        let left = said.filter_map(|keyed| match keyed.fact {
+            Observed::Background { items, live: true } => Some(items),
+            _ => None,
+        });
+        left.collect::<Vec<_>>()
+    };
+    let item = |id: &str, kind, title: Option<&str>, command: Option<&str>| BackgroundItem {
+        id: id.to_owned(),
+        kind,
+        title: title.map(str::to_owned),
+        command: command.map(str::to_owned),
+        next_at: None,
+        repeats: false,
+    };
+    let state = json!({ "session_id": "ses_one", "active": [], "background": [
+        // Its title is its command again.
+        { "id": "sh_1", "kind": "shell", "title": "ls -l", "command": "ls -l" },
+        { "id": "ses_2", "kind": "subagent", "title": "Look around", "command": null },
+        { "id": "vid_3", "kind": "video", "title": "A film" },
+        { "kind": "shell", "command": "no id" },
+    ] });
+    let named = vec![
+        item("sh_1", BackgroundKind::Shell, None, Some("ls -l")),
+        item("ses_2", BackgroundKind::Subagent, Some("Look around"), None),
+        item("vid_3", BackgroundKind::Other, Some("A film"), None),
+    ];
+    let none = json!({ "session_id": "ses_one", "active": [], "background": [] });
+    // A starter from before it named them.
+    let older = json!({ "session_id": "ses_one", "active": [] });
+    assert_eq!(
+        [left(state), left(none), left(older)],
+        [vec![named], vec![Vec::new()], Vec::new()]
+    );
 }
 
 #[test]
