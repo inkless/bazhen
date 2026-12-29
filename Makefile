@@ -416,6 +416,17 @@ build-daemon-packed: ## The Rust daemon's release build with the web app in it, 
 	$(MAKE) web-build
 	exec scripts/build-daemon-packed.sh $(value ARGS)
 
+# What people, Homebrew, npm and Cargo install from. Its programs take minutes to build, so only a
+# release makes one. For Linux it is built on Ubuntu 22.04.
+.PHONY: release-archive
+release-archive: ## A release's four programs and their licences in one archive, for the system this runs on
+	$(MAKE) web-build
+	exec scripts/release-archive.sh $(value ARGS)
+
+.PHONY: test-archive
+test-archive: ## Tries a release's archive in containers of two Linux systems: ARGS=<archive>
+	exec tests/archive/in-containers.sh $(value ARGS)
+
 # The browser suite's process work: its sandbox gate, its servers' start, and its teardown.
 .PHONY: build-testkit
 build-testkit: ## The test kit's release build

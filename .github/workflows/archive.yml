@@ -1,0 +1,68 @@
+name: Archive
+
+# A release's archive (`make release-archive`), built and tried on each system it is for. It keeps
+# nothing and uploads nothing: the archive goes with the runner it was made on, and only the log
+# stays. It has no secret and no cache, and a pull request from a fork gets the same.
+#
+# It takes minutes that no other change should wait for, so it runs for a change to the packaging
+# itself, and when started by hand: `gh workflow run archive.yml --ref <branch>`. No required check
+# waits for it.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/archive.yml"
+      - "licences/**"
+      - "scripts/build-daemon-packed.sh"
+      - "scripts/holder-major.ts"
+      - "scripts/licences.ts"
+      - "scripts/page-in-program.ts"
+      - "scripts/program-needs.ts"
+      - "scripts/release-archive.*"
+      - "scripts/tar.ts"
+      - "tests/archive/**"
+
+# A newer push ends the same pull request's older run. One started by hand is left to finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  HUSKY: 0
+
+jobs:
+  archive:
+    name: archive (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        # GitHub's standard runners, which cost a public repository nothing. The Linux ones are the
+        # oldest system a release is for: a program built on a newer one asks for its newer glibc.
+        os: [ubuntu-22.04, ubuntu-22.04-arm, macos-26]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The releases' tags, which the holder's protocol is held against.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
+      - run: pnpm install --frozen-lockfile
+      - run: make release-archive
+      - name: Mark the runner disposable
+        run: sudo touch /etc/bazhen-disposable-host
+      - name: Try it on Linux, in containers of two systems
+        if: runner.os == 'Linux'
+        run: make test-archive ARGS="$(echo "$PWD"/target/archive/*.tar.gz)"
+      - name: Try it on this Mac
+        if: runner.os == 'macOS'
+        run: tests/archive/try.sh target/archive/*.tar.gz
