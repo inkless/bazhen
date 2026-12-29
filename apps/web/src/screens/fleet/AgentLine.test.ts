@@ -2,7 +2,7 @@
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { LEAD, presetDefinition } from "../../subjects/presets.fixture.ts";
 import { AgentLine, type AgentLineProps } from "./AgentLine.tsx";
 import { fleetLine } from "./fleet.fixture.ts";
@@ -37,6 +37,25 @@ function texts(props: AgentLineProps, parts = [".agent-line-title", ".agent-line
   return said;
 }
 
+/** Presses the pin of a pinned line by `pointerType`: what it asked for. */
+function pinPressed(pointerType: string) {
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  const [onOpen, onUnpin] = [vi.fn<(id: string) => void>(), vi.fn<(line: FleetLine) => void>()];
+  const line = fleetLine("a", { name: "lark-3", pinned: true });
+  act(() => root.render(createElement(AgentLine, { line, delta: "12s", onOpen, onUnpin })));
+  const pin = container.querySelector(".agent-line-unpin button");
+  const init = { bubbles: true, pointerId: 1, pointerType, width: 1, height: 1, button: 0 };
+  act(() => {
+    pin?.dispatchEvent(new PointerEvent("pointerdown", init));
+    pin?.dispatchEvent(new PointerEvent("pointerup", init));
+    pin?.dispatchEvent(new PointerEvent("click", { ...init, detail: 1 }));
+  });
+  act(() => root.unmount());
+  container.remove();
+  return { opened: onOpen.mock.calls, unpinned: onUnpin.mock.calls.map(([{ id }]) => id) };
+}
+
 describe("AgentLine", () => {
   it("is named by the agent's own name after an @, read out as an agent's, or its label with none", () => {
     const nameless = fleetLine("a", { name: "", label: "lark (3f9a2c)" });
@@ -69,6 +88,24 @@ describe("AgentLine", () => {
     const [pin] = String(attribute(markup, "aria-describedby")).split(" ");
     expect(markup).toMatch(new RegExp(`id="${pin}"><svg[^>]*aria-label="Pinned"`));
     expect(draw(fleetLine("lark-3"))).not.toContain("Pinned");
+  });
+
+  it("has a button on its pin that says whom it unpins, and is no tab stop", () => {
+    const [pinned, not] = [true, false].map((isPinned) => {
+      const line = fleetLine("a", { name: "lark-3", pinned: isPinned });
+      const props = { line, delta: "12s", onUnpin: () => undefined };
+      return renderToStaticMarkup(createElement(AgentLine, props));
+    });
+    expect(pinned).toMatch(/<button (?=[^>]*tabindex="-1")[^>]*aria-label="Unpin @lark-3"/i);
+    expect(pinned).toContain('aria-label="Pinned"');
+    expect(not).not.toContain("Unpin");
+  });
+
+  it("asks to unpin at a mouse's press of the pin, and opens at a finger's, as beside it", () => {
+    expect([pinPressed("mouse"), pinPressed("touch")]).toEqual([
+      { opened: [], unpinned: ["a"] },
+      { opened: [["a"]], unpinned: [] },
+    ]);
   });
 
   it("has no description, and draws none of it, with no role, no headline and no context", () => {

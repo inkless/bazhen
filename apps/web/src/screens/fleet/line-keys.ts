@@ -3,6 +3,8 @@ import { alone, ARROWS, rowAfter } from "../row-keys.ts";
 import { type FleetLine, ended } from "./line.ts";
 
 const LINES = ".agent-line-open";
+/** What of a line can have focus: a screen reader may put it on the pin, which goes once pressed. */
+const PARTS = `${LINES}, .agent-line-unpin > button`;
 
 /** The id of the agent whose line `element` is in. */
 const agentOf = (element: Element) =>
@@ -61,7 +63,7 @@ export function useLineKeys(
       setRenaming(null);
     },
     onFocus: (event: FocusEvent) => {
-      if (event.target.matches(LINES)) setFocused(agentOf(event.target));
+      if (event.target.matches(PARTS)) setFocused(agentOf(event.target));
     },
     onKeyDown: (event: KeyboardEvent) => {
       const { target, key } = event;

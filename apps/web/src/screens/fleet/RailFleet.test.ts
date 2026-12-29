@@ -224,6 +224,19 @@ describe("RailFleet", () => {
     ]);
   });
 
+  it("unpins the agent whose pin is pressed, and opens none", async () => {
+    const { fake, sub, element, acts } = rail(answering(() => ({ eventIds: [] })));
+    const agents = [wireAgent(1, { pinned: true }), wireAgent(2, { pinned: true })];
+    act(() => fake.view(sub("agents"), fleetBody(agents)));
+    await act(async () =>
+      element.querySelector<HTMLElement>('[aria-label="Unpin @lark-2"]')?.click(),
+    );
+    expect([acts(), window.location.pathname]).toEqual([
+      [[`/v1/agents/${wireId("agent", 2)}/pin`, { pinned: false }]],
+      "/",
+    ]);
+  });
+
   it("says why the agents can't be read, in place of a list", () => {
     const { fake, sub, element } = rail();
     act(() => fake.gone(sub("agents"), "unknown_view"));

@@ -54,14 +54,19 @@ const orderOf = ({ agents }: Fleet) => JSON.stringify(idsOf(agents));
 /**
  * `now` arranged, its order held while a pointer is over the rail or `isKeyed`, the keyboard in the
  * list, and a way to take the new one. Their leaving moves nothing: an order that waits then is
- * taken at the next change of it.
+ * taken at the next change of it. `unpinning` an agent, by its id, takes the order that comes once
+ * it is unpinned, as the person asked for that move.
  */
-export function useHeldOrder(now: Fleet, isKeyed = false): Arranged & { resort: () => void } {
+export function useHeldOrder(
+  now: Fleet,
+  isKeyed = false,
+): Arranged & { resort: () => void; unpinning: (id: string) => void } {
   const isPointed = useRailPointed();
   const isUsed = isPointed || isKeyed;
   const [held, setHeld] = useState<Fleet | null>(null);
   /** The order there was as they left. */
   const [left, setLeft] = useState<string | null>(null);
+  const [unpinning, setUnpinning] = useState<string | null>(null);
   const arranged = arrange(now, held);
   if (isUsed) {
     if (held === null) setHeld(now);
@@ -70,9 +75,16 @@ export function useHeldOrder(now: Fleet, isKeyed = false): Arranged & { resort: 
     if (arranged.updates === 0 || (left !== null && left !== orderOf(now))) {
       setHeld(null);
       setLeft(null);
+      // One refused is asked for no more.
+      setUnpinning(null);
     } else if (left === null) setLeft(orderOf(now));
   }
   // No line was in place to hold until the first agent came.
   if (isUsed && held?.agents.length === 0 && now.agents.length > 0) setHeld(now);
-  return { ...arranged, resort: () => setHeld(now) };
+  if (unpinning !== null) {
+    const agent = now.agents.find(({ id }) => id === unpinning);
+    if (agent?.pinned === false && held !== null) setHeld(now);
+    if (agent?.pinned !== true) setUnpinning(null);
+  }
+  return { ...arranged, resort: () => setHeld(now), unpinning: setUnpinning };
 }

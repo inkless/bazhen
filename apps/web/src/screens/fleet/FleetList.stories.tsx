@@ -3,7 +3,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { RailLists } from "../../shell/RailLists.tsx";
 import { LEAD, presetDefinition } from "../../subjects/presets.fixture.ts";
 import { NOW, fleetLine } from "./fleet.fixture.ts";
-import { FleetList } from "./FleetList.tsx";
+import { FleetList, type Unpinned } from "./FleetList.tsx";
 
 export default { title: "Fleet list", component: FleetList } satisfies StoryMeta;
 
@@ -11,7 +11,13 @@ const AGENTS = ["lark-1", "lark-2", "lark-3"].map((id) => fleetLine(id));
 const PRESETS = new Map([LEAD, presetDefinition("worker")].map((preset) => [preset.key, preset]));
 const nothing = () => undefined;
 
-const List = ({ agents = AGENTS }: { agents?: typeof AGENTS }) => (
+const List = ({
+  agents = AGENTS,
+  onUnpin = nothing,
+}: {
+  agents?: typeof AGENTS;
+  onUnpin?: (agent: Unpinned) => void;
+}) => (
   <FleetList
     project="lark"
     agents={agents}
@@ -22,6 +28,7 @@ const List = ({ agents = AGENTS }: { agents?: typeof AGENTS }) => (
     current="lark-2"
     onOpen={nothing}
     onRename={() => Promise.resolve(null)}
+    onUnpin={onUnpin}
   />
 );
 
@@ -64,6 +71,30 @@ export const Held = () => {
         </RailLists>
       </Rail>
     </ShownOnce>
+  );
+};
+
+const PINNED = [
+  fleetLine("lark-lead", { labels: { role: "lead" }, pinned: true }),
+  fleetLine("lark-2", { pinned: true }),
+  fleetLine("lark-3"),
+];
+
+/** Two pinned, the second the open one: with a mouse each pin is a button, and its line moves down. */
+export const Pinned = () => {
+  const [agents, setAgents] = useState(PINNED);
+  const unpin = ({ id }: Unpinned) =>
+    setAgents((all) =>
+      all
+        .map((agent) => (agent.id === id ? { ...agent, pinned: false } : agent))
+        .toSorted((a, b) => Number(b.pinned) - Number(a.pinned)),
+    );
+  return (
+    <Rail drive={nothing}>
+      <RailLists>
+        <List agents={agents} onUnpin={unpin} />
+      </RailLists>
+    </Rail>
   );
 };
 
