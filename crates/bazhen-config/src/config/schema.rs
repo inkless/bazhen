@@ -514,7 +514,6 @@ fn absolute(value: &DeValue<'_>, path: &str) -> Checked<String> {
     })
 }
 
-/// What the person calls this computer, which a page's title and other computers show.
 pub(super) const PROGRAMS: &str = "programs";
 
 /// The longest path a program's or a plugin's entry may name, in bytes.
