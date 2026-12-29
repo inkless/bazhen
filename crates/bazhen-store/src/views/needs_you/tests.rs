@@ -351,6 +351,28 @@ fn asks_nothing_of_the_owner_once_a_device_is_paired() {
 }
 
 #[test]
+fn a_device_may_dismiss_a_plugins_notice() {
+    let f = Fixture::new("plugin-notice");
+    f.device(1, "phone");
+    let notices = ["plugin_confirmed", "plugin_stopped", "plugin_failed"];
+    let ids = [1, 2, 3].map(|n| f.notice(n, notices[n as usize - 1], 1));
+    let view = f.view(ViewerClass::Device, 0).unwrap();
+    let drawn = ids.map(|id| {
+        let row = row(&view.lists.open, &id);
+        (row.label.clone(), row.tone, row.actions.clone())
+    });
+    let dismiss = || vec![AttentionAction::Dismiss];
+    assert_eq!(
+        drawn,
+        [
+            ("Plugin confirmed".to_owned(), Tone::Caution, dismiss()),
+            ("Plugin stopped".to_owned(), Tone::Caution, dismiss()),
+            ("Plugin failed".to_owned(), Tone::Danger, dismiss()),
+        ]
+    );
+}
+
+#[test]
 fn a_device_may_dismiss_a_programs_notice_and_a_closed_one_says_where() {
     let f = Fixture::new("program-notice");
     let device = f.device(1, "phone");

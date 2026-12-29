@@ -31,6 +31,7 @@ mod mailbox;
 mod migrations;
 mod needs;
 mod owners;
+mod plugins;
 mod private;
 mod programs;
 mod projections;
@@ -90,6 +91,7 @@ pub use mailbox::{
 };
 pub use migrations::{MIGRATIONS, Migration, NUMBERED_MIGRATIONS};
 pub use needs::{ReopenError, Reopening};
+pub use plugins::{ConfirmedPlugin, PluginChange, PluginError, PluginFile, WholePlugin};
 pub use programs::{Confirmation, ProgramChange, ProgramError};
 pub use prompts::Prompt;
 pub use readiness::{REQUESTS, STARTS, Waiting};

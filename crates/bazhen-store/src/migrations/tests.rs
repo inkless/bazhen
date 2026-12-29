@@ -1475,3 +1475,11 @@ fn drops_what_config_toml_named_and_forgets_the_computers_that_answered_there() 
     let known: Vec<_> = computers.known.iter().map(|c| c.host.as_str()).collect();
     assert_eq!(known, ["lab"]);
 }
+
+#[test]
+fn has_no_plugin_confirmed_in_a_database_from_before_them() {
+    let upgraded = crate::fixture::upgrades_through("2026-12-28-plugin-confirmations");
+    let reads = upgraded.store.reads();
+    assert_eq!(reads.newest_plugin_changes().unwrap(), []);
+    assert_eq!(reads.plugin_in_force("tickets").unwrap(), None);
+}

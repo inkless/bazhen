@@ -202,6 +202,10 @@ const PAST_THE_GOLDEN: &[(&str, &str)] = &[
         "2026-12-28-computer-links-by-id",
         "drops_what_config_toml_named_and_forgets_the_computers_that_answered_there",
     ),
+    (
+        "2026-12-28-plugin-confirmations",
+        "has_no_plugin_confirmed_in_a_database_from_before_them",
+    ),
 ];
 
 const MIGRATION_TESTS: &str = include_str!("migrations/tests.rs");
