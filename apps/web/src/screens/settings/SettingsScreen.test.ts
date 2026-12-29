@@ -182,7 +182,7 @@ const spendingSaid = async (read: () => unknown) => {
   await open({}, { reads: { [WEEK_READ]: read } });
   const part = document.querySelector('[aria-labelledby="spending-heading"]');
   const words = [".preset-list-title", ".preset-list-description", ".settings-problem"].map(
-    (one) => part?.querySelector(one)?.textContent,
+    (one) => part?.querySelector(`.preset-list-words:not([aria-hidden]) ${one}`)?.textContent,
   );
   const way = part?.querySelector("a")?.getAttribute("href");
   for (const root of roots.splice(0)) act(() => root.unmount());
@@ -211,7 +211,7 @@ describe("the settings screen", () => {
       seen.push(parts());
       for (const root of roots.splice(0)) act(() => root.unmount());
     }
-    for (const path of ["/v1/devices", "/v1/presets", WEEK_READ]) {
+    for (const path of ["/v1/devices", "/v1/presets"]) {
       await open({}, { reads: { [path]: never } });
       seen.push(parts());
       for (const root of roots.splice(0)) act(() => root.unmount());
@@ -270,6 +270,16 @@ describe("the settings screen", () => {
       ["Not known in 7 days", "1 agent doesn’t say what it spends.", undefined, "/spending"],
       [undefined, undefined, "Couldn't read what agents spent: no answer", "/spending"],
     ]);
+  });
+
+  it("doesn't wait for what agents spent, whose part is there with its way on from the start", async () => {
+    await open({}, { reads: { [WEEK_READ]: never } });
+    const part = document.querySelector('[aria-labelledby="spending-heading"]');
+    expect([
+      parts(),
+      part?.querySelector(".preset-list-words")?.textContent,
+      part?.querySelector("a")?.getAttribute("href"),
+    ]).toEqual([ALL, "Adding up the last 7 days…", "/spending"]);
   });
 
   it("has a way back beside its heading at every size but compact, whose tabs lead elsewhere", async () => {

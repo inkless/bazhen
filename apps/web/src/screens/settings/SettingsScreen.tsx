@@ -61,7 +61,7 @@ export function SettingsScreen({ size }: { readonly size: SizeClass }) {
       <PageHead title="Settings" back={size !== "compact" && <BackLink />} />
       <ScrollPane label="Settings">
         <div className="settings-body">
-          <WhenRead devices={devices} presets={presets} spending={spending}>
+          <WhenRead devices={devices} presets={presets}>
             <ConfigFile />
             <ThemeSetting />
             <ProjectOrder />
