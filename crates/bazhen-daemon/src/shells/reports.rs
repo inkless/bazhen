@@ -10,13 +10,12 @@ use std::sync::{Arc, OnceLock};
 use std::task::Poll;
 
 use bazhen_protocol::shells::{ShellDecline, ShellPrompt, ShellReport};
+use bazhen_secret::{hash_token, random_bytes, same, token_of};
 use tokio::sync::{mpsc, oneshot};
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
 use super::{ShellError, Shells};
-use crate::devices::{hash_token, token_of};
-use crate::pairing::{random_bytes, same};
 
 /// How far ahead of the daemon's clock a report's time counts: a shell's clock running fast, or
 /// a forged time, can't keep every later report out.

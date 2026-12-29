@@ -58,7 +58,6 @@ use crate::in_force::{InForce, Live};
 use crate::kept_program;
 use crate::launchers::{Found, Unfound};
 use crate::layer::{Naming, PlaceAsked, ToldNow, Worktree};
-use crate::pairing::random_bytes;
 use crate::shells::{RUNTIME, ShellError, resolve_directory};
 use crate::stays::Stays;
 use crate::terminals::{Kind, NewTerminal, TerminalError, Terminals};
@@ -66,6 +65,7 @@ use crate::tokens::AgentTokens;
 use crate::turns::Turns;
 use crate::worktrees::{Site, Step, Worktrees};
 use crate::writer::Writer;
+use bazhen_secret::random_bytes;
 
 /// Why a command on an agent did nothing, in the kinds its answer tells apart.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]

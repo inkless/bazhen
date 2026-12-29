@@ -10,9 +10,9 @@ use bazhen_protocol::ids::AgentId;
 use bazhen_store::{Prompt, Reads};
 
 use crate::layer::{FOLDER, NAME};
-use crate::pairing::random_bytes;
 use crate::private_dir::ensure_private_dir;
 use crate::tokens::{ForgetError, forget_ended_files, hash_of, is_agent, is_hex};
+use bazhen_secret::random_bytes;
 
 /// What an agent that goes without a folder is told in its place.
 const NO_FOLDER: &str = "none, it couldn't be given";
