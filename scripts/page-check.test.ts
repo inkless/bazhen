@@ -12,6 +12,13 @@ const page = (script: string, more: Readonly<Record<string, string>> = {}) =>
   );
 const failures = (script: string, more?: Readonly<Record<string, string>>) =>
   pageFailures(page(script, more));
+/** What fails in a page with `held` in its icon.png. */
+const inPng = (held: Uint8Array) => pageFailures(new Map([...page("a()"), ["icon.png", held]]));
+/** A picture of one black pixel. */
+const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR42mNgAAAAAgAB5Sfe/AAAAABJRU5ErkJggg==",
+  "base64",
+);
 
 /** How each failure opens for a page that has `markup` in its index.html as well. */
 const inMarkup = async (markup: string) =>
@@ -174,6 +181,21 @@ describe("the kill check on the built page", () => {
       ]);
     },
   );
+
+  it("passes a PNG", async () => {
+    expect(await inPng(PNG)).toEqual([]);
+  });
+
+  it("refuses a file named .png that doesn't begin as a PNG does", async () => {
+    for (const held of [bytes("a()"), bytes("PNG"), PNG.subarray(0, 7), PNG.subarray(1), bytes("")])
+      expect(await inPng(held)).toEqual(["icon.png: it doesn't begin as a PNG does"]);
+  });
+
+  it("finds a program's start named in a PNG", async () => {
+    expect(await inPng(Buffer.concat([PNG, bytes("process.binding(1)")]))).toEqual([
+      "icon.png: it names process.binding",
+    ]);
+  });
 
   it("passes over nothing: a file it can't read or doesn't know, or a page with no script", async () => {
     expect(await failures("var a=;")).toEqual([
