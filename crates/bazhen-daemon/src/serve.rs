@@ -115,6 +115,8 @@ pub(crate) struct Startup {
     pub(crate) external_origins_from: Option<&'static str>,
     /// What runs beside the core, each read once here.
     pub(crate) layers: &'static [Layer],
+    /// The install it is that may look for a newer Bazhen; none where it never looks.
+    pub(crate) updates: Option<crate::updates::Install>,
 }
 
 impl Startup {
@@ -975,6 +977,7 @@ fn shared(
         Some(PathBuf::from(&startup.paths.config)),
     ))
     .with_live(live)
+    .with_updates(crate::updates::Updates::of(startup.updates.clone()))
     .with_waits(serving.socket.connections, serving.http.connections)
     .with_layer_waits(waits)
     .with_views(views)
@@ -1202,6 +1205,11 @@ async fn let_go(
             let settled = doctor.as_ref();
             settled.map_or_else(|| started.clone(), |settled| settled.current.agents())
         };
+        tracker.spawn(crate::updates::follow(
+            shared.clone(),
+            Arc::clone(commands),
+            shared.stop.token().clone(),
+        ));
         tracker.spawn(crate::away::follow(
             shared.clone(),
             Arc::new(env),
@@ -1429,6 +1437,7 @@ mod tests {
             external_origins: Vec::new(),
             external_origins_from: None,
             layers: &[],
+            updates: None,
         }
     }
 

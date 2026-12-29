@@ -70,6 +70,8 @@ const DEPENDS = [
   // Not linked, but opened: for notifications, and for links to the browser.
   "libnotify4",
   "xdg-utils",
+  // Bazhen's own, which asks GitHub with it for a newer version.
+  "curl",
 ];
 
 /** Copies a file so that only its owner may change it, whatever the checkout lets others do. */

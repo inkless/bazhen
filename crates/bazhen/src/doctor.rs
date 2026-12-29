@@ -10,9 +10,10 @@ use bazhen_protocol::daemon::{
 };
 use bazhen_protocol::id;
 use bazhen_protocol::nullable::Nullable;
+use bazhen_protocol::updates::{Looking, Updates};
 
 use crate::call::ANOTHER_BUILD;
-use crate::fmt::{gib, mib, printable};
+use crate::fmt::{gib, local, mib, printable};
 
 fn state(s: RuntimeReportState) -> &'static str {
     match s {
@@ -94,6 +95,11 @@ pub(crate) fn lines(d: &DoctorResponse, macos: bool, to_agent: bool) -> Vec<Stri
         installed
             .into_iter()
             .flat_map(|i| installed_lines(i, reader)),
+    );
+    out.extend(
+        d.updates
+            .iter()
+            .flat_map(|u| updates_lines(u, &printable(&d.app_version), reader)),
     );
     for r in &d.runtimes {
         out.push(runtime_line(r));
@@ -270,6 +276,36 @@ fn installed_lines(installed: &Installed, reader: Reader) -> Vec<String> {
     let mut out = vec![format!("installed by: {by}, in {}", installed.folder)];
     let problem = installed.problem.as_deref();
     out.extend(problem.map(|why| format!("  warning: {}", broken(&printable(why), reader))));
+    out
+}
+
+/// What the daily look for a newer Bazhen last came to, or what keeps it from looking; then the version
+/// newer than this one, `ours`, that it knows of, and how the person gets that.
+fn updates_lines(updates: &Updates, ours: &str, reader: Reader) -> Vec<String> {
+    let at = updates.looked_at.as_ref();
+    let looked = at.map(|at| local(at, "%Y-%m-%d %H:%M"));
+    let said = match (updates.looking, looked, &updates.failed, &updates.newer) {
+        (Looking::Off, ..) => Some("off, in Settings".to_owned()),
+        (Looking::On, None, ..) => Some("not looked yet".to_owned()),
+        (Looking::On, Some(at), Some(why), _) => {
+            Some(format!("the look of {at} failed: {}", printable(why)))
+        }
+        (Looking::On, Some(at), None, None) => Some(format!("nothing newer (looked {at})")),
+        (Looking::Never, ..) | (Looking::On, Some(_), None, Some(_)) => None,
+    };
+    let mut out: Vec<_> = said.iter().map(|said| format!("updates: {said}")).collect();
+    if let Some(newer) = &updates.newer {
+        let version = printable(&newer.version);
+        out.push(format!("updates: {version} is here, this is {ours}"));
+        out.push(match (reader, &newer.command) {
+            (Reader::Agent, _) => "  Only the person can do that: ask them.".to_owned(),
+            (Reader::Person, Some(command)) => format!(
+                "  to update: `{}`, then `bazhen stop` and `bazhen start`",
+                printable(command)
+            ),
+            (Reader::Person, None) => format!("  to update: {}", printable(&newer.page)),
+        });
+    }
     out
 }
 
@@ -640,6 +676,7 @@ fn containment_lines(c: &Containment, holders: &[RunningHolder]) -> Vec<String> 
 mod tests {
     use super::*;
     use bazhen_client::sha256::{hex, sha256};
+    use bazhen_protocol::updates::NewerVersion;
     use std::path::PathBuf;
 
     /// The id is what `protocolId()` makes of the committed schema, hashed here by the Rust side's
@@ -815,6 +852,60 @@ mod tests {
                 "on it (agents.shell = login: a PATH its rc adds is not in the one captured, so this may be wrong)"
             ),
             "{lines:?}"
+        );
+    }
+
+    #[test]
+    fn says_what_the_daily_look_came_to_and_how_the_person_updates() {
+        let updates =
+            |looking, looked: bool, failed: Option<&str>, newer: Option<Option<&str>>| Updates {
+                looking,
+                looked_at: looked.then(|| "2027-02-15T12:00:00.000Z".to_owned()),
+                failed: failed.map(str::to_owned),
+                newer: newer.map(|command| NewerVersion {
+                    version: "0.3.0".to_owned(),
+                    command: command.map(str::to_owned),
+                    page: "https://example.com/v0.3.0".to_owned(),
+                }),
+            };
+        let at = local("2027-02-15T12:00:00.000Z", "%Y-%m-%d %H:%M");
+        let said = |updates: &Updates, reader| updates_lines(updates, "0.2.0", reader).join("\n");
+        let to_person = |updates: Updates| said(&updates, Reader::Person);
+        assert_eq!(
+            [
+                to_person(updates(Looking::Never, false, None, None)),
+                to_person(updates(Looking::Off, true, None, None)),
+                to_person(updates(Looking::On, false, None, None)),
+                to_person(updates(Looking::On, true, None, None)),
+                to_person(updates(Looking::On, true, Some("it took too long"), None)),
+            ],
+            [
+                String::new(),
+                "updates: off, in Settings".to_owned(),
+                "updates: not looked yet".to_owned(),
+                format!("updates: nothing newer (looked {at})"),
+                format!("updates: the look of {at} failed: it took too long"),
+            ]
+        );
+        let brew = updates(Looking::On, true, None, Some(Some("brew upgrade bazhen")));
+        let failed = updates(Looking::On, true, Some("it took too long"), Some(None));
+        let head = "updates: 0.3.0 is here, this is 0.2.0";
+        assert_eq!(
+            [
+                said(&brew, Reader::Person),
+                said(&brew, Reader::Agent),
+                said(&failed, Reader::Person),
+            ],
+            [
+                format!(
+                    "{head}\n  to update: `brew upgrade bazhen`, then `bazhen stop` and `bazhen start`"
+                ),
+                format!("{head}\n  Only the person can do that: ask them."),
+                format!(
+                    "updates: the look of {at} failed: it took too long\n{head}\n  to update: \
+                     https://example.com/v0.3.0"
+                ),
+            ]
         );
     }
 

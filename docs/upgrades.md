@@ -62,3 +62,37 @@ Bazhen knows nothing of what came after the copy:
   `bazhen-holder` (`ps -p <pid> -o args`), then end it with `kill <pid>`, which hangs the terminal up as
   closing its window does. [What can outlive that](holder.md#what-closing-a-terminal-ends).
 - Reload each Bazhen page left open.
+
+## The file a release is found by
+
+This is for whoever makes a release. Each installed Bazhen gets this file once a day, from
+`https://github.com/inkless/bazhen/releases/latest/download/latest.json`, so the newest release that isn't
+marked as a pre-release has it among its files, under the name `latest.json`:
+
+```json
+{
+  "version": "0.3.0",
+  "date": "2027-02-14",
+  "news": ["Update Bazhen with one press.", "Agents start twice as fast."],
+  "holder": "1.0"
+}
+```
+
+| Field     | What it says                                  | Its form                                                                                                    |
+| --------- | --------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `version` | the version of the release                    | `0.3.0` or `0.3.0-beta.2`: no `v` before it, no zero before a number, five digits a number at most          |
+| `date`    | the day it was released                       | a day of the calendar, as `2027-02-14`                                                                      |
+| `news`    | what is new, for people who use Bazhen        | none to five lines of plain text, 1 to 200 characters each, with no space at an end and no hidden character |
+| `holder`  | the oldest holder protocol the version speaks | two numbers, as `1.0`                                                                                       |
+
+The file is UTF-8, 16 KB at most.
+
+**A field never changes its meaning, and none is ever taken away:** every Bazhen that was ever released
+reads this file, the oldest too. What is new goes in a field of its own, which older ones pass over.
+
+**One field that isn't of its form makes the whole file count for nothing.** People then hear of no new
+version, and only `bazhen doctor` says why. So check the file before it is published, with the code that
+reads it: `Latest::read` in `crates/bazhen-protocol/src/latest.rs`.
+
+A beta comes before its release: 0.3.0-beta.2 is older than 0.3.0. GitHub passes over what is marked as a
+pre-release, so nobody hears of a beta that is marked so.

@@ -725,7 +725,7 @@ pub(crate) async fn doctor(
     let of = Arc::clone(&now);
     let counts = shared
         .store
-        .run(move |store| -> rusqlite::Result<(Counts, Started)> {
+        .run(move |store| -> rusqlite::Result<(Counts, Started, _)> {
             let reads = store.reads();
             let counts = Counts {
                 open: reads.open_terminals()?,
@@ -735,10 +735,11 @@ pub(crate) async fn doctor(
                 counts,
                 of.launchers
                     .started(|name, digest| reads.launcher_started(name, digest))?,
+                reads.updates()?,
             ))
         })
         .await;
-    let (counts, started) = match counts {
+    let (counts, started, looks) = match counts {
         Ok(Ok(read)) => read,
         Ok(Err(err)) => return internal(&err),
         Err(err) => return internal(&err),
@@ -788,6 +789,7 @@ pub(crate) async fn doctor(
         env,
         launchers,
         lingering,
+        updates: shared.updates.doctor(&looks),
     };
     axum::Json(answer).into_response()
 }

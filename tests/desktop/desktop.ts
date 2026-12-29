@@ -355,6 +355,8 @@ export const test = playwrightTest.extend<DesktopOptions & { desktop: Launcher }
     const env = {
       ...displayOf(session),
       HOME: home,
+      // Where nothing listens: an app that brings a release would ask GitHub for a newer one.
+      HTTPS_PROXY: "http://127.0.0.1:9",
       LANG: "C.UTF-8",
       PATH: `${bin}:${process.env["PATH"] ?? ""}`,
       XDG_CONFIG_HOME: join(home, "config"),

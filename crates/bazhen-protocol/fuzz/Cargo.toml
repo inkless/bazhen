@@ -39,6 +39,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "latest"
+path = "fuzz_targets/latest.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "printed"
 path = "fuzz_targets/printed.rs"
 test = false

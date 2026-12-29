@@ -29,6 +29,7 @@ use bazhen_protocol::tasks::{
     AddTaskNoteRequest, CreateTaskRequest, EscalateRequest, FinishTaskRequest,
 };
 use bazhen_protocol::theme::{ChooseColoursRequest, ChooseThemeRequest, PageLookRequest};
+use bazhen_protocol::updates::{CloseUpdateRequest, SwitchLookRequest};
 use bazhen_protocol::views::ReopenNeedRequest;
 use bazhen_protocol::waits::{
     LAYER_WAIT_MAX_BYTES, LAYER_WAIT_MAX_DEPTH, LAYER_WAIT_MAX_FIELDS, WaitCondition, WaitRequest,
@@ -128,6 +129,8 @@ fuzz_target!(|body: &[u8]| {
     settled::<ChangeComputerRequest>(body);
     settled::<NameComputerRequest>(body);
     settled::<SwitchApproverRequest>(body);
+    settled::<SwitchLookRequest>(body);
+    settled::<CloseUpdateRequest>(body);
     settled::<PairRequest>(body);
     settled::<ComputerPassRequest>(body);
     settled::<ShellReport>(body);

@@ -237,3 +237,17 @@ On Linux Bazhen shows them itself, through `notify-send`, and `notifications.des
 
 On a Mac [the desktop app](desktop-app.md#notifications) shows them, and `notifications.desktop` does
 nothing there: a `config.toml` you share between the two needs no change.
+
+## Updates
+
+Once a day an installed Bazhen asks GitHub for
+[one small file](upgrades.md#the-file-a-release-is-found-by), which names the newest version and what is
+new in it. GitHub sees your internet address and the time. It gets nothing else of yours, not even which
+version you have. Nothing is downloaded or installed.
+
+- **To turn it off,** use the switch in Settings, on Bazhen's page: neither `config.toml` nor a command has
+  it. From then on it asks nothing.
+- **It asks with `curl`,** which has to be there for this alone. Behind a proxy, set `https_proxy` where your
+  login shell sets its environment; Bazhen doesn't read `~/.curlrc`.
+- **`bazhen doctor`** says when it last looked, what came of it, and how to update.
+- A Bazhen you built from a checkout never asks.

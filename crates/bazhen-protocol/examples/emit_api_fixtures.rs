@@ -83,12 +83,16 @@ use bazhen_protocol::theme::{
 };
 use bazhen_protocol::time::timestamp_ms;
 use bazhen_protocol::told::AgentToldResponse;
+use bazhen_protocol::updates::{
+    CloseUpdateRequest, CloseUpdateResponse, SwitchLookRequest, SwitchLookResponse,
+};
 use bazhen_protocol::views::{
     AgentArgs, AgentListArgs, AgentListView, AgentNamesArgs, AgentNamesView, AgentPage,
     ComputersArgs, ComputersView, ConfigArgs, ConfigView, KeysArgs, KeysView, NeedsYouArgs,
     NeedsYouView, PluginsArgs, PluginsView, ProgramsArgs, ProgramsView, RecentFoldersArgs,
     RecentFoldersView, ReopenNeedRequest, ReopenNeedResponse, ShellArgs, ShellListArgs,
-    ShellListView, ShellPage, ThemeArgs, ThemeView, ViewClientFrame, ViewResponse, ViewServerFrame,
+    ShellListView, ShellPage, ThemeArgs, ThemeView, UpdatesArgs, UpdatesView, ViewClientFrame,
+    ViewResponse, ViewServerFrame,
 };
 use bazhen_protocol::waits::{AgentCondition, ShellCondition, WaitRequest, WaitResponse};
 use bazhen_protocol::wire;
@@ -142,6 +146,10 @@ const MESSAGES: &[Message] = &[
     message("NameComputerRequest", at_edge::<NameComputerRequest>),
     message("SwitchApproverRequest", at_edge::<SwitchApproverRequest>),
     message("SwitchApproverResponse", read::<SwitchApproverResponse>),
+    message("SwitchLookRequest", at_edge::<SwitchLookRequest>),
+    message("SwitchLookResponse", read::<SwitchLookResponse>),
+    message("CloseUpdateRequest", at_edge::<CloseUpdateRequest>),
+    message("CloseUpdateResponse", read::<CloseUpdateResponse>),
     message("DismissNoticeRequest", at_edge::<DismissNoticeRequest>),
     message("ProgramOffer", read::<ProgramOffer>),
     message("TryProgramResponse", read::<TryProgramResponse>),
@@ -239,6 +247,8 @@ const MESSAGES: &[Message] = &[
     message("KeysView", read::<KeysView>),
     message("ThemeArgs", read::<ThemeArgs>),
     message("ThemeView", read::<ThemeView>),
+    message("UpdatesArgs", read::<UpdatesArgs>),
+    message("UpdatesView", read::<UpdatesView>),
     message("ComputersResponse", read::<ComputersResponse>),
     message("ConfigArgs", read::<ConfigArgs>),
     message("ConfigView", read::<ConfigView>),

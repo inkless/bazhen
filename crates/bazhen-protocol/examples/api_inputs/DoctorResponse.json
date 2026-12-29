@@ -3865,5 +3865,270 @@
         }
       }
     }
+  },
+  {
+    "name": "updates: a newer version",
+    "wire": {
+      "appVersion": "0.1.0",
+      "protocolId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "runtimes": [
+        {
+          "kind": "holder",
+          "state": "not-running",
+          "version": null
+        }
+      ],
+      "hookClient": {
+        "path": "/r/hook.sh",
+        "fallback": true
+      },
+      "config": {
+        "path": "/c.toml",
+        "found": false
+      },
+      "agents": {
+        "shell": "direct",
+        "loginShell": null
+      },
+      "env": {
+        "capturedAt": "2026-11-16T12:00:00.000Z",
+        "source": "start",
+        "kept": 3,
+        "removed": {},
+        "asked": {
+          "shell": "/bin/zsh",
+          "failed": "it didn't answer within 10 s",
+          "inside": "agent"
+        }
+      },
+      "updates": {
+        "looking": "on",
+        "lookedAt": "2027-02-15T09:12:00.000Z",
+        "newer": {
+          "version": "0.3.0",
+          "command": "brew upgrade bazhen",
+          "page": "https://github.com/inkless/bazhen/releases/tag/v0.3.0"
+        }
+      }
+    }
+  },
+  {
+    "name": "updates: a look that failed",
+    "wire": {
+      "appVersion": "0.1.0",
+      "protocolId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "runtimes": [
+        {
+          "kind": "holder",
+          "state": "not-running",
+          "version": null
+        }
+      ],
+      "hookClient": {
+        "path": "/r/hook.sh",
+        "fallback": true
+      },
+      "config": {
+        "path": "/c.toml",
+        "found": false
+      },
+      "agents": {
+        "shell": "direct",
+        "loginShell": null
+      },
+      "env": {
+        "capturedAt": "2026-11-16T12:00:00.000Z",
+        "source": "start",
+        "kept": 3,
+        "removed": {},
+        "asked": {
+          "shell": "/bin/zsh",
+          "failed": "it didn't answer within 10 s",
+          "inside": "agent"
+        }
+      },
+      "updates": {
+        "looking": "on",
+        "lookedAt": "2027-02-15T09:12:00.000Z",
+        "failed": "it took too long"
+      }
+    }
+  },
+  {
+    "name": "updates: turned off in Settings",
+    "wire": {
+      "appVersion": "0.1.0",
+      "protocolId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "runtimes": [
+        {
+          "kind": "holder",
+          "state": "not-running",
+          "version": null
+        }
+      ],
+      "hookClient": {
+        "path": "/r/hook.sh",
+        "fallback": true
+      },
+      "config": {
+        "path": "/c.toml",
+        "found": false
+      },
+      "agents": {
+        "shell": "direct",
+        "loginShell": null
+      },
+      "env": {
+        "capturedAt": "2026-11-16T12:00:00.000Z",
+        "source": "start",
+        "kept": 3,
+        "removed": {},
+        "asked": {
+          "shell": "/bin/zsh",
+          "failed": "it didn't answer within 10 s",
+          "inside": "agent"
+        }
+      },
+      "updates": {
+        "looking": "off"
+      }
+    }
+  },
+  {
+    "name": "updates: a newer version, with a field no version defines in each of its objects",
+    "wire": {
+      "appVersion": "0.1.0",
+      "protocolId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "runtimes": [
+        {
+          "kind": "holder",
+          "state": "not-running",
+          "version": null
+        }
+      ],
+      "hookClient": {
+        "path": "/r/hook.sh",
+        "fallback": true
+      },
+      "config": {
+        "path": "/c.toml",
+        "found": false
+      },
+      "agents": {
+        "shell": "direct",
+        "loginShell": null
+      },
+      "env": {
+        "capturedAt": "2026-11-16T12:00:00.000Z",
+        "source": "start",
+        "kept": 3,
+        "removed": {},
+        "asked": {
+          "shell": "/bin/zsh",
+          "failed": "it didn't answer within 10 s",
+          "inside": "agent"
+        }
+      },
+      "updates": {
+        "looking": "on",
+        "lookedAt": "2027-02-15T09:12:00.000Z",
+        "newer": {
+          "version": "0.3.0",
+          "command": "brew upgrade bazhen",
+          "page": "https://github.com/inkless/bazhen/releases/tag/v0.3.0",
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      }
+    }
+  },
+  {
+    "name": "updates: a newer version with no command",
+    "wire": {
+      "appVersion": "0.1.0",
+      "protocolId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "runtimes": [
+        {
+          "kind": "holder",
+          "state": "not-running",
+          "version": null
+        }
+      ],
+      "hookClient": {
+        "path": "/r/hook.sh",
+        "fallback": true
+      },
+      "config": {
+        "path": "/c.toml",
+        "found": false
+      },
+      "agents": {
+        "shell": "direct",
+        "loginShell": null
+      },
+      "env": {
+        "capturedAt": "2026-11-16T12:00:00.000Z",
+        "source": "start",
+        "kept": 3,
+        "removed": {},
+        "asked": {
+          "shell": "/bin/zsh",
+          "failed": "it didn't answer within 10 s",
+          "inside": "agent"
+        }
+      },
+      "updates": {
+        "looking": "on",
+        "lookedAt": "2027-02-15T09:12:00.000Z",
+        "newer": {
+          "version": "0.3.0",
+          "page": "https://github.com/inkless/bazhen/releases/tag/v0.3.0"
+        }
+      }
+    }
+  },
+  {
+    "name": "updates: a daemon that never looks",
+    "wire": {
+      "appVersion": "0.1.0",
+      "protocolId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "runtimes": [
+        {
+          "kind": "holder",
+          "state": "not-running",
+          "version": null
+        }
+      ],
+      "hookClient": {
+        "path": "/r/hook.sh",
+        "fallback": true
+      },
+      "config": {
+        "path": "/c.toml",
+        "found": false
+      },
+      "agents": {
+        "shell": "direct",
+        "loginShell": null
+      },
+      "env": {
+        "capturedAt": "2026-11-16T12:00:00.000Z",
+        "source": "start",
+        "kept": 3,
+        "removed": {},
+        "asked": {
+          "shell": "/bin/zsh",
+          "failed": "it didn't answer within 10 s",
+          "inside": "agent"
+        }
+      },
+      "updates": {
+        "looking": "never"
+      }
+    }
   }
 ]

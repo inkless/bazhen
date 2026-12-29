@@ -47,6 +47,7 @@ pub use agent_names::{
 mod config;
 mod keys;
 mod theme;
+mod updates;
 
 pub use computers::{
     COMPUTER_TEXT_MAX_BYTES, COMPUTERS, ComputerRow, ComputerState, ComputersArgs, ComputersFields,
@@ -78,6 +79,7 @@ pub use shell_list::{
     ShellListRow, ShellListView,
 };
 pub use theme::{THEME, ThemeArgs, ThemeFields, ThemeLists, ThemeView};
+pub use updates::{UPDATES, Update, UpdatesArgs, UpdatesFields, UpdatesLists, UpdatesView};
 
 /// The largest frame an app sends on `/v1/views`: an open of [`AGENT_NAMES`] with as many agents as
 /// it takes.

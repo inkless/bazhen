@@ -111,6 +111,8 @@ const ROUTES: &[(&str, &str, bool)] = &[
     ),
     ("NameComputerRequest", "/v1/computer/name", true),
     ("SwitchApproverRequest", "/v1/approver", false),
+    ("SwitchLookRequest", "/v1/updates/look", true),
+    ("CloseUpdateRequest", "/v1/updates/close", true),
 ];
 
 fn route(message: &str) -> Option<(&'static str, bool)> {

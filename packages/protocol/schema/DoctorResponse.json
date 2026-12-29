@@ -767,6 +767,46 @@
       ],
       "type": "object"
     },
+    "updates": {
+      "properties": {
+        "failed": {
+          "type": "string"
+        },
+        "lookedAt": {
+          "type": "string"
+        },
+        "looking": {
+          "enum": [
+            "never",
+            "off",
+            "on"
+          ],
+          "type": "string"
+        },
+        "newer": {
+          "properties": {
+            "command": {
+              "type": "string"
+            },
+            "page": {
+              "type": "string"
+            },
+            "version": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "version",
+            "page"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "looking"
+      ],
+      "type": "object"
+    },
     "web": {
       "properties": {
         "app": {

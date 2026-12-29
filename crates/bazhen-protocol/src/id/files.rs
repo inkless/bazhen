@@ -387,6 +387,14 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/CloseShellRequest.json"),
     ),
     (
+        "CloseUpdateRequest.json",
+        include_str!("../../../../packages/protocol/schema/CloseUpdateRequest.json"),
+    ),
+    (
+        "CloseUpdateResponse.json",
+        include_str!("../../../../packages/protocol/schema/CloseUpdateResponse.json"),
+    ),
+    (
         "ClosedFrom.json",
         include_str!("../../../../packages/protocol/schema/ClosedFrom.json"),
     ),
@@ -1027,6 +1035,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/ListedWorktree.json"),
     ),
     (
+        "Looking.json",
+        include_str!("../../../../packages/protocol/schema/Looking.json"),
+    ),
+    (
         "MailboxState.json",
         include_str!("../../../../packages/protocol/schema/MailboxState.json"),
     ),
@@ -1101,6 +1113,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
     (
         "NewTaskTitle.json",
         include_str!("../../../../packages/protocol/schema/NewTaskTitle.json"),
+    ),
+    (
+        "NewerVersion.json",
+        include_str!("../../../../packages/protocol/schema/NewerVersion.json"),
     ),
     (
         "NoneFound.json",
@@ -1871,6 +1887,14 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/SwitchApproverResponse.json"),
     ),
     (
+        "SwitchLookRequest.json",
+        include_str!("../../../../packages/protocol/schema/SwitchLookRequest.json"),
+    ),
+    (
+        "SwitchLookResponse.json",
+        include_str!("../../../../packages/protocol/schema/SwitchLookResponse.json"),
+    ),
+    (
         "Task.json",
         include_str!("../../../../packages/protocol/schema/Task.json"),
     ),
@@ -2093,6 +2117,30 @@ pub(super) const FILES: &[(&str, &str)] = &[
     (
         "UnlinkShellRequest.json",
         include_str!("../../../../packages/protocol/schema/UnlinkShellRequest.json"),
+    ),
+    (
+        "Update.json",
+        include_str!("../../../../packages/protocol/schema/Update.json"),
+    ),
+    (
+        "Updates.json",
+        include_str!("../../../../packages/protocol/schema/Updates.json"),
+    ),
+    (
+        "UpdatesArgs.json",
+        include_str!("../../../../packages/protocol/schema/UpdatesArgs.json"),
+    ),
+    (
+        "UpdatesFields.json",
+        include_str!("../../../../packages/protocol/schema/UpdatesFields.json"),
+    ),
+    (
+        "UpdatesLists.json",
+        include_str!("../../../../packages/protocol/schema/UpdatesLists.json"),
+    ),
+    (
+        "UpdatesView.json",
+        include_str!("../../../../packages/protocol/schema/UpdatesView.json"),
     ),
     (
         "Usage.json",

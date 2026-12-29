@@ -45,6 +45,7 @@ mod terminals;
 #[cfg(test)]
 mod testing;
 mod theme;
+mod updates;
 mod views;
 pub mod writer;
 
@@ -100,6 +101,7 @@ pub use shipped::unlike_shipped;
 pub use snapshot::{Fill, LayerReads, OpeningGiveUp, SnapshotError, SnapshotView};
 pub use terminals::{AgentTerminal, RuntimeRow, ShellRow, start_unsettled, takes_exit};
 pub use theme::{Drawn, Themed};
+pub use updates::Updates;
 pub use views::agent::AgentSources;
 pub use views::{ViewError, ViewerClass, cut_exact};
 

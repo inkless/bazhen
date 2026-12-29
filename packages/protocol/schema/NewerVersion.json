@@ -1,0 +1,20 @@
+{
+  "$id": "NewerVersion",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "command": {
+      "type": "string"
+    },
+    "page": {
+      "type": "string"
+    },
+    "version": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "version",
+    "page"
+  ],
+  "type": "object"
+}

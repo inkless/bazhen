@@ -1,0 +1,77 @@
+{
+  "$id": "UpdatesView",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "fields": {
+      "properties": {
+        "looking": {
+          "enum": [
+            "never",
+            "off",
+            "on"
+          ],
+          "type": "string"
+        },
+        "newer": {
+          "anyOf": [
+            {
+              "properties": {
+                "closed": {
+                  "type": "boolean"
+                },
+                "command": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "date": {
+                  "type": "string"
+                },
+                "news": {
+                  "items": {
+                    "maxLength": 200,
+                    "type": "string"
+                  },
+                  "maxItems": 5,
+                  "type": "array"
+                },
+                "page": {
+                  "type": "string"
+                },
+                "version": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "version",
+                "date",
+                "news",
+                "command",
+                "page",
+                "closed"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "looking",
+        "newer"
+      ],
+      "type": "object"
+    },
+    "lists": {
+      "type": "object"
+    }
+  },
+  "required": [
+    "fields",
+    "lists"
+  ],
+  "type": "object"
+}

@@ -210,6 +210,10 @@ const PAST_THE_GOLDEN: &[(&str, &str)] = &[
         "2026-12-29-computer-name",
         "has_no_name_for_this_computer_in_a_database_from_before_it_was_kept",
     ),
+    (
+        "2026-12-29-updates",
+        "wants_the_look_and_has_heard_nothing_in_a_database_from_before_it",
+    ),
 ];
 
 const MIGRATION_TESTS: &str = include_str!("migrations/tests.rs");

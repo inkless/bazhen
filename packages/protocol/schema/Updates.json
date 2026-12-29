@@ -1,0 +1,42 @@
+{
+  "$id": "Updates",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "failed": {
+      "type": "string"
+    },
+    "lookedAt": {
+      "type": "string"
+    },
+    "looking": {
+      "enum": [
+        "never",
+        "off",
+        "on"
+      ],
+      "type": "string"
+    },
+    "newer": {
+      "properties": {
+        "command": {
+          "type": "string"
+        },
+        "page": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "version",
+        "page"
+      ],
+      "type": "object"
+    }
+  },
+  "required": [
+    "looking"
+  ],
+  "type": "object"
+}
