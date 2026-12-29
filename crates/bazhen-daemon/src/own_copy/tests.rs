@@ -208,6 +208,7 @@ fn a_copy_that_is_another_users_is_refused() {
     let mut w = Fixture::new("own-copy-owner");
     let folder = w.copies.ready(&meant(true)).unwrap().folder;
     w.copies.uid += 1;
+    assert!(!w.copies.holds(&folder, &meant(true)), "whose files are");
     let refused = w.copies.ready(&meant(true));
     assert!(matches!(refused, Err(CopyError::Folder(_))), "{refused:?}");
     assert_eq!(within(&folder), as_meant(0o500));
@@ -232,4 +233,36 @@ fn a_link_in_place_of_the_folder_of_copies_is_refused_and_nothing_changes_where_
         assert_eq!(mode_of(&elsewhere), 0o755);
         assert_eq!(within(&elsewhere), before);
     }
+}
+
+#[test]
+fn a_file_whose_path_leads_out_of_the_copy_is_refused_and_nothing_is_written() {
+    let w = Fixture::new("own-copy-outside");
+    let out = w.dir.path().join("out.sh");
+    let absolute = out.to_str().unwrap();
+    for path in [
+        absolute,
+        "../../out.sh",
+        "lib/../../../out.sh",
+        "..",
+        "./a",
+        "a//b",
+        "",
+    ] {
+        let files = [CopyFile {
+            path,
+            text: RUN,
+            is_program: true,
+        }];
+        let refused = w.copies.ready(&Meant {
+            files: &files,
+            ..meant(true)
+        });
+        assert!(
+            matches!(&refused, Err(CopyError::Outside(name)) if name == "tickets"),
+            "{path}: {refused:?}"
+        );
+    }
+    assert!(!out.exists());
+    assert!(!w.dir.path().join("copies").exists());
 }

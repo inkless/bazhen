@@ -548,9 +548,9 @@ mod tests {
         )
     }
 
-    /// A program confirmed on a paired device, its path, its text and the device's name each
-    /// `s3cret`.
-    fn confirm_a_secret_program(store: &mut Store) {
+    /// A program and a plugin confirmed on a paired device, their paths, the program's text and the
+    /// device's name each `s3cret`, and another computer that is.
+    fn confirm_secrets(store: &mut Store) {
         let device = store
             .pair_device(&bazhen_store::NewDevice {
                 name: "s3cret".to_owned(),
@@ -567,6 +567,17 @@ mod tests {
             text: "#!s3cret".to_owned(),
         };
         store.confirm_program(&program, &device).unwrap();
+        let plugin = bazhen_store::ConfirmedPlugin {
+            plugin: bazhen_store::WholePlugin {
+                name: "tickets".to_owned(),
+                folder: "/s3cret".to_owned(),
+                leads_to: None,
+                files: std::collections::BTreeMap::new(),
+                pages: Vec::new(),
+            },
+            fingerprint: "hash".to_owned(),
+        };
+        store.confirm_plugin(&plugin, &device).unwrap();
         let computer = bazhen_store::OtherComputer {
             id: bazhen_protocol::ids::HostId::mint(1, [1; 16]),
             name: None,
@@ -575,8 +586,8 @@ mod tests {
         store.write(|w| w.computer_greeted(&computer)).unwrap();
     }
 
-    /// Two agents launched on `f`'s stub, the first's rows holding `s3cret`, and a program
-    /// confirmed and another computer that do; the inputs a pass reads them through, and the first agent.
+    /// Two agents launched on `f`'s stub, the first's rows holding `s3cret`, and what
+    /// `confirm_secrets` seeds; the inputs a pass reads them through, and the first agent.
     async fn secret_agents(f: &Fixture) -> (Arc<Inputs>, String) {
         let one = f.launch(request("k-1")).await.unwrap().agent_id;
         let two = f.launch(request("k-2")).await.unwrap().agent_id;
@@ -584,7 +595,7 @@ mod tests {
         f.store
             .run(move |store| {
                 store.write(|w| w.connection().execute_batch(&sql)).unwrap();
-                confirm_a_secret_program(store);
+                confirm_secrets(store);
             })
             .await
             .unwrap();
@@ -679,6 +690,7 @@ mod tests {
                                WHERE id = 'term_01900000000070008000000000000001';
                              UPDATE attention_items SET summary = 's3cret again';
                              UPDATE program_confirmations SET file = '/s3cret again';
+                             UPDATE plugin_confirmations SET folder = '/s3cret again';
                              UPDATE computers SET host = 's3cret again';
                              UPDATE agent_sessions SET name = 's3cret again', cwd = '/s3cret again'
                                WHERE name = 's3cret';",

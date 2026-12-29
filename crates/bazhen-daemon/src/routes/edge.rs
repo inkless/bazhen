@@ -97,6 +97,7 @@ const ROUTES: &[(&str, &str, bool)] = &[
     ("WaitRequest", "/v1/waits", false),
     ("EnvRefreshRequest", "/v1/daemon/env", false),
     ("PairRequest", "/v1/pairing", true),
+    ("ConfirmPluginRequest", "/v1/plugins/tickets/confirm", true),
     ("ConfirmProgramRequest", "/v1/programs/notify/confirm", true),
     (
         "ChangeComputerRequest",

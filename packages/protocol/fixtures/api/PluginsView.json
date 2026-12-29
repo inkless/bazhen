@@ -1,0 +1,880 @@
+[
+  {
+    "name": "example 1",
+    "wire": {
+      "fields": {
+        "problems": [
+          "can't read plugins/: EACCES"
+        ],
+        "more": 1
+      },
+      "lists": {
+        "plugins": [
+          {
+            "id": "a",
+            "title": "Tickets",
+            "changed": [],
+            "problem": null,
+            "folder": "/config/plugins/p",
+            "leadsTo": null,
+            "besideUnused": false,
+            "pages": [],
+            "parts": [
+              {
+                "name": "links",
+                "run": "links.sh",
+                "timeLimitSeconds": 60,
+                "lastRun": null
+              }
+            ],
+            "confirmation": null,
+            "wontRun": null,
+            "state": "waiting"
+          },
+          {
+            "id": "b",
+            "title": "Tickets",
+            "changed": [],
+            "problem": null,
+            "folder": "/config/plugins/p",
+            "leadsTo": null,
+            "besideUnused": false,
+            "pages": [
+              "website/status.html"
+            ],
+            "parts": [
+              {
+                "name": "links",
+                "run": "links.sh",
+                "timeLimitSeconds": 60,
+                "lastRun": {
+                  "at": "2026-12-28T12:00:00.000Z",
+                  "problem": null
+                }
+              }
+            ],
+            "confirmation": {
+              "at": "2026-12-28T11:59:00.000Z",
+              "deviceId": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "deviceName": "Phone",
+              "devicePairedAt": "2026-12-28T11:58:00.000Z"
+            },
+            "wontRun": null,
+            "state": "confirmed"
+          },
+          {
+            "id": "c",
+            "title": "Tickets",
+            "changed": [
+              "files",
+              "folder",
+              "leads_to",
+              "pages"
+            ],
+            "problem": null,
+            "folder": "/config/plugins/p",
+            "leadsTo": "/work/c",
+            "besideUnused": true,
+            "pages": [],
+            "parts": [
+              {
+                "name": "links",
+                "run": "links.sh",
+                "timeLimitSeconds": 60,
+                "lastRun": {
+                  "at": "2026-12-28T12:00:00.000Z",
+                  "problem": "it exited with 1: no answer"
+                }
+              }
+            ],
+            "confirmation": {
+              "at": "2026-12-28T11:59:00.000Z",
+              "deviceId": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "deviceName": "Phone",
+              "devicePairedAt": "2026-12-28T11:58:00.000Z"
+            },
+            "wontRun": null,
+            "state": "changed"
+          },
+          {
+            "id": "d",
+            "title": "Tickets",
+            "changed": [],
+            "problem": "there is no folder at /config/plugins/d",
+            "folder": "/config/plugins/p",
+            "leadsTo": null,
+            "besideUnused": false,
+            "pages": [],
+            "parts": [],
+            "confirmation": {
+              "at": "2026-12-28T11:59:00.000Z",
+              "deviceId": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "deviceName": "Phone",
+              "devicePairedAt": "2026-12-28T11:58:00.000Z"
+            },
+            "wontRun": null,
+            "state": "missing"
+          },
+          {
+            "id": "e",
+            "title": null,
+            "changed": [],
+            "problem": "it has no plugin.toml",
+            "folder": null,
+            "leadsTo": null,
+            "besideUnused": false,
+            "pages": [],
+            "parts": [],
+            "confirmation": null,
+            "wontRun": null,
+            "state": "unusable"
+          },
+          {
+            "id": "f",
+            "title": "Tickets",
+            "changed": [],
+            "problem": null,
+            "folder": "/config/plugins/p",
+            "leadsTo": null,
+            "besideUnused": false,
+            "pages": [],
+            "parts": [],
+            "confirmation": null,
+            "wontRun": null,
+            "state": "stopped"
+          },
+          {
+            "id": "g",
+            "title": "Tickets",
+            "changed": [],
+            "problem": null,
+            "folder": "/config/plugins/p",
+            "leadsTo": null,
+            "besideUnused": false,
+            "pages": [],
+            "parts": [],
+            "confirmation": {
+              "at": "2026-12-28T11:59:00.000Z",
+              "deviceId": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "deviceName": "Phone",
+              "devicePairedAt": "2026-12-28T11:58:00.000Z"
+            },
+            "wontRun": "this plugin is for 0.1. This Bazhen takes 0.2: see docs/plugins.md",
+            "state": "confirmed"
+          }
+        ],
+        "changes": [
+          {
+            "id": "2",
+            "name": "b",
+            "stopped": true,
+            "folder": "/config/plugins/b",
+            "at": "2026-12-28T11:59:00.000Z",
+            "deviceId": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "deviceName": "Phone",
+            "devicePairedAt": "2026-12-28T11:58:00.000Z"
+          },
+          {
+            "id": "1",
+            "name": "b",
+            "stopped": false,
+            "folder": "/config/plugins/b",
+            "at": "2026-12-28T11:59:00.000Z",
+            "deviceId": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "deviceName": "Phone",
+            "devicePairedAt": "2026-12-28T11:58:00.000Z"
+          }
+        ]
+      }
+    },
+    "parsed": {
+      "fields": {
+        "problems": [
+          "can't read plugins/: EACCES"
+        ],
+        "more": 1
+      },
+      "lists": {
+        "plugins": [
+          {
+            "id": "a",
+            "title": "Tickets",
+            "state": "waiting",
+            "changed": [],
+            "problem": null,
+            "folder": "/config/plugins/p",
+            "leadsTo": null,
+            "besideUnused": false,
+            "pages": [],
+            "parts": [
+              {
+                "name": "links",
+                "run": "links.sh",
+                "timeLimitSeconds": 60,
+                "lastRun": null
+              }
+            ],
+            "confirmation": null,
+            "wontRun": null
+          },
+          {
+            "id": "b",
+            "title": "Tickets",
+            "state": "confirmed",
+            "changed": [],
+            "problem": null,
+            "folder": "/config/plugins/p",
+            "leadsTo": null,
+            "besideUnused": false,
+            "pages": [
+              "website/status.html"
+            ],
+            "parts": [
+              {
+                "name": "links",
+                "run": "links.sh",
+                "timeLimitSeconds": 60,
+                "lastRun": {
+                  "at": "2026-12-28T12:00:00.000Z",
+                  "problem": null
+                }
+              }
+            ],
+            "confirmation": {
+              "at": "2026-12-28T11:59:00.000Z",
+              "deviceId": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "deviceName": "Phone",
+              "devicePairedAt": "2026-12-28T11:58:00.000Z"
+            },
+            "wontRun": null
+          },
+          {
+            "id": "c",
+            "title": "Tickets",
+            "state": "changed",
+            "changed": [
+              "files",
+              "folder",
+              "leads_to",
+              "pages"
+            ],
+            "problem": null,
+            "folder": "/config/plugins/p",
+            "leadsTo": "/work/c",
+            "besideUnused": true,
+            "pages": [],
+            "parts": [
+              {
+                "name": "links",
+                "run": "links.sh",
+                "timeLimitSeconds": 60,
+                "lastRun": {
+                  "at": "2026-12-28T12:00:00.000Z",
+                  "problem": "it exited with 1: no answer"
+                }
+              }
+            ],
+            "confirmation": {
+              "at": "2026-12-28T11:59:00.000Z",
+              "deviceId": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "deviceName": "Phone",
+              "devicePairedAt": "2026-12-28T11:58:00.000Z"
+            },
+            "wontRun": null
+          },
+          {
+            "id": "d",
+            "title": "Tickets",
+            "state": "missing",
+            "changed": [],
+            "problem": "there is no folder at /config/plugins/d",
+            "folder": "/config/plugins/p",
+            "leadsTo": null,
+            "besideUnused": false,
+            "pages": [],
+            "parts": [],
+            "confirmation": {
+              "at": "2026-12-28T11:59:00.000Z",
+              "deviceId": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "deviceName": "Phone",
+              "devicePairedAt": "2026-12-28T11:58:00.000Z"
+            },
+            "wontRun": null
+          },
+          {
+            "id": "e",
+            "title": null,
+            "state": "unusable",
+            "changed": [],
+            "problem": "it has no plugin.toml",
+            "folder": null,
+            "leadsTo": null,
+            "besideUnused": false,
+            "pages": [],
+            "parts": [],
+            "confirmation": null,
+            "wontRun": null
+          },
+          {
+            "id": "f",
+            "title": "Tickets",
+            "state": "stopped",
+            "changed": [],
+            "problem": null,
+            "folder": "/config/plugins/p",
+            "leadsTo": null,
+            "besideUnused": false,
+            "pages": [],
+            "parts": [],
+            "confirmation": null,
+            "wontRun": null
+          },
+          {
+            "id": "g",
+            "title": "Tickets",
+            "state": "confirmed",
+            "changed": [],
+            "problem": null,
+            "folder": "/config/plugins/p",
+            "leadsTo": null,
+            "besideUnused": false,
+            "pages": [],
+            "parts": [],
+            "confirmation": {
+              "at": "2026-12-28T11:59:00.000Z",
+              "deviceId": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "deviceName": "Phone",
+              "devicePairedAt": "2026-12-28T11:58:00.000Z"
+            },
+            "wontRun": "this plugin is for 0.1. This Bazhen takes 0.2: see docs/plugins.md"
+          }
+        ],
+        "changes": [
+          {
+            "id": "2",
+            "name": "b",
+            "stopped": true,
+            "folder": "/config/plugins/b",
+            "at": "2026-12-28T11:59:00.000Z",
+            "deviceId": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "deviceName": "Phone",
+            "devicePairedAt": "2026-12-28T11:58:00.000Z"
+          },
+          {
+            "id": "1",
+            "name": "b",
+            "stopped": false,
+            "folder": "/config/plugins/b",
+            "at": "2026-12-28T11:59:00.000Z",
+            "deviceId": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "deviceName": "Phone",
+            "devicePairedAt": "2026-12-28T11:58:00.000Z"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "no plugins",
+    "wire": {
+      "fields": {
+        "problems": [],
+        "more": 0
+      },
+      "lists": {
+        "plugins": [],
+        "changes": []
+      }
+    },
+    "parsed": {
+      "fields": {
+        "problems": [],
+        "more": 0
+      },
+      "lists": {
+        "plugins": [],
+        "changes": []
+      }
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "fields": {
+        "problems": [
+          "can't read plugins/: EACCES"
+        ],
+        "more": 1,
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "lists": {
+        "plugins": [
+          {
+            "id": "a",
+            "title": "Tickets",
+            "changed": [],
+            "problem": null,
+            "folder": "/config/plugins/p",
+            "leadsTo": null,
+            "besideUnused": false,
+            "pages": [],
+            "parts": [
+              {
+                "name": "links",
+                "run": "links.sh",
+                "timeLimitSeconds": 60,
+                "lastRun": null,
+                "fieldFromANewerDaemon": {
+                  "any": [
+                    1
+                  ]
+                }
+              }
+            ],
+            "confirmation": null,
+            "wontRun": null,
+            "state": "waiting",
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          {
+            "id": "b",
+            "title": "Tickets",
+            "changed": [],
+            "problem": null,
+            "folder": "/config/plugins/p",
+            "leadsTo": null,
+            "besideUnused": false,
+            "pages": [
+              "website/status.html"
+            ],
+            "parts": [
+              {
+                "name": "links",
+                "run": "links.sh",
+                "timeLimitSeconds": 60,
+                "lastRun": {
+                  "at": "2026-12-28T12:00:00.000Z",
+                  "problem": null,
+                  "fieldFromANewerDaemon": {
+                    "any": [
+                      1
+                    ]
+                  }
+                },
+                "fieldFromANewerDaemon": {
+                  "any": [
+                    1
+                  ]
+                }
+              }
+            ],
+            "confirmation": {
+              "at": "2026-12-28T11:59:00.000Z",
+              "deviceId": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "deviceName": "Phone",
+              "devicePairedAt": "2026-12-28T11:58:00.000Z",
+              "fieldFromANewerDaemon": {
+                "any": [
+                  1
+                ]
+              }
+            },
+            "wontRun": null,
+            "state": "confirmed",
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          {
+            "id": "c",
+            "title": "Tickets",
+            "changed": [
+              "files",
+              "folder",
+              "leads_to",
+              "pages"
+            ],
+            "problem": null,
+            "folder": "/config/plugins/p",
+            "leadsTo": "/work/c",
+            "besideUnused": true,
+            "pages": [],
+            "parts": [
+              {
+                "name": "links",
+                "run": "links.sh",
+                "timeLimitSeconds": 60,
+                "lastRun": {
+                  "at": "2026-12-28T12:00:00.000Z",
+                  "problem": "it exited with 1: no answer",
+                  "fieldFromANewerDaemon": {
+                    "any": [
+                      1
+                    ]
+                  }
+                },
+                "fieldFromANewerDaemon": {
+                  "any": [
+                    1
+                  ]
+                }
+              }
+            ],
+            "confirmation": {
+              "at": "2026-12-28T11:59:00.000Z",
+              "deviceId": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "deviceName": "Phone",
+              "devicePairedAt": "2026-12-28T11:58:00.000Z",
+              "fieldFromANewerDaemon": {
+                "any": [
+                  1
+                ]
+              }
+            },
+            "wontRun": null,
+            "state": "changed",
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          {
+            "id": "d",
+            "title": "Tickets",
+            "changed": [],
+            "problem": "there is no folder at /config/plugins/d",
+            "folder": "/config/plugins/p",
+            "leadsTo": null,
+            "besideUnused": false,
+            "pages": [],
+            "parts": [],
+            "confirmation": {
+              "at": "2026-12-28T11:59:00.000Z",
+              "deviceId": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "deviceName": "Phone",
+              "devicePairedAt": "2026-12-28T11:58:00.000Z",
+              "fieldFromANewerDaemon": {
+                "any": [
+                  1
+                ]
+              }
+            },
+            "wontRun": null,
+            "state": "missing",
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          {
+            "id": "e",
+            "title": null,
+            "changed": [],
+            "problem": "it has no plugin.toml",
+            "folder": null,
+            "leadsTo": null,
+            "besideUnused": false,
+            "pages": [],
+            "parts": [],
+            "confirmation": null,
+            "wontRun": null,
+            "state": "unusable",
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          {
+            "id": "f",
+            "title": "Tickets",
+            "changed": [],
+            "problem": null,
+            "folder": "/config/plugins/p",
+            "leadsTo": null,
+            "besideUnused": false,
+            "pages": [],
+            "parts": [],
+            "confirmation": null,
+            "wontRun": null,
+            "state": "stopped",
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          {
+            "id": "g",
+            "title": "Tickets",
+            "changed": [],
+            "problem": null,
+            "folder": "/config/plugins/p",
+            "leadsTo": null,
+            "besideUnused": false,
+            "pages": [],
+            "parts": [],
+            "confirmation": {
+              "at": "2026-12-28T11:59:00.000Z",
+              "deviceId": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "deviceName": "Phone",
+              "devicePairedAt": "2026-12-28T11:58:00.000Z",
+              "fieldFromANewerDaemon": {
+                "any": [
+                  1
+                ]
+              }
+            },
+            "wontRun": "this plugin is for 0.1. This Bazhen takes 0.2: see docs/plugins.md",
+            "state": "confirmed",
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          }
+        ],
+        "changes": [
+          {
+            "id": "2",
+            "name": "b",
+            "stopped": true,
+            "folder": "/config/plugins/b",
+            "at": "2026-12-28T11:59:00.000Z",
+            "deviceId": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "deviceName": "Phone",
+            "devicePairedAt": "2026-12-28T11:58:00.000Z",
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          {
+            "id": "1",
+            "name": "b",
+            "stopped": false,
+            "folder": "/config/plugins/b",
+            "at": "2026-12-28T11:59:00.000Z",
+            "deviceId": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "deviceName": "Phone",
+            "devicePairedAt": "2026-12-28T11:58:00.000Z",
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          }
+        ],
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "fields": {
+        "problems": [
+          "can't read plugins/: EACCES"
+        ],
+        "more": 1
+      },
+      "lists": {
+        "plugins": [
+          {
+            "id": "a",
+            "title": "Tickets",
+            "state": "waiting",
+            "changed": [],
+            "problem": null,
+            "folder": "/config/plugins/p",
+            "leadsTo": null,
+            "besideUnused": false,
+            "pages": [],
+            "parts": [
+              {
+                "name": "links",
+                "run": "links.sh",
+                "timeLimitSeconds": 60,
+                "lastRun": null
+              }
+            ],
+            "confirmation": null,
+            "wontRun": null
+          },
+          {
+            "id": "b",
+            "title": "Tickets",
+            "state": "confirmed",
+            "changed": [],
+            "problem": null,
+            "folder": "/config/plugins/p",
+            "leadsTo": null,
+            "besideUnused": false,
+            "pages": [
+              "website/status.html"
+            ],
+            "parts": [
+              {
+                "name": "links",
+                "run": "links.sh",
+                "timeLimitSeconds": 60,
+                "lastRun": {
+                  "at": "2026-12-28T12:00:00.000Z",
+                  "problem": null
+                }
+              }
+            ],
+            "confirmation": {
+              "at": "2026-12-28T11:59:00.000Z",
+              "deviceId": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "deviceName": "Phone",
+              "devicePairedAt": "2026-12-28T11:58:00.000Z"
+            },
+            "wontRun": null
+          },
+          {
+            "id": "c",
+            "title": "Tickets",
+            "state": "changed",
+            "changed": [
+              "files",
+              "folder",
+              "leads_to",
+              "pages"
+            ],
+            "problem": null,
+            "folder": "/config/plugins/p",
+            "leadsTo": "/work/c",
+            "besideUnused": true,
+            "pages": [],
+            "parts": [
+              {
+                "name": "links",
+                "run": "links.sh",
+                "timeLimitSeconds": 60,
+                "lastRun": {
+                  "at": "2026-12-28T12:00:00.000Z",
+                  "problem": "it exited with 1: no answer"
+                }
+              }
+            ],
+            "confirmation": {
+              "at": "2026-12-28T11:59:00.000Z",
+              "deviceId": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "deviceName": "Phone",
+              "devicePairedAt": "2026-12-28T11:58:00.000Z"
+            },
+            "wontRun": null
+          },
+          {
+            "id": "d",
+            "title": "Tickets",
+            "state": "missing",
+            "changed": [],
+            "problem": "there is no folder at /config/plugins/d",
+            "folder": "/config/plugins/p",
+            "leadsTo": null,
+            "besideUnused": false,
+            "pages": [],
+            "parts": [],
+            "confirmation": {
+              "at": "2026-12-28T11:59:00.000Z",
+              "deviceId": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "deviceName": "Phone",
+              "devicePairedAt": "2026-12-28T11:58:00.000Z"
+            },
+            "wontRun": null
+          },
+          {
+            "id": "e",
+            "title": null,
+            "state": "unusable",
+            "changed": [],
+            "problem": "it has no plugin.toml",
+            "folder": null,
+            "leadsTo": null,
+            "besideUnused": false,
+            "pages": [],
+            "parts": [],
+            "confirmation": null,
+            "wontRun": null
+          },
+          {
+            "id": "f",
+            "title": "Tickets",
+            "state": "stopped",
+            "changed": [],
+            "problem": null,
+            "folder": "/config/plugins/p",
+            "leadsTo": null,
+            "besideUnused": false,
+            "pages": [],
+            "parts": [],
+            "confirmation": null,
+            "wontRun": null
+          },
+          {
+            "id": "g",
+            "title": "Tickets",
+            "state": "confirmed",
+            "changed": [],
+            "problem": null,
+            "folder": "/config/plugins/p",
+            "leadsTo": null,
+            "besideUnused": false,
+            "pages": [],
+            "parts": [],
+            "confirmation": {
+              "at": "2026-12-28T11:59:00.000Z",
+              "deviceId": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "deviceName": "Phone",
+              "devicePairedAt": "2026-12-28T11:58:00.000Z"
+            },
+            "wontRun": "this plugin is for 0.1. This Bazhen takes 0.2: see docs/plugins.md"
+          }
+        ],
+        "changes": [
+          {
+            "id": "2",
+            "name": "b",
+            "stopped": true,
+            "folder": "/config/plugins/b",
+            "at": "2026-12-28T11:59:00.000Z",
+            "deviceId": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "deviceName": "Phone",
+            "devicePairedAt": "2026-12-28T11:58:00.000Z"
+          },
+          {
+            "id": "1",
+            "name": "b",
+            "stopped": false,
+            "folder": "/config/plugins/b",
+            "at": "2026-12-28T11:59:00.000Z",
+            "deviceId": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "deviceName": "Phone",
+            "devicePairedAt": "2026-12-28T11:58:00.000Z"
+          }
+        ]
+      }
+    }
+  }
+]

@@ -2,7 +2,7 @@
 
 use std::fs::{self, DirBuilder};
 use std::io::Read;
-use std::os::unix::fs::DirBuilderExt as _;
+use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -1832,6 +1832,19 @@ impl Drop for Daemon {
         }
         let _ = self.close_holders();
         let _ = self.stop_codex();
+        let _ = open_folders(&self.home.join("data/plugins"));
         let _ = fs::remove_dir_all(&self.home);
     }
+}
+
+/// Makes `dir` and each folder in it one that can be cleared: the copies of plugins are read-only.
+fn open_folders(dir: &Path) -> std::io::Result<()> {
+    fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        if entry.file_type()?.is_dir() {
+            open_folders(&entry.path())?;
+        }
+    }
+    Ok(())
 }

@@ -35,7 +35,7 @@ impl Folder {
 
     /// How many files it is read with, or why it isn't.
     fn count(&self) -> Result<usize, String> {
-        self.read().map(|plugin| plugin.files.len())
+        self.read().map(|plugin| plugin.whole.files.len())
     }
 }
 
@@ -57,6 +57,7 @@ fn reads_each_file_below_it_with_its_text_and_mark() {
     folder.put("lib/words.txt", "é\n".as_bytes());
     let plugin = folder.read().unwrap();
     let files: Vec<_> = plugin
+        .whole
         .files
         .iter()
         .map(|(path, file)| (path.as_str(), file.text.as_str(), file.is_program))
@@ -69,7 +70,7 @@ fn reads_each_file_below_it_with_its_text_and_mark() {
             ("send.sh", SEND, true),
         ]
     );
-    assert_eq!((plugin.title.as_str(), plugin.leads_to), ("T", None));
+    assert_eq!((plugin.title.as_str(), plugin.whole.leads_to), ("T", None));
 }
 
 #[test]
@@ -148,8 +149,8 @@ fn follows_the_folder_itself_and_says_where_it_leads() {
     let link = folder.at("link");
     symlink(folder.at("p"), &link).unwrap();
     let plugin = plugin_in("p", &link, &[], &KNOWN).unwrap();
-    assert_eq!(plugin.folder, link.to_str().unwrap());
-    assert_eq!(plugin.leads_to.as_deref(), folder.at("p").to_str());
+    assert_eq!(plugin.whole.folder, link.to_str().unwrap());
+    assert_eq!(plugin.whole.leads_to.as_deref(), folder.at("p").to_str());
     fs::remove_dir_all(folder.at("p")).unwrap();
     let gone = format!("there is no folder at {}", link.display());
     assert_eq!(plugin_in("p", &link, &[], &KNOWN), Err(gone));
@@ -251,20 +252,17 @@ fn no_text_passes_for_the_start_of_another_file() {
         is_program: false,
     };
     let with = |files: &[(&str, &str)]| {
-        let plugin = Plugin {
-            title: String::new(),
-            parts: Vec::new(),
+        let plugin = WholePlugin {
+            name: "p".to_owned(),
             folder: "/p".to_owned(),
             leads_to: None,
             files: files
                 .iter()
                 .map(|&(path, text)| (path.to_owned(), file(text)))
                 .collect(),
-            passed_over: Vec::new(),
             pages: Vec::new(),
-            fingerprint: String::new(),
         };
-        fingerprint("p", &plugin)
+        fingerprint(&plugin)
     };
     assert_ne!(with(&[("a", "x0:1:b1:y")]), with(&[("a", "x"), ("b", "y")]));
     assert_ne!(with(&[("a", "bc")]), with(&[("ab", "c")]));
@@ -291,7 +289,7 @@ fn the_example_jira_links_can_be_used_and_holds_two_files() {
     let folder = examples.canonicalize().unwrap().join("jira-links");
     let plugin = plugin_in("jira-links", &folder, &[], &[links]);
     let holds = plugin.map(|plugin| {
-        let files: Vec<_> = plugin.files.into_keys().collect();
+        let files: Vec<_> = plugin.whole.files.into_keys().collect();
         (plugin.parts[0].run.clone(), files, plugin.passed_over)
     });
     let files = vec!["links.sh".to_owned(), ABOUT.to_owned()];

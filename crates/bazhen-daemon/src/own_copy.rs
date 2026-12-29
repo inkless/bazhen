@@ -4,6 +4,7 @@
 //! time limit.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::ffi::OsString;
 use std::fs::{Metadata, Permissions, symlink_metadata};
 use std::io::{ErrorKind, Write as _};
 use std::os::unix::fs::{
@@ -14,7 +15,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use bazhen_client::{errno_name, read_regular};
-use bazhen_host_guard::{Ended, OUTPUT_MAX, Ran, run_fed};
+use bazhen_host_guard::{Ended, Ran, run_fed};
 use bazhen_protocol::programs::{PROGRAM_TEXT_MAX, TryProgramResponse};
 use tokio::process::Command;
 
@@ -34,7 +35,7 @@ pub(crate) const BUSY: Duration = Duration::from_millis(200);
 /// A file of a copy.
 #[derive(Clone, Copy)]
 pub(crate) struct CopyFile<'a> {
-    /// Its path in the copy's folder: names alone, none of them `..`.
+    /// Its path in the copy's folder: names alone.
     pub(crate) path: &'a str,
     pub(crate) text: &'a str,
     pub(crate) is_program: bool,
@@ -43,6 +44,13 @@ pub(crate) struct CopyFile<'a> {
 impl CopyFile<'_> {
     const fn mode(&self) -> u32 {
         if self.is_program { 0o500 } else { 0o400 }
+    }
+
+    /// Whether its path stays in the copy's folder, wherever it was read from.
+    fn is_within(&self) -> bool {
+        self.path
+            .split('/')
+            .all(|name| !["", ".", ".."].contains(&name))
     }
 }
 
@@ -84,6 +92,8 @@ pub(crate) struct Ready {
 pub(crate) enum CopyError {
     #[error("can't clear the folder of {name}: {err}")]
     Uncleared { name: String, err: std::io::Error },
+    #[error("a file of {0} has a path that isn't one in its folder")]
+    Outside(String),
     #[error("can't copy {name}: {err}")]
     Unwritten { name: String, err: std::io::Error },
     #[error("the copy of {0} isn't what was confirmed")]
@@ -123,26 +133,34 @@ impl Copies {
         }
     }
 
+    /// The same, each run given `value` as `name` beside what it has of the user's.
+    pub(crate) fn given(mut self, name: &str, value: &str) -> Self {
+        self.env.insert(OsString::from(name), OsString::from(value));
+        self
+    }
+
     /// The turn to run `name`, which one run at a time holds.
     pub(crate) fn turn(&self, name: &str) -> Arc<tokio::sync::Mutex<()>> {
         let mut turns = self.turns.lock().unwrap_or_else(PoisonError::into_inner);
         Arc::clone(turns.entry(name.to_owned()).or_default())
     }
 
-    /// Runs the program of a copy with `input` on its stdin, for at most `limit`. `ready` makes the
+    /// Runs the program of a copy with `input` on its stdin, for at most `limit`, and keeps the first
+    /// `kept` bytes of each thing it prints. `ready` makes the
     /// copy ready and says where the program is; it is asked before each start. Dropping what this
     /// answers ends the run.
     pub(crate) async fn run<E, F: Future<Output = Result<PathBuf, E>>>(
         &self,
         input: &[u8],
         limit: Duration,
+        kept: usize,
         ready: impl Fn() -> F,
     ) -> Result<TryProgramResponse, E> {
         let start = |program: PathBuf| {
             let mut command = Command::new(program);
             // Not the copy's folder: what a run wrote there would go at the next one's start.
             command.env_clear().envs(&self.env).current_dir("/");
-            run_fed(command, input, OUTPUT_MAX, limit)
+            run_fed(command, input, kept, limit)
         };
         let mut ran = start(ready().await?).await;
         if matches!(&ran, Ok(Ran { ended: Ended::Unstarted(err), .. })
@@ -157,6 +175,9 @@ impl Copies {
     /// The copy of what is `meant`, alone in its folder. One whose files are as they should be is
     /// never written again, as a run of it may be under way: what lies beside them goes.
     pub(crate) fn ready(&self, meant: &Meant<'_>) -> Result<Ready, CopyError> {
+        if !meant.files.iter().all(CopyFile::is_within) {
+            return Err(CopyError::Outside(meant.name.to_owned()));
+        }
         let folder = self.folder.join(meant.folder);
         let _writing = self.writing.lock().unwrap_or_else(PoisonError::into_inner);
         // Before a copy in it counts as good: in place of the folder, a link leads to another's.

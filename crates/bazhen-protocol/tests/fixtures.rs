@@ -50,6 +50,7 @@ use bazhen_protocol::notices::{
     DismissNoticeResponse, FileTicketResponse, PAIRING_ALPHABET, PAIRING_CODE_LENGTH, PairRequest,
     PairResponse, PairingCodeResponse, PassResponse, RevokeDeviceResponse,
 };
+use bazhen_protocol::plugins::{ConfirmPluginRequest, PluginOffer};
 use bazhen_protocol::presets::{PresetsResponse, StartTextsResponse};
 use bazhen_protocol::programs::{
     ConfirmProgramRequest, ProgramOffer, SwitchApproverRequest, SwitchApproverResponse,
@@ -77,9 +78,9 @@ use bazhen_protocol::told::AgentToldResponse;
 use bazhen_protocol::views::{
     AgentArgs, AgentListArgs, AgentListView, AgentNamesArgs, AgentNamesView, AgentPage,
     ComputersArgs, ComputersView, ConfigArgs, ConfigView, KeysArgs, KeysView, NeedsYouArgs,
-    NeedsYouView, ProgramsArgs, ProgramsView, RecentFoldersArgs, RecentFoldersView,
-    ReopenNeedRequest, ReopenNeedResponse, ShellArgs, ShellListArgs, ShellListView, ShellPage,
-    ThemeArgs, ThemeView, ViewClientFrame, ViewResponse, ViewServerFrame,
+    NeedsYouView, PluginsArgs, PluginsView, ProgramsArgs, ProgramsView, RecentFoldersArgs,
+    RecentFoldersView, ReopenNeedRequest, ReopenNeedResponse, ShellArgs, ShellListArgs,
+    ShellListView, ShellPage, ThemeArgs, ThemeView, ViewClientFrame, ViewResponse, ViewServerFrame,
 };
 use bazhen_protocol::waits::{AgentCondition, ShellCondition, WaitRequest, WaitResponse};
 use bazhen_protocol::wire;
@@ -387,6 +388,11 @@ const MESSAGES: &[(&str, RoundTrip)] = &[
         round_trips::<DismissAttentionResponse>,
     ),
     (
+        "ConfirmPluginRequest",
+        round_trips_at_edge::<ConfirmPluginRequest>,
+    ),
+    ("PluginOffer", round_trips::<PluginOffer>),
+    (
         "ConfirmProgramRequest",
         round_trips_at_edge::<ConfirmProgramRequest>,
     ),
@@ -568,6 +574,8 @@ const MESSAGES: &[(&str, RoundTrip)] = &[
     ("ConfigView", round_trips::<ConfigView>),
     ("ComputersArgs", round_trips::<ComputersArgs>),
     ("ComputersView", round_trips::<ComputersView>),
+    ("PluginsArgs", round_trips::<PluginsArgs>),
+    ("PluginsView", round_trips::<PluginsView>),
     ("ProgramsArgs", round_trips::<ProgramsArgs>),
     ("ProgramsView", round_trips::<ProgramsView>),
     ("RecentFoldersArgs", round_trips::<RecentFoldersArgs>),

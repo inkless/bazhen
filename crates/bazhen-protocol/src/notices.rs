@@ -21,6 +21,10 @@ pub const PROGRAM_CONFIRMED: &str = "program_confirmed";
 pub const PROGRAM_STOPPED: &str = "program_stopped";
 pub const PROGRAM_FAILED: &str = "program_failed";
 pub const ASKED_CHANGED: &str = "asked_changed";
+/// The same of a plugin; and one that was confirmed doesn't run any more, or fails at what it is for.
+pub const PLUGIN_CONFIRMED: &str = "plugin_confirmed";
+pub const PLUGIN_STOPPED: &str = "plugin_stopped";
+pub const PLUGIN_FAILED: &str = "plugin_failed";
 
 /// Why a notice closed: the human put it away, or, in events from when a pairing opened one, the
 /// device it was about was revoked.

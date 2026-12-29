@@ -12,8 +12,8 @@ use bazhen_protocol::mail::{
 };
 use bazhen_protocol::mail_events::{ApprovalDecision, AttentionAnswered};
 use bazhen_protocol::notices::{
-    ASKED_CHANGED, NoticeCloseReason, NoticeCloser, PROGRAM_CONFIRMED, PROGRAM_FAILED,
-    PROGRAM_STOPPED,
+    ASKED_CHANGED, NoticeCloseReason, NoticeCloser, PLUGIN_CONFIRMED, PLUGIN_FAILED,
+    PLUGIN_STOPPED, PROGRAM_CONFIRMED, PROGRAM_FAILED, PROGRAM_STOPPED,
 };
 use bazhen_protocol::programs::APPROVER;
 use bazhen_protocol::views::{
@@ -592,6 +592,9 @@ fn notice_need(row: NoticeRow, viewer: ViewerClass) -> Result<Need, ViewError> {
         PROGRAM_CONFIRMED => ("Program confirmed", Tone::Caution),
         PROGRAM_STOPPED => ("Program stopped", Tone::Caution),
         PROGRAM_FAILED => ("Program failed", Tone::Danger),
+        PLUGIN_CONFIRMED => ("Plugin confirmed", Tone::Caution),
+        PLUGIN_STOPPED => ("Plugin stopped", Tone::Caution),
+        PLUGIN_FAILED => ("Plugin failed", Tone::Danger),
         ASKED_CHANGED => ("Who is asked", Tone::Caution),
         _ => ("Notice", Tone::Neutral),
     };

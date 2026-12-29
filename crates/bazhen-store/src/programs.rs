@@ -202,12 +202,12 @@ fn record(
 }
 
 /// A device that is paired now.
-struct Paired {
-    name: String,
-    paired_at: String,
+pub(crate) struct Paired {
+    pub(crate) name: String,
+    pub(crate) paired_at: String,
 }
 
-fn paired(w: &Writer<'_>, device: &DeviceId) -> rusqlite::Result<Option<Paired>> {
+pub(crate) fn paired(w: &Writer<'_>, device: &DeviceId) -> rusqlite::Result<Option<Paired>> {
     w.connection()
         .query_row(
             "SELECT name, paired_at FROM devices WHERE id = ? AND revoked_at IS NULL",
@@ -223,7 +223,7 @@ fn paired(w: &Writer<'_>, device: &DeviceId) -> rusqlite::Result<Option<Paired>>
 }
 
 /// Opens the notice of `kind` that `by` made `change`; its event's id.
-fn tell(
+pub(crate) fn tell(
     w: &Writer<'_>,
     kind: &str,
     change: &str,

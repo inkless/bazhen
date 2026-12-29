@@ -25,6 +25,7 @@ mod agent;
 mod agent_list;
 mod agent_names;
 mod computers;
+mod plugins;
 mod programs;
 mod recent_folders;
 mod shell;
@@ -58,6 +59,10 @@ pub use config::{
 pub use keys::{
     KEY_ACTIONS_MAX, KEY_CHORDS_MAX, KEY_PROBLEMS_SHOWN, KEYS, KeyBindingRow, KeyProblemRow,
     KeyTextRow, KeysArgs, KeysFields, KeysLists, KeysView,
+};
+pub use plugins::{
+    PLUGIN_CHANGES_SHOWN, PLUGINS, PluginChangeRow, PluginChanged, PluginPartRow, PluginRow,
+    PluginRun, PluginState, PluginsArgs, PluginsFields, PluginsLists, PluginsView,
 };
 pub use programs::{
     PROGRAM_CHANGES_SHOWN, PROGRAMS, ProgramChangeRow, ProgramConfirmation, ProgramPart,
