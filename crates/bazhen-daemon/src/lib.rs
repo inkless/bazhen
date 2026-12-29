@@ -92,6 +92,7 @@ mod worktree_routes;
 mod worktrees;
 mod writer;
 
+pub use bazhen_client::layout::version;
 pub use channel::{reconnect, rpc};
 pub use run::run;
 pub use stream::said;

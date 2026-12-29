@@ -5,6 +5,9 @@
 set -eu
 cd "$(dirname "$0")/.."
 page=crates/bazhen-daemon/page.pack
+# Before the page is put there: git keeps that file, and would call the checkout changed.
+BAZHEN_COMMIT=$(scripts/commit.sh)
+export BAZHEN_COMMIT
 
 empty() {
   : >"$page"

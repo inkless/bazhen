@@ -327,6 +327,12 @@ impl Shared {
         self
     }
 
+    /// The same, saying it is the build `version`.
+    pub(crate) fn with_version(mut self, version: &str) -> Self {
+        version.clone_into(&mut Arc::make_mut(&mut self.health).app_version);
+        self
+    }
+
     /// The same, saying in health that `address` serves loopback HTTP, the web client's page with it.
     pub(crate) fn with_page(mut self, address: std::net::SocketAddr) -> Self {
         Arc::make_mut(&mut self.health).page = Some(format!("http://{address}"));

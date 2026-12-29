@@ -3,6 +3,9 @@ members = ["crates/*"]
 resolver = "3"
 
 [workspace.package]
+# What Bazhen says its version is, which the programs that say it take from here: `-dev` between
+# releases, and a release without it.
+version = "0.1.0-dev"
 edition = "2024"
 rust-version = "1.100"
 publish = false

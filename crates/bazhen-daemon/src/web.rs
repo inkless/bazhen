@@ -21,6 +21,7 @@ use axum::body::Body;
 use axum::extract::Request;
 use axum::http::{Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
+use bazhen_client::layout::{Layout, Reader, broken};
 use bazhen_fs_trust::{Refused, Untrusted, Writers, ancestry_refusal, untrusted};
 use bazhen_protocol::nullable::Nullable;
 
@@ -29,8 +30,10 @@ use packed::Packed;
 /// What the page answers when there is no bundle to serve.
 pub(crate) const NOT_BUILT: &str = "The web app isn't built. Run `make build`, then reload.";
 
-/// Why a daemon that carries a build serves none.
-const UNREADABLE: &str = "the build in the daemon's program can't be read";
+/// The same from an install, whose page is in the daemon's program. It names no folder, as anyone who
+/// can reach the page reads it.
+const NO_PAGE: &str = "This install of Bazhen has no page in it, so it is broken. Install Bazhen \
+                       again, then reload.";
 
 /// The first segments of a path the app never takes: the API's, and the file grants'. Matched as
 /// sent, as the router matches them: any other spelling reaches no route, and loads the app.
@@ -50,8 +53,8 @@ const HEADERS: [(&str, &str); 3] = [
     ("content-security-policy", "frame-ancestors 'none'"),
 ];
 
-/// The web client: the build this program carries, or else, in a checkout, where `make build` leaves
-/// it: `apps/web/dist` in the checkout whose
+/// The web client: the build this program carries, or else none in an install, and in a checkout the
+/// one where `make build` leaves it: `apps/web/dist` in the checkout whose
 /// `target/<profile>` this binary runs from, served only while no one but `uid` can change it.
 ///
 /// Whoever else could write what the page serves would run their script on the daemon's own
@@ -71,6 +74,8 @@ pub(crate) struct Bundle {
     found: Option<String>,
     /// The build the daemon carries, which it serves in place of whatever `dist` holds.
     carried: Option<Carried>,
+    /// The daemon's program, in an install that carries no build: then no folder is looked at.
+    pageless: Option<PathBuf>,
 }
 
 /// A build the daemon carries in its own program: only who can change the program can change it, so
@@ -88,12 +93,20 @@ pub(crate) enum State {
     Unbuilt,
     /// There is a build, but someone besides the daemon's user could change it: why, and the fix.
     Refused(String),
+    /// The install is broken: what shows it.
+    Broken(String),
 }
 
 impl Bundle {
     pub(crate) fn of(exe: &Path, uid: u32) -> Self {
         if let Some(pack) = packed::in_program() {
             return Self::carried(exe, pack);
+        }
+        if Layout::of(exe).is_install() {
+            return Self {
+                pageless: Some(exe.to_owned()),
+                ..Self::nowhere()
+            };
         }
         let checkout = exe
             .ancestors()
@@ -111,28 +124,48 @@ impl Bundle {
             checkout,
             uid,
             carried: None,
+            pageless: None,
+        }
+    }
+
+    /// A bundle of no folder.
+    fn nowhere() -> Self {
+        Self {
+            checkout: PathBuf::new(),
+            dist: PathBuf::new(),
+            uid: 0,
+            found: None,
+            carried: None,
+            pageless: None,
         }
     }
 
     /// The build `pack` holds, which the daemon that runs from `program` carries.
     fn carried(program: &Path, pack: Arc<dyn Packed>) -> Self {
         Self {
-            checkout: PathBuf::new(),
-            dist: PathBuf::new(),
-            uid: 0,
-            found: None,
             carried: Some(Carried {
                 program: program.to_path_buf(),
                 pack,
             }),
+            ..Self::nowhere()
         }
     }
 
     /// Where the build is, as the log and doctor name it: its folder, or the program it is in.
     pub(crate) fn place(&self) -> &Path {
-        self.carried
-            .as_ref()
-            .map_or_else(|| self.dist(), |carried| &carried.program)
+        let carried = self.carried.as_ref().map(|carried| &carried.program);
+        carried
+            .or(self.pageless.as_ref())
+            .map_or_else(|| self.dist(), PathBuf::as_path)
+    }
+
+    /// What the page says while there is none to serve.
+    fn no_page(&self) -> &'static str {
+        if self.carried.is_some() || self.pageless.is_some() {
+            NO_PAGE
+        } else {
+            NOT_BUILT
+        }
     }
 
     pub(crate) fn dist(&self) -> &Path {
@@ -145,8 +178,14 @@ impl Bundle {
             return if carried.pack.has_page() {
                 State::Served
             } else {
-                State::Refused(UNREADABLE.to_owned())
+                State::Broken(format!(
+                    "the page in {} can't be read",
+                    carried.program.display()
+                ))
             };
+        }
+        if let Some(program) = &self.pageless {
+            return State::Broken(format!("{} has no page in it", program.display()));
         }
         if std::fs::symlink_metadata(&self.dist)
             .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
@@ -168,6 +207,9 @@ impl Bundle {
     pub(crate) fn build(&self) -> Option<String> {
         if let Some(carried) = &self.carried {
             return carried.pack.build();
+        }
+        if self.pageless.is_some() {
+            return None;
         }
         named(&self.dist)
             .filter(|build| self.found.as_ref() == Some(build) && self.state() == State::Served)
@@ -236,6 +278,7 @@ pub(crate) fn app(bundle: &Bundle, state: &State) -> (Nullable<String>, Option<S
         ),
         State::Unbuilt => (Nullable::Null, None),
         State::Refused(why) => (Nullable::Null, Some(why.clone())),
+        State::Broken(what) => (Nullable::Null, Some(broken(what, Reader::Person))),
     }
 }
 
@@ -245,6 +288,7 @@ pub(crate) async fn page(bundle: Arc<Bundle>, request: Request) -> Response {
     if !matches!(*request.method(), Method::GET | Method::HEAD) || ROUTED.contains(&first(&path)) {
         return crate::routes::not_found();
     }
+    let no_page = bundle.no_page();
     match tokio::task::spawn_blocking(move || look(&bundle, &path)).await {
         Ok(Page::File { body, kind, asset }) => {
             let cache = if asset {
@@ -264,7 +308,7 @@ pub(crate) async fn page(bundle: Arc<Bundle>, request: Request) -> Response {
             StatusCode::NOT_FOUND,
             HEADERS,
             [(header::CONTENT_TYPE, "text/plain; charset=UTF-8")],
-            NOT_BUILT,
+            no_page,
         )
             .into_response(),
         Err(err) => crate::routes::internal(&crate::joined::said(&err)),
@@ -1118,6 +1162,24 @@ mod tests {
     }
 
     #[test]
+    fn an_install_without_its_page_says_it_is_broken_and_looks_at_no_folder_for_one() {
+        // Where a checkout's daemon would find a build: three folders up.
+        let dir = TempDir::new("web-install");
+        build(&dir.path().join("apps/web/dist"));
+        let program = dir.path().join("tools/bazhen/bazhen-daemon");
+        let bundle = Bundle::of(&program, me());
+        let (page, doctor) = seen(&bundle);
+        let why = format!(
+            "{} has no page in it, so this install of Bazhen is broken: install Bazhen again",
+            program.display()
+        );
+        assert_eq!(
+            (page.status, page.body.as_str(), bundle.build(), doctor),
+            (404, NO_PAGE, None, (Nullable::Null, Some(why)))
+        );
+    }
+
+    #[test]
     fn names_the_bundle_to_doctor_once_it_is_built_and_null_before() {
         let (dir, empty) = (TempDir::new("web"), TempDir::new("web-unbuilt"));
         let (built, none) = (at(&bundle(&dir)), at(&unbuilt(&empty)));
@@ -1374,7 +1436,15 @@ mod tests {
     #[test]
     fn serves_no_page_from_a_pack_it_cant_read_and_says_so_to_doctor() {
         let bundle = Bundle::carried(Path::new(PROGRAM), packed::read(b"not a pack".to_vec()));
-        assert_eq!(seen(&bundle), refused(UNREADABLE));
+        let (page, doctor) = seen(&bundle);
+        let why = format!(
+            "the page in {PROGRAM} can't be read, so this install of Bazhen is broken: install \
+             Bazhen again"
+        );
+        assert_eq!(
+            (page.status, page.body.as_str(), doctor),
+            (404, NO_PAGE, (Nullable::Null, Some(why)))
+        );
     }
 
     #[test]

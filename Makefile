@@ -399,14 +399,15 @@ bench-hook: ## Time the hook client: ARGS='[client]'
 capped: ## Any command under a memory and time cap: ARGS='<command>'
 	exec scripts/xtask.sh capped --memory 8G --time 120m -- $(value ARGS)
 
+# A build says the commit it was made from in its version, so one of another commit links it again.
 .PHONY: build-cli
 build-cli: ## The CLI's release build
-	exec cargo build --release --quiet --locked -p bazhen $(value ARGS)
+	exec env BAZHEN_COMMIT="$$(scripts/commit.sh)" cargo build --release --quiet --locked -p bazhen $(value ARGS)
 
 # The hook client beside it, which the daemon installs for agents and shells to run.
 .PHONY: build-daemon
 build-daemon: ## The Rust daemon's release build
-	exec cargo build --release --quiet --locked -p bazhen-daemon-bin -p bazhen-hook $(value ARGS)
+	exec env BAZHEN_COMMIT="$$(scripts/commit.sh)" cargo build --release --quiet --locked -p bazhen-daemon-bin -p bazhen-hook $(value ARGS)
 
 # The daemon as it is installed, its page in its own program: the web build, once it has passed the
 # kill check (scripts/page-check.ts). It takes the place of build-daemon's until that runs again.
@@ -425,8 +426,8 @@ build-engine: ## The holder engine's release build
 	exec cargo build --release --quiet --locked -p bazhen-holder-engine $(value ARGS)
 
 .PHONY: build-hook
-build-hook: ## The hook client and the peer reader's release builds
-	exec cargo build --release --quiet --locked -p bazhen-hook -p bazhen-peer $(value ARGS)
+build-hook: ## The hook client's release build
+	exec cargo build --release --quiet --locked -p bazhen-hook $(value ARGS)
 
 .PHONY: build-holder
 build-holder: ## The holder's, its engine's and the chaos tests' stand-in daemon's debug builds

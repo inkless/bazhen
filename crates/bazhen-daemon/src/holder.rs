@@ -2,10 +2,11 @@
 //! be written over, the runtime over it, and what `bazhen doctor` says of both.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 
+use bazhen_client::layout::{Layout, Reader};
 use bazhen_holder_proto::body::{
     Cols, Count, Generation, HistoryLines, Palette, Rows, Size, Theme,
 };
@@ -22,9 +23,9 @@ use bazhen_protocol::shells::TuiTheme;
 use bazhen_protocol::terminals::TerminalScreen;
 use bazhen_protocol::theme::Colours;
 use bazhen_runtime_holder::{
-    HealthState, HolderBuild, HolderLocator, HolderRef, HolderRuntime, InstallOptions,
-    InstalledHolder, ProcessLaunch, RuntimeError, RuntimeEvent, StaleReason, TerminalSpec,
-    TerminalTags, Unanswering as Ended,
+    HealthState, HolderBuild, HolderLocator, HolderRef, HolderRuntime, InstallError,
+    InstallOptions, InstalledHolder, ProcessLaunch, RuntimeError, RuntimeEvent, StaleReason,
+    TerminalSpec, TerminalTags, Unanswering as Ended,
 };
 use tokio::sync::broadcast;
 
@@ -39,16 +40,6 @@ use crate::terminals::{
 /// sets its own.
 const COLS: u16 = 120;
 const ROWS: u16 = 40;
-
-/// Where `make build` puts the holder beside this daemon: `target/release-holder`, beside
-/// `target/release`, which this binary runs from.
-pub(crate) fn holder_source(exe: &Path) -> PathBuf {
-    exe.parent()
-        .and_then(Path::parent)
-        .unwrap_or_else(|| Path::new("/"))
-        .join("release-holder")
-        .join("bazhen-holder")
-}
 
 /// The build new holders run, or why there is none.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -73,20 +64,20 @@ impl Install {
     }
 }
 
-/// Installs the holder built at `source` under `state`, then removes the builds no process
+/// Installs the holder that `layout` has under `state`, then removes the builds no process
 /// runs, saying which, or why it can't tell which; a failure to install is said, and leaves only
 /// new terminals unable to start.
-pub(crate) fn install(source: PathBuf, state: &Path, uid: u32) -> Install {
+pub(crate) fn install(layout: &Layout, state: &Path, uid: u32) -> Install {
     let dir = state.join("holder");
-    let install =
-        match bazhen_runtime_holder::install_holder(&InstallOptions::new(source, dir.clone(), uid))
-        {
-            Ok(installed) => Install::Installed(installed),
-            Err(err) => {
-                tracing::warn!("no holder: {err}");
-                Install::None(err.to_string())
-            }
-        };
+    let options = InstallOptions::new(layout.holder(), dir.clone(), uid);
+    let install = match bazhen_runtime_holder::install_holder(&options) {
+        Ok(installed) => Install::Installed(installed),
+        Err(err) => {
+            let why = no_holder(layout, &err);
+            tracing::warn!("no holder: {why}");
+            Install::None(why)
+        }
+    };
     match bazhen_runtime_holder::prune_unused_holders(&dir, uid, install.installed()) {
         Ok(removed) if removed.is_empty() => {}
         Ok(removed) => {
@@ -97,6 +88,16 @@ pub(crate) fn install(source: PathBuf, state: &Path, uid: u32) -> Install {
         }
     }
     install
+}
+
+/// Why none was installed: a holder that isn't there is to be built in a checkout, and in an install
+/// means that it is broken.
+fn no_holder(layout: &Layout, err: &InstallError) -> String {
+    match err {
+        InstallError::NotBuilt { binary } => layout.broken_without(binary, Reader::Person),
+        InstallError::Refused { .. } | InstallError::Failed { .. } => None,
+    }
+    .unwrap_or_else(|| err.to_string())
 }
 
 /// Why the daemon can't start, or `None` when it can: every new terminal runs on a holder, which
@@ -909,6 +910,8 @@ pub(crate) fn runtime_env(env: &crate::env::Env) -> BTreeMap<String, String> {
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use bazhen_host_guard::scope::{Enforced, Scoped, TerminalCaps};
 
     use super::*;
@@ -1083,10 +1086,22 @@ mod tests {
     }
 
     #[test]
-    fn finds_the_holder_built_beside_the_daemon_in_its_release_holder_profile() {
+    fn says_to_build_a_holder_that_isnt_there_in_a_checkout_and_to_install_again_in_an_install() {
+        let why = |daemon: &str| {
+            let layout = Layout::of(Path::new(daemon));
+            let binary = layout.holder();
+            no_holder(&layout, &InstallError::NotBuilt { binary })
+        };
         assert_eq!(
-            holder_source(Path::new("/r/target/release/bazhen-daemon")),
-            PathBuf::from("/r/target/release-holder/bazhen-holder")
+            [
+                why("/nowhere/target/release/bazhen-daemon"),
+                why("/nowhere/bazhen/bazhen-daemon"),
+            ],
+            [
+                "/nowhere/target/release-holder/bazhen-holder isn't built; run `make build`",
+                "/nowhere/bazhen/bazhen-holder isn't there, so this install of Bazhen is broken: \
+                 install Bazhen again",
+            ]
         );
     }
 

@@ -5,6 +5,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use bazhen_client::layout::{self, Layout};
 use bazhen_host_guard::ptys::PtyReader;
 use bazhen_host_guard::scope;
 use bazhen_runtime_holder::{HolderRoot, HolderRuntime, RuntimeOptions};
@@ -14,7 +15,7 @@ use crate::commands::Commands;
 use crate::doctor::{self, Settled};
 use crate::env::{self, Env};
 use crate::harnesses::{self, World};
-use crate::holder::{self, Holder, holder_source, no_holder_refusal, runtime_env};
+use crate::holder::{self, Holder, no_holder_refusal, runtime_env};
 use crate::hook_link;
 use crate::in_force::{InForce, Live};
 use crate::launchers::Launchers;
@@ -59,8 +60,9 @@ pub(crate) struct Runner {
 pub(crate) async fn holders(startup: &Startup) -> Result<Runner, Refused> {
     let settings = &startup.settings;
     let config = &settings.config;
-    let exe = std::env::current_exe()
+    let exe = layout::program()
         .map_err(|err| Refused::Said(format!("bazhen can't find itself: {err}")))?;
+    let layout = Layout::of(&exe);
     // Taken once: agents get what a new terminal of the person's would have, and shells what that
     // terminal starts its own shell with.
     let source: Vec<_> = std::env::vars_os().collect();
@@ -70,7 +72,7 @@ pub(crate) async fn holders(startup: &Startup) -> Result<Runner, Refused> {
     let captured = env::at_start(&source, &config.env_rules, &*asks).await;
     let state = Path::new(&settings.paths.state);
     Step::Holder.begins();
-    let install = holder::install(holder_source(&exe), state, startup.uid);
+    let install = holder::install(&layout, state, startup.uid);
     if let Some(refused) = no_holder_refusal(&install) {
         return Err(Refused::Said(format!("bazhen: {refused}")));
     }
@@ -96,7 +98,7 @@ pub(crate) async fn holders(startup: &Startup) -> Result<Runner, Refused> {
         Box::new(|message| tracing::warn!("bazhen: {message}")),
     );
     // With none built, a link an earlier start made is left as it is.
-    let hook = hook_link::built_beside(&exe)
+    let hook = hook_link::built_in(&layout)
         .map(|built| hook_link::install_hook_client(&built, &state.join("hook"), startup.uid));
     // Found once, at start: one installed later is picked up by a restart.
     let notifier = crate::notifier::found(std::env::consts::OS);
@@ -116,7 +118,7 @@ pub(crate) async fn holders(startup: &Startup) -> Result<Runner, Refused> {
             user_env: captured.env.clone(),
             home: startup.home.clone(),
             socket: startup.paths.socket.clone(),
-            agent_cli: crate::agent_cli::built(&exe),
+            agent_cli: crate::agent_cli::built(&layout),
         },
         &config.launchers,
     );

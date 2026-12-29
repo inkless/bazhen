@@ -452,7 +452,7 @@ fn start_runs_the_bazhen_daemon_beside_it_through_a_link_too_and_names_the_targe
     };
     assert_eq!(s.run_of(&built, &args, &[])?, started);
     assert_eq!(s.run_of(&bin.join("bazhen"), &args, &[])?, started);
-    let none = cli_beside(&s.root.join("without"), None)?;
+    let none = cli_beside(&s.root.join("target/release"), None)?;
     assert_eq!(
         s.run_of(&none, &args, &[])?,
         failed(
@@ -460,6 +460,28 @@ fn start_runs_the_bazhen_daemon_beside_it_through_a_link_too_and_names_the_targe
             "bazhen start runs the bazhen-daemon built beside it, and finds none: `make build-daemon` builds it\n".into()
         )
     );
+    Ok(())
+}
+
+#[test]
+fn an_install_whose_daemon_isnt_there_says_which_file_and_to_install_again_never_to_build()
+-> Res<()> {
+    let s = Scene::new()?;
+    let cli = cli_beside(&s.root.join("tools/bazhen"), None)?;
+    let gone = text(&cli.canonicalize()?.with_file_name("bazhen-daemon"));
+    for args in [&["start"][..], &["config", "check"]] {
+        let command = args.join(" ");
+        assert_eq!(
+            s.run_of(&cli, args, &[])?,
+            failed(
+                1,
+                format!(
+                    "bazhen {command} needs its daemon: {gone} isn't there, so this install of \
+                     Bazhen is broken: install Bazhen again\n"
+                )
+            )
+        );
+    }
     Ok(())
 }
 
@@ -530,7 +552,7 @@ fn config_check_runs_the_bazhen_daemon_beside_it_whatever_bazhen_socket_holds() 
             stderr: String::new()
         }
     );
-    let none = cli_beside(&s.root.join("without"), None)?;
+    let none = cli_beside(&s.root.join("target/release"), None)?;
     assert_eq!(
         s.run_of(&none, &args, &socket)?,
         failed(

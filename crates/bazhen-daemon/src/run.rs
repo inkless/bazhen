@@ -6,6 +6,7 @@ use std::io::Write;
 use std::path::Path;
 use std::process::{Command, ExitCode, ExitStatus};
 
+use bazhen_client::layout;
 use bazhen_client::paths::Inputs;
 use bazhen_host_guard::Kept;
 
@@ -52,9 +53,9 @@ fn verb(args: &[OsString]) -> Option<Verb> {
     }
 }
 
-/// Runs the daemon with `args`, this program's arguments after its name, and `layers` beside its
-/// core. Output that can't be written has no one to tell.
-pub fn run(args: &[OsString], layers: &'static [Layer]) -> ExitCode {
+/// Runs the daemon with `args`, this program's arguments after its name, as the build `version`, and
+/// `layers` beside its core. Output that can't be written has no one to tell.
+pub fn run(args: &[OsString], version: &str, layers: &'static [Layer]) -> ExitCode {
     crate::log::init();
     // The log is the daemon's stderr, so a panic is told there once.
     bazhen_panic::log_panics(bazhen_panic::Also::Nowhere);
@@ -115,7 +116,7 @@ pub fn run(args: &[OsString], layers: &'static [Layer]) -> ExitCode {
             let _ = writeln!(err, "{NOT_DETACHED}");
             ExitCode::FAILURE
         }
-        _ => serve(&startup(settings, uid, inputs, layers)),
+        _ => serve(&startup(settings, uid, inputs, version, layers)),
     }
 }
 
@@ -138,12 +139,19 @@ fn variable(name: &str) -> Option<String> {
 }
 
 /// What serving needs, from the settings and what they were found from.
-fn startup(settings: Settings, uid: u32, inputs: Inputs, layers: &'static [Layer]) -> Startup {
+fn startup(
+    settings: Settings,
+    uid: u32,
+    inputs: Inputs,
+    version: &str,
+    layers: &'static [Layer],
+) -> Startup {
     let config = settings.config.clone();
     let port = settings.port();
     Startup {
         paths: settings.paths.clone(),
         settings,
+        version: version.to_owned(),
         home: inputs.home.clone(),
         inputs,
         env: variable,
@@ -162,7 +170,7 @@ fn start_on_login(uid: u32, err: &mut dyn Write) -> Result<ExitCode, String> {
     // Before the shell is started: it is ended by its group, which only an unreaped child holds.
     let _: Kept = bazhen_host_guard::keep_exited_children()
         .map_err(|e| format!("bazhen can't keep its exited children: {e}"))?;
-    let printer = std::env::current_exe().map_err(|e| format!("bazhen can't find itself: {e}"))?;
+    let printer = layout::program().map_err(|e| format!("bazhen can't find itself: {e}"))?;
     if !left_terminal() {
         let mut again = Command::new(&printer);
         return in_own_session(again.args(["start", LOGIN_ENV_ARG]))
@@ -209,7 +217,7 @@ fn start(
                 .map_err(|e| format!("bazhen can't make {}: {e}", paths.state))
         })
         .and_then(|()| ensure_private_dir(Path::new(&paths.run), uid).map_err(|e| e.to_string()));
-    let exe = std::env::current_exe().map_err(|e| format!("bazhen can't find itself: {e}"));
+    let exe = layout::program().map_err(|e| format!("bazhen can't find itself: {e}"));
     let exe = match ready.and(exe) {
         Ok(exe) => exe,
         Err(message) => {

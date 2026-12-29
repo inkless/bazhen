@@ -6,16 +6,23 @@ use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+use bazhen_client::layout::{Layout, Reader};
 use bazhen_runtime_holder::{InstallOptions, install_holder, prune_holder_builds};
 
 use crate::private_dir::ensure_private_dir;
 
 const HOOK_COMMAND: &str = "bazhen-hook";
 
-/// The hook client built beside the daemon at `exe`, if one is.
-pub(crate) fn built_beside(exe: &Path) -> Option<PathBuf> {
-    let built = exe.parent()?.join(HOOK_COMMAND);
-    built.is_file().then_some(built)
+/// The hook client beside the daemon, if one is there. An install without one is broken, as is said.
+pub(crate) fn built_in(layout: &Layout) -> Option<PathBuf> {
+    let built = layout.beside(HOOK_COMMAND);
+    if built.is_file() {
+        return Some(built);
+    }
+    if let Some(broken) = layout.broken_without(&built, Reader::Person) {
+        tracing::warn!("bazhen: no agent can be started: {broken}");
+    }
+    None
 }
 
 /// Where in `dir` a start links the hook client, whether or not one is built.

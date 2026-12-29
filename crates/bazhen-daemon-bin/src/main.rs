@@ -6,5 +6,6 @@ fn main() -> std::process::ExitCode {
     if args == ["check-links"] {
         return bazhen_work::check_links();
     }
-    bazhen_daemon::run(&args, &bazhen_daemon_bin::LAYERS)
+    let version = bazhen_daemon::version(env!("CARGO_PKG_VERSION"), option_env!("BAZHEN_COMMIT"));
+    bazhen_daemon::run(&args, &version, &bazhen_daemon_bin::LAYERS)
 }
