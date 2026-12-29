@@ -95,6 +95,13 @@ export const EditRefused = () => (
   </Pressed>
 );
 
+/** The window that names this computer, which goes by its host's name. */
+export const Naming = () => (
+  <Pressed names={["Edit studio-pc"]}>
+    <Over others={LISTED} body={computersBody([], [], { name: null, host: "studio-pc" })} />
+  </Pressed>
+);
+
 /** What a removal asks first. */
 export const Removing = () => (
   <Pressed names={["Edit dev box", "Remove computer…"]}>
@@ -142,6 +149,9 @@ export const NeedsYou = () => (
 export const Browser = () => (
   <Over body={computersBody([computerRow(), byItself({ state: "away" })])} />
 );
+
+/** In a browser, with messages on with none. */
+export const BrowserAlone = () => <Over />;
 
 /** On a device that may only look. */
 export const NotPaired = () => (

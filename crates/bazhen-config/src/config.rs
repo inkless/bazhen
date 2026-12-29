@@ -78,8 +78,6 @@ pub struct Config {
     pub external_origins_from: Option<OriginsFrom>,
     /// Whether what needs the human is shown on the host's desktop when no dashboard is.
     pub desktop_notifications: bool,
-    /// What the person calls this computer, where they say.
-    pub computer_name: Option<String>,
     /// Whether shells report each line they run, for a restart to type the last one back. Off
     /// unless the user turns it on: a line can hold a secret.
     pub retype_last_command: bool,
@@ -99,8 +97,6 @@ pub struct Config {
     pub terminal_caps: TerminalCaps,
     pub programs: NamedPrograms,
     pub plugins: NamedPlugins,
-    /// What the file sets that does nothing any more, by name. It refuses no start.
-    pub unused: Vec<&'static str>,
     /// `[keys]`. As with `[programs]`, nothing in it refuses to start: what can't be used is skipped.
     pub keys: ReadKeys,
     /// The commands of the user's own that agents can be started through.
@@ -244,8 +240,6 @@ pub struct FileConfig {
     pub notebook: Option<String>,
     /// `notifications.desktop`.
     pub desktop_notifications: Option<bool>,
-    /// `computer.name`.
-    pub computer_name: Option<String>,
     /// `shells.retype_last_command`.
     pub retype_last_command: Option<bool>,
     /// `memory.remind_at`.
@@ -280,8 +274,6 @@ pub struct FileConfig {
     pub programs: NamedPrograms,
     /// `[plugins]`.
     pub plugins: NamedPlugins,
-    /// What it sets that does nothing any more, by name.
-    pub unused: Vec<&'static str>,
     /// `[keys]`.
     pub keys: ReadKeys,
     /// `launchers`.
@@ -471,7 +463,6 @@ pub fn resolve_config(
         },
         login_shell,
         desktop_notifications: file.desktop_notifications.unwrap_or(true),
-        computer_name: file.computer_name.clone(),
         retype_last_command: file.retype_last_command.unwrap_or(false),
         remind_at: file.remind_at.unwrap_or_default(),
         shorten_at: file.shorten_at,
@@ -500,7 +491,6 @@ pub fn resolve_config(
         external_origins_from: origins.from,
         programs: file.programs.clone(),
         plugins: file.plugins.clone(),
-        unused: file.unused.clone(),
         keys: file.keys.clone(),
         launchers: file.launchers.clone(),
         approver: file.approver.clone(),
@@ -729,27 +719,16 @@ mod tests {
     }
 
     #[test]
-    fn a_computers_name_is_1_to_64_characters_that_all_show() {
-        let name = |name: &str| {
-            let toml = format!("[computer]\nname = {name:?}\n");
-            let parsed = parse_config("f", toml.as_bytes()).map_err(|e| e.0)?;
-            Ok::<_, String>(resolve_config(&parsed, NO_ENV).unwrap().computer_name)
-        };
-        let longest = "é".repeat(64);
-        assert_eq!(name("Living Room"), Ok(Some("Living Room".to_owned())));
-        assert_eq!(name(&longest), Ok(Some(longest.clone())));
-        for (wrong, why) in [
-            ("", "a name is 1 to 64 characters"),
-            ("  ", "a name is 1 to 64 characters"),
-            (&format!("{longest}é"), "a name is 1 to 64 characters"),
-            ("a\nb", "holds a character that doesn't show: U+000A"),
-        ] {
-            let said = name(wrong).unwrap_err();
-            assert!(said.contains(&format!("computer.name: {why}")), "{said}");
+    fn what_settings_keeps_of_computers_is_no_setting_of_the_file() {
+        for table in ["computer", "computers"] {
+            let read = parse_config("f", format!("[{table}]\nname = \"PC\"\n").as_bytes());
+            let said = read.map(|_| ()).map_err(|why| why.0);
+            let unknown = format!("Unrecognized key: \"{table}\"");
+            assert!(
+                said.as_ref().is_err_and(|why| why.contains(&unknown)),
+                "{said:?}"
+            );
         }
-        let unset = parse_config("f", b"[computer]\n").unwrap();
-        assert_eq!(resolve_config(&unset, NO_ENV).unwrap().computer_name, None);
-        assert!(parse_config("f", b"[computer]\nnom = \"a\"\n").is_err());
     }
 
     #[test]
@@ -1080,26 +1059,6 @@ mod tests {
             let rule = Err("each of its pages is 1 to 200 characters".to_owned());
             assert_eq!(page(wrong), rule, "{wrong}");
         }
-    }
-
-    #[test]
-    fn a_computers_table_from_before_is_passed_over_whatever_it_holds() {
-        for table in [
-            "[computers.mac]\nssh = \"my-mac\"\n",
-            "[computers.\"my mac\"]\nssh = 7\n",
-            "[computers]\nmac = 99999999999999999999\n",
-        ] {
-            let text = format!("daemon.port = 7901\n{table}");
-            let read = parse_config("/c/config.toml", text.as_bytes()).unwrap();
-            let config = resolve_config(&read, NO_ENV).unwrap();
-            assert_eq!(
-                (config.port, config.unused),
-                (Some(7901), vec!["computers"]),
-                "{table}"
-            );
-        }
-        let none = parse_config("/c/config.toml", b"daemon.port = 7901\n").unwrap();
-        assert_eq!(resolve_config(&none, NO_ENV).unwrap().unused, [""; 0]);
     }
 
     #[test]

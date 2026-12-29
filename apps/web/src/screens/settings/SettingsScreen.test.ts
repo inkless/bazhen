@@ -197,6 +197,7 @@ describe("the settings screen", () => {
     "Presets",
     "Spending",
     "Approver",
+    "Computers",
     "Devices",
     "config.toml",
     "Terminal font",

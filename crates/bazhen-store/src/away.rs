@@ -112,7 +112,7 @@ impl Computers {
             .as_deref()
             .and_then(computer_name)
             .or_else(|| self.link_to(&computer.id).map(|link| link.name.clone()))
-            .or_else(|| computer_name(computer.host.split('.').next().unwrap_or_default()))
+            .or_else(|| short_name(&computer.host))
     }
 
     /// What `computer` goes by here. What the human connected it as is always its own, and it goes by
@@ -277,6 +277,11 @@ pub enum Taken {
     Refused(String),
 }
 
+/// The name in a command of a computer its person gave none, by what its host is called.
+fn short_name(host: &str) -> Option<ComputerName> {
+    computer_name(host.split('.').next().unwrap_or_default())
+}
+
 fn unreadable(at: usize, what: &'static str) -> rusqlite::Error {
     rusqlite::Error::FromSqlConversionFailure(at, Type::Text, what.into())
 }
@@ -351,13 +356,26 @@ impl Reads<'_> {
             .query_row("SELECT id FROM host", (), |row| host(row, 0))
     }
 
-    /// Those of [`Self::computers`] by the names they go by here, on a computer that goes by `here`:
-    /// what asks for a name asks for them so.
+    /// What the person calls this computer; none where they gave it no name.
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s.
+    pub fn computer_name(self) -> rusqlite::Result<Option<String>> {
+        self.0
+            .query_row("SELECT name FROM host", (), |row| row.get(0))
+    }
+
+    /// Those of [`Self::computers`] by the names they go by here, on the computer whose host is called
+    /// `host`: what asks for a name asks for them so.
     ///
     /// # Errors
     ///
     /// `SQLite`'s, or a stored row that doesn't read as the protocol's.
-    pub fn computers_named(self, here: Option<ComputerName>) -> rusqlite::Result<Computers> {
+    pub fn computers_named(self, host: &str) -> rusqlite::Result<Computers> {
+        let here = self.computer_name()?;
+        let here = here.as_deref().and_then(computer_name);
+        let here = here.or_else(|| short_name(host));
         let computers = self.computers()?;
         Ok(Computers { here, ..computers })
     }
@@ -676,17 +694,26 @@ pub enum Connected {
 }
 
 impl Writer<'_> {
-    /// Records that the human connected `link`. This computer goes by `here`.
+    /// Records that the person calls this computer `name`, or gave it none, and answers whether that
+    /// is new.
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s.
+    pub fn name_computer(&self, name: Option<&str>) -> rusqlite::Result<bool> {
+        let changed = self
+            .connection()
+            .execute("UPDATE host SET name = ?1 WHERE name IS NOT ?1", [name])?;
+        Ok(changed > 0)
+    }
+
+    /// Records that the human connected `link`. This computer's host is called `host`.
     ///
     /// # Errors
     ///
     /// `SQLite`'s, or a stored row that doesn't read as the protocol's.
-    pub fn connect_computer(
-        &self,
-        link: &ComputerLink,
-        here: Option<ComputerName>,
-    ) -> rusqlite::Result<Connected> {
-        let computers = self.reads().computers_named(here)?;
+    pub fn connect_computer(&self, link: &ComputerLink, host: &str) -> rusqlite::Result<Connected> {
+        let computers = self.reads().computers_named(host)?;
         if self.reads().host_id()? == link.id {
             return Ok(Connected::Itself);
         }
@@ -711,7 +738,7 @@ impl Writer<'_> {
     }
 
     /// Has the computer `id`, where the human connected it, be reached by `destination` or named `name`,
-    /// each where given: what waits for it goes on waiting. This computer goes by `here`.
+    /// each where given: what waits for it goes on waiting. This computer's host is called `host`.
     ///
     /// # Errors
     ///
@@ -721,9 +748,9 @@ impl Writer<'_> {
         id: &HostId,
         destination: Option<&str>,
         name: Option<&ComputerName>,
-        here: Option<ComputerName>,
+        host: &str,
     ) -> rusqlite::Result<Connected> {
-        let computers = self.reads().computers_named(here)?;
+        let computers = self.reads().computers_named(host)?;
         if computers.link_to(id).is_none() {
             return Ok(Connected::Off);
         }

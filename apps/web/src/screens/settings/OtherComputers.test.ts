@@ -20,13 +20,19 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-function draw(computers: Host["computers"]) {
+/** The section over a daemon that says `fields` of its computer and has each act answered by `answer`. */
+function draw(
+  computers: Host["computers"],
+  fields: Parameters<typeof computersBody>[2] = {},
+  answer?: () => unknown,
+) {
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   roots.push(root);
   const host = { ...fakeHost().host, computers };
-  const { Provide } = fakeSubjects(undefined, () => ({ body: computersBody([]) }));
-  const section = createElement(Provide, null, createElement(OtherComputers));
+  const fake = fakeSubjects(answer, () => ({ body: computersBody([], [], fields) }));
+  const section = createElement(fake.Provide, null, createElement(OtherComputers));
   act(() => root.render(createElement(HostContext, { value: host }, section)));
+  return fake;
 }
 const BOX = desktopComputer("box", { name: "dev box", destination: "me@my-box" });
 const MAC = desktopComputer("mac", { name: "Mac", destination: "my-mac" });
@@ -48,6 +54,7 @@ const given = (answer: DesktopAnswer | undefined): DesktopAnswer => {
   return answer;
 };
 
+const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
 const leaveSettings = () => act(async () => roots.pop()?.unmount());
 
 const nameOf = (one: Element) => one.getAttribute("aria-label") ?? one.textContent;
@@ -89,11 +96,7 @@ describe("the other computers in Settings", () => {
     open([BOX, { ...MAC, isAway: true }]);
     expect([names(), says()]).toEqual([
       ["PC", "dev box", "Mac"],
-      [
-        "This computer, by the name in its config.toml",
-        "ssh me@my-box",
-        "Can't be reached nowssh my-mac",
-      ],
+      ["This computer", "ssh me@my-box", "Can't be reached nowssh my-mac"],
     ]);
   });
 
@@ -102,13 +105,12 @@ describe("the other computers in Settings", () => {
     expect(buttons().map(nameOf)).toEqual(["Add a computer", "Edit dev box"]);
   });
 
-  it("isn't there in a browser, and tells an older app to be updated", () => {
-    draw(null);
-    expect(document.querySelector("section")).toBeNull();
+  it("tells an older app to be updated, and has this computer there still", async () => {
     draw("older");
-    expect([document.querySelector("section p")?.textContent, buttons()]).toEqual([
+    await settle();
+    expect([document.querySelector("section p")?.textContent, names()]).toEqual([
       "This app is older than Bazhen here. Update it, then open it again, to add and manage computers.",
-      [],
+      ["PC"],
     ]);
   });
 
@@ -127,6 +129,67 @@ describe("the other computers in Settings", () => {
       "Move Mac down",
     ]);
     expect(document.querySelector("[role=status]")?.textContent).toBe("Mac: place 2 of 3.");
+  });
+});
+
+/** What the page had the daemon do, and whether it asked its health after. */
+const saved = ({ sent }: ReturnType<typeof draw>) =>
+  sent.flatMap<unknown>((one) => {
+    if (one.type === "health") return ["health"];
+    return one.type === "act" ? [[one.path, one.body]] : [];
+  });
+
+describe("this computer's name", () => {
+  it("is given in a browser too, where it has the list to itself", async () => {
+    const fake = draw(null, { name: null, host: "pc.local" });
+    await settle();
+    expect([names(), says(), buttons().map(nameOf)]).toEqual([
+      ["pc.local"],
+      ["This computer"],
+      ["Edit pc.local"],
+    ]);
+    await press("Edit pc.local");
+    expect([title(), field("Name")?.value]).toEqual(["Edit this computer", ""]);
+    await type("Name", " Desk ");
+    await submit();
+    expect([saved(fake), title()]).toEqual([
+      [["/v1/computer/name", { name: "Desk" }], "health"],
+      undefined,
+    ]);
+  });
+
+  it("is its host's again once it is emptied", async () => {
+    const fake = draw(appComputers(appOf([BOX]).bridge), { name: "Desk" });
+    await settle();
+    expect(names()).toEqual(["Desk", "dev box"]);
+    await press("Edit Desk");
+    expect(field("Name")?.value).toBe("Desk");
+    await type("Name", "");
+    await submit();
+    expect(saved(fake)).toEqual([["/v1/computer/name", { name: null }], "health"]);
+  });
+
+  it("stays in its field with why it wasn't taken", async () => {
+    const problem = { code: "bad_request", message: "It can't be shown.", retryable: false };
+    const fake = draw(null, {}, () =>
+      Promise.reject(Object.assign(new Error(problem.message), { problem })),
+    );
+    await settle();
+    await press("Edit PC");
+    await type("Name", "Desk");
+    await submit();
+    await settle();
+    expect([alert(), field("Name")?.value, saved(fake).length]).toEqual([
+      "Nothing was changed: It can't be shown.",
+      "Desk",
+      1,
+    ]);
+  });
+
+  it("can only be looked at from a device that isn't paired", async () => {
+    draw(null, { mayAct: false });
+    await settle();
+    expect([names(), buttons()]).toEqual([["PC"], []]);
   });
 });
 

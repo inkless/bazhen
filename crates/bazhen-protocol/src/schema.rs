@@ -16,7 +16,9 @@ use crate::agents::{
     SignalAgentRequest, StateSnapshot,
 };
 use crate::changes::AgentChangesResponse;
-use crate::computers::{ChangeComputerRequest, ComputersResponse, ConnectComputerRequest};
+use crate::computers::{
+    ChangeComputerRequest, ComputersResponse, ConnectComputerRequest, NameComputerRequest,
+};
 use crate::daemon::{
     AppStart, ApplyConfigResponse, DoctorResponse, EnvRefreshRequest, EnvRefreshResponse,
     ErrorResponse, HealthResponse, ReloadConfigResponse, StopResponse,
@@ -213,12 +215,13 @@ pub fn add_messages(generator: &mut SchemaGenerator) -> Result<Vec<String>, Stri
 }
 
 /// Adds the messages of what the human alone decides in Settings: which programs and plugins may run,
-/// and which computers are connected to.
-fn settings_messages(generator: &mut SchemaGenerator) -> [Schema; 9] {
+/// which computers are connected to, and what this one is called.
+fn settings_messages(generator: &mut SchemaGenerator) -> [Schema; 10] {
     [
         generator.subschema_for::<ConfirmProgramRequest>(),
         generator.subschema_for::<ConnectComputerRequest>(),
         generator.subschema_for::<ChangeComputerRequest>(),
+        generator.subschema_for::<NameComputerRequest>(),
         generator.subschema_for::<SwitchApproverRequest>(),
         generator.subschema_for::<SwitchApproverResponse>(),
         generator.subschema_for::<ProgramOffer>(),
@@ -545,6 +548,27 @@ impl JsonSchema for ShellName {
     }
 }
 
+/// A name a person gives this computer: trimmed, 1 to 64 long, and with nothing in it that doesn't
+/// show.
+#[derive(Debug)]
+pub struct OwnComputerName;
+
+impl JsonSchema for OwnComputerName {
+    fn schema_name() -> Cow<'static, str> {
+        "OwnComputerName".into()
+    }
+
+    fn json_schema(_: &mut SchemaGenerator) -> Schema {
+        schemars::json_schema!({
+            "type": "string",
+            "x-bazhen-transform": "trim",
+            "minLength": 1,
+            "maxLength": crate::daemon::COMPUTER_NAME_MAX,
+            "x-bazhen-check": "ownComputerName",
+        })
+    }
+}
+
 /// The versions a holder speaks, as the holder protocol's `HolderVersions` bounds them: 1 to 16,
 /// each well formed and at most 32 bytes of UTF-8.
 #[derive(Debug)]
@@ -793,6 +817,7 @@ pub fn verdict(name: &str, body: &[u8]) -> Option<Result<serde_json::Value, Stri
         "ConfirmProgramRequest" => given(edge::<ConfirmProgramRequest>(body)),
         "ConnectComputerRequest" => given(edge::<ConnectComputerRequest>(body)),
         "ChangeComputerRequest" => given(edge::<ChangeComputerRequest>(body)),
+        "NameComputerRequest" => given(edge::<NameComputerRequest>(body)),
         "SwitchApproverRequest" => given(edge::<SwitchApproverRequest>(body)),
         "DismissNoticeRequest" => given(edge::<DismissNoticeRequest>(body)),
         "ReopenNeedRequest" => given(edge::<ReopenNeedRequest>(body)),

@@ -11,7 +11,7 @@ use bazhen_test_signal::Signal;
 use bazhen_testkit::port;
 
 use crate::support::{BOUND, Ran, RemoteApp, Res, fresh_id, ran, request, wait_until};
-use crate::support::{Reply, Via};
+use crate::support::{Reply, Via, name_computer};
 
 mod messages;
 
@@ -50,14 +50,24 @@ fn done(line: &str) -> Res<String> {
     Ok(printed.to_owned())
 }
 
-/// The other computer, its Bazhen started afresh by `start` and stopped as the test ends.
+/// The other computer, named Mac, its Bazhen started afresh by `start` and stopped as the test ends.
 struct Other;
 
 impl Other {
     fn start(start: &str) -> Res<Self> {
         done("bazhen stop")?;
         done(start)?;
-        Ok(Self)
+        let other = Self;
+        let mut run = app(&fresh_id()?)?;
+        let greeting = run.greeting()?;
+        // Its store keeps the name from the first test on.
+        if greeting.name.is_none() {
+            run.ask()?;
+            let forward = Forward::to(greeting.port)?;
+            name_computer(&forward.via, &run.pass()?, "Mac")?;
+        }
+        run.hang_up()?;
+        Ok(other)
     }
 }
 

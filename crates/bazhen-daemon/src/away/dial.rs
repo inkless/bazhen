@@ -15,7 +15,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::line::{Side, serve};
 use super::tries::How;
-use super::{Over, ssh, told};
+use super::{ssh, told};
 use crate::env::Env;
 use crate::routes::Shared;
 
@@ -77,15 +77,8 @@ pub(crate) async fn follow(shared: Shared, env: EnvNow, stop: CancellationToken)
     };
     let mut tick = tokio::time::interval(LOOKS_EVERY);
     tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
-    let mut called = shared.live.now().computer_name.clone();
     let mut changes = shared.lines.changes();
     loop {
-        let calls = shared.live.now().computer_name.clone();
-        if calls != called {
-            called = calls;
-            // Each other computer is told this one's name as a line begins.
-            shared.lines.end_all(Over::Anew);
-        }
         let settled = settle(&shared, &mut dialling).await;
         let is_settled = settled.is_ok();
         match settled {

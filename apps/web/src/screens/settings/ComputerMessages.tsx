@@ -202,8 +202,8 @@ function Help({ row, inApp, calledThere }: Omit<StandingProps, "name">): ReactNo
     return (
       <p>
         {calledThere !== null && `This computer is called ${calledThere}. `}If one that is gone has
-        that name, turn it off in Settings there. Else give this one another name in config.toml,
-        under <code>[computer]</code>.
+        that name, turn it off in Settings there. Else give this one another name, with its Edit
+        above.
       </p>
     );
   }

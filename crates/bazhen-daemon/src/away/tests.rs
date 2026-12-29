@@ -19,7 +19,6 @@ use tokio::sync::mpsc;
 use super::line::{Ended, Side, UNSENT_MAX, serve};
 use super::*;
 use crate::callers::Caller;
-use crate::in_force::InForce;
 use crate::routes::Reason;
 use crate::routes::path_id::PathId;
 use crate::shells::tests::Said;
@@ -107,12 +106,9 @@ fn strangers() -> Pair {
     pair
 }
 
-/// As its human's `[computer] name` says.
+/// As its human named it before.
 fn set_name(f: &Fixture, to: &str) {
-    f.shared.live.replace(InForce {
-        computer_name: Some(to.to_owned()),
-        ..InForce::default()
-    });
+    sql(f, &format!("UPDATE host SET name = '{to}'"));
 }
 
 /// Ends the daemon and starts it again.
@@ -133,11 +129,11 @@ fn connect_by(f: &Fixture, called: &str, id: &HostId, ssh: &str) {
         name: name(called),
         destination: ssh.to_owned(),
     };
-    let here = super::called(&f.shared);
+    let host = Arc::clone(&f.shared.host);
     let connected = f
         .shared
         .store
-        .run(move |s| s.write_durable(|w| w.connect_computer(&link, here)));
+        .run(move |s| s.write_durable(|w| w.connect_computer(&link, &host)));
     let connected = f.runtime.block_on(connected).unwrap().unwrap();
     assert_eq!(connected, bazhen_store::Connected::Yes);
 }

@@ -34,6 +34,7 @@ export type Sent =
   | { type: "get" | "file"; path: string }
   | { type: "act"; path: string; body: object; key: string }
   | { type: "ticket"; address: string }
+  | { type: "health" }
   | { type: "pair"; body: object };
 
 /** What a fake client answers a view's open with: its body, or why it's gone. */
@@ -141,7 +142,7 @@ export function fakeStores(
     onChecked: listen(checkeds),
     onServed: listen(serveds),
     onComputer: listen(computers),
-    checkPairing: () => undefined,
+    askHealth: () => sent.push({ type: "health" }),
     tryNow: () => {
       tried.count += 1;
     },

@@ -1,12 +1,17 @@
-//! What the human does about other computers in Settings, over HTTP alone and from a paired device:
-//! nothing connects to one, and no agent writes there, before they turned that on.
+//! What the human does about other computers in Settings, and what they call this one, over HTTP alone
+//! and from a paired device: nothing connects to another, and no agent writes there, before they turned
+//! that on.
+
+use std::sync::Arc;
 
 use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use bazhen_protocol::away::computer_name;
-use bazhen_protocol::computers::{ChangeComputerRequest, ConnectComputerRequest};
+use bazhen_protocol::computers::{
+    ChangeComputerRequest, ConnectComputerRequest, NameComputerRequest,
+};
 use bazhen_protocol::daemon::ErrorCode;
 use bazhen_protocol::edge::{Refused, edge};
 use bazhen_protocol::ids::HostId;
@@ -99,10 +104,10 @@ pub(crate) async fn connect(
             name: called(&asked.name)?,
             destination: asked.ssh,
         };
-        let here = super::called(&shared);
+        let host = Arc::clone(&shared.host);
         let connected = shared
             .store
-            .run(move |store| store.write_durable(|w| w.connect_computer(&link, here)));
+            .run(move |store| store.write_durable(|w| w.connect_computer(&link, &host)));
         let connected = connected
             .await
             .map_err(|err| NotDone::Internal(err.to_string()))?
@@ -129,10 +134,10 @@ pub(crate) async fn change(
         let asked: ChangeComputerRequest =
             edge(&body).map_err(|Refused(rule)| NotDone::BadRequest(rule))?;
         let name = asked.name.as_deref().map(called).transpose()?;
-        let here = super::called(&shared);
+        let host = Arc::clone(&shared.host);
         let changed = shared.store.run(move |store| {
             store.write_durable(|w| {
-                w.change_computer(&id, asked.ssh.as_deref(), name.as_ref(), here)
+                w.change_computer(&id, asked.ssh.as_deref(), name.as_ref(), &host)
             })
         });
         let changed = changed
@@ -144,6 +149,34 @@ pub(crate) async fn change(
         Ok(())
     };
     answer(changed.await)
+}
+
+/// `POST /v1/computer/name`: what the person calls this computer from now on. Each other computer is
+/// told as a line begins, so those that stand begin again.
+pub(crate) async fn name(
+    State(shared): State<Shared>,
+    device: Result<PairedDevice, NotPaired>,
+    body: Bytes,
+) -> Response {
+    let named = async {
+        device?;
+        let NameComputerRequest { name } =
+            edge(&body).map_err(|Refused(rule)| NotDone::BadRequest(rule))?;
+        let is_new = shared
+            .store
+            .run(move |store| store.write_durable(|w| w.name_computer(name.as_deref())));
+        let is_new = is_new
+            .await
+            .map_err(|err| NotDone::Internal(err.to_string()))?
+            .map_err(|err: rusqlite::Error| NotDone::Internal(err.to_string()))?;
+        if is_new {
+            shared.lines.end_all(Over::Anew);
+            // No event says it, and the open pages show it.
+            shared.hooks.approvals.nudge.nudge();
+        }
+        Ok(())
+    };
+    answer(named.await)
 }
 
 /// `POST /v1/computers/:id/disconnect`: takes that back, and what waits for that computer is given

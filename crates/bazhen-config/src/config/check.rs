@@ -20,17 +20,8 @@ pub struct Report {
     path: String,
     found: bool,
     mistakes: Vec<Mistake>,
-    /// What the file sets that does nothing any more, by name, which is no mistake.
-    unused: Vec<&'static str>,
-    /// What to do with that, and with each file beside it that isn't read any more.
+    /// What to do with each file beside it that isn't read any more, which is no mistake.
     left: Vec<&'static str>,
-}
-
-const COMPUTERS_DO_NOTHING: &str = "[computers] does nothing now, so you can delete it: messages with another computer are turned on in Settings, under Computers";
-
-/// What to do with `setting`, which does nothing any more.
-fn what_to_do(setting: &str) -> Option<&'static str> {
-    (setting == schema::COMPUTERS).then_some(COMPUTERS_DO_NOTHING)
 }
 
 /// The file of the lists that said who is asked, which are no more.
@@ -120,12 +111,8 @@ pub fn check(
     let left = left
         .into_iter()
         .filter(|(file, _)| is_there(&Path::new(&report.path).with_file_name(file)))
-        .map(|(_, what_to_do)| what_to_do);
-    let unused = report
-        .unused
-        .iter()
-        .filter_map(|setting| what_to_do(setting));
-    let left = unused.chain(left).collect();
+        .map(|(_, what_to_do)| what_to_do)
+        .collect();
     Ok(Report { left, ..report })
 }
 
@@ -143,11 +130,7 @@ pub(crate) fn read(
     let (_, path) = config_file(inputs)?;
     let bytes = bytes_of(&path)?;
     let found = bytes.is_some();
-    let bytes = bytes.unwrap_or_default();
-    // Said beside a mistake too, which leaves no settings to ask.
-    let unused =
-        document(&String::from_utf8_lossy(&bytes)).map_or_default(|table| schema::unused(&table));
-    let (config, mistakes) = match judged(&bytes, env) {
+    let (config, mistakes) = match judged(&bytes.unwrap_or_default(), env) {
         Ok(config) => (Some(config), Vec::new()),
         Err(mistakes) => (None, mistakes),
     };
@@ -155,7 +138,6 @@ pub(crate) fn read(
         path,
         found,
         mistakes,
-        unused,
         left: Vec::new(),
     };
     Ok((report, config))
@@ -525,7 +507,6 @@ file = "~/bin/approver"
             path: "/c/config.toml".to_owned(),
             found: true,
             mistakes: mistakes(b"\"a\\nb\\u001b[2J\" = 1\n", NO_ENV),
-            unused: Vec::new(),
             left: Vec::new(),
         };
         assert_eq!(
@@ -577,7 +558,6 @@ file = "~/bin/approver"
             path: "/c/config.toml".to_owned(),
             found,
             mistakes,
-            unused: Vec::new(),
             left: Vec::new(),
         };
         let mistake = |line, message: &str| Mistake {
@@ -624,29 +604,6 @@ file = "~/bin/approver"
             assert_eq!(said.len(), 2, "{said:?}");
             assert!(
                 said[1].starts_with("answers.toml does nothing now"),
-                "{said:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn says_that_a_computers_table_does_nothing_whatever_else_is_wrong() {
-        let dir = crate::testing::TempDir::new("check-computers-left");
-        let inputs = Inputs {
-            home_flag: Some(dir.path().to_str().unwrap().to_owned()),
-            home: "/nowhere".to_owned(),
-            ..Inputs::default()
-        };
-        let at = dir.path().join("config/config.toml");
-        std::fs::create_dir_all(at.parent().unwrap()).unwrap();
-        for (beside, is_clean) in [("", true), ("a = 1\n", false)] {
-            std::fs::write(&at, format!("{beside}[computers.mac]\nssh = 7\n")).unwrap();
-            let report = check(&inputs, NO_ENV).unwrap();
-            let said = report.to_string();
-            let said: Vec<_> = said.lines().collect();
-            assert_eq!((report.is_clean(), said.len()), (is_clean, 2), "{said:?}");
-            assert!(
-                said[1].starts_with("[computers] does nothing now"),
                 "{said:?}"
             );
         }

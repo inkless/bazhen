@@ -84,14 +84,12 @@ Devices, and in `bazhen devices` as the desktop app on another computer. It stay
 it there: that ends its passes, closes what it has open, and refuses that app from then on. It gets
 back in once you add the computer to the app again.
 
-To tell computers apart, give each a name in its own `config.toml`:
+### Names
 
-```toml
-[computer]
-name = "Mac"
-```
-
-Its page then says the name in its title and its notifications, and on a phone before the project.
+To tell computers apart, give each a name in its own Settings, under Computers: the first row is that
+computer, and Edit names it, also in a browser or on a phone. It takes a paired device. Its page then says the
+name in its title and its notifications, and on a phone before the project, and your other computers see it.
+Empty the name, and the computer goes by its host's name again.
 
 ### Adding, switching and removing
 
@@ -115,7 +113,7 @@ Edit, which a right click in the strip has too, changes two things:
 
 - **Name.** What this app calls that computer, in the strip, the window's title and its own notices.
   The computer isn't told: its page, its notifications and the messages between computers go by the
-  `name` in its own `config.toml`. Leave it empty, and the app goes by that one again from the next
+  [name in its own Settings](#names). Leave it empty, and the app goes by that one again from the next
   connection on. A computer you never renamed follows its own name by itself.
 - **What you type after `ssh`.** The app connects first, and changes it only if the same Bazhen
   answers there. Then its page stays paired and keeps its settings, and is loaded again, and messages

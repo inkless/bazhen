@@ -361,12 +361,12 @@ fn unnamed(why: Unnamed) -> RemoteRefusal {
     match why {
         Unnamed::Taken => refusal(
             "name_taken",
-            "that name is taken here, by this computer or another: give one of the two its own, \
-             [computer] name in its config.toml",
+            "that name is taken here, by this computer or another: give one of the two its own in its \
+             Settings, under Computers",
         ),
         Unnamed::Nameless => refusal(
             "no_name",
-            "it has no name to tell it by: give it one, [computer] name in its config.toml",
+            "it has no name to tell it by: give it one in its Settings, under Computers",
         ),
     }
 }
@@ -394,15 +394,15 @@ enum Unrecorded {
 }
 
 /// Records the computer that greeted, which is `link` where this end dialled it. One that is refused
-/// isn't recorded. This computer goes by `here`.
+/// isn't recorded. This computer's host is called `host`.
 fn record(
     w: &StoreWriter<'_>,
-    here: Option<ComputerName>,
+    host: &str,
     computer: &OtherComputer,
     link: Option<&HostId>,
 ) -> Result<Result<(), Unrecorded>, AppendError> {
     let refused = |code, why| Ok(Err(Unrecorded::Refused(refusal(code, why))));
-    let computers = w.reads().computers_named(here)?;
+    let computers = w.reads().computers_named(host)?;
     match link {
         None => {
             if let Err(why) = computers.called(computer) {
@@ -430,14 +430,18 @@ impl<'a> Talk<'a> {
             .agents
             .clone()
             .ok_or_else(|| failed("this daemon runs no agents"))?;
-        let (me, seen) = reading(shared, |reads| {
-            Ok((reads.host_id()?, reads.latest_event_id()?))
+        let (me, name, seen) = reading(shared, |reads| {
+            Ok((
+                reads.host_id()?,
+                reads.computer_name()?,
+                reads.latest_event_id()?,
+            ))
         })
         .await?;
         let greeting = MailLine {
             greeting: Some(MailGreeting {
                 daemon_id: me.clone(),
-                name: shared.live.now().computer_name.clone(),
+                name,
                 host: shared.host.to_string(),
                 version: shared.health.app_version.clone(),
             }),
@@ -478,10 +482,10 @@ impl<'a> Talk<'a> {
             host: theirs.host,
         };
         let of = greeted.clone();
-        let here = super::called(shared);
+        let host = Arc::clone(&shared.host);
         let recorded = shared
             .store
-            .run(move |store| store.write(|w| record(w, here, &of, link.as_ref())));
+            .run(move |store| store.write(|w| record(w, &host, &of, link.as_ref())));
         let recorded = recorded.await.map_err(failed)?.map_err(failed)?;
         recorded.map_err(|why| match why {
             Unrecorded::Unnamed(why) => {
@@ -626,7 +630,7 @@ impl<'a> Talk<'a> {
         let took = {
             let (agents, id) = (Arc::clone(&self.agents), id.clone());
             let computer = self.computer.clone();
-            let here = super::called(self.shared);
+            let host = Arc::clone(&self.shared.host);
             self.shared
                 .store
                 .run(move |store| {
@@ -634,7 +638,7 @@ impl<'a> Talk<'a> {
                     let took = store.write_durable(|w| {
                         // Read each time: the human may have connected another by its name since,
                         // and an answer to it would go there.
-                        let computers = w.reads().computers_named(here)?;
+                        let computers = w.reads().computers_named(&host)?;
                         let on = match computers.called_by_id(&computer) {
                             Ok(on) => on,
                             Err(why) => {

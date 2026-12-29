@@ -45,9 +45,14 @@ export const turnedAwayRow = (more: Partial<TurnedAwayRow> = {}): TurnedAwayRow 
 export const computersBody = (
   computers: readonly ComputerRow[],
   turnedAway: readonly TurnedAwayRow[] = [],
-  fields: { mayAct?: boolean; calledThere?: string | null } = {},
+  fields: {
+    name?: string | null;
+    host?: string;
+    mayAct?: boolean;
+    calledThere?: string | null;
+  } = {},
 ) => ({
-  fields: { mayAct: true, calledThere: "pc", ...fields },
+  fields: { name: "PC", host: "pc.local", mayAct: true, calledThere: "pc", ...fields },
   lists: {
     computers: computers.map((row) => ({ ...row })),
     turnedAway: turnedAway.map((row) => ({ ...row })),

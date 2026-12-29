@@ -36,6 +36,11 @@ pub struct ComputersView {
 pub struct ComputersFields {
     /// Whether the viewer may turn messages with one on or off, as only a paired device may.
     pub may_act: bool,
+    /// What the person calls this computer; null where they gave it no name.
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
+    pub name: Option<String>,
+    /// What this computer's host is called.
+    pub host: String,
     /// What another computer calls this one; none where nothing it says of itself makes a name.
     #[cfg_attr(
         feature = "schema",

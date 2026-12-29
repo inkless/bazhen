@@ -86,10 +86,26 @@ pub struct ChangeComputerRequest {
     pub name: Option<String>,
 }
 
+/// `POST /v1/computer/name`, from a paired device: what this computer is called on every page, in the
+/// app and by other computers.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "NameComputerRequest")]
+pub struct NameComputerRequest {
+    /// Null to go by its host's name. Required, as [`crate::shells::RenameShellRequest`]'s is.
+    #[serde(deserialize_with = "Option::deserialize")]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(with = "crate::schema::Required<crate::schema::OwnComputerName>")
+    )]
+    pub name: Option<String>,
+}
+
 crate::object::objects!(
     ComputersResponse,
     Computer,
     ComputerAgent,
     ChangeComputerRequest,
     ConnectComputerRequest,
+    NameComputerRequest,
 );

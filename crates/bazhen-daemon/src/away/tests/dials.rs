@@ -462,12 +462,37 @@ fn a_new_name_of_this_computer_is_told_at_once_on_a_line_dialled_anew() {
     };
     dialler.while_it_dials(async {
         dialler.is_up().await;
-        set_name(&dialler.f, "Desk");
-        dialler.f.shared.lines.settle();
+        assert_eq!(dialler.names(Ok(phone()), &json!("Desk")).await, 204);
         eventually(|| greets("Desk")).await;
+        dialler.is_up().await;
+        // The same again ends no line.
+        assert_eq!(dialler.names(Ok(phone()), &json!("Desk")).await, 204);
         dialler.is_up().await;
     });
     assert_eq!(dialler.ran(), 2);
+}
+
+#[test]
+fn only_a_paired_device_names_this_computer_or_gives_it_its_hosts_name_again() {
+    let dialler = Dialler::new(UNREACHABLE);
+    let f = &dialler.f;
+    let called = || {
+        let reader = f.shared.store.reader().unwrap();
+        reader.reads().computer_name().unwrap()
+    };
+    let nudge = f.shared.hooks.approvals.nudge.clone();
+    f.runtime.block_on(async {
+        assert_eq!(dialler.names(Err(NotPaired), &json!("Desk")).await, 403);
+        assert_eq!(dialler.names(Ok(phone()), &json!("a\nb")).await, 400);
+        assert_eq!((called(), nudge.was_nudged()), (None, false));
+        assert_eq!(dialler.names(Ok(phone()), &json!(" Desk ")).await, 204);
+        assert_eq!(
+            (called().as_deref(), nudge.was_nudged()),
+            (Some("Desk"), true)
+        );
+        assert_eq!(dialler.names(Ok(phone()), &Value::Null).await, 204);
+        assert_eq!((called(), nudge.was_nudged()), (None, true));
+    });
 }
 
 #[test]
@@ -524,6 +549,11 @@ impl Dialler {
             "change" => pressed(settings::change(state, path, device, asked)).await,
             other => panic!("no press with a body is called {other}"),
         }
+    }
+
+    async fn names(&self, device: Result<PairedDevice, NotPaired>, to: &Value) -> u16 {
+        let asked = Bytes::from(json!({ "name": to }).to_string());
+        pressed(settings::name(State(self.f.shared.clone()), device, asked)).await
     }
 
     async fn presses(&self, what: &str, id: &HostId) -> u16 {

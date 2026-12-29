@@ -724,7 +724,7 @@ describe("createClient's views socket", () => {
     fake.last().events.open();
     await settle();
     fake.page.routes.set("/v1/health", unpaired);
-    client.checkPairing();
+    client.askHealth();
     await settle();
     expect(said).toEqual(["unpaired"]);
   });
@@ -739,9 +739,9 @@ describe("createClient's views socket", () => {
     fake.last().events.close(AWAY);
     await settle();
     fake.page.routes.set("/v1/health", unpaired);
-    client.checkPairing();
+    client.askHealth();
     await settle();
-    client.checkPairing();
+    client.askHealth();
     await settle();
     expect(told).toBe(1);
   });

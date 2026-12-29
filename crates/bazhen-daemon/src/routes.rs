@@ -449,18 +449,24 @@ async fn health(
     if let Some(shells) = &shared.shells {
         health.runtimes = vec![shells.terminals().health().await];
     }
-    health
-        .computer_name
-        .clone_from(&shared.live.now().computer_name);
     let store = shared.store.clone();
     let web = shared.web.clone();
     let agent = callers::caller_of(caller).is_some();
-    let read = move || (store.unreadable(), web.and_then(|bundle| bundle.build()));
-    let (unreadable, build) = match tokio::task::spawn_blocking(read).await {
+    let read = move || {
+        let named = store.reader().and_then(|of| of.reads().computer_name());
+        (
+            store.unreadable(),
+            named,
+            web.and_then(|bundle| bundle.build()),
+        )
+    };
+    let (unreadable, named, build) = match tokio::task::spawn_blocking(read).await {
         Ok(read) => read,
         Err(err) => return internal(&crate::joined::said(&err)),
     };
     health.build = build;
+    // Why it can't be read is what the store's own health says.
+    health.computer_name = named.unwrap_or_default();
     health.store = unreadable.map(|unreadable| StoreHealth {
         unreadable: if agent {
             UNREADABLE.to_owned()
@@ -770,7 +776,9 @@ impl Listed {
             .http_only("/plugins/{name}/confirm", post(plugin_routes::confirm))
             .http_only("/plugins/{name}/stop", post(plugin_routes::stop))
             .http_only("/approver/try", post(program_routes::try_approver))
-            // The human turns one on from the paired device that showed what ssh gets.
+            // The human turns one on from the paired device that showed what ssh gets, and names this
+            // one there.
+            .http_only("/computer/name", post(computers::name))
             .http_only("/computers/{id}/connect", post(computers::connect))
             .http_only("/computers/{id}/change", post(computers::change))
             .http_only("/computers/{id}/disconnect", post(computers::disconnect))
@@ -2190,6 +2198,7 @@ mod tests {
                 "/plugins/{name}/confirm",
                 "/plugins/{name}/stop",
                 "/approver/try",
+                "/computer/name",
                 "/computers/{id}/connect",
                 "/computers/{id}/change",
                 "/computers/{id}/disconnect",

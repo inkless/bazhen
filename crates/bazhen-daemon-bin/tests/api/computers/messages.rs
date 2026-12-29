@@ -17,9 +17,6 @@ use serde_json::Value;
 use super::{Other, Res, app, done};
 use crate::support::{Daemon, command_lines, fresh_id, wait_until, wait_within};
 
-/// What named the other computer once, and leads nowhere now.
-const BEFORE: &str = "[computers.mac]\nssh = \"nowhere\"\n";
-
 /// Past the 15 s that ssh takes to notice a line that carries nothing.
 const NOTICED: Duration = Duration::from_secs(40);
 /// Past the most between two tries of a computer that is needed.
@@ -51,9 +48,9 @@ impl Here {
             format!("#!/bin/sh\necho ran >> \"$HOME/ssh-ran\"\n{line}\n"),
         )?;
         fs::set_permissions(&ssh, fs::Permissions::from_mode(0o700))?;
-        daemon.write_config(&format!("[computer]\nname = \"{name}\"\n{BEFORE}"))?;
         daemon.restart()?;
         let phone = daemon.pair_browser("Phone", &daemon.url())?;
+        daemon.name_computer(&phone, name)?;
         Ok(Self {
             daemon,
             phone,

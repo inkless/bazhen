@@ -179,10 +179,17 @@ async function network() {
 describe("the line to a real Bazhen", () => {
   it("lets the app in by its passes alone, and again after a restart there", async () => {
     configured(SSH_CONFIG);
-    const { line, status, name, isUp } = await lined("other");
+    const { line, status, isUp } = await lined("other");
     await isUp();
     const first = line.pass();
-    expect([name, await status(null), await status(first)]).toEqual(["Mac", 401, 200]);
+    expect([await status(null), await status(first)]).toEqual([401, 200]);
+
+    const named = await fetch("http://127.0.0.1:7911/v1/computer/name", {
+      method: "POST",
+      headers: { authorization: `Bearer ${first}`, "content-type": "application/json" },
+      body: JSON.stringify({ name: "Mac" }),
+    });
+    expect([named.status, (await lined("other")).name]).toEqual([204, "Mac"]);
 
     there("bazhen stop; bazhen start");
     await vi.waitFor(() => expect(line.pass()).not.toBe(first), SOON);

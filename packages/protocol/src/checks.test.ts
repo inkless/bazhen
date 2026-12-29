@@ -5,6 +5,7 @@ import {
   linkedShellTakesNoCwd,
   nameInACommand,
   noControl,
+  ownComputerName,
   permissionModeFitsHarness,
   reasonOnDenial,
   refusingOwnProto,
@@ -96,6 +97,11 @@ describe("the checks the Rust schema names", () => {
       false,
       false,
     ]);
+  });
+
+  it("takes a name of this computer in any script, but none that hides something", () => {
+    const names = ["Living Room", "办公室", "a\nb", "a\u202eb", "a\u200bb"];
+    expect(names.map((name) => ownComputerName(name))).toEqual([true, true, false, false, false]);
   });
 
   it("takes a cwd only for a shell linked to no agent", () => {

@@ -97,6 +97,12 @@ export const shellName = check(
   (name: string) => showable(name),
 );
 
+/** A name a person gives this computer, once trimmed: `OwnComputerName`'s rule. */
+export const ownComputerName = check(
+  "a computer's name can't hold control characters, bidirectional overrides or invisible ones",
+  titleSafe,
+);
+
 /** What a person calls a computer, of which a command can hold something: `computer_name`'s rule. */
 export const nameInACommand = check(
   "a name has a letter from a to z or a digit, for agents to write to it by",

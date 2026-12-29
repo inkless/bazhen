@@ -1,6 +1,6 @@
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import type { DesktopComputer, DesktopComputers } from "../../host/desktop-bridge.ts";
-import { type RefObject, useEffect, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import type { AppComputers } from "../../host/app-computers.ts";
 import { useAppComputers, useHost } from "../../host/hooks.ts";
 import {
@@ -13,14 +13,15 @@ import {
 import { TURNED_AWAY, nameOf, notCalled } from "./computer-words.ts";
 import { when } from "./program-words.ts";
 import { ComputerMessages } from "./ComputerMessages.tsx";
-import { AddComputer, EditComputer } from "./ComputerDialogs.tsx";
+import { AddComputer, EditComputer, NameComputer } from "./ComputerDialogs.tsx";
 import { OrderList, type OrderedRow } from "./OrderList.tsx";
 import "./other-computers.css";
 import "./programs.css";
 
 /**
- * The other computers, each with its switch for messages. The page of the computer the desktop app
- * runs on has the app's list, to add to and to order; every other page those with messages on.
+ * This computer and the others, each other with its switch for messages. The page of the computer
+ * the desktop app runs on has the app's list, to add to and to order; every other page those with
+ * messages on.
  */
 export function OtherComputers() {
   const { computers } = useHost();
@@ -35,7 +36,14 @@ export function OtherComputers() {
 }
 
 const HEADING = "other-computers-heading";
-const NOBODY: Links = { mayAct: false, calledThere: null, computers: [], turnedAway: [] };
+const NOBODY: Links = {
+  name: null,
+  host: null,
+  mayAct: false,
+  calledThere: null,
+  computers: [],
+  turnedAway: [],
+};
 
 /** How messages stand with each other computer. */
 interface Messages extends Links {
@@ -51,12 +59,35 @@ const messagesIn = (read: ReturnType<typeof useComputers>): Messages => ({
   failed: read.status === "error" ? read.error.message : null,
 });
 
-/** The computers with messages on, where there is no app to add another in. */
+const HERE = "This computer";
+
+/** The window that names this computer, and what opens it, or null where the person can't. */
+function useNaming({ name, host, mayAct }: Messages) {
+  const [{ isOpen, opening }, setOpened] = useState({ isOpen: false, opening: 0 });
+  const canName = mayAct && host !== null;
+  return {
+    onEdit: canName
+      ? () => setOpened((last) => ({ isOpen: true, opening: last.opening + 1 }))
+      : undefined,
+    dialog: canName && (
+      <NameComputer
+        key={opening}
+        name={name}
+        host={host}
+        isOpen={isOpen}
+        onClose={() => setOpened((last) => ({ ...last, isOpen: false }))}
+      />
+    ),
+  };
+}
+
+/** This computer and those with messages on, where there is no app to add another in. */
 function Served({ messages, isOlder }: { readonly messages: Messages; readonly isOlder: boolean }) {
   const heading = useRef<HTMLHeadingElement>(null);
-  const { failed, computers, turnedAway } = messages;
-  const isEmpty = failed === null && computers.length === 0 && turnedAway.length === 0;
-  if (isEmpty && !isOlder) return null;
+  const { failed, isKnown, name, host, computers, turnedAway } = messages;
+  const naming = useNaming(messages);
+  const here = name ?? host;
+  if (failed === null && !isKnown && !isOlder) return null;
   return (
     <section className="programs" aria-labelledby={HEADING}>
       <h2 ref={heading} id={HEADING} tabIndex={-1}>
@@ -65,11 +96,32 @@ function Served({ messages, isOlder }: { readonly messages: Messages; readonly i
       <p>
         {isOlder
           ? "This app is older than Bazhen here. Update it, then open it again, to add and manage computers."
-          : "Agents on these and here can write to each other. Add others in the desktop app."}
+          : computers.length > 0
+            ? "Agents on these and here can write to each other. Add others in the desktop app."
+            : "Add your other computers in the desktop app."}
       </p>
       <Problems messages={messages} />
-      {computers.length > 0 && <Rows rows={computers} messages={messages} heading={heading} />}
+      {(here !== null || computers.length > 0) && (
+        <Rows rows={computers} messages={messages} heading={heading}>
+          {here !== null && (
+            <li className="project-order-row">
+              <div className="project-order-line">
+                <span className="project-order-words">
+                  <span className="project-order-name">{here}</span>
+                  <span className="project-order-folder">{HERE}</span>
+                </span>
+                {naming.onEdit !== undefined && (
+                  <Button size="sm" aria-label={`Edit ${here}`} onPress={naming.onEdit}>
+                    Edit
+                  </Button>
+                )}
+              </div>
+            </li>
+          )}
+        </Rows>
+      )}
       {turnedAway.length > 0 && <TurnedAway rows={turnedAway} />}
+      {naming.dialog}
     </section>
   );
 }
@@ -90,13 +142,16 @@ interface RowsProps {
   readonly messages: Messages;
   /** Takes the focus from the switch of a row that goes. */
   readonly heading: RefObject<HTMLElement | null>;
+  /** What stands before them. */
+  readonly children?: ReactNode;
 }
 
 /** Computers with messages on that this page's app doesn't have. */
-function Rows({ rows, messages, heading }: RowsProps) {
+function Rows({ rows, messages, heading, children }: RowsProps) {
   const { computers } = useHost();
   return (
     <ul className="project-order">
+      {children}
       {rows.map((row) => {
         const name = nameOf(row);
         return (
@@ -225,19 +280,15 @@ function Computers({ app, now, asked, messages }: ComputersProps) {
       .change(one.id, { name })
       .catch((error: unknown) => setMisnamed({ id: one.id, why: notCalled(name, error) }));
   };
+  const naming = useNaming(messages);
   const canOrder = others.length > 1;
   const isReordering = wantsOrder && canOrder;
   const rows: readonly OrderedRow[] = [
     {
       id: HOME,
-      name: home.name,
-      says: (
-        <span className="project-order-folder">
-          {home.isNamed
-            ? "This computer, by the name in its config.toml"
-            : "This computer, by its host name. Its config.toml can give it another."}
-        </span>
-      ),
+      name: messages.name ?? messages.host ?? home.name,
+      says: <span className="project-order-folder">{HERE}</span>,
+      onEdit: naming.onEdit,
     },
     ...others.map((one) => ({
       id: one.id,
@@ -286,14 +337,12 @@ function Computers({ app, now, asked, messages }: ComputersProps) {
         write to each other only where you turn it on.
       </p>
       <Problems messages={messages} />
-      {others.length > 0 && (
-        <OrderList
-          rows={rows}
-          fixed={1}
-          isReordering={isReordering}
-          onMove={(id, to) => void app.move(id, to - 1)}
-        />
-      )}
+      <OrderList
+        rows={rows}
+        fixed={1}
+        isReordering={isReordering}
+        onMove={(id, to) => void app.move(id, to - 1)}
+      />
       {elsewhere.length > 0 && (
         <>
           <h3>Not in this app</h3>
@@ -301,6 +350,7 @@ function Computers({ app, now, asked, messages }: ComputersProps) {
         </>
       )}
       {messages.turnedAway.length > 0 && <TurnedAway rows={messages.turnedAway} />}
+      {naming.dialog}
       {computer === null ? (
         <AddComputer key={opening} {...dialog} />
       ) : (

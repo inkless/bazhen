@@ -1,5 +1,7 @@
 //! `GET /v1/computers`, and where an agent nobody here goes by is open instead.
 
+use std::sync::Arc;
+
 use axum::extract::State;
 use axum::response::{IntoResponse, Response};
 use bazhen_protocol::away::AwayAgent;
@@ -43,8 +45,8 @@ fn computer(name: ComputerName, id: &HostId, connected: &Connected) -> Computer 
 
 /// Every other computer by its name here, with its id.
 async fn all(shared: &Shared) -> Result<Vec<(ComputerName, HostId)>, String> {
-    let (store, here) = (shared.store.clone(), super::called(shared));
-    let read = move || Ok(store.reader()?.reads().computers_named(here)?.all());
+    let (store, host) = (shared.store.clone(), Arc::clone(&shared.host));
+    let read = move || Ok(store.reader()?.reads().computers_named(&host)?.all());
     tokio::task::spawn_blocking(read)
         .await
         .map_err(|err| crate::joined::said(&err))?

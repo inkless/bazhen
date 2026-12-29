@@ -18,7 +18,7 @@ export interface DesktopComputer {
 
 /** The computers the app shows, in the order of its strip. */
 export interface DesktopComputers {
-  /** The one it runs on, always the first; `isNamed` where the person named it in config.toml. */
+  /** The one it runs on, always the first; `isNamed` where the person gave it a name. */
   readonly home: { readonly name: string; readonly isNamed: boolean };
   readonly others: readonly DesktopComputer[];
 }

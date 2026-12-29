@@ -16,12 +16,23 @@
             }
           ]
         },
+        "host": {
+          "type": "string"
+        },
         "mayAct": {
           "type": "boolean"
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
         "mayAct",
+        "name",
+        "host",
         "calledThere"
       ],
       "type": "object"

@@ -426,7 +426,7 @@ fn check_cases(check: &str) -> Option<Vec<(&'static str, String, bool)>> {
             .collect::<Vec<_>>()
     };
     Some(match check {
-        "newTaskTitle" => text(&[
+        "newTaskTitle" | "ownComputerName" => text(&[
             ("plain", r#""fix the build""#, true),
             ("control", r#""a\u0007b""#, false),
             ("bidi", r#""a\u202eb""#, false),
@@ -749,6 +749,7 @@ const LONGEST: u64 = 100_000;
 /// A field with any other check may count bytes, or refuse the text.
 const ASTRAL_SAFE_CHECKS: &[&str] = &[
     "newTaskTitle",
+    "ownComputerName",
     "shellName",
     "wellFormed",
     "noControl",

@@ -201,9 +201,6 @@ export type ConfigFile = z.infer<typeof ConfigFile>;
 export const ConfigMistake = z.object({ id: z.string(), line: z.number().int().min(0).max(9007199254740991).nullable(), setting: z.string().nullable() });
 export type ConfigMistake = z.infer<typeof ConfigMistake>;
 
-export const ConfigUnused = z.object({ id: z.string() });
-export type ConfigUnused = z.infer<typeof ConfigUnused>;
-
 export const ConfigWaiting = z.object({ id: z.string(), setting: z.string() });
 export type ConfigWaiting = z.infer<typeof ConfigWaiting>;
 
@@ -515,6 +512,9 @@ export type OpenNotebookResponse = z.infer<typeof OpenNotebookResponse>;
 
 export const OriginsFrom = z.enum(["BAZHEN_EXTERNAL_ORIGINS", "config"]);
 export type OriginsFrom = z.infer<typeof OriginsFrom>;
+
+export const OwnComputerName = z.string().trim().min(1).max(64).refine(checks.ownComputerName, checks.ownComputerName.message);
+export type OwnComputerName = z.infer<typeof OwnComputerName>;
 
 export const PageAnswer = z.object({ pick: z.string().optional(), shown: z.string(), words: z.string().optional() });
 export type PageAnswer = z.infer<typeof PageAnswer>;
@@ -987,10 +987,10 @@ export type ComputerAgent = z.infer<typeof ComputerAgent>;
 export const ComputerRow = z.object({ called: ComputerName.nullable(), held: AwayHeld.nullable(), host: z.string().nullable(), id: z.string().regex(new RegExp("^host_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), name: z.string().nullable(), said: z.string().nullable(), since: Timestamp.nullable(), ssh: z.string().nullable(), state: ComputerState, waiting: z.number().int().min(0).max(4294967295) });
 export type ComputerRow = z.infer<typeof ComputerRow>;
 
-export const ComputersFields = z.object({ calledThere: ComputerName.nullable(), mayAct: z.boolean() });
+export const ComputersFields = z.object({ calledThere: ComputerName.nullable(), host: z.string(), mayAct: z.boolean(), name: z.string().nullable() });
 export type ComputersFields = z.infer<typeof ComputersFields>;
 
-export const ConfigLists = z.object({ mistakes: z.array(ConfigMistake).max(20), unused: z.array(ConfigUnused).max(20), waiting: z.array(ConfigWaiting).max(20) });
+export const ConfigLists = z.object({ mistakes: z.array(ConfigMistake).max(20), waiting: z.array(ConfigWaiting).max(20) });
 export type ConfigLists = z.infer<typeof ConfigLists>;
 
 export const Containment = z.discriminatedUnion("state", [z.object({ oomPolicy: z.boolean(), state: z.literal("scoped"), swap: MemoryCap, systemd: z.number().int().min(1).max(9007199254740991), terminal: MemoryCap, total: MemoryCap }), z.object({ state: z.literal("uncontained"), why: z.string() }), z.object({ state: z.literal("unchecked") })]);
@@ -1127,6 +1127,9 @@ export type Message = z.infer<typeof Message>;
 
 export const MessageSender = z.discriminatedUnion("kind", [z.object({ kind: z.literal("human") }), z.object({ agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), kind: z.literal("agent") }), z.object({ kind: z.literal("bazhen") }), z.object({ agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), computer: z.string().regex(new RegExp("^host_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), kind: z.literal("away"), name: AgentName.optional(), on: ComputerName }), z.object({ kind: z.literal("unknown") })]);
 export type MessageSender = z.infer<typeof MessageSender>;
+
+export const NameComputerRequest = z.object({ name: OwnComputerName.nullable() });
+export type NameComputerRequest = z.infer<typeof NameComputerRequest>;
 
 export const NeedsYouFields = z.object({ approverBy: ApproverBy.optional(), approverHarness: HarnessId.optional(), approverOn: z.boolean().default(false), approverProblem: z.string().optional(), closedCount: z.number().int().min(0).max(9007199254740991), filesFolder: z.string().optional(), openCount: z.number().int().min(0).max(9007199254740991), openings: z.array(z.number().int().min(0).max(9007199254740991)), unansweredAt: z.array(Timestamp) });
 export type NeedsYouFields = z.infer<typeof NeedsYouFields>;

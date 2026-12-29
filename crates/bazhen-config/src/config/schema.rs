@@ -5,17 +5,16 @@
 
 use std::cell::RefCell;
 
-use bazhen_core::text::{hidden, unprintable};
+use bazhen_core::text::hidden;
 use bazhen_harness::one_answer_model;
 use bazhen_protocol::agents::{COMPACT_WINDOW_TOKENS, HarnessId, NOTES_FOLDER_MAX_CHARS};
-use bazhen_protocol::daemon::COMPUTER_NAME_MAX;
 use bazhen_protocol::detach_keys::DetachKeys;
 use bazhen_protocol::names::{LAUNCHER_NAME_RULE, LauncherName, MODEL_NAME_RULE, ModelName};
 use bazhen_protocol::programs::{
     APPROVER, PROGRAM_NAME_MAX, PROGRAM_SECONDS_DEFAULT, PROGRAM_SECONDS_MAX, PROGRAMS_MAX,
     is_program_name,
 };
-use bazhen_protocol::text::{is_origin, trim};
+use bazhen_protocol::text::is_origin;
 use toml::de::{DeTable, DeValue};
 use toml::value::Datetime;
 
@@ -516,15 +515,6 @@ fn absolute(value: &DeValue<'_>, path: &str) -> Checked<String> {
 }
 
 /// What the person calls this computer, which a page's title and other computers show.
-fn computer_name(value: &DeValue<'_>, path: &str) -> Checked<String> {
-    string(value, path, |name| {
-        if !(1..=COMPUTER_NAME_MAX).contains(&name.chars().count()) || trim(name).is_empty() {
-            return Some(format!("a name is 1 to {COMPUTER_NAME_MAX} characters"));
-        }
-        name.chars().find(|c| unprintable(*c)).map(holds_hidden)
-    })
-}
-
 pub(super) const PROGRAMS: &str = "programs";
 
 /// The longest path a program's or a plugin's entry may name, in bytes.
@@ -690,16 +680,6 @@ fn misnamed_of(misnamed: usize) -> String {
     )
 }
 
-/// The table that named other computers. They are turned on in Settings now, so it does nothing,
-/// whatever it holds.
-pub(super) const COMPUTERS: &str = "computers";
-
-/// What `root`, a parsed file, sets that does nothing any more.
-pub(super) fn unused(root: &DeTable<'_>) -> Vec<&'static str> {
-    let has = |name: &&'static str| root.contains_key(*name);
-    [COMPUTERS].into_iter().filter(has).collect()
-}
-
 /// A key JavaScript lists before the rest, in numeric order: an array index.
 fn array_index(key: &str) -> Option<u64> {
     let canonical =
@@ -798,9 +778,9 @@ pub(super) const LAUNCHERS: &str = "launchers";
 /// What `root`, a parsed file, says, and everything wrong with it. A value refused is left out, so
 /// what it says holds only when nothing is wrong.
 pub(super) fn file_config(root: &DeTable<'_>) -> (FileConfig, Vec<Issue>) {
-    let mut strict = root.iter().filter(|(key, _)| {
-        ![PROGRAMS, PLUGINS, COMPUTERS, LAUNCHERS, KEYS].contains(&key.get_ref().as_ref())
-    });
+    let mut strict = root
+        .iter()
+        .filter(|(key, _)| ![PROGRAMS, PLUGINS, LAUNCHERS, KEYS].contains(&key.get_ref().as_ref()));
     // The parser refused the whole file for one, so nothing else was said of it.
     if let Some((at, why)) = strict.find_map(|(_, value)| unreadable(value)) {
         let issue = Issue {
@@ -892,7 +872,6 @@ fn named_tables(top: &Table<'_, '_>, out: &mut FileConfig) {
         .entries
         .get(PLUGINS)
         .map_or_default(|v| plugins(v.get_ref()));
-    out.unused = unused(top.entries);
     out.launchers = top
         .entries
         .get(LAUNCHERS)
@@ -916,10 +895,6 @@ fn read(top: &Table<'_, '_>) -> FileConfig {
     if let Some(notifications) = top.table("notifications") {
         out.desktop_notifications = notifications.field("desktop", boolean);
         notifications.strict(&["desktop"]);
-    }
-    if let Some(computer) = top.table("computer") {
-        out.computer_name = computer.field("name", computer_name);
-        computer.strict(&["name"]);
     }
     if let Some(shells) = top.table("shells") {
         out.retype_last_command = shells.field("retype_last_command", boolean);
@@ -971,7 +946,6 @@ fn read(top: &Table<'_, '_>) -> FileConfig {
         "daemon",
         "notebook",
         "notifications",
-        "computer",
         "shells",
         "memory",
         "keep",
@@ -984,7 +958,6 @@ fn read(top: &Table<'_, '_>) -> FileConfig {
         "permissions",
         PROGRAMS,
         PLUGINS,
-        COMPUTERS,
         LAUNCHERS,
         KEYS,
     ]);

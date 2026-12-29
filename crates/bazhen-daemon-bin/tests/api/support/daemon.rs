@@ -13,6 +13,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use bazhen_daemon::testing::Browser;
 use bazhen_host_guard::holder::{HolderProcess, holder_running};
 use bazhen_protocol::agents::{Agent, StateSnapshot};
+use bazhen_protocol::computers::NameComputerRequest;
 use bazhen_protocol::daemon::{ErrorCode, HealthResponse};
 use bazhen_protocol::mail::HOOK_PROTOCOL_VERSION;
 use bazhen_protocol::notices::{PairRequest, PairingCodeResponse, PassResponse};
@@ -846,6 +847,11 @@ impl Daemon {
             return Err(format!("pairing answered {}: {}", paired.status, paired.text()).into());
         }
         self.pass_of(browser, origin)
+    }
+
+    /// Names its computer in Settings, on the paired device that shows `pass`.
+    pub(crate) fn name_computer(&self, pass: &str, name: &str) -> Res<()> {
+        name_computer(&self.tcp(), pass, name)
     }
 
     /// The event stream over the socket, as `bazhen events` opens it, resuming after `cursor`.
@@ -1845,6 +1851,20 @@ fn open_folders(dir: &Path) -> std::io::Result<()> {
         if entry.file_type()?.is_dir() {
             open_folders(&entry.path())?;
         }
+    }
+    Ok(())
+}
+
+/// Names the computer whose daemon answers at `via`, as Settings does on the paired device that
+/// shows `pass`.
+pub(crate) fn name_computer(via: &Via, pass: &str, name: &str) -> Res<()> {
+    let body = serde_json::to_vec(&NameComputerRequest {
+        name: Some(name.to_owned()),
+    })?;
+    let headers = [("authorization", pass)];
+    let named = http::request(via, "POST", "/v1/computer/name", &headers, &body)?;
+    if named.status != 204 {
+        return Err(format!("a name answered {}: {}", named.status, named.text()).into());
     }
     Ok(())
 }
