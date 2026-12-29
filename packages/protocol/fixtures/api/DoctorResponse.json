@@ -1298,7 +1298,8 @@
       },
       "agentCli": {
         "expected": "/r/target/release/bazhen",
-        "onPath": "/h/bin/bazhen"
+        "onPath": "/h/bin/bazhen",
+        "restart": true
       },
       "config": {
         "path": "/c.toml",
@@ -1416,7 +1417,8 @@
       },
       "agentCli": {
         "expected": "/r/target/release/bazhen",
-        "onPath": "/h/bin/bazhen"
+        "onPath": "/h/bin/bazhen",
+        "restart": true
       },
       "config": {
         "path": "/c.toml",

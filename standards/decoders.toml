@@ -248,6 +248,8 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 
 # The functions that take or read bytes and aren't decoders, each with why (FUZZED_DECODERS above).
 [NOT_DECODERS]
+"crates/bazhen-daemon/src/agent_cli.rs::same_bytes" = """\
+  compares the bytes of two programs with each other and reads nothing in them"""
 "crates/bazhen-daemon/src/agents/elsewhere.rs::Agents::held" = """\
   reads which agent is on each session of a list the server_says target has read, and nothing of \
   what those say"""
