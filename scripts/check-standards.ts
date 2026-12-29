@@ -9,6 +9,7 @@ import { stripTypeScriptTypes } from "node:module";
 import { join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
 import { cssDeclarations } from "../packages/web-ui/src/token-sheet.ts";
+import { holderMajorFailures } from "./holder-major.ts";
 import { isMain } from "./is-main.ts";
 import { type Area, MATRIX } from "./lint-config.ts";
 import { ringFailures, selectionFailures } from "./selection-marks.ts";
@@ -1079,6 +1080,10 @@ function checkSelections(): void {
   failures.push(...selectionFailures(sourcesOf(sheets)), ...ringFailures(sourcesOf(sheets)));
 }
 
+function checkHolderMajor(): void {
+  failures.push(...holderMajorFailures(root));
+}
+
 /** Every check `make check` runs, in order. */
 export const STANDARDS_CHECKS: readonly (() => void)[] = [
   checkSiblingTests,
@@ -1093,6 +1098,7 @@ export const STANDARDS_CHECKS: readonly (() => void)[] = [
   checkSignalChokepoints,
   checkSuppressions,
   checkCaseClashes,
+  checkHolderMajor,
 ];
 
 if (isMain(import.meta)) {

@@ -1,0 +1,58 @@
+// Holds the holder's protocol to the major number of the last release's. A terminal's holder goes on
+// with the program it was started with while Bazhen is updated, so a daemon of another major can't
+// speak to it, and what runs there is lost.
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+export const PROTOCOL_FILE = "crates/bazhen-holder-proto/src/version.rs";
+
+const RELEASE = /^v\d+\.\d+\.\d+$/;
+
+/** The newest of `tags` that names a release. */
+export const lastRelease = (tags: readonly string[]): string | undefined =>
+  tags
+    .filter((tag) => RELEASE.test(tag))
+    .toSorted((a, b) => a.localeCompare(b, "en", { numeric: true }))
+    .at(-1);
+
+/** The version the holder speaks, in `source`, its `PROTOCOL_FILE`. */
+export function protocolVersion(source: string): string {
+  const version = /^pub const PROTOCOL_VERSION: &str = "(\d+\.\d+)";$/m.exec(source)?.[1];
+  if (version === undefined) throw new Error(`${PROTOCOL_FILE} has no PROTOCOL_VERSION to read`);
+  return version;
+}
+
+const majorOf = (version: string) => version.split(".", 1)[0];
+
+/** Why a holder that speaks `now` can't follow the release `tag`, whose holders speak `then`. */
+export const majorFailure = (now: string, then: string, tag: string): string | undefined =>
+  majorOf(now) === majorOf(then)
+    ? undefined
+    : `The holder's protocol is ${now}, and ${tag} speaks ${then}: another major. Every terminal ` +
+      "open during the update would be lost, with what runs in it. Keep the major, and add to " +
+      `the protocol only what an older holder may leave out (${PROTOCOL_FILE}). If it can't be ` +
+      "done without a new major, ask the repository's owner first.";
+
+/** What is wrong with the holder's protocol in the checkout `root`, beside its last release. */
+export function holderMajorFailures(root: string): string[] {
+  const git = (...args: string[]) =>
+    execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
+  if (git("rev-parse", "--is-shallow-repository") === "true") {
+    return [
+      "This checkout lacks its history, so it can't show which release was the last, and what " +
+        "protocol its holder speaks: git fetch --unshallow --tags.",
+    ];
+  }
+  // A release's own tag is on the commit it is built from.
+  const own = new Set(git("tag", "--points-at", "HEAD").split("\n"));
+  const tag = lastRelease(
+    git("tag")
+      .split("\n")
+      .filter((name) => !own.has(name)),
+  );
+  if (tag === undefined) return [];
+  const now = protocolVersion(readFileSync(join(root, PROTOCOL_FILE), "utf8"));
+  const then = protocolVersion(git("show", `${tag}:${PROTOCOL_FILE}`));
+  return [majorFailure(now, then, tag) ?? []].flat();
+}
