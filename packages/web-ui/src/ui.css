@@ -23,6 +23,7 @@
   [data-selected]:not(.switch, .checkbox, :has(> .switch, > .checkbox)),
   [aria-current],
   .command-palette-item[data-focused],
+  .select-popover[data-over-dialog] .select-item[data-focused],
   .picks:focus-visible,
   .picks:has(:checked, [aria-current])
 ) {
@@ -614,6 +615,15 @@ pre {
 
 .modal-wide {
   width: min(100%, 35rem);
+}
+
+/* One height whatever it holds, so a hint that comes or goes moves neither edge. */
+.modal-keeps-height {
+  block-size: min(100%, 52rem);
+}
+
+.modal-keeps-height .dialog-body {
+  flex: 1;
 }
 
 .lightbox-overlay {
@@ -1604,12 +1614,6 @@ pre {
   cursor: default;
 }
 
-.menu-item-check {
-  display: inline-flex;
-  flex: none;
-  width: var(--size-icon-sm);
-}
-
 .menu-item-text {
   display: flex;
   flex: 1;
@@ -1657,6 +1661,180 @@ pre {
 
   .menu-separator {
     background: CanvasText;
+  }
+}
+
+/* One of a list: a button, and the list, which floats. */
+.select {
+  display: inline-flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  min-inline-size: 0;
+}
+
+/* Open, it is held as pressed, and stays where it is all the same. */
+.select > .button[aria-expanded="true"] {
+  transform: none;
+}
+
+/* In a form, as wide as what holds it. */
+.select:has(> .select-label) {
+  display: flex;
+}
+
+.select-label {
+  color: var(--color-text-muted);
+  font: var(--typography-caption-bold);
+  letter-spacing: var(--typography-caption-bold-letter-spacing);
+}
+
+.select > .button > .button-label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-inline-size: 0;
+}
+
+.select-chosen {
+  flex: 1;
+  overflow: hidden;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The field stays in view and the list under it scrolls. */
+.select-popover {
+  /* The button's width, which React Aria writes on it once it is placed. */
+  --trigger-width: 0px;
+
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-width: max(12rem, var(--trigger-width));
+  max-width: min(max(24rem, var(--trigger-width)), calc(100vw - 2 * var(--space-12)));
+  overflow: hidden;
+}
+
+/* A field of a form, and its list, are of one width. */
+.select-popover-field {
+  max-width: max(12rem, var(--trigger-width));
+}
+
+/* A dialog's ground is a popover's, and in dark no shadow shows on it, so there the list is raised
+   by a lighter ground and a strong edge. In light it is drawn as over a page. */
+.select-popover[data-over-dialog] {
+  border-color: var(--elevation-over-dialog-border);
+  background: var(--elevation-over-dialog-surface);
+}
+
+.select-filter {
+  flex: none;
+  padding: var(--space-4);
+  border-block-end: var(--stroke-hairline) solid var(--color-border);
+}
+
+.select-filter input {
+  box-sizing: border-box;
+  inline-size: 100%;
+  block-size: var(--size-control);
+  font: var(--typography-field);
+  letter-spacing: var(--typography-field-letter-spacing);
+}
+
+.select-list {
+  flex: 0 1 auto;
+  box-sizing: border-box;
+  min-block-size: 0;
+  max-block-size: 24rem;
+  padding: var(--space-4);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: var(--space-4);
+  outline: none;
+}
+
+.select-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  box-sizing: border-box;
+  min-height: var(--size-control);
+  padding: var(--space-4) var(--space-8);
+  border-radius: var(--radius-xs);
+  color: var(--color-text);
+  cursor: default;
+  outline: none;
+}
+
+.select-item-under-line {
+  margin-block-start: calc(2 * var(--space-4) + var(--stroke-hairline));
+}
+
+.select-item-under-line::before {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: calc(100% + var(--space-4));
+  border-block-start: var(--stroke-hairline) solid var(--color-border);
+  content: "";
+}
+
+.select-item-check {
+  display: inline-flex;
+  flex: none;
+  width: var(--size-icon-sm);
+}
+
+/* Its note beside its name, and under it where there is no room. */
+.select-item-text {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-10);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.select-item-label {
+  font: var(--typography-label);
+  letter-spacing: var(--typography-label-letter-spacing);
+}
+
+.select-item-note,
+.select-none {
+  color: var(--color-text-muted);
+  font: var(--typography-caption);
+  letter-spacing: var(--typography-caption-letter-spacing);
+}
+
+.select-none {
+  margin: 0;
+  padding: var(--space-8);
+}
+
+.select-item[aria-disabled] .select-item-label {
+  color: var(--color-text-muted);
+}
+
+.select-item[data-focused],
+.select-item[data-hovered] {
+  background: var(--color-surface-hover);
+}
+
+.select-popover[data-over-dialog] .select-item[data-focused] {
+  background: var(--elevation-over-dialog-focused);
+}
+
+@media (forced-colors: active) {
+  .select-item[data-focused] {
+    outline: var(--focus-ring-width) solid Highlight;
+    outline-offset: calc(-1 * var(--focus-ring-width));
+  }
+
+  .select-item-under-line::before {
+    border-color: CanvasText;
   }
 }
 

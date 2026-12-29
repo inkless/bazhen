@@ -2,7 +2,8 @@
 import { act, createElement, Fragment } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { mounted } from "../needs-you/needs.fixture.ts";
-import { LastUsed, Problem } from "./fields.tsx";
+import { choices, choiceWords, choose, openSelect } from "../select.fixture.ts";
+import { LastUsed, OrDefault, Problem } from "./fields.tsx";
 
 const { mount, unmount } = mounted();
 afterEach(unmount);
@@ -24,6 +25,55 @@ describe("LastUsed", () => {
     act(() => page.fake.view(1, { fields: {}, lists: { folders } }));
     act(() => document.querySelectorAll<HTMLElement>("[role=group] button")[1]?.click());
     expect([texts("[role=group] button"), picked]).toEqual([["/a", "/b", "/c"], ["/b"]]);
+  });
+});
+
+/** Draws a choice of `count` models, and what is picked of them. */
+const draw = (count: number, chosen: string | null, isReading = false) => {
+  const picked: (string | null)[] = [];
+  const list = Array.from({ length: count }, (_, i) => ({
+    id: `maker/m${i}`,
+    label: `Model ${i}`,
+  }));
+  const field = createElement(OrDefault, {
+    label: "Model",
+    choices: list,
+    chosen,
+    isReading,
+    isDisabled: false,
+    onChoose: (id) => void picked.push(id),
+  });
+  mount(() => undefined, null).render(field);
+  return picked;
+};
+const filter = () => document.querySelector(".select-filter");
+
+describe("OrDefault", () => {
+  it("offers Default first, which names none", async () => {
+    const picked = draw(2, "maker/m1");
+    await openSelect("Model");
+    const offered = choiceWords();
+    await choose("Model", "Default");
+    expect([offered, choices().length, picked]).toEqual([
+      [["Default"], ["Model 0"], ["Model 1"]],
+      0,
+      [null],
+    ]);
+  });
+
+  it("has a filter once there are more than eight, or while more may come", async () => {
+    const has = [];
+    for (const [count, isReading] of [
+      [8, false],
+      [9, false],
+      [0, true],
+    ] as const) {
+      draw(count, null, isReading);
+      await openSelect("Model");
+      has.push(filter() !== null);
+      unmount();
+    }
+    expect(has).toEqual([false, true, true]);
   });
 });
 

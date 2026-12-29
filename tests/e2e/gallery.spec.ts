@@ -5,6 +5,7 @@ import { AxeBuilder } from "@axe-core/playwright";
 import type { Browser, CDPSession, Locator, Page } from "@playwright/test";
 import { expect, test } from "./page-base.ts";
 import { refuseOutsideRenderer } from "./renderer.ts";
+import { softKeyboard } from "./soft-keyboard.ts";
 import { COMPONENTS, storyIdsInSource } from "./stories.ts";
 
 const SCHEMES = ["light", "dark"] as const;
@@ -1100,15 +1101,134 @@ test("a button whose chord an app refuses is drawn without it", async ({ page })
   await expect(close.locator(".kbd")).toHaveCount(0);
 });
 
-test("a choice menu checks the chosen item and reports another", async ({ page }) => {
-  await page.goto("/gallery.html?frame=menu--choice&scheme=light");
-  const menu = page.getByRole("menu", { name: "Sort: Recent" });
-  await expect(menu.getByRole("menuitemradio", { name: "Recent" })).toBeChecked();
-  await menu.getByRole("menuitemradio", { name: "Name" }).click();
-  await page.getByRole("button", { name: "Sort: Name" }).click();
-  await expect(
-    page.getByRole("menu", { name: "Sort: Name" }).getByRole("menuitemradio", { name: "Name" }),
-  ).toBeChecked();
+test("a list's button stays where it is as it opens in a page's head", async ({ page }) => {
+  await drawn(page, "notebook--all-projects", "light");
+  const button = page.getByRole("button", { name: "Kind: Everything" });
+  const closed = await button.boundingBox();
+  await button.click();
+  await expect(page.getByRole("listbox", { name: "Kind" })).toBeVisible();
+  expect(await button.boundingBox()).toEqual(closed);
+});
+
+test("a list to choose from marks what is chosen, and its button says another once picked", async ({
+  page,
+}) => {
+  await page.goto("/gallery.html?frame=select--open&scheme=light");
+  const list = page.getByRole("listbox", { name: "Sort" });
+  await expect(list.getByRole("option", { name: "Recent" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await list.getByRole("option", { name: "Name" }).click();
+  await expect(list).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Sort: Name", exact: true })).toBeFocused();
+});
+
+test("a choice that can't be used is reached by the arrows, says why, and isn't taken", async ({
+  page,
+}) => {
+  await page.goto("/gallery.html?frame=select--notes&scheme=light");
+  await expect(page.getByRole("option", { name: "Codex" })).toBeFocused();
+  await page.keyboard.press("End");
+  const old = page.getByRole("option", { name: "old-gateway" });
+  await expect(old).toBeFocused();
+  await expect(old).toBeDisabled();
+  await expect(old).toHaveAccessibleDescription(/^Can't be used: /);
+  await page.keyboard.press("Enter");
+  await old.click({ force: true });
+  await expect(old).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Start with: Codex" })).toBeFocused();
+});
+
+for (const size of [...SIZES, { width: 820, height: 1180 }]) {
+  test(`the start form keeps its size and its fields their places as a list opens over it, ${String(size.width)} wide`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(size);
+    await drawn(page, "start-an-agent--more", "light");
+    const dialog = page.getByRole("dialog", { name: "Start an agent" });
+    const fields = dialog.locator(".select > button");
+    await expect(fields).toHaveCount(3);
+    const places = () =>
+      dialog.evaluate((form) =>
+        [
+          form,
+          ...form.querySelectorAll(
+            ".dialog-body, .dialog-actions, .select, .select > button, label",
+          ),
+        ].map((one) => {
+          const { x, y, width, height } = one.getBoundingClientRect();
+          return [x, y, width, height].map(Math.round);
+        }),
+      );
+    for (const field of await fields.all()) {
+      await field.scrollIntoViewIfNeeded();
+      const closed = await places();
+      await field.click();
+      const list = page.getByRole("listbox");
+      await expect(list).toBeInViewport({ ratio: 1 });
+      expect(await places()).toEqual(closed);
+      const [over, button] = [
+        await page.locator(".select-popover").boundingBox(),
+        await field.boundingBox(),
+      ];
+      expect(Math.abs((over?.width ?? 0) - (button?.width ?? 0))).toBeLessThanOrEqual(1);
+      await page.keyboard.press("Escape");
+      await expect(list).toHaveCount(0);
+      await expect(field).toBeFocused();
+    }
+  });
+}
+
+test("the start form keeps its size whatever it starts with", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1100 });
+  const sizes: unknown[] = [];
+  for (const story of ["empty", "more", "launcher", "connect", "new-there", "sessions-there"]) {
+    await drawn(page, `start-an-agent--${story}`, "light");
+    const box = await page.locator(".modal").boundingBox();
+    sizes.push([box?.y, box?.height]);
+  }
+  expect(sizes).toEqual(sizes.map(() => sizes[0]));
+});
+
+test("the list of projects to switch to keeps its height as it is narrowed", async ({ page }) => {
+  await drawn(page, "project-switch--four", "light");
+  const dialog = page.getByRole("dialog");
+  const before = await dialog.boundingBox();
+  await dialog.getByRole("searchbox", { name: "Filter projects" }).fill("quince");
+  await expect(dialog.getByRole("listitem")).toHaveCount(1);
+  expect(await dialog.boundingBox()).toEqual(before);
+});
+
+test("a press outside closes the list and not the form under it", async ({ page }) => {
+  await page.goto("/gallery.html?frame=select--filtered&scheme=light");
+  await expect(page.getByRole("listbox")).toBeVisible();
+  await page.mouse.click(4, 4);
+  await expect(page.getByRole("listbox")).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "Start an agent" })).toBeVisible();
+});
+
+test("with a soft keyboard up, a list and its filter stay over it, and keep their place as it narrows", async ({
+  page,
+}) => {
+  await softKeyboard(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/gallery.html?frame=select--filtered&scheme=light");
+  const filter = page.getByRole("combobox", { name: "Filter projects" });
+  await filter.click();
+  await page.evaluate("bazhenKeyboard(336)");
+  const popover = page.locator(".select-popover");
+  const box = async () => {
+    const at = await popover.boundingBox();
+    return { top: at?.y ?? -1, bottom: (at?.y ?? 0) + (at?.height ?? Infinity) };
+  };
+  await expect.poll(async () => (await box()).bottom).toBeLessThanOrEqual(844 - 336);
+  const before = await box();
+  expect(before.top).toBeGreaterThanOrEqual(0);
+  await page.keyboard.type("project-30");
+  await expect(page.getByRole("option")).toHaveCount(1);
+  expect(await box()).toEqual(before);
 });
 
 test("a tooltip describes its control and leaves the control its own name", async ({ page }) => {

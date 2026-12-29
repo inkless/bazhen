@@ -745,6 +745,21 @@
         }
       }
     },
+    "over-dialog": {
+      "$description": "A list open over a dialog, which has a popover's ground. In dark no shadow shows on it, so there the list is lighter and its edge strong.",
+      "surface": {
+        "$type": "color",
+        "$value": "{color.surface.raised}"
+      },
+      "border": {
+        "$type": "color",
+        "$value": "{color.border.$root}"
+      },
+      "focused": {
+        "$type": "color",
+        "$value": "{color.surface.hover}"
+      }
+    },
     "drawer": {
       "$description": "A drawer or side sheet: level 0's surface, and a shadow toward the content it covers.",
       "shadow-left": {

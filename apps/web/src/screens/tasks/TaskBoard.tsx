@@ -1,4 +1,5 @@
 import { Button } from "@bazhen/web-ui/Button.tsx";
+import { Select } from "@bazhen/web-ui/Select.tsx";
 import type { Tone } from "@bazhen/web-ui/tone.ts";
 import {
   memo,
@@ -13,7 +14,6 @@ import { scrollPaneIn } from "../../shell/ScrollPane.tsx";
 import type { Paged, PagedLists } from "../../subjects/paged.ts";
 import type { ListedTask, StateList } from "../../subjects/task-list.ts";
 import { taskName } from "../../subjects/tasks.ts";
-import { Choice } from "../list/Choice.tsx";
 import { ListEnd } from "../list/ListEnd.tsx";
 import { ListPage, ListSection } from "../list/ListPage.tsx";
 import { EVERY } from "../../shell/project.tsx";
@@ -131,17 +131,17 @@ export function TaskBoard({
             onSelect={pick}
           />
           <div className="list-page-choices">
-            <Choice
+            <Select
               label="State"
-              options={STATES}
+              choices={STATES}
               selected={state}
-              onSelect={(to) => narrow({ state: to })}
+              onSelect={({ id }) => narrow({ state: id })}
             />
-            <Choice
+            <Select
               label="Time"
-              options={WHENS}
+              choices={WHENS}
               selected={when}
-              onSelect={(to) => narrow({ when: to })}
+              onSelect={({ id }) => narrow({ when: id })}
             />
           </div>
         </>

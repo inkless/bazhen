@@ -10,6 +10,14 @@ import { keepLastRoom } from "../../terminal/last-room.ts";
 import { StreamsContext } from "../../terminal/streams.ts";
 import { presetDefinition, presetsAnswer } from "../../subjects/presets.fixture.ts";
 import { fakeStreams } from "../../terminal/terminal.fixture.ts";
+import {
+  choices,
+  choiceWords,
+  choose as chooseOf,
+  openSelect,
+  press as pressChoice,
+  selectButton,
+} from "../select.fixture.ts";
 import { StartAgent } from "./StartAgent.tsx";
 
 const { mount, unmount } = mounted();
@@ -217,23 +225,11 @@ const presetsWait = () =>
 /** What the dialog says its start waits on. */
 const waitsOn = () => document.querySelector('.start-agent-wait[role="status"]')?.textContent;
 
-const projectRows = () => [
-  ...document.querySelectorAll<HTMLButtonElement>(".start-agent-project li > button"),
-];
-
 /** What the form says of the folder it starts in. */
 const startsWhere = () => document.querySelector(".start-agent-where")?.textContent;
 
 /** Chooses the project whose row starts with `name`. */
-async function choose(name: string) {
-  await press("Project: ");
-  await act(async () => {
-    projectRows()
-      .find((row) => row.textContent.startsWith(name))
-      ?.click();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  });
-}
+const choose = (name: string) => chooseOf("Project", name);
 
 const presets = () => [...document.querySelectorAll<HTMLInputElement>(".start-agent-preset input")];
 const preset = () => presets().find((input) => input.checked)?.value;
@@ -275,16 +271,12 @@ const launcherWords = () => {
   return [...(said?.querySelectorAll("p") ?? [])].map((line) => line.textContent);
 };
 
-const startRows = () => [
-  ...document.querySelectorAll<HTMLButtonElement>(".start-agent-with li > button"),
-];
-
 /** Each choice of what to start with, what is said beside it, and whether it can be picked. */
-const harnessChoices = () => {
-  act(() => button("Start with: ")?.click());
-  return startRows().map((row) => {
-    const [name, note = ""] = [...row.querySelectorAll("span")].map((e) => e.textContent);
-    return [name, note, row.getAttribute("aria-disabled") === "false"];
+const harnessChoices = async () => {
+  await openSelect("Start with");
+  return choices().map((row, at) => {
+    const [name, note = ""] = choiceWords()[at] ?? [];
+    return [name, note, row.getAttribute("aria-disabled") !== "true"];
   });
 };
 
@@ -335,22 +327,16 @@ const modelReads = (fake: ReturnType<typeof open>["fake"]) =>
 /** Answers each read of the models with the next of `lists`, and nothing else. */
 const failingFirst = (lists: unknown[]) => (path: string) =>
   path.endsWith("/models") ? lists.shift() : noAnswer();
-const pickModel = (id: string) =>
-  act(() => {
-    const select = document.querySelector("select");
-    if (select === null) throw new Error("no model is offered");
-    select.value = id;
-    select.dispatchEvent(new Event("change", { bubbles: true }));
-  });
-/** Picks what the row that begins with `name` starts. */
-const pickHarness = (name: string) => {
-  act(() => button("Start with: ")?.click());
-  act(() =>
-    startRows()
-      .find((row) => row.textContent.startsWith(name))
-      ?.click(),
-  );
+const pickModel = (name: string) => chooseOf("Model", name);
+/** The models offered, whose list it closes again on Default. */
+const modelsOffered = async () => {
+  await openSelect("Model");
+  const names = choiceWords().map(([name]) => name);
+  await pressChoice(choices()[0]);
+  return names;
 };
+/** Picks what the row that begins with `name` starts. */
+const pickHarness = (name: string) => chooseOf("Start with", name);
 
 const chooseWorker = () =>
   act(() => document.querySelector<HTMLElement>('input[value="worker"]')?.click());
@@ -393,7 +379,7 @@ describe("StartAgent", () => {
   it("starts what was chosen, with no name when none was typed", async () => {
     const { launches } = open(() => STARTED);
     type("Directory", " ~/src/lark ");
-    pickHarness("Codex");
+    await pickHarness("Codex");
     await press("Start");
     expect(launches().map((l) => l.body)).toEqual([
       { harness: "codex", cwd: "~/src/lark", project: { none: true }, instructions: "none" },
@@ -498,7 +484,7 @@ describe("StartAgent", () => {
     const { fake } = open(() => new Promise(() => undefined));
     oneStarts(fake, "installing");
     type("Directory", "~/src/lark");
-    pickHarness("Codex");
+    await pickHarness("Codex");
     const before = waitsOn();
     await press("Start");
     const during = waitsOn();
@@ -514,7 +500,7 @@ describe("StartAgent", () => {
     const { fake } = open(() => new Promise(() => undefined));
     oneStarts(fake, "installing", [["fern", [2]]]);
     await choose("fern");
-    pickHarness("Codex");
+    await pickHarness("Codex");
     await press("Start");
     expect(waitsOn()).toContain("Codex is installing first.");
   });
@@ -724,7 +710,7 @@ describe("StartAgent", () => {
     await press("More");
     pickMode("Ask first");
     await press("Fewer options");
-    pickHarness("Codex");
+    await pickHarness("Codex");
     const said = [summary(), notice()];
     await press("Start");
     expect([said, launches().map((l) => l.body)]).toEqual([
@@ -739,7 +725,7 @@ describe("StartAgent", () => {
     await press("More");
     pickMode("Plan only");
     await press("Fewer options");
-    pickHarness("Codex");
+    await pickHarness("Codex");
     const said = [summary(), notice()];
     await press("Start");
     expect([said, launches().map((l) => "permissionMode" in l.body)]).toEqual([
@@ -755,8 +741,8 @@ describe("StartAgent", () => {
     open(() => STARTED);
     await press("More");
     pickMode("Plan only");
-    pickHarness("Codex");
-    pickHarness("Claude Code");
+    await pickHarness("Codex");
+    await pickHarness("Claude Code");
     expect([summary(), notice()]).toEqual([expect.stringContaining("permissions: Plan only"), ""]);
   });
 
@@ -788,17 +774,17 @@ describe("StartAgent", () => {
     const { launches, fake } = open(() => refused("unavailable", "busy"), pastOf);
     type("Directory", "~/src/lark");
     await press("More");
-    pickModel("opus");
+    await pickModel("Opus");
     await press("Fewer options");
     const said = summary();
     await press("Start");
     pickPreset("worker");
     await press("More");
-    const shown = document.querySelector("select")?.value;
+    const shown = selectButton("Model")?.textContent;
     await press("Start");
     expect([said, shown, launches().map((l) => [l.path, l.body])]).toEqual([
       expect.stringContaining("Plain · model: Opus ·"),
-      "opus",
+      "Model: Opus",
       [
         ["/v1/agents", expect.objectContaining({ model: "opus" })],
         ["/v1/presets/worker/agents", expect.objectContaining({ model: "opus" })],
@@ -811,13 +797,14 @@ describe("StartAgent", () => {
     const lists = [refused("unavailable", "it exited with 1"), { models: MODELS }];
     open(() => STARTED, failingFirst(lists));
     await press("More");
-    const before = document.querySelectorAll("option").length;
+    const before = await modelsOffered();
     await press("Ask for its models again");
-    expect([
-      before,
-      document.querySelectorAll("option").length,
-      document.activeElement?.tagName,
-    ]).toEqual([1, 2, "SELECT"]);
+    const isThere = document.activeElement === selectButton("Model");
+    expect([before, isThere, await modelsOffered()]).toEqual([
+      ["Default"],
+      true,
+      ["Default", "Opus"],
+    ]);
   });
 
   it("gives a start on another model a key of its own", async () => {
@@ -825,7 +812,7 @@ describe("StartAgent", () => {
     type("Directory", "~/src/lark");
     await press("More");
     await press("Start");
-    pickModel("opus");
+    await pickModel("Opus");
     await press("Start");
     expect(new Set(launches().map((l) => l.key)).size).toBe(2);
   });
@@ -835,8 +822,8 @@ describe("StartAgent", () => {
     await settled();
     type("Directory", "~/src/lark");
     await press("More");
-    pickHarness("claude-gateway");
-    pickModel("some-model");
+    await pickHarness("claude-gateway");
+    await pickModel("some-model");
     const said = summary();
     await press("Start");
     expect([said, launches().map((l) => l.body)]).toEqual([
@@ -859,7 +846,7 @@ describe("StartAgent", () => {
       await settled();
       oneStarts(fake, phase);
       type("Directory", "~/src/lark");
-      pickHarness("claude-gateway");
+      await pickHarness("claude-gateway");
       await press("Start");
       said.push(waitsOn());
       unmount();
@@ -874,7 +861,7 @@ describe("StartAgent", () => {
     const { fake } = open(never);
     oneStarts(fake, "launching");
     type("Directory", "~/src/lark");
-    pickHarness("Codex");
+    await pickHarness("Codex");
     await press("Start");
     expect(waitsOn()).toBe("");
   });
@@ -885,7 +872,7 @@ describe("StartAgent", () => {
       openWith([listedLauncher({ started })]);
       await settled();
       const before = launcherWords();
-      pickHarness("claude-gateway");
+      await pickHarness("claude-gateway");
       said.push([...before, ...launcherWords()]);
       unmount();
     }
@@ -903,7 +890,7 @@ describe("StartAgent", () => {
     for (const launchers of [[listedLauncher({ name: "old", problem: why })], []]) {
       openWith(launchers);
       await settled();
-      said.push([harnessChoices(), launcherWords()]);
+      said.push([await harnessChoices(), launcherWords()]);
       unmount();
     }
     const alone = [
@@ -947,7 +934,7 @@ describe("StartAgent", () => {
     );
     await settled();
     type("Directory", "~/src/lark");
-    pickHarness("claude-gateway");
+    await pickHarness("claude-gateway");
     const before = button("Start")?.disabled;
     await act(async () => fake.up());
     await settled();
@@ -973,7 +960,7 @@ describe("StartAgent", () => {
     await settled();
     type("Directory", "~/src/lark");
     type("Name", "wren");
-    pickHarness("claude-gateway");
+    await pickHarness("claude-gateway");
     const before = launcherWords().at(-1);
     await press("Start");
     await settled();
@@ -1007,7 +994,7 @@ describe("StartAgent", () => {
     );
     await settled();
     type("Directory", "~/src/lark");
-    pickHarness("claude-gateway");
+    await pickHarness("claude-gateway");
     await press("Start");
     await act(async () => fake.up());
     await settled();
@@ -1025,7 +1012,7 @@ describe("StartAgent", () => {
     openWith([listedLauncher()], () => refused("invalid_request", why));
     await settled();
     type("Directory", "~/src/lark");
-    pickHarness("claude-gateway");
+    await pickHarness("claude-gateway");
     await press("Start");
     expect([wrong("Directory"), alerts()]).toEqual([["false", null], [why]]);
   });
@@ -1035,7 +1022,7 @@ describe("StartAgent", () => {
     await settled();
     oneStarts(fake, "installing", [], "claude-code");
     type("Directory", "~/src/lark");
-    pickHarness("claude-gateway");
+    await pickHarness("claude-gateway");
     await press("Start");
     expect(notice()).toBe("");
   });
@@ -1044,11 +1031,11 @@ describe("StartAgent", () => {
     openWith([listedLauncher()]);
     await settled();
     await press("More");
-    pickModel("opus");
-    pickHarness("claude-gateway");
+    await pickModel("Opus");
+    await pickHarness("claude-gateway");
     const dropped = notice();
-    pickModel("some-model");
-    pickHarness("Claude Code");
+    await pickModel("some-model");
+    await pickHarness("Claude Code");
     expect([dropped, notice()]).toEqual([
       "Opus is Claude Code's, so the model is Default.",
       "some-model is claude-gateway's, so the model is Default.",
@@ -1059,8 +1046,8 @@ describe("StartAgent", () => {
     const { launches } = open(() => STARTED, pastOf);
     type("Directory", "~/src/lark");
     await press("More");
-    pickModel("opus");
-    pickHarness("Codex");
+    await pickModel("Opus");
+    await pickHarness("Codex");
     const said = [summary(), notice()];
     await press("Start");
     expect([said, launches().map((l) => "model" in l.body)]).toEqual([
@@ -1073,8 +1060,8 @@ describe("StartAgent", () => {
     open(() => STARTED, pastOf);
     await press("More");
     pickMode("Plan only");
-    pickModel("opus");
-    pickHarness("Codex");
+    await pickModel("Opus");
+    await pickHarness("Codex");
     expect(notice()).toBe(
       "Codex has no “Plan only”, so its permissions are Default. " +
         "Opus is Claude Code's, so the model is Default.",
@@ -1088,8 +1075,8 @@ describe("StartAgent", () => {
       () => ({ sessions: [PAST], models }),
     );
     await press("More");
-    pickModel("opus-1m");
-    pickHarness("Codex");
+    await pickModel("Opus (opus-1m)");
+    await pickHarness("Codex");
     expect(notice()).toBe("Opus (opus-1m) is Claude Code's, so the model is Default.");
   });
 
@@ -1161,9 +1148,9 @@ describe("StartAgent", () => {
     await settle();
     pickConversation("Continue the last one");
     seen.push(summary());
-    pickHarness("Codex");
+    await pickHarness("Codex");
     seen.push(summary());
-    pickHarness("Claude Code");
+    await pickHarness("Claude Code");
     seen.push(summary());
     expect(seen.map((line) => line?.includes("past conversation"))).toEqual([
       true,
@@ -1315,13 +1302,13 @@ describe("StartAgent", () => {
     await press("Asking");
     const asked = [
       button("Project: ")?.textContent,
-      projectRows().length,
+      choices().length,
       button("Start")?.disabled,
       field("Directory"),
       summary()?.includes("no project yet"),
     ];
-    await act(async () => projectRows()[0]?.click());
-    const chosen = [button("Project: ")?.textContent, projectRows().length, startsWhere()];
+    await act(async () => choices()[0]?.click());
+    const chosen = [button("Project: ")?.textContent, choices().length, startsWhere()];
     await press("Start");
     expect([asked, chosen, launches().map((l) => l.body)]).toEqual([
       ["Project: Choose a project", 2, true, undefined, true],
@@ -1336,7 +1323,7 @@ describe("StartAgent", () => {
     await press("Cancel");
     await press("Asking");
     const unasked = field("Directory");
-    await act(async () => projectRows()[1]?.click());
+    await act(async () => choices()[1]?.click());
     const before = button("Start")?.disabled;
     type("Directory", "~/src/lark");
     const after = button("Start")?.disabled;
@@ -1353,7 +1340,7 @@ describe("StartAgent", () => {
     fleet(fake, [["birch", [1]]]);
     projects(fake, "lark", "fern");
     await press("Project: ");
-    expect(projectRows().map((row) => row.textContent.trim())).toEqual([
+    expect(choices().map((row) => row.textContent.trim())).toEqual([
       "lark No agents running",
       "fern No agents running",
       "No project Pick a directory",

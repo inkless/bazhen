@@ -399,6 +399,7 @@ function StartForm({
     <Dialog
       title="Start an agent"
       width="wide"
+      keepsHeight
       isOpen={isOpen && !isAside}
       onOpenChange={onOpenChange}
       isDismissable={!pending}
@@ -499,7 +500,10 @@ function StartForm({
           startWith={startWith}
           read={launchers}
           isDisabled={pending}
-          onChoose={setPickedStart}
+          onChoose={(chosen) => {
+            forgetRefusal();
+            setPickedStart(chosen);
+          }}
         />
         {remote === null ? (
           <PresetField
@@ -553,9 +557,10 @@ function StartForm({
             gone={gone}
             continued={continued}
             isDisabled={pending}
-            onModel={(chosen) =>
-              setPickedModel(chosen === null ? null : { of: startWith, model: chosen })
-            }
+            onModel={(chosen) => {
+              forgetRefusal();
+              setPickedModel(chosen === null ? null : { of: startWith, model: chosen });
+            }}
             onMode={setPickedMode}
             onContinue={(conversation) =>
               setPicked(conversation === null ? null : { of: lister, conversation })

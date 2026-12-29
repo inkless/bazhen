@@ -7,7 +7,7 @@ import { FirstStart } from "../agent/LauncherWords.tsx";
 import { since } from "../fleet/line.ts";
 import { failureOf } from "../needs-you/NeedRowView.tsx";
 import { stepRows } from "../row-keys.ts";
-import { Problem } from "./fields.tsx";
+import { OrDefault, Problem } from "./fields.tsx";
 import type { RemoteChoice } from "./remote-choice.ts";
 import { ownDefault, type StartWith } from "./start-with.ts";
 
@@ -81,7 +81,7 @@ function AskedOf({ asking, doing, isDisabled, onAskAgain }: AskedProps) {
   const id = useId();
   return (
     <>
-      <p className="start-agent-hint" role="status">
+      <p className="start-agent-hint start-agent-kept" role="status">
         {read.status === "reading" ? doing : null}
       </p>
       <Problem id={id} why={read.status === "failed" ? sentence(failureOf(read.error)) : null} />
@@ -190,43 +190,28 @@ function ModelThere({ startWith, choice, isDisabled, onAskAgain }: ModelTherePro
   const offered = model === null || names.includes(model) ? names : [model, ...names];
   return (
     <>
-      <label className="start-agent-field">
-        <span className="start-agent-label">Model</span>
-        <select
-          value={model ?? ""}
-          disabled={isDisabled}
-          aria-describedby={id}
-          onChange={(event) => change({ model: event.target.value || null, effort: null })}
-        >
-          <option value="">Default</option>
-          {offered.map((one) => (
-            <option key={one} value={one}>
-              {one}
-            </option>
-          ))}
-        </select>
-      </label>
-      <p id={id} className="start-agent-hint">
+      <OrDefault
+        label="Model"
+        choices={offered.map((one) => ({ id: one, label: one }))}
+        chosen={model}
+        onChoose={(picked) => change({ model: picked, effort: null })}
+        isReading={models.read.status === "reading"}
+        describedBy={id}
+        isDisabled={isDisabled}
+      />
+      <p id={id} className="start-agent-hint start-agent-kept">
         {model === null
           ? defaultWords(startWith, isOffered(startWith.launcher?.model), effort !== null)
           : isOffered(model) === false && `${model} isn't offered in this folder.`}
       </p>
       {efforts.length > 0 && (
-        <label className="start-agent-field">
-          <span className="start-agent-label">Effort</span>
-          <select
-            value={effort ?? ""}
-            disabled={isDisabled}
-            onChange={(event) => change({ effort: event.target.value || null })}
-          >
-            <option value="">Default</option>
-            {efforts.map((one) => (
-              <option key={one} value={one}>
-                {one}
-              </option>
-            ))}
-          </select>
-        </label>
+        <OrDefault
+          label="Effort"
+          choices={efforts.map((one) => ({ id: one, label: one }))}
+          chosen={effort}
+          onChoose={(picked) => change({ effort: picked })}
+          isDisabled={isDisabled}
+        />
       )}
       <AskedOf
         asking={models}

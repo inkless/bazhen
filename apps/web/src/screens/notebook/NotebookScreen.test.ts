@@ -170,10 +170,10 @@ async function pick(from: string, to: string) {
   return offered;
 }
 
-/** Picks `to` in the menu whose button says `from`. */
+/** Picks `to` in the list whose button says `from`. */
 async function choose(from: string, to: string) {
   await press(from);
-  const items = [...document.querySelectorAll<HTMLElement>("[role=menuitemradio]")];
+  const items = [...document.querySelectorAll<HTMLElement>("[role=option]")];
   act(() => items.find((item) => item.textContent === to)?.click());
   await settle();
 }

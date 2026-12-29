@@ -1,4 +1,5 @@
 import { Button } from "@bazhen/web-ui/Button.tsx";
+import { Select, type SelectChoice } from "@bazhen/web-ui/Select.tsx";
 import { type Ref, useId } from "react";
 import { useRecentFolders } from "../../subjects/folders.ts";
 import "./start-agent.css";
@@ -85,6 +86,57 @@ export const FolderField = ({
     <Problem id={id} why={why} />
     <LastUsed isDisabled={isDisabled} onPick={onPick} />
   </>
+);
+
+/** The choice that names none, whose id no other has. */
+const DEFAULT: SelectChoice = { id: "", label: "Default" };
+
+/** A list with more than these is narrowed by typing. */
+const MOST_LOOKED_THROUGH = 8;
+
+/** Those whose name or id has what is typed, in the order given. */
+const findModels = (choices: readonly SelectChoice[], typed: string) => {
+  const wanted = typed.trim().toLowerCase();
+  return choices.filter(({ id, label }) => `${label}\n${id}`.toLowerCase().includes(wanted));
+};
+
+const MODEL_FILTER = { label: "Filter models", find: findModels, none: "No model matches." };
+
+interface OrDefaultProps {
+  readonly label: string;
+  readonly choices: readonly SelectChoice[];
+  /** The id of the one chosen; null for Default, which leaves it to what is started. */
+  readonly chosen: string | null;
+  readonly onChoose: (id: string | null) => void;
+  /** Whether more may come, so that a filter is there for them. */
+  readonly isReading?: boolean;
+  readonly describedBy?: string;
+  readonly isDisabled: boolean;
+  readonly ref?: Ref<HTMLButtonElement>;
+}
+
+/** What to start on, or how hard it thinks: one of a list, after Default. */
+export const OrDefault = ({
+  label,
+  choices,
+  chosen,
+  onChoose,
+  isReading = false,
+  describedBy,
+  isDisabled,
+  ref,
+}: OrDefaultProps) => (
+  <Select
+    label={label}
+    showLabel
+    choices={[DEFAULT, ...choices]}
+    selected={chosen ?? DEFAULT.id}
+    onSelect={({ id }) => onChoose(id === DEFAULT.id ? null : id)}
+    filter={isReading || choices.length > MOST_LOOKED_THROUGH ? MODEL_FILTER : undefined}
+    describedBy={describedBy}
+    isDisabled={isDisabled}
+    {...(ref === undefined ? {} : { ref })}
+  />
 );
 
 /** Brings what was just drawn into view, as it may be past the end of a form that is full. */

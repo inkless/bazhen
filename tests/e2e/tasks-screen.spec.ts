@@ -60,7 +60,7 @@ test("a finished task is found by a word of its brief and by its number, whateve
   const box = tasks.getByRole("searchbox", { name: "Search tasks and their pages" });
 
   await tasks.getByRole("button", { name: "State: Any state" }).click();
-  await page.getByRole("menuitemradio", { name: "Available" }).click();
+  await page.getByRole("option", { name: "Available" }).click();
   await box.fill(word.toUpperCase());
   await expect(tasks).toContainText(/No task in that state .*has/);
   await tasks.getByRole("button", { name: "1 of any state and time" }).click();

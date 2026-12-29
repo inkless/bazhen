@@ -564,5 +564,18 @@
     "paper": {
       "$value": "{color.white}"
     }
+  },
+  "elevation": {
+    "over-dialog": {
+      "surface": {
+        "$value": "{color.surface.hover}"
+      },
+      "border": {
+        "$value": "{color.border.strong}"
+      },
+      "focused": {
+        "$value": "{color.surface.selected}"
+      }
+    }
   }
 }

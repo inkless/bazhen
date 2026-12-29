@@ -24,7 +24,7 @@ import { launchProbe, launchProbeIn } from "./probe.ts";
 async function chooseProject(page: Page, dialog: Locator, name: string): Promise<void> {
   const chosen = dialog.getByRole("button", { name: /^Project:/ });
   await chosen.click();
-  await expect(dialog.getByRole("textbox", { name: "Filter projects" })).toBeFocused();
+  await expect(page.getByRole("combobox", { name: "Filter projects" })).toBeFocused();
   await page.keyboard.type(name);
   await page.keyboard.press("Enter");
   await expect(chosen).toBeFocused();
@@ -108,7 +108,7 @@ test("an agent is started in a project, as a Worker, in the project's folder", a
   await expect(dialog.getByRole("radio", { name: /^Lead/ })).toBeEnabled();
 
   await chosen.click();
-  await expect(dialog.getByRole("textbox", { name: "Filter projects" })).toBeFocused();
+  await expect(page.getByRole("combobox", { name: "Filter projects" })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(chosen).toBeFocused();
   await chooseProject(page, dialog, project);
@@ -169,10 +169,11 @@ test("an agent goes on from its folder's last conversation, which the dialog nam
   await expect(dialog.getByText(/^The last one: Fix the parser, /)).toBeVisible();
   await dialog.getByText("Continue the last one").click();
   // The first that Claude Code lists, whatever it is, after Default.
-  const models = dialog.getByRole("combobox", { name: "Model" });
-  await expect(models.getByRole("option").nth(1)).toBeAttached({ timeout: 15_000 });
-  await models.selectOption({ index: 1 });
-  const model = await models.inputValue();
+  await dialog.getByRole("button", { name: /^Model:/ }).click();
+  const first = page.getByRole("listbox", { name: "Model" }).getByRole("option").nth(1);
+  await expect(first).toBeVisible({ timeout: 15_000 });
+  const model = await first.getAttribute("data-key");
+  await first.click();
 
   const asked = page.waitForRequest(
     (request) => request.method() === "POST" && request.url().endsWith("/v1/agents"),
@@ -223,7 +224,7 @@ test("the chosen role and Start show as the start dialog opens, and Name is a sc
   // With the project list open in a low window, the body scrolls to More and the space under it.
   await page.setViewportSize({ width: 1280, height: 600 });
   await dialog.getByRole("button", { name: /^Project:/ }).click();
-  await expect(dialog.getByRole("textbox", { name: "Filter projects" })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Filter projects" })).toBeVisible();
   const end = await dialog.locator(".dialog-body").evaluate((body) => {
     body.scrollTop = body.scrollHeight;
     const last = body.querySelector(".start-agent-more button");
