@@ -10,6 +10,7 @@ mod cli;
 mod cover;
 mod emit;
 mod escape;
+mod first;
 mod helper;
 mod leaves;
 #[cfg(target_os = "macos")]

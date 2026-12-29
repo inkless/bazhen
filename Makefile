@@ -188,7 +188,7 @@ gate-fmt:
 
 .PHONY: lint-rust
 lint-rust: ## clippy's gate over the workspace and each crate alone
-	exec scripts/xtask.sh xtask gate lint $(value ARGS)
+	exec scripts/xtask.sh capped --memory 4G --time 30m -- scripts/xtask.sh xtask gate lint $(value ARGS)
 
 .PHONY: deny
 deny: ## cargo-deny's gate, and every fuzz crate's Cargo.lock current
@@ -405,7 +405,7 @@ build-cli: ## The CLI's release build
 # The hook client beside it, which the daemon installs for agents and shells to run.
 .PHONY: build-daemon
 build-daemon: ## The Rust daemon's release build
-	exec cargo build --release --quiet --locked -p bazhen-daemon-bin -p bazhen-hook $(value ARGS)
+	exec scripts/xtask.sh capped --memory 6G --time 30m -- cargo build --release --quiet --locked -p bazhen-daemon-bin -p bazhen-hook $(value ARGS)
 
 # The daemon as it is installed, its page in its own program: the web build, once it has passed the
 # kill check (scripts/page-check.ts). It takes the place of build-daemon's until that runs again.

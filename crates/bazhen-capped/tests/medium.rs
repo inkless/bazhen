@@ -265,6 +265,42 @@ fn dies_with_a_runner_that_is_killed_outright_where_setpriv_can_arrange_it() {
 
 // capped as a task's run.
 
+/// How soon the kernel ends what a run's command starts, where capped itself started at `from`.
+#[cfg(target_os = "linux")]
+fn goes_at(from: &str) -> Result<String> {
+    let script = format!(
+        "echo {from} > /proc/self/oom_score_adj && exec \"$0\" --memory 1G --time 1m -- \
+         sh -c 'cat /proc/self/oom_score_adj'"
+    );
+    let ran = Command::new("/bin/bash")
+        .args(["-c", &script, env!("CARGO_BIN_EXE_bazhen-capped")])
+        .env_remove(CAPPED_ENV)
+        .env_remove(RUN_ENV)
+        .output()?;
+    if !ran.status.success() {
+        return Err(String::from_utf8_lossy(&ran.stderr).into());
+    }
+    Ok(String::from_utf8(ran.stdout)?.trim().to_owned())
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn has_the_kernel_end_what_its_command_starts_before_what_nobody_marked() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    // 300 is what a browser gives the pages it can spare, the highest of what runs beside a build.
+    let marked: i32 = goes_at("300").unwrap().parse().unwrap();
+    assert!(marked > 300, "{marked}");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn leaves_a_run_that_is_to_go_sooner_still_as_it_is() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    assert_eq!(goes_at("900").unwrap(), "900");
+}
+
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn fails_a_run_whose_command_passed_once_it_reached_its_time_cap() {
