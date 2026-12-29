@@ -6,7 +6,7 @@ import { follow } from "./follow.ts";
 import { ASK, frameKeys } from "./frame-keys.ts";
 import { keysOf } from "./keys.ts";
 import { whereTo } from "./navigation.ts";
-import { type Says, noticePage } from "./notice.ts";
+import { type Says, noticePage, noticeSays } from "./notice.ts";
 import { type Asked, askedBy, isOwn } from "./own-page.ts";
 import { ask } from "./ask.ts";
 import { isApi, passFrom, withPass } from "./pass.ts";
@@ -213,6 +213,8 @@ export function pageView(side: Side, tells: Tells) {
 
   return {
     view,
+    /** Whether Bazhen's page is in the view, or on its way there, and no page of the app's own. */
+    hasPage: () => origin !== NOWHERE,
     /** Where Bazhen's page is; empty while the view holds a page of the app's own. */
     origin: () => origin,
     /** Opens Bazhen's page at `at`, where in it the page was last. */
@@ -244,6 +246,10 @@ export interface HomePage extends Pick<Bridge, "tell" | "open" | "drop"> {
    * be done, the page goes on showing that computer with its switch on, for the person to do it.
    */
   readonly endMessages: (daemonId: string) => Promise<void>;
+  /** What the notice in the page's place says; null while Bazhen's page is there. */
+  notice(): string | null;
+  /** Looks at once whether Bazhen runs. */
+  again(): void;
 }
 
 /** The page of the daemon on `socket`, this computer's and the person's own, whose id is `uid`. */
@@ -253,7 +259,7 @@ export function openHome(
   asks: Asks,
 ): HomePage {
   const pass = passFrom(socket, () => performance.now());
-  const { view, open, say, origin } = pageView(
+  const { view, open, say, origin, hasPage } = pageView(
     {
       session: null,
       spellcheck,
@@ -287,19 +293,28 @@ export function openHome(
       say(noticePage(what, bridge.isAwaited()));
     },
   });
+  let isLooking = false;
+  let next: NodeJS.Timeout | undefined;
   const look = async () => {
+    if (isLooking) return;
+    isLooking = true;
+    clearTimeout(next);
     const found = await findPage(socket, uid);
     if (typeof found === "object") {
       tells.found(found);
       await pass.check(found.page);
     }
+    isLooking = false;
     if (page.isDestroyed()) return;
     following.found(found);
-    setTimeout(() => void look(), LOOK_EVERY_MS);
+    next = setTimeout(() => void look(), LOOK_EVERY_MS);
   };
   void look();
   return {
     view,
+    // Before the first look there is neither.
+    notice: () => (hasPage() ? null : noticeSays(said ?? "absent")),
+    again: () => void look(),
     tell: bridge.tell,
     open(what) {
       bridge.open(what);

@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
 import type { ViewBody } from "@bazhen/protocol/web";
-import { act, createElement } from "react";
+import { type ReactNode, act, createElement, useState } from "react";
 import { type Root, createRoot } from "react-dom/client";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { configBody } from "../../subjects/config.fixture.ts";
 import { fakeSubjects } from "../../subjects/subjects.fixture.ts";
+import { ConfigAskContext } from "../../shell/frame.ts";
 import { ConfigFile } from "./ConfigFile.tsx";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -18,11 +19,11 @@ afterEach(() => {
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
 
 /** The section over a daemon that serves `body` and answers a reload with `answer`. */
-async function open(body: ViewBody, answer?: () => unknown) {
+async function open(body: ViewBody, answer?: () => unknown, Drawn: () => ReactNode = ConfigFile) {
   const fake = fakeSubjects(answer, () => ({ body }));
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   roots.push(root);
-  act(() => root.render(createElement(fake.Provide, null, createElement(ConfigFile))));
+  act(() => root.render(createElement(fake.Provide, null, createElement(Drawn))));
   await settle();
   const acted = () => fake.sent.flatMap((sent) => (sent.type === "act" ? [sent.path] : []));
   const serve = (next: ViewBody) => act(() => fake.view(1, next));
@@ -118,5 +119,37 @@ describe("config.toml in Settings", () => {
     await open(configBody([]), () => Promise.reject(new Error("couldn't reach the daemon")));
     await press();
     expect(said()).toEqual(["couldn't reach the daemon"]);
+  });
+});
+
+/** The section in a frame whose reload can be asked for from elsewhere, by the button after it. */
+function InFrame() {
+  const [isAsked, setAsked] = useState(false);
+  return createElement(
+    ConfigAskContext,
+    { value: { isAsked, take: () => setAsked(false) } },
+    createElement(ConfigFile),
+    createElement("button", { id: "elsewhere", onClick: () => setAsked(true) }),
+  );
+}
+const ask = () => act(() => document.getElementById("elsewhere")?.click());
+
+describe("a reload of config.toml that is asked for from Go to or a menu", () => {
+  it("goes once, as Reload does, and is brought into sight with what is wrong", async () => {
+    const seen: (string | undefined)[] = [];
+    vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element) {
+      seen.push(this.querySelector("h2")?.textContent);
+    });
+    const { acted, serve } = await open(configBody([]), applied(false), InFrame);
+    ask();
+    const isPending = button()?.getAttribute("data-pending") !== null;
+    await settle();
+    serve(configBody([PLACE]));
+    vi.restoreAllMocks();
+    expect([isPending, seen, acted()]).toEqual([true, ["config.toml"], ["/v1/config/reload"]]);
+    expect(said()).toEqual([mistaken("a mistake on line 12 (memory.remind_at)")]);
+    ask();
+    await settle();
+    expect(acted()).toHaveLength(2);
   });
 });

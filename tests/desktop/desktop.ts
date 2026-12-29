@@ -295,6 +295,8 @@ declare global {
   var computers: { others: { id: string; name: string; isAway: boolean }[] } | undefined;
   /** In the stand-in's page: the dialogs the app asked it to open. */
   var openings: unknown[];
+  /** In a page of the stand-in's that takes them: what the menu asked of it. */
+  var picked: string[] | undefined;
 }
 
 export const test = playwrightTest.extend<DesktopOptions & { desktop: Launcher }>({

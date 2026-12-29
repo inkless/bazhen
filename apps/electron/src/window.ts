@@ -17,11 +17,13 @@ import type { Home } from "./find.ts";
 import { groundIn } from "./ground.ts";
 import { LOOK } from "./look.ts";
 import { dragging, movedTo } from "./dragging.ts";
+import { type ShownPage, askShown } from "./menu-asks.ts";
 import { type Other, openOther } from "./other.ts";
 import { askedBy } from "./own-page.ts";
 import { type OwnView, ownView } from "./own-view.ts";
 import { openHome } from "./page.ts";
 import { keyOf, placeOf } from "./places.ts";
+import type { Picked } from "./platform.ts";
 import { type Pushes, pushes } from "./pushes.ts";
 import { greetingOf } from "./remote/line.ts";
 import { shownLine } from "./remote/lines.ts";
@@ -59,11 +61,17 @@ interface Seat {
   isGone: boolean;
 }
 
+/** The window, and what the menu has it do. */
+export interface Opened {
+  readonly window: BaseWindow;
+  readonly pick: (picked: Picked) => void;
+}
+
 /**
  * Opens the window onto the page of the daemon on `socket`, the person's own, whose id is `uid`,
  * and beside it onto those of the other computers the person added, one at a time.
  */
-export function openWindow(socket: string, uid: number, spellcheck: boolean): BaseWindow {
+export function openWindow(socket: string, uid: number, spellcheck: boolean): Opened {
   const data = app.getPath("userData");
   const ground = groundIn(join(data, "ground.json"));
   const computers = computersIn(join(data, "computers.json"));
@@ -488,6 +496,51 @@ export function openWindow(socket: string, uid: number, spellcheck: boolean): Ba
     show(HOME);
     homePage.open(what);
   };
+  /** The page in sight, for the menu to ask. */
+  const shownPage = (): ShownPage => {
+    const at = seats.get(shown);
+    const page = seen()?.webContents;
+    const asks = {
+      run: async (script: string) => page?.mainFrame.executeJavaScript(script),
+      reload: () => page?.reload(),
+    };
+    if (at === undefined) {
+      return {
+        ...asks,
+        name: homeName(),
+        notice: () => homePage.notice(),
+        again: () => homePage.again(),
+      };
+    }
+    const { name } = at.kept;
+    return {
+      ...asks,
+      name,
+      notice: () =>
+        page?.isDestroyed() === false && at.other?.hasPage() === true
+          ? null
+          : `${name} can't be reached now.`,
+      again() {
+        // One that is being called for the first time is left to it.
+        if (at.isAway) at.other?.again();
+      },
+    };
+  };
+  const pick = (picked: Picked) => {
+    raise(window);
+    if (picked === "computers") {
+      openThere({ what: "computers" });
+      return;
+    }
+    void askShown(shownPage(), picked, {
+      say(message, detail) {
+        if (!window.isDestroyed())
+          void dialog.showMessageBox(window, { type: "info", message, detail });
+      },
+      after: (ms, run) => void setTimeout(run, ms),
+      now: () => Date.now(),
+    });
+  };
   const stripMade = (): OwnView => {
     const made = ownView(stripPage(), (what, at) => {
       if (what === "show") show(at.get("whom") ?? "");
@@ -584,5 +637,5 @@ export function openWindow(socket: string, uid: number, spellcheck: boolean): Ba
     for (const other of others()) other.close();
     world.close();
   });
-  return window;
+  return { window, pick };
 }

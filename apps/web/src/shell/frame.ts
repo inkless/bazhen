@@ -10,6 +10,15 @@ export interface FrameWays {
   readonly showFleet: (() => void) | null;
 }
 
+/** A reload of config.toml that was asked for outside Settings, for its part there to do and show. */
+export interface ConfigAsk {
+  readonly isAsked: boolean;
+  readonly take: () => void;
+}
+
+/** Null outside the frame, as in a story. */
+export const ConfigAskContext = createContext<ConfigAsk | null>(null);
+
 export const FrameContext = createContext<FrameWays | null>(null);
 
 /** Drawn by a screen that has nothing for Details to show, for as long as that is so. */

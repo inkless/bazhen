@@ -46,6 +46,19 @@ removed in the same place:
 
 To change the first three, see `agent.start`, `shell.new` and `shell.close` in [Keys](keys.md).
 
+## The menu on a Mac
+
+| Item               | In     | Does                                                                   |
+| ------------------ | ------ | ---------------------------------------------------------------------- |
+| Settings…          | Bazhen | Opens the Settings of the computer shown                               |
+| Manage Computers…  | Bazhen | Opens the list of your computers, in the Settings of this one          |
+| Reload config.toml | Bazhen | Reloads the file on the computer shown, and says what came of it there |
+| Reload Page        | View   | Loads the page of the computer shown anew. Agents and terminals run on |
+
+None has a key, so a terminal loses none. On Linux there is no menu: Settings and both reloads are in
+Go to, as they are in a browser. A phone has no button for Go to: there use the browser's own reload, and
+Reload in Settings.
+
 ## Notifications
 
 The app tells you of a request that needs you while its window is out of sight, and a click on the
@@ -65,6 +78,10 @@ icon it has drawn until then.
 
 **The window says Bazhen is too old.** Bazhen has to be as new as the window:
 [update it](upgrades.md) too.
+
+**The page hangs.** Close the app and open it again: ⌘Q on a Mac, where closing the window only hides it.
+Agents and terminals run on. Reload Page, in the View menu on a Mac, brings back a page that is slow, but not
+one that hangs for good.
 
 **On Ubuntu 24.04 the app stops before its window opens.** It never runs without Chromium's sandbox, and
 stock Ubuntu refuses that to a program without an AppArmor profile (where

@@ -4,6 +4,7 @@ import type { PaletteScope } from "@bazhen/web-ui/palette-scope.ts";
 import { folderOf, NOW, taskFolder } from "../../subjects/notebook.fixture.ts";
 import { byAge } from "../../subjects/notebook.ts";
 import { goToAgent, goToProject, goToShell, goToSources, goToTask } from "./go-to.fixture.ts";
+import { APP_KEY_TABLE } from "../keys/table.ts";
 import { GO_TO_SCOPES, goToResults, targetOf } from "./sources.ts";
 
 const scope = (key: string): PaletteScope | undefined => GO_TO_SCOPES.find((s) => s.key === key);
@@ -50,6 +51,19 @@ describe("goToResults", () => {
       ],
       ["agents", ["@lark-lead", "@lark-worker", "@fern-reviewer"]],
     ]);
+  });
+
+  it("has the two reloads last, found by typing, and neither with a key", () => {
+    const every = goToSources({ actions: new Set(APP_KEY_TABLE.map(({ action }) => action)) });
+    const [first] = goToResults(every, "", undefined);
+    const [all] = goToResults(every, "", scope("actions"));
+    const found = goToResults(every, "reload", undefined).find(({ id }) => id === "actions");
+    const both = [
+      { id: "action:page.reload", label: "Reload Page" },
+      { id: "action:config.reload", label: "Reload config.toml" },
+    ];
+    expect([all?.items.slice(-2), found?.items]).toEqual([both, both]);
+    expect(first?.items.map(({ label }) => label)).not.toContain("Reload Page");
   });
 
   it("lists projects, agents, shells, then actions holding what is typed, whatever its case", () => {

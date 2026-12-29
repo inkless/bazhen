@@ -16,6 +16,7 @@ import { DeviceKeysContext, KeyMapContext } from "../../terminal/streams.ts";
 import { type AppBindings, bindingsFrom, NOTHING_SERVED } from "./bindings.ts";
 import { answerAsked, pressesOf } from "./frame-keys.ts";
 import { type AppKeyHandlers, appKeyHandlers, behindModal, listenForAppKeys } from "./listen.ts";
+import { answerMenu } from "./menu.ts";
 import type { AppAction } from "./table.ts";
 
 const Handlers = createContext<AppKeyHandlers | null>(null);
@@ -63,6 +64,10 @@ export function AppKeysProvider({
     if (!isDesktop(userAgent)) return undefined;
     return answerAsked(window, () => pressesOf(handlers, latest.current, isApple(userAgent)));
   }, [handlers]);
+  useEffect(
+    () => (isDesktop(navigator.userAgent) ? answerMenu(window, handlers) : undefined),
+    [handlers],
+  );
   return (
     <Handlers value={handlers}>
       <Served value={served}>
