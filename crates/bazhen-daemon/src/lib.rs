@@ -60,6 +60,8 @@ mod routes;
 mod run;
 mod runner;
 mod serve;
+#[cfg(test)]
+mod served_shells;
 mod session;
 mod shell_routes;
 mod shells;

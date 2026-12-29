@@ -1777,7 +1777,8 @@ pub(crate) mod tests {
     use std::sync::Mutex as StdMutex;
     use std::time::{Duration, Instant};
 
-    use bazhen_protocol::shells::Shell;
+    use bazhen_protocol::shells::{Shell, ShellReport};
+    use bazhen_protocol::theme::{ChooseThemeRequest, Theme};
     use bazhen_store::SnapshotView;
 
     use super::*;
@@ -2187,6 +2188,35 @@ pub(crate) mod tests {
             );
             assert_eq!(h.state_of(id.as_str()), Some(TerminalState::Running));
         });
+    }
+
+    pub(crate) fn choosing(key: &str, look: TuiTheme) -> ChooseThemeRequest {
+        ChooseThemeRequest {
+            idempotency_key: key.to_owned(),
+            theme: match look {
+                TuiTheme::Light => Theme::Light,
+                TuiTheme::Dark => Theme::Dark,
+            },
+        }
+    }
+
+    /// A lost shell, opened with the integration on, whose integration reported `line` first.
+    pub(crate) async fn lost_shell(h: &Harness, line: Option<&str>) -> (String, String) {
+        let id = h.open("lost").await.unwrap();
+        let token = h.token_of(&id).unwrap();
+        if let Some(line) = line {
+            let report = ShellReport {
+                token: token.clone(),
+                at: 1,
+                command: Some(line.to_owned()),
+            };
+            h.shells.report(&id, report).await.unwrap();
+        }
+        h.fake.set(|state| {
+            state.running.remove(&id);
+        });
+        h.mark(&id, TerminalChange::Lost).await;
+        (id, token)
     }
 
     /// The agent `n` names.
