@@ -7,6 +7,7 @@ import { workDir } from "./env.ts";
 import { openNeeds, raiseQuestion } from "./needs.ts";
 import { appPage, daemonHome, expect, get, launch, test, uniqueName } from "./page.ts";
 import { launchProbe } from "./probe.ts";
+import { softKeyboard } from "./soft-keyboard.ts";
 import { actOf, startOn } from "./tasks.ts";
 
 type Files = Readonly<Record<string, string | Uint8Array>>;
@@ -1713,5 +1714,43 @@ test("shows an HTML file that would hold the app up as its text", async ({ page 
     await expect(page.getByText("It can't be drawn here as a page")).toBeVisible();
     await expect(page.locator("iframe")).toHaveCount(0);
   }
+  await finish();
+});
+
+const topOf = async (it: Locator) => (await it.boundingBox())?.y ?? -1;
+async function bottomOf(it: Locator) {
+  const box = await it.boundingBox();
+  return box === null ? Infinity : box.y + box.height;
+}
+
+test("a soft keyboard covers neither the answer being written nor what sends it", async ({
+  page,
+}) => {
+  await softKeyboard(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const asks = ["First?", "Second?", "Third?", "Fourth?"]
+    .map(
+      (it) => `<h2 data-decision="${it}">${it}</h2><p data-option="Yes">Yes<p data-option="No">No`,
+    )
+    .join("");
+  const { taskId, finish } = await taskWith(page, { "decide.html": `<h1>Decide</h1>${asks}` });
+  await page.goto(appPage(`/tasks/${taskId}/files/decide.html`));
+  await page.getByRole("button", { name: "Answer", exact: true }).click();
+  const sheet = page.getByRole("dialog", { name: "Your answers" });
+  await toRest(sheet, 844);
+  const words = sheet.getByRole("textbox", { name: /: Third\?$/ });
+  await words.click();
+  await page.evaluate("bazhenKeyboard(336)");
+  await toRest(sheet, 844 - 336);
+  const send = sheet.getByRole("button", { name: /^Send/ });
+  await expect.poll(() => bottomOf(send)).toBeLessThanOrEqual(844 - 336);
+  await expect.poll(async () => (await topOf(send)) - (await bottomOf(words))).toBeGreaterThan(0);
+  expect(await topOf(words)).toBeGreaterThan(await bottomOf(sheet.getByRole("heading").first()));
+  await page.keyboard.type("Not yet");
+  await expect(words).toHaveValue("Not yet");
+
+  await page.evaluate("bazhenKeyboard(0)");
+  await toRest(sheet, 844);
+  await expect(words).toHaveValue("Not yet");
   await finish();
 });
