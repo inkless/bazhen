@@ -348,6 +348,8 @@ list of computers:
 - Main reads two things of the page: the count in its title, which it puts on the icon where the
   desktop shows one, and its address, since a clicked notification takes the page to `/needs-you`
   and Electron brings no window up for it by itself.
+  Chromium keeps a title for each entry of the history and shows it again after a step back or
+  forward, with the count from then, so the page says its title anew after each step.
 - The menu's Settings and its two reloads are the web app's own actions, those of Go to. Main asks for
   one of the page shown, whichever computer's, by a DOM event that goes one way (`menu-asks.ts`): the
   page learns which item was picked and nothing of the app. A page that does it cancels the event, so
