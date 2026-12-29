@@ -22,7 +22,7 @@ impl Repo {
             .keeps
     }
 
-    fn remove(&self, forced: bool) -> Result<String, Error> {
+    pub(super) fn remove(&self, forced: bool) -> Result<String, Error> {
         self.remove_as(forced, || Ok(()))
     }
 

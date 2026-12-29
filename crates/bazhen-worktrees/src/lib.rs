@@ -14,6 +14,7 @@ mod claim;
 mod diff;
 mod gone;
 mod included;
+mod leftover;
 mod plain;
 mod settings;
 mod taken;
@@ -432,6 +433,7 @@ impl Git {
             Found::HalfMade(listed) => (listed, true),
             Found::Nothing(listed) => (listed, false),
         };
+        self.clear_leftovers(&wanted.root, &wanted.name).await;
         if half_made {
             self.clear(wanted, &claim).await?;
         }
@@ -442,6 +444,16 @@ impl Git {
         said.extend(self.included(main, &checkout).await);
         said.extend(self.uncommitted(&wanted.source.asked).await);
         Ok(said.join(" "))
+    }
+
+    /// Deletes what failed checkouts left in the folder in `root` of what was made for `name`, whose
+    /// claim the caller has.
+    async fn clear_leftovers(&self, root: &str, name: &str) {
+        let (root, name) = (root.to_owned(), name.to_owned());
+        (self.aside)(Box::new(move || {
+            leftover::clear(Path::new(&root), Path::new(&name));
+        }))
+        .await;
     }
 
     /// What is in the place of `wanted`, refused if a start can't go on there or make it.
@@ -587,8 +599,10 @@ impl Git {
         if added.is_err() {
             // The next start says what is left, if either fails.
             let _ = self.forget(wanted, claim).await;
+            let beside = Path::new(&wanted.name);
+            let left = leftover::moved(Path::new(&wanted.root), &beside.join(&wanted.source.name));
             (self.aside)(Box::new(move || {
-                let _ = std::fs::remove_dir_all(checkout);
+                let _ = std::fs::remove_dir_all(left);
             }))
             .await;
         }
