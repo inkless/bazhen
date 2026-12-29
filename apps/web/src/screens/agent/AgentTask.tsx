@@ -8,7 +8,12 @@ import type { SizeClass } from "../../shell/Shell.tsx";
 import { useAgentNames } from "../../subjects/agent-names.ts";
 import { type HeldTask, useFleet } from "../../subjects/fleet.ts";
 import { useTask } from "../../subjects/task.ts";
-import { type FolderFiles, type Read, useFolderFiles } from "../../subjects/task-files.ts";
+import {
+  type FolderFiles,
+  isDrawable,
+  type Read,
+  useFolderFiles,
+} from "../../subjects/task-files.ts";
 import { taskName } from "../../subjects/tasks.ts";
 import { useTogether } from "../live.ts";
 import { PageSection } from "../tasks/PageSection.tsx";
@@ -75,7 +80,7 @@ export function AgentTask({
   const files = useFolderFiles({ of: "task", id: taskId });
   const fleet = useFleet();
   const isRead =
-    live.status !== "loading" && files.status !== "reading" && own?.files.status !== "reading";
+    live.status !== "loading" && isDrawable(files) && (own === undefined || isDrawable(own.files));
   const isDrawn = useTogether(isRead || isAdded, MOST_MS);
   if (!isDrawn) return <Skeleton label={LOADING} />;
   const id = shortId ?? taskId;

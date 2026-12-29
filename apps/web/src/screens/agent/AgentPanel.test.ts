@@ -218,6 +218,18 @@ function partsOf(tasks: ReturnType<typeof tasksBody>) {
   return { page, answer, parts };
 }
 
+/** As `partsOf`, once all is read: "own.md" in the agent's folder, "plan.md" in its task's if it has one. */
+async function readParts(tasks: ReturnType<typeof tasksBody>) {
+  const drawnParts = partsOf(tasks);
+  const { page, answer } = drawnParts;
+  act(() => page.fake.view(1, agentBody()));
+  const task = subOf(page, "work.task");
+  if (task !== 0) act(() => page.fake.view(task, taskBody(readTask({}))));
+  await answer(`/v1/agents/${wireId("agent", 1)}/files`, "own.md");
+  await answer(`/v1/tasks/${wireId("task", 1)}/files`, "plan.md");
+  return drawnParts;
+}
+
 describe("AgentPanel", () => {
   it("lists the files of an agent without a task over the agent, and none where it has none", async () => {
     const { texts } = await withFiles(holding([fileAt("about-me.html")]));
@@ -467,6 +479,22 @@ describe("AgentPanel", () => {
     const without = parts();
     await answer(`/v1/agents/${wireId("agent", 1)}/files`, "own.md");
     expect([before, without, parts()]).toEqual([[], ["Agent"], ["own.md", "Agent"]]);
+  });
+
+  it.each([
+    { who: "an agent with a task", tasks: { 1: "Merge the log" }, had: ["plan.md", "own.md"] },
+    { who: "an agent without one", tasks: {}, had: ["own.md"] },
+  ])("is drawn at once on going back to $who, with the files it had", async ({ tasks, had }) => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+    const { page, answer, parts } = await readParts(tasksBody(tasks));
+    const before = parts();
+    page.render(null);
+    const away = parts();
+    page.render(createElement(AgentPanel, { id: wireId("agent", 1), size: "large", now: NOW }));
+    const back = parts();
+    await answer(`/v1/agents/${wireId("agent", 1)}/files`, "new.md");
+    expect([before, away, back]).toEqual([[...had, "Agent"], [], [...had, "Agent"]]);
+    expect(parts()).toEqual([...had.slice(0, -1), "new.md", "Agent"]);
   });
 
   it("waits for the agent's tasks before it draws the agent, and draws it without where they fail", async () => {

@@ -53,8 +53,9 @@ function probe<P extends object, T>(use: (props: P) => T, ...replies: unknown[])
     act(async () =>
       root.render(createElement(fake.Provide, null, createElement(Probe, { props }))),
     );
+  const leave = () => act(async () => root.render(null));
   const asked = () => fake.sent.flatMap((sent) => ("path" in sent ? [sent.path] : []));
-  return { draw, asked, last: () => seen.at(-1), seen };
+  return { draw, leave, asked, last: () => seen.at(-1), seen, unpair: () => fake.unpair() };
 }
 
 const files = ({ id }: { id: string }): Read<FolderFiles> => useFolderFiles({ of: "task", id });
@@ -117,6 +118,47 @@ describe("a task's files", () => {
     await draw({ id: "task_1" });
     await pass(15_000);
     expect(last()).toEqual({ status: "failed", message: "no answer", data: list(file()) });
+  });
+
+  it("are those read last as the person comes back within 5 minutes, and still being read", async () => {
+    const { draw, leave, last, seen } = probe(files, list(file()), refused(), refused());
+    await draw({ id: "task_1" });
+    await leave();
+    await pass(299_999);
+    const before = seen.length;
+    await draw({ id: "task_1" });
+    expect(seen[before]).toEqual({ status: "reading", data: list(file()) });
+    expect(last()).toEqual({ status: "failed", message: "no answer", data: list(file()) });
+    await leave();
+    await pass(1);
+    const later = seen.length;
+    await draw({ id: "task_1" });
+    expect(seen[later]).toEqual({ status: "reading" });
+  });
+
+  it("are read anew once the daemon refuses this browser", async () => {
+    const { draw, leave, seen, unpair } = probe(files, list(file()), list(file()));
+    await draw({ id: "task_1" });
+    await leave();
+    unpair();
+    const before = seen.length;
+    await draw({ id: "task_1" });
+    expect(seen[before]).toEqual({ status: "reading" });
+  });
+
+  it("are kept of the last 40 folders alone", async () => {
+    const { draw, leave, seen } = probe(files, ...Array.from({ length: 43 }, () => list(file())));
+    const firstOf = async (n: number) => {
+      const before = seen.length;
+      await draw({ id: `task_${n}` });
+      await leave();
+      return seen[before];
+    };
+    for (let n = 0; n <= 40; n += 1) await firstOf(n);
+    expect([await firstOf(1), await firstOf(0)]).toEqual([
+      { status: "reading", data: list(file()) },
+      { status: "reading" },
+    ]);
   });
 
   it("aren't those of the task shown before", async () => {

@@ -10,7 +10,7 @@ import { type ShellRow, useAgent } from "../../subjects/agent.ts";
 import { type TasksOf, useFleet, useTasksOf } from "../../subjects/fleet.ts";
 import { useLaunchers } from "../../subjects/launchers.ts";
 import { useNotesFolder } from "../../subjects/notes-folder.ts";
-import { type FolderFiles, type Read, useFolder } from "../../subjects/task-files.ts";
+import { type FolderFiles, isDrawable, type Read, useFolder } from "../../subjects/task-files.ts";
 import { presetOf } from "../../subjects/presets.ts";
 import { useAgentTold } from "../../subjects/start-texts.ts";
 import { ended } from "../fleet/line.ts";
@@ -110,7 +110,7 @@ function Panel({ agent, tasks: { held, last }, own: ownFolder, size, now, gone }
   const shown = newest ?? last;
   /** The task Details opened with: they are drawn already when it is given another. */
   const [first] = useState(shown?.taskId);
-  const isDrawn = useTogether(files.status !== "reading", MOST_MS);
+  const isDrawn = useTogether(isDrawable(files), MOST_MS);
   const unread = isReading && gone ? "it no longer exists" : null;
   const listed = read.status === "ready" ? read.launchers : [];
   const details = (
