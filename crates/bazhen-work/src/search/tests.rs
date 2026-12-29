@@ -22,15 +22,25 @@ fn found(
     bounds: Bounds,
     goes_on: &(dyn Fn() -> bool + Sync),
 ) -> Search {
+    let asked = Asked {
+        find: find.to_owned(),
+        ..Asked::default()
+    };
+    answer(daemon, core, asked, bounds, goes_on)
+}
+
+fn answer(
+    daemon: &Daemon,
+    core: &RouteCore,
+    asked: Asked,
+    bounds: Bounds,
+    goes_on: &(dyn Fn() -> bool + Sync),
+) -> Search {
     let known = daemon
         .runtime
         .block_on(core.read(store::known))
         .unwrap()
         .unwrap();
-    let asked = Asked {
-        find: find.to_owned(),
-        ..Asked::default()
-    };
     let (wanted, now) = (Wanted::of(asked).unwrap(), crate::config::at(core.config()));
     files::found(
         &core.folders(),
@@ -95,6 +105,73 @@ fn out_of_time_it_answers_what_it_has_and_says_so() {
     let (unlisted, _) = after(0);
     assert!(unlisted.out_of_time && unlisted.more);
     assert_eq!(unlisted.results, []);
+}
+
+/// Has one folder with `count` files in it, each called by its number and saying `reload`.
+fn large(daemon: &Daemon, count: usize) {
+    let home = daemon.config().parent().unwrap().canonicalize().unwrap();
+    let folder = home.join("notebook/projects/atlas/tasks/large");
+    std::fs::create_dir_all(&folder).unwrap();
+    for n in 0..count {
+        std::fs::write(folder.join(format!("n{n}.md")), "reload it").unwrap();
+    }
+}
+
+#[test]
+fn a_large_folder_leaves_the_others_their_place_and_is_no_larger_in_what_is_new() {
+    let (daemon, core) = daemon();
+    written(&daemon, 5);
+    large(&daemon, 600);
+    let listed = Most {
+        files: 550,
+        ..BOUNDS.listed
+    };
+    let within = |find| {
+        let found = found(&daemon, &core, find, Bounds { listed, ..BOUNDS }, &|| true);
+        let files = found.results.iter().map(|it| it.file_count).max();
+        (found.results.len(), files, found.more)
+    };
+    // As many files as a folder's own list has, or as many as the others left.
+    assert_eq!(within(""), (6, Some(500), true));
+    assert_eq!(within("reload"), (6, Some(545), true));
+}
+
+#[test]
+fn a_search_for_names_stops_once_told_and_says_so() {
+    let (daemon, core) = daemon();
+    large(&daemon, 1_100);
+    let after = |asks: usize| {
+        let asked = std::sync::atomic::AtomicUsize::new(0);
+        let goes_on = || asked.fetch_add(1, Ordering::Relaxed) < asks;
+        let called = Asked {
+            find: "n1".to_owned(),
+            called: Some("n1.md".to_owned()),
+            ..Asked::default()
+        };
+        let found = answer(&daemon, &core, called, BOUNDS, &goes_on);
+        (found.out_of_time, found.more, asked.into_inner())
+    };
+    let (is_cut, _, asks) = after(usize::MAX);
+    assert!(!is_cut);
+    // Once every file is listed, only whether to go on after a thousand names makes a difference.
+    let cut = (0..asks).filter(|&asks| matches!(after(asks), (true, false, _)));
+    assert_eq!(cut.count(), 1);
+}
+
+#[test]
+fn names_like_what_was_typed_are_given_only_once_every_text_was_looked_in() {
+    let (daemon, core) = daemon();
+    written(&daemon, 40);
+    let after = |asks: usize| {
+        let asked = std::sync::atomic::AtomicUsize::new(0);
+        let goes_on = || asked.fetch_add(1, Ordering::Relaxed) < asks;
+        let found = found(&daemon, &core, "paln", BOUNDS, &goes_on);
+        (found.name_count, found.out_of_time, asked.into_inner())
+    };
+    let (names, is_cut, asks) = after(usize::MAX);
+    assert_eq!((names, is_cut), (40, false));
+    let (names, is_cut, _) = after(asks - 20);
+    assert_eq!((names, is_cut), (0, true));
 }
 
 #[test]

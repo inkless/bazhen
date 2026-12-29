@@ -110,19 +110,26 @@ pub(super) fn found(
     bounds: Bounds,
     goes_on: &(dyn Fn() -> bool + Sync),
 ) -> std::io::Result<Search> {
-    let listed = folders.everything_within(
-        Extent::whole(bounds.listed),
-        |dir| whole(now, &known.set, dir),
-        &TOLD,
-        goes_on,
-    )?;
+    // With nothing typed it is a list of what is new, for which one of a folder's files is enough.
+    let extent = if wanted.words.words.is_empty() {
+        Extent::of(bounds.listed)
+    } else {
+        Extent::whole(bounds.listed)
+    };
+    let listed =
+        folders.everything_within(extent, |dir| whole(now, &known.set, dir), &TOLD, goes_on)?;
     let more = listed.more || listed.folders.iter().any(|(_, files)| files.more);
     let mut out_of_time = more && !goes_on();
     let Known {
         tasks, projects, ..
     } = known;
     let mut things = things(listed.folders, tasks, &projects);
-    let (mut names, likes) = called(&things, &projects, wanted);
+    let Called {
+        mut names,
+        likes,
+        is_cut,
+    } = called(&things, &projects, wanted, goes_on);
+    out_of_time |= is_cut;
     things.retain_mut(|thing| thing.narrow(wanted));
     let reader = folders.reader()?;
     let (mut found, left_out) = if wanted.is_of_names() {
@@ -136,11 +143,13 @@ pub(super) fn found(
         (ranked(&things, wanted, looked.sights), left_out)
     };
     // Out of time, it isn't known that nothing has the words.
-    if names.is_empty() && found.is_empty() && !out_of_time {
+    let is_like = names.is_empty() && found.is_empty() && !out_of_time;
+    found.sort_unstable_by(|a, b| a.place.cmp(&b.place));
+    // What is only like the words is no reason to look in another project for them.
+    let elsewhere = elsewhere(&things, wanted, &names, &found);
+    if is_like {
         names = likes;
     }
-    found.sort_unstable_by(|a, b| a.place.cmp(&b.place));
-    let elsewhere = elsewhere(&things, wanted, &names, &found);
     names.retain(|row| wanted.is_in(row.shown.project.as_deref()));
     found.retain(|found| {
         let thing = things.get(found.thing);
@@ -184,22 +193,39 @@ pub(super) fn found(
     })
 }
 
-/// What is called as `wanted` says, or where nothing is, what is called much like it.
+#[derive(Default)]
+struct Called {
+    names: Vec<names::Row>,
+    /// What is called much like it, where nothing is called so.
+    likes: Vec<names::Row>,
+    /// Whether it was told to stop before it had asked of every name.
+    is_cut: bool,
+}
+
+/// What is called as `wanted` says, of as many names as are come to while `goes_on`.
 fn called(
     things: &[Thing],
     projects: &Projects,
     wanted: &Wanted,
-) -> (Vec<names::Row>, Vec<names::Row>) {
+    goes_on: &dyn Fn() -> bool,
+) -> Called {
     if wanted.words.words.is_empty() {
-        return (Vec::new(), Vec::new());
+        return Called::default();
     }
-    let names = names::rows(things, projects, wanted, false);
-    let likes = if names.is_empty() {
-        names::rows(things, projects, wanted, true)
-    } else {
-        Vec::new()
-    };
-    (names, likes)
+    let (names, is_cut) = names::rows(things, projects, wanted, false, goes_on);
+    if is_cut || !names.is_empty() {
+        return Called {
+            names,
+            is_cut,
+            ..Called::default()
+        };
+    }
+    let (likes, is_cut) = names::rows(things, projects, wanted, true, goes_on);
+    Called {
+        names,
+        likes,
+        is_cut,
+    }
 }
 
 /// Leaves in `all`, which are in the order of their `place`s, one page of those `after` that one, and

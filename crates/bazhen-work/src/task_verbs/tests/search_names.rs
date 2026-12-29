@@ -150,6 +150,38 @@ fn a_typing_mistake_is_forgiven_only_where_no_name_and_no_text_has_the_words() {
 }
 
 #[test]
+fn a_name_only_like_the_words_in_another_project_isn_t_said_to_have_them() {
+    let f = fixture();
+    let [here, there] = titled(&f, ["Another", "Charts by mermaid"]);
+    with_project(&f, "atlas", "/nowhere/atlas");
+    with_project(&f, "quince", "/nowhere/quince");
+    in_project(&f, &here, "atlas");
+    in_project(&f, &there, "quince");
+    let of = |find| page(&f, &[("find", find), ("project", "atlas")]);
+    let like = of("mermiad");
+    assert_eq!((named(&like), &like["elsewhere"]), (vec![], &json!([])));
+    assert_eq!(
+        of("mermaid")["elsewhere"],
+        json!([{ "project": "quince", "count": 1 }])
+    );
+}
+
+#[test]
+fn what_one_row_stands_for_has_no_task_of_that_name_which_has_its_own() {
+    let f = fixture();
+    titled(&f, ["Pictures"]);
+    for folder in ["a", "b", "c", "d"] {
+        put(&f, &format!("tasks/{folder}/pictures/one.png"), "", 0);
+    }
+    let all = page(&f, &[("find", "pictures")]);
+    let mut of = each(&all, "of");
+    of.sort_by_key(ToString::to_string);
+    assert_eq!(of, ["folder", "task"]);
+    let opened = page(&f, &[("find", "pictures"), ("called", "pictures")]);
+    assert_eq!(each(&opened, "of"), ["folder"; 4]);
+}
+
+#[test]
 fn words_in_quotes_are_found_as_they_stand_and_a_lone_quote_is_a_letter() {
     let f = fixture();
     put(&f, "tasks/a/said.md", "I don't need\nstopgap things.", 0);

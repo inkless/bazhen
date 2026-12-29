@@ -2,7 +2,7 @@ import { Button } from "@bazhen/web-ui/Button.tsx";
 import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
 import { LiveStatus } from "@bazhen/web-ui/LiveStatus.tsx";
 import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import {
   countOf,
   type Fewer,
@@ -107,7 +107,7 @@ export function SearchResults({ searching, fewer, wider = null, now, onSeek }: S
         fewer?.map((one) => (
           <WithFewer key={one.word} fewer={one} sought={sought} now={now} onSeek={onSeek} />
         ))}
-      <Names searching={searching} held={held} now={now} />
+      <Names key={sought.find} searching={searching} held={held} now={now} />
       <InTheText searching={searching} held={held} now={now} />
     </div>
   );
@@ -130,10 +130,13 @@ export function summaryOf(found: Search, sought: Sought): string {
   ]
     .filter(Boolean)
     .join(" ");
+  // Nothing can be said of the files that weren't listed.
+  const none = `Nothing was found for ${words} in what was listed.`;
   if (isLike(found)) {
     const names = found.nameCount === 1 ? "This name is" : "These names are";
-    return `${nothing} has ${words}. ${names} like it.`;
+    return `${found.more ? none : `${nothing} has ${words}.`} ${names} like it.`;
   }
+  if (found.more) return none;
   if (project === undefined) return `${nothing} in any project has ${words}.`;
   if (found.elsewhere.length > 0) {
     return `${nothing} ${project === null ? "outside a project" : `in ${project}`} has ${words}.`;
@@ -221,9 +224,34 @@ function WithFewer({ fewer: { word, sought, found }, sought: own, now, onSeek }:
 
 type SectionsProps = { searching: Searching; held: HeldSearch; now: number };
 
+/**
+ * The list of names, and what is to be called as more are asked for: the button that asks goes or
+ * moves with that, so the first row that comes has the focus in its place.
+ */
+function useFirstNew() {
+  const list = useRef<HTMLUListElement>(null);
+  const before = useRef<ReadonlySet<Element> | null>(null);
+  useLayoutEffect(() => {
+    const isNew = (row: Element) => before.current?.has(row) === false;
+    const first = [...(list.current?.children ?? [])].find(isNew);
+    if (first === undefined) return;
+    before.current = null;
+    const { activeElement } = document;
+    const isElsewhere =
+      activeElement !== document.body &&
+      list.current?.parentElement?.contains(activeElement) !== true;
+    if (!isElsewhere) first.querySelector("a")?.focus();
+  });
+  const asked = () => {
+    before.current = new Set(list.current?.children);
+  };
+  return { list, asked };
+}
+
 /** What is called so: the first few, until the person asks for all. */
 function Names({ searching: { moreNames, moreCalled }, held, now }: SectionsProps) {
   const id = useId();
+  const { list, asked } = useFirstNew();
   const { found, sought, isAllNames, called } = held;
   const { names, nameCount, namesNext } = found;
   if (names.length === 0) return null;
@@ -234,16 +262,30 @@ function Names({ searching: { moreNames, moreCalled }, held, now }: SectionsProp
   return (
     <ListSection id={id} title={title} aside={<Count of={nameCount} />}>
       <NameRows
+        list={list}
         names={isEach ? names : names.slice(0, first)}
         called={called}
-        onMoreCalled={moreCalled}
+        onMoreCalled={
+          moreCalled &&
+          ((name) => {
+            asked();
+            moreCalled(name);
+          })
+        }
         find={sought.find}
         now={now}
         isNamed={sought.project === undefined}
       />
       {(namesNext !== null || !isEach) && (
         <p>
-          <Button variant="link" isDisabled={moreNames === undefined} onPress={() => moreNames?.()}>
+          <Button
+            variant="link"
+            isDisabled={moreNames === undefined}
+            onPress={() => {
+              asked();
+              moreNames?.();
+            }}
+          >
             {names.length === nameCount ? `All ${countOfNames(nameCount)}` : "More names"}
           </Button>
         </p>

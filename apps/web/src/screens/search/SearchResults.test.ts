@@ -67,21 +67,35 @@ function open(
     moreCalled: vi.fn<(name: string) => void>(),
     ...searching,
   };
-  act(() =>
-    root.render(
-      createElement(SearchResults, {
-        searching: drawn,
-        fewer: fewer ?? null,
-        wider: wider ?? null,
-        now: NOW,
-        onSeek,
-      }),
-    ),
-  );
+  const draw = (now: Searching) =>
+    act(() =>
+      root.render(
+        createElement(SearchResults, {
+          searching: now,
+          fewer: fewer ?? null,
+          wider: wider ?? null,
+          now: NOW,
+          onSeek,
+        }),
+      ),
+    );
+  draw(drawn);
+  /** Draws it again with more of the names. */
+  const redraw = (more: Given["opened"]) =>
+    draw({ ...drawn, held: drawn.held && { ...drawn.held, ...more } });
   const texts = (selector: string) =>
     [...element.querySelectorAll(selector)].map((e) => e.textContent);
-  return { element, texts, onSeek, said: () => texts(".search-results > p:not([aria-live])") };
+  return {
+    element,
+    redraw,
+    texts,
+    onSeek,
+    said: () => texts(".search-results > p:not([aria-live])"),
+  };
 }
+
+/** Where the name with the focus is. */
+const at = () => document.activeElement?.closest("li")?.querySelector(".search-where")?.textContent;
 
 const sizes = (count: number) =>
   answerOf(Array.from({ length: count }, (_, n) => foundTask(n + 1, "A size")));
@@ -137,6 +151,29 @@ describe("SearchResults", () => {
     const plans = open(answerOf([], { names: [...PLANS], nameCount: 1_165 }));
     expect(plans.texts(".task-row-title")).toHaveLength(5);
     expect(button("More names")).toBeUndefined();
+  });
+
+  it("has the focus on the first name that comes in place of the button that asked for it", async () => {
+    /** Draws what is there once the button that has the focus was pressed. */
+    const pressed = async (label: string, found: Search, opened: Given["opened"]) => {
+      const { redraw } = open(found);
+      button(label)?.focus();
+      await press(label);
+      redraw(opened);
+      const row = at();
+      act(() => roots.pop()?.unmount());
+      return row;
+    };
+    const all = answerOf([], { names: [...MAILBOX] });
+    const fourth = open(all, { opened: { isAllNames: true } }).texts(".search-where")[3];
+    act(() => roots.pop()?.unmount());
+    expect(await pressed("All 5 names", all, { isAllNames: true })).toBe(fourth);
+    const plans = answerOf([], { names: [...PLANS], nameCount: 1_318 });
+    const names = [PLANS[0]!, namedFile("plan.md", [13, "Sort the list"])];
+    const called = new Map([["plan.md", { names, next: "n" }]]);
+    expect(await pressed("1,160 more are called plan.md", plans, { called })).toBe(
+      "Notes · larkspur › LK-13 · Sort the list",
+    );
   });
 
   it("stands one name for all that are called so, and has the others under it once opened", async () => {
@@ -321,6 +358,18 @@ describe("SearchResults", () => {
     expect(saidIn(other, { find: "a", project: null })).toEqual([
       "Nothing outside a project has “a”. 2 in other projects",
     ]);
+  });
+
+  it("says that nothing was found only of what was listed, where that isn't all", () => {
+    const some = { more: true };
+    const inAll = { find: "mermiad" };
+    const leftOut = "The notebook is too large to list whole, so some files were left out.";
+    const none = "Nothing was found for “mermiad” in what was listed.";
+    expect(saidIn(answerOf([], some), { ...inAll, project: "larkspur" })).toEqual([none, leftOut]);
+    expect(saidIn(answerOf([], some), inAll)).toEqual([none, leftOut]);
+    expect(saidIn(answerOf([], { ...some, names: [...MERMAID] }), inAll)[0]).toContain(
+      `${none} These names are like it.`,
+    );
   });
 
   it("speaks of tasks where they alone are searched, and of those left out by their state", async () => {

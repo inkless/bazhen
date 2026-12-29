@@ -1,5 +1,6 @@
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { Icon } from "@bazhen/web-ui/Icon.tsx";
+import type { Ref } from "react";
 import { RouteLink } from "../../shell/router.tsx";
 import { type Route, taskRoute } from "../../shell/routes.ts";
 import { type Called, nameKeyOf, type SearchName } from "../../subjects/search.ts";
@@ -48,6 +49,7 @@ export function NameRow({ name, find, now, isNamed }: NameRowProps) {
 
 export type NameRowsProps = Omit<NameRowProps, "name"> & {
   names: readonly SearchName[];
+  list?: Ref<HTMLUListElement>;
   /** Those opened under a row that stands for them, by its name. */
   called: ReadonlyMap<string, Called>;
   /** Opens or reads more of those of one name; undefined while something is read. */
@@ -55,8 +57,8 @@ export type NameRowsProps = Omit<NameRowProps, "name"> & {
 };
 
 /** Names, each a row; one that stands for others of its name has those under it once they are opened. */
-export const NameRows = ({ names, called, onMoreCalled, ...row }: NameRowsProps) => (
-  <ul className="task-rows" data-numbered>
+export const NameRows = ({ names, list, called, onMoreCalled, ...row }: NameRowsProps) => (
+  <ul ref={list} className="task-rows" data-numbered>
     {names.flatMap((name) => {
       const key = nameKeyOf(name);
       const opened = called.get(name.name);

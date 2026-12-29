@@ -3,6 +3,7 @@
 //! has it in the middle of one, and last what its name and its place have together. In each the newest
 //! comes first, and old versions after all others.
 
+use std::cell::Cell;
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 
@@ -285,11 +286,11 @@ fn is_like(typed: &str, word: &str) -> bool {
     };
     typed.iter().all(|letter| letter.is_alphabetic())
         && typed.len().abs_diff(word.len()) <= most
-        && mistakes(&typed, &word) <= most
+        && has_at_most(most, &typed, &word)
 }
 
-/// How many letters are missing, too many, wrong, or swapped with the one after.
-fn mistakes(typed: &[char], word: &[char]) -> usize {
+/// Whether at `most` so many letters are missing, too many, wrong, or swapped with the one after.
+fn has_at_most(most: usize, typed: &[char], word: &[char]) -> bool {
     let first: Vec<usize> = (0..=word.len()).collect();
     let (mut two_up, mut up) = (first.clone(), first);
     let mut before = None;
@@ -311,10 +312,14 @@ fn mistakes(typed: &[char], word: &[char]) -> usize {
             own.push(least);
             left = least;
         }
+        // No later row has fewer than the least of this one.
+        if own.iter().all(|&least| least > most) {
+            return false;
+        }
         two_up = std::mem::replace(&mut up, own);
         before = Some(letter);
     }
-    up.last().copied().unwrap_or_default()
+    up.last().is_some_and(|&least| least <= most)
 }
 
 /// What is asked of each name: how well it has the words, or, where none has, whether it is like them.
@@ -322,6 +327,10 @@ struct Look<'a> {
     wanted: &'a Wanted,
     typed: Typed,
     is_like: bool,
+    goes_on: &'a dyn Fn() -> bool,
+    /// How many names were asked about, and whether that is to end.
+    asked: Cell<usize>,
+    is_cut: Cell<bool>,
 }
 
 /// A name as it is asked about.
@@ -337,7 +346,20 @@ struct Asking<'a> {
 /// How well a name is what was asked for: its class, and the fit in it, with what of it is like that.
 type Answer = (Class, u8, Option<String>);
 
+/// How many names are asked about between one look at the time and the next.
+const NAMES_AT_ONCE: usize = 1_000;
+
 impl Look<'_> {
+    /// Whether one name more is to be asked about.
+    fn goes_on(&self) -> bool {
+        let asked = self.asked.get() + 1;
+        self.asked.set(asked);
+        if asked.is_multiple_of(NAMES_AT_ONCE) && !(self.goes_on)() {
+            self.is_cut.set(true);
+        }
+        !self.is_cut.get()
+    }
+
     fn at(&self, asking: &Asking<'_>, place: Option<&Texts>) -> Option<Answer> {
         if self.is_like {
             let (class, like) = self.typed.like(asking.wholes.first()?)?;
@@ -359,7 +381,11 @@ impl Look<'_> {
     fn task(&self, thing: &Thing) -> Option<Row> {
         let task = thing.task.as_ref()?;
         let wanted = self.wanted;
-        if wanted.state.is_some_and(|state| task.stands != state) || !self.is_called(&task.title) {
+        // One row stands only for folders and files of its name.
+        if wanted.called.is_some() {
+            return None;
+        }
+        if wanted.state.is_some_and(|state| task.stands != state) {
             return None;
         }
         let times = (thing.files.iter()).map(|listed| listed.file.modified_at.as_str());
@@ -579,27 +605,33 @@ fn above<'a>(direct: &HashMap<&'a str, Held<'a>>) -> HashMap<&'a str, Held<'a>> 
 }
 
 /// Each task, folder and file of `things` that is called as `wanted` says, or like it where `is_like`,
-/// the best first, whatever its project; `projects` has their names by their folders.
+/// the best first, whatever its project, and whether it was told to stop before it had asked of all;
+/// `projects` has their names by their folders.
 pub(super) fn rows(
     things: &[Thing],
     projects: &Projects,
     wanted: &Wanted,
     is_like: bool,
-) -> Vec<Row> {
+    goes_on: &dyn Fn() -> bool,
+) -> (Vec<Row>, bool) {
     let look = Look {
         wanted,
         typed: Typed::of(&wanted.words),
         is_like,
+        goes_on,
+        asked: Cell::new(0),
+        is_cut: Cell::new(false),
     };
     let mut rows: Vec<Row> = Vec::new();
     if wanted.kind.is_none() {
-        rows.extend(things.iter().filter_map(|thing| look.task(thing)));
+        let asked = things.iter().take_while(|_| look.goes_on());
+        rows.extend(asked.filter_map(|thing| look.task(thing)));
     }
     if !wanted.tasks && wanted.state.is_none() {
         in_folders(&look, things, projects, &mut rows);
     }
     rows.sort_unstable_by(|a, b| a.rank.cmp(&b.rank));
-    rows
+    (rows, look.is_cut.get())
 }
 
 /// Adds the files and the folders to `rows`.
@@ -608,6 +640,9 @@ fn in_folders(look: &Look<'_>, things: &[Thing], projects: &Projects, rows: &mut
     let mut within: HashMap<&str, Within<'_>> = HashMap::new();
     for (at, thing) in things.iter().enumerate() {
         for listed in &thing.files {
+            if !look.goes_on() {
+                return;
+            }
             let newest = listed.file.modified_at.as_str();
             let path = listed
                 .at
@@ -637,6 +672,9 @@ fn in_folders(look: &Look<'_>, things: &[Thing], projects: &Projects, rows: &mut
         return;
     }
     for (path, held) in above(&direct) {
+        if !look.goes_on() {
+            return;
+        }
         // A task's own folder is the task, and the notebook's own two are no one's.
         if held.task.is_some_and(|(_, base)| path.len() == base) || !path.contains('/') {
             continue;
@@ -713,7 +751,7 @@ mod tests {
         });
         let projects = Projects::default();
         let things = files::things(folders.collect(), Vec::new(), &projects);
-        rows(&things, &projects, &wanted.unwrap(), is_like)
+        rows(&things, &projects, &wanted.unwrap(), is_like, &|| true).0
     }
 
     fn class(name: &str, find: &str) -> Option<Class> {
