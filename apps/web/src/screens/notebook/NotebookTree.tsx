@@ -1,13 +1,15 @@
 import { PageTree } from "@bazhen/web-ui/PageTree.tsx";
 import { useCallback, useEffect } from "react";
-import { useGoTo, usePath } from "../../shell/router.tsx";
-import { parseRoute } from "../../shell/routes.ts";
+import { useGoTo } from "../../shell/router.tsx";
+import { parseRoute, pathOf } from "../../shell/routes.ts";
 import { folderOfAction } from "./tree.ts";
 import type { LiveTree } from "./use-tree.ts";
 
 export type NotebookTreeProps = {
   tree: LiveTree;
   label: string;
+  /** The page that is open, by its path in the notebook. */
+  place?: string;
   open: ReadonlySet<string>;
   onOpenChange: (open: ReadonlySet<string>) => void;
 };
@@ -15,9 +17,9 @@ export type NotebookTreeProps = {
 /** Folders and files of the notebook, the page that is open marked and brought into sight. */
 export function NotebookTree({
   tree: { rows, isRead, gone, showMore },
+  place,
   ...shown
 }: NotebookTreeProps) {
-  const path = usePath();
   const goTo = useGoTo();
   const onGo = useCallback(
     (href: string) => {
@@ -35,7 +37,7 @@ export function NotebookTree({
     <PageTree
       {...shown}
       rows={rows}
-      current={path}
+      current={place === undefined ? null : pathOf({ name: "notebook-file", path: place })}
       isAtCurrent={isRead}
       onGo={onGo}
       onAction={(id) => showMore(folderOfAction(id))}

@@ -241,11 +241,12 @@ export function unescaped(part: string): string {
 
 /**
  * The file at `path` in the notebook, with the files beside it, as they are now. Going from one to
- * another of the same folder, what was read of the folder stands meanwhile.
+ * another of the same folder, what was read of the folder stands meanwhile. Nothing is read unless it
+ * `isWanted`.
  */
-export function useNotebookFile(path: string): Read<NotebookFile> {
+export function useNotebookFile(path: string, isWanted = true): Read<NotebookFile> {
   const from = addressOf(path);
-  const { from: heldFrom, read } = useKept(from, NotebookFile);
+  const { from: heldFrom, read } = useKept(from, NotebookFile, { isWanted });
   const folder = "data" in read ? read.data?.folder : undefined;
   const beside = useMemo((): Read<NotebookFile> => {
     const file = folder?.files.find((one) => placeOf(one) === path);

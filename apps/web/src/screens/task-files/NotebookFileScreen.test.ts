@@ -998,7 +998,7 @@ describe("NotebookFileScreen", () => {
     files = [fileAt("a.html"), fileAt("b.txt")];
     act(() => fake.up());
     await settle();
-    const names = [...element.querySelectorAll(".page-tree-name, .reader-file")];
+    const names = [...element.querySelectorAll(".page-tree-name")];
     expect(before?.getAttribute("srcdoc")).toContain(">1</a>");
     expect(names.map((one) => one.textContent)).toContain("b.txt");
     expect(element.querySelector("iframe")).toBe(before);

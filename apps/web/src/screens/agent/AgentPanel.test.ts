@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import type { AgentMessage } from "@bazhen/protocol/web";
+import { treeRoom } from "@bazhen/web-ui/page-tree.fixture.ts";
 import { act, createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mounted } from "../needs-you/needs.fixture.ts";
@@ -9,6 +10,7 @@ import {
   holding,
   keepingNotes,
   notesOnceSet,
+  shelving,
 } from "../task-files/task-files.fixture.ts";
 import { press as pressed, refusing, settle } from "../tasks/forms.fixture.ts";
 import type { SizeClass } from "../../shell/Shell.tsx";
@@ -174,22 +176,24 @@ const SIX = ["d.md", "a.md", "c.md", "b.html", "f.md", "e.md"].map((path, i) =>
 
 /** The file marked in the list over an open one, in a popover and in a sheet, in a window of `size`. */
 async function listedIn(size: SizeClass) {
-  const page = await withFiles(holding(SIX, { "a.md": "x" }), undefined, undefined, size);
+  const takeRoom = treeRoom();
+  const page = await withFiles(shelving(SIX, { "a.md": "x" }), undefined, undefined, size);
   await page.follow("a.md");
   act(() => page.element.querySelector<HTMLElement>(".agent-file h1 button")?.click());
   await settle();
-  const seen = [".popover", ".sheet"].map(
-    (over) =>
-      document.querySelector(`${over} [role=dialog] [aria-current=page]`)?.textContent ?? null,
-  );
+  const seen = [".popover", ".sheet"].map((over) => {
+    const row = document.querySelector(`${over} [role=dialog] a[aria-current]`);
+    return row?.querySelector(":scope > span")?.firstChild?.textContent ?? null;
+  });
   unmount();
+  takeRoom();
   window.history.replaceState(null, "", "/");
   return seen;
 }
 
-/** Where an element is that has only what is current far down in it. */
+/** Where an element is on a page that has only a tree's rows far down in it. */
 function farDown(this: Element) {
-  return new DOMRect(0, this.matches("[aria-current]") ? 5_000 : 0);
+  return new DOMRect(0, this.matches(":has(> .page-tree)") ? 5_000 : 0);
 }
 
 /** Details of agent 1 on `tasks`, each folder's files read only once `answer` gives them. */
@@ -283,7 +287,8 @@ describe("AgentPanel", () => {
 
   it("brings the open file into sight among many", async () => {
     const files = Array.from({ length: 40 }, (_, i) => fileAt(`${i}.md`));
-    const { element, follow } = await withFiles(holding(files, { "0.md": "x" }));
+    const takeRoom = treeRoom();
+    const { element, follow } = await withFiles(shelving(files, { "0.md": "x" }));
     await follow("0.md");
     const scrolledTo = vi.spyOn(Element.prototype, "scrollTo").mockReturnValue(undefined);
     const sheet = document.head.appendChild(document.createElement("style"));
@@ -292,7 +297,9 @@ describe("AgentPanel", () => {
     act(() => element.querySelector<HTMLElement>(".agent-file h1 button")?.click());
     await settle();
     sheet.remove();
-    expect(scrolledTo).toHaveBeenLastCalledWith(0, 5_000);
+    takeRoom();
+    // The first row's top, in the middle of a pane 4,000 px high.
+    expect(scrolledTo).toHaveBeenLastCalledWith(0, 3_016);
   });
 
   it("links to the agent's own file at its page in the notebook, and leads there from the open one", async () => {
