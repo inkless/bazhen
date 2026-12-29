@@ -66,7 +66,8 @@ pre.said { box-sizing: border-box; width: auto; max-height: 40vh; margin: 12px 0
 .set-up { margin-top: 16px; }
 label { font: var(--label); }
 input { margin: 0 8px 0 0; vertical-align: -2px; accent-color: currentColor; }
-.set-up p { margin: 4px 0 0 21px; font: var(--caption); }
+.set-up p { margin: 4px 0 0; font: var(--caption); }
+#where { margin-left: 21px; }
 #linked:checked ~ nav .bare, #linked:not(:checked) ~ nav .linked { display: none; }`;
 
 /** What a program said, as it said it, which the keyboard can scroll. */
@@ -87,8 +88,7 @@ function setUp(name: Name, isLinked: boolean, says: string): string {
     return `<div class="set-up"><p><code>~/.local/bin/bazhen</code> is there already and stays as it is.</p>
 <nav>${button("set-up", says)}</nav></div>`;
   }
-  return `<div class="set-up"><input type="checkbox" id="linked" aria-describedby="where"${isLinked ? " checked" : ""}>
-<label for="linked">Also as <code>bazhen</code> in the terminal</label>
+  return `<div class="set-up"><input type="checkbox" id="linked" aria-describedby="where"${isLinked ? " checked" : ""}><label for="linked">Also as <code>bazhen</code> in the terminal</label>
 <p id="where">In <code>~/.local/bin</code>.</p>
 <nav>${button("set-up", says, "bare")}${button("set-up-linked", says, "linked")}</nav></div>`;
 }
@@ -144,5 +144,7 @@ ${link("open", "Open Bazhen")}`,
 export function stagePage(stage: Stage, isAwaited = false): string {
   if (stage.kind === "none") return noticePage("absent", isAwaited);
   const { says, how } = noticeOf(stage);
-  return pageOf({ says, how: isAwaited ? `${how}\n${NEEDS_BAZHEN}` : how }, STYLE);
+  // The last stands where the notice of today does, which says the same.
+  const style = stage.kind === "gone" ? "" : STYLE;
+  return pageOf({ says, how: isAwaited ? `${how}\n${NEEDS_BAZHEN}` : how }, style);
 }

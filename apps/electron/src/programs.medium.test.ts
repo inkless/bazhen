@@ -197,10 +197,12 @@ describe("why it couldn't be done", () => {
     expect([
       whyNot(failed("EACCES", "/h/.local/share/bazhen-app"), places),
       whyNot(failed("ENOSPC"), places),
+      whyNot(failed("ENOTDIR", "/h/.local/share/bazhen-app"), places),
       whyNot(failed("EIO"), places),
     ]).toEqual([
       "/h/.local/share/bazhen-app can't be written: you may not write there.",
       `${places.root} can't be written: the disk is full.`,
+      "/h/.local/share/bazhen-app can't be written: a file is where a folder has to be.",
       "as is",
     ]);
   });

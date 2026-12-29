@@ -209,6 +209,7 @@ const WHY: Readonly<Record<string, string>> = {
   EACCES: "you may not write there",
   EPERM: "you may not write there",
   EROFS: "that disk can only be read",
+  ENOTDIR: "a file is where a folder has to be",
 };
 
 /** Why a step failed, for the person: which place it was, and what was wrong with it. */

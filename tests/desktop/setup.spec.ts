@@ -12,7 +12,7 @@ import {
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { join } from "node:path";
-import type { Page } from "@playwright/test";
+import type { ElectronApplication, Page } from "@playwright/test";
 import {
   type Launcher,
   type StandIn,
@@ -201,7 +201,9 @@ test("says why it couldn't be set up, and does so once that is mended", async ({
   const { page } = await desktop.launch(undefined, program);
   await press(page, "Set up");
   await says(page, "Bazhen couldn't be set up.");
-  await expect(page.getByRole("group", { name: "What it said" })).toContainText(".local/share");
+  await expect(page.getByRole("group", { name: "What it said" })).toContainText(
+    ".local/share/bazhen-app can't be written: a file is where a folder has to be.",
+  );
   await expect(box(page)).toBeChecked();
   expect(programs.ran()).toEqual([]);
 
@@ -446,6 +448,13 @@ const WAYS: Readonly<Record<string, (asked: Asked) => void>> = {
   },
 };
 
+/**
+ * Runs `script` in the window's page, and gives what it comes to. Through the app: Playwright waits
+ * for a navigation that the app stopped to finish, and looks at nothing meanwhile.
+ */
+const inPage = (app: ElectronApplication, script: string): Promise<unknown> =>
+  app.evaluate(({ webContents }, run) => webContents.fromId(1)?.executeJavaScript(run), script);
+
 for (const [way, ask] of Object.entries(WAYS)) {
   test(`takes none of what it offers from Bazhen's page, by ${way}`, async ({
     desktop,
@@ -465,22 +474,21 @@ for (const [way, ask] of Object.entries(WAYS)) {
     const at = sends.address();
     const port = typeof at === "object" ? at?.port : undefined;
     programs.come({});
-    const { page } = await desktop.launch(undefined, programs.carried());
+    const { app, page } = await desktop.launch(undefined, programs.carried());
+    const heading = () => inPage(app, `document.querySelector("h1")?.textContent`);
     // The app offered it a moment ago.
     await says(page, "Set up Bazhen");
     await desktop.daemon(server.origin);
     for (const what of ["start", "open", "set-up", "set-up-linked"]) {
-      await says(page, "Stand-in");
       const url = `bazhen-app:${what}`;
-      await page.evaluate(ask, {
-        url,
-        link: `<a href="${url}" target="_top">press</a>`,
-        sender: `http://127.0.0.1:${port}/${what}`,
-      });
+      const link = `<a href="${url}" target="_top">press</a>`;
+      const asked: Asked = { url, link, sender: `http://127.0.0.1:${port}/${what}` };
+      await expect.poll(heading, { timeout: 20_000 }).toBe("Stand-in");
+      await inPage(app, `(${ask.toString()})(${JSON.stringify(asked)}); null`);
       await page.waitForTimeout(500);
       // Some of them take the page away, and the app opens it again.
     }
-    await says(page, "Stand-in");
+    await expect.poll(heading, { timeout: 20_000 }).toBe("Stand-in");
     expect([programs.ran(), existsSync(programs.root)]).toEqual([[], false]);
   });
 }
