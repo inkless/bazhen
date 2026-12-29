@@ -154,8 +154,8 @@ function hexOf(path: string): string {
 
 describe("the app icon", () => {
   // The browser and the OS draw it as an image, where no token resolves, so it holds sRGB
-  // literals: the text colour, the background and the dark accent.
-  const expected = new Set(["color.neutral.12", "color.neutral.1", "color.blue-dark.9"].map(hexOf));
+  // literals: the text colour, the background and the mark's lit square in the dark.
+  const expected = new Set(["color.neutral.12", "color.neutral.1", "color.red-dark.9"].map(hexOf));
 
   it.each([`${WEB_PUBLIC}/icon.svg`])("%s draws only the source's colours", (icon) => {
     expect(coloursIn(read(icon))).toEqual(expected);

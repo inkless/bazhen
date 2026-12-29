@@ -169,7 +169,8 @@ const BORDER_STYLE = /\b(solid|dashed|dotted|double|groove|ridge|inset|outset)\b
 const TOKEN_FILES = new Set([TOKENS_CSS, "packages/web-ui/src/token-sheet.ts"]);
 /**
  * The app icon, which the browser and the OS draw as an image outside any page, where no token
- * resolves. docs/standards/ui.md, under Adding a colour, names the palette steps it holds.
+ * resolves. docs/standards/ui.md, under Adding a colour, names the palette steps it holds. A width
+ * query in it asks how large the icon is drawn, never how wide the app is.
  */
 const ICON_FILES = new Set([`${WEB_PUBLIC}/icon.svg`]);
 
@@ -411,6 +412,7 @@ function checkBreakpoints(): void {
     .map(([name, px]) => `${name.replace("size-class-", "size-class.")} ${px}px`)
     .join(", ");
   for (const file of webFiles()) {
+    if (ICON_FILES.has(file)) continue;
     const source = readFileSync(join(root, file), "utf8");
     const kind = file.endsWith(".css") ? "css" : "script";
     for (const { line, text } of offClassBreakpoints(source, kind, widths)) {
