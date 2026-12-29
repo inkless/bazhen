@@ -1009,6 +1009,50 @@ test("Tab pressed as a sheet slides leaves it neither off the window nor on it o
   }
 });
 
+/**
+ * Opens the answers' sheet, puts focus in its last field while it still slides in, and shortens what
+ * the user sees to 508px as the app does for a soft keyboard. Answers where the sheet was then, and
+ * where it and the field are once all is still.
+ */
+const TYPED_IN_AS_IT_SLIDES = `(async () => {
+  const frame = () => new Promise(requestAnimationFrame);
+  [...document.querySelectorAll("button")].find((it) => it.textContent === "Answer").click();
+  let scroller = null;
+  while ((scroller?.scrollTop ?? 0) < 50) {
+    await frame();
+    scroller = document.querySelector("[data-sheet-scroll]");
+  }
+  const from = scroller.scrollTop;
+  const field = [...document.querySelectorAll("[role=dialog] textarea")].at(-1);
+  field.focus({ preventScroll: true });
+  const root = document.documentElement;
+  root.style.setProperty("--app-top", "0px");
+  root.style.setProperty("--app-height", "508px");
+  root.toggleAttribute("data-keyboard", true);
+  for (let i = 0; i < 90; i++) await frame();
+  const end = scroller.scrollHeight - scroller.clientHeight;
+  const { top, bottom } = field.getBoundingClientRect();
+  return {
+    wasSliding: from < end - 1,
+    isOpen: field.isConnected && Math.abs(scroller.scrollTop - end) <= 1,
+    isInSight: top > 0 && bottom > 0 && bottom <= 508,
+  };
+})()`;
+
+test("a soft keyboard that comes as a sheet slides in lets it arrive, its field in sight", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/gallery.html?frame=file-in-the-notebook--decisions&scheme=light");
+  await expect(page.getByRole("button", { name: "Answer", exact: true })).toBeVisible();
+  expect(await read(page, TYPED_IN_AS_IT_SLIDES)).toEqual({
+    wasSliding: true,
+    isOpen: true,
+    isInSight: true,
+  });
+});
+
 test("a search field's clear button and Escape empty it, and an Escape in it empty goes on", async ({
   page,
 }) => {

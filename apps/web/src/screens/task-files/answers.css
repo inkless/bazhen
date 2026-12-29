@@ -107,14 +107,22 @@
   min-inline-size: 0;
 }
 
-.answers-sheet .answers-body {
-  padding: 0 0 var(--space-16);
+/* What sends them stays in sight at the sheet's end, under the answers and never over one. */
+.sheet-body:has(> .answers-sheet) {
+  display: flex;
+  padding: 0;
 }
 
-/* What sends them stays in sight at the sheet's end. */
-.answers-sheet .answers-foot {
-  position: sticky;
-  inset-block-end: calc(-1 * var(--space-16));
-  margin-block-end: calc(-1 * var(--space-16));
-  margin-inline: calc(-1 * var(--space-16));
+.answers-sheet {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+.answers-sheet .answers-body {
+  flex: 1;
+  overflow: auto;
+  /* A field brought into sight stands clear of what is under it. */
+  scroll-padding-block-end: var(--space-12);
 }
