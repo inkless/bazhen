@@ -1,0 +1,28 @@
+{
+  "$id": "PageMistake",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "number": {
+      "minimum": 1,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "question": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "says": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "number",
+    "question",
+    "says"
+  ],
+  "type": "object"
+}

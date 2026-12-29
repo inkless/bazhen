@@ -565,6 +565,16 @@ bring back by themselves isn't told of. The first page shows the last five of th
 Over the folders they stand only while the cursor is in the empty search field (`use-in-search.ts`),
 and the tree is back at its place as they go. A kind, a time or a word puts them aside.
 
+**What a page asks to decide.** An agent marks a decision in its page with `data-decision` on an element
+and each answer with `data-option` on one after it, as `bazhen inbox escalate --option` writes them.
+Only the daemon reads them (`GET /v1/notebook-decisions/*path`, `page_decisions.rs` of `bazhen-work`),
+as a browser would find them, so whoever asks gets the same decisions and the same mistakes. It gives up
+a page nested too deep, with too many elements, too long a mark or too slow to read, reads one page at a
+time, and an unchanged one only once, but one that was too slow again after a minute. The human's answers go to the agent they choose in one message of theirs
+(`POST /v1/notebook-answers`). Each names the decision by a digest of its words, so a page that asks
+something else by then has nothing sent. The message says which words are the page's and which the
+human's, and the page's stay one line each inside the quotes.
+
 Agents write these files, so what one holds is never trusted. The reader (`Reader.tsx`) opens only a file
 in its folder's current list, at the address the list gives, and reads at most 1 MiB, or 10 MiB of a web page or a picture. A PNG, JPEG, GIF or WebP is one by its first bytes,
 whatever its name, and is drawn from a blob of that type (`Picture.tsx`), if it has no more than 50

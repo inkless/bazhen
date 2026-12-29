@@ -1,0 +1,85 @@
+[
+  {
+    "name": "example 1",
+    "wire": {
+      "idempotencyKey": "k-1",
+      "address": "projects/larkspur/tasks/LK-214/plan.html",
+      "agentId": "agent_01a2b3c4d5e67f8091a2b3c4d5e6f708",
+      "answers": [
+        {
+          "shown": "a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5",
+          "pick": "Never"
+        }
+      ]
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "idempotencyKey": "k-1",
+      "address": "projects/larkspur/tasks/LK-214/plan.html",
+      "agentId": "agent_01a2b3c4d5e67f8091a2b3c4d5e6f708",
+      "answers": [
+        {
+          "shown": "a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5",
+          "pick": "Never",
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        }
+      ],
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "example 2",
+    "wire": {
+      "idempotencyKey": "k-2",
+      "address": "projects/larkspur/tasks/LK-214/plan.html",
+      "agentId": "agent_01a2b3c4d5e67f8091a2b3c4d5e6f708",
+      "answers": [
+        {
+          "shown": "a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5",
+          "pick": "Only labels I confirmed",
+          "words": "but at most once an hour"
+        },
+        {
+          "shown": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+          "words": "Ask me again"
+        }
+      ],
+      "open": ["9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c"]
+    }
+  },
+  {
+    "name": "example 2, with a field no version defines in each of its objects",
+    "wire": {
+      "idempotencyKey": "k-2",
+      "address": "projects/larkspur/tasks/LK-214/plan.html",
+      "agentId": "agent_01a2b3c4d5e67f8091a2b3c4d5e6f708",
+      "answers": [
+        {
+          "shown": "a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5",
+          "pick": "Only labels I confirmed",
+          "words": "but at most once an hour",
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "shown": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+          "words": "Ask me again",
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        }
+      ],
+      "open": ["9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c"],
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  }
+]

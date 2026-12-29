@@ -23,7 +23,7 @@ use super::{Granting, answer, check_caller, once_in};
 use crate::attention::{ESCALATION, fell};
 
 /// The most UTF-16 units the first line of a question may be: it is the question's title.
-const TITLE_MAX: usize = 120;
+pub(crate) const TITLE_MAX: usize = 120;
 
 /// How many answers a question that offers any may offer.
 const OPTIONS: std::ops::RangeInclusive<usize> = 2..=4;
@@ -88,36 +88,62 @@ struct Escalating<'a> {
 
 /// The answer to pick that an agent wrote as `written`: its label, and after a colon and a space
 /// what it means, with `(recommended)` at the end of either.
-fn option_of(written: &str) -> Result<AnswerOption, Undelivered> {
+fn option_of(written: &str) -> Result<AnswerOption, String> {
     let written = printable(written);
     let long = length(&written);
     if long > OPTION_MAX {
-        return Err(Undelivered::invalid(format!(
+        return Err(format!(
             "an option is {long} characters, over the {OPTION_MAX} it may be: put what it takes to \
              choose in the question's text"
-        )));
+        ));
     }
     let (rest, whole) = recommended(&written);
     let (label, why) = rest.split_once(": ").unwrap_or((rest, ""));
     let (label, ahead) = recommended(label.trim_end().trim_end_matches(':').trim_end());
     if label.is_empty() {
-        return Err(Undelivered::invalid(
+        return Err(
             "an option has no words to pick: write the answer, then what it means after a colon"
                 .to_owned(),
-        ));
+        );
     }
     let long = length(label);
     if long > LABEL_MAX {
-        return Err(Undelivered::invalid(format!(
+        return Err(format!(
             "an option's answer is {long} characters, over the {LABEL_MAX} it may be: make it \
              short, and say what it means after a colon"
-        )));
+        ));
     }
     Ok(AnswerOption {
         label: label.to_owned(),
         why: Some(why.trim().to_owned()).filter(|why| !why.is_empty()),
         recommended: whole || ahead,
     })
+}
+
+/// The answers to pick that an agent wrote as `written`, however many: no two alike, and at most one
+/// recommended.
+///
+/// # Errors
+///
+/// What is wrong with them, for the agent that wrote them.
+pub(crate) fn options_of(written: &[String]) -> Result<Vec<AnswerOption>, String> {
+    let mut options: Vec<AnswerOption> = Vec::with_capacity(written.len());
+    for written in written {
+        let option = option_of(written)?;
+        if options.iter().any(|other| other.label == option.label) {
+            return Err(
+                "two options have the same answer: the human couldn't tell which they pick"
+                    .to_owned(),
+            );
+        }
+        options.push(option);
+    }
+    if options.iter().filter(|option| option.recommended).count() > 1 {
+        return Err(format!(
+            "more than one option ends with {RECOMMENDED}: recommend one, or none"
+        ));
+    }
+    Ok(options)
 }
 
 /// The answers to pick that an agent wrote as `written`, as the item keeps them; nothing for none.
@@ -134,22 +160,7 @@ fn offered(written: &[String]) -> Result<Vec<AskedQuestion>, Undelivered> {
             written.len()
         )));
     }
-    let mut options: Vec<AnswerOption> = Vec::with_capacity(written.len());
-    for written in written {
-        let option = option_of(written)?;
-        if options.iter().any(|other| other.label == option.label) {
-            return Err(Undelivered::invalid(
-                "two options have the same answer: the human couldn't tell which they pick"
-                    .to_owned(),
-            ));
-        }
-        options.push(option);
-    }
-    if options.iter().filter(|option| option.recommended).count() > 1 {
-        return Err(Undelivered::invalid(format!(
-            "more than one option ends with {RECOMMENDED}: recommend one, or none"
-        )));
-    }
+    let options = options_of(written).map_err(Undelivered::invalid)?;
     Ok(vec![AskedQuestion {
         question: None,
         options,

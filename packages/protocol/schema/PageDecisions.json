@@ -1,0 +1,96 @@
+{
+  "$id": "PageDecisions",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "address": {
+      "type": "string"
+    },
+    "decisions": {
+      "items": {
+        "properties": {
+          "number": {
+            "format": "uint32",
+            "maximum": 4294967295,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "options": {
+            "items": {
+              "properties": {
+                "label": {
+                  "type": "string"
+                },
+                "recommended": {
+                  "type": "boolean"
+                },
+                "why": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "label",
+                "why",
+                "recommended"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "question": {
+            "type": "string"
+          },
+          "shown": {
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "number",
+          "question",
+          "options",
+          "shown"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "mistakes": {
+      "items": {
+        "properties": {
+          "number": {
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "question": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "says": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "number",
+          "question",
+          "says"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "address",
+    "decisions",
+    "mistakes"
+  ],
+  "type": "object"
+}

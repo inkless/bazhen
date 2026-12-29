@@ -66,6 +66,9 @@ export type AgentState = z.infer<typeof AgentState>;
 export const AnswerOption = z.object({ label: z.string(), recommended: z.boolean(), why: z.string().nullable() });
 export type AnswerOption = z.infer<typeof AnswerOption>;
 
+export const AnswerPageResponse = z.object({ messageId: z.string().regex(new RegExp("^msg_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")) });
+export type AnswerPageResponse = z.infer<typeof AnswerPageResponse>;
+
 export const AppKey = z.object({ action: z.string().max(64), chords: z.array(z.string().max(64)).max(4) });
 export type AppKey = z.infer<typeof AppKey>;
 
@@ -504,6 +507,15 @@ export type OpenNotebookResponse = z.infer<typeof OpenNotebookResponse>;
 export const OriginsFrom = z.enum(["BAZHEN_EXTERNAL_ORIGINS", "config"]);
 export type OriginsFrom = z.infer<typeof OriginsFrom>;
 
+export const PageAnswer = z.object({ pick: z.string().optional(), shown: z.string(), words: z.string().optional() });
+export type PageAnswer = z.infer<typeof PageAnswer>;
+
+export const PageMistake = z.object({ number: z.number().int().min(1).nullable(), question: z.string().nullable(), says: z.string() });
+export type PageMistake = z.infer<typeof PageMistake>;
+
+export const PageOption = z.object({ label: z.string(), recommended: z.boolean(), why: z.string().nullable() });
+export type PageOption = z.infer<typeof PageOption>;
+
 export const PairRequest = z.object({ code: z.string().max(32), name: z.string().max(64).optional() });
 export type PairRequest = z.infer<typeof PairRequest>;
 
@@ -891,6 +903,9 @@ export type AnswerAttentionRequest = z.infer<typeof AnswerAttentionRequest>;
 export const AnswerAttentionResponse = z.object({ eventIds: z.array(EventId), reasonGiven: z.boolean().optional() });
 export type AnswerAttentionResponse = z.infer<typeof AnswerAttentionResponse>;
 
+export const AnswerPageRequest = z.object({ address: z.string().min(1).max(12288), agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), answers: z.array(PageAnswer).min(1).max(30), idempotencyKey: z.string().min(1).max(200), open: z.array(z.string()).max(30).optional() });
+export type AnswerPageRequest = z.infer<typeof AnswerPageRequest>;
+
 export const ApprovalDetail = z.object({ command: z.string().nullable(), cut: z.array(ApprovalDetailField), cwd: z.string().nullable(), files: ApprovalFiles.nullable().default(null), input: z.array(ApprovalInput).default([]), path: z.string().nullable(), says: z.string().nullable().default(null), titled: z.boolean().default(false), tool: z.string() });
 export type ApprovalDetail = z.infer<typeof ApprovalDetail>;
 
@@ -1112,6 +1127,9 @@ export type OpenShellRequest = z.infer<typeof OpenShellRequest>;
 
 export const OpenedFile = z.object({ address: z.string(), openedAt: z.string().regex(new RegExp("^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$")), path: z.string(), project: z.string().nullable(), says: z.string().nullable(), task: FolderTask.nullable() });
 export type OpenedFile = z.infer<typeof OpenedFile>;
+
+export const PageDecision = z.object({ number: z.number().int().min(1).max(4294967295), options: z.array(PageOption), question: z.string(), shown: z.string().regex(new RegExp("^[0-9a-f]{64}$")) });
+export type PageDecision = z.infer<typeof PageDecision>;
 
 export const PageLookRequest = z.object({ idempotencyKey: IdempotencyKey, look: TuiTheme });
 export type PageLookRequest = z.infer<typeof PageLookRequest>;
@@ -1388,6 +1406,9 @@ export type NotebookLevel = z.infer<typeof NotebookLevel>;
 
 export const NotebookOpened = z.object({ files: z.array(OpenedFile) });
 export type NotebookOpened = z.infer<typeof NotebookOpened>;
+
+export const PageDecisions = z.object({ address: z.string(), decisions: z.array(PageDecision), mistakes: z.array(PageMistake) });
+export type PageDecisions = z.infer<typeof PageDecisions>;
 
 export const PastSessionsResponse = z.object({ sessions: z.array(PastSession) });
 export type PastSessionsResponse = z.infer<typeof PastSessionsResponse>;

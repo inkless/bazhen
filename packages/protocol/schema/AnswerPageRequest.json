@@ -1,0 +1,56 @@
+{
+  "$id": "AnswerPageRequest",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "address": {
+      "maxLength": 12288,
+      "minLength": 1,
+      "type": "string"
+    },
+    "agentId": {
+      "pattern": "^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+      "type": "string"
+    },
+    "answers": {
+      "items": {
+        "properties": {
+          "pick": {
+            "type": "string"
+          },
+          "shown": {
+            "type": "string"
+          },
+          "words": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "shown"
+        ],
+        "type": "object"
+      },
+      "maxItems": 30,
+      "minItems": 1,
+      "type": "array"
+    },
+    "idempotencyKey": {
+      "maxLength": 200,
+      "minLength": 1,
+      "type": "string"
+    },
+    "open": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 30,
+      "type": "array"
+    }
+  },
+  "required": [
+    "idempotencyKey",
+    "address",
+    "agentId",
+    "answers"
+  ],
+  "type": "object"
+}

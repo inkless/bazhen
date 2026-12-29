@@ -69,7 +69,7 @@ pub use crate::listing::{Everything, Level, LevelKind, LevelRow, Most, Reach};
 pub use crate::mail::{CLOSED_CALLER, GONE, MAIL_LIMIT, length};
 use crate::mail::{Queued, Sending};
 use crate::programs::{ProgramError, Programs};
-pub use crate::reading::{FileReader, Words};
+pub use crate::reading::{FileReader, Stamp, Words};
 pub use crate::routes::path_id::PathId;
 use crate::routes::{Shared, Stop, http_router_with, socket_router_with};
 pub use crate::routes::{fail, fail_fields, internal};

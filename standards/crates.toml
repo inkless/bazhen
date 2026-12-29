@@ -476,6 +476,9 @@ bazhen-daemon-bin = """\
   the daemon's binary and the black-box tests that start it: where layers outside the core join \
   it"""
 bazhen-falsify = "test tooling: proves the tests can fail, from nextest, cargo-mutants and vitest"
+bazhen-page-marks = """\
+  the reader of the decisions an agent marks in a page, for the work layer: a crate of its own, so \
+  its fuzz target builds the HTML parser and none of the daemon"""
 bazhen-soak = "test tooling: judges a soak run of real agents against the daemon"
 bazhen-stand-in-daemon = "test tooling: the daemon's side of holder terminals, for the chaos tests"
 bazhen-standards = "the standards check itself, which reads the core's code and builds none of it"

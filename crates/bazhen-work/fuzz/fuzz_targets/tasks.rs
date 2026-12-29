@@ -1,7 +1,7 @@
 #![no_main]
 
 use bazhen_work::fuzzed::{
-    answered, asked, checked, keeping_notes, linking, note_reopening, opening, starting,
+    answered, answering, asked, checked, keeping_notes, linking, note_reopening, opening, starting,
     waiting_for,
 };
 use bazhen_work::{
@@ -16,7 +16,8 @@ use libfuzzer_sys::fuzz_target;
 // as one that says what a task waits for, it names each once and no more than a task may; as one
 // that links a task, its address is one line of ASCII, and what is said of it is trimmed and says
 // something. As one that says a page of the notebook was opened, its key and its address are no longer
-// than each may be. As one that sets the folder of an agent's own notes, the folder is trimmed, no
+// than each may be. As one that answers a page, each of its answers says something, and none is also
+// said to be open. As one that sets the folder of an agent's own notes, the folder is trimmed, no
 // longer than it may be, and of text a terminal may show. As the rest of a line the links script prints, what it says of its address holds to the
 // same. As all the script prints, what is said of the lines that can't be used names one a line, in
 // text a terminal may show.
@@ -52,6 +53,18 @@ fuzz_target!(|bytes: &[u8]| {
     if let Some((key, address)) = opening(bytes) {
         assert!((1..=200).contains(&key.chars().count()));
         assert!((1..=NOTEBOOK_ADDRESS_MAX_CHARS).contains(&address.chars().count()));
+    }
+    if let Some(asked) = answering(bytes) {
+        assert!((1..=200).contains(&asked.idempotency_key.chars().count()));
+        assert!((1..=NOTEBOOK_ADDRESS_MAX_CHARS).contains(&asked.address.chars().count()));
+        assert!((1..=30).contains(&asked.answers.len()) && asked.open.len() <= 30);
+        for answer in &asked.answers {
+            assert!(answer.pick.is_some() || answer.words.is_some());
+            assert!(!asked.open.contains(&answer.shown));
+            if let Some(words) = &answer.words {
+                assert!(!words.trim().is_empty() && words.chars().count() <= 20_000);
+            }
+        }
     }
     if let Some((key, folder)) = keeping_notes(bytes) {
         assert!((1..=200).contains(&key.chars().count()));
