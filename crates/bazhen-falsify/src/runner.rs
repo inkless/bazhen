@@ -124,6 +124,29 @@ impl Runner {
         Ok((status, fs::read_to_string(out_path)?, err))
     }
 
+    /// As [`Runner::capture`], with the Rust half's environment, saying what `command` says on
+    /// stderr, kept in `err_file`, on falsify's too as it is written.
+    pub(crate) fn capture_telling(
+        &self,
+        command: Command,
+        file: &str,
+        err_file: &str,
+    ) -> Result<(bool, String, String), Unjudged> {
+        let err_path = self.scratch.join(err_file);
+        // What an earlier run of it said would be told again.
+        match fs::remove_file(&err_path) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e.into()),
+            _ => {}
+        }
+        let done = AtomicBool::new(false);
+        thread::scope(|scope| {
+            scope.spawn(|| tell_as_written(&err_path, &done));
+            let captured = self.capture(command, self.rust_env(), file, Some(err_file));
+            done.store(true, Ordering::SeqCst);
+            captured
+        })
+    }
+
     /// Runs `command` in the worktree with `env`, its stdout and stderr both to `log`: whether it
     /// succeeded, and what it said.
     fn logged(
@@ -245,25 +268,7 @@ impl Runner {
         command.args(["--message-format", "json"]);
         // As the runs have it, so a test's filter-match says whether they run it.
         command.args(["--run-ignored", "all"]);
-        let err_path = self.scratch.join(LIST_ERR);
-        // An earlier listing's stderr would be told again.
-        match fs::remove_file(&err_path) {
-            Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e.into()),
-            _ => {}
-        }
-        let done = AtomicBool::new(false);
-        let captured = thread::scope(|scope| {
-            scope.spawn(|| tell_as_written(&err_path, &done));
-            let captured = self.capture(
-                command,
-                self.rust_env(),
-                "falsify-nextest.json",
-                Some(LIST_ERR),
-            );
-            done.store(true, Ordering::SeqCst);
-            captured
-        });
-        let (ok, out, said) = captured?;
+        let (ok, out, said) = self.capture_telling(command, "falsify-nextest.json", LIST_ERR)?;
         let report = serde_json::from_str::<Value>(&out).ok();
         Ok((report.filter(|r| ok && rust_test_ids(r).is_ok()), said))
     }

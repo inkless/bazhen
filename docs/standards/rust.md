@@ -1207,8 +1207,9 @@ What differs:
   modify text, that changes no code (a literal's text is code; comments and layout aren't), that
   adds a `#[track_caller]`, in a `cfg_attr` or not (a panic in the function would name the
   test's line, as though the test asserted it), or that changes a file `cargo build -p <the
-  test's crate>` doesn't compile (from the dep-info of that build, so a dev-dependency's crate
-  and anything else only tests compile is out), a build script, the file of a module declared
+  test's crate>` doesn't compile (from the dep-info of that build, with the crate's features but
+  those only a dev-dependency turns on, so a dev-dependency's crate and anything else only tests
+  compile is out), a build script, the file of a module declared
   under `#[cfg(test)]` or a feature only a dev-dependency turns on (as rustc finds it, `#[path]`
   included, and the files of the modules declared inside it), or a line compiled only for tests:
   under `#[cfg(test)]` at any depth, or under such a feature, at HEAD or as the break writes it

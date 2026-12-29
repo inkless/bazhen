@@ -15,7 +15,7 @@ use serde_json::Value;
 use super::Limits;
 use super::{
     LIST_TIME, RUN_MEMORY, Ran, Runner, TEST_BUILD, Unjudged, counted, git, git_said, isolated,
-    passing, say, span,
+    passing, say, span, without_capped_report,
 };
 use crate::binaries::dep_info_sources;
 use crate::build_scope::{Scope, package_dir};
@@ -27,6 +27,7 @@ use crate::rust_source::{Gate, cfg_test_spans, gated_module_files, literals, rus
 use crate::scratch_index::{Said, ScratchIndex, git_with, surely};
 use crate::shard::Shard;
 use crate::test_code::{TestCode, failed_on_assertion};
+use crate::text::clipped;
 
 /// The most commits carrying a Rust control's break that falsify runs: each runs its tests up to
 /// three times.
@@ -209,6 +210,90 @@ pub(super) fn dev_only_features(metadata: &Value, root: &str) -> BTreeMap<String
     out
 }
 
+/// Cargo's arguments that build `package` with its features but those only a dev-dependency turns on:
+/// what is compiled under one may lean on what the crate's dev-dependencies turn on elsewhere,
+/// which its build without tests leaves out, and a break may change none of it anyway
+/// ([`unbuilt_refusal`]).
+fn build_features(metadata: &Value, root: &str, package: &str) -> Vec<String> {
+    let left_out = package_dir(metadata, root, package)
+        .and_then(|dir| dev_only_features(metadata, root).remove(&dir));
+    let Some(left_out) = left_out else {
+        return vec!["--all-features".to_owned()];
+    };
+    let kept: Vec<&str> = metadata
+        .get("packages")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|p| p.get("name").and_then(Value::as_str) == Some(package))
+        .filter_map(|p| p.get("features").and_then(Value::as_object))
+        .flat_map(|features| features.keys().map(String::as_str))
+        .filter(|feature| !left_out.iter().any(|out| out == feature))
+        .collect();
+    vec!["--features".to_owned(), kept.join(",")]
+}
+
+/// The most errors of a failed build told in a verdict.
+const TOLD_ERRORS: usize = 3;
+
+/// Why a `cargo build --message-format json` failed, in one line: the first errors it reports in
+/// `out`, each with its place, and how many more there are; else what it said on stderr, `said`,
+/// from its first error on, or its last lines.
+fn why_failed(out: &str, said: &str) -> String {
+    let one_line = |text: &str| clipped(text.lines().next().unwrap_or_default().trim());
+    let mut errors: Vec<String> = out
+        .lines()
+        .filter(|line| line.starts_with('{'))
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .filter_map(|m| m.get("message").cloned())
+        .filter(|m| m.get("level").and_then(Value::as_str) == Some("error"))
+        .filter_map(|m| {
+            let text = m.get("message").and_then(Value::as_str)?;
+            let code = m
+                .pointer("/code/code")
+                .and_then(Value::as_str)
+                .map_or_else(String::new, |code| format!("[{code}]"));
+            let place = m
+                .get("spans")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .find(|s| s.get("is_primary").and_then(Value::as_bool) == Some(true))
+                .and_then(|s| {
+                    Some((
+                        s.get("file_name")?.as_str()?,
+                        s.get("line_start")?.as_u64()?,
+                    ))
+                })
+                .map_or_else(String::new, |(file, line)| format!(" ({file}:{line})"));
+            // Rustc's count of its errors, which is none of them.
+            (!text.starts_with("aborting due to "))
+                .then(|| format!("error{code}: {}{place}", one_line(text)))
+        })
+        .collect();
+    if errors.is_empty() {
+        let said = without_capped_report(said);
+        let lines: Vec<String> = said
+            .lines()
+            .map(one_line)
+            .filter(|line| !line.is_empty())
+            .collect();
+        let from = lines
+            .iter()
+            .position(|line| line.starts_with("error"))
+            .unwrap_or(lines.len().saturating_sub(TOLD_ERRORS));
+        errors = lines.into_iter().skip(from).take(TOLD_ERRORS).collect();
+    } else if errors.len() > TOLD_ERRORS {
+        let more = errors.len() - TOLD_ERRORS;
+        errors.truncate(TOLD_ERRORS);
+        errors.push(format!("and {more} more"));
+    }
+    if errors.is_empty() {
+        return "it said nothing".to_owned();
+    }
+    errors.join("; ")
+}
+
 /// Whether `line`, counted from 1, is in one of `spans`.
 fn within(spans: &[(usize, usize)], line: i64) -> bool {
     usize::try_from(line).is_ok_and(|l| spans.iter().any(|(from, to)| (*from..=*to).contains(&l)))
@@ -359,22 +444,28 @@ fn code_differs(path: &str, before: &str, after: &str) -> bool {
 
 impl Runner {
     /// The files of the worktree, by their paths in it, that `cargo build -p <package>`, with the
-    /// test build's options but its tests, compiles: what the dep-info of each artifact it reports
-    /// names, a build script's aside. Or why they can't be told.
+    /// test build's options but its tests and the features only they turn on ([`build_features`]),
+    /// compiles: what the dep-info of each artifact it reports names, a build script's aside. Or
+    /// why they can't be told.
     fn compiled(
         &self,
+        metadata: &Value,
         package: &str,
         root: &str,
     ) -> Result<Result<BTreeSet<String>, String>, Unjudged> {
         let mut command = self.capped()?;
         command.args(["--memory", RUN_MEMORY, "--time", LIST_TIME, "--"]);
         command.args(["cargo", "build", "-p", package]);
-        command.args(TEST_BUILD);
+        command.args(build_features(metadata, root, package));
+        command.args(TEST_BUILD.iter().filter(|arg| **arg != "--all-features"));
         command.args(["--message-format", "json"]);
-        let (ok, out, _) = self.capture(command, self.rust_env(), "falsify-build.json", None)?;
+        let (ok, out, said) =
+            self.capture_telling(command, "falsify-build.json", "falsify-build.err")?;
         if !ok {
             return Ok(Err(format!(
-                "`cargo build -p {package}` failed, so what it compiles is unknown"
+                "`cargo build -p {package}` fails at HEAD, without the break, so what it compiles \
+                 is unknown: {}",
+                why_failed(&out, &said)
             )));
         }
         let mut files = BTreeSet::new();
@@ -472,9 +563,10 @@ pub(super) trait Answers {
     fn metadata(&self) -> Result<Result<Value, String>, Unjudged>;
 
     /// The files under `root`, by their paths in it, that `package`'s non-test build compiles, or
-    /// why they can't be told.
+    /// why they can't be told; `metadata` is the tree's.
     fn compiled(
         &self,
+        metadata: &Value,
         package: &str,
         root: &str,
     ) -> Result<Result<BTreeSet<String>, String>, Unjudged>;
@@ -500,10 +592,11 @@ impl Answers for ByBuild<'_> {
 
     fn compiled(
         &self,
+        metadata: &Value,
         package: &str,
         root: &str,
     ) -> Result<Result<BTreeSet<String>, String>, Unjudged> {
-        self.runner.compiled(package, root)
+        self.runner.compiled(metadata, package, root)
     }
 }
 
@@ -808,7 +901,14 @@ impl Known<'_> {
         if let Some(files) = self.compiled.get(package) {
             return Ok(files.clone());
         }
-        let files = self.answers.compiled(package, &self.root)?;
+        if self.metadata.is_none() {
+            self.metadata = Some(self.answers.metadata()?);
+        }
+        let files = match &self.metadata {
+            Some(Ok(metadata)) => self.answers.compiled(metadata, package, &self.root)?,
+            Some(Err(why)) => Err(why.clone()),
+            None => Ok(BTreeSet::new()),
+        };
         self.compiled.insert(package.to_owned(), files.clone());
         Ok(files)
     }
@@ -1479,6 +1579,77 @@ mod tests {
         assert_eq!(
             dev_only_features(&metadata, "/w"),
             BTreeMap::from([("crates/holder/".to_owned(), vec!["tripwire".to_owned()])])
+        );
+    }
+
+    #[test]
+    fn builds_a_crate_without_what_only_dev_dependencies_turn_on_and_any_other_with_every_feature()
+    {
+        let metadata = json!({"packages": [
+            {"name": "daemon", "manifest_path": "/w/crates/daemon/Cargo.toml",
+             "features": {"packed": [], "testing": ["tokio/test-util"], "quick": []},
+             "dependencies": [
+                {"name": "store", "kind": null, "features": []},
+                {"name": "store", "kind": "dev", "features": ["testing"]},
+                {"name": "daemon", "kind": "dev", "features": ["testing"]},
+             ]},
+            {"name": "store", "manifest_path": "/w/crates/store/Cargo.toml",
+             "features": {"testing": []}, "dependencies": []},
+            {"name": "cli", "manifest_path": "/w/crates/cli/Cargo.toml",
+             "features": {"packed": []},
+             "dependencies": [{"name": "daemon", "kind": "dev", "features": ["testing"]}]},
+        ]});
+        assert_eq!(
+            ["daemon", "store", "cli"].map(|package| build_features(&metadata, "/w", package)),
+            [
+                vec!["--features".to_owned(), "packed,quick".to_owned()],
+                vec!["--features".to_owned(), String::new()],
+                vec!["--all-features".to_owned()],
+            ]
+        );
+    }
+
+    #[test]
+    fn says_why_a_build_failed_by_its_first_errors_each_with_its_place_or_by_what_cargo_said() {
+        let error = |code: Option<&str>, text: &str, line: u64| {
+            json!({"reason": "compiler-message", "message": {
+            "level": "error", "message": text, "code": code.map(|c| json!({"code": c})),
+            "spans": [
+                {"is_primary": false, "file_name": "b.rs", "line_start": 1},
+                {"is_primary": true, "file_name": "a.rs", "line_start": line},
+            ]}})
+            .to_string()
+        };
+        let warning = json!({"reason": "compiler-message", "message": {
+            "level": "warning", "message": "unused", "code": null, "spans": []}});
+        let end = json!({"reason": "compiler-message", "message": {
+            "level": "error", "message": "aborting due to 2 previous errors", "code": null,
+            "spans": []}});
+        let out = |errors: &[String]| format!("{warning}\n{}\n{end}\n", errors.join("\n"));
+        let two = [
+            error(Some("E0432"), "unresolved import `x`", 3),
+            error(None, "expected one of `;`\nor `}`", 5),
+        ];
+        let four: Vec<String> = (1..=4).map(|n| error(None, "no such name", n)).collect();
+        let said =
+            "   Compiling x v0.1.0\nerror: could not compile `x` (lib)\ncapped: peak 1 GiB\n";
+        let killed = "   Compiling x v0.1.0\ncapped: killed it at 6 GiB\ncapped: peak 6 GiB\n";
+        assert_eq!(
+            [
+                why_failed(&out(&two), said),
+                why_failed(&out(&four), said),
+                why_failed("", said),
+                why_failed("", killed),
+                why_failed("", ""),
+            ],
+            [
+                "error[E0432]: unresolved import `x` (a.rs:3); error: expected one of `;` (a.rs:5)",
+                "error: no such name (a.rs:1); error: no such name (a.rs:2); error: no such name \
+                 (a.rs:3); and 1 more",
+                "error: could not compile `x` (lib)",
+                "Compiling x v0.1.0; capped: killed it at 6 GiB",
+                "it said nothing",
+            ]
         );
     }
 

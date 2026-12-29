@@ -79,12 +79,12 @@ impl Answers for BySource<'_> {
 
     fn compiled(
         &self,
+        metadata: &Value,
         package: &str,
         root: &str,
     ) -> Result<Result<BTreeSet<String>, String>, Unjudged> {
-        let metadata = self.read_metadata()?;
         let unread = |e: crate::Unreadable| Unjudged::Refused(format!("falsify: {e}"));
-        let built = built_with(&metadata, package).map_err(unread)?;
+        let built = built_with(metadata, package).map_err(unread)?;
         let dirs = |of: &dyn Fn(&str) -> bool| -> Vec<String> {
             metadata
                 .get("packages")
@@ -93,7 +93,7 @@ impl Answers for BySource<'_> {
                 .flatten()
                 .filter_map(|p| p.get("name").and_then(Value::as_str))
                 .filter(|name| of(name))
-                .filter_map(|name| package_dir(&metadata, root, name))
+                .filter_map(|name| package_dir(metadata, root, name))
                 .collect()
         };
         let mut left_out = dirs(&|name| !built.contains(name));
