@@ -194,11 +194,12 @@ const told = async (running: Desktop) =>
 /** The dialogs it asked that page to open so far. */
 const openings = async (running: Desktop) =>
   (await homePage(running)).evaluate(() => globalThis.openings);
-/** Adds a second computer, called Mac. */
+/** Adds a second computer, called Mac, with this computer's page before the person. */
 async function addMac(desktop: Launcher, running: Desktop) {
   const mac = await serve();
   mac.admit(PASS);
   desktop.other("my-mac", { daemonId: MAC_ID, port: portOf(mac), pass: PASS, name: "Mac" });
+  await press(await strip(running.app), "PC");
   expect(await add(running, "my-mac")).toEqual(DONE);
   await expect
     .poll(async () => texts(await strip(running.app), "nav a span"))
@@ -317,14 +318,16 @@ test("opens it once Bazhen on this computer runs, and not after the person went 
 
   const second = await desktop.launch();
   const tiles = await strip(second.app);
-  await press(tiles, "PC");
+  // By its host's name, as no Bazhen says another.
+  const [thisOne = ""] = await texts(tiles, "nav a span");
+  await press(tiles, thisOne);
   const notice = await noticeOf(second.app, "Bazhen isn't running on this computer.");
   const WAITS = "Computers are added and edited in its Settings.";
   expect(await texts(notice, "p")).not.toContain(WAITS);
   await press(tiles, "Add a computer");
   await expect.poll(() => texts(notice, "p")).toContain(WAITS);
   await press(tiles, "dev box");
-  await press(tiles, "PC");
+  await press(tiles, thisOne);
   await desktop.daemon(here.origin);
   await expect.poll(() => openings(second)).toEqual([]);
   await second.page.waitForTimeout(300);
@@ -1481,13 +1484,13 @@ test("adds and edits a computer in Bazhen's own Settings, from the strip on", as
   await saysYes(app, "Edit");
   await press(await strip(app), "dev box", "right");
   await expect.poll(() => isSeen(running, page)).toBe(true);
-  await expect(page.getByRole("dialog", { name: "Edit dev box" })).toBeVisible();
-  await page.getByLabel("Name").fill("basement");
-  await page.getByLabel("What you type after ssh").fill("nowhere");
-  await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByRole("alert")).toContainText("Could not resolve hostname nowhere");
-  await page.getByLabel("What you type after ssh").fill("my-dev-box");
-  await page.getByRole("button", { name: "Save" }).click();
+  const dialog = page.getByRole("dialog", { name: "Edit dev box" });
+  await dialog.getByLabel("Name").fill("basement");
+  await dialog.getByLabel("What you type after ssh").fill("nowhere");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("Could not resolve hostname nowhere");
+  await dialog.getByLabel("What you type after ssh").fill("my-dev-box");
+  await dialog.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("dialog")).toBeHidden();
   await expect(page.getByRole("button", { name: "Edit basement" })).toBeVisible();
   await expect.poll(async () => texts(await strip(app), "nav a span")).toEqual(["PC", "basement"]);
