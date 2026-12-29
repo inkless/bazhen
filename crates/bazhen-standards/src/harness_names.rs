@@ -331,6 +331,7 @@ mod tests {
             harness_named,
             core_crates: Reasons::new(),
             outside_core: Reasons::new(),
+            crate_deps: BTreeMap::new(),
             workflow_words: Reasons::new(),
             workflow_named: BTreeMap::new(),
             workflow_free: BTreeMap::new(),

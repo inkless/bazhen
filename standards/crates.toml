@@ -499,6 +499,22 @@ bazhen-work-config = """\
   from the work layer so its fuzz targets build none of the daemon"""
 bazhen-xtask = "the repository's own commands, run as cargo xtask"
 
+# The crates split from the daemon by subject, each with every workspace crate it takes, and every
+# one of HEAVY_CRATES, but for what only its tests build; and the line it never crosses. A
+# dependency added or dropped fails until its entry says so (docs/standards/rust.md § Crates).
+[CRATE_DEPS]
+bazhen-config.deps = [
+  "bazhen-client",
+  "bazhen-core",
+  "bazhen-fs-trust",
+  "bazhen-harness",
+  "bazhen-holder-proto",
+  "bazhen-host-guard",
+  "bazhen-protocol",
+  "tokio",
+]
+bazhen-config.never = "a caller, a database, HTTP, a terminal or an agent: it says what is set, not who asks"
+
 # The words a name holding AI workflow has, each with why: what the core never knows.
 # A name holds one when, lower case and without `_`, it contains it, so a word here is written
 # that way. Held to main: a word is never dropped.

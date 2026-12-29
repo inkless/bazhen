@@ -9,6 +9,7 @@ pub mod compiled;
 pub mod configs;
 pub mod content_debug;
 pub mod context;
+pub mod crate_deps;
 pub mod crate_names;
 pub mod decoder_fns;
 pub mod decoder_macros;
@@ -49,7 +50,7 @@ pub mod web_tools;
 pub mod workflows;
 
 use finding::Finding;
-use lists::Lists;
+use lists::{Crates, Lists};
 use metadata::Metadata;
 use rust_source::Sources;
 use tree::Tree;
@@ -165,17 +166,7 @@ pub fn check(
     out.extend(frozen::failures(&sources, base, tree));
     out.extend(appended::failures(&lists.tests.appended, base, tree));
     match metadata {
-        Ok(meta) => {
-            out.extend(metadata::failures(meta, tree));
-            out.extend(metadata::rusqlite_feature_failures(meta));
-            let crates = &lists.crates;
-            out.extend(heavy::failures(
-                meta,
-                tree,
-                &crates.heavy_crates,
-                &crates.heavy_allowed,
-            ));
-        }
+        Ok(meta) => out.extend(workspace_failures(meta, tree, &lists.crates)),
         Err(error) => out.push(Finding::new(
             "metadata.unreadable",
             "Cargo.toml",
@@ -183,5 +174,15 @@ pub fn check(
         )),
     }
     out.sort_by(|a, b| (&a.file, a.line, &a.message).cmp(&(&b.file, b.line, &b.message)));
+    out
+}
+
+/// Every rule broken in what Cargo reports of the workspace.
+fn workspace_failures(meta: &Metadata, tree: &dyn Tree, crates: &Crates) -> Vec<Finding> {
+    let heavy = &crates.heavy_crates;
+    let mut out = metadata::failures(meta, tree);
+    out.extend(metadata::rusqlite_feature_failures(meta));
+    out.extend(heavy::failures(meta, tree, heavy, &crates.heavy_allowed));
+    out.extend(crate_deps::failures(meta, heavy, &crates.crate_deps));
     out
 }

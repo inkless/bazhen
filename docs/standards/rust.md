@@ -88,6 +88,10 @@ dependencies, but not its dev-dependencies, which only its tests build, through 
 names the chain that reaches one. A member that depends on a listed one reaches what that one
 reaches, so it needs an entry of its own: the daemon's crates go there, and the CLI never does.
 
+**A crate split from the daemon stays apart.** `CRATE_DEPS` in `standards/crates.toml` names each
+workspace crate it takes, and each of `HEAVY_CRATES`, with the line it never crosses. `make check`
+holds the manifest to exactly that, so code that needs more goes in a crate above it.
+
 **The core knows no AI workflow.** The core serves terminals and harness sessions. Tasks, presets,
 projects, delegation, prompts, pull requests and the notebook belong to the work layer, a crate
 the core can't build. `CORE_CRATES` in `standards/crates.toml` lists the core, with why: the
