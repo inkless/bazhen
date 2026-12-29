@@ -67,7 +67,10 @@ function Computers({ app, now, asked }: ComputersProps) {
     if (wanted !== undefined) open(wanted);
   }
   useEffect(() => {
-    if (asked !== null) app.take();
+    if (asked === null) return;
+    app.take();
+    // The person may have been anywhere, and is to see the list once the window closes.
+    heading.current?.scrollIntoView();
   }, [app, asked]);
   const close = () => setOpened((last) => ({ ...last, isOpen: false }));
   const { computer, opening } = opened;

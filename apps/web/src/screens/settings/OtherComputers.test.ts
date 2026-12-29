@@ -248,6 +248,18 @@ describe("what the person asks for in the app's strip", () => {
     expect(title()).toBe("Add a computer");
   });
 
+  it("has the list in sight behind that window, wherever Settings was", async () => {
+    const seen: unknown[] = [];
+    vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element) {
+      seen.push(this.textContent);
+    });
+    const { open: ask } = open([BOX]);
+    const before = [...seen];
+    await act(async () => ask({ what: "add" }));
+    vi.restoreAllMocks();
+    expect([before, seen]).toEqual([[], ["Computers"]]);
+  });
+
   it("leaves a window that is open as it is, with what is typed in it", async () => {
     const { open: ask } = open([BOX]);
     await press("Edit dev box");
