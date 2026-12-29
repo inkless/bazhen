@@ -1,7 +1,9 @@
 use std::collections::VecDeque;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
-use bazhen_protocol::ids::{AgentId, AttentionId};
+use bazhen_daemon::testing::{Daemon, try_runtime};
+use bazhen_protocol::ids::AttentionId;
 use bazhen_protocol::mail::AttentionKind;
 use bazhen_protocol::mail_events::AttentionClosedReason;
 use bazhen_store::{AppendError, Asked};
@@ -9,9 +11,7 @@ use tokio::sync::Semaphore;
 use tokio_util::task::TaskTracker;
 
 use super::*;
-use crate::testing::{TempDir, paused, runtime};
-
-const AGENT: &str = "agent_01900000000070008000000000000001";
+use crate::testing::{daemon, system};
 
 fn request(event: u64) -> Unanswered {
     Unanswered {
@@ -146,14 +146,6 @@ fn gives_the_script_the_project_and_the_kind_or_how_many_there_are_and_no_link()
     );
 }
 
-#[test]
-fn the_sample_alert_says_it_is_a_test_and_no_other_program_is_given_one() {
-    assert_eq!(
-        [sample("notify"), sample("backup")],
-        ["Bazhen\nThis is a test alert\n", ""]
-    );
-}
-
 /// What records what it is told and when, each time waiting for a permit when `held`, and ending
 /// as `outcomes` says, then `Sent`.
 #[derive(Default)]
@@ -162,9 +154,15 @@ struct Fake {
     outcomes: Mutex<VecDeque<Ran>>,
     held: Option<Semaphore>,
     turn: Arc<tokio::sync::Mutex<()>>,
+    /// Whether a page is in sight.
+    seen: AtomicBool,
 }
 
 impl Tell for Fake {
+    fn seen(&self, _: Instant) -> bool {
+        self.seen.load(Ordering::Relaxed)
+    }
+
     fn turn(&self) -> Answering<'_, Turn> {
         Box::pin(Arc::clone(&self.turn).lock_owned())
     }
@@ -205,20 +203,17 @@ impl Fake {
     }
 }
 
-/// A store with one agent, and the alert following it through `fake`, on a clock that moves as
+/// The daemon with an agent, and the alert following it through `fake`, on a clock that moves as
 /// timers come due.
 struct Followed {
-    store: Writer,
-    thread: Option<crate::writer::Thread>,
-    presence: Arc<Presence>,
+    name: &'static str,
+    daemon: Daemon,
     stop: CancellationToken,
     tracker: TaskTracker,
-    rt: crate::testing::Runtime,
-    dir: TempDir,
 }
 
 impl Followed {
-    fn new(name: &str, fake: &Arc<Fake>) -> Self {
+    fn new(name: &'static str, fake: &Arc<Fake>) -> Self {
         let followed = Self::unfollowed(name);
         followed.follow(fake);
         // Past the start, with nothing open.
@@ -226,44 +221,20 @@ impl Followed {
         followed
     }
 
-    fn unfollowed(name: &str) -> Self {
-        let dir = TempDir::new(name);
-        let path = dir.path().join("bazhen.db");
-        let (store, thread) =
-            crate::writer::start(bazhen_store::Store::open(&path).unwrap(), &path).unwrap();
-        let followed = Self {
-            store,
-            thread: Some(thread),
-            presence: Arc::new(Presence::default()),
+    fn unfollowed(name: &'static str) -> Self {
+        Self {
+            name,
+            daemon: daemon(),
             stop: CancellationToken::new(),
             tracker: TaskTracker::new(),
-            rt: paused(),
-            dir,
-        };
-        followed.write(|w| {
-            w.connection().execute_batch(&format!(
-                "INSERT INTO events (host_id, ts, type, entity_type, entity_id, actor, payload)
-                   SELECT id, '2026-11-20T00:00:00.000Z', 'x', 'x', 'x', 'system', '{{}}' FROM host;
-                 INSERT INTO environments (id, kind, created_event_id)
-                   VALUES ('env_local', 'local', 1);
-                 INSERT INTO agent_sessions (id, environment_id, harness, project, cwd, state,
-                   created_event_id, updated_event_id)
-                 VALUES ('{AGENT}', 'env_local', 'claude-code', 'proj', '/', 'running', 1, 1)"
-            ))?;
-            Ok(())
-        });
-        followed
+        }
     }
 
     fn follow(&self, fake: &Arc<Fake>) {
+        let tell = Arc::clone(fake) as Arc<dyn Tell>;
         self.tracker.spawn_on(
-            follow(
-                self.store.clone(),
-                Arc::clone(&self.presence),
-                Arc::clone(fake) as Arc<dyn Tell>,
-                self.stop.clone(),
-            ),
-            self.rt.handle(),
+            follow(system(&self.daemon), tell, self.stop.clone()),
+            self.daemon.runtime.handle(),
         );
     }
 
@@ -272,13 +243,13 @@ impl Followed {
         &self,
         write: impl FnOnce(&bazhen_store::Writer<'_>) -> Result<T, AppendError> + Send + 'static,
     ) -> T {
-        runtime()
-            .block_on(self.store.run(move |store| store.write(write)))
-            .unwrap()
-            .unwrap()
+        let store = self.daemon.store();
+        let done = store.run(move |store| store.write(write));
+        try_runtime().unwrap().block_on(done).unwrap().unwrap()
     }
 
     fn asks(&self, kind: AttentionKind) -> AttentionId {
+        let agent = self.daemon.to.clone();
         self.write(move |w| {
             let asked = Asked {
                 kind,
@@ -288,7 +259,7 @@ impl Followed {
                 tool_use_id: None,
                 main_agent: true,
             };
-            w.ask_attention(&AgentId::parse(AGENT).unwrap(), asked)
+            w.ask_attention(&agent, asked)
         })
         .unwrap()
     }
@@ -298,7 +269,9 @@ impl Followed {
     }
 
     fn pass(&self, time: Duration) {
-        self.rt.block_on(async { tokio::time::sleep(time).await });
+        self.daemon
+            .runtime
+            .block_on(async { tokio::time::sleep(time).await });
     }
 
     /// The notices open, each its kind and summary.
@@ -312,16 +285,14 @@ impl Followed {
         })
     }
 
-    fn end(mut self) {
+    fn end(self) {
         self.stop.cancel();
         self.tracker.close();
-        let ended = self.rt.block_on(async {
+        let ended = self.daemon.runtime.block_on(async {
             tokio::time::timeout(Duration::from_mins(1), self.tracker.wait()).await
         });
-        assert!(ended.is_ok(), "a stop ends it, a run under way too");
-        if let Some(thread) = self.thread.take() {
-            thread.finish();
-        }
+        let name = self.name;
+        assert!(ended.is_ok(), "{name}: a stop ends it, a run under way too");
     }
 }
 
@@ -359,12 +330,7 @@ fn tells_of_the_first_at_once_and_of_what_opens_in_the_next_minute_in_one_run_af
 fn a_page_in_sight_holds_the_run_back_until_it_goes_and_an_answer_before_that_ends_it() {
     let fake = Arc::new(Fake::default());
     let followed = Followed::new("alert-seen", &fake);
-    let view = followed.presence.view();
-    let see = |visible: bool| {
-        followed
-            .rt
-            .block_on(async { view.report(visible, Instant::now()) });
-    };
+    let see = |visible: bool| fake.seen.store(visible, Ordering::Relaxed);
     see(true);
     let answered = followed.asks(AttentionKind::Question);
     followed.pass(Duration::from_secs(20));
@@ -376,7 +342,6 @@ fn a_page_in_sight_holds_the_run_back_until_it_goes_and_an_answer_before_that_en
     see(false);
     followed.pass(Duration::from_secs(6));
     let gone = fake.told();
-    drop(view);
     followed.end();
     assert_eq!(
         (seen, gone),
@@ -490,10 +455,8 @@ fn a_request_that_could_not_be_read_is_told_once_it_can_be_though_nothing_else_h
     let fake = Arc::new(Fake::default());
     let followed = Followed::unfollowed("alert-unread");
     followed.asks(AttentionKind::Approval);
-    let (path, away) = (
-        followed.dir.path().join("bazhen.db"),
-        followed.dir.path().join("away.db"),
-    );
+    let path = followed.daemon.config().with_file_name("bazhen.db");
+    let away = path.with_file_name("away.db");
     std::fs::rename(&path, &away).unwrap();
     followed.follow(&fake);
     followed.pass(Duration::from_secs(20));

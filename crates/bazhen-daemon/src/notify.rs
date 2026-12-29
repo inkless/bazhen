@@ -45,7 +45,8 @@ pub(crate) trait Show: Send + Sync {
 
 /// What a notification for an item of `kind` says, never anything the item says itself. A kind
 /// this build doesn't know gets a line of its own, not its name.
-pub(crate) fn says(kind: Option<&AttentionKind>) -> &'static str {
+#[must_use]
+pub fn says(kind: Option<&AttentionKind>) -> &'static str {
     match kind {
         None | Some(AttentionKind::Approval) => "A tool call needs your approval",
         Some(AttentionKind::Question) => "The agent asks you a question",

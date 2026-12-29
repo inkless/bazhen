@@ -177,6 +177,16 @@ fn signature(path: &Path) -> String {
     }
 }
 
+/// What a Try of the program `name` is given: for the one that alerts the human an alert that says it is
+/// a test, and nothing for any other.
+fn sample(name: &str) -> &'static str {
+    if name == "notify" {
+        "Bazhen\nThis is a test alert\n"
+    } else {
+        ""
+    }
+}
+
 impl Programs {
     pub(crate) fn new(live: Live, mut world: World) -> Self {
         let env = std::mem::take(&mut world.env);
@@ -365,7 +375,7 @@ impl Programs {
             .turn(&name)
             .try_lock_owned()
             .map_err(|_| ProgramError::Running(name.clone()))?;
-        let input = crate::alert::sample(&name);
+        let input = sample(&name);
         let (programs, store) = (Arc::clone(self), store.clone());
         self.world
             .tracker

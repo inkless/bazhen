@@ -13,16 +13,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bazhen_core::text::hidden;
-use bazhen_protocol::programs::TryProgramResponse;
+use bazhen_daemon::layer::{Turn, WorkCore, says};
 use bazhen_store::Unanswered;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
-
-use crate::notify::{open_reader, says};
-use crate::own_copy::Turn;
-use crate::presence::Presence;
-use crate::programs::{ProgramError, Programs};
-use crate::writer::Writer;
+use tokio_util::task::TaskTracker;
 
 /// The name whose confirmed program is the alert.
 const PROGRAM: &str = "notify";
@@ -62,8 +57,11 @@ pub(crate) enum Ran {
 
 type Answering<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
-/// What tells the human.
+/// What tells the human, and whether they see it anyway.
 pub(crate) trait Tell: Send + Sync {
+    /// Whether a page is in sight at `now`.
+    fn seen(&self, now: Instant) -> bool;
+
     /// The turn to tell, once whatever else runs has ended.
     fn turn(&self) -> Answering<'_, Turn>;
 
@@ -72,38 +70,22 @@ pub(crate) trait Tell: Send + Sync {
 }
 
 /// The confirmed program.
-pub(crate) struct Script {
-    pub(crate) programs: Arc<Programs>,
-    pub(crate) store: Writer,
-}
+impl Tell for WorkCore {
+    fn seen(&self, now: Instant) -> bool {
+        self.seen(now)
+    }
 
-impl Tell for Script {
     fn turn(&self) -> Answering<'_, Turn> {
-        Box::pin(self.programs.next_turn(PROGRAM))
+        Box::pin(self.program_turn(PROGRAM))
     }
 
     fn tell<'a>(&'a self, words: &'a str, turn: Turn) -> Answering<'a, Ran> {
         Box::pin(async move {
-            let ran = self
-                .programs
-                .run_in_turn(&self.store, PROGRAM, words, turn)
-                .await;
-            match ran {
-                Ok(ended) => failure(&ended).map_or(Ran::Sent, Ran::Failed),
-                Err(ProgramError::NotConfirmed(_)) => Ran::Off,
-                Err(err) => Ran::Failed(err.to_string()),
+            match self.run_program_in_turn(PROGRAM, words, turn).await {
+                Some(printed) => printed.failure.map_or(Ran::Sent, Ran::Failed),
+                None => Ran::Off,
             }
         })
-    }
-}
-
-/// How the run that `ended` failed, if it did, in words that hold nothing the script printed.
-pub(crate) fn failure(ended: &TryProgramResponse) -> Option<String> {
-    match (ended.exit_code, &ended.problem) {
-        (Some(0), None) => None,
-        (_, Some(problem)) => Some(problem.clone()),
-        (Some(code), None) => Some(format!("it exited with {code}")),
-        (None, None) => Some("how it ended isn't known".to_owned()),
     }
 }
 
@@ -212,80 +194,59 @@ fn lines(who: &str, what: &str) -> String {
     format!("{who}\n{what}\n")
 }
 
-/// What a Try of the program `name` is given: an alert that says it is a test, or nothing for a
-/// program that isn't the alert.
-pub(crate) fn sample(name: &str) -> String {
-    if name == PROGRAM {
-        lines("", "This is a test alert")
-    } else {
-        String::new()
-    }
-}
-
 /// `project` without what would break its line or not show.
 fn shown(project: &str) -> String {
     project.chars().filter(|&c| !hidden(c)).collect()
 }
 
-/// What is open, and the newest event, read on `reader`, which is handed back.
-async fn read(
-    reader: bazhen_store::Reader,
-) -> Result<(bazhen_store::Reader, Vec<Unanswered>, u64), String> {
-    tokio::task::spawn_blocking(move || {
-        let reads = reader.reads();
+/// What is open, and the newest event.
+async fn read(core: &WorkCore) -> Result<(Vec<Unanswered>, u64), String> {
+    let read = core.read(|gated| {
+        let reads = gated.reads();
         // The event first: what opens between the two is in the list, never passed over.
-        let latest = reads.latest_event_id().map_err(|err| err.to_string())?;
-        let open = reads.unanswered().map_err(|err| err.to_string())?;
-        Ok((reader, open, latest))
-    })
-    .await
-    .map_err(|err| crate::joined::said(&err))
-    .and_then(|read| read)
+        let latest = reads.latest_event_id()?;
+        Ok((reads.unanswered()?, latest))
+    });
+    let read = read.await.map_err(|err| err.to_string())?;
+    read.map_err(|err| err.to_string())
+}
+
+/// Alerts the human beside the daemon, until `stop`. It relies on the daemon starting its layers only
+/// once it closed what the one before it left open with nobody to answer: that isn't alerted.
+pub(crate) fn start(core: WorkCore, stop: CancellationToken, tracker: &TaskTracker) {
+    let tell = Arc::new(core.clone());
+    tracker.spawn(follow(core, tell, stop));
 }
 
 /// Has `tell` tell the human of each request that opens and stays open while no page is in sight,
 /// or for [`HELD_FOR`] though one is, until `stop`. Runs start at least [`APART`], one at a time;
 /// what comes meanwhile goes with the next. A run that failed is made up for by the next, and a
 /// request given up on opens a notice.
-pub(crate) async fn follow(
-    store: Writer,
-    presence: Arc<Presence>,
-    tell: Arc<dyn Tell>,
-    stop: CancellationToken,
-) {
-    let watched = following(&store, &presence, &*tell);
+pub(crate) async fn follow(core: WorkCore, tell: Arc<dyn Tell>, stop: CancellationToken) {
+    let watched = following(&core, &*tell);
     stop.run_until_cancelled(watched).await;
 }
 
-async fn following(store: &Writer, presence: &Presence, tell: &dyn Tell) {
-    let mut committed = store.committed();
+async fn following(core: &WorkCore, tell: &dyn Tell) {
+    let mut committed = core.committed();
     let since_ms = jiff::Timestamp::now().as_millisecond()
         - i64::try_from(LOOK_BACK.as_millis()).unwrap_or(i64::MAX);
     let mut waiting = Waiting::new(Instant::now());
-    let mut reader = None;
     let mut warned = false;
     let mut turn = None;
     loop {
         let held = turn.take();
         committed.mark_unchanged();
-        let open = match reader.take() {
-            Some(open) => Ok(open),
-            None => open_reader(store).await,
-        };
-        let read = match open {
-            Ok(open) => read(open).await,
-            Err(err) => Err(err),
-        };
+        let read = read(core).await;
         let unread = read.is_err();
         match read {
-            Ok((kept, open, latest)) => {
-                reader = Some(kept);
+            Ok((open, latest)) => {
                 waiting.look(open, latest, since_ms, Instant::now());
                 let now = Instant::now();
-                let due = waiting.due(presence.seen(now), now);
+                let due = waiting.due(tell.seen(now), now);
                 if !due.is_empty() {
                     match held {
-                        Some(held) => run(&mut waiting, &due, store, tell, held).await,
+                        Some(held) => run(&mut waiting, &due, core, tell, held).await,
                         // Getting it may take as long as a Try: what is due is looked at again.
                         None => turn = Some(tell.turn().await),
                     }
@@ -310,7 +271,7 @@ async fn following(store: &Writer, presence: &Presence, tell: &dyn Tell) {
 }
 
 /// Tells of `due` in this `turn`, and takes in how that ended.
-async fn run(waiting: &mut Waiting, due: &[u64], store: &Writer, tell: &dyn Tell, turn: Turn) {
+async fn run(waiting: &mut Waiting, due: &[u64], core: &WorkCore, tell: &dyn Tell, turn: Turn) {
     let started = Instant::now();
     let how = match tell.tell(&waiting.words(due), turn).await {
         Ran::Off => return waiting.told(due),
@@ -325,12 +286,7 @@ async fn run(waiting: &mut Waiting, due: &[u64], store: &Writer, tell: &dyn Tell
     if !waiting.failed(due) {
         return;
     }
-    let opened = store
-        .run(move |store| store.program_failed(PROGRAM, &how))
-        .await
-        .map_err(|err| err.to_string())
-        .and_then(|opened| opened.map_err(|err| err.to_string()));
-    if let Err(err) = opened {
+    if let Err(err) = core.program_failed(PROGRAM, how).await {
         tracing::warn!("bazhen: the notice that alerts fail couldn't be opened: {err}");
     }
 }

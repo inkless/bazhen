@@ -10,8 +10,8 @@ use bazhen_store::ConfirmedPlugin;
 
 use super::confirm::{internal, wont_run};
 use super::{Held, PluginError, Plugins};
-use crate::alert::failure;
 use crate::attention::printable_lines;
+use crate::own_copy::failure;
 use crate::writer::Writer;
 
 /// How a run that `ended` failed, with what it said of that, if it did.

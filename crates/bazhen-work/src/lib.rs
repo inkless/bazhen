@@ -4,6 +4,7 @@
 
 mod agent_end;
 mod agent_files;
+mod alerts;
 mod asked_pages;
 mod attention;
 #[cfg(test)]
@@ -118,12 +119,13 @@ fn on_close(
     agent_end::on_close(tx, agent, ended)
 }
 
-/// Starts what the layer does beside the daemon: it asks the human's links script.
+/// Starts what the layer does beside the daemon: it alerts the human, and asks their links script.
 fn start(
     core: bazhen_daemon::layer::WorkCore,
     stop: tokio_util::sync::CancellationToken,
     tracker: &tokio_util::task::TaskTracker,
 ) {
+    alerts::start(core.clone(), stop.clone(), tracker);
     link_script::start(core, stop, tracker);
 }
 
