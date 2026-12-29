@@ -142,19 +142,15 @@ describe.each(APP_NAMES)("apps/%s's build", (app) => {
 
   it("ships the app icon and the web manifest", () => {
     const { files } = built(app);
-    const shipped = expect.arrayContaining([
-      "apple-touch-icon.png",
-      "icon.svg",
-      "manifest.webmanifest",
-    ]);
+    const shipped = expect.arrayContaining(["icon.svg", "manifest.webmanifest"]);
     expect(files).toEqual(shipped);
-    // Control: a build without the icon doesn't hold them all.
+    // Control: a build without the icon doesn't hold both.
     expect(files.filter((f) => f !== "icon.svg")).not.toEqual(shipped);
   });
 });
 
 it("apps/web's page links its icon from the root", () => {
-  expect(built("web").urls).toEqual(expect.arrayContaining(["/icon.svg", "/apple-touch-icon.png"]));
+  expect(built("web").urls).toContain("/icon.svg");
 });
 
 it("apps/web's build names itself the same in its page as in the file the daemon reads", () => {

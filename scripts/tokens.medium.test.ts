@@ -26,24 +26,6 @@ const list = () => tokenFiles(root);
 const reading = (files: Record<string, string>) => (path: string) => files[path] ?? read(path);
 const coloursIn = (svg: string) =>
   new Set(svg.match(/#[0-9a-f]{6}\b/gi)?.map((h) => h.toLowerCase()));
-/** The colours of a PNG that keeps them in a palette, which is the one place it can take one from. */
-function paletteOf(png: Buffer): Set<string> {
-  // After the signature, each chunk is its data's length, its name, the data and a checksum.
-  for (let at = 8; at < png.length; at += 12 + png.readUInt32BE(at)) {
-    if (png.toString("latin1", at + 4, at + 8) !== "PLTE") continue;
-    const data = png.subarray(at + 8, at + 8 + png.readUInt32BE(at));
-    return new Set(
-      data
-        .toString("hex")
-        .match(/.{6}/g)
-        ?.map((hex) => `#${hex}`),
-    );
-  }
-  throw new Error("a PNG without a palette");
-}
-/** The colours an icon of ours, an SVG or a PNG, is drawn in. */
-const drawnIn = (icon: string) =>
-  icon.endsWith(".png") ? paletteOf(readFileSync(join(root, icon))) : coloursIn(read(icon));
 
 describe("the committed token source", () => {
   it("makes exactly the committed outputs", () => {
@@ -174,9 +156,8 @@ describe("the app icon", () => {
   // The browser and the OS draw it as an image, where no token resolves, so it holds sRGB
   // literals: the text colour, the background and the mark's lit square in the dark.
   const expected = new Set(["color.neutral.12", "color.neutral.1", "color.red-dark.9"].map(hexOf));
-  const icons = [`${WEB_PUBLIC}/icon.svg`, `${WEB_PUBLIC}/apple-touch-icon.png`];
 
-  it.each(icons)("%s draws only the source's colours", (icon) => {
-    expect(drawnIn(icon)).toEqual(expected);
+  it.each([`${WEB_PUBLIC}/icon.svg`])("%s draws only the source's colours", (icon) => {
+    expect(coloursIn(read(icon))).toEqual(expected);
   });
 });

@@ -199,10 +199,10 @@ in its _Tokens_ stories, one a category, which read the list from the generated 
 4. A new hue is a new 12-step scale in `primitives.tokens.json`, light and dark.
 
 The app icon holds colours of its own, since the browser and the OS draw it as an image, where no
-token resolves: `apps/web/public/icon.svg`, and `apple-touch-icon.png` beside it for an iPhone's or
-iPad's Home Screen. They are the `hex` of `color.neutral.12`, `color.neutral.1` and
-`color.red-dark.9`, which `scripts/tokens.medium.test.ts` holds them to; a change to those steps
-changes the icon, and the Mac app's, `apps/electron/bazhen.icns`, which no test reads.
+token resolves: `apps/web/public/icon.svg`. They are the `hex` of `color.neutral.12`,
+`color.neutral.1` and `color.red-dark.9`, which `scripts/tokens.medium.test.ts` holds them to; a
+change to those steps changes the icon, and the Mac app's, `apps/electron/bazhen.icns`, which no
+test reads.
 
 ## The text face
 
