@@ -5,6 +5,7 @@ import { type ProjectRow, useProjectRows } from "../subjects/projects.ts";
 import {
   type PresetBook,
   byPriority,
+  pinnedFirst,
   useFreshPresets,
   usePresetBook,
 } from "../subjects/presets.ts";
@@ -39,8 +40,9 @@ export interface Projects {
    */
   readonly projects: readonly Project[];
   /**
-   * All of them as one to pick, at place 0, their agents in the order of `projects`; undefined where
-   * there is only one.
+   * All of them as one to pick, at place 0, their agents in the order of `projects`, but those pinned
+   * before every other: the order the rail draws and the keys go by. Undefined where there is only
+   * one.
    */
   readonly all: Shown | undefined;
   /** What the rail shows: one of them, or `all`; undefined until they are read. */
@@ -217,7 +219,7 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
   const all = useMemo(
     (): Shown | undefined =>
       projects.length > 1
-        ? { ...EVERY, place: 0, agents: projects.flatMap(({ agents }) => agents) }
+        ? { ...EVERY, place: 0, agents: pinnedFirst(projects.flatMap(({ agents }) => agents)) }
         : undefined,
     [projects],
   );

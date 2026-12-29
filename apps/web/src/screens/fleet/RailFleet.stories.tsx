@@ -52,9 +52,12 @@ const AGENTS = [
   }),
 ];
 
+const LONG = "the-longest-name-of-a-project";
+
 const PROJECTS = rowsBody([
   [1, "lark"],
   [2, "fernhill"],
+  [3, LONG],
 ]);
 
 /** Answers the fleet as `body` makes it. */
@@ -75,7 +78,7 @@ function ShowAll() {
   return null;
 }
 
-/** All projects: each one's agents under its name, a pinned one first with no line under it. */
+/** All projects: the pinned agents above them, each with its project, then each one's under its name. */
 export const AllProjects = () => (
   <ShownOnce selector=".fleet-group">
     <Rail
@@ -84,6 +87,14 @@ export const AllProjects = () => (
           wireAgent(1, { name: "lark-lead", labels: { role: "lead" }, pinned: true }),
           ...AGENTS.filter(({ name }) => name !== "lark-lead"),
           wireAgent(6, { name: "taxes", project: "", activity: "idle", headline: null }),
+          wireAgent(7, { name: "receipts", project: "", pinned: true, headline: null }),
+          wireAgent(8, {
+            name: "letters",
+            project: LONG,
+            activity: "idle",
+            pinned: true,
+            background: { running: 1, kind: "shell", jobs: 0, nextJobAt: null },
+          }),
         ]),
       )}
     >

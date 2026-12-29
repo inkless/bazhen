@@ -91,6 +91,18 @@ describe("AgentKeys", () => {
     expect([...on, ...back].map(([, path]) => path)).toEqual([at(2), at(3), at(1), at(3), at(2)]);
   });
 
+  it("goes through the pinned agents of every project first while all are shown, and round", () => {
+    const groups = [
+      ["lark", [1, 2]],
+      ["fern", [3, 4]],
+    ] as const;
+    const { fake } = showingAll(...groups);
+    act(() => fake.view(1, projectsBody(groups, [], 0, [2, 4])));
+    open(2);
+    const on = ["ArrowDown", "ArrowDown", "ArrowDown", "ArrowDown"] as const;
+    expect(on.map((key) => mod(key)[1])).toEqual([at(4), at(1), at(3), at(2)]);
+  });
+
   it("starts at the first going on and the last going back, from a page of no agent", () => {
     fleet(2, 1, 3);
     act(() => navigate({ name: "tasks" }));

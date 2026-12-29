@@ -45,6 +45,8 @@ function open(host = fakeHost()) {
   return {
     host,
     show: (...groups: Groups) => act(() => fake.view(1, projectsBody(groups))),
+    showPinned: (pinned: readonly number[], ...groups: Groups) =>
+      act(() => fake.view(1, projectsBody(groups, [], 0, pinned))),
     showCut: (...groups: Groups) => act(() => fake.view(1, projectsBody(groups, [], 1))),
     rows: (...projects: readonly Listed[]) => act(() => fake.view(2, rowsBody(projects))),
     failRows: () => act(() => fake.gone(2, "unknown_view")),
@@ -295,6 +297,20 @@ describe("all projects", () => {
     const alone = all();
     rows(...ROWS);
     expect([alone, all()]).toEqual([undefined, ["agent-1", "agent-2", "agent-3", "agent-4"]]);
+  });
+
+  it("have the pinned agents of every project before the rest, each part in the projects' order", () => {
+    const { showPinned, rows, all, projects } = open();
+    showPinned([2, 3, 5], ["fern", [4, 5]], ["", [3]], ["lark", [1, 2]]);
+    rows(...ROWS);
+    expect([all(), projects()]).toEqual([
+      ["agent-2", "agent-5", "agent-3", "agent-1", "agent-4"],
+      [
+        ["lark", 2],
+        ["fern", 2],
+        ["No project", 1],
+      ],
+    ]);
   });
 
   it("stay shown as an agent of any project is opened, with none of them current", () => {

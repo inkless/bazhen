@@ -135,6 +135,27 @@ describe("RailFleet", () => {
     ]);
   });
 
+  it("lists the pinned agents of all projects above them, each part by its projects, then by priority", async () => {
+    const { fake, sub, press, titles, element } = rail(undefined, [LEAD]);
+    const lead = { labels: { role: "lead" }, pinned: true };
+    const agents = [
+      wireAgent(1),
+      wireAgent(2, { pinned: true }),
+      wireAgent(3, { name: "lark-lead", ...lead }),
+      wireAgent(4, { name: "wren", project: "", pinned: true }),
+      wireAgent(5, { name: "fern-lead", project: "fern", ...lead }),
+    ];
+    act(() => fake.view(sub("agents"), fleetBody(agents)));
+    await press("Pick all");
+    const all = (selector: string) =>
+      [...element.querySelectorAll(selector)].map((e) => e.textContent);
+    expect([all(".fleet-group-head"), titles(), all(".agent-line-project")]).toEqual([
+      ["Pinned4", "lark1"],
+      ["@lark-lead", "@lark-2", "@fern-lead", "@wren", "@lark-1"],
+      ["lark", "lark", "fern", "No project"],
+    ]);
+  });
+
   it("holds the order of all projects' agents at once while they are looked at", async () => {
     const { fake, sub, press, titles, buttons, point } = rail();
     const [one, two] = [wireAgent(1), wireAgent(2)];

@@ -101,6 +101,15 @@ describe("AgentLine", () => {
     );
   });
 
+  it("says the project it is given beside its state, not in its name, and in its description", () => {
+    const props = { line: fleetLine("lark-3"), delta: "12s", project: "fernhill" };
+    const markup = renderToStaticMarkup(createElement(AgentLine, props));
+    const [, project] = String(attribute(markup, "aria-describedby")).split(" ");
+    expect(markup).toContain(`id="${project}">fernhill<`);
+    expect(texts(props, [".agent-line-word + .agent-line-project"])).toEqual(["fernhill"]);
+    expect(attribute(markup, "aria-label")).toBe("agent lark-3, working");
+  });
+
   it("draws a pin, which its description says first, while it is pinned", () => {
     const markup = draw(fleetLine("lark-3", { pinned: true }));
     const [pin] = String(attribute(markup, "aria-describedby")).split(" ");

@@ -19,6 +19,8 @@ export type AgentLineProps = {
   delta: string;
   /** What it has in the background, to follow its word, as `leftRunning` says it. */
   left?: string;
+  /** What its project is called, where no heading over the line says it. */
+  project?: string | undefined;
   /** The agent open in the centre. */
   current?: boolean;
   /** Whether Tab stops on it: one line of a list does, and the arrows reach the rest. */
@@ -32,10 +34,10 @@ export type AgentLineProps = {
 /**
  * One agent in the fleet, at a glance: its lamp, its preset's icon if that has one, its name, its
  * preset, that it works on another computer, how long since it last said something new, its headline,
- * its state with what it left running, the model it runs on, and how full its context is.
+ * its state with what it left running, its project if it is given, the model it runs on, and how full its context is.
  * Its button's label is the name it shows, then that state in words, so what a speech user reads off
- * the line names it; the button stretches over the whole line, and the preset, the headline, the model
- * and the context are its description. The context in words is hidden, as the meter is named on its
+ * the line names it; the button stretches over the whole line, and the preset, the project, the
+ * headline, the model and the context are its description. The context in words is hidden, as the meter is named on its
  * own; a description still reads it.
  * The pin is a button for a mouse alone: a finger that just misses the line would unpin its agent.
  */
@@ -44,6 +46,7 @@ export const AgentLine = memo(function AgentLine({
   preset,
   delta,
   left = "",
+  project,
   current = false,
   tabStop = true,
   onOpen,
@@ -57,6 +60,7 @@ export const AgentLine = memo(function AgentLine({
     line.pinned ? `${id}-pinned` : null,
     presetName === null ? null : `${id}-preset`,
     line.remote ? `${id}-remote` : null,
+    project === undefined ? null : `${id}-project`,
     line.headline === null ? null : `${id}-headline`,
     line.model === null ? null : `${id}-model`,
     context === null ? null : `${id}-context`,
@@ -127,6 +131,11 @@ export const AgentLine = memo(function AgentLine({
           {word}
           {left !== "" && <span className="agent-line-left">{left}</span>}
         </span>
+        {project !== undefined && (
+          <span className="agent-line-project" id={`${id}-project`}>
+            {project}
+          </span>
+        )}
         {(line.model !== null || context !== null) && (
           <span className="agent-line-figures">
             {line.model !== null && (

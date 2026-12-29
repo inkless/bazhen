@@ -53,6 +53,19 @@ describe("arrange", () => {
     ]);
   });
 
+  it("holds who stands in a section of their own, counting each that would change it once", () => {
+    const none = { ...fleet(rows("a", "b", "c")), pinned: 0 };
+    const two = { ...none, pinned: 2 };
+    const moved = { ...fleet(rows("c", "a", "b")), pinned: 1 };
+    const held = [none, two, moved].map((now) => arrange(now, none));
+    expect(held.map(({ pinned, updates }) => [pinned, updates])).toEqual([
+      [0, 0],
+      [0, 2],
+      [0, 1],
+    ]);
+    expect(arrange(moved, null).pinned).toBe(1);
+  });
+
   it("says one gone from all that are live has ended, but not one gone from a cut list", () => {
     const held = fleet([fleetLine("a"), fleetLine("b", { needsYou: true })]);
     const now = fleet(rows("a"));
