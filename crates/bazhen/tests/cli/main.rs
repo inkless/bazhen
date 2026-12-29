@@ -3,6 +3,7 @@
 //! against the real daemon, remain the end-to-end gate.
 
 mod agents;
+mod answers;
 mod attach;
 mod caller;
 mod computers;

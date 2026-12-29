@@ -35,18 +35,18 @@ use bazhen_protocol::text::task_note_text;
 use bazhen_protocol::views::Tone;
 use serde::{Deserialize, Serialize};
 
-use crate::Exit;
 use crate::args::Parsed;
 use crate::call::{CALL, Daemon, Failed, START, WAIT_MARGIN};
 use crate::fmt::{encode_uri_component, printable, uuid};
 use crate::lifecycle;
 use crate::out::Out;
 use crate::printers::{
-    active_for, fleet, found_tasks, list_agents, list_agents_on, list_presets, list_tasks,
+    active_for, found_tasks, list_agents, list_agents_on, list_presets, list_tasks,
     other_computers, show_task, task_shown, whoami,
 };
 use crate::target::without_at;
 use crate::waits;
+use crate::{Exit, answers};
 use bazhen_client::paths::normalize;
 
 /// `POST /v1/agents/:id/notes-folder`, a message of the work layer, which this client can't build, so
@@ -539,9 +539,7 @@ impl Verb<'_> {
             }));
         };
         if self.has("json") {
-            let text = serde_json::to_string_pretty(agents)
-                .map_err(|e| Stop::Unreadable(e.to_string()))?;
-            return Ok(text.into());
+            return Ok(lifecycle::pretty(&answers::agents_there(agents))?.into());
         }
         Ok(list_agents_on(&computer.name, agents).into())
     }
@@ -612,6 +610,10 @@ impl Verb<'_> {
         let links = name == "tasks" && sub == Some("link");
         let starts = name == "tasks" && matches!(sub, Some("create" | "start"));
         let sends = name == "send";
+        let lists = matches!(
+            (name, sub),
+            ("agents", _) | ("tasks", None | Some("list" | "show"))
+        );
         if !sends && self.has("file") {
             return usage("--file is for agents send; a brief takes --brief-file");
         }
@@ -621,8 +623,8 @@ impl Verb<'_> {
             ("timeout", sends, "agents send"),
             (
                 "json",
-                name == "agents" || (sends && self.has("reply")),
-                "agents list and agents send --reply",
+                lists || (sends && self.has("reply")),
+                "agents list, agents send --reply, tasks list and tasks show",
             ),
             ("force", false, "agents close and shells close"),
             (
@@ -705,10 +707,7 @@ impl Verb<'_> {
         }
         let s = self.state()?;
         if self.has("json") {
-            let agents = fleet(&s, self.now_ms);
-            let text = serde_json::to_string_pretty(&agents)
-                .map_err(|e| Stop::Unreadable(e.to_string()))?;
-            return Ok(text.into());
+            return Ok(lifecycle::pretty(&answers::agents(&s))?.into());
         }
         let mut text = list_agents(&s, self.now_ms);
         // A daemon that can't say which there are, as one of an older build, has none.
@@ -1242,6 +1241,9 @@ impl Verb<'_> {
                 let id = need(self.word(2), "the task")?;
                 let d: TaskDetail = self.daemon.get(&format!("/v1/tasks/{id}"), CALL)?;
                 let s = self.state()?;
+                if self.has("json") {
+                    return Ok(lifecycle::pretty(&answers::shown_task(&d, &s))?.into());
+                }
                 Ok(show_task(&d, &s).into())
             }
             Some("create") => self.create(out),
@@ -1269,12 +1271,18 @@ impl Verb<'_> {
             _ => {
                 let me = if self.has("all") { None } else { self.me()? };
                 let s = self.state()?;
+                if self.has("json") {
+                    return Ok(lifecycle::pretty(&answers::tasks(&s, me.as_deref()))?.into());
+                }
                 Ok(list_tasks(&s, me.as_deref()).into())
             }
         }
     }
 
     fn find(&self) -> Step<Answer> {
+        if self.has("json") {
+            return usage("--json doesn't go with --find");
+        }
         let words = need(self.value("find"), "the words to find")?;
         let found: Found = self.daemon.get(
             &format!("/v1/tasks?find={}", encode_uri_component(words)),

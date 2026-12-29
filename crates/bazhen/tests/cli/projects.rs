@@ -40,7 +40,7 @@ fn list_shows_each_project_with_its_id_and_folder_and_says_when_there_is_none() 
         (listed.stdout, listed_json, none.stdout),
         (
             format!("Bazhen  {P1}  /w/bazhen\n"),
-            json!({ "projects": rows, "projectCount": 1 }),
+            json!({ "projects": [{ "name": "Bazhen", "folder": "/w/bazhen", "prefix": null }], "projectCount": 1 }),
             "no projects\n".to_owned()
         )
     );
@@ -60,7 +60,7 @@ fn list_leaves_out_no_project_which_the_view_has_for_its_place() -> Res<()> {
         (listed, as_json, s.bazhen(&["projects"])?.stdout),
         (
             format!("Bazhen  {P1}  /w/bazhen\n"),
-            json!({ "projects": [row], "projectCount": 1 }),
+            json!({ "projects": [{ "name": "Bazhen", "folder": "/w/bazhen", "prefix": null }], "projectCount": 1 }),
             "no projects\n".to_owned()
         )
     );

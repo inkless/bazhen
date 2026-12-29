@@ -1,6 +1,6 @@
 //! Tasks, the agents started on them, and talk between Claude Code agents, through the CLI they are taught.
 
-use bazhen_protocol::agents::{AgentState, FleetAgent, PermissionMode};
+use bazhen_protocol::agents::{AgentState, PermissionMode};
 use bazhen_protocol::mail::{AttentionKind, AttentionState};
 use bazhen_protocol::tasks::{AssignmentEndReason, CreateTaskResponse};
 use bazhen_protocol::text::TASK_BRIEF_MAX_CHARS;
@@ -369,13 +369,17 @@ fn escalates_sends_by_name_renames_and_notes_with_the_fleet_told_in_the_system_p
         let listed = daemon.bazhen(&["agents"])?;
 
         let note = daemon.as_agent(&worker, &["tasks", "note", &noted, "Halfway there."])?;
-        let fleet: Vec<FleetAgent> =
-            serde_json::from_str(&daemon.bazhen(&["agents", "--json"])?.stdout)?;
-        let headline = fleet
+        let state = daemon.state()?;
+        let headline = state
+            .agents
             .into_iter()
             .find(|a| a.id.as_str() == worker)
             .and_then(|a| a.headline)
-            .map(|h| (h.text, h.short_id.map(|short| short.to_string())));
+            .map(|h| {
+                let task = state.tasks.into_iter().find(|t| t.id == h.task_id);
+                let short = task.and_then(|t| t.short_id);
+                (h.text, short.map(|short| short.to_string()))
+            });
         let pinged = daemon.as_agent(
             &lead,
             &[

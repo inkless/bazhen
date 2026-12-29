@@ -7,6 +7,7 @@
 //! Its decoders are public so the fuzz targets in `fuzz/` can reach them.
 
 mod absent;
+mod answers;
 mod app_env;
 mod args;
 pub mod attach;
@@ -101,7 +102,9 @@ pub(crate) const AGENTS_USAGE: &str = "usage:
   bazhen agents signal <agent> INT|TERM|HUP|KILL [--json]
   bazhen agents wait <agent> <state>|ended|ready|idle [--timeout <seconds>] [--json]
 <agent> is an agent's name, as LK-201 or @LK-201, or its id, and <preset> one of the presets bazhen
-presets lists. send --wait exits 0 once the agent has the message in a prompt (a turn cut short may
+presets lists. list --json is for a script: { agents: [{ id, name, project, state, activity, tasks:
+[{ id }] }] }, and with --on { agents: [{ id, name }] }.
+send --wait exits 0 once the agent has the message in a prompt (a turn cut short may
 still get it again), 4 if it bounced, and 5 if it is still on its way when the timeout (60 s
 unless given) runs out. send --reply, from inside an agent, waits instead for the agent's reply,
 and prints who replied and the reply's id; the reply arrives as mail. An agent may send to itself,
@@ -156,8 +159,9 @@ runs a wait in the background and acts when it exits. Codex isn't woken by that:
 the sandbox, with ; bazhen agents send <its id> \"<what it waited for>\" after it.";
 
 pub(crate) const TASKS_USAGE: &str = "usage:
-  bazhen tasks [list] [--all | --find <words>]
-  bazhen tasks show <task>
+  bazhen tasks [list] [--all] [--json]
+  bazhen tasks [list] --find <words>
+  bazhen tasks show <task> [--json]
   bazhen tasks create --title <title> (--brief <text> | --brief-file <path>) [--project <project>] [--parent <task>] [--launch claude-code|codex|opencode|<launcher> [--model <model>] [--effort <effort>] [--dir <dir>] [--as <preset>] [--worktree | --no-worktree | --in <task> | --from <task>]]
   bazhen tasks start <task> --launch claude-code|codex|opencode|<launcher> [--model <model>] [--effort <effort>] [--dir <dir>] [--as <preset>] [--worktree | --no-worktree | --in <task> | --from <task>]
   bazhen tasks done [<task>] [--note <text>] [--cascade]
@@ -170,7 +174,10 @@ pub(crate) const TASKS_USAGE: &str = "usage:
   bazhen tasks note [<task>] <text>
   bazhen tasks wait <task> done [--timeout <seconds>] [--json]
 You and any agent may do each of these to any task. <preset> is one of the presets bazhen presets lists.
-show prints a task in full, with its folder and its parts. create makes the task in the project
+show prints a task in full, with its folder and its parts. --json is for a script: list prints
+{ tasks: [{ id, title, agents: [{ id, name }] }] }, and show { id, title, state, agents, parts:
+[{ id, title, state }], links: [{ address }] }, where agents are those on the task now.
+create makes the task in the project
 --project names, else in its --parent's, else in the one whose folder it runs in or under, as agents
 launch, or in none. An agent's is in the agent's own project, else in its --parent's, and --project
 may name no other. create --parent makes the task a part of <task>. start launches a new agent for an
@@ -253,7 +260,7 @@ name, in any case, or its id. folder gives it another folder. prefix has the ids
 start with the 2 to 4 letters given, as LK-214; the tasks there are keep theirs. worktrees says
 whether each agent started on a task in it gets a git worktree of its own, as it does until you turn
 that off; the worktrees there are stay. forget leaves its agents, its folder and what is in it as
-they are.";
+they are. list --json is for a script: { projects: [{ name, folder, prefix }], projectCount }.";
 
 pub(crate) const WORKTREES_USAGE: &str = "usage:
   bazhen worktrees [list] [--json]
