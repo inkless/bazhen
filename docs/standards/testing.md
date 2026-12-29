@@ -164,14 +164,15 @@ it moves, in one change that also redraws the gallery's baselines. The build ref
 earlier than the node image's own Debian, and a node image that doesn't record one.
 The gallery's tests, its screenshots, axe and the stories' behaviour, run in the image's renderer,
 the one the baselines are made in, and need none of test-real's sandbox: no daemon, holder or agent,
-so nothing in them signals a host's process, only the stories' dev server and Chromium, with no
-network. So `make test-gallery` runs the gallery rail (`scripts/xtask.sh gallery`,
+so nothing in them signals a host's process, only the stories' build, its server and Chromium, with
+no network. So `make test-gallery` runs the gallery rail (`scripts/xtask.sh gallery`,
 `crates/bazhen-test-real/src/renderer.rs`), which builds the Dockerfile's `gallery` stage and runs
 `make test-gallery-in-renderer` in it through a plain docker, on any Docker host. It looks for no
 slice: Docker Desktop and rootful Docker put containers outside it, so its container gets a cap of
 its own instead, half the machine's memory and at most 6 GiB, test-real's share of the CPUs, and a
 tasks limit, which keep one run from taking the machine, though gallery runs side by side are held
-to no total; CI's gallery job runs the same rail on the stage it builds. `ARGS='--platform
+to no total; CI's gallery job runs the same rail on the stage it builds, with every core of its
+runner. Its tests run two at a time, each worker with a browser of its own. `ARGS='--platform
 linux/amd64'` builds and runs it for that platform on an Arm Mac. `make test-real ARGS=gallery` runs
 them too; a run that doesn't name it doesn't, and e2e's config leaves the file out. The screenshot
 tests are tagged `@renderer`, and each refuses to run where the renderer's marker is missing. Only
@@ -186,7 +187,7 @@ that is gone takes its baselines with it, as the test that holds the baselines t
 deletes them while redrawing. A filter or shard after `--` (`ARGS='-- -g <story>'`) redraws only the
 stories it runs: the image holds the worktree's baselines and Playwright writes only those it draws,
 so the rest come back as they were, and a gone story's too unless the run includes that test. With
-no filter every test of the gallery runs, too many for one worker under the 15 minute cap on the run
+no filter every test of the gallery runs, too many for two workers under the 15 minute cap on the run
 inside the renderer. So redraw the whole set with `make gallery-baselines ARGS='-- -g baseline'`,
 which runs the tests that have a picture and that one, in about 2 minutes on an amd64 host once the
 image is built. On an Arm host, `ARGS='--platform linux/amd64'` draws them under emulation, slowly:

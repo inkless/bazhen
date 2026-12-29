@@ -12,9 +12,9 @@ export default defineConfig({
   testDir: ".",
   testMatch: "gallery.spec.ts",
   // Each test is a group of its own, so CI's legs can deal the one spec out between them by
-  // --shard; each leg runs one worker, one browser in the run's memory cap.
+  // --shard. Two workers, each a browser of its own, which the run's memory cap holds.
   fullyParallel: true,
-  workers: 1,
+  workers: 2,
   // A story's one test loads it, takes its picture and runs axe, which on a loaded runner nears
   // Playwright's default of 30 s.
   timeout: 60_000,
@@ -27,6 +27,7 @@ export default defineConfig({
   // colour is a differing pixel.
   expect: { toHaveScreenshot: { maxDiffPixels: 0, threshold: 0 } },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  globalSetup: "./gallery-setup.ts",
   use: {
     baseURL: `http://127.0.0.1:${port}`,
     trace: "retain-on-failure",
@@ -36,10 +37,13 @@ export default defineConfig({
     locale: "en-US",
     deviceScaleFactor: 1,
   },
+  // The built page is a few files, where the dev server's is some 250 modules, fetched anew by each
+  // test, whose browser context has nothing cached: most of a small story's time. The build is of
+  // React's development build, whose warnings on the console fail a story.
   webServer: {
-    command: "make web-app-dev",
+    command: "make gallery-preview",
     cwd: fileURLToPath(new URL("../..", import.meta.url)),
-    env: { BAZHEN_WEB_PORT: String(port) },
+    env: { BAZHEN_GALLERY_PORT: String(port), NODE_ENV: "development" },
     port,
     reuseExistingServer: false,
   },

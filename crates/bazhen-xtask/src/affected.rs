@@ -242,7 +242,7 @@ fn script(path: &str) -> Option<Reach> {
 /// `scripts/check.sh`, and that no crate, test suite, action or script names to make: a change to
 /// them alone needs only the jobs every pull request runs. Kept so by
 /// `holds_each_check_only_target_out_of_every_gated_job`.
-pub(crate) const CHECK_ONLY_TARGETS: [&str; 26] = [
+pub(crate) const CHECK_ONLY_TARGETS: [&str; 25] = [
     "check-ts",
     "coverage-rust",
     "coverage-ts",
@@ -252,7 +252,6 @@ pub(crate) const CHECK_ONLY_TARGETS: [&str; 26] = [
     "format",
     "format-check",
     "format-rust",
-    "gallery-preview",
     "gate-fmt",
     "help",
     "icons",

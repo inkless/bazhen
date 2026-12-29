@@ -498,8 +498,8 @@ jobs:
   # reaches no network once the image is built. The image's layers are kept in GitHub Actions'
   # cache, so a change to source alone rebuilds only the last ones. The branch ruleset requires
   # `gallery`, below, which stands for the shards. Its tests run in ten shards side by side, each
-  # on one worker in a renderer of its own: in eight, a slow runner's reached the 15 minutes
-  # the run in the renderer has. Each test is a group of its own (gallery.config.ts), so
+  # on two workers in a renderer of its own, well under the 15 minutes the run in the renderer
+  # has. Each test is a group of its own (gallery.config.ts), so
   # between them the shards run each test once, and a shard dealt none fails.
   gallery-run:
     name: gallery (renderer ${{ matrix.shard }}/10)
@@ -547,6 +547,8 @@ jobs:
         timeout-minutes: 20
         env:
           SHARD: ${{ matrix.shard }}
+          # Every core of the runner, which nothing else uses: the rail takes half of a machine.
+          BZ_TEST_CPUS: "4"
         run: make test-gallery "ARGS=--image bazhen-gallery -- --shard $SHARD/10"
       # The rail brings back only files and folders, but a run killed mid-copy leaves its staged
       # copy unchecked: nothing but files and folders is uploaded, or a link the container made

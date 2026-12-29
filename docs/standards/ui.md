@@ -680,8 +680,13 @@ scheme. That page is what tests and screenshots read.
 1280×800, and makes every check of it on that one page: that it draws in its scheme, its picture
 where it has a baseline, axe, and that nothing threw or logged an error. Once the story has drawn, a
 check that fails hides none after it; one that never draws, or whose faces don't load, fails there,
-with the page's errors still reported. It covers every story file for the standards check's
-sibling-test rule. It needs no daemon. It runs in one renderer, not in e2e: the browser stage of
+with the page's errors still reported. It opens them from the gallery's own build, made as each run
+starts (`make gallery-preview`): a few files, where the dev server's many modules, fetched anew by
+each test, were most of a small story's time. It is React's development build, whose warnings, such
+as of a list's missing key, are errors on the console and so fail a story; a test holds that, on a
+frame that is no story (`apps/web/src/gallery/Warns.tsx`). A run says how long its build took, and
+refuses one older than the sources (`tests/e2e/gallery-setup.ts`). It covers every story file for the
+standards check's sibling-test rule. It needs no daemon. It runs in one renderer, not in e2e: the browser stage of
 `tests/real/Dockerfile`, a Chromium on the Debian of a node image pinned by digest
 (`tests/real/node-image`), drawing with libraries and fonts from a dated snapshot of the Debian
 archive. `tests/e2e/gallery.config.ts` refuses to run outside it. `make test-gallery` runs it there

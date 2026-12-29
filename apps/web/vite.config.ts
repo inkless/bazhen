@@ -12,6 +12,7 @@ import {
   quietClosedSockets,
   shipLicences,
 } from "../../scripts/vite-plugins.ts";
+import { stampBuild } from "../../scripts/gallery-build.ts";
 import { changesLanguages, emptyGlsl, webPublicDir } from "../../scripts/web-public.ts";
 import { galleryConfig, galleryPort, sendHome } from "./src/dev/gallery.ts";
 
@@ -57,7 +58,7 @@ export default defineConfig(({ mode }) => ({
     leaveOut(UNUSED),
     shipLicences(),
     ...(mode === "gallery" ? [] : [buildIdentity(), packBuild()]),
-    ...(mode === "gallery" ? [galleryHome()] : []),
+    ...(mode === "gallery" ? [galleryHome(), stampBuild()] : []),
   ],
   // The dev server lowers styles as the build does. Left to the browser, a colour with a value per
   // theme takes the theme where it is used, not where it is declared, so tests would see colours the
@@ -76,5 +77,10 @@ export default defineConfig(({ mode }) => ({
     strictPort: true,
     proxy: daemonProxy(process.env),
   },
-  ...(mode === "gallery" ? galleryConfig(galleryPort(process.env.BAZHEN_GALLERY_PORT)) : {}),
+  ...(mode === "gallery"
+    ? galleryConfig(
+        galleryPort(process.env.BAZHEN_GALLERY_PORT),
+        process.env.NODE_ENV === "development",
+      )
+    : {}),
 }));

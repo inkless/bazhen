@@ -23,6 +23,11 @@ describe("the gallery mode's config", () => {
     expect(build.rolldownOptions.input).toBe("gallery.html");
   });
 
+  it("minifies the build, but for a development one, whose warnings name components", () => {
+    expect(galleryConfig(7902).build.minify).toBe(true);
+    expect(galleryConfig(7902, true).build.minify).toBe(false);
+  });
+
   it("previews on the port given, failing rather than moving, and proxies nothing", () => {
     const { preview } = galleryConfig(7912);
     expect(preview).toEqual({ port: 7912, strictPort: true, proxy: {} });
