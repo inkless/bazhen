@@ -2478,7 +2478,9 @@ fn started(spec: Result<LaunchSpec, LaunchError>) -> Value {
             };
             json!({ "refused": kind })
         }
-        Err(LaunchError::Refused(detail)) => json!({ "refused": detail }),
+        Err(LaunchError::Refused(detail) | LaunchError::Missing(detail)) => {
+            json!({ "refused": detail })
+        }
     }
 }
 
@@ -3701,7 +3703,7 @@ fn refuses_a_start_whose_tool_server_isnt_there_by_its_path_asking_codex_nothing
         ready(codex.fork(&request, "old", Some(&server))),
     ];
     for answer in answers {
-        let Err(LaunchError::Unavailable(why)) = answer else {
+        let Err(LaunchError::Missing(why)) = answer else {
             panic!("started without its tools: {answer:?}");
         };
         assert!(why.starts_with("/gone/bazhen isn't there"), "{why}");

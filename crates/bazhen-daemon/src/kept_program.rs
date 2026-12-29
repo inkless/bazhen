@@ -7,9 +7,26 @@ use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+use bazhen_client::layout::Reader;
 use bazhen_runtime_holder::{InstallOptions, install_holder, prune_holder_builds};
 
 use crate::private_dir::ensure_private_dir;
+
+/// What is said of a program of Bazhen's own that isn't there, `fact` saying which: only a start puts it
+/// back, from an install that still has it, and that isn't an agent's to do.
+pub(crate) fn missing(fact: &str, reader: Reader) -> String {
+    let mend = match reader {
+        Reader::Person => {
+            "Restart Bazhen, with `bazhen stop` and then `bazhen start`, or install it again where that \
+             doesn't help. Agents and shells keep running."
+        }
+        Reader::Agent => {
+            "Bazhen has to be restarted, or installed again where that doesn't help. Only the person \
+             can do that: ask them."
+        }
+    };
+    format!("{fact}. {mend}")
+}
 
 /// A program as a start kept it.
 #[derive(Debug, Clone, PartialEq, Eq)]

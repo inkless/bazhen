@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
+use bazhen_client::layout::Reader;
 use bazhen_harness::{
     BoxFuture, ChannelPort, ELSEWHERE, LaunchError, LaunchRequest, LaunchSpec, Launcher,
     ModelInUse, ServerId,
@@ -33,12 +34,13 @@ use super::elsewhere::{held_here, may_go};
 use super::lifecycle::{Begun, Doing, append_as, asked, asker, from_runtime, offers, recorded};
 use super::prompts::Composed;
 use super::{
-    AgentError, Agents, Through, check_launcher_shown, minted, reach_through, session_tag,
+    AgentError, Agents, Through, check_launcher_shown, minted, reach_through, reader, session_tag,
 };
 use crate::budget::Counts;
 use crate::channel::reconnect::Channel;
 use crate::failure::failure_detail;
 use crate::hooks::limits;
+use crate::kept_program;
 use crate::launchers::Unfound;
 use crate::shells::RUNTIME;
 use crate::terminals::{Kind, NewTerminal, Recorded, Restart, TerminalError};
@@ -80,6 +82,7 @@ impl Failed {
                 | LaunchError::Unloading(why),
             )
             | Self::Token(why) => why.clone(),
+            Self::Harness(LaunchError::Missing(fact)) => kept_program::missing(fact, Reader::Agent),
             Self::Unfound(unfound) => unfound.to_agent(),
             Self::Terminal(err) => err.to_string(),
             Self::Exists(terminal) => format!("terminal {terminal} isn't proved gone"),
@@ -100,7 +103,9 @@ impl Failed {
             Self::Terminal(
                 TerminalError::Stale(_) | TerminalError::Gone(_) | TerminalError::ProcessState(_),
             ) => RespawnRejectedReason::TerminalChanged,
-            Self::Harness(LaunchError::Unavailable(_) | LaunchError::Unloading(_))
+            Self::Harness(
+                LaunchError::Unavailable(_) | LaunchError::Unloading(_) | LaunchError::Missing(_),
+            )
             | Self::Unfound(_)
             | Self::Terminal(_)
             | Self::Token(_)
@@ -119,7 +124,9 @@ impl Failed {
         let reason = match self {
             Self::Harness(LaunchError::Refused(_)) => RelaunchRejectedReason::HarnessRefused,
             Self::Exists(_) | Self::Starting(_) => RelaunchRejectedReason::TerminalExists,
-            Self::Harness(LaunchError::Unavailable(_) | LaunchError::Unloading(_))
+            Self::Harness(
+                LaunchError::Unavailable(_) | LaunchError::Unloading(_) | LaunchError::Missing(_),
+            )
             | Self::Unfound(_)
             | Self::Terminal(_)
             | Self::Token(_)
@@ -138,6 +145,10 @@ impl Failed {
             Self::Unfound(unfound) => AgentError::Unavailable(format!(
                 "agent {id} could not be started again: {}",
                 unfound.told(to_person)
+            )),
+            Self::Harness(LaunchError::Missing(fact)) => AgentError::Unavailable(format!(
+                "agent {id} could not be started again: {}",
+                kept_program::missing(&fact, reader(to_person))
             )),
             Self::Terminal(err) => from_runtime(id, Doing::Start, err),
             Self::Harness(LaunchError::Refused(why)) => {
@@ -1209,8 +1220,8 @@ pub(crate) mod tests {
     use super::*;
     use crate::agents::elsewhere::tests::{beside_devbox, finding, found_there, through_devbox};
     use crate::agents::tests::{
-        ASK_THEM, Fixture, RESTART_IT, UNFOUND, behind_gateway, gateway, gateway_digest, no_claude,
-        request, stubbed, through_gateway,
+        ASK_THEM, Fixture, MISSING, RESTART_IT, START_IT, UNFOUND, behind_gateway, gateway,
+        gateway_digest, no_claude, request, stubbed, through_gateway,
     };
     use crate::launchers::Launchers;
     use crate::testing::runtime;
@@ -2257,6 +2268,39 @@ pub(crate) mod tests {
                 .to_owned();
             [failed.unwrap_err().to_string(), kept]
                 .map(|said| [RESTART_IT, ASK_THEM].map(|end| said.ends_with(end)))
+        };
+        assert_eq!(
+            [told(false), told(true)],
+            [
+                [[true, false], [false, true]],
+                [[false, true], [false, true]],
+            ]
+        );
+    }
+
+    #[test]
+    fn tells_an_agent_whose_relaunch_lacks_a_program_of_bazhens_to_ask_the_person_and_keeps_that() {
+        let missing = LaunchError::Missing(MISSING.to_owned());
+        let stub = StubHarness::new(pull())
+            .resuming()
+            .refusing_resumes(missing);
+        let told = |by_agent: bool| {
+            let (f, agent, generation) = lost(&stub);
+            let by = by_agent.then(|| f.launched_by(None, "k-by"));
+            let failed = runtime().block_on(f.agents.relaunch(
+                agent.as_str(),
+                &relaunching("r-1", generation, None),
+                by.as_ref(),
+                recording(&f, &Calls::default()),
+            ));
+            let kept = f.last("agent.relaunch_rejected")["detail"]
+                .as_str()
+                .unwrap()
+                .to_owned();
+            [failed.unwrap_err().to_string(), kept].map(|said| {
+                assert!(said.contains(MISSING), "{said}");
+                [START_IT, ASK_THEM].map(|end| said.ends_with(end))
+            })
         };
         assert_eq!(
             [told(false), told(true)],

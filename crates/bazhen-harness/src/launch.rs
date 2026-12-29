@@ -198,6 +198,9 @@ pub enum LaunchError {
     Unavailable(String),
     /// Its server is unloading the session, and takes it again once it has.
     Unloading(String),
+    /// A program of Bazhen's own, which the harness has to run, isn't there: the bare fact, as what
+    /// to do about it differs for a person and an agent, and only the daemon knows who reads it.
+    Missing(String),
 }
 
 impl From<ChannelError> for LaunchError {
@@ -212,9 +215,10 @@ impl From<ChannelError> for LaunchError {
 impl fmt::Display for LaunchError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Refused(reason) | Self::Unavailable(reason) | Self::Unloading(reason) => {
-                f.write_str(reason)
-            }
+            Self::Refused(reason)
+            | Self::Unavailable(reason)
+            | Self::Unloading(reason)
+            | Self::Missing(reason) => f.write_str(reason),
         }
     }
 }

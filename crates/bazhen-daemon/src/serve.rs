@@ -2336,6 +2336,7 @@ mod tests {
     ) -> impl std::future::Future<Output = axum::response::Response> {
         crate::doctor::refresh_env(
             axum::extract::State(shared.clone()),
+            None,
             axum::body::Bytes::from(body.to_owned()),
         )
     }
@@ -2683,6 +2684,64 @@ mod tests {
     /// The status and the body of each answer.
     type Answers = Vec<(u16, serde_json::Value)>;
 
+    /// What doctor shows of a Bazhen started in `captured` whose login shell is asked through `asks`.
+    fn asking(
+        startup: &Startup,
+        captured: &crate::env::Capture,
+        asks: Arc<dyn crate::env::Asks>,
+    ) -> Arc<Settled> {
+        Arc::new(Settled::of(crate::doctor::Settings {
+            exe: Path::new("/nowhere/target/release/bazhen-daemon"),
+            config: &startup.settings,
+            install: crate::holder::Install::None("no build".to_owned()),
+            capture: captured,
+            asks,
+            live: Live::new(InForce::default()),
+            hook: None,
+            kept_cli: None,
+            notifies: false,
+            logout: nowhere(),
+        }))
+    }
+
+    #[test]
+    fn a_refresh_without_the_program_the_shell_is_to_run_names_it_and_tells_an_agent_to_ask() {
+        let home = TempDir::new("refresh-missing");
+        let startup = startup(home.path());
+        let path = home.path().join("bazhen.db");
+        let (store, thread) =
+            crate::writer::start(bazhen_store::Store::open(&path).unwrap(), &path).unwrap();
+        let fake = crate::terminals::fake::Fake::default();
+        let mut shared = doctored(&startup, &store, &fake);
+        let captured = crate::env::capture(
+            &[],
+            &startup.settings.config.env_rules,
+            jiff::Timestamp::UNIX_EPOCH,
+        );
+        let here = crate::env::Here::new("/state/daemon/bazhen-daemon".into());
+        shared.doctor = Some(asking(&startup, &captured, Arc::new(here)));
+        let agent = bazhen_protocol::ids::AgentId::parse("agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d");
+        let answers = [None, agent].map(|by| {
+            let caller = Some(axum::Extension(crate::callers::Caller(by)));
+            let body = r#"{"env":{}}"#.to_owned().into();
+            let state = axum::extract::State(shared.clone());
+            runtime().block_on(answered(crate::doctor::refresh_env(state, caller, body)))
+        });
+        thread.finish();
+        let why = "Nothing changed: the login shell can't be asked, as /state/daemon/bazhen-daemon \
+                   isn't there, which it is to run.";
+        let ends = [
+            "Restart Bazhen, with `bazhen stop` and then `bazhen start`, or install it again where \
+             that doesn't help. Agents and shells keep running.",
+            "Bazhen has to be restarted, or installed again where that doesn't help. Only the person \
+             can do that: ask them.",
+        ];
+        assert_eq!(
+            answers.map(|(status, said)| (status, said["message"].clone())),
+            ends.map(|end| (503, serde_json::json!(format!("{why} {end}"))))
+        );
+    }
+
     /// What a paired page's Look again answers, and what it has new terminals start with, pressed
     /// `times` at once and then, for each of `refreshed`, `bazhen env refresh` run with that
     /// variable, of a Bazhen started in `source` whose login shell is asked through `asks`.
@@ -2706,18 +2765,7 @@ mod tests {
             &startup.settings.config.env_rules,
             jiff::Timestamp::UNIX_EPOCH,
         );
-        shared.doctor = Some(Arc::new(Settled::of(crate::doctor::Settings {
-            exe: Path::new("/nowhere/target/release/bazhen-daemon"),
-            config: &startup.settings,
-            install: crate::holder::Install::None("no build".to_owned()),
-            capture: &captured,
-            asks,
-            live: Live::new(InForce::default()),
-            hook: None,
-            kept_cli: None,
-            notifies: false,
-            logout: nowhere(),
-        })));
+        shared.doctor = Some(asking(&startup, &captured, asks));
         let device =
             bazhen_protocol::ids::DeviceId::parse("dev_0190a7b2c3d47e8f9a0b1c2d3e4f5a6b").unwrap();
         let state = || axum::extract::State(shared.clone());
@@ -2727,7 +2775,7 @@ mod tests {
         };
         let refresh = |name: &&str| {
             let body = serde_json::json!({ "env": { *name: "1" } }).to_string();
-            answered(crate::doctor::refresh_env(state(), body.into())).boxed_local()
+            answered(crate::doctor::refresh_env(state(), None, body.into())).boxed_local()
         };
         let asked = (0..times)
             .map(|_| press())
@@ -2905,7 +2953,7 @@ printf '{"is_error":false,"result":"%s %s"}' "${FROM_RC-none}" "${REFRESHED-none
     fn a_refresh_leaves_the_harnesses_commands_and_the_approver_in_what_they_had() {
         let ran = own_commands_after("own-refresh", |shared, path| {
             let body = serde_json::json!({ "env": { "PATH": path, "REFRESHED": "1" } });
-            crate::doctor::refresh_env(axum::extract::State(shared), body.to_string().into())
+            crate::doctor::refresh_env(axum::extract::State(shared), None, body.to_string().into())
         });
         assert_eq!(ran, ["none none", "none none"]);
     }

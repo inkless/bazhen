@@ -55,6 +55,7 @@ use crate::failure::failure_detail;
 use crate::hook_link::NoHook;
 use crate::hooks::limits;
 use crate::in_force::{InForce, Live};
+use crate::kept_program;
 use crate::launchers::{Found, Unfound};
 use crate::layer::{Naming, PlaceAsked, ToldNow, Worktree};
 use crate::pairing::random_bytes;
@@ -392,15 +393,35 @@ fn replayed(w: &StoreWriter<'_>, key: &str, asked: &Asked) -> Result<Option<Repl
     }))
 }
 
+/// Who reads the answer to what a person asks for, or else an agent.
+fn reader(is_person: bool) -> Reader {
+    if is_person {
+        Reader::Person
+    } else {
+        Reader::Agent
+    }
+}
+
 /// Why a launch didn't start its agent.
 enum StartFailed {
     /// Nothing started: the launch is recorded failed.
     Refused(String),
     /// Nothing started, as the harness's own program isn't there.
     Unfound(Unfound),
+    /// Nothing started, as a program of Bazhen's own isn't there: which.
+    Missing(String),
     /// Its terminal's create reached the runtime, which didn't say what came of it: the agent is
     /// left launched, its token kept, for the daemon to settle once it can tell.
     Unknown(String),
+}
+
+impl From<LaunchError> for StartFailed {
+    fn from(err: LaunchError) -> Self {
+        match err {
+            LaunchError::Missing(fact) => Self::Missing(fact),
+            err => Self::Refused(Failed::Harness(err).why()),
+        }
+    }
 }
 
 impl StartFailed {
@@ -408,6 +429,7 @@ impl StartFailed {
     fn told(&self, to_person: bool) -> String {
         match self {
             Self::Unfound(unfound) => unfound.told(to_person),
+            Self::Missing(fact) => kept_program::missing(fact, reader(to_person)),
             Self::Refused(why) | Self::Unknown(why) => why.clone(),
         }
     }
@@ -1478,12 +1500,12 @@ impl Agents {
                 "the folder's past sessions can't be listed: {}",
                 failure_detail(&why)
             )),
-            LaunchError::Unavailable(why) | LaunchError::Unloading(why) => {
-                AgentError::Unavailable(format!(
-                    "the folder's past sessions can't be listed: {}",
-                    failure_detail(&why)
-                ))
-            }
+            LaunchError::Unavailable(why)
+            | LaunchError::Unloading(why)
+            | LaunchError::Missing(why) => AgentError::Unavailable(format!(
+                "the folder's past sessions can't be listed: {}",
+                failure_detail(&why)
+            )),
         })
     }
 
@@ -1599,13 +1621,8 @@ impl Agents {
     /// Refuses a launch while there is no hook client for its agent to report through, and says why
     /// to the person who asks for it, or else to an agent.
     fn can_report(&self, by_person: bool) -> Result<(), AgentError> {
-        let reader = if by_person {
-            Reader::Person
-        } else {
-            Reader::Agent
-        };
         self.deps.no_hook.as_ref().map_or(Ok(()), |none| {
-            Err(AgentError::Unavailable(none.told(reader)))
+            Err(AgentError::Unavailable(none.told(reader(by_person))))
         })
     }
 
@@ -2086,7 +2103,7 @@ impl Agents {
             Ok(spec) => spec,
             Err(err) => {
                 token.abandoned().await;
-                return Err(StartFailed::Refused(Failed::Harness(err).why()));
+                return Err(StartFailed::from(err));
             }
         };
         let external_ref = given.session.map(|session| bound_in(environment, session));
@@ -4048,6 +4065,50 @@ pub(crate) mod tests {
                 .unwrap()
                 .to_owned();
             [why, kept].map(|said| [RESTART_IT, ASK_THEM].map(|end| said.ends_with(end)))
+        };
+        assert_eq!(
+            [told(false), told(true)],
+            [
+                [[true, false], [false, true]],
+                [[false, true], [false, true]],
+            ]
+        );
+    }
+
+    /// Which program of Bazhen's own a harness says isn't there, and how what is said of it ends for
+    /// a person.
+    pub(crate) const MISSING: &str = "/state/cli/bazhen isn't there";
+    pub(crate) const START_IT: &str =
+        "or install it again where that doesn't help. Agents and shells keep running.";
+
+    #[test]
+    fn tells_an_agent_whose_start_lacks_a_program_of_bazhens_to_ask_the_person_and_keeps_that() {
+        let told = |by_agent: bool| {
+            let missing = StubHarness::refusing(LaunchError::Missing(MISSING.to_owned()));
+            let f = setup_with(Setup {
+                harnesses: Harnesses::new(vec![
+                    (HarnessId::ClaudeCode, Box::new(StubHarness::new(pull()))),
+                    (HarnessId::Opencode, Box::new(missing)),
+                ]),
+                ..Setup::default()
+            });
+            let by = by_agent.then(|| f.launched_by(None, "k-1"));
+            let asked = LaunchAgentRequest {
+                harness: HarnessId::Opencode,
+                ..request("k-2")
+            };
+            let refused = runtime().block_on(f.agents.launch_as(&asked, by.as_ref()));
+            let Err(AgentError::LaunchFailed { why, .. }) = refused else {
+                panic!("launched: {refused:?}");
+            };
+            let kept = f.last("agent.failed")["detail"]
+                .as_str()
+                .unwrap()
+                .to_owned();
+            [why, kept].map(|said| {
+                assert!(said.starts_with(MISSING), "{said}");
+                [START_IT, ASK_THEM].map(|end| said.ends_with(end))
+            })
         };
         assert_eq!(
             [told(false), told(true)],

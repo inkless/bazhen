@@ -12,7 +12,7 @@ use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use bazhen_client::layout::Layout;
+use bazhen_client::layout::{Layout, Reader};
 use bazhen_harness::{BoxFuture, ChannelPort, Harness, Output, RunError, RunPort, ServerId};
 use bazhen_host_guard::scope::under_user_manager;
 use bazhen_host_guard::{Ended, run_kept};
@@ -37,6 +37,7 @@ use crate::holder::{Install, holder_doctor};
 use crate::hook_link::InstalledHook;
 use crate::in_force::Live;
 use crate::installed::installed;
+use crate::kept_program;
 use crate::launchers::Started;
 use crate::paired::{NotPaired, PairedDevice};
 use crate::peer::{PeerRead, PeerSocket, Peers};
@@ -238,19 +239,21 @@ impl Current {
     pub(crate) async fn refresh(
         &self,
         given: &[(String, String)],
+        reader: Reader,
         terminals: &dyn Terminals,
     ) -> Result<Refresh, String> {
         let raw: Env = given.iter().map(|(n, v)| (n.into(), v.into())).collect();
         let whence = Whence::of(&raw);
         let env = crate::env::refreshed(given, &self.rules).filtered.env;
         let starter = Starter { env, whence };
-        self.replaced(&starter, AskedBy::Refresh, terminals).await
+        self.replaced(&starter, AskedBy::Refresh, reader, terminals)
+            .await
     }
 
     /// The same for the person, who has Bazhen look again from where it was started. One at a time:
     /// they may have changed an rc file since the one before.
     async fn ask_again(&self, terminals: &dyn Terminals) -> Result<Refresh, String> {
-        self.replaced(&self.starter, AskedBy::Person, terminals)
+        self.replaced(&self.starter, AskedBy::Person, Reader::Person, terminals)
             .await
     }
 
@@ -258,15 +261,16 @@ impl Current {
         &self,
         Starter { env, whence }: &Starter,
         by: AskedBy,
+        reader: Reader,
         terminals: &dyn Terminals,
     ) -> Result<Refresh, String> {
         let _turn = self.asking.lock().await;
         if let Some(gone) = self.asks.missing() {
-            return Err(format!(
-                "Bazhen can't ask your login shell: {} isn't there, which the shell is to run. \
-                 Nothing changed. Bazhen puts it there again as it is restarted",
+            let fact = format!(
+                "Nothing changed: the login shell can't be asked, as {} isn't there, which it is to run",
                 gone.display()
-            ));
+            );
+            return Err(kept_program::missing(&fact, reader));
         }
         let Answered { shell, base, env } = self.asks.ask(env, *whence, &self.rules).await;
         match env {
@@ -633,7 +637,11 @@ async fn codex(shared: &Shared, agent: bool) -> Option<Codex> {
 /// from, and the one doctor shows. What that shell sent holds the user's every variable, so it is
 /// used and dropped: never logged, traced or kept, and a body that isn't one is refused in words
 /// that quote none of it.
-pub(crate) async fn refresh_env(State(shared): State<Shared>, body: Bytes) -> Response {
+pub(crate) async fn refresh_env(
+    State(shared): State<Shared>,
+    caller: Option<axum::Extension<Caller>>,
+    body: Bytes,
+) -> Response {
     let Ok(req) = edge::<EnvRefreshRequest>(&body) else {
         return fail(
             StatusCode::BAD_REQUEST,
@@ -644,9 +652,10 @@ pub(crate) async fn refresh_env(State(shared): State<Shared>, body: Bytes) -> Re
     let (Some(shells), Some(settled)) = (&shared.shells, &shared.doctor) else {
         return internal(&NO_TERMINALS);
     };
+    let reader = caller_of(caller).map_or(Reader::Person, |_| Reader::Agent);
     let refresh = settled
         .current
-        .refresh(req.env.entries(), &**shells.terminals())
+        .refresh(req.env.entries(), reader, &**shells.terminals())
         .await;
     replaced(&shared, refresh).await
 }

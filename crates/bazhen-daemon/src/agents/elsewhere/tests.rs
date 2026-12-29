@@ -7,7 +7,9 @@ use bazhen_protocol::agents::{
 use bazhen_store::AgentLaunch;
 
 use super::*;
-use crate::agents::tests::{ASK_THEM, Fixture, RESTART_IT, Setup, no_claude, request, setup_with};
+use crate::agents::tests::{
+    ASK_THEM, Fixture, MISSING, RESTART_IT, START_IT, Setup, no_claude, request, setup_with,
+};
 use crate::agents::{Given, Refusal, unnamed};
 use crate::launchers::Launchers;
 use crate::layer::Worktree;
@@ -384,6 +386,32 @@ fn says_in_words_what_is_not_there_to_start_on() {
     assert_eq!(
         unavailable(nowhere),
         "reached devbox, but there is no folder /x there"
+    );
+}
+
+/// Nothing was reached, and nothing there is to blame.
+#[test]
+fn tells_who_looks_without_a_program_of_bazhens_what_is_missing_and_an_agent_to_ask() {
+    let missing = LaunchError::Missing(MISSING.to_owned());
+    let stub = StubHarness::new(pull()).finding(Err(missing));
+    let f = beside_devbox(&stub);
+    let by = started_in(&f, Some(PermissionMode::Auto));
+    let shown = Listing {
+        search: None,
+        digest: digest(),
+    };
+    let said = [(None, shown), (Some(&by), Listing::default())]
+        .map(|(by, listing)| listed(&f, by, listing).unwrap_err().to_string());
+    let read = said.each_ref().map(|said| {
+        (
+            said.starts_with(MISSING),
+            [START_IT, ASK_THEM].map(|end| said.ends_with(end)),
+        )
+    });
+    assert_eq!(
+        read,
+        [(true, [true, false]), (true, [false, true])],
+        "{said:?}"
     );
 }
 

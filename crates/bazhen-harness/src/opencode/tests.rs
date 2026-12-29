@@ -1030,8 +1030,8 @@ fn refuses_what_runs_the_starter_where_it_isnt_there_by_its_path_running_nothing
         ready(opencode.look(&remote::ask(), &runs)).unwrap_err(),
     ];
     for refusal in refusals {
-        let LaunchError::Unavailable(why) = refusal else {
-            panic!("not unavailable: {refusal:?}");
+        let LaunchError::Missing(why) = refusal else {
+            panic!("not missing: {refusal:?}");
         };
         assert!(why.starts_with("/gone/bazhen isn't there"), "{why}");
     }

@@ -706,9 +706,8 @@ pub struct HarnessDeps {
 pub(crate) fn there(real_path: &Lookup, cli: &str) -> Result<(), LaunchError> {
     match real_path(cli) {
         Some(_) => Ok(()),
-        None => Err(LaunchError::Unavailable(format!(
-            "{cli} isn't there, which Bazhen runs for its agents. Bazhen has to be restarted, or \
-             installed again where that doesn't help"
+        None => Err(LaunchError::Missing(format!(
+            "{cli} isn't there, which Bazhen runs for its agents"
         ))),
     }
 }
