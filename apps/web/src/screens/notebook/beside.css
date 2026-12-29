@@ -102,7 +102,7 @@
   overflow-wrap: anywhere;
 }
 
-/* The sheet has the room about them already. */
-.reader-files-sheet > :is(.beside-head, .beside-files) {
+/* What is over the page has the room about them already. */
+.reader-files-over > :is(.beside-head, .beside-files) {
   padding-inline: 0;
 }

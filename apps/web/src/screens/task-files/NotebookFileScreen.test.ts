@@ -97,6 +97,13 @@ const inProject = (of: { project: string; path: string; below: string }) => {
   return [shelving(files, {}, of), "large", of.path] as const;
 };
 
+/** What the list at `selector` is drawn in over the page; null while it isn't. */
+const overWhat = (selector: string) => {
+  const list = document.querySelector(selector);
+  if (list === null) return null;
+  return list.closest(".sheet") === null ? list.closest(".popover") && "popover" : "sheet";
+};
+
 /** The text of each `selector` in `region`, one that is current with a star. */
 const marked = (region: Element | null, selector: string) =>
   [...(region?.querySelectorAll(selector) ?? [])].map(
@@ -608,12 +615,12 @@ describe("NotebookFileScreen", () => {
     act(() => void button?.dispatchEvent(new MouseEvent("click", { bubbles: true })));
     expect(button?.getAttribute("aria-expanded")).toBe("true");
     await settle();
-    const sheet = document.querySelector(".reader-files-sheet");
+    const sheet = document.querySelector(".reader-files-over");
     expect([above(sheet), rowsOf(sheet)]).toEqual([
       ["Notebook", "*LK-214", "Keep the cart"],
       ["a", "*b.txt", "c.txt"],
     ]);
-    // The page that is open is there under the sheet.
+    // The page that is open is there under the list.
     await pressRow(sheet, "b.txt");
     expect(button?.getAttribute("aria-expanded")).toBe("false");
     unmount();
@@ -621,12 +628,42 @@ describe("NotebookFileScreen", () => {
     expect(alone.element.querySelector("h1 button")).not.toBeNull();
   });
 
+  it.each([
+    { size: "large", over: "popover" },
+    { size: "medium", over: "popover" },
+    { size: "compact", over: "sheet" },
+  ] as const)("opens the files and the outline in a $over in a $size window", async (at) => {
+    const files = [fileAt("a.md"), fileAt("b.md")];
+    const pressed = async (selector: string) => {
+      const { element } = await reader("a.md", shelving(files, { "a.md": "# One\n" }), at.size);
+      act(() => element.querySelector<HTMLElement>(selector)?.click());
+      await settle();
+      const seen = [overWhat(".reader-files-over"), overWhat(".reader-outline-over")];
+      unmount();
+      return seen;
+    };
+    expect(await pressed("h1 button")).toEqual([at.over, null]);
+    expect(await pressed(".reader-narrow button")).toEqual([null, at.over]);
+  });
+
+  it("goes to the heading picked in an outline that floats, once that has gone", async () => {
+    const answer = shelving([fileAt("a.md")], { "a.md": "# One\n\n## Two\n" });
+    const { element } = await reader("a.md", answer, "large");
+    act(() => element.querySelector<HTMLElement>(".reader-narrow button")?.click());
+    await settle();
+    const [, two] = document.querySelectorAll<HTMLElement>(".reader-outline-over button");
+    act(() => two?.click());
+    await settle();
+    expect(overWhat(".reader-outline-over")).toBeNull();
+    expect(document.activeElement?.textContent).toBe("Two");
+  });
+
   it("has one folder at a time over the page on a phone, the page's own first", async () => {
     const files = [fileAt("a.txt"), fileAt("img/b.txt")];
     const { element } = await reader("img/b.txt", shelving(files), "compact");
     act(() => element.querySelector<HTMLElement>("h1 button")?.click());
     await settle();
-    const sheet = document.querySelector(".reader-files-sheet");
+    const sheet = document.querySelector(".reader-files-over");
     const shown = () => marked(sheet, ".beside-into > *, .folder-row");
     expect(shown()).toEqual(["LK-214", "img", "*b.txt2.1 KB · 1h"]);
     // The path marks where the list starts only while that is what is listed.
@@ -647,7 +684,7 @@ describe("NotebookFileScreen", () => {
     const { element } = await reader("a.txt", shelving(files), "compact");
     act(() => element.querySelector<HTMLElement>("h1 button")?.click());
     await settle();
-    const row = document.querySelector<HTMLElement>('.reader-files-sheet a[href$="b.txt"]');
+    const row = document.querySelector<HTMLElement>('.reader-files-over a[href$="b.txt"]');
     act(() => row?.focus());
     expect(document.activeElement).toBe(row);
     act(() => row?.click());
@@ -661,7 +698,7 @@ describe("NotebookFileScreen", () => {
     const { element } = await reader("a.txt", shelving(files, {}, of), "compact", of.path);
     act(() => element.querySelector<HTMLElement>("h1 button")?.click());
     await settle();
-    const sheet = document.querySelector(".reader-files-sheet");
+    const sheet = document.querySelector(".reader-files-over");
     await goUp(sheet, "Notebook");
     act(() => sheet?.querySelector<HTMLElement>("button.folder-row")?.click());
     await settle();
@@ -677,7 +714,7 @@ describe("NotebookFileScreen", () => {
     const { element } = await reader("20.txt", shelving(files), "compact");
     const scrolledTo = vi.spyOn(Element.prototype, "scrollTo").mockReturnValue(undefined);
     const sheets = document.head.appendChild(document.createElement("style"));
-    sheets.textContent = ".reader-files-sheet { overflow-y: auto; }";
+    sheets.textContent = ".reader-files-over { overflow-y: auto; }";
     vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(farDown);
     act(() => element.querySelector<HTMLElement>("h1 button")?.click());
     await settle();
@@ -699,7 +736,7 @@ describe("NotebookFileScreen", () => {
     const show = async (path: string) => {
       const props = { path: `tasks/LK-214/${path}`, size: "compact", now: NOW } as const;
       await draw(createElement(NotebookFileScreen, props));
-      return document.querySelectorAll(".reader-files-sheet .folder-row").length;
+      return document.querySelectorAll(".reader-files-over .folder-row").length;
     };
     const ask = async () => {
       await draw(link);

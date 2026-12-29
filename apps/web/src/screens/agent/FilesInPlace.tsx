@@ -14,6 +14,7 @@ import {
 } from "../../shell/router.tsx";
 import type { Route, RouteOf } from "../../shell/routes.ts";
 import { scrollPaneIn } from "../../shell/ScrollPane.tsx";
+import type { SizeClass } from "../../shell/Shell.tsx";
 import { WayBack } from "../../shell/WayBack.tsx";
 import { type Folder, type FolderFiles, type Read, placeOf } from "../../subjects/task-files.ts";
 import { inTerminal } from "../../terminal/focus.ts";
@@ -32,6 +33,8 @@ export type FilesInPlaceProps = {
   /** The agent whose Details they are, at whose address a file opens. */
   agentId: string;
   folders: readonly ShownFolder[];
+  /** The window's. */
+  size: SizeClass;
   now: number;
   /** What Details show while no file is open. */
   children: ReactNode;
@@ -41,7 +44,7 @@ export type FilesInPlaceProps = {
  * Details in which a file of `folders` opens in their place, so the terminal beside them stays; any
  * other link goes where it says. The page's address names the one that is open.
  */
-export function FilesInPlace({ agentId, folders, now, children }: FilesInPlaceProps) {
+export function FilesInPlace({ agentId, folders, size, now, children }: FilesInPlaceProps) {
   const route = useRoute();
   const path = route?.name === "agent" && route.id === agentId ? route.file : undefined;
   const found = path === undefined ? undefined : fileAt(path, folders);
@@ -80,6 +83,7 @@ export function FilesInPlace({ agentId, folders, now, children }: FilesInPlacePr
                 file={found.file}
                 problem={unlisted(found.folder, found.files)}
                 name={found.name}
+                size={size}
                 now={now}
                 back={
                   opener === undefined ? (

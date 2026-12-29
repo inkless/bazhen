@@ -4,6 +4,7 @@ import { StatusChip } from "@bazhen/web-ui/StatusChip.tsx";
 import { type ReactNode, useId } from "react";
 import { RouteLink } from "../../shell/router.tsx";
 import type { Route, RouteOf } from "../../shell/routes.ts";
+import type { SizeClass } from "../../shell/Shell.tsx";
 import { useAgentNames } from "../../subjects/agent-names.ts";
 import { type HeldTask, useFleet } from "../../subjects/fleet.ts";
 import { useTask } from "../../subjects/task.ts";
@@ -42,6 +43,8 @@ export type AgentTaskProps = {
   held: HeldTask;
   /** Whether the agent is on it still, not only the last to have finished its part. */
   isOn: boolean;
+  /** The window's. */
+  size: SizeClass;
   now: number;
   /** The agent's own folder, whose files open in Details' place too. */
   own?: ShownFolder;
@@ -53,7 +56,7 @@ export type AgentTaskProps = {
  * The start of each part of an agent's task, over the rest of Details. A file of it opens in
  * Details' place, so the terminal beside it stays; all else is on the task's page.
  */
-export function AgentTask({ agentId, held, isOn, now, own, children }: AgentTaskProps) {
+export function AgentTask({ agentId, held, isOn, size, now, own, children }: AgentTaskProps) {
   const { taskId, shortId, title } = held;
   const live = useTask(taskId);
   const files = useFolderFiles({ of: "task", id: taskId });
@@ -71,6 +74,7 @@ export function AgentTask({ agentId, held, isOn, now, own, children }: AgentTask
     <FilesInPlace
       agentId={agentId}
       folders={own === undefined ? [folder] : [folder, own]}
+      size={size}
       now={now}
     >
       <TaskInShort

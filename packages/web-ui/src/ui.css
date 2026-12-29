@@ -1592,13 +1592,39 @@ pre {
   animation: fade-out var(--duration-fast) var(--easing-exit) forwards;
 }
 
+/* The title stays in view and what is under it scrolls. */
+.popover:has(> .popover-dialog) {
+  display: flex;
+  overflow: hidden;
+}
+
 .popover-dialog {
-  padding: var(--space-12);
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-inline-size: 0;
+  padding-block-start: var(--space-12);
   outline: none;
 }
 
+.popover-body {
+  min-block-size: 0;
+  max-block-size: 24rem;
+  padding: 0 var(--space-12) var(--space-12);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+/* The room under the title is part of a paragraph's own, as where the two margins meet: a scroller
+   keeps them apart. */
+.popover-body > p:first-child {
+  margin-block-start: calc(1em - var(--space-8));
+}
+
 .popover-title {
-  margin: 0 0 var(--space-8);
+  flex: none;
+  margin: 0;
+  padding: 0 var(--space-12) var(--space-8);
   font: var(--typography-label);
   letter-spacing: var(--typography-label-letter-spacing);
 }

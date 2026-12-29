@@ -493,6 +493,86 @@ async function toRest(sheet: Locator, height: number) {
     .toBeLessThanOrEqual(1);
 }
 
+/** The middle of `button`, to press it by where it is: what floats over the page lies over it too. */
+async function middleOf(button: Locator) {
+  const box = await button.boundingBox();
+  if (box === null) throw new Error("the button isn't drawn");
+  return [box.x + box.width / 2, box.y + box.height / 2] as const;
+}
+
+/** How far the lower edge of `list` is over the window's. */
+async function below(list: Locator) {
+  const box = await list.boundingBox();
+  const height = list.page().viewportSize()?.height ?? 0;
+  return height - (box?.y ?? 0) - (box?.height ?? height);
+}
+
+test("floats the files and the outline of a file in Details under their buttons, moving nothing", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const names = Array.from({ length: 34 }, (_, i) => `handoffs/${i}.md`);
+  const { agentId, finish } = await taskWith(page, {
+    "plan.md": `# The plan\n\n${LONG}\n\n## The end\n`,
+    ...Object.fromEntries(names.map((name) => [name, `# Handoff ${name}\n`])),
+  });
+  await page.goto(appPage(`/agents/${agentId}`));
+  const details = page.getByRole("complementary", { name: "Details" });
+  await details.getByRole("link", { name: "handoffs/33.md" }).click();
+  const choose = (name: string) =>
+    details.getByRole("button", { name: `${name}, choose another file` });
+  const list = page.getByRole("dialog", { name: "All 35 files" });
+  await choose("handoffs/33.md").click();
+  // The oldest is the last, so it is scrolled to.
+  await list.getByRole("link", { name: "plan.md" }).click();
+  await expect(list).toHaveCount(0);
+  await expect(details.getByRole("region", { name: "plan.md" })).toBeFocused();
+
+  const drawn = page.locator(".reader-head, .reader-room, .terminal-well");
+  const places = () =>
+    drawn.evaluateAll((all) => all.map((e) => JSON.stringify(e.getBoundingClientRect())));
+  const before = await places();
+  const button = await choose("plan.md").boundingBox();
+  await choose("plan.md").click();
+  await expect(list.getByRole("button", { name: "plan.md" })).toBeInViewport({ ratio: 1 });
+  expect(await places()).toEqual(before);
+  const box = await list.boundingBox();
+  expect(box?.y).toBeGreaterThanOrEqual((button?.y ?? 0) + (button?.height ?? 0));
+  expect(box?.width).toBeLessThan(400);
+  expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(1440);
+  expect(await below(list)).toBeGreaterThan(100);
+
+  await page.keyboard.press("Escape");
+  await expect(list).toHaveCount(0);
+  await expect(choose("plan.md")).toBeFocused();
+  await choose("plan.md").click();
+  await expect(list).toBeVisible();
+  await page.mouse.click(720, 850);
+  await expect(list).toHaveCount(0);
+
+  // A second press on its button closes either, and doesn't open it again.
+  const outlineButton = details.getByRole("button", { name: "Outline" });
+  const outline = page.getByRole("dialog", { name: "On this page" });
+  for (const [opener, opened] of [
+    [choose("plan.md"), list],
+    [outlineButton, outline],
+  ] as const) {
+    await opener.click();
+    await expect(opened).toBeVisible();
+    await page.mouse.click(...(await middleOf(opener)));
+    await expect(opened).toHaveCount(0);
+    await expect(opener).toHaveAttribute("aria-expanded", "false");
+  }
+
+  await outlineButton.click();
+  await expect(outline).toBeVisible();
+  expect(await below(outline)).toBeGreaterThan(100);
+  await outline.getByRole("button", { name: "The end" }).click();
+  await expect(outline).toHaveCount(0);
+  await expect(details.getByRole("heading", { name: "The end" })).toBeFocused();
+  await finish();
+});
+
 test("shows a file alone in a narrow window, never wider than it", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const wide = `| ${"a".repeat(90)} | b |\n| - | - |\n| c | ${"d".repeat(90)} |`;
@@ -736,7 +816,7 @@ test("has the pages opened last over what was written, the last first, on anothe
 test.describe("on a tablet held upright", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 820, height: 1180 } });
 
-  test("a page tapped in the sheet's tree has focus in its text once the sheet is gone", async ({
+  test("a page tapped in the tree that floats has focus in its text once that is gone", async ({
     page,
   }) => {
     const { taskId, finish } = await taskWith(page, {
@@ -746,10 +826,34 @@ test.describe("on a tablet held upright", () => {
     await page.goto(appPage(`/tasks/${taskId}/files/plan.md`));
     await page.getByRole("button", { name: "plan.md, choose another file" }).tap();
     const files = page.getByRole("dialog", { name: "Files" });
-    await toRest(files, 1180);
+    await expect(files.getByRole("row", { name: "handoff.md" })).toBeVisible();
+    // It is no sheet, which would rest on the window's foot.
+    expect(await below(files)).toBeGreaterThan(100);
     await files.getByRole("row", { name: "handoff.md" }).tap();
     await expect(files).toHaveCount(0);
     await expect(page.getByRole("region", { name: "handoff.md" })).toBeFocused();
+    await finish();
+  });
+
+  test("a second tap on the button of a list that floats closes it", async ({ page }) => {
+    const { taskId, finish } = await taskWith(page, {
+      "plan.md": "# The plan\n",
+      "handoff.md": "# Where it stands\n",
+    });
+    await page.goto(appPage(`/tasks/${taskId}/files/plan.md`));
+    for (const [button, title] of [
+      ["plan.md, choose another file", "Files"],
+      ["Outline", "On this page"],
+    ] as const) {
+      const opener = page.getByRole("button", { name: button });
+      const list = page.getByRole("dialog", { name: title });
+      await opener.tap();
+      await expect(list).toBeVisible();
+      expect(await below(list)).toBeGreaterThan(100);
+      await page.touchscreen.tap(...(await middleOf(opener)));
+      await expect(list).toHaveCount(0);
+      await expect(opener).toHaveAttribute("aria-expanded", "false");
+    }
     await finish();
   });
 });

@@ -136,10 +136,16 @@
   display: none;
 }
 
-:is(.reader-files, .reader-files-sheet, .reader-outline, .reader-outline-sheet) > ul {
+:is(.reader-files, .reader-files-over, .reader-outline, .reader-outline-over) > ul {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/* The tree fills what it is given, so what floats has a width of its own for it. */
+.popover .reader-files-over:has(> .beside-files) {
+  inline-size: 22rem;
+  max-inline-size: 100%;
 }
 
 .reader-tree {
@@ -209,7 +215,7 @@ button.reader-file {
   letter-spacing: var(--typography-body-letter-spacing);
 }
 
-:is(.reader-files, .reader-files-sheet) p {
+:is(.reader-files, .reader-files-over) p {
   margin: 0;
   padding: var(--space-8);
   color: var(--color-text-muted);

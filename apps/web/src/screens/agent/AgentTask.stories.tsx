@@ -53,6 +53,7 @@ const Shown = ({
         agentId={wireId("agent", 2)}
         held={{ taskId: wireId("task", 1), shortId: "LK-214", title: "Sync conflicts" }}
         isOn={isOn}
+        size="large"
         now={NOW}
       >
         <p>What is said of the agent itself</p>

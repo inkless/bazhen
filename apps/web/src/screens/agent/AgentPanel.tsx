@@ -24,6 +24,7 @@ import type { LinkedShell } from "./CloseAgent.tsx";
 import { useAgentCommands } from "./commands.ts";
 import { useSetNotes } from "./notes-request.ts";
 import { usePinAgent } from "../../shell/pin-agent.ts";
+import type { SizeClass } from "../../shell/Shell.tsx";
 import { failureOf } from "../needs-you/NeedRowView.tsx";
 
 /** How often how long it has run moves on. */
@@ -37,8 +38,16 @@ const linkedShell = ({ id, name, label, state, foreground }: ShellRow): LinkedSh
   label: name === null || name === "" ? label : name,
 });
 
-/** Details for the agent of `id`, live. `now` pins the clock its times are counted to. */
-export function AgentPanel({ id, now }: { id: string; now?: number }) {
+export type AgentPanelProps = {
+  id: string;
+  /** The window's. */
+  size: SizeClass;
+  /** Pins the clock its times are counted to. */
+  now?: number;
+};
+
+/** Details for the agent of `id`, live. */
+export function AgentPanel({ id, size, now }: AgentPanelProps) {
   const live = useAgent(id);
   const tasks = useTasksOf(id);
   // Waited for together, so the agent's own part isn't drawn first and then pushed down.
@@ -53,6 +62,7 @@ export function AgentPanel({ id, now }: { id: string; now?: number }) {
       <Panel
         agent={{ ...live.data, card }}
         tasks={tasks.data ?? NO_TASKS}
+        size={size}
         now={now}
         gone={problem !== null && isMissing(problem.code)}
       />
@@ -65,12 +75,13 @@ const NO_TASKS: TasksOf = { held: [], last: null };
 type PanelProps = {
   agent: ReadAgent;
   tasks: TasksOf;
+  size: SizeClass;
   now: number | undefined;
   /** The daemon has it no more, so nothing can be asked of it. */
   gone: boolean;
 };
 
-function Panel({ agent, tasks: { held, last }, now, gone }: PanelProps) {
+function Panel({ agent, tasks: { held, last }, size, now, gone }: PanelProps) {
   const { card, live, shells, shellCount } = agent;
   const clock = useClock(TICK_MS, now);
   const projectNameOf = useProjectName();
@@ -151,7 +162,7 @@ function Panel({ agent, tasks: { held, last }, now, gone }: PanelProps) {
   );
   if (shown === null) {
     return (
-      <FilesInPlace agentId={card.id} folders={[own]} now={clock}>
+      <FilesInPlace agentId={card.id} folders={[own]} size={size} now={clock}>
         {ownFiles("Files")}
         {details}
       </FilesInPlace>
@@ -163,6 +174,7 @@ function Panel({ agent, tasks: { held, last }, now, gone }: PanelProps) {
       agentId={card.id}
       held={shown}
       isOn={shown === newest}
+      size={size}
       now={clock}
       own={own}
     >

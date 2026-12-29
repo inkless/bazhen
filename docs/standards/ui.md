@@ -430,6 +430,8 @@ and one filled with a tone of its own in `TONED` there.
   for the confirm.
 - `Sheet` for a panel that slides in from an edge (`start`, `end` or `bottom`) over the page, such
   as the fleet on an upright tablet: a modal dialog named by its heading, with a secondary "Close" `Button`.
+  From the `bottom` it is a phone's: in a window that isn't compact, a list to go to something from is
+  a `Popover` under its button.
   Under reduced motion it is at its edge as it opens, with no slide.
 - `Tabs` for a list shown one panel at a time, such as an agent's shells in a tabbed dock: arrow
   keys move between tabs, and only the selected tab's panel is drawn, so a hidden terminal never
@@ -469,8 +471,9 @@ and one filled with a tone of its own in `TONED` there.
   tooltip's. A panel's button, which has no room for a hint, has its key in its tooltip, as the shortcut
   list has it too.
   Escape closes it and still reaches what it was pressed in, as an agent in a terminal takes it too.
-- `Popover` for content anchored to a button that isn't a list of actions: focus moves in, and
-  Escape or a press outside closes it.
+- `Popover` for content anchored to a button that isn't a list of actions, such as the files and
+  the outline of a page: focus moves in, and Escape or a press outside closes it. Its title stays as
+  the rest scrolls. A screen that opens it itself gives it the button it stands `under`.
 - `Menu` for a short list of actions, anchored to a button, each item with an optional icon, key
   and description.
 - `Select` for choosing one of a list, in a form or a page's head, never the browser's own
