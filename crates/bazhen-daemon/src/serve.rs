@@ -2766,7 +2766,7 @@ printf '{"is_error":false,"result":"%s %s"}' "${FROM_RC-none}" "${REFRESHED-none
         assert_eq!(
             [
                 none_found("none-found", None),
-                none_found("none-found-unanswered", failed)
+                none_found("no-answer", failed)
             ],
             [
                 serde_json::json!({}),
