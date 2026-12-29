@@ -3,7 +3,7 @@ import { when } from "./program-words.ts";
 import "./programs.css";
 
 /** Each opens to when its device paired and its id, which tell apart two of one name. */
-export function Latest({ changes }: { changes: readonly ProgramChangeRow[] }) {
+export function Latest({ changes }: { changes: readonly Omit<ProgramChangeRow, "file">[] }) {
   return (
     <>
       <h3>Latest confirmations and stops</h3>

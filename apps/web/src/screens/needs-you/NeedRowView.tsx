@@ -96,6 +96,13 @@ const NAMES = {
   dismiss: "Dismiss",
 } as const;
 
+/** The kinds of notice that say something of a plugin. */
+const OF_PLUGINS: ReadonlySet<string> = new Set([
+  "plugin_confirmed",
+  "plugin_stopped",
+  "plugin_failed",
+]);
+
 /** The kinds whose main answer is words, so their reply's box shows from the start. */
 const ASKS: ReadonlySet<string> = new Set(["question", "escalation"]);
 
@@ -778,6 +785,13 @@ export const NeedRowView = memo(function NeedRowView({
           Task{" "}
           <RouteLink to={taskRoute(task.taskId, task.shortId)} className="task-link">
             <bdi>{taskName(task)}</bdi>
+          </RouteLink>
+        </p>
+      )}
+      {OF_PLUGINS.has(row.kind) && (
+        <p className="need-task">
+          <RouteLink to={{ name: "settings", at: "plugins" }} className="task-link">
+            Plugins in Settings
           </RouteLink>
         </p>
       )}

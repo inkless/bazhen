@@ -465,6 +465,30 @@ export const Notices = () => (
   />
 );
 
+/** What came of a plugin, each with the way to it. */
+export const PluginNotices = () => (
+  <Rows
+    rows={[
+      needRow("confirmed", {
+        ...NOTICE,
+        kind: "plugin_confirmed",
+        label: "Plugin confirmed",
+        tone: "caution",
+        actions: ["dismiss"],
+        summary: "The plugin tickets was confirmed on a paired device: Pixel",
+      }),
+      needRow("failed", {
+        ...NOTICE,
+        kind: "plugin_failed",
+        label: "Plugin failed",
+        tone: "danger",
+        actions: ["dismiss"],
+        summary: "The plugin tickets no longer runs: this plugin is for 0.1. This Bazhen takes 0.2",
+      }),
+    ]}
+  />
+);
+
 /** Allow pressed, its answer still on its way. */
 export const Pending = () => (
   <Pressed names={["Allow"]}>

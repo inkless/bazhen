@@ -1,9 +1,11 @@
 // @vitest-environment happy-dom
+import type { ViewBody } from "@bazhen/protocol/web";
 import { act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import type { ProgramRow } from "../subjects/programs.ts";
 import { programRow, programsBody } from "../subjects/programs.fixture.ts";
+import { pluginRow, pluginsBody } from "../subjects/plugins.fixture.ts";
 import { fakeSubjects } from "../subjects/subjects.fixture.ts";
 import { SettingsLink } from "./IconLink.tsx";
 
@@ -47,14 +49,30 @@ function markedAt(path: string) {
 
 describe("the way to Settings", () => {
   it("is marked current on the pages that open from there, and not elsewhere", () => {
-    expect(["/settings", "/presets", "/presets/lead", "/spending", "/tasks"].map(markedAt)).toEqual(
-      ["page", "true", "true", "true", null],
-    );
+    expect(
+      ["/settings", "/settings/plugins", "/presets", "/presets/lead", "/spending", "/tasks"].map(
+        markedAt,
+      ),
+    ).toEqual(["page", "true", "true", "true", "true", null]);
   });
 
   it("is marked, with no count, while programs wait to be confirmed", () => {
     const [one, two] = [programRow(), programRow({ id: "page-me", state: "changed" })];
     expect(seen([one, two], [one], [])).toEqual([PLAIN, MARKED, MARKED, PLAIN]);
+  });
+
+  it("is marked while a plugin waits to be confirmed", async () => {
+    const answers = new Map<string, { body: ViewBody }>([
+      ["plugins", { body: pluginsBody([pluginRow()]) }],
+      ["programs", { body: programsBody([]) }],
+    ]);
+    const fake = fakeSubjects(undefined, ({ view }) => answers.get(view));
+    const root = createRoot(document.body.appendChild(document.createElement("div")));
+    roots.push(root);
+    await act(async () =>
+      root.render(createElement(fake.Provide, null, createElement(SettingsLink))),
+    );
+    expect(now()).toEqual(["Settings, a plugin waits to be confirmed", true]);
   });
 
   it("isn't marked for a program that waits for nothing", () => {

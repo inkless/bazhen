@@ -1315,6 +1315,17 @@ describe("what an agent asks", () => {
   });
 });
 
+describe("a notice about a plugin", () => {
+  it("leads to the plugins in Settings, and one about a program nowhere", () => {
+    const { fake, sub, row } = screen();
+    const kinds = ["plugin_confirmed", "plugin_stopped", "plugin_failed", "program_confirmed"];
+    const rows = kinds.map((kind) => needRow(kind, { ...NOTICE, kind }));
+    act(() => fake.view(sub(1), needsBody(rows)));
+    const plugins = ["/settings/plugins"];
+    expect(kinds.map((kind) => linksIn(row(kind)))).toEqual([plugins, plugins, plugins, []]);
+  });
+});
+
 describe("the addresses in what an agent asks", () => {
   const PAGE = `${window.location.origin}/tasks/LK-1`;
   const summary = `Merge ${PAGE}? See https://a.example/x.`;

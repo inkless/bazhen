@@ -119,7 +119,11 @@ const SCREENS: Screens = {
     centre: (route, size) =>
       route.name === "notebook-file" && <NotebookFileScreen path={route.path} size={size} />,
   },
-  settings: { centre: (_, size) => <SettingsScreen size={size} />, noRail: true },
+  settings: {
+    centre: (route, size) =>
+      route.name === "settings" && <SettingsScreen at={route.at} size={size} />,
+    noRail: true,
+  },
   spending: { centre: () => <SpendingScreen />, noRail: true },
   presets: {
     centre: (route, size) => {

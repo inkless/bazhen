@@ -46,6 +46,7 @@ async function open(
   {
     answer = NONE_KEPT,
     size = "large",
+    at,
     views = {},
     reads = {},
     bridge,
@@ -54,6 +55,7 @@ async function open(
     answer?: unknown;
     blocked?: boolean;
     size?: SizeClass;
+    at?: "plugins";
     views?: Parameters<typeof serveSettings>[0];
     reads?: Readonly<Record<string, () => unknown>>;
     /** What the desktop app gives its own computer's page. */
@@ -78,7 +80,7 @@ async function open(
   const screen = createElement(
     DeviceContext,
     { value: device.store },
-    createElement(SettingsScreen, { size }),
+    createElement(SettingsScreen, { at, size }),
   );
   const page = createElement(Provide, null, createElement(ProjectsProvider, null, screen));
   const computers = bridge === undefined ? null : appComputers(bridge);
@@ -196,6 +198,7 @@ describe("the settings screen", () => {
     "Projects",
     "Presets",
     "Spending",
+    "Plugins",
     "Approver",
     "Devices",
     "config.toml",
@@ -203,7 +206,15 @@ describe("the settings screen", () => {
     "Terminal text size",
     "Terminal keys",
   ];
-  const UNREAD = ["config", "work.projects", "programs", "needs_you", "computers", "keys"];
+  const UNREAD = [
+    "config",
+    "work.projects",
+    "plugins",
+    "programs",
+    "needs_you",
+    "computers",
+    "keys",
+  ];
 
   it("draws none of its parts until each is read, so that none pushes down another", async () => {
     const seen: unknown[] = [];
@@ -234,6 +245,20 @@ describe("the settings screen", () => {
     expect(document.querySelector(".settings-body > :first-child")?.textContent).toBe(
       "config.toml has a mistake, so its last change isn't in effect. Show",
     );
+  });
+
+  it("opens at the plugins where it is asked to, once they are drawn, and else at its top", async () => {
+    const scrolled = vi.spyOn(HTMLElement.prototype, "scrollIntoView");
+    await open({});
+    const [before, top] = [scrolled.mock.calls.length, document.activeElement?.textContent];
+    await open({}, { at: "plugins" });
+    const [section] = scrolled.mock.contexts;
+    expect([before, top === "Plugins", document.activeElement?.textContent]).toEqual([
+      0,
+      false,
+      "Plugins",
+    ]);
+    expect(section).toBe(document.activeElement?.closest("section"));
   });
 
   it("is drawn with what it has after two seconds, or at once when Bazhen can't be reached", async () => {

@@ -1,0 +1,67 @@
+.plugins .plugin-failed {
+  color: var(--color-tone-danger-fg);
+}
+
+.plugin-parts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin: 0;
+  padding-inline-start: var(--space-16);
+  font: var(--typography-body-sm);
+  letter-spacing: var(--typography-body-sm-letter-spacing);
+  overflow-wrap: anywhere;
+}
+
+.plugin-file {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.plugin-file > p {
+  margin: 0;
+  font: var(--typography-body-sm);
+  letter-spacing: var(--typography-body-sm-letter-spacing);
+}
+
+/* A plugin can hold 4 MiB to read, so what is out of sight isn't laid out again and again. Each file
+   was drawn as the last one first, so its height is the real one. The last is always drawn: that its
+   end was in sight is what lets it be confirmed. */
+.plugin-file {
+  contain-intrinsic-block-size: auto 100lvh;
+}
+
+.plugin-file:not(:last-of-type) {
+  content-visibility: auto;
+}
+
+.plugin-file h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-8);
+  margin: var(--space-8) 0 0;
+  font: var(--typography-body-bold);
+  letter-spacing: var(--typography-body-bold-letter-spacing);
+}
+
+/* Every character in the order the folder has it, as in a file's text. */
+.plugin-file-name,
+.plugin-parts > li,
+.plugins h3 {
+  direction: ltr;
+  unicode-bidi: bidi-override;
+}
+
+.plugin-file-name {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.plugin-file-note {
+  color: var(--color-text-muted);
+  font: var(--typography-body-sm);
+  letter-spacing: var(--typography-body-sm-letter-spacing);
+}
