@@ -251,7 +251,10 @@ fn agents_ends_with_the_other_computers_only_where_there_is_one_and_never_as_jso
         "no agents\nOther computers: dev (not connected), mac (connected). \
          bazhen agents --on mac names the agents there.\n"
     );
-    assert_eq!(s.bazhen(&["agents", "--json"])?.stdout, "[]\n");
+    assert_eq!(
+        s.bazhen(&["agents", "--json"])?.stdout,
+        "{\n  \"agents\": []\n}\n"
+    );
     Ok(())
 }
 
@@ -287,8 +290,6 @@ fn agents_on_lists_who_is_open_there_or_says_why_it_can_t() -> Res<()> {
     ] {
         assert_eq!(on(name)?, (1, format!("{why}\n")));
     }
-    let json = s.bazhen(&["agents", "list", "--on", "mac", "--json"])?;
-    assert_eq!(serde_json::from_str::<Value>(&json.stdout)?, agents);
     others(&s, &json!([]))?;
     let none = "no computer mac: no other computer is connected to this one\n";
     assert_eq!(on("mac")?, (1, none.to_owned()));

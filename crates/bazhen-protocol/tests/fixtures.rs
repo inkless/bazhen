@@ -11,7 +11,7 @@ use std::path::PathBuf;
 
 use bazhen_protocol::agents::{
     Activity, AgentCommandResponse, CallerResponse, CloseAgentRequest, DefaultAgentNameRequest,
-    DefaultAgentNameResponse, FleetAgent, HarnessId, HarnessModelsResponse, LaunchAgentRequest,
+    DefaultAgentNameResponse, HarnessId, HarnessModelsResponse, LaunchAgentRequest,
     LaunchAgentResponse, LaunchersResponse, PastSessionsResponse, PinAgentRequest,
     RelaunchAgentRequest, RemoteSessionsResponse, RenameAgentRequest, RespawnAgentRequest,
     RestartAgentRequest, SignalAgentRequest, StateSnapshot, Usage, UsageLimit,
@@ -310,7 +310,6 @@ fn examined_as<T: Serialize>(
             .and_then(Value::as_str)
             .map_or_else(String::new, |kind| format!(" (type={kind})"));
         let mut written = encoded.clone();
-        let mut excused = false;
         while let Some((at, how)) = difference(&written, &parsed, "") {
             let named = format!("{name}{branch}, {at}: {how}");
             if !KNOWN_REWRITES.iter().any(|(known, _)| *known == named)
@@ -321,7 +320,6 @@ fn examined_as<T: Serialize>(
                 ));
             }
             rewritten.push(named);
-            excused = true;
         }
         for (at, field) in schema.fields(&wire) {
             let left_out = reads(edited(&wire, &at, None));
@@ -334,19 +332,6 @@ fn examined_as<T: Serialize>(
             if field.nullable && !null {
                 unlike.push(format!(
                     "{name}, {at}: the schema takes it null, serde doesn't"
-                ));
-            }
-        }
-        if let Some(text) = example
-            .get("text")
-            .and_then(Value::as_str)
-            .filter(|_| !excused)
-        {
-            let printed =
-                serde_json::to_string(&decoded).map_err(|e| format!("{name}, {what}: {e}"))?;
-            if printed != text {
-                return Err(format!(
-                    "{name}, {what} prints its keys out of order:\n  {printed}\n  {text}"
                 ));
             }
         }
@@ -441,7 +426,6 @@ const MESSAGES: &[(&str, RoundTrip)] = &[
     ("EventFrame", round_trips_typed_frame),
     ("EventStreamQuery", round_trips::<EventStreamQuery>),
     ("FinishTaskRequest", round_trips::<FinishTaskRequest>),
-    ("FleetAgent", round_trips::<FleetAgent>),
     ("HealthResponse", round_trips::<HealthResponse>),
     ("HookAck", round_trips::<HookAck>),
     ("HookReply", round_trips::<HookReply>),

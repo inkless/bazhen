@@ -1,15 +1,13 @@
 //! The task verbs' answers as plain lines, which a model reads as easily as a person.
 
 use bazhen_protocol::agents::{
-    ActivityValue, Agent, BackgroundCount, BackgroundKind, FleetAgent, FleetAttention,
-    FleetHeadline, FleetSignal, FleetTask, StateSnapshot,
+    ActivityValue, Agent, BackgroundCount, BackgroundKind, StateSnapshot,
 };
 use bazhen_protocol::computers::{Computer, ComputerAgent};
 use bazhen_protocol::ids::{AgentId, TaskId};
-use bazhen_protocol::mail::AttentionState;
 use bazhen_protocol::names::{ComputerName, Preset};
 use bazhen_protocol::presets::PresetsResponse;
-use bazhen_protocol::short_ids::{ShortId, called};
+use bazhen_protocol::short_ids::called;
 use bazhen_protocol::tasks::{Assignment, AssignmentState, Task, TaskDetail, TaskNote, TaskState};
 use bazhen_protocol::text::{literal, note_escaped, quote_note};
 
@@ -155,57 +153,6 @@ fn named(project: &str) -> &str {
     if project.is_empty() { "-" } else { project }
 }
 
-/// The fleet for a program to read: each agent not ended, with its latest signal and its age,
-/// whether mail reaches it now, its headline, its tasks, and the items it has open for the human.
-pub(crate) fn fleet(s: &StateSnapshot, now_ms: i64) -> Vec<FleetAgent> {
-    s.agents
-        .iter()
-        .filter(|a| !a.state.ended())
-        .map(|a| FleetAgent {
-            id: a.id.clone(),
-            name: a.name.clone(),
-            harness: a.harness,
-            state: a.state,
-            project: a.project.clone(),
-            cwd: a.cwd.clone(),
-            remote: a.remote.clone(),
-            launched_by: a.launched_by.clone(),
-            signal: a.activity.as_ref().map(|activity| FleetSignal {
-                value: activity.value,
-                source: activity.source,
-                age_seconds: age_seconds(&activity.observed_at, now_ms),
-                resets_at: activity.resets_at.clone(),
-            }),
-            listening: a.listening,
-            background: a.background.clone(),
-            headline: a.headline.as_ref().map(|h| FleetHeadline {
-                text: h.text.clone(),
-                task_id: h.task_id.clone(),
-                short_id: short_id(s, &h.task_id),
-                age_seconds: age_seconds(&h.at, now_ms),
-            }),
-            tasks: active_for(s, a.id.as_str())
-                .into_iter()
-                .map(|t| FleetTask {
-                    task_id: t.task_id.clone(),
-                    short_id: short_id(s, &t.task_id),
-                    assignment_id: t.id.clone(),
-                    preset: t.preset.clone(),
-                })
-                .collect(),
-            attention: s
-                .attention
-                .iter()
-                .filter(|i| i.agent_id == a.id && i.state == AttentionState::Open)
-                .map(|i| FleetAttention {
-                    id: i.id.clone(),
-                    kind: i.kind.clone(),
-                })
-                .collect(),
-        })
-        .collect()
-}
-
 /// Each preset with what it says of itself, then each file that was skipped and why, then each
 /// taken with a notice.
 pub(crate) fn list_presets(r: &PresetsResponse) -> String {
@@ -307,7 +254,7 @@ fn told_of<'s>(s: &'s StateSnapshot, task: &'s Task) -> Option<&'s AgentId> {
         .or(task.created_by.as_ref())
 }
 
-fn is_active(assignment: &Assignment) -> bool {
+pub(crate) fn is_active(assignment: &Assignment) -> bool {
     assignment.state == AssignmentState::Active
 }
 
@@ -316,32 +263,27 @@ fn id_shown(task: &Task) -> String {
     called(task.short_id.as_ref(), &task.id)
 }
 
-/// The short id of the task `id`; none for a task without, or one `s` doesn't have.
-fn short_id(s: &StateSnapshot, id: &TaskId) -> Option<ShortId> {
-    s.tasks.iter().find(|t| t.id == *id)?.short_id.clone()
-}
-
 /// The id of the task `id` as [`id_shown`] gives it, the long one for a task `s` doesn't have.
 pub(crate) fn task_shown(s: &StateSnapshot, id: &TaskId) -> String {
     (s.tasks.iter().find(|t| t.id == *id)).map_or_else(|| id.to_string(), id_shown)
 }
 
-/// Open tasks, each with its assignees. Given an agent, only the tasks it is on or made.
+/// The open tasks. Given an agent, only those it is on or made.
+pub(crate) fn open_tasks<'s>(s: &'s StateSnapshot, agent: Option<&str>) -> Vec<&'s Task> {
+    let its = |task: &Task, me: &str| {
+        task.created_by.as_ref().is_some_and(|by| by.as_str() == me)
+            || active_for(s, me).iter().any(|a| a.task_id == task.id)
+    };
+    s.tasks
+        .iter()
+        .filter(|t| t.state == TaskState::Open && agent.is_none_or(|me| its(t, me)))
+        .collect()
+}
+
+/// The [`open_tasks`], each with its assignees.
 pub(crate) fn list_tasks(s: &StateSnapshot, agent: Option<&str>) -> String {
     let active: Vec<&Assignment> = s.assignments.iter().filter(|a| is_active(a)).collect();
-    let tasks: Vec<&Task> = s
-        .tasks
-        .iter()
-        .filter(|t| {
-            t.state == TaskState::Open
-                && agent.is_none_or(|me| {
-                    t.created_by.as_ref().is_some_and(|o| o.as_str() == me)
-                        || active
-                            .iter()
-                            .any(|a| a.task_id == t.id && a.agent_id.as_str() == me)
-                })
-        })
-        .collect();
+    let tasks = open_tasks(s, agent);
     if tasks.is_empty() {
         return if agent.is_none() {
             "no open tasks".to_owned()

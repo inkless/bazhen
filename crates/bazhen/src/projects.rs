@@ -12,7 +12,7 @@ use crate::fmt::{encode_uri_component, printable};
 use crate::lifecycle::{answer, pretty};
 use crate::out::Out;
 use crate::tasks::{Step, key, need, start_dir, usage};
-use crate::{Exit, PROJECTS_USAGE};
+use crate::{Exit, PROJECTS_USAGE, answers};
 
 #[derive(Default, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -90,7 +90,7 @@ fn list(p: &Parsed, daemon: &Daemon) -> Step<String> {
         .get("projectCount")
         .and_then(serde_json::Value::as_u64);
     if p.has("json") {
-        return pretty(&serde_json::json!({ "projects": rows, "projectCount": count }));
+        return pretty(&answers::projects(&rows, count));
     }
     if rows.is_empty() {
         return Ok("no projects".to_owned());

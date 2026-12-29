@@ -663,30 +663,6 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/Finisher.json"),
     ),
     (
-        "FleetAgent.json",
-        include_str!("../../../../packages/protocol/schema/FleetAgent.json"),
-    ),
-    (
-        "FleetAgents.json",
-        include_str!("../../../../packages/protocol/schema/FleetAgents.json"),
-    ),
-    (
-        "FleetAttention.json",
-        include_str!("../../../../packages/protocol/schema/FleetAttention.json"),
-    ),
-    (
-        "FleetHeadline.json",
-        include_str!("../../../../packages/protocol/schema/FleetHeadline.json"),
-    ),
-    (
-        "FleetSignal.json",
-        include_str!("../../../../packages/protocol/schema/FleetSignal.json"),
-    ),
-    (
-        "FleetTask.json",
-        include_str!("../../../../packages/protocol/schema/FleetTask.json"),
-    ),
-    (
         "FolderFile.json",
         include_str!("../../../../packages/protocol/schema/FolderFile.json"),
     ),

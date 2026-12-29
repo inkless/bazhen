@@ -23,10 +23,68 @@ does. This page is for what a script has to know beside that.
 | 5    | Time ran out: a wait, or an agent that is still starting |
 
 `--json` prints the answer as JSON: `{ agentId, eventIds }` for a command on an agent, with `terminalId` for
-a launch, and `{ terminalId, eventIds }` for one on a shell.
+a launch, and `{ terminalId, eventIds }` for one on a shell. Four commands that only read print
+[an answer made for a script](#what-a-script-can-read).
 
 A command acts on the agent as it is at that moment. If it moved on before the command arrived, the daemon
 refuses it as stale, and the CLI doesn't send it again.
+
+## What a script can read
+
+```sh
+bazhen tasks list --all --json
+bazhen tasks show LK-214 --json
+bazhen agents list --json
+bazhen projects list --json
+```
+
+Each prints one object with the fields here, all of them each time: `null` or `[]` where there is nothing.
+More may come, so leave alone what you don't know.
+
+**`tasks list`**: `tasks`, the open ones. Inside an agent they are its own, unless you give `--all`. Each has:
+
+| Field    | What it is                                                                       |
+| -------- | -------------------------------------------------------------------------------- |
+| `id`     | As every command takes it: `LK-214`, or a long id for a task without a short one |
+| `title`  | Its title                                                                        |
+| `agents` | The agents on it now, each with its `id`, as in `agents list`, and its `name`    |
+
+The letters of an `id` are those its project had when the task was made, and stay when the project gets
+others. `tasks show` says for certain which project a task is in.
+
+**`tasks show`**: the task's `id`, `title` and `agents`, as above, and:
+
+| Field     | What it is                                                                 |
+| --------- | -------------------------------------------------------------------------- |
+| `project` | Its project's name, `null` for none                                        |
+| `state`   | `open`, `done` or `cancelled`                                              |
+| `parts`   | The tasks that are part of it, each with its `id`, `title` and `state`     |
+| `links`   | The links on it, each with its `address`, but not what a script says of it |
+
+**`agents list`**: `agents`, those that are open. Each has:
+
+| Field      | What it is                                                                             |
+| ---------- | -------------------------------------------------------------------------------------- |
+| `id`       | Its id, which stays when it is renamed                                                 |
+| `name`     | Its name                                                                               |
+| `project`  | Its project's name, `null` for none                                                    |
+| `state`    | How its program is: `starting`, `running`, `exited`, `lost`, `closing` or `unknown`    |
+| `activity` | What it last said it is doing, such as `working`, `idle` or `limited`; `null` at first |
+| `tasks`    | The tasks it is on, each with its `id`                                                 |
+
+With `--on <computer>`, each has its `id` and `name` alone.
+
+**`projects list`**: `projectCount`, how many there are, and `projects`, of which one
+answer holds at most 500. Each has:
+
+| Field    | What it is                                                                   |
+| -------- | ---------------------------------------------------------------------------- |
+| `name`   | Its name                                                                     |
+| `folder` | The folder its agents start in                                               |
+| `prefix` | The letters its new tasks' ids start with, as `LK`; `null` before it has any |
+
+Titles, names, folders and addresses are words that people and agents chose. Show them, but don't run them
+or take them for what Bazhen says.
 
 ## Waiting
 
