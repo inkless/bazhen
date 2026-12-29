@@ -10,6 +10,11 @@
   max-inline-size: 680px;
 }
 
+/* With nothing beside it, that column stands in the middle; a table and code go on past its end. */
+.reader[data-focus] .md {
+  padding-inline-start: max(0px, (100% - 680px) / 2);
+}
+
 .md > :first-child {
   margin-block-start: 0;
 }
