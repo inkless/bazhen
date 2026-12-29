@@ -529,6 +529,7 @@ desktop-app-remove: ## Take that app away again
 .PHONY: test-desktop
 test-desktop: ## The desktop window's suite: a sandbox only
 	$(MAKE) build-desktop
+	$(MAKE) web-build
 	cd tests/desktop && exec ../../scripts/xtask.sh capped --memory 4G --time 15m -- node_modules/.bin/playwright test $(value ARGS)
 
 # The gallery's stories, in the renderer their baselines were drawn in (tests/e2e/gallery.config.ts

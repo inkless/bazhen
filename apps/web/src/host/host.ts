@@ -1,14 +1,8 @@
+import { type AppComputers, appComputersIn } from "./app-computers.ts";
 import { type DeviceStorage, deviceStorageOf, tabStorageOf } from "./device-storage.ts";
 
 /** What a host can do that a screen may ask of it; a desktop shell lists what its bridge has. */
-export type Capability =
-  | "notify"
-  | "badge"
-  | "openExternal"
-  | "copy"
-  | "download"
-  | "addComputer"
-  | "manageComputers";
+export type Capability = "notify" | "badge" | "openExternal" | "copy" | "download";
 
 export type Os = "mac" | "windows" | "linux" | "other";
 
@@ -62,10 +56,11 @@ export interface Host {
   copy(text: string | Promise<string>): Promise<void>;
   /** Saves `blob` as a file named `name`. */
   download(name: string, blob: Blob): void;
-  /** Has the desktop app ask for another computer to show; nothing where a host can't. */
-  addComputer(): void;
-  /** Has the desktop app open its page to move and remove them; nothing where a host can't. */
-  manageComputers(): void;
+  /**
+   * The computers the desktop app shows, on the page of the one it runs on; "older" there in an app
+   * from before its page could ask, and null everywhere else.
+   */
+  readonly computers: AppComputers | "older" | null;
 }
 
 /** The OS a platform string, as `navigator` gives one, names. */
@@ -79,25 +74,14 @@ export function osOf(platform: string): Os {
 /** Whether a page with this user agent is in the desktop app's window, whose engine names itself. */
 export const isDesktop = (userAgent: string) => /\bElectron\//.test(userAgent);
 
-/**
- * Whether a page with this user agent is the desktop app's of the computer it runs on, which alone
- * may ask the app to add another computer: the app names itself so to no other computer's page.
- */
-export const addsComputers = (userAgent: string) => /\bBazhenComputers\/1\b/.test(userAgent);
-/** Whether that app has a page to manage them too, which one before 1.1 doesn't. */
-export const managesComputers = (userAgent: string) => /\bBazhenComputers\/1\.1\b/.test(userAgent);
-/** The addresses that have the desktop app open its pages for that. The app lets no such one go. */
-const ADD_COMPUTER = "bazhen-app:add";
-const MANAGE_COMPUTERS = "bazhen-app:manage";
-
 type Notifications = typeof Notification;
 
 /** How long a download's blob URL outlives its click, which some browsers read after. */
 const DOWNLOAD_HOLD_MS = 10_000;
 
 /**
- * The host of a page in a browser tab, or in the desktop window, which has no more yet, from what `win` gives it. Its badge counts on the title the
- * page had when the host was made.
+ * The host of a page in a browser tab, or in the desktop window, from what `win` gives it. Its badge
+ * counts on the title the page had when the host was made.
  */
 export function browserHost(win: Window & typeof globalThis = window): Host {
   const notifications: Notifications | undefined = (win as { Notification?: Notifications })
@@ -113,8 +97,6 @@ export function browserHost(win: Window & typeof globalThis = window): Host {
   const capabilities = new Set<Capability>(["badge", "openExternal", "download"]);
   if (notifications !== undefined) capabilities.add("notify");
   if (clipboard !== undefined) capabilities.add("copy");
-  if (addsComputers(win.navigator.userAgent)) capabilities.add("addComputer");
-  if (managesComputers(win.navigator.userAgent)) capabilities.add("manageComputers");
 
   const permission = (): NotifyPermission => notifications?.permission ?? "unsupported";
   const shown = () => win.document.visibilityState === "visible";
@@ -177,12 +159,7 @@ export function browserHost(win: Window & typeof globalThis = window): Host {
       if (typeof text === "string") await clipboard.writeText(text);
       else await clipboard.write([new win.ClipboardItem({ "text/plain": text })]);
     },
-    addComputer() {
-      if (capabilities.has("addComputer")) win.location.assign(ADD_COMPUTER);
-    },
-    manageComputers() {
-      if (capabilities.has("manageComputers")) win.location.assign(MANAGE_COMPUTERS);
-    },
+    computers: appComputersIn(win),
     download(name, blob) {
       const href = win.URL.createObjectURL(blob);
       const link = win.document.createElement("a");

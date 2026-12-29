@@ -1,10 +1,12 @@
+import { fileURLToPath } from "node:url";
 import { type Session, WebContentsView, shell } from "electron";
+import { type Asks, type Bridge, bridgeTo } from "./bridge.ts";
 import { type Home, findPage } from "./find.ts";
 import { follow } from "./follow.ts";
 import { ASK, frameKeys } from "./frame-keys.ts";
 import { keysOf } from "./keys.ts";
 import { whereTo } from "./navigation.ts";
-import { noticePage } from "./notice.ts";
+import { type Says, noticePage } from "./notice.ts";
 import { type Asked, askedBy, isOwn } from "./own-page.ts";
 import { isApi, passFrom, withPass } from "./pass.ts";
 import { type Clock, newest } from "./newest.ts";
@@ -20,12 +22,8 @@ const NOTIFIED_ROUTE = "/needs-you";
 const LOOK_EVERY_MS = 2_000;
 /** The origin while no page of Bazhen's is shown, which no address has. */
 const NOWHERE = "";
-/**
- * What this computer's own page finds in its browser's name, and no other computer's: it may ask
- * the app to add one and, from 1.1 on, to open the page to manage them. A page that knows only of 1
- * finds that in 1.1 too.
- */
-const HOME_MARK = "BazhenComputers/1.1";
+/** What gives this computer's page the bridge, and is given to no other view. */
+const PRELOAD = fileURLToPath(new URL("./preload.cjs", import.meta.url));
 
 const CLOCK: Clock = {
   now: () => performance.now(),
@@ -41,7 +39,7 @@ export interface Tells {
   came(): void;
   /** It went where a click on one of its notifications takes it. */
   notified(): void;
-  /** A link of the app's own was followed, in this computer's page or in one of the app's. */
+  /** A link of the app's own was followed, in a page of the app's own in its view. */
   asked(asked: Asked): void;
 }
 
@@ -52,8 +50,8 @@ export interface Side {
   readonly spellcheck: boolean;
   /** Whether the page may have the browser's own `alert`, `confirm` and `prompt`. */
   readonly mayInterrupt: boolean;
-  /** Whether Bazhen's page may ask the app for something. The app's own pages always may. */
-  readonly mayAsk: boolean;
+  /** The script that runs before the page's own, with a way to the app; null for none. */
+  readonly preload: string | null;
   /** Whether it may open the person's browser now. */
   mayOpenOutside(): boolean;
   /** The pass to add to what the page asks at its own address. */
@@ -75,8 +73,8 @@ function openOutside(url: string): void {
 }
 
 /**
- * A view for one computer's page. The page gets what it gets in a browser and no more: main reads
- * its title, its colour and its address, and it can ask main for nothing but what `side` lets it.
+ * A view for one computer's page. The page gets what it gets in a browser and no more, but for
+ * what `side` has preloaded: main reads its title, its colour and its address.
  */
 export function pageView(side: Side, tells: Tells) {
   let origin = NOWHERE;
@@ -95,6 +93,7 @@ export function pageView(side: Side, tells: Tells) {
       spellcheck: side.spellcheck,
       disableDialogs: !side.mayInterrupt,
       ...(side.session !== null && { session: side.session }),
+      ...(side.preload !== null && { preload: side.preload }),
     },
   });
   const page = view.webContents;
@@ -147,7 +146,7 @@ export function pageView(side: Side, tells: Tells) {
     if (!event.isMainFrame) return;
     const asked = askedBy(event.url);
     // By what is in the window, not by `getURL`, which may name a page that is only on its way.
-    if (asked !== null && (side.mayAsk || isOwn(page.mainFrame.url))) tells.asked(asked);
+    if (asked !== null && isOwn(page.mainFrame.url)) tells.asked(asked);
     else if (place === "browser") outside(event.url);
   });
   page.on("will-redirect", (event) => {
@@ -213,6 +212,8 @@ export function pageView(side: Side, tells: Tells) {
 
   return {
     view,
+    /** Where Bazhen's page is; empty while the view holds a page of the app's own. */
+    origin: () => origin,
     /** Opens Bazhen's page at `at`, where in it the page was last. */
     open: (at: string) => {
       origin = at;
@@ -227,33 +228,58 @@ export function pageView(side: Side, tells: Tells) {
   };
 }
 
+/** What this computer's page tells besides what each page does. */
+export interface HomeTells extends Omit<Tells, "asked"> {
+  found(home: Home): void;
+  /** The person asked for a dialog that the page of an older Bazhen doesn't have. */
+  isOld(): void;
+}
+
+/** This computer's page, and the bridge to it. */
+export interface HomePage extends Pick<Bridge, "tell" | "open" | "drop"> {
+  readonly view: WebContentsView;
+}
+
 /** The page of the daemon on `socket`, this computer's and the person's own, whose id is `uid`. */
 export function openHome(
   { socket, uid, spellcheck }: { socket: string; uid: number; spellcheck: boolean },
-  tells: Tells & { found(home: Home): void },
-): WebContentsView {
+  tells: HomeTells,
+  asks: Asks,
+): HomePage {
   const pass = passFrom(socket, () => performance.now());
-  const { view, open, say } = pageView(
+  const { view, open, say, origin } = pageView(
     {
       session: null,
       spellcheck,
       mayInterrupt: true,
-      mayAsk: true,
+      preload: PRELOAD,
       mayOpenOutside: () => true,
       pass: pass.held,
-      refused: (origin) => void pass.refused(origin),
+      refused: (at) => void pass.refused(at),
       failed: () => following.failed(),
       stopped: () => following.stopped(),
       flooded: () => following.stopped(),
     },
-    tells,
+    // Its notices ask for nothing.
+    { ...tells, asked: () => undefined },
   );
   const page = view.webContents;
-  page.setUserAgent(`${page.getUserAgent()} ${HOME_MARK}`);
+  const bridge = bridgeTo(page, origin, asks, {
+    isOld: () => tells.isOld(),
+    after: (ms, run) => CLOCK.after(ms, run),
+  });
+  /** The notice in the view; null while Bazhen's page is. */
+  let said: Says | null = null;
   const following = follow({
     now: () => performance.now(),
-    open,
-    say: (what) => say(noticePage(what)),
+    open(at) {
+      said = null;
+      open(at);
+    },
+    say(what) {
+      said = what;
+      say(noticePage(what, bridge.isAwaited()));
+    },
   });
   const look = async () => {
     const found = await findPage(socket, uid);
@@ -266,5 +292,13 @@ export function openHome(
     setTimeout(() => void look(), LOOK_EVERY_MS);
   };
   void look();
-  return view;
+  return {
+    view,
+    tell: bridge.tell,
+    open(what) {
+      bridge.open(what);
+      if (said !== null) say(noticePage(said, true));
+    },
+    drop: bridge.drop,
+  };
 }

@@ -1,5 +1,6 @@
 import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
 import { type ReactNode, useEffect, useState } from "react";
+import { useAppComputers } from "../../host/hooks.ts";
 import { useComputers } from "../../subjects/computers.ts";
 import { useConfigFile } from "../../subjects/config.ts";
 import { useConnection } from "../../subjects/connection.ts";
@@ -34,6 +35,7 @@ export function WhenRead({ devices, presets, children }: WhenReadProps) {
     useComputers(),
     useKeys(),
   ];
+  const inApp = useAppComputers();
   const { link } = useConnection();
   /** Once drawn it stays, whatever is read again. */
   const [isDrawn, setDrawn] = useState(false);
@@ -44,7 +46,8 @@ export function WhenRead({ devices, presets, children }: WhenReadProps) {
   const isRead =
     views.every(({ status }) => status !== "loading") &&
     presets.status !== "loading" &&
-    (devices.devices !== null || devices.failed !== null);
+    (devices.devices !== null || devices.failed !== null) &&
+    (inApp === null || inApp.now !== null);
   const canBeRead = link === "connecting" || link === "up";
   if (!isDrawn && (isRead || !canBeRead)) setDrawn(true);
   return isDrawn ? children : <Skeleton label="Loading the settings" />;

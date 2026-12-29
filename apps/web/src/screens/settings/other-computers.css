@@ -1,6 +1,12 @@
-.other-computers {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-8);
+/* As the app brings it into sight: Add a computer beside it is taller, and would be cut off. */
+#other-computers-heading {
+  scroll-margin-block-start: var(--space-16);
+}
+
+.other-computers-away {
+  color: var(--color-tone-danger-fg);
+}
+
+.other-computers-away::after {
+  content: " · ";
 }

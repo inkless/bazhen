@@ -13,7 +13,7 @@ import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { type IncomingMessage, type Server, createServer } from "node:http";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { extname, join } from "node:path";
 import type { Duplex } from "node:stream";
 import { fileURLToPath } from "node:url";
 import {
@@ -62,17 +62,29 @@ export interface StandIn {
   adds(html: string): void;
   /** Has config.toml give the action that shows all projects these keys from now on. */
   binds(...chords: string[]): void;
+  /** Has its pages, from the next on, not know what the app gives them, as an older Bazhen's. */
+  ages(): void;
   /** Has what takes a device off its list send whoever asks on to `url`. */
   sendsOn(url: string): void;
   close(): Promise<void>;
 }
 
-/** A small server in the daemon's place, whose every path is a page but `/away`, which leaves. */
-export async function standIn(options: { port?: number; away?: string } = {}): Promise<StandIn> {
+/** The web app as `make web-build` left it. */
+const BUILT = fileURLToPath(new URL("../../apps/web/dist", import.meta.url));
+const KINDS: Readonly<Record<string, string>> = { css: "text/css", js: "text/javascript" };
+
+/**
+ * A small server in the daemon's place, whose every path is a page but `/away`, which leaves. With
+ * `isBuilt` that page is Bazhen's own, which finds no daemon behind it.
+ */
+export async function standIn(
+  options: { port?: number; away?: string; isBuilt?: boolean } = {},
+): Promise<StandIn> {
   const asked: string[] = [];
   const shown: (string | undefined)[] = [];
   let admitted: string | null = null;
   let added = "";
+  let listens = LISTENS;
   let elsewhere: string | null = null;
   let chords: string[] = [];
   const isLetIn = ({ headers }: IncomingMessage) =>
@@ -99,8 +111,17 @@ export async function standIn(options: { port?: number; away?: string } = {}): P
       response.writeHead(302, { location: options.away ?? "/" }).end();
       return;
     }
+    if (options.isBuilt === true) {
+      const { pathname } = new URL(request.url ?? "/", "http://localhost");
+      const file = join(BUILT, pathname);
+      const isFile = extname(pathname) !== "" && existsSync(file);
+      const kind = isFile ? KINDS[extname(pathname).slice(1)] : "text/html; charset=utf-8";
+      response.writeHead(200, { "content-type": kind ?? "application/octet-stream" });
+      response.end(readFileSync(isFile ? file : join(BUILT, "index.html")));
+      return;
+    }
     response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
-    response.end(PAGE + added);
+    response.end(PAGE + listens + added);
   });
   server.on("upgrade", (request: IncomingMessage, socket: Duplex) => {
     const accept = createHash("sha1")
@@ -111,6 +132,8 @@ export async function standIn(options: { port?: number; away?: string } = {}): P
         ? `HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`
         : "HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n",
     );
+    // What the page sent already has to be read, or the socket never ends, nor the server.
+    socket.resume();
   });
   const port = await listening(server, options.port ?? 0);
   return {
@@ -126,6 +149,9 @@ export async function standIn(options: { port?: number; away?: string } = {}): P
     },
     binds(...given) {
       chords = given;
+    },
+    ages() {
+      listens = "";
     },
     sendsOn(url) {
       elsewhere = url;
@@ -163,6 +189,24 @@ const PAGE = `<!doctype html>
     if (!held.includes(event.key)) window.keys.push([...held, event.key].join("+"));
   });
 </script>`;
+
+/** Hears the app as Bazhen's page does, where the app gave it the means. */
+const LISTENS = `<script>
+  window.openings = [];
+  window.bazhenDesktop?.listen({
+    computers: (now) => (window.computers = now),
+    open: (what) => window.openings.push(what),
+  });
+</script>`;
+
+/** What the app gives this computer's page, as `apps/electron/src/desktop-bridge.ts` has it. */
+interface Bridge {
+  add(destination: string, name: string | null): Promise<unknown>;
+  edit(id: string, name: string, destination: string): Promise<unknown>;
+  giveUp(): Promise<void>;
+  move(id: string, to: number): Promise<void>;
+  remove(id: string): Promise<void>;
+}
 
 /** The app, started, its window's page, and what it asked the system for. */
 export interface Desktop {
@@ -240,6 +284,12 @@ declare global {
   var drawn: { colours: string[]; titles: string[] };
   /** In the stand-in's page: the chords it was given. */
   var keys: string[];
+  /** In this computer's page: what the app gives it, and in no other. */
+  var bazhenDesktop: Bridge | undefined;
+  /** In the stand-in's page: the computers as the app told them last. */
+  var computers: { others: { id: string; name: string; isAway: boolean }[] } | undefined;
+  /** In the stand-in's page: the dialogs the app asked it to open. */
+  var openings: unknown[];
 }
 
 export const test = playwrightTest.extend<DesktopOptions & { desktop: Launcher }>({

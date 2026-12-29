@@ -242,9 +242,9 @@ hide an applier bug.
 One build runs in a tab and in Electron. Everything that differs sits behind one interface,
 `Host`, made at startup and handed down with the stores. The browser's column is
 `browserHost()`, but for key bindings and deep links, which wait for the shell's router; the
-Electron column is _(planned)_: today's window has no bridge, so the page in it runs on
-`browserHost()` too, and main does what it can from outside (§6, _Today_). A page of another computer
-never gets one:
+Electron column is _(planned)_: today's window has a bridge for the list of computers alone
+(`host.computers`), so for all else the page in it runs on `browserHost()` too, and main does what it
+can from outside (§6, _Today_). A page of another computer never gets one:
 
 | Capability              | Browser                                               | Electron                                                  |
 | ----------------------- | ----------------------------------------------------- | --------------------------------------------------------- |
@@ -269,8 +269,8 @@ daemon shows none: the desktop app alone does.
 ## 6. The desktop app
 
 **Today** `apps/electron` is a window onto a daemon that already runs, on Linux and on a Mac, and
-the rest of this section is _(planned)_. It is a main process alone, with no preload, no bridge
-and no message from the page:
+the rest of this section is _(planned)_. It is a main process, and a preload for this computer's
+page alone, which takes and gives nothing but the list of computers:
 
 - It finds the daemon by its Unix socket, at the default place alone, and only a socket that is the
   person's own. `/v1/health` over it names the page (`page`), whatever its port, and says the version
@@ -312,14 +312,18 @@ and no message from the page:
   (`client.ts`). All else in the page goes on as out of sight. Main asks the strip, its own page,
   whether it is visible, and never a page of another computer, which could hold back the others'
   alerts.
-- The strip that switches between them, the form that adds one, the page to manage them and the
-  notices are pages of main's own, with no script and nothing to load. What a person presses there
-  is a link of the scheme `bazhen-app:`, which main follows and lets no page go to. This computer's
-  page may ask by one for the form, and by another for the page to manage them (`manage-page.ts`),
-  and for nothing else: it learns of no computer there, and what is moved or removed is asked for in
-  main's page alone, and so is what is changed of it (`edit-form.ts`). It knows what it may ask by a
-  mark in its user agent, `BazhenComputers/1` for the form and `1.1` for both. No other computer's
-  page may ask.
+- The strip that switches between them and the notices are pages of main's own, with no preload, no
+  script and nothing to load. What a person presses there is a link of the scheme `bazhen-app:`, which
+  main follows and lets no page go to.
+- The computers are added, edited, ordered and removed in this computer's Settings. For that its page
+  alone gets `window.bazhenDesktop` (`preload.cts`), a function for each thing it may ask. Main tells
+  it the list and which dialog the strip asked for, and hears it on that view's own `ipc`, never on
+  `ipcMain`, which hears every page (`bridge.ts`). At each call it checks that the top frame asks, at
+  the address main opened, and that what is asked can be read. What is typed after ssh is checked in
+  main, whatever the page says. No other computer's page, no frame and no notice gets or hears any of
+  it. An app from before this opened pages of its own, and says so by a mark in its user agent,
+  `BazhenComputers/1`: there Settings asks for a newer app. A page from before this never listens, and
+  then the app asks for a newer Bazhen.
 - The page runs in Chromium's sandbox, in an isolated context, held to that origin. Links and pages
   elsewhere go to the browser, http(s) only, and a redirect elsewhere is refused. A file of the
   notebook at its own address goes to the browser too, as it would take Bazhen's place. The page may
@@ -431,8 +435,8 @@ named by its process, so the app launched normally is the human. Launched from i
 terminal it would be that agent, which gets no pass, and so can open no stream.
 
 **Processes and baseline.** Main (windows, the Mac's menu, tray, notifications, deep links,
-proving and starting the daemon), one sandboxed renderer per page, a preload bridge of about
-eight typed calls for this computer's page alone. No Node in the renderer and no PTY in Electron. Context isolation, sandbox,
+proving and starting the daemon), one sandboxed renderer per page, a preload bridge of a few
+typed calls for this computer's page alone. No Node in the renderer and no PTY in Electron. Context isolation, sandbox,
 navigation and redirects pinned to the daemon's origin, new windows denied, http(s) links to the
 OS browser, a permission handler allowing notifications and clipboard writes, every IPC message's
 sender frame checked, and fuses in release builds. Starting the daemon is main's alone, never the

@@ -69,7 +69,7 @@ export function schemeOf(ground: string): keyof typeof LOOK {
   return 0.299 * red + 0.587 * green + 0.114 * blue > 140 ? "light" : "dark";
 }
 
-/** The rules that have the strip and the form go with the page's `ground`, a colour as #rrggbb. */
+/** The rules that have the strip go with the page's `ground`, a colour as #rrggbb. */
 export function onGround(ground: string): string {
   const scheme = schemeOf(ground);
   return `:root { color-scheme: ${scheme}; --ground: ${ground}; --text: ${LOOK[scheme].text};
@@ -102,4 +102,4 @@ span, small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-c
 .add b { border-style: dashed; background: none; font: 400 16px/1 var(--sans); margin-bottom: 0; }`;
 
 /** The strip's page. What it holds is put in it after, as it changes. */
-export const stripPage = (): string => ownPage("", STYLE, { title: "Computers" });
+export const stripPage = (): string => ownPage("", STYLE, "Computers");

@@ -11,9 +11,6 @@ import {
   turnedAwayRow,
 } from "../../subjects/computers.fixture.ts";
 import { fakeSubjects, wireId } from "../../subjects/subjects.fixture.ts";
-import { fakeHost } from "../../host/host.fixture.ts";
-import { HostContext } from "../../host/hooks.ts";
-import type { Host } from "../../host/host.ts";
 import { MessageComputers } from "./MessageComputers.tsx";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -27,16 +24,12 @@ afterEach(() => {
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
 
 /** The section over a daemon that serves `body`, and answers each action with `answer`. */
-async function open(
-  body: ViewBody,
-  answer?: (path: string) => unknown,
-  host: Host = fakeHost().host,
-) {
+async function open(body: ViewBody, answer?: (path: string) => unknown) {
   const fake = fakeSubjects(answer, () => ({ body }));
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   roots.push(root);
   const section = createElement(fake.Provide, null, createElement(MessageComputers));
-  act(() => root.render(createElement(HostContext, { value: host }, section)));
+  act(() => root.render(section));
   await settle();
   return () => fake.sent.flatMap((sent) => (sent.type === "act" ? [[sent.path, sent.body]] : []));
 }
@@ -210,20 +203,6 @@ describe("the other computers in Settings", () => {
       null,
       expect.stringMatching(/<b>mac<\/b>, on <img src=x>.*laptop, on <i>x<\/i>/),
     ]);
-  });
-
-  it("says in the desktop app alone that the app's own computers are another list", async () => {
-    const { host } = fakeHost();
-    const seen: boolean[] = [];
-    for (const on of ["browser", "desktop"] as const) {
-      await open(computersBody([connected]), undefined, {
-        ...host,
-        platform: { ...host.platform, host: on },
-      });
-      seen.push(document.body.textContent.includes("This list is for messages alone"));
-      document.body.replaceChildren();
-    }
-    expect(seen).toEqual([false, true]);
   });
 
   it("says why a press did nothing, and that nobody knows where no answer came", async () => {

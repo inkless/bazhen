@@ -1,6 +1,8 @@
 import type { StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
 import { ShownOnce } from "@bazhen/web-ui/story-kit.tsx";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { desktopComputer, desktopComputers, fakeBridge } from "../../host/app-computers.fixture.ts";
+import type { DesktopBridge } from "../../host/desktop-bridge.ts";
 import { DeviceContext } from "../../shell/device-settings.ts";
 import { fakeDevice } from "../../shell/device-settings.fixture.ts";
 import { ProjectsProvider } from "../../shell/project.tsx";
@@ -27,13 +29,14 @@ interface OverProps {
   readonly kept?: number;
   /** What the views hold that aren't empty. */
   readonly bodies?: Parameters<typeof serveSettings>[0];
+  readonly bridge?: DesktopBridge;
 }
 
 /**
  * The screen over a device of the story's own, so it never changes this one's settings; `kept`
  * shells don't answer a change of the theme.
  */
-function Over({ stored, kept = 0, bodies }: OverProps) {
+function Over({ stored, kept = 0, bodies, ...app }: OverProps) {
   const [{ store }] = useState(() => fakeDevice(stored));
   return (
     <FakeApp
@@ -42,6 +45,7 @@ function Over({ stored, kept = 0, bodies }: OverProps) {
         return path === "/v1/presets" ? PRESETS : { kept: shells(kept) };
       }}
       serve={serveSettings(bodies)}
+      {...app}
     >
       <DeviceContext value={store}>
         <ProjectsProvider>
@@ -117,6 +121,20 @@ export const Outside = () => (
         computerRow({ name: "devbox", ssh: "devbox" }),
         heldRow("unreachable", { waiting: 2 }),
       ]),
+    }}
+  />
+);
+
+const { bridge: BRIDGE } = fakeBridge(
+  desktopComputers(desktopComputer("mac"), desktopComputer("box", { isAway: true })),
+);
+
+/** In the desktop app, whose own list of computers stands beside those for messages. */
+export const InTheDesktopApp = () => (
+  <Over
+    bridge={BRIDGE}
+    bodies={{
+      computers: computersBody([computerRow({ name: "devbox", ssh: "devbox" })]),
     }}
   />
 );

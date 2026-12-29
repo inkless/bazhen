@@ -1,7 +1,6 @@
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { ConfirmDialog } from "@bazhen/web-ui/ConfirmDialog.tsx";
 import { type RefObject, useRef, useState } from "react";
-import { useHost } from "../../host/hooks.ts";
 import {
   type ComputerRow,
   type Computers,
@@ -36,7 +35,6 @@ const NONE: Computers = {
  */
 export function MessageComputers() {
   const read = useComputers();
-  const isDesktop = useHost().platform.host === "desktop";
   const heading = useRef<HTMLHeadingElement>(null);
   if (read.status === "loading") return null;
   const { problem, mayAct, calledThere, computers, turnedAway } = read.data ?? NONE;
@@ -49,11 +47,10 @@ export function MessageComputers() {
         Messages to other computers
       </h2>
       <p>
-        Agents here and on these computers can write to each other, over your own <code>ssh</code>.
-        Name one in config.toml, then press Connect here.
-        {isDesktop &&
-          " This list is for messages alone. To open a computer in this app, add it under Other computers."}
+        Let agents here and on your other computers write to each other, over your own{" "}
+        <code>ssh</code>.
       </p>
+      <p>Name a computer in config.toml, then press Connect here.</p>
       {!mayAct && failed === null && <p>Only a paired device can change these.</p>}
       {failed !== null && (
         <p role="alert" className="settings-problem">

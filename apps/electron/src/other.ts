@@ -74,7 +74,8 @@ export async function openOther(
         session: partition,
         spellcheck,
         mayInterrupt: false,
-        mayAsk: false,
+        // It learns nothing of the app and asks it for nothing.
+        preload: null,
         mayOpenOutside: () => isShown && hand.take(),
         pass: () => (door.isHeld() ? line.pass() : null),
         refused: () => line.refused(),

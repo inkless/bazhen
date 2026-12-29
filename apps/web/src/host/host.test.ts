@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { desktopComputers, fakeBridge } from "./app-computers.fixture.ts";
 import { browserHost, isDesktop, osOf } from "./host.ts";
 
 /** The test's page, titled "Bazhen", with notifications only if `shown` gives them. */
@@ -132,14 +133,17 @@ describe("browserHost", () => {
     ]).toEqual([["badge", "copy", "download", "openExternal"], true, "unsupported"]);
   });
 
-  it("tells what the app can do for other computers by the version of its mark", () => {
+  it("has the desktop app's computers only where the app gave the page a bridge, or is older", () => {
     const win = page();
-    const agent = vi.spyOn(win.navigator, "userAgent", "get");
-    const can = ["", " BazhenComputers/1", " BazhenComputers/1.1"].map((mark) => {
-      agent.mockReturnValue(`Chrome/150.0.0.0${mark}`);
-      return [...browserHost(win).capabilities].filter((one) => /Computers?$/.test(one));
-    });
-    expect(can).toEqual([[], ["addComputer"], ["addComputer", "manageComputers"]]);
+    const agent = vi.spyOn(win.navigator, "userAgent", "get").mockReturnValue("Electron/45.8.2");
+    const inOther = browserHost(win).computers;
+    agent.mockReturnValue("Electron/45.8.2 BazhenComputers/1.1");
+    const inOlder = browserHost(win).computers;
+    Object.assign(win, { bazhenDesktop: fakeBridge(desktopComputers()).bridge });
+    agent.mockReturnValue("Electron/45.8.2");
+    const { computers } = browserHost(win);
+    Reflect.deleteProperty(win, "bazhenDesktop");
+    expect([inOther, inOlder, typeof computers]).toEqual([null, "older", "object"]);
   });
 
   it("copies a text, or one still to come, which it asks the browser for at once", async () => {
