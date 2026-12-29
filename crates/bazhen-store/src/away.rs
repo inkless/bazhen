@@ -55,8 +55,10 @@ pub struct ComputerLink {
     pub destination: String,
     /// The computer that answered; none until one has.
     pub computer: Option<HostId>,
-    /// Another that answered there since and was refused, as its Bazhen may be a new one: the
-    /// human can accept it ([`Writer::connect_computer`]).
+    /// The one that answered before `destination` was another; none once one has answered since.
+    pub before: Option<HostId>,
+    /// Another that answered there since and was refused, as its Bazhen may be a new one, or that is
+    /// known here by another way: the human can accept it ([`Writer::connect_computer`]).
     pub instead: Option<OtherComputer>,
 }
 
@@ -107,11 +109,22 @@ impl Computers {
             .or_else(|| computer_name(computer.host.split('.').next().unwrap_or_default()))
     }
 
+    /// Whether the computer `id`, which answers at `link` for the first time, is known here already
+    /// by another way: the human connected it as another, or it connects by itself. Not where only
+    /// what `link` is reached by changed.
+    #[must_use]
+    pub fn is_known_elsewhere(&self, link: &ComputerLink, id: &HostId) -> bool {
+        link.computer.is_none()
+            && link.before.as_ref() != Some(id)
+            && self.known.iter().any(|computer| computer.id == *id)
+    }
+
     /// What `computer` goes by here. What the human connected it as is always its own, and it goes by
     /// what it says it is called where that is no other's: the name of none the human connected, nor
-    /// what one of those says. A computer that connected by itself has only what it says, and that
-    /// must be nobody's: neither the name of a computer the human connected, which answered there,
-    /// nor what any other known one says it is called. So it never takes a name another goes by.
+    /// what any other known one says. A computer that connected by itself has only what it says, and
+    /// that must be nobody's: neither the name of a computer the human connected, which answered
+    /// there, nor what any other known one says it is called. It keeps a name it had first: one the
+    /// human connected that says it later goes by what they connected it as.
     ///
     /// # Errors
     ///
@@ -126,11 +139,19 @@ impl Computers {
                     && (link.is_some() || other.computer.is_some())
                     && other.name.is(own)
             });
+            let says =
+                |other: &OtherComputer| self.own_name(other).is_some_and(|name| name.is(own));
+            // It is known by that name already: nobody had it as it was let in.
+            let had_first = link.is_none()
+                && self
+                    .known
+                    .iter()
+                    .any(|known| known.id == computer.id && says(known));
             connected
                 || self.known.iter().any(|other| {
                     other.id != computer.id
-                        && (link.is_none() || self.link_to(&other.id).is_some())
-                        && self.own_name(other).is_some_and(|other| other.is(own))
+                        && says(other)
+                        && !(had_first && self.link_to(&other.id).is_some())
                 })
         };
         match (own, link) {
@@ -371,16 +392,18 @@ impl Reads<'_> {
         let links = self
             .0
             .prepare(
-                "SELECT name, destination, computer_id, instead_id, instead_name, instead_host
+                "SELECT name, destination, computer_id, instead_id, instead_name, instead_host,
+                   before_id
                  FROM computer_links ORDER BY name",
             )?
             .query_map((), |row| {
-                let (answered, instead): (Option<String>, Option<String>) =
-                    (row.get(2)?, row.get(3)?);
+                let (answered, instead, before): (Option<String>, Option<String>, Option<String>) =
+                    (row.get(2)?, row.get(3)?, row.get(6)?);
                 Ok(ComputerLink {
                     name: computer(row, 0)?,
                     destination: row.get(1)?,
                     computer: answered.map(|_| host(row, 2)).transpose()?,
+                    before: before.map(|_| host(row, 6)).transpose()?,
                     instead: instead
                         .map(|_| {
                             Ok::<_, rusqlite::Error>(OtherComputer {
@@ -693,6 +716,8 @@ impl Writer<'_> {
             "INSERT INTO computer_links (name, destination, connected_at) VALUES (?1, ?2, ?3)
              ON CONFLICT (name) DO UPDATE SET connected_at = excluded.connected_at,
                name = excluded.name,
+               before_id = iif(destination = excluded.destination, before_id,
+                 coalesce(computer_id, before_id)),
                computer_id = iif(destination = excluded.destination, computer_id, NULL),
                instead_id = iif(destination = excluded.destination, instead_id, NULL),
                instead_name = iif(destination = excluded.destination, instead_name, NULL),
@@ -819,14 +844,15 @@ impl Writer<'_> {
     /// `SQLite`'s.
     pub fn link_answered(&self, link: &ComputerName, computer: &HostId) -> rusqlite::Result<()> {
         self.connection().execute(
-            "UPDATE computer_links SET computer_id = ?, instead_id = NULL, instead_name = NULL,
-               instead_host = NULL WHERE name = ?",
+            "UPDATE computer_links SET computer_id = ?, before_id = NULL, instead_id = NULL,
+               instead_name = NULL, instead_host = NULL WHERE name = ?",
             (computer.as_str(), link.as_str()),
         )?;
         Ok(())
     }
 
-    /// Records that `computer` answered where the human connected another as `link`, and was refused.
+    /// Records that `computer` answered at `link` and was refused: the human connected another there,
+    /// or this one is known here by another way.
     ///
     /// # Errors
     ///

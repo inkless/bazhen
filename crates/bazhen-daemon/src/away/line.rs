@@ -393,8 +393,8 @@ enum Unrecorded {
 }
 
 /// Records the computer that greeted, as the one the human connected as `link` where this end
-/// dialled it. One that is refused isn't recorded, but where another was connected: then the link
-/// keeps which one it was, for the human to accept.
+/// dialled it. One that is refused isn't recorded, but where another was connected, or this one is
+/// known by another way: then the link keeps which one it was, for the human to accept.
 fn record(
     w: &StoreWriter<'_>,
     computer: &OtherComputer,
@@ -420,6 +420,11 @@ fn record(
     {
         w.link_answered_by_another(name, computer)?;
         let why = "another Bazhen answers there than the one that was connected";
+        return refused("another_computer", why);
+    }
+    if computers.is_known_elsewhere(link, &computer.id) {
+        w.link_answered_by_another(name, computer)?;
+        let why = "that Bazhen is known here by another way, and the human must accept it first";
         return refused("another_computer", why);
     }
     w.computer_greeted(computer)?;

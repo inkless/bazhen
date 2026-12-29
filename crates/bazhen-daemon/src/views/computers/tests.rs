@@ -26,6 +26,7 @@ fn link(called: &str, computer: Option<u8>) -> ComputerLink {
         name: name(called),
         destination: format!("my-{called}"),
         computer: computer.map(id),
+        before: None,
         instead: None,
     }
 }

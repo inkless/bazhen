@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { byItself, computerRow, heldRow } from "../../subjects/computers.fixture.ts";
-import { nameOf, notDone, standingOf, triesOf, waitingOf } from "./computer-words.ts";
+import { wireId } from "../../subjects/subjects.fixture.ts";
+import { nameOf, notDone, saysItIs, standingOf, triesOf, waitingOf } from "./computer-words.ts";
 
 describe("standingOf", () => {
   it.each([
@@ -14,9 +15,19 @@ describe("standingOf", () => {
     [byItself({ state: "away" }), "Not connected now. It connects to this computer by itself."],
     [heldRow("not_running"), "Bazhen isn't running on mac."],
     [heldRow("no_bazhen", { name: null }), "No Bazhen was found on mac.local. Install it there."],
+    [heldRow("another_computer"), "Another Bazhen answers there now than the one you connected."],
   ])("says how %o stands", (row, said) => {
     expect(standingOf(row)).toBe(said);
   });
+});
+
+it("says of another that answers in one's place which it says it is", () => {
+  const instead = { id: wireId("host", 2), name: null, host: "laptop.local" };
+  const row = heldRow("another_computer", { instead });
+  expect(standingOf(row, saysItIs(row, [row, byItself()]))).toBe(
+    "Another Bazhen answers there now than the one you connected. It says it is laptop, which connects to this one by itself.",
+  );
+  expect(saysItIs(row, [row, computerRow()])).toBeNull();
 });
 
 describe("triesOf", () => {

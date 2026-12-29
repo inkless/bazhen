@@ -57,6 +57,13 @@ const alerts = () => [...document.querySelectorAll("[role=alert]")].map((el) => 
 
 const connected = computerRow({ state: "connected", isConnectedTo: true });
 
+/** What makes an entry nothing answered at yet one where the computer `n`, known here, does. */
+const answers = (n: number) => ({
+  computerId: null,
+  host: null,
+  instead: { id: wireId("host", n), name: "dev", host: "dev.local" },
+});
+
 /** What an action answers that failed with `code`, or with none where no answer came. */
 const failing = (code: string | null, message: string) => () =>
   Promise.reject(
@@ -118,6 +125,38 @@ describe("the other computers in Settings", () => {
       ["/v1/computers/mac/connect", { ssh: "my-mac" }],
       ["/v1/computers/mini/connect", { ssh: "my-mini", accepts: instead.id }],
       ["/v1/computers/off/retry", {}],
+    ]);
+  });
+
+  it("says which other one the computer at an entry says it is, and accepts it by one press", async () => {
+    const dev = computerRow({
+      name: "dev",
+      state: "connected",
+      isConnectedTo: true,
+      computerId: wireId("host", 5),
+    });
+    const acted = await open(
+      computersBody([
+        dev,
+        heldRow("another_computer", { name: "mac", ...answers(5) }),
+        heldRow("another_computer", { name: "mini", ...answers(2) }),
+        heldRow("another_computer", { name: "old", ...answers(8) }),
+        byItself(),
+      ]),
+    );
+    await press("Accept, mac");
+    const [, mac, mini, old] = said();
+    expect(mac).toContain(
+      "The computer that answers there says it is dev, which you connected already.If they are one computer, press Accept, or take one of the two out of config.toml. If they are two, don't: this one would then get dev's messages.",
+    );
+    expect(mini).toContain(
+      "says it is laptop, which connects to this one by itself.If they are one computer, press Accept. If they are two, don't: this one would then get laptop's messages.",
+    );
+    expect(old).toContain(
+      "says it is one Bazhen here knew already.That one is dev, on dev.local. Accept it if it is the one you mean.",
+    );
+    expect(acted()).toEqual([
+      ["/v1/computers/mac/connect", { ssh: "my-mac", accepts: wireId("host", 5) }],
     ]);
   });
 

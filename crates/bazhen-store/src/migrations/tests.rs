@@ -1410,3 +1410,45 @@ fn lists_what_was_sent_to_other_computers_before_it_was_read_by_agent() {
         )
     );
 }
+
+#[test]
+fn keeps_every_computer_the_human_connected_as_it_was_before_an_entry_kept_the_one_before() {
+    let upgrade = "2026-12-28-computer-links-before";
+    crate::fixture::upgrades_through("2026-12-28-computer-links-before");
+    let before = MIGRATIONS.iter().position(|m| m.name == upgrade).unwrap();
+    let dir = crate::testing::TempDir::new("computer-links-before");
+    let path = dir.db("bazhen.db");
+    drop(crate::Store::open_with(&path, MIGRATIONS.get(..before).unwrap()).unwrap());
+    let db = Connection::open(&path).unwrap();
+    db.execute_batch(
+        "INSERT INTO computers (id, name, host, greeted_at) VALUES
+           ('host_01900000000070008000000000000001', 'Mac', 'mac', 't');
+         INSERT INTO computer_links (name, destination, connected_at, computer_id) VALUES
+           ('mac', 'my-mac', 't', 'host_01900000000070008000000000000001'),
+           ('box', 'my-box', 't', NULL);",
+    )
+    .unwrap();
+    drop(db);
+    let store = crate::Store::open(&path).unwrap();
+    let links = store.reads().computers().unwrap().links;
+    let links: Vec<_> = links
+        .iter()
+        .map(|link| {
+            let answered = link.computer.as_ref().map(ToString::to_string);
+            (
+                link.name.as_str(),
+                link.destination.as_str(),
+                answered,
+                link.before.is_some(),
+            )
+        })
+        .collect();
+    let mac = Some("host_01900000000070008000000000000001".to_owned());
+    assert_eq!(
+        links,
+        [
+            ("box", "my-box", None, false),
+            ("mac", "my-mac", mac, false)
+        ]
+    );
+}

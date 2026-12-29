@@ -74,6 +74,34 @@ export const NeedsYou = () => (
   />
 );
 
+/** Entries whose computer says it is another one here: one connected, and one that connects by itself. */
+export const SaysItIsAnother = () => (
+  <Served
+    body={computersBody([
+      computerRow({
+        name: "devbox",
+        ssh: "ada@devbox.example",
+        state: "connected",
+        isConnectedTo: true,
+        computerId: wireId("host", 5),
+        host: "devbox.local",
+      }),
+      heldRow("another_computer", {
+        computerId: null,
+        host: null,
+        instead: { id: wireId("host", 5), name: "Devbox", host: "devbox.local" },
+      }),
+      heldRow("another_computer", {
+        name: "studio",
+        computerId: null,
+        host: null,
+        instead: { id: wireId("host", 2), name: "Laptop", host: "laptop.local" },
+      }),
+      byItself(),
+    ])}
+  />
+);
+
 /** One that connects by itself and isn't there now, and one refused as it goes by the same name. */
 export const NotLetIn = () => (
   <Served body={computersBody([byItself({ state: "away", waiting: 1 })], [turnedAwayRow()])} />
