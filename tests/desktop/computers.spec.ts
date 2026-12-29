@@ -56,14 +56,11 @@ const readIn = <T>(page: Page, read: () => T): Promise<T | null> =>
     throw error;
   });
 
-/** The page of the app whose title is `title`, once there is one. */
-const pageOf = (app: ElectronApplication, title: string) =>
-  found(async () => {
-    for (const page of app.windows())
-      if ((await readIn(page, () => document.title)) === title) return page;
-    return null;
-  });
-const strip = (app: ElectronApplication) => pageOf(app, "Computers");
+/** In the address of the app's strip of computers, which holds the whole page. */
+const STRIP = encodeURIComponent("<title>Computers</title>");
+/** The strip, found with no page asked for anything: one in an endless loop would never answer. */
+const strip = (app: ElectronApplication) =>
+  found(() => app.windows().find((page) => page.url().includes(STRIP)) ?? null);
 /** The page of a Bazhen that the app gives its bridge, or the first of those it doesn't. */
 const bridged = ({ app }: Desktop, has: boolean) =>
   found(async () => {
