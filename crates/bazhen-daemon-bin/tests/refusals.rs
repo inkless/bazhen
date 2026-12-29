@@ -134,3 +134,84 @@ fn check_names_every_mistake_in_the_config_and_makes_nothing_in_the_home() {
     assert_eq!(names(&home.0), ["config", "run"]);
     assert_eq!(names(&config), ["config.toml", "keys.toml"]);
 }
+
+/// What the example plugin jira-links prints where Jira names a ticket's status `status`, by a curl
+/// that stands in for the real one.
+fn labelled(home: &Home, status: &str) -> Res<String> {
+    use std::os::unix::fs::PermissionsExt as _;
+    let private = |path: &std::path::Path, text: &str, mode: u32| -> Res<()> {
+        std::fs::write(path, text)?;
+        Ok(std::fs::set_permissions(
+            path,
+            std::fs::Permissions::from_mode(mode),
+        )?)
+    };
+    let config = home.0.join(".config");
+    std::fs::create_dir_all(&config)?;
+    let key = config.join("jira-links");
+    private(&key, "user = \"me@example.com:made-up-token\"\n", 0o600)?;
+    let issue = serde_json::json!({"key": "LK-1", "fields": {"status": {"name": status}}});
+    let answer = serde_json::json!({"issues": [issue]});
+    std::fs::write(home.0.join("answer"), answer.to_string())?;
+    let curl = "#!/bin/sh\ncat >/dev/null\ncat \"${0%/*}/answer\"\n";
+    private(&home.0.join("curl"), curl, 0o755)?;
+    let link = home.0.join("given");
+    let id = "link_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d";
+    let address = "https://tickets.example.com/browse/LK-1";
+    let given = serde_json::json!({"id": id, "address": address});
+    std::fs::write(&link, given.to_string())?;
+    let shipped = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../docs/examples/plugins/jira-links/links.sh");
+    // It asks nothing of the site it comes with.
+    let text = std::fs::read_to_string(shipped)?;
+    let script = home.0.join("links.sh");
+    let own = "\nsite=https://tickets.example.com\n";
+    let text = text.replace("\nsite=https://example.atlassian.net\n", own);
+    private(&script, &text, 0o755)?;
+    let path = format!("{}:{}", home.0.display(), std::env::var("PATH")?);
+    let output = Command::new(script)
+        .env_clear()
+        .env("HOME", &home.0)
+        .env("PATH", path)
+        .stdin(std::fs::File::open(link)?)
+        .output()?;
+    if !output.status.success() {
+        return Err(String::from_utf8(output.stderr)?.into());
+    }
+    Ok(String::from_utf8(output.stdout)?)
+}
+
+#[test]
+fn check_links_takes_what_jira_links_prints_of_a_status_of_any_name() {
+    let home = Home::new("jira").unwrap();
+    let text = |status: &str| {
+        let printed = labelled(&home, status).unwrap();
+        let (code, said) = check_links(&home, &printed).unwrap();
+        let usable = format!("lines that can be used: {}\n", printed.lines().count());
+        assert_eq!((code, said), (Some(0), usable), "{status:?}: {printed}");
+        let line = printed.lines().next()?;
+        let line: serde_json::Value = serde_json::from_str(line).unwrap();
+        Some(line["labels"][0]["text"].as_str().unwrap().to_owned())
+    };
+    for (status, label) in [
+        ("In progress", "In progress"),
+        ("\"Won't\" fix \\ $(x) `y`", "\"Won't\" fix \\ $(x) `y`"),
+        (
+            "Pr\u{fc}fung \u{2705}\u{fe0f}",
+            "Pr\u{fc}fung \u{2705}\u{fe0f}",
+        ),
+        (
+            " a\nb\t\u{202e}c\u{2028}d\u{200b}e\u{a0}f\u{e0041}g",
+            "a b c d e f g",
+        ),
+        (&"x".repeat(41), &"x".repeat(40)),
+        (&"\u{1f600}".repeat(41), &"\u{1f600}".repeat(40)),
+        (
+            &format!("{} yz", "x".repeat(39)),
+            &format!("{} ", "x".repeat(39)),
+        ),
+    ] {
+        assert_eq!(text(status).as_deref(), Some(label), "{status:?}");
+    }
+    assert_eq!(text(" \u{200b}\n"), None);
+}

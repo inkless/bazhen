@@ -190,6 +190,8 @@ ARG RUSTUP_VERSION
 ARG FISH_VERSION=4.0.2-1
 # ss, which the soak names the process at the other end of the daemon's sockets with.
 ARG IPROUTE2_VERSION=6.15.0-1
+# What the example plugin jira-links reads JSON with, which its tests run.
+ARG JQ_VERSION=1.7.1-6+deb13u4
 # The two computers' suite (tests/computers/other.sh): the other computer's sshd, and what moves
 # its daemon's clock.
 ARG OPENSSH_VERSION=1:10.0p1-7+deb13u4
@@ -205,7 +207,7 @@ RUN echo "man-db man-db/auto-update boolean false" | debconf-set-selections \
   && apt-get update \
   && apt-get install -y --no-install-recommends "fish=${FISH_VERSION}" zsh libpcre2-32-0 \
     "neovim=${NEOVIM_VERSION}" "less=${LESS_VERSION}" "man-db=${MAN_DB_VERSION}" \
-    "htop=${HTOP_VERSION}" "rustup=${RUSTUP_VERSION}" "iproute2=${IPROUTE2_VERSION}" \
+    "htop=${HTOP_VERSION}" "rustup=${RUSTUP_VERSION}" "iproute2=${IPROUTE2_VERSION}" "jq=${JQ_VERSION}" \
     "openssh-client=${OPENSSH_VERSION}" "openssh-server=${OPENSSH_VERSION}" \
     "libfaketime=${FAKETIME_VERSION}" \
   && rm -rf /var/lib/apt/lists/* \

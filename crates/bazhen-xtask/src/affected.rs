@@ -49,12 +49,14 @@ const FULL_FILES: [&str; 11] = [
 
 /// Folders whose change runs everything. xtask is a crate, but it builds and runs every gate. A
 /// script is placed by `SCRIPTS` instead.
-const FULL_DIRS: [&str; 5] = [
+const FULL_DIRS: [&str; 6] = [
     ".cargo/",
     ".config/",
     ".github/",
     "standards/",
     "crates/bazhen-xtask/",
+    // The CLI writes them: `bazhen plugins example`. The tests of each run it.
+    "docs/examples/plugins/",
 ];
 
 /// Prose: no build, server or browser reads it, but the readers in `READERS` may. The agents'
@@ -1350,6 +1352,7 @@ mod tests {
             ("tests/other/a.spec.ts", "tests/e2e/a.spec.ts"),
             ("docs/a.ts", "docs/a.md"),
             ("docs/examples/links-github.sh", "docs/examples/a.sh"),
+            ("docs/examples/plugins/a/b.sh", "docs/examples/b.sh"),
             ("site/a.MTS", "site/a.html"),
             ("sub/README.md", "README.md"),
             ("LICENSE", "LICENSE-MIT"),
@@ -2430,7 +2433,7 @@ mod tests {
 
     /// Includes that leave their crate: `(file, included, why)`, a folder ending in `/` for each
     /// file in it.
-    const INCLUDES_OUT: [(&str, &str, &str); 6] = [
+    const INCLUDES_OUT: [(&str, &str, &str); 7] = [
         (
             "crates/bazhen-protocol/src/id/files.rs",
             "packages/protocol/schema/",
@@ -2455,6 +2458,11 @@ mod tests {
             "crates/bazhen/src/daemon_verbs.rs",
             "docs/examples/links-github.sh",
             "of FULL_FILES, so its change runs everything",
+        ),
+        (
+            "crates/bazhen/src/plugins.rs",
+            "docs/examples/plugins/",
+            "of FULL_DIRS, so its change runs everything",
         ),
         (
             "crates/bazhen/tests/cli/reach.rs",

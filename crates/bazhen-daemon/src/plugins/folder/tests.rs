@@ -278,3 +278,22 @@ fn a_files_text_is_shown_by_its_length_alone() {
     assert!(shown.contains("text: 6"), "{shown}");
     assert!(!shown.contains("s3cret"), "{shown}");
 }
+
+/// Its `[links]` is checked by the layer that brings the part, so here any value of its keys is.
+#[test]
+fn the_example_jira_links_can_be_used_and_holds_two_files() {
+    let links = PluginPart {
+        name: "links",
+        keys: &["every_minutes", "patterns"],
+        check: |_| Ok(()),
+    };
+    let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/examples/plugins");
+    let folder = examples.canonicalize().unwrap().join("jira-links");
+    let plugin = plugin_in("jira-links", &folder, &[], &[links]);
+    let holds = plugin.map(|plugin| {
+        let files: Vec<_> = plugin.files.into_keys().collect();
+        (plugin.parts[0].run.clone(), files, plugin.passed_over)
+    });
+    let files = vec!["links.sh".to_owned(), ABOUT.to_owned()];
+    assert_eq!(holds, Ok(("links.sh".to_owned(), files, Vec::new())));
+}

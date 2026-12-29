@@ -81,3 +81,75 @@ pages = ["website/status.html"]
 
 A mistake here doesn't stop Bazhen from starting. `bazhen config check` names it, and Reload refuses the file
 until it is mended.
+
+## An example: how Jira tickets stand
+
+`jira-links` puts a ticket's status on each link to it, in Jira's own words: "In progress". It is for Jira in
+the cloud, at an address like `https://example.atlassian.net`. A Jira your company hosts itself signs in
+another way, and isn't covered. As with any plugin, Bazhen can't run it yet, but you can set it up and test it
+in a terminal.
+
+It needs `curl` and `jq`. If one isn't installed, the script says which.
+
+1. **Write it into your plugins:**
+
+   ```sh
+   bazhen plugins example jira-links
+   ```
+
+   It says where the folder is, and never writes over one that is there. The files are
+   [plugin.toml](examples/plugins/jira-links/plugin.toml) and
+   [links.sh](examples/plugins/jira-links/links.sh).
+
+2. **Put your site's address in both files,** in place of `https://example.atlassian.net`: in `plugin.toml`
+   under `patterns`, where `/browse/*` stays behind it, and in `links.sh` after `site=`. Until you change
+   `links.sh`, the script asks nothing and says so. With only `links.sh` changed, no ticket gets a label.
+
+3. **Make a token** at <https://id.atlassian.com/manage-profile/security/api-tokens>, with **Create API
+   token**. Take one without scopes: one with scopes needs another address, and doesn't work here. It lasts a
+   year unless you choose less, and never more than 365 days. Copy it at once, as Atlassian shows it only
+   then.
+
+4. **Put it in a file only you can read.** Make the file first, so that nobody can read it at any moment:
+
+   ```sh
+   mkdir -p ~/.config
+   touch ~/.config/jira-links
+   chmod 600 ~/.config/jira-links
+   ```
+
+   Then open it in an editor and write one line, with the email you sign in to Jira with, a colon and the
+   token:
+
+   ```
+   user = "you@example.com:your-api-token"
+   ```
+
+   The token belongs in no file of the plugin: Bazhen will show you those. If the file is missing, holds
+   anything else or can be read by others, the script asks Jira nothing and says what to do.
+
+5. **Test it** with the address of a ticket of yours in place of the one here. This asks your Jira:
+
+   ```sh
+   echo '{"id":"link_01900000000070008000000000000000","address":"https://example.atlassian.net/browse/LK-1"}' |
+     ~/.config/bazhen/plugins/jira-links/links.sh
+   ```
+
+   It prints a line with the label. If it prints nothing, the address in `links.sh` isn't the one in your
+   link, or Jira doesn't show you that ticket. Put `| bazhen tasks links check` behind it, and Bazhen says
+   whether it can use the line.
+
+The token goes to the site in `links.sh` and nowhere else, whatever address is on a task. The script asks
+only for the tickets' status, up to 100 of them in one call.
+
+What you may see later:
+
+- **The colour** comes from the category Jira puts each status in: to do is grey, in progress blue, done
+  green. Atlassian's published description doesn't list the names a script gets for these, so a grey label
+  can also mean one that this script doesn't know.
+- **Labels that no longer change** can mean that the token has ended. Jira then either refuses it, and the
+  script says so with error 401, or answers as to a stranger, without your tickets, and the script says
+  nothing. Make a new token and put it in the file.
+- **A single ticket without a label** is gone, or your account may not see it, or it moved to another project
+  and has a new key there. Link its new address then.
+- **A label you set by hand** on such a link is replaced by the status. The link's name stays.

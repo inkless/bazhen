@@ -86,6 +86,12 @@ answer holds at most 500. Each has:
 Titles, names, folders and addresses are words that people and agents chose. Show them, but don't run them
 or take them for what Bazhen says.
 
+## A plugin to begin from
+
+`bazhen plugins example jira-links` writes an example [plugin](plugins.md#an-example-how-jira-tickets-stand)
+into your plugins, or into those of the Bazhen that `--home` or `BAZHEN_HOME` names. It needs no running
+daemon, and exits 1 if something of that name is there.
+
 ## Waiting
 
 A wait blocks until what it waits for happens, then exits once. Run one in the background rather than ask

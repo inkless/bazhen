@@ -1,8 +1,8 @@
 //! `bazhen <namespace> <verb>`: the daemon's command-line client. It holds no logic of the
 //! daemon's: every verb is a call to the daemon's API over its Unix socket, except `start` and
-//! `config check`, which run the daemon's own program, and `terminals attach`, which holds a
-//! terminal's stream open over that socket. Only the verbs whose object is Bazhen itself (`start`,
-//! `stop`, `status`, `doctor`) have no namespace.
+//! `config check`, which run the daemon's own program, `plugins example`, which writes files, and
+//! `terminals attach`, which holds a terminal's stream open over that socket. Only the verbs whose
+//! object is Bazhen itself (`start`, `stop`, `status`, `doctor`) have no namespace.
 //!
 //! Its decoders are public so the fuzz targets in `fuzz/` can reach them.
 
@@ -21,6 +21,7 @@ pub mod mcp;
 mod opencode;
 mod out;
 mod paths;
+mod plugins;
 mod printers;
 mod projects;
 #[cfg(test)]
@@ -349,6 +350,7 @@ pub(crate) fn usage() -> String {
         TASKS_USAGE,
         INBOX_USAGE,
         PRESETS_USAGE,
+        plugins::PLUGINS_USAGE,
         SHELLS_USAGE,
         PROJECTS_USAGE,
         WORKTREES_USAGE,
@@ -361,11 +363,12 @@ pub(crate) fn usage() -> String {
 }
 
 /// Each namespace, with the usage a verb it doesn't have is answered with.
-const NAMESPACES: [(&str, &str); 15] = [
+const NAMESPACES: [(&str, &str); 16] = [
     ("agents", AGENTS_USAGE),
     ("tasks", TASKS_USAGE),
     ("inbox", INBOX_USAGE),
     ("presets", PRESETS_USAGE),
+    ("plugins", plugins::PLUGINS_USAGE),
     ("shells", SHELLS_USAGE),
     ("projects", PROJECTS_USAGE),
     ("worktrees", WORKTREES_USAGE),
@@ -419,6 +422,7 @@ enum Handler {
     ConfigCheck,
     Links,
     ConfigApply,
+    PluginExample,
     /// The agent verbs as MCP tools, for a Codex thread.
     Mcp,
     /// opencode for one agent, in its terminal.
@@ -430,8 +434,8 @@ enum Handler {
 fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
     use Handler::{
         ApproverOff, Attach, ConfigApply, ConfigCheck, Devices, Doctor, EnvRefresh, Fleet, Follow,
-        Lifecycle, Links, Mcp, Opencode, Pair, Projects, Remote, RemoteMail, Screen, Shells,
-        Spending, Start, Status, Stop, Wait, Worktrees,
+        Lifecycle, Links, Mcp, Opencode, Pair, PluginExample, Projects, Remote, RemoteMail, Screen,
+        Shells, Spending, Start, Status, Stop, Wait, Worktrees,
     };
     Some(match (p.word(0)?, p.word(1)) {
         ("mcp", _) => (Mcp, 0),
@@ -459,6 +463,7 @@ fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
         ("tasks", Some("wait")) => (Wait(waits::Noun::Task), 1),
         ("inbox", Some("escalate" | "withdraw")) => (Fleet(INBOX_USAGE), 1),
         ("presets", None | Some("list")) => (Fleet(PRESETS_USAGE), 0),
+        ("plugins", Some("example")) => (PluginExample, 0),
         ("shells", None | Some("list" | "open" | "close")) => (Shells, 0),
         (
             "projects",
@@ -487,7 +492,7 @@ fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
 fn most_words(handler: Handler, p: &args::Parsed) -> Option<(usize, &'static str)> {
     use Handler::{
         ApproverOff, ConfigApply, ConfigCheck, Devices, Doctor, EnvRefresh, Links, Mcp, Opencode,
-        Pair, Remote, RemoteMail, Start, Status, Stop,
+        Pair, PluginExample, Remote, RemoteMail, Start, Status, Stop,
     };
     match handler {
         Mcp => Some((1, mcp::MCP_USAGE)),
@@ -497,6 +502,7 @@ fn most_words(handler: Handler, p: &args::Parsed) -> Option<(usize, &'static str
         ApproverOff => Some((2, APPROVER_USAGE)),
         ConfigCheck | ConfigApply => Some((2, CONFIG_USAGE)),
         Links => Some((3, TASKS_USAGE)),
+        PluginExample => Some((3, plugins::PLUGINS_USAGE)),
         Pair => Some((2, DEVICES_USAGE)),
         Remote | RemoteMail => Some((2, REMOTE_USAGE)),
         Devices => match p.word(1) {
@@ -597,7 +603,11 @@ fn run(args: Vec<OsString>, out: &mut Out) -> Exit {
     // These reach no socket: they hand `--home` to the daemon's program, or need no daemon.
     let own_program = matches!(
         handler,
-        Handler::Start | Handler::ConfigCheck | Handler::Links | Handler::Opencode
+        Handler::Start
+            | Handler::ConfigCheck
+            | Handler::Links
+            | Handler::PluginExample
+            | Handler::Opencode
     );
     let inputs = inputs(p.value("home"), !own_program);
     let socket = match paths::socket(&inputs, paths::same_socket) {
@@ -649,6 +659,7 @@ fn dispatch(
         Handler::Start => Ok(daemon_verbs::start(v, DAEMON_USAGE, out)),
         Handler::ConfigCheck => Ok(daemon_verbs::config_check(v, out)),
         Handler::Links => Ok(daemon_verbs::links(v, TASKS_USAGE, out)),
+        Handler::PluginExample => Ok(plugins::example(v, out)),
         Handler::Stop => daemon_verbs::stop(daemon, out),
         Handler::Status => daemon_verbs::status(daemon, out),
         Handler::Doctor => daemon_verbs::doctor(daemon, out),
