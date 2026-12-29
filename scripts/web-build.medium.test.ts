@@ -278,6 +278,17 @@ describe("apps/web's build, for what an agent changed", () => {
     expect(licences).toMatch(/^react \S+ \(MIT\)\n\nMIT License\n/m);
   });
 
+  it("ships the licences of the grammars it colours code by, and none without a licence", () => {
+    const { licences } = built("web");
+    expect(licences).toMatch(/^Files: .*\brust\.json\b/m);
+    expect(licences).toMatch(
+      /^The grammar terraform, whose source is at https:\S+\n\nFiles: .*\n.*\nSPDX: +MPL-2\.0\n/m,
+    );
+    expect(licences).toMatch(/^The grammar toml, from https:\S+\n\n# Installation\n/m);
+    expect(licences).toMatch(/^The grammar yaml, from https:\S+\n\nThe MIT License \(MIT\)\n/m);
+    expect(licences).not.toMatch(/glsl/i);
+  });
+
   it("ships the licences of the icons and colours it has from others", () => {
     const { licences } = built("web");
     expect(licences).toMatch(/^The icons \(design\/icons\)\n\nISC License\n/m);

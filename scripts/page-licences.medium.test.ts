@@ -1,8 +1,9 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { copiedLicences, packageLicence } from "./page-licences.ts";
+import { checkGrammars, copiedLicences, packageLicence } from "./page-licences.ts";
 
 let scratch = "";
 beforeEach(() => {
@@ -47,4 +48,15 @@ it("gives the licences of the icons and of each theme, and stops at a theme with
   ]);
   put("design/tokens/themes/three/README.md", "none");
   await expect(copiedLicences(scratch)).rejects.toThrow("design/tokens/themes/three has neither");
+});
+
+it("stops when Shiki's grammars aren't those whose licences we have", () => {
+  const shikis = fileURLToPath(
+    new URL("../apps/web/node_modules/@shikijs/langs/dist/rust.mjs", import.meta.url),
+  );
+  expect(() => checkGrammars(new Map([["rust", shikis]]))).not.toThrow();
+  put("rust.mjs", readFileSync(shikis, "utf8").replace("source.rust", "source.rust2"));
+  expect(() => checkGrammars(new Map([["rust", join(scratch, "rust.mjs")]]))).toThrow(
+    /^Shiki's rust isn't tm-grammars'.* move tm-grammars to the version our Shiki was built from/,
+  );
 });

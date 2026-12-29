@@ -8,7 +8,13 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { filesHash } from "@bazhen/protocol/id";
 import type { Plugin, ProxyOptions } from "vite";
-import { copiedLicences, packageLicence } from "./page-licences.ts";
+import {
+  checkGrammars,
+  copiedLicences,
+  grammarLicences,
+  packageLicence,
+  shikiGrammars,
+} from "./page-licences.ts";
 import { packed } from "./page-pack.ts";
 import { answer, refuseUpgrade, servesHere } from "./vite-loopback.ts";
 import { isClosedSocketError } from "./vite-proxy-log.ts";
@@ -140,8 +146,8 @@ export const packageOf = (module: string): string | null =>
 export const LICENCES = "licences.txt";
 
 /**
- * Ships, as `LICENCES`, the licence of each package with code in the build, and of the icons and
- * colours copied from others, as they ask. A licence that isn't allowed stops the build.
+ * Ships, as `LICENCES`, the licence of each package with code in the build, of the grammars code is
+ * coloured by, and of the icons and colours copied from others, as they ask. A licence that isn't allowed stops the build.
  */
 export const shipLicences = (): Plugin => ({
   name: "bazhen:licences",
@@ -152,7 +158,18 @@ export const shipLicences = (): Plugin => ({
     );
     const folders = new Set(modules.flatMap((module) => packageOf(module) ?? []));
     const licences = await Promise.all([...folders].map(packageLicence));
-    const all = [...new Set(licences)].toSorted().concat(await copiedLicences());
+    const grammars = new Map(
+      modules.flatMap((module) => {
+        const name = /\/@shikijs\/langs\/dist\/([^/]+)\.mjs$/.exec(module)?.[1];
+        return name === undefined ? [] : [[name, module] as const];
+      }),
+    );
+    checkGrammars(grammars);
+    const all = [
+      ...[...new Set(licences)].toSorted(),
+      ...grammarLicences([...grammars.keys()].toSorted(), shikiGrammars()),
+      ...(await copiedLicences()),
+    ];
     const source = `${all.join(`\n\n${"-".repeat(80)}\n\n`)}\n`;
     this.emitFile({ type: "asset", fileName: LICENCES, source });
   },

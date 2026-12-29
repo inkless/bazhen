@@ -12,7 +12,7 @@ import {
   quietClosedSockets,
   shipLicences,
 } from "../../scripts/vite-plugins.ts";
-import { changesLanguages, webPublicDir } from "../../scripts/web-public.ts";
+import { changesLanguages, emptyGlsl, webPublicDir } from "../../scripts/web-public.ts";
 import { galleryConfig, galleryPort, sendHome } from "./src/dev/gallery.ts";
 
 // A second dev server of this app, as the browser suite runs beside a daemon it restarts, needs a
@@ -63,8 +63,13 @@ export default defineConfig(({ mode }) => ({
   // theme takes the theme where it is used, not where it is declared, so tests would see colours the
   // app never shows.
   css: { transformer: "lightningcss" },
-  // Shiki's list of every language gives way to the app's own, shorter one.
-  resolve: { alias: [{ find: /^shiki\/langs$/, replacement: changesLanguages }] },
+  resolve: {
+    alias: [
+      // Shiki's list of every language gives way to the app's own, shorter one.
+      { find: /^shiki\/langs$/, replacement: changesLanguages },
+      { find: /^\.\/glsl\.mjs$/, replacement: emptyGlsl },
+    ],
+  },
   server: {
     host: "127.0.0.1",
     port,

@@ -13,3 +13,8 @@ export const webPublicDir = fileURLToPath(new URL("../apps/web/public/", import.
 export const changesLanguages = fileURLToPath(
   new URL("../apps/web/src/screens/agent/changes/languages.ts", import.meta.url),
 );
+
+/** What takes the place of Shiki's grammar for GLSL. */
+export const emptyGlsl = fileURLToPath(
+  new URL("../apps/web/src/screens/agent/changes/empty-glsl.ts", import.meta.url),
+);
