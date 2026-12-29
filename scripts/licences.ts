@@ -129,21 +129,32 @@ const ENTITIES: Readonly<Record<string, string>> = {
   nbsp: " ",
 };
 
-/** What `html` says, without its tags. */
-export const asText = (html: string): string =>
-  html
-    .replaceAll(/<(style|script|head)\b.*?<\/\1>/gs, "")
-    .replaceAll(/<[^>]*>/g, "")
-    .replaceAll(/&#(x?)([\da-f]+);/gi, (_, hex: string, n: string) =>
-      String.fromCodePoint(Number.parseInt(n, hex === "" ? 10 : 16)),
-    )
-    .replaceAll(/&([a-z]+);/g, (whole, name: string) => ENTITIES[name] ?? whole)
+/** A tag with its name, a character by its number or its name, or what stands between them. */
+const HTML = /<(\/?[a-z!][^\s>]*)[^>]*>|&#(x?)([\da-f]+);|&([a-z]+);|[^<&]+|[<&]/gi;
+
+/** What `html` says, without its tags and its head, read once from its start to its end. */
+export function asText(html: string): string {
+  let text = "";
+  let inHead = false;
+  for (const [whole, tag, hex, number, name] of html.matchAll(HTML)) {
+    if (tag !== undefined) {
+      if (tag === "head" || tag === "/head") inHead = tag === "head";
+    } else if (inHead) {
+      continue;
+    } else if (number !== undefined) {
+      text += String.fromCodePoint(Number.parseInt(number, hex === "" ? 10 : 16));
+    } else {
+      text += (name === undefined ? undefined : ENTITIES[name]) ?? whole;
+    }
+  }
+  return text
     .replaceAll(/[ \t]+$/gm, "")
     .replaceAll(/\n{3,}/g, "\n\n")
     .trim();
+}
 
 /** The licences of Rust's own library, which is in every program, as its toolchain brings them. */
-function rustLicences(): string {
+export function rustLicences(): string {
   const root = execFileSync("rustc", ["--print", "sysroot"], {
     cwd: ROOT,
     encoding: "utf8",
