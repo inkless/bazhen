@@ -132,6 +132,8 @@ export async function standIn(
         ? `HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`
         : "HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n",
     );
+    // What the page sent already has to be read, or the socket never ends, nor the server.
+    socket.resume();
   });
   const port = await listening(server, options.port ?? 0);
   return {

@@ -310,6 +310,24 @@ test("has this computer's page open what the person asks for in the strip", asyn
   await expect.poll(() => openings(running)).toEqual([{ what: "add" }, { what: "edit", id: ID }]);
 });
 
+test("takes no link of the app's own from this computer's page either", async ({ desktop }) => {
+  const { running } = await beside(desktop);
+  const { app, page } = running;
+  await add(running);
+  const other = await otherPage(running);
+  await press(await strip(app), "PC");
+  await expect.poll(() => isSeen(running, page)).toBe(true);
+  const at = page.url();
+  for (const link of ["add", "manage", `show?whom=${ID}`, `edit?whom=${ID}`]) {
+    await page.evaluate((to) => {
+      location.href = `bazhen-app:${to}`;
+    }, link);
+    await page.waitForTimeout(200);
+  }
+  expect([await isSeen(running, page), await isSeen(running, other)]).toEqual([true, false]);
+  expect([page.url(), await openings(running), await running.opened()]).toEqual([at, [], []]);
+});
+
 test("opens it once Bazhen on this computer runs, and not after the person went on", async ({
   desktop,
 }) => {
