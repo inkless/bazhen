@@ -24,7 +24,7 @@ export function wellWords(status: StreamStatus): string | null {
   }
   if (status.why === "closed") return "The terminal has closed.";
   return status.why === "refused"
-    ? `The daemon refused this view: ${status.message}`
+    ? `This terminal can't be shown: ${status.message}`
     : "The daemon sent something this page can't read. Reload the page to try again.";
 }
 

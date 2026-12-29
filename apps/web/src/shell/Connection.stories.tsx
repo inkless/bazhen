@@ -20,6 +20,9 @@ const Up = fakeSubjects().Provide;
 const cut = fakeSubjects();
 cut.down();
 const Cut = cut.Provide;
+const other = fakeSubjects();
+other.anotherBuild(true);
+const Other = other.Provide;
 
 /** The page can't reach Bazhen. */
 export const CantReach = () => (
@@ -37,4 +40,13 @@ export const Updated = () => (
       <ConnectionBanner renewal={DUE} />
     </Head>
   </Up>
+);
+
+/** The newer page's daemon speaks another protocol, so this page's terminals have stopped. */
+export const TerminalsStopped = () => (
+  <Other>
+    <Head>
+      <ConnectionBanner renewal={DUE} />
+    </Head>
+  </Other>
 );

@@ -769,7 +769,11 @@ describe("the start form while the person reads what presets say", () => {
     seen.push(line());
     openPage({ name: "settings" });
     seen.push(line());
-    expect(seen).toEqual(["Bazhen was updated.Reload", "", "Bazhen was updated.Reload"]);
+    expect(seen).toEqual([
+      "Bazhen was updated. Reload to use the new version.Reload",
+      "",
+      "Bazhen was updated. Reload to use the new version.Reload",
+    ]);
   });
 
   it("is dropped once the person goes anywhere else", () => {

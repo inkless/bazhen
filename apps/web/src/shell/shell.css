@@ -385,8 +385,46 @@ body {
   min-inline-size: 0;
 }
 
+/* That Bazhen was updated is something to do, so it stands out from all else at the page's head. */
+.bz-shell-banner-due {
+  --color-focus-ring: var(--color-on-accent);
+
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.bz-shell-banner-due > .button {
+  border-color: var(--color-on-accent);
+  background: var(--color-on-accent);
+  color: var(--color-accent);
+}
+
+.bz-shell-banner-due > .button[data-hovered] {
+  color: var(--color-accent-hover);
+}
+
+.bz-shell-banner-due > .icon-button {
+  border-color: transparent;
+  background: none;
+  color: inherit;
+}
+
+.bz-shell-banner-due > .icon-button[data-hovered] {
+  background: var(--color-accent-hover);
+  color: inherit;
+}
+
+/* On a phone only the words that say the most, so that the banner stays one row. */
+@container banner (width < 600px) {
+  .bz-shell-banner-more {
+    display: none;
+  }
+}
+
 /* It stays in view as the centre scrolls under it. */
 .bz-shell-banner-slot {
+  container: banner / inline-size;
   position: sticky;
   inset-block-start: 0;
   z-index: 1;

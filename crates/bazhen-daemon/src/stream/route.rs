@@ -45,10 +45,9 @@ const MOST_LAST_FRAMES: usize = 1024;
 const MOST_LAST_BYTES: usize = STREAM_FRAME_MAX_BYTES;
 const LAST_WITHIN: Duration = Duration::from_secs(1);
 
-/// What a view from another build is told.
-pub(crate) const ANOTHER_PAGE: &str = "this page is from another build of Bazhen than the daemon. \
-     Reload. If this comes back, run bazhen stop, then bazhen start, on Bazhen's computer. \
-     Agents keep running.";
+/// What a view from another build is told. Where a reload doesn't mend it, the page itself says to
+/// start the daemon again.
+pub(crate) const ANOTHER_PAGE: &str = "Bazhen was updated. Reload the page.";
 
 /// The hub, as the route drives it.
 pub(crate) trait Views: Send + Sync + 'static {
@@ -1172,15 +1171,6 @@ mod tests {
                 .await;
             assert_eq!(pong, Ok(StreamServerFrame::Pong));
         });
-    }
-
-    #[test]
-    fn tells_a_page_from_another_build_to_reload_then_restart_the_daemon() {
-        let steps = ["Reload.", "bazhen stop", "bazhen start"].map(|step| ANOTHER_PAGE.find(step));
-        assert!(
-            steps.iter().all(Option::is_some) && steps.is_sorted(),
-            "{ANOTHER_PAGE}"
-        );
     }
 
     // Sandbox-only by name alone: it serves a view through serve, whose closes of the socket the

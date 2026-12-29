@@ -65,7 +65,10 @@ test("a page asks to be reloaded when the restarted daemon refuses its terminal'
 }) => {
   let upgraded = false;
   await answerHealth(page, () => upgraded);
-  const refusal = JSON.stringify({ type: "error", message: "this page is from another build" });
+  const refusal = JSON.stringify({
+    type: "error",
+    message: "Bazhen was updated. Reload the page.",
+  });
   const sockets = await passSockets(page, (url) =>
     upgraded && url.includes("/v1/terminals/") ? refusal : null,
   );
@@ -135,6 +138,13 @@ for (const size of [
     const height = (await line(page).boundingBox())?.height;
     expect(await heightsOf(page)).toEqual([0, height]);
     expect(height).toBeLessThan(40);
+    // Reload and × stand at the line's end, whatever room its words leave.
+    const box = await line(page).boundingBox();
+    const close = await line(page).getByRole("button", { name: "Close" }).boundingBox();
+    const reload = await line(page).getByRole("button", { name: "Reload" }).boundingBox();
+    const endOf = (at: typeof box) => (at?.x ?? 0) + (at?.width ?? 0);
+    expect(endOf(box) - endOf(close)).toBeLessThan(16);
+    expect((close?.x ?? 0) - endOf(reload)).toBeLessThan(16);
 
     await line(page).getByRole("button", { name: "Close" }).click();
     await expect(line(page)).toHaveCount(0);
