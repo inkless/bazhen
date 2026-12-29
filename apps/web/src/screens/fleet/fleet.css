@@ -181,6 +181,44 @@
   color: var(--color-text-muted);
 }
 
+/* With a mouse the pin is a button, over the one that opens the agent. It is larger than its picture
+   but takes no more room, so the line is as it is without it. */
+.agent-line-pin:has(+ .agent-line-unpin) {
+  display: none;
+}
+
+.agent-line-unpin {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  margin: calc((var(--size-icon-sm) - var(--size-control-sm)) / 2);
+}
+
+.agent-line-unpin > .button {
+  color: var(--color-text-muted);
+}
+
+.agent-line-unpin > .button[data-hovered] {
+  border-color: var(--color-border);
+  background: var(--color-surface-rail);
+  color: var(--color-text);
+}
+
+.agent-line-unpin .icon {
+  width: var(--size-icon-sm);
+  height: var(--size-icon-sm);
+}
+
+@media (pointer: coarse) {
+  .agent-line-pin:has(+ .agent-line-unpin) {
+    display: inline-flex;
+  }
+
+  .agent-line-unpin {
+    display: none;
+  }
+}
+
 .agent-line-delta {
   flex: none;
   color: var(--color-text-muted);

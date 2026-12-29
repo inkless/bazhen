@@ -4,7 +4,7 @@ import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RailLists } from "../../shell/RailLists.tsx";
 import { NOW, ago, fleetLine } from "./fleet.fixture.ts";
-import { FleetList, type FleetListProps } from "./FleetList.tsx";
+import { FleetList, type FleetListProps, type Unpinned } from "./FleetList.tsx";
 import type { FleetRow } from "./line.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -17,6 +17,7 @@ afterEach(() => {
 
 const onOpen = () => undefined;
 const onRename = () => Promise.resolve(null);
+const onUnpin = () => undefined;
 
 /** Draws the list, and draws it again with what `show` changes. */
 function draw(
@@ -35,7 +36,7 @@ function draw(
         createElement(
           RailLists,
           { ways },
-          createElement(FleetList, { ...all, ...line, onRename, ...props, ...over }),
+          createElement(FleetList, { ...all, ...line, onRename, onUnpin, ...props, ...over }),
         ),
       ),
     );
@@ -64,8 +65,8 @@ const watched = (line: FleetRow, drawn: string[]): FleetRow => ({
 const marked = (container: HTMLElement) =>
   container.querySelector<HTMLElement>('.agent-line-open[tabindex="0"]') ?? container;
 
-/** Presses `button` as a mouse or the keyboard does. */
-const press = (button: HTMLElement | null, by: string) =>
+/** Presses `button` as a mouse or the keyboard does, the `nth` time in a row at one place. */
+const press = (button: HTMLElement | null, by: string, nth = 1) =>
   act(() => {
     if (by === "keyboard") {
       const key = { key: "Enter", bubbles: true, cancelable: true };
@@ -76,8 +77,11 @@ const press = (button: HTMLElement | null, by: string) =>
     }
     const pointer = { bubbles: true, pointerId: 1, pointerType: by, width: 1, height: 1 };
     button?.dispatchEvent(new PointerEvent("pointerdown", { ...pointer, button: 0 }));
+    // As a browser does, it gives focus to what is pressed, unless the page prevents it.
+    const down = new MouseEvent("mousedown", { bubbles: true, cancelable: true, detail: nth });
+    if (button?.dispatchEvent(down) === true) button.focus();
     button?.dispatchEvent(new PointerEvent("pointerup", { ...pointer, button: 0 }));
-    button?.dispatchEvent(new PointerEvent("click", { ...pointer, detail: 1 }));
+    button?.dispatchEvent(new PointerEvent("click", { ...pointer, detail: nth }));
   });
 
 /** Each list in `container`: what names it, and its agents. */
@@ -91,6 +95,10 @@ const listsIn = (container: HTMLElement) =>
 const byName = ({ project }: FleetRow) => ({ id: project ?? "", name: project ?? "" });
 
 const pin = (id: string) => fleetLine(id, { pinned: true });
+
+/** The pin's button on the line of agent `id`. */
+const pinOf = (container: HTMLElement, id: string) =>
+  container.querySelector<HTMLElement>(`[data-agent="${id}"] .agent-line-unpin button`);
 
 describe("FleetList", () => {
   it("heads its project's agents with its name and how many there are, in the daemon's order", () => {
@@ -345,5 +353,91 @@ describe("FleetList", () => {
     show({ agents: [c, b, a], liveCount: 3 });
     seen.push(texts(".agent-line-title"), texts(".fleet-list-head button").length);
     expect(seen).toEqual([["@a", "@b"], 1, ["@c", "@b", "@a"], 0]);
+  });
+
+  it("moves an agent unpinned here to its place at once, though the rail is pointed at", () => {
+    const [a, b, c] = [fleetLine("a"), fleetLine("b"), fleetLine("c")];
+    const { container, show, texts, point } = draw({ agents: [pin("a"), pin("b"), c] });
+    const drawn = () => [texts(".agent-line-title"), texts(".fleet-list-head button").length];
+    point("pointerover");
+    press(pinOf(container, "a"), "mouse");
+    const seen = [drawn()];
+    show({ agents: [pin("b"), c, a] });
+    seen.push(drawn());
+    // Unpinned elsewhere, its line stays under the pointer as any does.
+    show({ agents: [c, a, b] });
+    expect([...seen, drawn()]).toEqual([
+      [["@a", "@b", "@c"], 0],
+      [["@b", "@c", "@a"], 0],
+      [["@b", "@c", "@a"], 1],
+    ]);
+  });
+
+  it("goes on holding other changes while an unpin isn't through", () => {
+    const asked = vi.fn<(agent: Unpinned) => void>();
+    const agents = [pin("a"), pin("b")];
+    const { container, show, texts, point } = draw({ agents, onUnpin: asked });
+    point("pointerover");
+    press(pinOf(container, "a"), "mouse");
+    show({ agents: agents.toReversed() });
+    expect([
+      asked.mock.calls.length,
+      texts(".agent-line-title"),
+      texts(".fleet-list-head button"),
+    ]).toEqual([1, ["@a", "@b"], ["1 update held while you look · Re-sort"]]);
+  });
+
+  it("asks for no move any more once an unpin was refused and the pointer has left", () => {
+    const asked = vi.fn<(agent: Unpinned) => void>();
+    const [b, c] = [fleetLine("b"), fleetLine("c")];
+    const { container, show, texts, point } = draw({ agents: [pin("a"), b, c], onUnpin: asked });
+    point("pointerover");
+    press(pinOf(container, "a"), "mouse");
+    point("pointerout");
+    point("pointerover");
+    show({ agents: [b, c, fleetLine("a")] });
+    expect([asked.mock.calls.length, texts(".agent-line-title")]).toEqual([1, ["@a", "@b", "@c"]]);
+  });
+
+  it("does nothing at the second click of a double click on a pin, whatever has moved under it", () => {
+    const asked: string[] = [];
+    const ways = {
+      onOpen: (id: string) => void asked.push(`open ${id}`),
+      onUnpin: ({ id }: Unpinned) => void asked.push(`unpin ${id}`),
+    };
+    const { container, show } = draw({ agents: [pin("a"), pin("b"), fleetLine("c")], ...ways });
+    press(pinOf(container, "a"), "mouse");
+    show({ agents: [pin("b"), fleetLine("a"), fleetLine("c")] });
+    press(pinOf(container, "b"), "mouse", 2);
+    press(container.querySelector('[data-agent="b"] .agent-line-open'), "mouse", 2);
+    const [seen, focused] = [[...asked], document.activeElement];
+    press(container.querySelector('[data-agent="c"] .agent-line-open'), "mouse", 1);
+    press(container.querySelector('[data-agent="c"] .agent-line-open'), "mouse", 2);
+    expect([seen, focused, asked.slice(seen.length)]).toEqual([
+      ["unpin a"],
+      document.body,
+      ["open c", "open c"],
+    ]);
+  });
+
+  it("leaves focus on the line that had it as its pin is pressed and the line moves", () => {
+    const asked = vi.fn<(agent: Unpinned) => void>();
+    const { container, show } = draw({ agents: [pin("a"), pin("b")], onUnpin: asked });
+    const line = container.querySelector<HTMLElement>('[data-agent="a"] .agent-line-open');
+    act(() => line?.focus());
+    press(pinOf(container, "a"), "mouse");
+    show({ agents: [pin("b"), fleetLine("a")] });
+    expect([asked.mock.calls.length, document.activeElement === line]).toEqual([1, true]);
+  });
+
+  it("gives focus to the agent's line as the pin that a screen reader pressed goes", () => {
+    const { container, show } = draw({ agents: [pin("a"), pin("b")] });
+    const button = pinOf(container, "b");
+    press(button, "keyboard");
+    show({ agents: [pin("a"), fleetLine("b")] });
+    expect([button?.isConnected, document.activeElement?.getAttribute("aria-label")]).toEqual([
+      false,
+      "agent b, working",
+    ]);
   });
 });

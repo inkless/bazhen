@@ -1,5 +1,5 @@
 import { Button } from "@bazhen/web-ui/Button.tsx";
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { type MouseEvent, useCallback, useId, useLayoutEffect, useRef, useState } from "react";
 import { RailHead, useStartFirst } from "../../shell/RailLists.tsx";
 import { type PresetBook, definitionOf } from "../../subjects/presets.ts";
 import { RenameAgentForm } from "../agent/RenameAgent.tsx";
@@ -22,6 +22,9 @@ type LineProps = {
 /** A project whose agents are under a heading of their own. */
 export type FleetGroup = { readonly id: string; readonly name: string };
 
+/** The agent whose pin was pressed. */
+export type Unpinned = Pick<FleetRow, "id" | "label">;
+
 export type FleetListProps = LineProps & {
   /** The project they are of, or what all of them are called. */
   project: string;
@@ -34,6 +37,8 @@ export type FleetListProps = LineProps & {
   liveCount: number | null;
   /** Gives why the name is refused, or null once `agent` is renamed. */
   onRename: (agent: FleetRow, name: string) => Promise<string | null>;
+  /** One function across draws, as `onOpen`. */
+  onUnpin: (agent: Unpinned) => void;
 };
 
 /** The rail's agents: the live ones of one project, or of all under a heading each. */
@@ -44,6 +49,7 @@ export function FleetList({
   read,
   liveCount,
   onRename,
+  onUnpin,
   ...lineProps
 }: FleetListProps) {
   const id = useId();
@@ -71,6 +77,24 @@ export function FleetList({
     setKeyed(byKeyboard && isInside() && document.activeElement !== list);
   }, [keys, isKeyed]);
 
+  /** Whether the last click here was on a pin: a second one in a row lands on what moved there. */
+  const isUnpinned = useRef(false);
+  const { unpinning } = shown;
+  const unpin = useCallback(
+    (agent: Unpinned) => {
+      isUnpinned.current = true;
+      unpinning(agent.id);
+      onUnpin(agent);
+    },
+    [unpinning, onUnpin],
+  );
+  const dropSecondClick = (event: MouseEvent) => {
+    if (event.detail > 1 && isUnpinned.current) {
+      event.preventDefault();
+      event.stopPropagation();
+    } else isUnpinned.current = false;
+  };
+
   const linesOf = (those: readonly FleetRow[], labelledBy: string) => {
     const rest = those.findIndex(({ pinned }) => !pinned);
     return (
@@ -94,6 +118,7 @@ export function FleetList({
                 current={line.id === lineProps.current}
                 tabStop={line.id === keys.stop}
                 onOpen={lineProps.onOpen}
+                onUnpin={unpin}
               />
             )}
           </li>
@@ -133,6 +158,8 @@ export function FleetList({
         if (!event.currentTarget.contains(event.relatedTarget)) setKeyed(false);
       }}
       onKeyDown={keys.onKeyDown}
+      onMouseDownCapture={dropSecondClick}
+      onClickCapture={dropSecondClick}
     >
       <header className="fleet-list-head">
         {/* What waits takes the head's place, as a row of its own would move the lines. */}

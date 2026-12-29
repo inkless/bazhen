@@ -1,8 +1,10 @@
 import type { PresetDefinition } from "@bazhen/protocol/web";
+import { IconButton } from "@bazhen/web-ui/Button.tsx";
 import { Icon } from "@bazhen/web-ui/Icon.tsx";
 import { Lamp } from "@bazhen/web-ui/Lamp.tsx";
 import { Meter } from "@bazhen/web-ui/Meter.tsx";
 import { LAMP_TONES } from "@bazhen/web-ui/tone.ts";
+import { Tooltip } from "@bazhen/web-ui/Tooltip.tsx";
 import { memo, useId } from "react";
 import { saidAgent } from "../../subjects/agent-name.tsx";
 import { RemoteTag } from "../../subjects/RemoteTag.tsx";
@@ -21,6 +23,8 @@ export type AgentLineProps = {
   tabStop?: boolean;
   /** Opens the agent. One function for every line and draw, as a new one draws the line again. */
   onOpen?: (id: string) => void;
+  /** Unpins the agent, by a mouse on its pin; without it the pin is a picture. One function, as `onOpen`. */
+  onUnpin?: ((line: FleetLine) => void) | undefined;
 };
 
 /**
@@ -31,6 +35,7 @@ export type AgentLineProps = {
  * the line names it; the button stretches over the whole line, and the preset, the headline, the model
  * and the context are its description. The context in words is hidden, as the meter is named on its
  * own; a description still reads it.
+ * The pin is a button for a mouse alone: a finger that just misses the line would unpin its agent.
  */
 export const AgentLine = memo(function AgentLine({
   line,
@@ -39,6 +44,7 @@ export const AgentLine = memo(function AgentLine({
   current = false,
   tabStop = true,
   onOpen,
+  onUnpin,
 }: AgentLineProps) {
   const id = useId();
   const { lamp, word } = lampOf(line);
@@ -77,6 +83,23 @@ export const AgentLine = memo(function AgentLine({
         {line.pinned && (
           <span className="agent-line-pin" id={`${id}-pinned`}>
             <Icon name="pin" size="sm" label="Pinned" />
+          </span>
+        )}
+        {line.pinned && onUnpin !== undefined && (
+          <span className="agent-line-unpin">
+            <Tooltip text={`Unpin ${line.label}`}>
+              <IconButton
+                size="sm"
+                icon="pin"
+                aria-label={`Unpin ${line.label}`}
+                excludeFromTabOrder
+                preventFocusOnPress
+                onPress={({ pointerType }) => {
+                  if (pointerType === "touch") onOpen?.(line.id);
+                  else onUnpin(line);
+                }}
+              />
+            </Tooltip>
           </span>
         )}
         <span className="agent-line-delta">{delta}</span>

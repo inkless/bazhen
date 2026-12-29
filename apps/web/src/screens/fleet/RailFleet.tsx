@@ -1,6 +1,7 @@
 import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
 import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
 import { EVERY, projectOf, useProjects } from "../../shell/project.tsx";
+import { usePinAgent } from "../../shell/pin-agent.ts";
 import { useRevealedLines } from "../../shell/reveal.ts";
 import { navigate, useRoute } from "../../shell/router.tsx";
 import { type AgentListRow, useFleet } from "../../subjects/fleet.ts";
@@ -8,7 +9,7 @@ import { usePresetBook } from "../../subjects/presets.ts";
 import { useRenameAgent } from "../agent/rename-request.ts";
 import { useCallback } from "react";
 import { useClock } from "../live.ts";
-import { type FleetGroup, FleetList } from "./FleetList.tsx";
+import { type FleetGroup, FleetList, type Unpinned } from "./FleetList.tsx";
 import { type FleetRow, paceOf } from "./line.ts";
 
 const NONE: readonly AgentListRow[] = [];
@@ -29,6 +30,8 @@ export function RailFleet({ now }: { now?: number }) {
   const presets = usePresetBook();
   const route = useRoute();
   const rename = useRenameAgent();
+  const pin = usePinAgent();
+  const unpin = useCallback(({ id, label }: Unpinned) => pin(id, label, false), [pin]);
   const clock = useClock(paceOf(agents), now);
   const box = useRevealedLines();
   if (fleet === undefined || !isOrdered || shown === undefined) {
@@ -54,6 +57,7 @@ export function RailFleet({ now }: { now?: number }) {
         current={route?.name === "agent" ? route.id : undefined}
         onOpen={openAgent}
         onRename={(agent, name) => rename(agent.id, agent.label, name)}
+        onUnpin={unpin}
       />
     </div>
   );
