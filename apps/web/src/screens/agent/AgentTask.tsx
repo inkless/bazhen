@@ -10,6 +10,7 @@ import { type HeldTask, useFleet } from "../../subjects/fleet.ts";
 import { useTask } from "../../subjects/task.ts";
 import { type FolderFiles, type Read, useFolderFiles } from "../../subjects/task-files.ts";
 import { taskName } from "../../subjects/tasks.ts";
+import { useTogether } from "../live.ts";
 import { PageSection } from "../tasks/PageSection.tsx";
 import type { ReadTask } from "../tasks/TaskPage.tsx";
 import {
@@ -25,6 +26,7 @@ import {
 import { type Known, agentOf, agentsIn } from "../tasks/known.ts";
 import { chipOf } from "../tasks/stands.tsx";
 import { Texts } from "../tasks/Texts.tsx";
+import { LOADING, MOST_MS } from "./agent.ts";
 import { FilesInPlace, type ShownFolder } from "./FilesInPlace.tsx";
 import { LatestFiles } from "./LatestFiles.tsx";
 import { Peek, useCuts } from "./Peek.tsx";
@@ -48,6 +50,8 @@ export type AgentTaskProps = {
   now: number;
   /** The agent's own folder, whose files open in Details' place too. */
   own?: ShownFolder;
+  /** Whether it comes into Details that are drawn already, and so may not take them away. */
+  isAdded?: boolean;
   /** What Details has under the task. */
   children?: ReactNode;
 };
@@ -56,11 +60,24 @@ export type AgentTaskProps = {
  * The start of each part of an agent's task, over the rest of Details. A file of it opens in
  * Details' place, so the terminal beside it stays; all else is on the task's page.
  */
-export function AgentTask({ agentId, held, isOn, size, now, own, children }: AgentTaskProps) {
+export function AgentTask({
+  agentId,
+  held,
+  isOn,
+  size,
+  now,
+  own,
+  isAdded = false,
+  children,
+}: AgentTaskProps) {
   const { taskId, shortId, title } = held;
   const live = useTask(taskId);
   const files = useFolderFiles({ of: "task", id: taskId });
   const fleet = useFleet();
+  const isRead =
+    live.status !== "loading" && files.status !== "reading" && own?.files.status !== "reading";
+  const isDrawn = useTogether(isRead || isAdded, MOST_MS);
+  if (!isDrawn) return <Skeleton label={LOADING} />;
   const id = shortId ?? taskId;
   const problem = live.status === "error" ? live.error : null;
   const data = live.status === "loading" ? undefined : live.data;

@@ -1,5 +1,6 @@
 import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
 import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
+import { useState } from "react";
 import { useHost } from "../../host/hooks.ts";
 import { LeaveDetails } from "../../shell/frame.ts";
 import { useProjectName } from "../../shell/project.tsx";
@@ -9,17 +10,17 @@ import { type ShellRow, useAgent } from "../../subjects/agent.ts";
 import { type TasksOf, useFleet, useTasksOf } from "../../subjects/fleet.ts";
 import { useLaunchers } from "../../subjects/launchers.ts";
 import { useNotesFolder } from "../../subjects/notes-folder.ts";
-import { useFolder } from "../../subjects/task-files.ts";
+import { type FolderFiles, type Read, useFolder } from "../../subjects/task-files.ts";
 import { presetOf } from "../../subjects/presets.ts";
 import { useAgentTold } from "../../subjects/start-texts.ts";
 import { ended } from "../fleet/line.ts";
-import { useClock } from "../live.ts";
+import { useClock, useTogether } from "../live.ts";
 import { contextOf } from "./context.ts";
 import { AgentDetails } from "./AgentDetails.tsx";
 import { AgentTask } from "./AgentTask.tsx";
 import { FilesInPlace } from "./FilesInPlace.tsx";
 import { OwnFiles } from "./LatestFiles.tsx";
-import { type ReadAgent, awayFrom, isMissing, waitsOn } from "./agent.ts";
+import { LOADING, MOST_MS, type ReadAgent, awayFrom, isMissing, waitsOn } from "./agent.ts";
 import type { LinkedShell } from "./CloseAgent.tsx";
 import { useAgentCommands } from "./commands.ts";
 import { useSetNotes } from "./notes-request.ts";
@@ -50,9 +51,10 @@ export type AgentPanelProps = {
 export function AgentPanel({ id, size, now }: AgentPanelProps) {
   const live = useAgent(id);
   const tasks = useTasksOf(id);
+  // Asked for beside the agent, not after it, as Details wait for the files too.
+  const own = useFolder({ of: "agent", id });
   // Waited for together, so the agent's own part isn't drawn first and then pushed down.
-  if (live.status === "loading" || tasks.status === "loading")
-    return <Skeleton label="Loading the agent's details" />;
+  if (live.status === "loading" || tasks.status === "loading") return <Skeleton label={LOADING} />;
   const card = live.data?.card ?? null;
   if (live.data === undefined || card === null) return <LeaveDetails />;
   const problem = live.status === "error" ? live.error : null;
@@ -62,6 +64,7 @@ export function AgentPanel({ id, size, now }: AgentPanelProps) {
       <Panel
         agent={{ ...live.data, card }}
         tasks={tasks.data ?? NO_TASKS}
+        own={own}
         size={size}
         now={now}
         gone={problem !== null && isMissing(problem.code)}
@@ -75,13 +78,15 @@ const NO_TASKS: TasksOf = { held: [], last: null };
 type PanelProps = {
   agent: ReadAgent;
   tasks: TasksOf;
+  /** The files in its own folder. */
+  own: { files: Read<FolderFiles>; readAgain: () => void };
   size: SizeClass;
   now: number | undefined;
   /** The daemon has it no more, so nothing can be asked of it. */
   gone: boolean;
 };
 
-function Panel({ agent, tasks: { held, last }, size, now, gone }: PanelProps) {
+function Panel({ agent, tasks: { held, last }, own: ownFolder, size, now, gone }: PanelProps) {
   const { card, live, shells, shellCount } = agent;
   const clock = useClock(TICK_MS, now);
   const projectNameOf = useProjectName();
@@ -96,13 +101,16 @@ function Panel({ agent, tasks: { held, last }, size, now, gone }: PanelProps) {
   const { failed, isReading, ...mail } = useAgentMail(agent, gone, host);
   const told = useAgentTold(card.id, host.onShown, generation);
   const folder = { of: "agent", id: card.id } as const;
-  const { files, readAgain: listAgain } = useFolder(folder);
+  const { files, readAgain: listAgain } = ownFolder;
   const { notes, set } = useNotesFolder(card.id);
   const setNotes = useSetNotes(agentLabel(card, false), set, listAgain);
   const isEmpty = files.status === "ready" && files.data.files.length === 0 && !files.data.more;
   const own = { folder, name: agentLabel(card, false), files };
   const newest = held.at(-1);
   const shown = newest ?? last;
+  /** The task Details opened with: they are drawn already when it is given another. */
+  const [first] = useState(shown?.taskId);
+  const isDrawn = useTogether(files.status !== "reading", MOST_MS);
   const unread = isReading && gone ? "it no longer exists" : null;
   const listed = read.status === "ready" ? read.launchers : [];
   const details = (
@@ -161,6 +169,7 @@ function Panel({ agent, tasks: { held, last }, size, now, gone }: PanelProps) {
     <OwnFiles title={title} folder={folder} read={files} now={clock} />
   );
   if (shown === null) {
+    if (!isDrawn) return <Skeleton label={LOADING} />;
     return (
       <FilesInPlace agentId={card.id} folders={[own]} size={size} now={clock}>
         {ownFiles("Files")}
@@ -177,6 +186,7 @@ function Panel({ agent, tasks: { held, last }, size, now, gone }: PanelProps) {
       size={size}
       now={clock}
       own={own}
+      isAdded={shown.taskId !== first}
     >
       {ownFiles("Its own files")}
       {details}

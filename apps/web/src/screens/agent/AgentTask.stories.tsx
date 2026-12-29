@@ -29,6 +29,8 @@ const FILES = [
   fileAt("notes.md", { bytes: 6_540, modifiedAt: ago(1_500) }),
   fileAt("plan.md", { modifiedAt: ago(240) }),
   fileAt("replay/two-windows.log", { bytes: 91_000, modifiedAt: ago(660) }),
+  fileAt("replay/one-window.log", { bytes: 40_200, modifiedAt: ago(900) }),
+  fileAt("merge-steps.html", { bytes: 12_400, modifiedAt: ago(3_600) }),
 ];
 
 /** As wide as Details are, with `task` read as given. */
