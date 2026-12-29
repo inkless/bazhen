@@ -20,6 +20,14 @@ pub(crate) fn question(text: &str) -> String {
     whole(text, NEED_QUESTION_MAX_BYTES + 1).to_owned()
 }
 
+/// The most UTF-16 units kept of the words of something in the background, or of its command.
+pub(crate) const BACKGROUND_TEXT_MAX: usize = 1_000;
+
+/// What is kept of `text`, the words of something in the background or its command; none for none.
+pub(crate) fn background(text: &str) -> Option<String> {
+    (!text.is_empty()).then(|| whole(text, BACKGROUND_TEXT_MAX).to_owned())
+}
+
 /// The text's length as JavaScript counts it, in UTF-16 units.
 pub(crate) fn utf16_len(text: &str) -> usize {
     text.chars().map(char::len_utf16).sum()

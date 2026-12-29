@@ -6,7 +6,9 @@ use std::thread;
 use std::time::Duration;
 
 use bazhen_holder_proto::body::Signal;
-use bazhen_protocol::agents::{AgentState, LaunchAgentResponse};
+use bazhen_protocol::agents::{
+    ActivityValue, AgentState, BackgroundCount, BackgroundKind, LaunchAgentResponse,
+};
 use bazhen_testkit::fake_responses::FakeResponses;
 use serde_json::json;
 
@@ -188,4 +190,41 @@ fn a_codex_agent_at_work_is_restarted_only_once_confirmed_which_stops_its_comman
         daemon.explained(result).unwrap(),
         ((Some(1), true), (Some(0), true, true))
     );
+}
+
+/// A command that ends once the file `over` is there.
+const UNTIL_OVER: &str = "while [ ! -e over ]; do sleep 0.2; done\n";
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn says_an_idle_codex_agent_left_a_shell_running_after_a_restart_too_and_nothing_once_it_ended() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeResponses::start().unwrap();
+    let mut daemon = Daemon::codex_on(&model, "").unwrap();
+    let shell = BackgroundCount {
+        running: 1,
+        kind: Some(BackgroundKind::Shell),
+        jobs: 0,
+        next_job_at: None,
+    };
+    let run = |daemon: &mut Daemon| -> Res<()> {
+        fs::write(daemon.in_work("until-over.sh"), UNTIL_OVER)?;
+        let launched = daemon.launch_codex_in("leaves", "auto")?;
+        let agent = launched.agent_id.as_str();
+        let becomes = |daemon: &Daemon, what: &str, left: Option<&BackgroundCount>| {
+            wait_within(what, UP, || {
+                Ok(daemon.shown_agent(agent)?.background.as_ref() == left)
+            })
+        };
+        daemon.prompt(&launched, "[[fake:sandboxed:sh until-over.sh]]")?;
+        becomes(daemon, "the shell left running", Some(&shell))?;
+        daemon.doing_becomes(agent, ActivityValue::Idle, UP)?;
+        daemon.crash()?;
+        daemon.restart()?;
+        becomes(daemon, "the shell again", Some(&shell))?;
+        fs::write(daemon.in_work("over"), "")?;
+        becomes(daemon, "nothing once it ended", None)
+    };
+    let result = run(&mut daemon);
+    daemon.explained(result).unwrap();
 }

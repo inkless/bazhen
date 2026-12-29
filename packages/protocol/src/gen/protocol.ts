@@ -1326,7 +1326,7 @@ export type Attention = z.infer<typeof Attention>;
 export const AvailableTaskRow = z.object({ createdAt: z.string().regex(new RegExp("^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$")), createdBy: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), id: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), linkCount: z.number().int().min(0).max(9007199254740991), links: z.array(LinkChip).max(3), parentShortId: z.string().regex(new RegExp("^[A-Z]{1,4}-[1-9][0-9]{0,8}$")).optional(), parentTaskId: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).optional(), project: z.string().nullable(), shortId: z.string().regex(new RegExp("^[A-Z]{1,4}-[1-9][0-9]{0,8}$")).nullable(), title: z.string(), waitsOn: z.array(TaskWait).max(3), waitsOnCount: z.number().int().min(0).max(9007199254740991) });
 export type AvailableTaskRow = z.infer<typeof AvailableTaskRow>;
 
-export const Background = z.object({ asOf: Timestamp.nullable(), items: z.array(BackgroundItem) });
+export const Background = z.object({ asOf: Timestamp.nullable(), items: z.array(BackgroundItem), live: z.boolean() });
 export type Background = z.infer<typeof Background>;
 
 export const CapturedEnv = z.object({ asked: AskedShell.optional(), capturedAt: z.string(), kept: z.number().int().min(0).max(9007199254740991), removed: z.record(z.string(), z.number().int().min(0).max(9007199254740991)), source: EnvSource });

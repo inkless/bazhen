@@ -423,12 +423,14 @@ impl std::fmt::Debug for BackgroundItem {
 pub struct Background {
     pub items: Vec<BackgroundItem>,
     /// When its harness said so, at the end of the agent's last turn; null when that was before
-    /// the daemon last started, which then can't tell.
+    /// the daemon last started, which then can't tell, and where it is `live`.
     #[cfg_attr(
         feature = "schema",
         schemars(with = "crate::schema::Required<crate::schema::Timestamp>")
     )]
     pub as_of: Option<String>,
+    /// Its harness tells each change as it comes, so this is how it is now.
+    pub live: bool,
 }
 
 impl Background {
@@ -1595,6 +1597,7 @@ mod tests {
             let all = Background {
                 items: items.collect(),
                 as_of: None,
+                live: true,
             };
             all.count()
                 .map(|c| (c.running, c.kind, c.jobs, c.next_job_at))

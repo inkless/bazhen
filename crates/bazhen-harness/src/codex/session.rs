@@ -8,7 +8,7 @@ use super::signals::{busy, result_activity, result_model, result_not_loaded};
 use super::started::{EXPECTED, Started, home_of, read_started};
 use super::threads::{matching, read_thread_list, title_prefix};
 use super::wire::{field, string};
-use super::{AUTO_CONTINUED, INTERRUPTED, Threads, lock, on};
+use super::{AUTO_CONTINUED, INTERRUPTED, Threads, background, lock, on};
 use crate::js::Js;
 use crate::{
     AgentId, Bound, BoxFuture, ChannelError, ChannelErrorKind, ChannelPort, Endpoint, Followed,
@@ -275,6 +275,18 @@ impl CodexSession {
         activity.into_iter().chain(model).collect()
     }
 
+    /// What a thread just resumed has in the background, as its server lists it, for an agent that
+    /// may have `moved` there from another thread.
+    async fn left(
+        &self,
+        channel: &dyn ChannelPort,
+        thread: &str,
+        moved: Option<&str>,
+    ) -> Option<Keyed> {
+        let listed = background::list(thread, channel).await;
+        lock(&self.threads).picked_up(thread, listed, moved)
+    }
+
     /// The threads the server lists in up to `pages` pages, newest first; those it listed before
     /// a request failed, if one does.
     async fn listed(channel: &dyn ChannelPort, pages: usize) -> Vec<String> {
@@ -403,6 +415,9 @@ impl Session for CodexSession {
                 let thread = &agent.session.id;
                 if let Ok(result) = self.resume(channel, agent, thread, &mut read).await {
                     found(self.resumed(thread, &result));
+                    if let Some(left) = self.left(channel, thread, None).await {
+                        found(vec![left]);
+                    }
                     resumed.push(on(thread, Observed::Resumed));
                 }
             }
@@ -423,12 +438,12 @@ impl Session for CodexSession {
             else {
                 return Reloaded::NotYet;
             };
-            let facts = self.resumed(thread, &result);
+            let mut facts = self.resumed(thread, &result);
             if result_not_loaded(&result) {
-                Reloaded::NotYet
-            } else {
-                Reloaded::Loaded(facts)
+                return Reloaded::NotYet;
             }
+            facts.extend(self.left(channel, thread, None).await);
+            Reloaded::Loaded(facts)
         })
     }
 
@@ -488,7 +503,7 @@ impl Session for CodexSession {
         t.questions.clear();
         t.asking.clear();
         t.files.clear();
-        Vec::new()
+        t.commands.gone()
     }
 
     fn unserved(&self, bound: &[Bound]) -> Vec<Keyed> {
@@ -561,12 +576,14 @@ impl Session for CodexSession {
                     kind: ExternalRefKind::CodexThread,
                     id: thread.clone(),
                 };
+                let mut facts = self.resumed(thread, &result);
+                facts.extend(self.left(channel, thread, Some(&agent.session.id)).await);
                 return Followed::Bound {
                     session: reference,
                     forked_from: field(&result, "thread")
                         .and_then(|thread| string(thread, "forkedFromId"))
                         .map(str::to_owned),
-                    facts: self.resumed(thread, &result),
+                    facts,
                 };
             }
             let prefix = prefix.to_owned();

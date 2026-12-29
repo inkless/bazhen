@@ -318,8 +318,12 @@ pub enum Observed {
         running: Vec<String>,
         others: bool,
     },
-    /// All the agent's session has in the background as a turn of its own ended.
-    Background(Vec<BackgroundItem>),
+    /// All the agent's session has in the background: as a turn of its own ended, or `live`, from
+    /// a harness that tells each change of it as it comes.
+    Background {
+        items: Vec<BackgroundItem>,
+        live: bool,
+    },
     /// These of what it had in the background, by their ids, have ended.
     BackgroundOver(Vec<String>),
     /// A subagent stopped, whoever's session it ran in: the requests it made are over.
@@ -441,7 +445,7 @@ impl std::fmt::Debug for Observed {
                 .field("running", running)
                 .field("others", others)
                 .finish(),
-            Self::Background(items) => f.debug_tuple("Background").field(items).finish(),
+            Self::Background { items, live } => with_items(f, items, *live),
             Self::BackgroundOver(ids) => f.debug_tuple("BackgroundOver").field(ids).finish(),
             Self::SubagentOver { id } => with_id(f, "SubagentOver", id),
             Self::Hold => f.write_str("Hold"),
@@ -452,6 +456,15 @@ impl std::fmt::Debug for Observed {
                 .finish(),
         }
     }
+}
+
+fn with_items(
+    f: &mut std::fmt::Formatter<'_>,
+    items: &[BackgroundItem],
+    live: bool,
+) -> std::fmt::Result {
+    let mut shown = f.debug_struct("Background");
+    shown.field("items", &items).field("live", &live).finish()
 }
 
 /// Shows a fact called `name` that carries only an `id`.

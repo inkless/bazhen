@@ -3,6 +3,7 @@
 //! the thread's notifications say what the agent is doing.
 
 mod approvals;
+mod background;
 mod launch;
 mod mail;
 mod models;
@@ -80,6 +81,8 @@ struct Threads {
     /// The files of each patch that has started and not ended, by the key its requests have, and
     /// its thread. A request to change files names none itself.
     files: HashMap<String, (String, ApprovalFiles)>,
+    /// The commands each thread runs.
+    commands: background::Commands,
     /// The threads the server announced, oldest first, where a title's thread is looked for
     /// before the server is asked.
     seen: VecDeque<String>,
@@ -102,6 +105,7 @@ impl Threads {
         self.questions.retain(|_, (on, _)| on != thread);
         self.asking.retain(|_, (on, _)| on != thread);
         self.files.retain(|_, (on, _)| on != thread);
+        self.commands.forget(thread);
     }
 
     /// The request `id` was answered in the TUI, or nothing where the inbox answered it first.
@@ -339,6 +343,7 @@ impl Codex {
                     Some(_) => out.push(t.signal(&thread, ActivityValue::Idle, None)),
                     None => {}
                 }
+                out.extend(t.commands.left(&thread, false));
             }
         } else {
             let item = signals::read_item_started(method, params);
@@ -348,8 +353,12 @@ impl Codex {
             t.files
                 .insert(call_key(&thread, &item), (thread.clone(), files));
         }
+        if let Some(command) = background::read_command(method, params) {
+            t.commands.started(&thread, command);
+        }
         if let Some(item) = signals::read_item_ended(method, params) {
             t.files.remove(&call_key(&thread, item));
+            out.extend(t.commands.ended(&thread, item));
         }
         out
     }
@@ -540,6 +549,8 @@ impl Harness for Codex {
     ) -> Option<BoxFuture<'a, Result<LaunchSpec, LaunchError>>> {
         Some(Box::pin(async move {
             request.fitting(HarnessId::Codex)?;
+            // What its last agent left running was ended with it, maybe unheard.
+            self.threads().commands.forget(&session.id);
             self.starts
                 .resume(request, &session.id, connected(channel)?)
                 .await

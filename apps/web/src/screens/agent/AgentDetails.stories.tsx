@@ -299,7 +299,23 @@ export const InTheBackground = () => (
   <Panel
     {...agentDetails({
       activity: "idle",
-      background: { items: [SUITE, LOOK], asOf: ago(720) },
+      background: { items: [SUITE, LOOK], asOf: ago(720), live: false },
+      mail: mailOf(MESSAGES, { count: 14 }),
+    })}
+  />
+);
+
+/** Codex tells of each change as it comes, so nothing says how old it is; and it doesn't go on by itself. */
+export const InTheBackgroundOfCodex = () => (
+  <Panel
+    {...agentDetails({
+      agent: { harness: "codex", model: "gpt-6" },
+      activity: "idle",
+      background: {
+        items: [backgroundItem("shell", { title: null, command: "pnpm dev --port 5173" })],
+        asOf: null,
+        live: true,
+      },
       mail: mailOf(MESSAGES, { count: 14 }),
     })}
   />
@@ -327,7 +343,7 @@ const Many = ({ id, asOf }: { id: string; asOf: string | null }) => (
     {...agentDetails({
       agent: { id },
       activity: "idle",
-      background: { items: MANY, asOf },
+      background: { items: MANY, asOf, live: false },
       mail: mailOf(MESSAGES, { count: 14 }),
     })}
   />

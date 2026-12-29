@@ -39,7 +39,7 @@ use crate::hooks::approvals::Responder;
 use crate::routes::{PathId, Stop};
 use crate::terminals::fake::Fake;
 use crate::testing::stub_harness::{STUB_SESSION, StubHarness, pull};
-use crate::testing::{Server, TempDir, accepted, bounded, runtime, say, within};
+use crate::testing::{Server, TempDir, accepted, bounded, left_nothing, runtime, say, within};
 use crate::tokens::AgentTokens;
 use crate::writer::Thread;
 
@@ -607,6 +607,7 @@ impl Fixture {
             json!({ "id": resume["id"], "result": { "thread": thread } }),
         )
         .await;
+        left_nothing(&mut server).await;
         (server, resume["params"].clone())
     }
 }
@@ -774,6 +775,29 @@ fn picks_up_the_served_agents_session_with_its_launch_and_applies_what_its_serve
         )
     );
     assert_eq!(worked, Some(ActivityValue::Working));
+}
+
+#[test]
+fn tells_what_its_server_runs_in_the_background_as_so_now_until_it_ends() {
+    let f = fixture();
+    let background = || f.shared.hooks.background(&f.agent);
+    let item = |of: &Value| json!({ "threadId": STUB_SESSION, "item": of });
+    let left = runtime().block_on(async {
+        let (mut server, _) = f.picked_up().await;
+        let command = json!({
+            "type": "commandExecution", "id": "c-1", "processId": "71", "command": "make",
+        });
+        say(&mut server, notification("item/started", &item(&command))).await;
+        let turn =
+            json!({ "threadId": STUB_SESSION, "turn": { "id": "u-1", "status": "completed" } });
+        say(&mut server, notification("turn/completed", &turn)).await;
+        until("nothing was in the background", || background().is_some()).await;
+        let left = background().map(|left| (left.items.len(), left.as_of, left.live));
+        say(&mut server, notification("item/completed", &item(&command))).await;
+        until("it was never over", || background().is_none()).await;
+        left
+    });
+    assert_eq!(left, Some((1, None, true)));
 }
 
 #[test]
@@ -1768,6 +1792,9 @@ async fn resumed(server: &mut Server, status: &str, began: std::time::Instant) -
         json!({ "id": resume["id"], "result": { "thread": thread } }),
     )
     .await;
+    if status != "notLoaded" {
+        left_nothing(server).await;
+    }
     at
 }
 
@@ -1845,6 +1872,7 @@ fn applies_what_its_server_sent_before_an_unloaded_threads_pickup_ahead_of_it() 
             json!({ "id": resume["id"], "result": { "thread": thread } }),
         )
         .await;
+        left_nothing(&mut server).await;
         until("the turn and the pickup were never applied", || {
             activities(&f).len() >= before + 2
         })
@@ -2035,6 +2063,7 @@ async fn rest_picked_up(f: &Fixture, server: &mut Server) {
             json!({ "id": resume["id"], "result": { "thread": thread } }),
         )
         .await;
+        left_nothing(server).await;
     }
 }
 
@@ -2141,6 +2170,7 @@ async fn resumed_as(server: &mut Server, thread: &str, status: &str) {
     let loaded = json!({ "thread": { "id": thread, "status": { "type": status } } });
     let params = answered(server, "thread/resume", loaded).await;
     assert_eq!(params["threadId"], thread, "{params}");
+    left_nothing(server).await;
 }
 
 /// Whether `done` holds within `wait`.
@@ -2447,6 +2477,7 @@ fn shows_an_agent_moved_to_another_thread_on_the_model_that_thread_resumed_on() 
             "model": "gpt-moved-to",
         });
         answered(&mut server, "thread/resume", loaded).await;
+        left_nothing(&mut server).await;
         until("no other model was ever shown", || shown_model(&f) != left).await;
         [left, shown_model(&f)]
     });

@@ -1,4 +1,4 @@
-import type { AgentLive, BackgroundItem } from "@bazhen/protocol/web";
+import type { AgentLive, BackgroundItem, HarnessId } from "@bazhen/protocol/web";
 import { Icon } from "@bazhen/web-ui/Icon.tsx";
 import { useId, useState } from "react";
 import { KINDS, dueAt, inShort } from "../fleet/background.ts";
@@ -15,6 +15,7 @@ const opened = new Set<string>();
 
 export type AgentBackgroundProps = {
   agentId: string;
+  harness: HarnessId;
   background: NonNullable<AgentLive["background"]>;
   now: number;
 };
@@ -61,8 +62,8 @@ function Item({ item, now }: { item: BackgroundItem; now: number }) {
   );
 }
 
-const Items = ({ items, now, id }: { items: BackgroundItem[]; now: number; id?: string }) => (
-  <ul id={id} className="task-rows">
+const Items = ({ items, now }: { items: BackgroundItem[]; now: number }) => (
+  <ul className="task-rows">
     {items.map((item) => (
       <li key={item.id}>
         <Item item={item} now={now} />
@@ -71,23 +72,34 @@ const Items = ({ items, now, id }: { items: BackgroundItem[]; now: number; id?: 
   </ul>
 );
 
+/** How old what is said is; null for what is so now. */
+const age = ({ asOf, live }: AgentBackgroundProps["background"], now: number) => {
+  if (live) return null;
+  return asOf === null ? "as its last turn ended" : `as of ${ago(asOf, now)}`;
+};
+
+/** Codex alone starts no turn as a command ends, so its agent doesn't go on by itself. */
+const Unwoken = ({ of, count }: { of: HarnessId; count: number }) =>
+  of === "codex" && (
+    <p className="agent-background-note">
+      {`Codex doesn\u2019t wake the agent when ${count === 1 ? "it" : "one"} ends.`}
+    </p>
+  );
+
 /**
- * What an agent has in the background, as it was when its last turn ended. One or two are shown;
+ * What an agent has in the background, now or as its last turn ended. One or two are shown;
  * more are folded under how many of each kind there are, and stay as the person left them. Give it
  * the agent's id as its key.
  */
-export function AgentBackground({ agentId, background, now }: AgentBackgroundProps) {
+export function AgentBackground({ agentId, harness, background, now }: AgentBackgroundProps) {
   const [open, setOpen] = useState(opened.has(agentId));
   const id = useId();
-  const { items, asOf } = background;
+  const { items, asOf, live } = background;
   if (items.length <= SHOWN) {
     return (
-      <PageSection
-        title="In the background"
-        level={3}
-        count={asOf === null ? "as its last turn ended" : `as of ${ago(asOf, now)}`}
-      >
+      <PageSection title="In the background" level={3} count={age(background, now) ?? undefined}>
         <Items items={items} now={now} />
+        <Unwoken of={harness} count={items.length} />
       </PageSection>
     );
   }
@@ -108,10 +120,17 @@ export function AgentBackground({ agentId, background, now }: AgentBackgroundPro
         >
           <Icon name={open ? "chevron-down" : "chevron-right"} size="sm" />
           <span className="agent-section-title">In the background</span>{" "}
-          <span>{inShort(items, now) + (asOf === null ? "" : ` · as of ${ago(asOf, now)}`)}</span>
+          <span>
+            {inShort(items, now) + (live || asOf === null ? "" : ` · as of ${ago(asOf, now)}`)}
+          </span>
         </button>
       </h3>
-      {open && <Items id={id} items={items} now={now} />}
+      {open && (
+        <div id={id}>
+          <Items items={items} now={now} />
+          <Unwoken of={harness} count={items.length} />
+        </div>
+      )}
     </section>
   );
 }

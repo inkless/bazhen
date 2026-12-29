@@ -56,6 +56,7 @@ impl AgentView for Installing {
         Some(Background {
             items: vec![shell, job],
             as_of: Some(at(1)),
+            live: false,
         })
     }
 

@@ -2,8 +2,8 @@
 
 use super::*;
 use crate::codex::tests::{
-    HOME, THREAD, activity, agent, ask, command, fixture, launch_request, notify, ready,
-    through_gateway, tool, turn,
+    HOME, THREAD, activity, agent, ask, command, commands, ends, fixture, launch_request, left,
+    notify, ready, runs, through_gateway, tool, turn,
 };
 use crate::codex::{Codex, launch};
 use crate::{
@@ -180,6 +180,11 @@ fn resume_of(thread: &str) -> Value {
 }
 
 /// The `thread/resume` result the fixtures name `name`.
+/// What a pickup asks of a thread it resumed.
+fn list_of(thread: &str) -> Value {
+    json!({ "method": "thread/backgroundTerminals/list", "params": { "threadId": thread } })
+}
+
 fn result(name: &str) -> Value {
     let cases = fixture("results.json");
     let case = cases.as_array().unwrap().iter().find(|c| c["name"] == name);
@@ -572,11 +577,9 @@ fn a_pickup_reads_codex_s_policy_once_for_each_work_directory_and_briefly() {
     );
     let bounded = wire.bounded.lock().unwrap().clone();
     let five = Duration::from_secs(5);
-    let bounded_reads = [
-        ("config/read".to_owned(), five),
-        ("config/read".to_owned(), five),
-    ];
-    assert_eq!(bounded, bounded_reads);
+    let bounded_reads = bounded.iter().filter(|(of, _)| of == "config/read");
+    let bounds: Vec<Duration> = bounded_reads.map(|(_, bound)| *bound).collect();
+    assert_eq!(bounds, [five, five]);
 }
 
 #[test]
@@ -678,7 +681,12 @@ fn each_bound_thread_is_resumed_on_a_new_connection_and_said_picked_up_only_if_i
     let (found, returned) = connected_each(&mut *s, &wire, &bound);
     assert_eq!(
         wire.sent(),
-        vec![config_read(), resume_of(OTHER), resume_of(THREAD)]
+        vec![
+            config_read(),
+            resume_of(OTHER),
+            resume_of(THREAD),
+            list_of(THREAD)
+        ]
     );
     // Each thread's facts are handed on as its own resume answers; only the marker is returned.
     assert_eq!(
@@ -710,7 +718,10 @@ fn a_pickup_resumes_no_thread_of_an_agent_in_a_mode_codex_doesnt_take_and_the_re
     let mut planning = bound_to(OTHER);
     planning.launch.permission_mode = Some(PermissionMode::Plan);
     let (_, returned) = connected_each(&mut *s, &wire, &[planning, bound_to(THREAD)]);
-    assert_eq!(wire.sent(), vec![config_read(), resume_of(THREAD)]);
+    assert_eq!(
+        wire.sent(),
+        vec![config_read(), resume_of(THREAD), list_of(THREAD)]
+    );
     assert_eq!(returned, vec![resumed(THREAD)]);
 }
 
@@ -936,7 +947,10 @@ fn a_title_naming_a_thread_the_server_announced_moves_the_agent_once_it_is_resum
             facts: vec![on_thread(OTHER, ActivityValue::Idle, None), on_model(OTHER)]
         }
     );
-    assert_eq!(wire.sent(), vec![config_read(), resume_of(OTHER)]);
+    assert_eq!(
+        wire.sent(),
+        vec![config_read(), resume_of(OTHER), list_of(OTHER)]
+    );
 }
 
 /// A server that lists `pages`, each its threads and the next one's cursor, from the cursor each
@@ -1002,7 +1016,7 @@ fn a_title_naming_a_thread_the_server_lists_moves_the_agent_once_it_is_resumed()
             json!({ "limit": 50, "cursor": "c2" })
         ]
     );
-    assert_eq!(wire.sent().last(), Some(&resume_of(OTHER)));
+    assert!(wire.sent().ends_with(&[resume_of(OTHER), list_of(OTHER)]));
 }
 
 #[test]
@@ -1161,7 +1175,10 @@ fn a_thread_that_cant_be_resumed_yet_is_tried_again_without_looking_again() {
             facts: vec![on_thread(OTHER, ActivityValue::Idle, None), on_model(OTHER)]
         }
     );
-    assert_eq!(wire.sent(), vec![config_read(), resume_of(OTHER)]);
+    assert_eq!(
+        wire.sent(),
+        vec![config_read(), resume_of(OTHER), list_of(OTHER)]
+    );
     // Bound, so the move is over: the same title is looked for again from the start.
     let wire = lists(&[(None, &[], None)], &[]);
     assert_eq!(
@@ -1234,7 +1251,13 @@ fn only_the_newest_threads_the_server_announced_are_kept_to_follow_a_title_to() 
             forked_from: None,
             facts: vec![on_thread(OTHER, ActivityValue::Idle, None), on_model(OTHER)],
         },
-        vec!["config/read".to_owned(), "thread/resume".to_owned()],
+        [
+            "config/read",
+            "thread/resume",
+            "thread/backgroundTerminals/list",
+        ]
+        .map(str::to_owned)
+        .to_vec(),
     );
     announce(OTHER);
     // A thread announced again is kept once.
@@ -1354,5 +1377,106 @@ fn names_a_threads_loaded_subagents_each_after_the_one_that_started_it() {
                 .to_vec()),
             vec![page(Value::Null), page(json!("c2"))]
         )
+    );
+}
+
+/// A server that resumes every thread as `status` says, and lists `running` as what it runs, each
+/// an id and a command, or won't say.
+fn running(status: &'static str, running: Option<&'static [(&'static str, &'static str)]>) -> Wire {
+    Wire::new(move |method, _| match (method, running) {
+        ("thread/resume", _) => Ok(result(status)),
+        ("thread/backgroundTerminals/list", Some(running)) => {
+            let item = |(id, command): &(&str, &str)| json!({ "itemId": id, "command": command });
+            Ok(json!({ "data": running.iter().map(item).collect::<Vec<_>>(), "nextCursor": null }))
+        }
+        _ => Err(refused("unknown method")),
+    })
+}
+
+#[test]
+fn a_thread_picked_up_again_has_in_the_background_what_its_server_lists() {
+    let codex = served(&[]);
+    let mut s = session(&codex);
+    let bound = [bound_to(THREAD)];
+    let mut on = |wire: &Wire| left(&connected(&mut *s, wire, &bound));
+    let listed = on(&running("idle", Some(&[("c1", "make"), ("c2", "sleep 9")])));
+    assert_eq!(listed, vec![commands(&[("c1", "make"), ("c2", "sleep 9")])]);
+    // One that ended unheard is gone, and a server that won't say takes nothing away.
+    assert_eq!(
+        on(&running("idle", Some(&[("c2", "sleep 9")]))),
+        vec![commands(&[("c2", "sleep 9")])]
+    );
+    assert_eq!(on(&running("idle", None)), Vec::<Vec<_>>::new());
+    assert_eq!(ends(&codex, "c2").len(), 1);
+}
+
+#[test]
+fn a_thread_picked_up_in_a_turn_has_in_the_background_only_what_was_there_before_it() {
+    let codex = served(&[]);
+    let mut s = session(&codex);
+    let wire = running("working", Some(&[("c1", "make")]));
+    let picked_up = left(&connected(&mut *s, &wire, &[bound_to(THREAD)]));
+    let turn_ends = notify(
+        &codex,
+        Some(&agent()),
+        "turn/completed",
+        &turn(Some("completed")),
+    );
+    assert_eq!(
+        (picked_up, left(&turn_ends)),
+        (Vec::new(), vec![commands(&[("c1", "make")])])
+    );
+}
+
+#[test]
+fn an_agent_that_moves_to_another_thread_leaves_what_the_last_one_ran_there() {
+    let codex = served(&[]);
+    let mut s = session(&codex);
+    let wire = running("idle", Some(&[("c1", "make")]));
+    connected(&mut *s, &wire, &[bound_to(THREAD)]);
+    let started = json!({ "thread": { "id": OTHER, "ephemeral": false } });
+    notify(&codex, None, "thread/started", &started);
+    let Followed::Bound { facts, .. } =
+        ready(s.follow(&bound_to(THREAD), OTHER_TITLE, &running("idle", Some(&[]))))
+    else {
+        panic!("not followed")
+    };
+    assert_eq!(left(&facts), vec![Vec::new()]);
+}
+
+#[test]
+fn what_a_server_ran_in_the_background_is_gone_with_it() {
+    let codex = served(&[]);
+    let mut s = session(&codex);
+    let before = s.disconnected();
+    runs(&codex, "c1", "make", Some("71"));
+    let turn = turn(Some("completed"));
+    notify(&codex, Some(&agent()), "turn/completed", &turn);
+    assert_eq!(
+        [before, s.disconnected(), s.disconnected()].map(|facts| left(&facts)),
+        [vec![], vec![Vec::new()], vec![]]
+    );
+}
+
+#[test]
+fn an_agent_started_on_a_thread_again_has_nothing_its_last_one_left_running() {
+    let codex = served(&[]);
+    let turn_ends = || {
+        let turn = turn(Some("completed"));
+        left(&notify(&codex, Some(&agent()), "turn/completed", &turn))
+    };
+    runs(&codex, "c1", "make", Some("71"));
+    let before = turn_ends();
+    let wire = running("idle", None);
+    let request = launch_request(&json!({ "theme": "light" }));
+    let thread = thread_ref(THREAD);
+    ready(codex.resume(&request, &thread, Some(&wire)).unwrap()).unwrap();
+    runs(&codex, "c2", "sleep 9", Some("72"));
+    assert_eq!(
+        [before, turn_ends()],
+        [
+            vec![commands(&[("c1", "make")])],
+            vec![commands(&[("c2", "sleep 9")])]
+        ]
     );
 }

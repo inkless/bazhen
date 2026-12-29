@@ -528,6 +528,7 @@ fn shells(count: usize, text: &str) -> Background {
     Background {
         items: (0..count).map(shell).collect(),
         as_of: Some(at(1)),
+        live: false,
     }
 }
 

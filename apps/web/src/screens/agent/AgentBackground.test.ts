@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import type { BackgroundItem } from "@bazhen/protocol/web";
+import type { BackgroundItem, HarnessId } from "@bazhen/protocol/web";
 import { act } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { NOW, ago } from "../fleet/fleet.fixture.ts";
@@ -13,13 +13,28 @@ const shells = (n: number): BackgroundItem[] =>
   Array.from({ length: n }, (_, i) => backgroundItem("shell", { id: `b${i}` }));
 
 const drawn = (agentId: string, items: BackgroundItem[], asOf: string | null = ago(720)) =>
-  draw(AgentBackground, { agentId, background: { items, asOf }, now: NOW });
+  draw(AgentBackground, {
+    agentId,
+    harness: "claude-code",
+    background: { items, asOf, live: false },
+    now: NOW,
+  });
+
+const live = (harness: HarnessId, agentId: string, items: BackgroundItem[]) =>
+  draw(AgentBackground, {
+    agentId,
+    harness,
+    background: { items, asOf: null, live: true },
+    now: NOW,
+  }).box;
 
 const press = (button: Element | null) => {
   act(() => {
     button?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
   });
 };
+
+const note = (box: Element) => box.querySelector("p")?.textContent;
 
 const rows = (box: Element) => box.querySelectorAll(".task-rows li").length;
 
@@ -82,5 +97,31 @@ describe("AgentBackground", () => {
     ]);
     const said = [...box.querySelectorAll("li")].map((row) => row.textContent);
     expect(said).toEqual(["sleep 60shell", "LookjobRepeats"]);
+  });
+
+  it("gives no age to what is so now, folded or not", () => {
+    const one = live("opencode", "agent-7", shells(1));
+    const many = live("opencode", "agent-8", shells(3));
+    expect([one.querySelector("header")?.textContent, many.textContent]).toEqual([
+      "In the background",
+      "In the background 3\u00a0shells",
+    ]);
+  });
+
+  it("says of Codex alone that it doesn't wake its agent as a command ends", () => {
+    const many = live("codex", "agent-9", shells(3));
+    const folded = note(many);
+    press(many.querySelector("h3 button"));
+    expect([
+      note(live("codex", "agent-10", shells(1))),
+      folded,
+      note(many),
+      note(live("opencode", "agent-11", shells(1))),
+    ]).toEqual([
+      "Codex doesn\u2019t wake the agent when it ends.",
+      undefined,
+      "Codex doesn\u2019t wake the agent when one ends.",
+      undefined,
+    ]);
   });
 });

@@ -162,13 +162,40 @@ pub(crate) async fn accepted(listener: &UnixListener) -> Server {
     tokio_tungstenite::accept_async(stream).await.unwrap()
 }
 
-/// The next message the client sent.
+/// The next message the client sent, once any ask before it for what a thread runs in the
+/// background is answered with nothing: one follows every pickup of a thread.
 pub(crate) async fn heard(server: &mut Server) -> Value {
+    loop {
+        let heard = message(server).await;
+        if heard["method"] != LEFT_RUNNING {
+            return heard;
+        }
+        runs_nothing(server, &heard).await;
+    }
+}
+
+const LEFT_RUNNING: &str = "thread/backgroundTerminals/list";
+
+async fn message(server: &mut Server) -> Value {
     loop {
         if let Message::Text(text) = server.next().await.unwrap().unwrap() {
             return serde_json::from_str(text.as_str()).unwrap();
         }
     }
+}
+
+async fn runs_nothing(server: &mut Server, asked: &Value) {
+    let result = serde_json::json!({ "data": [], "nextCursor": null });
+    let id = &asked["id"];
+    say(server, serde_json::json!({ "id": id, "result": result })).await;
+}
+
+/// Answers the client's next message, its ask for what the thread it just picked up runs in the
+/// background, with nothing.
+pub(crate) async fn left_nothing(server: &mut Server) {
+    let asked = message(server).await;
+    assert_eq!(asked["method"], LEFT_RUNNING, "{asked}");
+    runs_nothing(server, &asked).await;
 }
 
 pub(crate) async fn say(server: &mut Server, value: Value) {
