@@ -132,6 +132,10 @@
   min-block-size: 0;
 }
 
+.reader-answers {
+  display: contents;
+}
+
 .reader :is(.reader-files, .reader-outline, .reader-wide) {
   display: none;
 }

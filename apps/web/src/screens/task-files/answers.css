@@ -1,0 +1,120 @@
+/* The answers to a page's decisions, beside it or in a sheet under a bar. */
+.answers {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  box-sizing: border-box;
+  inline-size: 380px;
+  border-inline-start: var(--stroke-hairline) solid var(--color-border);
+  background: var(--color-surface);
+}
+
+.answers > h2 {
+  margin: 0;
+  padding: var(--space-12) var(--space-16) 0;
+  font: var(--typography-title);
+  letter-spacing: var(--typography-title-letter-spacing);
+}
+
+.answers-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-20);
+  padding: var(--space-16);
+}
+
+.answers > .answers-body {
+  flex: 1;
+  overflow: auto;
+}
+
+.answers-one {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  scroll-margin-block-start: var(--space-12);
+}
+
+.answers-title {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  font: var(--typography-body-strong);
+  letter-spacing: var(--typography-body-strong-letter-spacing);
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .answers-title:hover {
+    text-decoration: underline;
+  }
+}
+
+.answers-said,
+.answers-why {
+  margin: 0;
+  font: var(--typography-body-sm);
+  letter-spacing: var(--typography-body-sm-letter-spacing);
+  overflow-wrap: anywhere;
+}
+
+.answers-said {
+  color: var(--color-text-muted);
+}
+
+.answers-told {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 0;
+  font: var(--typography-body);
+  letter-spacing: var(--typography-body-letter-spacing);
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.answers-told > strong {
+  font: var(--typography-body-strong);
+  letter-spacing: var(--typography-body-strong-letter-spacing);
+}
+
+.answers-why {
+  color: var(--color-tone-caution-fg);
+}
+
+.answers-foot,
+.answers-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8) var(--space-12);
+  align-items: center;
+  padding: var(--space-10) var(--space-16);
+  border-block-start: var(--stroke-hairline) solid var(--color-border);
+  background: var(--color-surface);
+  font: var(--typography-body);
+  letter-spacing: var(--typography-body-letter-spacing);
+}
+
+.answers-foot > :is(.select, .answers-why) {
+  flex: 1 1 100%;
+}
+
+.answers-count {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.answers-sheet .answers-body {
+  padding: 0 0 var(--space-16);
+}
+
+/* What sends them stays in sight at the sheet's end. */
+.answers-sheet .answers-foot {
+  position: sticky;
+  inset-block-end: calc(-1 * var(--space-16));
+  margin-block-end: calc(-1 * var(--space-16));
+  margin-inline: calc(-1 * var(--space-16));
+}

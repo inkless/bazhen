@@ -22,6 +22,23 @@ const siteOf = (href: string) => new Map([["//e.example", site]]).get(href);
 const withLinks = (text: string) =>
   new DOMParser().parseFromString(framed(text, undefined, hrefOf, siteOf) ?? "", "text/html");
 
+/** Where the app's own links to the decisions `asked` stand in `text`: each with what is around it. */
+function linkedTo(text: string, ...asked: string[]) {
+  const links = asked.map((question, n) => ({
+    number: n + 1,
+    question,
+    href: `http://localhost/x/${n + 1}`,
+    id: `x-${n + 1}`,
+  }));
+  const html = framed(text, undefined, hrefOf, siteOf, links) ?? "";
+  const page = new DOMParser().parseFromString(html, "text/html");
+  return [...page.querySelectorAll('[id^="x-"]')].map((link) => {
+    const beside = link.parentElement;
+    const words = [...(beside?.childNodes ?? [])].map((node) => node.textContent);
+    return [link.getAttribute("href"), beside?.localName, words.join("|")];
+  });
+}
+
 const isDrawnWith = (length: number) =>
   framed(`<img src="data:image/png,${"x".repeat(length)}">`) !== undefined;
 
@@ -129,5 +146,37 @@ describe("a page to be framed", () => {
     );
     const out = { href: site, target: "_blank", rel: "noopener noreferrer" };
     expect(links).toEqual([out, out, out, out, { href: given }, {}]);
+  });
+
+  it("has a link of the app's in each decision that still asks what it is for", () => {
+    const text =
+      '<h2 data-decision="One?">One</h2><h2 data-decision="Two, now?">Two</h2>' +
+      '<h2 data-decision=" Three\n?">Three</h2>';
+    expect(linkedTo(text, "One?", "Two?", "Three ?")).toEqual([
+      ["http://localhost/x/1", "h2", "One |Answer"],
+      ["http://localhost/x/3", "h2", "Three |Answer"],
+    ]);
+  });
+
+  it.each([
+    [
+      "the heading of a part",
+      "<section data-decision=Q><h3>Q</h3><p>why</p></section>",
+      "h3",
+      "Q ",
+    ],
+    ["the first cell of a row", "<table><tr data-decision=Q><td>a<td>b</table>", "td", "a "],
+    ["the first item of a list", "<ul data-decision=Q><li>a</li><li>b</li></ul>", "li", "a "],
+    ["what is after a picture", "<p><img data-decision=Q></p>", "p", "| "],
+    ["what is after a link", '<p><a data-decision=Q href="b.html">a</a></p>', "p", "a| "],
+  ])("has it in %s", (_, text, name, words) => {
+    expect(linkedTo(text, "Q")).toEqual([["http://localhost/x/1", name, `${words}|Answer`]]);
+  });
+
+  it("has none for a decision that isn't drawn, nor one more for a copy of its address", () => {
+    const copy = '<a href="http://localhost/x/1">Answer</a>';
+    const text = `${copy}<h2 data-decision=Q>Q</h2><iframe data-decision=R></iframe>`;
+    expect(linkedTo(text, "Q", "R")).toEqual([["http://localhost/x/1", "h2", "Q |Answer"]]);
+    expect(withLinks(copy).querySelector("a")?.hasAttribute("href")).toBe(false);
   });
 });

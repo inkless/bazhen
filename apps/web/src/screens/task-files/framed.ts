@@ -51,6 +51,16 @@ const IN_PLACE: Manner = { ...TELLS, target: null };
  */
 const IN_A_TAB: Manner = { ...TELLS, target: "_blank", rel: "noopener noreferrer" };
 
+/** A link of the app's own, written beside a decision the page asks for. */
+export interface Beside {
+  /** Which of the page's decisions it is, counted from 1. */
+  readonly number: number;
+  /** What that asks: a page that has other words there by now gets no link. */
+  readonly question: string;
+  readonly href: string;
+  readonly id: string;
+}
+
 /** How often a page is read again at most; what still isn't clean then isn't drawn. */
 const MOST_ROUNDS = 5;
 
@@ -183,6 +193,85 @@ function closed(
   return had;
 }
 
+/** What an element that asks for a decision can be headed by, and by which of its parts in a table or list. */
+const HEADINGS = "h1, h2, h3, h4, h5, h6, summary, legend, figcaption";
+const CELLS: Readonly<Record<string, string>> = {
+  table: "caption, td, th",
+  thead: "td, th",
+  tbody: "td, th",
+  tfoot: "td, th",
+  tr: "td, th",
+  ul: "li",
+  ol: "li",
+  dl: "dt, dd",
+};
+
+/** What can't hold a link that is one, or that shows: the link comes after it. */
+const CLOSED_TO_LINKS =
+  "a, button, select, textarea, input, img, br, hr, wbr, area, svg, math, picture, video, audio, " +
+  "canvas, meter, progress, style, title, xmp, noembed, noframes";
+
+/**
+ * How a link of the app's looks in a page, whatever its styles say of links: as the words around it,
+ * whose colour can be read there. Its focus shows as the browser has it.
+ */
+const PLAIN_LINK = [
+  "all: unset",
+  "outline: revert",
+  "font: 0.875rem system-ui, sans-serif",
+  "color: inherit",
+  "text-decoration: underline",
+  "white-space: nowrap",
+  // What the page's own styles put before or after its words stays in its box, and takes no click
+  // elsewhere.
+  "display: inline-block",
+  "contain: paint",
+  "cursor: pointer",
+]
+  .map((rule) => `${rule} !important`)
+  .join("; ");
+
+/** Words as they compare: the daemon gives them with no line's end and nothing that doesn't show. */
+const compared = (words: string) => words.replace(/[\p{C}\p{Z}\s]/gu, "");
+
+/** Where in the element `asks` a link stands: in what heads it, if that is of no other mark's. */
+function placeIn(asks: Element): Element {
+  const parts = asks.querySelectorAll(CELLS[asks.localName] ?? HEADINGS);
+  const isOwn = (part: Element) => part.closest("[data-decision], [data-option]") === asks;
+  return [...parts].find(isOwn) ?? asks;
+}
+
+/**
+ * Writes each of `links` beside its decision of `page`, whose `asked` are all that it had, and answers
+ * whether it wrote one. A decision that was taken out, or asks something else, gets none.
+ */
+function besides(
+  page: Document,
+  asked: readonly Element[],
+  links: readonly Beside[],
+  given: Map<string, Manner>,
+): boolean {
+  let had = false;
+  for (const { number, question, href, id } of links) {
+    const asks = asked[number - 1];
+    if (!asks?.isConnected || page.head.contains(asks)) continue;
+    if (compared(asks.getAttribute("data-decision") ?? "") !== compared(question)) continue;
+    const link = page.createElement("a");
+    link.setAttribute("href", href);
+    link.setAttribute("id", id);
+    link.setAttribute("style", PLAIN_LINK);
+    link.textContent = "Answer";
+    const place = placeIn(asks);
+    const whole = place.closest(CLOSED_TO_LINKS);
+    // A space, not a margin: it goes where the link begins a line.
+    if (whole === null) place.append(" ", link);
+    else whole.after(" ", link);
+    given.set(href, IN_PLACE);
+    had = true;
+  }
+  return had;
+}
+
 /** The last frame of `page`, if it is one that only is there, whoever wrote it. */
 function markerIn(page: Document): Element | null {
   const last = [...page.querySelectorAll("iframe")].at(-1);
@@ -198,7 +287,9 @@ function markerIn(page: Document): Element | null {
  * that in a tab of its own. One to a place in the page goes there; opened in
  * a tab of its own, it shows nothing of the file.
  *
- * `srcOf` may give a picture another address, by the one it has.
+ * `srcOf` may give a picture another address, by the one it has. Each of `links` is written beside its
+ * decision, last of all, so that nothing of the page is read with it; its address must be one the page
+ * can't guess.
  *
  * What is handed out is the very string that was read and found to have nothing to take: the same
  * text after another start, or written out again, may be read as other elements.
@@ -208,6 +299,7 @@ export function framed(
   srcOf: (src: string) => string | undefined = () => undefined,
   hrefOf: HrefOf = () => undefined,
   siteOf: HrefOf = () => undefined,
+  links: readonly Beside[] = [],
 ): string | undefined {
   const until = performance.now() + MOST_MS;
   const given = new Map<string, Manner>();
@@ -223,9 +315,12 @@ export function framed(
     }
     // The first of each, as nothing of the file's can come before them.
     const ours = [page.querySelector("meta"), page.querySelector("base"), markerIn(page)];
+    const asked = round === 0 ? [...page.querySelectorAll("[data-decision]")] : [];
     const hadPicture = placed(page, srcOf);
     const hadLink = linked(page, hrefOf, siteOf, given);
-    if (!closed(page, ours, given) && !hadPicture && !hadLink && !isOpen) return html;
+    const wasClosed = !closed(page, ours, given);
+    const hasNew = round === 0 && besides(page, asked, links, given);
+    if (wasClosed && !hadPicture && !hadLink && !isOpen && !hasNew) return html;
     for (const element of ours) element?.remove();
     html = FRONT + page.documentElement.outerHTML + MARKER;
   }

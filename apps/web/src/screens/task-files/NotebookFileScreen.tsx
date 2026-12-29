@@ -98,6 +98,7 @@ export function NotebookFileScreen({ path, size, now }: NotebookFileScreenProps)
         </WayBack>
       }
       tools={size !== "compact" && <CopyLink />}
+      answersOf={shown.folder}
       beside={{
         page: tree,
         over: size === "compact" ? <BesideOnPhone {...shown} now={clock} /> : tree,

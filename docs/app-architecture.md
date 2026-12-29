@@ -141,6 +141,11 @@ discarded, the daemon refuses this browser, or ten minutes after the item is dis
 you that closes under them stays until the person is done, as focus passing to the next card would
 let the letters still being typed answer it.
 
+**Answers to what an agent's page asks** are kept longer, as a page takes time to read:
+`store/page-answers.ts` keeps them in the browser's storage until they are sent, each with the hash
+of the decision it was given to. One whose decision changed since isn't sent before the person says
+so again. Of a sent answer it keeps the pick and the first 400 characters, to show what was said.
+
 **Changes go through actions, not optimism.** A control calls an action; the action posts through
 `client/` with an idempotency key; the control shows pending until the change arrives in its view.
 A refusal comes back as a toast. Only an inline rename or a drag writes a pending overlay, dropped

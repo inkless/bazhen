@@ -12,6 +12,9 @@ import { readFile } from "../client/http.ts";
 import { createChanges } from "./changes.ts";
 import { createCloseTimes } from "./close-times.ts";
 import { createComments } from "./comments.ts";
+import type { KeptStorage } from "./kept.ts";
+import { createPageAnswers } from "./page-answers.ts";
+import { createPageSends } from "./page-sends.ts";
 import { createConnection } from "./connection.ts";
 import { createDock } from "./dock.ts";
 import { createDrafts } from "./drafts.ts";
@@ -184,6 +187,13 @@ export function fakeStores(
     matchMedia: () => ({ matches: false, addEventListener: () => undefined }),
     events: { addEventListener: () => undefined },
   });
+  const device: KeptStorage = {
+    read: (key) => stored.get(key) ?? null,
+    write: (key, value) => {
+      if (value === null) stored.delete(key);
+      else stored.set(key, value);
+    },
+  };
   const stores: Stores = {
     client,
     views,
@@ -196,17 +206,9 @@ export function fakeStores(
     notebookView: createNotebookView({ read: () => null, write: () => undefined }),
     changes: createChanges(client),
     sends: createSends(),
-    comments: createComments(
-      {
-        read: (key) => stored.get(key) ?? null,
-        write: (key, value) => {
-          if (value === null) stored.delete(key);
-          else stored.set(key, value);
-        },
-      },
-      { addEventListener: () => undefined },
-      client,
-    ),
+    comments: createComments(device, { addEventListener: () => undefined }, client),
+    pageAnswers: createPageAnswers(device, { addEventListener: () => undefined }, client),
+    pageSends: createPageSends(() => client.newKey()),
     drafts: createDrafts(client, (run, ms) => void globalThis.setTimeout(run, ms), {
       storage: {
         read: (key) => tab.get(key) ?? null,

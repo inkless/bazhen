@@ -21,9 +21,14 @@ export type FrameProps = {
   pictures: InPages | undefined;
   /** Whether the file at such a path is in the list beside the page. */
   isListed?: (path: string) => boolean;
+  /** The link beside the page's decision of that number was clicked. */
+  onAnswer?: (number: number) => void;
+  /** The decision the person asked to see in the page; another object each time they do. */
+  shown?: { readonly number: number } | null;
 };
 
 const ALL_LISTED = () => true;
+const NOTHING = () => undefined;
 
 /**
  * Whether the browser puts a page of its own in a frame whose way it blocks. Only Chromium does, and
@@ -40,13 +45,20 @@ type Ready = { readonly path: string; readonly html: string; readonly without: s
  * It is drawn once they are, so that it doesn't move under the reader, and what was drawn stands
  * meanwhile.
  */
-export function Frame({ page, path, pictures, isListed = ALL_LISTED }: FrameProps) {
+export function Frame({
+  page,
+  path,
+  pictures,
+  isListed = ALL_LISTED,
+  onAnswer = NOTHING,
+  shown = null,
+}: FrameProps) {
   const [drawn, setDrawn] = useState<Ready | null>(null);
   const isStill = useLessMotion();
   const goTo = useGoTo();
   /** How often the browser emptied the frame. */
   const [emptied, setEmptied] = useState(0);
-  /** The address of the picture it was emptied for, which it is drawn again at. */
+  /** The address of the picture or the answer it was emptied for, which it is drawn again at. */
   const [start, setStart] = useState<string | null>(null);
   const follow = useCallback(
     (to: Route, left: Left) => {
@@ -61,6 +73,15 @@ export function Frame({ page, path, pictures, isListed = ALL_LISTED }: FrameProp
       setEmptied((n) => n + 1);
     },
     [goTo],
+  );
+  const answer = useCallback(
+    (address: string, number: number, left: Left) => {
+      onAnswer(number);
+      if (left !== "empty") return;
+      setStart(address);
+      setEmptied((n) => n + 1);
+    },
+    [onAnswer],
   );
   const drawAgain = useCallback(() => setEmptied((n) => n + 1), []);
   useEffect(() => {
@@ -102,7 +123,10 @@ export function Frame({ page, path, pictures, isListed = ALL_LISTED }: FrameProp
           html={start === null ? html : startingAt(html, start)}
           title={`${path}, as a page`}
           links={page.links}
+          answers={page.answers}
+          shown={shown}
           onFollow={follow}
+          onAnswer={answer}
           onEmptied={drawAgain}
         />
       </Fragment>
@@ -114,7 +138,10 @@ type ClosedProps = {
   html: string;
   title: string;
   links: ReadonlyMap<string, Route>;
+  answers: Marked["answers"];
+  shown: { readonly number: number } | null;
   onFollow: (to: Route, left: Left) => void;
+  onAnswer: (address: string, number: number, left: Left) => void;
   /** The browser emptied the frame for no click that is known of. */
   onEmptied: () => void;
 };
@@ -128,10 +155,19 @@ const SANDBOX = "allow-popups allow-popups-to-escape-sandbox";
 /**
  * A page in a frame that may do nothing but open a site. A click on a link to a file has the frame go
  * to an address of the app's, which `index.html`'s `frame-src 'none'` blocks: the browser tells the
- * app so, and `onFollow` takes the person there. Only an address the app gave a link of this page
- * counts.
+ * app so, and `onFollow` takes the person there, or `onAnswer` to the answer of a decision. Only an
+ * address the app gave a link of this page counts.
  */
-function Closed({ html, title, links, onFollow, onEmptied }: ClosedProps) {
+function Closed({
+  html,
+  title,
+  links,
+  answers,
+  shown,
+  onFollow,
+  onAnswer,
+  onEmptied,
+}: ClosedProps) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [leaving] = useState(() =>
     leavingFrom({ history: window.history, doesEmpty: doesEmpty(), onEmptied }),
@@ -145,16 +181,19 @@ function Closed({ html, title, links, onFollow, onEmptied }: ClosedProps) {
     if (isClosed) frame.current?.focus({ preventScroll: true });
   }, [over]);
   // The page may be drawn again while a click is on its way, which goes on all the same.
-  const latest = useRef(onFollow);
+  const latest = useRef({ onFollow, onAnswer });
   useEffect(() => {
-    latest.current = onFollow;
-  }, [onFollow]);
+    latest.current = { onFollow, onAnswer };
+  }, [onFollow, onAnswer]);
   useEffect(() => leaving.stop, [leaving]);
   useEffect(() => {
     const onBlocked = ({ blockedURI }: SecurityPolicyViolationEvent) => {
       const to = links.get(blockedURI);
-      if (to === undefined) return;
-      leaving.leave((left) => latest.current(to, left));
+      const asked = answers.get(blockedURI);
+      if (to !== undefined) leaving.leave((left) => latest.current.onFollow(to, left));
+      else if (asked !== undefined) {
+        leaving.leave((left) => latest.current.onAnswer(blockedURI, asked.number, left));
+      }
     };
     document.addEventListener("securitypolicyviolation", onBlocked);
     window.addEventListener("popstate", leaving.onMove);
@@ -162,7 +201,15 @@ function Closed({ html, title, links, onFollow, onEmptied }: ClosedProps) {
       document.removeEventListener("securitypolicyviolation", onBlocked);
       window.removeEventListener("popstate", leaving.onMove);
     };
-  }, [links, leaving]);
+  }, [links, answers, leaving]);
+  const goneTo = useRef(shown);
+  useEffect(() => {
+    if (shown === null || goneTo.current === shown) return;
+    goneTo.current = shown;
+    const at = [...answers.values()].find(({ number }) => number === shown.number);
+    // In place, so that it adds no step to the way back. A frame closed off lets the app do only this.
+    if (at !== undefined) frame.current?.contentWindow?.location.replace(`about:srcdoc#${at.id}`);
+  }, [shown, answers]);
   const onLoad = () => {
     if (frame.current === null) return;
     // `framed` has every page hold one frame, and what the browser puts in its place holds none.
