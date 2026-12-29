@@ -33,6 +33,7 @@ pub(crate) const TESTING: Guard = Guard {
     feature: "testing",
     declarers: &[
         "bazhen-access",
+        "bazhen-channel",
         "bazhen-config",
         "bazhen-daemon",
         "bazhen-store",
@@ -338,9 +339,9 @@ mod tests {
     }
 
     #[test]
-    fn finds_the_testing_feature_of_access_and_of_the_store_wherever_a_shipped_build_would_get_it()
-    {
-        for name in ["bazhen-access", "bazhen-store"] {
+    fn finds_the_testing_feature_of_each_crate_below_the_daemon_wherever_a_shipped_build_would_get_it()
+     {
+        for name in ["bazhen-access", "bazhen-channel", "bazhen-store"] {
             let mut packages = clean();
             packages.push(member(
                 name,
