@@ -43,6 +43,14 @@ export function openWorld(runtimeDir: string | undefined): World & { readonly cl
       return () => clearTimeout(timer);
     },
     now: () => performance.now(),
-    close: () => rmSync(folder, { recursive: true, force: true }),
+    close() {
+      try {
+        rmSync(folder, { recursive: true, force: true });
+      } catch (error) {
+        // An ssh may be making its socket in it at this moment. The folder then stays, with a socket at
+        // most: the system clears the place it is in, and the app is to end all the same.
+        console.error(`bazhen: the folder of its sockets stays: ${String(error)}`);
+      }
+    },
   };
 }

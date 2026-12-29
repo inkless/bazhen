@@ -1,8 +1,8 @@
-import { existsSync, statSync } from "node:fs";
+import { chmodSync, existsSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { createServer as createSocketServer } from "node:net";
-import { dirname } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { dirname, join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { openWorld } from "./world.ts";
 
 const ends: (() => void)[] = [];
@@ -22,6 +22,21 @@ describe("the world a line is in", () => {
     expect(one.length).toBeLessThan(90);
     world.close();
     expect(existsSync(folder)).toBe(false);
+  });
+
+  it("closes though its folder can't be taken away", () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    ends.push(() => error.mockRestore());
+    const world = openWorld(undefined);
+    const folder = dirname(world.socket());
+    writeFileSync(join(folder, "1"), "");
+    chmodSync(folder, 0o500);
+    ends.push(() => {
+      chmodSync(folder, 0o700);
+      rmSync(folder, { recursive: true });
+    });
+    world.close();
+    expect([existsSync(folder), error.mock.calls.length]).toEqual([true, 1]);
   });
 
   it("knows whether anything answers by a socket", async () => {

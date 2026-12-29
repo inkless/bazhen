@@ -13,7 +13,7 @@ import {
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
-import { type Launcher, expect, test as desktopTest } from "./desktop.ts";
+import { type Launcher, expect, quit, test as desktopTest } from "./desktop.ts";
 
 /** The release builds that `make test-desktop` makes first: a Bazhen that carries its page, as installs do. */
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
@@ -214,7 +214,7 @@ test("@real sets up a Bazhen that works, and that stays as the app is taken away
   expect(files).not.toEqual([]);
   expect(theAppsFiles(files, lines)).toEqual([]);
 
-  await app.close();
+  await quit(app);
   desktop.installer("remove");
   const opened = person.bazhen("shells", "open", "--json");
   expect(opened, opened.said).toMatchObject({ status: 0 });
@@ -244,7 +244,7 @@ test("@real opened as Bazhen is started elsewhere, shows the one that runs", asy
   const first = await desktop.launch(undefined, program);
   await press(first.page, "Set up");
   await isBazhens(first.page);
-  await first.app.close();
+  await quit(first.app);
   const stopped = person.bazhen("stop");
   expect(stopped, stopped.said).toMatchObject({ status: 0 });
 
@@ -274,7 +274,7 @@ test("@real says that a login shell hangs, and runs all the same once the app is
   await says(first.page, "Starting Bazhen…");
   await expect(first.page.getByText("Your login shell is asked")).toBeVisible();
   // While its shell is waited for: nobody hears the start from here on.
-  await first.app.close();
+  await quit(first.app);
   await expect.poll(isUp(person), { timeout: 60_000 }).toBe(0);
   person.bazhen("stop");
 
