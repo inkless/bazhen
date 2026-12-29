@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -40,6 +40,15 @@ describe("installOnLinux", () => {
     writeFile(join(share, "bazhen-desktop", "gone"), "of an older program");
     installOnLinux(from, share);
     expect(filesIn(share)).toEqual(before);
+  });
+
+  it("marks the icon theme as changed, by which GTK knows that its own list of icons is old", () => {
+    const { share, ...from } = madeUpParts(home);
+    installOnLinux(from, share);
+    const theme = join(share, "icons", "hicolor");
+    utimesSync(theme, 0, 0);
+    installOnLinux(from, share);
+    expect(statSync(theme).mtimeMs).toBeGreaterThan(0);
   });
 
   it("keeps the app that is there when a new one can't be made", () => {

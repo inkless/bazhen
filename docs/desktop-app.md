@@ -60,6 +60,9 @@ On Linux Bazhen shows its own too, also with the app closed: see
 **A page of the notebook opens in your browser.** The app does that with a web page it can't show. That
 browser needs no pairing for it: the link lets it read that one file, for a minute.
 
+**Your Linux dock still shows the app's old icon after an update.** Sign out and in: a dock may keep the
+icon it has drawn until then.
+
 **The window says Bazhen is too old.** Bazhen has to be as new as the window:
 [update it](upgrades.md) too.
 
