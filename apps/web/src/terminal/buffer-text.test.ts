@@ -81,10 +81,11 @@ async function pressed(vt: string, x: number, y: number) {
 }
 
 describe("the word that was pressed", () => {
-  it("is the one at the cell, on a line of the history or of the screen", async () => {
+  it("is the one at the cell, on a line of the history or of the screen, and said only of a press", async () => {
     const lines = "one two\r\n2\r\n3\r\n4\r\n5\r\nsix ten";
     expect(await pressed(lines, 5, 0)).toEqual(["two", 4]);
     expect(await pressed(lines, 0, 5)).toEqual(["six", 16]);
+    expect(await taken(lines)).not.toHaveProperty("pressed");
   });
 
   it("is whole where the terminal wrapped it, from either row", async () => {
@@ -115,9 +116,5 @@ describe("the word that was pressed", () => {
   it("has no character on a blank line, or under the last one", async () => {
     expect(await pressed("one\r\n\r\ntwo", 3, 1)).toEqual(["", 4]);
     expect(await pressed("one\r\ntwo", 3, 3)).toEqual(["", 7]);
-  });
-
-  it("isn't said where nothing was pressed", async () => {
-    expect(await taken("one")).not.toHaveProperty("pressed");
   });
 });
