@@ -81,6 +81,7 @@ mod shells;
 mod socket;
 mod starting;
 mod stays;
+mod stopping;
 mod stream;
 mod terminal_routes;
 mod terminals;

@@ -18,6 +18,13 @@ fn in_data(daemon: &Daemon) -> Res<Vec<String>> {
     Ok(names)
 }
 
+/// What `daemon`, placed by the XDG variables and started by `bazhen start`, has logged: a stop that
+/// fails says there what it waited for.
+fn logged(daemon: &Daemon) -> String {
+    let log = daemon.home.join(".local/state/bazhen/daemon.log");
+    std::fs::read_to_string(&log).unwrap_or_else(|err| format!("{}: {err}", log.display()))
+}
+
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn exits_already_running_when_a_second_starts_on_its_home_and_leaves_the_first_answering() {
@@ -87,14 +94,20 @@ fn refuses_a_data_folder_a_bazhen_on_another_socket_uses_and_prints_the_command_
     assert_eq!(
         (stopped.code, stopped.stdout.as_str()),
         (Some(0), "bazhen stopped; agents keep running\n"),
-        "{stopped:?}"
+        "{stopped:?}\n{}",
+        logged(&first)
+    );
+    let log = logged(&first);
+    assert!(
+        log.contains("\nbazhen: stopping: closing its store\n"),
+        "{log}"
     );
 
     // Each start comes at once after a stop: on the other socket, on the same one, and back.
     for (stop, restarted) in [(false, true), (true, true), (true, false)] {
         if stop {
             let stopped = second.bazhen(&["stop"]).unwrap();
-            assert_eq!(stopped.code, Some(0), "{stopped:?}");
+            assert_eq!(stopped.code, Some(0), "{stopped:?}\n{}", logged(&second));
         }
         let daemon = if restarted { &mut second } else { &mut first };
         let started = daemon.cli_start(&[]).unwrap();
