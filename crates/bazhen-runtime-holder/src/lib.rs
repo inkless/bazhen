@@ -52,7 +52,7 @@ pub use install::{
     FRESH, InstallError, InstallOptions, InstalledHolder, Unvouched, install_holder,
     prune_holder_builds, prune_unused_holders, running_builds,
 };
-pub use locator::{HolderLocator, HolderRef, LocatorError};
+pub use locator::{ChildProcess, HolderLocator, HolderRef, LocatorError};
 pub use runtime::{
     Compatibility, ForegroundProcess, HELLO, HealthState, HolderBuild, HolderRuntime,
     InventoryEntry, Listing, Needs, ProcessLaunch, REQUEST, RuntimeError, RuntimeHealth,

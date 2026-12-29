@@ -59,6 +59,22 @@ impl Fixture {
         .await
         .unwrap();
     }
+
+    /// The agent's terminal's process ends, which nothing here records.
+    fn its_process_ends(&self) {
+        self.fake.exit(&self.its_terminal());
+    }
+
+    /// Whether the agent's terminal's process runs can't be read from now on.
+    fn its_process_is_unreadable(&self) {
+        let id = self.its_terminal();
+        self.fake.set(|state| state.unreadable = [id].into());
+    }
+
+    fn its_terminal(&self) -> String {
+        let state = self.fake.state.lock().unwrap();
+        state.running.keys().next().unwrap().clone()
+    }
 }
 
 /// What an agent on another computer asks is answered there, so each stays open for as long as its
@@ -551,8 +567,14 @@ fn closes_an_approval_whose_hook_went_as_answered_in_the_tui_or_as_its_agents_en
         answered(f, id.as_str(), "k", "allow").await;
     });
     let closing = dropped(&fixture(), async |f, _| f.set_state_now("closing").await);
-    let exited = dropped(&fixture(), async |f, _| f.set_state_now("exited").await);
-    let lost = dropped(&fixture(), async |f, _| f.set_state_now("lost").await);
+    let exited = dropped(&fixture(), async |f, _| {
+        f.its_process_ends();
+        f.set_state_now("exited").await;
+    });
+    let lost = dropped(&fixture(), async |f, _| {
+        f.its_process_ends();
+        f.set_state_now("lost").await;
+    });
     let stopping = dropped(&fixture(), async |f, _| {
         f.shared.stop.now(Reason::Requested);
     });
@@ -569,11 +591,65 @@ fn closes_an_approval_whose_hook_went_as_answered_in_the_tui_or_as_its_agents_en
     );
 }
 
+/// The hook of a killed agent may go before the daemon has recorded the agent's end.
+#[test]
+fn closes_a_request_as_gone_where_its_agent_was_killed_and_its_end_isnt_recorded_yet() {
+    let killed = dropped(&fixture(), async |f, _| f.its_process_ends());
+    let closing = dropped(&fixture(), async |f, _| {
+        f.its_process_ends();
+        f.set_state_now("closing").await;
+    });
+    assert_eq!(
+        [killed, closing],
+        [vec!["stale".to_owned()], vec!["agent_closed".to_owned()]]
+    );
+}
+
+/// The agent runs as its hook goes, so a human answered; then it ends, and that is recorded before
+/// the request is closed.
+#[test]
+fn closes_a_request_as_answered_in_the_tui_though_its_agent_ends_right_after_the_answer() {
+    let f = fixture();
+    runtime().block_on(async {
+        let (held, _) = asked(&f, event(call("ls", None), "PermissionRequest", None)).await;
+        let (_, writer) = writer_held(&f);
+        let mut exits = Box::pin(f.set_state_now("exited"));
+        let queued = exits
+            .as_mut()
+            .poll(&mut Context::from_waker(Waker::noop()))
+            .is_pending();
+        assert!(queued, "the exit was recorded while the writer was held");
+        held.abort();
+        let _ = held.await;
+        f.its_process_ends();
+        drop(writer);
+        exits.await;
+        flushed(&f).await;
+    });
+    assert_eq!(reasons(&f), ["answered_in_tui"]);
+}
+
+#[test]
+fn closes_a_request_by_its_agents_recorded_state_where_its_process_cant_be_read() {
+    let [running, exited] = ["running", "exited"].map(|state| {
+        dropped(&fixture(), async |f, _| {
+            f.its_process_ends();
+            f.its_process_is_unreadable();
+            f.set_state_now(state).await;
+        })
+    });
+    assert_eq!(
+        [running, exited],
+        [vec!["answered_in_tui".to_owned()], vec!["stale".to_owned()]]
+    );
+}
+
 /// A killed agent's hook outlives it for a moment, and would take an answer nobody reads.
 #[test]
 fn refuses_an_answer_once_the_agent_has_exited_though_its_hook_still_waits() {
     let mut refused = 0;
     let after = dropped(&fixture(), async |f, id| {
+        f.its_process_ends();
         f.set_state_now("exited").await;
         let denial = json!({ "idempotencyKey": "k", "decision": "deny", "reason": "Not now." });
         refused = answered_with(f, id.as_str(), &denial, None).await.0;

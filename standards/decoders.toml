@@ -1862,6 +1862,11 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   reads /proc/<pid>/cmdline for cmdline_args, which proc_args fuzzes"""
 "crates/bazhen-holder/src/process.rs::environ" = """\
   reads /proc/<pid>/environ for cmdline_args, which proc_args fuzzes"""
+"crates/bazhen-holder/src/process.rs::has_ended" = """\
+  reads /proc/<pid>/stat for ended_in; parses nothing itself"""
+"crates/bazhen-holder/src/process.rs::ended_in" = """\
+  hands a /proc/<pid>/stat to start_ticks and has_ended, which proc_stat fuzzes; parses nothing \
+  itself"""
 "crates/bazhen-holder/src/rss.rs::resident_bytes" = """\
   reads /proc/self/statm for resident_pages, which proc_stat fuzzes"""
 "crates/bazhen-holder/src/session.rs::visit" = """\

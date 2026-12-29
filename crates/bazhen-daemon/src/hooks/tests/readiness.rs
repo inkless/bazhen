@@ -248,9 +248,10 @@ fn tells_the_human_once_a_start_has_waited_its_deadline_and_not_before() {
 #[test]
 fn times_a_start_from_when_its_worktree_is_there_however_long_git_takes_to_make_it() {
     let held = Held::new();
+    let fake = Fake::default();
     let (shared, agents, dir, thread) = unlaunched(
         Duration::from_millis(50),
-        Fake::default(),
+        fake.clone(),
         Some(held.worktrees()),
     );
     repository(&dir.path().join("home/repo"));
@@ -262,6 +263,7 @@ fn times_a_start_from_when_its_worktree_is_there_however_long_git_takes_to_make_
         let f = Fixture {
             shared,
             agent: making_a_worktree(&agents).await,
+            fake,
             dir,
             thread: Some(thread),
         };

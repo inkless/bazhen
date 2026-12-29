@@ -53,13 +53,16 @@ pub(crate) fn start_seconds(pid: Pid) -> Result<u64, StartTimeError> {
 /// `kp_proc.p_un.__p_starttime`, whole, in microseconds since the epoch: `tv_sec`, then `tv_usec`,
 /// a 32-bit `suseconds_t`, in the 4 bytes after it, which the kernel keeps below 1,000,000.
 pub(crate) fn start_micros(pid: Pid) -> Result<u64, StartTimeError> {
-    let raw = pid.as_raw_nonzero().get();
-    let (seconds, micros) = start(pid)?;
+    whole_micros(pid, start(pid)?)
+}
+
+/// `pid`'s start, its `tv_sec` and its `tv_usec`, whole, in microseconds.
+fn whole_micros(pid: Pid, (seconds, micros): (u64, u64)) -> Result<u64, StartTimeError> {
     seconds
         .checked_mul(1_000_000)
         .and_then(|whole| whole.checked_add(micros))
         .ok_or_else(|| StartTimeError::Unreadable {
-            pid: raw,
+            pid: pid.as_raw_nonzero().get(),
             source: io::Error::other(format!("a start of {seconds} s and {micros} us")),
         })
 }
@@ -280,6 +283,18 @@ pub(crate) fn comm(pid: Pid) -> io::Result<OsString> {
 pub(crate) fn has_exited(pid: Pid, started: u64) -> io::Result<bool> {
     match start_and_stat(pid) {
         Ok(((seconds, _), stat)) => Ok(seconds != started || is_zombie(stat)),
+        Err(StartTimeError::Absent(_)) => Ok(true),
+        Err(StartTimeError::Unreadable { source, .. }) => Err(source),
+    }
+}
+
+/// Whether the process that started at `mark`, in epoch microseconds, at `pid` has ended, read as
+/// `has_exited` reads it, but by its whole start.
+pub(crate) fn has_ended(pid: Pid, mark: u64) -> io::Result<bool> {
+    let read = start_and_stat(pid)
+        .and_then(|(start, stat)| whole_micros(pid, start).map(|started| (started, stat)));
+    match read {
+        Ok((started, stat)) => Ok(started != mark || is_zombie(stat)),
         Err(StartTimeError::Absent(_)) => Ok(true),
         Err(StartTimeError::Unreadable { source, .. }) => Err(source),
     }

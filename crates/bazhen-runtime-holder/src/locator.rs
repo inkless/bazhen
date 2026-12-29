@@ -4,8 +4,9 @@
 
 use std::path::PathBuf;
 
+use bazhen_holder::{process, start_time};
 use bazhen_holder_proto::body::{Generation, HelloReply, Pid, StartTime};
-use bazhen_host_guard::holder::HolderProcess;
+use bazhen_host_guard::holder::{HolderProcess, START_SKEW_S};
 use bazhen_protocol::ids::TerminalId;
 use serde_json::Value;
 
@@ -171,6 +172,36 @@ impl HolderRef {
     }
 }
 
+/// The process a terminal ran when this was read: its pid and its mark, the start
+/// `start_time::mark` reads, which no clock step moves, so that a process that takes the pid later
+/// is never taken for it. It is only ever read: nothing sends it a signal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ChildProcess {
+    pid: rustix::process::Pid,
+    mark: u64,
+}
+
+impl ChildProcess {
+    /// Whether it has ended, reaped or not; `None` where it can't be read.
+    pub fn ended(self) -> Option<bool> {
+        process::has_ended(self.pid, self.mark).ok()
+    }
+}
+
+impl HolderLocator {
+    /// The process it records as its terminal's; `None` where no process has that pid, or one
+    /// that started more than `START_SKEW_S` from the start recorded, or it can't be read.
+    pub fn child(&self) -> Option<ChildProcess> {
+        let pid = os_pid(self.child_pid)?;
+        // The mark first: where the pid changes hands between the two, it is the process's that
+        // left, which reads as ended.
+        let mark = start_time::mark(pid).ok()?;
+        let start = start_time::of(pid).ok()?.get();
+        (start.abs_diff(self.child_start.get()) <= START_SKEW_S)
+            .then_some(ChildProcess { pid, mark })
+    }
+}
+
 /// A pid as the kernel takes it, when it is one.
 pub(crate) fn os_pid(pid: Pid) -> Option<rustix::process::Pid> {
     i32::try_from(pid.get())
@@ -199,6 +230,36 @@ mod tests {
             holder_mark: Some(mark),
             ..locator(Some(3))
         }
+    }
+
+    /// The child ends as its input does, so no signal is sent.
+    #[test]
+    fn finds_the_process_it_records_by_its_start_and_says_once_that_has_ended() {
+        let mut child = std::process::Command::new("sh")
+            .args(["-c", "read _"])
+            .stdin(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let start = start_time::of(rustix::process::Pid::from_child(&child)).unwrap();
+        let recorded = |later: u64| HolderLocator {
+            child_pid: Pid::new(child.id().into()).unwrap(),
+            child_start: StartTime::new(start.get() + later).unwrap(),
+            ..locator(Some(0))
+        };
+        let (its, stepped, anothers) = (
+            recorded(0).child(),
+            recorded(START_SKEW_S).child(),
+            recorded(START_SKEW_S + 1).child(),
+        );
+        let its_locator = recorded(0);
+        let running = its.map(ChildProcess::ended);
+        drop(child.stdin.take());
+        child.wait().unwrap();
+        assert_eq!(
+            (running, its.map(ChildProcess::ended), its_locator.child()),
+            (Some(Some(false)), Some(Some(true)), None)
+        );
+        assert_eq!((stepped, anothers), (its, None));
     }
 
     #[test]
