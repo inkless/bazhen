@@ -55,6 +55,7 @@ fn crates(given: &Given<'_>) -> Crates {
         core_crates: reasons(given.core.iter().copied()),
         outside_core: reasons(given.outside.iter().copied()),
         crate_deps: BTreeMap::new(),
+        crate_lines_max: BTreeMap::new(),
         workflow_words: reasons(["task", "role"]),
         workflow_named: given
             .named

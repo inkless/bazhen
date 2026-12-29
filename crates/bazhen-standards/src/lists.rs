@@ -141,6 +141,8 @@ pub struct Crates {
     pub outside_core: Reasons,
     #[serde(rename = "CRATE_DEPS")]
     pub crate_deps: BTreeMap<String, CrateDeps>,
+    #[serde(rename = "CRATE_LINES_MAX")]
+    pub crate_lines_max: BTreeMap<String, usize>,
     #[serde(rename = "WORKFLOW_WORDS")]
     pub workflow_words: Reasons,
     #[serde(rename = "WORKFLOW_NAMED")]
@@ -253,6 +255,7 @@ claude = { free = false, why = "why" }
 "crates/h/src/lib.rs" = { names = ["claude"], why = "why" }
 [CORE_CRATES]
 [CRATE_DEPS]
+[CRATE_LINES_MAX]
 [OUTSIDE_CORE]
 [WORKFLOW_WORDS]
 [WORKFLOW_NAMED]

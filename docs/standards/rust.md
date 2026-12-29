@@ -92,6 +92,14 @@ reaches, so it needs an entry of its own: the daemon's crates go there, and the 
 workspace crate it takes, and each of `HEAVY_CRATES`, with the line it never crosses. `make check`
 holds the manifest to exactly that, so code that needs more goes in a crate above it.
 
+**A crate stays small enough for one compiler.** `CRATE_LINES_MAX` in `standards/crates.toml` gives
+the daemon the most lines of Rust it may have in its `src` directory, tests and all. `make check` counts them,
+since a count is the same on every machine and fails the change that adds the lines, where the
+memory they cost shakes with the load and stops whoever builds next. Code past the limit goes in the
+crate whose subject it is, or in a new one. The number falls with each part that leaves the daemon,
+to what is left and room for small changes. The project's lead decides whether it is ever raised,
+not the change that needs it.
+
 **The core knows no AI workflow.** The core serves terminals and harness sessions. Tasks, presets,
 projects, delegation, prompts, pull requests and the notebook belong to the work layer, a crate
 the core can't build. `CORE_CRATES` in `standards/crates.toml` lists the core, with why: the
