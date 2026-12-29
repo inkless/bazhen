@@ -541,9 +541,9 @@ mod tests {
     use bazhen_store::NewEvent;
 
     use super::*;
-    use crate::shells::tests::{Harness, Said, setup};
+    use crate::shells::tests::{Harness, setup};
     use crate::terminals::fake::{Held, MARK, Reach, Running, locator_at, unreadable};
-    use crate::testing::runtime;
+    use crate::testing::{Said, runtime};
 
     const AGENT: &str = "agent_0190a1b2c3d47abc8def0123456789ad";
 

@@ -310,11 +310,11 @@ mod tests {
 
     use super::*;
     use crate::shells::ShellError;
-    use crate::shells::tests::{Harness, Said, setup};
+    use crate::shells::tests::{Harness, setup};
     use std::time::Duration;
 
     use crate::terminals::fake::HOLDER_PID;
-    use crate::testing::runtime;
+    use crate::testing::{Said, runtime};
     use crate::unanswered::UNANSWERED_FOR;
 
     /// Sweeps a moment apart, then one `UNANSWERED_FOR` after the first.

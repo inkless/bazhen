@@ -138,9 +138,9 @@ mod tests {
     use tokio::sync::oneshot;
 
     use super::*;
-    use crate::shells::tests::{Harness, Said, setup};
+    use crate::shells::tests::{Harness, setup};
     use crate::terminals::fake::unreadable;
-    use crate::testing::runtime;
+    use crate::testing::{Said, runtime};
     use crate::writer::Closed;
 
     impl Harness {

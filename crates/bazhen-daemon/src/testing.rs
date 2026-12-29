@@ -295,7 +295,7 @@ mod tests {
 
     use super::*;
     use crate::peer::Peers;
-    use crate::shells::tests::Said;
+    use crate::testing::Said;
 
     /// How often the caller guard's warning of a caller it can't read, which it logs from a
     /// blocking thread, is captured on the runtime `build` makes.

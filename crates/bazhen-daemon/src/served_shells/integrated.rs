@@ -20,10 +20,10 @@ use crate::budget::Budget;
 use crate::budget::tests::{Machine, roomy};
 use crate::holder::Holder;
 use crate::shells::integration::{Integration, install_shell_integration};
-use crate::shells::tests::{Said, opening};
+use crate::shells::tests::opening;
 use crate::shells::{Shells, ShellsDeps};
 use crate::terminals::{Recorded, Terminals};
-use crate::testing::{TempDir, runtime};
+use crate::testing::{Said, TempDir, runtime};
 use crate::writer::{Thread, Writer};
 
 const KINDS: [&str; 3] = ["zsh", "bash", "fish"];

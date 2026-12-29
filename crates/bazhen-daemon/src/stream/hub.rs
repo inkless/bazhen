@@ -1657,10 +1657,9 @@ pub(crate) mod tests {
     use tokio::sync::{Semaphore, oneshot};
 
     use super::*;
-    use crate::shells::tests::Said;
     use crate::stream::testing::{Fake, FakeEvents, FakeStream, LATE, Log, Terminal, yields};
     use crate::stream::view::{self, MOST_UNSENT, ViewSocket, write_to};
-    use crate::testing::{paused, runtime};
+    use crate::testing::{Said, paused, runtime};
 
     /// "s3cret" as a derived `Debug` of its bytes would show them, spaces aside.
     fn shows_no_secret(shown: &str) {

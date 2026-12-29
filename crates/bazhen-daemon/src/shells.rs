@@ -1784,7 +1784,7 @@ pub(crate) mod tests {
     use super::*;
     use crate::budget::tests::{Machine, roomy};
     use crate::terminals::fake::{Fake, MARK, OnClose};
-    use crate::testing::{TempDir, runtime};
+    use crate::testing::{Said, TempDir, runtime};
 
     /// Shells on a fake runtime whose user's shell is zsh, over a store of their own.
     pub(crate) struct Harness {
@@ -3218,56 +3218,6 @@ pub(crate) mod tests {
             assert_eq!(events_of(&h), before);
             assert_eq!(said.times("bazhen: shell"), 0);
         });
-    }
-
-    /// What the daemon logs while it is set as the thread's subscriber.
-    #[derive(Debug, Clone, Default)]
-    pub(crate) struct Said(Arc<StdMutex<Vec<u8>>>);
-
-    impl std::io::Write for Said {
-        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-            self.0.lock().unwrap().extend_from_slice(buf);
-            Ok(buf.len())
-        }
-
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
-        }
-    }
-
-    impl Said {
-        /// Captures what this thread logs until the guard drops, and what the threads of a
-        /// `testing` runtime built meanwhile log.
-        pub(crate) fn logging(&self) -> tracing::subscriber::DefaultGuard {
-            let said = self.clone();
-            let subscriber = tracing_subscriber::fmt()
-                .with_ansi(false)
-                .with_writer(move || said.clone())
-                .finish();
-            tracing::subscriber::set_default(subscriber)
-        }
-
-        /// As `logging`, at every level, the most verbose included.
-        pub(crate) fn logging_everything(&self) -> tracing::subscriber::DefaultGuard {
-            let said = self.clone();
-            let subscriber = tracing_subscriber::fmt()
-                .with_ansi(false)
-                .with_max_level(tracing::Level::TRACE)
-                .with_writer(move || said.clone())
-                .finish();
-            tracing::subscriber::set_default(subscriber)
-        }
-
-        /// Everything logged so far.
-        pub(crate) fn text(&self) -> String {
-            String::from_utf8_lossy(&self.0.lock().unwrap()).into_owned()
-        }
-
-        pub(crate) fn times(&self, text: &str) -> usize {
-            String::from_utf8_lossy(&self.0.lock().unwrap())
-                .matches(text)
-                .count()
-        }
     }
 
     impl Harness {

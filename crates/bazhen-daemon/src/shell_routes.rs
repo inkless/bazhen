@@ -920,8 +920,7 @@ mod tests {
         F: FnOnce(State<Shared>, PathId, Result<Bytes, BytesRejection>) -> Fut,
         Fut: Future<Output = Response>,
     {
-        use crate::shells::reports::tests::waits;
-        use crate::shells::tests::Said;
+        use crate::testing::{Said, waits};
         let said = Said::default();
         let _logging = said.logging();
         let (id, token) = crate::testing::runtime().block_on(async {

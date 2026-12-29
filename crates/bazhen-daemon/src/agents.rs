@@ -3976,7 +3976,7 @@ pub(crate) mod tests {
 
     #[test]
     fn logs_a_refused_launch_with_its_agent_and_the_failure_secrets_taken_out() {
-        let said = crate::shells::tests::Said::default();
+        let said = crate::testing::Said::default();
         let _logging = said.logging();
         let stub = StubHarness::refusing(LaunchError::Refused(
             "no such model; api_key = s3cr3t".to_owned(),

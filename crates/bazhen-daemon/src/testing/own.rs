@@ -2,6 +2,7 @@
 //! the names they had before it did, each failing as a panic.
 
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 pub(crate) use bazhen_channel::testing::Server;
@@ -300,4 +301,63 @@ pub(crate) fn reminders(live: crate::in_force::Live) -> crate::reminders::Remind
         Some(Reminder { text, name })
     };
     crate::reminders::Reminders::new(live, Reminds::new(words))
+}
+
+/// What the daemon logs while it is set as the thread's subscriber.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Said(Arc<Mutex<Vec<u8>>>);
+
+impl std::io::Write for Said {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(buf);
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+impl Said {
+    /// Captures what this thread logs until the guard drops, and what the threads of a
+    /// `testing` runtime built meanwhile log.
+    pub(crate) fn logging(&self) -> tracing::subscriber::DefaultGuard {
+        let said = self.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .with_ansi(false)
+            .with_writer(move || said.clone())
+            .finish();
+        tracing::subscriber::set_default(subscriber)
+    }
+
+    /// As `logging`, at every level, the most verbose included.
+    pub(crate) fn logging_everything(&self) -> tracing::subscriber::DefaultGuard {
+        let said = self.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .with_ansi(false)
+            .with_max_level(tracing::Level::TRACE)
+            .with_writer(move || said.clone())
+            .finish();
+        tracing::subscriber::set_default(subscriber)
+    }
+
+    /// Everything logged so far.
+    pub(crate) fn text(&self) -> String {
+        String::from_utf8_lossy(&self.0.lock().unwrap()).into_owned()
+    }
+
+    pub(crate) fn times(&self, text: &str) -> usize {
+        String::from_utf8_lossy(&self.0.lock().unwrap())
+            .matches(text)
+            .count()
+    }
+}
+
+/// Whether `future` is still waiting after one poll.
+pub(crate) async fn waits<F: Future + Unpin>(future: &mut F) -> bool {
+    tokio::select! {
+        biased;
+        _ = future => false,
+        () = std::future::ready(()) => true,
+    }
 }

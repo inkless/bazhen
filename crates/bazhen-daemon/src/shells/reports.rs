@@ -321,8 +321,8 @@ pub(crate) mod tests {
     use bazhen_store::TerminalChange;
 
     use super::*;
-    use crate::shells::tests::{Harness, Said, integration, setup_with};
-    use crate::testing::runtime;
+    use crate::shells::tests::{Harness, integration, setup_with};
+    use crate::testing::{Said, runtime, waits};
 
     fn line(token: Option<&str>, at: u64, command: Option<&str>) -> ShellReport {
         ShellReport {
@@ -601,19 +601,10 @@ pub(crate) mod tests {
         });
     }
 
-    /// Whether `future` is still waiting after one poll.
-    pub(crate) async fn waits<F: Future + Unpin>(future: &mut F) -> bool {
-        tokio::select! {
-            biased;
-            _ = future => false,
-            () = std::future::ready(()) => true,
-        }
-    }
-
     #[test]
     fn keeps_a_report_sent_after_one_whose_handling_panicked() {
         let h = setup_with(100, Some(integration()));
-        let said = crate::shells::tests::Said::default();
+        let said = crate::testing::Said::default();
         let _logging = said.logging();
         runtime().block_on(async {
             let id = h.open("o").await.unwrap();
