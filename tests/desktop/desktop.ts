@@ -74,7 +74,8 @@ const BUILT = fileURLToPath(new URL("../../apps/web/dist", import.meta.url));
 const KINDS: Readonly<Record<string, string>> = { css: "text/css", js: "text/javascript" };
 
 /**
- * A small server in the daemon's place, whose every path is a page but `/away`, which leaves. With
+ * A small server in the daemon's place, whose every path is a page but `/away`, which leaves, and
+ * `/to/<address>`, which leaves for that. With
  * `isBuilt` that page is Bazhen's own, which finds no daemon behind it.
  */
 export async function standIn(
@@ -114,6 +115,11 @@ export async function standIn(
     asked.push(request.url ?? "");
     if (request.url === "/away") {
       response.writeHead(302, { location: options.away ?? "/" }).end();
+      return;
+    }
+    if (request.url?.startsWith("/to/") === true) {
+      const location = decodeURIComponent(request.url.slice("/to/".length));
+      response.writeHead(302, { location }).end();
       return;
     }
     if (options.isBuilt === true) {

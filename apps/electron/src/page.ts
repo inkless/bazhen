@@ -296,7 +296,9 @@ export function openHome(
       pass: pass.held,
       refused: (at) => void pass.refused(at),
       failed: () => following.failed(),
-      stopped: () => following.stopped(),
+      stopped() {
+        if (!opener.showsAgain()) following.stopped();
+      },
       flooded: () => following.stopped(),
     },
     { ...tells, asked: ({ what }) => said?.pressed(what) },

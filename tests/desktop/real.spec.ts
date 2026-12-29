@@ -15,13 +15,13 @@ import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
 import { type Launcher, expect, test as desktopTest } from "./desktop.ts";
 
-/** What `make page-programs` built: a Bazhen that carries its page, as an install does. */
-const BUILT = fileURLToPath(new URL("../../target", import.meta.url));
+/** The release builds that `make test-desktop` makes first: a Bazhen that carries its page, as installs do. */
+const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const PROGRAMS: Readonly<Record<string, string>> = {
-  bazhen: "release/bazhen",
-  "bazhen-daemon": "release/bazhen-daemon",
-  "bazhen-hook": "release/bazhen-hook",
-  "bazhen-holder": "release-holder/bazhen-holder",
+  bazhen: "target/release/bazhen",
+  "bazhen-daemon": "target/release/bazhen-daemon",
+  "bazhen-hook": "target/release/bazhen-hook",
+  "bazhen-holder": "target/release-holder/bazhen-holder",
 };
 
 /** What an agent runs in place of Claude Code: it writes down the environment and the files it has. */
@@ -41,17 +41,38 @@ function leadsTo(path: string): string {
   }
 }
 
-/** The programs of Bazhen that run from the folder `home`, or from the copies a daemon made there. */
-const running = (home: string, name = "") =>
+/** What runs from the folder `home`. */
+const programsIn = (home: string) =>
   readdirSync("/proc")
     .filter((pid) => /^\d+$/.test(pid))
     .map((pid) => ({ pid, exe: leadsTo(`/proc/${pid}/exe`) }))
-    .filter(({ exe }) => exe.startsWith(`${home}/`) && !exe.includes("/bazhen-desktop/"))
+    .filter(({ exe }) => exe.startsWith(`${home}/`));
+const isApps = ({ exe }: { exe: string }) => exe.includes("/bazhen-desktop/");
+/** The programs of Bazhen that run from the folder `home`, or from the copies a daemon made there. */
+const running = (home: string, name = "") =>
+  programsIn(home)
+    .filter((program) => !isApps(program))
     .filter(({ exe }) => /\/bazhen[^/]*( \(deleted\))?$/.test(exe) && exe.includes(name));
 
-/** Those of `files`, each a path or a line that holds one, that only the app opens. */
-const theAppsFiles = (files: string[]) =>
-  files.filter((file) => /\/config\/Bazhen\/|\/bazhen-desktop\//.test(file));
+/** All that `programs` have open; nothing of one that ended meanwhile. */
+const openIn = (programs: { pid: string }[]) =>
+  programs.flatMap(({ pid }) => {
+    try {
+      return readdirSync(`/proc/${pid}/fd`).map((fd) => leadsTo(`/proc/${pid}/fd/${fd}`));
+    } catch {
+      return [];
+    }
+  });
+/** The sockets and pipes the app has open now, each by the number that no other has. */
+const theAppsLines = (home: string) =>
+  openIn(programsIn(home).filter(isApps)).filter((open) => /^(socket|pipe):\[\d+\]$/.test(open));
+/** Those of `files`, each a path or a line that holds one, that are the app's: `lines`, or a file of its own. */
+const theAppsFiles = (files: string[], lines: string[]) =>
+  files.filter(
+    (file) =>
+      /\/config\/Bazhen\/|\/bazhen-desktop\//.test(file) ||
+      lines.some((line) => file.includes(line)),
+  );
 
 /** The person at this computer, whose app brings Bazhen's own programs along. */
 class Person {
@@ -80,7 +101,7 @@ class Person {
   #put(folder: string) {
     mkdirSync(folder, { recursive: true });
     for (const [name, built] of Object.entries(PROGRAMS)) {
-      copyFileSync(join(BUILT, built), join(folder, name));
+      copyFileSync(join(ROOT, built), join(folder, name));
       chmodSync(join(folder, name), 0o755);
     }
     writeFileSync(join(folder, "install.json"), '{"by":"app"}\n');
@@ -179,17 +200,19 @@ test("@real sets up a Bazhen that works, and that stays as the app is taken away
   await press(page, "Set up");
   await isBazhens(page);
   await says(page, "Welcome to Bazhen");
-  const version = execFileSync(join(BUILT, "release/bazhen"), ["--version"], { encoding: "utf8" });
+  const version = execFileSync(join(ROOT, "target/release/bazhen"), ["--version"], {
+    encoding: "utf8",
+  });
   expect(person.bazhen("--version").stdout).toBe(version);
 
   const ofTheApp = theApps(await app.evaluate(() => Object.keys(process.env)));
   expect(ofTheApp).not.toEqual([]);
 
-  const files = running(person.home).flatMap(({ pid }) =>
-    readdirSync(`/proc/${pid}/fd`).map((fd) => leadsTo(`/proc/${pid}/fd/${fd}`)),
-  );
+  const lines = theAppsLines(person.home);
+  expect(lines.filter((line) => line.startsWith("socket:"))).not.toEqual([]);
+  const files = openIn(running(person.home));
   expect(files).not.toEqual([]);
-  expect(theAppsFiles(files)).toEqual([]);
+  expect(theAppsFiles(files, lines)).toEqual([]);
 
   await app.close();
   desktop.installer("remove");
@@ -204,7 +227,7 @@ test("@real sets up a Bazhen that works, and that stays as the app is taken away
   expect(theApps(agents)).toEqual([]);
   expect(agents).not.toContain("DBUS_SESSION_BUS_ADDRESS=disabled:");
   const its = readFileSync(join(person.home, "agent-files"), "utf8").split("\n");
-  expect(theAppsFiles(its)).toEqual([]);
+  expect(theAppsFiles(its, lines)).toEqual([]);
 
   const doctor = person.bazhen("doctor");
   expect(doctor, doctor.said).toMatchObject({ status: 0 });
@@ -256,7 +279,7 @@ test("@real says that a login shell hangs, and runs all the same once the app is
   person.bazhen("stop");
 
   const { page } = await desktop.launch(undefined, program);
-  await says(page, "Your login shell gave no answer.");
+  await says(page, "Bazhen runs, but your login shell gave no answer.");
   const said = page.getByRole("group", { name: "What it said" });
   await expect(said).toContainText("gave no environment");
   await press(page, "Open Bazhen");

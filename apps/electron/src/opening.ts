@@ -128,5 +128,13 @@ export function opening(world: World) {
       if (press !== null) does[press]();
     },
     isHeld: () => isHeld,
+    /**
+     * The process of what is shown ended. Shows it again where it is held, as only a press or the
+     * end of a start goes on from there, and says whether it did.
+     */
+    showsAgain(): boolean {
+      if (isHeld) world.show(stage);
+      return isHeld;
+    },
   };
 }

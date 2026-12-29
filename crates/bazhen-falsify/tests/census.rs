@@ -19,10 +19,19 @@ use bazhen_falsify::served::{ANSWER_WAIT, Served};
 
 type Result<T, E = Box<dyn Error>> = std::result::Result<T, E>;
 
-const RUNS_BINARIES: [(&str, &[&str]); 3] = [
+const RUNS_BINARIES: [(&str, &[&str]); 4] = [
     (
         "scripts/engine-snapshot.medium.test.ts",
         &["release/bazhen-holder-replay"],
+    ),
+    (
+        "tests/desktop/real.spec.ts",
+        &[
+            "release-holder/bazhen-holder",
+            "release/bazhen",
+            "release/bazhen-daemon",
+            "release/bazhen-hook",
+        ],
     ),
     ("tests/e2e/daemon-process.ts", &["release/bazhen-daemon"]),
     ("tests/e2e/support/testkit.ts", &["release/bazhen-testkit"]),

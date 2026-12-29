@@ -32,6 +32,19 @@ describe("the pages before Bazhen's own", () => {
     expect(taken.flat()).toHaveLength(7);
   });
 
+  it("fill the button that goes on, and none that tries again", () => {
+    const buttons = STAGES.map((stage) => [
+      ...htmlOf(stagePage(stage)).matchAll(/class="button ([^"]*)"[^>]*>([^<]+)/g),
+    ]);
+    const filled = buttons.flat().filter(([, kinds = ""]) => kinds.split(" ").includes("primary"));
+    expect(filled.map(([, , says]) => says)).toEqual([
+      "Set up",
+      "Set up",
+      "Open Bazhen",
+      "Start Bazhen",
+    ]);
+  });
+
   it("say what a program said as it said it, and as nothing but text", () => {
     const html = htmlOf(stagePage({ kind: "failed", why: 'no <a href="bazhen-app:start">\nend' }));
     expect(html).toContain("no &#60;a href=&#34;bazhen-app:start&#34;&#62;\nend</pre>");
@@ -59,6 +72,14 @@ describe("the pages before Bazhen's own", () => {
 const box = (isLinked: boolean) =>
   htmlOf(stagePage({ ...NOTHING, isLinked })).includes(`aria-describedby="where" checked>`);
 
+describe("the page where nothing is yet", () => {
+  it("says of Bazhen where it goes, and that it stays", () => {
+    expect(htmlOf(stagePage(NOTHING))).toContain(
+      "<p>Bazhen goes in your own folder and needs no password.\nIt keeps running when this app is closed.</p>",
+    );
+  });
+});
+
 describe("the box for the command", () => {
   it("is as it was left", () => {
     expect([box(true), box(false)]).toEqual([true, false]);
@@ -80,7 +101,7 @@ describe("what the menu says", () => {
       "Bazhen couldn't be set up.",
       "Bazhen is starting.",
       "Bazhen didn't start.",
-      "Your login shell gave no answer.",
+      "Bazhen runs, but your login shell gave no answer.",
       "Bazhen isn't running on this computer.",
     ]);
   });

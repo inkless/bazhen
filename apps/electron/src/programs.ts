@@ -126,6 +126,24 @@ async function copied(carried: string, fresh: string): Promise<void> {
   if (!(await isSame(carried, fresh))) throw new Error(`${fresh} isn't what was copied to it`);
 }
 
+/**
+ * Puts the folder `fresh` in the place of `folder`, which is there or isn't. The old one is away
+ * under another name meanwhile, and back where the new one can't take its place.
+ */
+export async function replace(folder: string, fresh: string): Promise<void> {
+  const old = `${folder}${OLD}`;
+  await rename(folder, old).catch((error: unknown) => {
+    if (codeOf(error) !== "ENOENT") throw error;
+  });
+  try {
+    await rename(fresh, folder);
+  } catch (error) {
+    // There may have been none.
+    await rename(old, folder).catch(() => undefined);
+    throw error;
+  }
+}
+
 /** What a folder's name may be made of: a version, as a program says its own. */
 const VERSION = /^\d+\.\d+\.\d+[\w.+-]*$/;
 
@@ -139,14 +157,11 @@ export async function put(carried: string, places: Places, version: string): Pro
   const folder = join(places.root, version);
   await tidy(places);
   if (await isSame(carried, folder)) return folder;
-  const [fresh, old] = [`${folder}${FRESH}`, `${folder}${OLD}`];
+  const fresh = `${folder}${FRESH}`;
   try {
     await mkdir(places.root, { recursive: true });
     await copied(carried, fresh);
-    await rename(folder, old).catch((error: unknown) => {
-      if (codeOf(error) !== "ENOENT") throw error;
-    });
-    await rename(fresh, folder);
+    await replace(folder, fresh);
     await settle(places.root);
   } catch (error) {
     // It may be a full disk, which this gives back.
@@ -157,33 +172,36 @@ export async function put(carried: string, places: Places, version: string): Pro
   return folder;
 }
 
-/** Puts a link to `to` at `path`, in one step, in place of the link or file that is there. */
-async function relink(to: string, path: string): Promise<void> {
-  const fresh = `${path}${FRESH}`;
-  await rm(fresh, { force: true });
+/** Puts a link to `to` at `path`, in one step, in place of the one there, by way of one at `fresh`. */
+async function relink(to: string, path: string, fresh: string): Promise<void> {
   await symlink(to, fresh);
   await rename(fresh, path);
 }
 
 /** Has `version`, which is there, be the one in use. */
 export async function turnTo({ root }: Places, version: string): Promise<void> {
-  await relink(version, join(root, CURRENT));
+  const fresh = join(root, `${CURRENT}${FRESH}`);
+  await rm(fresh, { force: true });
+  await relink(version, join(root, CURRENT), fresh);
   await settle(root);
 }
 
-/** What has the name of the command: nothing, a link into this install, or something else. */
+/** What has a name: nothing, a link into this install, or something else. */
 export type Name = "free" | "ours" | "taken";
 
-export function nameOf({ root, command }: Places): Name {
+/** What has the name of the command. */
+export const nameOf = ({ root, command }: Places): Name => whoseIs(command, root);
+
+function whoseIs(path: string, root: string): Name {
   let at: Stats;
   try {
-    at = lstatSync(command);
+    at = lstatSync(path);
   } catch (error) {
     // One that can't be looked at is found out as it is made.
     return codeOf(error) === "ENOENT" ? "free" : "taken";
   }
   if (!at.isSymbolicLink()) return "taken";
-  const to = resolve(dirname(command), readlinkSync(command));
+  const to = resolve(dirname(path), readlinkSync(path));
   return to.startsWith(root + sep) ? "ours" : "taken";
 }
 
@@ -193,7 +211,10 @@ export async function link(places: Places): Promise<void> {
   if (name === "taken") return;
   const to = join(places.root, CURRENT, "bazhen");
   if (name === "ours") {
-    await relink(to, places.command);
+    // Among the person's own programs, so by a name that none of theirs has.
+    const fresh = join(dirname(places.command), `.bazhen-app${FRESH}`);
+    if (whoseIs(fresh, places.root) === "ours") await rm(fresh);
+    await relink(to, places.command, fresh);
     return;
   }
   await mkdir(dirname(places.command), { recursive: true });

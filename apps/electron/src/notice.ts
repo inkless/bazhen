@@ -75,9 +75,9 @@ export type OtherSays =
   | { readonly kind: "stopped"; readonly why: string; readonly isRemoved: boolean }
   | { readonly kind: "page"; readonly what: "stopped" | "stopping" };
 
-/** A button that asks the app to do `to`. */
-export const link = (to: string, says: string): string =>
-  `<nav><a class="button" href="${asking(to)}">${says}</a></nav>`;
+/** A button that asks the app to do `to`, filled where it is its page's `primary` one. */
+export const link = (to: string, says: string, kind: "" | "primary" = ""): string =>
+  `<nav><a class="button ${kind}" href="${asking(to)}">${says}</a></nav>`;
 
 /** The address of the app's own page for the computer called `name`. */
 export function otherNoticePage(name: string, what: OtherSays): string {

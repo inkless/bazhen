@@ -50,7 +50,7 @@ const SAYS: Readonly<Record<Stage["kind"], string>> = {
   "not-set-up": "Bazhen couldn't be set up.",
   starting: "Bazhen is starting.",
   failed: "Bazhen didn't start.",
-  warned: "Your login shell gave no answer.",
+  warned: "Bazhen runs, but your login shell gave no answer.",
   gone: noticeSays("absent"),
 };
 
@@ -76,21 +76,21 @@ const said = (text: string) =>
     ? ""
     : `<pre class="said" tabindex="0" role="group" aria-label="What it said">${escaped(text.trim())}</pre>`;
 
-const button = (press: Press, says: string, kind = "") =>
-  `<a class="button ${kind}" href="${asking(press)}">${says}</a>`;
+const button = (press: Press, says: string, kinds: readonly string[]) =>
+  `<a class="button ${kinds.join(" ")}" href="${asking(press)}">${says}</a>`;
 
 /**
  * The button that sets Bazhen up, with the box for its command over it. The page has no script and
  * sends nothing, so there are two buttons of which the box shows one.
  */
-function setUp(name: Name, isLinked: boolean, says: string): string {
+function setUp(name: Name, isLinked: boolean, says: string, ...kinds: "primary"[]): string {
   if (name === "taken") {
     return `<div class="set-up"><p><code>~/.local/bin/bazhen</code> is there already and stays as it is.</p>
-<nav>${button("set-up", says)}</nav></div>`;
+<nav>${button("set-up", says, kinds)}</nav></div>`;
   }
   return `<div class="set-up"><input type="checkbox" id="linked" aria-describedby="where"${isLinked ? " checked" : ""}><label for="linked">Also as <code>bazhen</code> in the terminal</label>
 <p id="where">In <code>~/.local/bin</code>.</p>
-<nav>${button("set-up", says, "bare")}${button("set-up-linked", says, "linked")}</nav></div>`;
+<nav>${button("set-up", says, ["bare", ...kinds])}${button("set-up-linked", says, ["linked", ...kinds])}</nav></div>`;
 }
 
 function noticeOf(stage: Exclude<Stage, { kind: "none" }>): Notice {
@@ -98,9 +98,9 @@ function noticeOf(stage: Exclude<Stage, { kind: "none" }>): Notice {
     case "nothing":
       return {
         says: "Set up Bazhen",
-        how: `<p>It goes in your own folder and needs no password.
+        how: `<p>Bazhen goes in your own folder and needs no password.
 It keeps running when this app is closed.</p>
-${setUp(stage.name, stage.isLinked, "Set up")}`,
+${setUp(stage.name, stage.isLinked, "Set up", "primary")}`,
       };
     case "setting-up":
       return { says: "Setting up Bazhen…", how: "" };
@@ -123,16 +123,15 @@ ${said(stage.said)}`
     case "warned":
       return {
         says: stageSays(stage),
-        how: `<p>Bazhen runs all the same.</p>
-${said(stage.warning)}
+        how: `${said(stage.warning)}
 <p>After you stop it, start it again with the button in this window.</p>
-${link("open", "Open Bazhen")}`,
+${link("open", "Open Bazhen", "primary")}`,
       };
     case "gone":
     default:
       return {
         says: stageSays(stage),
-        how: `<p>This window opens it once it runs.</p>\n${link("start", "Start Bazhen")}`,
+        how: `<p>This window opens it once it runs.</p>\n${link("start", "Start Bazhen", "primary")}`,
       };
   }
 }

@@ -153,6 +153,33 @@ describe("a start that has something to tell", () => {
   });
 });
 
+describe("a page whose process ends", () => {
+  it("is shown again while it is held, and is what is pressed in then", async () => {
+    const warned: Started = { kind: "runs", socket: SOCKET, warning: "no answer" };
+    const { opener, shown, ran } = setup(INSTALLED, warned);
+    opener.absent();
+    await settled();
+    const count = shown.length;
+    const isShown = opener.showsAgain();
+    expect([isShown, shown.slice(count)]).toEqual([
+      true,
+      [{ kind: "warned", warning: "no answer" }],
+    ]);
+    opener.pressed("open");
+    expect(ran).toEqual([SOCKET]);
+  });
+
+  it("isn't where nothing is held", async () => {
+    const { opener, shown } = setup(INSTALLED);
+    opener.absent();
+    await settled();
+    expect([opener.showsAgain(), shown]).toEqual([
+      false,
+      [{ kind: "starting", said: "", before: null }],
+    ]);
+  });
+});
+
 describe("a set-up that fails", () => {
   it("says why, with the box as it was, and is tried again from there", async () => {
     const tries: boolean[] = [];

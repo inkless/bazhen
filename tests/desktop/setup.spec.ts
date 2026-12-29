@@ -26,6 +26,7 @@ import {
 } from "./desktop.ts";
 
 const ABSENT = "Bazhen isn't running on this computer.";
+const WARNED = "Bazhen runs, but your login shell gave no answer.";
 const REFUSED = "Another Bazhen has this data folder: /home/ada/.local/share/bazhen.";
 const V = "0.1.0";
 const FILES = [
@@ -345,13 +346,39 @@ test("tells what the login shell's silence means before it opens Bazhen", async 
   programs.installed();
   programs.come({ said: warning, answer: { failed: "it didn't answer within 10 s" } });
   const { page } = await desktop.launch();
-  await says(page, "Your login shell gave no answer.");
+  await says(page, WARNED);
   await desktop.daemon(server.origin);
   await expect(page.getByRole("group", { name: "What it said" })).toHaveText(warning);
   // It is there to be read, though Bazhen answers.
   await page.waitForTimeout(5_000);
   await press(page, "Open Bazhen");
   await says(page, "Stand-in");
+});
+
+test("shows what is to be read again where its process ends", async ({
+  desktop,
+  programs,
+  server,
+}) => {
+  programs.installed();
+  programs.come({ said: "warning: no answer", answer: { failed: "none" } });
+  const { app, page } = await desktop.launch();
+  await says(page, WARNED);
+  await desktop.daemon(server.origin);
+  await app.evaluate(({ webContents }) => {
+    globalThis.ended = 0;
+    const shown = webContents.fromId(1);
+    shown?.on("render-process-gone", () => {
+      globalThis.ended += 1;
+    });
+    // Chromium's own page for this: the process exits.
+    shown?.loadURL("chrome://kill").catch(() => undefined);
+  });
+  await expect.poll(() => app.evaluate(() => globalThis.ended)).toBe(1);
+  const heading = () => inPage(app, `document.querySelector("h1")?.textContent`).catch(() => "");
+  await expect.poll(heading, { timeout: 20_000 }).toBe(WARNED);
+  await inPage(app, `document.querySelector("a").click()`);
+  await expect.poll(heading, { timeout: 20_000 }).toBe("Stand-in");
 });
 
 test("leaves a start alone as it is quit", async ({ desktop, programs }) => {
@@ -409,7 +436,7 @@ test("has the menu say what is so, and its Reload Page start none", async ({
 interface Asked {
   readonly url: string;
   readonly link: string;
-  /** What sends whoever asks it on to `url`. */
+  /** What on the page's own server sends whoever asks it on to `url`. */
   readonly sender: string;
 }
 /** Each way for a page to ask, which runs in it. */
@@ -462,18 +489,6 @@ for (const [way, ask] of Object.entries(WAYS)) {
     programs,
     server,
   }) => {
-    const sends = createServer((request, response) => {
-      response.writeHead(302, { location: `bazhen-app:${request.url?.slice(1)}` }).end();
-    });
-    await new Promise<void>((resolve) => void sends.listen(0, "127.0.0.1", resolve));
-    servers.push({
-      async close() {
-        sends.closeAllConnections();
-        await new Promise((resolve) => sends.close(resolve));
-      },
-    });
-    const at = sends.address();
-    const port = typeof at === "object" ? at?.port : undefined;
     programs.come({});
     const { app, page } = await desktop.launch(undefined, programs.carried());
     const heading = () => inPage(app, `document.querySelector("h1")?.textContent`);
@@ -483,7 +498,7 @@ for (const [way, ask] of Object.entries(WAYS)) {
     for (const what of ["start", "open", "set-up", "set-up-linked"]) {
       const url = `bazhen-app:${what}`;
       const link = `<a href="${url}" target="_top">press</a>`;
-      const asked: Asked = { url, link, sender: `http://127.0.0.1:${port}/${what}` };
+      const asked: Asked = { url, link, sender: `/to/${encodeURIComponent(url)}` };
       await expect.poll(heading, { timeout: 20_000 }).toBe("Stand-in");
       await inPage(app, `(${ask.toString()})(${JSON.stringify(asked)}); null`);
       await page.waitForTimeout(500);

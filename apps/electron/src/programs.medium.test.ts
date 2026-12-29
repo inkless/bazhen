@@ -26,6 +26,7 @@ import {
   nameOf,
   placesIn,
   put,
+  replace,
   tidy,
   turnTo,
   whyNot,
@@ -99,6 +100,13 @@ describe("putting an app's programs on this computer", () => {
     expect(said(folder)).toBe("bazhen b");
   });
 
+  it("has the old version back where the new one can't take its place", async () => {
+    const folder = await put(carried("a"), places, V);
+    const came = await replace(folder, `${folder}.new`).catch(String);
+    expect(came).toMatch(/^Error: ENOENT/);
+    expect([there(), said(folder)]).toEqual([[V], "bazhen a"]);
+  });
+
   it("leaves nothing half made where it fails", async () => {
     const app = carried("a");
     rmSync(join(app, "licences.txt"));
@@ -170,6 +178,33 @@ describe("the command in ~/.local/bin", () => {
     symlinkSync(join(places.root, "0.0.9", "bazhen"), places.command);
     await link(places);
     expect(readlinkSync(places.command)).toBe(join(places.root, "current", "bazhen"));
+  });
+
+  it("is renewed by way of no file but its own, whatever is beside it", async () => {
+    const folder = dirname(places.command);
+    mkdirSync(folder, { recursive: true });
+    symlinkSync(join(places.root, "0.0.9", "bazhen"), places.command);
+    // One that a set-up cut short left, and one of the person's.
+    symlinkSync(join(places.root, "0.0.9", "bazhen"), join(folder, ".bazhen-app.new"));
+    writeFileSync(join(folder, "bazhen.new"), "the person's");
+    await link(places);
+    expect(readlinkSync(places.command)).toBe(join(places.root, "current", "bazhen"));
+    expect(readdirSync(folder).toSorted()).toEqual(["bazhen", "bazhen.new"]);
+  });
+
+  it("stays as it was where something else has the name that leads to it", async () => {
+    const folder = dirname(places.command);
+    const fresh = join(folder, ".bazhen-app.new");
+    mkdirSync(folder, { recursive: true });
+    const before = join(places.root, "0.0.9", "bazhen");
+    symlinkSync(before, places.command);
+    writeFileSync(fresh, "the person's");
+    const came = await link(places).catch(String);
+    expect(came).toMatch(/^Error: EEXIST/);
+    expect([readFileSync(fresh, "utf8"), readlinkSync(places.command)]).toEqual([
+      "the person's",
+      before,
+    ]);
   });
 
   it.each([
