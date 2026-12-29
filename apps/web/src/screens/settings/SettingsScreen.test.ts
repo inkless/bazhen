@@ -10,7 +10,9 @@ import { HostContext } from "../../host/hooks.ts";
 import { ProjectsProvider } from "../../shell/project.tsx";
 import type { SizeClass } from "../../shell/Shell.tsx";
 import { devicesAnswer } from "../../subjects/devices.fixture.ts";
+import { LEAD, presetsAnswer } from "../../subjects/presets.fixture.ts";
 import { fakeSubjects, wireId } from "../../subjects/subjects.fixture.ts";
+import { serveSettings } from "./settings.fixture.ts";
 import { SettingsScreen } from "./SettingsScreen.tsx";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -21,21 +23,44 @@ const roots: Root[] = [];
 afterEach(() => {
   for (const root of roots.splice(0)) act(() => root.unmount());
   document.body.replaceChildren();
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
-/** The screen over a device holding `stored`, its daemon answering every action with `answer`. */
-function open(
+/** Lets what is read come. */
+const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+
+/**
+ * The screen over a device holding `stored`, its daemon answering every action with `answer`, once all
+ * it shows is read, or as far as it gets where `views` leaves one out or `reads` answers otherwise.
+ */
+async function open(
   stored?: Record<string, string>,
   {
     answer = NONE_KEPT,
     size = "large",
+    views = {},
+    reads = {},
     ...how
-  }: { answer?: unknown; blocked?: boolean; size?: SizeClass } = {},
+  }: {
+    answer?: unknown;
+    blocked?: boolean;
+    size?: SizeClass;
+    views?: Parameters<typeof serveSettings>[0];
+    reads?: Readonly<Record<string, () => unknown>>;
+  } = {},
 ) {
   const device = fakeDevice(stored, how);
-  const { Provide, sent, view } = fakeSubjects((path) =>
-    path === "/v1/devices" ? devicesAnswer([], null) : answer,
+  const answers: Readonly<Record<string, () => unknown>> = {
+    "/v1/devices": () => devicesAnswer([], null),
+    "/v1/presets": () => presetsAnswer([LEAD]),
+    ...reads,
+  };
+  const { Provide, sent, view, down } = fakeSubjects(
+    (path) => (answers[path] ?? (() => answer))(),
+    serveSettings(views),
+    true,
+    null,
   );
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   roots.push(root);
@@ -46,12 +71,13 @@ function open(
   );
   const page = createElement(Provide, null, createElement(ProjectsProvider, null, screen));
   act(() => root.render(createElement(HostContext, { value: fakeHost().host }, page)));
+  await settle();
   /** Serves the view `name` with `fields` and nothing in its lists. */
   const serve = (name: string, fields: ViewBody["fields"]) => {
     const sub = sent.filter((s) => s.type === "open").find((s) => s.view === name)?.sub;
     act(() => view(Number(sub), { fields, lists: {} }));
   };
-  return { ...device, sent, serve };
+  return { ...device, sent, serve, down: () => act(down) };
 }
 
 const group = (label: string) => document.querySelector(`[role=radiogroup][aria-label="${label}"]`);
@@ -135,20 +161,74 @@ const SMALLER = "Smaller terminal text";
 const LARGER = "Larger terminal text";
 const DEFAULT = "Use the default size";
 
+/** The headings of the parts drawn. */
+const parts = () => [...document.querySelectorAll("h2")].map((heading) => heading.textContent);
+const never = () => new Promise(() => undefined);
+
 describe("the settings screen", () => {
-  it("has a way back beside its heading at every size but compact, whose tabs lead elsewhere", () => {
-    const sizes = ["large", "expanded", "medium", "compact"] as const;
-    const ways = sizes.map((size) => {
-      open({}, { size });
-      const found = [...document.querySelectorAll("header a")].map((link) => link.textContent);
+  const ALL = [
+    "config.toml",
+    "Theme",
+    "Projects",
+    "Presets",
+    "Approver",
+    "Devices",
+    "Terminal font",
+    "Terminal text size",
+    "Terminal keys",
+  ];
+  const UNREAD = ["config", "work.projects", "programs", "needs_you", "computers", "keys"];
+
+  it("draws none of its parts until each is read, so that none pushes down another", async () => {
+    const seen: unknown[] = [];
+    for (const view of UNREAD) {
+      await open({}, { views: { [view]: undefined } });
+      seen.push(parts());
       for (const root of roots.splice(0)) act(() => root.unmount());
-      return found;
-    });
+    }
+    for (const path of ["/v1/devices", "/v1/presets"]) {
+      await open({}, { reads: { [path]: never } });
+      seen.push(parts());
+      for (const root of roots.splice(0)) act(() => root.unmount());
+    }
+    // One that can't be read holds up nothing.
+    const problem = { code: "x", message: "It broke." };
+    const fails = () => Promise.reject(Object.assign(new Error("no"), { problem }));
+    await open({}, { reads: { "/v1/presets": fails } });
+    expect([seen, parts(), problems()]).toEqual([
+      seen.map(() => []),
+      ALL,
+      ["Couldn't read the presets: It broke."],
+    ]);
+  });
+
+  it("is drawn with what it has after two seconds, or at once when Bazhen can't be reached", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+    const without = ALL.filter((part) => part !== "Presets");
+    await open({}, { reads: { "/v1/presets": never } });
+    await act(() => vi.advanceTimersByTimeAsync(1_500));
+    const waiting = parts();
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    const late = parts();
+    for (const root of roots.splice(0)) act(() => root.unmount());
+    const { down } = await open({}, { reads: { "/v1/presets": never } });
+    down();
+    expect([waiting, late, parts()]).toEqual([[], without, without]);
+  });
+
+  it("has a way back beside its heading at every size but compact, whose tabs lead elsewhere", async () => {
+    const sizes = ["large", "expanded", "medium", "compact"] as const;
+    const ways: unknown[] = [];
+    for (const size of sizes) {
+      await open({}, { size });
+      ways.push([...document.querySelectorAll("header a")].map((link) => link.textContent));
+      for (const root of roots.splice(0)) act(() => root.unmount());
+    }
     expect(ways).toEqual([["Back"], ["Back"], ["Back"], []]);
   });
 
   it("shows the daemon's theme, and asks for another as it is picked", async () => {
-    const { sent } = open();
+    const { sent } = await open();
     const before = picked("Theme");
     await act(async () => pick("Theme", "Dark"));
     const asked = { type: "act", path: "/v1/theme", body: { theme: "dark" } };
@@ -161,7 +241,7 @@ describe("the settings screen", () => {
   });
 
   it("shows whose colors the page is drawn in, and asks for others as they are picked", async () => {
-    const { sent } = open();
+    const { sent } = await open();
     const before = picked("Colors");
     await act(async () => pick("Colors", "AaAaGruvbox"));
     const asked = { type: "act", path: "/v1/theme/colours", body: { colours: "gruvbox" } };
@@ -180,7 +260,7 @@ describe("the settings screen", () => {
     "says how many terminals kept their old colors, for %i, and tries again",
     async (count, said) => {
       const answer = { kept: Array.from({ length: count }, (_, n) => wireId("term", n + 1)) };
-      const { sent } = open({}, { answer });
+      const { sent } = await open({}, { answer });
       await act(async () => pick("Theme", "Light"));
       const seen = problems();
       await act(async () => press("Try again"));
@@ -193,7 +273,7 @@ describe("the settings screen", () => {
     const [older, other] = [wireId("term", 1), wireId("term", 2)];
     const seenWith = async (kept: readonly string[]) => {
       document.body.replaceChildren();
-      open({}, { answer: { kept, older: [older] } });
+      await open({}, { answer: { kept, older: [older] } });
       await act(async () => pick("Colors", "AaAaGruvbox"));
       const buttons = [...document.querySelectorAll("button")].map((each) => each.textContent);
       return [...problems(), buttons.includes("Try again")];
@@ -208,7 +288,7 @@ describe("the settings screen", () => {
     const shut = Object.assign(new Error("shut"), {
       problem: { code: "unavailable", message: "The store is shut." },
     });
-    open({}, { answer: Promise.reject(shut) });
+    await open({}, { reads: { "/v1/theme": () => Promise.reject(shut) } });
     await act(async () => pick("Theme", "Dark"));
     expect([picked("Theme"), problems()]).toEqual([
       ["System"],
@@ -216,18 +296,18 @@ describe("the settings screen", () => {
     ]);
   });
 
-  it("offers the Option key only on Apple's platforms", () => {
+  it("offers the Option key only on Apple's platforms", async () => {
     const agent = vi.spyOn(navigator, "userAgent", "get").mockReturnValue("X11; Linux x86_64");
-    open();
+    await open();
     const elsewhere = group("Option key");
     agent.mockReturnValue("Macintosh; Intel Mac OS X 10_15_7");
-    const { items } = open();
+    const { items } = await open();
     pick("Option key", "Sends Alt");
     expect([elsewhere, items.get("bazhen.optionIsMeta")]).toEqual([null, "true"]);
   });
 
-  it("makes the terminal's text a pixel smaller or larger at each press, and goes back to the default", () => {
-    const { items } = open();
+  it("makes the terminal's text a pixel smaller or larger at each press, and goes back to the default", async () => {
+    const { items } = await open();
     const steps = [[textSize().words, items.get("bazhen.fontSize")]];
     for (const name of [SMALLER, SMALLER, LARGER, LARGER, LARGER, DEFAULT]) {
       textSize().press(name);
@@ -244,13 +324,13 @@ describe("the settings screen", () => {
     ]);
   });
 
-  it("offers the default size only once another is chosen, and no size past either end", () => {
-    const offered = ["10", "14", "20"].map((stored) => {
-      open({ "bazhen.fontSize": stored });
-      const { enabled } = textSize();
+  it("offers the default size only once another is chosen, and no size past either end", async () => {
+    const offered: unknown[] = [];
+    for (const stored of ["10", "14", "20"]) {
+      await open({ "bazhen.fontSize": stored });
+      offered.push(textSize().enabled);
       document.body.replaceChildren();
-      return enabled;
-    });
+    }
     expect(offered).toEqual([
       [LARGER, DEFAULT],
       [SMALLER, LARGER],
@@ -258,8 +338,8 @@ describe("the settings screen", () => {
     ]);
   });
 
-  it("moves focus to a button that is left when the one pressed can't be again", () => {
-    open({ "bazhen.fontSize": "19" });
+  it("moves focus to a button that is left when the one pressed can't be again", async () => {
+    await open({ "bazhen.fontSize": "19" });
     textSize().press(LARGER);
     const atTheLargest = focused();
     textSize().press(DEFAULT);
@@ -275,8 +355,8 @@ describe("the settings screen", () => {
     ]);
   });
 
-  it("says why a stored text size can't be used, and replaces it with one chosen", () => {
-    const { items } = open({ "bazhen.fontSize": "99" });
+  it("says why a stored text size can't be used, and replaces it with one chosen", async () => {
+    const { items } = await open({ "bazhen.fontSize": "99" });
     const opened = [textSize().words, problems()];
     textSize().press(LARGER);
     expect([opened, items.get("bazhen.fontSize"), problems()]).toEqual([
@@ -291,8 +371,8 @@ describe("the settings screen", () => {
     ]);
   });
 
-  it("saves the font only once asked to, and goes back to the default", () => {
-    const { items } = open();
+  it("saves the font only once asked to, and goes back to the default", async () => {
+    const { items } = await open();
     type("Iosevka Term");
     const typed = items.size;
     save();
@@ -301,15 +381,15 @@ describe("the settings screen", () => {
     expect([typed, saved, items.size, font().value]).toEqual([0, "Iosevka Term", 0, ""]);
   });
 
-  it("takes a font saved empty for the default", () => {
-    const { items } = open({ "bazhen.fontFamily": "Menlo" });
+  it("takes a font saved empty for the default", async () => {
+    const { items } = await open({ "bazhen.fontFamily": "Menlo" });
     type(" ");
     save();
     expect([items.size, problems()]).toEqual([0, []]);
   });
 
-  it("stores nothing of a font it refuses, says why, and keeps what was typed", () => {
-    const { items } = open({ "bazhen.fontFamily": "Menlo" });
+  it("stores nothing of a font it refuses, says why, and keeps what was typed", async () => {
+    const { items } = await open({ "bazhen.fontFamily": "Menlo" });
     type("a,,b");
     save();
     expect([
@@ -320,9 +400,9 @@ describe("the settings screen", () => {
     ]).toEqual(["Menlo", ["Not saved: an empty name between its commas."], "a,,b", "true"]);
   });
 
-  it("shows stored values it can't use and why, and leaves them until they are replaced", () => {
+  it("shows stored values it can't use and why, and leaves them until they are replaced", async () => {
     const bad = { "bazhen.fontSize": "huge", "bazhen.fontFamily": "a,,b" };
-    const { items } = open(bad);
+    const { items } = await open(bad);
     const opened = [Object.fromEntries(items), font().value, problems()];
     press(DEFAULT);
     press("Use the default");
@@ -340,8 +420,8 @@ describe("the settings screen", () => {
     ]);
   });
 
-  it("saves the terminal keys as typed, lines and all, and forgets them for the default", () => {
-    const { items, store } = open();
+  it("saves the terminal keys as typed, lines and all, and forgets them for the default", async () => {
+    const { items, store } = await open();
     const text = '{\n  "ctrl+j": "x"\n}';
     typeKeys(text);
     const typed = items.size;
@@ -356,8 +436,8 @@ describe("the settings screen", () => {
     ]);
   });
 
-  it("says an old keys.toml isn't read while it is there, and where its tables go", () => {
-    const { serve } = open();
+  it("says an old keys.toml isn't read while it is there, and where its tables go", async () => {
+    const { serve } = await open();
     const loading = keysFileSaid();
     serve("keys", { problemCount: 0, keysFileLeft: false });
     const gone = keysFileSaid();
@@ -372,8 +452,8 @@ describe("the settings screen", () => {
     ]);
   });
 
-  it("names the line or the key of terminal keys it refuses, and not what one sends", () => {
-    const { items } = open();
+  it("names the line or the key of terminal keys it refuses, and not what one sends", async () => {
+    const { items } = await open();
     typeKeys('{\n  "ctrl+j": "secret"\n  "ctrl+k": "x"\n}');
     keys().press("Save");
     const broken = problems();
@@ -387,8 +467,8 @@ describe("the settings screen", () => {
     ]);
   });
 
-  it("follows another tab, but for a font being typed", () => {
-    const { otherTab } = open();
+  it("follows another tab, but for a font being typed", async () => {
+    const { otherTab } = await open();
     act(() => otherTab("bazhen.fontFamily", "Menlo"));
     const followed = font().value;
     type("Iosevka");
@@ -396,8 +476,8 @@ describe("the settings screen", () => {
     expect([followed, font().value]).toEqual(["Menlo", "Iosevka"]);
   });
 
-  it("keeps a refused font beside its reason when another tab stores a good one", () => {
-    const { otherTab } = open({ "bazhen.fontFamily": "a,,b" });
+  it("keeps a refused font beside its reason when another tab stores a good one", async () => {
+    const { otherTab } = await open({ "bazhen.fontFamily": "a,,b" });
     save();
     const refused = [font().value, problems()];
     act(() => otherTab("bazhen.fontFamily", "Menlo"));
@@ -410,22 +490,22 @@ describe("the settings screen", () => {
     ]);
   });
 
-  it("says beside the font that it lasts only until the page closes", () => {
-    open({}, { blocked: true });
+  it("says beside the font that it lasts only until the page closes", async () => {
+    await open({}, { blocked: true });
     type("Menlo");
     save();
     expect(done()).toBe("Applied, but only until this page closes.");
   });
 
-  it("says its default lasts, though the browser keeps no other change", () => {
-    open({}, { blocked: true });
+  it("says its default lasts, though the browser keeps no other change", async () => {
+    await open({}, { blocked: true });
     pick("Page theme", "Dark");
     press("Use the default");
     expect(done()).toBe("Using the default.");
   });
 
-  it("says beside the font that it was applied, or its default was", () => {
-    open();
+  it("says beside the font that it was applied, or its default was", async () => {
+    await open();
     type("Menlo");
     save();
     const saved = done();
@@ -433,8 +513,8 @@ describe("the settings screen", () => {
     expect([saved, done()]).toEqual(["Applied.", "Using the default."]);
   });
 
-  it("says when the browser keeps none of it, though it applies", () => {
-    open({}, { blocked: true });
+  it("says when the browser keeps none of it, though it applies", async () => {
+    await open({}, { blocked: true });
     const before = problems();
     textSize().press(LARGER);
     expect([before, textSize().words, problems()]).toEqual([

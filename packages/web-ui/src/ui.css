@@ -252,6 +252,11 @@ pre {
   transform: translateY(1px);
 }
 
+/* What it opened holds it as pressed for as long as it is open, and it stays where it is. */
+.button[aria-expanded="true"] {
+  transform: none;
+}
+
 /* The spinner comes after the label, so the name ends with it, and is drawn first. */
 .button-busy {
   display: inline-flex;
@@ -1670,11 +1675,6 @@ pre {
   flex-direction: column;
   gap: var(--space-8);
   min-inline-size: 0;
-}
-
-/* Open, it is held as pressed, and stays where it is all the same. */
-.select > .button[aria-expanded="true"] {
-  transform: none;
 }
 
 /* In a form, as wide as what holds it. */

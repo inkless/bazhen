@@ -15,7 +15,7 @@ import { lettersProblem } from "../new-project/checks.ts";
 import "../new-project/new-project.css";
 import { WorktreesSwitch } from "../new-project/WorktreesSwitch.tsx";
 import { useKeyOf } from "../request-key.ts";
-import { Problem } from "../start-agent/fields.tsx";
+import { Problem, Said } from "../start-agent/fields.tsx";
 import "./edit-project.css";
 
 export interface EditProjectProps {
@@ -238,13 +238,3 @@ export function EditProject({ project, home, isOpen, onClose, onForgotten }: Edi
     </Dialog>
   );
 }
-
-/** What is wrong with the field above, or else what it is for. */
-const Said = ({ id, why, hint }: { id: string; why: string | null; hint: string }) =>
-  why === null ? (
-    <p id={id} className="start-agent-hint">
-      {hint}
-    </p>
-  ) : (
-    <Problem id={id} why={why} />
-  );

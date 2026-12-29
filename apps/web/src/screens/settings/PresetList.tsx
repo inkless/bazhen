@@ -1,14 +1,13 @@
 import { StatusChip } from "@bazhen/web-ui/StatusChip.tsx";
 import { PageLink } from "../../shell/PageMessage.tsx";
-import { usePresets } from "../../subjects/presets.ts";
+import type { usePresets } from "../../subjects/presets.ts";
 import { PresetIcon } from "../fleet/PresetIcon.tsx";
 import { failureOf } from "../needs-you/NeedRowView.tsx";
 import "./preset-list.css";
 import "./programs.css";
 
 /** What an agent can be started as, each with the way to read what it is told. */
-export function PresetList() {
-  const { read } = usePresets(true);
+export function PresetList({ read }: Pick<ReturnType<typeof usePresets>, "read">) {
   if (read.status === "loading") return null;
   return (
     <section className="programs" aria-labelledby="presets-heading">

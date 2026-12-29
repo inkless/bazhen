@@ -6,7 +6,7 @@ import { HostContext } from "../../host/hooks.ts";
 import { fakeHost } from "../../host/host.fixture.ts";
 import type { Host } from "../../host/host.ts";
 import { COMPUTER, EXPIRED, devicesAnswer, pairedDevice } from "../../subjects/devices.fixture.ts";
-import type { Device } from "../../subjects/devices.ts";
+import { type Device, useDevices } from "../../subjects/devices.ts";
 import { refused } from "../../subjects/programs.fixture.ts";
 import { fakeSubjects } from "../../subjects/subjects.fixture.ts";
 import { Devices } from "./Devices.tsx";
@@ -38,6 +38,9 @@ const answer = async (name: string) => {
 const THIS = pairedDevice(2, { name: "Laptop" });
 const PHONE = pairedDevice(1, { name: "Pixel" });
 
+/** The section, over the devices as the page reads them. */
+const Read = () => createElement(Devices, useDevices());
+
 /**
  * The section in the browser that is `THIS`, over a daemon that holds `devices` and drops each it
  * removes, unless `how` answers instead.
@@ -61,7 +64,7 @@ async function open(
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   roots.push(root);
   const { host } = fakeHost("granted", how.where);
-  const page = createElement(fake.Provide, null, createElement(Devices));
+  const page = createElement(fake.Provide, null, createElement(Read));
   act(() => root.render(createElement(HostContext, { value: host }, page)));
   await settle();
   const acted = () => fake.sent.flatMap((sent) => (sent.type === "act" ? [sent.path] : []));

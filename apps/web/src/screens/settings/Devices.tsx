@@ -2,7 +2,7 @@ import { Button } from "@bazhen/web-ui/Button.tsx";
 import { ConfirmDialog } from "@bazhen/web-ui/ConfirmDialog.tsx";
 import { type RefObject, useRef, useState } from "react";
 import { useHost } from "../../host/hooks.ts";
-import { type Device, type Devices as DevicesRead, useDevices } from "../../subjects/devices.ts";
+import type { Device, Devices as DevicesRead, useDevices } from "../../subjects/devices.ts";
 import { refusalOf } from "../../subjects/refusal.ts";
 import { messageOf, when } from "./program-words.ts";
 import "./devices.css";
@@ -11,8 +11,7 @@ import "./devices.css";
  * The browsers let in with a code, each until it is removed here or expires, and the desktop apps on
  * other computers, each until it is removed.
  */
-export function Devices() {
-  const { devices, failed, remove } = useDevices();
+export function Devices({ devices, failed, remove }: ReturnType<typeof useDevices>) {
   const isDesktop = useHost().platform.host === "desktop";
   const heading = useRef<HTMLHeadingElement>(null);
   if (devices === null && failed === null) return null;

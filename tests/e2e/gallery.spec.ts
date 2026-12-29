@@ -1110,6 +1110,71 @@ test("a list's button stays where it is as it opens in a page's head", async ({ 
   expect(await button.boundingBox()).toEqual(closed);
 });
 
+for (const [what, story] of [
+  ["menu", "menu--actions"],
+  ["popover", "popover--open"],
+] as const) {
+  test(`a button stays where it is while the ${what} it opened is open`, async ({ page }) => {
+    await page.goto(`/gallery.html?frame=${story}&scheme=light`);
+    const button = page.locator("button[aria-expanded=true]");
+    await expect(button).toHaveCount(1);
+    const open = await button.boundingBox();
+    await page.keyboard.press("Escape");
+    await expect(button).toHaveCount(0);
+    expect(await page.locator("button[aria-expanded=false]").boundingBox()).toEqual(open);
+  });
+}
+
+/** Where the dialog is, and its button `name` in it. */
+const placesOf = async (page: Page, name: string) => [
+  await page.locator(".modal").boundingBox(),
+  await page.getByRole("button", { name, exact: true }).boundingBox(),
+];
+
+for (const size of [...SIZES, { width: 820, height: 1180 }]) {
+  const wide = `${String(size.width)} wide`;
+
+  test(`a press that leaves a field with a mistake arrives, as Create project stays under it, ${wide}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(size);
+    await drawn(page, "new-project--empty", "light");
+    await page.getByLabel("Name", { exact: true }).fill("willow");
+    await page.getByLabel("Folder", { exact: true }).fill("~/willow");
+    const letters = page.getByLabel("Letters for short IDs");
+    await letters.fill("1");
+    const before = await placesOf(page, "Create project");
+    // At its top edge, which a button that went down would leave.
+    await page
+      .getByRole("button", { name: "Create project" })
+      .click({ position: { x: 20, y: 3 }, delay: 100 });
+    await expect(page.getByRole("alert")).toHaveText("Use 2 to 4 letters, A to Z.");
+    // The press goes to the first field with a mistake.
+    await expect(letters).toBeFocused();
+    expect(await placesOf(page, "Create project")).toEqual(before);
+  });
+
+  test(`a press that leaves a folder that isn't there arrives, as Open shell stays under it, ${wide}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(size);
+    await drawn(page, "other-folder--not-there", "light");
+    const folder = page.getByLabel("Folder", { exact: true });
+    // Typed again, it is known not to be there, and that is said only once it is left.
+    await folder.fill("~/elsewhere");
+    await folder.fill("~/nowhere");
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    const before = await placesOf(page, "Open shell");
+    await page
+      .getByRole("button", { name: "Open shell" })
+      .click({ position: { x: 20, y: 3 }, delay: 100 });
+    await expect(page.getByRole("alert")).toHaveText("~/nowhere does not exist");
+    // The shell is asked for, and the story never answers.
+    await expect(page.getByRole("button", { name: "Cancel" })).toBeDisabled();
+    expect(await placesOf(page, "Open shell")).toEqual(before);
+  });
+}
+
 test("a list to choose from marks what is chosen, and its button says another once picked", async ({
   page,
 }) => {

@@ -12,10 +12,7 @@ interface LastUsedProps {
   readonly onPick: (folder: string) => void;
 }
 
-/**
- * Offers the first few folders last used, which are asked for only while this is drawn; none is
- * chosen for the person.
- */
+/** Offers the first few folders last used; none is chosen for the person. */
 export function LastUsed({ isDisabled, onPick }: LastUsedProps) {
   const id = useId();
   const live = useRecentFolders();
@@ -45,6 +42,7 @@ interface FolderFieldProps {
   /** Whether it stands apart from the field before it. */
   readonly startsGroup?: boolean;
   readonly onType: (folder: string) => void;
+  /** Given where it is checked as it is left: a line is then kept for what is wrong with it. */
   readonly onLeave?: () => void;
   /** Takes one of the folders used last. */
   readonly onPick: (folder: string) => void;
@@ -83,7 +81,7 @@ export const FolderField = ({
         onBlur={onLeave}
       />
     </label>
-    <Problem id={id} why={why} />
+    {onLeave === undefined ? <Problem id={id} why={why} /> : <KeptProblem id={id} why={why} />}
     <LastUsed isDisabled={isDisabled} onPick={onPick} />
   </>
 );
@@ -155,4 +153,28 @@ export const Problem = ({ id, why, ref }: ProblemProps) =>
     <p ref={ref} id={id} className="start-agent-problem" role="alert">
       {why}
     </p>
+  );
+
+/**
+ * What is wrong with a field that is checked as it is left, with a line kept for it: a press is what
+ * leaves the field, so its button must not move under it.
+ */
+export const KeptProblem = ({ id, why }: Pick<ProblemProps, "id" | "why">) => (
+  <div className="start-agent-line">
+    <Problem id={id} why={why} />
+  </div>
+);
+
+interface SaidProps extends Pick<ProblemProps, "id" | "why"> {
+  readonly hint: string;
+}
+
+/** What is wrong with the field above, or else what it is for, in the same place. */
+export const Said = ({ id, why, hint }: SaidProps) =>
+  why === null ? (
+    <p id={id} className="start-agent-hint">
+      {hint}
+    </p>
+  ) : (
+    <Problem id={id} why={why} />
   );

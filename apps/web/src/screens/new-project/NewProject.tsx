@@ -4,6 +4,7 @@ import { type SubmitEvent, useEffect, useId, useRef, useState } from "react";
 import { useProjects } from "../../shell/project.tsx";
 import type { Making } from "../../shell/Shell.tsx";
 import { mayBeDone } from "../../subjects/launch.ts";
+import { useRecentFolders } from "../../subjects/folders.ts";
 import {
   type NewProject as Asked,
   useProjectActions,
@@ -12,7 +13,7 @@ import {
 import { refusalOf } from "../../subjects/refusal.ts";
 import { failureOf } from "../needs-you/NeedRowView.tsx";
 import { useKeyOf } from "../request-key.ts";
-import { FolderField, Problem } from "../start-agent/fields.tsx";
+import { FolderField, KeptProblem, Problem, Said } from "../start-agent/fields.tsx";
 import { WorktreesSwitch } from "./WorktreesSwitch.tsx";
 import { checkProjectName, lettersProblem } from "./checks.ts";
 import "./new-project.css";
@@ -23,6 +24,8 @@ export function NewProject({ isOpen, ...making }: Making) {
   if (opening.isOpen !== isOpen) {
     setOpening({ isOpen, count: opening.count + (isOpen ? 1 : 0) });
   }
+  // Read before it opens, so that they don't come in over what the person is about to press.
+  useRecentFolders();
   return <NewProjectForm key={opening.count} isOpen={isOpen} {...making} />;
 }
 
@@ -187,7 +190,7 @@ function NewProjectForm({ isOpen, onOpenChange, onMade }: Making) {
             onBlur={() => name !== "" && leave("name")}
           />
         </label>
-        <Problem id={`${id}-name`} why={why.name} />
+        <KeptProblem id={`${id}-name`} why={why.name} />
         <FolderField
           id={`${id}-folder`}
           label="Folder"
@@ -204,6 +207,7 @@ function NewProjectForm({ isOpen, onOpenChange, onMade }: Making) {
           <input
             ref={lettersInput}
             {...field("letters")}
+            aria-describedby={`${id}-letters`}
             className="new-project-letters"
             autoCapitalize="characters"
             value={letters}
@@ -217,12 +221,15 @@ function NewProjectForm({ isOpen, onOpenChange, onMade }: Making) {
             }}
           />
         </label>
-        <Problem id={`${id}-letters`} why={why.letters} />
-        <p className="start-agent-hint">
-          {isShort
-            ? `Its tasks will be ${letters}-1, ${letters}-2 and so on.`
-            : "Bazhen suggests them from the name."}
-        </p>
+        <Said
+          id={`${id}-letters`}
+          why={why.letters}
+          hint={
+            isShort
+              ? `Its tasks will be ${letters}-1, ${letters}-2 and so on.`
+              : "Bazhen suggests them from the name."
+          }
+        />
         <WorktreesSwitch isSelected={worktrees} isDisabled={pending} onChange={setWorktrees} />
         <Problem id={`${id}-make`} why={refused !== null && about === null ? refused.why : null} />
       </form>

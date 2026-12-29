@@ -6,10 +6,11 @@ import { fakeDevice } from "../../shell/device-settings.fixture.ts";
 import { ProjectsProvider } from "../../shell/project.tsx";
 import { devicesAnswer, pairedDevice } from "../../subjects/devices.fixture.ts";
 import { LEAD, presetDefinition, presetsAnswer } from "../../subjects/presets.fixture.ts";
-import { type Serve, wireId } from "../../subjects/subjects.fixture.ts";
+import { wireId } from "../../subjects/subjects.fixture.ts";
 import { FakeApp } from "../app.fixture.tsx";
 import { computerRow, computersBody, heldRow } from "../../subjects/computers.fixture.ts";
 import { programRow, programsBody } from "../../subjects/programs.fixture.ts";
+import { serveSettings } from "./settings.fixture.ts";
 import { SettingsScreen } from "./SettingsScreen.tsx";
 
 export default { title: "Settings", component: SettingsScreen } satisfies StoryMeta;
@@ -24,14 +25,15 @@ const shells = (count: number) => Array.from({ length: count }, (_, n) => wireId
 interface OverProps {
   readonly stored?: Record<string, string>;
   readonly kept?: number;
-  readonly serve?: Serve;
+  /** What the views hold that aren't empty. */
+  readonly bodies?: Parameters<typeof serveSettings>[0];
 }
 
 /**
  * The screen over a device of the story's own, so it never changes this one's settings; `kept`
  * shells don't answer a change of the theme.
  */
-function Over({ stored, kept = 0, serve = () => undefined }: OverProps) {
+function Over({ stored, kept = 0, bodies }: OverProps) {
   const [{ store }] = useState(() => fakeDevice(stored));
   return (
     <FakeApp
@@ -39,7 +41,7 @@ function Over({ stored, kept = 0, serve = () => undefined }: OverProps) {
         if (path === "/v1/devices") return DEVICES;
         return path === "/v1/presets" ? PRESETS : { kept: shells(kept) };
       }}
-      serve={serve}
+      serve={serveSettings(bodies)}
     >
       <DeviceContext value={store}>
         <ProjectsProvider>
@@ -62,6 +64,8 @@ export const ShellsKept = () => (
   </Chosen>
 );
 
+const LOOK_EVERY_MS = 50;
+
 /** Its children once `choice` is picked under `label` and what came of it shows. */
 function Chosen(props: {
   readonly label: string;
@@ -71,9 +75,15 @@ function Chosen(props: {
   const { label, choice, children } = props;
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const radios = box.current?.querySelectorAll(`[aria-label="${label}"] label`) ?? [];
-    const radio = [...radios].find((each) => each.textContent === choice);
-    radio?.querySelector("input")?.click();
+    // The page draws its parts once they are read.
+    const look = setInterval(() => {
+      const radios = box.current?.querySelectorAll(`[aria-label="${label}"] label`) ?? [];
+      const radio = [...radios].find((each) => each.textContent === choice);
+      if (radio === undefined) return;
+      clearInterval(look);
+      radio.querySelector("input")?.click();
+    }, LOOK_EVERY_MS);
+    return () => clearInterval(look);
   }, [label, choice]);
   return (
     <div ref={box}>
@@ -95,23 +105,18 @@ export const Unusable = () => (
 
 /** An old keys.toml still there, which is said under Terminal keys. */
 export const KeysFileLeft = () => (
-  <Over
-    serve={({ view }) =>
-      view === "keys"
-        ? { body: { fields: { problemCount: 0, keysFileLeft: true }, lists: {} } }
-        : undefined
-    }
-  />
+  <Over bodies={{ keys: { fields: { problemCount: 0, keysFileLeft: true }, lists: {} } }} />
 );
 
 /** Programs and other computers, one of each still to be let in, as they stand under each other. */
 export const Outside = () => (
   <Over
-    serve={({ view }) => {
-      if (view === "programs") return { body: programsBody([programRow()]) };
-      if (view !== "computers") return undefined;
-      const mac = heldRow("unreachable", { waiting: 2 });
-      return { body: computersBody([computerRow({ name: "devbox", ssh: "devbox" }), mac]) };
+    bodies={{
+      programs: programsBody([programRow()]),
+      computers: computersBody([
+        computerRow({ name: "devbox", ssh: "devbox" }),
+        heldRow("unreachable", { waiting: 2 }),
+      ]),
     }}
   />
 );
