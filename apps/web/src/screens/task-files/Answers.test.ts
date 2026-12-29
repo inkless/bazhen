@@ -332,8 +332,8 @@ describe("Answers", () => {
     expect([count(), named("Send")]).toEqual([undefined, undefined]);
   });
 
-  it("goes on to the next open decision once a pick was seen, and the page with it", async () => {
-    const { hand } = await drawn();
+  it("goes on to the next open decision once a pick was seen, and the page with it, but not from where a key picks, or the person is writing or went elsewhere", async () => {
+    const { draw, hand } = await drawn();
     await press("Does the bank's reason show?");
     await pressOption("No");
     expect(atHand()).toBe("2");
@@ -343,25 +343,23 @@ describe("Answers", () => {
     await pressOption("Nobody");
     await soon();
     expect([atHand(), hand()]).toEqual(["1", { number: 1, goes: true }]);
-    await pressOption("After a day");
-    await soon();
-    expect([atHand(), count()]).toEqual([undefined, "3 of 3 answered"]);
-  });
-
-  it("stays at a decision where a key picks, or the person is writing to it, or went elsewhere", async () => {
-    await drawn();
     await pick("After a day");
     await soon();
-    expect(atHand()).toBe("1");
+    expect([atHand(), count()]).toEqual(["1", "3 of 3 answered"]);
     await write("on a Monday");
     await pressOption("Once it is paid");
     await soon();
     expect(atHand()).toBe("1");
     await press("Does the bank's reason show?");
-    await pressOption("No");
-    await press("When is the cart cleared?");
+    await pressOption("Yes");
+    // Pressed in the page.
+    await draw({ hand: { number: 1, goes: false } });
     await soon();
     expect(atHand()).toBe("1");
+    await press("Does the bank's reason show?");
+    await pressOption("No");
+    await soon();
+    expect(atHand()).toBeUndefined();
   });
 
   it("has the decision at hand that is pressed in the page, and leaves the focus there", async () => {

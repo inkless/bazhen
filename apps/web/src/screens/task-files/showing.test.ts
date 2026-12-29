@@ -34,9 +34,14 @@ describe("the places a page is sent to", () => {
     expect(placesTo(shown({}, hand), shown({ 1: 1 }, hand), NAMES)).toEqual(["1:1", "at 2"]);
   });
 
+  it("ends at no decision's where none is at hand, as the last answered would look so", () => {
+    expect(placesTo(NOTHING_SHOWN, shown({ 1: 2, 2: 1 }), NAMES)).toEqual(["1:2", "2:1", "at 0"]);
+    expect(placesTo(shown({ 1: 2 }), shown({}), NAMES)).toEqual(["1:none", "at 0"]);
+    expect(placesTo(shown({ 1: 2 }), shown({ 1: 2 }), NAMES)).toEqual([]);
+  });
+
   it("clears what is taken back, and is none where nothing changed", () => {
     expect(placesTo(shown({ 1: 2 }, at(1)), shown({}, at(1)), NAMES)).toEqual(["1:none"]);
-    expect(placesTo(shown({ 1: 2 }), shown({}), NAMES)).toEqual(["1:none"]);
     expect(placesTo(shown({ 1: 2 }, at(1)), shown({ 1: 2 }, at(1)), NAMES)).toEqual([]);
   });
 });

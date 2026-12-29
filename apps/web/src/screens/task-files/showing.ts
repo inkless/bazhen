@@ -1,4 +1,4 @@
-import type { Marks, Picked } from "./marks.ts";
+import { type Marks, type Picked, NO_DECISION } from "./marks.ts";
 
 /** What a page shows of the answers to it. */
 export interface Shown {
@@ -34,7 +34,8 @@ export function placesTo(
     ? [...others.filter((one) => one !== hand.number), hand.number]
     : others;
   const places = changed.map((one) => placeOf(one, picks.get(one) ?? null));
-  if (hand === null) return places;
+  // With none at hand, a place that is no decision's: else the one shown last looked so.
+  if (hand === null) return places.length === 0 ? places : [...places, handAt(NO_DECISION, false)];
   const goes = hand.goes && was.hand !== hand;
   const isThere = isAnswered || (was.hand?.number === hand.number && places.length === 0);
   return isThere && !goes ? places : [...places, handAt(hand.number, goes)];

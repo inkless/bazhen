@@ -435,56 +435,47 @@ describe("NotebookFileScreen", () => {
     expect([before, count()]).toEqual(["3 open", "2 open"]);
   });
 
-  it("picks beside the page what is pressed in it, and takes nothing back by a second press", async () => {
+  it("picks beside the page what is pressed in it, takes nothing back by a second press, and picks nothing once the page asks something else", async () => {
     // A browser that leaves the page as it is where it blocks a link.
-    vi.stubGlobal("CSS", { supports: () => false, escape: String });
-    const own = shelving([fileAt("a.html")], { "a.html": ASKING });
-    const { element } = await reader("a.html", eitherFolder("-decisions/", decisions, own));
-    await settle();
-    await pressPanel(element, "Answers");
-    const drawn = String(element.querySelector("iframe")?.getAttribute("srcdoc"));
-    const page = new DOMParser().parseFromString(drawn, "text/html");
-    const blockedURI = page.querySelector('[aria-label="Pick No"]')?.getAttribute("href");
-    const pressIt = async () => {
-      const event = Object.assign(new Event("securitypolicyviolation"), { blockedURI });
-      await act(async () => void document.dispatchEvent(event));
-      const one = element.querySelector("[data-number]");
-      const picked = one?.querySelector("input:checked")?.closest("label")?.textContent;
-      return [one?.getAttribute("data-number"), picked];
-    };
-    expect(element.querySelector(".answers")).toBeNull();
-    expect(await pressIt()).toEqual(["2", "No"]);
-    expect(await pressIt()).toEqual(["2", "No"]);
-  });
-
-  it("picks nothing by a press in a page that asks something else by now", async () => {
     vi.stubGlobal("CSS", { supports: () => false, escape: String });
     const files = [fileAt("a.html"), fileAt("slow.png")];
     const texts: Record<string, unknown> = { "a.html": ASKING };
     const asked = decisions();
-    const never = eitherFolder(
+    const own = eitherFolder(
       "files/tasks/LK-214/slow.png",
       () => new Promise(() => undefined),
       shelving(files, texts),
     );
     const { element } = await reader(
       "a.html",
-      eitherFolder("-decisions/", () => asked, never),
+      eitherFolder("-decisions/", () => asked, own),
     );
     await settle();
-    const drawn = String(element.querySelector("iframe")?.getAttribute("srcdoc"));
-    const page = new DOMParser().parseFromString(drawn, "text/html");
-    const blockedURI = page.querySelector('[aria-label="Pick No"]')?.getAttribute("href");
+    const drawn = () => String(element.querySelector("iframe")?.getAttribute("srcdoc"));
+    const page = new DOMParser().parseFromString(drawn(), "text/html");
+    const pressIt = async (label: string) => {
+      const link = page.querySelector(`[aria-label="Pick ${label}"]`);
+      const blockedURI = link?.getAttribute("href");
+      const event = Object.assign(new Event("securitypolicyviolation"), { blockedURI });
+      await act(async () => void document.dispatchEvent(event));
+      const one = element.querySelector("[data-number]");
+      const picked = one?.querySelector("input:checked")?.closest("label")?.textContent;
+      return [one?.getAttribute("data-number"), picked];
+    };
+    await pressPanel(element, "Answers");
+    expect(element.querySelector(".answers")).toBeNull();
+    expect(await pressIt("No")).toEqual(["2", "No"]);
+    expect(await pressIt("No")).toEqual(["2", "No"]);
     await pressPanel(element, "Answers");
     // It has a picture now that takes long to read, so the page stands as it was.
+    const before = drawn();
     texts["a.html"] = `<img src="slow.png">${ASKING}`;
     files[0] = fileAt("a.html", { modifiedAt: ago(60) });
     await readAgain();
     asked.decisions = ASKS.decisions.map((one) => ({ ...one, shown: "9".repeat(64) }));
     await readAgain();
-    expect(element.querySelector("iframe")?.getAttribute("srcdoc")).toBe(drawn);
-    const event = Object.assign(new Event("securitypolicyviolation"), { blockedURI });
-    await act(async () => void document.dispatchEvent(event));
+    expect(drawn()).toBe(before);
+    await pressIt("Yes");
     expect(element.querySelector(".answers")).toBeNull();
   });
 

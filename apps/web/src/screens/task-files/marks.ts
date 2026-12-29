@@ -159,6 +159,7 @@ export function marksOf(
       const badge = linkTo(link, "number", `Decision ${number}: answer it`);
       badge.textContent = `${number}`;
       const places = [placeOf(number, null), placeOf(number, "words"), handAt(number, false)];
+      if (decision === written[0]?.decision) places.push(handAt(NO_DECISION, false));
       const hidden = places.map((id) => made("b", "place", id));
       const whole = place.closest(CLOSED_TO_LINKS);
       // The number never begins a line by itself, so nothing a line may break at stands before it.
@@ -210,6 +211,9 @@ export function marksOf(
   const style = written.length === 0 ? "" : styleOf(name, own, its, decisions, placeOf, handAt);
   return { ours: { style, links, into }, presses, placeOf, handAt };
 }
+
+/** Stands for no decision, as they count from 1: at hand where none is. */
+export const NO_DECISION = 0;
 
 /** How strong the tint is over what is at hand or picked. */
 const TINT = "opacity: 0.15";
