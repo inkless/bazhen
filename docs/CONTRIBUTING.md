@@ -61,9 +61,10 @@ Each crate says at the top of its `lib.rs` or `main.rs` what it is for. How it f
 [The app's architecture](app-architecture.md), [The terminal holder](holder.md) and
 [How Bazhen tells an agent from you](who-is-calling.md).
 
-`bazhen start` finds the rest of Bazhen from where the program is, three levels up. So link to
-`target/release/bazhen` rather than copy it, and keep it under the checkout: a `CARGO_TARGET_DIR` elsewhere
-breaks it. `bazhen doctor` warns when agents find no `bazhen` on their `PATH`, or another build's.
+`bazhen start` finds the rest of Bazhen from where the program is. So link to `target/release/bazhen`
+rather than copy it: a copy outside the checkout is taken for an install, which has all its programs in
+one folder ([Where the programs are](app-architecture.md#6-the-desktop-app)). A `CARGO_TARGET_DIR`
+elsewhere leaves the daemon without its page, which it finds three levels up. `bazhen doctor` warns when agents find no `bazhen` on their `PATH`, or another build's.
 
 ## When the pinned Codex moves
 

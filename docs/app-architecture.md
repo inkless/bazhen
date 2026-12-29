@@ -407,8 +407,35 @@ stops at what it finds, and at a file it can't read or doesn't know. Three word 
 colours languages by hold the word `kill`, and pass by their exact text. The bytes it checked are
 what the daemon's `packed-page` feature then takes in. CI runs the check on every change that
 reaches the client, too. A daemon built in a checkout any other way serves the checkout's
-`apps/web/dist`, for as long as nobody else can change it. No release is built this way yet: the
-daemon still looks for the programs beside it where a checkout has them.
+`apps/web/dist`, for as long as nobody else can change it.
+
+**Where the programs are.** An install is one flat folder, anywhere, the person's own or root's:
+`bazhen`, `bazhen-daemon`, `bazhen-holder`, `bazhen-hook` and `install.json`. A checkout has the holder
+in a profile of its own, `target/release-holder`. One rule tells them apart, for the daemon and the CLI
+(`crates/bazhen-client/src/layout.rs`), from the program's own path with its links resolved, so a
+link on the `PATH` leads there too:
+
+1. A folder with an `install.json` is an install.
+2. Else one in a folder named `target`, or with `release-holder` beside it, is a checkout's build.
+3. Any other is an install.
+
+A checkout is told to build what isn't there. An install is told which file isn't there and to install
+again. It never looks at a folder for its page: a daemon that carries none says it is broken.
+
+`install.json` says who put it there: `{"by": "app"}`, or `homebrew`, `npm`, `cargo` or `archive`. The
+daemon reads it once, at its start, and `bazhen doctor` shows it. A file that is missing, broken or says
+something else never keeps Bazhen from starting: who installed it is then not known. Cargo's own `bin`,
+which holds other programs too, has no such file; there Cargo's list of what it installed
+(`.crates.toml`) says it.
+
+Holder and hook run from copies in the state folder, made at each start under the hash of what was
+copied. So root's files do as well as the person's own, and the folder may be replaced or taken away
+while Bazhen runs. Nobody checks who can write the folder: whoever can may replace the daemon itself.
+
+**The version** is `version` in the root `Cargo.toml`. Between releases it ends in `-dev`, and a build
+made by `make` adds its commit, `0.1.0-dev+52b92b426`, with `-dirty` where files were changed.
+`bazhen --version` says the command's, `bazhen status` and `doctor` the daemon's. It is for people:
+programs compare the protocol's id.
 
 **Proving and starting the daemon** _(planned; today `/v1/health` names the page's address but
 carries no instance id)_. The app asks the daemon over its owner-only Unix socket for
