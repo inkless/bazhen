@@ -21,6 +21,7 @@ import { keepF6, xtermPlatform } from "./f6.ts";
 import { holdsTerminalFocus } from "./focus.ts";
 import { defaultFontSize, isTouch } from "./font-size.ts";
 import { holdPress } from "./hold-press.ts";
+import { cellAt, holdToCopy } from "./hold-to-copy.ts";
 import { holdToPaste } from "./hold-to-paste.ts";
 import { closeNotice, pageNow } from "./install.ts";
 import { type Follow, watchFollow } from "./follow.ts";
@@ -63,8 +64,8 @@ export interface SessionOptions {
   readonly lateFont: Promise<void> | null;
   /** Whether a close of the page asks first while Ctrl is down in it. */
   readonly guardsClose: boolean;
-  /** Whether the device has a long press, which then pastes on the cursor's line. */
-  readonly holdsToPaste: boolean;
+  /** Whether the device has a long press: on the cursor's line it pastes, elsewhere it copies. */
+  readonly hasLongPress: boolean;
   /** Read at each write a program makes to the clipboard; null where the page has none. */
   readonly copy: () => Copy | null;
   /** Read at each link the pointer comes to. */
@@ -84,6 +85,8 @@ export interface SessionEvents {
   uncopied(now: Uncopied | null): void;
   /** What there is to say of a link before it is opened. */
   link(now: LinkShown | null): void;
+  /** A long press asks for its text, as it was then, with the place that was pressed. */
+  text(taken: BufferText): void;
 }
 
 export interface Session {
@@ -101,8 +104,8 @@ export interface Session {
   paint(theme: TuiTheme, colours: Colours): void;
   /** Takes the device's settings as they are now, on the same stream. */
   use(settings: TerminalSettings): void;
-  /** Has a long press on the cursor's line paste, or not, as the device has one or lost it. */
-  holdToPaste(on: boolean): void;
+  /** Has a long press paste or copy, or not, as the device has one or lost it. */
+  longPress(on: boolean): void;
   focus(): void;
   /** For a message to the Claude Code that runs in it. */
   readonly claude: ClaudeTerminal;
@@ -140,7 +143,7 @@ export function openSession(
     settings,
     lateFont,
     guardsClose,
-    holdsToPaste,
+    hasLongPress,
     copy,
     leadOf,
   }: SessionOptions,
@@ -201,7 +204,22 @@ export function openSession(
     term.textarea === undefined
       ? null
       : holdToPaste(host, term.textarea, () => placeInputAtCursor(term, screen));
-  hold?.want(holdsToPaste);
+  hold?.want(hasLongPress);
+  const holdText =
+    term.textarea === undefined
+      ? null
+      : holdToCopy(host, term.textarea, {
+          isGliding: () => scroll.gliding(),
+          held(point) {
+            const { cols, rows, buffer } = term;
+            const grid = { cols, rows, top: buffer.active.viewportY };
+            const at = cellAt(point, screen.getBoundingClientRect(), grid);
+            if (at === null) return false;
+            events.text(bufferText(buffer.active, { at }));
+            return true;
+          },
+        });
+  holdText?.want(hasLongPress);
   const links = attachLinks(host, term, {
     leadOf,
     hasMouse: () => term.modes.mouseTrackingMode !== "none",
@@ -504,6 +522,7 @@ export function openSession(
     unwatchPixels();
     unfollow();
     hold?.detach();
+    holdText?.detach();
     links.detach();
     sight.detach();
     scroll.detach();
@@ -550,7 +569,10 @@ export function openSession(
       isStale = true;
       refit();
     },
-    holdToPaste: (on) => hold?.want(on),
+    longPress(on) {
+      hold?.want(on);
+      holdText?.want(on);
+    },
     focus: () => term.focus(),
     claude: {
       prompt: () => readPrompt(term),

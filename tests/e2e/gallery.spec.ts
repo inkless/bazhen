@@ -2046,8 +2046,111 @@ test("a long press elsewhere in the terminal leaves the next one on the cursor's
   const { context, page, cdp } = await touchStory(browser, "reduce", "terminal--driving");
   await asksForEveryMove(page, 10);
   expect(await longPress(page, cdp, 3)).not.toContain("TEXTAREA");
+  const sheet = page.getByRole("dialog", { name: "Terminal text" });
+  await expect(sheet).toBeVisible();
+  // By a key, as Chrome still waits for the finger to lift.
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
   await expect.poll(() => touchedOn(page, 3)).not.toBe("TEXTAREA");
   expect(await touchedOn(page, 10)).toBe("TEXTAREA");
+  await context.close();
+});
+
+/** Rests a finger on column `col` of a row until the terminal's text opens, then lifts it. */
+async function holdForText(page: Page, cdp: CDPSession, row: number, col: number) {
+  const { y } = await rowAt(page, row);
+  const box = await page.locator(".xterm-screen").boundingBox();
+  const cols = Number(
+    String(await read(page, "globalThis.bazhenViews.term_story.grid()")).split("x")[0],
+  );
+  const x = (box?.x ?? 0) + ((col - 0.5) * (box?.width ?? 0)) / cols;
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+  const sheet = page.getByRole("dialog", { name: "Terminal text" });
+  await expect(sheet).toBeVisible();
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [{ x, y: y + 60 }],
+  });
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await expect(sheet.locator(".terminal-text-foot")).toBeInViewport({ ratio: 1 });
+  return sheet;
+}
+
+const selected = (page: Page) => read(page, "getSelection().toString()");
+
+test("a long press on a phone's terminal opens its text at that line with the word selected, and neither scrolls nor focuses the terminal", async ({
+  browser,
+}) => {
+  const { context, page, cdp } = await touchStory(browser, "reduce");
+  await flick(page, cdp);
+  const held = await terminalTop(page);
+  const sheet = await holdForText(page, cdp, 3, 7);
+  expect(await selected(page)).toBe(`${held + 3}`);
+  // React Aria focuses the dialog, and again half a second later.
+  await expect(sheet).toBeFocused();
+  await page.waitForTimeout(700);
+  expect(await selected(page)).toBe(`${held + 3}`);
+  const off = await page.evaluate<number>(`(() => {
+    const word = getSelection().getRangeAt(0).getBoundingClientRect();
+    const body = document.querySelector(".sheet-body").getBoundingClientRect();
+    return Math.abs((word.top + word.bottom) / 2 - (body.top + body.bottom) / 2);
+  })()`);
+  expect(off, "px from the middle of the sheet").toBeLessThan(2);
+  await sheet.getByRole("button", { name: "Close" }).tap();
+  await expect(sheet).toHaveCount(0);
+  expect(await terminalTop(page)).toBe(held);
+  await expect(barKey(page, "Copy text")).toBeFocused();
+  expect(await sentInStory(page)).toBe("");
+  await context.close();
+});
+
+test("the button under a phone's terminal text copies what is selected, keeps it selected, and copies all once nothing is", async ({
+  browser,
+}) => {
+  const { context, page, cdp } = await touchStory(browser, "reduce");
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const sheet = await holdForText(page, cdp, 3, 7);
+  const word = await selected(page);
+  const foot = sheet.locator(".terminal-text-foot").getByRole("button");
+  await expect(foot).toHaveText("Copy selected");
+  await foot.tap();
+  await expect(foot).toHaveText("Copied");
+  expect(await read(page, "navigator.clipboard.readText()")).toBe(word);
+  expect(await selected(page)).toBe(word);
+  await page.waitForTimeout(800);
+  await read(page, "getSelection().removeAllRanges()");
+  await expect(foot).toHaveText("Copy all");
+  await context.close();
+});
+
+test("a long press on a program with the mouse opens its screen's text, and sends the program nothing of the mouse", async ({
+  browser,
+}) => {
+  const { context, page, cdp } = await touchStory(browser, "reduce", "terminal--driving");
+  await asksForEveryMove(page, 10);
+  const sheet = await holdForText(page, cdp, 1, 6);
+  expect(await selected(page)).toBe("words");
+  await sheet.getByRole("button", { name: "Close" }).tap();
+  await expect(sheet).toHaveCount(0);
+  await hearsOnlyATapOnRow3(page);
+  await context.close();
+});
+
+test("Copy text is the last of a phone's keys while the soft keyboard is up, and gives the terminal its focus back", async ({
+  browser,
+}) => {
+  const { context, page } = await touchStory(browser, "reduce");
+  await page.locator(".xterm-helper-textarea").focus();
+  await read(page, "document.documentElement.toggleAttribute('data-keyboard', true)");
+  await expect(page.locator(".key-bar-keys").getByRole("button").last()).toHaveAccessibleName(
+    "Copy text",
+  );
+  await barKey(page, "Copy text").tap();
+  const sheet = page.getByRole("dialog", { name: "Terminal text" });
+  await expect(sheet.locator(".terminal-text-foot")).toBeInViewport({ ratio: 1 });
+  await sheet.getByRole("button", { name: "Close" }).tap();
+  await expect(sheet).toHaveCount(0);
+  await expect(page.locator(".xterm-helper-textarea")).toBeFocused();
   await context.close();
 });
 
@@ -2775,6 +2878,7 @@ test("a terminal's text on a phone opens at its end, holds still as output comes
   await expect.poll(() => terminalScreen(page)).toContain("later");
   expect(await held()).toEqual(before);
   await expect(text).toHaveText(lines, { useInnerText: true });
+  await read(page, "getSelection().removeAllRanges()");
   await sheet.getByRole("button", { name: "Copy all" }).tap();
   await expect(sheet.getByRole("button", { name: "Copied" })).toBeVisible();
   expect(await read(page, "navigator.clipboard.readText()")).toBe(lines);

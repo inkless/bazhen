@@ -1,7 +1,15 @@
 import type { TuiTheme } from "@bazhen/protocol/web";
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { LiveStatus } from "@bazhen/web-ui/LiveStatus.tsx";
-import { type ReactNode, use, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  use,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import type { BufferText } from "./buffer-text.ts";
 import { KeyBar, useWantsKeyBar } from "./KeyBar.tsx";
 import { LinkNotice } from "./LinkNotice.tsx";
@@ -66,7 +74,18 @@ function Shown({
   const leadOf = use(LeadsContext);
   const well = useRef<HTMLDivElement>(null);
   const view = useRef<TerminalView>(null);
+  const copyButton = useRef<HTMLButtonElement>(null);
   const hasBar = useWantsKeyBar();
+  // Kept once the sheet closes, as it slides off with its text still in it.
+  const [taken, setTaken] = useState<BufferText | null>(null);
+  const [isTextOpen, setTextOpen] = useState(false);
+  const showText = useCallback((text: BufferText) => {
+    // As a press of the bar's button has it: given back to the terminal as the sheet closes, focus
+    // could open the keyboard. While the keyboard is up that button isn't there, and focus stays.
+    copyButton.current?.focus({ preventScroll: true });
+    setTaken(text);
+    setTextOpen(true);
+  }, []);
   const look = useRef({
     kind,
     theme,
@@ -74,14 +93,12 @@ function Shown({
     colours,
     keyMap,
     settings,
-    holdsToPaste: hasBar,
+    hasLongPress: hasBar,
     copy,
     leadOf,
+    showText,
   });
   const [state, setState] = useState(OPENING);
-  // Kept once the sheet closes, as it slides off with its text still in it.
-  const [taken, setTaken] = useState<BufferText | null>(null);
-  const [isTextOpen, setTextOpen] = useState(false);
 
   // In place: opening the stream again would give up the lease and lose the scrollback.
   useEffect(() => {
@@ -92,12 +109,13 @@ function Shown({
       colours,
       keyMap,
       settings,
-      holdsToPaste: hasBar,
+      hasLongPress: hasBar,
       copy,
       leadOf,
+      showText,
     };
     view.current?.look(look.current);
-  }, [kind, theme, keepsTyped, colours, keyMap, settings, hasBar, copy, leadOf]);
+  }, [kind, theme, keepsTyped, colours, keyMap, settings, hasBar, copy, leadOf, showText]);
 
   // Before the page is painted, so a terminal shown again is there from the first frame.
   useLayoutEffect(() => {
@@ -197,6 +215,7 @@ function Shown({
       </div>
       {hasBar && (
         <KeyBar
+          copyButton={copyButton}
           ctrl={ctrl}
           onPress={(key) => view.current?.session()?.press(key)}
           onCtrl={(on) => {
@@ -206,9 +225,7 @@ function Shown({
           }}
           onCopyText={() => {
             const session = view.current?.session();
-            if (!session) return;
-            setTaken(session.text());
-            setTextOpen(true);
+            if (session) showText(session.text());
           }}
         />
       )}

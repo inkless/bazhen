@@ -80,6 +80,7 @@ const EVENTS: SessionEvents = {
   ctrl: () => undefined,
   uncopied: () => undefined,
   link: () => undefined,
+  text: () => undefined,
 };
 
 /** A terminal open in `host`, in the device's `settings`. */
@@ -104,7 +105,7 @@ const open = (
       settings,
       lateFont: null,
       guardsClose: false,
-      holdsToPaste: false,
+      hasLongPress: false,
       copy: () => copy,
       leadOf: () => null,
     },

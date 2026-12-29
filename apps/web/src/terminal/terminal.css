@@ -423,7 +423,7 @@
   font-variant-ligatures: none;
 }
 
-[data-terminal] .key-bar :is([aria-label="Close keyboard"], [aria-label="Copy text"]) {
+[data-terminal] .key-bar .toolbar > .button {
   flex: none;
   min-width: var(--size-hit-min);
   margin: var(--space-6) var(--space-6) var(--space-6) 0;
@@ -436,7 +436,8 @@
 }
 
 :root:not([data-keyboard]) .key-bar [aria-label="Close keyboard"],
-:root[data-keyboard] .key-bar [aria-label="Copy text"] {
+:root[data-keyboard] .key-bar .toolbar > [aria-label="Copy text"],
+:root:not([data-keyboard]) .key-bar-keys > [aria-label="Copy text"] {
   display: none;
 }
 
