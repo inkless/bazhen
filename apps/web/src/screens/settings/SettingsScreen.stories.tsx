@@ -13,6 +13,7 @@ import { wireId } from "../../subjects/subjects.fixture.ts";
 import { FakeApp } from "../app.fixture.tsx";
 import { computerRow, computersBody, heldRow } from "../../subjects/computers.fixture.ts";
 import { configBody } from "../../subjects/config.fixture.ts";
+import { confirmedPlugin, pluginRow, pluginsBody } from "../../subjects/plugins.fixture.ts";
 import { programRow, programsBody } from "../../subjects/programs.fixture.ts";
 import { serveSettings } from "./settings.fixture.ts";
 import { SettingsScreen } from "./SettingsScreen.tsx";
@@ -129,6 +130,23 @@ export const Outside = () => (
         computerRow({ id: wireId("host", 3), name: "devbox", ssh: "devbox" }),
         heldRow("unreachable", { waiting: 2 }),
       ]),
+    }}
+  />
+);
+
+/** Plugins, with the programs beside them. */
+export const PluginsAndPrograms = () => (
+  <Over
+    bodies={{
+      plugins: pluginsBody([
+        confirmedPlugin({
+          id: "github-links",
+          title: "GitHub pull requests",
+          folder: "/home/me/.config/bazhen/plugins/github-links",
+        }),
+        pluginRow(),
+      ]),
+      programs: programsBody([programRow()]),
     }}
   />
 );

@@ -2,6 +2,7 @@ import type { ViewBody } from "@bazhen/protocol/web";
 import { rowsBody } from "../../shell/projects.fixture.ts";
 import { computersBody } from "../../subjects/computers.fixture.ts";
 import { configBody } from "../../subjects/config.fixture.ts";
+import { pluginsBody } from "../../subjects/plugins.fixture.ts";
 import { programsBody } from "../../subjects/programs.fixture.ts";
 import type { Serve } from "../../subjects/subjects.fixture.ts";
 import { needsBody } from "../needs-you/needs.fixture.ts";
@@ -10,6 +11,7 @@ import { needsBody } from "../needs-you/needs.fixture.ts";
 const EMPTY: Readonly<Record<string, ViewBody>> = {
   config: configBody([]),
   "work.projects": rowsBody([]),
+  plugins: pluginsBody([]),
   programs: programsBody([]),
   needs_you: needsBody([]),
   computers: computersBody([]),

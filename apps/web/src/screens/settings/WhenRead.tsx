@@ -6,6 +6,7 @@ import { useConfigFile } from "../../subjects/config.ts";
 import type { ReadDevices } from "../../subjects/devices.ts";
 import { useKeys } from "../../subjects/keys.ts";
 import { useNeedsYou } from "../../subjects/needs-you.ts";
+import { usePlugins } from "../../subjects/plugins.ts";
 import type { usePresets } from "../../subjects/presets.ts";
 import { usePrograms } from "../../subjects/programs.ts";
 import { useProjectRows } from "../../subjects/projects.ts";
@@ -30,6 +31,7 @@ export function WhenRead({ devices, presets, children }: WhenReadProps) {
   const views = [
     useConfigFile(),
     useProjectRows(),
+    usePlugins(),
     usePrograms(),
     useNeedsYou(0),
     useComputers(),

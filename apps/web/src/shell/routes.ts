@@ -18,7 +18,8 @@ export type Route =
   | { readonly name: "notebook-file"; readonly path: string }
   /** A folder of the notebook, by its whole path there. */
   | { readonly name: "notebook-folder"; readonly path: string }
-  | { readonly name: "settings" }
+  /** The settings, or that page `at` its plugins. */
+  | { readonly name: "settings"; readonly at?: "plugins" }
   /** What agents spent, by day, project and agent. */
   | { readonly name: "spending" }
   /** What agents start with, at one of its pages, or its list. */
@@ -113,6 +114,9 @@ export function parseRoute(path: string): Route | undefined {
       ? undefined
       : { name: "agent", id, file };
   }
+  if (first === "settings" && second === "plugins" && rest.length === 0) {
+    return { name: "settings", at: "plugins" };
+  }
   if (first === "presets" && second !== undefined && rest.length > 0) {
     return startsPage(second, rest);
   }
@@ -185,6 +189,7 @@ export function pathOf(route: Route): string {
     }
     return `${BASE.presets}/${startsPath(route.show)}`;
   }
+  if (route.name === "settings" && route.at !== undefined) return `${BASE.settings}/${route.at}`;
   if (!("id" in route)) return BASE[route.name];
   const own = `${BASE[route.name]}/${encodeURIComponent(route.id)}`;
   if (route.name === "task" && route.at !== undefined) return `${own}/${route.at}`;

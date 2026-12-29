@@ -1,6 +1,6 @@
 import { array, assert, constantFrom, property } from "fast-check";
 import { expect, test } from "vitest";
-import { type DiffLine, changedParts, lineDiff } from "./line-diff.ts";
+import { type DiffLine, changedParts, isPastComparing, lineDiff } from "./line-diff.ts";
 
 const MARK = { same: " ", removed: "-", added: "+" } as const;
 
@@ -48,6 +48,12 @@ test("two long texts with nothing in common still show every line of both", () =
   const lines = lineDiff(before, after);
   expect(side(lines, "added") === before).toBe(true);
   expect(side(lines, "removed") === after).toBe(true);
+});
+
+test("only what differs counts against comparing two long texts", () => {
+  const text = long("same");
+  const past = [`${text}\nend`, long("other"), ""].map((after) => isPastComparing(text, after));
+  expect(past).toEqual([false, true, false]);
 });
 
 test("unchanged lines far from a change are counted, not shown", () => {

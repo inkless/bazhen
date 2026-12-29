@@ -1,7 +1,7 @@
 # Plugins
 
-**Not finished yet: Bazhen reads, keeps and stops your plugins, but there is no screen to confirm one on,
-and nothing runs one so far.** Until then, [programs](programs.md) do this work.
+**Not finished yet: you can confirm and stop a plugin in Settings, but Bazhen runs no part of one so far:
+no `[links]`, no `[alerts]` and no `[page]`.** Until then, [programs](programs.md) do this work.
 
 A plugin is a folder with a `plugin.toml` and one or more scripts of yours. It can do three things: say how
 the links on tasks stand, pass on an alert when something needs you, or make a page.
@@ -37,9 +37,19 @@ are. Each that you confirmed or stopped is read beside them.
 A plugin runs only once you confirmed it, on a [paired device](other-devices.md). An agent can't confirm or stop
 one, and neither can a command.
 
+1. Open Settings. Each plugin is under **Plugins**, with its folder, what it does and how it stands. A notice
+   about one in Needs you leads there too.
+2. Press **Read and confirm**. You see where its folder is and leads, its pages, each part with its script and
+   time limit, what was left out, and every file whole under its name.
+3. Read to the end of the last file. Only then can **Confirm** be pressed.
+
+When a plugin has changed since, the button says **Read the change**. You then see the lines that changed, the
+files that are new or gone, and how many are as you confirmed them. A file that changed too much to compare is
+shown whole as it is now, without the lines that went. **Stop** is beside it.
+
 - **You confirm all of it:** its name, every file with its text and whether it is a program, where its folder
   is and leads, and its `pages`. If any of that changes between your look and your press, Bazhen refuses, and
-  you read it again.
+  shows it anew for you to read again.
 - **What runs is a copy of its own,** which Bazhen compares with what you confirmed before each run. When you,
   an agent or a `git pull` change the folder, the copy goes on as before until you confirm the change. It goes
   on as well when the folder is deleted, renamed or can't be read.

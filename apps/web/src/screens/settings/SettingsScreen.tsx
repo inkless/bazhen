@@ -26,6 +26,7 @@ import { failureOf } from "../needs-you/NeedRowView.tsx";
 import { ConfigFile, ConfigProblem } from "./ConfigFile.tsx";
 import { Devices } from "./Devices.tsx";
 import { OtherComputers } from "./OtherComputers.tsx";
+import { Plugins } from "./Plugins.tsx";
 import { Programs } from "./Programs.tsx";
 import { PresetList } from "./PresetList.tsx";
 import { ProjectOrder } from "./ProjectOrder.tsx";
@@ -42,14 +43,20 @@ const OPTION_KEY = [
 
 const KEYS_EXAMPLE = String.raw`{"shift+enter": "\u001b\r"}`;
 
+interface SettingsScreenProps {
+  readonly at?: "plugins" | undefined;
+  readonly size: SizeClass;
+}
+
 /**
- * The theme, the order of the person's projects, the programs they confirm, the computers the
- * desktop app shows and those they connected for messages, the devices they paired, what of
+ * The theme, the order of the person's projects, the plugins and programs they confirm, the computers
+ * the desktop app shows and those they connected for messages, the devices they paired, what of
  * config.toml doesn't count, and what this device keeps for itself, each setting applied as it is
  * chosen or saved. A config.toml with something wrong in it is said first. At every `size` but
- * compact, whose tabs lead elsewhere, a link goes back to where the person was.
+ * compact, whose tabs lead elsewhere, a link goes back to where the person was. It opens at its top,
+ * or `at` its plugins.
  */
-export function SettingsScreen({ size }: { readonly size: SizeClass }) {
+export function SettingsScreen({ at, size }: SettingsScreenProps) {
   const device = useDevice();
   const { isKept } = useDeviceState(device);
   const devices = useDevices();
@@ -69,6 +76,7 @@ export function SettingsScreen({ size }: { readonly size: SizeClass }) {
             <ProjectOrder />
             <PresetList read={presets} />
             <SpendingPart {...spending} />
+            <Plugins isAsked={at === "plugins"} />
             <Programs />
             <OtherComputers />
             <Devices {...devices} />

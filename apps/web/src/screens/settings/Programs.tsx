@@ -8,11 +8,12 @@ import {
   usePrograms,
   waits,
 } from "../../subjects/programs.ts";
-import { refusalOf } from "../../subjects/refusal.ts";
 import { Approver } from "./Approver.tsx";
+import { Latest } from "./LatestChanges.tsx";
 import { ProgramSheet } from "./ProgramSheet.tsx";
 import { Refused, TryOutcome, useTry } from "./ProgramTry.tsx";
-import { messageOf, standing, when } from "./program-words.ts";
+import { standing } from "./program-words.ts";
+import { useStop } from "./use-stop.ts";
 import "./programs.css";
 
 const NONE = {
@@ -82,9 +83,6 @@ function Listed({ failed, problem, rows, changes }: ListedProps) {
   );
 }
 
-/** What came of the last Stop, with when what it was to stop was confirmed. */
-type Stopping = "pending" | { readonly why: string; readonly of: string | undefined };
-
 interface ProgramProps {
   readonly program: ProgramRow;
   /** Takes the focus from a button that goes once it has done its work. */
@@ -95,24 +93,16 @@ function Program({ program, heading }: ProgramProps) {
   const actions = useProgramActions();
   const [isOpen, setOpen] = useState(false);
   const trial = useTry(() => actions.tryNow(program.id));
-  const [stopping, setStopping] = useState<Stopping | null>(null);
   const { id: name, file, timeLimitSeconds } = program;
   const { said, read, runs } = standing(program);
-  const confirmedAt = program.confirmation?.at;
-  // Once the row shows another confirmation, or none, what came of a Stop is of the past.
-  const refused = stopping !== "pending" && stopping?.of === confirmedAt ? stopping : null;
-
-  const stop = () => {
-    setStopping("pending");
-    actions.stop(name).then(
-      () => {
-        setStopping(null);
-        trial.clear();
-        heading.current?.focus();
-      },
-      (error: unknown) => setStopping({ why: notStopped(error), of: confirmedAt }),
-    );
-  };
+  const stop = useStop(
+    () => actions.stop(name),
+    program.confirmation?.at,
+    () => {
+      trial.clear();
+      heading.current?.focus();
+    },
+  );
 
   return (
     <li className="program" data-waits={waits(program)}>
@@ -138,54 +128,21 @@ function Program({ program, heading }: ProgramProps) {
           <Button
             aria-label={`Try, ${name}`}
             isPending={trial.run === "pending"}
-            isDisabled={stopping === "pending"}
+            isDisabled={stop.isPending}
             onPress={trial.start}
           >
             Try
           </Button>
         )}
         {program.confirmation !== null && (
-          <Button aria-label={`Stop, ${name}`} isPending={stopping === "pending"} onPress={stop}>
+          <Button aria-label={`Stop, ${name}`} isPending={stop.isPending} onPress={stop.start}>
             Stop
           </Button>
         )}
       </div>
-      <Refused by={refused} />
+      <Refused by={stop.refused} />
       <TryOutcome run={trial.run} />
       <ProgramSheet name={name} isOpen={isOpen} onOpenChange={setOpen} />
     </li>
-  );
-}
-
-/** Why a Stop didn't work, or that nobody knows: a lost answer has no code of the daemon's. */
-function notStopped(error: unknown): string {
-  const isRefused = typeof refusalOf(error).code === "string";
-  return `${isRefused ? "It wasn't stopped" : "It isn't known whether it stopped"}: ${messageOf(error)}`;
-}
-
-/** Each opens to when its device paired and its id, which tell apart two of one name. */
-function Latest({ changes }: { changes: readonly ProgramChangeRow[] }) {
-  return (
-    <>
-      <h3>Latest confirmations and stops</h3>
-      <p>
-        If you didn&apos;t make one of these, press Stop, then remove its device under Devices. Open
-        its line for when that one paired.
-      </p>
-      <ul className="programs-changes">
-        {changes.map(({ id, name, stopped, at, deviceId, deviceName, devicePairedAt }) => (
-          <li key={id}>
-            <details>
-              <summary>
-                {name} {stopped ? "stopped" : "confirmed"} on {deviceName}, {when(at)}
-              </summary>
-              <p>
-                Paired {when(devicePairedAt)}, <code>{deviceId}</code>
-              </p>
-            </details>
-          </li>
-        ))}
-      </ul>
-    </>
   );
 }

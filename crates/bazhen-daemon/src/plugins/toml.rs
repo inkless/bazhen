@@ -77,7 +77,7 @@ fn api(value: Option<&Value>) -> Result<(), String> {
                 && api.bytes().all(|b| b.is_ascii_digit() || b == b'.') =>
         {
             Err(format!(
-                "this plugin is for {api}. This Bazhen takes {API}: see docs/plugins.md"
+                "its plugin.toml is for api {api} and this Bazhen takes {API}: see docs/plugins.md"
             ))
         }
         Some(Value::Integer(_) | Value::Float(_)) => Err(format!(

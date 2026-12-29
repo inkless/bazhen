@@ -1,0 +1,187 @@
+import { Button } from "@bazhen/web-ui/Button.tsx";
+import { type RefObject, useEffect, useRef, useState } from "react";
+import {
+  type PluginRow,
+  pluginWaits,
+  usePluginActions,
+  usePlugins,
+} from "../../subjects/plugins.ts";
+import { Latest } from "./LatestChanges.tsx";
+import { PluginSheet } from "./PluginSheet.tsx";
+import { Refused } from "./ProgramTry.tsx";
+import { ended, partSaid, pluginStanding } from "./plugin-words.ts";
+import { when } from "./program-words.ts";
+import { useStop } from "./use-stop.ts";
+import "./plugins.css";
+import "./programs.css";
+
+const NONE = { problems: [], more: 0, plugins: [], changes: [] };
+
+/**
+ * The person's plugins, each with how it stands, and where to put one. The page goes to them where it
+ * `isAsked`.
+ */
+export function Plugins({ isAsked }: { readonly isAsked: boolean }) {
+  const read = usePlugins();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const isDrawn = read.status !== "loading";
+  useEffect(() => {
+    if (!isAsked || !isDrawn) return;
+    heading.current?.focus({ preventScroll: true });
+    heading.current?.closest("section")?.scrollIntoView();
+  }, [isAsked, isDrawn]);
+  if (read.status === "loading") return null;
+  const { problems, more, plugins, changes } = read.data ?? NONE;
+  const failed = read.status === "error" ? read.error.message : null;
+  return (
+    <section className="programs plugins" aria-labelledby="plugins-heading">
+      <h2 ref={heading} id="plugins-heading" tabIndex={-1}>
+        Plugins
+      </h2>
+      <p>
+        Folders with scripts of yours, which Bazhen runs as you once you confirm them. One can label
+        links, send alerts or make a page.
+      </p>
+      {failed !== null && (
+        <p role="alert" className="settings-problem">
+          Your plugins can&apos;t be shown: {failed}
+        </p>
+      )}
+      {problems.map((problem) => (
+        <p key={problem} role="alert" className="settings-problem">
+          {ended(problem)}
+        </p>
+      ))}
+      {failed === null && problems.length === 0 && plugins.length === 0 && (
+        <p>
+          There are no plugins. To add one, put its folder in <code>plugins</code>, beside
+          config.toml, then press Reload.
+        </p>
+      )}
+      {plugins.length > 0 && (
+        <ul className="programs-list">
+          {plugins.map((plugin) => (
+            <Plugin key={plugin.id} plugin={plugin} heading={heading} />
+          ))}
+        </ul>
+      )}
+      {more > 0 && (
+        <p>
+          {more === 1 ? "1 more waits" : `${more} more wait`} for you. Confirm or remove some of
+          those above to see {more === 1 ? "it" : "them"}.
+        </p>
+      )}
+      {changes.length > 0 && <Latest changes={changes} />}
+    </section>
+  );
+}
+
+interface PluginProps {
+  readonly plugin: PluginRow;
+  /** Takes the focus from a button that goes once it has done its work. */
+  readonly heading: RefObject<HTMLElement | null>;
+}
+
+function Plugin({ plugin, heading }: PluginProps) {
+  const actions = usePluginActions();
+  const [isOpen, setOpen] = useState(false);
+  const { id: name, title, folder, leadsTo, besideUnused, pages, parts, confirmation } = plugin;
+  const { said, read } = pluginStanding(plugin);
+  const stop = useStop(
+    () => actions.stop(name),
+    confirmation?.at,
+    () => heading.current?.focus(),
+  );
+  return (
+    <li className="program" data-waits={pluginWaits(plugin)}>
+      <h3>{title ?? name}</h3>
+      <p className="program-said">{said}</p>
+      <p>
+        <code>{name}</code>
+        {folder !== null && (
+          <>
+            , in <code>{folder}</code>
+          </>
+        )}
+        {leadsTo !== null && (
+          <>
+            , which leads to <code>{leadsTo}</code>
+          </>
+        )}
+      </p>
+      {besideUnused && (
+        <p>
+          The folder <code>plugins/{name}</code> isn&apos;t used, as config.toml names another for
+          it.
+        </p>
+      )}
+      {parts.map((part) => (
+        <Part key={part.name} part={part} runs={confirmation !== null && plugin.wontRun === null} />
+      ))}
+      {pages.length > 0 && (
+        <p>
+          {pages.length === 1 ? "Its page" : "Its pages"}:{" "}
+          {pages.map((page, at) => (
+            <span key={page}>
+              {at > 0 && ", "}
+              <code>{page}</code>
+            </span>
+          ))}
+        </p>
+      )}
+      <div className="settings-actions">
+        {read !== null && (
+          <Button
+            variant={pluginWaits(plugin) ? "primary" : "secondary"}
+            aria-label={`${read}, ${name}`}
+            onPress={() => setOpen(true)}
+          >
+            {read}
+          </Button>
+        )}
+        {confirmation !== null && (
+          <Button aria-label={`Stop, ${name}`} isPending={stop.isPending} onPress={stop.start}>
+            Stop
+          </Button>
+        )}
+      </div>
+      <Refused by={stop.refused} />
+      <PluginSheet name={name} title={title ?? name} isOpen={isOpen} onOpenChange={setOpen} />
+    </li>
+  );
+}
+
+interface PartProps {
+  readonly part: PluginRow["parts"][number];
+  /** Whether Bazhen may run it now. */
+  readonly runs: boolean;
+}
+
+/** What a part does, how it last ran, and what it said if that failed. */
+function Part({ part, runs }: PartProps) {
+  const { lastRun } = part;
+  const said = partSaid(part);
+  if (lastRun === null) {
+    return (
+      <p>
+        {said}
+        {runs && " It hasn't run since Bazhen started."}
+      </p>
+    );
+  }
+  if (lastRun.problem === null) {
+    return (
+      <p>
+        {said} Last ran {when(lastRun.at)}.
+      </p>
+    );
+  }
+  return (
+    <>
+      <p>
+        {said} <span className="plugin-failed">Failed {when(lastRun.at)}:</span>
+      </p>
+      <pre className="program-text">{lastRun.problem}</pre>
+    </>
+  );
+}

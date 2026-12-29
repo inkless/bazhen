@@ -16,8 +16,8 @@ const PAIRS_MAX = 4_000_000;
 const as = (kind: DiffLine["kind"], lines: readonly string[]) =>
   lines.map((text): DiffLine => ({ kind, text }));
 
-/** Every line of both texts, in order: what the new one lacks before what it has instead. */
-export function lineDiff(before: string, after: string): DiffLine[] {
+/** The lines of both texts, and how many are the same at their start and at their end. */
+function sides(before: string, after: string) {
   const old = before.split("\n");
   const now = after.split("\n");
   const shorter = Math.min(old.length, now.length);
@@ -25,6 +25,20 @@ export function lineDiff(before: string, after: string): DiffLine[] {
   while (start < shorter && old[start] === now[start]) start++;
   let end = 0;
   while (end < shorter - start && old.at(-1 - end) === now.at(-1 - end)) end++;
+  return { old, now, start, end };
+}
+
+const isPast = (old: number, now: number) => old * now > PAIRS_MAX;
+
+/** Whether so much differs that `lineDiff` shows it as removed, then added, and compares no line. */
+export function isPastComparing(before: string, after: string): boolean {
+  const { old, now, start, end } = sides(before, after);
+  return isPast(old.length - end - start, now.length - end - start);
+}
+
+/** Every line of both texts, in order: what the new one lacks before what it has instead. */
+export function lineDiff(before: string, after: string): DiffLine[] {
+  const { old, now, start, end } = sides(before, after);
   return [
     ...as("same", old.slice(0, start)),
     ...middle(old.slice(start, old.length - end), now.slice(start, now.length - end)),
@@ -34,7 +48,7 @@ export function lineDiff(before: string, after: string): DiffLine[] {
 
 /** The diff that keeps the most lines. */
 function middle(old: readonly string[], now: readonly string[]): DiffLine[] {
-  if (old.length * now.length > PAIRS_MAX) return [...as("removed", old), ...as("added", now)];
+  if (isPast(old.length, now.length)) return [...as("removed", old), ...as("added", now)];
   const width = now.length + 1;
   /** At `i * width + j`, how many lines `old` from `i` and `now` from `j` can keep. */
   const kept = new Uint32Array((old.length + 1) * width);

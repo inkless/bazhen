@@ -219,7 +219,7 @@ fn one_changed_in_the_database_doesnt_run_until_it_is_confirmed_again() {
     );
     w.read();
     let row = w.row("p");
-    let why = "what was confirmed was changed in the daemon's database: confirm it again";
+    let why = "Bazhen's record of what you confirmed was changed. Read it and confirm it again";
     assert_eq!(
         (row.wont_run.as_deref(), row.parts),
         (Some(why), Vec::new())
@@ -239,7 +239,7 @@ fn one_for_another_api_doesnt_run_and_a_notice_says_why_once_for_each_confirmati
     let old = w.confirm_of_old_api("old");
     w.read();
     w.read();
-    let why = "this plugin is for 0.0. This Bazhen takes 0.1: see docs/plugins.md";
+    let why = "its plugin.toml is for api 0.0 and this Bazhen takes 0.1: see docs/plugins.md";
     let told = format!("The plugin old no longer runs: {why}");
     assert_eq!(w.told(), [told.as_str()]);
     let row = w.row("old");

@@ -17,6 +17,7 @@ const anyRoute: Arbitrary<Route> = oneof(
   constant<Route>({ name: "needs-you" }),
   constant<Route>({ name: "tasks" }),
   constant<Route>({ name: "settings" }),
+  constant<Route>({ name: "settings", at: "plugins" }),
   constant<Route>({ name: "spending" }),
   tuple(
     constantFrom("agent", "shell", "task"),
@@ -111,6 +112,12 @@ describe("the routes", () => {
       { name: "settings" },
       { name: "spending" },
     ]);
+  });
+
+  it("read the page of the settings at its plugins, and none below it", () => {
+    const paths = ["/settings/plugins", "/settings/plugins/", "/settings/plugins/x", "/settings/x"];
+    const plugins = { name: "settings", at: "plugins" };
+    expect(paths.map(parseRoute)).toEqual([plugins, plugins, undefined, undefined]);
   });
 
   it("read a path below a task's files as the file at that path of its folder", () => {
