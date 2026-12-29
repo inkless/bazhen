@@ -232,11 +232,7 @@ describe("editing a computer", () => {
     expect(question).toContain("the settings and the unsent comments of its page here");
     expect(asked).toEqual([]);
     await press("Remove computer");
-    expect([asked, title(), focused()]).toEqual([
-      [["remove", "box"]],
-      undefined,
-      "Other computers",
-    ]);
+    expect([asked, title(), focused()]).toEqual([[["remove", "box"]], undefined, "Computers"]);
   });
 });
 

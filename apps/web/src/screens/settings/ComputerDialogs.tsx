@@ -119,7 +119,7 @@ export function AddComputer({ app, isOpen, onClose }: ComputerDialogProps) {
           hint={
             isPending
               ? CONNECTING
-              : "Bazhen must be installed there. Your own ssh login is used: no code, no port."
+              : "Bazhen must be installed there. The app gets in by your own ssh login, so you need no pairing code."
           }
         />
         {isNamed && (

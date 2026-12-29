@@ -233,9 +233,9 @@ describe("the settings screen", () => {
     for (const root of roots.splice(0)) act(() => root.unmount());
     await open({}, { views, bridge });
     const all = parts();
-    expect([untold, all.slice(all.indexOf("Other computers"), all.indexOf("Devices"))]).toEqual([
+    expect([untold, all.slice(all.indexOf("Computers"), all.indexOf("Devices"))]).toEqual([
       [],
-      ["Other computers", "Messages to other computers"],
+      ["Computers", "Messages to other computers"],
     ]);
   });
 

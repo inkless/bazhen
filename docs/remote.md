@@ -95,7 +95,7 @@ Its page then says the name in its title and its notifications, and on a phone b
 
 ### Adding, switching and removing
 
-Add a computer in the app's Settings, under Other computers, by what you type after `ssh`. The app
+Add a computer in the app's Settings, under Computers, by what you type after `ssh`. The app
 asks for a name only where that computer has none. A strip at the left then shows each of your
 computers, this one first, and `+` for the next. A click switches; each page stays as you left it.
 One that can't be reached is dimmed, and its page says why, in `ssh`'s own words. Point at one to see
@@ -104,7 +104,7 @@ what you type after `ssh` for it; where two names look alike, that stands under 
 Ctrl+Alt+1 to 9 go to the computer at that place, on a Mac ⌘⌥1 to 9. To change the order, drag one
 up or down, or right-click it for Move up and Move down. This computer stays the first.
 
-**Other computers** in this computer's Settings lists them all in the app: what you type after `ssh`
+**Computers** in this computer's Settings lists them all in the app: what you type after `ssh`
 for each, whether it can't be reached now, and Edit. Reorder puts buttons to move them there. It all
 works by keyboard. `+` and Edit in the strip open the same windows there, so they show this computer,
 and wait for its Bazhen where it isn't running. Moving and removing in the strip work without it.

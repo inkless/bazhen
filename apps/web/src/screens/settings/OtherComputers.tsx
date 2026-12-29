@@ -15,7 +15,7 @@ export function OtherComputers() {
   if (computers === "older") {
     return (
       <section className="programs" aria-labelledby={HEADING}>
-        <h2 id={HEADING}>Other computers</h2>
+        <h2 id={HEADING}>Computers</h2>
         <p>
           This app is older than Bazhen here. Update it, then open it again, to add and manage
           computers.
@@ -105,7 +105,7 @@ function Computers({ app, now, asked }: ComputersProps) {
     <section className="programs" aria-labelledby={HEADING}>
       <div className="project-order-head">
         <h2 ref={heading} id={HEADING} tabIndex={-1}>
-          Other computers
+          Computers
         </h2>
         <span className="project-order-ways">
           {/* One button, so focus stays on it as it turns into the other. */}
