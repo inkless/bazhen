@@ -46,6 +46,7 @@ A terminal's text is at most 256 bytes. At most 200 actions and 200 terminal cho
 | `shell.previous`, `shell.next`, no key by default | Goes to the shell before or after                                         |
 | `agent.pin`, no key by default                    | Pins or unpins the agent shown                                            |
 | `changes.toggle`, no key by default               | Shows or hides what the agent changed in the code                         |
+| `page.focus`, no key by default                   | Leaves a Notebook page alone on the screen, or brings the rest back       |
 | `page.reload`, no key by default                  | Loads the page anew, as Reload Page in Go to                              |
 | `config.reload`, no key by default                | Reloads config.toml and shows in Settings what came of it                 |
 | `agent.start`, `shell.close`                      | In the [desktop app](desktop-app.md) only                                 |

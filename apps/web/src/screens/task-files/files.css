@@ -136,6 +136,28 @@
   display: contents;
 }
 
+.reader-room-buttons {
+  display: flex;
+  flex: none;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+/* How many decisions are still open, on the button of their answers. */
+.reader-open {
+  display: inline-block;
+  box-sizing: border-box;
+  min-inline-size: 18px;
+  margin-inline-start: var(--space-2);
+  padding-inline: var(--space-4);
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font: var(--typography-caption);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
 .reader :is(.reader-files, .reader-outline, .reader-wide) {
   display: none;
 }
@@ -364,6 +386,11 @@ button.reader-file {
     display: inline;
   }
 
+  /* The outline isn't beside a page that is focused on, so its button is. */
+  .reader[data-focus] > .reader-head > .reader-narrow {
+    display: block;
+  }
+
   .reader :is(.reader-files, .reader-outline) {
     display: block;
     flex: none;
@@ -401,6 +428,10 @@ button.reader-file {
 }
 
 @media (forced-colors: active) {
+  .reader-open {
+    border: var(--stroke-hairline) solid CanvasText;
+  }
+
   .reader-file[aria-current="page"] {
     outline: var(--focus-ring-width) solid Highlight;
     outline-offset: calc(-1 * var(--focus-ring-width));

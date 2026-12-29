@@ -25,6 +25,7 @@ import {
   recommendedIn,
   wasSent,
 } from "./answering.ts";
+import type { PanelWidth } from "./reader-widths.tsx";
 import "../needs-you/needs-you.css";
 import "./answers.css";
 
@@ -37,8 +38,10 @@ export type AnswersProps = {
   asks: PageDecisions;
   /** Whose the page is, which says who its answers may go to. */
   of: Pick<NotebookFolder, "task" | "project">;
-  /** Where it stands beside the page, or null for a bar under it that opens it. */
-  beside: HTMLElement | null;
+  /** Where it stands beside the page, "under" it as a bar that opens it, or "away" as the person has it. */
+  stands: HTMLElement | "under" | "away";
+  /** How wide it is beside the page. */
+  width: PanelWidth | null;
   /** The decision whose link in the page was clicked; another object each time. */
   asked: { readonly number: number } | null;
   /** Shows a decision in the page. */
@@ -48,7 +51,8 @@ export type AnswersProps = {
 };
 
 /** What a page asks the person to decide, their answers, and what sends them to an agent. */
-export function Answers({ place, asks, of, beside, asked, onShow, onOther }: AnswersProps) {
+export function Answers(props: AnswersProps) {
+  const { place, asks, of, stands, width, asked, onShow, onOther } = props;
   const { decisions, mistakes, address } = asks;
   const answers = usePageAnswers(place);
   const { give, last, chosen, choose, send, isKept } = answers;
@@ -59,7 +63,7 @@ export function Answers({ place, asks, of, beside, asked, onShow, onOther }: Ans
     setOpen(true);
   }
   // Else it would open by itself once the room is narrow again.
-  if (beside !== null && isOpen) setOpen(false);
+  if (stands !== "under" && isOpen) setOpen(false);
   /** Those sent that the person answers again, by what stands for them. */
   const [again, setAgain] = useState<ReadonlySet<string>>(new Set());
 
@@ -101,11 +105,13 @@ export function Answers({ place, asks, of, beside, asked, onShow, onOther }: Ans
     });
   }, []);
   useEffect(() => {
-    if (asked === null || taken.current === asked) return;
-    taken.current = asked;
-    latest.current = asked;
-    if (beside !== null) arrive();
-  }, [asked, beside, arrive]);
+    if (asked !== null && taken.current !== asked) {
+      taken.current = asked;
+      latest.current = asked;
+    }
+    // Put away, it is asked for before it is there.
+    if (typeof stands !== "string") arrive();
+  }, [asked, stands, arrive]);
 
   const show = (number: number) => {
     setOpen(false);
@@ -226,7 +232,7 @@ export function Answers({ place, asks, of, beside, asked, onShow, onOther }: Ans
           </span>
           <SendButton
             to={to?.label ?? null}
-            isAtOnce={beside !== null}
+            isAtOnce={stands !== "under"}
             isDisabled={to === null || sending.length === 0}
             isPending={isSending}
             onSend={() => void sendAll()}
@@ -235,13 +241,19 @@ export function Answers({ place, asks, of, beside, asked, onShow, onOther }: Ans
       )}
     </>
   );
-  if (beside !== null) {
+  if (stands === "away") return null;
+  if (stands !== "under") {
     return createPortal(
-      <aside className="answers" aria-label="Your answers">
+      <aside
+        className="answers"
+        aria-label="Your answers"
+        style={width === null ? undefined : { inlineSize: width.width }}
+      >
+        {width?.edge}
         <h2>Your answers</h2>
         {inside}
       </aside>,
-      beside,
+      stands,
     );
   }
   return (

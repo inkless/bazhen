@@ -35,6 +35,7 @@ export type AppAction =
   | "shell.close"
   | "dock.toggle"
   | "changes.toggle"
+  | "page.focus"
   | "page.reload"
   | "config.reload";
 
@@ -287,6 +288,13 @@ export const APP_KEY_TABLE: readonly AppKeyRow[] = [
     group: "View",
     chords: [],
     boundWhile: "while an agent is shown",
+  },
+  {
+    action: "page.focus",
+    label: "Focus on the page, or bring back what was around it",
+    group: "View",
+    chords: [],
+    boundWhile: "while a page of the Notebook is shown",
   },
   // Last, as Go to lists only the first few until something is typed.
   {

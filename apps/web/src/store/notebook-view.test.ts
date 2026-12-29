@@ -18,7 +18,7 @@ const read = (kept: unknown) => createNotebookView(memory(kept)).current();
 describe("createNotebookView", () => {
   it("starts at the latest with every folder closed, and as wide as is usual", () => {
     const view = createNotebookView(memory());
-    expect(view.current()).toEqual({ width: null, views: {} });
+    expect(view.current()).toEqual({ width: null, answersWidth: null, views: {} });
     expect(view.of("all")).toEqual({ shows: "latest", open: [] });
   });
 
@@ -29,13 +29,14 @@ describe("createNotebookView", () => {
     view.open("project:larkspur", ["projects/larkspur/tasks/"]);
     view.open("all", ["projects/quince/"]);
     view.size(320);
+    view.sizeAnswers(420);
     const again = createNotebookView(storage);
     expect(["project:larkspur", "all", "none"].map(again.of)).toEqual([
       { shows: "folders", open: ["projects/larkspur/tasks/"] },
       { shows: "latest", open: ["projects/quince/"] },
       { shows: "latest", open: [] },
     ]);
-    expect(again.current().width).toBe(320);
+    expect(again.current()).toMatchObject({ width: 320, answersWidth: 420 });
   });
 
   it("forgets the width a person takes back", () => {
@@ -48,10 +49,12 @@ describe("createNotebookView", () => {
     ["not json", "nonsense {"],
     ["no object", 7],
     ["parts of other kinds", { width: "wide", views: { all: { shows: "tree", open: "x" } } }],
-    ["a width under the least", { width: 199 }],
+    ["a width under the least", { width: 199, answersWidth: 299 }],
   ])("reads %s as nothing kept", (_, kept) => {
     const view = createNotebookView(memory(kept));
-    expect([view.current().width, view.of("all")]).toEqual([null, { shows: "latest", open: [] }]);
+    const { width, answersWidth } = view.current();
+    expect([width, answersWidth]).toEqual([null, null]);
+    expect(view.of("all")).toEqual({ shows: "latest", open: [] });
   });
 
   it("reads each part by itself, and drops what isn't a folder's id", () => {

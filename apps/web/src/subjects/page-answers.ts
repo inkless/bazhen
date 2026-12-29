@@ -24,6 +24,12 @@ export type Answering = {
   readonly open: readonly string[];
 };
 
+/** The person's answers to the page at `page` of the notebook, unsent and sent. */
+export function useAnswersTo(page: string): PageAnswers {
+  const { pageAnswers } = useStores();
+  return useSyncExternalStore(pageAnswers.watch, () => pageAnswers.of(page));
+}
+
 /** The person's answers to the page at `page` of the notebook, unsent and sent, and what sends them. */
 export function usePageAnswers(page: string): PageAnswers & {
   readonly isKept: boolean;
@@ -36,7 +42,7 @@ export function usePageAnswers(page: string): PageAnswers & {
   readonly send: (answering: Answering) => Promise<AnswerSend>;
 } {
   const { client, pageAnswers, pageSends } = useStores();
-  const kept = useSyncExternalStore(pageAnswers.watch, () => pageAnswers.of(page));
+  const kept = useAnswersTo(page);
   const isKept = useSyncExternalStore(pageAnswers.watch, () => pageAnswers.isKept(page));
   const last = useSyncExternalStore(pageSends.watch, () => pageSends.of(page));
   const chosen = useSyncExternalStore(pageSends.watch, () => pageSends.to(page));

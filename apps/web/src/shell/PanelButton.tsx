@@ -3,7 +3,7 @@ import { chordLabel } from "@bazhen/web-ui/chord.ts";
 import type { IconName } from "@bazhen/web-ui/icons.generated.tsx";
 import { canonical, isApple } from "@bazhen/web-ui/keys.ts";
 import { Tooltip } from "@bazhen/web-ui/Tooltip.tsx";
-import { type Ref, useId } from "react";
+import { type ReactNode, type Ref, useId } from "react";
 import { useHintFor } from "./keys/hint.ts";
 import type { AppAction } from "./keys/table.ts";
 
@@ -12,18 +12,20 @@ export interface PanelButtonProps {
   readonly panel: string;
   readonly icon: IconName;
   /** The words beside the icon; without them it is drawn alone, with the panel's name for a reader. */
-  readonly label?: string | undefined;
+  readonly label?: ReactNode;
   readonly isOpen: boolean;
   /** Shows or hides it, as its key does. */
   readonly onToggle: () => void;
-  readonly action: AppAction;
+  /** What its key does, where it can have one. */
+  readonly action?: AppAction | undefined;
   readonly ref?: Ref<HTMLButtonElement> | undefined;
 }
 
 /** The hint of a button that `does` what `action`'s key does: its tooltip, and the key for a reader. */
-export function useKeyHint(does: string, action: AppAction) {
+export function useKeyHint(does: string, action: AppAction | undefined) {
   const id = useId();
-  const { kbd } = useHintFor()(action);
+  const hintFor = useHintFor();
+  const kbd = action && hintFor(action).kbd;
   const isKey = kbd !== undefined && canonical(kbd, "app") !== null;
   const key = isKey ? chordLabel(kbd, isApple(navigator.userAgent)) : undefined;
   return {
@@ -74,7 +76,7 @@ export function PanelButton({
   );
 }
 
-export type HidePanelProps = Pick<PanelButtonProps, "panel" | "action"> & { onHide: () => void };
+export type HidePanelProps = { panel: string; action: AppAction; onHide: () => void };
 
 /** The × in a panel's own head, which hides it as its button does. */
 export function HidePanel({ panel, action, onHide }: HidePanelProps) {

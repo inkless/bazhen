@@ -29,6 +29,7 @@ import {
 import { flushSync } from "react-dom";
 import { useKeys } from "../subjects/keys.ts";
 import { useOpenCount } from "../subjects/needs-you.ts";
+import { usePageLayout } from "../subjects/page-layout.ts";
 import { standing, usePanels } from "../subjects/panels.ts";
 import type { ProjectRow } from "../subjects/projects.ts";
 import { useAppViewport } from "./app-viewport.ts";
@@ -651,7 +652,11 @@ function Frame({
   }
   const hasRail = route === undefined || screens[route.name].noRail !== true;
   const railInDrawer = hasRail && size === "medium";
-  const railShown = hasRail && !railInDrawer && !railHidden;
+  const pageLayout = usePageLayout();
+  /** What the person has around the page of the Notebook they focus on; null on any other screen. */
+  const around = route?.name === "notebook-file" && !railInDrawer ? pageLayout.focus : null;
+  const railShown = hasRail && !railInDrawer && (around?.rail ?? !railHidden);
+  const showRail = around === null ? (is: boolean) => setRailHidden(!is) : pageLayout.showRail;
   const detailsOf = route === undefined ? undefined : screens[route.name].details;
   const detailsBody = route !== undefined && (
     <FrameContext value={ways}>{detailsOf?.(route, size)}</FrameContext>
@@ -696,7 +701,7 @@ function Frame({
       ? closeByKey(() => setRailAsked(false), back)
       : openByKey(() => setRailAsked(true), fleetButton, back);
   const toggleRail = () =>
-    railInDrawer ? toggleDrawer() : toggle(() => setRailHidden(railShown), fleetButton);
+    railInDrawer ? toggleDrawer() : toggle(() => showRail(!railShown), fleetButton);
   const toggleDetails = () => {
     if (isTab) {
       const had = document.activeElement;

@@ -9,6 +9,7 @@ import { HostContext } from "../host/hooks.ts";
 import { useBeginning } from "./beginning.ts";
 import { DetailsButton, DetailsTabContext } from "./DetailsButton.tsx";
 import { DeviceContext, createDeviceStore } from "./device-settings.ts";
+import { usePageLayout } from "../subjects/page-layout.ts";
 import { programRow, programsBody } from "../subjects/programs.fixture.ts";
 import { usePanels } from "../subjects/panels.ts";
 import { fakeSubjects, wireId } from "../subjects/subjects.fixture.ts";
@@ -530,6 +531,13 @@ function press(container: HTMLElement, selector: string, text: string) {
   button?.click();
 }
 
+/** A screen with the button that focuses on its page. */
+function Focuses() {
+  const { toggleFocus } = usePageLayout();
+  const focus: ButtonProps = { onPress: toggleFocus, children: "Focus" };
+  return createElement(Button, focus);
+}
+
 /** What the screen drew in Details, in its panel or its sheet. */
 const inDetails = () => document.querySelector("aside output")?.textContent;
 
@@ -676,6 +684,27 @@ describe("the shell's top bar", () => {
       [],
       expect.anything(),
     ]);
+  });
+
+  it("puts the fleet away for a page of the Notebook that is focused on, and there alone", () => {
+    resize(1280, 800);
+    const { container } = openShell(
+      "/notebook/tasks/LK-214/a.md",
+      everywhere({ centre: () => createElement(Focuses) }),
+    );
+    const rail = () => container.querySelector(".bz-shell")?.getAttribute("data-rail");
+    const seen = [rail()];
+    const see = (done: () => void) => {
+      act(done);
+      seen.push(rail());
+    };
+    see(() => press(container, "button", "Focus"));
+    see(() => navigate({ name: "tasks" }));
+    see(() => navigate({ name: "notebook-file", path: "tasks/LK-214/b.md" }));
+    see(() => press(container, ".bz-shell-top button", "Fleet"));
+    see(() => press(container, ".bz-shell-top button", "Fleet"));
+    see(() => press(container, "button", "Focus"));
+    expect(seen).toEqual([null, "hidden", null, "hidden", null, "hidden", null]);
   });
 
   it("gives the drawer's list a Keys button for its head, as the drawer covers the bar", () => {
