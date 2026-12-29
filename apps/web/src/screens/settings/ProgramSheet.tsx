@@ -3,15 +3,12 @@ import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
 import { SegmentedControl } from "@bazhen/web-ui/SegmentedControl.tsx";
 import { Sheet } from "@bazhen/web-ui/Sheet.tsx";
 import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { type ProgramOffer, useProgramActions } from "../../subjects/programs.ts";
 import { refusalOf } from "../../subjects/refusal.ts";
-import { changedParts, type DiffLine, lineDiff, type Skipped } from "./line-diff.ts";
 import { covered, messageOf } from "./program-words.ts";
+import { Changes, Fact, seconds, useSeen } from "./ReadText.tsx";
 import "./programs.css";
-
-/** The unchanged lines shown on each side of a change. */
-const CONTEXT = 3;
 
 const VIEWS = [
   { id: "changes", label: "Changes" },
@@ -196,71 +193,5 @@ function AboutProgram({ offer: { now, confirmed }, isNew }: AboutProps) {
       <p>{covered(now.text)}</p>
       <p>Bazhen runs its own copy, so the script won&apos;t find files kept beside the original.</p>
     </>
-  );
-}
-
-/** Whether what `end` follows has been scrolled to its end, clear of the `foot` over it. */
-function useSeen(foot: { readonly current: HTMLElement | null }) {
-  const end = useRef<HTMLDivElement>(null);
-  const [seen, setSeen] = useState(false);
-  useEffect(() => {
-    const mark = end.current;
-    if (mark === null) return undefined;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) setSeen(true);
-      },
-      {
-        root: mark.closest(".sheet-body"),
-        rootMargin: `0px 0px -${foot.current?.offsetHeight ?? 0}px 0px`,
-      },
-    );
-    observer.observe(mark);
-    return () => observer.disconnect();
-  }, [foot]);
-  return { end, seen };
-}
-
-const seconds = (count: number) => `${count} ${count === 1 ? "second" : "seconds"}`;
-
-/** One thing about a program, and what it was when it was confirmed, if that differs. */
-function Fact({ name, now, was = now }: { name: string; now: string; was?: string | undefined }) {
-  return (
-    <div>
-      <dt>{name}</dt>
-      <dd>
-        {now}
-        {was !== now && <span className="program-was"> (was {was})</span>}
-      </dd>
-    </div>
-  );
-}
-
-const SIGNS = { same: " ", removed: "-", added: "+" };
-
-function Changes({ before, after }: { before: string; after: string }) {
-  const parts = useMemo(() => changedParts(lineDiff(before, after), CONTEXT), [before, after]);
-  return (
-    <div className="program-text">
-      {parts.map((part, at) => (
-        <Part key={at} part={part} />
-      ))}
-    </div>
-  );
-}
-
-function Part({ part }: { part: DiffLine | Skipped }) {
-  if (part.kind === "skipped") {
-    return (
-      <div className="program-line" data-kind="skipped">
-        {part.count} unchanged {part.count === 1 ? "line" : "lines"}
-      </div>
-    );
-  }
-  return (
-    <div className="program-line" data-kind={part.kind}>
-      <span className="program-sign">{SIGNS[part.kind]}</span>
-      <span>{part.text}</span>
-    </div>
   );
 }

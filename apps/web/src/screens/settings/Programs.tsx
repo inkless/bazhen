@@ -10,9 +10,10 @@ import {
 } from "../../subjects/programs.ts";
 import { refusalOf } from "../../subjects/refusal.ts";
 import { Approver } from "./Approver.tsx";
+import { Latest } from "./LatestChanges.tsx";
 import { ProgramSheet } from "./ProgramSheet.tsx";
 import { Refused, TryOutcome, useTry } from "./ProgramTry.tsx";
-import { messageOf, standing, when } from "./program-words.ts";
+import { messageOf, standing } from "./program-words.ts";
 import "./programs.css";
 
 const NONE = {
@@ -161,31 +162,4 @@ function Program({ program, heading }: ProgramProps) {
 function notStopped(error: unknown): string {
   const isRefused = typeof refusalOf(error).code === "string";
   return `${isRefused ? "It wasn't stopped" : "It isn't known whether it stopped"}: ${messageOf(error)}`;
-}
-
-/** Each opens to when its device paired and its id, which tell apart two of one name. */
-function Latest({ changes }: { changes: readonly ProgramChangeRow[] }) {
-  return (
-    <>
-      <h3>Latest confirmations and stops</h3>
-      <p>
-        If you didn&apos;t make one of these, press Stop, then remove its device under Devices. Open
-        its line for when that one paired.
-      </p>
-      <ul className="programs-changes">
-        {changes.map(({ id, name, stopped, at, deviceId, deviceName, devicePairedAt }) => (
-          <li key={id}>
-            <details>
-              <summary>
-                {name} {stopped ? "stopped" : "confirmed"} on {deviceName}, {when(at)}
-              </summary>
-              <p>
-                Paired {when(devicePairedAt)}, <code>{deviceId}</code>
-              </p>
-            </details>
-          </li>
-        ))}
-      </ul>
-    </>
-  );
 }
