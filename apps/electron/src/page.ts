@@ -1,6 +1,7 @@
 import { type Session, WebContentsView, shell } from "electron";
 import { type Home, findPage } from "./find.ts";
 import { follow } from "./follow.ts";
+import { ASK, frameKeys } from "./frame-keys.ts";
 import { keysOf } from "./keys.ts";
 import { whereTo } from "./navigation.ts";
 import { noticePage } from "./notice.ts";
@@ -106,6 +107,11 @@ export function pageView(side: Side, tells: Tells) {
   const lookAtKeys = () => {
     if (origin !== NOWHERE) void keys.look(origin, side.pass());
   };
+  const inFrame = frameKeys({
+    ask: () => page.mainFrame.executeJavaScript(ASK),
+    // It fails for a page that is gone, which has no use for it.
+    give: (event) => void page.mainFrame.executeJavaScript(event).catch(() => undefined),
+  });
   const outside = (url: string) => {
     if (side.mayOpenOutside()) openOutside(url);
   };
@@ -189,9 +195,9 @@ export function pageView(side: Side, tells: Tells) {
     if (press.type === "keyDown" && /^(?:Control|Meta)$/.test(press.key)) lookAtKeys();
     const mac = process.platform === "darwin";
     const level = zoomedBy(press, page.getZoomLevel(), mac, keys.given(origin));
-    if (level === null) return;
-    event.preventDefault();
-    page.setZoomLevel(level);
+    if (level !== null) page.setZoomLevel(level);
+    const isInFrame = page.focusedFrame !== null && page.focusedFrame !== page.mainFrame;
+    if (level !== null || (isInFrame && inFrame.takes(press))) event.preventDefault();
   });
   // The page asks before it unloads so that a tab's Ctrl+W can't close a terminal by mistake.
   // This window has no such key, and Electron would refuse the close without asking.

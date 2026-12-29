@@ -19,6 +19,17 @@ function subscribe(listener: () => void): () => void {
   return () => window.removeEventListener("popstate", listener);
 }
 
+/** Whether the move being told of is the app's own, not a step of the browser's. */
+let isOwn = false;
+
+/** Tells the page of a move the app made itself, for which no browser fires an event. */
+function tell(): void {
+  const was = isOwn;
+  isOwn = true;
+  window.dispatchEvent(new PopStateEvent("popstate"));
+  isOwn = was;
+}
+
 const currentPath = () => window.location.pathname;
 
 /** The page's path, as the address bar shows it. */
@@ -35,6 +46,25 @@ let reopened = 0;
  */
 export const useMove = (): string =>
   useSyncExternalStore(subscribe, () => `${reopened} ${currentPlace()}`);
+
+/**
+ * Puts focus in the terminal of each agent or shell the browser steps to, back or forward, by
+ * whatever key or button, as opening it does, until the returned stop. A file open beside an agent's
+ * terminal leaves the terminal the focus, and a step within one agent moves none.
+ */
+export function followSteps(): () => void {
+  let place = currentPlace();
+  const moved = () => {
+    const was = place;
+    place = currentPlace();
+    if (isOwn || place === was) return;
+    const route = parseRoute(currentPath());
+    if (route?.name === "agent") focusOpened({ name: "agent", id: route.id });
+    if (route?.name === "shell") focusOpened(route);
+  };
+  window.addEventListener("popstate", moved);
+  return () => window.removeEventListener("popstate", moved);
+}
 
 /** The route the page's path names, or `undefined` for a path no route takes. */
 export function useRoute(): Route | undefined {
@@ -70,7 +100,7 @@ export const useOver = (): string | undefined => useSyncExternalStore(subscribe,
 export function openOver(path: string): void {
   const kept = entryOf(currentBehind());
   window.history.pushState({ ...kept, over: path }, "", window.location.href);
-  window.dispatchEvent(new PopStateEvent("popstate"));
+  tell();
 }
 
 /** Closes the picture over the page by the step back that opened it, leaving no entry of it to go back to. */
@@ -156,7 +186,7 @@ export function navigate(
     window.history.pushState(entryAt(route, behindOf(route, going)), "", to);
   }
   if (!replace && currentPlace() === place) reopened += 1;
-  window.dispatchEvent(new PopStateEvent("popstate"));
+  tell();
   if (!replace) focusOpened(route, since === undefined ? {} : { since });
 }
 
@@ -166,7 +196,7 @@ export function navigate(
  */
 export function navigateWithin(route: RouteOf<"agent">, going: Going = "on"): void {
   window.history.pushState(entryOf(behindOf(route, going)), "", pathOf(route));
-  window.dispatchEvent(new PopStateEvent("popstate"));
+  tell();
 }
 
 const isRecalled = () => fileStands("recalled");
@@ -184,7 +214,7 @@ export function recallFile(id: string): void {
   const to = pathOf({ name: "agent", id, file });
   const others = currentBehind().filter((path) => path !== to && !openers.includes(path));
   window.history.replaceState(entryOf([...others, ...openers], "recalled"), "", to);
-  window.dispatchEvent(new PopStateEvent("popstate"));
+  tell();
 }
 
 /**
@@ -197,14 +227,14 @@ export function hideFile(id: string): void {
   const entry = entryAt(agent, behindOf(agent, "on"));
   if (isRecalled()) window.history.replaceState(entry, "", pathOf(agent));
   else window.history.pushState(entry, "", pathOf(agent));
-  window.dispatchEvent(new PopStateEvent("popstate"));
+  tell();
 }
 
 /** Has the agent's own Details in place of a recalled file that is no longer there, and forgets it. */
 export function dropFile(id: string): void {
   const agent: Route = { name: "agent", id };
   window.history.replaceState(entryOf(behindOf(agent, "on")), "", pathOf(agent));
-  window.dispatchEvent(new PopStateEvent("popstate"));
+  tell();
 }
 
 /**
@@ -229,7 +259,7 @@ export function navigateFromHere(typed?: TypeAhead): (route: Route) => void {
  */
 export function navigateInstead(route: Route): void {
   replaceWith(route);
-  window.dispatchEvent(new PopStateEvent("popstate"));
+  tell();
   // Nothing typed is kept for it: that was meant for the one that is gone.
   focusOpened(route, { since: pressesNow() });
 }

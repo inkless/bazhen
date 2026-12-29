@@ -75,7 +75,13 @@ const answer = (path?: string) =>
     : { eventIds: [], terminalId: wireId("term", 19) };
 
 /** A key for the changes, which have none until one is given them. */
-const SERVED = { ...NOTHING_SERVED, app: [{ id: "changes.toggle", chords: ["mod+e"] }] };
+const SERVED = {
+  ...NOTHING_SERVED,
+  app: [
+    { id: "changes.toggle", chords: ["mod+e"] },
+    { id: "shell.next", chords: ["mod+alt+arrowright"] },
+  ],
+};
 
 /** Gives the agent's page `width`, as the fleet beside it or the window's edge does. */
 function setWidth(width: number) {
@@ -158,7 +164,13 @@ const press = (name: string, region = ".terminal-head") =>
 /** Presses Mod with the key at `code`, as sent where Mod is Ctrl with Shift. */
 const chord = (code: string) =>
   act(async () => {
-    const init = { code, key: code, ctrlKey: true, shiftKey: true };
+    const init = {
+      code,
+      key: code,
+      ctrlKey: true,
+      shiftKey: true,
+      altKey: code.startsWith("Arrow"),
+    };
     window.dispatchEvent(
       new KeyboardEvent("keydown", { ...init, bubbles: true, cancelable: true }),
     );
@@ -340,7 +352,7 @@ describe("AgentRoom's changes", () => {
   it.each([
     ["their button", () => press("Shells")],
     ["their key", () => chord("KeyJ")],
-    ["the next one's key", () => chord("BracketRight")],
+    ["the next one's key", () => chord("ArrowRight")],
     ["a new one's key", () => chord("Backslash")],
   ])("give way to the shells asked for over them by %s", async (_, ask) => {
     room(NARROW);

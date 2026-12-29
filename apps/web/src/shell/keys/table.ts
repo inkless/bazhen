@@ -16,6 +16,8 @@ export type AppAction =
   | "notebook"
   | typeof ALL_ACTION
   | ProjectAction
+  | "back"
+  | "forward"
   | "settings"
   | "fleet.toggle"
   | "details.toggle"
@@ -192,19 +194,17 @@ export const APP_KEY_TABLE: readonly AppKeyRow[] = [
     action: "shell.previous",
     label: "Previous shell",
     group: "Shells",
-    chords: ["mod+["],
+    chords: [],
     repeats: true,
     boundWhile: "while there is another shell to step to",
-    caveats: [{ chord: "mod+[", apple: true, reason: "Every browser goes back a page on ⌘[." }],
   },
   {
     action: "shell.next",
     label: "Next shell",
     group: "Shells",
-    chords: ["mod+]"],
+    chords: [],
     repeats: true,
     boundWhile: "while there is another shell to step to",
-    caveats: [{ chord: "mod+]", apple: true, reason: "Every browser goes forward a page on ⌘]." }],
   },
   {
     action: "shell.new",
@@ -295,6 +295,8 @@ export const APP_KEY_TABLE: readonly AppKeyRow[] = [
       { chord: "mod+,", apple: true, reason: "Chrome and Firefox open their own settings on ⌘,." },
     ],
   },
+  { action: "back", label: "Back", group: "Go", chords: ["mod+["] },
+  { action: "forward", label: "Forward", group: "Go", chords: ["mod+]"] },
 ];
 
 /** A key a list handles itself, on its own lines: listed with the app's, and bound nowhere else. */

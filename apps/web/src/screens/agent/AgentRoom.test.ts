@@ -63,8 +63,15 @@ function placed(size: AgentRoomProps["size"]) {
   return createElement(Tabs, of, createElement(SegmentedControl<string>, segments));
 }
 
-/** The key the desktop window closes a shell on, which a tab has no default for. */
-const CLOSES_ON_W = { ...NOTHING_SERVED, app: [{ id: "shell.close", chords: ["mod+w"] }] };
+/** Keys for what has no default in a tab: closing a shell, and the steps from one to the next. */
+const KEYED = {
+  ...NOTHING_SERVED,
+  app: [
+    { id: "shell.close", chords: ["mod+w"] },
+    { id: "shell.previous", chords: ["mod+alt+arrowleft"] },
+    { id: "shell.next", chords: ["mod+alt+arrowright"] },
+  ],
+};
 
 /** The room with `shells`, of `count` in all, over a client that answers as `answer` says. */
 function room(
@@ -84,7 +91,7 @@ function room(
       createElement(
         StreamsContext,
         { value: streams },
-        createElement(AppKeysProvider, { served: CLOSES_ON_W }, placed(to)),
+        createElement(AppKeysProvider, { served: KEYED }, placed(to)),
       ),
     );
   resizeWindow(size);
@@ -110,9 +117,16 @@ const picked = () =>
 const pick = (n: number) => act(async () => tabs()[n]?.click());
 
 /** Presses Mod with the key at `code`, as sent where Mod is Ctrl with Shift. */
+/** Presses `code` with Ctrl and Shift, and an arrow with Alt too. */
 const chord = (code: string) =>
   act(async () => {
-    const init = { code, key: code, ctrlKey: true, shiftKey: true };
+    const init = {
+      code,
+      key: code,
+      ctrlKey: true,
+      shiftKey: true,
+      altKey: code.startsWith("Arrow"),
+    };
     window.dispatchEvent(
       new KeyboardEvent("keydown", { ...init, bubbles: true, cancelable: true }),
     );
@@ -545,7 +559,7 @@ describe("AgentRoom's keys", () => {
   it("steps through the shells, round from the last to the first and back", async () => {
     room([shell(1), shell(2)]);
     const seen = [];
-    for (const code of ["BracketRight", "BracketRight", "BracketLeft"]) {
+    for (const code of ["ArrowRight", "ArrowRight", "ArrowLeft"]) {
       await chord(code);
       seen.push(picked());
     }
@@ -555,9 +569,9 @@ describe("AgentRoom's keys", () => {
   it("steps through the agent too in a compact window, where it is a tab", async () => {
     room([shell(1)], { size: "compact" });
     const seen = [picked()];
-    await chord("BracketRight");
+    await chord("ArrowRight");
     seen.push(picked());
-    await chord("BracketRight");
+    await chord("ArrowRight");
     seen.push(picked());
     expect(seen).toEqual(["agent @lark-3", "shell 1", "agent @lark-3"]);
   });

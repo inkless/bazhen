@@ -10,6 +10,7 @@ import { type Bare, type Shown, showingPass } from "./client/pass.ts";
 import { type Company, company } from "./client/reach.ts";
 import { browserHost } from "./host/host.ts";
 import { followOpenFiles } from "./shell/open-files.ts";
+import { followSteps } from "./shell/router.tsx";
 import { followPresses } from "./shell/terminal-focus.ts";
 import { followVisits } from "./shell/visits.ts";
 import { linkManifest, thisPlatform } from "./terminal/install.ts";
@@ -63,6 +64,7 @@ startPageFaces();
 followPresses();
 followVisits();
 followOpenFiles();
+followSteps();
 
 const bare = { ...browserEnv(), ...company() };
 const env = { ...bare, ...showingPass(bare, browserKeys()) };

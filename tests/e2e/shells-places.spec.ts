@@ -1,5 +1,14 @@
 import type { Locator, Page } from "@playwright/test";
-import { appPage, expect, startAgent, test, twoFrames, uniqueName } from "./page.ts";
+import {
+  appPage,
+  expect,
+  SHELL_STEPS,
+  startAgent,
+  test,
+  twoFrames,
+  uniqueName,
+  withConfig,
+} from "./page.ts";
 import { closeOpenedShells, openShell } from "./shell-page.ts";
 import { resizesSent } from "./soft-keyboard.ts";
 
@@ -180,21 +189,23 @@ test("a drag of Shells' top edge resizes each terminal once, as it is let go, an
 test("the shell shown has its tab in view in a row that pans, picked by a key or moved to a narrower place", async ({
   page,
 }) => {
-  const { dock, press } = await opened(page, 5);
-  const tabs = dock.getByRole("tab");
-  const picked = dock.getByRole("tab", { selected: true });
-  await press("Move to the right");
-  await tabs.first().click();
-  for (let n = 1; n < 5; n += 1) {
-    await page.keyboard.press("Control+Shift+BracketRight");
-    await expect(tabs.nth(n)).toHaveAttribute("aria-selected", "true");
-    await expect(picked).toBeInViewport({ ratio: 0.99 });
-  }
-  await page.keyboard.press("Control+Shift+BracketRight");
-  await expect(tabs.first()).toBeInViewport({ ratio: 0.99 });
+  await withConfig(SHELL_STEPS, async () => {
+    const { dock, press } = await opened(page, 5);
+    const tabs = dock.getByRole("tab");
+    const picked = dock.getByRole("tab", { selected: true });
+    await press("Move to the right");
+    await tabs.first().click();
+    for (let n = 1; n < 5; n += 1) {
+      await page.keyboard.press("Control+Alt+Shift+ArrowRight");
+      await expect(tabs.nth(n)).toHaveAttribute("aria-selected", "true");
+      await expect(picked).toBeInViewport({ ratio: 0.99 });
+    }
+    await page.keyboard.press("Control+Alt+Shift+ArrowRight");
+    await expect(tabs.first()).toBeInViewport({ ratio: 0.99 });
 
-  await press("Move to the bottom");
-  await tabs.last().click();
-  await press("Move to the right");
-  await expect(picked).toBeInViewport({ ratio: 0.99 });
+    await press("Move to the bottom");
+    await tabs.last().click();
+    await press("Move to the right");
+    await expect(picked).toBeInViewport({ ratio: 0.99 });
+  });
 });

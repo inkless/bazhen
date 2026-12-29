@@ -680,7 +680,15 @@ opened by a link in one (`going: "into"`).
 
 A picture that a notebook file links to opens over that file (`openOver`): an entry of the same address
 that keeps the picture's path as `over`, so one step back closes it, and so do its button, Escape and a
-press beside it, and the desktop window's Back key, which any other modal holds. The list of files, a shared link and a new tab open the picture's own page.
+press beside it, and the Back key, which any other modal holds. The list of files, a shared link and a new tab open the picture's own page.
+
+**Back and forward.** Their keys step through the app's own pages (`shell/steps.ts`) in every window,
+and so do Alt with Left and Right in the desktop window off a Mac. They go by `window.navigation` where
+there is one, and a press while a step is on its way goes one page further than that. A jump inside a notebook's HTML page is a step of
+`history` alone, and a dead one once that page was left and come back to, so they pass it over. A key
+pressed in that page goes to its frame, which is closed to the app. The desktop app's main sees it
+before the frame does and gives the page the presses it takes (`keys/frame-keys.ts`, and
+`apps/electron/src/frame-keys.ts`), which the frame then doesn't get; every other stays the frame's.
 
 **Focus, keys and overlays.** `shell/` owns the app's key registry (`shell/keys/`), names the regions (top bar, rail,
 centre, Details, dock, toasts) as landmarks F6 moves between, and mounts one overlay root and the
@@ -697,7 +705,8 @@ focused before, lands there too.
 Opening an agent or a shell puts focus in its terminal once that is drawn, by a tap as by a click or
 a key, on every device. `navigate` asks for it (`shell/terminal-focus.ts`), so a way
 of opening one needs nothing of its own; an agent's room asks for its own shells, by the terminal's
-id. A page load, Back and a `replace` don't ask, and arrows, J and K in a list only move along it.
+id. A step back or forward to another place asks too, the browser's own included (`followSteps`). A page
+load and a `replace` don't, and arrows, J and K in a list only move along it.
 A press since, by key or pointer, or another page gives it up, and an open dialog or menu is waited
 for. A key pressed outside a terminal, or down as focus is asked for, never reaches a program, its
 repeats included, until it is let go or pressed anew in one: Enter could answer an agent's question.

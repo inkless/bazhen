@@ -99,17 +99,17 @@ const pressAt = (code: string, held: KeyboardEventInit = {}) => {
   return !document.body.dispatchEvent(new KeyboardEvent("keydown", init));
 };
 
-/** The steps a page takes from now on, with `focused` in focus, for Apple's keyboards or not. */
-function steps(apple: boolean, focused: Focused | null = null, isModal = false) {
+/** The steps a page takes from now on, with `focused` in focus. */
+function steps(focused: Focused | null = null, isModal = false) {
   const done: number[] = [];
   const page = { window, activeElement: () => focused, modalOpen: () => isModal };
-  stops.push(listenForSteps(page, apple, (by) => done.push(by)));
+  stops.push(listenForSteps(page, (by) => done.push(by)));
   return done;
 }
 
 describe("listenForSteps", () => {
   it("goes back and forward on Alt with an arrow, and on nothing near it", () => {
-    const done = steps(false);
+    const done = steps();
     const taken = [
       pressAt("ArrowLeft", { altKey: true }),
       pressAt("ArrowRight", { altKey: true }),
@@ -127,18 +127,9 @@ describe("listenForSteps", () => {
   });
 
   it("leaves Alt with an arrow to a terminal or a field with focus, and to an open modal", () => {
-    const typing = steps(false, field);
-    const inModal = steps(false, null, true);
+    const typing = steps(field);
+    const inModal = steps(null, true);
     pressAt("ArrowLeft", { altKey: true });
     expect([typing, inModal]).toEqual([[], []]);
-  });
-
-  it("goes back and forward on Cmd with a bracket on a Mac, from a terminal too", () => {
-    const done = steps(true, field);
-    pressAt("BracketLeft", { metaKey: true });
-    pressAt("BracketRight", { metaKey: true });
-    pressAt("ArrowLeft", { altKey: true });
-    pressAt("ArrowLeft", { metaKey: true });
-    expect(done).toEqual([-1, 1]);
   });
 });

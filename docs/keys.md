@@ -31,21 +31,37 @@ A terminal's text is at most 256 bytes. At most 200 actions and 200 terminal cho
 
 ## Actions
 
-| Action                                          | Does                                                                      |
-| ----------------------------------------------- | ------------------------------------------------------------------------- |
-| `goto`, `needs-you`, `tasks`, `settings`        | Opens Go to, Needs you, Tasks, Settings                                   |
-| `notebook`                                      | Opens the Notebook with the cursor in its search                          |
-| `shortcuts`                                     | Shows the shortcut list                                                   |
-| `fleet.toggle`, `details.toggle`, `dock.toggle` | Shows or hides the list of agents, Details, or the shells beside an agent |
-| `agent.previous`, `agent.next`, `agent.last`    | Goes to the agent before or after, or back to the last one shown          |
-| `"project.all"`                                 | Shows the agents of all projects together. No key on a Mac                |
-| `"project.1"` to `"project.9"`                  | Switches to the project at that place in your order                       |
-| `shell.new`                                     | Opens a shell beside the agent shown, or a standalone one elsewhere       |
-| `shell.standalone`                              | Opens a standalone shell from any page                                    |
-| `shell.previous`, `shell.next`                  | Goes to the shell before or after                                         |
-| `agent.pin`, no key by default                  | Pins or unpins the agent shown                                            |
-| `changes.toggle`, no key by default             | Shows or hides what the agent changed in the code                         |
-| `agent.start`, `shell.close`                    | In the [desktop app](desktop-app.md) only                                 |
+| Action                                            | Does                                                                      |
+| ------------------------------------------------- | ------------------------------------------------------------------------- |
+| `goto`, `needs-you`, `tasks`, `settings`          | Opens Go to, Needs you, Tasks, Settings                                   |
+| `notebook`                                        | Opens the Notebook with the cursor in its search                          |
+| `back`, `forward`                                 | Goes to the page before or after, as in a browser                         |
+| `shortcuts`                                       | Shows the shortcut list                                                   |
+| `fleet.toggle`, `details.toggle`, `dock.toggle`   | Shows or hides the list of agents, Details, or the shells beside an agent |
+| `agent.previous`, `agent.next`, `agent.last`      | Goes to the agent before or after, or back to the last one shown          |
+| `"project.all"`                                   | Shows the agents of all projects together. No key on a Mac                |
+| `"project.1"` to `"project.9"`                    | Switches to the project at that place in your order                       |
+| `shell.new`                                       | Opens a shell beside the agent shown, or a standalone one elsewhere       |
+| `shell.standalone`                                | Opens a standalone shell from any page                                    |
+| `shell.previous`, `shell.next`, no key by default | Goes to the shell before or after                                         |
+| `agent.pin`, no key by default                    | Pins or unpins the agent shown                                            |
+| `changes.toggle`, no key by default               | Shows or hides what the agent changed in the code                         |
+| `agent.start`, `shell.close`                      | In the [desktop app](desktop-app.md) only                                 |
+
+Back is ⌘[ on a Mac and Ctrl+Shift+[ elsewhere, and Forward has the other bracket. They work on every
+page, from a terminal too, and go to the page before: a jump inside a notebook's web page is passed
+over.
+
+To go from shell to shell by a key, give the two one, as with ⌘⌥ and the arrows on a Mac:
+
+```toml
+[keys.app]
+shell.previous = "mod+alt+arrowleft"
+shell.next = "mod+alt+arrowright"
+```
+
+A browser on a Mac keeps those two for its own tabs, so there they work in the desktop app alone.
+Elsewhere they are Ctrl+Alt+Shift with the arrow, on which GNOME moves the window to another workspace.
 
 An action you don't name keeps its default keys, but for one you gave to another action.
 

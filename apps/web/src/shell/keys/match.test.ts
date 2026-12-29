@@ -25,7 +25,6 @@ const MAC_MOD = { meta: true };
 const BOUND = [
   ...DEFAULT_BINDINGS,
   { action: "agent.last", chords: ["mod+;"] },
-  { action: "shell.previous", chords: ["mod+["] },
   { action: "agent.next", chords: ["mod+arrowdown"] },
 ];
 const alone = (chord: string) => [{ action: chord, chords: [chord] }];
@@ -54,7 +53,7 @@ describe("matchAppKey", () => {
       "shortcuts",
       "needs-you",
       "agent.last",
-      "shell.previous",
+      "back",
       "agent.next",
       "agent.next",
       "details.toggle",
@@ -87,8 +86,10 @@ describe("matchAppKey", () => {
       ["j", "KeyJ"],
     ];
     const taken = (held: Held, apple: boolean) =>
-      keys.map(([key, code]) => matchAppKey(press(key, code, held), DEFAULT_BINDINGS, apple, true));
-    const actions = ["shell.previous", "shell.next", "shell.new", "dock.toggle"];
+      keys.map(([key, code]) =>
+        matchAppKey(press(key, code, held), defaultBindings(apple, false), apple, true),
+      );
+    const actions = ["back", "forward", "shell.new", "dock.toggle"];
     expect([taken(LINUX_MOD, LINUX), taken(MAC_MOD, MAC)]).toEqual([actions, actions]);
     expect([taken({ ctrl: true }, LINUX), taken({ ctrl: true }, MAC)]).toEqual([
       [null, null, null, null],

@@ -30,6 +30,10 @@ place, moves and removes them:
 
 - **New shell** opens one beside the agent shown, and on any other page a standalone one. In a tab it is
   Ctrl+Shift+\ or ⌘\. Ctrl+Alt+Shift+T or ⌘⌥T opens a standalone one from any page, in a tab too.
+- **Back and forward** are Ctrl+Shift+[ and ], or ⌘[ and ⌘], in a tab as here. On Linux Alt+Left and
+  Right do the same, outside a terminal or a text field.
+- **In a notebook's web page** the app's keys go on working once you clicked in it. In a tab the browser
+  has your keys there, and its own go back: ⌘[ or Alt+Left.
 - **The computers' keys** go by the strip's order, which you change by dragging. They count once you
   added one; until then a terminal's program gets them. Moving and removing one take a mouse for now.
 - **Closing a shell** asks first while a program runs in it, and never closes an agent.

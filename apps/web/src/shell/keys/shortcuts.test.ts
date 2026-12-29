@@ -188,6 +188,8 @@ describe("shortcutGroups", () => {
         ["Switch to project 1 to 9", ["mod+1"]],
         ["Keyboard shortcuts", ["mod+/", "?"]],
         ["Settings", ["mod+,"]],
+        ["Back", ["mod+["]],
+        ["Forward", ["mod+]"]],
         ["Back to the terminal", ["escape"]],
       ],
       [
@@ -257,10 +259,13 @@ describe("shortcutGroups", () => {
   it.each([
     ["ctrl+shift+k", false, ["The app takes it first, for Go to."]],
     ["ctrl+shift+?", false, ["The app takes it first, for Keyboard shortcuts."]],
+    ["ctrl+shift+}", false, ["The app takes it first, for Forward."]],
     [
-      "ctrl+shift+}",
+      "ctrl+shift+:",
       false,
-      ["The app takes it first, for Next shell, while there is another shell to step to."],
+      [
+        "The app takes it first, for Back to the last agent, once another agent has been shown, while it is live.",
+      ],
     ],
     ["ctrl+shift+k", true, []],
     ["meta+k", true, ["The app takes it first, for Go to."]],

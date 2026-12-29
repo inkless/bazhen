@@ -2083,7 +2083,7 @@ describe("the shell's keys", () => {
     act(() => resize(390, 844));
     expect([large?.includes("Show or hide the fleet"), goTo()]).toEqual([
       true,
-      ["Needs you", "Tasks", FIND, "Keyboard shortcuts", "Settings"],
+      ["Needs you", "Tasks", FIND, "Keyboard shortcuts", "Settings", "Back"],
     ]);
   });
 
@@ -2091,7 +2091,7 @@ describe("the shell's keys", () => {
     resize(390, 844);
     openShell("/tasks", PLAIN);
     chord("KeyK", "K");
-    expect(goTo()).toEqual(["Needs you", "Tasks", FIND, "Keyboard shortcuts", "Settings"]);
+    expect(goTo()).toEqual(["Needs you", "Tasks", FIND, "Keyboard shortcuts", "Settings", "Back"]);
   });
 
   it("leaves Details' action out of Go to on a screen without any", () => {
