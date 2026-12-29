@@ -148,6 +148,7 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-harness/src/one_answer.rs::read_one_answer" = "one_answer"
 "crates/bazhen-hook/src/lib.rs::parse_reply" = "parse_reply"
 "crates/bazhen-json/src/lib.rs::from_slice" = "read"
+"crates/bazhen-page-marks/src/lib.rs::marks" = "marks"
 "crates/bazhen-opencode/src/api.rs::answer" = "server_says"
 "crates/bazhen-opencode/src/server.rs::address_in" = "server_says"
 "crates/bazhen-opencode/src/events.rs::session_in" = "server_says"
@@ -189,6 +190,7 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-work/src/fuzzed.rs::waiting_for" = "tasks"
 "crates/bazhen-work/src/fuzzed.rs::linking" = "tasks"
 "crates/bazhen-work/src/fuzzed.rs::opening" = "tasks"
+"crates/bazhen-work/src/fuzzed.rs::answering" = "tasks"
 "crates/bazhen-work/src/fuzzed.rs::keeping_notes" = "tasks"
 "crates/bazhen-work/src/fuzzed.rs::checked" = "tasks"
 "crates/bazhen-work/src/fuzzed.rs::asked_of_projects" = "projects"
@@ -596,6 +598,11 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   itself"""
 "crates/bazhen-work/src/notebook_opened.rs::open" = """\
   hands its body to edge::edge for OpenNotebookRequest, which the work layer's tasks target fuzzes, \
+  and the address in it to files::below, which files_path fuzzes; decodes nothing itself"""
+"crates/bazhen-work/src/page_answers.rs::send" = """\
+  hands its body to page_answers::sent, which hands it to edge::edge; decodes nothing itself"""
+"crates/bazhen-work/src/page_answers.rs::sent" = """\
+  hands its body to edge::edge for AnswerPageRequest, which the work layer's tasks target fuzzes, \
   and the address in it to files::below, which files_path fuzzes; decodes nothing itself"""
 "crates/bazhen-work/src/notes_folder.rs::set" = """\
   hands its body to edge::edge for SetAgentNotesFolderRequest, which the work layer's tasks target \

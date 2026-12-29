@@ -7,13 +7,14 @@ use std::io::Write;
 use std::process::ExitCode;
 
 use bazhen_work::{
-    AgentNotesFolder, AssignmentsArgs, AssignmentsView, ChangeProjectFolderRequest,
-    ChooseProjectPrefixRequest, CreateProjectRequest, ForgetProjectRequest, LinkTaskRequest,
-    LinksScriptAnswer, MoveProjectRequest, Notebook, NotebookFile, NotebookFolder, NotebookLevel,
-    NotebookOpened, OpenNotebookRequest, OpenNotebookResponse, PrefixArgs, PrefixView,
-    ProjectCommandResponse, ProjectsArgs, ProjectsView, ReopenTaskRequest, ReopenTaskResponse,
-    Search, SetAgentNotesFolderRequest, SetProjectRequest, SetProjectWorktreesRequest,
-    SetTaskRequest, Spending, StartTaskRequest, TaskArgs, TaskList, TaskPage, TasksArgs, TasksView,
+    AgentNotesFolder, AnswerPageRequest, AnswerPageResponse, AssignmentsArgs, AssignmentsView,
+    ChangeProjectFolderRequest, ChooseProjectPrefixRequest, CreateProjectRequest,
+    ForgetProjectRequest, LinkTaskRequest, LinksScriptAnswer, MoveProjectRequest, Notebook,
+    NotebookFile, NotebookFolder, NotebookLevel, NotebookOpened, OpenNotebookRequest,
+    OpenNotebookResponse, PageDecisions, PrefixArgs, PrefixView, ProjectCommandResponse,
+    ProjectsArgs, ProjectsView, ReopenTaskRequest, ReopenTaskResponse, Search,
+    SetAgentNotesFolderRequest, SetProjectRequest, SetProjectWorktreesRequest, SetTaskRequest,
+    Spending, StartTaskRequest, TaskArgs, TaskList, TaskPage, TasksArgs, TasksView,
 };
 use serde_json::{Value, json};
 
@@ -52,6 +53,9 @@ fn schema() -> Result<Value, String> {
         generator.subschema_for::<NotebookOpened>(),
         generator.subschema_for::<OpenNotebookRequest>(),
         generator.subschema_for::<OpenNotebookResponse>(),
+        generator.subschema_for::<PageDecisions>(),
+        generator.subschema_for::<AnswerPageRequest>(),
+        generator.subschema_for::<AnswerPageResponse>(),
         generator.subschema_for::<Search>(),
         generator.subschema_for::<Spending>(),
         generator.subschema_for::<AgentNotesFolder>(),

@@ -15,6 +15,7 @@ bazhen-client = { workspace = true }
 bazhen-core = { workspace = true }
 bazhen-daemon = { workspace = true }
 bazhen-json = { workspace = true }
+bazhen-page-marks = { workspace = true }
 bazhen-protocol = { workspace = true }
 bazhen-store = { workspace = true }
 bazhen-work-config = { workspace = true }

@@ -175,6 +175,14 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/AnswerOption.json"),
     ),
     (
+        "AnswerPageRequest.json",
+        include_str!("../../../../packages/protocol/schema/AnswerPageRequest.json"),
+    ),
+    (
+        "AnswerPageResponse.json",
+        include_str!("../../../../packages/protocol/schema/AnswerPageResponse.json"),
+    ),
+    (
         "AppKey.json",
         include_str!("../../../../packages/protocol/schema/AppKey.json"),
     ),
@@ -1199,8 +1207,28 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/OriginsFrom.json"),
     ),
     (
+        "PageAnswer.json",
+        include_str!("../../../../packages/protocol/schema/PageAnswer.json"),
+    ),
+    (
+        "PageDecision.json",
+        include_str!("../../../../packages/protocol/schema/PageDecision.json"),
+    ),
+    (
+        "PageDecisions.json",
+        include_str!("../../../../packages/protocol/schema/PageDecisions.json"),
+    ),
+    (
         "PageLookRequest.json",
         include_str!("../../../../packages/protocol/schema/PageLookRequest.json"),
+    ),
+    (
+        "PageMistake.json",
+        include_str!("../../../../packages/protocol/schema/PageMistake.json"),
+    ),
+    (
+        "PageOption.json",
+        include_str!("../../../../packages/protocol/schema/PageOption.json"),
     ),
     (
         "PairRequest.json",

@@ -23,6 +23,7 @@ mod notebook_file;
 mod notebook_level;
 mod notebook_opened;
 mod notes_folder;
+mod page_answers;
 mod projects;
 mod reopen;
 mod routes;

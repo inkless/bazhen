@@ -1,0 +1,19 @@
+{
+  "$id": "PageAnswer",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "pick": {
+      "type": "string"
+    },
+    "shown": {
+      "type": "string"
+    },
+    "words": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "shown"
+  ],
+  "type": "object"
+}

@@ -22,6 +22,8 @@ mod notebook_file;
 mod notebook_level;
 mod notebook_opened;
 mod notes_folder;
+mod page_answers;
+mod page_decisions;
 mod plugin_parts;
 mod presets;
 mod projects;
@@ -52,6 +54,8 @@ pub use notebook_opened::{
     OpenedFile,
 };
 pub use notes_folder::{AgentNotesFolder, SetAgentNotesFolderRequest};
+pub use page_answers::{AnswerPageRequest, AnswerPageResponse, PageAnswer};
+pub use page_decisions::{PageDecision, PageDecisions, PageMistake, PageOption};
 pub use projects::{
     ChangeProjectFolderRequest, ChooseProjectPrefixRequest, CreateProjectRequest,
     ForgetProjectRequest, MoveProjectRequest, PROJECT_FOLDER_MAX_BYTES, PROJECT_NAME_MAX_CHARS,

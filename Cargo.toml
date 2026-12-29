@@ -40,6 +40,7 @@ bazhen-host-guard = { path = "crates/bazhen-host-guard", default-features = fals
 bazhen-json = { path = "crates/bazhen-json" }
 bazhen-malloc = { path = "crates/bazhen-malloc" }
 bazhen-opencode = { path = "crates/bazhen-opencode" }
+bazhen-page-marks = { path = "crates/bazhen-page-marks" }
 bazhen-panic = { path = "crates/bazhen-panic" }
 bazhen-peer = { path = "crates/bazhen-peer" }
 bazhen-pid = { path = "crates/bazhen-pid" }
@@ -61,6 +62,7 @@ clap = { version = "=4.6.10", default-features = false, features = [
 ] }
 flate2 = { version = "=1.1.11", default-features = false, features = ["rust_backend"] }
 futures-util = { version = "=0.3.34", default-features = false, features = ["sink"] }
+html5ever = { version = "=0.40.1", default-features = false }
 hyper = { version = "=1.13.0", default-features = false, features = ["http1", "server"] }
 hyper-util = { version = "=0.1.21", default-features = false, features = [
   "http1",

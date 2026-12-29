@@ -1,0 +1,159 @@
+[
+  {
+    "name": "example 1",
+    "parsed": {
+      "address": "projects/larkspur/tasks/LK-214/plan.html",
+      "agentId": "agent_01a2b3c4d5e67f8091a2b3c4d5e6f708",
+      "answers": [
+        {
+          "pick": "Never",
+          "shown": "a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5"
+        }
+      ],
+      "idempotencyKey": "k-1"
+    },
+    "wire": {
+      "address": "projects/larkspur/tasks/LK-214/plan.html",
+      "agentId": "agent_01a2b3c4d5e67f8091a2b3c4d5e6f708",
+      "answers": [
+        {
+          "pick": "Never",
+          "shown": "a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5"
+        }
+      ],
+      "idempotencyKey": "k-1"
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "parsed": {
+      "address": "projects/larkspur/tasks/LK-214/plan.html",
+      "agentId": "agent_01a2b3c4d5e67f8091a2b3c4d5e6f708",
+      "answers": [
+        {
+          "pick": "Never",
+          "shown": "a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5"
+        }
+      ],
+      "idempotencyKey": "k-1"
+    },
+    "wire": {
+      "address": "projects/larkspur/tasks/LK-214/plan.html",
+      "agentId": "agent_01a2b3c4d5e67f8091a2b3c4d5e6f708",
+      "answers": [
+        {
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          },
+          "pick": "Never",
+          "shown": "a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5"
+        }
+      ],
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      },
+      "idempotencyKey": "k-1"
+    }
+  },
+  {
+    "name": "example 2",
+    "parsed": {
+      "address": "projects/larkspur/tasks/LK-214/plan.html",
+      "agentId": "agent_01a2b3c4d5e67f8091a2b3c4d5e6f708",
+      "answers": [
+        {
+          "pick": "Only labels I confirmed",
+          "shown": "a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5",
+          "words": "but at most once an hour"
+        },
+        {
+          "shown": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+          "words": "Ask me again"
+        }
+      ],
+      "idempotencyKey": "k-2",
+      "open": [
+        "9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c"
+      ]
+    },
+    "wire": {
+      "address": "projects/larkspur/tasks/LK-214/plan.html",
+      "agentId": "agent_01a2b3c4d5e67f8091a2b3c4d5e6f708",
+      "answers": [
+        {
+          "pick": "Only labels I confirmed",
+          "shown": "a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5",
+          "words": "but at most once an hour"
+        },
+        {
+          "shown": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+          "words": "Ask me again"
+        }
+      ],
+      "idempotencyKey": "k-2",
+      "open": [
+        "9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c"
+      ]
+    }
+  },
+  {
+    "name": "example 2, with a field no version defines in each of its objects",
+    "parsed": {
+      "address": "projects/larkspur/tasks/LK-214/plan.html",
+      "agentId": "agent_01a2b3c4d5e67f8091a2b3c4d5e6f708",
+      "answers": [
+        {
+          "pick": "Only labels I confirmed",
+          "shown": "a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5",
+          "words": "but at most once an hour"
+        },
+        {
+          "shown": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+          "words": "Ask me again"
+        }
+      ],
+      "idempotencyKey": "k-2",
+      "open": [
+        "9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c"
+      ]
+    },
+    "wire": {
+      "address": "projects/larkspur/tasks/LK-214/plan.html",
+      "agentId": "agent_01a2b3c4d5e67f8091a2b3c4d5e6f708",
+      "answers": [
+        {
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          },
+          "pick": "Only labels I confirmed",
+          "shown": "a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5",
+          "words": "but at most once an hour"
+        },
+        {
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          },
+          "shown": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+          "words": "Ask me again"
+        }
+      ],
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      },
+      "idempotencyKey": "k-2",
+      "open": [
+        "9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c"
+      ]
+    }
+  }
+]

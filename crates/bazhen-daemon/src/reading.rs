@@ -3,7 +3,9 @@
 //! is read.
 
 use std::io::{self, Read as _};
+use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use bazhen_fs_trust::open_beneath;
 
@@ -14,6 +16,30 @@ const START: u64 = 8 * 1024;
 #[derive(Debug)]
 pub struct FileReader {
     root: PathBuf,
+}
+
+/// Which file it is and when it last changed, as the disk says: the same for as long as what it holds
+/// is, once it is [`Stamp::settled`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Stamp {
+    device: u64,
+    inode: u64,
+    bytes: u64,
+    /// Since 1970. The disk sets it at each change, and no program can set it back.
+    changed: Duration,
+}
+
+/// How long after a change another may still leave the same stamp: disks tell times apart by their
+/// clock's ticks, some by whole seconds.
+const TICK: Duration = Duration::from_secs(2);
+
+impl Stamp {
+    /// Whether any change from `now` on gives the file another stamp.
+    #[must_use]
+    pub fn settled(&self, now: SystemTime) -> bool {
+        let now = now.duration_since(UNIX_EPOCH).unwrap_or_default();
+        self.changed + TICK < now
+    }
 }
 
 /// What a file holds, to a reader of text.
@@ -42,6 +68,24 @@ impl FileReader {
     /// One of the folder at `root`, its canonical path.
     pub(crate) const fn of(root: PathBuf) -> Self {
         Self { root }
+    }
+
+    /// The stamp of the file at `below`, plain names below the folder served. It reads the disk, so
+    /// never call it on the async threads.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::words`]'s.
+    pub fn stamp(&self, below: &Path) -> io::Result<Stamp> {
+        let meta = open_beneath(&self.root, below)?.metadata()?;
+        let seconds = u64::try_from(meta.ctime()).unwrap_or_default();
+        let nanos = u32::try_from(meta.ctime_nsec()).unwrap_or_default();
+        Ok(Stamp {
+            device: meta.dev(),
+            inode: meta.ino(),
+            bytes: meta.len(),
+            changed: Duration::new(seconds, nanos),
+        })
     }
 
     /// What the file at `below` holds, plain names below the folder served, where it is no more than
@@ -106,6 +150,35 @@ mod tests {
         assert_eq!(read("t/long.md"), Words::Text(long));
         assert_eq!(read("t/odd.md"), Words::Text("caf\u{fffd} au lait".into()));
         assert_eq!(read("t/empty.md"), Words::Text(String::new()));
+    }
+
+    #[test]
+    fn stamps_a_file_alike_until_it_changes_or_another_takes_its_place() {
+        let (dir, reader) = folder();
+        let (file, other) = (dir.path().join("t/a.md"), dir.path().join("t/b.md"));
+        fs::write(&file, "one").unwrap();
+        fs::write(&other, "two").unwrap();
+        let stamp = || reader.stamp(Path::new("t/a.md")).unwrap();
+        let first = stamp();
+        assert_eq!(stamp(), first);
+        fs::rename(&other, &file).unwrap();
+        let second = stamp();
+        assert_ne!(second, first);
+        fs::write(&file, "three").unwrap();
+        assert_ne!(stamp(), second);
+        assert!(reader.stamp(Path::new("t/gone.md")).is_err());
+    }
+
+    #[test]
+    fn trusts_no_stamp_so_new_that_a_change_could_leave_it_as_it_is() {
+        let (dir, reader) = folder();
+        fs::write(dir.path().join("t/a.md"), "one").unwrap();
+        let stamp = reader.stamp(Path::new("t/a.md")).unwrap();
+        let changed = UNIX_EPOCH + stamp.changed;
+        assert!(!stamp.settled(changed));
+        assert!(!stamp.settled(changed + TICK));
+        assert!(stamp.settled(changed + TICK + Duration::from_nanos(1)));
+        assert!(!stamp.settled(UNIX_EPOCH), "a clock set back");
     }
 
     #[test]

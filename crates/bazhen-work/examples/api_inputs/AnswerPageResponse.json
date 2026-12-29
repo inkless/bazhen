@@ -1,0 +1,17 @@
+[
+  {
+    "name": "example 1",
+    "wire": {
+      "messageId": "msg_01a2b3c4d5e67f8091a2b3c4d5e6f708"
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "messageId": "msg_01a2b3c4d5e67f8091a2b3c4d5e6f708",
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  }
+]

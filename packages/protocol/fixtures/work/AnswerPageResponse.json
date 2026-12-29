@@ -1,0 +1,25 @@
+[
+  {
+    "name": "example 1",
+    "parsed": {
+      "messageId": "msg_01a2b3c4d5e67f8091a2b3c4d5e6f708"
+    },
+    "wire": {
+      "messageId": "msg_01a2b3c4d5e67f8091a2b3c4d5e6f708"
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "parsed": {
+      "messageId": "msg_01a2b3c4d5e67f8091a2b3c4d5e6f708"
+    },
+    "wire": {
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      },
+      "messageId": "msg_01a2b3c4d5e67f8091a2b3c4d5e6f708"
+    }
+  }
+]

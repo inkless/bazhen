@@ -85,6 +85,12 @@ pub fn opening(body: &[u8]) -> Option<(String, String)> {
     Some((asked.idempotency_key, asked.address))
 }
 
+/// The answers `body` sends about a page, read as `POST /v1/notebook-answers` reads it: `None` for a
+/// body the route refuses.
+pub fn answering(body: &[u8]) -> Option<crate::AnswerPageRequest> {
+    bazhen_protocol::edge::edge(body).ok()
+}
+
 /// The idempotency key and the folder that `body` says an agent keeps its notes in, read as
 /// `POST /v1/agents/{id}/notes-folder` reads it: `None` for a body the route refuses.
 pub fn keeping_notes(body: &[u8]) -> Option<(String, Option<String>)> {

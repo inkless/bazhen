@@ -8,7 +8,10 @@ use std::time::{Duration, SystemTime};
 
 use bazhen_protocol::folders::FolderFiles;
 use bazhen_protocol::tasks::TaskDetail;
-use bazhen_work::{Notebook, NotebookFile, NotebookLevel, NotebookOpened, Search, SearchPart};
+use bazhen_testkit::fake_anthropic::FakeAnthropic;
+use bazhen_work::{
+    Notebook, NotebookFile, NotebookLevel, NotebookOpened, PageDecisions, Search, SearchPart,
+};
 
 use crate::support::{Daemon, Reply, Res, UP, wait_within};
 
@@ -414,6 +417,49 @@ fn keeps_what_the_human_opened_last_over_a_restart_and_for_them_alone() {
     assert_eq!(refused, [403; 3]);
     assert_eq!(kept, ["notes/plan.md"]);
     assert_eq!((cleared.unwrap().status, last(&daemon)), (200, vec![]));
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn takes_what_the_human_decides_on_a_page_to_its_agent_and_no_agent_s_word_for_theirs() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeAnthropic::start().unwrap();
+    let daemon = Daemon::start_with(&[("ANTHROPIC_BASE_URL", model.url())]).unwrap();
+    let given = daemon.started("task", "claude-code", "worker").unwrap();
+    daemon.agent_running(given.id()).unwrap();
+    let shown = get(&daemon, &format!("/v1/tasks/{}", given.task)).unwrap();
+    let folder = PathBuf::from(shown.json::<TaskDetail>().unwrap().folder.unwrap());
+    let page = "<h2 data-decision='Go on?'>Go</h2><p data-option=Yes>y<p data-option=No>n";
+    fs::write(folder.join("plan.html"), page).unwrap();
+    let files = get(&daemon, &format!("/v1/tasks/{}/files", given.task)).unwrap();
+    let files = files.json::<FolderFiles>().unwrap().files;
+    let address = &files
+        .iter()
+        .find(|it| it.path == "plan.html")
+        .unwrap()
+        .address;
+    let path = format!("/v1/notebook-decisions/{address}");
+    let asks: PageDecisions = get(&daemon, &path).unwrap().json().unwrap();
+    let answers = serde_json::json!({
+        "idempotencyKey": "k", "address": address, "agentId": given.id(),
+        "answers": [{ "shown": asks.decisions[0].shown, "pick": "No", "words": "wait a week" }],
+    });
+    let route = "/v1/notebook-answers";
+    let token = daemon.token_of(given.id()).unwrap();
+    let as_agent = [("bazhen-agent-token", token.as_str())];
+    let refused = [
+        daemon.call_with("GET", &path, &as_agent, None::<&()>),
+        daemon.call_with("POST", route, &as_agent, Some(&answers)),
+        daemon.call("POST", route, Some(&serde_json::json!({ "answers": [] }))),
+    ]
+    .map(|reply| reply.unwrap().status);
+    let sent = daemon.call("POST", route, Some(&answers)).unwrap().status;
+    wait_within("the answers in the agent's turn", UP, || {
+        let told = r#"1. \"Go on?\"\n> Picked: \"No\"\n> Wrote: wait a week"#;
+        Ok(model.requests().iter().any(|it| it.contains(told)))
+    })
+    .unwrap();
+    assert_eq!((refused, sent), ([403, 403, 400], 200));
 }
 
 #[test]

@@ -2,6 +2,7 @@
 //! key in one of the layer's writes. The human and any live agent may use each of them.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use axum::Extension;
 use axum::body::Bytes;
@@ -31,6 +32,7 @@ use serde::de::DeserializeOwned;
 
 use crate::agent_end::EndError;
 use crate::notebook::{TOLD, of_task};
+use crate::page_decisions::Asking;
 use crate::presets::undefined;
 use crate::starts_in::holding;
 use crate::store::projects::all;
@@ -47,7 +49,7 @@ use crate::telling::{Tell, tell};
 
 /// The layer's routes, each open to agents as well as the human where [`AGENT_OPEN`] lists it.
 pub(crate) fn routes(core: RouteCore) -> Routes {
-    Routes::default()
+    notebook_routes(&core)
         .both(
             "/tasks",
             post(crate::tasks::create_task)
@@ -71,28 +73,6 @@ pub(crate) fn routes(core: RouteCore) -> Routes {
             get(crate::notes_folder::show)
                 .post(crate::notes_folder::set)
                 .with_state(core.clone()),
-        )
-        .both(
-            "/notebook",
-            get(crate::whole_notebook::all).with_state(core.clone()),
-        )
-        .both(
-            "/notebook/{*path}",
-            get(crate::notebook_file::file).with_state(core.clone()),
-        )
-        .both(
-            "/notebook-level",
-            get(crate::notebook_level::level).with_state(core.clone()),
-        )
-        .both(
-            "/notebook-opened",
-            get(crate::notebook_opened::last)
-                .post(crate::notebook_opened::open)
-                .with_state(core.clone()),
-        )
-        .both(
-            "/notebook-opened/clear",
-            post(crate::notebook_opened::clear).with_state(core.clone()),
         )
         .both(
             "/search",
@@ -146,6 +126,45 @@ pub(crate) fn routes(core: RouteCore) -> Routes {
         .both(
             "/projects/{id}/forget",
             post(crate::projects::forget).with_state(core),
+        )
+}
+
+/// The routes of the notebook's files, and of what its pages ask.
+fn notebook_routes(core: &RouteCore) -> Routes {
+    let asking = Asking {
+        core: core.clone(),
+        pages: Arc::default(),
+    };
+    Routes::default()
+        .both(
+            "/notebook",
+            get(crate::whole_notebook::all).with_state(core.clone()),
+        )
+        .both(
+            "/notebook/{*path}",
+            get(crate::notebook_file::file).with_state(core.clone()),
+        )
+        .both(
+            "/notebook-level",
+            get(crate::notebook_level::level).with_state(core.clone()),
+        )
+        .both(
+            "/notebook-opened",
+            get(crate::notebook_opened::last)
+                .post(crate::notebook_opened::open)
+                .with_state(core.clone()),
+        )
+        .both(
+            "/notebook-opened/clear",
+            post(crate::notebook_opened::clear).with_state(core.clone()),
+        )
+        .both(
+            "/notebook-decisions/{*path}",
+            get(crate::page_decisions::show).with_state(asking.clone()),
+        )
+        .both(
+            "/notebook-answers",
+            post(crate::page_answers::send).with_state(asking),
         )
 }
 
@@ -526,7 +545,7 @@ pub(crate) fn granting(err: Granting) -> Response {
 }
 
 /// The verb's answer, or its refusal.
-fn answer<R: Serialize>(answered: Result<R, Granting>) -> Response {
+pub(crate) fn answer<R: Serialize>(answered: Result<R, Granting>) -> Response {
     match answered {
         Ok(response) => axum::Json(response).into_response(),
         Err(err) => granting(err),

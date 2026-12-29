@@ -1,0 +1,113 @@
+[
+  {
+    "name": "example 1",
+    "wire": {
+      "address": "projects/larkspur/tasks/LK-214/plan.html",
+      "decisions": [],
+      "mistakes": []
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "address": "projects/larkspur/tasks/LK-214/plan.html",
+      "decisions": [],
+      "mistakes": [],
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "example 2",
+    "wire": {
+      "address": "projects/larkspur/tasks/LK-214/plan.html",
+      "decisions": [
+        {
+          "number": 1,
+          "question": "May a plugin tell a task's agent that a link changed?",
+          "options": [
+            {
+              "label": "Never",
+              "why": null,
+              "recommended": false
+            },
+            {
+              "label": "Only labels I confirmed",
+              "why": "at most once an hour",
+              "recommended": true
+            }
+          ],
+          "shown": "a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5"
+        }
+      ],
+      "mistakes": [
+        {
+          "number": 2,
+          "question": "When?",
+          "says": "a decision has from 2 to 6 data-option after it, not 1"
+        },
+        {
+          "number": null,
+          "question": null,
+          "says": "the page has 31 decisions, over the 30 it may have"
+        }
+      ]
+    }
+  },
+  {
+    "name": "example 2, with a field no version defines in each of its objects",
+    "wire": {
+      "address": "projects/larkspur/tasks/LK-214/plan.html",
+      "decisions": [
+        {
+          "number": 1,
+          "question": "May a plugin tell a task's agent that a link changed?",
+          "options": [
+            {
+              "label": "Never",
+              "why": null,
+              "recommended": false,
+              "fieldFromANewerDaemon": {
+                "any": [1]
+              }
+            },
+            {
+              "label": "Only labels I confirmed",
+              "why": "at most once an hour",
+              "recommended": true,
+              "fieldFromANewerDaemon": {
+                "any": [1]
+              }
+            }
+          ],
+          "shown": "a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5",
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        }
+      ],
+      "mistakes": [
+        {
+          "number": 2,
+          "question": "When?",
+          "says": "a decision has from 2 to 6 data-option after it, not 1",
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "number": null,
+          "question": null,
+          "says": "the page has 31 decisions, over the 30 it may have",
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        }
+      ],
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  }
+]
