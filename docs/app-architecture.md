@@ -386,7 +386,7 @@ whether the desktop gives the window the focus when the app is started again.
 **The desktop app is the install.** One download per platform carries Electron and the four
 programs: `bazhen-daemon`, `bazhen-holder`, `bazhen` and `bazhen-hook` _(planned; an app built by
 `make desktop-app` carries none, and so offers no set-up)_. It looks for them in `bazhen/` in its
-resources, with `install.json` and `licences.txt`, and nothing ever runs from there: an AppImage's
+resources, with `install.json` and `licences.txt`, and Bazhen never runs from there: an AppImage's
 mount goes as the app ends. Once the person asks for it (`programs.ts`):
 
 - They are copied to `~/.local/share/bazhen-app/<version>.new`, compared, and renamed to `<version>`, so a

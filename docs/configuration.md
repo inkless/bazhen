@@ -231,7 +231,8 @@ Asked so, bash reads `.bash_profile` and not `.bashrc`, which a new terminal win
 If your login shell gives no answer, Bazhen starts all the same and names the folder it keeps its data
 in. Where your shell's files set `BAZHEN_HOME`, an XDG folder or, on a Mac, `TMPDIR`, that isn't the
 Bazhen your terminals use. To go back to yours, mend the file so that it answers within 10 seconds,
-end this one with `env -u BAZHEN_HOME bazhen stop`, and press Start Bazhen in the app's window.
+end this one with the command the warning gives, `BAZHEN_SOCKET=… bazhen stop`, and press Start Bazhen
+in the app's window.
 
 ## Desktop notifications
 

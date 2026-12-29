@@ -157,6 +157,15 @@ describe("the version in use", () => {
     await tidy(places);
     expect(there()).toEqual([V, "current"]);
   });
+
+  it("is cleared of nothing but what a step of its own leaves", async () => {
+    const left = [`${V}.new`, `${V}.old`, "current.new"];
+    const others = ["current-2.new", "letter.new", "photos.old"];
+    for (const name of [...left, ...others])
+      mkdirSync(join(places.root, name), { recursive: true });
+    await tidy(places);
+    expect(there()).toEqual(others);
+  });
 });
 
 describe("the command in ~/.local/bin", () => {
@@ -218,6 +227,47 @@ describe("the command in ~/.local/bin", () => {
     const before = lstatSync(places.command).ino;
     await link(places);
     expect([nameOf(places), lstatSync(places.command).ino]).toEqual(["taken", before]);
+  });
+
+  it("fails with the place and the reason where a file is in its folder's place", async () => {
+    mkdirSync(dirname(dirname(places.command)), { recursive: true });
+    writeFileSync(dirname(places.command), "the person's");
+    const name = nameOf(places);
+    const came = await link(places).then(
+      () => "linked",
+      (error: unknown) => whyNot(error, places),
+    );
+    const why = `${places.command} can't be written: a file is where a folder has to be.`;
+    expect([name, came]).toEqual(["free", why]);
+  });
+
+  it("fails with the place and the reason where its folder can't be looked into", async () => {
+    const folder = dirname(places.command);
+    mkdirSync(folder, { recursive: true });
+    chmodSync(folder, 0);
+    const name = nameOf(places);
+    const came = await link(places).then(
+      () => "linked",
+      (error: unknown) => whyNot(error, places),
+    );
+    // Else it can't be cleared away.
+    chmodSync(folder, 0o755);
+    expect([name, came]).toEqual([
+      "free",
+      `${places.command} can't be written: you may not write there.`,
+    ]);
+  });
+
+  it("fails with the place and the reason where its folder may not be written", async () => {
+    const folder = dirname(places.command);
+    mkdirSync(folder, { recursive: true });
+    chmodSync(folder, 0o555);
+    const came = await link(places).then(
+      () => "linked",
+      (error: unknown) => whyNot(error, places),
+    );
+    chmodSync(folder, 0o755);
+    expect(came).toBe(`${places.command} can't be written: you may not write there.`);
   });
 
   it("isn't there until it is asked for", async () => {

@@ -73,10 +73,21 @@ export function installedIn({ root }: Places): string | null {
   }
 }
 
-/** Takes away what a step that was cut short left under `root`. */
+/** What a folder's name may be made of: a version, as a program says its own. */
+const VERSION = /^\d+\.\d+\.\d+[\w.+-]*$/;
+
+/** Whether a step of an install's makes `name`, and takes it away by its end. */
+function isPassing(name: string): boolean {
+  const end = [FRESH, OLD].find((one) => name.endsWith(one));
+  if (end === undefined) return false;
+  const of = name.slice(0, -end.length);
+  return of === CURRENT || VERSION.test(of);
+}
+
+/** Takes away what a step that was cut short left under `root`. Whatever else is there stays. */
 export async function tidy({ root }: Places): Promise<void> {
   const names = await readdir(root).catch(() => []);
-  const left = names.filter((name) => name.endsWith(FRESH) || name.endsWith(OLD));
+  const left = names.filter(isPassing);
   await Promise.all(left.map((name) => rm(join(root, name), { recursive: true, force: true })));
 }
 
@@ -144,9 +155,6 @@ export async function replace(folder: string, fresh: string): Promise<void> {
   }
 }
 
-/** What a folder's name may be made of: a version, as a program says its own. */
-const VERSION = /^\d+\.\d+\.\d+[\w.+-]*$/;
-
 /**
  * Puts the programs in `carried` under `places` as `version`, and gives their folder. The same files
  * there already are left as they are. Others under that version give way: a Bazhen that runs from them
@@ -196,9 +204,9 @@ function whoseIs(path: string, root: string): Name {
   let at: Stats;
   try {
     at = lstatSync(path);
-  } catch (error) {
-    // One that can't be looked at is found out as it is made.
-    return codeOf(error) === "ENOENT" ? "free" : "taken";
+  } catch {
+    // Where it can't be looked for, making it fails, and says why.
+    return "free";
   }
   if (!at.isSymbolicLink()) return "taken";
   const to = resolve(dirname(path), readlinkSync(path));
@@ -217,7 +225,10 @@ export async function link(places: Places): Promise<void> {
     await relink(to, places.command, fresh);
     return;
   }
-  await mkdir(dirname(places.command), { recursive: true });
+  await mkdir(dirname(places.command), { recursive: true }).catch((error: unknown) => {
+    // A file is there: the link then fails for that, in words that `whyNot` has.
+    if (codeOf(error) !== "EEXIST") throw error;
+  });
   await symlink(to, places.command);
 }
 
@@ -233,10 +244,16 @@ const WHY: Readonly<Record<string, string>> = {
   ENOTDIR: "a file is where a folder has to be",
 };
 
+/** The place that `error` is about. Of a link that couldn't be made, `path` is where it leads. */
+function placeOf(error: unknown): string | undefined {
+  if (!(error instanceof Error)) return undefined;
+  if ("dest" in error && typeof error.dest === "string") return error.dest;
+  return "path" in error && typeof error.path === "string" ? error.path : undefined;
+}
+
 /** Why a step failed, for the person: which place it was, and what was wrong with it. */
 export function whyNot(error: unknown, { root }: Places): string {
   const why = WHY[String(codeOf(error))];
   if (why === undefined) return error instanceof Error ? error.message : String(error);
-  const path = error instanceof Error && "path" in error ? error.path : undefined;
-  return `${typeof path === "string" ? path : root} can't be written: ${why}.`;
+  return `${placeOf(error) ?? root} can't be written: ${why}.`;
 }
