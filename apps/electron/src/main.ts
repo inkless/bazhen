@@ -1,6 +1,7 @@
-import { tmpdir, userInfo } from "node:os";
+import { homedir, tmpdir, userInfo } from "node:os";
 import { type BaseWindow, Menu, app } from "electron";
 import { APP_ID } from "./app-id.ts";
+import { bazhenHere } from "./bazhen-here.ts";
 import { type Picked, manners } from "./platform.ts";
 import { socketPath } from "./socket.ts";
 import { openWindow, raise } from "./window.ts";
@@ -40,7 +41,8 @@ function start(): void {
   const { uid } = userInfo();
   const runtimeDir = process.env["XDG_RUNTIME_DIR"];
   const socket = socketPath({ platform: process.platform, runtimeDir, tmp: tmpdir(), uid });
-  const { window, pick } = openWindow(socket, uid, spellcheck);
+  const bazhen = bazhenHere(homedir(), process.resourcesPath);
+  const { window, pick } = openWindow({ socket, uid, spellcheck, bazhen });
   if (hidesOnClose) hideOnClose(window);
   app.on("second-instance", () => raise(window));
   events.on(PICKED, pick);

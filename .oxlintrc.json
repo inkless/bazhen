@@ -4937,7 +4937,8 @@
     },
     {
       "files": [
-        "apps/electron/src/remote/ssh.ts"
+        "apps/electron/src/remote/ssh.ts",
+        "apps/electron/src/starting.ts"
       ],
       "rules": {
         "bazhen/stdio-guard": "off"

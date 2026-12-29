@@ -9,10 +9,10 @@ export const RENEW_AFTER_MS = 8 * 60_000;
 export const PAUSE_MS = 1_000;
 
 /**
- * Keeps a pass for the window at hand, from the Bazhen on `socket`, which gives one to whoever may
+ * Keeps a pass for the window at hand, from the Bazhen on what `socket` gives, which gives one to whoever may
  * ask there. The page can't: main adds it to what the page asks, and the page never sees it.
  */
-export function passFrom(socket: string, now: () => number) {
+export function passFrom(socket: () => string, now: () => number) {
   let held: string | null = null;
   let asked: { page: string; at: number } | null = null;
   let isRefused = false;
@@ -22,7 +22,7 @@ export function passFrom(socket: string, now: () => number) {
   const ask = (page: string) => {
     asked = { page, at: now() };
     isRefused = false;
-    asking ??= given(socket)
+    asking ??= given(socket())
       .then((pass) => {
         held = pass;
       })
