@@ -136,6 +136,15 @@ fn asks_of_at_most_a_hundred_links_a_run() {
     assert_eq!(lines, [100, 10]);
 }
 
+/// What `write` answers, the paused clock held until it does: tokio holds it while a blocking task
+/// runs, as each of the store's reads is, but lets it run on while a write waits on the store's
+/// own thread.
+async fn clock_held<T: Send + 'static>(write: impl Future<Output = T> + Send + 'static) -> T {
+    let runtime = tokio::runtime::Handle::current();
+    let held = tokio::task::spawn_blocking(move || runtime.block_on(write));
+    held.await.unwrap()
+}
+
 #[test]
 fn asks_at_once_then_every_five_minutes_and_sooner_of_a_link_added() {
     let f = fixture();
@@ -156,8 +165,14 @@ fn asks_at_once_then_every_five_minutes_and_sooner_of_a_link_added() {
                 labels: Vec::new(),
                 not_read_since: None,
             };
-            let added = core.write(move |tx| link_task(tx, &id, link).map(|_| ()));
-            added.await.unwrap().unwrap();
+            let core = core.clone();
+            clock_held(async move {
+                core.write(move |tx| link_task(tx, &id, link).map(|_| ()))
+                    .await
+            })
+            .await
+            .unwrap()
+            .unwrap();
             tokio::time::sleep(Duration::from_secs(200)).await;
             stop.cancel();
         };
@@ -169,12 +184,8 @@ fn asks_at_once_then_every_five_minutes_and_sooner_of_a_link_added() {
         .iter()
         .map(|(at, words)| (at.duration_since(began).as_secs(), words.lines().count()))
         .collect();
-    // Each wait for the store lets the paused clock run on to the next look.
-    assert_eq!((after.len(), &after[..2]), (3, &[(0, 1), (300, 1)][..]));
-    assert!(
-        (390..600).contains(&after[2].0) && after[2].1 == 2,
-        "{after:?}"
-    );
+    // The link added at 390 s is seen at the next look.
+    assert_eq!(after, [(0, 1), (300, 1), (420, 2)]);
 }
 
 #[test]
