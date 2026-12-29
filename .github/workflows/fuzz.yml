@@ -72,7 +72,7 @@ jobs:
       # out even. On a push, each of `PUSH_JOBS` fuzzes its crates in turn, after one setup, so
       # a push starts 4 fuzz jobs, not one per crate: GitHub runs 20 of a repository's jobs at
       # once, and the rest queue. A crate's minutes at 60 s a target, measured on run 45927952316,
-      # are beside it; each job's add up to no more than bazhen-daemon's alone. A crate not listed
+      # are beside it; each job's add up to no more than the first job's. A crate not listed
       # runs in a job of its own, and one listed with no fuzz crate fails this job.
       - name: List the crates with a fuzz crate, and split their targets into jobs
         id: list
@@ -84,7 +84,7 @@ jobs:
           import glob, json, math, os, tomllib
 
           PUSH_JOBS = [
-              ["bazhen-daemon"],  # 13.1
+              ["bazhen-daemon", "bazhen-config"],  # 13.1 together
               ["bazhen-protocol", "bazhen-hook", "bazhen", "bazhen-work-config", "bazhen-work"],
               # 5.1, 3.6, 3.4, and bazhen-work-config and bazhen-work unmeasured
               ["bazhen-harness", "bazhen-holder-proto", "bazhen-store", "bazhen-host-guard", "bazhen-json"],

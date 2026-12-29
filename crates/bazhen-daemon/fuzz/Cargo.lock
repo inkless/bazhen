@@ -133,6 +133,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "bazhen-config"
+version = "0.1.0"
+dependencies = [
+ "bazhen-client",
+ "bazhen-core",
+ "bazhen-fs-trust",
+ "bazhen-harness",
+ "bazhen-holder-proto",
+ "bazhen-host-guard",
+ "bazhen-protocol",
+ "futures-util",
+ "jiff",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror",
+ "tokio",
+ "tokio-util",
+ "toml",
+ "tracing",
+]
+
+[[package]]
 name = "bazhen-core"
 version = "0.1.0"
 dependencies = [
@@ -147,6 +171,7 @@ dependencies = [
  "axum",
  "base64",
  "bazhen-client",
+ "bazhen-config",
  "bazhen-core",
  "bazhen-fs-trust",
  "bazhen-harness",
@@ -192,7 +217,6 @@ version = "0.0.0"
 dependencies = [
  "bazhen-daemon",
  "bazhen-json",
- "bazhen-protocol",
  "libfuzzer-sys",
  "serde_json",
  "unicode-segmentation",

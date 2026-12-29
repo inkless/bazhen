@@ -11,7 +11,7 @@ use bazhen_protocol::names::{
 };
 use toml::de::DeValue;
 
-use crate::programs::holds_hidden;
+use crate::config::holds_hidden;
 
 /// The most launchers the file may name.
 const LAUNCHERS_MAX: usize = 16;

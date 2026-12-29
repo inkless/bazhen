@@ -247,7 +247,7 @@ export const packBuild = (): Plugin => {
 
 /**
  * The daemon's port in the environment `env`: the one named, else the one a first start kept, where
- * `crates/bazhen-daemon/src/port.rs` keeps it, else 7900. One that only `config.toml` names isn't
+ * `crates/bazhen-config/src/port.rs` keeps it, else 7900. One that only `config.toml` names isn't
  * known here.
  */
 function daemonPort(env: NodeJS.ProcessEnv): string {

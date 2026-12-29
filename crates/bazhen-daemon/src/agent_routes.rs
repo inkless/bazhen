@@ -189,9 +189,11 @@ pub(crate) async fn launchers(State(shared): State<Shared>) -> Response {
     let listed = async {
         let now = agents_of(&shared)?.in_force();
         let of = Arc::clone(&now);
-        let started = shared
-            .store
-            .run(move |store| of.launchers.started(store.reads()));
+        let started = shared.store.run(move |store| {
+            let reads = store.reads();
+            of.launchers
+                .started(|name, digest| reads.launcher_started(name, digest))
+        });
         let mut listed = now.launchers.listed(&started.await??);
         listed.none_found = now.launchers.finds_none().then(|| NoneFound {
             unanswered: shared

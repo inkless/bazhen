@@ -8,7 +8,7 @@ use std::time::Duration;
 use bazhen_client::Error;
 use bazhen_client::framing::{self, Limits};
 
-use crate::guard::LOOPBACK;
+use crate::port::LOOPBACK;
 
 /// How long a probe waits for the daemon's answer.
 const PROBE: Duration = Duration::from_secs(2);

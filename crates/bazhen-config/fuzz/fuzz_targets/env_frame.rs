@@ -1,6 +1,6 @@
 #![no_main]
 
-use bazhen_daemon::env_frame::{Whole, framed, read};
+use bazhen_config::env_frame::{Whole, framed, read};
 use libfuzzer_sys::fuzz_target;
 
 const MARK: &[u8] = b"m";

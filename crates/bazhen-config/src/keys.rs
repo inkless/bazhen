@@ -35,14 +35,14 @@ const SHOWN_KEY_MAX: usize = 64;
 
 /// The bindings in force, and whether the file they were in before is still there.
 #[derive(Debug, Default)]
-pub(crate) struct Keys {
+pub struct Keys {
     live: Live,
     /// The config directory, or none for a daemon given none.
     config: Option<PathBuf>,
 }
 
 impl Keys {
-    pub(crate) fn new(live: Live, config: Option<PathBuf>) -> Self {
+    pub fn new(live: Live, config: Option<PathBuf>) -> Self {
         // A problem names an entry by its key, which is the human's writing: the log says only how
         // many, and the page shows which.
         let problems = live.now().keys.problems.len();
@@ -54,12 +54,12 @@ impl Keys {
         Self { live, config }
     }
 
-    pub(crate) fn current(&self) -> Arc<KeysResponse> {
+    pub fn current(&self) -> Arc<KeysResponse> {
         Arc::clone(&self.live.now().keys)
     }
 
     /// Whether there is still a [`KEYS_FILE`], which isn't read.
-    pub(crate) fn has_keys_file(&self) -> bool {
+    pub fn has_keys_file(&self) -> bool {
         let config = self.config.as_ref();
         config.is_some_and(|config| is_there(&config.join(KEYS_FILE)))
     }
@@ -355,7 +355,7 @@ mod tests {
     use super::*;
     use crate::config::{mistakes, parse_config};
     use crate::in_force::InForce;
-    use crate::shells::tests::Said;
+    use crate::testing::Said;
 
     /// What a daemon started on `file` as its `config.toml` serves.
     fn parse_keys(file: &[u8]) -> KeysResponse {

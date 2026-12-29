@@ -71,7 +71,9 @@ own when:
   its neighbours must not build;
 - it separates logic from I/O, so the logic is tested with no socket, file or process;
 - a second program uses it, as the CLI and the daemon both speak the API's messages;
-- it is a boundary a check pins by path, as a signal chokepoint is.
+- it is a boundary a check pins by path, as a signal chokepoint is;
+- it is one subject of a crate too large for one compiler: `rustc` takes a whole crate at once,
+  tests and all, and its memory grows with the lines (about 1 GiB for each 45,000 of the daemon's).
 
 Otherwise it is a module. Each crate costs a public API at its seam (`unreachable_pub` leaves no
 half-way), with `# Errors` docs and a typed error; a manifest the checks read; a fuzz crate if it
@@ -85,6 +87,10 @@ crate in `HEAVY_CRATES` (tokio, hyper, axum, rusqlite and the like) unless `HEAV
 dependencies, but not its dev-dependencies, which only its tests build, through `Cargo.lock`, and
 names the chain that reaches one. A member that depends on a listed one reaches what that one
 reaches, so it needs an entry of its own: the daemon's crates go there, and the CLI never does.
+
+**A crate split from the daemon stays apart.** `CRATE_DEPS` in `standards/crates.toml` names each
+workspace crate it takes, and each of `HEAVY_CRATES`, with the line it never crosses. `make check`
+holds the manifest to exactly that, so code that needs more goes in a crate above it.
 
 **The core knows no AI workflow.** The core serves terminals and harness sessions. Tasks, presets,
 projects, delegation, prompts, pull requests and the notebook belong to the work layer, a crate
@@ -105,7 +111,8 @@ says otherwise. The workflow the core still holds is listed so it can only leave
   aside the tables a layer owns.
 
 `make check` holds both lists to the merge base with main: they lose entries and never gain one,
-and they end empty. `WORKFLOW_FREE` takes an item whose name only looks like workflow, such as a
+and they end empty. A name that moves with its code from one core crate to another moves in the
+list too, one gain for one loss. `WORKFLOW_FREE` takes an item whose name only looks like workflow, such as a
 tokio `tasks` field, with why. It is keyed by the item (`Type.field`, `Enum::Variant`), never by
 a word, and it may grow; the check prints each entry main doesn't hold, for review.
 `WORKFLOW_RENAMED` exists for renames only: it lets a new name take the place of an old one that
@@ -132,7 +139,9 @@ The crates this gives, by what builds them:
   so the rule that names a harness only in its adapters' crates holds for it. It builds no async
   or web library: it asks its server over loopback with `bazhen-client`'s framing.
 - **The daemon.** `bazhen-daemon`, the binary, which wires the rest together under tokio and serves
-  the API with axum. `bazhen-core`, what Bazhen decides about agents, mail, tasks and presets,
+  the API with axum. `bazhen-config`, what the person has set and what of it is in force:
+  `config.toml`, the environment agents and shells are given, the keys and the launchers. It knows
+  no caller, no database and no HTTP. `bazhen-core`, what Bazhen decides about agents, mail, tasks and presets,
   without I/O. `bazhen-store`, the home's SQLite database. `bazhen-harness`, the harness adapters,
   one crate until their dependencies differ. `bazhen-runtime-holder`, the daemon's side of its
   holder terminals. `bazhen-host-guard`, its signals and process identity (§ Signals).
@@ -163,7 +172,7 @@ The crates this gives, by what builds them:
   and HTML, and `make check` runs both rails first. The other checks and scripts in `scripts/` are
   moving into these rails one by one; until each moves, the TypeScript one is the check.
 
-`HEAVY_ALLOWED` lists the daemon, the store, the host guard, the holder runtime, the stand-in
+`HEAVY_ALLOWED` lists the daemon, its settings, the store, the host guard, the holder runtime, the stand-in
 daemon and `bazhen-tools`.
 
 wezterm's `wezterm cli` and zellij's client are thin clients of a server over a Unix socket, and

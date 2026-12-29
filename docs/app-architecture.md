@@ -417,7 +417,7 @@ directories, `XDG_RUNTIME_DIR`, macOS's `TMPDIR`). So the app starts Bazhen with
   them long after the app is gone. `bazhen` itself has them for as long as the start takes.
 - The app's AppArmor profile is for the app alone, so on Linux the daemon is started outside it
   (`bazhen_pid::next_leaves_lax_profile`).
-- The daemon's program asks the login shell (`crates/bazhen-daemon/src/env/login.rs`), and takes from
+- The daemon's program asks the login shell (`crates/bazhen-config/src/env/login.rs`), and takes from
   its answer where Bazhen's home is and the daemon's own `BAZHEN_*` settings. A value that isn't a
   full path is refused, as in a terminal. The start leaves its terminal first, if it has one: a
   shell with job control would stop itself there. The shell runs in a process group of its own, for
@@ -537,7 +537,7 @@ that runs already, whoever installed it, is attached to, never restarted. Quitti
 nothing.
 
 **The port** stays put, since the address keys the page's storage, pairing and links
-(`crates/bazhen-daemon/src/port.rs`). It is `BAZHEN_PORT`, else `daemon.port`, else the one kept in the
+(`crates/bazhen-config/src/port.rs`). It is `BAZHEN_PORT`, else `daemon.port`, else the one kept in the
 state folder, else 7900, and one of those in use refuses the start. Only a first start, one that finds no
 database and so no paired browser, picks another when 7900 is in use: one from 7910 to 7999, which it keeps
 for every later start, and says so. The port is taken before the database is made, so a first start cut

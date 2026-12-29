@@ -99,9 +99,9 @@ HEAVY_CRATES = [
 test = "nextest and clippy's --all-targets build the test configuration"
 feature = """\
   bazhen-holder's sandbox-tripwire, the schema of the protocol crates and of bazhen-work's views, \
-  and bazhen-daemon's testing (the parts its tests and a layer's build the daemon from, \
-  src/testing.rs), are each on in every test build, by the crate's dev-dependency on itself \
-  (bazhen-daemon's testing by bazhen-work's too), which the workspace's clippy and nextest build; \
+  and the testing of bazhen-config and bazhen-daemon (the parts their tests, and those of the \
+  crates above, build them from, src/testing.rs), are each on in every test build, by the crate's \
+  dev-dependency on itself (bazhen-daemon's testing by bazhen-work's too), which the workspace's clippy and nextest build; \
   and off in the crate as it ships, which lint \
   checks too, in each crate's as-shipped pass (`alone_as_shipped` in \
   crates/bazhen-xtask/src/gate.rs). CFG_VALUES holds it to those, and to bazhen-host-guard's \
@@ -182,6 +182,9 @@ feature = ["holders", "packed-page", "sandbox-tripwire", "schema", "testing"]
 "scripts/release-archive.sh" = """\
   leaves the builder's folders out of a release's programs, by --remap-path-prefix alone; no gate \
   builds through it"""
+"scripts/build-rust-tests.sh" = """\
+  empties the wrappers as the test gate does, so that the gate finds its own build there and makes \
+  none; the gate still runs the tests"""
 "crates/bazhen-standards/src/flags.rs" = "names them to find them, and plants them to check they are found"
 "crates/bazhen-standards/src/configs.rs" = "pins the cargo config and scripts/xtask.sh, which override the wrappers"
 "scripts/check-standards.test.ts" = "plants them to check they are found"
@@ -193,6 +196,9 @@ feature = ["holders", "packed-page", "sandbox-tripwire", "schema", "testing"]
 bazhen-capped = """\
   builds no runtime: it takes bazhen-host-guard without the holders feature, which alone brings \
   tokio, but Cargo.lock, which this reads, lists an optional dependency all the same"""
+bazhen-config = """\
+  the daemon's settings: it asks the person's login shell under tokio, through the host guard's \
+  bounded runs, as only the daemon does"""
 bazhen-daemon = """\
   the Rust daemon: its async runtime and HTTP stack serve the API, and it opens the store"""
 bazhen-daemon-bin = """\
@@ -326,8 +332,8 @@ OpencodeStarter.why = "a readiness sign, recorded as the adapter gives it"
 "crates/bazhen-work/src/task_mail.rs".why = """\
   the commands a task's mail and refusals give to start an agent on one, which name the harnesses \
   --launch takes"""
-"crates/bazhen-daemon/src/config.rs".names = ["ClaudeCode"]
-"crates/bazhen-daemon/src/config.rs".why = """\
+"crates/bazhen-config/src/config.rs".names = ["ClaudeCode"]
+"crates/bazhen-config/src/config.rs".why = """\
   the harness the approver is when `[approver]` names none"""
 "crates/bazhen-daemon/src/callers.rs".names = [
   "\"Codex",
@@ -344,7 +350,7 @@ OpencodeStarter.why = "a readiness sign, recorded as the adapter gives it"
 "crates/bazhen-daemon/src/doctor.rs".why = """\
   the doctor reply's `codex` block, which the protocol names, the one harness whose doctor fills \
   it, and whether the peer reader's `codex_server` names its app-server"""
-"crates/bazhen-daemon/src/env.rs".names = [
+"crates/bazhen-config/src/env.rs".names = [
   "\"CLAUDECODE",
   "\"CLAUDE_CODE_SESSION_ID",
   "\"CLAUDE_CODE_ENTRYPOINT",
@@ -365,14 +371,14 @@ OpencodeStarter.why = "a readiness sign, recorded as the adapter gives it"
   "\"CODEX_SANDBOX_NETWORK_DISABLED",
   "\"OPENCODE_TERMINAL",
 ]
-"crates/bazhen-daemon/src/env.rs".why = """\
+"crates/bazhen-config/src/env.rs".why = """\
   each harness's session variables, which no terminal inherits, whatever runs in it"""
-"crates/bazhen-daemon/src/env/login.rs".names = [
+"crates/bazhen-config/src/env/login.rs".names = [
   "\"CLAUDECODE",
   "\"CODEX_THREAD_ID",
   "\"OPENCODE_TERMINAL",
 ]
-"crates/bazhen-daemon/src/env/login.rs".why = """\
+"crates/bazhen-config/src/env/login.rs".why = """\
   what each harness sets for the commands it runs, by which a start inside an agent is told"""
 "crates/bazhen-daemon/src/peer.rs".names = [
   "Codex",
@@ -444,6 +450,7 @@ bazhen-daemon = "the daemon: its API, harness sessions, the inbox, callers and p
 bazhen-store = "the daemon's database: its tables, migrations and event log"
 bazhen-protocol = "the daemon's wire: every type its API and events carry"
 bazhen-core = "the daemon's rules over sessions, with no I/O"
+bazhen-config = "what the person has set, and what of it is in force: the daemon's settings"
 bazhen-harness = "the harness adapters: how each harness is launched and read"
 bazhen-opencode = "what runs in an opencode agent's terminal, and the plan its adapter gives it"
 bazhen-hook = "the hook client a harness runs, which reports to the daemon"
@@ -495,6 +502,22 @@ bazhen-work-config = """\
   from the work layer so its fuzz targets build none of the daemon"""
 bazhen-xtask = "the repository's own commands, run as cargo xtask"
 
+# The crates split from the daemon by subject, each with every workspace crate it takes, and every
+# one of HEAVY_CRATES, but for what only its tests build; and the line it never crosses. A
+# dependency added or dropped fails until its entry says so (docs/standards/rust.md § Crates).
+[CRATE_DEPS]
+bazhen-config.deps = [
+  "bazhen-client",
+  "bazhen-core",
+  "bazhen-fs-trust",
+  "bazhen-harness",
+  "bazhen-holder-proto",
+  "bazhen-host-guard",
+  "bazhen-protocol",
+  "tokio",
+]
+bazhen-config.never = "a caller, a database, HTTP, a terminal or an agent: it says what is set, not who asks"
+
 # The words a name holding AI workflow has, each with why: what the core never knows.
 # A name holds one when, lower case and without `_`, it contains it, so a word here is written
 # that way. Held to main: a word is never dropped.
@@ -514,8 +537,9 @@ handoff = "handoffs, which are files in a task's folder"
 fleet = "the fleet: its prompt, and agents seen as a team on tasks"
 
 # The names in each core crate's product code that hold a WORKFLOW_WORDS word: the AI workflow
-# the core still holds, which moves to the work layer. Each entry only loses names, and the table
-# ends empty (docs/standards/rust.md § Crates).
+# the core still holds, which moves to the work layer. Each entry only loses names, but for one
+# that moves with its code from another core crate's entry, and the table ends empty
+# (docs/standards/rust.md § Crates).
 [WORKFLOW_NAMED]
 "bazhen-client".names = ["bazhen_notebook", "config_notebook", "notebook"]
 "bazhen-client".why = """\
@@ -531,7 +555,10 @@ fleet = "the fleet: its prompt, and agents seen as a team on tasks"
 ]
 "bazhen-core".why = """\
   tasks, assignments and the built-in presets, which move to the work layer"""
-"bazhen-daemon".names = ["assignment", "HANDOFF", "Handoff", "notebook", "project", "tasks"]
+"bazhen-config".names = ["notebook"]
+"bazhen-config".why = """\
+  the notebook's folder, which config.toml may name: the work layer's to place and serve"""
+"bazhen-daemon".names = ["assignment", "project", "tasks"]
 "bazhen-daemon".why = """\
   task commands and their mail, delegation, escalation, handoffs, the fleet prompt, presets and an \
   agent's project, which move to the work layer"""
@@ -605,6 +632,10 @@ fleet = "the fleet: its prompt, and agents seen as a team on tasks"
 # may grow, since a name that only looks like workflow must stay possible; the check names each
 # entry main doesn't hold, for review.
 [WORKFLOW_FREE]
+
+[WORKFLOW_FREE."bazhen-config"]
+HANDOFF = "the variable `bazhen start` leaves the daemon its record in, no handoff file of a task"
+Handoff = "that record: when the environment was taken and what was removed from it"
 
 [WORKFLOW_FREE."bazhen-host-guard"]
 "ProbeReading.delegated" = """\

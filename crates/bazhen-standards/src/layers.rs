@@ -7,7 +7,8 @@
 //! `WORKFLOW_FREE` one when it means no workflow; each list is held both ways, and a core file
 //! that doesn't parse fails. Against the merge base, `WORKFLOW_WORDS` only gains entries,
 //! `CORE_CRATES` loses only a crate that is gone, and `WORKFLOW_NAMED` and `WORKFLOW_TABLES` only
-//! lose entries, but for a rename `WORKFLOW_RENAMED` names: one new name in place of one old.
+//! lose entries, but for a rename `WORKFLOW_RENAMED` names: one new name in place of one old,
+//! and for a name that moves with its code from one core crate to another, which gives it up.
 //! A rename whose new name main's list holds has landed. Its entry passes while `WORKFLOW_RENAMED`
 //! is main's, so merging a rename never fails main or the branches after it, and `renames_landed`
 //! names it to drop. A change that edits the table fails on each landed entry until it drops it.
@@ -591,8 +592,38 @@ fn grew(table: &str, what: &str) -> Finding {
     )
 }
 
-/// Each name `WORKFLOW_NAMED` holds for a crate that main's list, `was`, doesn't, unless a
-/// `WORKFLOW_RENAMED` entry puts it in place of a name main's held there and this one doesn't.
+/// Whether each crate that newly holds `name` has it from another, which main's list, `was`, held
+/// it for and this one doesn't: a move within the core, one gain for one loss, so the core holds
+/// no more of it than it did. What a crate outside the core loses pays for none, and a name a
+/// rename took the place of is spent there.
+fn moved(name: &str, was: &BTreeMap<String, BTreeSet<String>>, crates: &Crates) -> bool {
+    let held = |crate_name: &str| {
+        let named = crates.workflow_named.get(crate_name);
+        let free = crates.workflow_free.get(crate_name);
+        named.is_some_and(|e| e.names.iter().any(|n| n == name))
+            || free.is_some_and(|f| f.keys().any(|k| bare(k) == name))
+    };
+    let renamed = |crate_name: &str| {
+        let renames = crates.workflow_renamed.get(crate_name);
+        renames.is_some_and(|r| r.values().any(|rename| rename.was == name))
+    };
+    let had = |crate_name: &str| was.get(crate_name).is_some_and(|old| old.contains(name));
+    let gained = crates
+        .workflow_named
+        .iter()
+        .filter(|(crate_name, entry)| entry.names.iter().any(|n| n == name) && !had(crate_name))
+        .count();
+    let given_up = was
+        .keys()
+        .filter(|crate_name| crates.core_crates.contains_key(*crate_name))
+        .filter(|crate_name| had(crate_name) && !held(crate_name) && !renamed(crate_name))
+        .count();
+    gained <= given_up
+}
+
+/// Each name `WORKFLOW_NAMED` holds for a crate that main's list, `was`, doesn't, unless it
+/// `moved` there from another crate of the core, or a `WORKFLOW_RENAMED` entry puts it in place of
+/// a name main's held there and this one doesn't.
 fn named_grew(was: &BTreeMap<String, BTreeSet<String>>, crates: &Crates) -> Vec<Finding> {
     let empty = BTreeSet::new();
     let mut out = Vec::new();
@@ -609,7 +640,9 @@ fn named_grew(was: &BTreeMap<String, BTreeSet<String>>, crates: &Crates) -> Vec<
                 .get(crate_name)
                 .and_then(|r| r.get(name));
             let Some(rename) = rename else {
-                out.push(grew("WORKFLOW_NAMED", &format!("{name} to {crate_name}")));
+                if !moved(name, was, crates) {
+                    out.push(grew("WORKFLOW_NAMED", &format!("{name} to {crate_name}")));
+                }
                 continue;
             };
             let refused = if !old.contains(&rename.was) {

@@ -62,6 +62,14 @@ pub struct WorkflowNamed {
     pub why: String,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CrateDeps {
+    pub deps: Vec<String>,
+    /// What the crate never takes, as the end of "It never takes".
+    pub never: String,
+}
+
 #[derive(Debug, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Renamed {
@@ -131,6 +139,8 @@ pub struct Crates {
     pub core_crates: Reasons,
     #[serde(rename = "OUTSIDE_CORE")]
     pub outside_core: Reasons,
+    #[serde(rename = "CRATE_DEPS")]
+    pub crate_deps: BTreeMap<String, CrateDeps>,
     #[serde(rename = "WORKFLOW_WORDS")]
     pub workflow_words: Reasons,
     #[serde(rename = "WORKFLOW_NAMED")]
@@ -242,6 +252,7 @@ claude = { free = false, why = "why" }
 [HARNESS_NAMED]
 "crates/h/src/lib.rs" = { names = ["claude"], why = "why" }
 [CORE_CRATES]
+[CRATE_DEPS]
 [OUTSIDE_CORE]
 [WORKFLOW_WORDS]
 [WORKFLOW_NAMED]

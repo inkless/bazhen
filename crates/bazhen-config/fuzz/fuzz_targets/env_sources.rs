@@ -1,6 +1,6 @@
 #![no_main]
 
-use bazhen_daemon::env_sources::{session_of, shell_of};
+use bazhen_config::env_sources::{session_of, shell_of};
 use libfuzzer_sys::fuzz_target;
 
 // Any text at all, as another program could print it: reading it never panics, a session read

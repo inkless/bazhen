@@ -16,7 +16,7 @@ use crate::keys::{self, KEYS_FILE};
 
 /// What checking the config file found.
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) struct Report {
+pub struct Report {
     path: String,
     found: bool,
     mistakes: Vec<Mistake>,
@@ -49,7 +49,7 @@ pub struct Mistake {
 }
 
 impl Report {
-    pub(crate) fn is_clean(&self) -> bool {
+    pub fn is_clean(&self) -> bool {
         self.mistakes.is_empty()
     }
 
@@ -108,7 +108,7 @@ fn in_one_line(message: &str) -> String {
 /// # Errors
 ///
 /// [`InvalidConfig`] when `--home` or `BAZHEN_HOME` isn't absolute, or the file can't be read.
-pub(crate) fn check(
+pub fn check(
     inputs: &Inputs,
     env: &dyn Fn(&str) -> Option<String>,
 ) -> Result<Report, InvalidConfig> {
@@ -261,7 +261,7 @@ fn start_of(root: &DeTable<'_>, table: &str, name: Option<&str>) -> Option<usize
 }
 
 /// The line, from 1, that the byte `at` is on.
-pub(crate) fn line(text: &str, at: usize) -> usize {
+pub fn line(text: &str, at: usize) -> usize {
     text.bytes().take(at).filter(|&b| b == b'\n').count() + 1
 }
 

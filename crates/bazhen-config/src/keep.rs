@@ -16,8 +16,6 @@ use jiff::{Timestamp, Zoned};
 use tokio::time::MissedTickBehavior;
 use tokio_util::sync::CancellationToken;
 
-use crate::layer::Skips;
-
 /// How often the files are looked through.
 const EVERY: Duration = Duration::from_mins(1);
 /// How long a file is left alone before it is copied, so one still being written isn't.
@@ -31,7 +29,7 @@ const DATE: &str = "{date}";
 
 /// When a file's version is kept.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum When {
+pub enum When {
     /// Each version, added to its day's file.
     Changed,
     /// Each day's last version.
@@ -60,7 +58,7 @@ impl Rule {
     /// # Errors
     ///
     /// Which of the two can't be used, and why.
-    pub(crate) fn new(files: &str, to: &str, when: When) -> Result<Self, (&'static str, String)> {
+    pub fn new(files: &str, to: &str, when: When) -> Result<Self, (&'static str, String)> {
         let mut folders: Vec<String> = files.split('/').map(str::to_owned).collect();
         let name = folders.pop().unwrap_or_default();
         if !is_plain(&name) || name.contains('*') || !folders.iter().all(|part| is_plain(part)) {
@@ -123,7 +121,7 @@ impl Rule {
 
 /// The file that the one at `path`, under the served folder, holds old versions of by one of
 /// `rules`. It is told by where it is and what it is called, whether or not that file is still there.
-pub(crate) fn copied_from(rules: &[Rule], path: &Path) -> Option<PathBuf> {
+pub fn copied_from(rules: &[Rule], path: &Path) -> Option<PathBuf> {
     let parts: Vec<&str> = path
         .iter()
         .map(|part| part.to_str())
@@ -143,7 +141,7 @@ pub(crate) fn copied_from(rules: &[Rule], path: &Path) -> Option<PathBuf> {
 
 /// Where `rules` put the old versions of the files directly in the folder at `folder`, under the
 /// served one: folders below it, each once.
-pub(crate) fn copies_beside(rules: &[Rule], folder: &Path) -> BTreeSet<PathBuf> {
+pub fn copies_beside(rules: &[Rule], folder: &Path) -> BTreeSet<PathBuf> {
     let at: Vec<&str> = folder.iter().filter_map(|part| part.to_str()).collect();
     let named = rules.iter().filter(|rule| among(&rule.folders, &at));
     named.map(|rule| rule.beside.clone()).collect()
@@ -182,7 +180,7 @@ type Seen = HashMap<PathBuf, (SystemTime, u64)>;
 /// Looks through the files under `root` now and every minute after until `stop`, by the rules
 /// `rules` answers each time, in no folder that `skips` leaves out, and says in the log what can't be
 /// kept, once for as long as it lasts.
-pub(crate) async fn every_minute(
+pub async fn every_minute(
     stop: CancellationToken,
     root: PathBuf,
     rules: impl Fn() -> Arc<[Rule]>,
@@ -387,6 +385,34 @@ fn within(len: usize, max: u64) -> io::Result<()> {
         return Err(io::Error::other(format!("it is over {max} bytes")));
     }
     Ok(())
+}
+
+/// Which folders are left out (`Layer::skips`), each told by its path below the folder served.
+#[derive(Clone)]
+pub struct Skips(Arc<dyn Fn(&Path) -> bool + Send + Sync>);
+
+impl Skips {
+    /// Those that `skips` says so of. It is asked of each folder a list comes by.
+    pub fn new(skips: impl Fn(&Path) -> bool + Send + Sync + 'static) -> Self {
+        Self(Arc::new(skips))
+    }
+
+    pub fn has(&self, folder: &Path) -> bool {
+        (self.0)(folder)
+    }
+}
+
+/// None.
+impl Default for Skips {
+    fn default() -> Self {
+        Self::new(|_| false)
+    }
+}
+
+impl std::fmt::Debug for Skips {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Skips").finish_non_exhaustive()
+    }
 }
 
 #[cfg(test)]

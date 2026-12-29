@@ -1021,7 +1021,7 @@ async fn listen(
     let_go(&shared, &tracker, startup, commands.as_ref()).await;
     start_layers(startup, &shared, &launcher, stop.token(), &tracker).await?;
     let allow = admitted(startup);
-    let url = format!("http://{}:{}", guard::LOOPBACK, startup.port);
+    let url = format!("http://{}:{}", port::LOOPBACK, startup.port);
     let web = web_state(&shared).await;
     say_whom_it_serves(
         startup,
@@ -1303,7 +1303,7 @@ mod tests {
     }
 
     async fn bind_http(startup: &Startup) -> TcpListener {
-        TcpListener::bind((guard::LOOPBACK, startup.port))
+        TcpListener::bind((port::LOOPBACK, startup.port))
             .await
             .unwrap()
     }
@@ -1678,7 +1678,7 @@ mod tests {
             config: &startup.settings,
             install: crate::holder::Install::None("no build".to_owned()),
             capture: &captured,
-            asks: Arc::new(crate::env::tests::Echo),
+            asks: Arc::new(crate::testing::Echo),
             live: live.clone(),
             hook: None,
             kept_cli: None,
@@ -2527,7 +2527,7 @@ mod tests {
             config: &startup.settings,
             install: crate::holder::Install::None("no build".to_owned()),
             capture: &captured,
-            asks: Arc::new(crate::env::tests::Echo),
+            asks: Arc::new(crate::testing::Echo),
             live: Live::new(InForce {
                 found: true,
                 launchers: gateway,
@@ -2732,7 +2732,7 @@ mod tests {
                 }
                 tokio::time::sleep(Duration::from_millis(if first { 60 } else { 5 })).await;
                 self.asking.fetch_sub(1, SeqCst);
-                crate::env::tests::Echo.ask(starter, whence, rules).await
+                crate::testing::Echo.ask(starter, whence, rules).await
             })
         }
 
@@ -2742,7 +2742,7 @@ mod tests {
             whence: crate::env::login::Whence,
             rules: &'a crate::env::EnvRules,
         ) -> bazhen_harness::BoxFuture<'a, crate::env::Terminal> {
-            crate::env::tests::Echo.terminal(starter, whence, rules)
+            crate::testing::Echo.terminal(starter, whence, rules)
         }
     }
 
@@ -2856,7 +2856,7 @@ mod tests {
 
     #[test]
     fn looks_again_over_what_bazhen_was_started_in_and_answers_as_a_refresh_does() {
-        let echo = Arc::new(crate::env::tests::Echo);
+        let echo = Arc::new(crate::testing::Echo);
         let started_in = [("HOME", "/h"), ("BAZHEN_HOME", "/b")];
         let (answers, envs) = looked_again("look-again", &started_in, echo, 1, &[]);
         let answer = &answers[0].1;
@@ -2875,7 +2875,7 @@ mod tests {
 
     #[test]
     fn changes_nothing_where_the_login_shell_gives_no_answer_to_looking_again() {
-        let echo = Arc::new(crate::env::tests::Echo);
+        let echo = Arc::new(crate::testing::Echo);
         let (answers, envs) = looked_again("look-again-hung", &[("HANGS", "1")], echo, 1, &[]);
         assert_eq!((answers[0].0, envs.len()), (503, 0));
         assert_eq!(
@@ -2914,7 +2914,7 @@ printf '{"is_error":false,"result":"%s %s"}' "${FROM_RC-none}" "${REFRESHED-none
             config: &startup.settings,
             install: crate::holder::Install::None("no build".to_owned()),
             capture: &captured,
-            asks: Arc::new(crate::env::tests::Echo),
+            asks: Arc::new(crate::testing::Echo),
             live: faked.live.clone(),
             hook: None,
             kept_cli: None,
@@ -2967,7 +2967,7 @@ printf '{"is_error":false,"result":"%s %s"}' "${FROM_RC-none}" "${REFRESHED-none
             config: &startup.settings,
             install: crate::holder::Install::None("no build".to_owned()),
             capture: &captured,
-            asks: Arc::new(crate::env::tests::Echo),
+            asks: Arc::new(crate::testing::Echo),
             live: faked.live.clone(),
             hook: None,
             kept_cli: None,

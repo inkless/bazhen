@@ -84,7 +84,7 @@ pub fn frozen_fixtures() -> Vec<Frozen> {
             "packages/protocol/fixtures/config/",
             "apps/daemon/src/config/fixture.ts",
             "config",
-            "crates/bazhen-daemon/src/config/fixture.rs's tests",
+            "crates/bazhen-config/src/config/fixture.rs's tests",
         ),
     ];
     out.extend(FROZEN_HOLDER_VERSIONS.iter().map(|version| Frozen {
@@ -494,7 +494,7 @@ mod tests {
         let config = recorded_why(
             "apps/daemon/src/config/fixture.ts",
             "config",
-            "crates/bazhen-daemon/src/config/fixture.rs's tests",
+            "crates/bazhen-config/src/config/fixture.rs's tests",
         );
         let core = recorded_why(
             "scripts/core-fixtures.ts",

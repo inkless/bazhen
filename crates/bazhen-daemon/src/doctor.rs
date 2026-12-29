@@ -731,7 +731,11 @@ pub(crate) async fn doctor(
                 open: reads.open_terminals()?,
                 starting: reads.starting_terminals()?,
             };
-            Ok((counts, of.launchers.started(reads)?))
+            Ok((
+                counts,
+                of.launchers
+                    .started(|name, digest| reads.launcher_started(name, digest))?,
+            ))
         })
         .await;
     let (counts, started) = match counts {

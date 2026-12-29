@@ -33,6 +33,10 @@ jobs:
     name: rust (macos, ${{ matrix.leg }})
     runs-on: macos-latest
     timeout-minutes: 30
+    env:
+      # Each leg builds from nothing and throws its build away. Without the state cargo keeps for a next
+      # build, a rustc takes less memory and less time.
+      CARGO_INCREMENTAL: 0
     strategy:
       fail-fast: false
       matrix:
@@ -80,22 +84,33 @@ jobs:
         run: |
           config=$(sudo tests/computers/mac-sshd.sh "$(id -un)")
           echo "BZ_SSH_CONFIG=$config" >> "$GITHUB_ENV"
-      # Cargo builds one job per core, and GitHub hands out two kinds of macOS runner: a 3-core,
-      # 7 GiB M1, where capped's 6G clamps to half the machine, 3.5 GiB, and a faster one with more
-      # cores and at least 8 GiB, where the cap is half the machine, up to 6 GiB. Three jobs on the
-      # small runner peaked at 3.2-3.5 GiB over 14 legs (capped rounds to 0.1, so a 3.5 is
-      # anywhere under 3.55), one of them killed at the cap; the faster runner's one leg peaked at
-      # 4.0 GiB of 6.0. The peak is bazhen-daemon's unit-test rustc, over 2 GiB and growing with
-      # the crate, plus the jobs beside it and cargo, nextest, xtask and make. Two jobs leave one
-      # job beside it, not two, about 0.5 GiB less: a peak of about 3.1 GiB, 11% under 3.5 GiB,
-      # derived from the 3-job peaks and not yet measured. A 2-job peak above 3.25 GiB is a leak
-      # or a crate grown, to look into, not a third job to drop.
+      # GitHub hands out two kinds of macOS runner: a 3-core, 7 GiB M1, where capped's 6G clamps to half
+      # the machine, 3.5 GiB, and a faster one with more cores and at least 8 GiB, where the cap is half
+      # the machine, up to 6 GiB. bazhen-daemon's unit-test rustc takes nearly all of the smaller cap by
+      # itself, and grows with the crate, so nothing may build beside it: with one job beside it the
+      # small runner peaked at 3.1-3.5 GiB over 28 legs, one of them stopped at the cap. So the tests
+      # are built in two parts, that rustc last, alone and on one job (scripts/build-rust-tests.sh),
+      # and without incremental state (CARGO_INCREMENTAL above). On a Linux machine, from nothing, that
+      # took the build from 3.6-3.7 GiB to 3.3, in no more time; all before the last part took 1.8. A
+      # peak above 3.3 GiB is a crate grown, to look into.
+      - if: matrix.partition
+        env:
+          CARGO_BUILD_JOBS: 2
+        run: make build-rust-tests
+      # All is built by now. A build here means the step above no longer builds what this one runs, and
+      # the memory it saves is gone: the leg fails, once its tests have run.
       - if: matrix.partition
         id: tests
+        shell: bash
         env:
           PARTITION: ${{ matrix.partition }}
           CARGO_BUILD_JOBS: 2
-        run: make test-rust-all ARGS="--partition $PARTITION"
+        run: |
+          make test-rust-all ARGS="--partition $PARTITION" 2>&1 | tee "$RUNNER_TEMP/tests.log"
+          if grep -E '^ *Compiling [^ ]+ v[0-9]' "$RUNNER_TEMP/tests.log"; then
+            echo "::error::make test-rust-all built what make build-rust-tests was to have built"
+            exit 1
+          fi
       # Each test's time in this slice. A leg whose tests passed must have written it; one whose
       # build failed has none to keep.
       - name: Check the tests wrote their times

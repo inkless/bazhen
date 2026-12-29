@@ -12,15 +12,21 @@ use bazhen_protocol::agents::{HarnessId, LauncherStarted, LaunchersResponse, Lis
 use bazhen_protocol::names::{Effort, LauncherName, ModelName};
 use sha2::{Digest as _, Sha256};
 
-use crate::agent_cli::Search;
-use crate::channel::reconnect::Kept;
 use crate::config::{NamedLauncher, NamedLaunchers};
 use crate::env::Env;
 use crate::private_dir::ensure_private_dir;
+use crate::search::Search;
+
+/// Where a server whose address only its start says was last reached, kept over the daemon's own
+/// restarts.
+pub trait Kept: Send + Sync {
+    fn read(&self) -> Option<String>;
+    fn write(&self, address: &str);
+}
 
 /// A harness's own program that is nowhere on the `PATH` agents start with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Unfound(OwnProgram);
+pub struct Unfound(OwnProgram);
 
 impl Unfound {
     fn what(self) -> String {
@@ -42,7 +48,7 @@ impl Unfound {
 
     /// What an agent is told, and what is kept for whoever reads it later. It names no command: an
     /// agent does what it reads, and the person's Bazhen isn't its to stop.
-    pub(crate) fn to_agent(self) -> String {
+    pub fn to_agent(self) -> String {
         format!(
             "{} Bazhen has to be restarted before it finds `{}`. Only the person can do that: ask \
              them.",
@@ -51,7 +57,7 @@ impl Unfound {
         )
     }
 
-    pub(crate) fn told(self, to_person: bool) -> String {
+    pub fn told(self, to_person: bool) -> String {
         if to_person {
             self.to_person()
         } else {
@@ -61,10 +67,10 @@ impl Unfound {
 }
 
 /// Whether a person has started each launcher as it is now.
-pub(crate) type Started = BTreeMap<LauncherName, LauncherStarted>;
+pub type Started = BTreeMap<LauncherName, LauncherStarted>;
 
 /// Each launcher, or why no agent can be started through it.
-pub(crate) struct Launchers {
+pub struct Launchers {
     named: BTreeMap<LauncherName, Result<Ready, String>>,
     problem: Option<String>,
     /// Whether agents start through the login shell, whose own `PATH` finds a command.
@@ -105,22 +111,22 @@ struct Ready {
 
 /// A launcher an agent can be started through now.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Found {
-    pub(crate) name: LauncherName,
-    pub(crate) launcher: Launcher,
+pub struct Found {
+    pub name: LauncherName,
+    pub launcher: Launcher,
     /// Of its name, tool and command: what a person who starts it says yes to.
-    pub(crate) digest: String,
+    pub digest: String,
     /// Whether its command finds a server on another computer, where its agents' sessions are.
-    pub(crate) remote: bool,
+    pub remote: bool,
     /// The model and the effort a new session starts on, where the launch names none.
-    pub(crate) model: Option<ModelName>,
+    pub model: Option<ModelName>,
     pub(crate) effort: Option<Effort>,
 }
 
 impl Found {
     /// What a new session starts on: the `model` and `effort` its launch names, else the launcher's
     /// own. Its effort was chosen for its model, so a launch that names another goes without.
-    pub(crate) fn starts_on(
+    pub fn starts_on(
         &self,
         model: Option<&ModelName>,
         effort: Option<&Effort>,
@@ -155,7 +161,7 @@ impl Launchers {
     /// The launchers `read` names, over the harnesses served, each tool's files written under
     /// `dir`. `env` is what was captured for agents, and `login` whether they start through the
     /// login shell.
-    pub(crate) fn new(
+    pub fn new(
         read: &NamedLaunchers,
         harnesses: &Harnesses,
         env: &Env,
@@ -214,9 +220,11 @@ impl Launchers {
         names.into_iter().filter(differs).cloned().collect()
     }
 
-    /// One named `name` that starts `tool` as `command` does, found wherever it is.
-    #[cfg(test)]
-    pub(crate) fn one(name: &str, tool: HarnessId, command: &[&str]) -> Self {
+    /// One named `name` that starts `tool` as `command` does, found wherever it is; none where
+    /// `name` can't be a launcher's.
+    #[cfg(feature = "testing")]
+    #[must_use]
+    pub fn one(name: &str, tool: HarnessId, command: &[&str]) -> Self {
         let read = NamedLauncher {
             tool,
             command: command.iter().map(|&word| word.to_owned()).collect(),
@@ -230,15 +238,19 @@ impl Launchers {
             files: "/files".to_owned(),
         };
         Self {
-            named: BTreeMap::from([(LauncherName::parse(name).unwrap(), Ok(ready))]),
+            named: LauncherName::parse(name)
+                .map(|name| (name, Ok(ready)))
+                .into_iter()
+                .collect(),
             login: true,
             ..Self::default()
         }
     }
 
     /// The same, its sessions on another computer, a new one there on `model`.
-    #[cfg(test)]
-    pub(crate) fn remote(mut self, model: Option<&str>) -> Self {
+    #[cfg(feature = "testing")]
+    #[must_use]
+    pub fn remote(mut self, model: Option<&str>) -> Self {
         for ready in self.named.values_mut().flatten() {
             ready.read.remote = true;
         }
@@ -246,8 +258,9 @@ impl Launchers {
     }
 
     /// The same, a new session on `model` at `effort`.
-    #[cfg(test)]
-    pub(crate) fn on(mut self, model: Option<&str>, effort: Option<&str>) -> Self {
+    #[cfg(feature = "testing")]
+    #[must_use]
+    pub fn on(mut self, model: Option<&str>, effort: Option<&str>) -> Self {
         for ready in self.named.values_mut().flatten() {
             ready.read.model = model.and_then(ModelName::parse);
             ready.read.effort = effort.and_then(Effort::parse);
@@ -256,8 +269,9 @@ impl Launchers {
     }
 
     /// The same, its command looked for on the `PATH` agents start with.
-    #[cfg(test)]
-    pub(crate) fn on_path(self) -> Self {
+    #[cfg(feature = "testing")]
+    #[must_use]
+    pub fn on_path(self) -> Self {
         Self {
             login: false,
             ..self
@@ -265,13 +279,13 @@ impl Launchers {
     }
 
     /// Looks commands up in `env` from now on, the agents' environment having been replaced.
-    pub(crate) fn look_in(&self, env: &Env) {
+    pub fn look_in(&self, env: &Env) {
         *self.search.lock().unwrap_or_else(PoisonError::into_inner) = Search::of(env);
     }
 
     /// Where the server of the launcher `name` is kept between the daemon's runs; none for one no
     /// agent can be started through.
-    pub(crate) fn kept(&self, name: &LauncherName) -> Option<Box<dyn Kept>> {
+    pub fn kept(&self, name: &LauncherName) -> Option<Box<dyn Kept>> {
         let ready = self.named.get(name)?.as_ref().ok()?;
         let (dir, uid) = &self.files;
         Some(Box::new(KeptServer {
@@ -280,14 +294,22 @@ impl Launchers {
         }))
     }
 
-    /// Whether a person has started each launcher that can be read as it is now.
-    pub(crate) fn started(&self, reads: bazhen_store::Reads<'_>) -> rusqlite::Result<Started> {
+    /// Whether a person has started each launcher that can be read as it is now, which `was_started`
+    /// says of one by its name and its digest.
+    ///
+    /// # Errors
+    ///
+    /// What `was_started` fails with.
+    pub fn started<E>(
+        &self,
+        was_started: impl Fn(&LauncherName, &str) -> Result<LauncherStarted, E>,
+    ) -> Result<Started, E> {
         let read = self
             .named
             .iter()
             .filter_map(|(name, entry)| Some((name, entry.as_ref().ok()?)));
         read.map(|(name, ready)| {
-            let started = reads.launcher_started(name, &digest(name, &ready.read))?;
+            let started = was_started(name, &digest(name, &ready.read))?;
             Ok((name.clone(), started))
         })
         .collect()
@@ -295,7 +317,7 @@ impl Launchers {
 
     /// Each launcher in `config.toml` by name, with why it can't start an agent now, if it can't,
     /// and what the file says of it, if that could be read.
-    pub(crate) fn listed(&self, started: &Started) -> LaunchersResponse {
+    pub fn listed(&self, started: &Started) -> LaunchersResponse {
         let launchers = self.named.iter().map(|(name, entry)| {
             let (read, problem) = match entry {
                 Ok(ready) => {
@@ -329,7 +351,12 @@ impl Launchers {
 
     /// The launcher `name`, to start an agent on `tool` through, or why none can be, in words an
     /// agent may read: its command is a person's to see.
-    pub(crate) fn find(&self, name: &LauncherName, tool: HarnessId) -> Result<Found, String> {
+    ///
+    /// # Errors
+    ///
+    /// Why none can be started: no launcher has that name, it starts another tool, or it
+    /// can't be used as it is.
+    pub fn find(&self, name: &LauncherName, tool: HarnessId) -> Result<Found, String> {
         let ready = match self.named.get(name) {
             Some(Ok(ready)) => ready,
             Some(Err(why)) => {
@@ -371,7 +398,11 @@ impl Launchers {
 
     /// The launcher `name`, whose sessions are on another computer, or why it is none that can be
     /// looked at.
-    pub(crate) fn elsewhere(&self, name: &LauncherName) -> Result<Found, String> {
+    ///
+    /// # Errors
+    ///
+    /// Why it is none: no launcher has that name, or its sessions are on this computer.
+    pub fn elsewhere(&self, name: &LauncherName) -> Result<Found, String> {
         if let Some(Ok(ready)) = self.named.get(name)
             && !ready.read.remote
         {
@@ -406,7 +437,7 @@ impl Launchers {
     /// Why an agent of `tool`, through no launcher, can't have started: its own program is nowhere
     /// on the `PATH` agents start with. None where it is there, or where only the login shell, or
     /// no `PATH`, can say.
-    pub(crate) fn unfound(&self, tool: HarnessId) -> Option<Unfound> {
+    pub fn unfound(&self, tool: HarnessId) -> Option<Unfound> {
         let own = own_program(tool);
         let search = self.search();
         if self.login || !search.has_path() || search.find(own.program).is_some() {
@@ -417,7 +448,7 @@ impl Launchers {
 
     /// Whether no agent can be started through anything: no harness's own program is found, as
     /// [`Self::unfound`] says, and `config.toml` names no launcher, not even one that can't be used.
-    pub(crate) fn finds_none(&self) -> bool {
+    pub fn finds_none(&self) -> bool {
         self.named.is_empty()
             && self.problem.is_none()
             && HarnessId::ALL
@@ -564,14 +595,7 @@ mod tests {
         }
 
         fn launchers(&self) -> Launchers {
-            let world = crate::harnesses::World {
-                hook: "/hook".to_owned(),
-                user_env: Env::new(),
-                home: "/home/u".to_owned(),
-                socket: "/run/b.sock".to_owned(),
-                agent_cli: None,
-            };
-            let harnesses = crate::harnesses::served(world, &self.read);
+            let harnesses = crate::testing::harnesses_with(&self.read);
             Launchers::new(
                 &self.read,
                 &harnesses,

@@ -28,6 +28,7 @@ axum = { version = "=0.8.9", default-features = false, features = [
 base64 = { version = "=0.22.1", default-features = false, features = ["std"] }
 bazhen-cgroup = { path = "crates/bazhen-cgroup" }
 bazhen-client = { path = "crates/bazhen-client" }
+bazhen-config = { path = "crates/bazhen-config" }
 bazhen-core = { path = "crates/bazhen-core" }
 bazhen-daemon = { path = "crates/bazhen-daemon" }
 bazhen-fs-trust = { path = "crates/bazhen-fs-trust" }

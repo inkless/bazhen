@@ -1,6 +1,6 @@
 #![no_main]
 
-use bazhen_daemon::config::{mistakes, parse_config, resolve_config};
+use bazhen_config::config::{mistakes, parse_config, resolve_config};
 use libfuzzer_sys::fuzz_target;
 
 const FILE: &str = "/home/u/.config/bazhen/config.toml";

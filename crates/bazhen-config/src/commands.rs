@@ -16,7 +16,7 @@ use crate::env::Env;
 
 /// Runs a harness's commands in `env`, and in it alone. It is what the login shell answered as Bazhen
 /// started, or since then as a person had Bazhen look again: never what `bazhen env refresh` brought.
-pub(crate) struct Commands {
+pub struct Commands {
     env: Mutex<Env>,
 }
 
@@ -30,24 +30,28 @@ impl std::fmt::Debug for Commands {
 }
 
 impl Commands {
-    pub(crate) fn new(env: Env) -> Self {
+    pub fn new(env: Env) -> Self {
         Self {
             env: Mutex::new(env),
         }
     }
 
-    pub(crate) fn env(&self) -> Env {
+    pub fn env(&self) -> Env {
         let env = self.env.lock().unwrap_or_else(PoisonError::into_inner);
         env.clone()
     }
 
     /// Runs in `env` each command that starts from now on; one that runs ends on what it began with.
-    pub(crate) fn replace(&self, env: Env) {
+    pub fn replace(&self, env: Env) {
         *self.env.lock().unwrap_or_else(PoisonError::into_inner) = env;
     }
 
     /// The command `argv` is in this environment.
-    pub(crate) fn command(&self, argv: &[String]) -> Result<Command, RunError> {
+    ///
+    /// # Errors
+    ///
+    /// `argv` names no command.
+    pub fn command(&self, argv: &[String]) -> Result<Command, RunError> {
         let Some((program, rest)) = argv.split_first() else {
             return Err(refused("no command was named".to_owned()));
         };
@@ -59,7 +63,11 @@ impl Commands {
 
 /// What a run given `timeout` printed, or why it has no answer. It names no program: a launcher's
 /// is the user's own, and what is said of its start names the launcher.
-pub(crate) fn output(
+///
+/// # Errors
+///
+/// The run didn't start, couldn't be waited for, or took longer than `timeout`.
+pub fn output(
     timeout: Duration,
     ran: Result<Ran, bazhen_host_guard::Error>,
 ) -> Result<Output, RunError> {

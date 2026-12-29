@@ -25,12 +25,13 @@ pub(crate) const SCHEMA: Guard = Guard {
 };
 
 /// The daemon's parts for tests, among them a runtime in memory and fake terminals, and tokio's
-/// `test-util`, which pauses its clock, that they lean on. Any feature named `testing` the
+/// `test-util`, which pauses its clock, that they lean on; and its settings' parts, which the
+/// daemon's own tests build them from. Any feature named `testing` the
 /// manifests turn on outside a dev-dependency is refused, a third-party crate's too, as is any
 /// forwarding to one: that fails safe, and no crate of the workspace has one.
 pub(crate) const TESTING: Guard = Guard {
     feature: "testing",
-    declarers: &["bazhen-daemon"],
+    declarers: &["bazhen-config", "bazhen-daemon"],
     builds: None,
     turns_on: Some(("tokio", "test-util")),
 };
@@ -303,6 +304,32 @@ mod tests {
                 )]
             );
         }
+    }
+
+    #[test]
+    fn finds_the_settings_testing_feature_wherever_a_shipped_build_would_get_it() {
+        let mut packages = clean();
+        packages.push(member(
+            "bazhen-config",
+            &json!({ "testing": [] }),
+            &json!([{ "name": "bazhen-config", "kind": "dev", "features": ["testing"] }]),
+        ));
+        assert_eq!(found(&packages), Vec::<String>::new());
+        packages.push(member(
+            "bazhen-daemon",
+            &json!({ "testing": ["bazhen-config/testing"] }),
+            &json!([{ "name": "bazhen-config", "kind": null, "features": ["testing"] }]),
+        ));
+        let tree = "bazhen-config v0.1.0 (/r/crates/bazhen-config)\n\
+                    bazhen-config feature \"testing\"\n";
+        assert_eq!(
+            [found(&packages), in_tree(tree)].concat(),
+            [
+                "bazhen-daemon's feature `testing` turns on `bazhen-config/testing`",
+                "bazhen-daemon turns on bazhen-config's `testing` in a normal dependency",
+                "the shipped build reaches bazhen-config feature \"testing\"",
+            ]
+        );
     }
 
     #[test]
