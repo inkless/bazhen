@@ -172,6 +172,12 @@ fn says_an_idle_agent_left_a_shell_running_and_again_once_the_daemon_has_restart
             "leave",
             &format!("[[fake:background:{LEFT_RUNNING}]]"),
         )?;
+        wait_within("the ask to run it", UP, || {
+            Ok(daemon.open_naming(LEFT_RUNNING)?.len() == 1)
+        })?;
+        for item in daemon.open_naming(LEFT_RUNNING)? {
+            daemon.answer(&item, "allow-leave", "allow")?;
+        }
         wait_within("the shell left running", UP, || {
             Ok(left(&daemon, &agent)?.as_ref() == Some(&shell))
         })?;

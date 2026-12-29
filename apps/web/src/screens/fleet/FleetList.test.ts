@@ -157,6 +157,22 @@ describe("FleetList", () => {
     expect(texts(".agent-line-delta")).toEqual(["12s", "4m"]);
   });
 
+  it("says what an idle agent has running in the background, and not what one at work has", () => {
+    const background = { running: 1, kind: "shell", jobs: 0, nextJobAt: null } as const;
+    const { texts } = draw({
+      agents: [
+        fleetLine("a", { activity: "idle", background }),
+        fleetLine("b", { background }),
+        fleetLine("c", { activity: "idle", background, needsYou: true }),
+      ],
+    });
+    expect(texts(".agent-line-word")).toEqual([
+      "idle, 1\u00a0shell running",
+      "working",
+      "needs you",
+    ]);
+  });
+
   it("says none runs only when it knows that none does", () => {
     const { show, texts } = draw({ agents: [] });
     const said = [texts("p")];

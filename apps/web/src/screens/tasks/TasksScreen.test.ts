@@ -48,6 +48,7 @@ const AGENT = {
   startPhase: null,
   remote: false,
   contextUsedPercent: null,
+  background: null,
   model: null,
   labels: { role: "worker" },
 };

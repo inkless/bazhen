@@ -51,7 +51,7 @@ const CARD = {
   starting: null,
   lastStartedAt: null,
 };
-const LIVE = { id: ID, activity: null, usage: null, listening: false };
+const LIVE = { id: ID, activity: null, usage: null, listening: false, background: null };
 const BODY = {
   fields: { observedCount: 9, attentionCount: 2, shellCount: 1 },
   lists: { agent: [CARD], live: [LIVE], shells: [], attention: [], observed: [] },

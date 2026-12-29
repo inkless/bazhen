@@ -5,7 +5,8 @@ import { type PresetBook, definitionOf } from "../../subjects/presets.ts";
 import { RenameAgentForm } from "../agent/RenameAgent.tsx";
 import { AgentLine } from "./AgentLine.tsx";
 import { useHeldOrder } from "./hold.ts";
-import { type FleetRow, changedAt, since } from "./line.ts";
+import { leftRunning } from "./background.ts";
+import { type FleetRow, changedAt, lampOf, since } from "./line.ts";
 import { useLineKeys } from "./line-keys.ts";
 import "./fleet.css";
 
@@ -115,6 +116,7 @@ export function FleetList({
                 line={line}
                 preset={definitionOf(line, lineProps.presets)}
                 delta={since(changedAt(line), lineProps.now)}
+                left={leftRunning(line.background, lampOf(line).word, lineProps.now)}
                 current={line.id === lineProps.current}
                 tabStop={line.id === keys.stop}
                 onOpen={lineProps.onOpen}

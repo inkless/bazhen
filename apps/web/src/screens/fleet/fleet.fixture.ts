@@ -27,6 +27,7 @@ export function fleetLine(id: string, over: Partial<FleetRow> = {}): FleetRow {
     stateChangedAt: ago(240),
     contextUsedPercent: 41,
     model: "Opus 5.6",
+    background: null,
     ...over,
   };
 }
@@ -39,7 +40,6 @@ export const wireAgent = (n: number, over: Partial<AgentListRow> = {}): AgentLis
   startOverdueAt: null,
   startPhase: null,
   remote: false,
-  background: null,
   ...over,
 });
 

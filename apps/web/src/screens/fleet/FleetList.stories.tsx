@@ -2,7 +2,7 @@ import { ShownOnce, type StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { RailLists } from "../../shell/RailLists.tsx";
 import { LEAD, presetDefinition } from "../../subjects/presets.fixture.ts";
-import { NOW, fleetLine } from "./fleet.fixture.ts";
+import { NOW, ago, fleetLine } from "./fleet.fixture.ts";
 import { FleetList, type Unpinned } from "./FleetList.tsx";
 
 export default { title: "Fleet list", component: FleetList } satisfies StoryMeta;
@@ -105,4 +105,38 @@ export const Renaming = () => (
       <List />
     </Rail>
   </ShownOnce>
+);
+
+type Left = NonNullable<ReturnType<typeof fleetLine>["background"]>;
+
+/** An idle agent that left something running, or waits for a job. */
+const idle = (id: string, left: Partial<Left>, over: Parameters<typeof fleetLine>[1] = {}) =>
+  fleetLine(id, {
+    activity: "idle",
+    headline: { text: "The suite runs in a container; I read its result next.", at: ago(720) },
+    stateChangedAt: ago(720),
+    background: { running: 0, kind: null, jobs: 0, nextJobAt: null, ...left },
+    ...over,
+  });
+
+const LEFT = [
+  idle("lark-lead", { jobs: 1, nextJobAt: ago(-900) }, { labels: { role: "lead" }, pinned: true }),
+  idle("lark-2", { running: 1, kind: "shell" }),
+  idle("lark-3", { running: 3, jobs: 1 }, { contextUsedPercent: 82, pinned: true }),
+  idle("lark-4", { jobs: 2, nextJobAt: ago(-86_400) }),
+  idle("the-longest-name-an-agent-was-ever-given", { running: 2, kind: "monitor" }),
+  idle("lark-6", { running: 1, kind: "shell" }, { remote: true, model: "some-model" }),
+  idle(
+    "lark-7",
+    { running: 1, kind: "shell" },
+    { model: "bedrock/anthropic.claude-opus-5-6-v1:0" },
+  ),
+  fleetLine("lark-8"),
+];
+
+/** Idle agents that go on by themselves: what each left running, or when its next job is due. */
+export const InTheBackground = () => (
+  <Rail drive={nothing}>
+    <List agents={LEFT} />
+  </Rail>
 );

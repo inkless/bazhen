@@ -80,6 +80,7 @@ const FLEET = {
         state: "running",
         activity: null,
         contextUsedPercent: null,
+        background: null,
         model: null,
         headline: null,
         labels: {},

@@ -17,6 +17,8 @@ export type AgentLineProps = {
   preset?: PresetDefinition | undefined;
   /** How long since it last said something new, as `since` writes it. */
   delta: string;
+  /** What it has in the background, to follow its word, as `leftRunning` says it. */
+  left?: string;
   /** The agent open in the centre. */
   current?: boolean;
   /** Whether Tab stops on it: one line of a list does, and the arrows reach the rest. */
@@ -28,10 +30,10 @@ export type AgentLineProps = {
 };
 
 /**
- * One agent in the fleet, at a glance: its lamp, its preset's icon if that has one, its name, how long
- * since it last said something new, its headline, its preset, that it works on another computer, the
- * model it runs on, and how full its context is.
- * Its button's label is the name it shows, then its state in words, so what a speech user reads off
+ * One agent in the fleet, at a glance: its lamp, its preset's icon if that has one, its name, its
+ * preset, that it works on another computer, how long since it last said something new, its headline,
+ * its state with what it left running, the model it runs on, and how full its context is.
+ * Its button's label is the name it shows, then that state in words, so what a speech user reads off
  * the line names it; the button stretches over the whole line, and the preset, the headline, the model
  * and the context are its description. The context in words is hidden, as the meter is named on its
  * own; a description still reads it.
@@ -41,6 +43,7 @@ export const AgentLine = memo(function AgentLine({
   line,
   preset,
   delta,
+  left = "",
   current = false,
   tabStop = true,
   onOpen,
@@ -69,17 +72,27 @@ export const AgentLine = memo(function AgentLine({
       <span className="agent-line-head">
         <Lamp state={lamp} />
         {preset !== undefined && <PresetIcon preset={preset} />}
-        <button
-          type="button"
-          className="agent-line-open"
-          tabIndex={tabStop ? 0 : -1}
-          aria-current={current ? "page" : undefined}
-          aria-label={`${saidAgent(line.label)}, ${word}`}
-          aria-describedby={described.length === 0 ? undefined : described.join(" ")}
-          onClick={() => onOpen?.(line.id)}
-        >
-          <span className="agent-line-title">{line.label}</span>
-        </button>
+        <span className="agent-line-who">
+          <button
+            type="button"
+            className="agent-line-open"
+            tabIndex={tabStop ? 0 : -1}
+            aria-current={current ? "page" : undefined}
+            aria-label={`${saidAgent(line.label)}, ${word}${left}`}
+            aria-describedby={described.length === 0 ? undefined : described.join(" ")}
+            onClick={() => onOpen?.(line.id)}
+          >
+            <span className="agent-line-title">{line.label}</span>
+          </button>
+          {presetName !== null && (
+            <span className="agent-line-preset">
+              <span>
+                <span id={`${id}-preset`}>{presetName}</span>
+              </span>
+            </span>
+          )}
+          {line.remote && <RemoteTag id={`${id}-remote`} />}
+        </span>
         {line.pinned && (
           <span className="agent-line-pin" id={`${id}-pinned`}>
             <Icon name="pin" size="sm" label="Pinned" />
@@ -112,29 +125,15 @@ export const AgentLine = memo(function AgentLine({
       <span className="agent-line-foot">
         <span className="agent-line-word" data-tone={LAMP_TONES[lamp]}>
           {word}
+          {left !== "" && <span className="agent-line-left">{left}</span>}
         </span>
-        {presetName !== null && (
-          <span className="agent-line-sub">
-            <span className="agent-line-part">
-              <span>
-                <span id={`${id}-preset`}>{presetName}</span>
-              </span>
-            </span>
-          </span>
-        )}
-        {line.remote && <RemoteTag id={`${id}-remote`} />}
         {(line.model !== null || context !== null) && (
           <span className="agent-line-figures">
-            {line.model !== null &&
-              (line.remote ? (
-                <span className="agent-line-part">
-                  <span id={`${id}-model`}>{line.model}</span>
-                </span>
-              ) : (
-                <span className="agent-line-model" id={`${id}-model`}>
-                  {line.model}
-                </span>
-              ))}
+            {line.model !== null && (
+              <span className="agent-line-model" id={`${id}-model`}>
+                {line.model}
+              </span>
+            )}
             {context !== null && (
               <span className="agent-line-context">
                 <span hidden id={`${id}-context`}>

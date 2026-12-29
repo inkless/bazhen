@@ -344,7 +344,7 @@ describe("RailFleet and the roles", () => {
       [...element.querySelectorAll(".agent-line")].map(
         (line) => line.querySelectorAll(".preset-icon").length,
       ),
-      [...element.querySelectorAll(".agent-line-sub")].map((sub_) => sub_.textContent),
+      [...element.querySelectorAll(".agent-line-preset")].map((preset) => preset.textContent),
     ];
     act(() => fake.view(sub("agents"), fleetBody(LED)));
     await act(async () => undefined);

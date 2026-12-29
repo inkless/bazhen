@@ -27,8 +27,8 @@ function named(line: FleetLine) {
   return said;
 }
 
-/** What each of `parts` of a line says: its title and what its foot says after its state, unless given. */
-function texts(props: AgentLineProps, parts = [".agent-line-title", ".agent-line-sub"]) {
+/** What each of `parts` of a line says: its title and its preset, unless given. */
+function texts(props: AgentLineProps, parts = [".agent-line-title", ".agent-line-preset"]) {
   const container = document.createElement("div");
   const root = createRoot(container);
   act(() => root.render(createElement(AgentLine, props)));
@@ -81,6 +81,24 @@ describe("AgentLine", () => {
     const [, remote] = String(attribute(markup, "aria-describedby")).split(" ");
     expect(markup).toContain(`<span class="remote-tag" id="${remote}">remote</span>`);
     expect(draw(fleetLine("lark-3"))).not.toContain("remote");
+  });
+
+  it("says its preset and that it is remote beside its name, not under it", () => {
+    const [who, foot] = texts({ line: fleetLine("lark-3", { remote: true }), delta: "12s" }, [
+      ".agent-line-who",
+      ".agent-line-foot",
+    ]);
+    expect(who).toBe("@lark-3Workerremote");
+    expect(foot).not.toMatch(/Worker|remote/);
+  });
+
+  it("says what it left running after its state, to a screen reader too", () => {
+    const line = fleetLine("lark-3", { activity: "idle" });
+    const props = { line, delta: "12s", left: ", 1 shell running" };
+    expect(texts(props, [".agent-line-word"])).toEqual(["idle, 1 shell running"]);
+    expect(renderToStaticMarkup(createElement(AgentLine, props))).toContain(
+      'aria-label="agent lark-3, idle, 1 shell running"',
+    );
   });
 
   it("draws a pin, which its description says first, while it is pinned", () => {
