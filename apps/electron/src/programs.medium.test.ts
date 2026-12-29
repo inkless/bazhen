@@ -104,7 +104,8 @@ describe("putting an app's programs on this computer", () => {
     const folder = await put(carried("a"), places, V);
     const came = await replace(folder, `${folder}.new`).catch(String);
     expect(came).toMatch(/^Error: ENOENT/);
-    expect([there(), said(folder)]).toEqual([[V], "bazhen a"]);
+    expect(there()).toEqual([V]);
+    expect(said(folder)).toBe("bazhen a");
   });
 
   it("leaves nothing half made where it fails", async () => {
@@ -199,7 +200,7 @@ describe("the command in ~/.local/bin", () => {
     const before = join(places.root, "0.0.9", "bazhen");
     symlinkSync(before, places.command);
     writeFileSync(fresh, "the person's");
-    const came = await link(places).catch(String);
+    const came = await link(places).then(() => "linked", String);
     expect(came).toMatch(/^Error: EEXIST/);
     expect([readFileSync(fresh, "utf8"), readlinkSync(places.command)]).toEqual([
       "the person's",
