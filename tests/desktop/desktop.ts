@@ -262,6 +262,8 @@ export interface Launcher {
   other(destination: string, computer: Elsewhere): void;
   /** What the app said to the other computers so far, each line as it was. */
   toldOthers(): string;
+  /** The person's home folder. */
+  readonly home: string;
   /** The folder the app keeps its data in. */
   readonly data: string;
   /**
@@ -366,6 +368,7 @@ export const test = playwrightTest.extend<DesktopOptions & { desktop: Launcher }
         writeFileSync(join(bin, `${destination}.json`), JSON.stringify(computer));
       },
       toldOthers: () => readFileSync(join(bin, "said"), "utf8"),
+      home,
       data: join(home, "config", "Bazhen"),
       stopDaemon,
       async launch(page, program) {
@@ -461,6 +464,24 @@ async function desktop(app: ElectronApplication, page: Page): Promise<Desktop> {
     counts: async () => (await recorded()).counts,
     pagePid: () => app.evaluate(({ webContents }) => webContents.fromId(1)?.getOSProcessId() ?? 0),
   };
+}
+
+/** Picks an item as the menu on a Mac does, which isn't there on the system the tests run on. */
+export const pick = (app: ElectronApplication, what: string) =>
+  app.evaluate(({ app: electronApp }, picked) => {
+    const events: NodeJS.EventEmitter = electronApp;
+    events.emit("bazhen-picked", picked);
+  }, what);
+/** Has the test press OK in the app's boxes, and gives what they said so far. */
+export async function boxes(app: ElectronApplication) {
+  await app.evaluate(({ dialog }) => {
+    globalThis.went = [];
+    dialog.showMessageBox = (_window: unknown, options?: { message: string; detail?: string }) => {
+      globalThis.went.push(`${options?.message} ${options?.detail}`);
+      return Promise.resolve({ response: 0, checkboxChecked: false });
+    };
+  });
+  return () => app.evaluate(() => globalThis.went);
 }
 
 /** Where a session's windows open, as the servers in playwright.config.ts said. */

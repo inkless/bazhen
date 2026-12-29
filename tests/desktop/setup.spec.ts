@@ -1,0 +1,478 @@
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  readlinkSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { createServer } from "node:http";
+import { join } from "node:path";
+import type { Page } from "@playwright/test";
+import {
+  type Launcher,
+  type StandIn,
+  boxes,
+  expect,
+  pick,
+  standIn,
+  test as desktopTest,
+} from "./desktop.ts";
+
+const ABSENT = "Bazhen isn't running on this computer.";
+const REFUSED = "Another Bazhen has this data folder: /home/ada/.local/share/bazhen.";
+const V = "0.1.0";
+const FILES = [
+  "bazhen",
+  "bazhen-daemon",
+  "bazhen-holder",
+  "bazhen-hook",
+  "install.json",
+  "licences.txt",
+];
+
+/** What a start of the stand-in for `bazhen` comes to. */
+interface Come {
+  /** What it says for a person, at once. */
+  readonly said?: string;
+  /** What of its answer isn't as usual; null has it fail. */
+  readonly answer?: object | null;
+  /** It ends only as the test says. */
+  readonly waits?: boolean;
+}
+
+/** `bazhen` on the test's computer, which starts nothing: the test runs what the app then finds. */
+class Programs {
+  readonly root: string;
+  readonly command: string;
+  readonly #desktop: Launcher;
+  readonly #plan: string;
+
+  constructor(desktop: Launcher) {
+    this.#desktop = desktop;
+    this.root = join(desktop.home, ".local/share/bazhen-app");
+    this.command = join(desktop.home, ".local/bin/bazhen");
+    this.#plan = join(desktop.home, "plan");
+    mkdirSync(this.#plan);
+    writeFileSync(join(this.#plan, "ran"), "");
+    writeFileSync(join(this.#plan, "ended"), "");
+  }
+
+  /** Has the starts to come go as `comes`, one after the other. */
+  come(...comes: Come[]): void {
+    for (const [at, { said = "", answer = {}, waits = false }] of comes.entries()) {
+      const file = (name: string) => join(this.#plan, `${at + 1}.${name}`);
+      const socket = join(this.#desktop.home, "run/bazhen/bazhen.sock");
+      const told = { socket, page: "http://127.0.0.1:1", already: false, ...answer };
+      writeFileSync(file("said"), said);
+      writeFileSync(file("answer"), answer === null ? "" : `${JSON.stringify(told)}\n`);
+      writeFileSync(file("code"), answer === null ? "1" : "0");
+      if (!waits) this.go(at + 1);
+    }
+  }
+
+  /** Has the start that is the `nth` end. */
+  go(nth: number): void {
+    writeFileSync(join(this.#plan, `${nth}.go`), "");
+  }
+
+  /** The starts so far, each as it was called. */
+  readonly ran = () => this.#lines("ran");
+  /** The starts that came to their end. */
+  readonly ended = () => this.#lines("ended").length;
+
+  #lines(name: string) {
+    return readFileSync(join(this.#plan, name), "utf8").split("\n").slice(0, -1);
+  }
+
+  /** Puts an install in `folder`. */
+  #put(folder: string) {
+    mkdirSync(folder, { recursive: true });
+    for (const name of FILES) {
+      writeFileSync(join(folder, name), name);
+      chmodSync(join(folder, name), 0o755);
+    }
+    writeFileSync(
+      join(folder, "bazhen"),
+      `#!/bin/sh
+[ "$1" = --version ] && { echo "bazhen ${V}"; exit 0; }
+cd "${this.#plan}"
+echo "$0 $*" >> ran
+n=$(wc -l < ran)
+cat "$n.said" >&2
+while [ ! -e "$n.go" ]; do sleep 0.05; done
+cat "$n.answer"
+echo "$n" >> ended
+exit "$(cat "$n.code")"
+`,
+    );
+  }
+
+  /** Has the app have set Bazhen up here before. */
+  installed(): void {
+    this.#put(join(this.root, V));
+    symlinkSync(V, join(this.root, "current"));
+  }
+
+  /** Installs an app that brings programs along, and gives its program. */
+  carried(): string {
+    const app = join(this.#desktop.installer("install"), "bazhen-desktop");
+    this.#put(join(app, "resources/bazhen"));
+    return join(app, "bazhen-desktop");
+  }
+}
+
+const servers: { close(): Promise<void> }[] = [];
+const test = desktopTest.extend<{ programs: Programs; server: StandIn }>({
+  programs: async ({ desktop }, use) => {
+    await use(new Programs(desktop));
+  },
+  server: async ({ desktop }, use) => {
+    const server = await standIn();
+    await use(server);
+    // It has the app's connections, which end with this.
+    await desktop.stopDaemon();
+    await server.close();
+  },
+});
+test.afterEach(async () => {
+  for (const server of servers.splice(0)) await server.close();
+});
+
+const says = (page: Page, name: string) =>
+  expect(page.getByRole("heading", { name, exact: true })).toBeVisible({ timeout: 20_000 });
+const press = (page: Page, name: string) => page.getByRole("link", { name, exact: true }).click();
+const box = (page: Page) => page.getByRole("checkbox", { name: "Also as bazhen in the terminal" });
+
+test("sets Bazhen up where there is none, with its command, and opens its page", async ({
+  desktop,
+  programs,
+  server,
+}) => {
+  programs.come({ waits: true });
+  const { page } = await desktop.launch(undefined, programs.carried());
+  await says(page, "Set up Bazhen");
+  await expect(box(page)).toBeChecked();
+  expect([existsSync(programs.root), programs.ran()]).toEqual([false, []]);
+
+  await press(page, "Set up");
+  await says(page, "Starting Bazhen…");
+  await desktop.daemon(server.origin);
+  programs.go(1);
+  await says(page, "Stand-in");
+  expect(programs.ran()).toEqual([`${programs.root}/${V}/bazhen start --login-env`]);
+  expect(readdirSync(programs.root).toSorted()).toEqual([V, "current"]);
+  expect(readdirSync(join(programs.root, V)).toSorted()).toEqual(FILES);
+  expect(readlinkSync(programs.command)).toBe(`${programs.root}/current/bazhen`);
+});
+
+test("leaves the command out once its box is empty, by the keyboard too", async ({
+  desktop,
+  programs,
+}) => {
+  programs.come({ waits: true });
+  const { page } = await desktop.launch(undefined, programs.carried());
+  await says(page, "Set up Bazhen");
+  await box(page).press("Space");
+  await expect(box(page)).not.toBeChecked();
+  await expect(page.getByRole("link")).toHaveCount(1);
+  await page.getByRole("link", { name: "Set up", exact: true }).press("Enter");
+  await says(page, "Starting Bazhen…");
+  expect([existsSync(programs.root), existsSync(programs.command)]).toEqual([true, false]);
+  programs.go(1);
+});
+
+test("says why it couldn't be set up, and does so once that is mended", async ({
+  desktop,
+  programs,
+  server,
+}) => {
+  programs.come({ waits: true });
+  const program = programs.carried();
+  // A file where a folder has to be: a folder that may not be written stops no one who is root.
+  mkdirSync(join(desktop.home, ".local"));
+  writeFileSync(join(desktop.home, ".local/share"), "");
+  const { page } = await desktop.launch(undefined, program);
+  await press(page, "Set up");
+  await says(page, "Bazhen couldn't be set up.");
+  await expect(page.getByRole("group", { name: "What it said" })).toContainText(".local/share");
+  await expect(box(page)).toBeChecked();
+  expect(programs.ran()).toEqual([]);
+
+  rmSync(join(desktop.home, ".local/share"));
+  await press(page, "Try again");
+  await says(page, "Starting Bazhen…");
+  await desktop.daemon(server.origin);
+  programs.go(1);
+  await says(page, "Stand-in");
+  expect(existsSync(programs.command)).toBe(true);
+});
+
+test("starts its own install as it is opened, and opens what runs then", async ({
+  desktop,
+  programs,
+  server,
+}) => {
+  programs.installed();
+  programs.come({ waits: true });
+  const { page } = await desktop.launch();
+  await says(page, "Starting Bazhen…");
+  await expect(page.getByText("Your login shell is asked")).toBeVisible();
+  await expect.poll(programs.ran).toEqual([`${programs.root}/${V}/bazhen start --login-env`]);
+  await desktop.daemon(server.origin);
+  programs.go(1);
+  await says(page, "Stand-in");
+  expect(await page.evaluate(() => history.length)).toBe(1);
+});
+
+test("goes by the socket that the start names", async ({ desktop, programs, server }) => {
+  const elsewhere = join(desktop.home, "elsewhere.sock");
+  const daemon = createServer((_asked, answer) => {
+    const daemonId = `host_${"0".repeat(32)}`;
+    answer.end(JSON.stringify({ status: "ok", v: 1, page: server.origin, daemonId }));
+  });
+  await new Promise<void>((resolve) => void daemon.listen(elsewhere, resolve));
+  servers.push({
+    async close() {
+      daemon.closeAllConnections();
+      await new Promise((resolve) => daemon.close(resolve));
+    },
+  });
+  programs.installed();
+  programs.come({ answer: { socket: elsewhere } });
+  const { page } = await desktop.launch();
+  await says(page, "Stand-in");
+});
+
+test("opens the Bazhen that runs, and starts none", async ({ desktop, programs, server }) => {
+  programs.installed();
+  const { page } = await desktop.launch(server.origin);
+  await says(page, "Stand-in");
+  await page.waitForTimeout(3_000);
+  expect(programs.ran()).toEqual([]);
+});
+
+test("starts none by itself once it is open, and one as the person presses for it", async ({
+  desktop,
+  programs,
+  server,
+}) => {
+  programs.installed();
+  programs.come({});
+  const { page } = await desktop.launch(server.origin);
+  await says(page, "Stand-in");
+  await desktop.stopDaemon();
+  await says(page, ABSENT);
+  // Time for the app to look twice more.
+  await page.waitForTimeout(5_000);
+  expect(programs.ran()).toEqual([]);
+
+  await desktop.daemon(server.origin);
+  await desktop.stopDaemon();
+  await press(page, "Start Bazhen");
+  await expect.poll(programs.ran).toHaveLength(1);
+  await desktop.daemon(server.origin);
+  await says(page, "Stand-in");
+});
+
+test("tries once more where another start came first, and opens the Bazhen that runs", async ({
+  desktop,
+  programs,
+  server,
+}) => {
+  programs.installed();
+  programs.come({ said: REFUSED, answer: null }, { answer: { already: true }, waits: true });
+  const { page } = await desktop.launch();
+  await expect(page.getByText("Trying once more…")).toBeVisible();
+  await expect(page.getByText(REFUSED)).toBeVisible();
+  await desktop.daemon(server.origin);
+  programs.go(2);
+  await says(page, "Stand-in");
+  expect(programs.ran()).toHaveLength(2);
+});
+
+test("says why it didn't start, word for word, and tries again as the person presses", async ({
+  desktop,
+  programs,
+  server,
+}) => {
+  const last = "BAZHEN_HOME must be an absolute path, not <b>rel</b>";
+  programs.installed();
+  programs.come({ said: "the first", answer: null }, { said: last, answer: null }, { waits: true });
+  const { page } = await desktop.launch();
+  await says(page, "Bazhen didn't start.");
+  await expect(page.getByRole("group", { name: "What it said" })).toHaveText(last);
+  // It is no opening, so it stays at that.
+  await page.waitForTimeout(3_000);
+  expect(programs.ran()).toHaveLength(2);
+
+  await press(page, "Try again");
+  await says(page, "Starting Bazhen…");
+  await desktop.daemon(server.origin);
+  programs.go(3);
+  await says(page, "Stand-in");
+});
+
+test("opens a Bazhen that answers after its start was given up", async ({
+  desktop,
+  programs,
+  server,
+}) => {
+  const late = { said: "bazhen did not start within 120 s", answer: null };
+  programs.installed();
+  programs.come(late, late);
+  const { page } = await desktop.launch();
+  await says(page, "Bazhen didn't start.");
+  await desktop.daemon(server.origin);
+  await says(page, "Stand-in");
+});
+
+test("tells what the login shell's silence means before it opens Bazhen", async ({
+  desktop,
+  programs,
+  server,
+}) => {
+  const warning = "warning: your login shell (/bin/bash) gave no environment";
+  programs.installed();
+  programs.come({ said: warning, answer: { failed: "it didn't answer within 10 s" } });
+  const { page } = await desktop.launch();
+  await says(page, "Your login shell gave no answer.");
+  await desktop.daemon(server.origin);
+  await expect(page.getByRole("group", { name: "What it said" })).toHaveText(warning);
+  // It is there to be read, though Bazhen answers.
+  await page.waitForTimeout(5_000);
+  await press(page, "Open Bazhen");
+  await says(page, "Stand-in");
+});
+
+test("leaves a start alone as it is quit", async ({ desktop, programs }) => {
+  programs.installed();
+  programs.come({ said: "still at it", waits: true });
+  const { app } = await desktop.launch();
+  await expect.poll(programs.ran).toHaveLength(1);
+  await app.close();
+  expect(programs.ended()).toBe(0);
+  programs.go(1);
+  await expect.poll(programs.ended).toBe(1);
+});
+
+test("offers nothing where it brings no programs, and asks no login shell", async ({
+  desktop,
+  programs,
+}) => {
+  const asked = join(desktop.home, "asked");
+  for (const file of [".profile", ".bash_profile", ".zprofile"]) {
+    writeFileSync(join(desktop.home, file), `: > "${asked}"\n`);
+  }
+  const { page } = await desktop.launch();
+  await says(page, ABSENT);
+  await expect(page.getByText("bazhen start", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link")).toHaveCount(0);
+  await page.waitForTimeout(3_000);
+  expect([existsSync(asked), programs.ran()]).toEqual([false, []]);
+});
+
+test("has the menu say what is so, and its Reload Page start none", async ({
+  desktop,
+  programs,
+  server,
+}) => {
+  programs.installed();
+  const { app, page } = await desktop.launch(server.origin);
+  await says(page, "Stand-in");
+  await desktop.stopDaemon();
+  await says(page, ABSENT);
+  const said = await boxes(app);
+  await pick(app, "config.reload");
+  await expect.poll(said).toEqual([`${ABSENT} config.toml wasn't reloaded.`]);
+  await pick(app, "page.reload");
+  await page.waitForTimeout(3_000);
+  await says(page, ABSENT);
+  expect(programs.ran()).toEqual([]);
+});
+
+/** What a page that asks for `url` is given; `link` is a page whose link asks for it by itself. */
+interface Asked {
+  readonly url: string;
+  readonly link: string;
+  /** What sends whoever asks it on to `url`. */
+  readonly sender: string;
+}
+/** Each way for a page to ask, which runs in it. */
+const WAYS: Readonly<Record<string, (asked: Asked) => void>> = {
+  "a link": ({ link }) => {
+    document.body.insertAdjacentHTML("beforeend", link);
+    document.querySelector<HTMLAnchorElement>("a:last-of-type")?.click();
+  },
+  "a window": ({ url }) => void open(url),
+  "its address": ({ url }) => location.assign(url),
+  "a redirect": ({ sender }) => location.assign(sender),
+  "a form": ({ url }) => {
+    document.body.insertAdjacentHTML("beforeend", `<form action="${url}"></form>`);
+    document.querySelector("form")?.submit();
+  },
+  "a form that posts": ({ url }) => {
+    document.body.insertAdjacentHTML("beforeend", `<form method="post" action="${url}"></form>`);
+    document.querySelector("form")?.submit();
+  },
+  "a frame": ({ url }) => {
+    document.body.insertAdjacentHTML("beforeend", `<iframe src="${url}"></iframe>`);
+  },
+  "a link in a frame, for the whole window": ({ link }) => {
+    const frame = document.createElement("iframe");
+    frame.srcdoc = `${link}<script>document.links[0].click()</script>`;
+    document.body.append(frame);
+  },
+  "a frame made as the app's own page": ({ link }) => {
+    const frame = document.createElement("iframe");
+    const html = `${link}<script>document.links[0].click()</script>`;
+    frame.src = `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
+    document.body.append(frame);
+  },
+  "a page made as the app's own": ({ link }) => {
+    const html = `${link}<script>document.links[0].click()</script>`;
+    location.assign(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+  },
+};
+
+for (const [way, ask] of Object.entries(WAYS)) {
+  test(`takes none of what it offers from Bazhen's page, by ${way}`, async ({
+    desktop,
+    programs,
+    server,
+  }) => {
+    const sends = createServer((request, response) => {
+      response.writeHead(302, { location: `bazhen-app:${request.url?.slice(1)}` }).end();
+    });
+    await new Promise<void>((resolve) => void sends.listen(0, "127.0.0.1", resolve));
+    servers.push({
+      async close() {
+        sends.closeAllConnections();
+        await new Promise((resolve) => sends.close(resolve));
+      },
+    });
+    const at = sends.address();
+    const port = typeof at === "object" ? at?.port : undefined;
+    programs.come({});
+    const { page } = await desktop.launch(undefined, programs.carried());
+    // The app offered it a moment ago.
+    await says(page, "Set up Bazhen");
+    await desktop.daemon(server.origin);
+    for (const what of ["start", "open", "set-up", "set-up-linked"]) {
+      await says(page, "Stand-in");
+      const url = `bazhen-app:${what}`;
+      await page.evaluate(ask, {
+        url,
+        link: `<a href="${url}" target="_top">press</a>`,
+        sender: `http://127.0.0.1:${port}/${what}`,
+      });
+      await page.waitForTimeout(500);
+      // Some of them take the page away, and the app opens it again.
+    }
+    await says(page, "Stand-in");
+    expect([programs.ran(), existsSync(programs.root)]).toEqual([[], false]);
+  });
+}

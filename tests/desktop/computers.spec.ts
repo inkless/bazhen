@@ -7,7 +7,9 @@ import {
   type Launcher,
   type StandIn,
   VERSION,
+  boxes,
   expect,
+  pick,
   standIn,
   test,
 } from "./desktop.ts";
@@ -1552,23 +1554,6 @@ const TAKES = `<script>
 /** What the pages took so far. */
 const taken = (...pages: Page[]) =>
   Promise.all(pages.map((page) => readIn(page, () => globalThis.picked)));
-/** Picks an item as the menu on a Mac does, which isn't there on the system the tests run on. */
-const pick = (app: ElectronApplication, what: string) =>
-  app.evaluate(({ app: electronApp }, picked) => {
-    const events: NodeJS.EventEmitter = electronApp;
-    events.emit("bazhen-picked", picked);
-  }, what);
-/** Has the test press OK in the app's boxes, and gives what they said so far. */
-async function boxes(app: ElectronApplication) {
-  await app.evaluate(({ dialog }) => {
-    globalThis.went = [];
-    dialog.showMessageBox = (_window: unknown, options?: { message: string; detail?: string }) => {
-      globalThis.went.push(`${options?.message} ${options?.detail}`);
-      return Promise.resolve({ response: 0, checkboxChecked: false });
-    };
-  });
-  return () => app.evaluate(() => globalThis.went);
-}
 /** How often `server` was asked for its page. */
 const loads = ({ asked }: StandIn) => asked.filter((url) => url === "/").length;
 
