@@ -465,6 +465,16 @@ const SPECS: [(&str, &str, &[Param], &[&str]); 22] = [
              as Not yet: I ask again on Monday; end the one you recommend with (recommended); they \
              can always answer in their own words",
             ),
+            option(
+                "page",
+                Text,
+                false,
+                "in place of option, for several decisions that belong together: the whole path of an .html \
+             file in your task's folder, or your project's, that asks them; an element with \
+             data-decision=\"the question\" asks, and two to six after it, each with \
+             data-option=\"the answer: what it means\", are its answers, written as for option; the human \
+             answers on the page",
+            ),
         ],
         &[],
     ),

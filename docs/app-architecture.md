@@ -730,6 +730,15 @@ time, and an unchanged one only once, but one that was too slow again after a mi
 something else by then has nothing sent. The message says which words are the page's and which the
 human's, and the page's stay one line each inside the quotes.
 
+An agent asks about such a page with `bazhen inbox escalate --page` (`asked_pages.rs` of `bazhen-work`).
+What the page asked, and which of it is answered, is kept beside the question in Needs you until that
+closes, never the answers. Each send reads the page again and counts for every open question about it:
+a decision is the same only word for word. A question closes once all the page asks is answered, by
+that send, or by the person where what was open is gone from the page (`POST /v1/notebook-answers/close`);
+never because a file changed. The card reads `work.asked_pages`. The panel reads the open questions with
+the decisions, and while there are any, it takes as answered what counts for each of them (`knownBy` in
+`answering.ts`), so an answer sent from another device shows here too.
+
 The app puts a number beside each decision in the page and a ring before each answer (`marks.ts`), as
 links of its own that the browser blocks and tells it of. Chromium empties a frame as it blocks a link
 in it, so there each opens in a hidden frame of its own, which shows the press by being empty until

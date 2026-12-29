@@ -1,13 +1,16 @@
 //! `POST /v1/escalations`: an agent's question or problem, put in the human's inbox; and
 //! `POST /v1/escalations/{id}/withdraw`: the agent takes it back.
 
+use std::path::Path;
+use std::sync::Arc;
+
 use axum::Extension;
 use axum::body::Bytes;
 use axum::extract::State;
 use axum::response::Response;
 use bazhen_core::task::{Refusal, TaskRefused};
 use bazhen_daemon::layer::{
-    Caller, LayerTx, PathId, RouteCore, SUMMARY_MAX, Undelivered, length, printable,
+    Caller, Folders, LayerTx, PathId, RouteCore, SUMMARY_MAX, Undelivered, length, printable,
     printable_lines,
 };
 use bazhen_protocol::edge::edge;
@@ -16,11 +19,14 @@ use bazhen_protocol::mail::{
     AnswerOption, AskedQuestion, DismissAttentionRequest, DismissAttentionResponse,
 };
 use bazhen_protocol::tasks::{EscalateRequest, EscalateResponse};
-use bazhen_protocol::text::{RECOMMENDED, recommended};
+use bazhen_protocol::text::{RECOMMENDED, literal, recommended};
 use serde::Serialize;
 
 use super::{Granting, answer, check_caller, once_in};
+use crate::asked_pages::{asked_of, only_once};
 use crate::attention::{ESCALATION, fell};
+use crate::page_decisions::{Asking, Asks, is_page};
+use crate::store::asked_pages::{self, AskedDecision, AskedPage};
 
 /// The most UTF-16 units the first line of a question may be: it is the question's title.
 pub(crate) const TITLE_MAX: usize = 120;
@@ -41,42 +47,83 @@ struct KeptEscalate<'a> {
     /// Left out where there are none, as in every question kept before there were any.
     #[serde(skip_serializing_if = "<[String]>::is_empty")]
     options: &'a [String],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    page: Option<&'a str>,
 }
 
 /// `POST /v1/escalations`: puts an agent's question in the human's inbox. Only an agent escalates; the human has nobody to escalate to. It sends
 /// no mail, so it answers on a daemon that runs no agents.
 pub(crate) async fn escalate(
-    State(core): State<RouteCore>,
+    State(asking): State<Asking>,
     Extension(caller): Extension<Caller>,
     body: Bytes,
 ) -> Response {
-    answer(escalated(&core, &caller, &body).await)
+    answer(escalated(&asking, &caller, &body).await)
 }
 
 async fn escalated(
-    core: &RouteCore,
+    asking: &Asking,
     caller: &Caller,
     body: &[u8],
 ) -> Result<EscalateResponse, Granting> {
     let req = edge::<EscalateRequest>(body).map_err(|refused| Undelivered::invalid(refused.0))?;
     let by = caller.agent().cloned();
+    let core = &asking.core;
+    let page = match req.page.clone() {
+        Some(page) => Some(read_page(asking, page).await?),
+        None => None,
+    };
+    let folders = core.folders();
     core.acting_for(caller)
         .write(move |tx| {
             let kept = serde_json::to_string(&KeptEscalate {
                 caller: by.as_ref().map(AgentId::as_str),
                 summary: &req.summary,
                 options: &req.options,
+                page: req.page.as_deref(),
             })?;
             once_in(tx, &req.idempotency_key, &kept, || {
                 Escalating {
                     caller: by.as_ref(),
                     summary: &req.summary,
                     options: &req.options,
+                    page: page.as_ref(),
                 }
-                .record(tx)
+                .record(tx, &folders)
             })
         })
         .await?
+}
+
+/// The page a question is about: its address in the notebook and what it asks, or why it can't be
+/// asked about.
+type AskedAbout = Result<(String, Arc<Asks>), String>;
+
+/// The page whose whole path is `page`, read now.
+async fn read_page(asking: &Asking, page: String) -> Result<AskedAbout, Granting> {
+    let Asking { core, pages } = asking.clone();
+    let read = move || {
+        let folders = core.folders();
+        let root = folders.way_to(Path::new(""))?;
+        let below =
+            root.and_then(|root| Some(Path::new(&page).strip_prefix(root).ok()?.to_owned()));
+        let found = below.and_then(|below| Some((folders.address_of(&below)?, below)));
+        let Some((address, below)) = found else {
+            return Ok(Err(format!(
+                "no file of the notebook is at {}: give the whole path of a page in your task's \
+                 folder, or your project's",
+                literal(&page)
+            )));
+        };
+        if !is_page(&below) {
+            return Ok(Err(
+                "only a web page, an .html file, has decisions".to_owned()
+            ));
+        }
+        Ok(Ok((address, pages.asks(&folders, &below)?)))
+    };
+    let read: std::io::Result<AskedAbout> = asking.core.blocking(read).await?;
+    read.map_err(|err| Granting::Internal(err.to_string()))
 }
 
 /// An escalation, as its caller asks it.
@@ -84,6 +131,7 @@ struct Escalating<'a> {
     caller: Option<&'a AgentId>,
     summary: &'a str,
     options: &'a [String],
+    page: Option<&'a AskedAbout>,
 }
 
 /// The answer to pick that an agent wrote as `written`: its label, and after a colon and a space
@@ -171,7 +219,7 @@ fn offered(written: &[String]) -> Result<Vec<AskedQuestion>, Undelivered> {
 
 impl Escalating<'_> {
     /// Checks it as the TypeScript daemon did, in its order, and raises it.
-    fn record(&self, tx: &LayerTx<'_>) -> Result<EscalateResponse, Granting> {
+    fn record(&self, tx: &LayerTx<'_>, folders: &Folders) -> Result<EscalateResponse, Granting> {
         let Some(caller) = self.caller else {
             return Err(refused(Refusal::Forbidden, "only an agent escalates"));
         };
@@ -202,8 +250,45 @@ impl Escalating<'_> {
             .into());
         }
         let asks = offered(self.options)?;
+        let about = self.about(tx, folders, caller)?;
         let attention_id = tx.raise_asked(ESCALATION, caller, &text, asks)?;
+        if let Some((address, decisions)) = about {
+            asked_pages::keep(
+                tx,
+                &AskedPage {
+                    id: attention_id.clone(),
+                    agent: caller.clone(),
+                    address,
+                    decisions,
+                },
+            )?;
+        }
         Ok(EscalateResponse { attention_id })
+    }
+
+    /// The page it is about, and each decision of that.
+    fn about(
+        &self,
+        tx: &LayerTx<'_>,
+        folders: &Folders,
+        caller: &AgentId,
+    ) -> Result<Option<(String, Vec<AskedDecision>)>, Granting> {
+        let Some(page) = self.page else {
+            return Ok(None);
+        };
+        if !self.options.is_empty() {
+            return Err(Undelivered::invalid(
+                "a question about a page takes no option: the page has the answers to pick"
+                    .to_owned(),
+            )
+            .into());
+        }
+        let read = page.as_ref().map_err(Clone::clone);
+        let (address, decisions) = read
+            .and_then(|(address, asks)| Ok((address, asked_of(asks)?)))
+            .map_err(Undelivered::invalid)?;
+        only_once(tx, folders, (caller, address))?;
+        Ok(Some((address.clone(), decisions)))
     }
 }
 
@@ -271,6 +356,7 @@ fn take_back(
             ));
         }
     };
+    asked_pages::forget(tx, &item.id)?;
     Ok(DismissAttentionResponse {
         event_ids: vec![tx.withdraw(&item.id)?],
     })

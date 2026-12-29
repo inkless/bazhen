@@ -219,6 +219,30 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/ApproverBy.json"),
     ),
     (
+        "AskedDecisionRow.json",
+        include_str!("../../../../packages/protocol/schema/AskedDecisionRow.json"),
+    ),
+    (
+        "AskedPageRow.json",
+        include_str!("../../../../packages/protocol/schema/AskedPageRow.json"),
+    ),
+    (
+        "AskedPagesArgs.json",
+        include_str!("../../../../packages/protocol/schema/AskedPagesArgs.json"),
+    ),
+    (
+        "AskedPagesFields.json",
+        include_str!("../../../../packages/protocol/schema/AskedPagesFields.json"),
+    ),
+    (
+        "AskedPagesLists.json",
+        include_str!("../../../../packages/protocol/schema/AskedPagesLists.json"),
+    ),
+    (
+        "AskedPagesView.json",
+        include_str!("../../../../packages/protocol/schema/AskedPagesView.json"),
+    ),
+    (
         "AskedQuestion.json",
         include_str!("../../../../packages/protocol/schema/AskedQuestion.json"),
     ),
@@ -381,6 +405,14 @@ pub(super) const FILES: &[(&str, &str)] = &[
     (
         "CloseAgentRequest.json",
         include_str!("../../../../packages/protocol/schema/CloseAgentRequest.json"),
+    ),
+    (
+        "ClosePageRequest.json",
+        include_str!("../../../../packages/protocol/schema/ClosePageRequest.json"),
+    ),
+    (
+        "ClosePageResponse.json",
+        include_str!("../../../../packages/protocol/schema/ClosePageResponse.json"),
     ),
     (
         "CloseShellRequest.json",
@@ -1257,6 +1289,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
     (
         "PageOption.json",
         include_str!("../../../../packages/protocol/schema/PageOption.json"),
+    ),
+    (
+        "PageQuestion.json",
+        include_str!("../../../../packages/protocol/schema/PageQuestion.json"),
     ),
     (
         "PairRequest.json",

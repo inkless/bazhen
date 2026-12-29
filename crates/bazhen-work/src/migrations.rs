@@ -110,6 +110,11 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
         sql: include_str!("migrations/2026-12-28-agent-notes-folders.sql"),
         run: None,
     },
+    Migration {
+        name: "2026-12-29-asked-pages",
+        sql: include_str!("migrations/2026-12-29-asked-pages.sql"),
+        run: None,
+    },
 ];
 
 #[cfg(test)]

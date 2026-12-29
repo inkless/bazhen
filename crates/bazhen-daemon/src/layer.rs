@@ -69,7 +69,7 @@ use crate::listing;
 use crate::listing::By;
 pub use crate::listing::{Everything, Level, LevelKind, LevelRow, Most, Reach};
 pub use crate::mail::{CLOSED_CALLER, GONE, MAIL_LIMIT, length};
-use crate::mail::{Queued, Sending};
+use crate::mail::{Framed, Queued, Sending};
 pub use crate::plugins::ConfirmedPart;
 use crate::plugins::{PluginError, Plugins};
 use crate::programs::{ProgramError, Programs};
@@ -153,10 +153,11 @@ pub struct Layer {
     /// as the last agent in it closes, where nothing in it would be lost. At most one layer says so,
     /// or the daemon refuses to start; with none, each stays until it is taken away.
     pub finished: Option<FinishedOf>,
-    /// Run in the write that records the human dismissed an item of a kind in `attention`, or
-    /// opened one again, its writes the system's; answers the ids of the events it appended, which
-    /// join the write's. Where it fails, what it wrote is undone and said in the daemon's log, and
-    /// what the human did stands. A daemon that runs no agents doesn't run it.
+    /// Run in the write that records the human dismissed or replied to an item of a kind in
+    /// `attention`, or opened one again, but not where the layer closed it itself. Its writes are
+    /// the system's, and it answers the ids of the events it appended, which join the write's.
+    /// Where it fails, what it wrote is undone and said in the daemon's log, and what the human did
+    /// stands. A daemon that runs no agents doesn't run it.
     pub on_attention: Option<AttentionHook>,
     /// Run once as the daemon starts, in a write of its own, its writes the system's: after the
     /// agents it finds running are read and before `start`. Where it fails, nothing it wrote is
@@ -252,6 +253,8 @@ pub type AlsoToldOf = fn(&Gated<'_>, &Folders, &str) -> rusqlite::Result<Option<
 pub enum AttentionTurn {
     /// Closed it with no answer.
     Dismissed,
+    /// Closed it with an answer of theirs, which its agent is sent.
+    Replied,
     /// Opened it again, after dismissing it.
     Reopened,
 }
@@ -2301,7 +2304,54 @@ impl LayerTx<'_> {
             from,
             agent,
             &self.sent(key),
-            (text, words),
+            Framed {
+                text,
+                words,
+                answers: None,
+            },
+            &mut queued,
+        )
+        .map_err(Undelivered)
+    }
+
+    /// Queues the human's own `words` to the agent that raised the open item `id`, of one of the
+    /// layer's kinds, as [`LayerTx::send`] does, as what answers that item. The item stays open:
+    /// [`LayerTx::close_answered`] closes it.
+    ///
+    /// # Errors
+    ///
+    /// As [`LayerTx::send`]'s; refused too for anyone but the human, whose items these are, and for
+    /// an item that isn't open or isn't of the layer's kinds.
+    pub fn send_answering(
+        &self,
+        id: &AttentionId,
+        key: &str,
+        words: &str,
+        text: &str,
+    ) -> Result<SendMessageResponse, Undelivered> {
+        let refused = |why: String| Undelivered(Sending::Invalid(why));
+        if self.actor != LayerActor::User {
+            return Err(refused("only the human answers an item".to_owned()));
+        }
+        let item = (self.writer.reads().attention_item(id.as_str()))
+            .map_err(|err| Undelivered(Sending::from(err)))?;
+        let raises = |item: &AttentionItem| item.open && self.owner.raises(&item.kind);
+        let Some(item) = item.filter(raises) else {
+            return Err(refused(format!("no open item {id} of the layer's")));
+        };
+        let harnesses = self.harnesses.ok_or(Undelivered(Sending::Unavailable))?;
+        let mut queued = self.queued.borrow_mut();
+        crate::mail::send_as(
+            self.writer,
+            harnesses,
+            None,
+            &item.agent,
+            &self.sent(key),
+            Framed {
+                text,
+                words,
+                answers: Some(id),
+            },
             &mut queued,
         )
         .map_err(Undelivered)
@@ -2327,6 +2377,19 @@ impl LayerTx<'_> {
     pub fn withdraw(&self, id: &AttentionId) -> Result<u64, AppendError> {
         self.writer
             .close_layer_attention(self.owner, &self.actor, id)
+    }
+
+    /// Closes the open item `id`, of one of the layer's kinds, in this transaction, as answered;
+    /// answers its event's id. Only in a call of the human's: no agent and no work of the system's
+    /// answers for them.
+    ///
+    /// # Errors
+    ///
+    /// [`AppendError`]: refused for any other caller, an item that isn't open, or one that isn't of
+    /// the layer's kinds.
+    pub fn close_answered(&self, id: &AttentionId) -> Result<u64, AppendError> {
+        self.writer
+            .close_layer_attention_replied(self.owner, &self.actor, id)
     }
 }
 
@@ -4912,6 +4975,7 @@ mod tests {
         d.runtime.block_on(async {
             let answer = match turn {
                 AttentionTurn::Dismissed => crate::attention::dismiss(shared, id, body).await,
+                AttentionTurn::Replied => crate::attention::reply(shared, id, None, body).await,
                 AttentionTurn::Reopened => {
                     crate::needs::reopen(shared, id, None, HeaderMap::new(), body).await
                 }
@@ -6043,6 +6107,52 @@ mod tests {
             "an agent's call sends as that agent and the human's as the human, each once per key; \
              the system sends no one's words"
         );
+    }
+
+    /// What an answer to an item of the layer's comes to in a write of `write`'s: whether its words
+    /// were sent, and whether the item was closed.
+    fn answering(write: &ActingCore, id: &AttentionId) -> (Option<MessageId>, bool) {
+        let id = id.clone();
+        let job = move |tx: &LayerTx<'_>| {
+            let sent = tx.send_answering(&id, "a-1", "Yes.", "They say: Yes.").ok();
+            let closed = tx.close_answered(&id).is_ok();
+            Ok::<_, AppendError>((sent.map(|sent| sent.message_id), closed))
+        };
+        runtime().block_on(write.write(job)).unwrap().unwrap()
+    }
+
+    #[test]
+    fn sends_and_closes_an_answer_to_its_item_in_the_human_s_call_and_in_no_agent_s() {
+        let stub = StubHarness::new(pull());
+        let (f, core) = launching(&stub);
+        let [caller, asker] = ["k-0", "k-00"].map(|key| launcher(&f, key, None));
+        let by = asker.clone();
+        let id = runtime()
+            .block_on(core.write(move |tx| tx.raise("note.stale", &by, "Go?")))
+            .unwrap()
+            .unwrap();
+        f.handed();
+        let (agent, human) = acting(&f, &caller);
+        let by_agent = answering(&agent, &id);
+        let (sent, closed) = answering(&human, &id);
+        let sent = sent.unwrap();
+        let message = {
+            let reader = f.store.reader().unwrap();
+            reader.reads().message(sent.as_str()).unwrap().unwrap()
+        };
+        assert_eq!(
+            (by_agent, closed, f.handed()),
+            ((None, false), true, vec![asker])
+        );
+        assert_eq!(
+            (message.sender, message.words, message.answers),
+            (
+                MessageSender::Human,
+                Some("Yes.".to_owned()),
+                Some(id.clone())
+            )
+        );
+        assert_eq!(answering(&human, &id), (None, false));
     }
 
     /// Records `agent` lost, as the core does when its holder is.

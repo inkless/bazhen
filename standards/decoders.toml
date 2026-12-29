@@ -192,6 +192,7 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-work/src/fuzzed.rs::linking" = "tasks"
 "crates/bazhen-work/src/fuzzed.rs::opening" = "tasks"
 "crates/bazhen-work/src/fuzzed.rs::answering" = "tasks"
+"crates/bazhen-work/src/fuzzed.rs::closing_page" = "tasks"
 "crates/bazhen-work/src/fuzzed.rs::keeping_notes" = "tasks"
 "crates/bazhen-work/src/fuzzed.rs::checked" = "tasks"
 "crates/bazhen-work/src/fuzzed.rs::asked_of_projects" = "projects"
@@ -620,6 +621,11 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   hands its body to page_answers::sent, which hands it to edge::edge; decodes nothing itself"""
 "crates/bazhen-work/src/page_answers.rs::sent" = """\
   hands its body to edge::edge for AnswerPageRequest, which the work layer's tasks target fuzzes, \
+  and the address in it to files::below, which files_path fuzzes; decodes nothing itself"""
+"crates/bazhen-work/src/page_answers.rs::close" = """\
+  hands its body to page_answers::closed, which hands it to edge::edge; decodes nothing itself"""
+"crates/bazhen-work/src/page_answers.rs::closed" = """\
+  hands its body to edge::edge for ClosePageRequest, which the work layer's tasks target fuzzes, \
   and the address in it to files::below, which files_path fuzzes; decodes nothing itself"""
 "crates/bazhen-work/src/notes_folder.rs::set" = """\
   hands its body to edge::edge for SetAgentNotesFolderRequest, which the work layer's tasks target \

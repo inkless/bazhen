@@ -16,10 +16,13 @@ use bazhen_daemon::layer::{
 };
 use bazhen_page_marks::{Marked, Marks, Most, Unread, marks};
 use bazhen_protocol::daemon::ErrorCode;
+use bazhen_protocol::ids::{AgentId, AttentionId};
 use bazhen_protocol::mail::AnswerOption;
 use serde::{Deserialize, Serialize};
 
+use crate::asked_pages::about;
 use crate::notebook_file::{here, missing};
+use crate::store::asked_pages::AskedPage;
 use crate::task_verbs::escalate::{TITLE_MAX, options_of};
 
 /// How many decisions a page may ask for, and how many answers each may offer.
@@ -56,6 +59,41 @@ pub struct PageDecisions {
     pub decisions: Vec<PageDecision>,
     /// What is wrong with the others, or with the page's marks as a whole.
     pub mistakes: Vec<PageMistake>,
+    /// The questions of agents about the page that are open in the inbox, the oldest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub asked: Vec<PageQuestion>,
+}
+
+/// An agent's open question about a page.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct PageQuestion {
+    /// Its item in the inbox.
+    #[cfg_attr(
+        feature = "schema",
+        schemars(schema_with = "crate::views::id_schema::<bazhen_protocol::ids::kind::Attention>")
+    )]
+    pub attention_id: AttentionId,
+    /// Who asked it.
+    #[cfg_attr(
+        feature = "schema",
+        schemars(schema_with = "crate::views::id_schema::<bazhen_protocol::ids::kind::Agent>")
+    )]
+    pub agent_id: AgentId,
+    /// The [`PageDecision::shown`] of each decision answered since it was asked.
+    pub answered: Vec<String>,
+}
+
+impl PageQuestion {
+    fn of(asked: AskedPage) -> Self {
+        let answered = asked.decisions.into_iter().filter(|it| it.to.is_some());
+        Self {
+            attention_id: asked.id,
+            agent_id: asked.agent,
+            answered: answered.map(|it| it.shown).collect(),
+        }
+    }
 }
 
 /// One decision of a page.
@@ -255,7 +293,7 @@ fn decision(
 }
 
 /// Whether the file at `path` is a web page, by its name: only one can have marks.
-fn is_page(path: &Path) -> bool {
+pub(crate) fn is_page(path: &Path) -> bool {
     let kind = path.extension().and_then(|kind| kind.to_str());
     kind.is_some_and(|kind| {
         ["html", "htm"]
@@ -390,8 +428,16 @@ pub(crate) async fn show(State(asking): State<Asking>, uri: Uri) -> Response {
     let Some((path, address)) = found else {
         return missing();
     };
+    let (on, at) = (core.folders(), address.clone());
+    let asked = match core.read(move |gated| Ok(about(gated, &on, &at))).await {
+        Ok(Ok(Ok(asked))) => asked.into_iter().map(PageQuestion::of).collect(),
+        Ok(Ok(Err(err))) => return internal(&err),
+        Ok(Err(err)) => return internal(&err),
+        Err(err) => return internal(&err),
+    };
     match core.blocking(move || pages.asks(&folders, &path)).await {
         Ok(Ok(asks)) => axum::Json(PageDecisions {
+            asked,
             address,
             decisions: asks.decisions.clone(),
             mistakes: asks.mistakes.clone(),

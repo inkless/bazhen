@@ -91,6 +91,12 @@ pub fn answering(body: &[u8]) -> Option<crate::AnswerPageRequest> {
     bazhen_protocol::edge::edge(body).ok()
 }
 
+/// The page whose questions `body` closes, read as `POST /v1/notebook-answers/close` reads it: `None`
+/// for a body the route refuses.
+pub fn closing_page(body: &[u8]) -> Option<crate::ClosePageRequest> {
+    bazhen_protocol::edge::edge(body).ok()
+}
+
 /// The idempotency key and the folder that `body` says an agent keeps its notes in, read as
 /// `POST /v1/agents/{id}/notes-folder` reads it: `None` for a body the route refuses.
 pub fn keeping_notes(body: &[u8]) -> Option<(String, Option<String>)> {

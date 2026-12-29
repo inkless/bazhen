@@ -21,6 +21,24 @@ bazhen inbox escalate "May I delete the old backups?" \
   --option "Yes: I delete all but the newest five (recommended)" --option "No: they stay"
 ```
 
+With `--page`, it asks about a web page in the notebook that holds several decisions. In the page, each
+question has `data-decision` on its element, and each answer below it `data-option`, written as for
+`--option`:
+
+```html
+<h2 data-decision="When is the cart cleared?">When is the cart cleared?</h2>
+<p data-option="Once it is paid (recommended)">Once it is paid. One change.</p>
+<p data-option="After a day: it needs a copy">After a day.</p>
+```
+
+```sh
+bazhen inbox escalate "How should a refused card work?" --page decide.html
+```
+
+A mistake in the page is named, and nothing is asked. Your answers reach the agent you send them to as one
+message. Once every decision is answered the question closes, and if some answers went to another agent, the
+one that asked is told to whom.
+
 **Names.** `ada` and `@ada` are the same agent. An agent has the name it was launched with (`--name`), its
 task's short id, or `<project>-<n>`, unique among the agents running. Messages follow the agent, also when
 it is renamed. Claude Code goes on showing the old name until the agent next starts.

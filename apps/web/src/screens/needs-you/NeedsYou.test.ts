@@ -129,6 +129,38 @@ const posted = (sent: ReturnType<typeof screen>["fake"]["sent"]) =>
 
 const refused = () => ({ refused: true });
 
+/** What the page that the question `id` is about asks, `done` of its `count` decisions answered. */
+const askedPage = (id: string, count: number, done: number[] = []) => {
+  const all = Array.from({ length: count }, (_, at) => ({
+    number: at + 1,
+    question: `Question ${at + 1}?`,
+    isAnswered: done.includes(at + 1),
+  }));
+  return {
+    id,
+    address: "tasks/LK-1/a%20page.html",
+    decisionCount: count,
+    answeredCount: done.length,
+    decisions: all.filter(({ isAnswered }) => count <= 4 || !isAnswered).slice(0, 4),
+  };
+};
+
+const ABOUT = wireId("attn", 1);
+
+/** The screen with one question, about a page that asks `count` decisions, those `done` answered. */
+function pageScreen(count: number, done: number[] = []) {
+  const page = screen();
+  const { fake, sub, row } = page;
+  act(() => fake.view(sub(1), needsBody([question(ABOUT, { summary: "How is it?" })])));
+  act(() =>
+    fake.view(fake.subOf("work.asked_pages"), {
+      fields: {},
+      lists: { pages: [askedPage(ABOUT, count, done)] },
+    }),
+  );
+  return { ...page, card: () => row(ABOUT) };
+}
+
 /** Presses `button` as a finger, pen or mouse does; `.click()` is a screen reader's press. */
 async function point(
   button: Element,
@@ -2101,6 +2133,66 @@ describe("failureOf", () => {
       "The agent ended.",
       "That didn't go through.",
       "That didn't go through.",
+    ]);
+  });
+});
+
+describe("a question about a page", () => {
+  it("has the page's decisions and the way there in place of a box", () => {
+    const { card, text } = pageScreen(4, [1, 2]);
+    expect(text(".need-page-count")).toEqual(["2 of 4 answered"]);
+    expect(text(".need-page li")).toEqual([
+      "Question 1?",
+      "Question 2?",
+      "3.Question 3?",
+      "4.Question 4?",
+    ]);
+    expect([
+      card().querySelectorAll('.need-page [aria-label="Answered"]').length,
+      text("button"),
+    ]).toEqual([2, expect.arrayContaining(["Open the page", "Reply", "Open terminal", "Dismiss"])]);
+    expect(card().querySelector("textarea")).toBeNull();
+  });
+
+  it("has the first four that are open of more, and how many there are besides", () => {
+    const { text } = pageScreen(7, [1]);
+    expect(text(".need-page-count")).toEqual(["1 of 7 answered"]);
+    expect(text(".need-page li").at(0)).toBe("2.Question 2?");
+    expect(text(".need-page .need-more")).toEqual(["and 2 more"]);
+  });
+
+  it("opens the page, with its answers beside it", async () => {
+    const { fake, press, text } = pageScreen(2);
+    fake.stores.pageLayout.showAnswers(false);
+    expect(text(".need-page-count")).toEqual(["2 decisions on the page"]);
+    await press("Open the page");
+    expect([window.location.pathname, fake.stores.pageLayout.current().answers]).toEqual([
+      "/notebook/tasks/LK-1/a%20page.html",
+      true,
+    ]);
+  });
+
+  it("says how many answers were given in this browser and not sent", () => {
+    const { fake, text } = pageScreen(2);
+    const place = "tasks/LK-1/a page.html";
+    act(() => {
+      fake.stores.pageAnswers.give(place, "Question 1?", { pick: "Yes", shown: "s" });
+      fake.stores.pageAnswers.give(place, "Question 2?", { words: " ", shown: "s" });
+    });
+    expect(text(".need-page-unsent")).toEqual(["1 picked here, not sent yet"]);
+  });
+
+  it("takes an answer to all of it in the person's own words", async () => {
+    const { fake, card, press, text } = pageScreen(2);
+    await press("Reply");
+    expect([document.activeElement === fieldOf(card()), text("button")]).toEqual([
+      true,
+      expect.arrayContaining(["Send", "Cancel", "Open the page", "Open terminal", "Dismiss"]),
+    ]);
+    typeInto(card(), "All as you recommend");
+    await press("Send");
+    expect(posted(fake.sent)).toEqual([
+      [`/v1/attention/${ABOUT}/reply`, { body: "All as you recommend" }],
     ]);
   });
 });

@@ -1,0 +1,105 @@
+[
+  {
+    "name": "nothing asked about a page",
+    "wire": {
+      "fields": {},
+      "lists": {
+        "pages": []
+      }
+    }
+  },
+  {
+    "name": "nothing asked about a page, with a field no version defines in each of its objects",
+    "wire": {
+      "fields": {
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
+      "lists": {
+        "pages": [],
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "example 1",
+    "wire": {
+      "fields": {},
+      "lists": {
+        "pages": [
+          {
+            "id": "attn_01a2b3c4d5e67f8091a2b3c4d5e6f708",
+            "address": "projects/larkspur/tasks/LK-214/plan.html",
+            "decisionCount": 2,
+            "answeredCount": 1,
+            "decisions": [
+              {
+                "number": 1,
+                "question": "Where does the list stand?",
+                "isAnswered": true
+              },
+              {
+                "number": 2,
+                "question": "When?",
+                "isAnswered": false
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "fields": {
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
+      "lists": {
+        "pages": [
+          {
+            "id": "attn_01a2b3c4d5e67f8091a2b3c4d5e6f708",
+            "address": "projects/larkspur/tasks/LK-214/plan.html",
+            "decisionCount": 2,
+            "answeredCount": 1,
+            "decisions": [
+              {
+                "number": 1,
+                "question": "Where does the list stand?",
+                "isAnswered": true,
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              },
+              {
+                "number": 2,
+                "question": "When?",
+                "isAnswered": false,
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              }
+            ],
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          }
+        ],
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  }
+]

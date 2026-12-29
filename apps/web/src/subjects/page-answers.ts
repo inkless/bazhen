@@ -1,4 +1,4 @@
-import { AnswerPageResponse } from "@bazhen/protocol/web";
+import { AnswerPageResponse, ClosePageResponse } from "@bazhen/protocol/web";
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { useStores } from "../store/hooks.ts";
 import {
@@ -23,6 +23,26 @@ export type Answering = {
   /** The `shown` of each decision that stays open. */
   readonly open: readonly string[];
 };
+
+/**
+ * Closes each question in Needs you about the page at `address`, of which nothing is left to answer.
+ * It answers why it couldn't, or null once it did.
+ */
+export function useCloseQuestions(): (address: string) => Promise<string | null> {
+  const { client } = useStores();
+  return useCallback(
+    async (address) => {
+      try {
+        const path = "/v1/notebook-answers/close";
+        await client.act(path, { address }, client.newKey(), ClosePageResponse);
+        return null;
+      } catch (error) {
+        return refusalOf(error).message ?? (error instanceof Error ? error.message : String(error));
+      }
+    },
+    [client],
+  );
+}
 
 /** The person's answers to the page at `page` of the notebook, unsent and sent. */
 export function useAnswersTo(page: string): PageAnswers {

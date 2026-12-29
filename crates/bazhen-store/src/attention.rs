@@ -315,14 +315,43 @@ impl Writer<'_> {
         actor: &crate::LayerActor,
         id: &AttentionId,
     ) -> Result<u64, AppendError> {
-        let item = self.reads().attention_item(id.as_str())?;
-        if !item.is_some_and(|item| owner.attention.iter().any(|k| k.name == item.kind.as_str())) {
+        self.raised_by(owner, id)?;
+        self.close_attention(id, AttentionClosedReason::Stale, actor.as_str())
+    }
+
+    /// Closes the open item `id`, of a kind `owner` raises, as answered by the human; answers its
+    /// event's id. Only the human answers one, so `actor` is them or it is refused.
+    ///
+    /// # Errors
+    ///
+    /// [`AppendError::Refused`] for any other actor, an item the store doesn't have or of a kind
+    /// `owner` doesn't raise; the append's, refusing an item not open.
+    pub fn close_layer_attention_replied(
+        &self,
+        owner: crate::Owner,
+        actor: &crate::LayerActor,
+        id: &AttentionId,
+    ) -> Result<u64, AppendError> {
+        if *actor != crate::LayerActor::User {
             return Err(AppendError::Refused {
                 event: "attention.closed",
-                reason: "the item isn't one of the layer's kinds".to_owned(),
+                reason: "only the human answers an item".to_owned(),
             });
         }
-        self.close_attention(id, AttentionClosedReason::Stale, actor.as_str())
+        self.raised_by(owner, id)?;
+        self.close_attention(id, AttentionClosedReason::Replied, actor.as_str())
+    }
+
+    /// Refuses an item that isn't of a kind `owner` raises.
+    fn raised_by(&self, owner: crate::Owner, id: &AttentionId) -> Result<(), AppendError> {
+        let item = self.reads().attention_item(id.as_str())?;
+        if item.is_some_and(|item| owner.raises(&item.kind)) {
+            return Ok(());
+        }
+        Err(AppendError::Refused {
+            event: "attention.closed",
+            reason: "the item isn't one of the layer's kinds".to_owned(),
+        })
     }
 
     /// Closes the item `id` for `reason`, by `actor`: `user` for the human, else `system`.
@@ -1180,6 +1209,77 @@ mod tests {
         ],
     );
     const OTHER: crate::Segment = segment("other", &[layer_kind("other.stale", false)]);
+
+    /// Closes `id` for the layer `owner` as answered, by `actor`; whether that was done.
+    fn answers(
+        store: &mut Store,
+        owner: crate::Owner,
+        actor: &crate::LayerActor,
+        id: &AttentionId,
+    ) -> bool {
+        store
+            .write(|w| w.close_layer_attention_replied(owner, actor, id))
+            .is_ok()
+    }
+
+    /// An open item of the layer `NOTES`, and the store it is in with that layer.
+    fn asked_by_notes(dir: &TempDir) -> (Store, crate::Owner, AttentionId) {
+        let mut store = layered(dir, "running", &[NOTES, OTHER]);
+        let notes = store.owner("notes").unwrap();
+        let by = crate::LayerActor::System;
+        let id = store
+            .write(|w| w.raise_layer_attention(notes, &by, "note.kept", &agent(), "Go?", vec![]))
+            .unwrap();
+        (store, notes, id)
+    }
+
+    #[test]
+    fn a_layer_closes_an_item_as_answered_for_the_human() {
+        let dir = TempDir::new("answered-human");
+        let (mut store, notes, id) = asked_by_notes(&dir);
+        assert!(answers(&mut store, notes, &crate::LayerActor::User, &id));
+        assert_eq!(items(&store), [row("note.kept", "closed", Some("replied"))]);
+    }
+
+    #[test]
+    fn a_layer_closes_no_item_as_answered_for_an_agent() {
+        let dir = TempDir::new("answered-agent");
+        let (mut store, notes, id) = asked_by_notes(&dir);
+        let by = crate::LayerActor::Agent(agent());
+        assert!(!answers(&mut store, notes, &by, &id));
+        assert_eq!(items(&store), [row("note.kept", "open", None)]);
+    }
+
+    #[test]
+    fn a_layer_closes_no_item_as_answered_for_the_system() {
+        let dir = TempDir::new("answered-system");
+        let (mut store, notes, id) = asked_by_notes(&dir);
+        assert!(!answers(&mut store, notes, &crate::LayerActor::System, &id));
+        assert_eq!(items(&store), [row("note.kept", "open", None)]);
+    }
+
+    #[test]
+    fn a_layer_closes_no_core_item_and_no_other_layer_s_as_answered() {
+        let dir = TempDir::new("answered-others");
+        let (mut store, notes, id) = asked_by_notes(&dir);
+        let core = open(&mut store, AttentionKind::Escalation);
+        let other = store.owner("other").unwrap();
+        let human = crate::LayerActor::User;
+        assert_eq!(
+            [
+                answers(&mut store, notes, &human, &core),
+                answers(&mut store, other, &human, &id),
+            ],
+            [false, false]
+        );
+        assert_eq!(
+            items(&store),
+            [
+                row("note.kept", "open", None),
+                row("escalation", "open", None)
+            ]
+        );
+    }
 
     #[test]
     fn a_layer_raises_and_closes_only_its_own_kinds_of_item_saying_what_it_raised_it_with() {

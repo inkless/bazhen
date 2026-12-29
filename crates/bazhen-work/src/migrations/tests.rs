@@ -941,3 +941,8 @@ fn upgrades_through_the_pages_opened_last() {
 fn upgrades_through_the_folders_set_on_agents() {
     upgrades_through("2026-12-28-agent-notes-folders");
 }
+
+#[test]
+fn upgrades_through_the_questions_about_pages() {
+    upgrades_through("2026-12-29-asked-pages");
+}

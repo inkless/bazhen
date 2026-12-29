@@ -1,15 +1,24 @@
 import { Button, IconButton } from "@bazhen/web-ui/Button.tsx";
 import { Select } from "@bazhen/web-ui/Select.tsx";
-import type { PageDecisions } from "@bazhen/protocol/web";
+import type { PageDecisions, PageQuestion } from "@bazhen/protocol/web";
 import { type RefObject, use, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { PanelCorner } from "../../shell/PanelCorner.tsx";
 import { AgentLabel } from "../../subjects/agent-name.tsx";
 import { useAgentsOn, useFleet } from "../../subjects/fleet.ts";
-import { type AnswerSend, usePageAnswers } from "../../subjects/page-answers.ts";
+import { type AnswerSend, useCloseQuestions, usePageAnswers } from "../../subjects/page-answers.ts";
 import type { NotebookFolder } from "../../subjects/task-files.ts";
 import { AnswerSheet, HeightContext } from "./AnswerSheet.tsx";
-import { type Decision, answersIn, hasEnded, receiversOf, recommendedIn } from "./answering.ts";
+import {
+  type Decision,
+  answersIn,
+  closedBy,
+  hasEnded,
+  knownBy,
+  receiversOf,
+  recommendedIn,
+} from "./answering.ts";
+import { Fates } from "./Fates.tsx";
 import { DecisionLine, OneDecision } from "./OneDecision.tsx";
 import type { PanelWidth } from "./reader-widths.tsx";
 import type { Hand } from "./showing.ts";
@@ -20,6 +29,8 @@ export type AnswersProps = {
   /** The page's path in the notebook, which its answers are kept by. */
   place: string;
   asks: PageDecisions;
+  /** When that was read. */
+  readAt: number;
   /** Whose the page is, which says who its answers may go to. */
   of: Pick<NotebookFolder, "task" | "project">;
   /** Where it stands beside the page, "over" its foot as a sheet, or "away" as the person has it. */
@@ -34,7 +45,7 @@ export type AnswersProps = {
   onHand: (hand: Hand) => void;
   /** Puts it away. */
   onHide: () => void;
-  /** The page asks something else, or may. */
+  /** The page asks something else, or may, or who asks of it changed. */
   onOther: () => void;
 };
 
@@ -46,15 +57,19 @@ const SEEN_MS = 450;
  * is at hand, the same as in the page, and the others are a line each.
  */
 export function Answers(props: AnswersProps) {
-  const { place, asks, of, stands, width, room, onCover, hand, onHand, onHide, onOther } = props;
-  const { decisions, mistakes, address } = asks;
-  const answers = usePageAnswers(place);
-  const { give, last, chosen, choose, send, isKept } = answers;
+  const { place, asks, readAt, of, stands, width, room, onCover } = props;
+  const { hand, onHand, onHide, onOther } = props;
+  const { decisions, mistakes, address, asked = [] } = asks;
+  const kept = usePageAnswers(place);
+  const { give, last, chosen, choose, send, isKept } = kept;
+  const answers = knownBy(kept, asks, readAt);
 
   const fleet = useFleet();
   const on = useAgentsOn(of.task?.id ?? null);
   const agents = "data" in fleet ? (fleet.data?.agents ?? []) : [];
-  const { all, usual } = receiversOf(agents, on, of.project, chosen?.id ?? null);
+  const askers = asked.map(({ agentId }) => agentId);
+  const isOfTask = of.task !== null;
+  const { all, usual } = receiversOf(agents, on, of.project, chosen?.id ?? null, askers, isOfTask);
   // From here on it is that one or nobody: no other agent takes its place under the person's hand.
   const first = chosen === null ? usual : null;
   useEffect(() => {
@@ -118,7 +133,9 @@ export function Answers(props: AnswersProps) {
     if (to === null) return;
     const came = await send({ address, to, sending, open });
     if (came.status === "refused" && came.isOther) onOther();
-    if (came.status === "none") setDoneWith({ hand: latest.current });
+    if (came.status !== "none") return;
+    setDoneWith({ hand: latest.current });
+    if (asked.length > 0) onOther();
   };
 
   if (stands === "away") return null;
@@ -234,9 +251,15 @@ export function Answers(props: AnswersProps) {
       )}
     </>
   );
+  const isLeft = open.length > 0 || sending.length > 0;
+  const closing = closedBy(asks, sending);
+  const labelOf = (agent: string) => agents.find(({ id }) => id === agent)?.label ?? null;
   const foot = hasDecisions && (
     <>
       {whom}
+      {sending.length > 0 && (
+        <Fates asked={asked} closing={closing} to={to?.id ?? null} labelOf={labelOf} />
+      )}
       <SendButton
         to={to?.label ?? null}
         isDisabled={to === null || sending.length === 0}
@@ -245,6 +268,12 @@ export function Answers(props: AnswersProps) {
       />
     </>
   );
+  const end =
+    foot !== false && !isLeft && closing.length > 0 ? (
+      <CloseQuestions address={address} questions={closing} onClosed={onOther} />
+    ) : (
+      foot
+    );
   if (!isOver) {
     return createPortal(
       <aside
@@ -267,7 +296,7 @@ export function Answers(props: AnswersProps) {
           {accept}
           {wrong}
         </div>
-        {foot !== false && <div className="answers-foot">{foot}</div>}
+        {end !== false && <div className="answers-foot">{end}</div>}
       </aside>,
       stands,
     );
@@ -301,8 +330,45 @@ export function Answers(props: AnswersProps) {
           </>
         )
       }
-      foot={foot}
+      foot={end}
     />
+  );
+}
+
+/** Closes `questions`, of which what was open is on the page no more, so that nothing can be sent. */
+function CloseQuestions({
+  address,
+  questions,
+  onClosed,
+}: {
+  address: string;
+  questions: readonly PageQuestion[];
+  onClosed: () => void;
+}) {
+  const close = useCloseQuestions();
+  const [isClosing, setClosing] = useState(false);
+  const [why, setWhy] = useState<string | null>(null);
+  const press = async () => {
+    setClosing(true);
+    const failed = await close(address);
+    setClosing(false);
+    setWhy(failed);
+    if (failed === null) onClosed();
+  };
+  return (
+    <>
+      <p className="answers-said">Nothing is left to answer here.</p>
+      {why !== null && (
+        <p role="alert" className="answers-why">
+          Not closed: {why}.
+        </p>
+      )}
+      <Button variant="primary" isPending={isClosing} onPress={() => void press()}>
+        {questions.length === 1
+          ? "Close the question in Needs you"
+          : `Close the ${questions.length} questions in Needs you`}
+      </Button>
+    </>
   );
 }
 

@@ -40,13 +40,17 @@ import {
   useNeedsYou,
 } from "../../subjects/needs-you.ts";
 import { refusalOf } from "../../subjects/refusal.ts";
+import type { AskedPageRow } from "../../subjects/asked-pages.ts";
 import type { HeldTask } from "../../subjects/fleet.ts";
+import { usePageLayout } from "../../subjects/page-layout.ts";
+import { placeOf } from "../../subjects/task-files.ts";
 import { RemoteTag } from "../../subjects/RemoteTag.tsx";
 import { AgentLabel, saidAgent } from "../../subjects/agent-name.tsx";
 import { taskName } from "../../subjects/tasks.ts";
 import { typesText } from "../../shell/keys/match.ts";
 import { alone } from "../row-keys.ts";
 import { AskedText } from "./AskedText.tsx";
+import { PageCard } from "./PageCard.tsx";
 import { Question } from "./Question.tsx";
 import {
   firstLineOf,
@@ -504,6 +508,9 @@ function CopyWords({ text }: { text: string }) {
  * are. Several that a harness asks at once have a list and a box each and are sent as one, once
  * each has an answer; 1 to 4 go on to the next that has none.
  *
+ * A question about a page is answered there: it has what the page asks and the way to it, and a box
+ * only once the person wants to answer all of it in their own words.
+ *
  * A denial's reason has the same box, once asked for: while it shows, the row offers only to deny
  * with it, by its own button, so no key or button answers the request without the words written.
  * The daemon closes the item before it says whether the agent was given them, so the row stays
@@ -513,6 +520,7 @@ export const NeedRowView = memo(function NeedRowView({
   row,
   ended,
   task,
+  page,
   now,
   early,
 }: {
@@ -521,6 +529,8 @@ export const NeedRowView = memo(function NeedRowView({
   ended: boolean;
   /** The task its agent holds, where that is known to be one. */
   task: HeldTask | undefined;
+  /** What the page asks that it is about, where it is about one. */
+  page?: AskedPageRow | undefined;
   now: number;
   early: (id: string) => boolean;
 }) {
@@ -549,7 +559,7 @@ export const NeedRowView = memo(function NeedRowView({
   const holdsFocus = useRef(false);
   const pressing = useRef<AbortController>(null);
   const offers = (action: Action) => !ended && row.actions.includes(action);
-  const asks = ASKS.has(row.kind);
+  const asks = ASKS.has(row.kind) && page === undefined;
   // The box of an approval takes why it is denied: nothing else is said to an agent waiting on one.
   const denies = row.kind === "approval" && !row.actions.includes("reply");
   const takesWords = offers(denies ? "deny" : "reply");
@@ -557,7 +567,7 @@ export const NeedRowView = memo(function NeedRowView({
   const outcome = draft?.outcome ?? "none";
   const sent = outcome === "sent" || DENIED[outcome] !== undefined;
   const over = boxed && !takesWords && (sent || !pending);
-  const reply = denies ? "Your reason" : asks ? "Your answer" : "Your message";
+  const reply = denies ? "Your reason" : ASKS.has(row.kind) ? "Your answer" : "Your message";
   const verb = denies ? NAMES.deny : reply;
   const sending = pending && label === verb;
   const reasoning = denies && boxed;
@@ -581,8 +591,14 @@ export const NeedRowView = memo(function NeedRowView({
   const notice = row.source === "notice";
 
   const lead = DRAWN.find(offers);
-  const variantOf = (action: Action) => (action === lead ? "primary" : "secondary");
+  const variantOf = (action: Action) =>
+    page !== undefined ? "quiet" : action === lead ? "primary" : "secondary";
   const { agentId } = row;
+  const { showAnswers } = usePageLayout();
+  const openPage = (asked: AskedPageRow) => {
+    showAnswers(true);
+    navigate({ name: "notebook-file", path: placeOf(asked) });
+  };
   const open = agentId === null ? undefined : () => navigate({ name: "agent", id: agentId });
   const whereId = useId();
   const taskId = useId();
@@ -643,6 +659,18 @@ export const NeedRowView = memo(function NeedRowView({
       onPress={onPress(action)}
     >
       {NAMES[action]}
+    </Button>
+  );
+  /** Beside what answers the question itself, dismissing it comes last. */
+  const isLast = boxed || page !== undefined;
+  const toPage = (asked: AskedPageRow) => (
+    <Button
+      variant={boxed ? "quiet" : "primary"}
+      onPress={(event) => {
+        if (inPlace(event)) openPage(asked);
+      }}
+    >
+      Open the page
     </Button>
   );
   const sendWords = async (key: string) => {
@@ -761,6 +789,7 @@ export const NeedRowView = memo(function NeedRowView({
       className="need"
       data-choices={questions.some(({ options }) => options.length > 0) || several || undefined}
       data-need={row.id}
+      data-page={page !== undefined || undefined}
       aria-label={`${row.label}: ${titleOf(row)}`}
       aria-describedby={described === "" ? undefined : described}
       tabIndex={-1}
@@ -804,6 +833,7 @@ export const NeedRowView = memo(function NeedRowView({
         </p>
       )}
       <CutShort row={row} />
+      {page !== undefined && <PageCard page={page} />}
       {(boxed || questions.length > 0) &&
         answers.map((answered, at) => (
           <Question
@@ -844,6 +874,7 @@ export const NeedRowView = memo(function NeedRowView({
       )}
       {(boxed || DRAWN.some(offers) || open !== undefined) && (
         <div className="need-actions">
+          {page !== undefined && !boxed && toPage(page)}
           {offers("allow") && !reasoning && button("allow")}
           {offers("deny") && !reasoning && button("deny")}
           {denies && offers("deny") && !boxed && (
@@ -866,7 +897,9 @@ export const NeedRowView = memo(function NeedRowView({
             <Button
               ref={sender}
               data-reply=""
-              variant={denies || lead === undefined ? "primary" : variantOf("reply")}
+              variant={
+                denies || lead === undefined || page !== undefined ? "primary" : variantOf("reply")
+              }
               isPending={sending}
               isDisabled={!sending && (pending || !answers.every(isAnswer))}
               onPress={(event) => {
@@ -886,9 +919,10 @@ export const NeedRowView = memo(function NeedRowView({
               Cancel
             </Button>
           )}
+          {page !== undefined && boxed && toPage(page)}
           {over && unsent !== "nothing" && <CopyWords text={answer} />}
           {offers("resend") && button("resend")}
-          {offers("dismiss") && !boxed && button("dismiss")}
+          {offers("dismiss") && !isLast && button("dismiss")}
           {open !== undefined && (
             <Button
               variant="quiet"
@@ -898,7 +932,7 @@ export const NeedRowView = memo(function NeedRowView({
               Open terminal
             </Button>
           )}
-          {offers("dismiss") && boxed && button("dismiss")}
+          {offers("dismiss") && isLast && button("dismiss")}
           {over && ended && unsent !== "nothing" && (
             <Button
               data-reply=""

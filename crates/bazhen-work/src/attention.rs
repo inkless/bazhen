@@ -9,6 +9,8 @@ use bazhen_daemon::layer::{
 use bazhen_protocol::views::Tone;
 use rusqlite::OptionalExtension as _;
 
+use crate::asked_pages::{question, replied_mail};
+use crate::store::asked_pages::{forget, set_dismissed};
 use crate::task_mail::{dismissed_mail, reopened_mail};
 use crate::telling::{Tell, tell};
 
@@ -50,7 +52,9 @@ pub(crate) fn fell(tx: &LayerTx<'_>, id: &AttentionId) -> rusqlite::Result<bool>
 }
 
 /// Tells the agent that asked the human `item` that they dismissed it, or opened it again, as
-/// event `event` recorded: an agent may have stopped to wait for the answer. A subtask that fell to
+/// event `event` recorded: an agent may have stopped to wait for the answer. The answer itself
+/// reaches it as a message of the human's; where the question is about a page, it is told beside
+/// that which of the page's decisions have no other. A subtask that fell to
 /// the human was never its agent's question, so its agent is told nothing.
 ///
 /// # Errors
@@ -67,8 +71,22 @@ pub(crate) fn on_attention(
         return Ok(Vec::new());
     }
     let body = match turn {
-        AttentionTurn::Dismissed => dismissed_mail(&item.id),
-        AttentionTurn::Reopened => reopened_mail(&item.id),
+        AttentionTurn::Dismissed => {
+            set_dismissed(tx, &item.id, true)?;
+            dismissed_mail(&item.id)
+        }
+        AttentionTurn::Reopened => {
+            set_dismissed(tx, &item.id, false)?;
+            reopened_mail(&item.id)
+        }
+        AttentionTurn::Replied => {
+            let asked = question(tx, &item.id)?;
+            forget(tx, &item.id)?;
+            match asked.as_ref().and_then(replied_mail) {
+                Some(body) => body,
+                None => return Ok(Vec::new()),
+            }
+        }
     };
     let to = vec![Tell {
         agent: item.agent.clone(),

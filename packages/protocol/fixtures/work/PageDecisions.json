@@ -201,5 +201,77 @@
         }
       ]
     }
+  },
+  {
+    "name": "with an open question",
+    "parsed": {
+      "address": "projects/larkspur/tasks/LK-214/plan.html",
+      "asked": [
+        {
+          "agentId": "agent_01a2b3c4d5e67f8091a2b3c4d5e6f708",
+          "answered": [
+            "a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5"
+          ],
+          "attentionId": "attn_01a2b3c4d5e67f8091a2b3c4d5e6f708"
+        }
+      ],
+      "decisions": [],
+      "mistakes": []
+    },
+    "wire": {
+      "address": "projects/larkspur/tasks/LK-214/plan.html",
+      "asked": [
+        {
+          "agentId": "agent_01a2b3c4d5e67f8091a2b3c4d5e6f708",
+          "answered": [
+            "a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5"
+          ],
+          "attentionId": "attn_01a2b3c4d5e67f8091a2b3c4d5e6f708"
+        }
+      ],
+      "decisions": [],
+      "mistakes": []
+    }
+  },
+  {
+    "name": "with an open question, with a field no version defines in each of its objects",
+    "parsed": {
+      "address": "projects/larkspur/tasks/LK-214/plan.html",
+      "asked": [
+        {
+          "agentId": "agent_01a2b3c4d5e67f8091a2b3c4d5e6f708",
+          "answered": [
+            "a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5"
+          ],
+          "attentionId": "attn_01a2b3c4d5e67f8091a2b3c4d5e6f708"
+        }
+      ],
+      "decisions": [],
+      "mistakes": []
+    },
+    "wire": {
+      "address": "projects/larkspur/tasks/LK-214/plan.html",
+      "asked": [
+        {
+          "agentId": "agent_01a2b3c4d5e67f8091a2b3c4d5e6f708",
+          "answered": [
+            "a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5a3f5"
+          ],
+          "attentionId": "attn_01a2b3c4d5e67f8091a2b3c4d5e6f708",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        }
+      ],
+      "decisions": [],
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      },
+      "mistakes": []
+    }
   }
 ]

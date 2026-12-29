@@ -18,7 +18,7 @@ use bazhen_harness::{
 };
 use bazhen_protocol::daemon::ErrorCode;
 use bazhen_protocol::edge::edge;
-use bazhen_protocol::ids::{AgentId, MessageId};
+use bazhen_protocol::ids::{AgentId, AttentionId, MessageId};
 use bazhen_protocol::mail::{
     MESSAGES_PAGE, MailboxState, MessageSender, SendMessageRequest, SendMessageResponse,
 };
@@ -538,20 +538,35 @@ pub(crate) fn bazhen(body: &str) -> NewMail<'_> {
     }
 }
 
-/// The words of `from`, an agent, or of the human for `None`, to `agent`, which it reads as
-/// `text`, once under `key`, as a layer sends them: `text` frames `words`, which the message keeps
-/// as they were written. A repeat of the key answers the first before any check, as `send_in`
-/// does; past that, a sender that isn't open, a send to itself, and words that aren't a message's
-/// body by the edge's rule are refused before anything is written.
+/// A sender's own words as a layer sends them.
+#[derive(Clone, Copy)]
+pub(crate) struct Framed<'a> {
+    /// What its agent reads: the layer's wording around `words`.
+    pub text: &'a str,
+    /// What the message keeps, as they were written.
+    pub words: &'a str,
+    /// The item for the human they answer.
+    pub answers: Option<&'a AttentionId>,
+}
+
+/// The words of `from`, an agent, or of the human for `None`, to `agent`, once under `key`, as a
+/// layer sends them. A repeat of the key answers the first before any check, as `send_in` does;
+/// past that, a sender that isn't open, a send to itself, and words that aren't a message's body by
+/// the edge's rule are refused before anything is written.
 pub(crate) fn send_as(
     w: &StoreWriter<'_>,
     harnesses: &Harnesses,
     from: Option<&AgentId>,
     agent: &AgentId,
     key: &str,
-    (text, words): (&str, &str),
+    said: Framed<'_>,
     fresh: &mut Vec<Queued>,
 ) -> Result<SendMessageResponse, Sending> {
+    let Framed {
+        text,
+        words,
+        answers,
+    } = said;
     let kept = kept(agent, text, from, Some(words))?;
     if let Some(prior) = w.replay(key, &kept)? {
         return Ok(prior);
@@ -579,7 +594,7 @@ pub(crate) fn send_as(
         body: text,
         sender,
         words: Some(words),
-        answers: None,
+        answers: answers.cloned(),
     };
     let response = queue_written(w, harnesses, agent, mail, fresh)?;
     w.answered(key, &kept, &response)?;

@@ -1,3 +1,4 @@
+import type { PageDecisions } from "@bazhen/protocol/web";
 import type { NotebookFolder } from "../../subjects/task-files.ts";
 import type { StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
 import { type Serve, wireId } from "../../subjects/subjects.fixture.ts";
@@ -67,7 +68,7 @@ const THEIRS = shelving(
 );
 
 /** What is asked of either folder. */
-const answering = (over: Partial<NotebookFolder> = {}) => {
+const answering = (over: Partial<NotebookFolder> = {}, asked: PageDecisions["asked"] = []) => {
   const of = { ...OF, ...over };
   const files = FILES.map((file) => ({
     ...file,
@@ -75,8 +76,8 @@ const answering = (over: Partial<NotebookFolder> = {}) => {
   }));
   const ours = shelving(files, TEXTS, of);
   return (path: string) => {
-    const asked = path.split("/v1/notebook-decisions/")[1];
-    if (asked !== undefined) return { ...ASKS, address: asked };
+    const page = path.split("/v1/notebook-decisions/")[1];
+    if (page !== undefined) return { ...ASKS, address: page, asked };
     if (path === "/v1/notebook-answers") return { messageId: wireId("msg", 1) };
     return (path.includes("/LK-90/") ? THEIRS : ours)(path);
   };
@@ -95,10 +96,15 @@ const agents =
     };
   };
 
-type ShownProps = { path: string; over?: Partial<NotebookFolder>; serve?: Serve };
+type ShownProps = {
+  path: string;
+  over?: Partial<NotebookFolder>;
+  serve?: Serve;
+  asked?: PageDecisions["asked"];
+};
 
-const Shown = ({ path, over, serve }: ShownProps) => (
-  <FakeApp answer={answering(over)} {...(serve && { serve })}>
+const Shown = ({ path, over, serve, asked }: ShownProps) => (
+  <FakeApp answer={answering(over, asked)} {...(serve && { serve })}>
     <div style={{ display: "flex", flexDirection: "column", height: "90vh" }}>
       <NotebookFileScreen
         path={`${over?.path ?? OF.path}/${path}`}
@@ -120,6 +126,23 @@ export const Decisions = () => <Shown path="decide.html" serve={agents(true)} />
 
 /** One whose task no agent is on, so the person says who gets the answers. */
 export const DecisionsForAnyone = () => <Shown path="decide.html" serve={agents(false)} />;
+
+/** The question of the agent `n` in Needs you about the page, with those `answered` since. */
+const askedBy = (n: number, ...answered: number[]) => ({
+  attentionId: wireId("attn", n),
+  agentId: wireId("agent", n),
+  answered: ASKS.decisions.filter((one) => answered.includes(one.number)).map((one) => one.shown),
+});
+
+/** One an agent asked about, with two of its decisions answered from elsewhere. */
+export const DecisionsAskedAbout = () => (
+  <Shown path="decide.html" serve={agents(true)} asked={[askedBy(1, 1, 2)]} />
+);
+
+/** One an agent asked about, of which nothing is left to answer. */
+export const NothingLeftToDecide = () => (
+  <Shown path="decide.html" serve={agents(true)} asked={[askedBy(1, 1, 2, 3)]} />
+);
 
 /** A web page too large to show, and the way to it in the browser. */
 export const HtmlTooLarge = () => <Shown path="files/archive.html" />;

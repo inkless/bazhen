@@ -49,7 +49,7 @@ import { ago } from "../fleet/line.ts";
 import { useNotebookChoices } from "../notebook/choices.tsx";
 import { fileName } from "../page-name.ts";
 import { Answers } from "./Answers.tsx";
-import { answerTo, answersIn, picksIn } from "./answering.ts";
+import { answerTo, answersIn, knownBy, picksIn } from "./answering.ts";
 import { ChartsContext, useCharts } from "./charts/charts.ts";
 import { isPicture, kindOf, sizeOf } from "./files.ts";
 import { Markdown } from "./Markdown.tsx";
@@ -131,7 +131,7 @@ export function Reader(props: ReaderProps) {
   const destinationOf = use(DestinationContext);
   const mayAskIt = useMemo(() => isFramed && mayAsk(text), [isFramed, text]);
   const isAsking = mayAskIt && answersOf !== undefined;
-  const { read: readAsks, readAgain } = usePageDecisions(file.address, isAsking);
+  const { read: readAsks, readAt, readAgain } = usePageDecisions(file.address, isAsking);
   // It says something else now, and so may what it asks.
   const readFor = useRef(text);
   useEffect(() => {
@@ -157,8 +157,12 @@ export function Reader(props: ReaderProps) {
   const hasAsks = asks !== undefined && asks.decisions.length + asks.mistakes.length > 0;
   const isAsked = frame !== undefined && hasAsks;
   const { showAnswers, ...layout } = usePageLayout();
-  const answered = usePageAnswers(place);
-  const { give, last } = answered;
+  const kept = usePageAnswers(place);
+  const { give, last } = kept;
+  const answered = useMemo(
+    () => (asks === undefined ? kept : knownBy(kept, asks, readAt)),
+    [kept, asks, readAt],
+  );
   const { open } = answersIn(decisions, answered);
   /** The decision the person went to, there or in the panel. */
   const [wentTo, setWentTo] = useState<{ readonly place: string; readonly hand: Hand } | null>(
@@ -254,6 +258,7 @@ export function Reader(props: ReaderProps) {
       key={place}
       place={place}
       asks={asks}
+      readAt={readAt}
       of={answersOf}
       stands={fit.answers ? (besideIt ?? "away") : "over"}
       width={answers}

@@ -41,6 +41,7 @@ const VALUED: &[&str] = &[
     "labels",
     "find",
     "option",
+    "page",
     "on",
 ];
 

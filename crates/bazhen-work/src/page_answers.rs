@@ -11,12 +11,13 @@ use axum::extract::State;
 use axum::response::Response;
 use bazhen_core::task::{Refusal, TaskRefused};
 use bazhen_daemon::files::below;
-use bazhen_daemon::layer::{Caller, LayerTx, Undelivered, length};
+use bazhen_daemon::layer::{AttentionId, Caller, Folders, LayerTx, Undelivered, length};
 use bazhen_protocol::edge::{EdgeCheck, KEY_RULE, Refused, edge, is_key, message_body};
 use bazhen_protocol::ids::{AgentId, MessageId};
 use bazhen_protocol::text::{MESSAGE_BODY_MAX_CHARS, literal, quote_note};
 use serde::{Deserialize, Serialize};
 
+use crate::asked_pages::{Counted, about};
 use crate::notebook_file::here;
 use crate::notebook_opened::NOTEBOOK_ADDRESS_MAX_CHARS;
 use crate::page_decisions::{Asking, Asks, DECISIONS_MAX, PageDecision};
@@ -88,6 +89,31 @@ pub struct AnswerPageResponse {
     pub message_id: MessageId,
 }
 
+/// `POST /v1/notebook-answers/close`: the human closes each question about a page that asks nothing
+/// any more that is open, though they sent nothing now: what was open was taken from the page.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct ClosePageRequest {
+    #[cfg_attr(feature = "schema", schemars(length(min = 1, max = 200)))]
+    pub idempotency_key: String,
+    /// The page's [`bazhen_protocol::folders::FolderFile::address`].
+    #[cfg_attr(
+        feature = "schema",
+        schemars(length(min = 1, max = NOTEBOOK_ADDRESS_MAX_CHARS))
+    )]
+    pub address: String,
+}
+
+/// What `POST /v1/notebook-answers/close` answers.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct ClosePageResponse {
+    /// How many questions were closed.
+    pub closed: u32,
+}
+
 /// What the human wrote, by how much of it there is.
 impl std::fmt::Debug for AnswerPageRequest {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -140,6 +166,19 @@ impl EdgeCheck for AnswerPageRequest {
     }
 }
 
+impl EdgeCheck for ClosePageRequest {
+    fn checked(self) -> Result<Self, Refused> {
+        let holds = |held: bool, rule: &str| held.then_some(()).ok_or(Refused(rule.to_owned()));
+        holds(is_key(&self.idempotency_key), KEY_RULE)?;
+        let length = self.address.chars().count();
+        holds(
+            (1..=NOTEBOOK_ADDRESS_MAX_CHARS).contains(&length),
+            ADDRESS_RULE,
+        )?;
+        Ok(self)
+    }
+}
+
 /// What the answers' key is kept for: all that is asked but the key.
 #[derive(Serialize)]
 struct Kept<'a> {
@@ -171,6 +210,7 @@ async fn sent(
     }
     let req = edge::<AnswerPageRequest>(body).map_err(|refused| Undelivered::invalid(refused.0))?;
     let page = asks(&asking, &req.address).await?;
+    let folders = asking.core.folders();
     asking
         .core
         .acting_for(caller)
@@ -182,49 +222,124 @@ async fn sent(
                 open: &req.open,
             })?;
             once_in(tx, &req.idempotency_key, &kept, || {
-                record(tx, &req, page.as_ref())
+                record(tx, &folders, &req, page.as_ref())
             })
         })
         .await?
 }
 
-/// Where the page at `address` is now, below the notebook, and what it asks; none where it is gone.
-async fn asks(asking: &Asking, address: &str) -> Result<Option<(PathBuf, Arc<Asks>)>, Granting> {
+/// `POST /v1/notebook-answers/close`: only from the human, as the questions are theirs to answer.
+pub(crate) async fn close(
+    State(asking): State<Asking>,
+    Extension(caller): Extension<Caller>,
+    body: Bytes,
+) -> Response {
+    answer(closed(asking, &caller, &body).await)
+}
+
+async fn closed(
+    asking: Asking,
+    caller: &Caller,
+    body: &[u8],
+) -> Result<ClosePageResponse, Granting> {
+    if caller.agent().is_some() {
+        return Err(refused(
+            Refusal::Forbidden,
+            "only the human closes a question about a page: take your own back with bazhen inbox \
+             withdraw",
+        ));
+    }
+    let req = edge::<ClosePageRequest>(body).map_err(|refused| Undelivered::invalid(refused.0))?;
+    let page = asks(&asking, &req.address).await?;
+    let folders = asking.core.folders();
+    asking
+        .core
+        .acting_for(caller)
+        .write(move |tx| {
+            let kept = serde_json::to_string(&serde_json::json!({ "close": &req.address }))?;
+            once_in(tx, &req.idempotency_key, &kept, || {
+                let mut closed = 0;
+                if let Some(page) = &page {
+                    for asked in about(tx, &folders, &page.address)? {
+                        let counted = Counted::of(asked, (&page.address, &page.asks), &[], None);
+                        closed += u32::from(counted.record(tx, true)?);
+                    }
+                }
+                Ok(ClosePageResponse { closed })
+            })
+        })
+        .await?
+}
+
+/// A page as it is now.
+struct Page {
+    /// Where it is below the notebook.
+    path: PathBuf,
+    address: String,
+    asks: Arc<Asks>,
+}
+
+/// The page at `address`, or where its task's folder is now; none where it is gone.
+async fn asks(asking: &Asking, address: &str) -> Result<Option<Page>, Granting> {
     let Some(asked) = below(address) else {
         return Ok(None);
     };
     let Asking { core, pages } = asking.clone();
     let (folders, on) = (core.folders(), core.folders());
     let found = core.read(move |gated| Ok(here(gated, &on, &asked)));
-    let Some((path, _)) = found.await??? else {
+    let Some((path, address)) = found.await??? else {
         return Ok(None);
     };
     let read = move || match pages.asks(&folders, &path) {
-        Ok(asks) => Ok(Some((path, asks))),
+        Ok(asks) => Ok(Some(Page {
+            path,
+            address,
+            asks,
+        })),
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(err) => Err(Granting::Internal(err.to_string())),
     };
     core.blocking(read).await?
 }
 
-/// Sends `req`'s answers to what `page` asks, if it asks what the human was shown.
+/// Sends `req`'s answers to what `page` asks, if it asks what the human was shown, and counts them for
+/// each question open about it. The one its receiver asked is what the message answers.
 fn record(
     tx: &LayerTx<'_>,
+    folders: &Folders,
     req: &AnswerPageRequest,
-    page: Option<&(PathBuf, Arc<Asks>)>,
+    page: Option<&Page>,
 ) -> Result<AnswerPageResponse, Granting> {
-    let Some((path, asks)) = page else {
+    let Some(Page {
+        path,
+        address,
+        asks,
+    }) = page
+    else {
         return Err(refused(
             Refusal::Conflict,
             "the page isn't there any more, so nothing was sent",
         ));
     };
-    let Said { text, words } = worded(path, asks, req).map_err(|unsent| match unsent {
+    let answered: Vec<_> = req.answers.iter().map(|it| it.shown.as_str()).collect();
+    let counted: Vec<_> = (about(tx, folders, address)?.into_iter())
+        .map(|asked| Counted::of(asked, (address, asks), &answered, Some(&req.agent_id)))
+        .collect();
+    let own = (counted.iter()).find(|it| it.asked.agent == req.agent_id);
+    let its = own.map(|own| (&own.asked.id, own.is_answered));
+    let Said { text, words } = worded(path, asks, req, its).map_err(|unsent| match unsent {
         Unsent::Changed => refused(Refusal::Conflict, CHANGED),
         Unsent::NoSuchPick => Undelivered::invalid(NO_PICK.to_owned()).into(),
         Unsent::TooLong => Undelivered::invalid(TOO_LONG.to_owned()).into(),
     })?;
-    let sent = tx.send(&req.agent_id, &req.idempotency_key, &words, &text)?;
+    let (to, key) = (&req.agent_id, &req.idempotency_key);
+    let sent = match its {
+        Some((id, _)) => tx.send_answering(id, key, &words, &text)?,
+        None => tx.send(to, key, &words, &text)?,
+    };
+    for one in counted {
+        one.record(tx, false)?;
+    }
     Ok(AnswerPageResponse {
         message_id: sent.message_id,
     })
@@ -266,8 +381,14 @@ impl std::fmt::Debug for Said {
 /// `req`'s answers to what the page at `path` asks, in the page's order: each under its question, and
 /// what is still open apart from them. It says whose words are whose: the page's are in quotes, on one
 /// line after a number or beside what was picked, and each line of the human's own but the first is
-/// set in, so neither can pass for the other's.
-fn worded(path: &Path, asks: &Asks, req: &AnswerPageRequest) -> Result<Said, Unsent> {
+/// set in, so neither can pass for the other's. `its` is the receiver's own question about the page,
+/// and whether that is closed by this.
+fn worded(
+    path: &Path,
+    asks: &Asks,
+    req: &AnswerPageRequest,
+    its: Option<(&AttentionId, bool)>,
+) -> Result<Said, Unsent> {
     let find = |shown: &String| {
         let mut decisions = asks.decisions.iter();
         decisions
@@ -302,8 +423,16 @@ fn worded(path: &Path, asks: &Asks, req: &AnswerPageRequest) -> Result<Said, Uns
     let (answers, words): (Vec<_>, Vec<_>) = (said.into_iter())
         .map(|(_, lines, words)| (lines, words))
         .unzip();
+    let its = its.map_or_else(String::new, |(id, is_closed)| {
+        let stands = if is_closed {
+            "is closed now"
+        } else {
+            "stays open for the rest"
+        };
+        format!(", for your question {id}, which {stands}")
+    });
     let mut text = format!(
-        "The human answered decisions on the page {}. Each numbered line is the page's question; \
+        "The human answered decisions on the page {}{its}. Each numbered line is the page's question; \
          below it is what the human picked or wrote, each further line of theirs set in:\n{}",
         literal(&path.to_string_lossy()),
         quote_note(&answers.join("\n\n"))

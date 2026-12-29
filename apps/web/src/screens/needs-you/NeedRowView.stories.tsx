@@ -2,6 +2,8 @@ import type { NeedRow } from "@bazhen/protocol/web";
 import { Overlaid, Pressed, ShownOnce, type StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
 import { type ReactNode, useEffect } from "react";
 import { useDraft } from "../../subjects/needs-you.ts";
+import type { AskedPageRow } from "../../subjects/asked-pages.ts";
+import { usePageAnswers } from "../../subjects/page-answers.ts";
 import type { HeldTask } from "../../subjects/fleet.ts";
 import { NotebookContext } from "../../shell/addresses.ts";
 import { FakeApp } from "../app.fixture.tsx";
@@ -77,9 +79,11 @@ const NOTEBOOK = "/home/dev/notebook";
 function Rows({
   rows,
   tasks = {},
+  pages = {},
   answer = answered,
 }: {
   rows: NeedRow[];
+  pages?: Readonly<Record<string, AskedPageRow>>;
   tasks?: Readonly<Record<string, HeldTask>>;
   answer?: (path: string) => unknown;
 }) {
@@ -92,6 +96,7 @@ function Rows({
             row={row}
             ended={false}
             task={tasks[row.id]}
+            page={pages[row.id]}
             now={NOW}
             early={still}
           />
@@ -413,6 +418,80 @@ export const AskedByAHarness = () => (
       }),
     ]}
   />
+);
+
+const DECISIONS = [
+  "When is the cart cleared after a card was refused?",
+  "Does the bank's reason show?",
+  "Who hears of a refused card?",
+  "May a cart wait for the next day?",
+  "How long is a copy kept?",
+  "Does the order keep its number?",
+  "Is it told by mail too?",
+];
+
+/** The page the question `id` is about, with `count` decisions, those numbered `done` answered. */
+const askedPage = (id: string, count: number, done: readonly number[] = []): AskedPageRow => ({
+  id,
+  address: `tasks/LK-214/${id}.html`,
+  decisionCount: count,
+  answeredCount: done.length,
+  decisions: DECISIONS.slice(0, count)
+    .map((question, at) => ({ number: at + 1, question, isAnswered: done.includes(at + 1) }))
+    .filter(({ isAnswered }) => count <= 4 || !isAnswered)
+    .slice(0, 4),
+});
+
+const aboutPage = (id: string) =>
+  needRow(id, {
+    ...ASKED,
+    ...agentOf("LK-214", "larkspur"),
+    summary:
+      "How should a refused card work?\n\nThe design is ready. I recommend an answer to each.",
+  });
+
+/** Its child, once a decision of the page at `place` is picked in this browser and not sent. */
+function Picked({ place, children }: { place: string; children: ReactNode }) {
+  const { given, give } = usePageAnswers(place);
+  useEffect(() => give(DECISIONS[0] ?? "", { pick: "Once it is paid", shown: "1" }), [give]);
+  return given.size === 0 ? null : children;
+}
+
+/** Questions about a page: nothing answered, some of it, and more decisions than are shown. */
+export const AboutAPage = () => (
+  <Rows
+    rows={["new", "some", "many"].map(aboutPage)}
+    pages={{
+      new: askedPage("new", 4),
+      some: askedPage("some", 4, [1, 2]),
+      many: askedPage("many", 7, [1]),
+    }}
+  />
+);
+
+/** One with an answer picked in this browser that isn't sent. */
+export const AboutAPagePicked = () => (
+  <FakeApp answer={answered}>
+    <Picked place="tasks/LK-214/picked.html">
+      <ul className="needs-list">
+        <NeedRowView
+          row={aboutPage("picked")}
+          ended={false}
+          task={undefined}
+          page={askedPage("picked", 4)}
+          now={NOW}
+          early={still}
+        />
+      </ul>
+    </Picked>
+  </FakeApp>
+);
+
+/** One the person answers in their own words. */
+export const AboutAPageReplying = () => (
+  <Pressed names={["Reply"]}>
+    <Rows rows={[aboutPage("reply")]} pages={{ reply: askedPage("reply", 2) }} />
+  </Pressed>
 );
 
 /** A command too long to show whole, and a summary cut short with nothing else to go by. */

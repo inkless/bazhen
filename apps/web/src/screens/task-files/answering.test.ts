@@ -1,15 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
-  type AnsweredBy,
   type Decision,
   type Receiver,
   answersIn,
+  closedBy,
   isOutdated,
+  knownBy,
   picksIn,
   recommendedIn,
   receiversOf,
 } from "./answering.ts";
-import { NO_ANSWER } from "../../subjects/page-answers.ts";
+import { NO_ANSWER, type PageAnswers } from "../../subjects/page-answers.ts";
 
 const decision = (number: number, question: string, ...labels: string[]): Decision => ({
   number,
@@ -27,7 +28,7 @@ const shownOf = (question: string) => ALL.find((one) => one.question === questio
 const by = (
   given: Record<string, readonly [pick: string | null, words: string, shown?: string]>,
   sent: Record<string, string> = {},
-): AnsweredBy => ({
+): PageAnswers => ({
   given: new Map(
     Object.entries(given).map(([q, [pick, words, shown = shownOf(q)]]) => [
       q,
@@ -99,8 +100,10 @@ describe("receiversOf", () => {
     project: string | null,
     chosen: string | null = null,
     areAll = true,
+    askers: string[] = [],
   ) => {
-    const { all, usual } = receiversOf(FLEET, { ids: new Set(on), areAll }, project, chosen);
+    const who = { ids: new Set(on), areAll };
+    const { all, usual } = receiversOf(FLEET, who, project, chosen, askers);
     return [all.map(({ id }) => id).join(""), usual?.id];
   };
 
@@ -128,6 +131,85 @@ describe("receiversOf", () => {
 
   it("keep the chosen one while it is open, whoever is on the task by now", () => {
     expect([to(["a"], "p", "d")[0], to(["a"], "p", "c")[0]]).toEqual(["ad", "a"]);
+  });
+});
+
+describe("receiversOf a page that agents asked about", () => {
+  const FLEET: readonly Receiver[] = [
+    { id: "a", project: "p", state: "running" },
+    { id: "b", project: "p", state: "running" },
+    { id: "d", project: "q", state: "running" },
+    { id: "e", project: "p", state: "lost" },
+  ];
+  const usualOf = (on: string[] | null, askers: string[]) => {
+    const who = { ids: new Set(on), areAll: true };
+    const { all, usual } = receiversOf(FLEET, who, "p", null, askers, on !== null);
+    return [all.map(({ id }) => id).join(""), usual?.id];
+  };
+
+  it("have the one that asked as the usual one while it runs, on the page's task or where it is of none", () => {
+    expect([usualOf(["a", "b"], ["b"]), usualOf(null, ["d"]), usualOf(null, ["e"])]).toEqual([
+      ["ab", "b"],
+      ["abde", "d"],
+      ["abe", undefined],
+    ]);
+  });
+
+  it("have one with another task, or several, among them alone", () => {
+    expect([usualOf(["a"], ["d"]), usualOf(["a", "b"], ["a", "b"])]).toEqual([
+      ["ad", "a"],
+      ["ab", undefined],
+    ]);
+  });
+});
+
+/** An open question of the agent "a" about the page, with `answered` since. */
+const question = (id: string, ...answered: string[]) => ({
+  attentionId: id,
+  agentId: "a",
+  answered,
+});
+
+/** What a page asks that is `asked` about. */
+const asking = (...asked: ReturnType<typeof question>[]) => ({
+  decisions: ALL,
+  mistakes: [],
+  asked,
+});
+
+describe("what is answered of a page that agents asked about", () => {
+  it("is what this browser sent, where nobody asked", () => {
+    const answers = by({}, { "Go?": "s1" });
+    expect(knownBy(answers, asking(), 9)).toBe(answers);
+  });
+
+  it("is what counts for the question, wherever it was sent from", () => {
+    const known = knownBy(by({}, { "Go?": "s1" }), asking(question("q", "s1", "s2")), 9);
+    expect(answersIn(ALL, known).open).toEqual(["s3"]);
+    expect([known.sent.get("Go?")?.to, known.sent.get("When?")?.to]).toEqual(["@LK-1", null]);
+  });
+
+  it("is open again for one that asks after it was sent, but not before that is read", () => {
+    const answers = by({}, { "Go?": "s1" });
+    const openAt = (at: number) => answersIn(ALL, knownBy(answers, asking(question("q")), at)).open;
+    expect([openAt(1), openAt(2)]).toEqual([
+      ["s2", "s3"],
+      ["s1", "s2", "s3"],
+    ]);
+  });
+
+  it("is open while it is for any of several", () => {
+    const known = knownBy(by({}), asking(question("q", "s1", "s2"), question("r", "s2")), 9);
+    expect(answersIn(ALL, known).open).toEqual(["s1", "s3"]);
+  });
+
+  it("closes each question whose decisions all have an answer then", () => {
+    const [one, two] = [question("q", "s1", "s2"), question("r", "s1")];
+    const { sending } = answersIn(ALL, by({ "Who?": ["Bo", ""] }));
+    const wrong = { number: 4, question: null, says: "it has no answers" };
+    expect(closedBy(asking(one, two), sending)).toEqual([one]);
+    expect(closedBy({ ...asking(one), mistakes: [wrong] }, sending)).toEqual([]);
+    expect(closedBy({ ...asking(one), decisions: [] }, sending)).toEqual([]);
   });
 });
 
