@@ -795,8 +795,8 @@ Between the two is a second worker (`relay.ts`), so that nothing the first says 
 thread: it passes on one answer for each chart, and ends the library's worker at the first message
 that is anything else. The app takes the frame away with the page, and as soon as a chart takes over 4
 seconds or answers with what isn't a chart's picture; the next chart has a new one, and one asked for
-just as its worker ended is asked for once more. A page has 50 charts drawn at most, and none begun
-after 10 seconds in all. What comes back is two SVGs of at most 300,000 characters each, about 370 lines
+just as its worker ended is asked for once more. A page has 50 charts drawn at most, none begun after 10
+seconds in all, and holds at most 3 MB of their pictures at one time: one past that is its text. What comes back is two SVGs of at most 300,000 characters each, about 370 lines
 of a flowchart, well formed and held to the elements and attributes mermaid draws with (`plain.ts`), so
 that nothing in them loads or runs, and to fewer parts than would hold a browser up. They are only ever
 shown as a picture, never as elements of the page. `scripts/chart-drawer.ts` makes the library one `.js`
@@ -811,6 +811,19 @@ isn't enough it is shown whole down to half its size, and scrolls sideways at 60
 still. It is drawn anew as its place changes only where it would come out otherwise. Pressed, it is
 large over the page, a step of its history as a picture is (`openChartOver`). One that isn't drawn is
 its text, with why, and with the line of a mistake marked.
+
+In a web page a chart is a `<pre class="mermaid">`. `framed.ts` hands out the texts of those it finds as
+it first reads the page. Once all are drawn, or after 5 seconds (`useAllDrawn`), it reads the page again
+and puts each picture in its chart's place, with its text folded under it, before it closes the page off:
+the page is then read again as any other, so its policy and its sandbox stay as they are, and nothing in
+it runs. A chart that asks for a decision, or is an option of one, stands within its own element, which
+keeps that mark. The pictures are written in as data, as the page's others are; a page that can't be
+read with them stands with its charts' texts. Where the 5 seconds went by before the library came, it
+stands with them at first, and is written anew, once, when that has come. A chart leads to an address of the app's own
+that the page can't guess, as the answer to a decision does, and a press on it shows it large; if the page
+is written anew without that chart meanwhile, it is let go (`dropChartOver`). A page that names no
+`color-scheme` has its charts in light colours. They are drawn once, for the width the page opened at:
+drawn again, it would lose the reader's place.
 
 The task page draws what was asked for, the notes and the finish note the same way, as files at the
 top of the folder (`screens/tasks/Texts.tsx`), all within one page's limits for pictures. Each line

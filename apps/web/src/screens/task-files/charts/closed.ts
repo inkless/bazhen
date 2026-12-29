@@ -76,7 +76,10 @@ function read(said: unknown): Outcome | null {
 
 /** What draws the charts of one page. */
 export interface Drawer {
-  readonly draw: (chart: Chart) => Promise<Outcome>;
+  /** Fetches the library ahead of the first chart, which then needn't, and says whether it came. */
+  readonly load: () => Promise<boolean>;
+  /** Draws it once its turn comes, unless `isFull` says then that the page has its share. */
+  readonly draw: (chart: Chart, isFull?: () => boolean) => Promise<Outcome>;
   /** The page is gone: what isn't drawn yet never is. */
   readonly close: () => void;
 }
@@ -117,6 +120,8 @@ export function openDrawer({ library, open, now, after }: Means): Drawer {
 
   /** The library's text, or null: the daemon is away, or has another build's by now. */
   const load = () => library().catch(() => null);
+  /** The same, asked for ahead, until the first chart takes it: it is large. */
+  let ahead: Promise<string | null> | null = null;
 
   async function start(text: string): Promise<Place | null> {
     const opened = await open(heard);
@@ -138,12 +143,13 @@ export function openDrawer({ library, open, now, after }: Means): Drawer {
     return read(said) ?? { is: "failed" };
   }
 
-  async function drawNext(chart: Chart, isAgain = false): Promise<Outcome> {
+  async function drawNext(chart: Chart, isFull: () => boolean, isAgain = false): Promise<Outcome> {
     if (isGone || !canDraw) return { is: "unavailable" };
-    if (spent >= MOST_IN_PAGE.ms) return { is: "too-many" };
+    if (spent >= MOST_IN_PAGE.ms || isFull()) return { is: "too-many" };
     const before = place;
     // A slow line isn't a chart's doing, so what it takes isn't counted.
-    const text = before === null ? await load() : "";
+    const text = before === null ? await (ahead ?? load()) : "";
+    ahead = null;
     const began = now();
     const ready = before ?? (text === null || isGone ? null : await start(text));
     if (ready === null) {
@@ -155,16 +161,20 @@ export function openDrawer({ library, open, now, after }: Means): Drawer {
     spent += now() - began;
     if (outcome === null || outcome.is === "stopped" || outcome.is === "failed") shut();
     // It may be the chart before that broke its worker: this one is asked for once more, in a new place.
-    if (outcome === null && before !== null && !isAgain) return drawNext(chart, true);
+    if (outcome === null && before !== null && !isAgain) return drawNext(chart, isFull, true);
     return outcome ?? { is: "failed" };
   }
 
   return {
-    draw(chart) {
+    load() {
+      ahead ??= load();
+      return ahead.then((text) => text !== null);
+    },
+    draw(chart, isFull = () => false) {
       if (chart.text.length > MOST_TEXT) return Promise.resolve({ is: "too-large" });
       count += 1;
       if (count > MOST_IN_PAGE.charts) return Promise.resolve({ is: "too-many" });
-      const drawn = line.then(() => drawNext(chart));
+      const drawn = line.then(() => drawNext(chart, isFull));
       line = drawn;
       return drawn;
     },

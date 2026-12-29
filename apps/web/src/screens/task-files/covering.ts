@@ -1,3 +1,4 @@
+import { CHART } from "./charts/in-page.ts";
 import { allIn } from "./framed.ts";
 
 /**
@@ -14,8 +15,11 @@ export interface Covering {
   readonly hasItems: (option: Element) => boolean;
 }
 
-/** What is used by a press or scrolled by itself, with no script. A picture or a link of the page's is lifted. */
-const USED = "details, summary, textarea";
+/**
+ * What is used by a press or scrolled by itself, with no script: a chart too, which the app draws later.
+ * A picture or a link of the page's is lifted.
+ */
+const USED = `details, summary, textarea, ${CHART}`;
 
 /** The most read of a page's style, in characters, what stands in for a rule's own selector included. */
 const MOST_STYLE = 300_000;

@@ -50,7 +50,7 @@ import { useNotebookChoices } from "../notebook/choices.tsx";
 import { fileName } from "../page-name.ts";
 import { Answers } from "./Answers.tsx";
 import { answerTo, answersIn, knownBy, picksIn } from "./answering.ts";
-import { ChartsContext, useCharts } from "./charts/charts.ts";
+import { ChartsContext, type Seen, useAllDrawn, useCharts } from "./charts/charts.ts";
 import { isPicture, kindOf, sizeOf } from "./files.ts";
 import { Markdown } from "./Markdown.tsx";
 import { Frame, doesEmpty } from "./Frame.tsx";
@@ -97,6 +97,10 @@ export type ReaderProps = {
 const NO_DECISIONS: PageDecisions["decisions"] = [];
 
 const NO_PICTURES: ReadonlyMap<string, number> = new Map();
+const NO_TEXTS: readonly string[] = [];
+
+/** What a web page leaves free at its sides, as most do: how wide it is within can't be asked. */
+const AROUND_A_PAGE = 48;
 
 /**
  * One file of a folder: the folder's files, the page and its outline side by side, or in a narrow
@@ -147,12 +151,33 @@ export function Reader(props: ReaderProps) {
     setToName({ text, place, unguessed: toMark() });
   }
   const { unguessed } = toName;
-  const frame = useMemo(
-    () =>
+  const frameWith = useCallback(
+    (seen?: readonly Seen[]) =>
       isFramed
-        ? marked(text, place, mayBe, routeTo, destinationOf, decisions, unguessed, doesEmpty())
+        ? marked(
+            text,
+            place,
+            mayBe,
+            routeTo,
+            destinationOf,
+            decisions,
+            unguessed,
+            doesEmpty(),
+            seen,
+          )
         : undefined,
     [isFramed, text, place, mayBe, routeTo, destinationOf, decisions, unguessed],
+  );
+  const asWritten = useMemo(() => frameWith(), [frameWith]);
+  const article = useRef<HTMLElement>(null);
+  const seenInFrame = useAllDrawn(asWritten?.texts ?? NO_TEXTS, () => {
+    const pane = article.current && scrollPaneIn(article.current);
+    return Math.max(1, (pane?.clientWidth ?? 0) - AROUND_A_PAGE);
+  });
+  const frame = useMemo(
+    // One that can't be read with its charts in it stands with their text.
+    () => (seenInFrame?.length ? frameWith(seenInFrame) : undefined) ?? asWritten,
+    [frameWith, seenInFrame, asWritten],
   );
   const hasAsks = asks !== undefined && asks.decisions.length + asks.mistakes.length > 0;
   const isAsked = frame !== undefined && hasAsks;
@@ -214,7 +239,6 @@ export function Reader(props: ReaderProps) {
   /** What it is called, and where it is, as far as either is known. */
   const called = next === null ? path : fileName(next);
   const shownAt = next ?? place;
-  const article = useRef<HTMLElement>(null);
   const room = useRef<HTMLDivElement>(null);
   /** Where the answers stand beside the page. */
   const [besideIt, setBesideIt] = useState<HTMLElement | null>(null);
@@ -364,7 +388,7 @@ export function Reader(props: ReaderProps) {
               <Frame
                 page={frame}
                 path={path}
-                pictures={areRead ? pictures : undefined}
+                pictures={areRead && seenInFrame !== undefined ? pictures : undefined}
                 isListed={has}
                 onPress={press}
                 onStuck={() => setToName({ text, place, unguessed: toMark() })}

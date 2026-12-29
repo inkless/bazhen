@@ -218,7 +218,8 @@ function offTokenLiteral(literal: string, tokens: Set<string>): boolean {
  * Lines of a web file that go around the semantic tokens: a hex colour (`%23` in a data
  * URI too), a colour function, a named colour, a system colour outside forced colours, or a
  * `var()` naming anything but one of `tokens`. CSS is read declaration by declaration; scripts and
- * markup by their string literals and attribute values, so prose and comments don't count.
+ * markup by their string literals and attribute values, so prose and comments don't count, nor does
+ * the name of an element a script makes: `mark` is one, and a system colour.
  */
 export function offTokenLines(
   source: string,
@@ -232,8 +233,9 @@ export function offTokenLines(
       .map((d) => ({ line: d.line, text: `${d.property}: ${d.value}` }));
   }
   return lines.flatMap((text, i) =>
-    [...text.matchAll(/(["'`])((?:\\.|(?!\1)[^\\])*)\1/g)].some(([, , literal = ""]) =>
-      offTokenLiteral(literal, tokens),
+    [...text.matchAll(/(["'`])((?:\\.|(?!\1)[^\\])*)\1/g)].some(
+      ({ index, 2: literal = "" }) =>
+        !text.slice(0, index).endsWith("createElement(") && offTokenLiteral(literal, tokens),
     )
       ? [{ line: i + 1, text: text.trim() }]
       : [],

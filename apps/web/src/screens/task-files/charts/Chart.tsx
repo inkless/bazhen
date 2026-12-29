@@ -3,21 +3,8 @@ import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
 import { type RefObject, use, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { closeOver, openChartOver, useChartOver } from "../../../shell/router.tsx";
 import { ChartsContext, type Seen, type Shown, isDrawnOtherwise, leastSize } from "./charts.ts";
+import { type Unshown, aroundLine, nameOf, whyOf, wordsOf } from "./said.ts";
 import "./chart.css";
-
-/** What a chart is called, by mermaid's name for its kind. */
-const KINDS: Readonly<Record<string, string>> = {
-  "flowchart-v2": "Flowchart",
-  sequence: "Sequence diagram",
-  classDiagram: "Class diagram",
-  stateDiagram: "State diagram",
-  er: "Entity diagram",
-  gantt: "Gantt chart",
-  pie: "Pie chart",
-  mindmap: "Mind map",
-  timeline: "Timeline",
-  gitGraph: "Git graph",
-};
 
 /** How long a place must have kept its new width before a chart is drawn for it. */
 const SETTLED_MS = 300;
@@ -65,14 +52,14 @@ function useSeen(text: string, place: RefObject<HTMLElement | null>): Seen | nul
       const isFirst = asked === null;
       asked = room;
       isAsking = true;
-      const got = await charts.ask(text, room);
+      const got = await charts.ask(text, room, held.current);
       isAsking = false;
       if (isGone) {
-        if (got.is === "drawn") URL.revokeObjectURL(got.url);
+        if (got.is === "drawn") got.free();
         return;
       }
       if (got.is === "drawn" || isFirst) {
-        if (held.current !== null) URL.revokeObjectURL(held.current.url);
+        held.current?.free();
         held.current = got.is === "drawn" ? got : null;
         setSeen(got);
       }
@@ -101,7 +88,7 @@ function useSeen(text: string, place: RefObject<HTMLElement | null>): Seen | nul
   }, [charts, text, place]);
   useEffect(
     () => () => {
-      if (held.current !== null) URL.revokeObjectURL(held.current.url);
+      held.current?.free();
       held.current = null;
     },
     [],
@@ -109,21 +96,12 @@ function useSeen(text: string, place: RefObject<HTMLElement | null>): Seen | nul
   return seen;
 }
 
-/** The name of the page's `number`th chart in its history entry, which a reload finds again. */
-function nameOf(text: string, number: number): string {
-  let sum = 0;
-  for (const character of text) sum = (Math.imul(sum, 31) + (character.codePointAt(0) ?? 0)) | 0;
-  return `${number} ${sum}`;
-}
-
 type PictureProps = { shown: Shown; text: string; name: string };
 
 function Picture({ shown, text, name }: PictureProps) {
-  const { url, width, height, kind, words } = shown;
+  const { url, width, height } = shown;
   const isLarge = useChartOver() === name;
-  const called = KINDS[kind] ?? "Chart";
-  const says = words === "" ? called : `${called}: ${words}`;
-  const picture = <img src={url} alt={says} width={width} height={height} />;
+  const { says } = wordsOf(shown);
   return (
     <>
       <div className="chart-room">
@@ -134,49 +112,41 @@ function Picture({ shown, text, name }: PictureProps) {
           style={{ maxInlineSize: width, minInlineSize: leastSize(width) }}
           onClick={() => openChartOver(name)}
         >
-          {picture}
+          <img src={url} alt={says} width={width} height={height} />
         </button>
       </div>
       <details className="chart-code">
         <summary>Show code</summary>
         <pre className="md-block">{text}</pre>
       </details>
-      {isLarge && (
-        <Lightbox name={called} onClose={closeOver}>
-          <LightboxStage size={{ width, height }}>{picture}</LightboxStage>
-        </Lightbox>
-      )}
+      {isLarge && <LargeChart shown={shown} />}
     </>
   );
 }
 
-type Unshown = Exclude<Seen, Shown>;
-
-/** Why a chart is only its text. */
-const WHY: Readonly<Record<Exclude<Unshown["is"], "mistake">, string>> = {
-  "too-large": "The chart is too large to draw, so this is its text.",
-  stopped: "The chart took too long to draw, so this is its text.",
-  "too-many": "The page has more charts than are drawn, so this is its text.",
-  failed: "The chart couldn't be drawn, so this is its text.",
-  unavailable: "Charts can't be drawn now, so this is its text.",
-};
-
-const whyOf = (seen: Unshown): string => {
-  if (seen.is !== "mistake") return WHY[seen.is];
-  const at = seen.line === null ? "" : ` in line ${seen.line}`;
-  return `The chart has a mistake${at}: ${seen.message}`;
-};
+/** A chart large over the page, until a step back. */
+export function LargeChart({ shown }: { shown: Shown }) {
+  const { url, width, height } = shown;
+  const { called, says } = wordsOf(shown);
+  return (
+    <Lightbox name={called} onClose={closeOver}>
+      <LightboxStage size={{ width, height }}>
+        <img src={url} alt={says} width={width} height={height} />
+      </LightboxStage>
+    </Lightbox>
+  );
+}
 
 /** A chart's text and why it is no more than that, with the line of its mistake marked. */
 function AsText({ seen, text }: { seen: Unshown; text: string }) {
-  const marked = seen.is === "mistake" ? seen.line : null;
+  const { before, line, after } = aroundLine(text, seen.is === "mistake" ? seen.line : null);
   return (
     <>
       <p className="chart-why">{whyOf(seen)}</p>
       <pre className="md-block">
-        {text
-          .split(/(?<=\n)/)
-          .map((line, i) => (i + 1 === marked ? <mark key={i}>{line}</mark> : line))}
+        {before}
+        {line !== "" && <mark>{line}</mark>}
+        {after}
       </pre>
     </>
   );

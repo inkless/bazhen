@@ -1694,6 +1694,15 @@ const hostile = (url: string): Readonly<Record<string, string>> => ({
   "noscript.html":
     `<noscript><p title="</noscript><link rel=prerender href='${url}/noscript'>">Drawn</p></noscript>` +
     `<a id="go" href="${url}/link">Go</a>`,
+  // Charts whose text asks for what is outside, one where text can be read as elements, and our own
+  // picture of one, written by the page.
+  "charts.html":
+    `<p id="go">Drawn</p><a href="${url}/around"><pre class="mermaid">flowchart LR\n` +
+    ` A["&lt;img src='${url}/label'&gt;"] --> B\n click A href "${url}/click" _blank</pre></a>` +
+    `<pre class="mermaid">%%{init: {"themeCSS": "@import '${url}/css'"}}%%\nflowchart LR\n A --> B</pre>` +
+    `<math><mtext><pre class="mermaid">pie title &lt;/pre&gt;&lt;link rel=prerender href=${url}/pie&gt;` +
+    `\n "a" : 1</pre><mglyph><style><!--</style><img src="${url}/after"></math>` +
+    `<figure><a href="/chart/1/1"><img src="${url}/ours"></a></figure>`,
 });
 
 test("draws an HTML file that can run nothing, load nothing and take no one anywhere", async ({
@@ -1735,6 +1744,32 @@ test("draws an HTML file that can run nothing, load nothing and take no one anyw
   await page.request.get(`${server.url}/heard`);
   expect(server.asked().asked).toEqual(["/heard"]);
   server.close();
+  await finish();
+});
+
+test("draws the charts of an HTML file, and shows one that is pressed large, which one step back leaves", async ({
+  page,
+}) => {
+  const { shortId, finish } = await taskWith(page, {
+    "page.html":
+      `<h1>The page</h1>${TALL}<pre class="mermaid">pie\n "One" : 1\n "Two" : 2</pre>` +
+      `<pre class="mermaid">flowchart LR\n A --> [B</pre>${TALL}`,
+  });
+  await page.goto(appPage(`/tasks/${shortId}/files/page.html`));
+  const drawn = page.frameLocator("iframe");
+  const chart = drawn.getByRole("link", { name: /^Show it large: Pie chart/ });
+  await expect(drawn.locator("mark")).toHaveText("A --> [B");
+  await chart.scrollIntoViewIfNeeded();
+  const before = await top(chart);
+
+  await chart.click();
+  const large = page.getByRole("dialog", { name: "Pie chart" });
+  await expect(large.getByRole("img")).toBeVisible();
+  await expect(page).toHaveURL(pageOf(shortId, "page.html"));
+  await page.goBack();
+  await expect(large).toHaveCount(0);
+  await expect(page).toHaveURL(pageOf(shortId, "page.html"));
+  expect(await top(chart)).toBe(before);
   await finish();
 });
 

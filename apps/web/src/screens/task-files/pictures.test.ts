@@ -248,6 +248,59 @@ describe("a page for a frame", () => {
     expect(srcs(html)).toEqual([["data:image/png;base64,AA==", null]]);
   });
 
+  it("tells two charts that are written the same apart", () => {
+    const blob = new Blob(["<svg/>"], { type: "image/svg+xml" });
+    const about = { is: "drawn", kind: "pie", words: "", written: 9, url: "blob:1" } as const;
+    const seen = [1, 2].map(() => ({ ...about, blob, width: 9, height: 9, free: () => {} }));
+    const text = '<pre class="mermaid">pie</pre>'.repeat(2);
+    const page = made(marked(text, "x.html", has, undefined, undefined, [], "word", false, seen));
+    const names = [...page.charts.values()].map(({ name }) => name);
+    expect([names.length, new Set(names).size]).toEqual([2, 2]);
+  });
+
+  it("has each of its charts as it was seen, by an address that goes with the page's own word", () => {
+    const blob = new Blob(["<svg/>"], { type: "image/svg+xml" });
+    const drawn = {
+      is: "drawn",
+      kind: "pie",
+      words: "One",
+      written: 9,
+      url: "blob:1",
+      blob,
+    } as const;
+    const shown = { ...drawn, width: 90, height: 60, free: () => {} };
+    const text = '<img src="a.png"><pre class="mermaid">pie</pre><pre class="mermaid">b\nc</pre>';
+    const first = made(marked(text, "x.html", has, undefined, undefined, [], "word"));
+    expect([first.texts, first.charts.size]).toEqual([["pie", "b\nc"], 0]);
+
+    const seen = [shown, { is: "mistake", message: "Oh", line: 2 } as const];
+    const page = made(marked(text, "x.html", has, undefined, undefined, [], "word", false, seen));
+    const at = `${window.location.origin}/chart/word/1`;
+    expect([...page.charts].map(([href, one]) => [href, one.shown])).toEqual([[at, shown]]);
+    expect([...page.wanted.keys()]).toEqual(["a.png"]);
+    const html = filled(page, new Map([[at, "data:image/svg+xml;base64,AA=="]]));
+    expect(srcs(html)).toEqual([
+      ["data:,", null],
+      ["data:image/svg+xml;base64,AA==", null],
+    ]);
+    const { body } = new DOMParser().parseFromString(html, "text/html");
+    expect(body.querySelector(`a[href="${at}"] img`)?.getAttribute("alt")).toBe("Pie chart: One");
+    expect(body.querySelector("p")?.textContent).toBe("The chart has a mistake in line 2: Oh");
+    expect(body.querySelector("mark")?.textContent).toBe("c");
+  });
+
+  it("has the number of a decision in the page's own words, not in what a chart comes with", () => {
+    const blob = new Blob(["<svg/>"], { type: "image/svg+xml" });
+    const about = { is: "drawn", kind: "pie", words: "", written: 9, url: "blob:1" } as const;
+    const seen = [{ ...about, blob, width: 9, height: 9, free: () => {} }];
+    const asks = [{ number: 1, question: "Go?", shown: "1", options: [] }];
+    const text = '<div data-decision="Go?"><p>Go?</p><pre class="mermaid">pie</pre></div>';
+    const page = made(marked(text, "x.html", has, undefined, undefined, asks, "word", false, seen));
+    const { body } = new DOMParser().parseFromString(page.html, "text/html");
+    expect(body.querySelector("summary")?.textContent).toBe("Show code");
+    expect(body.querySelectorAll('div > a[aria-label^="Decision 1"]')).toHaveLength(1);
+  });
+
   it("has a link to a site, and to a page of the app by its whole address, which opens in place", () => {
     const { origin } = window.location;
     const hrefs = [

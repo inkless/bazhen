@@ -12,6 +12,7 @@ import {
   ASKING,
   ASKS,
   CHARTS,
+  CHARTS_IN_HTML,
   PAGE,
   PICTURE,
   PLAN,
@@ -31,6 +32,7 @@ const FILES = [
   fileAt("files/archive.html", { bytes: 14_680_064 }),
   fileAt("shots.md", { bytes: 402 }),
   fileAt("charts.md", { bytes: 2_310 }),
+  fileAt("charts.html", { bytes: 1_480 }),
   fileAt("files/before.png", { bytes: PICTURE.size, modifiedAt: ago(7200) }),
   fileAt("files/after.png", { bytes: 40 }),
   fileAt("files/before-and-after-the-second-try/a-comparison-of-three-carts.md", { bytes: 90 }),
@@ -41,6 +43,7 @@ const FILES = [
 const TEXTS = {
   "plan.md": PLAN,
   "charts.md": CHARTS,
+  "charts.html": CHARTS_IN_HTML,
   "files/shots.html": `<style>body { font: 16px/1.5 system-ui; margin: 24px } img { max-width: 100% }</style>
 <h1>The cart, before</h1><p>As the page is now.</p><img src="before.png" alt="An empty cart">
 <h2>After</h2><img src="after.png" alt="The cart as it was"><p>That one was cut short.</p>
@@ -156,6 +159,13 @@ const charts = meansOf(() => import("virtual:bazhen/chart-drawer"));
 export const MarkdownCharts = () => (
   <MeansContext value={charts}>
     <Shown path="charts.md" />
+  </MeansContext>
+);
+
+/** A web page with charts, each in its own place, one of them with a mistake. */
+export const HtmlCharts = () => (
+  <MeansContext value={charts}>
+    <Shown path="charts.html" />
   </MeansContext>
 );
 
