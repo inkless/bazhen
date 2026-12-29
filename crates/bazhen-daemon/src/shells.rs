@@ -1782,7 +1782,7 @@ pub(crate) mod tests {
     use bazhen_store::SnapshotView;
 
     use super::*;
-    use crate::budget::tests::{Machine, roomy};
+    use crate::budget::{Machine, roomy};
     use crate::terminals::fake::{Fake, MARK, OnClose};
     use crate::testing::{Said, TempDir, runtime};
 

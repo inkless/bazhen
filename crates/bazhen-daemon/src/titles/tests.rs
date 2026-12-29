@@ -16,7 +16,7 @@ use bazhen_store::{AgentChange, AppendError, NewEvent};
 use super::*;
 use crate::agents::{AgentsDeps, prompts};
 use crate::budget::Budget;
-use crate::budget::tests::{Machine, roomy};
+use crate::budget::{Machine, roomy};
 use crate::hooks::Hooks;
 use crate::mail::PushTo;
 use crate::readiness::{StoreSource, follow};

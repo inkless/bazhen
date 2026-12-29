@@ -18,7 +18,7 @@ use super::*;
 use crate::accept::Held as Place;
 use crate::agents::{Agents, AgentsDeps, prompts};
 use crate::budget::Budget;
-use crate::budget::tests::{Machine, roomy};
+use crate::budget::{Machine, roomy};
 use crate::callers::Caller;
 use crate::config::RemindAt;
 use crate::routes::{PathId, Stop};

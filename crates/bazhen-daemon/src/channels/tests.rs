@@ -31,7 +31,7 @@ use tokio_util::task::TaskTracker;
 use super::*;
 use crate::agents::{AgentError, Agents, AgentsDeps, NO_CHANNEL, prompts};
 use crate::budget::Budget;
-use crate::budget::tests::{Machine, roomy};
+use crate::budget::{Machine, roomy};
 use crate::channel::rpc::{REQUEST_TIMEOUT, RequestId};
 use crate::config::RemindAt;
 use crate::hooks::Hooks;

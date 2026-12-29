@@ -12,7 +12,7 @@ use tokio_util::task::TaskTracker;
 use super::*;
 use crate::agents::{Agents, AgentsDeps, prompts};
 use crate::budget::Budget;
-use crate::budget::tests::{Machine, roomy};
+use crate::budget::{Machine, roomy};
 use crate::routes::Stop;
 use crate::terminals::fake::Fake;
 use crate::testing::stub_harness::{production_for_test, production_with_cli_for_test};

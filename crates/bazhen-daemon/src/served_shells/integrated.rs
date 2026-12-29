@@ -17,7 +17,7 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
 use crate::budget::Budget;
-use crate::budget::tests::{Machine, roomy};
+use crate::budget::{Machine, roomy};
 use crate::holder::Holder;
 use crate::shells::integration::{Integration, install_shell_integration};
 use crate::shells::tests::opening;

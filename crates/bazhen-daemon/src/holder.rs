@@ -1477,7 +1477,7 @@ mod tests {
 
         use super::super::Holder;
         use crate::budget::Budget;
-        use crate::budget::tests::{Machine, roomy};
+        use crate::budget::{Machine, roomy};
         use crate::shells::{Shells, ShellsDeps};
         use crate::terminals::{Kind, NewTerminal, Terminals};
         use crate::testing::{TempDir, runtime};

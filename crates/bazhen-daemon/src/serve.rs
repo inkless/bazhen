@@ -1793,7 +1793,7 @@ mod tests {
     }
 
     fn faked(startup: &Startup) -> Runner {
-        use crate::budget::tests::{Machine, roomy};
+        use crate::budget::{Machine, roomy};
         let captured = crate::env::capture(
             &[],
             &startup.settings.config.env_rules,
@@ -2039,7 +2039,7 @@ mod tests {
 
     #[test]
     fn reconciles_the_shells_kept_from_before_then_says_what_the_budget_makes_of_those_left_open() {
-        use crate::budget::tests::{Machine, roomy};
+        use crate::budget::{Machine, roomy};
         use bazhen_protocol::shells::TerminalState;
         let home = TempDir::new("kept");
         let startup = startup(home.path());
