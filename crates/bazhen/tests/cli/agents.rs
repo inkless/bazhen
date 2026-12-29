@@ -227,6 +227,62 @@ fn says_when_a_limited_agents_limit_resets_or_that_its_reset_has_passed() -> Res
     Ok(())
 }
 
+/// What an agent last said to be doing `value` two minutes ago has in the background: `running` of
+/// `kind`, and `jobs`, the first due at `next`.
+fn has_left(value: &str, running: u32, kind: Option<&str>, jobs: u32, next: Option<&str>) -> Value {
+    json!({
+        "activity": { "value": value, "source": "native", "confidence": 1, "observedAt": ago(125) },
+        "background": { "running": running, "kind": kind, "jobs": jobs, "nextJobAt": next },
+    })
+}
+
+#[test]
+fn says_what_an_idle_agent_still_has_in_the_background_and_nothing_of_it_for_one_at_work() -> Res<()>
+{
+    let s = Scene::new()?;
+    let (soon, past) = (ago(-1830), ago(60));
+    let left = [
+        has_left("idle", 1, Some("shell"), 0, None),
+        has_left("idle", 2, Some("monitor"), 1, Some(&soon)),
+        has_left("idle", 3, None, 0, None),
+        has_left("idle", 0, None, 2, Some(&soon)),
+        has_left("idle", 0, None, 1, Some(&past)),
+        has_left("idle", 0, None, 1, None),
+        has_left("idle", 1, Some("other"), 0, None),
+        has_left("working", 1, Some("shell"), 0, None),
+    ];
+    let agents: Vec<Value> = left
+        .into_iter()
+        .map(|over| agent(AGENT, "one", over))
+        .collect();
+    state(&s, json!({ "agents": agents }))?;
+    let said: Vec<String> = s
+        .bazhen(&["agents"])?
+        .stdout
+        .lines()
+        .filter_map(|line| line.split("  ").nth(4).map(str::to_owned))
+        .collect();
+    assert_eq!(
+        said,
+        [
+            "idle 2m, 1 shell running",
+            "idle 2m, 2 monitors running, next job in 30m",
+            "idle 2m, 3 running",
+            "idle 2m, 2 jobs, next in 30m",
+            "idle 2m, 1 job, due now",
+            "idle 2m, 1 job",
+            "idle 2m, 1 running",
+            "working 2m",
+        ]
+    );
+    let fleet: Value = serde_json::from_str(&s.bazhen(&["agents", "--json"])?.stdout)?;
+    assert_eq!(
+        fleet[1]["background"],
+        json!({ "running": 2, "kind": "monitor", "jobs": 1, "nextJobAt": soon })
+    );
+    Ok(())
+}
+
 #[test]
 fn json_gives_a_program_each_live_agents_signal_listening_headline_tasks_and_open_items() -> Res<()>
 {
@@ -264,7 +320,7 @@ fn json_gives_a_program_each_live_agents_signal_listening_headline_tasks_and_ope
             "id": AGENT, "name": "dev-27", "harness": "codex", "state": "running", "project": "bazhen",
             "cwd": "/work", "remote": null, "launchedBy": OTHER,
             "signal": { "value": "working", "source": "native", "ageSeconds": null },
-            "listening": true,
+            "listening": true, "background": null,
             "headline": { "text": "Halfway through the tests.", "taskId": TASK, "shortId": "LK-214", "ageSeconds": null },
             "tasks": [
                 { "taskId": TASK, "shortId": "LK-214", "assignmentId": assigned(TASK, AGENT, json!({}))["id"], "preset": "worker" },
@@ -296,6 +352,7 @@ fn json_is_indented_by_two_spaces_with_nulls_for_what_an_agent_lacks_and_an_empt
         field("launchedBy", "null"),
         field("signal", "null"),
         field("listening", "false"),
+        field("background", "null"),
         field("headline", "null"),
         field("tasks", "[]"),
         field("attention", "[]"),

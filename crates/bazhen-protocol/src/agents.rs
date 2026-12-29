@@ -349,6 +349,134 @@ pub struct Activity {
     pub resets_at: Option<String>,
 }
 
+/// The most of what an agent has in the background that is kept of what its harness lists.
+pub const BACKGROUND_MAX: usize = 50;
+
+/// What a thing an agent has in the background is. A monitor is a command whose output wakes the
+/// agent. A job is a prompt its harness gives it at a set time: it waits, and doesn't run. Other is a
+/// kind its harness has that isn't one of these.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "lowercase")]
+pub enum BackgroundKind {
+    Shell,
+    Monitor,
+    Subagent,
+    Workflow,
+    Job,
+    Other,
+}
+
+impl BackgroundKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Shell => "shell",
+            Self::Monitor => "monitor",
+            Self::Subagent => "subagent",
+            Self::Workflow => "workflow",
+            Self::Job => "job",
+            Self::Other => "other",
+        }
+    }
+}
+
+/// One thing an agent has in the background.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "BackgroundItem", rename_all = "camelCase")]
+pub struct BackgroundItem {
+    /// Its harness's id for it.
+    pub id: String,
+    pub kind: BackgroundKind,
+    /// What the agent called it, or a job's prompt; null where it gave it no words.
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
+    pub title: Option<String>,
+    /// The command it runs, which may hold a secret; null for what runs none.
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
+    pub command: Option<String>,
+    /// When a job is next due, where its harness says.
+    #[cfg_attr(
+        feature = "schema",
+        schemars(with = "crate::schema::Required<crate::schema::Timestamp>")
+    )]
+    pub next_at: Option<String>,
+    /// Whether a job comes again after that.
+    pub repeats: bool,
+}
+
+/// A command may hold a secret, and a title what the agent works on: this shows how long each is.
+impl std::fmt::Debug for BackgroundItem {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("BackgroundItem")
+            .field("id", &self.id)
+            .field("kind", &self.kind)
+            .field("title", &self.title.as_ref().map(String::len))
+            .field("command", &self.command.as_ref().map(String::len))
+            .field("next_at", &self.next_at)
+            .field("repeats", &self.repeats)
+            .finish()
+    }
+}
+
+/// What an agent has in the background, as its harness last said.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "Background", rename_all = "camelCase")]
+pub struct Background {
+    pub items: Vec<BackgroundItem>,
+    /// When its harness said so, at the end of the agent's last turn; null when that was before
+    /// the daemon last started, which then can't tell.
+    #[cfg_attr(
+        feature = "schema",
+        schemars(with = "crate::schema::Required<crate::schema::Timestamp>")
+    )]
+    pub as_of: Option<String>,
+}
+
+impl Background {
+    /// How much it is; none where it is nothing.
+    #[must_use]
+    pub fn count(&self) -> Option<BackgroundCount> {
+        let (jobs, running): (Vec<_>, Vec<_>) = self
+            .items
+            .iter()
+            .partition(|item| item.kind == BackgroundKind::Job);
+        let one_kind = running
+            .first()
+            .map(|first| first.kind)
+            .filter(|kind| running.iter().all(|item| item.kind == *kind));
+        (!self.items.is_empty()).then(|| BackgroundCount {
+            running: u32::try_from(running.len()).unwrap_or(u32::MAX),
+            kind: one_kind,
+            jobs: u32::try_from(jobs.len()).unwrap_or(u32::MAX),
+            next_job_at: jobs.iter().filter_map(|job| job.next_at.clone()).min(),
+        })
+    }
+}
+
+/// How much an agent has in the background, and never what: a command may hold a secret.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "BackgroundCount", rename_all = "camelCase")]
+pub struct BackgroundCount {
+    /// How many run, its jobs aside.
+    pub running: u32,
+    /// What those are, where all are one kind.
+    #[cfg_attr(
+        feature = "schema",
+        schemars(with = "crate::schema::Required<BackgroundKind>")
+    )]
+    pub kind: Option<BackgroundKind>,
+    /// How many jobs it has scheduled.
+    pub jobs: u32,
+    /// When the first of those is due, where its harness says.
+    #[cfg_attr(
+        feature = "schema",
+        schemars(with = "crate::schema::Required<crate::schema::Timestamp>")
+    )]
+    pub next_job_at: Option<String>,
+}
+
 /// The most usage limits a usage holds.
 pub const USAGE_LIMITS_MAX: usize = 20;
 
@@ -516,6 +644,10 @@ pub struct Agent {
     pub launched_by: Option<AgentId>,
     #[serde(default)]
     pub listening: bool,
+    /// How much it has in the background, as its harness last said; null for nothing, or where that
+    /// isn't known. No event tells of a change.
+    #[serde(default)]
+    pub background: Option<BackgroundCount>,
     #[serde(default)]
     pub headline: Option<Headline>,
     #[serde(default)]
@@ -732,6 +864,13 @@ pub struct FleetAgent {
     )]
     pub signal: Option<FleetSignal>,
     pub listening: bool,
+    /// How much it has in the background, as its harness last said; null for nothing, or where that
+    /// isn't known.
+    #[cfg_attr(
+        feature = "schema",
+        schemars(with = "crate::schema::Required<BackgroundCount>")
+    )]
+    pub background: Option<BackgroundCount>,
     #[cfg_attr(
         feature = "schema",
         schemars(with = "crate::schema::Required<FleetHeadline>")
@@ -1462,6 +1601,9 @@ crate::object::objects!(
     ExternalRef,
     RemoteWork,
     Activity,
+    BackgroundItem,
+    Background,
+    BackgroundCount,
     UsageLimit,
     Usage,
     Headline,
@@ -1501,6 +1643,43 @@ crate::object::objects!(
 mod tests {
     use super::*;
     use crate::wire::from_slice;
+
+    #[test]
+    fn counts_what_runs_in_the_background_apart_from_the_jobs_and_names_its_kind_where_all_are_one()
+    {
+        use BackgroundKind::{Job, Monitor, Shell};
+        let count = |items: &[(BackgroundKind, Option<&str>)]| {
+            let items = items.iter().map(|(kind, next_at)| BackgroundItem {
+                id: "b1".to_owned(),
+                kind: *kind,
+                title: None,
+                command: None,
+                next_at: next_at.map(str::to_owned),
+                repeats: false,
+            });
+            let all = Background {
+                items: items.collect(),
+                as_of: None,
+            };
+            all.count()
+                .map(|c| (c.running, c.kind, c.jobs, c.next_job_at))
+        };
+        let (early, late) = ("2026-12-28T10:20:00.000Z", "2026-12-29T09:00:00.000Z");
+        assert_eq!(
+            [
+                count(&[]),
+                count(&[(Shell, None), (Shell, None)]),
+                count(&[(Shell, None), (Monitor, None), (Job, None)]),
+                count(&[(Job, Some(late)), (Job, None), (Job, Some(early))]),
+            ],
+            [
+                None,
+                Some((2, Some(Shell), 0, None)),
+                Some((2, None, 1, None)),
+                Some((0, None, 3, Some(early.to_owned()))),
+            ]
+        );
+    }
 
     #[test]
     fn no_two_commands_are_shown_alike() {

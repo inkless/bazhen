@@ -80,6 +80,7 @@ const FLEET = {
         state: "running",
         activity: null,
         contextUsedPercent: null,
+        background: null,
         model: null,
         headline: null,
         labels: {},
@@ -408,7 +409,9 @@ describe("useAgentMail", () => {
       confidence: 1,
       observedAt: at(1),
     } as const;
-    await draw(agent({ live: { id: ME, activity, usage: null, listening: true } }));
+    await draw(
+      agent({ live: { id: ME, activity, usage: null, listening: true, background: null } }),
+    );
     counts.push(reads().length);
     await act(async () => fake.up());
     counts.push(reads().length);

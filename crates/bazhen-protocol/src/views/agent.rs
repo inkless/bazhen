@@ -8,8 +8,8 @@ use serde::{Deserialize, Serialize};
 
 use super::{NeedRow, stepped};
 use crate::agents::{
-    Activity, Agent, AgentCommand, AgentState, ExitStatus, ExternalRef, HarnessId, Headline,
-    PermissionMode, RemoteWork, StartDetail, Usage,
+    Activity, Agent, AgentCommand, AgentState, Background, ExitStatus, ExternalRef, HarnessId,
+    Headline, PermissionMode, RemoteWork, StartDetail, Usage,
 };
 use crate::ids::{AgentId, EnvironmentId, ObservedId, TerminalId};
 use crate::names::{Effort, LabelWord, LauncherName, ModelName};
@@ -220,6 +220,13 @@ pub struct AgentLive {
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<Usage>"))]
     pub usage: Option<Usage>,
     pub listening: bool,
+    /// What it has in the background, as its harness last said; null for nothing, or where that
+    /// isn't known.
+    #[cfg_attr(
+        feature = "schema",
+        schemars(with = "crate::schema::Required<Background>")
+    )]
+    pub background: Option<Background>,
 }
 
 /// An activity's detail may name a file: this shows only its value.
@@ -229,18 +236,21 @@ impl fmt::Debug for AgentLive {
             .field("id", &self.id)
             .field("activity", &self.activity.as_ref().map(|a| a.value))
             .field("listening", &self.listening)
+            .field("background", &self.background)
             .finish_non_exhaustive()
     }
 }
 
 impl AgentCard {
     /// An agent, whose terminal is in `terminal_state` and whose launcher is called
-    /// `launched_by_label`, split as its page shows it: the card, and what changes as it works.
+    /// `launched_by_label`, split as its page shows it: the card, and what changes as it works, with
+    /// the whole of its `background`.
     #[must_use]
     pub fn split(
         agent: Agent,
         terminal_state: Option<TerminalState>,
         launched_by_label: Option<String>,
+        background: Option<Background>,
     ) -> (Self, AgentLive) {
         let Agent {
             id,
@@ -264,6 +274,7 @@ impl AgentCard {
             can_open_shell,
             launched_by,
             listening,
+            background: _,
             headline,
             needs_restart,
             model,
@@ -283,6 +294,7 @@ impl AgentCard {
             activity,
             usage,
             listening,
+            background,
         };
         let card = Self {
             id,

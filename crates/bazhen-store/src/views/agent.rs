@@ -11,8 +11,8 @@ use bazhen_protocol::views::{
 use rusqlite::OptionalExtension;
 
 use super::agent_list::row_text;
-use super::{ViewError, cut};
-use crate::agent_snapshot::{AgentView, AttentionView, agent_of};
+use super::{ViewError, cut, cut_exact};
+use crate::agent_snapshot::{AgentView, AttentionView, agent_of, background_of};
 use crate::agents::{ENDED, word};
 use crate::events::{Kinds, Reads};
 use crate::snapshot::SnapshotView;
@@ -97,7 +97,15 @@ impl Reads<'_> {
             Some(by) => self.label_of(by)?,
             None => None,
         };
-        let (mut card, live) = AgentCard::split(agent, terminal_state, launcher);
+        let mut background = background_of(sources.agents, agent.state, &args.id);
+        for item in background.iter_mut().flat_map(|all| &mut all.items) {
+            for text in [&mut item.title, &mut item.command].into_iter().flatten() {
+                if let Some(shown) = cut_exact(text, CARD_TEXT_MAX_BYTES) {
+                    *text = shown.to_owned();
+                }
+            }
+        }
+        let (mut card, live) = AgentCard::split(agent, terminal_state, launcher, background);
         card.project = cut(&card.project, CARD_TEXT_MAX_BYTES);
         if let Some(external) = &mut card.external_ref {
             external.id = cut(&external.id, CARD_TEXT_MAX_BYTES);

@@ -33,7 +33,9 @@ use bazhen_harness::{
 };
 use bazhen_peer::Peer;
 use bazhen_protocol::agent_events::{CompactedHook, CompactedSign, ReadySign};
-use bazhen_protocol::agents::{Activity, ActivitySource, ActivityValue, AgentState, Usage};
+use bazhen_protocol::agents::{
+    Activity, ActivitySource, ActivityValue, AgentState, Background, Usage,
+};
 use bazhen_protocol::edge::{edge, hook_refusal_logged};
 use bazhen_protocol::ids::{AgentId, AttentionId};
 use bazhen_protocol::mail::{
@@ -1062,6 +1064,9 @@ impl Hooks {
                 asked = asked.or(opened);
                 continue;
             }
+            if self.left(agent, subagent, &keyed.fact, source.waiter()) {
+                continue;
+            }
             let change = match &keyed.fact {
                 Observed::Ready { sign } => {
                     self.ready(shared, agent, *sign, passes, peer).await?;
@@ -1088,11 +1093,6 @@ impl Hooks {
                     if !*compacted {
                         self.tracker().session_started(agent);
                     }
-                    continue;
-                }
-                // What the agent does after it, the turn's end itself says next.
-                Observed::SubagentsLeft { running, others } if subagent.is_none() => {
-                    self.tracker().turn_over(agent, running, *others);
                     continue;
                 }
                 Observed::PromptStarted { .. }
@@ -1137,6 +1137,31 @@ impl Hooks {
             self.doing(shared, agent, doing).await?;
         }
         Ok(asked)
+    }
+
+    /// Keeps what `fact` says a turn of `agent` left going on, or has ended since, and whether it
+    /// says any; a `waiter` may say it again.
+    fn left(&self, agent: &AgentId, subagent: Option<&str>, fact: &Observed, waiter: bool) -> bool {
+        match fact {
+            // What the agent does after it, the turn's end itself says next.
+            Observed::SubagentsLeft { running, others } if subagent.is_none() => {
+                self.tracker().turn_over(agent, running, *others);
+                return true;
+            }
+            Observed::Background(items) => {
+                let now = format!("{:.3}", jiff::Timestamp::now());
+                self.tracker().has_in_background(agent, items, waiter, now);
+            }
+            Observed::BackgroundOver(ids) => self.tracker().background_over(agent, ids),
+            _ => return false,
+        }
+        self.approvals.nudge.nudge();
+        true
+    }
+
+    /// What `agent` has in the background, as its harness last said.
+    pub(crate) fn background(&self, agent: &AgentId) -> Option<Background> {
+        self.tracker().background(agent)
     }
 
     /// Whether `observed` has a prompt sent beside a request that still waits, which leaves `agent`

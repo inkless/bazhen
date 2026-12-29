@@ -9,7 +9,9 @@ use crate::{
 };
 use bazhen_core::cost::{Spend, Spent};
 use bazhen_protocol::agent_events::{CompactedSign, ReadySign};
-use bazhen_protocol::agents::{PermissionMode, Usage, UsageLimit};
+use bazhen_protocol::agents::{
+    BACKGROUND_MAX, BackgroundItem, BackgroundKind, PermissionMode, Usage, UsageLimit,
+};
 use bazhen_protocol::ids::{AgentId, EnvironmentId};
 use bazhen_protocol::mail::{
     AnswerOption, ApprovalDetail, ApprovalDetailField, AskedQuestion, HOOK_REPLY_MAX_BYTES,
@@ -2491,6 +2493,172 @@ fn lists_no_models_from_a_cli_that_fails_or_answers_without_them() {
             "Claude Code didn't list its models: it didn't end within 9s",
             "Claude Code didn't list its models: its answer can't be read",
             "Claude Code didn't list its models: its answer can't be read",
+        ]
+    );
+}
+
+/// All the background work a report of `event` tells of, or none where it tells nothing of it.
+fn in_background(event: &str, payload: &str) -> Option<Vec<BackgroundItem>> {
+    facts(&ingest(event, payload))
+        .into_iter()
+        .find_map(|fact| match fact {
+            Observed::Background(items) => Some(items),
+            _ => None,
+        })
+}
+
+/// Claude Code 2.1.358's lists as a turn ended with a shell, a monitor and two jobs left.
+const LEFT: &str = r#""background_tasks":[
+    {"id":"bqt50pxs9","type":"shell","status":"running","description":"Wait for a container","command":"sleep 60; echo over"},
+    {"id":"b0ajpd2sf","type":"monitor","status":"running","description":"errors in the log","command":"tail -F log"}
+  ],"session_crons":[
+    {"id":"35e69297","schedule":"*/10 * * * *","recurring":true,"prompt":"look at the build","next_fire_at":1798506663164.8528},
+    {"id":"521bcfef","schedule":"19 17 * * *","recurring":false,"prompt":"/loop look","loop":true}
+  ]"#;
+
+fn item(id: &str, kind: BackgroundKind, title: Option<&str>) -> BackgroundItem {
+    BackgroundItem {
+        id: id.to_owned(),
+        kind,
+        title: title.map(str::to_owned),
+        command: None,
+        next_at: None,
+        repeats: false,
+    }
+}
+
+#[test]
+fn reads_what_a_turns_end_leaves_in_the_background_with_its_command_and_a_jobs_next_time() {
+    let left = [
+        BackgroundItem {
+            command: Some("sleep 60; echo over".to_owned()),
+            ..item(
+                "bqt50pxs9",
+                BackgroundKind::Shell,
+                Some("Wait for a container"),
+            )
+        },
+        BackgroundItem {
+            command: Some("tail -F log".to_owned()),
+            ..item(
+                "b0ajpd2sf",
+                BackgroundKind::Monitor,
+                Some("errors in the log"),
+            )
+        },
+        BackgroundItem {
+            next_at: Some("2026-12-29T01:11:03.000Z".to_owned()),
+            repeats: true,
+            ..item("35e69297", BackgroundKind::Job, Some("look at the build"))
+        },
+        // As from a Claude Code before 2.1.356, which doesn't say when a job is due.
+        item("521bcfef", BackgroundKind::Job, Some("/loop look")),
+    ];
+    assert_eq!(
+        [
+            in_background("Stop", &format!("{{{LEFT}}}")),
+            // A waiter's says it too, as after a daemon restart, when the Stop's own is past.
+            in_background("wait", &format!(r#"{{"hook_event_name":"Stop",{LEFT}}}"#)),
+        ],
+        [Some(left.to_vec()), Some(left.to_vec())]
+    );
+}
+
+#[test]
+fn reads_each_kind_of_background_task_and_tells_nothing_of_it_where_a_report_has_no_list() {
+    let kinds = ["subagent", "workflow", "teammate", "MCP task"];
+    let tasks: Vec<String> = kinds
+        .iter()
+        .map(|kind| format!(r#"{{"id":"{kind}","type":"{kind}","description":""}}"#))
+        .collect();
+    let listed = format!(
+        r#"{{"background_tasks":[{},{{"type":"shell"}},7]}}"#,
+        tasks.join(",")
+    );
+    assert_eq!(
+        in_background("Stop", &listed),
+        Some(vec![
+            item("subagent", BackgroundKind::Subagent, None),
+            item("workflow", BackgroundKind::Workflow, None),
+            item("teammate", BackgroundKind::Other, None),
+            item("MCP task", BackgroundKind::Other, None),
+        ])
+    );
+    assert_eq!(
+        [
+            in_background("Stop", r#"{"background_tasks":[],"session_crons":[]}"#),
+            in_background("Stop", "{}"),
+            in_background("StopFailure", r#"{"error":"server_error"}"#),
+            in_background("wait", r#"{"hook_event_name":"SessionStart"}"#),
+            // A subagent's own turn: its list is the session's too, but the turn isn't the agent's.
+            in_background("Stop", &format!(r#"{{"agent_id":"a-1",{LEFT}}}"#)),
+            in_background("SubagentStop", &format!(r#"{{"agent_id":"a-1",{LEFT}}}"#)),
+        ],
+        [Some(Vec::new()), None, None, None, None, None]
+    );
+}
+
+#[test]
+fn keeps_no_more_of_a_long_list_or_a_long_command_than_its_bounds() {
+    let task = format!(
+        r#"{{"id":"b","type":"shell","description":"{}","command":"{}"}}"#,
+        "d".repeat(5_000),
+        "c".repeat(5_000)
+    );
+    let listed = format!(
+        r#"{{"background_tasks":[{}]}}"#,
+        vec![task.as_str(); 60].join(",")
+    );
+    let items = in_background("Stop", &listed).unwrap();
+    let longest = |text: fn(&BackgroundItem) -> &Option<String>| {
+        items
+            .iter()
+            .filter_map(|item| text(item).as_ref().map(String::len))
+            .max()
+    };
+    assert_eq!(
+        (
+            items.len(),
+            longest(|item| &item.title),
+            longest(|item| &item.command)
+        ),
+        (BACKGROUND_MAX, Some(1_000), Some(1_000))
+    );
+}
+
+#[test]
+fn reads_which_background_task_a_prompt_says_has_ended_and_not_one_that_only_told_of_an_event() {
+    let over = |prompt: &str| {
+        let payload = serde_json::json!({ "prompt": prompt }).to_string();
+        facts(&ingest("UserPromptSubmit", &payload))
+            .into_iter()
+            .find_map(|fact| match fact {
+                Observed::BackgroundOver(ids) => Some(ids),
+                _ => None,
+            })
+    };
+    let ended = |id: &str| {
+        format!(
+            "<task-notification>\n<task-id>{id}</task-id>\n<tool-use-id>t</tool-use-id>\n\
+             <status>completed</status>\n<summary>Background command \"w\" completed</summary>\n\
+             </task-notification>"
+        )
+    };
+    let event = "<task-notification>\n<task-id>b0ajpd2sf</task-id>\n\
+                 <summary>Monitor event: \"errors\"</summary>\n<event><status>bad</status></event>\n\
+                 </task-notification>";
+    assert_eq!(
+        [
+            over(&ended("bk0zfjxq7")),
+            over(&format!("{}\n{event}\n{}", ended("b1"), ended("b2"))),
+            over(event),
+            over("look at the build"),
+        ],
+        [
+            Some(vec!["bk0zfjxq7".to_owned()]),
+            Some(vec!["b1".to_owned(), "b2".to_owned()]),
+            None,
+            None,
         ]
     );
 }

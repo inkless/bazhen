@@ -1,5 +1,8 @@
 use bazhen_core::server::ServerId;
-use bazhen_protocol::agents::{ActivityValue, HarnessId, StartDetail, StartPhase};
+use bazhen_protocol::agents::{
+    ActivityValue, AgentState, Background, BackgroundCount, BackgroundItem, BackgroundKind,
+    HarnessId, StartDetail, StartPhase,
+};
 use bazhen_protocol::ids::{AgentId, EnvironmentId};
 use bazhen_protocol::names::{LABELS_MAX_BYTES, LabelWord, LauncherName};
 use bazhen_protocol::shells::TuiTheme;
@@ -33,6 +36,27 @@ impl AgentView for Installing {
 
     fn listening(&self, _: &Listener<'_>) -> bool {
         false
+    }
+
+    fn background(&self, _: &AgentId) -> Option<Background> {
+        let job = BackgroundItem {
+            id: "j".to_owned(),
+            kind: BackgroundKind::Job,
+            title: Some("export TOKEN=s3cret".to_owned()),
+            command: None,
+            next_at: Some(at(9)),
+            repeats: true,
+        };
+        let shell = BackgroundItem {
+            kind: BackgroundKind::Shell,
+            command: job.title.clone(),
+            next_at: None,
+            ..job.clone()
+        };
+        Some(Background {
+            items: vec![shell, job],
+            as_of: Some(at(1)),
+        })
     }
 
     fn starting(&self, server: &ServerId) -> Option<StartDetail> {
@@ -589,6 +613,39 @@ fn shows_each_agents_own_labels_and_none_for_one_with_none() {
             [role("reviewer")].into(),
         ]
     );
+}
+
+#[test]
+fn says_how_much_a_running_agent_has_in_the_background_and_never_what_nor_of_one_that_has_exited() {
+    let f = Fixture::new("agents-background");
+    f.agent(1, 1, "p", "running", 1);
+    f.agent(2, 1, "p", "exited", 2);
+    let agents = Installing(ServerId::own(HarnessId::ClaudeCode));
+    let view = f
+        .store
+        .reads()
+        .agent_list(AgentListArgs::default(), Some(&agents))
+        .unwrap();
+    let said: Vec<_> = view
+        .lists
+        .agents
+        .iter()
+        .map(|row| (row.state, row.background.clone()))
+        .collect();
+    let much = BackgroundCount {
+        running: 1,
+        kind: Some(BackgroundKind::Shell),
+        jobs: 1,
+        next_job_at: Some(at(9)),
+    };
+    assert_eq!(
+        said,
+        [
+            (AgentState::Running, Some(much)),
+            (AgentState::Exited, None)
+        ]
+    );
+    assert!(!serde_json::to_string(&view).unwrap().contains("s3cret"));
 }
 
 /// The budget an `agents` body is held to as the view shows it by default.

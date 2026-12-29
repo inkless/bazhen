@@ -91,7 +91,8 @@
                 }
               ]
             },
-            "listening": true
+            "listening": true,
+            "background": null
           }
         ],
         "shells": [
@@ -152,7 +153,14 @@
                 "names": ["/w/lk-198/src/a.rs", "/w/lk-198/src/b.rs"],
                 "total": 3
               },
-              "input": [{ "name": "timeout", "text": "600", "cut": true, "loosens": false }],
+              "input": [
+                {
+                  "name": "timeout",
+                  "text": "600",
+                  "cut": true,
+                  "loosens": false
+                }
+              ],
               "says": "Runs the tests",
               "titled": true,
               "cut": ["tool", "command", "path", "cwd", "files", "input"]
@@ -262,7 +270,8 @@
             "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "activity": null,
             "usage": null,
-            "listening": false
+            "listening": false,
+            "background": null
           }
         ],
         "shells": [
@@ -388,7 +397,8 @@
               "observedAt": "2026-11-16T12:00:00.000Z"
             },
             "usage": {},
-            "listening": false
+            "listening": false,
+            "background": null
           }
         ],
         "shells": [
@@ -488,7 +498,8 @@
             "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "activity": null,
             "usage": null,
-            "listening": false
+            "listening": false,
+            "background": null
           }
         ],
         "shells": [
@@ -591,7 +602,8 @@
             "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "activity": null,
             "usage": null,
-            "listening": false
+            "listening": false,
+            "background": null
           }
         ],
         "shells": [
@@ -694,7 +706,8 @@
             "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "activity": null,
             "usage": null,
-            "listening": false
+            "listening": false,
+            "background": null
           }
         ],
         "shells": [
@@ -804,7 +817,8 @@
             "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "activity": null,
             "usage": null,
-            "listening": false
+            "listening": false,
+            "background": null
           }
         ],
         "shells": [
@@ -914,7 +928,8 @@
             "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "activity": null,
             "usage": null,
-            "listening": false
+            "listening": false,
+            "background": null
           }
         ],
         "shells": [
@@ -999,7 +1014,8 @@
             "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "activity": null,
             "usage": null,
-            "listening": false
+            "listening": false,
+            "background": null
           }
         ],
         "shells": [
@@ -1084,7 +1100,8 @@
             "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "activity": null,
             "usage": null,
-            "listening": false
+            "listening": false,
+            "background": null
           }
         ],
         "shells": [
@@ -1169,7 +1186,8 @@
             "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "activity": null,
             "usage": null,
-            "listening": false
+            "listening": false,
+            "background": null
           }
         ],
         "shells": [
@@ -1254,7 +1272,8 @@
             "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "activity": null,
             "usage": null,
-            "listening": false
+            "listening": false,
+            "background": null
           }
         ],
         "shells": [
@@ -1377,7 +1396,8 @@
                 }
               ]
             },
-            "listening": true
+            "listening": true,
+            "background": null
           }
         ],
         "shells": [
@@ -1500,7 +1520,8 @@
                 }
               ]
             },
-            "listening": true
+            "listening": true,
+            "background": null
           }
         ],
         "shells": [
@@ -1623,7 +1644,8 @@
                 }
               ]
             },
-            "listening": true
+            "listening": true,
+            "background": null
           }
         ],
         "shells": [
@@ -1746,7 +1768,8 @@
                 }
               ]
             },
-            "listening": true
+            "listening": true,
+            "background": null
           }
         ],
         "shells": [
@@ -1869,7 +1892,8 @@
                 }
               ]
             },
-            "listening": true
+            "listening": true,
+            "background": null
           }
         ],
         "shells": [
@@ -1992,7 +2016,8 @@
                 }
               ]
             },
-            "listening": true
+            "listening": true,
+            "background": null
           }
         ],
         "shells": [
@@ -2118,7 +2143,8 @@
                 }
               ]
             },
-            "listening": true
+            "listening": true,
+            "background": null
           }
         ],
         "shells": [
@@ -2244,7 +2270,8 @@
                 }
               ]
             },
-            "listening": true
+            "listening": true,
+            "background": null
           }
         ],
         "shells": [
@@ -2370,7 +2397,8 @@
                 }
               ]
             },
-            "listening": true
+            "listening": true,
+            "background": null
           }
         ],
         "shells": [
@@ -2499,7 +2527,8 @@
                 }
               ]
             },
-            "listening": true
+            "listening": true,
+            "background": null
           }
         ],
         "shells": [
@@ -2623,7 +2652,8 @@
                 }
               ]
             },
-            "listening": true
+            "listening": true,
+            "background": null
           }
         ],
         "shells": [
@@ -2746,7 +2776,8 @@
                 }
               ]
             },
-            "listening": true
+            "listening": true,
+            "background": null
           }
         ],
         "shells": [
@@ -2866,7 +2897,8 @@
                 }
               ]
             },
-            "listening": true
+            "listening": true,
+            "background": null
           }
         ],
         "shells": [
@@ -2985,7 +3017,8 @@
                 }
               ]
             },
-            "listening": true
+            "listening": true,
+            "background": null
           }
         ],
         "shells": [],
@@ -3083,7 +3116,8 @@
                 }
               ]
             },
-            "listening": true
+            "listening": true,
+            "background": null
           }
         ],
         "shells": [],
@@ -3181,7 +3215,8 @@
                 }
               ]
             },
-            "listening": true
+            "listening": true,
+            "background": null
           }
         ],
         "shells": [],
@@ -3279,7 +3314,8 @@
                 }
               ]
             },
-            "listening": true
+            "listening": true,
+            "background": null
           }
         ],
         "shells": [],
@@ -3377,7 +3413,8 @@
                 }
               ]
             },
-            "listening": true
+            "listening": true,
+            "background": null
           }
         ],
         "shells": [],
@@ -3437,7 +3474,8 @@
             "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "activity": null,
             "usage": null,
-            "listening": false
+            "listening": false,
+            "background": null
           }
         ],
         "shells": [],
@@ -3497,7 +3535,8 @@
             "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "activity": null,
             "usage": null,
-            "listening": false
+            "listening": false,
+            "background": null
           }
         ],
         "shells": [],
@@ -3557,7 +3596,8 @@
             "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "activity": null,
             "usage": null,
-            "listening": false
+            "listening": false,
+            "background": null
           }
         ],
         "shells": [],
@@ -3617,7 +3657,8 @@
             "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "activity": null,
             "usage": null,
-            "listening": false
+            "listening": false,
+            "background": null
           }
         ],
         "shells": [],
@@ -3677,7 +3718,8 @@
             "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "activity": null,
             "usage": null,
-            "listening": false
+            "listening": false,
+            "background": null
           }
         ],
         "shells": [],
@@ -3737,7 +3779,8 @@
             "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "activity": null,
             "usage": null,
-            "listening": false
+            "listening": false,
+            "background": null
           }
         ],
         "shells": [],
@@ -3800,7 +3843,8 @@
             "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "activity": null,
             "usage": null,
-            "listening": false
+            "listening": false,
+            "background": null
           }
         ],
         "shells": [],
@@ -3860,7 +3904,8 @@
             "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "activity": null,
             "usage": null,
-            "listening": false
+            "listening": false,
+            "background": null
           }
         ],
         "shells": [],
@@ -3997,7 +4042,8 @@
             "listening": true,
             "fieldFromANewerDaemon": {
               "any": [1]
-            }
+            },
+            "background": null
           }
         ],
         "shells": [
@@ -4076,7 +4122,9 @@
                   "text": "600",
                   "cut": true,
                   "loosens": false,
-                  "fieldFromANewerDaemon": { "any": [1] }
+                  "fieldFromANewerDaemon": {
+                    "any": [1]
+                  }
                 }
               ],
               "says": "Runs the tests",
@@ -4231,7 +4279,8 @@
             "listening": false,
             "fieldFromANewerDaemon": {
               "any": [1]
-            }
+            },
+            "background": null
           }
         ],
         "shells": [
@@ -4390,7 +4439,8 @@
             "listening": false,
             "fieldFromANewerDaemon": {
               "any": [1]
-            }
+            },
+            "background": null
           }
         ],
         "shells": [
@@ -4514,7 +4564,8 @@
             "listening": false,
             "fieldFromANewerDaemon": {
               "any": [1]
-            }
+            },
+            "background": null
           }
         ],
         "shells": [
@@ -4641,7 +4692,8 @@
             "listening": false,
             "fieldFromANewerDaemon": {
               "any": [1]
-            }
+            },
+            "background": null
           }
         ],
         "shells": [
@@ -4771,7 +4823,8 @@
             "listening": false,
             "fieldFromANewerDaemon": {
               "any": [1]
-            }
+            },
+            "background": null
           }
         ],
         "shells": [
@@ -4911,7 +4964,8 @@
             "listening": false,
             "fieldFromANewerDaemon": {
               "any": [1]
-            }
+            },
+            "background": null
           }
         ],
         "shells": [
@@ -5051,7 +5105,8 @@
             "listening": false,
             "fieldFromANewerDaemon": {
               "any": [1]
-            }
+            },
+            "background": null
           }
         ],
         "shells": [
@@ -5163,7 +5218,8 @@
             "listening": false,
             "fieldFromANewerDaemon": {
               "any": [1]
-            }
+            },
+            "background": null
           }
         ],
         "shells": [
@@ -5275,7 +5331,8 @@
             "listening": false,
             "fieldFromANewerDaemon": {
               "any": [1]
-            }
+            },
+            "background": null
           }
         ],
         "shells": [
@@ -5387,7 +5444,8 @@
             "listening": false,
             "fieldFromANewerDaemon": {
               "any": [1]
-            }
+            },
+            "background": null
           }
         ],
         "shells": [
@@ -5499,7 +5557,8 @@
             "listening": false,
             "fieldFromANewerDaemon": {
               "any": [1]
-            }
+            },
+            "background": null
           }
         ],
         "shells": [
@@ -5676,7 +5735,8 @@
             "listening": true,
             "fieldFromANewerDaemon": {
               "any": [1]
-            }
+            },
+            "background": null
           }
         ],
         "shells": [
@@ -5853,7 +5913,8 @@
             "listening": true,
             "fieldFromANewerDaemon": {
               "any": [1]
-            }
+            },
+            "background": null
           }
         ],
         "shells": [
@@ -6030,7 +6091,8 @@
             "listening": true,
             "fieldFromANewerDaemon": {
               "any": [1]
-            }
+            },
+            "background": null
           }
         ],
         "shells": [
@@ -6207,7 +6269,8 @@
             "listening": true,
             "fieldFromANewerDaemon": {
               "any": [1]
-            }
+            },
+            "background": null
           }
         ],
         "shells": [
@@ -6384,7 +6447,8 @@
             "listening": true,
             "fieldFromANewerDaemon": {
               "any": [1]
-            }
+            },
+            "background": null
           }
         ],
         "shells": [
@@ -6561,7 +6625,8 @@
             "listening": true,
             "fieldFromANewerDaemon": {
               "any": [1]
-            }
+            },
+            "background": null
           }
         ],
         "shells": [
@@ -6741,7 +6806,8 @@
             "listening": true,
             "fieldFromANewerDaemon": {
               "any": [1]
-            }
+            },
+            "background": null
           }
         ],
         "shells": [
@@ -6921,7 +6987,8 @@
             "listening": true,
             "fieldFromANewerDaemon": {
               "any": [1]
-            }
+            },
+            "background": null
           }
         ],
         "shells": [
@@ -7101,7 +7168,8 @@
             "listening": true,
             "fieldFromANewerDaemon": {
               "any": [1]
-            }
+            },
+            "background": null
           }
         ],
         "shells": [
@@ -7284,7 +7352,8 @@
             "listening": true,
             "fieldFromANewerDaemon": {
               "any": [1]
-            }
+            },
+            "background": null
           }
         ],
         "shells": [
@@ -7459,7 +7528,8 @@
             "listening": true,
             "fieldFromANewerDaemon": {
               "any": [1]
-            }
+            },
+            "background": null
           }
         ],
         "shells": [
@@ -7633,7 +7703,8 @@
             "listening": true,
             "fieldFromANewerDaemon": {
               "any": [1]
-            }
+            },
+            "background": null
           }
         ],
         "shells": [
@@ -7801,7 +7872,8 @@
             "listening": true,
             "fieldFromANewerDaemon": {
               "any": [1]
-            }
+            },
+            "background": null
           }
         ],
         "shells": [
@@ -7968,7 +8040,8 @@
             "listening": true,
             "fieldFromANewerDaemon": {
               "any": [1]
-            }
+            },
+            "background": null
           }
         ],
         "shells": [],
@@ -8111,7 +8184,8 @@
             "listening": true,
             "fieldFromANewerDaemon": {
               "any": [1]
-            }
+            },
+            "background": null
           }
         ],
         "shells": [],
@@ -8254,7 +8328,8 @@
             "listening": true,
             "fieldFromANewerDaemon": {
               "any": [1]
-            }
+            },
+            "background": null
           }
         ],
         "shells": [],
@@ -8397,7 +8472,8 @@
             "listening": true,
             "fieldFromANewerDaemon": {
               "any": [1]
-            }
+            },
+            "background": null
           }
         ],
         "shells": [],
@@ -8540,7 +8616,8 @@
             "listening": true,
             "fieldFromANewerDaemon": {
               "any": [1]
-            }
+            },
+            "background": null
           }
         ],
         "shells": [],
@@ -8618,7 +8695,8 @@
             "listening": false,
             "fieldFromANewerDaemon": {
               "any": [1]
-            }
+            },
+            "background": null
           }
         ],
         "shells": [],
@@ -8696,7 +8774,8 @@
             "listening": false,
             "fieldFromANewerDaemon": {
               "any": [1]
-            }
+            },
+            "background": null
           }
         ],
         "shells": [],
@@ -8774,7 +8853,8 @@
             "listening": false,
             "fieldFromANewerDaemon": {
               "any": [1]
-            }
+            },
+            "background": null
           }
         ],
         "shells": [],
@@ -8852,7 +8932,8 @@
             "listening": false,
             "fieldFromANewerDaemon": {
               "any": [1]
-            }
+            },
+            "background": null
           }
         ],
         "shells": [],
@@ -8930,7 +9011,8 @@
             "listening": false,
             "fieldFromANewerDaemon": {
               "any": [1]
-            }
+            },
+            "background": null
           }
         ],
         "shells": [],
@@ -9008,7 +9090,8 @@
             "listening": false,
             "fieldFromANewerDaemon": {
               "any": [1]
-            }
+            },
+            "background": null
           }
         ],
         "shells": [],
@@ -9089,7 +9172,8 @@
             "listening": false,
             "fieldFromANewerDaemon": {
               "any": [1]
-            }
+            },
+            "background": null
           }
         ],
         "shells": [],
@@ -9167,7 +9251,8 @@
             "listening": false,
             "fieldFromANewerDaemon": {
               "any": [1]
-            }
+            },
+            "background": null
           }
         ],
         "shells": [],
@@ -9271,7 +9356,8 @@
                 }
               ]
             },
-            "listening": true
+            "listening": true,
+            "background": null
           }
         ],
         "shells": [
@@ -9357,7 +9443,8 @@
             "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "activity": null,
             "usage": null,
-            "listening": false
+            "listening": false,
+            "background": null
           }
         ],
         "shells": [],
@@ -9418,7 +9505,8 @@
             "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "activity": null,
             "usage": null,
-            "listening": false
+            "listening": false,
+            "background": null
           }
         ],
         "shells": [],
@@ -9484,7 +9572,8 @@
             "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "activity": null,
             "usage": null,
-            "listening": false
+            "listening": false,
+            "background": null
           }
         ],
         "shells": [],
@@ -9549,7 +9638,8 @@
             "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "activity": null,
             "usage": null,
-            "listening": false
+            "listening": false,
+            "background": null
           }
         ],
         "shells": [],
@@ -9611,12 +9701,735 @@
             "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "activity": null,
             "usage": null,
-            "listening": false
+            "listening": false,
+            "background": null
           }
         ],
         "shells": [],
         "attention": [],
         "observed": []
+      }
+    }
+  },
+  {
+    "name": "example 1, with things in the background, 1",
+    "wire": {
+      "fields": {
+        "observedCount": 4,
+        "attentionCount": 1,
+        "shellCount": 1
+      },
+      "lists": {
+        "agent": [
+          {
+            "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "dev-27",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "harness": "claude-code",
+            "project": "bazhen",
+            "cwd": "/work",
+            "state": "running",
+            "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "terminalState": "running",
+            "generation": 3,
+            "externalRef": {
+              "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "kind": "claude-session",
+              "id": "s-1"
+            },
+            "exit": {
+              "type": "exited",
+              "code": 1
+            },
+            "theme": "light",
+            "themes": ["light", "dark"],
+            "attachCommand": "bazhen terminals attach term_1",
+            "commands": ["close", "respawn", "restart", "signal", "relaunch"],
+            "resumable": true,
+            "canOpenShell": true,
+            "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "launcher": "gateway",
+            "compactWindowTokens": 300000,
+            "launchedByLabel": "@lead",
+            "headline": {
+              "text": "Halfway.",
+              "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "at": "2026-11-16T12:00:00.000Z"
+            },
+            "needsRestart": {
+              "holderPid": 4242,
+              "served": true
+            },
+            "model": null,
+            "permissionMode": null,
+            "labels": {
+              "role": "reviewer"
+            },
+            "promptChanged": true,
+            "starting": {
+              "phase": "installing",
+              "doing": "installing Codex's server into its home"
+            },
+            "startRequestedAt": "2026-11-16T12:00:00.000Z",
+            "lastStartedAt": null
+          }
+        ],
+        "live": [
+          {
+            "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "activity": {
+              "value": "limited",
+              "source": "native",
+              "confidence": 0.75,
+              "observedAt": "2026-11-16T12:00:00.000Z",
+              "detail": "rate_limit",
+              "resetsAt": "2026-11-16T12:00:00.000Z"
+            },
+            "usage": {
+              "model": "claude-opus-5-5",
+              "effort": "xhigh",
+              "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
+              "contextWindowTokens": 200000,
+              "limits": [
+                {
+                  "window": "five_hour",
+                  "usedPercent": 100,
+                  "resetsAt": "2026-11-16T12:00:00.000Z"
+                },
+                {
+                  "window": "spend_limit",
+                  "usedPercent": 104.5
+                }
+              ]
+            },
+            "listening": true,
+            "background": null
+          }
+        ],
+        "shells": [
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "running",
+            "generation": 1,
+            "cwd": "/w",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "@larkspur-lead",
+            "name": "build",
+            "foreground": {
+              "command": "make",
+              "since": "2026-11-16T12:00:00.000Z"
+            },
+            "theme": "dark",
+            "attachCommand": "bazhen terminals attach term_2",
+            "commands": ["close", "restart", "rename", "unlink"],
+            "retypeable": true,
+            "needsRestart": {
+              "holderPid": 7,
+              "served": false
+            },
+            "label": "build · make",
+            "busy": true
+          }
+        ],
+        "attention": [
+          {
+            "id": "attn_01900000000070008000000000000001",
+            "source": "attention",
+            "kind": "approval",
+            "label": "Approval",
+            "tone": "attention",
+            "agentId": "agent_019000000000700080000000000000a1",
+            "agentLabel": "@dev",
+            "agentShortLabel": "@dev",
+            "project": "bazhen",
+            "summary": "Allow Bash: cargo test",
+            "summaryCut": true,
+            "openedEvent": 41,
+            "openedAt": "2026-12-14T10:00:00.000Z",
+            "closedAt": null,
+            "closeText": null,
+            "actions": ["allow", "deny"],
+            "answersInTerminal": false,
+            "agentPlace": "here",
+            "refusesAt": "2026-12-14T10:30:00.000Z",
+            "unanswered": false,
+            "reopenable": false,
+            "detail": {
+              "tool": "Bash",
+              "command": "cargo test",
+              "path": "/home/someone/work/a.rs",
+              "cwd": "/home/someone/work",
+              "files": {
+                "names": ["/w/lk-198/src/a.rs", "/w/lk-198/src/b.rs"],
+                "total": 3
+              },
+              "input": [
+                {
+                  "name": "timeout",
+                  "text": "600",
+                  "cut": true,
+                  "loosens": false
+                }
+              ],
+              "says": "Runs the tests",
+              "titled": true,
+              "cut": ["tool", "command", "path", "cwd", "files", "input"]
+            },
+            "asks": [
+              {
+                "question": null,
+                "options": [
+                  {
+                    "label": "Yes",
+                    "why": "it is ready",
+                    "recommended": true
+                  },
+                  {
+                    "label": "No",
+                    "why": null,
+                    "recommended": false
+                  }
+                ],
+                "many": false
+              },
+              {
+                "question": "Which day?",
+                "options": [
+                  {
+                    "label": "Yes",
+                    "why": "it is ready",
+                    "recommended": true
+                  },
+                  {
+                    "label": "No",
+                    "why": null,
+                    "recommended": false
+                  }
+                ],
+                "many": true
+              }
+            ]
+          }
+        ],
+        "observed": [
+          {
+            "id": "obs_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "direction": "sent",
+            "otherId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "otherLabel": "@review",
+            "summary": "ping",
+            "accepted": true,
+            "at": "2026-11-16T12:00:00.000Z"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "example 1, with things in the background, 2",
+    "wire": {
+      "fields": {
+        "observedCount": 4,
+        "attentionCount": 1,
+        "shellCount": 1
+      },
+      "lists": {
+        "agent": [
+          {
+            "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "dev-27",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "harness": "claude-code",
+            "project": "bazhen",
+            "cwd": "/work",
+            "state": "running",
+            "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "terminalState": "running",
+            "generation": 3,
+            "externalRef": {
+              "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "kind": "claude-session",
+              "id": "s-1"
+            },
+            "exit": {
+              "type": "exited",
+              "code": 1
+            },
+            "theme": "light",
+            "themes": ["light", "dark"],
+            "attachCommand": "bazhen terminals attach term_1",
+            "commands": ["close", "respawn", "restart", "signal", "relaunch"],
+            "resumable": true,
+            "canOpenShell": true,
+            "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "launcher": "gateway",
+            "compactWindowTokens": 300000,
+            "launchedByLabel": "@lead",
+            "headline": {
+              "text": "Halfway.",
+              "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "at": "2026-11-16T12:00:00.000Z"
+            },
+            "needsRestart": {
+              "holderPid": 4242,
+              "served": true
+            },
+            "model": null,
+            "permissionMode": null,
+            "labels": {
+              "role": "reviewer"
+            },
+            "promptChanged": true,
+            "starting": {
+              "phase": "installing",
+              "doing": "installing Codex's server into its home"
+            },
+            "startRequestedAt": "2026-11-16T12:00:00.000Z",
+            "lastStartedAt": null
+          }
+        ],
+        "live": [
+          {
+            "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "activity": {
+              "value": "limited",
+              "source": "native",
+              "confidence": 0.75,
+              "observedAt": "2026-11-16T12:00:00.000Z",
+              "detail": "rate_limit",
+              "resetsAt": "2026-11-16T12:00:00.000Z"
+            },
+            "usage": {
+              "model": "claude-opus-5-5",
+              "effort": "xhigh",
+              "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
+              "contextWindowTokens": 200000,
+              "limits": [
+                {
+                  "window": "five_hour",
+                  "usedPercent": 100,
+                  "resetsAt": "2026-11-16T12:00:00.000Z"
+                },
+                {
+                  "window": "spend_limit",
+                  "usedPercent": 104.5
+                }
+              ]
+            },
+            "listening": true,
+            "background": {
+              "items": [
+                {
+                  "id": "b1",
+                  "kind": "shell",
+                  "title": "Wait for a container",
+                  "command": "sleep 60",
+                  "nextAt": null,
+                  "repeats": false
+                },
+                {
+                  "id": "b1",
+                  "kind": "shell",
+                  "title": null,
+                  "command": "sleep 60",
+                  "nextAt": null,
+                  "repeats": false
+                },
+                {
+                  "id": "b1",
+                  "kind": "monitor",
+                  "title": "Wait for a container",
+                  "command": "sleep 60",
+                  "nextAt": null,
+                  "repeats": false
+                },
+                {
+                  "id": "b1",
+                  "kind": "subagent",
+                  "title": "Wait for a container",
+                  "command": null,
+                  "nextAt": null,
+                  "repeats": false
+                },
+                {
+                  "id": "b1",
+                  "kind": "workflow",
+                  "title": "Wait for a container",
+                  "command": null,
+                  "nextAt": null,
+                  "repeats": false
+                },
+                {
+                  "id": "b1",
+                  "kind": "other",
+                  "title": "Wait for a container",
+                  "command": null,
+                  "nextAt": null,
+                  "repeats": false
+                },
+                {
+                  "id": "b1",
+                  "kind": "job",
+                  "title": "Wait for a container",
+                  "command": null,
+                  "nextAt": "2026-12-28T10:20:00.000Z",
+                  "repeats": true
+                }
+              ],
+              "asOf": "2026-12-28T10:20:00.000Z"
+            }
+          }
+        ],
+        "shells": [
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "running",
+            "generation": 1,
+            "cwd": "/w",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "@larkspur-lead",
+            "name": "build",
+            "foreground": {
+              "command": "make",
+              "since": "2026-11-16T12:00:00.000Z"
+            },
+            "theme": "dark",
+            "attachCommand": "bazhen terminals attach term_2",
+            "commands": ["close", "restart", "rename", "unlink"],
+            "retypeable": true,
+            "needsRestart": {
+              "holderPid": 7,
+              "served": false
+            },
+            "label": "build · make",
+            "busy": true
+          }
+        ],
+        "attention": [
+          {
+            "id": "attn_01900000000070008000000000000001",
+            "source": "attention",
+            "kind": "approval",
+            "label": "Approval",
+            "tone": "attention",
+            "agentId": "agent_019000000000700080000000000000a1",
+            "agentLabel": "@dev",
+            "agentShortLabel": "@dev",
+            "project": "bazhen",
+            "summary": "Allow Bash: cargo test",
+            "summaryCut": true,
+            "openedEvent": 41,
+            "openedAt": "2026-12-14T10:00:00.000Z",
+            "closedAt": null,
+            "closeText": null,
+            "actions": ["allow", "deny"],
+            "answersInTerminal": false,
+            "agentPlace": "here",
+            "refusesAt": "2026-12-14T10:30:00.000Z",
+            "unanswered": false,
+            "reopenable": false,
+            "detail": {
+              "tool": "Bash",
+              "command": "cargo test",
+              "path": "/home/someone/work/a.rs",
+              "cwd": "/home/someone/work",
+              "files": {
+                "names": ["/w/lk-198/src/a.rs", "/w/lk-198/src/b.rs"],
+                "total": 3
+              },
+              "input": [
+                {
+                  "name": "timeout",
+                  "text": "600",
+                  "cut": true,
+                  "loosens": false
+                }
+              ],
+              "says": "Runs the tests",
+              "titled": true,
+              "cut": ["tool", "command", "path", "cwd", "files", "input"]
+            },
+            "asks": [
+              {
+                "question": null,
+                "options": [
+                  {
+                    "label": "Yes",
+                    "why": "it is ready",
+                    "recommended": true
+                  },
+                  {
+                    "label": "No",
+                    "why": null,
+                    "recommended": false
+                  }
+                ],
+                "many": false
+              },
+              {
+                "question": "Which day?",
+                "options": [
+                  {
+                    "label": "Yes",
+                    "why": "it is ready",
+                    "recommended": true
+                  },
+                  {
+                    "label": "No",
+                    "why": null,
+                    "recommended": false
+                  }
+                ],
+                "many": true
+              }
+            ]
+          }
+        ],
+        "observed": [
+          {
+            "id": "obs_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "direction": "sent",
+            "otherId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "otherLabel": "@review",
+            "summary": "ping",
+            "accepted": true,
+            "at": "2026-11-16T12:00:00.000Z"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "example 1, with things in the background, 3",
+    "wire": {
+      "fields": {
+        "observedCount": 4,
+        "attentionCount": 1,
+        "shellCount": 1
+      },
+      "lists": {
+        "agent": [
+          {
+            "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "dev-27",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "harness": "claude-code",
+            "project": "bazhen",
+            "cwd": "/work",
+            "state": "running",
+            "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "terminalState": "running",
+            "generation": 3,
+            "externalRef": {
+              "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "kind": "claude-session",
+              "id": "s-1"
+            },
+            "exit": {
+              "type": "exited",
+              "code": 1
+            },
+            "theme": "light",
+            "themes": ["light", "dark"],
+            "attachCommand": "bazhen terminals attach term_1",
+            "commands": ["close", "respawn", "restart", "signal", "relaunch"],
+            "resumable": true,
+            "canOpenShell": true,
+            "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "launcher": "gateway",
+            "compactWindowTokens": 300000,
+            "launchedByLabel": "@lead",
+            "headline": {
+              "text": "Halfway.",
+              "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "at": "2026-11-16T12:00:00.000Z"
+            },
+            "needsRestart": {
+              "holderPid": 4242,
+              "served": true
+            },
+            "model": null,
+            "permissionMode": null,
+            "labels": {
+              "role": "reviewer"
+            },
+            "promptChanged": true,
+            "starting": {
+              "phase": "installing",
+              "doing": "installing Codex's server into its home"
+            },
+            "startRequestedAt": "2026-11-16T12:00:00.000Z",
+            "lastStartedAt": null
+          }
+        ],
+        "live": [
+          {
+            "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "activity": {
+              "value": "limited",
+              "source": "native",
+              "confidence": 0.75,
+              "observedAt": "2026-11-16T12:00:00.000Z",
+              "detail": "rate_limit",
+              "resetsAt": "2026-11-16T12:00:00.000Z"
+            },
+            "usage": {
+              "model": "claude-opus-5-5",
+              "effort": "xhigh",
+              "contextUsedPercent": 41.5,
+              "contextUsedTokens": 142000,
+              "contextWindowTokens": 200000,
+              "limits": [
+                {
+                  "window": "five_hour",
+                  "usedPercent": 100,
+                  "resetsAt": "2026-11-16T12:00:00.000Z"
+                },
+                {
+                  "window": "spend_limit",
+                  "usedPercent": 104.5
+                }
+              ]
+            },
+            "listening": true,
+            "background": {
+              "items": [
+                {
+                  "id": "b1",
+                  "kind": "shell",
+                  "title": "Wait for a container",
+                  "command": "sleep 60",
+                  "nextAt": null,
+                  "repeats": false,
+                  "unknown": 1
+                }
+              ],
+              "asOf": null,
+              "unknown": 1
+            }
+          }
+        ],
+        "shells": [
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "running",
+            "generation": 1,
+            "cwd": "/w",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "@larkspur-lead",
+            "name": "build",
+            "foreground": {
+              "command": "make",
+              "since": "2026-11-16T12:00:00.000Z"
+            },
+            "theme": "dark",
+            "attachCommand": "bazhen terminals attach term_2",
+            "commands": ["close", "restart", "rename", "unlink"],
+            "retypeable": true,
+            "needsRestart": {
+              "holderPid": 7,
+              "served": false
+            },
+            "label": "build · make",
+            "busy": true
+          }
+        ],
+        "attention": [
+          {
+            "id": "attn_01900000000070008000000000000001",
+            "source": "attention",
+            "kind": "approval",
+            "label": "Approval",
+            "tone": "attention",
+            "agentId": "agent_019000000000700080000000000000a1",
+            "agentLabel": "@dev",
+            "agentShortLabel": "@dev",
+            "project": "bazhen",
+            "summary": "Allow Bash: cargo test",
+            "summaryCut": true,
+            "openedEvent": 41,
+            "openedAt": "2026-12-14T10:00:00.000Z",
+            "closedAt": null,
+            "closeText": null,
+            "actions": ["allow", "deny"],
+            "answersInTerminal": false,
+            "agentPlace": "here",
+            "refusesAt": "2026-12-14T10:30:00.000Z",
+            "unanswered": false,
+            "reopenable": false,
+            "detail": {
+              "tool": "Bash",
+              "command": "cargo test",
+              "path": "/home/someone/work/a.rs",
+              "cwd": "/home/someone/work",
+              "files": {
+                "names": ["/w/lk-198/src/a.rs", "/w/lk-198/src/b.rs"],
+                "total": 3
+              },
+              "input": [
+                {
+                  "name": "timeout",
+                  "text": "600",
+                  "cut": true,
+                  "loosens": false
+                }
+              ],
+              "says": "Runs the tests",
+              "titled": true,
+              "cut": ["tool", "command", "path", "cwd", "files", "input"]
+            },
+            "asks": [
+              {
+                "question": null,
+                "options": [
+                  {
+                    "label": "Yes",
+                    "why": "it is ready",
+                    "recommended": true
+                  },
+                  {
+                    "label": "No",
+                    "why": null,
+                    "recommended": false
+                  }
+                ],
+                "many": false
+              },
+              {
+                "question": "Which day?",
+                "options": [
+                  {
+                    "label": "Yes",
+                    "why": "it is ready",
+                    "recommended": true
+                  },
+                  {
+                    "label": "No",
+                    "why": null,
+                    "recommended": false
+                  }
+                ],
+                "many": true
+              }
+            ]
+          }
+        ],
+        "observed": [
+          {
+            "id": "obs_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "direction": "sent",
+            "otherId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "otherLabel": "@review",
+            "summary": "ping",
+            "accepted": true,
+            "at": "2026-11-16T12:00:00.000Z"
+          }
+        ]
       }
     }
   }

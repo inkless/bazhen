@@ -4,7 +4,7 @@ use crate::detail::ToolInput;
 use crate::launch::{ModelInUse, SessionRef};
 use bazhen_core::cost::Spent;
 use bazhen_protocol::agent_events::{CompactedSign, ReadySign};
-use bazhen_protocol::agents::{ActivityValue, Usage, UsageLimit};
+use bazhen_protocol::agents::{ActivityValue, BackgroundItem, Usage, UsageLimit};
 use bazhen_protocol::ids::AgentId;
 
 /// One report from a harness.
@@ -318,6 +318,10 @@ pub enum Observed {
         running: Vec<String>,
         others: bool,
     },
+    /// All the agent's session has in the background as a turn of its own ended.
+    Background(Vec<BackgroundItem>),
+    /// These of what it had in the background, by their ids, have ended.
+    BackgroundOver(Vec<String>),
     /// A subagent stopped, whoever's session it ran in: the requests it made are over.
     SubagentOver {
         id: String,
@@ -437,6 +441,8 @@ impl std::fmt::Debug for Observed {
                 .field("running", running)
                 .field("others", others)
                 .finish(),
+            Self::Background(items) => f.debug_tuple("Background").field(items).finish(),
+            Self::BackgroundOver(ids) => f.debug_tuple("BackgroundOver").field(ids).finish(),
             Self::SubagentOver { id } => with_id(f, "SubagentOver", id),
             Self::Hold => f.write_str("Hold"),
             Self::Release => f.write_str("Release"),

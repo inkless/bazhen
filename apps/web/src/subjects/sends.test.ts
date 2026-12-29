@@ -31,6 +31,7 @@ const doing = (value: string, second: number) => ({
         },
         usage: null,
         listening: false,
+        background: null,
       },
     ],
     shells: [],

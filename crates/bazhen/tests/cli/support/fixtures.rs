@@ -80,6 +80,7 @@ pub(crate) fn agent(id: &str, name: &str, over: Value) -> Value {
             "launchedBy": null,
             "launcher": null,
             "listening": false,
+            "background": null,
             "headline": null,
             "needsRestart": null,
             "model": null,

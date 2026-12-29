@@ -17,7 +17,7 @@ use bazhen_protocol::views::{
 use sha2::{Digest as _, Sha256};
 
 use super::ViewError;
-use crate::agent_snapshot::{AgentView, headline};
+use crate::agent_snapshot::{AgentView, background_of, headline};
 use crate::agents::word;
 use crate::events::Reads;
 use crate::terminals::start_unsettled;
@@ -260,6 +260,9 @@ impl Columns {
         };
         let id: AgentId = word(self.id)?;
         let project = row_text(&self.project);
+        let background = agents
+            .and_then(|agents| background_of(agents, state, &id))
+            .and_then(|all| all.count());
         Ok(Listed {
             environment: word(self.environment)?,
             row: AgentListRow {
@@ -272,6 +275,7 @@ impl Columns {
                 remote: self.remote,
                 state,
                 activity: self.activity.map(word).transpose()?,
+                background,
                 needs_you: self.needs_you,
                 pinned: self.pinned,
                 start_overdue_at,

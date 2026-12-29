@@ -132,6 +132,7 @@ function Panel({ agent, tasks: { held, last }, now, gone }: PanelProps) {
       // Every command names the generation it was seen at, so none can be sent without one.
       commands={gone || generation === null ? [] : card.commands}
       activity={live?.activity?.value ?? null}
+      background={live?.background ?? null}
       launcher={listed.find(({ name }) => name === card.launcher) ?? null}
       isReadingLauncher={card.launcher !== null && read.status === "reading"}
       launcherUnread={read.status === "failed" ? failureOf(read.error) : null}

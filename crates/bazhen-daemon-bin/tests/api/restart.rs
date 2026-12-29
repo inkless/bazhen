@@ -3,7 +3,9 @@
 use std::thread;
 use std::time::Duration;
 
-use bazhen_protocol::agents::{ActivityValue, AgentState, LaunchAgentResponse};
+use bazhen_protocol::agents::{
+    ActivityValue, AgentState, BackgroundCount, BackgroundKind, LaunchAgentResponse,
+};
 use bazhen_protocol::mail::MailboxState;
 use bazhen_protocol::stream::AttachmentMode;
 use bazhen_testkit::fake_anthropic::FakeAnthropic;
@@ -142,4 +144,54 @@ fn reads_a_busy_agent_unknown_and_an_idle_one_idle_runs_the_one_whose_terminal_o
          survivor running on its terminal and the victim lost, and the held message labelled a \
          possible re-delivery"
     );
+}
+
+/// A shell Claude Code runs without asking, which never ends by itself.
+const LEFT_RUNNING: &str = "tail -f /dev/null";
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn says_an_idle_agent_left_a_shell_running_and_again_once_the_daemon_has_restarted_under_it() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeAnthropic::start().unwrap();
+    let mut daemon =
+        Daemon::start_with(&[("ANTHROPIC_BASE_URL", model.url()), ("DEBUG", "1")]).unwrap();
+    let left = |daemon: &Daemon, agent: &str| -> Res<Option<BackgroundCount>> {
+        Ok(daemon.shown_agent(agent)?.background)
+    };
+    let shell = BackgroundCount {
+        running: 1,
+        kind: Some(BackgroundKind::Shell),
+        jobs: 0,
+        next_job_at: None,
+    };
+    let setup = || -> Res<_> {
+        let agent = daemon.launch_up("leaves")?.agent_id.to_string();
+        daemon.mail(
+            &agent,
+            "leave",
+            &format!("[[fake:background:{LEFT_RUNNING}]]"),
+        )?;
+        wait_within("the ask to run it", UP, || {
+            Ok(daemon.open_naming(LEFT_RUNNING)?.len() == 1)
+        })?;
+        for item in daemon.open_naming(LEFT_RUNNING)? {
+            daemon.answer(&item, "allow-leave", "allow")?;
+        }
+        wait_within("the shell left running", UP, || {
+            Ok(left(&daemon, &agent)?.as_ref() == Some(&shell))
+        })?;
+        daemon.doing_becomes(&agent, ActivityValue::Idle, UP)?;
+        let listed = daemon.as_agent(&agent, &["agents"])?.out();
+        Ok((agent, listed))
+    };
+    let (agent, listed) = daemon.explained(setup()).unwrap();
+    assert!(listed.contains(", 1 shell running"), "{listed}");
+    daemon.crash().unwrap();
+    daemon.restart().unwrap();
+    // Its waiter, which outlives the daemon, asks the new one again, with the same list.
+    let again = wait_within("the shell again", UP, || {
+        Ok(left(&daemon, &agent)?.as_ref() == Some(&shell))
+    });
+    daemon.explained(again).unwrap();
 }

@@ -1,11 +1,15 @@
 import { Pressed, type StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
 import { FakeApp } from "../app.fixture.tsx";
+import { inShort } from "../fleet/background.ts";
 import { AgentDetails, type AgentDetailsProps } from "./AgentDetails.tsx";
 import {
   AWAY_MESSAGES,
   EVERY_MESSAGE,
   MESSAGES,
+  NOW,
   agentDetails,
+  ago,
+  backgroundItem,
   contextUse,
   listedLauncher,
   mailOf,
@@ -280,4 +284,63 @@ export const StartedAs = () => (
       })}
     />
   </>
+);
+
+const SUITE = backgroundItem("shell");
+const LOOK = backgroundItem("job", {
+  id: "j1",
+  title: "Look at the build",
+  nextAt: ago(-900),
+  repeats: true,
+});
+
+/** The least it has in the background: each on its own. */
+export const InTheBackground = () => (
+  <Panel
+    {...agentDetails({
+      activity: "idle",
+      background: { items: [SUITE, LOOK], asOf: ago(720) },
+      mail: mailOf(MESSAGES, { count: 14 }),
+    })}
+  />
+);
+
+const LONG_RUN = backgroundItem("shell", {
+  command: "tools/turn.sh LK-214 && make test-real ARGS='rust --test sync' 2>&1 | tail -60",
+});
+
+const MANY = [
+  LONG_RUN,
+  backgroundItem("shell", { id: "b2", title: null, command: "tools/wait-checks.sh 1763" }),
+  backgroundItem("shell", { id: "b3", title: "Build the gallery", command: "make gallery-build" }),
+  backgroundItem("monitor", {
+    id: "b4",
+    title: "Errors in the log",
+    command: "tail -F build.log | grep -i error",
+  }),
+  backgroundItem("subagent", { id: "b5", title: "Read the sync protocol" }),
+  LOOK,
+];
+
+const Many = ({ id, asOf }: { id: string; asOf: string | null }) => (
+  <Panel
+    {...agentDetails({
+      agent: { id },
+      activity: "idle",
+      background: { items: MANY, asOf },
+      mail: mailOf(MESSAGES, { count: 14 }),
+    })}
+  />
+);
+
+/** More than two, folded under how many of each there are. */
+export const ManyInTheBackground = () => <Many id="agent_folded" asOf={ago(720)} />;
+
+/** The same opened, with all of one command, after the daemon restarted: how old it is isn't known. */
+export const ManyInTheBackgroundOpened = () => (
+  <Pressed
+    names={[`In the background ${inShort(MANY, NOW)}`, `${LONG_RUN.title}shell${LONG_RUN.command}`]}
+  >
+    <Many id="agent_opened" asOf={null} />
+  </Pressed>
 );

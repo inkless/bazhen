@@ -51,7 +51,8 @@
             "model": "Opus 5.6",
             "labels": {
               "role": "worker"
-            }
+            },
+            "background": null
           },
           {
             "id": "agent_019000000000700080000000000000a1",
@@ -74,7 +75,8 @@
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
             "model": null,
-            "labels": {}
+            "labels": {},
+            "background": null
           },
           {
             "id": "agent_019000000000700080000000000000a2",
@@ -102,7 +104,8 @@
             "model": "Opus 5.6",
             "labels": {
               "role": "worker"
-            }
+            },
+            "background": null
           },
           {
             "id": "agent_019000000000700080000000000000a3",
@@ -125,7 +128,8 @@
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
             "model": null,
-            "labels": {}
+            "labels": {},
+            "background": null
           },
           {
             "id": "agent_019000000000700080000000000000a4",
@@ -153,7 +157,8 @@
             "model": "Opus 5.6",
             "labels": {
               "role": "worker"
-            }
+            },
+            "background": null
           },
           {
             "id": "agent_019000000000700080000000000000a5",
@@ -176,7 +181,8 @@
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
             "model": null,
-            "labels": {}
+            "labels": {},
+            "background": null
           },
           {
             "id": "agent_019000000000700080000000000000a6",
@@ -204,7 +210,8 @@
             "model": "Opus 5.6",
             "labels": {
               "role": "worker"
-            }
+            },
+            "background": null
           },
           {
             "id": "agent_019000000000700080000000000000a7",
@@ -227,7 +234,8 @@
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
             "model": null,
-            "labels": {}
+            "labels": {},
+            "background": null
           },
           {
             "id": "agent_019000000000700080000000000000a8",
@@ -255,7 +263,8 @@
             "model": "Opus 5.6",
             "labels": {
               "role": "worker"
-            }
+            },
+            "background": null
           }
         ]
       }
@@ -293,6 +302,7 @@
             "remote": false,
             "state": "starting",
             "activity": "working",
+            "background": null,
             "needsYou": true,
             "pinned": true,
             "shells": {
@@ -321,6 +331,7 @@
             "remote": false,
             "state": "running",
             "activity": "idle",
+            "background": null,
             "needsYou": false,
             "pinned": false,
             "shells": {
@@ -344,6 +355,7 @@
             "remote": false,
             "state": "closing",
             "activity": "done",
+            "background": null,
             "needsYou": false,
             "pinned": true,
             "shells": {
@@ -372,6 +384,7 @@
             "remote": false,
             "state": "exited",
             "activity": "failed",
+            "background": null,
             "needsYou": true,
             "pinned": false,
             "shells": {
@@ -395,6 +408,7 @@
             "remote": false,
             "state": "lost",
             "activity": "limited",
+            "background": null,
             "needsYou": false,
             "pinned": true,
             "shells": {
@@ -423,6 +437,7 @@
             "remote": false,
             "state": "failed",
             "activity": "waiting_input",
+            "background": null,
             "needsYou": false,
             "pinned": false,
             "shells": {
@@ -446,6 +461,7 @@
             "remote": false,
             "state": "closed",
             "activity": "needs_approval",
+            "background": null,
             "needsYou": true,
             "pinned": true,
             "shells": {
@@ -474,6 +490,7 @@
             "remote": false,
             "state": "unknown",
             "activity": "unknown",
+            "background": null,
             "needsYou": false,
             "pinned": false,
             "shells": {
@@ -497,6 +514,7 @@
             "remote": false,
             "state": "starting",
             "activity": null,
+            "background": null,
             "needsYou": false,
             "pinned": true,
             "shells": {
@@ -572,7 +590,8 @@
             "model": "Opus 5.6",
             "labels": {
               "role": "worker"
-            }
+            },
+            "background": null
           }
         ]
       }
@@ -610,6 +629,7 @@
             "remote": false,
             "state": "starting",
             "activity": "working",
+            "background": null,
             "needsYou": true,
             "pinned": false,
             "shells": {
@@ -710,7 +730,8 @@
               "any": [
                 1
               ]
-            }
+            },
+            "background": null
           },
           {
             "id": "agent_019000000000700080000000000000a1",
@@ -743,7 +764,8 @@
               "any": [
                 1
               ]
-            }
+            },
+            "background": null
           },
           {
             "id": "agent_019000000000700080000000000000a2",
@@ -786,7 +808,8 @@
               "any": [
                 1
               ]
-            }
+            },
+            "background": null
           },
           {
             "id": "agent_019000000000700080000000000000a3",
@@ -819,7 +842,8 @@
               "any": [
                 1
               ]
-            }
+            },
+            "background": null
           },
           {
             "id": "agent_019000000000700080000000000000a4",
@@ -862,7 +886,8 @@
               "any": [
                 1
               ]
-            }
+            },
+            "background": null
           },
           {
             "id": "agent_019000000000700080000000000000a5",
@@ -895,7 +920,8 @@
               "any": [
                 1
               ]
-            }
+            },
+            "background": null
           },
           {
             "id": "agent_019000000000700080000000000000a6",
@@ -938,7 +964,8 @@
               "any": [
                 1
               ]
-            }
+            },
+            "background": null
           },
           {
             "id": "agent_019000000000700080000000000000a7",
@@ -971,7 +998,8 @@
               "any": [
                 1
               ]
-            }
+            },
+            "background": null
           },
           {
             "id": "agent_019000000000700080000000000000a8",
@@ -1014,7 +1042,8 @@
               "any": [
                 1
               ]
-            }
+            },
+            "background": null
           }
         ],
         "fieldFromANewerDaemon": [
@@ -1062,6 +1091,7 @@
             "remote": false,
             "state": "starting",
             "activity": "working",
+            "background": null,
             "needsYou": true,
             "pinned": true,
             "shells": {
@@ -1090,6 +1120,7 @@
             "remote": false,
             "state": "running",
             "activity": "idle",
+            "background": null,
             "needsYou": false,
             "pinned": false,
             "shells": {
@@ -1113,6 +1144,7 @@
             "remote": false,
             "state": "closing",
             "activity": "done",
+            "background": null,
             "needsYou": false,
             "pinned": true,
             "shells": {
@@ -1141,6 +1173,7 @@
             "remote": false,
             "state": "exited",
             "activity": "failed",
+            "background": null,
             "needsYou": true,
             "pinned": false,
             "shells": {
@@ -1164,6 +1197,7 @@
             "remote": false,
             "state": "lost",
             "activity": "limited",
+            "background": null,
             "needsYou": false,
             "pinned": true,
             "shells": {
@@ -1192,6 +1226,7 @@
             "remote": false,
             "state": "failed",
             "activity": "waiting_input",
+            "background": null,
             "needsYou": false,
             "pinned": false,
             "shells": {
@@ -1215,6 +1250,7 @@
             "remote": false,
             "state": "closed",
             "activity": "needs_approval",
+            "background": null,
             "needsYou": true,
             "pinned": true,
             "shells": {
@@ -1243,6 +1279,7 @@
             "remote": false,
             "state": "unknown",
             "activity": "unknown",
+            "background": null,
             "needsYou": false,
             "pinned": false,
             "shells": {
@@ -1266,6 +1303,7 @@
             "remote": false,
             "state": "starting",
             "activity": null,
+            "background": null,
             "needsYou": false,
             "pinned": true,
             "shells": {
@@ -1341,7 +1379,8 @@
             "model": "Opus 5.6",
             "labels": {
               "role": "worker"
-            }
+            },
+            "background": null
           },
           {
             "id": "agent_019000000000700080000000000000a1",
@@ -1364,7 +1403,8 @@
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
             "model": null,
-            "labels": {}
+            "labels": {},
+            "background": null
           },
           {
             "id": "agent_019000000000700080000000000000a2",
@@ -1392,7 +1432,8 @@
             "model": "Opus 5.6",
             "labels": {
               "role": "worker"
-            }
+            },
+            "background": null
           },
           {
             "id": "agent_019000000000700080000000000000a3",
@@ -1415,7 +1456,8 @@
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
             "model": null,
-            "labels": {}
+            "labels": {},
+            "background": null
           },
           {
             "id": "agent_019000000000700080000000000000a4",
@@ -1443,7 +1485,8 @@
             "model": "Opus 5.6",
             "labels": {
               "role": "worker"
-            }
+            },
+            "background": null
           },
           {
             "id": "agent_019000000000700080000000000000a5",
@@ -1466,7 +1509,8 @@
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
             "model": null,
-            "labels": {}
+            "labels": {},
+            "background": null
           },
           {
             "id": "agent_019000000000700080000000000000a6",
@@ -1494,7 +1538,8 @@
             "model": "Opus 5.6",
             "labels": {
               "role": "worker"
-            }
+            },
+            "background": null
           },
           {
             "id": "agent_019000000000700080000000000000a7",
@@ -1517,7 +1562,8 @@
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
             "model": null,
-            "labels": {}
+            "labels": {},
+            "background": null
           },
           {
             "id": "agent_019000000000700080000000000000a8",
@@ -1545,6 +1591,587 @@
             "model": "Opus 5.6",
             "labels": {
               "role": "worker"
+            },
+            "background": null
+          }
+        ]
+      }
+    },
+    "parsed": {
+      "fields": {
+        "liveCount": 12
+      },
+      "lists": {
+        "groups": [
+          {
+            "id": "grp_3f2a9c1d5e7b8a60",
+            "environmentId": "env_019000000000700080000000000000e1",
+            "project": "bazhen",
+            "agentIds": [
+              "agent_019000000000700080000000000000a0",
+              "agent_019000000000700080000000000000a1",
+              "agent_019000000000700080000000000000a2",
+              "agent_019000000000700080000000000000a3",
+              "agent_019000000000700080000000000000a4",
+              "agent_019000000000700080000000000000a5",
+              "agent_019000000000700080000000000000a6",
+              "agent_019000000000700080000000000000a7",
+              "agent_019000000000700080000000000000a8"
+            ]
+          }
+        ],
+        "agents": [
+          {
+            "id": "agent_019000000000700080000000000000a0",
+            "label": "@dev",
+            "name": "dev",
+            "project": "bazhen",
+            "harness": "claude-code",
+            "remote": false,
+            "state": "starting",
+            "activity": "working",
+            "background": null,
+            "needsYou": true,
+            "pinned": true,
+            "shells": {
+              "total": 0,
+              "busy": 0
+            },
+            "startOverdueAt": "2026-12-14T10:00:04.000Z",
+            "startPhase": "installing",
+            "headline": {
+              "text": "Fleet view: builder and tests",
+              "at": "2026-12-14T10:00:00.000Z"
+            },
+            "stateChangedAt": "2026-12-14T09:58:00.000Z",
+            "contextUsedPercent": 41.5,
+            "model": "Opus 5.6",
+            "labels": {
+              "role": "worker"
+            }
+          },
+          {
+            "id": "agent_019000000000700080000000000000a1",
+            "label": "@lead",
+            "name": "lead",
+            "project": "bazhen",
+            "harness": "opencode",
+            "remote": false,
+            "state": "running",
+            "activity": "idle",
+            "background": null,
+            "needsYou": false,
+            "pinned": false,
+            "shells": {
+              "total": 1,
+              "busy": 1
+            },
+            "startOverdueAt": null,
+            "startPhase": null,
+            "headline": null,
+            "stateChangedAt": "2026-12-14T09:58:00.000Z",
+            "contextUsedPercent": null,
+            "model": null,
+            "labels": {}
+          },
+          {
+            "id": "agent_019000000000700080000000000000a2",
+            "label": "bazhen (0000a2)",
+            "name": "",
+            "project": "bazhen",
+            "harness": "claude-code",
+            "remote": false,
+            "state": "closing",
+            "activity": "done",
+            "background": null,
+            "needsYou": false,
+            "pinned": true,
+            "shells": {
+              "total": 2,
+              "busy": 0
+            },
+            "startOverdueAt": null,
+            "startPhase": null,
+            "headline": {
+              "text": "Fleet view: builder and tests",
+              "at": "2026-12-14T10:00:00.000Z"
+            },
+            "stateChangedAt": "2026-12-14T09:58:00.000Z",
+            "contextUsedPercent": 41.5,
+            "model": "Opus 5.6",
+            "labels": {
+              "role": "worker"
+            }
+          },
+          {
+            "id": "agent_019000000000700080000000000000a3",
+            "label": "@review",
+            "name": "review",
+            "project": "bazhen",
+            "harness": "opencode",
+            "remote": false,
+            "state": "exited",
+            "activity": "failed",
+            "background": null,
+            "needsYou": true,
+            "pinned": false,
+            "shells": {
+              "total": 0,
+              "busy": 1
+            },
+            "startOverdueAt": null,
+            "startPhase": null,
+            "headline": null,
+            "stateChangedAt": "2026-12-14T09:58:00.000Z",
+            "contextUsedPercent": null,
+            "model": null,
+            "labels": {}
+          },
+          {
+            "id": "agent_019000000000700080000000000000a4",
+            "label": "@docs",
+            "name": "docs",
+            "project": "bazhen",
+            "harness": "claude-code",
+            "remote": false,
+            "state": "lost",
+            "activity": "limited",
+            "background": null,
+            "needsYou": false,
+            "pinned": true,
+            "shells": {
+              "total": 1,
+              "busy": 0
+            },
+            "startOverdueAt": null,
+            "startPhase": null,
+            "headline": {
+              "text": "Fleet view: builder and tests",
+              "at": "2026-12-14T10:00:00.000Z"
+            },
+            "stateChangedAt": "2026-12-14T09:58:00.000Z",
+            "contextUsedPercent": 41.5,
+            "model": "Opus 5.6",
+            "labels": {
+              "role": "worker"
+            }
+          },
+          {
+            "id": "agent_019000000000700080000000000000a5",
+            "label": "@ops",
+            "name": "ops",
+            "project": "bazhen",
+            "harness": "opencode",
+            "remote": false,
+            "state": "failed",
+            "activity": "waiting_input",
+            "background": null,
+            "needsYou": false,
+            "pinned": false,
+            "shells": {
+              "total": 2,
+              "busy": 1
+            },
+            "startOverdueAt": null,
+            "startPhase": null,
+            "headline": null,
+            "stateChangedAt": "2026-12-14T09:58:00.000Z",
+            "contextUsedPercent": null,
+            "model": null,
+            "labels": {}
+          },
+          {
+            "id": "agent_019000000000700080000000000000a6",
+            "label": "@fix",
+            "name": "fix",
+            "project": "bazhen",
+            "harness": "claude-code",
+            "remote": false,
+            "state": "closed",
+            "activity": "needs_approval",
+            "background": null,
+            "needsYou": true,
+            "pinned": true,
+            "shells": {
+              "total": 0,
+              "busy": 0
+            },
+            "startOverdueAt": null,
+            "startPhase": null,
+            "headline": {
+              "text": "Fleet view: builder and tests",
+              "at": "2026-12-14T10:00:00.000Z"
+            },
+            "stateChangedAt": "2026-12-14T09:58:00.000Z",
+            "contextUsedPercent": 41.5,
+            "model": "Opus 5.6",
+            "labels": {
+              "role": "worker"
+            }
+          },
+          {
+            "id": "agent_019000000000700080000000000000a7",
+            "label": "@spike",
+            "name": "spike",
+            "project": "bazhen",
+            "harness": "opencode",
+            "remote": false,
+            "state": "unknown",
+            "activity": "unknown",
+            "background": null,
+            "needsYou": false,
+            "pinned": false,
+            "shells": {
+              "total": 1,
+              "busy": 1
+            },
+            "startOverdueAt": null,
+            "startPhase": null,
+            "headline": null,
+            "stateChangedAt": "2026-12-14T09:58:00.000Z",
+            "contextUsedPercent": null,
+            "model": null,
+            "labels": {}
+          },
+          {
+            "id": "agent_019000000000700080000000000000a8",
+            "label": "@tests",
+            "name": "tests",
+            "project": "bazhen",
+            "harness": "claude-code",
+            "remote": false,
+            "state": "starting",
+            "activity": null,
+            "background": null,
+            "needsYou": false,
+            "pinned": true,
+            "shells": {
+              "total": 2,
+              "busy": 0
+            },
+            "startOverdueAt": null,
+            "startPhase": null,
+            "headline": {
+              "text": "Fleet view: builder and tests",
+              "at": "2026-12-14T10:00:00.000Z"
+            },
+            "stateChangedAt": "2026-12-14T09:58:00.000Z",
+            "contextUsedPercent": 41.5,
+            "model": "Opus 5.6",
+            "labels": {
+              "role": "worker"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "example 1, with things in the background, 1",
+    "wire": {
+      "fields": {
+        "liveCount": 12
+      },
+      "lists": {
+        "groups": [
+          {
+            "id": "grp_3f2a9c1d5e7b8a60",
+            "environmentId": "env_019000000000700080000000000000e1",
+            "project": "bazhen",
+            "agentIds": [
+              "agent_019000000000700080000000000000a0",
+              "agent_019000000000700080000000000000a1",
+              "agent_019000000000700080000000000000a2",
+              "agent_019000000000700080000000000000a3",
+              "agent_019000000000700080000000000000a4",
+              "agent_019000000000700080000000000000a5",
+              "agent_019000000000700080000000000000a6",
+              "agent_019000000000700080000000000000a7",
+              "agent_019000000000700080000000000000a8"
+            ]
+          }
+        ],
+        "agents": [
+          {
+            "id": "agent_019000000000700080000000000000a0",
+            "label": "@dev",
+            "name": "dev",
+            "project": "bazhen",
+            "harness": "claude-code",
+            "state": "starting",
+            "activity": "working",
+            "needsYou": true,
+            "pinned": true,
+            "shells": {
+              "total": 0,
+              "busy": 0
+            },
+            "startPhase": "installing",
+            "remote": false,
+            "startOverdueAt": "2026-12-14T10:00:04.000Z",
+            "headline": {
+              "text": "Fleet view: builder and tests",
+              "at": "2026-12-14T10:00:00.000Z"
+            },
+            "stateChangedAt": "2026-12-14T09:58:00.000Z",
+            "contextUsedPercent": 41.5,
+            "model": "Opus 5.6",
+            "labels": {
+              "role": "worker"
+            },
+            "background": null
+          },
+          {
+            "id": "agent_019000000000700080000000000000a1",
+            "label": "@lead",
+            "name": "lead",
+            "project": "bazhen",
+            "harness": "codex",
+            "state": "running",
+            "activity": "idle",
+            "needsYou": false,
+            "pinned": false,
+            "shells": {
+              "total": 1,
+              "busy": 1
+            },
+            "startPhase": null,
+            "remote": false,
+            "startOverdueAt": null,
+            "headline": null,
+            "stateChangedAt": "2026-12-14T09:58:00.000Z",
+            "contextUsedPercent": null,
+            "model": null,
+            "labels": {},
+            "background": {
+              "running": 1,
+              "kind": "shell",
+              "jobs": 0,
+              "nextJobAt": null
+            }
+          },
+          {
+            "id": "agent_019000000000700080000000000000a2",
+            "label": "bazhen (0000a2)",
+            "name": "",
+            "project": "bazhen",
+            "harness": "claude-code",
+            "state": "closing",
+            "activity": "done",
+            "needsYou": false,
+            "pinned": true,
+            "shells": {
+              "total": 2,
+              "busy": 0
+            },
+            "startPhase": null,
+            "remote": false,
+            "startOverdueAt": null,
+            "headline": {
+              "text": "Fleet view: builder and tests",
+              "at": "2026-12-14T10:00:00.000Z"
+            },
+            "stateChangedAt": "2026-12-14T09:58:00.000Z",
+            "contextUsedPercent": 41.5,
+            "model": "Opus 5.6",
+            "labels": {
+              "role": "worker"
+            },
+            "background": {
+              "running": 1,
+              "kind": "monitor",
+              "jobs": 0,
+              "nextJobAt": null
+            }
+          },
+          {
+            "id": "agent_019000000000700080000000000000a3",
+            "label": "@review",
+            "name": "review",
+            "project": "bazhen",
+            "harness": "codex",
+            "state": "exited",
+            "activity": "failed",
+            "needsYou": true,
+            "pinned": false,
+            "shells": {
+              "total": 0,
+              "busy": 1
+            },
+            "startPhase": null,
+            "remote": false,
+            "startOverdueAt": null,
+            "headline": null,
+            "stateChangedAt": "2026-12-14T09:58:00.000Z",
+            "contextUsedPercent": null,
+            "model": null,
+            "labels": {},
+            "background": {
+              "running": 1,
+              "kind": "subagent",
+              "jobs": 0,
+              "nextJobAt": null
+            }
+          },
+          {
+            "id": "agent_019000000000700080000000000000a4",
+            "label": "@docs",
+            "name": "docs",
+            "project": "bazhen",
+            "harness": "claude-code",
+            "state": "lost",
+            "activity": "limited",
+            "needsYou": false,
+            "pinned": true,
+            "shells": {
+              "total": 1,
+              "busy": 0
+            },
+            "startPhase": null,
+            "remote": false,
+            "startOverdueAt": null,
+            "headline": {
+              "text": "Fleet view: builder and tests",
+              "at": "2026-12-14T10:00:00.000Z"
+            },
+            "stateChangedAt": "2026-12-14T09:58:00.000Z",
+            "contextUsedPercent": 41.5,
+            "model": "Opus 5.6",
+            "labels": {
+              "role": "worker"
+            },
+            "background": {
+              "running": 1,
+              "kind": "workflow",
+              "jobs": 0,
+              "nextJobAt": null
+            }
+          },
+          {
+            "id": "agent_019000000000700080000000000000a5",
+            "label": "@ops",
+            "name": "ops",
+            "project": "bazhen",
+            "harness": "codex",
+            "state": "failed",
+            "activity": "waiting_input",
+            "needsYou": false,
+            "pinned": false,
+            "shells": {
+              "total": 2,
+              "busy": 1
+            },
+            "startPhase": null,
+            "remote": false,
+            "startOverdueAt": null,
+            "headline": null,
+            "stateChangedAt": "2026-12-14T09:58:00.000Z",
+            "contextUsedPercent": null,
+            "model": null,
+            "labels": {},
+            "background": {
+              "running": 1,
+              "kind": "other",
+              "jobs": 0,
+              "nextJobAt": null
+            }
+          },
+          {
+            "id": "agent_019000000000700080000000000000a6",
+            "label": "@fix",
+            "name": "fix",
+            "project": "bazhen",
+            "harness": "claude-code",
+            "state": "closed",
+            "activity": "needs_approval",
+            "needsYou": true,
+            "pinned": true,
+            "shells": {
+              "total": 0,
+              "busy": 0
+            },
+            "startPhase": null,
+            "remote": false,
+            "startOverdueAt": null,
+            "headline": {
+              "text": "Fleet view: builder and tests",
+              "at": "2026-12-14T10:00:00.000Z"
+            },
+            "stateChangedAt": "2026-12-14T09:58:00.000Z",
+            "contextUsedPercent": 41.5,
+            "model": "Opus 5.6",
+            "labels": {
+              "role": "worker"
+            },
+            "background": {
+              "running": 0,
+              "kind": "job",
+              "jobs": 0,
+              "nextJobAt": null
+            }
+          },
+          {
+            "id": "agent_019000000000700080000000000000a7",
+            "label": "@spike",
+            "name": "spike",
+            "project": "bazhen",
+            "harness": "codex",
+            "state": "unknown",
+            "activity": "unknown",
+            "needsYou": false,
+            "pinned": false,
+            "shells": {
+              "total": 1,
+              "busy": 1
+            },
+            "startPhase": null,
+            "remote": false,
+            "startOverdueAt": null,
+            "headline": null,
+            "stateChangedAt": "2026-12-14T09:58:00.000Z",
+            "contextUsedPercent": null,
+            "model": null,
+            "labels": {},
+            "background": {
+              "running": 3,
+              "kind": null,
+              "jobs": 2,
+              "nextJobAt": "2026-12-28T10:20:00.000Z"
+            }
+          },
+          {
+            "id": "agent_019000000000700080000000000000a8",
+            "label": "@tests",
+            "name": "tests",
+            "project": "bazhen",
+            "harness": "claude-code",
+            "state": "starting",
+            "activity": null,
+            "needsYou": false,
+            "pinned": true,
+            "shells": {
+              "total": 2,
+              "busy": 0
+            },
+            "startPhase": null,
+            "remote": false,
+            "startOverdueAt": null,
+            "headline": {
+              "text": "Fleet view: builder and tests",
+              "at": "2026-12-14T10:00:00.000Z"
+            },
+            "stateChangedAt": "2026-12-14T09:58:00.000Z",
+            "contextUsedPercent": 41.5,
+            "model": "Opus 5.6",
+            "labels": {
+              "role": "worker"
+            },
+            "background": {
+              "running": 1,
+              "kind": "shell",
+              "jobs": 0,
+              "nextJobAt": null,
+              "unknown": 1
             }
           }
         ]
@@ -1583,6 +2210,7 @@
             "remote": false,
             "state": "starting",
             "activity": "working",
+            "background": null,
             "needsYou": true,
             "pinned": true,
             "shells": {
@@ -1607,10 +2235,16 @@
             "label": "@lead",
             "name": "lead",
             "project": "bazhen",
-            "harness": "opencode",
+            "harness": "codex",
             "remote": false,
             "state": "running",
             "activity": "idle",
+            "background": {
+              "running": 1,
+              "kind": "shell",
+              "jobs": 0,
+              "nextJobAt": null
+            },
             "needsYou": false,
             "pinned": false,
             "shells": {
@@ -1634,6 +2268,12 @@
             "remote": false,
             "state": "closing",
             "activity": "done",
+            "background": {
+              "running": 1,
+              "kind": "monitor",
+              "jobs": 0,
+              "nextJobAt": null
+            },
             "needsYou": false,
             "pinned": true,
             "shells": {
@@ -1658,10 +2298,16 @@
             "label": "@review",
             "name": "review",
             "project": "bazhen",
-            "harness": "opencode",
+            "harness": "codex",
             "remote": false,
             "state": "exited",
             "activity": "failed",
+            "background": {
+              "running": 1,
+              "kind": "subagent",
+              "jobs": 0,
+              "nextJobAt": null
+            },
             "needsYou": true,
             "pinned": false,
             "shells": {
@@ -1685,6 +2331,12 @@
             "remote": false,
             "state": "lost",
             "activity": "limited",
+            "background": {
+              "running": 1,
+              "kind": "workflow",
+              "jobs": 0,
+              "nextJobAt": null
+            },
             "needsYou": false,
             "pinned": true,
             "shells": {
@@ -1709,10 +2361,16 @@
             "label": "@ops",
             "name": "ops",
             "project": "bazhen",
-            "harness": "opencode",
+            "harness": "codex",
             "remote": false,
             "state": "failed",
             "activity": "waiting_input",
+            "background": {
+              "running": 1,
+              "kind": "other",
+              "jobs": 0,
+              "nextJobAt": null
+            },
             "needsYou": false,
             "pinned": false,
             "shells": {
@@ -1736,6 +2394,12 @@
             "remote": false,
             "state": "closed",
             "activity": "needs_approval",
+            "background": {
+              "running": 0,
+              "kind": "job",
+              "jobs": 0,
+              "nextJobAt": null
+            },
             "needsYou": true,
             "pinned": true,
             "shells": {
@@ -1760,10 +2424,16 @@
             "label": "@spike",
             "name": "spike",
             "project": "bazhen",
-            "harness": "opencode",
+            "harness": "codex",
             "remote": false,
             "state": "unknown",
             "activity": "unknown",
+            "background": {
+              "running": 3,
+              "kind": null,
+              "jobs": 2,
+              "nextJobAt": "2026-12-28T10:20:00.000Z"
+            },
             "needsYou": false,
             "pinned": false,
             "shells": {
@@ -1787,6 +2457,12 @@
             "remote": false,
             "state": "starting",
             "activity": null,
+            "background": {
+              "running": 1,
+              "kind": "shell",
+              "jobs": 0,
+              "nextJobAt": null
+            },
             "needsYou": false,
             "pinned": true,
             "shells": {

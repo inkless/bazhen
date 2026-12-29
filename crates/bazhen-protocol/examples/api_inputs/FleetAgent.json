@@ -8,7 +8,11 @@
       "state": "running",
       "project": "bazhen",
       "cwd": "/work",
-      "remote": { "folder": "/workspace/app", "box": "one", "session": "ses_1" },
+      "remote": {
+        "folder": "/workspace/app",
+        "box": "one",
+        "session": "ses_1"
+      },
       "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
       "signal": {
         "value": "limited",
@@ -36,7 +40,8 @@
           "id": "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "kind": "approval"
         }
-      ]
+      ],
+      "background": null
     }
   },
   {
@@ -48,13 +53,17 @@
       "state": "starting",
       "project": "p",
       "cwd": "/w",
-      "remote": { "folder": "/workspace/app", "later": 1 },
+      "remote": {
+        "folder": "/workspace/app",
+        "later": 1
+      },
       "launchedBy": null,
       "signal": null,
       "listening": false,
       "headline": null,
       "tasks": [],
-      "attention": []
+      "attention": [],
+      "background": null
     }
   },
   {
@@ -76,7 +85,8 @@
       "listening": false,
       "headline": null,
       "tasks": [],
-      "attention": []
+      "attention": [],
+      "background": null
     }
   },
   {
@@ -94,7 +104,8 @@
       "listening": false,
       "headline": null,
       "tasks": [],
-      "attention": []
+      "attention": [],
+      "background": null
     }
   },
   {
@@ -112,7 +123,8 @@
       "listening": false,
       "headline": null,
       "tasks": [],
-      "attention": []
+      "attention": [],
+      "background": null
     }
   },
   {
@@ -130,7 +142,8 @@
       "listening": false,
       "headline": null,
       "tasks": [],
-      "attention": []
+      "attention": [],
+      "background": null
     }
   },
   {
@@ -148,7 +161,8 @@
       "listening": false,
       "headline": null,
       "tasks": [],
-      "attention": []
+      "attention": [],
+      "background": null
     }
   },
   {
@@ -166,7 +180,8 @@
       "listening": false,
       "headline": null,
       "tasks": [],
-      "attention": []
+      "attention": [],
+      "background": null
     }
   },
   {
@@ -184,7 +199,8 @@
       "listening": false,
       "headline": null,
       "tasks": [],
-      "attention": []
+      "attention": [],
+      "background": null
     }
   },
   {
@@ -202,7 +218,8 @@
       "listening": false,
       "headline": null,
       "tasks": [],
-      "attention": []
+      "attention": [],
+      "background": null
     }
   },
   {
@@ -220,7 +237,8 @@
       "listening": false,
       "headline": null,
       "tasks": [],
-      "attention": []
+      "attention": [],
+      "background": null
     }
   },
   {
@@ -238,7 +256,8 @@
       "listening": false,
       "headline": null,
       "tasks": [],
-      "attention": []
+      "attention": [],
+      "background": null
     }
   },
   {
@@ -256,7 +275,8 @@
       "listening": false,
       "headline": null,
       "tasks": [],
-      "attention": []
+      "attention": [],
+      "background": null
     }
   },
   {
@@ -274,7 +294,8 @@
       "listening": false,
       "headline": null,
       "tasks": [],
-      "attention": []
+      "attention": [],
+      "background": null
     }
   },
   {
@@ -296,7 +317,8 @@
       "listening": false,
       "headline": null,
       "tasks": [],
-      "attention": []
+      "attention": [],
+      "background": null
     }
   },
   {
@@ -318,7 +340,8 @@
       "listening": false,
       "headline": null,
       "tasks": [],
-      "attention": []
+      "attention": [],
+      "background": null
     }
   },
   {
@@ -340,7 +363,8 @@
       "listening": false,
       "headline": null,
       "tasks": [],
-      "attention": []
+      "attention": [],
+      "background": null
     }
   },
   {
@@ -362,7 +386,8 @@
       "listening": false,
       "headline": null,
       "tasks": [],
-      "attention": []
+      "attention": [],
+      "background": null
     }
   },
   {
@@ -384,7 +409,8 @@
       "listening": false,
       "headline": null,
       "tasks": [],
-      "attention": []
+      "attention": [],
+      "background": null
     }
   },
   {
@@ -406,7 +432,8 @@
       "listening": false,
       "headline": null,
       "tasks": [],
-      "attention": []
+      "attention": [],
+      "background": null
     }
   },
   {
@@ -428,7 +455,8 @@
       "listening": false,
       "headline": null,
       "tasks": [],
-      "attention": []
+      "attention": [],
+      "background": null
     }
   },
   {
@@ -450,7 +478,8 @@
       "listening": false,
       "headline": null,
       "tasks": [],
-      "attention": []
+      "attention": [],
+      "background": null
     }
   },
   {
@@ -472,7 +501,8 @@
       "listening": false,
       "headline": null,
       "tasks": [],
-      "attention": []
+      "attention": [],
+      "background": null
     }
   },
   {
@@ -494,7 +524,8 @@
       "listening": false,
       "headline": null,
       "tasks": [],
-      "attention": []
+      "attention": [],
+      "background": null
     }
   },
   {
@@ -532,7 +563,8 @@
           "id": "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "kind": "approval"
         }
-      ]
+      ],
+      "background": null
     }
   },
   {
@@ -570,7 +602,8 @@
           "id": "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "kind": "question"
         }
-      ]
+      ],
+      "background": null
     }
   },
   {
@@ -608,7 +641,8 @@
           "id": "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "kind": "failed"
         }
-      ]
+      ],
+      "background": null
     }
   },
   {
@@ -646,7 +680,8 @@
           "id": "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "kind": "undeliverable"
         }
-      ]
+      ],
+      "background": null
     }
   },
   {
@@ -684,7 +719,8 @@
           "id": "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "kind": "escalation"
         }
-      ]
+      ],
+      "background": null
     }
   },
   {
@@ -722,7 +758,8 @@
           "id": "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "kind": "task_done"
         }
-      ]
+      ],
+      "background": null
     }
   },
   {
@@ -760,7 +797,8 @@
           "id": "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "kind": "stuck_starting"
         }
-      ]
+      ],
+      "background": null
     }
   },
   {
@@ -813,7 +851,8 @@
       ],
       "fieldFromANewerDaemon": {
         "any": [1]
-      }
+      },
+      "background": null
     }
   },
   {
@@ -834,7 +873,8 @@
       "attention": [],
       "fieldFromANewerDaemon": {
         "any": [1]
-      }
+      },
+      "background": null
     }
   },
   {
@@ -862,6 +902,453 @@
       "attention": [],
       "fieldFromANewerDaemon": {
         "any": [1]
+      },
+      "background": null
+    }
+  },
+  {
+    "name": "example 1, with things in the background, 1",
+    "wire": {
+      "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "name": "dev-27",
+      "harness": "codex",
+      "state": "running",
+      "project": "bazhen",
+      "cwd": "/work",
+      "remote": {
+        "folder": "/workspace/app",
+        "box": "one",
+        "session": "ses_1"
+      },
+      "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+      "signal": {
+        "value": "limited",
+        "source": "native",
+        "ageSeconds": 125,
+        "resetsAt": "2026-11-16T12:00:00.000Z"
+      },
+      "listening": true,
+      "headline": {
+        "text": "Halfway.",
+        "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "shortId": "LK-214",
+        "ageSeconds": 30
+      },
+      "tasks": [
+        {
+          "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "shortId": "LK-214",
+          "assignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "preset": "worker"
+        }
+      ],
+      "attention": [
+        {
+          "id": "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "kind": "approval"
+        }
+      ],
+      "background": null
+    }
+  },
+  {
+    "name": "example 1, with things in the background, 2",
+    "wire": {
+      "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "name": "dev-27",
+      "harness": "codex",
+      "state": "running",
+      "project": "bazhen",
+      "cwd": "/work",
+      "remote": {
+        "folder": "/workspace/app",
+        "box": "one",
+        "session": "ses_1"
+      },
+      "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+      "signal": {
+        "value": "limited",
+        "source": "native",
+        "ageSeconds": 125,
+        "resetsAt": "2026-11-16T12:00:00.000Z"
+      },
+      "listening": true,
+      "headline": {
+        "text": "Halfway.",
+        "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "shortId": "LK-214",
+        "ageSeconds": 30
+      },
+      "tasks": [
+        {
+          "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "shortId": "LK-214",
+          "assignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "preset": "worker"
+        }
+      ],
+      "attention": [
+        {
+          "id": "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "kind": "approval"
+        }
+      ],
+      "background": {
+        "running": 1,
+        "kind": "shell",
+        "jobs": 0,
+        "nextJobAt": null
+      }
+    }
+  },
+  {
+    "name": "example 1, with things in the background, 3",
+    "wire": {
+      "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "name": "dev-27",
+      "harness": "codex",
+      "state": "running",
+      "project": "bazhen",
+      "cwd": "/work",
+      "remote": {
+        "folder": "/workspace/app",
+        "box": "one",
+        "session": "ses_1"
+      },
+      "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+      "signal": {
+        "value": "limited",
+        "source": "native",
+        "ageSeconds": 125,
+        "resetsAt": "2026-11-16T12:00:00.000Z"
+      },
+      "listening": true,
+      "headline": {
+        "text": "Halfway.",
+        "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "shortId": "LK-214",
+        "ageSeconds": 30
+      },
+      "tasks": [
+        {
+          "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "shortId": "LK-214",
+          "assignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "preset": "worker"
+        }
+      ],
+      "attention": [
+        {
+          "id": "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "kind": "approval"
+        }
+      ],
+      "background": {
+        "running": 1,
+        "kind": "monitor",
+        "jobs": 0,
+        "nextJobAt": null
+      }
+    }
+  },
+  {
+    "name": "example 1, with things in the background, 4",
+    "wire": {
+      "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "name": "dev-27",
+      "harness": "codex",
+      "state": "running",
+      "project": "bazhen",
+      "cwd": "/work",
+      "remote": {
+        "folder": "/workspace/app",
+        "box": "one",
+        "session": "ses_1"
+      },
+      "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+      "signal": {
+        "value": "limited",
+        "source": "native",
+        "ageSeconds": 125,
+        "resetsAt": "2026-11-16T12:00:00.000Z"
+      },
+      "listening": true,
+      "headline": {
+        "text": "Halfway.",
+        "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "shortId": "LK-214",
+        "ageSeconds": 30
+      },
+      "tasks": [
+        {
+          "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "shortId": "LK-214",
+          "assignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "preset": "worker"
+        }
+      ],
+      "attention": [
+        {
+          "id": "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "kind": "approval"
+        }
+      ],
+      "background": {
+        "running": 1,
+        "kind": "subagent",
+        "jobs": 0,
+        "nextJobAt": null
+      }
+    }
+  },
+  {
+    "name": "example 1, with things in the background, 5",
+    "wire": {
+      "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "name": "dev-27",
+      "harness": "codex",
+      "state": "running",
+      "project": "bazhen",
+      "cwd": "/work",
+      "remote": {
+        "folder": "/workspace/app",
+        "box": "one",
+        "session": "ses_1"
+      },
+      "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+      "signal": {
+        "value": "limited",
+        "source": "native",
+        "ageSeconds": 125,
+        "resetsAt": "2026-11-16T12:00:00.000Z"
+      },
+      "listening": true,
+      "headline": {
+        "text": "Halfway.",
+        "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "shortId": "LK-214",
+        "ageSeconds": 30
+      },
+      "tasks": [
+        {
+          "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "shortId": "LK-214",
+          "assignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "preset": "worker"
+        }
+      ],
+      "attention": [
+        {
+          "id": "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "kind": "approval"
+        }
+      ],
+      "background": {
+        "running": 1,
+        "kind": "workflow",
+        "jobs": 0,
+        "nextJobAt": null
+      }
+    }
+  },
+  {
+    "name": "example 1, with things in the background, 6",
+    "wire": {
+      "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "name": "dev-27",
+      "harness": "codex",
+      "state": "running",
+      "project": "bazhen",
+      "cwd": "/work",
+      "remote": {
+        "folder": "/workspace/app",
+        "box": "one",
+        "session": "ses_1"
+      },
+      "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+      "signal": {
+        "value": "limited",
+        "source": "native",
+        "ageSeconds": 125,
+        "resetsAt": "2026-11-16T12:00:00.000Z"
+      },
+      "listening": true,
+      "headline": {
+        "text": "Halfway.",
+        "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "shortId": "LK-214",
+        "ageSeconds": 30
+      },
+      "tasks": [
+        {
+          "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "shortId": "LK-214",
+          "assignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "preset": "worker"
+        }
+      ],
+      "attention": [
+        {
+          "id": "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "kind": "approval"
+        }
+      ],
+      "background": {
+        "running": 1,
+        "kind": "other",
+        "jobs": 0,
+        "nextJobAt": null
+      }
+    }
+  },
+  {
+    "name": "example 1, with things in the background, 7",
+    "wire": {
+      "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "name": "dev-27",
+      "harness": "codex",
+      "state": "running",
+      "project": "bazhen",
+      "cwd": "/work",
+      "remote": {
+        "folder": "/workspace/app",
+        "box": "one",
+        "session": "ses_1"
+      },
+      "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+      "signal": {
+        "value": "limited",
+        "source": "native",
+        "ageSeconds": 125,
+        "resetsAt": "2026-11-16T12:00:00.000Z"
+      },
+      "listening": true,
+      "headline": {
+        "text": "Halfway.",
+        "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "shortId": "LK-214",
+        "ageSeconds": 30
+      },
+      "tasks": [
+        {
+          "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "shortId": "LK-214",
+          "assignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "preset": "worker"
+        }
+      ],
+      "attention": [
+        {
+          "id": "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "kind": "approval"
+        }
+      ],
+      "background": {
+        "running": 0,
+        "kind": "job",
+        "jobs": 0,
+        "nextJobAt": null
+      }
+    }
+  },
+  {
+    "name": "example 1, with things in the background, 8",
+    "wire": {
+      "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "name": "dev-27",
+      "harness": "codex",
+      "state": "running",
+      "project": "bazhen",
+      "cwd": "/work",
+      "remote": {
+        "folder": "/workspace/app",
+        "box": "one",
+        "session": "ses_1"
+      },
+      "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+      "signal": {
+        "value": "limited",
+        "source": "native",
+        "ageSeconds": 125,
+        "resetsAt": "2026-11-16T12:00:00.000Z"
+      },
+      "listening": true,
+      "headline": {
+        "text": "Halfway.",
+        "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "shortId": "LK-214",
+        "ageSeconds": 30
+      },
+      "tasks": [
+        {
+          "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "shortId": "LK-214",
+          "assignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "preset": "worker"
+        }
+      ],
+      "attention": [
+        {
+          "id": "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "kind": "approval"
+        }
+      ],
+      "background": {
+        "running": 3,
+        "kind": null,
+        "jobs": 2,
+        "nextJobAt": "2026-12-28T10:20:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "example 1, with things in the background, 9",
+    "wire": {
+      "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "name": "dev-27",
+      "harness": "codex",
+      "state": "running",
+      "project": "bazhen",
+      "cwd": "/work",
+      "remote": {
+        "folder": "/workspace/app",
+        "box": "one",
+        "session": "ses_1"
+      },
+      "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+      "signal": {
+        "value": "limited",
+        "source": "native",
+        "ageSeconds": 125,
+        "resetsAt": "2026-11-16T12:00:00.000Z"
+      },
+      "listening": true,
+      "headline": {
+        "text": "Halfway.",
+        "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "shortId": "LK-214",
+        "ageSeconds": 30
+      },
+      "tasks": [
+        {
+          "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "shortId": "LK-214",
+          "assignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "preset": "worker"
+        }
+      ],
+      "attention": [
+        {
+          "id": "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "kind": "approval"
+        }
+      ],
+      "background": {
+        "running": 1,
+        "kind": "shell",
+        "jobs": 0,
+        "nextJobAt": null,
+        "unknown": 1
       }
     }
   }

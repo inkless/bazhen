@@ -7,8 +7,8 @@ use std::collections::{BTreeMap, HashMap};
 use bazhen_core::agent::offered_commands;
 use bazhen_core::server::ServerId;
 use bazhen_protocol::agents::{
-    Activity, ActivityValue, Agent, AgentState, ExitStatus, ExternalRef, HarnessId, Headline,
-    RemoteWork, StartDetail, Usage,
+    Activity, ActivityValue, Agent, AgentState, Background, ExitStatus, ExternalRef, HarnessId,
+    Headline, RemoteWork, StartDetail, Usage,
 };
 use bazhen_protocol::ids::{AgentId, AttentionId};
 use bazhen_protocol::mail::{Attention, AttentionAction, AttentionKind, AttentionState};
@@ -34,6 +34,9 @@ pub trait AgentView {
     fn themes(&self, harness: HarnessId) -> Vec<TuiTheme>;
     /// Whether mail sent to a running agent reaches it now with nothing else happening.
     fn listening(&self, agent: &Listener<'_>) -> bool;
+    /// What a running agent has in the background, as its harness last said; none for nothing, or
+    /// where that isn't known.
+    fn background(&self, agent: &AgentId) -> Option<Background>;
     /// What a start on `server` not yet answered is doing now, if it has anything to say.
     fn starting(&self, server: &ServerId) -> Option<StartDetail>;
 }
@@ -288,6 +291,7 @@ fn agent(
             activity: activity.as_ref().map(|a| a.value),
             bound: external_ref.is_some(),
         });
+    let background = background_of(agents, state, &id).and_then(|all| all.count());
     let remote: Option<RemoteWork> = json(row.remote.as_deref())?;
     let elsewhere = remote.is_some();
     // One elsewhere that has made no session starts again as it first did.
@@ -330,6 +334,7 @@ fn agent(
             ),
         launched_by: row.launched_by.map(word).transpose()?,
         listening,
+        background,
         headline,
         needs_restart: restart,
         model: row.model.map(word).transpose()?,
@@ -350,6 +355,17 @@ fn agent(
         id,
     };
     Ok((agent, terminal_state))
+}
+
+/// What agent `id` in `state` has in the background: none for one that doesn't run.
+pub(crate) fn background_of(
+    agents: &dyn AgentView,
+    state: AgentState,
+    id: &AgentId,
+) -> Option<Background> {
+    (state == AgentState::Running)
+        .then(|| agents.background(id))
+        .flatten()
 }
 
 /// A note as a headline: its first line, cut to one line of a list between two graphemes.

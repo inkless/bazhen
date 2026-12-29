@@ -1,4 +1,10 @@
-import type { AgentMessage, ListedLauncher, ObservedRow, ViewBody } from "@bazhen/protocol/web";
+import type {
+  AgentMessage,
+  BackgroundItem,
+  ListedLauncher,
+  ObservedRow,
+  ViewBody,
+} from "@bazhen/protocol/web";
 import type { AgentCard, AgentLive, ShellRow } from "../../subjects/agent.ts";
 import type { AgentSummary } from "./agent.ts";
 import type { ContextUse } from "./context.ts";
@@ -92,6 +98,7 @@ export function agentDetails(
     found: [],
     commands: ["close", "respawn", "signal"],
     activity: "working",
+    background: null,
     launcher: null,
     isReadingLauncher: false,
     launcherUnread: null,
@@ -324,6 +331,7 @@ export const wireLive = (percent = 41): AgentLive => ({
   activity: { value: "working", source: "native", confidence: 1, observedAt: ago(5) },
   usage: { contextUsedPercent: percent },
   listening: true,
+  background: null,
 });
 
 /** A shell of it, running `command` or at its prompt. */
@@ -400,4 +408,18 @@ export const agentBody = ({
     ...fields,
   },
   lists: { agent: [card], live: [live], shells, attention: [], observed: [] },
+});
+
+/** One thing an agent has in the background. */
+export const backgroundItem = (
+  kind: BackgroundItem["kind"],
+  over: Partial<BackgroundItem> = {},
+): BackgroundItem => ({
+  id: "b1",
+  kind,
+  title: "Run the suite in a container",
+  command: kind === "shell" || kind === "monitor" ? "make test-real ARGS=rust | tail -60" : null,
+  nextAt: null,
+  repeats: false,
+  ...over,
 });

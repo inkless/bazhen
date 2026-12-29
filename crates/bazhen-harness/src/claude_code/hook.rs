@@ -15,7 +15,8 @@ use bazhen_core::cost::{Spend, Spent};
 use bazhen_core::mail::mail_label;
 use bazhen_protocol::agent_events::{CompactedSign, ReadySign};
 use bazhen_protocol::agents::{
-    ActivityValue, ExternalRefKind, USAGE_LIMITS_MAX, Usage, UsageLimit,
+    ActivityValue, BACKGROUND_MAX, BackgroundItem, BackgroundKind, ExternalRefKind,
+    USAGE_LIMITS_MAX, Usage, UsageLimit,
 };
 use bazhen_protocol::ids::AgentId;
 use bazhen_protocol::mail::ApprovalDetail;
@@ -32,6 +33,8 @@ pub(super) enum Hook {
         compacted: bool,
         /// The turn whose end this waiter runs for, as the Stop or `StopFailure` report says too.
         turn_end: Option<TurnEnd>,
+        /// What that end's list leaves in the background, as the Stop report says too.
+        background: Option<Vec<BackgroundItem>>,
     },
     ToolStarted {
         tool: ToolKey,
@@ -55,6 +58,7 @@ pub(super) enum Hook {
     TurnEnded {
         prompt_id: Option<String>,
         left: Option<Left>,
+        background: Option<Vec<BackgroundItem>>,
     },
     TurnFailed {
         prompt_id: Option<String>,
@@ -92,11 +96,13 @@ impl std::fmt::Debug for Hook {
                 session_started,
                 compacted,
                 turn_end,
+                background,
             } => f
                 .debug_struct("Wait")
                 .field("session_started", session_started)
                 .field("compacted", compacted)
                 .field("turn_end", turn_end)
+                .field("background", background)
                 .finish(),
             Self::ToolStarted { tool, use_id } => f
                 .debug_struct("ToolStarted")
@@ -125,10 +131,15 @@ impl std::fmt::Debug for Hook {
                 .field("prompt", &prompt.len())
                 .field("prompt_id", prompt_id)
                 .finish(),
-            Self::TurnEnded { prompt_id, left } => f
+            Self::TurnEnded {
+                prompt_id,
+                left,
+                background,
+            } => f
                 .debug_struct("TurnEnded")
                 .field("prompt_id", prompt_id)
                 .field("left", left)
+                .field("background", background)
                 .finish(),
             Self::TurnFailed {
                 prompt_id,
@@ -284,6 +295,31 @@ fn held(tool: ToolKey) -> Reply {
     })
 }
 
+/// What a prompt says: the background tasks that have ended, then its start, with those of the
+/// `offered` wakes it carries, and its turn's.
+fn prompt_started(
+    prompt: &str,
+    prompt_id: Option<String>,
+    offered: &[String],
+    ready: Observed,
+) -> Vec<(Gate, Observed)> {
+    let carries = offered
+        .iter()
+        .filter(|id| carries_wake(prompt, id))
+        .cloned()
+        .collect();
+    let over = background_over(prompt);
+    let over = (!over.is_empty()).then_some((Gate::InSession, Observed::BackgroundOver(over)));
+    let started = [
+        ready,
+        Observed::PromptStarted { prompt_id, carries },
+        Observed::TurnStarted,
+    ];
+    over.into_iter()
+        .chain(started.map(|fact| (Gate::Owner, fact)))
+        .collect()
+}
+
 fn facts_of(hook: Hook, offered: &[String]) -> Said {
     let (none, in_session, owner) = (Gate::None, Gate::InSession, Gate::Owner);
     let mut facts: Vec<(Gate, Observed)> = Vec::new();
@@ -296,10 +332,12 @@ fn facts_of(hook: Hook, offered: &[String]) -> Said {
             session_started,
             compacted,
             turn_end,
+            background,
         } => {
             facts.push((owner, ready));
             let waited = waited(session_started, compacted, turn_end);
             facts.extend(waited.into_iter().map(|fact| (owner, fact)));
+            facts.extend(background.map(|items| (owner, Observed::Background(items))));
             (reply, reply_gate) = (Reply::Hold(Held::Waiter), owner);
         }
         Hook::Permission {
@@ -326,19 +364,15 @@ fn facts_of(hook: Hook, offered: &[String]) -> Said {
             facts.push((none, asked.fact(tool)));
         }
         Hook::PromptStarted { prompt, prompt_id } => {
-            let carries = offered
-                .iter()
-                .filter(|id| carries_wake(&prompt, id))
-                .cloned()
-                .collect();
-            facts.extend([
-                (owner, ready),
-                (owner, Observed::PromptStarted { prompt_id, carries }),
-                (owner, Observed::TurnStarted),
-            ]);
+            facts.extend(prompt_started(&prompt, prompt_id, offered, ready));
         }
-        Hook::TurnEnded { prompt_id, left } => {
+        Hook::TurnEnded {
+            prompt_id,
+            left,
+            background,
+        } => {
             facts.extend(turn_end(Observed::TurnEnded { prompt_id }, left));
+            facts.extend(background.map(|items| (in_session, Observed::Background(items))));
         }
         Hook::TurnFailed {
             prompt_id,
@@ -403,6 +437,7 @@ pub(super) fn read_hook(event: &str, payload: &Js) -> Hook {
             session_started: str_field(payload, "hook_event_name") == Some("SessionStart"),
             compacted: str_field(payload, "source") == Some("compact"),
             turn_end: turn_end_of(payload),
+            background: background_of(payload),
         },
         "PreToolUse" => match str_field(payload, "tool_use_id") {
             Some(use_id) => Hook::ToolStarted {
@@ -449,6 +484,7 @@ pub(super) fn read_hook(event: &str, payload: &Js) -> Hook {
         "Stop" => Hook::TurnEnded {
             prompt_id: prompt_id_of(payload),
             left: left_of(payload),
+            background: background_of(payload),
         },
         "StopFailure" => Hook::TurnFailed {
             prompt_id: prompt_id_of(payload),
@@ -558,6 +594,80 @@ fn left_of(payload: &Js) -> Option<Left> {
             .iter()
             .any(|task| !kind(task).is_some_and(|kind| RUNS_NO_SUBAGENT.contains(&kind))),
     })
+}
+
+/// The most UTF-16 units kept of a background task's words, or of its command.
+const BACKGROUND_TEXT_MAX: usize = 1_000;
+
+/// All a turn's end leaves in the background: its session's background tasks, then its scheduled
+/// jobs. None for a turn a subagent ended, or an end that lists no tasks, as a `StopFailure`.
+fn background_of(payload: &Js) -> Option<Vec<BackgroundItem>> {
+    let Some(Js::Array(tasks)) = payload.field("background_tasks") else {
+        return None;
+    };
+    if payload.field("agent_id").is_some() {
+        return None;
+    }
+    let jobs = match payload.field("session_crons") {
+        Some(Js::Array(jobs)) => jobs.as_slice(),
+        _ => &[],
+    };
+    let items = tasks
+        .iter()
+        .filter_map(task_of)
+        .chain(jobs.iter().filter_map(job_of));
+    Some(items.take(BACKGROUND_MAX).collect())
+}
+
+fn task_of(task: &Js) -> Option<BackgroundItem> {
+    let kind = match str_field(task, "type")? {
+        "shell" => BackgroundKind::Shell,
+        "monitor" => BackgroundKind::Monitor,
+        "subagent" => BackgroundKind::Subagent,
+        "workflow" => BackgroundKind::Workflow,
+        _ => BackgroundKind::Other,
+    };
+    Some(BackgroundItem {
+        id: str_field(task, "id")?.to_owned(),
+        kind,
+        title: background_text(task, "description"),
+        command: background_text(task, "command"),
+        next_at: None,
+        repeats: false,
+    })
+}
+
+/// A scheduled job. Claude Code says when it is next due from 2.1.356 on, in milliseconds.
+fn job_of(job: &Js) -> Option<BackgroundItem> {
+    let due = job.field("next_fire_at").and_then(Js::as_number);
+    Some(BackgroundItem {
+        id: str_field(job, "id")?.to_owned(),
+        kind: BackgroundKind::Job,
+        title: background_text(job, "prompt"),
+        command: None,
+        next_at: due.and_then(|ms| iso_of_unix_seconds((ms / 1000.0).floor())),
+        repeats: matches!(job.field("recurring"), Some(Js::Bool(true))),
+    })
+}
+
+fn background_text(of: &Js, name: &str) -> Option<String> {
+    str_field(of, name)
+        .filter(|text| !text.is_empty())
+        .map(|text| whole(text, BACKGROUND_TEXT_MAX).to_owned())
+}
+
+/// The background tasks `prompt` says have ended: Claude Code starts a turn as one does, whose
+/// prompt names it and its status. One that only tells of a monitor's event has no status.
+fn background_over(prompt: &str) -> Vec<String> {
+    let told = prompt.split("<task-notification>").skip(1);
+    told.filter_map(|told| {
+        // The task's own words come after its summary's tag, and may hold any tag.
+        let (about, _) = told.split_once("<summary>").unwrap_or((told, ""));
+        let (_, id) = about.split_once("<task-id>")?;
+        let (id, rest) = id.split_once("</task-id>")?;
+        rest.contains("<status>").then(|| id.to_owned())
+    })
+    .collect()
 }
 
 /// Claude Code's name for the API error a `StopFailure` reports, such as `server_error`.

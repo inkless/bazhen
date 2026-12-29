@@ -1,8 +1,8 @@
 //! The task verbs' answers as plain lines, which a model reads as easily as a person.
 
 use bazhen_protocol::agents::{
-    ActivityValue, Agent, FleetAgent, FleetAttention, FleetHeadline, FleetSignal, FleetTask,
-    StateSnapshot,
+    ActivityValue, Agent, BackgroundCount, BackgroundKind, FleetAgent, FleetAttention,
+    FleetHeadline, FleetSignal, FleetTask, StateSnapshot,
 };
 use bazhen_protocol::computers::{Computer, ComputerAgent};
 use bazhen_protocol::ids::{AgentId, TaskId};
@@ -56,7 +56,12 @@ pub(crate) fn list_agents(s: &StateSnapshot, now_ms: i64) -> String {
                 ActivityValue::Unknown if a.remote.is_some() => "no connection",
                 value => value.as_str(),
             };
-            format!("{value} {age}{reset}")
+            let left = a
+                .background
+                .as_ref()
+                .filter(|_| activity.value == ActivityValue::Idle)
+                .map_or_else(String::new, |left| in_background(left, now_ms));
+            format!("{value} {age}{reset}{left}")
         });
         let state = match &a.starting {
             Some(starting) => format!("{} ({})", a.state.as_str(), starting.phase.as_str()),
@@ -81,6 +86,29 @@ pub(crate) fn list_agents(s: &StateSnapshot, now_ms: i64) -> String {
         }
     }
     lines.join("\n")
+}
+
+/// What an idle agent has in the background, to follow the word for what it is doing: what runs by
+/// its count and kind, then its jobs and when the first is due.
+fn in_background(left: &BackgroundCount, now_ms: i64) -> String {
+    let some = |n: u32, what: &str| format!("{n} {what}{}", if n == 1 { "" } else { "s" });
+    let running = match (left.running, left.kind) {
+        (0, _) => None,
+        (n, None | Some(BackgroundKind::Other)) => Some(format!("{n} running")),
+        (n, Some(kind)) => Some(format!("{} running", some(n, kind.as_str()))),
+    };
+    let due = left.next_job_at.as_deref().map(|at| {
+        seconds_until(at, now_ms).map_or_else(|| "due now".to_owned(), |s| format!("in {}", ago(s)))
+    });
+    let jobs = match (left.jobs, due) {
+        (0, _) => None,
+        (_, Some(due)) if running.is_some() => Some(format!("next job {due}")),
+        (1, Some(due)) => Some(format!("1 job, {due}")),
+        (n, Some(due)) => Some(format!("{}, next {due}", some(n, "job"))),
+        (n, None) => Some(some(n, "job")),
+    };
+    let parts = running.into_iter().chain(jobs);
+    parts.fold(String::new(), |said, part| said + ", " + &part)
 }
 
 /// The agents open on another computer, a line each, led by the name to write to it by.
@@ -149,6 +177,7 @@ pub(crate) fn fleet(s: &StateSnapshot, now_ms: i64) -> Vec<FleetAgent> {
                 resets_at: activity.resets_at.clone(),
             }),
             listening: a.listening,
+            background: a.background.clone(),
             headline: a.headline.as_ref().map(|h| FleetHeadline {
                 text: h.text.clone(),
                 task_id: h.task_id.clone(),

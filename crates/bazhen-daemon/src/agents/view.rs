@@ -5,7 +5,8 @@ use std::sync::Arc;
 
 use bazhen_harness::{Harness, Listen, ServerId};
 use bazhen_protocol::agents::ActivityValue;
-use bazhen_protocol::agents::{HarnessId, StartDetail};
+use bazhen_protocol::agents::{Background, HarnessId, StartDetail};
+use bazhen_protocol::ids::AgentId;
 use bazhen_protocol::shells::TuiTheme;
 use bazhen_store::{AgentView, Evidence, Listener};
 
@@ -71,6 +72,10 @@ impl AgentView for AgentsView {
         })
     }
 
+    fn background(&self, agent: &AgentId) -> Option<Background> {
+        self.agents.hooks().background(agent)
+    }
+
     fn starting(&self, server: &ServerId) -> Option<StartDetail> {
         self.agents.channel(server).ok()??.installing()
     }
@@ -82,7 +87,7 @@ mod tests {
 
     use bazhen_harness::Waiting;
     use bazhen_protocol::agents::{ExternalRef, ExternalRefKind};
-    use bazhen_protocol::ids::{AgentId, EnvironmentId};
+    use bazhen_protocol::ids::EnvironmentId;
     use bazhen_store::SnapshotView;
 
     use super::*;
