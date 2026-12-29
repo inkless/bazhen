@@ -161,12 +161,17 @@ export function AddComputer({ app, isOpen, onClose }: ComputerDialogProps) {
 interface EditComputerProps extends ComputerDialogProps {
   /** As it was when the window opened. */
   readonly computer: DesktopComputer;
+  /** Whether the person turned messages between the agents there and here on. */
+  readonly hasMessages: boolean;
+  /** Once the app has it so, by the name and the ssh that were typed. */
+  readonly onEdited: (name: string, destination: string) => void;
   /** Once it is removed, instead of `onClose`. */
   readonly onRemoved: () => void;
 }
 
 /** The window that changes what the desktop app calls a computer and how it gets there, or removes it. */
-export function EditComputer({ app, computer, isOpen, onClose, onRemoved }: EditComputerProps) {
+export function EditComputer(props: EditComputerProps) {
+  const { app, computer, hasMessages, isOpen, onClose, onEdited, onRemoved } = props;
   const id = useId();
   const [name, setName] = useState(computer.name);
   const [destination, setDestination] = useState(computer.destination);
@@ -177,7 +182,13 @@ export function EditComputer({ app, computer, isOpen, onClose, onRemoved }: Edit
   }, [why]);
   const submit = (event: SubmitEvent) => {
     event.preventDefault();
-    if (destination.trim() !== "") ask(() => app.edit(computer.id, name, destination.trim()));
+    const typed = destination.trim();
+    if (typed === "") return;
+    ask(async () => {
+      const answer = await app.edit(computer.id, name, typed);
+      if (answer.kind === "done") onEdited(name.trim(), typed);
+      return answer;
+    });
   };
   return (
     <Dialog
@@ -203,6 +214,7 @@ export function EditComputer({ app, computer, isOpen, onClose, onRemoved }: Edit
                   <p>
                     This app forgets it, with the settings and the unsent comments of its page here.
                     Bazhen and its agents there go on.
+                    {hasMessages && " Messages between the agents there and here end too."}
                   </p>
                 </>
               }

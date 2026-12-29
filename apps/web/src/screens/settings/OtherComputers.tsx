@@ -1,33 +1,157 @@
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import type { DesktopComputer, DesktopComputers } from "../../host/desktop-bridge.ts";
-import { useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import type { AppComputers } from "../../host/app-computers.ts";
 import { useAppComputers, useHost } from "../../host/hooks.ts";
+import {
+  type ComputerRow,
+  type Computers as Links,
+  type TurnedAwayRow,
+  useComputerActions,
+  useComputers,
+} from "../../subjects/computers.ts";
+import { TURNED_AWAY, nameOf, notCalled } from "./computer-words.ts";
+import { when } from "./program-words.ts";
+import { ComputerMessages } from "./ComputerMessages.tsx";
 import { AddComputer, EditComputer } from "./ComputerDialogs.tsx";
 import { OrderList, type OrderedRow } from "./OrderList.tsx";
 import "./other-computers.css";
 import "./programs.css";
 
-/** The computers the desktop app shows, on the page of the one it runs on, which alone has this. */
+/**
+ * The other computers, each with its switch for messages. The page of the computer the desktop app
+ * runs on has the app's list, to add to and to order; every other page those with messages on.
+ */
 export function OtherComputers() {
   const { computers } = useHost();
   const shown = useAppComputers();
-  if (computers === "older") {
-    return (
-      <section className="programs" aria-labelledby={HEADING}>
-        <h2 id={HEADING}>Computers</h2>
-        <p>
-          This app is older than Bazhen here. Update it, then open it again, to add and manage
-          computers.
-        </p>
-      </section>
-    );
+  const read = useComputers();
+  const messages = messagesIn(read);
+  if (computers === null || computers === "older") {
+    return <Served messages={messages} isOlder={computers === "older"} />;
   }
   if (shown === null || shown.now === null) return null;
-  return <Computers app={shown.app} now={shown.now} asked={shown.asked} />;
+  return <Computers app={shown.app} now={shown.now} asked={shown.asked} messages={messages} />;
 }
 
 const HEADING = "other-computers-heading";
+const NOBODY: Links = { mayAct: false, calledThere: null, computers: [], turnedAway: [] };
+
+/** How messages stand with each other computer. */
+interface Messages extends Links {
+  /** Whether that is known; until then no computer has a switch. */
+  readonly isKnown: boolean;
+  /** Why it can't be. */
+  readonly failed: string | null;
+}
+
+const messagesIn = (read: ReturnType<typeof useComputers>): Messages => ({
+  ...((read.status === "loading" ? null : read.data) ?? NOBODY),
+  isKnown: read.status === "ready",
+  failed: read.status === "error" ? read.error.message : null,
+});
+
+/** The computers with messages on, where there is no app to add another in. */
+function Served({ messages, isOlder }: { readonly messages: Messages; readonly isOlder: boolean }) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  const { failed, computers, turnedAway } = messages;
+  const isEmpty = failed === null && computers.length === 0 && turnedAway.length === 0;
+  if (isEmpty && !isOlder) return null;
+  return (
+    <section className="programs" aria-labelledby={HEADING}>
+      <h2 ref={heading} id={HEADING} tabIndex={-1}>
+        Computers
+      </h2>
+      <p>
+        {isOlder
+          ? "This app is older than Bazhen here. Update it, then open it again, to add and manage computers."
+          : "Agents on these and here can write to each other. Add others in the desktop app."}
+      </p>
+      <Problems messages={messages} />
+      {computers.length > 0 && <Rows rows={computers} messages={messages} heading={heading} />}
+      {turnedAway.length > 0 && <TurnedAway rows={turnedAway} />}
+    </section>
+  );
+}
+
+function Problems({ messages: { isKnown, failed, mayAct } }: { readonly messages: Messages }) {
+  if (failed !== null) {
+    return (
+      <p role="alert" className="settings-problem">
+        Whether agents can write to each other can&apos;t be shown: {failed}
+      </p>
+    );
+  }
+  return mayAct || !isKnown ? null : <p>Only a paired device can turn messages on and off.</p>;
+}
+
+interface RowsProps {
+  readonly rows: readonly ComputerRow[];
+  readonly messages: Messages;
+  /** Takes the focus from the switch of a row that goes. */
+  readonly heading: RefObject<HTMLElement | null>;
+}
+
+/** Computers with messages on that this page's app doesn't have. */
+function Rows({ rows, messages, heading }: RowsProps) {
+  const { computers } = useHost();
+  return (
+    <ul className="project-order">
+      {rows.map((row) => {
+        const name = nameOf(row);
+        return (
+          <li key={row.id} className="project-order-row">
+            <div className="project-order-line">
+              <span className="project-order-words">
+                <span className="project-order-name">{name}</span>
+                {row.ssh !== null && (
+                  <span
+                    className="project-order-folder project-order-path"
+                    title={`ssh ${row.ssh}`}
+                  >
+                    ssh {row.ssh}
+                  </span>
+                )}
+                {row.ssh === null && row.host !== null && row.host !== name && (
+                  <span className="project-order-folder">{row.host}</span>
+                )}
+              </span>
+            </div>
+            <ComputerMessages
+              name={name}
+              row={row}
+              inApp={null}
+              mayAct={messages.mayAct}
+              calledThere={messages.calledThere}
+              isOneWay={computers === null}
+              onGone={() => heading.current?.focus()}
+            />
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** Those that connected by themselves and weren't let in. */
+function TurnedAway({ rows }: { readonly rows: readonly TurnedAwayRow[] }) {
+  return (
+    <>
+      <h3>Not let in</h3>
+      <ul className="programs-list">
+        {rows.map(({ id, name, host, why, at }) => (
+          <li key={id} className="program">
+            <p className="program-said">
+              {name === null ? host : `${name}, on ${host}`}, {when(at)}
+            </p>
+            <p>{TURNED_AWAY[why]}</p>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
 /** What the row of this computer goes by, which no other computer's id is. */
 const HOME = "home";
 
@@ -42,9 +166,10 @@ interface ComputersProps {
   readonly app: AppComputers;
   readonly now: DesktopComputers;
   readonly asked: ReturnType<AppComputers["asked"]>;
+  readonly messages: Messages;
 }
 
-function Computers({ app, now, asked }: ComputersProps) {
+function Computers({ app, now, asked, messages }: ComputersProps) {
   const { home, others } = now;
   const heading = useRef<HTMLHeadingElement>(null);
   const [wantsOrder, setWantsOrder] = useState(false);
@@ -78,6 +203,28 @@ function Computers({ app, now, asked }: ComputersProps) {
     // The person may have been anywhere, and is to see the list once the window closes.
     heading.current?.scrollIntoView();
   }, [app, asked]);
+  const actions = useComputerActions();
+  const rowOf = (id: string) => messages.computers.find((row) => row.id === id) ?? null;
+  const elsewhere = messages.computers.filter((row) => others.every(({ id }) => id !== row.id));
+  /** The computer whose new name wasn't taken for messages, and why. */
+  const [misnamed, setMisnamed] = useState<{ readonly id: string; readonly why: string } | null>(
+    null,
+  );
+  if (misnamed !== null && rowOf(misnamed.id) === null) setMisnamed(null);
+  /**
+   * Has messages that are on with `one` follow what the person changed in it, each by itself. Its row
+   * says which ssh they go by where that isn't the app's.
+   */
+  const follow = (one: DesktopComputer, name: string, ssh: string) => {
+    if ((rowOf(one.id)?.ssh ?? null) === null) return;
+    if (ssh !== one.destination) actions.change(one.id, { ssh }).catch(() => undefined);
+    if (name === one.name) return;
+    setMisnamed(null);
+    if (name === "") return;
+    actions
+      .change(one.id, { name })
+      .catch((error: unknown) => setMisnamed({ id: one.id, why: notCalled(name, error) }));
+  };
   const canOrder = others.length > 1;
   const isReordering = wantsOrder && canOrder;
   const rows: readonly OrderedRow[] = [
@@ -100,6 +247,16 @@ function Computers({ app, now, asked }: ComputersProps) {
           {one.isAway && <span className="other-computers-away">Can&apos;t be reached now</span>}
           <span className="project-order-path">ssh {one.destination}</span>
         </span>
+      ),
+      below: messages.isKnown && (
+        <ComputerMessages
+          name={one.name}
+          row={rowOf(one.id)}
+          inApp={one}
+          misnamed={misnamed?.id === one.id ? misnamed.why : null}
+          mayAct={messages.mayAct}
+          calledThere={messages.calledThere}
+        />
       ),
       onEdit: () => open(one),
     })),
@@ -125,9 +282,10 @@ function Computers({ app, now, asked }: ComputersProps) {
         </span>
       </div>
       <p>
-        Open the Bazhen of your other computers in this app, over your own <code>ssh</code>, and
-        switch between them in a strip at the left.
+        Open the Bazhen of your other computers in this app, over your own <code>ssh</code>. Agents
+        write to each other only where you turn it on.
       </p>
+      <Problems messages={messages} />
       {others.length > 0 && (
         <OrderList
           rows={rows}
@@ -136,6 +294,13 @@ function Computers({ app, now, asked }: ComputersProps) {
           onMove={(id, to) => void app.move(id, to - 1)}
         />
       )}
+      {elsewhere.length > 0 && (
+        <>
+          <h3>Not in this app</h3>
+          <Rows rows={elsewhere} messages={messages} heading={heading} />
+        </>
+      )}
+      {messages.turnedAway.length > 0 && <TurnedAway rows={messages.turnedAway} />}
       {computer === null ? (
         <AddComputer key={opening} {...dialog} />
       ) : (
@@ -143,6 +308,8 @@ function Computers({ app, now, asked }: ComputersProps) {
           key={opening}
           {...dialog}
           computer={computer}
+          hasMessages={(rowOf(computer.id)?.ssh ?? null) !== null}
+          onEdited={(name, destination) => follow(computer, name, destination)}
           onRemoved={() => {
             close();
             setRemoved((count) => count + 1);

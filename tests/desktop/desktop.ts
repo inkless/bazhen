@@ -101,6 +101,11 @@ export async function standIn(
         response.end(JSON.stringify({ devices: [], thisDevice: "dev_app" }));
         return;
       }
+      if (request.url.startsWith("/v1/computers/")) {
+        asked.push(request.url);
+        response.writeHead(isLetIn(request) ? 204 : 401).end();
+        return;
+      }
       const app = [{ action: "project.all", chords }];
       response.writeHead(isLetIn(request) ? 200 : 401);
       response.end(request.url === "/v1/keys" ? JSON.stringify({ app }) : undefined);

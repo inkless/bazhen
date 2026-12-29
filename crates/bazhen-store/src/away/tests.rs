@@ -84,31 +84,40 @@ fn send(store: &mut Store, computer: u8, to: &str, text: &str) -> MessageId {
     store.write_durable(|w| w.send_away(&new)).unwrap().0
 }
 
-/// What connecting `called` at `to` came to, `accepts` being the computer the human was shown.
-fn connect(store: &mut Store, called: &str, to: &str, accepts: Option<u8>) -> Connected {
-    let accepts = accepts.map(host_id);
+/// What connecting the computer `n` as `called` came to, at `to`.
+fn connect(store: &mut Store, n: u8, called: &str, to: &str) -> Connected {
+    let link = ComputerLink {
+        id: host_id(n),
+        name: name(called),
+        destination: to.to_owned(),
+    };
     store
-        .write_durable(|w| w.connect_computer(&name(called), to, accepts.as_ref()))
+        .write_durable(|w| w.connect_computer(&link, Some(name("pc"))))
         .unwrap()
 }
 
-/// Connects `called`, where the computer `n` answers.
+/// What a change of the computer `n` came to.
+fn change(store: &mut Store, n: u8, ssh: Option<&str>, called: Option<&ComputerName>) -> Connected {
+    let here = Some(name("pc"));
+    store
+        .write_durable(|w| w.change_computer(&host_id(n), ssh, called, here))
+        .unwrap()
+}
+
+/// Has the computer `n` connected as `called`, and answer.
 fn link(store: &mut Store, called: &str, n: u8) {
-    connect(store, called, called, None);
-    store
-        .write(|w| w.link_answered(&name(called), &host_id(n)))
-        .unwrap();
+    disconnect(store, n);
+    assert_eq!(connect(store, n, called, called), Connected::Yes);
+    greets(store, &a_computer(n, None, called));
 }
 
-fn disconnect(store: &mut Store, called: &str) -> Option<Vec<MessageId>> {
-    store
-        .write_durable(|w| w.disconnect_computer(&name(called), AwayRefused::Disconnected))
-        .unwrap()
+fn greets(store: &mut Store, computer: &OtherComputer) {
+    store.write(|w| w.computer_greeted(computer)).unwrap();
 }
 
-fn forget(store: &mut Store, n: u8) -> Option<Vec<MessageId>> {
+fn disconnect(store: &mut Store, n: u8) -> Option<Vec<MessageId>> {
     store
-        .write_durable(|w| w.forget_computer(&host_id(n)))
+        .write_durable(|w| w.disconnect_computer(&host_id(n)))
         .unwrap()
 }
 
@@ -465,13 +474,11 @@ fn names_the_agents_that_can_be_written_to_the_newest_first() {
     }
 }
 
-fn computers(known: &[OtherComputer], links: &[(&str, Option<u8>)]) -> Computers {
-    let links = links.iter().map(|(link, answered)| ComputerLink {
-        name: name(link),
+fn computers(known: &[OtherComputer], links: &[(&str, u8)]) -> Computers {
+    let links = links.iter().map(|(called, n)| ComputerLink {
+        id: host_id(*n),
+        name: name(called),
         destination: "d".to_owned(),
-        computer: answered.map(host_id),
-        before: None,
-        instead: None,
     });
     Computers {
         here: None,
@@ -482,7 +489,7 @@ fn computers(known: &[OtherComputer], links: &[(&str, Option<u8>)]) -> Computers
 
 #[test]
 fn calls_a_computer_by_its_own_name_else_what_it_was_connected_as_else_its_host() {
-    let called = |of: &OtherComputer, links: &[(&str, Option<u8>)]| {
+    let called = |of: &OtherComputer, links: &[(&str, u8)]| {
         computers(std::slice::from_ref(of), links)
             .called(of)
             .ok()
@@ -491,7 +498,7 @@ fn calls_a_computer_by_its_own_name_else_what_it_was_connected_as_else_its_host(
     let named = a_computer(1, Some("Work Mac"), "mbp.local");
     let unnamed = a_computer(1, None, "mbp.local");
     let nothing = a_computer(1, Some("办公室"), "办公室");
-    let link: &[(&str, Option<u8>)] = &[("mac", Some(1))];
+    let link: &[(&str, u8)] = &[("mac", 1)];
     assert_eq!(called(&named, link).as_deref(), Some("work-mac"));
     assert_eq!(called(&unnamed, link).as_deref(), Some("mac"));
     assert_eq!(called(&unnamed, &[]).as_deref(), Some("mbp"));
@@ -508,7 +515,7 @@ fn a_computer_that_says_a_name_another_goes_by_never_gets_it() {
     let taken = Err(Unnamed::Taken);
     // The human connected 1, as that name or as another: 2 connects by itself, for the first time.
     for link in ["mac", "work"] {
-        let first = computers(&known[..1], &[(link, Some(1))]);
+        let first = computers(&known[..1], &[(link, 1)]);
         assert_eq!(
             [&known[0], &known[1]].map(|computer| first.called(computer)),
             [Ok(name("mac")), taken.clone()],
@@ -524,7 +531,7 @@ fn a_computer_that_says_a_name_another_goes_by_never_gets_it() {
     }
     // What the human connected 1 as counts too, though 1 goes by what it says.
     let work = a_computer(2, Some("Work"), "b");
-    let connected = computers(&[known[0].clone(), work.clone()], &[("work", Some(1))]);
+    let connected = computers(&[known[0].clone(), work.clone()], &[("work", 1)]);
     assert_eq!(connected.called(&work), taken);
     // Neither was connected.
     let neither = computers(&known[..1], &[]);
@@ -545,7 +552,7 @@ fn a_computer_keeps_the_name_it_had_first_but_for_one_the_human_gave_an_entry() 
         a_computer(2, Some("Mac"), "b"),
     ];
     let called = |link: &str| {
-        let both = computers(&known, &[(link, Some(1))]);
+        let both = computers(&known, &[(link, 1)]);
         [&known[0], &known[1]].map(|computer| both.called(computer))
     };
     // 2 connected by itself and had the name before 1, which the human connected, said it.
@@ -556,14 +563,14 @@ fn a_computer_keeps_the_name_it_had_first_but_for_one_the_human_gave_an_entry() 
 #[test]
 fn a_computer_that_says_this_ones_name_goes_by_what_it_was_connected_as_or_by_none() {
     let mac = a_computer(1, Some("PC"), "mac");
-    let called = |links: &[(&str, Option<u8>)]| {
+    let called = |links: &[(&str, u8)]| {
         let known = Computers {
             here: Some(name("pc")),
             ..computers(std::slice::from_ref(&mac), links)
         };
         known.called(&mac)
     };
-    assert_eq!(called(&[("mac", Some(1))]), Ok(name("mac")));
+    assert_eq!(called(&[("mac", 1)]), Ok(name("mac")));
     assert_eq!(called(&[]), Err(Unnamed::Taken));
 }
 
@@ -575,14 +582,14 @@ fn lists_each_computer_that_can_be_written_to_once_by_the_name_it_goes_by() {
         a_computer(3, None, "desk.local"),
         a_computer(4, None, "办公室"),
     ];
-    let links = [("work", Some(1)), ("Desk", None), ("dev", None)];
+    let links = [("work", 1), ("dev", 5)];
     assert_eq!(
         computers(&known, &links).all(),
         [
-            (name("work"), Some(host_id(1))),
-            (name("mac"), Some(host_id(2))),
-            (name("desk"), Some(host_id(3))),
-            (name("dev"), None)
+            (name("work"), host_id(1)),
+            (name("mac"), host_id(2)),
+            (name("desk"), host_id(3)),
+            (name("dev"), host_id(5))
         ]
     );
 }
@@ -593,7 +600,7 @@ fn two_connected_computers_that_say_one_name_go_by_what_they_were_connected_as()
         a_computer(1, Some("Mac"), "a"),
         a_computer(2, Some("Mac"), "b"),
     ];
-    let both = computers(&known, &[("home", Some(1)), ("work", Some(2))]);
+    let both = computers(&known, &[("home", 1), ("work", 2)]);
     assert_eq!(
         [&known[0], &known[1]].map(|computer| both.called(computer)),
         [Ok(name("home")), Ok(name("work"))]
@@ -605,126 +612,82 @@ fn two_connected_computers_that_say_one_name_go_by_what_they_were_connected_as()
 }
 
 #[test]
-fn admits_a_computer_whose_name_only_a_link_nothing_answered_at_has() {
-    let mac = a_computer(1, Some("Mac"), "a");
-    let unreached = |known: &[OtherComputer]| computers(known, &[("mac", None)]);
-    let never = |by_itself| Named::NeverReached {
-        on: name("mac"),
-        by_itself,
-    };
-    assert_eq!(unreached(&[]).called(&mac), Ok(name("mac")));
-    assert_eq!(unreached(&[]).named(&name("mac")), never(None));
+fn a_computer_that_was_connected_and_never_answered_keeps_its_name_for_itself() {
+    let unreached = computers(&[], &[("mac", 1)]);
+    let never = Named::NeverReached(name("mac"));
+    assert_eq!(unreached.named(&name("Mac")), never);
+    let says_mac = |n| unreached.called(&a_computer(n, Some("Mac"), "a"));
     assert_eq!(
-        unreached(std::slice::from_ref(&mac)).named(&name("Mac")),
-        never(Some(host_id(1)))
+        [says_mac(1), says_mac(2)],
+        [Ok(name("mac")), Err(Unnamed::Taken)]
     );
-    let nameless = a_computer(1, None, "办公室");
-    assert_eq!(
-        computers(&[], &[]).called(&nameless),
-        Err(Unnamed::Nameless)
-    );
-    let connected = computers(&[], &[("mac", Some(1))]);
-    assert_eq!(connected.called(&nameless), Ok(name("mac")));
+    let nothing = |known: &Computers| known.called(&a_computer(1, None, "办公室"));
+    assert_eq!(nothing(&unreached), Ok(name("mac")));
+    assert_eq!(nothing(&computers(&[], &[])), Err(Unnamed::Nameless));
 }
 
 #[test]
-fn a_link_takes_the_computer_that_answers_there_instead_only_as_the_human_accepts_that_one() {
-    let dir = TempDir::new("away-instead");
+fn connects_no_computer_that_connects_by_itself_nor_this_one_nor_by_a_name_another_has() {
+    let dir = TempDir::new("away-connect");
     let mut store = store(&dir);
-    let link = |store: &Store| {
-        let [link] = store.reads().computer_links().unwrap().try_into().unwrap();
-        (link.computer, link.instead)
+    let links = |store: &Store| store.reads().computer_links().unwrap();
+    // `store`'s two greeted by themselves.
+    assert_eq!(connect(&mut store, 1, "new", "d"), Connected::ByItself);
+    for taken in ["mac", "Box", "PC"] {
+        let connected = connect(&mut store, 3, taken, "d");
+        assert_eq!(connected, Connected::NameTaken, "{taken}");
+    }
+    let me = ComputerLink {
+        id: store.reads().host_id().unwrap(),
+        name: name("me"),
+        destination: "localhost".to_owned(),
     };
-    let refuses = |store: &mut Store, n: u8| {
-        let computer = a_computer(n, Some("New"), "mac.local");
-        store
-            .write(|w| w.link_answered_by_another(&name("mac"), &computer))
-            .unwrap();
-        Some(computer)
-    };
-    let one = Some(host_id(1));
-    let yes = Connected::Yes { gave_up: vec![] };
-    assert_eq!(connect(&mut store, "mac", "my-mac", None), yes);
-    store
-        .write(|w| w.link_answered(&name("mac"), &host_id(1)))
-        .unwrap();
-    assert_eq!(
-        connect(&mut store, "mac", "my-mac", Some(3)),
-        Connected::NotShown
-    );
-    refuses(&mut store, 3);
-    let four = refuses(&mut store, 4);
-    // Another was shown than the one refused last; or none, or elsewhere.
-    assert_eq!(
-        connect(&mut store, "mac", "my-mac", Some(3)),
-        Connected::NotShown
-    );
-    assert_eq!(
-        connect(&mut store, "mac", "elsewhere", Some(4)),
-        Connected::NotShown
-    );
-    assert_eq!(connect(&mut store, "mac", "my-mac", None), yes);
-    assert_eq!(link(&store), (one.clone(), four));
-    assert_eq!(connect(&mut store, "mac", "my-mac", Some(4)), yes);
-    assert_eq!(link(&store), (Some(host_id(4)), None));
-    // The right one answers again: nothing is left to accept.
-    refuses(&mut store, 3);
-    store
-        .write(|w| w.link_answered(&name("mac"), &host_id(4)))
-        .unwrap();
-    assert_eq!(link(&store), (Some(host_id(4)), None));
-    refuses(&mut store, 3);
-    assert_eq!(connect(&mut store, "mac", "elsewhere", None), yes);
-    assert_eq!(link(&store), (None, None));
+    let itself = store.write(|w| w.connect_computer(&me, None)).unwrap();
+    assert_eq!((itself, links(&store)), (Connected::Itself, vec![]));
+    assert_eq!(connect(&mut store, 3, "three", "d"), Connected::Yes);
+    assert_eq!(connect(&mut store, 4, "Three", "d"), Connected::NameTaken);
+    // One that was forgotten may be connected, and by the name it had.
+    disconnect(&mut store, 1);
+    assert_eq!(connect(&mut store, 1, "mac", "d"), Connected::Yes);
+    let ids: Vec<_> = links(&store).into_iter().map(|link| link.id).collect();
+    assert_eq!(ids, [host_id(1), host_id(3)]);
 }
 
 #[test]
-fn a_link_remembers_who_answered_there_through_new_destinations_until_one_answers_again() {
-    let dir = TempDir::new("away-before");
+fn a_new_ssh_or_name_of_a_connected_computer_keeps_what_waits_for_it() {
+    let dir = TempDir::new("away-edited");
     let mut store = store(&dir);
     link(&mut store, "mac", 1);
-    let known_elsewhere = |store: &Store| {
-        let computers = store.reads().computers().unwrap();
-        let link = computers.links.first().unwrap();
-        [1, 2, 9].map(|n| computers.is_known_elsewhere(link, &host_id(n)))
-    };
-    for to in ["other", "another"] {
-        connect(&mut store, "mac", to, None);
-        assert_eq!(known_elsewhere(&store), [false, true, false], "{to}");
+    let id = send(&mut store, 1, "bob", "hi");
+    let laptop = name("Laptop");
+    for (ssh, called, is) in [
+        (Some("elsewhere"), None, ("mac", "elsewhere")),
+        (None, Some(&laptop), ("Laptop", "elsewhere")),
+    ] {
+        let changed = change(&mut store, 1, ssh, called);
+        assert_eq!(changed, Connected::Yes);
+        let [link] = store.reads().computer_links().unwrap().try_into().unwrap();
+        assert_eq!((link.name, link.destination.as_str()), (name(is.0), is.1));
     }
-    store
-        .write(|w| w.link_answered(&name("mac"), &host_id(2)))
-        .unwrap();
-    let before = |store: &Store| store.reads().computer_links().unwrap()[0].before.clone();
-    assert_eq!(before(&store), None);
-    connect(&mut store, "mac", "third", None);
-    assert_eq!(before(&store), Some(host_id(2)));
-    // 1 was let go as 2 took its place.
-    assert_eq!(known_elsewhere(&store), [false; 3]);
+    assert_eq!(waiting(&store, 1), [id]);
 }
 
 #[test]
-fn a_link_connected_elsewhere_names_no_computer_until_one_answers_there() {
-    let dir = TempDir::new("away-link");
+fn changes_no_computer_that_isnt_connected_and_none_to_a_name_another_has() {
+    let dir = TempDir::new("away-changed");
     let mut store = store(&dir);
-    let link = |store: &Store| {
-        let [link] = store.reads().computer_links().unwrap().try_into().unwrap();
-        let ComputerLink {
-            destination,
-            computer,
-            ..
-        } = link;
-        (destination, computer)
-    };
-    connect(&mut store, "mac", "my-mac", None);
-    assert_eq!(link(&store), ("my-mac".to_owned(), None));
-    store
-        .write(|w| w.link_answered(&name("mac"), &host_id(1)))
-        .unwrap();
-    connect(&mut store, "Mac", "my-mac", None);
-    assert_eq!(link(&store), ("my-mac".to_owned(), Some(host_id(1))));
-    connect(&mut store, "mac", "other", None);
-    assert_eq!(link(&store), ("other".to_owned(), None));
+    link(&mut store, "mac", 1);
+    let before = store.reads().computer_links().unwrap();
+    // The other of `store`'s two greeted by itself, and nobody knows the last.
+    for n in [2, 3] {
+        let changed = change(&mut store, n, Some("elsewhere"), Some(&name("new")));
+        assert_eq!(changed, Connected::Off, "{n}");
+    }
+    for taken in ["Box", "PC"] {
+        let changed = change(&mut store, 1, Some("elsewhere"), Some(&name(taken)));
+        assert_eq!(changed, Connected::NameTaken, "{taken}");
+    }
+    assert_eq!(store.reads().computer_links().unwrap(), before);
 }
 
 #[test]
@@ -842,11 +805,8 @@ fn disconnecting_a_computer_gives_up_what_waits_for_it_alone_and_leaves_it_no_na
     let other = send(&mut store, 2, "bob", "to the box");
     let there = send(&mut store, 1, "bob", "there");
     moved(&mut store, 1, &there, AwayState::Arrived);
-    assert_eq!(disconnect(&mut store, "nas"), None);
-    assert_eq!(
-        disconnect(&mut store, "MAC"),
-        Some(vec![first.clone(), second])
-    );
+    assert_eq!(disconnect(&mut store, 9), None);
+    assert_eq!(disconnect(&mut store, 1), Some(vec![first.clone(), second]));
     let given_up = (AwayState::Refused, Some(AwayRefused::Disconnected));
     assert_eq!(
         [&first, &other, &there].map(|id| ended(&store, id)),
@@ -857,73 +817,28 @@ fn disconnecting_a_computer_gives_up_what_waits_for_it_alone_and_leaves_it_no_na
         ]
     );
     assert_eq!(names(&store), ["box"]);
-    assert_eq!(disconnect(&mut store, "mac"), None);
+    assert_eq!(disconnect(&mut store, 1), None);
     // It greets again by itself, and is known again.
-    store
-        .write(|w| w.computer_greeted(&a_computer(1, Some("Mac"), "mac.local")))
-        .unwrap();
+    greets(&mut store, &a_computer(1, Some("Mac"), "mac.local"));
     assert_eq!(names(&store), ["mac", "box"]);
 }
 
 #[test]
-fn a_computer_connected_by_two_names_keeps_its_messages_until_the_last_is_disconnected() {
-    let dir = TempDir::new("away-two-links");
+fn disconnecting_one_that_never_answered_takes_its_link_away() {
+    let dir = TempDir::new("away-unreached");
     let mut store = store(&dir);
-    link(&mut store, "mac", 1);
-    link(&mut store, "laptop", 1);
-    let id = send(&mut store, 1, "bob", "hi");
-    assert_eq!(disconnect(&mut store, "mac"), Some(vec![]));
-    assert_eq!(ended(&store, &id), (AwayState::Waiting, None));
-    assert_eq!(disconnect(&mut store, "laptop"), Some(vec![id]));
+    connect(&mut store, 3, "nas", "nas");
+    assert_eq!(names(&store), ["mac", "box", "nas"]);
+    assert_eq!(disconnect(&mut store, 3), Some(vec![]));
+    assert_eq!(names(&store), ["mac", "box"]);
 }
 
 #[test]
-fn what_waits_for_the_computer_before_a_new_destination_ends_as_another_answers_or_it_is_disconnected()
- {
-    for answers in [None, Some(1), Some(2)] {
-        let dir = TempDir::new("away-new-destination");
-        let mut store = store(&dir);
-        link(&mut store, "mac", 1);
-        let id = send(&mut store, 1, "bob", "hi");
-        connect(&mut store, "mac", "elsewhere", None);
-        assert_eq!(ended(&store, &id), (AwayState::Waiting, None));
-        let (gave_up, ends) = match answers {
-            None => {
-                let gave_up = disconnect(&mut store, "mac").unwrap();
-                (
-                    gave_up,
-                    (AwayState::Refused, Some(AwayRefused::Disconnected)),
-                )
-            }
-            Some(n) => {
-                let gave_up = store.write(|w| w.link_answered(&name("mac"), &host_id(n)));
-                let ends = match n {
-                    1 => (AwayState::Waiting, None),
-                    _ => (AwayState::Refused, Some(AwayRefused::Replaced)),
-                };
-                (gave_up.unwrap(), ends)
-            }
-        };
-        let is_given_up = answers != Some(1);
-        assert_eq!(gave_up.contains(&id), is_given_up, "{answers:?}");
-        assert_eq!(ended(&store, &id), ends, "{answers:?}");
-    }
-}
-
-#[test]
-fn forgets_a_computer_that_dialled_in_and_never_one_the_human_connected() {
+fn a_computer_that_connected_by_itself_is_forgotten_with_what_waits_and_its_name_is_free() {
     let dir = TempDir::new("away-forget");
     let mut store = store(&dir);
-    link(&mut store, "mac", 1);
     let id = send(&mut store, 2, "bob", "hi");
-    assert_eq!(
-        [
-            forget(&mut store, 1),
-            forget(&mut store, 3),
-            forget(&mut store, 2)
-        ],
-        [None, None, Some(vec![id.clone()])]
-    );
+    assert_eq!(disconnect(&mut store, 2), Some(vec![id.clone()]));
     assert_eq!(
         ended(&store, &id),
         (AwayState::Refused, Some(AwayRefused::Disconnected))
@@ -933,32 +848,6 @@ fn forgets_a_computer_that_dialled_in_and_never_one_the_human_connected() {
     let anew = a_computer(4, None, "box");
     let computers = store.reads().computers().unwrap();
     assert_eq!(computers.called(&anew), Ok(name("box")));
-}
-
-#[test]
-fn accepting_another_bazhen_in_a_computers_place_gives_up_what_waited_for_the_one_before() {
-    let dir = TempDir::new("away-replaced");
-    let mut store = store(&dir);
-    link(&mut store, "mac", 1);
-    let id = send(&mut store, 1, "bob", "hi");
-    let anew = a_computer(3, Some("Mac"), "mac.local");
-    store
-        .write(|w| w.link_answered_by_another(&name("mac"), &anew))
-        .unwrap();
-    assert_eq!(
-        connect(&mut store, "mac", "mac", Some(3)),
-        Connected::Yes {
-            gave_up: vec![id.clone()]
-        }
-    );
-    assert_eq!(
-        ended(&store, &id),
-        (AwayState::Refused, Some(AwayRefused::Replaced))
-    );
-    assert_eq!(
-        store.reads().computers().unwrap().named(&name("mac")),
-        Named::Computer(host_id(3), name("mac"))
-    );
 }
 
 #[test]

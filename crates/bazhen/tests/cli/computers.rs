@@ -101,7 +101,7 @@ fn send_on_says_why_the_message_waits_here_and_that_one_was_given_up() -> Res<()
         (
             json!({ "state": "refused", "refused": "disconnected" }),
             4,
-            "was given up: the human disconnected mac",
+            "was given up: the human turned messages with mac off",
         ),
     ] {
         let mut away = json!({ "id": MSG, "on": "mac", "to": "bob", "connected": false });

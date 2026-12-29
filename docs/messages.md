@@ -40,29 +40,23 @@ Waits of hours are untried.
 
 ## An agent on another computer
 
-Two of your computers' Bazhens can carry messages between their agents, over your own `ssh`. On one of
-the two, name the other in `config.toml`, by what you type after `ssh`, and reload:
+Two of your computers' Bazhens can carry messages between their agents, over your own `ssh`. Add the other
+computer in the desktop app on one of the two ([Remote](remote.md#adding-switching-and-removing)). Then turn on
+**Agents can write to each other** at it, in Settings under Computers. It is off until you do.
 
-```toml
-[computers.mac]
-ssh = "my-mac"
-```
+Once is enough for both ways, and it goes on while the app is closed. On the other computer there is nothing to
+press: it needs `ssh` to let this one in, and a Bazhen that runs. Only you can turn it on, from a paired device:
+an agent is refused, and one that changes the app's list of computers doesn't change where messages go.
 
-It does nothing until you press Connect for it in Settings, under Messages to other computers. An agent can
-write that file, so Connect is for that name and that `ssh` alone, and a change of either asks again. One
-entry is enough for both ways: the other computer needs `ssh` to let this one in, and a Bazhen that runs. Each
-computer goes by the `[computer] name` of its own `config.toml`, else by what you named it here, else by its
-host's name.
+Each computer goes by the `[computer] name` of its own `config.toml`, else by what the app calls it, else by its
+host's name, in small letters. The switch says so where agents write to it by another name than you see. A name of
+a computer you turned on is that one's alone, and so is what this computer is called: another that connects by
+itself under such a name isn't let in. Give one of the two its own.
 
-A name you gave in `config.toml` always counts. Of the names computers give themselves, the first to have one
-here keeps it: a computer you connect that says the same later goes by what you named it. What this computer
-is called counts as taken too, so one that connects by itself under that name isn't let in: give one of the two
-its own.
-
-An entry leads to one computer, and one computer to one entry. Where a computer answers at a new entry that this
-one knows already, as another entry leads to it or it connects by itself, Settings says which one it says it is.
-Press Accept if it is. So where both computers have an entry for each other, the second Connect takes that
-press too. A new `ssh` for the same computer doesn't.
+What you turn on is that one Bazhen, not whatever answers at its `ssh`. If another answers there, it is refused,
+and Settings says so. If you installed Bazhen anew there, remove the computer and add it again. Change what you
+type after `ssh` in Edit, and messages follow once the app has seen the same Bazhen there; what waits goes on
+waiting.
 
 ```sh
 bazhen agents --on mac                          # who is open there
@@ -72,7 +66,7 @@ bazhen agents send ada --on mac "It builds here."
 `--on` works with `--wait` and `--reply` too. The command says where the message is once the other computer
 has it, or after 5 s: with the agent, on its way, or waiting here, and why. One that waits goes by itself
 later, so don't send it again. Where it waits for you, as `ssh` isn't let in there or one of the two Bazhens is
-older, its sender is told so once. One the other computer won't take is refused
+older, or as another Bazhen answers there, its sender is told so once. One the other computer won't take is refused
 with the reason, and exits 4. A message to an agent's name is for the agent that had it when that computer was
 last connected: if that one closed since, its sender is told, though another may have the name. Only messages
 cross: every other command refuses `--on`.
@@ -92,20 +86,22 @@ but where the table says otherwise, when an agent writes to one there. After tha
 | ended the connection itself, as its Bazhen starts again                   | after 1 s, then up to every 60 s, for 10 minutes while none runs there; then as in the first row                                |
 | doesn't let `ssh` in, has a key `ssh` doesn't know, or has no `bazhen`    | every 15 minutes; for a new message only where the last try is over a minute old                                                |
 | has a Bazhen of another version, or refuses this one                      | every 15 minutes, also when a new message is written                                                                            |
-| answers as another Bazhen than you connected, as after a new installation | not before you accept that one in Settings                                                                                      |
-| says it is one known here already, at a new entry                         | not before you accept it in Settings                                                                                            |
+| answers as another Bazhen than you turned on, as after a new installation | every 15 minutes, also when a new message is written; it is refused each time                                                   |
 
-[Remote](remote.md#how-bazhen-runs-your-ssh) has how `ssh` is run and what it needs.
+[Remote](remote.md#how-bazhen-runs-your-ssh) has how `ssh` is run and what it needs. Where the app gets
+in and Bazhen doesn't, Bazhen may not know the program that holds your key: run `bazhen env refresh` in a terminal
+app where `ssh` gets in, then press Try again.
 
-**Taking it back.** Disconnect in Settings, or taking the entry out of `config.toml`, ends the connection and gives
-up the messages that wait for that computer; each sender is told. After a new `ssh` in the entry that is the
-computer from before it, until one answers there. Accepting another Bazhen in a computer's place does the same,
-and so does a new `ssh` at which another computer answers: the one before is let go, and where it also connects
-to this one by itself, it is back at its next try.
+**Turning it off.** The same switch ends the connection and gives up the messages that wait for that computer;
+each sender is told. Where some wait, you are asked first. Removing the computer in the app does the same. If
+Bazhen doesn't run here just then, the computer stays in Settings under "Not in this app", still on, for you to
+turn off there.
 
-A computer that connects to this one by itself is listed there too, and can be forgotten while it isn't connected;
-to keep it out, take its key off this computer. Of two that say the same name only one gets in: give the other its
-own, or forget the one that is gone.
+A browser or a phone shows the computers that have it on, and can turn one off. On again is for the desktop app,
+which has its `ssh`.
+
+A computer whose own person turned it on is listed too, and is turned off there. While it isn't connected you can
+turn it off here, but its next try has it back; to keep it out, take its key off this computer.
 
 ## Claude Code
 

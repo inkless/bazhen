@@ -112,13 +112,13 @@ export const KeysFileLeft = () => (
   <Over bodies={{ keys: { fields: { problemCount: 0, keysFileLeft: true }, lists: {} } }} />
 );
 
-/** Programs and other computers, one of each still to be let in, as they stand under each other. */
+/** A program still to be let in, and the computers with messages on, as they stand in a browser. */
 export const Outside = () => (
   <Over
     bodies={{
       programs: programsBody([programRow()]),
       computers: computersBody([
-        computerRow({ name: "devbox", ssh: "devbox" }),
+        computerRow({ id: wireId("host", 3), name: "devbox", ssh: "devbox" }),
         heldRow("unreachable", { waiting: 2 }),
       ]),
     }}
@@ -126,15 +126,13 @@ export const Outside = () => (
 );
 
 const { bridge: BRIDGE } = fakeBridge(
-  desktopComputers(desktopComputer("mac"), desktopComputer("box", { isAway: true })),
+  desktopComputers(
+    desktopComputer(wireId("host", 1), { name: "Mac", destination: "my-mac" }),
+    desktopComputer("box", { name: "dev box", isAway: true }),
+  ),
 );
 
-/** In the desktop app, whose own list of computers stands beside those for messages. */
+/** In the desktop app, whose list of computers has a switch for messages at each. */
 export const InTheDesktopApp = () => (
-  <Over
-    bridge={BRIDGE}
-    bodies={{
-      computers: computersBody([computerRow({ name: "devbox", ssh: "devbox" })]),
-    }}
-  />
+  <Over bridge={BRIDGE} bodies={{ computers: computersBody([computerRow()]) }} />
 );

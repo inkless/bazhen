@@ -4,12 +4,10 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::sync::{Arc, Mutex};
 
 use bazhen_protocol::ids::DeviceId;
-use bazhen_protocol::mail_events::AwayRefused;
 
 use super::*;
 use crate::away::dial::EnvNow;
 use crate::away::tries::{Ask, How};
-use crate::config::{NamedComputer, NamedComputers};
 use crate::paired::{NotPaired, PairedDevice};
 use crate::testing::TempDir;
 
@@ -30,15 +28,6 @@ struct Dialler {
     agent: Arc<Mutex<&'static str>>,
 }
 
-/// The computer `mac` as `config.toml` names it, to be reached at `ssh`.
-fn entry(called: &str, ssh: &str) -> (String, Result<NamedComputer, String>) {
-    let entry = NamedComputer {
-        name: name(called),
-        ssh: ssh.to_owned(),
-    };
-    (called.to_owned(), Ok(entry))
-}
-
 /// Greets as the computer `id`, says that `bob` is open there, and reads until its input ends.
 fn stands(id: &HostId) -> String {
     let greeting = json!({ "v": 1, "greeting": {
@@ -55,7 +44,7 @@ const NOT_LET_IN: &str = "echo 'me@mac: Permission denied (publickey).' >&2; exi
 const UNREACHABLE: &str = "echo 'ssh: connect to host mac: timed out' >&2; exit 255";
 
 impl Dialler {
-    /// One whose `ssh` does `does`, with `mac` named and connected at `my-host`.
+    /// One whose `ssh` does `does`, with `mac`, the computer 1, connected at `my-host`.
     fn new(does: &str) -> Self {
         let dialler = Self {
             f: daemon("pc"),
@@ -67,37 +56,12 @@ impl Dialler {
         std::fs::write(&ssh, SSH).unwrap();
         std::fs::set_permissions(&ssh, std::fs::Permissions::from_mode(0o755)).unwrap();
         dialler.does(does);
-        dialler.names([entry("mac", "my-host")]);
-        connect(&dialler.f, "mac");
+        connect(&dialler.f, "mac", &host(1));
         dialler
     }
 
     fn does(&self, does: &str) {
         std::fs::write(self.dir.path().join("does"), does).unwrap();
-    }
-
-    fn names<const N: usize>(&self, named: [(String, Result<NamedComputer, String>); N]) {
-        let named = named.into();
-        self.in_force(
-            true,
-            NamedComputers {
-                named,
-                problem: None,
-            },
-            None,
-        );
-    }
-
-    /// Applies a config, as a reload does: whether its file was found, the computers it names, and
-    /// what it calls this one.
-    fn in_force(&self, found: bool, computers: NamedComputers, called: Option<&str>) {
-        self.f.shared.live.replace(InForce {
-            found,
-            computers,
-            computer_name: called.map(str::to_owned),
-            ..InForce::default()
-        });
-        self.f.shared.lines.settle();
     }
 
     fn env(&self) -> EnvNow {
@@ -138,7 +102,7 @@ impl Dialler {
     }
 
     fn held(&self) -> Option<AwayHeld> {
-        let shown = self.f.shared.lines.shown(&name("mac"));
+        let shown = self.f.shared.lines.shown(&host(1));
         shown.map(|shown| shown.held)
     }
 
@@ -183,32 +147,49 @@ fn known(does: &str) -> Dialler {
 }
 
 #[test]
-fn dials_only_what_the_human_connected_to_the_letter() {
+fn dials_only_what_the_human_connected() {
     let dialler = Dialler::new(UNREACHABLE);
-    for link in ["changed", "Case", "broken"] {
-        connect(&dialler.f, link);
-    }
-    let broken = ("broken".to_owned(), Err("its ssh is missing".to_owned()));
-    dialler.names([
-        entry("mac", "my-host"),
-        entry("new", "never-connected"),
-        entry("changed", "elsewhere"),
-        entry("case", "my-host"),
-        broken,
-    ]);
+    // One that connects by itself, which this computer has no way to reach.
+    assert_eq!(begins(&dialler.f, Side::dialled(), &host(3), "lab"), Ok(()));
     dialler.while_it_dials(async {
         dialler.is_held(AwayHeld::Unreachable).await;
-        // Whatever else is asked: a press of Try again, or this computer waking.
-        for link in ["new", "changed", "case", "broken"] {
-            assert!(
-                !dialler.f.shared.lines.ask(&name(link), Ask::Again),
-                "{link}"
-            );
-        }
+        assert!(!dialler.f.shared.lines.ask(&host(3), Ask::Again));
         dialler.f.shared.lines.woke();
         eventually(|| dialler.ran() == 2).await;
     });
     assert_eq!(dialler.lines("ran"), ["my-host"; 2]);
+}
+
+#[test]
+fn a_new_ssh_is_dialled_at_once_in_place_of_the_line_by_the_old_one_and_a_new_name_dials_nothing() {
+    let dialler = Dialler::new(&stands(&host(1)));
+    let press = async |asked| {
+        dialler
+            .presses_with(Ok(phone()), "change", &host(1), asked)
+            .await
+    };
+    dialler.while_it_dials(async {
+        dialler.is_up().await;
+        assert_eq!(press(json!({ "name": "Work Mac" })).await, 204);
+        assert_eq!(press(json!({ "ssh": "new-host" })).await, 204);
+        eventually(|| dialler.ran() == 2 && dialler.lines("over").len() == 1).await;
+        dialler.is_up().await;
+    });
+    assert_eq!(dialler.lines("ran"), ["my-host", "new-host"]);
+}
+
+#[test]
+fn a_new_ssh_is_tried_at_once_where_the_old_one_led_to_another_bazhen() {
+    let dialler = Dialler::new(&stands(&host(2)));
+    dialler.while_it_dials(async {
+        dialler.is_held(AwayHeld::AnotherComputer).await;
+        dialler.does(&stands(&host(1)));
+        let (new, asked) = (host(1), json!({ "ssh": "new-host" }));
+        let changed = dialler.presses_with(Ok(phone()), "change", &new, asked);
+        assert_eq!(changed.await, 204);
+        dialler.is_up().await;
+    });
+    assert_eq!(dialler.lines("ran"), ["my-host", "new-host"]);
 }
 
 #[test]
@@ -256,7 +237,7 @@ fn a_bazhen_that_takes_a_while_to_start_again_is_tried_soon_though_nobody_needs_
         std::fs::write(dialler.dir.path().join("dies"), "").unwrap();
         eventually(|| dialler.ran() == 2).await;
         dialler.is_held(AwayHeld::NotRunning).await;
-        let due = dialler.f.shared.lines.due(&name("mac"), false).unwrap();
+        let due = dialler.f.shared.lines.due(&host(1), false).unwrap();
         assert!(due < Instant::now() + Duration::from_secs(5), "{due:?}");
     });
 }
@@ -268,23 +249,24 @@ struct Known(Lines);
 impl Known {
     fn new() -> Self {
         let lines = Lines::default();
-        lines.dials_these(&[(name("mac"), Some(host(1)), true)]);
+        lines.dials_these(&[host(1)]);
         Self(lines)
     }
 
     /// A try that came to nothing, or whose line stood for `stood` seconds, ends as `how`.
     async fn tries(&self, stood: Option<u64>, how: How) {
-        self.0.tries(&name("mac"));
+        let over = CancellationToken::new();
+        assert!(self.0.tries(&host(1), &over));
         if let Some(stood) = stood {
-            self.0.stood(&name("mac"), &host(1));
+            self.0.stood(&host(1));
             passes(stood).await;
         }
-        self.0.tried(&name("mac"), (how, None));
+        self.0.tried(&host(1), (how, None), &over);
     }
 
     /// In how many seconds the next is due, with nobody needing it.
     fn due(&self) -> f64 {
-        let due = self.0.due(&name("mac"), false).unwrap();
+        let due = self.0.due(&host(1), false).unwrap();
         due.saturating_duration_since(Instant::now()).as_secs_f64()
     }
 }
@@ -299,14 +281,15 @@ const QUARTER: f64 = 900.0;
 fn a_wake_counts_once_and_only_for_a_line_that_ends_within_two_minutes_of_it() {
     crate::testing::paused().block_on(async {
         let (lost, known) = (How::Held(AwayHeld::Unreachable), Known::new());
+        let over = CancellationToken::new();
         for (after, at_once) in [(119, true), (120, false)] {
-            known.0.tries(&name("mac"));
-            known.0.stood(&name("mac"), &host(1));
+            known.0.tries(&host(1), &over);
+            known.0.stood(&host(1));
             known.0.woke();
             passes(after).await;
-            known.0.tried(&name("mac"), (lost, None));
+            known.0.tried(&host(1), (lost, None), &over);
             let is_due = known.due() < 0.1;
-            let held = known.0.shown(&name("mac")).unwrap().held;
+            let held = known.0.shown(&host(1)).unwrap().held;
             assert_eq!(
                 (is_due, held == AwayHeld::Connecting),
                 (at_once, at_once),
@@ -316,12 +299,24 @@ fn a_wake_counts_once_and_only_for_a_line_that_ends_within_two_minutes_of_it() {
         known.0.woke();
         known.tries(None, lost).await;
         assert!((known.due() - QUARTER).abs() < 1.0, "{}", known.due());
-        // Only the human has it go on there, whatever wakes.
-        known
-            .tries(None, How::Held(AwayHeld::AnotherComputer))
-            .await;
-        known.0.woke();
-        assert_eq!(known.0.due(&name("mac"), true), None);
+    });
+}
+
+#[test]
+fn what_an_ssh_came_to_that_another_took_the_place_of_says_nothing_of_the_new_one() {
+    crate::testing::paused().block_on(async {
+        let (known, over) = (Known::new(), CancellationToken::new());
+        assert!(known.0.tries(&host(1), &over));
+        over.cancel();
+        known.0.dials_anew(&host(1));
+        let new = known.0.shown(&host(1));
+        let refused = How::Held(AwayHeld::AnotherComputer);
+        known.0.tried(&host(1), (refused, None), &over);
+        assert!(!known.0.tries(&host(1), &over));
+        assert_eq!((known.0.shown(&host(1)), known.due()), (new, 0.0));
+        // Nor is one tried that this computer connects to no more.
+        known.0.dials_these(&[]);
+        assert!(!known.0.tries(&host(1), &CancellationToken::new()));
     });
 }
 
@@ -372,7 +367,7 @@ fn each_ssh_is_given_the_environment_as_it_is_then() {
     dialler.while_it_dials(async {
         dialler.is_held(AwayHeld::NotLetIn).await;
         *dialler.agent.lock().unwrap() = "/new/agent";
-        dialler.f.shared.lines.ask(&name("mac"), Ask::Again);
+        dialler.f.shared.lines.ask(&host(1), Ask::Again);
         eventually(|| dialler.ran() == 2).await;
         dialler.is_held(AwayHeld::NotLetIn).await;
     });
@@ -380,32 +375,10 @@ fn each_ssh_is_given_the_environment_as_it_is_then() {
 }
 
 #[test]
-fn one_that_cant_be_disconnected_holds_back_no_other_and_is_disconnected_once_it_can_be() {
-    let dialler = known(&stands(&host(1)));
-    connect(&dialler.f, "gone");
-    let is_there = || {
-        let links = dialler.f.shared.store.reader().unwrap();
-        let links = links.reads().computer_links().unwrap();
-        links.iter().any(|link| link.name.is(&name("gone")))
-    };
-    sql(
-        &dialler.f,
-        "CREATE TRIGGER stuck BEFORE DELETE ON computer_links WHEN OLD.name = 'gone'
-         BEGIN SELECT RAISE(ABORT, 'stuck'); END;",
-    );
-    dialler.while_it_dials(async {
-        dialler.is_up().await;
-        assert!(is_there());
-        sql(&dialler.f, "DROP TRIGGER stuck;");
-        eventually(|| !is_there()).await;
-    });
-}
-
-#[test]
 fn the_end_that_dials_says_nothing_before_it_was_greeted() {
     let f = daemon("pc");
-    connect(&f, "mac");
-    let ended = scripted(&f, dialling("mac"), |mut far| async move {
+    connect(&f, "mac", &host(1));
+    let ended = scripted(&f, dialling(&host(1)), |mut far| async move {
         let early = tokio::time::timeout(Duration::from_millis(100), far.hear()).await;
         assert!(early.is_err(), "{early:?}");
         far.greet(&host(1), None);
@@ -428,10 +401,10 @@ fn a_sender_is_told_once_that_its_message_waits_as_ssh_isnt_let_in_and_never_in_
         dialler.is_held(AwayHeld::NotLetIn).await;
         eventually(|| !dialler.told().is_empty()).await;
         let ran = dialler.ran();
-        dialler.f.shared.lines.ask(&name("mac"), Ask::Again);
+        dialler.f.shared.lines.ask(&host(1), Ask::Again);
         eventually(|| dialler.ran() == ran + 1).await;
         dialler.is_held(AwayHeld::NotLetIn).await;
-        let shown = dialler.f.shared.lines.shown(&name("mac")).unwrap();
+        let shown = dialler.f.shared.lines.shown(&host(1)).unwrap();
         let said = "me@mac: Permission denied (publickey).";
         assert_eq!(shown.said.as_deref(), Some(said));
         let why = AwayHeld::NotLetIn.why(&name("mac"));
@@ -449,61 +422,32 @@ fn a_new_message_has_no_ssh_tried_again_that_wasnt_let_in_within_the_minute() {
         dialler.is_held(AwayHeld::NotLetIn).await;
         dialler.writes("hello").await;
         assert_eq!(dialler.held(), Some(AwayHeld::NotLetIn));
-        let due = dialler.f.shared.lines.due(&name("mac"), true).unwrap();
+        let due = dialler.f.shared.lines.due(&host(1), true).unwrap();
         assert!(due > Instant::now() + Duration::from_mins(14), "{due:?}");
     });
 }
 
 #[test]
-fn disconnecting_ends_the_line_and_its_ssh_with_it_and_gives_up_what_waits() {
+fn turning_messages_off_ends_the_line_and_its_ssh_with_it_and_gives_up_what_waits() {
     // One that reads and never answers, so the message goes on waiting.
     let dialler = known(&stands(&host(1)));
     dialler.while_it_dials(async {
         dialler.is_up().await;
         let id = dialler.writes("hello").await;
-        let why = AwayRefused::Disconnected;
-        let was = dial::disconnect(&dialler.f.shared, &name("mac"), why).await;
-        assert_eq!(was, Ok(true));
+        assert_eq!(dialler.presses("disconnect", &host(1)).await, 204);
         eventually(|| dialler.lines("over").len() == 2).await;
         eventually(|| dialler.held().is_none()).await;
         assert_eq!(sent_state(&dialler.f, &id), AwayState::Refused);
         let [told] = dialler.told().try_into().unwrap();
         let words = format!(
-            "Your message {id} to bob on the computer mac was given up: the human disconnected mac."
+            "Your message {id} to bob on the computer mac was given up: the human turned messages \
+             with mac off."
         );
         assert!(told.contains(&words), "{told}");
-        let again = dial::disconnect(&dialler.f.shared, &name("mac"), why).await;
-        assert_eq!(again, Ok(false));
+        assert_eq!(dialler.presses("disconnect", &host(1)).await, 404);
+        assert_eq!(dialler.presses("retry", &host(1)).await, 409);
     });
     assert_eq!(dialler.ran(), 1);
-}
-
-#[test]
-fn an_entry_taken_out_gives_up_what_waits_and_one_that_only_cant_be_read_doesnt() {
-    let dialler = known(NOT_LET_IN);
-    dialler.while_it_dials(async {
-        dialler.is_held(AwayHeld::NotLetIn).await;
-        let id = dialler.writes("hello").await;
-        let is_off = || dialler.held() == Some(AwayHeld::NotConnected);
-        let named = dialler.f.shared.live.now().computers.clone();
-        // A file that isn't there, and one with a mistake that may hide the entry.
-        for (found, problem) in [(false, None), (true, Some("not a table".to_owned()))] {
-            let read = NamedComputers {
-                problem,
-                ..NamedComputers::default()
-            };
-            dialler.in_force(found, read, None);
-            eventually(is_off).await;
-            assert_eq!(sent_state(&dialler.f, &id), AwayState::Waiting);
-            dialler.in_force(true, named.clone(), None);
-            eventually(|| !is_off()).await;
-        }
-        dialler.names([]);
-        eventually(|| sent_state(&dialler.f, &id) == AwayState::Refused).await;
-        let told = dialler.told().pop().unwrap();
-        let why = "was given up: mac was taken out of config.toml.";
-        assert!(told.contains(why), "{told}");
-    });
 }
 
 #[test]
@@ -518,8 +462,8 @@ fn a_new_name_of_this_computer_is_told_at_once_on_a_line_dialled_anew() {
     };
     dialler.while_it_dials(async {
         dialler.is_up().await;
-        let named = dialler.f.shared.live.now().computers.clone();
-        dialler.in_force(true, named, Some("Desk"));
+        set_name(&dialler.f, "Desk");
+        dialler.f.shared.lines.settle();
         eventually(|| greets("Desk")).await;
         dialler.is_up().await;
     });
@@ -555,13 +499,9 @@ fn tells_that_this_computer_slept_by_the_wall_s_clock_alone() {
     );
 }
 
-/// What a press answers.
-async fn pressed(answer: impl Future<Output = Response>) -> (u16, String) {
-    let answer = answer.await;
-    let status = answer.status().as_u16();
-    let body = axum::body::to_bytes(answer.into_body(), 1 << 20).await;
-    let body = String::from_utf8(body.unwrap().to_vec()).unwrap();
-    (status, body)
+/// The status a press answers with.
+async fn pressed(answer: impl Future<Output = Response>) -> u16 {
+    answer.await.status().as_u16()
 }
 
 fn phone() -> PairedDevice {
@@ -570,118 +510,212 @@ fn phone() -> PairedDevice {
 }
 
 impl Dialler {
-    async fn presses_connect(
+    async fn presses_with(
         &self,
         device: Result<PairedDevice, NotPaired>,
-        called: &str,
+        what: &str,
+        id: &HostId,
         asked: Value,
-    ) -> (u16, String) {
-        let (state, path) = (State(self.f.shared.clone()), PathId(called.to_owned()));
-        pressed(settings::connect(
-            state,
-            path,
-            device,
-            Bytes::from(asked.to_string()),
-        ))
-        .await
+    ) -> u16 {
+        let (state, path) = (State(self.f.shared.clone()), PathId(id.to_string()));
+        let asked = Bytes::from(asked.to_string());
+        match what {
+            "connect" => pressed(settings::connect(state, path, device, asked)).await,
+            "change" => pressed(settings::change(state, path, device, asked)).await,
+            other => panic!("no press with a body is called {other}"),
+        }
     }
 
-    async fn presses(&self, what: &str, called: &str) -> u16 {
-        let (state, path) = (State(self.f.shared.clone()), PathId(called.to_owned()));
+    async fn presses(&self, what: &str, id: &HostId) -> u16 {
+        self.presses_from(Ok(phone()), what, id.as_str()).await
+    }
+
+    async fn presses_from(
+        &self,
+        device: Result<PairedDevice, NotPaired>,
+        what: &str,
+        id: &str,
+    ) -> u16 {
+        let (state, path) = (State(self.f.shared.clone()), PathId(id.to_owned()));
         let answer = async {
             match what {
-                "disconnect" => settings::disconnect(state, path, Ok(phone())).await,
-                "retry" => settings::retry(state, path, Ok(phone())).await,
-                "forget" => settings::forget(state, path, Ok(phone())).await,
+                "disconnect" => settings::disconnect(state, path, device).await,
+                "retry" => settings::retry(state, path, device).await,
                 other => panic!("no press is called {other}"),
             }
         };
-        pressed(answer).await.0
+        pressed(answer).await
     }
 }
 
 #[test]
-fn connect_counts_from_a_paired_device_for_the_very_entry_it_showed() {
+fn a_press_counts_only_from_a_paired_device_and_for_a_computer_that_can_be_connected() {
     let dialler = Dialler::new(&stands(&host(1)));
-    dialler.names([entry("mac", "my-host"), entry("lab", "me@lab")]);
-    let connected = || {
-        let reader = dialler.f.shared.store.reader().unwrap();
+    let f = &dialler.f;
+    assert_eq!(begins(f, Side::dialled(), &host(3), "lab"), Ok(()));
+    let links = || {
+        let reader = f.shared.store.reader().unwrap();
         let links = reader.reads().computer_links().unwrap();
-        links.iter().any(|link| link.name.is(&name("lab")))
+        let link = |link: bazhen_store::ComputerLink| (link.id, link.name, link.destination);
+        links.into_iter().map(link).collect::<Vec<_>>()
     };
-    let shown = || json!({ "ssh": "me@lab" });
-    dialler.runtime.block_on(async {
-        let status =
-            async |device, called, asked| dialler.presses_connect(device, called, asked).await.0;
-        assert_eq!(status(Err(NotPaired), "lab", shown()).await, 403);
+    let mac = (host(1), name("mac"), "my-host".to_owned());
+    let asks = |ssh: &str, called: &str| json!({ "ssh": ssh, "name": called });
+    f.runtime.block_on(async {
+        let status = async |id: &HostId, asked| {
+            let press = dialler.presses_with(Ok(phone()), "connect", id, asked);
+            press.await
+        };
+        let good = || asks("me@dev", "Dev Box");
         assert_eq!(
-            status(Ok(phone()), "lab", json!({ "ssh": "lab" })).await,
-            409
+            dialler
+                .presses_with(Err(NotPaired), "connect", &host(4), good())
+                .await,
+            403
         );
-        assert_eq!(
-            status(Ok(phone()), "lab", json!({ "ssh": "-oX=y" })).await,
-            400
-        );
-        assert_eq!(status(Ok(phone()), "other", shown()).await, 404);
-        assert_eq!(status(Ok(phone()), "../lab", shown()).await, 404);
-        // One nobody was shown.
-        let accepts = json!({ "ssh": "me@lab", "accepts": host(4) });
-        assert_eq!(status(Ok(phone()), "lab", accepts).await, 409);
-        assert!(!connected());
-        assert_eq!(status(Ok(phone()), "lab", shown()).await, 204);
-        assert!(connected());
-        for what in ["disconnect", "retry", "forget"] {
-            assert_ne!(dialler.presses(what, "none").await, 204, "{what}");
+        for what in ["disconnect", "retry"] {
+            let id = host(1);
+            assert_eq!(
+                dialler
+                    .presses_from(Err(NotPaired), what, id.as_str())
+                    .await,
+                403
+            );
+            assert_eq!(
+                dialler.presses_from(Ok(phone()), what, "mac").await,
+                404,
+                "{what}"
+            );
         }
+        for bad in [
+            asks("-oX=y", "dev"),
+            asks("dev", "办公室"),
+            json!({ "ssh": "dev" }),
+        ] {
+            assert_eq!(status(&host(4), bad.clone()).await, 400, "{bad}");
+        }
+        // This computer itself, one that connects by itself, and names that others have.
+        assert_eq!(status(&host_of(f), good()).await, 409);
+        assert_eq!(status(&host(3), good()).await, 409);
+        for taken in ["Mac", "lab", "PC"] {
+            assert_eq!(status(&host(4), asks("dev", taken)).await, 409, "{taken}");
+        }
+        assert_eq!(links(), std::slice::from_ref(&mac));
+        assert_eq!(status(&host(4), good()).await, 204);
+        let dev = (host(4), name("dev-box"), "me@dev".to_owned());
+        assert_eq!(links(), [dev, mac]);
     });
 }
 
 #[test]
-fn another_bazhen_there_is_dialled_no_more_until_the_human_accepts_that_one() {
+fn a_change_does_only_what_it_names_and_turns_nothing_on() {
+    let dialler = Dialler::new(UNREACHABLE);
+    let f = &dialler.f;
+    assert_eq!(begins(f, Side::dialled(), &host(3), "lab"), Ok(()));
+    let links = || {
+        let reader = f.shared.store.reader().unwrap();
+        let links = reader.reads().computer_links().unwrap();
+        let link = |link: bazhen_store::ComputerLink| (link.name.to_string(), link.destination);
+        links.into_iter().map(link).collect::<Vec<_>>()
+    };
+    let is = |called: &str, ssh: &str| vec![(called.to_owned(), ssh.to_owned())];
+    f.runtime.block_on(async {
+        let status = async |device, id: &HostId, asked: &Value| {
+            let press = dialler.presses_with(device, "change", id, asked.clone());
+            press.await
+        };
+        let (new_ssh, new_name) = (json!({ "ssh": "me@new" }), json!({ "name": "Work Mac" }));
+        assert_eq!(status(Err(NotPaired), &host(1), &new_ssh).await, 403);
+        for (asked, answer) in [
+            (json!({ "ssh": "-oX=y" }), 400),
+            (json!({ "ssh": "new", "name": "办公室" }), 400),
+            (json!({ "ssh": "new", "name": "lab" }), 409),
+        ] {
+            assert_eq!(status(Ok(phone()), &host(1), &asked).await, answer);
+        }
+        assert_eq!(links(), is("mac", "my-host"));
+        assert_eq!(status(Ok(phone()), &host(1), &new_name).await, 204);
+        assert_eq!(links(), is("work-mac", "my-host"));
+        assert_eq!(status(Ok(phone()), &host(1), &new_ssh).await, 204);
+        assert_eq!(links(), is("work-mac", "me@new"));
+        // Turned off, one that connects by itself, and one nobody knows.
+        assert_eq!(dialler.presses("disconnect", &host(1)).await, 204);
+        for id in [host(1), host(3), host(4)] {
+            for asked in [&new_ssh, &new_name] {
+                assert_eq!(status(Ok(phone()), &id, asked).await, 409, "{id}");
+            }
+        }
+        assert_eq!(links(), []);
+    });
+}
+
+#[test]
+fn another_bazhen_there_is_tried_again_in_15_minutes_and_whoever_wrote_is_told_once() {
     let dialler = known(&stands(&host(2)));
     dialler.while_it_dials(async {
         dialler.is_held(AwayHeld::AnotherComputer).await;
-        let id = dialler.writes("for the one before").await;
-        dialler.f.shared.lines.woke();
-        let asks = |accepts| json!({ "ssh": "my-host", "accepts": accepts });
-        let (status, _) = dialler
-            .presses_connect(Ok(phone()), "mac", asks(host(3)))
-            .await;
-        assert_eq!((status, dialler.ran()), (409, 1));
-        let (status, why) = dialler
-            .presses_connect(Ok(phone()), "mac", asks(host(2)))
-            .await;
-        assert_eq!(status, 204, "{why}");
-        eventually(|| dialler.f.shared.lines.connected().has(&host(2))).await;
-        assert_eq!(sent_state(&dialler.f, &id), AwayState::Refused);
+        let id = dialler.writes("for the right one").await;
+        let due = dialler.f.shared.lines.due(&host(1), true).unwrap();
+        let minutes = |of| Instant::now() + Duration::from_mins(of);
+        assert!(due > minutes(14) && due <= minutes(15), "{due:?}");
+        dialler.an_hour_later();
+        for ran in [2, 3] {
+            assert_eq!(dialler.presses("retry", &host(1)).await, 204);
+            eventually(|| dialler.ran() == ran).await;
+            dialler.is_held(AwayHeld::AnotherComputer).await;
+            eventually(|| !dialler.told().is_empty()).await;
+        }
+        dialler.does(&stands(&host(1)));
+        assert_eq!(dialler.presses("retry", &host(1)).await, 204);
+        dialler.is_up().await;
+        let heard = || dialler.lines("heard").join("\n");
+        eventually(|| heard().contains("for the right one")).await;
+        assert_eq!(goes_to(&dialler.f, &id), host(1));
         let [told] = dialler.told().try_into().unwrap();
-        let why = "was given up: the human connected another Bazhen in the place of mac.";
-        assert!(told.contains(why), "{told}");
+        let why = AwayHeld::AnotherComputer.why(&name("mac"));
+        assert!(told.contains(&format!("still waits here: {why}")), "{told}");
     });
 }
 
 #[test]
-fn forgets_only_a_computer_that_connected_by_itself_and_isnt_connected_now() {
+fn one_that_connects_by_itself_is_forgotten_only_while_it_isnt_connected() {
     let dialler = known(NOT_LET_IN);
     let f = &dialler.f;
-    let lab = host(3);
     let ended = scripted(f, Side::dialled(), |mut far| {
-        let (dialler, lab) = (&dialler, lab.clone());
+        let dialler = &dialler;
         async move {
-            far.greet(&lab, Some("lab"));
+            far.greet(&host(3), Some("lab"));
             far.next(|line| line.agents).await;
-            assert_eq!(dialler.presses("forget", lab.as_str()).await, 409);
+            assert_eq!(dialler.presses("disconnect", &host(3)).await, 409);
+            assert_eq!(dialler.presses("retry", &host(3)).await, 409);
         }
     });
     assert!(matches!(ended, Ended::Gone), "{ended:?}");
     dialler.runtime.block_on(async {
         let id = kept(send_on(f, "hello", "bob", "lab", "hello").await);
-        assert_eq!(dialler.presses("forget", host(1).as_str()).await, 404);
-        assert_eq!(dialler.presses("forget", lab.as_str()).await, 204);
+        assert_eq!(dialler.presses("disconnect", &host(3)).await, 204);
         assert_eq!(sent_state(f, &id), AwayState::Refused);
         assert_eq!(dialler.told().len(), 1);
-        assert_eq!(dialler.presses("forget", lab.as_str()).await, 404);
+        assert_eq!(dialler.presses("disconnect", &host(3)).await, 404);
     });
+}
+
+#[test]
+fn a_computer_both_ends_turned_on_is_turned_off_here_though_its_line_stands() {
+    let f = daemon("pc");
+    connect(&f, "mac", &host(1));
+    let ended = scripted(&f, Side::dialled(), |mut far| {
+        let shared = f.shared.clone();
+        async move {
+            far.greet(&host(1), Some("Mac"));
+            far.next(|line| line.agents).await;
+            let path = PathId(host(1).to_string());
+            let off = settings::disconnect(State(shared), path, Ok(phone()));
+            assert_eq!(pressed(off).await, 204);
+            while far.hears.recv().await.is_some() {}
+        }
+    });
+    assert!(!matches!(ended, Ended::Gone), "{ended:?}");
 }
 
 #[test]

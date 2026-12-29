@@ -1,0 +1,75 @@
+[
+  {
+    "name": "example 1",
+    "wire": {
+      "ssh": "new-mac"
+    },
+    "parsed": {
+      "ssh": "new-mac"
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "ssh": "new-mac",
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "ssh": "new-mac"
+    }
+  },
+  {
+    "name": "example 2",
+    "wire": {
+      "name": "Work Mac"
+    },
+    "parsed": {
+      "name": "Work Mac"
+    }
+  },
+  {
+    "name": "example 2, with a field no version defines in each of its objects",
+    "wire": {
+      "name": "Work Mac",
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "name": "Work Mac"
+    }
+  },
+  {
+    "name": "example 3",
+    "wire": {
+      "ssh": "me@10.0.0.2",
+      "name": "dev_box"
+    },
+    "parsed": {
+      "ssh": "me@10.0.0.2",
+      "name": "dev_box"
+    }
+  },
+  {
+    "name": "example 3, with a field no version defines in each of its objects",
+    "wire": {
+      "ssh": "me@10.0.0.2",
+      "name": "dev_box",
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "ssh": "me@10.0.0.2",
+      "name": "dev_box"
+    }
+  }
+]

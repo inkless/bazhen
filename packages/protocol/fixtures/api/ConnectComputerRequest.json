@@ -2,16 +2,19 @@
   {
     "name": "example 1",
     "wire": {
-      "ssh": "my-mac"
+      "ssh": "my-mac",
+      "name": "Work Mac"
     },
     "parsed": {
-      "ssh": "my-mac"
+      "ssh": "my-mac",
+      "name": "Work Mac"
     }
   },
   {
     "name": "example 1, with a field no version defines in each of its objects",
     "wire": {
       "ssh": "my-mac",
+      "name": "Work Mac",
       "fieldFromANewerDaemon": {
         "any": [
           1
@@ -19,25 +22,26 @@
       }
     },
     "parsed": {
-      "ssh": "my-mac"
+      "ssh": "my-mac",
+      "name": "Work Mac"
     }
   },
   {
     "name": "example 2",
     "wire": {
       "ssh": "me@10.0.0.2",
-      "accepts": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+      "name": "dev_box"
     },
     "parsed": {
       "ssh": "me@10.0.0.2",
-      "accepts": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+      "name": "dev_box"
     }
   },
   {
     "name": "example 2, with a field no version defines in each of its objects",
     "wire": {
       "ssh": "me@10.0.0.2",
-      "accepts": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "name": "dev_box",
       "fieldFromANewerDaemon": {
         "any": [
           1
@@ -46,7 +50,7 @@
     },
     "parsed": {
       "ssh": "me@10.0.0.2",
-      "accepts": "host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+      "name": "dev_box"
     }
   }
 ]

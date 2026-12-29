@@ -123,10 +123,10 @@ export type AttentionKind = z.infer<typeof AttentionKind>;
 export const AttentionState = z.enum(["open", "closed"]);
 export type AttentionState = z.infer<typeof AttentionState>;
 
-export const AwayHeld = z.enum(["connecting", "unreachable", "not_running", "no_bazhen", "no_ssh", "not_let_in", "host_unknown", "older_here", "older_there", "another_computer", "name_taken", "refused", "not_connected"]);
+export const AwayHeld = z.enum(["connecting", "unreachable", "not_running", "no_bazhen", "no_ssh", "not_let_in", "host_unknown", "older_here", "older_there", "another_computer", "name_taken", "refused"]);
 export type AwayHeld = z.infer<typeof AwayHeld>;
 
-export const AwayRefused = z.enum(["agent_gone", "other", "bad_message", "no_agent", "no_mail", "disconnected", "removed", "replaced"]);
+export const AwayRefused = z.enum(["agent_gone", "other", "bad_message", "no_agent", "no_mail", "disconnected"]);
 export type AwayRefused = z.infer<typeof AwayRefused>;
 
 export const AwayState = z.enum(["delivered", "waiting", "arrived", "read", "gone", "refused"]);
@@ -143,6 +143,9 @@ export type CallerResponse = z.infer<typeof CallerResponse>;
 
 export const ChallengeResponse = z.object({ daemonId: z.string().regex(new RegExp("^host_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")) });
 export type ChallengeResponse = z.infer<typeof ChallengeResponse>;
+
+export const ChangeComputerRequest = z.object({ name: z.string().min(1).max(64).refine(checks.nameInACommand, checks.nameInACommand.message).optional(), ssh: z.string().regex(new RegExp("^(?:ssh:\\/\\/(?:[A-Za-z0-9_\\.][A-Za-z0-9_\\.-]*@)?[A-Za-z0-9_\\.:\\[][A-Za-z0-9_\\.:\\[\\]-]*|(?:[A-Za-z0-9_\\.][A-Za-z0-9_\\.-]*@)?[A-Za-z0-9_\\.:\\[][A-Za-z0-9_\\.:\\[\\]%-]*)$")).optional() });
+export type ChangeComputerRequest = z.infer<typeof ChangeComputerRequest>;
 
 export const ChangeProjectFolderRequest = z.object({ folder: z.string(), idempotencyKey: z.string().min(1).max(200) });
 export type ChangeProjectFolderRequest = z.infer<typeof ChangeProjectFolderRequest>;
@@ -171,16 +174,13 @@ export type CompactedHook = z.infer<typeof CompactedHook>;
 export const CompactedSign = z.enum(["claude_hook", "codex_item"]);
 export type CompactedSign = z.infer<typeof CompactedSign>;
 
-export const ComputerInstead = z.object({ host: z.string(), id: z.string().regex(new RegExp("^host_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), name: z.string().nullable() });
-export type ComputerInstead = z.infer<typeof ComputerInstead>;
-
 export const ComputerName = z.string().regex(new RegExp("^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$"), { message: "a computer's name is 1 to 40 letters, digits, - or _, and starts with a letter or digit" });
 export type ComputerName = z.infer<typeof ComputerName>;
 
 export const ComputerPassRequest = z.object({ id: z.string().regex(new RegExp("^[0-9a-f]{32}$")), name: z.string().min(1).max(64) });
 export type ComputerPassRequest = z.infer<typeof ComputerPassRequest>;
 
-export const ComputerState = z.enum(["unusable", "unconfirmed", "changed", "connecting", "connected", "away"]);
+export const ComputerState = z.enum(["connecting", "connected", "away"]);
 export type ComputerState = z.infer<typeof ComputerState>;
 
 export const ComputersArgs = z.object({});
@@ -198,13 +198,16 @@ export type ConfigFile = z.infer<typeof ConfigFile>;
 export const ConfigMistake = z.object({ id: z.string(), line: z.number().int().min(0).max(9007199254740991).nullable(), setting: z.string().nullable() });
 export type ConfigMistake = z.infer<typeof ConfigMistake>;
 
+export const ConfigUnused = z.object({ id: z.string() });
+export type ConfigUnused = z.infer<typeof ConfigUnused>;
+
 export const ConfigWaiting = z.object({ id: z.string(), setting: z.string() });
 export type ConfigWaiting = z.infer<typeof ConfigWaiting>;
 
 export const ConfirmProgramRequest = z.object({ digest: z.string().regex(new RegExp("^[0-9a-f]{64}$")) });
 export type ConfirmProgramRequest = z.infer<typeof ConfirmProgramRequest>;
 
-export const ConnectComputerRequest = z.object({ accepts: z.string().regex(new RegExp("^host_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).optional(), ssh: z.string().regex(new RegExp("^(?:ssh:\\/\\/(?:[A-Za-z0-9_\\.][A-Za-z0-9_\\.-]*@)?[A-Za-z0-9_\\.:\\[][A-Za-z0-9_\\.:\\[\\]-]*|(?:[A-Za-z0-9_\\.][A-Za-z0-9_\\.-]*@)?[A-Za-z0-9_\\.:\\[][A-Za-z0-9_\\.:\\[\\]%-]*)$")) });
+export const ConnectComputerRequest = z.object({ name: z.string().min(1).max(64).refine(checks.nameInACommand, checks.nameInACommand.message), ssh: z.string().regex(new RegExp("^(?:ssh:\\/\\/(?:[A-Za-z0-9_\\.][A-Za-z0-9_\\.-]*@)?[A-Za-z0-9_\\.:\\[][A-Za-z0-9_\\.:\\[\\]-]*|(?:[A-Za-z0-9_\\.][A-Za-z0-9_\\.-]*@)?[A-Za-z0-9_\\.:\\[][A-Za-z0-9_\\.:\\[\\]%-]*)$")) });
 export type ConnectComputerRequest = z.infer<typeof ConnectComputerRequest>;
 
 export const CreateProjectRequest = z.object({ folder: z.string(), idempotencyKey: z.string().min(1).max(200), name: z.string(), prefix: z.string().regex(new RegExp("^[A-Za-z]{2,4}$")).optional(), worktrees: z.boolean().optional() });
@@ -945,13 +948,13 @@ export type Codex = z.infer<typeof Codex>;
 export const ComputerAgent = z.object({ id: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), name: AgentName.optional() });
 export type ComputerAgent = z.infer<typeof ComputerAgent>;
 
-export const ComputerRow = z.object({ called: ComputerName.nullable(), computerId: z.string().regex(new RegExp("^host_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), held: AwayHeld.nullable(), host: z.string().nullable(), id: z.string(), instead: ComputerInstead.nullable(), isConnectedTo: z.boolean(), name: z.string().nullable(), problem: z.string().nullable(), said: z.string().nullable(), since: Timestamp.nullable(), ssh: z.string().nullable(), state: ComputerState, waiting: z.number().int().min(0).max(4294967295) });
+export const ComputerRow = z.object({ called: ComputerName.nullable(), held: AwayHeld.nullable(), host: z.string().nullable(), id: z.string().regex(new RegExp("^host_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), name: z.string().nullable(), said: z.string().nullable(), since: Timestamp.nullable(), ssh: z.string().nullable(), state: ComputerState, waiting: z.number().int().min(0).max(4294967295) });
 export type ComputerRow = z.infer<typeof ComputerRow>;
 
-export const ComputersFields = z.object({ calledThere: ComputerName.nullable(), mayAct: z.boolean(), problem: z.string().nullable() });
+export const ComputersFields = z.object({ calledThere: ComputerName.nullable(), mayAct: z.boolean() });
 export type ComputersFields = z.infer<typeof ComputersFields>;
 
-export const ConfigLists = z.object({ mistakes: z.array(ConfigMistake).max(20), waiting: z.array(ConfigWaiting).max(20) });
+export const ConfigLists = z.object({ mistakes: z.array(ConfigMistake).max(20), unused: z.array(ConfigUnused).max(20), waiting: z.array(ConfigWaiting).max(20) });
 export type ConfigLists = z.infer<typeof ConfigLists>;
 
 export const Containment = z.discriminatedUnion("state", [z.object({ oomPolicy: z.boolean(), state: z.literal("scoped"), swap: MemoryCap, systemd: z.number().int().min(1).max(9007199254740991), terminal: MemoryCap, total: MemoryCap }), z.object({ state: z.literal("uncontained"), why: z.string() }), z.object({ state: z.literal("unchecked") })]);

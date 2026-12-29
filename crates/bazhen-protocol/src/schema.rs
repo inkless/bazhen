@@ -16,7 +16,7 @@ use crate::agents::{
     SignalAgentRequest, StateSnapshot,
 };
 use crate::changes::AgentChangesResponse;
-use crate::computers::{ComputersResponse, ConnectComputerRequest};
+use crate::computers::{ChangeComputerRequest, ComputersResponse, ConnectComputerRequest};
 use crate::daemon::{
     AppStart, ApplyConfigResponse, DoctorResponse, EnvRefreshRequest, EnvRefreshResponse,
     ErrorResponse, HealthResponse, ReloadConfigResponse, StopResponse,
@@ -213,10 +213,11 @@ pub fn add_messages(generator: &mut SchemaGenerator) -> Result<Vec<String>, Stri
 
 /// Adds the messages of what the human alone decides in Settings: which programs may run, and which
 /// computers are connected to.
-fn settings_messages(generator: &mut SchemaGenerator) -> [Schema; 6] {
+fn settings_messages(generator: &mut SchemaGenerator) -> [Schema; 7] {
     [
         generator.subschema_for::<ConfirmProgramRequest>(),
         generator.subschema_for::<ConnectComputerRequest>(),
+        generator.subschema_for::<ChangeComputerRequest>(),
         generator.subschema_for::<SwitchApproverRequest>(),
         generator.subschema_for::<SwitchApproverResponse>(),
         generator.subschema_for::<ProgramOffer>(),
@@ -785,6 +786,7 @@ pub fn verdict(name: &str, body: &[u8]) -> Option<Result<serde_json::Value, Stri
         "DismissAttentionRequest" => given(edge::<DismissAttentionRequest>(body)),
         "ConfirmProgramRequest" => given(edge::<ConfirmProgramRequest>(body)),
         "ConnectComputerRequest" => given(edge::<ConnectComputerRequest>(body)),
+        "ChangeComputerRequest" => given(edge::<ChangeComputerRequest>(body)),
         "SwitchApproverRequest" => given(edge::<SwitchApproverRequest>(body)),
         "DismissNoticeRequest" => given(edge::<DismissNoticeRequest>(body)),
         "ReopenNeedRequest" => given(edge::<ReopenNeedRequest>(body)),

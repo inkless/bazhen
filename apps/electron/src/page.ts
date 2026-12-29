@@ -8,6 +8,7 @@ import { keysOf } from "./keys.ts";
 import { whereTo } from "./navigation.ts";
 import { type Says, noticePage } from "./notice.ts";
 import { type Asked, askedBy, isOwn } from "./own-page.ts";
+import { ask } from "./ask.ts";
 import { isApi, passFrom, withPass } from "./pass.ts";
 import { type Clock, newest } from "./newest.ts";
 import { mayUse } from "./permissions.ts";
@@ -238,6 +239,11 @@ export interface HomeTells extends Omit<Tells, "asked"> {
 /** This computer's page, and the bridge to it. */
 export interface HomePage extends Pick<Bridge, "tell" | "open" | "drop"> {
   readonly view: WebContentsView;
+  /**
+   * Turns messages with the computer `daemonId` off in Bazhen here, where they are on. Where it can't
+   * be done, the page goes on showing that computer with its switch on, for the person to do it.
+   */
+  readonly endMessages: (daemonId: string) => Promise<void>;
 }
 
 /** The page of the daemon on `socket`, this computer's and the person's own, whose id is `uid`. */
@@ -300,5 +306,11 @@ export function openHome(
       if (said !== null) say(noticePage(said, true));
     },
     drop: bridge.drop,
+    async endMessages(daemonId) {
+      const [at, held] = [origin(), pass.held()];
+      if (at === NOWHERE || held === null) return;
+      const path = `/v1/computers/${encodeURIComponent(daemonId)}/disconnect`;
+      await ask(at, path, "POST", held).catch(() => undefined);
+    },
   };
 }

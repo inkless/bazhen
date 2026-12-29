@@ -21,8 +21,8 @@ use bazhen_protocol::names::LauncherName;
 
 use crate::config::check::read;
 use crate::config::{
-    ApproverSettings, Config, InvalidConfig, NamedComputers, NamedLauncher, NamedLaunchers,
-    NamedPlugins, NamedPrograms, RemindAt, Settings, notebook_of, regular_config_bytes,
+    ApproverSettings, Config, InvalidConfig, NamedLauncher, NamedLaunchers, NamedPlugins,
+    NamedPrograms, RemindAt, Settings, notebook_of, regular_config_bytes,
 };
 use crate::keep::Rule;
 use crate::keys::KEYS;
@@ -38,8 +38,8 @@ pub(crate) struct InForce {
     pub(crate) programs: NamedPrograms,
     /// What the file says of plugins, whose folders are read again after it is applied.
     pub(crate) plugins: NamedPlugins,
-    /// The other computers the file names, each used only as the human connected it.
-    pub(crate) computers: NamedComputers,
+    /// What the file sets that does nothing any more, by name.
+    pub(crate) unused: Vec<&'static str>,
     /// The human's key bindings, as they are served.
     pub(crate) keys: Arc<KeysResponse>,
     pub(crate) launchers: Launchers,
@@ -65,7 +65,7 @@ impl InForce {
             found,
             programs: config.programs.clone(),
             plugins: config.plugins.clone(),
-            computers: config.computers.clone(),
+            unused: config.unused.clone(),
             keys: Arc::new(config.keys.served()),
             launchers,
             approver: config.approver.clone(),
@@ -119,17 +119,10 @@ impl InForce {
             .into_iter()
             .filter(|name| now.get(*name) != was.get(*name))
             .map(|name| format!("plugins.{name}"));
-        let (now, was) = (&self.computers.named, &before.computers.named);
-        let computers: BTreeSet<_> = now.keys().chain(was.keys()).collect();
-        let computers = computers
-            .into_iter()
-            .filter(|name| now.get(*name) != was.get(*name))
-            .map(|name| format!("computers.{name}"));
         let launchers = self.launchers.changed(&before.launchers);
         named(&single)
             .chain(programs)
             .chain(plugins)
-            .chain(computers)
             .chain(launchers.iter().map(launcher))
             .collect()
     }
@@ -363,7 +356,7 @@ fn waiting(config: &Config, settings: &Settings) -> impl Iterator<Item = String>
         shorten_at: _,
         programs: _,
         plugins: _,
-        computers: _,
+        unused: _,
         keys: _,
         launchers: _,
         approver: _,
@@ -454,7 +447,7 @@ async fn applied(shared: Shared) -> Result<ApplyConfigResponse, String> {
     if answer.mistakes.is_empty() {
         shared.plugins.read_again();
     }
-    // Nor what dials the computers it names.
+    // Nor what tells the other computers this one's name.
     shared.lines.settle();
     Ok(answer)
 }

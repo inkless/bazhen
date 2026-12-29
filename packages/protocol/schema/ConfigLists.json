@@ -34,6 +34,21 @@
       "maxItems": 20,
       "type": "array"
     },
+    "unused": {
+      "items": {
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "maxItems": 20,
+      "type": "array"
+    },
     "waiting": {
       "items": {
         "properties": {
@@ -56,7 +71,8 @@
   },
   "required": [
     "mistakes",
-    "waiting"
+    "waiting",
+    "unused"
   ],
   "type": "object"
 }

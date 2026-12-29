@@ -759,14 +759,11 @@ impl Listed {
             .http_only("/programs/{name}/stop", post(program_routes::stop))
             .http_only("/programs/{name}/try", post(program_routes::try_now))
             .http_only("/approver/try", post(program_routes::try_approver))
-            // The human connects one from the paired device that showed what ssh gets.
-            .http_only("/computers/{computer}/connect", post(computers::connect))
-            .http_only(
-                "/computers/{computer}/disconnect",
-                post(computers::disconnect),
-            )
-            .http_only("/computers/{computer}/retry", post(computers::retry))
-            .http_only("/computers/{computer}/forget", post(computers::forget))
+            // The human turns one on from the paired device that showed what ssh gets.
+            .http_only("/computers/{id}/connect", post(computers::connect))
+            .http_only("/computers/{id}/change", post(computers::change))
+            .http_only("/computers/{id}/disconnect", post(computers::disconnect))
+            .http_only("/computers/{id}/retry", post(computers::retry))
     }
 
     fn route(mut self, path: &'static str, reach: Reach, route: MethodRouter<Shared>) -> Self {
@@ -2178,10 +2175,10 @@ mod tests {
                 "/programs/{name}/stop",
                 "/programs/{name}/try",
                 "/approver/try",
-                "/computers/{computer}/connect",
-                "/computers/{computer}/disconnect",
-                "/computers/{computer}/retry",
-                "/computers/{computer}/forget",
+                "/computers/{id}/connect",
+                "/computers/{id}/change",
+                "/computers/{id}/disconnect",
+                "/computers/{id}/retry",
                 "/config/reload",
                 "/daemon/env/ask",
             ]

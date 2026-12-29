@@ -12,8 +12,8 @@
 //! way a client of the build before would misread.
 
 /// How many times the protocol has changed in a way its schema doesn't show.
-pub const REVISION: u32 = 13;
+pub const REVISION: u32 = 14;
 
 /// Why `REVISION` last moved.
-pub const REASON: &str =
-    "A paired browser may have the login shell asked again, at `/v1/daemon/env/ask`.";
+pub const REASON: &str = "`/v1/computers/:id/connect`, `change`, `disconnect` and `retry` name a computer by its own \
+     id, `change` turns nothing on, and `forget` is gone: `disconnect` forgets one that connects by itself.";

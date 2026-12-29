@@ -54,10 +54,6 @@
         {
           "const": "refused",
           "type": "string"
-        },
-        {
-          "const": "not_connected",
-          "type": "string"
         }
       ]
     },
@@ -93,14 +89,6 @@
         },
         {
           "const": "disconnected",
-          "type": "string"
-        },
-        {
-          "const": "removed",
-          "type": "string"
-        },
-        {
-          "const": "replaced",
           "type": "string"
         }
       ]

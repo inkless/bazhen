@@ -117,12 +117,6 @@ pub(crate) fn config_apply(daemon: &Daemon, out: &mut Out) -> Result<Exit, Faile
              Settings",
         );
     }
-    if any(&answer.applied, "computers.") {
-        out.line(
-            "Bazhen connects to another computer that is new or changed once you press Connect in \
-             Settings",
-        );
-    }
     if any(&answer.applied, "launchers.") {
         out.line("a launcher that changed starts nothing until you start it yourself");
     }

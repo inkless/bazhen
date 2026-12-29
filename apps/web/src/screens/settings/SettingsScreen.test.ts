@@ -225,7 +225,7 @@ describe("the settings screen", () => {
     expect([waiting, late, parts()]).toEqual([[], without, without]);
   });
 
-  it("has the computers of the desktop app just above those for messages, once the app told", async () => {
+  it("has one part for the computers, once the app told", async () => {
     const { bridge } = fakeBridge(desktopComputers());
     const views = { computers: computersBody([computerRow()]) };
     await open({}, { views, bridge: { ...bridge, listen: () => undefined } });
@@ -235,7 +235,7 @@ describe("the settings screen", () => {
     const all = parts();
     expect([untold, all.slice(all.indexOf("Computers"), all.indexOf("Devices"))]).toEqual([
       [],
-      ["Computers", "Messages to other computers"],
+      ["Computers"],
     ]);
   });
 

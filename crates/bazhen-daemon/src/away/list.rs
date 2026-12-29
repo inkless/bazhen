@@ -18,7 +18,7 @@ pub(crate) async fn list(State(shared): State<Shared>) -> Response {
     let mut computers: Vec<Computer> = match all(&shared).await {
         Ok(all) => all
             .into_iter()
-            .map(|(name, id)| computer(name, id.as_ref(), &connected))
+            .map(|(name, id)| computer(name, &id, &connected))
             .collect(),
         Err(err) => return internal(&err),
     };
@@ -26,8 +26,8 @@ pub(crate) async fn list(State(shared): State<Shared>) -> Response {
     axum::Json(ComputersResponse { computers }).into_response()
 }
 
-fn computer(name: ComputerName, id: Option<&HostId>, connected: &Connected) -> Computer {
-    let agents = id.and_then(|id| connected.agents(id)).map(|agents| {
+fn computer(name: ComputerName, id: &HostId, connected: &Connected) -> Computer {
+    let agents = connected.agents(id).map(|agents| {
         let agent = |AwayAgent { id, name }: &AwayAgent| ComputerAgent {
             id: id.clone(),
             name: name.clone(),
@@ -36,13 +36,13 @@ fn computer(name: ComputerName, id: Option<&HostId>, connected: &Connected) -> C
     });
     Computer {
         name,
-        connected: id.is_some_and(|id| connected.has(id)),
+        connected: connected.has(id),
         agents,
     }
 }
 
-/// Every other computer by its name here, with its id where one has answered.
-async fn all(shared: &Shared) -> Result<Vec<(ComputerName, Option<HostId>)>, String> {
+/// Every other computer by its name here, with its id.
+async fn all(shared: &Shared) -> Result<Vec<(ComputerName, HostId)>, String> {
     let (store, here) = (shared.store.clone(), super::called(shared));
     let read = move || Ok(store.reader()?.reads().computers_named(here)?.all());
     tokio::task::spawn_blocking(read)
@@ -85,7 +85,7 @@ pub(crate) async fn elsewhere(shared: &Shared, reference: &str) -> Option<Elsewh
         .await
         .ok()?
         .into_iter()
-        .filter(|(_, id)| id.as_ref().is_some_and(has))
+        .filter(|(_, id)| has(id))
         .map(|(name, _)| name)
         .collect();
     on.sort_by(|a, b| a.as_str().cmp(b.as_str()));

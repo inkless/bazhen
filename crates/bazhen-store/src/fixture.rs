@@ -198,6 +198,10 @@ const PAST_THE_GOLDEN: &[(&str, &str)] = &[
         "2026-12-28-computer-links-before",
         "keeps_every_computer_the_human_connected_as_it_was_before_an_entry_kept_the_one_before",
     ),
+    (
+        "2026-12-28-computer-links-by-id",
+        "drops_what_config_toml_named_and_forgets_the_computers_that_answered_there",
+    ),
 ];
 
 const MIGRATION_TESTS: &str = include_str!("migrations/tests.rs");

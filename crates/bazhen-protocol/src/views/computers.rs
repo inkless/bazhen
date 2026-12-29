@@ -34,10 +34,7 @@ pub struct ComputersView {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "ComputersFields", rename_all = "camelCase")]
 pub struct ComputersFields {
-    /// What is wrong with `[computers]` itself, rather than with one of its entries.
-    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
-    pub problem: Option<String>,
-    /// Whether the viewer may connect, disconnect and forget one, as only a paired device may.
+    /// Whether the viewer may turn messages with one on or off, as only a paired device may.
     pub may_act: bool,
     /// What another computer calls this one; none where nothing it says of itself makes a name.
     #[cfg_attr(
@@ -51,7 +48,7 @@ pub struct ComputersFields {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "ComputersLists", rename_all = "camelCase")]
 pub struct ComputersLists {
-    /// Those `config.toml` names, by name, then those that connect to this one by themselves.
+    /// Those the human connected, by name, then those that connect to this one by themselves.
     pub computers: Vec<ComputerRow>,
     /// Those that connected by themselves and weren't let in since the daemon started, the newest
     /// first.
@@ -59,16 +56,12 @@ pub struct ComputersLists {
     pub turned_away: Vec<TurnedAwayRow>,
 }
 
-/// How this computer stands with another: its entry can't be used; the human hasn't pressed Connect
-/// for it; or its `ssh` isn't what they pressed it for. Of one that counts: being connected to;
-/// connected; or not, for what `held` says, where there is something to say.
+/// How this computer stands with another: being connected to; connected; or not, for what `held`
+/// says, where there is something to say.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum ComputerState {
-    Unusable,
-    Unconfirmed,
-    Changed,
     Connecting,
     Connected,
     Away,
@@ -78,9 +71,10 @@ pub enum ComputerState {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "ComputerRow", rename_all = "camelCase")]
 pub struct ComputerRow {
-    pub id: String,
-    /// Its key in `config.toml`, or what one that connects by itself goes by here; none where such a
-    /// one can't be told by a name any more.
+    /// That computer's own.
+    pub id: HostId,
+    /// What the human connected it as, or what one that connects by itself goes by here; none where
+    /// such a one can't be told by a name any more.
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
     pub name: Option<String>,
     /// What agents write to it by, where that is another name than `name`.
@@ -89,20 +83,11 @@ pub struct ComputerRow {
         schemars(with = "crate::schema::Required<ComputerName>")
     )]
     pub called: Option<ComputerName>,
-    /// What stands for it after `ssh`; none for one that connects by itself, or where its entry
-    /// can't be read.
+    /// What stands for it after `ssh`; none for one that connects by itself.
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
     pub ssh: Option<String>,
     pub state: ComputerState,
-    /// Why its entry can't be used, where its state is `unusable`.
-    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
-    pub problem: Option<String>,
-    /// Whether the human's press of Connect still counts, so they can take it back.
-    pub is_connected_to: bool,
-    /// The computer that answered there, or that connects by itself; none until one has.
-    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<HostId>"))]
-    pub computer_id: Option<HostId>,
-    /// What that computer's host is called there.
+    /// What that computer's host is called there; none until it has answered.
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
     pub host: Option<String>,
     /// Why no line stands, where its state is `away` and this computer connects to it.
@@ -122,24 +107,6 @@ pub struct ComputerRow {
     pub since: Option<String>,
     /// How many messages wait here for it.
     pub waiting: u32,
-    /// Another Bazhen that answers there than the one connected, which the human can accept in its
-    /// place.
-    #[cfg_attr(
-        feature = "schema",
-        schemars(with = "crate::schema::Required<ComputerInstead>")
-    )]
-    pub instead: Option<ComputerInstead>,
-}
-
-/// A Bazhen that answers where another was connected, by what it says.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(remote = "ComputerInstead")]
-pub struct ComputerInstead {
-    pub id: HostId,
-    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
-    pub name: Option<String>,
-    pub host: String,
 }
 
 /// Why a computer that connected by itself wasn't let in: another goes by its name here, or it says
@@ -172,6 +139,5 @@ crate::object::objects!(
     ComputersFields,
     ComputersLists,
     ComputerRow,
-    ComputerInstead,
     TurnedAwayRow,
 );

@@ -441,6 +441,13 @@ fn check_cases(check: &str) -> Option<Vec<(&'static str, String, bool)>> {
             ("zeroWidth", r#""a\u200bb""#, true),
             ("loneSurrogate", r#""a\ud800b""#, true),
         ]),
+        "nameInACommand" => text(&[
+            ("plain", r#""Work Mac""#, true),
+            ("digit", r#""\u529e\u516c\u5ba4 2""#, true),
+            ("noLetter", r#""\u529e\u516c\u5ba4""#, false),
+            ("dashes", r#""--""#, false),
+            ("loneSurrogate", r#""a\ud800b""#, false),
+        ]),
         "noteText" => text(&[
             ("plain", r#""line\nnext\ttab""#, true),
             ("control", r#""a\u0007b""#, false),

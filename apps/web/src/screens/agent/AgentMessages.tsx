@@ -37,11 +37,7 @@ const UNTAKEN = {
   no_mail: "That agent takes no messages.",
   other: "The Bazhen there didn't take it.",
   disconnected:
-    "That computer was disconnected or forgotten while it waited here, so it may not have arrived.",
-  removed:
-    "That computer was taken out of config.toml while it waited here, so it may not have arrived.",
-  replaced:
-    "Another Bazhen was accepted in that computer's place while it waited here, so it may not have arrived.",
+    "Messages with that computer were turned off while it waited here, so it may not have arrived.",
 } as const satisfies Record<NonNullable<AgentMail["untaken"]>, string>;
 
 const who = ({ direction, otherLabel }: AgentMail) => {

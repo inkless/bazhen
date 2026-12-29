@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::ids::{AgentId, HostId};
+use crate::ids::AgentId;
 use crate::names::{AgentName, ComputerName};
 
 /// `GET /v1/computers`: every other computer that has a name to write to it by.
@@ -41,31 +41,55 @@ pub struct ComputerAgent {
     pub name: Option<AgentName>,
 }
 
-/// `POST /v1/computers/:name/connect`, from a paired device: `ssh` is the entry's as the human read
-/// it, and anything changed since is a conflict.
+/// `POST /v1/computers/:id/connect`, from a paired device: has the agents of that computer and of
+/// this one write to each other.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "ConnectComputerRequest")]
 pub struct ConnectComputerRequest {
+    /// What the person types after `ssh` to get there.
     #[cfg_attr(
         feature = "schema",
         schemars(regex(pattern = crate::remote::DESTINATION_PATTERN))
     )]
     pub ssh: String,
-    /// The Bazhen the human was shown that answers there in the place of the one connected, which
-    /// they accept.
+    /// What the person calls it. Agents write to it by what is left of this in a command, where it
+    /// says no name of its own.
+    #[cfg_attr(feature = "schema", schemars(length(min = 1, max = crate::daemon::COMPUTER_NAME_MAX), extend("x-bazhen-check" = "nameInACommand")))]
+    pub name: String,
+}
+
+/// `POST /v1/computers/:id/change`, from a paired device: changes how a computer messages are on with
+/// is reached, or what it is called here, each where it is given. It turns nothing on.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "ChangeComputerRequest")]
+pub struct ChangeComputerRequest {
+    /// As [`ConnectComputerRequest`]'s.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
         deserialize_with = "crate::nullable::optional"
     )]
-    #[cfg_attr(feature = "schema", schemars(with = "HostId"))]
-    pub accepts: Option<HostId>,
+    #[cfg_attr(
+        feature = "schema",
+        schemars(with = "String", regex(pattern = crate::remote::DESTINATION_PATTERN))
+    )]
+    pub ssh: Option<String>,
+    /// As [`ConnectComputerRequest`]'s.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::nullable::optional"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "String", length(min = 1, max = crate::daemon::COMPUTER_NAME_MAX), extend("x-bazhen-check" = "nameInACommand")))]
+    pub name: Option<String>,
 }
 
 crate::object::objects!(
     ComputersResponse,
     Computer,
     ComputerAgent,
+    ChangeComputerRequest,
     ConnectComputerRequest,
 );

@@ -105,7 +105,8 @@ Ctrl+Alt+1 to 9 go to the computer at that place, on a Mac ⌘⌥1 to 9. To chan
 up or down, or right-click it for Move up and Move down. This computer stays the first.
 
 **Computers** in this computer's Settings lists them all in the app: what you type after `ssh`
-for each, whether it can't be reached now, and Edit. Reorder puts buttons to move them there. It all
+for each, whether it can't be reached now, a switch that lets
+[agents write to each other](messages.md#an-agent-on-another-computer), and Edit. Reorder puts buttons to move them there. It all
 works by keyboard. `+` and Edit in the strip open the same windows there, so they show this computer.
 Where its page says that Bazhen isn't running, they wait until it runs. A window that is open as Bazhen
 stops is lost, with what you typed in it. Moving and removing in the strip work without Bazhen here.
@@ -117,7 +118,8 @@ Edit, which a right click in the strip has too, changes two things:
   `name` in its own `config.toml`. Leave it empty, and the app goes by that one again from the next
   connection on. A computer you never renamed follows its own name by itself.
 - **What you type after `ssh`.** The app connects first, and changes it only if the same Bazhen
-  answers there. Then its page stays paired and keeps its settings, and is loaded again. If another
+  answers there. Then its page stays paired and keeps its settings, and is loaded again, and messages
+  that are on go by the new `ssh` too. If another
   Bazhen answers, or none, the app says so and changes nothing.
 
 A red number counts what needs you on that computer, and the app's icon counts all of it. One that
@@ -147,6 +149,7 @@ a tap on a touch screen it doesn't yet.
 To remove one, press Remove computer… in its Edit, or right-click it in the strip. The app asks first,
 then forgets it, with all its page kept here, and takes itself off the list of devices there if that
 computer is reached just then. If it isn't, remove the app there too, in Settings under Devices.
+Messages between the agents there and here end too, where you had turned them on.
 
 **What stays apart.** Each computer's page has storage of its own here, and reaches its own Bazhen
 and no other address: not this computer's, not another's, not the web. This computer may still look

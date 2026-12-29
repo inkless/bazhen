@@ -343,6 +343,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/ChallengeResponse.json"),
     ),
     (
+        "ChangeComputerRequest.json",
+        include_str!("../../../../packages/protocol/schema/ChangeComputerRequest.json"),
+    ),
+    (
         "ChangeProjectFolderRequest.json",
         include_str!("../../../../packages/protocol/schema/ChangeProjectFolderRequest.json"),
     ),
@@ -411,10 +415,6 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/ComputerAgent.json"),
     ),
     (
-        "ComputerInstead.json",
-        include_str!("../../../../packages/protocol/schema/ComputerInstead.json"),
-    ),
-    (
         "ComputerName.json",
         include_str!("../../../../packages/protocol/schema/ComputerName.json"),
     ),
@@ -469,6 +469,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
     (
         "ConfigMistake.json",
         include_str!("../../../../packages/protocol/schema/ConfigMistake.json"),
+    ),
+    (
+        "ConfigUnused.json",
+        include_str!("../../../../packages/protocol/schema/ConfigUnused.json"),
     ),
     (
         "ConfigView.json",

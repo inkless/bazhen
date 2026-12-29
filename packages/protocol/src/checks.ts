@@ -97,6 +97,12 @@ export const shellName = check(
   (name: string) => showable(name),
 );
 
+/** What a person calls a computer, of which a command can hold something: `computer_name`'s rule. */
+export const nameInACommand = check(
+  "a name has a letter from a to z or a digit, for agents to write to it by",
+  (name: string) => /[A-Za-z0-9]/.test(name) && !hasLoneSurrogate(name),
+);
+
 /** A command line the user kept in their history, which one starting with a space isn't. */
 export const commandLineInHistory = check(
   "a line starting with a space is kept out of history, so it isn't kept",

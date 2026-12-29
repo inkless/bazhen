@@ -24,7 +24,6 @@ import { type ThemeOutcome, useThemeChoice } from "../../subjects/theme.ts";
 import { failureOf } from "../needs-you/NeedRowView.tsx";
 import { ConfigFile } from "./ConfigFile.tsx";
 import { Devices } from "./Devices.tsx";
-import { MessageComputers } from "./MessageComputers.tsx";
 import { OtherComputers } from "./OtherComputers.tsx";
 import { Programs } from "./Programs.tsx";
 import { PresetList } from "./PresetList.tsx";
@@ -65,7 +64,6 @@ export function SettingsScreen({ size }: { readonly size: SizeClass }) {
             <PresetList read={presets} />
             <Programs />
             <OtherComputers />
-            <MessageComputers />
             <Devices {...devices} />
             <p>The settings below are kept in this browser, and each device has its own.</p>
             {!isKept && (

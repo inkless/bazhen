@@ -8,6 +8,8 @@ import { appComputers } from "../../host/app-computers.ts";
 import { fakeHost } from "../../host/host.fixture.ts";
 import { HostContext } from "../../host/hooks.ts";
 import type { Host } from "../../host/host.ts";
+import { computersBody } from "../../subjects/computers.fixture.ts";
+import { fakeSubjects } from "../../subjects/subjects.fixture.ts";
 import { OtherComputers } from "./OtherComputers.tsx";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -22,9 +24,9 @@ function draw(computers: Host["computers"]) {
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   roots.push(root);
   const host = { ...fakeHost().host, computers };
-  act(() =>
-    root.render(createElement(HostContext, { value: host }, createElement(OtherComputers))),
-  );
+  const { Provide } = fakeSubjects(undefined, () => ({ body: computersBody([]) }));
+  const section = createElement(Provide, null, createElement(OtherComputers));
+  act(() => root.render(createElement(HostContext, { value: host }, section)));
 }
 const BOX = desktopComputer("box", { name: "dev box", destination: "me@my-box" });
 const MAC = desktopComputer("mac", { name: "Mac", destination: "my-mac" });

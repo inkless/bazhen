@@ -35,7 +35,9 @@ const ready = (data: ConfigFile) => ["config", { status: "ready", stale: false, 
 describe("useConfigFile", () => {
   it("holds where each mistake is and what waits for a restart, with how many there are", () => {
     const mistake = { line: 12, setting: "memory.remind_at" };
-    const body = configBody([mistake], ["daemon.port"], { mistakeCount: 21, waitingCount: 22 });
+    const body = configBody([mistake], ["daemon.port"], { mistakeCount: 21, waitingCount: 22 }, [
+      "computers",
+    ]);
     expect(read(body)).toEqual(
       ready({
         unread: false,
@@ -43,12 +45,13 @@ describe("useConfigFile", () => {
         mistakeCount: 21,
         waiting: [{ id: "0", setting: "daemon.port" }],
         waitingCount: 22,
+        unused: ["computers"],
       }),
     );
   });
 
   it("says a file couldn't be read", () => {
-    const none = { mistakes: [], mistakeCount: 0, waiting: [], waitingCount: 0 };
+    const none = { mistakes: [], mistakeCount: 0, waiting: [], waitingCount: 0, unused: [] };
     expect(read(configBody([], [], { unread: true }))).toEqual(ready({ unread: true, ...none }));
   });
 
@@ -64,6 +67,7 @@ describe("useConfigFile", () => {
           { id: "1", setting: "daemon.web_port" },
         ],
         waitingCount: 2,
+        unused: [],
       }),
     );
   });

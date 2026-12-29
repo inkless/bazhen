@@ -48,26 +48,13 @@ pub struct OtherComputer {
     pub host: String,
 }
 
-/// A computer the human connected from here.
+/// A computer the human turned messages on for here.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ComputerLink {
+    /// The computer's own: nothing else that answers at `destination` is taken for it.
+    pub id: HostId,
     pub name: ComputerName,
     pub destination: String,
-    /// The computer that answered; none until one has.
-    pub computer: Option<HostId>,
-    /// The one that answered before `destination` was another; none once one has answered since.
-    pub before: Option<HostId>,
-    /// Another that answered there since and was refused, as its Bazhen may be a new one, or that is
-    /// known here by another way: the human can accept it ([`Writer::connect_computer`]).
-    pub instead: Option<OtherComputer>,
-}
-
-impl ComputerLink {
-    /// The computer it leads to, or led to before its destination was another.
-    #[must_use]
-    pub fn led_to(&self) -> Option<&HostId> {
-        self.computer.as_ref().or(self.before.as_ref())
-    }
 }
 
 /// Why a computer that connected by itself has no name here.
@@ -83,12 +70,8 @@ pub enum Unnamed {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Named {
     Computer(HostId, ComputerName),
-    /// The human connected it as `on`, and nothing has answered there yet.
-    NeverReached {
-        on: ComputerName,
-        /// A computer that connected by itself and goes by that name.
-        by_itself: Option<HostId>,
-    },
+    /// The human connected it as this, and it hasn't answered yet.
+    NeverReached(ComputerName),
     /// Nothing; these are the names there are.
     Nothing(Vec<ComputerName>),
 }
@@ -104,21 +87,22 @@ pub struct Computers {
 
 impl Computers {
     fn link_to(&self, id: &HostId) -> Option<&ComputerLink> {
-        self.links
-            .iter()
-            .find(|link| link.computer.as_ref() == Some(id))
+        self.links.iter().find(|link| link.id == *id)
     }
 
-    /// The computer that `link` led to and no other link does, where `id`, another, answers there now.
-    #[must_use]
-    pub fn left_by(&self, link: &ComputerLink, id: &HostId) -> Option<&HostId> {
-        let old = link.led_to()?;
-        let mut others = self.links.iter().filter(|other| !other.name.is(&link.name));
-        let is_left = old != id && !others.any(|other| other.computer.as_ref() == Some(old));
-        self.known
-            .iter()
-            .map(|known| &known.id)
-            .find(|known| is_left && *known == old)
+    fn known(&self, id: &HostId) -> Option<&OtherComputer> {
+        self.known.iter().find(|computer| computer.id == *id)
+    }
+
+    /// Whether another computer than `id`, or this one, goes by `name`, or was connected as it.
+    fn is_taken(&self, name: &ComputerName, id: &HostId) -> bool {
+        let mut others = self.known.iter().filter(|other| other.id != *id);
+        self.here.as_ref().is_some_and(|here| here.is(name))
+            || self
+                .links
+                .iter()
+                .any(|link| link.id != *id && link.name.is(name))
+            || others.any(|other| self.called(other).is_ok_and(|called| called.is(name)))
     }
 
     /// The name `computer` said it has, else what the human connected it as, else its host's.
@@ -131,22 +115,11 @@ impl Computers {
             .or_else(|| computer_name(computer.host.split('.').next().unwrap_or_default()))
     }
 
-    /// Whether the computer `id`, which answers at `link` for the first time, is known here already
-    /// by another way: the human connected it as another, or it connects by itself. Not where only
-    /// what `link` is reached by changed.
-    #[must_use]
-    pub fn is_known_elsewhere(&self, link: &ComputerLink, id: &HostId) -> bool {
-        link.computer.is_none()
-            && link.before.as_ref() != Some(id)
-            && self.known.iter().any(|computer| computer.id == *id)
-    }
-
     /// What `computer` goes by here. What the human connected it as is always its own, and it goes by
     /// what it says it is called where that is no other's: not this computer's own, the name of none
-    /// the human connected, nor what any other known one says. A computer that connected by itself has only what it says, and
-    /// that must be nobody's: neither this computer's, nor the name of one the human connected, which
-    /// answered there, nor what any other known one says it is called. It keeps a name it had first: one the
-    /// human connected that says it later goes by what they connected it as.
+    /// the human connected, nor what any other known one says. A computer that connected by itself has
+    /// only what it says, and that must be nobody's in the same way. It keeps a name it had first: one
+    /// the human connected that says it later goes by what they connected it as.
     ///
     /// # Errors
     ///
@@ -155,12 +128,8 @@ impl Computers {
         let link = self.link_to(&computer.id).map(|link| &link.name);
         let own = self.own_name(computer);
         let taken = |own: &ComputerName| {
-            let connected = self.links.iter().any(|other| {
-                other.computer.as_ref() != Some(&computer.id)
-                    // One nothing answered at keeps out no computer that connected by itself.
-                    && (link.is_some() || other.computer.is_some())
-                    && other.name.is(own)
-            });
+            let mut links = self.links.iter();
+            let connected = links.any(|other| other.id != computer.id && other.name.is(own));
             let says =
                 |other: &OtherComputer| self.own_name(other).is_some_and(|name| name.is(own));
             // It is known by that name already: nobody had it as it was let in.
@@ -191,25 +160,25 @@ impl Computers {
     ///
     /// [`Unnamed`], as [`Computers::called`]; one that isn't known has no name.
     pub fn called_by_id(&self, id: &HostId) -> Result<ComputerName, Unnamed> {
-        let known = self.known.iter().find(|computer| computer.id == *id);
-        self.called(known.ok_or(Unnamed::Nameless)?)
+        self.called(self.known(id).ok_or(Unnamed::Nameless)?)
     }
 
-    /// Every other computer there is a name to write to it by, each once, with its id where one has
-    /// answered.
-    #[must_use]
-    pub fn all(&self) -> Vec<(ComputerName, Option<HostId>)> {
-        let mut all: Vec<(ComputerName, Option<HostId>)> = self
-            .known
+    /// Those the human connected that haven't answered yet, or not since they were connected again.
+    fn unreached(&self) -> impl Iterator<Item = &ComputerLink> {
+        self.links
             .iter()
-            .filter_map(|computer| Some((self.called(computer).ok()?, Some(computer.id.clone()))))
-            .collect();
-        for link in self.links.iter().filter(|link| link.computer.is_none()) {
-            if !all.iter().any(|(name, _)| name.is(&link.name)) {
-                all.push((link.name.clone(), None));
-            }
-        }
-        all
+            .filter(|link| self.known(&link.id).is_none())
+    }
+
+    /// Every other computer there is a name to write to it by, each once, with its id.
+    #[must_use]
+    pub fn all(&self) -> Vec<(ComputerName, HostId)> {
+        let known = self.known.iter();
+        let known = known.filter_map(|of| Some((self.called(of).ok()?, of.id.clone())));
+        let unreached = self
+            .unreached()
+            .map(|link| (link.name.clone(), link.id.clone()));
+        known.chain(unreached).collect()
     }
 
     /// The computer `name` names: what the human connected counts first, as the rest is each
@@ -217,23 +186,12 @@ impl Computers {
     #[must_use]
     pub fn named(&self, name: &ComputerName) -> Named {
         if let Some(link) = self.links.iter().find(|link| link.name.is(name)) {
-            let known = self
-                .known
-                .iter()
-                .find(|c| Some(&c.id) == link.computer.as_ref());
-            return match known {
+            return match self.known(&link.id) {
                 Some(computer) => {
                     let called = self.called(computer).unwrap_or_else(|_| link.name.clone());
-                    Named::Computer(computer.id.clone(), called)
+                    Named::Computer(link.id.clone(), called)
                 }
-                None => Named::NeverReached {
-                    on: link.name.clone(),
-                    by_itself: self
-                        .known
-                        .iter()
-                        .find(|c| self.called(c).is_ok_and(|called| called.is(name)))
-                        .map(|c| c.id.clone()),
-                },
+                None => Named::NeverReached(link.name.clone()),
             };
         }
         let mut names = Vec::new();
@@ -246,8 +204,7 @@ impl Computers {
             }
             names.push(called);
         }
-        let unreached = self.links.iter().filter(|link| link.computer.is_none());
-        names.extend(unreached.map(|link| link.name.clone()));
+        names.extend(self.unreached().map(|link| link.name.clone()));
         Named::Nothing(names)
     }
 }
@@ -438,28 +395,12 @@ impl Reads<'_> {
     /// `SQLite`'s, or a stored row that doesn't read as the protocol's.
     pub fn computer_links(self) -> rusqlite::Result<Vec<ComputerLink>> {
         self.0
-            .prepare(
-                "SELECT name, destination, computer_id, instead_id, instead_name, instead_host,
-                   before_id
-                 FROM computer_links ORDER BY name",
-            )?
+            .prepare("SELECT id, name, destination FROM computer_links ORDER BY name")?
             .query_map((), |row| {
-                let (answered, instead, before): (Option<String>, Option<String>, Option<String>) =
-                    (row.get(2)?, row.get(3)?, row.get(6)?);
                 Ok(ComputerLink {
-                    name: computer(row, 0)?,
-                    destination: row.get(1)?,
-                    computer: answered.map(|_| host(row, 2)).transpose()?,
-                    before: before.map(|_| host(row, 6)).transpose()?,
-                    instead: instead
-                        .map(|_| {
-                            Ok::<_, rusqlite::Error>(OtherComputer {
-                                id: host(row, 3)?,
-                                name: row.get(4)?,
-                                host: row.get(5)?,
-                            })
-                        })
-                        .transpose()?,
+                    id: host(row, 0)?,
+                    name: computer(row, 1)?,
+                    destination: row.get(2)?,
                 })
             })?
             .collect()
@@ -719,121 +660,110 @@ impl Reads<'_> {
     }
 }
 
-/// What the human's press of Connect came to.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// What the human's press that turns messages with a computer on came to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Connected {
-    /// It counts. `gave_up`: the messages that waited for the computer connected before, which
-    /// another took the place of.
-    Yes { gave_up: Vec<MessageId> },
-    /// Another computer was refused there last than the one the human was shown, or none.
-    NotShown,
+    /// It counts.
+    Yes,
+    /// It is this computer.
+    Itself,
+    /// It connects to this computer by itself, or did and wasn't forgotten.
+    ByItself,
+    /// Another computer, or this one, goes by that name here.
+    NameTaken,
+    /// It was to be changed, and messages with it are off.
+    Off,
 }
 
 impl Writer<'_> {
-    /// Records that the human connected `destination` as `name`. One connected elsewhere before is
-    /// another computer now, until something answers there. With `accepts`, the link is to that
-    /// computer from now on, which was refused there and which the human was shown, and what waits
-    /// for the one before is given up: that one's agents were others.
+    /// Records that the human connected `link`. This computer goes by `here`.
     ///
     /// # Errors
     ///
-    /// The append's.
+    /// `SQLite`'s, or a stored row that doesn't read as the protocol's.
     pub fn connect_computer(
         &self,
-        name: &ComputerName,
-        destination: &str,
-        accepts: Option<&HostId>,
-    ) -> Result<Connected, AppendError> {
-        let links = self.reads().computer_links()?;
-        let before = links
-            .into_iter()
-            .find(|link| link.name.is(name) && link.destination == destination);
-        let accepted = match accepts {
-            None => None,
-            Some(id) => {
-                let refused = before.as_ref().and_then(|link| link.instead.clone());
-                match refused.filter(|refused| refused.id == *id) {
-                    None => return Ok(Connected::NotShown),
-                    refused => refused,
-                }
-            }
-        };
+        link: &ComputerLink,
+        here: Option<ComputerName>,
+    ) -> rusqlite::Result<Connected> {
+        let computers = self.reads().computers_named(here)?;
+        if self.reads().host_id()? == link.id {
+            return Ok(Connected::Itself);
+        }
+        if computers.link_to(&link.id).is_none() && computers.known(&link.id).is_some() {
+            return Ok(Connected::ByItself);
+        }
+        if computers.is_taken(&link.name, &link.id) {
+            return Ok(Connected::NameTaken);
+        }
         self.connection().execute(
-            "INSERT INTO computer_links (name, destination, connected_at) VALUES (?1, ?2, ?3)
-             ON CONFLICT (name) DO UPDATE SET connected_at = excluded.connected_at,
-               name = excluded.name,
-               before_id = iif(destination = excluded.destination, before_id,
-                 coalesce(computer_id, before_id)),
-               computer_id = iif(destination = excluded.destination, computer_id, NULL),
-               instead_id = iif(destination = excluded.destination, instead_id, NULL),
-               instead_name = iif(destination = excluded.destination, instead_name, NULL),
-               instead_host = iif(destination = excluded.destination, instead_host, NULL),
-               destination = excluded.destination",
-            (name.as_str(), destination, crate::now()),
+            "INSERT INTO computer_links (id, name, destination, connected_at) VALUES (?, ?, ?, ?)
+             ON CONFLICT (id) DO UPDATE SET name = excluded.name,
+               destination = excluded.destination, connected_at = excluded.connected_at",
+            (
+                link.id.as_str(),
+                link.name.as_str(),
+                &link.destination,
+                crate::now(),
+            ),
         )?;
-        let gave_up = match accepted {
-            None => Vec::new(),
-            Some(computer) => {
-                self.computer_greeted(&computer)?;
-                self.link_answered(name, &computer.id)?
-            }
-        };
-        Ok(Connected::Yes { gave_up })
+        Ok(Connected::Yes)
     }
 
-    /// Takes back that the human connected `name`, and gives up what waits for the computer that
-    /// answered there, or did before its destination was another, for `why`; answers those messages, or none where nothing was connected so.
+    /// Has the computer `id`, where the human connected it, be reached by `destination` or named `name`,
+    /// each where given: what waits for it goes on waiting. This computer goes by `here`.
     ///
     /// # Errors
     ///
-    /// The append's.
-    pub fn disconnect_computer(
+    /// `SQLite`'s, or a stored row that doesn't read as the protocol's.
+    pub fn change_computer(
         &self,
-        name: &ComputerName,
-        why: AwayRefused,
-    ) -> Result<Option<Vec<MessageId>>, AppendError> {
-        let links = self.reads().computer_links()?;
-        let Some(link) = links.into_iter().find(|link| link.name.is(name)) else {
-            return Ok(None);
-        };
+        id: &HostId,
+        destination: Option<&str>,
+        name: Option<&ComputerName>,
+        here: Option<ComputerName>,
+    ) -> rusqlite::Result<Connected> {
+        let computers = self.reads().computers_named(here)?;
+        if computers.link_to(id).is_none() {
+            return Ok(Connected::Off);
+        }
+        if name.is_some_and(|name| computers.is_taken(name, id)) {
+            return Ok(Connected::NameTaken);
+        }
         self.connection().execute(
-            "DELETE FROM computer_links WHERE name = ?",
-            [link.name.as_str()],
+            "UPDATE computer_links SET destination = coalesce(?, destination), name = coalesce(?, name)
+             WHERE id = ?",
+            (destination, name.map(ComputerName::as_str), id.as_str()),
         )?;
-        let gave_up = link
-            .led_to()
-            .map_or_else(|| Ok(Vec::new()), |id| self.leave(id, why))?;
-        Ok(Some(gave_up))
+        Ok(Connected::Yes)
     }
 
-    /// Forgets the computer `id`, which dialled in by itself, and gives up what waits for it;
-    /// answers those messages, or none for one that isn't known, or that the human connected.
+    /// Takes back that the human connected the computer `id`, or forgets it where it connected by
+    /// itself, and gives up what waits for it; answers those messages, or none where it is neither.
     ///
     /// # Errors
     ///
     /// The append's.
-    pub fn forget_computer(&self, id: &HostId) -> Result<Option<Vec<MessageId>>, AppendError> {
+    pub fn disconnect_computer(&self, id: &HostId) -> Result<Option<Vec<MessageId>>, AppendError> {
         let computers = self.reads().computers()?;
-        let is_known = computers.known.iter().any(|computer| computer.id == *id);
-        if !is_known || computers.link_to(id).is_some() {
+        if computers.link_to(id).is_none() && computers.known(id).is_none() {
             return Ok(None);
         }
-        self.leave(id, AwayRefused::Disconnected).map(Some)
+        self.connection()
+            .execute("DELETE FROM computer_links WHERE id = ?", [id.as_str()])?;
+        self.leave(id).map(Some)
     }
 
     /// Has the computer `id` go by no name here until it greets again, and gives up each message
-    /// that waits for it, for `why`. One the human connected by another name too stays as it is.
-    fn leave(&self, id: &HostId, why: AwayRefused) -> Result<Vec<MessageId>, AppendError> {
-        if self.reads().computers()?.link_to(id).is_some() {
-            return Ok(Vec::new());
-        }
+    /// that waits for it.
+    fn leave(&self, id: &HostId) -> Result<Vec<MessageId>, AppendError> {
         self.connection().execute(
             "UPDATE computers SET forgotten_at = ? WHERE id = ?",
             (crate::now(), id.as_str()),
         )?;
         let waiting = self.reads().away_unsaid(id)?;
         for message in &waiting {
-            self.away_untaken(id, message, why)?;
+            self.away_untaken(id, message, AwayRefused::Disconnected)?;
         }
         Ok(waiting)
     }
@@ -878,56 +808,6 @@ impl Writer<'_> {
                 &computer.name,
                 &computer.host,
                 crate::now(),
-            ),
-        )?;
-        Ok(())
-    }
-
-    /// Records that `computer`, which greeted already, answered where the human connected `link`, and
-    /// gives up what waits for another that link led to before, whose agents were others; answers
-    /// those messages.
-    ///
-    /// # Errors
-    ///
-    /// The append's.
-    pub fn link_answered(
-        &self,
-        link: &ComputerName,
-        computer: &HostId,
-    ) -> Result<Vec<MessageId>, AppendError> {
-        let computers = self.reads().computers()?;
-        let of = computers.links.iter().find(|of| of.name.is(link));
-        let left = of.and_then(|of| computers.left_by(of, computer));
-        self.connection().execute(
-            "UPDATE computer_links SET computer_id = ?, before_id = NULL, instead_id = NULL,
-               instead_name = NULL, instead_host = NULL WHERE name = ?",
-            (computer.as_str(), link.as_str()),
-        )?;
-        left.map_or_else(
-            || Ok(Vec::new()),
-            |left| self.leave(left, AwayRefused::Replaced),
-        )
-    }
-
-    /// Records that `computer` answered at `link` and was refused: the human connected another there,
-    /// or this one is known here by another way.
-    ///
-    /// # Errors
-    ///
-    /// `SQLite`'s.
-    pub fn link_answered_by_another(
-        &self,
-        link: &ComputerName,
-        computer: &OtherComputer,
-    ) -> rusqlite::Result<()> {
-        self.connection().execute(
-            "UPDATE computer_links SET instead_id = ?, instead_name = ?, instead_host = ?
-             WHERE name = ?",
-            (
-                computer.id.as_str(),
-                &computer.name,
-                &computer.host,
-                link.as_str(),
             ),
         )?;
         Ok(())

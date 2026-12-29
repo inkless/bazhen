@@ -1,4 +1,5 @@
 import {
+  type ChangeComputerRequest,
   ComputerRow,
   ComputersFields,
   type ConnectComputerRequest,
@@ -15,9 +16,7 @@ export type { ComputerRow, TurnedAwayRow };
 
 /** The other computers whose agents exchange messages with those here, as the daemon serves them. */
 export interface Computers {
-  /** Why the whole table in config.toml can't be used; null when it can. */
-  readonly problem: string | null;
-  /** Whether this device may connect, disconnect and forget one. */
+  /** Whether this device may turn messages with one on and off. */
   readonly mayAct: boolean;
   /** What another computer calls this one, or null. */
   readonly calledThere: string | null;
@@ -44,7 +43,6 @@ export function useComputers(): Async<Computers> {
     (body: ViewBody): Computers => {
       const read = fields(body.fields);
       return {
-        problem: read?.problem ?? null,
         mayAct: read?.mayAct ?? false,
         calledThere: read?.calledThere ?? null,
         computers: (body.lists.computers ?? []).flatMap((raw) => row(raw) ?? []),
@@ -56,18 +54,15 @@ export function useComputers(): Async<Computers> {
   return useView(REF, select);
 }
 
-/** What the person can do about another computer. Each rejects with a ProblemError. */
+/** What the person can do about another computer, by its id. Each rejects with a ProblemError. */
 export interface ComputerActions {
-  /**
-   * Connects the one config.toml names `name`, by `ssh` as the person read it; a conflict when that
-   * changed since. `accepts` is the id of another Bazhen that answers there, taken in its place.
-   */
-  readonly connect: (name: string, ssh: string, accepts?: string) => Promise<void>;
-  /** Ends the connection, and gives up the messages that wait. */
-  readonly disconnect: (name: string) => Promise<void>;
-  readonly retry: (name: string) => Promise<void>;
-  /** Forgets one that connected by itself, by its id. */
-  readonly forget: (id: string) => Promise<void>;
+  /** Turns messages with it on, over the `ssh` and by the name the person sees. */
+  readonly connect: (id: string, by: ConnectComputerRequest) => Promise<void>;
+  /** Has those that are on go by another `ssh` or name from now on; it turns none on. */
+  readonly change: (id: string, to: ChangeComputerRequest) => Promise<void>;
+  /** Turns them off, and gives up those that wait. */
+  readonly disconnect: (id: string) => Promise<void>;
+  readonly retry: (id: string) => Promise<void>;
 }
 
 /** The daemon answers each with no body. */
@@ -76,16 +71,13 @@ const nothing = { parse: () => undefined };
 export function useComputerActions(): ComputerActions {
   const { client } = useStores();
   return useMemo(() => {
-    const act = (of: string, verb: string, body: object = {}) =>
-      client.act(`/v1/computers/${encodeURIComponent(of)}/${verb}`, body, client.newKey(), nothing);
+    const act = (id: string, verb: string, body: object = {}) =>
+      client.act(`/v1/computers/${encodeURIComponent(id)}/${verb}`, body, client.newKey(), nothing);
     return {
-      connect: (name, ssh, accepts) => {
-        const asked: ConnectComputerRequest = accepts === undefined ? { ssh } : { ssh, accepts };
-        return act(name, "connect", asked);
-      },
-      disconnect: (name) => act(name, "disconnect"),
-      retry: (name) => act(name, "retry"),
-      forget: (id) => act(id, "forget"),
+      connect: (id, by) => act(id, "connect", by),
+      change: (id, to) => act(id, "change", to),
+      disconnect: (id) => act(id, "disconnect"),
+      retry: (id) => act(id, "retry"),
     };
   }, [client]);
 }

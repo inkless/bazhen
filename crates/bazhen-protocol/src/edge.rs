@@ -16,8 +16,9 @@ use crate::agents::{
     PinAgentRequest, REMOTE_FOLDER_MAX, RelaunchAgentRequest, RenameAgentRequest,
     RespawnAgentRequest, RestartAgentRequest, SignalAgentRequest, is_remote_session,
 };
-use crate::computers::ConnectComputerRequest;
-use crate::daemon::EnvRefreshRequest;
+use crate::away::computer_name;
+use crate::computers::{ChangeComputerRequest, ConnectComputerRequest};
+use crate::daemon::{COMPUTER_NAME_MAX, EnvRefreshRequest};
 use crate::ids::kind::Task;
 use crate::mail::{
     AnswerAttentionRequest, DismissAttentionRequest, HookAck, HookRequest,
@@ -718,12 +719,36 @@ impl EdgeCheck for ConfirmProgramRequest {
 
 impl EdgeCheck for ConnectComputerRequest {
     fn checked(self) -> Result<Self, Refused> {
-        holds(
-            is_destination(&self.ssh),
-            "ssh is what stands for a computer after ssh",
-        )?;
+        reaches_a_computer(&self.ssh)?;
+        calls_a_computer(&self.name)?;
         Ok(self)
     }
+}
+
+impl EdgeCheck for ChangeComputerRequest {
+    fn checked(self) -> Result<Self, Refused> {
+        self.ssh.as_deref().map_or(Ok(()), reaches_a_computer)?;
+        self.name.as_deref().map_or(Ok(()), calls_a_computer)?;
+        Ok(self)
+    }
+}
+
+fn reaches_a_computer(ssh: &str) -> Result<(), Refused> {
+    holds(
+        is_destination(ssh),
+        "ssh is what stands for a computer after ssh",
+    )
+}
+
+fn calls_a_computer(name: &str) -> Result<(), Refused> {
+    holds(
+        chars(name) <= COMPUTER_NAME_MAX,
+        "name is at most 64 characters",
+    )?;
+    holds(
+        computer_name(name).is_some(),
+        "a name has a letter from a to z or a digit, for agents to write to it by",
+    )
 }
 
 impl EdgeCheck for SwitchApproverRequest {
@@ -1912,6 +1937,27 @@ mod tests {
             let points = key.chars().count();
             prop_assert_eq!(taken.is_ok(), (1..=200).contains(&points), "{} code points", points);
             prop_assert!(taken.as_ref().ok().is_none_or(settled));
+        }
+    }
+
+    #[test]
+    fn a_computer_is_connected_by_what_ssh_takes_and_a_name_a_command_can_hold() {
+        let asks = |ssh: &str, name: &str| {
+            let body = serde_json::json!({ "ssh": ssh, "name": name }).to_string();
+            let connects = edge::<ConnectComputerRequest>(body.as_bytes()).is_ok();
+            let changes = edge::<ChangeComputerRequest>(body.as_bytes()).is_ok();
+            assert_eq!(connects, changes, "{body}");
+            connects
+        };
+        let longest = "m".repeat(COMPUTER_NAME_MAX);
+        for name in ["Work Mac", "办公室 2", &longest] {
+            assert!(asks("me@mac", name), "{name}");
+        }
+        for name in ["", "办公室", "--", &format!("{longest}m")] {
+            assert!(!asks("me@mac", name), "{name}");
+        }
+        for ssh in ["", "my mac", "-oProxyCommand=x"] {
+            assert!(!asks(ssh, "mac"), "{ssh}");
         }
     }
 }

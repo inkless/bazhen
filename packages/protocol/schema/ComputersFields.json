@@ -16,16 +16,9 @@
     },
     "mayAct": {
       "type": "boolean"
-    },
-    "problem": {
-      "type": [
-        "string",
-        "null"
-      ]
     }
   },
   "required": [
-    "problem",
     "mayAct",
     "calledThere"
   ],

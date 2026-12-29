@@ -197,6 +197,15 @@ const BUILDS_ON: &[(&str, &str)] = &[
     ("2026-12-28-computers-forgotten", "2026-12-28-mail-away"),
     ("2026-12-28-away-sent-by-agent", "2026-12-28-mail-away"),
     ("2026-12-28-computer-links-before", "2026-12-28-mail-away"),
+    ("2026-12-28-computer-links-by-id", "2026-12-28-mail-away"),
+    (
+        "2026-12-28-computer-links-by-id",
+        "2026-12-28-computers-forgotten",
+    ),
+    (
+        "2026-12-28-computer-links-by-id",
+        "2026-12-28-computer-links-before",
+    ),
 ];
 
 /// The shape of a database that ran `migrations`, with `last`, if given, run after all the others

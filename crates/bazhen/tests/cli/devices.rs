@@ -269,11 +269,6 @@ fn config_apply_says_what_counts_now_and_what_waits_or_what_is_wrong() -> Res<()
         apply(&["launchers.gate"], &[], &[])?,
         done(&format!("counts now: launchers.gate\n{launcher}"))
     );
-    let computer = "Bazhen connects to another computer that is new or changed once you press Connect in Settings\n";
-    assert_eq!(
-        apply(&["computers.mac"], &[], &[])?,
-        done(&format!("counts now: computers.mac\n{computer}"))
-    );
     assert_eq!(
         apply(&["memory.remind_at"], &[], &[])?,
         done("counts now: memory.remind_at\n")
