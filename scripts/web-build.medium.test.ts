@@ -277,6 +277,13 @@ describe("apps/web's build, for what an agent changed", () => {
     expect(licences).toMatch(/^@shikijs\/langs \S+ \(MIT\)\n\nMIT License\n/m);
     expect(licences).toMatch(/^react \S+ \(MIT\)\n\nMIT License\n/m);
   });
+
+  it("ships the licences of the icons and colours it has from others", () => {
+    const { licences } = built("web");
+    expect(licences).toMatch(/^The icons \(design\/icons\)\n\nISC License\n/m);
+    expect(licences).toMatch(/^The colours of solarized \S+\n\nCopyright \(c\) 2011 Ethan/m);
+    expect(licences).toMatch(/^The colours of gruvbox \S+\n\nGruvbox, by Pavel Pertsev/m);
+  });
 });
 
 it.each([

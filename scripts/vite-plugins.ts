@@ -8,6 +8,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { filesHash } from "@bazhen/protocol/id";
 import type { Plugin, ProxyOptions } from "vite";
+import { copiedLicences, packageLicence } from "./page-licences.ts";
 import { packed } from "./page-pack.ts";
 import { answer, refuseUpgrade, servesHere } from "./vite-loopback.ts";
 import { isClosedSocketError } from "./vite-proxy-log.ts";
@@ -138,20 +139,10 @@ export const packageOf = (module: string): string | null =>
 /** What the build names the licences it ships. */
 export const LICENCES = "licences.txt";
 
-/** A package's name, version and licence, with its licence's text if it comes with one. */
-async function licenceOf(folder: string): Promise<string> {
-  const made: unknown = JSON.parse(await readFile(join(folder, "package.json"), "utf8"));
-  const [name, version, licence = "no licence named"] = ["name", "version", "license"].map(
-    (key): unknown => Reflect.get(Object(made), key),
-  );
-  const files = (await readdir(folder)).filter((file) => /^(?:licen[cs]e|notice)\b/i.test(file));
-  const texts = await Promise.all(
-    files.toSorted().map((file) => readFile(join(folder, file), "utf8")),
-  );
-  return [`${String(name)} ${String(version)} (${String(licence)})`, ...texts].join("\n\n").trim();
-}
-
-/** Ships, as `LICENCES`, the licence of each package with code in the build, as they ask. */
+/**
+ * Ships, as `LICENCES`, the licence of each package with code in the build, and of the icons and
+ * colours copied from others, as they ask. A licence that isn't allowed stops the build.
+ */
 export const shipLicences = (): Plugin => ({
   name: "bazhen:licences",
   apply: "build",
@@ -160,8 +151,9 @@ export const shipLicences = (): Plugin => ({
       out.type === "chunk" ? out.moduleIds : [],
     );
     const folders = new Set(modules.flatMap((module) => packageOf(module) ?? []));
-    const licences = await Promise.all([...folders].map(licenceOf));
-    const source = `${[...new Set(licences)].toSorted().join(`\n\n${"-".repeat(80)}\n\n`)}\n`;
+    const licences = await Promise.all([...folders].map(packageLicence));
+    const all = [...new Set(licences)].toSorted().concat(await copiedLicences());
+    const source = `${all.join(`\n\n${"-".repeat(80)}\n\n`)}\n`;
     this.emitFile({ type: "asset", fileName: LICENCES, source });
   },
 });
