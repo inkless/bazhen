@@ -22,7 +22,7 @@ use bazhen_protocol::names::LauncherName;
 use crate::config::check::read;
 use crate::config::{
     ApproverSettings, Config, InvalidConfig, NamedComputers, NamedLauncher, NamedLaunchers,
-    NamedPrograms, RemindAt, Settings, notebook_of, regular_config_bytes,
+    NamedPlugins, NamedPrograms, RemindAt, Settings, notebook_of, regular_config_bytes,
 };
 use crate::keep::Rule;
 use crate::keys::KEYS;
@@ -36,6 +36,8 @@ pub(crate) struct InForce {
     /// Whether there was a config file.
     pub(crate) found: bool,
     pub(crate) programs: NamedPrograms,
+    /// What the file says of plugins, whose folders are read again after it is applied.
+    pub(crate) plugins: NamedPlugins,
     /// The other computers the file names, each used only as the human connected it.
     pub(crate) computers: NamedComputers,
     /// The human's key bindings, as they are served.
@@ -62,6 +64,7 @@ impl InForce {
         Self {
             found,
             programs: config.programs.clone(),
+            plugins: config.plugins.clone(),
             computers: config.computers.clone(),
             keys: Arc::new(config.keys.served()),
             launchers,
@@ -110,6 +113,12 @@ impl InForce {
             .into_iter()
             .filter(|name| now.get(*name) != was.get(*name))
             .map(|name| format!("programs.{name}"));
+        let (now, was) = (&self.plugins.named, &before.plugins.named);
+        let plugins: BTreeSet<_> = now.keys().chain(was.keys()).collect();
+        let plugins = plugins
+            .into_iter()
+            .filter(|name| now.get(*name) != was.get(*name))
+            .map(|name| format!("plugins.{name}"));
         let (now, was) = (&self.computers.named, &before.computers.named);
         let computers: BTreeSet<_> = now.keys().chain(was.keys()).collect();
         let computers = computers
@@ -119,6 +128,7 @@ impl InForce {
         let launchers = self.launchers.changed(&before.launchers);
         named(&single)
             .chain(programs)
+            .chain(plugins)
             .chain(computers)
             .chain(launchers.iter().map(launcher))
             .collect()
@@ -352,6 +362,7 @@ fn waiting(config: &Config, settings: &Settings) -> impl Iterator<Item = String>
         remind_at: _,
         shorten_at: _,
         programs: _,
+        plugins: _,
         computers: _,
         keys: _,
         launchers: _,
@@ -439,6 +450,10 @@ async fn applied(shared: Shared) -> Result<ApplyConfigResponse, String> {
         .map_err(|err| crate::joined::said(&err))?;
     // No event says it, and the open pages show the programs and what of the file doesn't count.
     shared.hooks.approvals.nudge.nudge();
+    // Nor what reads the plugins' folders, which a refused file leaves as they were read.
+    if answer.mistakes.is_empty() {
+        shared.plugins.read_again();
+    }
     // Nor what dials the computers it names.
     shared.lines.settle();
     Ok(answer)

@@ -16,3 +16,10 @@ history_lines = 5000
 
 [web]
 external_origins = ["https://bazhen.example.com", "http://[::1]:8080"]
+
+[programs.notify]
+file = "~/bin/notify"
+
+[plugins.status]
+folder = "~/work/status"
+pages = ["bazhen/status.html"]

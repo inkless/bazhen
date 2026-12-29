@@ -52,6 +52,7 @@ mod paired;
 mod pairing;
 mod passes;
 mod peer;
+pub mod plugins;
 mod port;
 mod presence;
 mod private_dir;

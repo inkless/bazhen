@@ -493,6 +493,40 @@ fn reloads_for_a_paired_device_alone_saying_whether_the_file_was_applied_and_nev
 }
 
 #[test]
+fn a_reload_reads_the_plugins_again_with_what_the_file_says_of_them_and_not_when_it_is_refused() {
+    let home = Home::started_on("reload-plugins", "");
+    let path = home.dir.path().join("bazhen.db");
+    let (store, thread) =
+        crate::writer::start(bazhen_store::Store::open(&path).unwrap(), &path).unwrap();
+    let shared = Shared::new(&"f".repeat(64), crate::routes::Stop::default(), store);
+    let shared = shared.with_applier(home.applier);
+    let reloaded = |toml: &str| {
+        std::fs::write(&home.file, toml).unwrap();
+        runtime().block_on(async {
+            let applied = applied(shared.clone()).await.unwrap();
+            (
+                applied.applied,
+                applied.mistakes.len(),
+                shared.plugins.were_asked_for().await,
+            )
+        })
+    };
+    let wrong = "[plugins.status]\nfolder = \"work\"\n";
+    assert_eq!(reloaded(wrong), (vec![], 1, false));
+    let named = "[plugins.status]\nfolder = \"/work\"\n";
+    let changed = vec!["plugins.status".to_owned()];
+    assert_eq!(reloaded(named), (changed.clone(), 0, true));
+    assert_eq!(
+        reloaded(named),
+        (vec![], 0, true),
+        "a folder may have changed"
+    );
+    assert_eq!(reloaded(""), (changed, 0, true));
+    drop(shared);
+    thread.finish();
+}
+
+#[test]
 fn asks_the_next_request_as_the_approver_s_settings_are_once_they_are_applied() {
     let gate = CODEX.replace("started", "gateway");
     let home = Home::started_on("apply-approver", &gate);

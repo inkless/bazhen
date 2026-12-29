@@ -9,8 +9,9 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse as _, Response};
 use bazhen_daemon::layer::{
-    Caller, Folders, LayerTx, PathId, RouteCore, Undelivered, fail, internal,
+    Caller, Folders, LayerTx, PathId, RouteCore, Undelivered, called_filled, fail, internal,
 };
+use bazhen_protocol::agents::NOTES_FOLDER_MAX_CHARS;
 use bazhen_protocol::daemon::ErrorCode;
 use bazhen_protocol::edge::{EdgeCheck, KEY_RULE, Refused, edge, is_key, task_title};
 use bazhen_protocol::ids::AgentId;
@@ -20,16 +21,13 @@ use bazhen_store::{Gated, LaunchedWith};
 use bazhen_work_config::Snapshot;
 use serde::{Deserialize, Serialize};
 
-use crate::notebook::{below_project, called_filled, folder, folder_name};
+use crate::notebook::{below_project, folder, folder_name};
 use crate::notebook_file::projects;
 use crate::presets::preset_of;
 use crate::store::notes_folders;
 use crate::store::projects::{Named, all, name_key};
 use crate::task_mail::{Agent, Who, by};
 use crate::task_verbs::{Granting, check_caller, granting, name_of, once_in};
-
-/// The most characters a folder is set by.
-pub const NOTES_FOLDER_MAX_CHARS: usize = 200;
 
 const FOLDER_RULE: &str = "folder is null, or a project and a folder in it, as notes/printer-setup, of \
      up to 200 characters, with no control characters, bidirectional overrides or invisible ones";

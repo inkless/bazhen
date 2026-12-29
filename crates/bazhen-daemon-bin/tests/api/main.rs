@@ -56,6 +56,7 @@ mod opencode;
 #[cfg(target_os = "linux")]
 mod page;
 mod pairing;
+mod plugins;
 mod port;
 mod programs;
 mod prompt;

@@ -1,0 +1,11 @@
+api = "0.1"
+title = "GitHub"
+
+[alerts]
+run = "send.sh"
+
+[links]
+run = "links.sh"
+time_limit_seconds = 60
+every_minutes = 5
+patterns = ["https://github.com/*/*/pull/*"]

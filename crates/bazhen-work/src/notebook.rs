@@ -5,7 +5,7 @@ use std::ops::Bound;
 use std::path::{Path, PathBuf};
 
 use bazhen_client::sha256;
-use bazhen_daemon::layer::Skips;
+use bazhen_daemon::layer::{Skips, called_filled};
 use bazhen_protocol::ids::kind;
 use bazhen_protocol::names::in_name_characters;
 use bazhen_protocol::short_ids::Named;
@@ -117,17 +117,6 @@ pub(crate) fn whole(now: &Snapshot, set: &SetFolders, dir: &Path) -> bool {
         }
         _ => true,
     }
-}
-
-/// The folders that tools fill with files nobody wrote, by their names. Those that start with a dot,
-/// as `.venv`, are hidden already. One that holds what was built, as `dist`, isn't one: a page made
-/// for the human may be in it.
-const FILLED: [&str; 4] = ["__pycache__", "node_modules", "target", "venv"];
-
-/// Whether `dir`, a path below the notebook, is called as a folder that a tool fills.
-pub(crate) fn called_filled(dir: &Path) -> bool {
-    let name = dir.file_name().and_then(|name| name.to_str());
-    name.is_some_and(|name| FILLED.contains(&name))
 }
 
 /// Whether `dir`, a path below the notebook, is a folder that a tool fills. A project's or a task's
