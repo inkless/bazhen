@@ -7,7 +7,7 @@ use std::sync::mpsc;
 
 use bazhen_fs_trust::{create_beneath, folder_beneath, open_beneath};
 
-use super::{ASK, Error, Git};
+use super::{ASK, Claim, Error, Git};
 
 pub(crate) const NAMES: &str = ".worktreeinclude";
 
@@ -15,38 +15,61 @@ pub(crate) const NAMES: &str = ".worktreeinclude";
 const NAMED: usize = 10;
 
 impl Git {
-    /// Copies them from `main` to `checkout`, answering what there is to say of it.
-    pub(crate) async fn included(&self, main: &str, checkout: &str) -> Vec<String> {
+    /// Copies them from `main` to `checkout`, answering what there is to say of it. The copying has
+    /// the `claim` until it ends, also where whoever asked for it is gone by then.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Uncopied`] where it ended before each file was tried.
+    pub(crate) async fn included(
+        &self,
+        main: &str,
+        checkout: &str,
+        claim: &Claim,
+    ) -> Result<Vec<String>, Error> {
         if !Path::new(main).join(NAMES).is_file() {
-            return Vec::new();
+            return Ok(Vec::new());
         }
         let files = match self.named(NAMES, main).await {
-            Ok(files) if files.is_empty() => return Vec::new(),
+            Ok(files) if files.is_empty() => return Ok(Vec::new()),
             Ok(files) => files,
-            Err(err) => return vec![format!("What {NAMES} names wasn't copied into it: {err}.")],
+            Err(err) => {
+                let why = format!("What {NAMES} names wasn't copied into it: {err}.");
+                return Ok(vec![why]);
+            }
         };
+        let held = claim.handle().try_clone().map_err(|source| Error::Folder {
+            folder: checkout.to_owned(),
+            source,
+        })?;
+        let all = files.len();
         let (from, to) = (main.to_owned(), checkout.to_owned());
         let (tell, told) = mpsc::channel();
         (self.aside)(Box::new(move || {
+            let _held = held;
             for file in files {
                 let copied = copy(Path::new(&from), Path::new(&to), Path::new(&file));
                 let _ = tell.send((file, copied));
             }
         }))
         .await;
+        let told: Vec<_> = told.try_iter().collect();
+        if told.len() < all {
+            return Err(Error::Uncopied(checkout.to_owned()));
+        }
         let (mut copied, mut not) = (Vec::new(), Vec::new());
-        for (file, outcome) in told.try_iter() {
+        for (file, outcome) in told {
             match outcome {
                 Ok(true) => copied.push(file),
                 Ok(false) => {}
                 Err(err) => not.push(format!("{file} ({err})")),
             }
         }
-        [("Copied into it", copied), ("Not copied into it", not)]
+        Ok([("Copied into it", copied), ("Not copied into it", not)]
             .into_iter()
             .filter(|(_, files)| !files.is_empty())
             .map(|(what, files)| format!("{what}: {}.", list(&files)))
-            .collect()
+            .collect())
     }
 
     /// The files in the worktree `main` that the file `by` names and git ignores there.

@@ -5,7 +5,7 @@ use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use bazhen_client::paths::{DRAIN, LOCK_WAIT, Paths, lock_of};
 use bazhen_host_guard::Kept;
@@ -41,7 +41,7 @@ use crate::runner::{self, Runner};
 use crate::shells::integration::{Integration, install_shell_integration};
 use crate::shells::{ShellError, Shells, ShellsDeps};
 use crate::starting::Step;
-use crate::stopping;
+use crate::stopping::{self, Deadline};
 use crate::terminals::{Event, Events};
 use crate::tokens::{self, AgentTokens};
 use crate::web::State;
@@ -203,11 +203,7 @@ pub(crate) fn serve(startup: &Startup) -> ExitCode {
         .map(say_how_sigchld_was_kept)
         .map_err(|e| Refused::Said(format!("bazhen can't keep its exited children: {e}")))
         .and_then(|()| hold(startup, LOCK_WAIT))
-        .and_then(|locks| {
-            let reason = run(startup, serving);
-            drop(locks);
-            reason
-        });
+        .and_then(|locks| under(locks, || run(startup, serving)));
     match served {
         Ok(reason) => {
             tracing::info!("bazhen daemon stopped ({})", reason.as_str());
@@ -218,6 +214,14 @@ pub(crate) fn serve(startup: &Startup) -> ExitCode {
             refused.exit_code()
         }
     }
+}
+
+/// Runs `daemon` under `locks`, which are the process's from then on: a stop may leave a thread that
+/// still writes to the data folder, and no other daemon may have that before the thread has gone. The
+/// system lets go of them then.
+fn under<T>(locks: Locks, daemon: impl FnOnce() -> T) -> T {
+    let _locks = std::mem::ManuallyDrop::new(locks);
+    daemon()
 }
 
 /// The start-up line when whatever started the daemon left SIGCHLD reaping its children, said
@@ -248,8 +252,8 @@ impl Refused {
     }
 }
 
-/// The locks a daemon holds, let go in the order they stand here: the socket's last, as `bazhen
-/// stop` waits for that one alone.
+/// The locks a daemon holds. A start that is refused lets go of them in the order they stand here; one
+/// that ran keeps them until its process has gone ([`under`]).
 #[derive(Debug)]
 struct Locks {
     _folder: Lock,
@@ -463,14 +467,25 @@ fn run(startup: &Startup, serving: Serving) -> Result<Reason, Refused> {
         let runner = runner::holders(startup).await?;
         listen(startup, serving, store, layered, Some(runner), taken.http).await
     });
-    end(runtime, writer);
-    served
+    let left = served
+        .as_ref()
+        .map_or(serving.drain, |(_, deadline)| deadline.left());
+    end(runtime, writer, left);
+    served.map(|(reason, _)| reason)
 }
 
-/// Ends the daemon's work, then closes the store, which refuses what that would still send it.
-fn end(runtime: tokio::runtime::Runtime, store: writer::Thread) {
+/// Ends the daemon's work, for no longer than `within`, then closes the store, which does all it was
+/// sent before and refuses what comes after. What is still under way then ends with the process.
+fn end(runtime: tokio::runtime::Runtime, store: writer::Thread, within: Duration) {
     stopping::Step::Work.begins();
-    drop(runtime);
+    let began = Instant::now();
+    runtime.shutdown_timeout(within);
+    if began.elapsed() >= within {
+        tracing::warn!(
+            "bazhen: stopping without work that is still under way after {} ms",
+            within.as_millis()
+        );
+    }
     stopping::Step::Store.begins();
     store.finish();
 }
@@ -985,7 +1000,7 @@ async fn listen(
     (layered, open, launcher, waits, words): Layered,
     runner: Option<Runner>,
     http: TcpListener,
-) -> Result<Reason, Refused> {
+) -> Result<(Reason, Deadline), Refused> {
     let stop = Stop::default();
     let hurry = CancellationToken::new();
     let hearing = TaskTracker::new();
@@ -1080,11 +1095,12 @@ async fn listen(
     ));
     tracker.close();
     token.cancelled().await;
+    let deadline = Deadline::within(serving.drain, hurry.clone());
     stopping::Step::Connections.begins();
-    drain(&tracker, serving.drain, &hurry).await;
+    drain(&tracker, deadline.left(), &hurry).await;
     stopping::Step::Terminals.begins();
-    end_terminals(streams, ending, serving.drain, &hurry).await;
-    Ok(stop.reason().unwrap_or(Reason::Requested))
+    end_terminals(streams, ending, &deadline, &hurry).await;
+    Ok((stop.reason().unwrap_or(Reason::Requested), deadline))
 }
 
 /// The web UI it serves, if any, and whether that is built.
@@ -1196,20 +1212,22 @@ async fn let_go(
 }
 
 /// Closes the terminals' streams, a parked one without waiting out its linger, then the runtime's
-/// watches of them and its connections, each for no longer than `within`. Holders run on. A hurry
-/// cuts short only the wait for the hub's work: every stream is closed all the same.
+/// watches of them and its connections, each for no longer than `deadline` leaves it. Holders run on.
+/// A hurry cuts short only the wait for the hub's work: every stream is closed all the same.
 async fn end_terminals(
     streams: Option<crate::stream::route::Streams>,
     shells: Option<Arc<Shells>>,
-    within: Duration,
+    deadline: &Deadline,
     hurry: &CancellationToken,
 ) {
     if let Some(streams) = streams {
         streams.close();
-        hurry.run_until_cancelled(streams.wait(within)).await;
+        hurry
+            .run_until_cancelled(streams.wait(deadline.left()))
+            .await;
     }
     if let Some(shells) = shells {
-        let _ = tokio::time::timeout(within, shells.terminals().shutdown()).await;
+        let _ = tokio::time::timeout(deadline.left(), shells.terminals().shutdown()).await;
     }
 }
 
@@ -1314,7 +1332,7 @@ mod tests {
         serving: Serving,
         store: Writer,
         runner: Option<Runner>,
-    ) -> Result<Reason, Refused> {
+    ) -> Result<(Reason, Deadline), Refused> {
         let layered = layered(startup, &store)?;
         listen(
             startup,
@@ -1547,7 +1565,7 @@ mod tests {
             ask(&socket, STOP).await;
             serving.await.unwrap().unwrap();
         });
-        end(runtime, writer);
+        end(runtime, writer, QUICK.drain);
         let log = log.text();
         let steps = log.lines().filter_map(|line| {
             let (_, step) = line.split_once("bazhen: stopping: ")?;
@@ -1563,6 +1581,119 @@ mod tests {
             ],
             "{log}"
         );
+    }
+
+    #[test]
+    fn a_stop_gives_its_later_steps_only_what_its_connections_left_of_its_time() {
+        let home = TempDir::new("stop-deadline");
+        let startup = startup(home.path());
+        let socket = PathBuf::from(&startup.paths.socket);
+        let (_lock, (store, writer)) = prepare(&startup, QUICK.drain).unwrap();
+        let left = runtime().block_on(async {
+            let tracker = TaskTracker::new();
+            let serving =
+                tracker.spawn(async move { bound_listen(&startup, QUICK, store, None).await });
+            // Still sending its request, so the drain takes all of the time.
+            let mut held = connect(&socket).await;
+            held.write_all(b"GET /v1/health HTTP/1.1\r\n")
+                .await
+                .unwrap();
+            ask(&socket, STOP).await;
+            let (_, deadline) = serving.await.unwrap().unwrap();
+            deadline.left()
+        });
+        writer.finish();
+        assert_eq!(left, stopping::LEAST);
+    }
+
+    #[test]
+    fn a_stop_ends_with_work_still_under_way_once_its_time_is_up_and_says_so() {
+        let home = TempDir::new("stop-under-way");
+        let startup = startup(home.path());
+        let (_lock, (_, writer)) = prepare(&startup, QUICK.drain).unwrap();
+        let log = crate::shells::tests::Said::default();
+        let _logging = log.logging();
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let (begun, begins) = std::sync::mpsc::channel();
+        let work = runtime.spawn_blocking(move || {
+            begun.send(()).unwrap();
+            // Longer than the store takes to close, also on a busy disk.
+            std::thread::sleep(Duration::from_secs(6));
+        });
+        begins.recv().unwrap();
+        end(runtime, writer, Duration::from_millis(100));
+        assert!(!work.is_finished());
+        assert_eq!(
+            log.times("work that is still under way"),
+            1,
+            "{}",
+            log.text()
+        );
+    }
+
+    /// Set to its home in the process of a daemon whose stop some work outlasts.
+    const OUTLASTED: &str = "BAZHEN_TEST_OUTLASTED_STOP";
+
+    /// A daemon that stops on `home` and is slow to exit, while its work goes on writing to the data
+    /// folder, and notes there that the store refuses it.
+    fn stop_outlasted(home: &Path) {
+        let startup = startup(home);
+        let data = PathBuf::from(&startup.paths.data);
+        let locks = hold(&startup, QUICK.drain).unwrap();
+        under(locks, || {
+            let (store, writer) = open(&startup).unwrap();
+            let runtime = tokio::runtime::Runtime::new().unwrap();
+            let (begun, begins) = std::sync::mpsc::channel();
+            runtime.spawn_blocking(move || {
+                let mut late = std::fs::File::create(data.join("late")).unwrap();
+                let started = Instant::now();
+                while started.elapsed() < Duration::from_secs(8) {
+                    std::io::Write::write_all(&mut late, b".").unwrap();
+                    let _ = begun.send(());
+                    if store.queue(|_| {}).is_err() {
+                        std::fs::write(data.join("refused"), "").unwrap();
+                    }
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+            });
+            begins.recv().unwrap();
+            end(runtime, writer, Duration::from_millis(100));
+        });
+        std::thread::sleep(Duration::from_millis(500));
+    }
+
+    #[test]
+    fn a_start_has_the_data_folder_only_once_no_work_of_the_daemon_before_it_can_write_there() {
+        if let Some(home) = std::env::var_os(OUTLASTED) {
+            return stop_outlasted(Path::new(&home));
+        }
+        let home = TempDir::new("stop-outlasted");
+        let mut before = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "serve::tests::a_start_has_the_data_folder_only_once_no_work_of_the_daemon_before_it_can_write_there",
+            ])
+            .env(OUTLASTED, home.path())
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let startup = startup(home.path());
+        let data = Path::new(&startup.paths.data);
+        let written = || std::fs::metadata(data.join("late")).map_or(0, |late| late.len());
+        let asked = Instant::now();
+        while written() == 0 {
+            assert!(asked.elapsed() < Duration::from_secs(20), "no work began");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let started = hold(&startup, Duration::from_secs(20));
+        let at_the_start = written();
+        let ended = before.wait().unwrap();
+        assert!(started.is_ok(), "{started:?}");
+        assert!(ended.success(), "{ended}");
+        assert_eq!(written(), at_the_start);
+        assert!(data.join("refused").exists(), "the store took all");
+        let opened = open(&startup).map(|_| ());
+        assert!(opened.is_ok(), "{opened:?}");
     }
 
     /// Starts a daemon on `home` whose `config.toml` is `toml`, waits until its log holds `said`, asks
@@ -1637,7 +1768,7 @@ mod tests {
             let took = asked.elapsed();
             assert!(answer.starts_with("HTTP/1.1 200 OK"), "{answer}");
             assert!(
-                matches!(reason, Ok(Ok(Ok(Reason::Requested)))),
+                matches!(reason, Ok(Ok(Ok((Reason::Requested, _))))),
                 "{reason:?}"
             );
             assert!(took < QUICK.drain, "{took:?}");
@@ -3321,7 +3452,7 @@ printf '{"is_error":false,"result":"%s %s"}' "${FROM_RC-none}" "${REFRESHED-none
             let took = asked.elapsed();
             assert!(answer.starts_with("HTTP/1.1 200 OK"), "{answer}");
             assert!(
-                matches!(reason, Ok(Ok(Ok(Reason::Requested)))),
+                matches!(reason, Ok(Ok(Ok((Reason::Requested, _))))),
                 "{reason:?}"
             );
             assert_eq!(reads(), 1);
@@ -3418,7 +3549,7 @@ printf '{"is_error":false,"result":"%s %s"}' "${FROM_RC-none}" "${REFRESHED-none
             let took = asked.elapsed();
             assert!(answer.starts_with("HTTP/1.1 200 OK"), "{answer}");
             assert!(
-                matches!(reason, Ok(Ok(Ok(Reason::Requested)))),
+                matches!(reason, Ok(Ok(Ok((Reason::Requested, _))))),
                 "{reason:?}"
             );
             assert!(took >= QUICK.drain && took < QUICK.drain * 3, "{took:?}");
@@ -4073,7 +4204,8 @@ printf '{"is_error":false,"result":"%s %s"}' "${FROM_RC-none}" "${REFRESHED-none
             };
             let hurry = CancellationToken::new();
             hurry.cancel();
-            end_terminals(Some(streams), None, Duration::from_secs(60), &hurry).await;
+            let deadline = Deadline::within(Duration::from_mins(1), CancellationToken::new());
+            end_terminals(Some(streams), None, &deadline, &hurry).await;
             assert!(views.0.load(std::sync::atomic::Ordering::Acquire));
         });
     }

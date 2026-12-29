@@ -10,7 +10,9 @@ use crate::to_its_end as at_once;
 mod beside;
 mod diff;
 mod gone;
+mod leftover;
 mod taken;
+mod unfinished;
 
 /// A repository `app` and the `origin` it was cloned from, in a home with no git config.
 struct Repo {
@@ -127,11 +129,12 @@ impl Repo {
         ]
     }
 
-    /// Leaves LK-1's worktree as a `worktree add` cut off does.
+    /// Leaves LK-1's worktree as a `worktree add` cut off does: git writes its index last.
     fn cut_off(&self) {
         self.git("app", &["branch", "LK-1"]);
         self.git("app", &["worktree", "add", "--quiet", TREE, "LK-1"]);
         std::fs::remove_file(self.at("trees/LK-1/app/one")).unwrap();
+        std::fs::remove_file(self.at("app/.git/worktrees/app/index")).unwrap();
         self.git(
             "app",
             &["worktree", "lock", "--reason", "initializing", TREE],
@@ -468,7 +471,8 @@ fn each_git_that_clears_or_makes_a_worktree_holds_its_task_s_claim() {
     let claimed = std::fs::metadata(repo.dir.join("trees/LK-1"))
         .unwrap()
         .ino();
-    let expected = ["worktree remove", "worktree add"].map(|verb| (verb.to_owned(), claimed));
+    let expected = ["worktree remove", "worktree add", "worktree unlock"];
+    let expected = expected.map(|verb| (verb.to_owned(), claimed));
     assert_eq!(*holding.held.lock().unwrap(), expected);
 }
 
@@ -508,9 +512,9 @@ fn a_half_made_worktree_an_agent_ran_in_is_never_cleared_and_what_it_says_to_run
 fn a_cleared_worktrees_branch_stays_where_it_has_a_commit_of_its_own() {
     let repo = Repo::new();
     repo.cut_off();
-    repo.git("trees/LK-1/app", &["checkout", "--quiet", "--", "one"]);
-    repo.commit("trees/LK-1/app", "work", b"work");
-    let work = repo.head("trees/LK-1/app");
+    let work = ["commit-tree", "-p", "LK-1", "-m", "work", "LK-1^{tree}"];
+    let work = repo.git("app", &work);
+    repo.git("app", &["update-ref", "refs/heads/LK-1", &work]);
     let refused = repo.ready(&repo.wanted("app"));
     assert!(matches!(refused, Err(Error::BranchThere(_))), "{refused:?}");
     assert_eq!(repo.git("app", &["rev-parse", "LK-1"]), work);

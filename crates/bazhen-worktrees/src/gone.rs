@@ -10,7 +10,7 @@ use bazhen_fs_trust::open_beneath;
 use super::base::{commits, reason};
 use super::claim::{Claim, going};
 use super::included::{NAMES, list};
-use super::{ASK, Error, Git, HALF_MADE, Owner, entry, failed, word};
+use super::{ASK, Error, Git, HALF_MADE, Owner, entry, failed, leftover, word};
 
 /// Counts the looks at an origin, as two at once don't share a ref.
 static LOOKS: AtomicU64 = AtomicU64::new(0);
@@ -74,7 +74,8 @@ impl Place {
         };
         let of = |name: String| {
             let held = folders(&Path::new(root).join(&name));
-            held.into_iter().map(move |folder| Self {
+            let made = held.into_iter().filter(|name| !leftover::is_name(name));
+            made.map(move |folder| Self {
                 root: root.to_owned(),
                 name: name.clone(),
                 folder,
@@ -218,6 +219,8 @@ impl Git {
         let force: &[&str] = if forced { &["--force"] } else { &[] };
         let args = [&["worktree", "remove"], force, &["--", &checkout]].concat();
         self.changes(&owner.shared, &args, &going).await?;
+        // No later start may come to delete them.
+        self.clear_leftovers(&place.root, &place.name).await;
         let (name, own) = (&place.name, branch(place));
         let Some(tip) = self.tip(&owner.shared, &own).await? else {
             return Ok(format!("Removed {checkout}."));
@@ -236,7 +239,7 @@ impl Git {
     }
 
     /// Whether a repository of its own is checked out in `checkout` in a submodule's place.
-    async fn has_submodule(&self, checkout: &str) -> Result<bool, Error> {
+    pub(crate) async fn has_submodule(&self, checkout: &str) -> Result<bool, Error> {
         let args = ["ls-files", "--stage", "-z"];
         let out = self.output(checkout, &args, "", ASK).await?;
         if out.code != Some(0) {
@@ -252,7 +255,7 @@ impl Git {
     }
 
     /// What is changed in `checkout` and in no commit.
-    async fn changed(&self, checkout: &str) -> Result<Option<String>, Error> {
+    pub(crate) async fn changed(&self, checkout: &str) -> Result<Option<String>, Error> {
         // A submodule's own state is asked of it by a git that runs in it, with its settings.
         let args = [
             "status",

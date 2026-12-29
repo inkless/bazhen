@@ -14,11 +14,13 @@ mod claim;
 mod diff;
 mod gone;
 mod included;
+mod leftover;
 mod plain;
 mod settings;
 mod taken;
 #[cfg(test)]
 mod tests;
+mod unfinished;
 
 use claim::Claim;
 pub use diff::{Changed, Checkout, How};
@@ -32,8 +34,12 @@ const ASK: Duration = Duration::from_secs(10);
 /// The most git may print in answer to one question.
 const KEEP: usize = 4 << 20;
 
-/// What git says of a worktree whose `worktree add` never came to its end.
+/// What git says of a worktree whose `worktree add` never came to its end, or whose files that git
+/// ignores weren't all copied after it.
 const HALF_MADE: &str = "locked initializing";
+
+/// Has `worktree add` leave a worktree with the mark [`HALF_MADE`], which it else takes off itself.
+const MARKED: [&str; 3] = ["--lock", "--reason", "initializing"];
 
 /// How long the slow steps may take.
 #[derive(Debug, Clone, Copy)]
@@ -70,10 +76,24 @@ pub enum Error {
     Making(String),
     #[error("{0} is being made or removed now: try again once that is done")]
     Busy(String),
+    #[error("copying the files .worktreeinclude names into {0} was cut off: try again")]
+    Uncopied(String),
     #[error("{0} stays: {1}")]
     Kept(String, String),
     #[error("an agent worked in {0}, and git was cut off as it checked it out again; run: {1}")]
     HalfMadeAgain(String, String),
+    /// Its checkout was done, so it may hold work.
+    #[error(
+        "making {checkout} was cut off, so files git ignores may be missing or cut short in it, \
+         and it stays: {why}; to keep it as it is, run `{keep}`, or to remove it with all that is \
+         in it, `{remove}`"
+    )]
+    Unfinished {
+        checkout: String,
+        why: String,
+        keep: String,
+        remove: String,
+    },
     #[error(
         "{0} is gone, but its repository still lists it; move it back if it was moved, or if it \
          was deleted, run: {1}"
@@ -350,14 +370,17 @@ impl Git {
     ///
     /// # Errors
     ///
-    /// [`Error::Busy`] while it is taken away, and [`Error::Git`].
+    /// [`Error::Busy`] while it is taken away, [`Error::Making`] and [`Error::Unfinished`] before it is
+    /// finished, and [`Error::Git`].
     pub async fn joined(&self, root: &str, cwd: &str) -> Result<String, Error> {
         // It is two folders below the root: its task's, and its own.
         let below = Path::new(cwd).strip_prefix(root).into_iter().flatten();
         let checkout = below
             .take(2)
             .fold(Path::new(root).to_owned(), |at, part| at.join(part));
-        stays(&checkout.to_string_lossy())?;
+        let checkout = checkout.to_string_lossy();
+        stays(&checkout)?;
+        unfinished::finished(&self.listed(cwd).await?, &checkout)?;
         self.there(cwd).await
     }
 
@@ -418,7 +441,6 @@ impl Git {
             stays(&wanted.checkout())?;
             return Ok(said);
         }
-        let main = &wanted.source.main;
         let (checkout, cwd) = (wanted.checkout(), wanted.cwd());
         let folder = format!("{}/{}", wanted.root, wanted.name);
         let claim = match Claim::of(Path::new(&folder)) {
@@ -432,16 +454,23 @@ impl Git {
             Found::HalfMade(listed) => (listed, true),
             Found::Nothing(listed) => (listed, false),
         };
-        if half_made {
-            self.clear(wanted, &claim).await?;
-        }
+        self.clear_leftovers(&wanted.root, &wanted.name).await;
         let mut said = self.made(wanted, &listed, half_made, &claim).await?;
         if !Path::new(&cwd).is_dir() {
             return Err(Error::NoSubfolder(cwd));
         }
-        said.extend(self.included(main, &checkout).await);
         said.extend(self.uncommitted(&wanted.source.asked).await);
         Ok(said.join(" "))
+    }
+
+    /// Deletes what failed checkouts left in the folder in `root` of what was made for `name`, whose
+    /// claim the caller has.
+    async fn clear_leftovers(&self, root: &str, name: &str) {
+        let (root, name) = (root.to_owned(), name.to_owned());
+        (self.aside)(Box::new(move || {
+            leftover::clear(Path::new(&root), Path::new(&name));
+        }))
+        .await;
     }
 
     /// What is in the place of `wanted`, refused if a start can't go on there or make it.
@@ -485,28 +514,37 @@ impl Git {
         Ok(Found::There(said))
     }
 
-    /// Makes `wanted` where nothing is, on its own branch or a new one.
+    /// Makes `wanted` where nothing is but what a start that was cut off left, if it is `half_made`, on
+    /// its own branch or a new one.
     async fn made(
         &self,
         wanted: &Wanted,
         listed: &str,
-        cleared: bool,
+        half_made: bool,
         claim: &Claim,
     ) -> Result<Vec<String>, Error> {
         let (main, name) = (&wanted.source.main, &wanted.name);
         let (branch, cwd) = (wanted.branch(), wanted.cwd());
+        if half_made && wanted.ran {
+            return Err(self.ran_in(main, wanted.checkout()).await);
+        }
         let tip = self.tip(main, &branch).await?;
         if tip.is_some() && wanted.ran {
-            self.check_out(wanted, claim).await?;
-            return Ok(vec![format!(
+            let copied = self.check_out(wanted, claim).await?;
+            let mut said = vec![format!(
                 "The folder {cwd} is a git worktree of {main}, made again as it was gone, \
                  on the branch {name} as it is now."
-            )]);
+            )];
+            said.extend(copied);
+            return Ok(said);
         }
         let base = self.base(wanted, listed).await?;
+        if half_made {
+            self.clear(wanted, &base.commit, claim).await?;
+        }
         match tip {
             // What the start that was cut off made, with nothing of anybody's on it.
-            Some(tip) if cleared && self.holds(main, &base.commit, &tip).await? => {
+            Some(tip) if half_made && self.holds(main, &base.commit, &tip).await? => {
                 self.git(main, &["update-ref", "-d", &branch, &tip], ASK)
                     .await?;
             }
@@ -520,8 +558,10 @@ impl Git {
                 return Err(Error::NoSubfolder(cwd));
             }
         }
-        self.branch_off(wanted, &base.commit, claim).await?;
-        Ok(vec![told_of_new(&cwd, main, name, &base.said)])
+        let copied = self.branch_off(wanted, &base.commit, claim).await?;
+        let mut said = vec![told_of_new(&cwd, main, name, &base.said)];
+        said.extend(copied);
+        Ok(said)
     }
 
     /// Whether the commit `all` has everything `part` has.
@@ -541,8 +581,13 @@ impl Git {
         }))
     }
 
-    /// Makes the worktree on a new branch from `base`, a commit's id.
-    async fn branch_off(&self, wanted: &Wanted, base: &str, claim: &Claim) -> Result<(), Error> {
+    /// Makes the worktree on a new branch from `base`, a commit's id, and answers as `check_out`.
+    async fn branch_off(
+        &self,
+        wanted: &Wanted,
+        base: &str,
+        claim: &Claim,
+    ) -> Result<Vec<String>, Error> {
         let (main, branch) = (&wanted.source.main, wanted.branch());
         // `update-ref` takes names that git gives no branch, such as HEAD.
         let named = ["check-ref-format", "--branch", &wanted.name];
@@ -565,9 +610,10 @@ impl Git {
         made
     }
 
-    /// Checks the branch out in the worktree's folder, which this makes. What a failed one left is
-    /// taken away, and a folder that is there already is never touched.
-    async fn check_out(&self, wanted: &Wanted, claim: &Claim) -> Result<(), Error> {
+    /// Checks the branch out in the worktree's folder, which this makes, copies the files git ignores
+    /// into it, and answers what there is to say of those. What a failed one left is taken away, and a
+    /// folder that is there already is never touched.
+    async fn check_out(&self, wanted: &Wanted, claim: &Claim) -> Result<Vec<String>, Error> {
         let checkout = wanted.checkout();
         // Only an empty one goes, which a start that was cut off left.
         let _ = std::fs::remove_dir(&checkout);
@@ -580,34 +626,47 @@ impl Git {
                 },
             });
         }
-        let args = ["worktree", "add", "--quiet", "--", &checkout, &wanted.name];
-        let added = self
-            .changes(&wanted.source.main, &args, claim.handle())
-            .await;
-        if added.is_err() {
+        let filled = self.filled(wanted, &checkout, claim).await;
+        if filled.is_err() {
             // The next start says what is left, if either fails.
             let _ = self.forget(wanted, claim).await;
+            let beside = Path::new(&wanted.name);
+            let left = leftover::moved(Path::new(&wanted.root), &beside.join(&wanted.source.name));
             (self.aside)(Box::new(move || {
-                let _ = std::fs::remove_dir_all(checkout);
+                let _ = std::fs::remove_dir_all(left);
             }))
             .await;
         }
-        added
+        filled
     }
 
-    /// Takes a half-made worktree away, if no agent ever ran there. No git makes it now, as one that
-    /// did would have the claim.
-    async fn clear(&self, wanted: &Wanted, claim: &Claim) -> Result<(), Error> {
-        let (main, checkout) = (&wanted.source.main, wanted.checkout());
-        if wanted.ran {
-            let run = format!(
-                "git -C {} worktree remove -f -f {}",
-                word(main),
-                word(&checkout)
-            );
-            return Err(Error::HalfMadeAgain(checkout, run));
+    /// Fills the empty folder `checkout`. It has git's mark [`HALF_MADE`] until all is in it, so what is
+    /// cut off is cleared by the next start, and is ready only once the mark is off.
+    async fn filled(
+        &self,
+        wanted: &Wanted,
+        checkout: &str,
+        claim: &Claim,
+    ) -> Result<Vec<String>, Error> {
+        let (main, held) = (&wanted.source.main, claim.handle());
+        let end = ["--", checkout, &wanted.name];
+        let add = [&["worktree", "add", "--quiet"][..], &MARKED, &end].concat();
+        let marked = match self.changes(main, &add, held).await {
+            // A git before 2.33 refuses to leave the mark, and has made nothing. There a copying that is
+            // cut off goes unseen.
+            Err(Error::Git { why, .. }) if why.contains("unknown option") => {
+                let add = [&["worktree", "add", "--quiet"][..], &end].concat();
+                self.changes(main, &add, held).await?;
+                false
+            }
+            added => added.map(|()| true)?,
+        };
+        let said = self.included(main, checkout, claim).await?;
+        if marked {
+            let unlock = ["worktree", "unlock", "--", checkout];
+            self.changes(main, &unlock, held).await?;
         }
-        self.forget(wanted, claim).await
+        Ok(said)
     }
 
     async fn forget(&self, wanted: &Wanted, claim: &Claim) -> Result<(), Error> {
