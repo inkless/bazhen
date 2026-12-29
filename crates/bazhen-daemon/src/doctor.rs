@@ -255,10 +255,17 @@ impl Current {
         let Answered { shell, base, env } = self.asks.ask(env, *whence, &self.rules).await;
         match env {
             Ok(refreshed) => Ok(self.replace(shell, &base, refreshed, by, terminals)),
-            Err(failed) => Err(format!(
-                "your login shell, {shell}, gave no environment: {}. Nothing changed",
-                failed.why()
-            )),
+            Err(failed) => {
+                let what = match by {
+                    // Pressed on a page that says no agent program is found.
+                    AskedBy::Person => "didn't say where to look",
+                    AskedBy::Refresh => "gave no environment",
+                };
+                let why = failed.why();
+                Err(format!(
+                    "your login shell, {shell}, {what}: {why}. Nothing changed"
+                ))
+            }
         }
     }
 

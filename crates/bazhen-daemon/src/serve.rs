@@ -2654,8 +2654,11 @@ mod tests {
         let echo = Arc::new(crate::env::tests::Echo);
         let (answers, envs) = looked_again("look-again-hung", &[("HANGS", "1")], echo, 1, &[]);
         assert_eq!((answers[0].0, envs.len()), (503, 0));
-        let said = answers[0].1["message"].as_str().unwrap_or_default();
-        assert!(said.ends_with("Nothing changed"), "{said}");
+        assert_eq!(
+            answers[0].1["message"],
+            "your login shell, /bin/echo-sh, didn't say where to look: it didn't answer within \
+             10 s. Nothing changed"
+        );
     }
 
     /// Whether the harnesses' commands and the approver run with what the login shell's files add,

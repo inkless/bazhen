@@ -233,7 +233,7 @@ export const WelcomeNoAnswer = () => (
           problem: {
             code: "unavailable",
             message:
-              "your login shell, /bin/zsh, gave no environment: it didn't answer within 10 s. " +
+              "your login shell, /bin/zsh, didn't say where to look: it didn't answer within 10 s. " +
               "Nothing changed",
           },
         }),
