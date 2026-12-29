@@ -59,8 +59,8 @@ Never rename, remove or tighten anything that has shipped: every client on `/v1`
    `HUMANS_ONLY` with what an agent is told it can't do. A layer's route is opened to agents by
    its layer's `agent_open` instead, which the daemon checks at start, and each route lets an
    agent through only if it is one opened to agents. The socket's `guard` reads who called from
-   the peer's process (`crates/bazhen-daemon/src/peer.rs`) and the agent's token; over HTTP the
-   Host and Origin allowlists (`crates/bazhen-daemon/src/guard.rs`), the pairing gate
+   the peer's process (`crates/bazhen-access/src/peer.rs`) and the agent's token; over HTTP the
+   Host and Origin allowlists (`crates/bazhen-access/src/guard.rs`), the pairing gate
    (`paired::gate` in `crates/bazhen-daemon/src/paired.rs`) and `http_guard` come first. A handler
    that needs the caller reads it from the `Caller` extension through `callers::caller_of`, and
    one that needs the paired device reads `Viewer`.

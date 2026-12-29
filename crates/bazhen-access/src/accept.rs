@@ -30,26 +30,26 @@ use crate::peer::PeerSocket;
 
 /// What a listener allows each connection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Limits {
+pub struct Limits {
     /// Node's `headersTimeout`: how long a request's head may take to arrive, timed from when
     /// the connection is ready for one, so an idle connection is closed after it too.
-    pub(crate) head: Duration,
+    pub head: Duration,
     /// Node's `requestTimeout`: how long a request's body may take to arrive, timed from when its
     /// head has, before it is answered 408; its answer may take longer. `None` for none, as the
     /// TypeScript daemon's socket set it to 0.
-    pub(crate) request: Option<Duration>,
+    pub request: Option<Duration>,
     /// Node's `maxHeaderSize`: a request whose head, its start line included, is longer is
     /// answered 431.
-    pub(crate) head_bytes: usize,
+    pub head_bytes: usize,
     /// How many connections are served at once. A later one waits in the backlog until one
     /// ends, so connections to one listener can't take the descriptors the other needs.
-    pub(crate) connections: usize,
+    pub connections: usize,
     /// How long a connection hyper ends still reads what its client sends: [`LINGER`].
-    pub(crate) linger: Duration,
+    pub linger: Duration,
 }
 
 /// The loopback HTTP listener's limits: Node's defaults.
-pub(crate) const HTTP: Limits = Limits {
+pub const HTTP: Limits = Limits {
     head: Duration::from_secs(60),
     request: Some(Duration::from_secs(300)),
     head_bytes: 16 * 1024,
@@ -61,7 +61,7 @@ pub(crate) const HTTP: Limits = Limits {
 const SOCKET_MIN: usize = 64;
 
 /// The most connections the socket serves at once, however many descriptors the daemon has.
-pub(crate) const SOCKET_MAX: usize = 1024;
+pub const SOCKET_MAX: usize = 1024;
 
 /// The descriptors kept for all but connections: the store's readers, the holders' and the
 /// channels' sockets, and the daemon's own files.
@@ -69,7 +69,7 @@ const RESERVED: usize = 256;
 
 /// The socket's limits: HTTP's, with no request timeout, and as many connections as
 /// [`socket_connections`] says the soft limit `soft` leaves room for.
-pub(crate) fn socket(soft: Option<u64>) -> Limits {
+pub fn socket(soft: Option<u64>) -> Limits {
     Limits {
         request: None,
         connections: socket_connections(soft),
@@ -91,8 +91,8 @@ fn socket_connections(soft: Option<u64>) -> usize {
 }
 
 /// The socket's limits with HTTP's connections, for tests that need no more.
-#[cfg(test)]
-pub(crate) const SOCKET: Limits = Limits {
+#[cfg(feature = "testing")]
+pub const SOCKET: Limits = Limits {
     request: None,
     ..HTTP
 };
@@ -101,14 +101,14 @@ pub(crate) const SOCKET: Limits = Limits {
 /// carries: a WebSocket route moves it into the task its upgraded socket runs in, so the socket
 /// counts against the cap and the drain until it closes, not just until the upgrade.
 #[derive(Debug, Clone)]
-pub(crate) struct Held {
+pub struct Held {
     _place: Arc<(OwnedSemaphorePermit, TaskTrackerToken)>,
 }
 
-#[cfg(test)]
+#[cfg(feature = "testing")]
 impl Held {
     /// A place held by `permit` under a cap and `token` in a tracker, as a connection's is.
-    pub(crate) fn of(permit: OwnedSemaphorePermit, token: TaskTrackerToken) -> Self {
+    pub fn of(permit: OwnedSemaphorePermit, token: TaskTrackerToken) -> Self {
         Self {
             _place: Arc::new((permit, token)),
         }
@@ -119,19 +119,19 @@ impl Held {
 /// stops, a held connection is dropped unanswered, so its client asks again of the next daemon;
 /// one that answered quiet would end its client instead.
 #[derive(Debug, Clone)]
-pub(crate) struct Holdable(Arc<watch::Sender<bool>>);
+pub struct Holdable(Arc<watch::Sender<bool>>);
 
 /// When a request's head was read, the earliest the daemon sees it: a hook's client started its
 /// own wait before then.
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct Arrived(pub(crate) std::time::Instant);
+pub struct Arrived(pub std::time::Instant);
 
 /// A request held open, until it is dropped.
 #[derive(Debug)]
-pub(crate) struct Holding(Arc<watch::Sender<bool>>);
+pub struct Holding(Arc<watch::Sender<bool>>);
 
 impl Holdable {
-    pub(crate) fn hold(&self) -> Holding {
+    pub fn hold(&self) -> Holding {
         self.0.send_replace(true);
         Holding(Arc::clone(&self.0))
     }
@@ -146,7 +146,7 @@ impl Drop for Holding {
 /// A Unix socket's connection, kept for its requests to read who is at the other end, which the
 /// kernel names; none for a TCP one, whose requests say by a pass who they are. `backlogged` when it
 /// may have waited in the listener's backlog for as long as the daemon was at its connection cap.
-pub(crate) trait Connected {
+pub trait Connected {
     fn peer(&self, backlogged: bool) -> Option<PeerSocket>;
 
     /// Readies a connection just accepted to be served.
@@ -191,7 +191,7 @@ impl Connected for tokio::net::UnixStream {
 /// A connection the listener's backlog held while every place was taken may have waited there
 /// for as long as they were: each accepted from the backlog, with no wait, after the cap was
 /// reached and before the backlog was next found empty, is marked as such (`Connected::peer`).
-pub(crate) async fn serve_on<L>(
+pub async fn serve_on<L>(
     mut listener: L,
     router: Router,
     limits: Limits,
@@ -499,11 +499,10 @@ mod tests {
         linger: LINGER,
     };
 
-    fn runtime() -> crate::testing::Runtime {
+    fn runtime() -> tokio::runtime::Runtime {
         tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
-            .map(crate::testing::Runtime::from)
             .unwrap()
     }
 
@@ -770,7 +769,6 @@ mod tests {
             .enable_all()
             .start_paused(true)
             .build()
-            .map(crate::testing::Runtime::from)
             .unwrap()
             .block_on(async {
                 let (server, mut peer) = tokio::io::duplex(2 * LINGER_BYTES);

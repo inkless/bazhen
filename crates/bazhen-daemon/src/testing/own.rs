@@ -97,8 +97,13 @@ pub(crate) fn a_key() -> [u8; 65] {
     key
 }
 
-impl super::Browser {
-    pub(crate) fn new() -> Self {
+/// Makes a browser, or panics.
+pub(crate) trait New {
+    fn new() -> Self;
+}
+
+impl New for super::Browser {
+    fn new() -> Self {
         Self::try_new().unwrap()
     }
 }
@@ -211,15 +216,6 @@ pub(crate) struct Gate {
 }
 
 impl Gate {
-    pub(crate) fn wait(&self) {
-        self.started
-            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        let mut open = self.open.lock().unwrap();
-        while !*open {
-            open = self.opened.wait(open).unwrap();
-        }
-    }
-
     /// Waits until the gate opens or `limit` passes, so a reading the test never lets through
     /// still ends; whether it opened.
     pub(crate) fn wait_for(&self, limit: Duration) -> bool {
@@ -239,16 +235,6 @@ impl Gate {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = true;
         self.opened.notify_all();
-    }
-
-    /// Waits until `n` readings have started, letting the runtime's tasks run meanwhile.
-    pub(crate) async fn started_by(&self, n: usize) {
-        let by = std::time::Instant::now() + Duration::from_secs(10);
-        while self.started.load(std::sync::atomic::Ordering::SeqCst) < n {
-            assert!(std::time::Instant::now() < by, "{n} readings never started");
-            tokio::task::yield_now().await;
-            std::thread::sleep(Duration::from_millis(1));
-        }
     }
 }
 

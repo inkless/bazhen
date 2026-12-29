@@ -1,6 +1,6 @@
 //! What the store's tests share.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use bazhen_protocol::events::NoticeOpened;
 use bazhen_protocol::ids::NoticeId;
@@ -17,6 +17,10 @@ impl TempDir {
         Self(dir)
     }
 
+    pub(crate) fn path(&self) -> &Path {
+        &self.0
+    }
+
     pub(crate) fn db(&self, name: &str) -> PathBuf {
         self.0.join(name)
     }
@@ -27,6 +31,12 @@ impl Drop for TempDir {
         // A directory left in the temp dir costs nothing a test would see.
         let _ = std::fs::remove_dir_all(&self.0);
     }
+}
+
+pub(crate) fn runtime() -> tokio::runtime::Runtime {
+    tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap()
 }
 
 /// Opens a notice, as a daemon does; its id.

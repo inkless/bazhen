@@ -14,7 +14,7 @@ use tokio::time::Instant;
 use crate::devices::Cut;
 
 /// What a stream queues for its writer: a frame, and what the stream is told once it is sent.
-pub(crate) trait Queued {
+pub trait Queued {
     type Sent;
     fn message(&self) -> &Message;
     fn into_parts(self) -> (Message, Self::Sent);
@@ -22,9 +22,9 @@ pub(crate) trait Queued {
 
 /// The text frames queued for a peer and not yet sent, and their bytes.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub(crate) struct Unsent {
-    pub(crate) frames: usize,
-    pub(crate) bytes: usize,
+pub struct Unsent {
+    pub frames: usize,
+    pub bytes: usize,
 }
 
 impl Unsent {
@@ -52,7 +52,7 @@ impl Unsent {
 
 /// The frames a stream has queued for its writer, in order, and what of them is still unsent:
 /// one the writer has taken counts until it is sent.
-pub(crate) struct Outbox<Q> {
+pub struct Outbox<Q> {
     queue: StdMutex<Queue<Q>>,
     more: Notify,
 }
@@ -97,7 +97,7 @@ impl<Q> Outbox<Q> {
 impl<Q: Queued> Outbox<Q> {
     /// Queues `frame` behind the others. Once the stream has ended, the writer sends what is
     /// already queued and nothing after it.
-    pub(crate) fn send(&self, frame: Q) {
+    pub fn send(&self, frame: Q) {
         let mut queue = self.queue();
         if queue.ended {
             return;
@@ -109,7 +109,7 @@ impl<Q: Queued> Outbox<Q> {
     }
 
     /// Drops each queued frame `keep` doesn't keep, which counts no longer; returns how many.
-    pub(crate) fn retain(&self, mut keep: impl FnMut(&Q) -> bool) -> usize {
+    pub fn retain(&self, mut keep: impl FnMut(&Q) -> bool) -> usize {
         let mut queue = self.queue();
         let Queue { frames, unsent, .. } = &mut *queue;
         let before = frames.len();
@@ -123,20 +123,20 @@ impl<Q: Queued> Outbox<Q> {
         before - frames.len()
     }
 
-    pub(crate) fn unsent(&self) -> Unsent {
+    pub fn unsent(&self) -> Unsent {
         self.queue().unsent
     }
 
     /// Every frame queued, as though the writer sent them all.
-    #[cfg(test)]
-    pub(crate) fn drain(&self) -> Vec<Q> {
+    #[cfg(feature = "testing")]
+    pub fn drain(&self) -> Vec<Q> {
         let mut queue = self.queue();
         queue.unsent = Unsent::default();
         queue.frames.drain(..).collect()
     }
 
     /// The stream has ended: the writer ends once what is queued is sent.
-    pub(crate) fn end(&self) {
+    pub fn end(&self) {
         self.queue().ended = true;
         self.more.notify_one();
     }
@@ -171,7 +171,7 @@ impl<Q: Queued> Outbox<Q> {
 /// Sends what `outbox` queues, in order, telling `sent` of each frame sent with what is still
 /// unsent, then flushes `sink`, which sends the answer the socket queued to a client's close.
 /// Once `device` is cut, it sends nothing more but the close.
-pub(crate) async fn write<Q: Queued>(
+pub async fn write<Q: Queued>(
     sink: impl Sink<Message>,
     outbox: &Outbox<Q>,
     device: Option<Cut>,
@@ -200,7 +200,7 @@ pub(crate) async fn write<Q: Queued>(
 /// How a stream ended: with a close of the daemon's own queued, with a client's close to answer,
 /// or with no one to say anything to.
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) enum Ending {
+pub enum Ending {
     Closing,
     Answering,
     Gone,
@@ -208,7 +208,7 @@ pub(crate) enum Ending {
 
 /// Ends a stream as `ending` says: sends what is queued, then for a close of the daemon's own,
 /// reads the client until it closes too, goes, or `by` comes.
-pub(crate) async fn end<E>(
+pub async fn end<E>(
     ending: Ending,
     heard: Pin<&mut impl Stream<Item = Result<Message, E>>>,
     writing: Pin<&mut impl Future<Output = ()>>,
@@ -253,7 +253,7 @@ async fn close_by<E>(
     }
 }
 
-pub(crate) fn closing(code: u16, reason: &'static str) -> Message {
+pub fn closing(code: u16, reason: &'static str) -> Message {
     Message::Close(Some(CloseFrame {
         code,
         reason: reason.into(),
@@ -261,18 +261,18 @@ pub(crate) fn closing(code: u16, reason: &'static str) -> Message {
 }
 
 /// Whether `device` is a paired device's that has been cut or has ended with the daemon.
-pub(crate) fn device_ended(device: Option<&Cut>) -> bool {
+pub fn device_ended(device: Option<&Cut>) -> bool {
     device.is_some_and(Cut::has_ended)
 }
 
 /// The close a stream is sent as the daemon stops or its device's stream ends: the device's if it
 /// was cut, though the daemon stops too.
-pub(crate) fn device_close(device: Option<&Cut>) -> u16 {
+pub fn device_close(device: Option<&Cut>) -> u16 {
     device.map_or(close_code::AWAY, Cut::close_code)
 }
 
 /// Resolves once `device` has ended, and never for a stream that isn't a device's.
-pub(crate) async fn ended(device: Option<&Cut>) {
+pub async fn ended(device: Option<&Cut>) {
     match device {
         Some(device) => device.ended().await,
         None => std::future::pending().await,

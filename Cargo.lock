@@ -160,6 +160,39 @@ dependencies = [
 ]
 
 [[package]]
+name = "bazhen-access"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64",
+ "bazhen-access",
+ "bazhen-config",
+ "bazhen-core",
+ "bazhen-json",
+ "bazhen-peer",
+ "bazhen-pid",
+ "bazhen-protocol",
+ "bazhen-store",
+ "futures-util",
+ "graviola",
+ "hyper",
+ "hyper-util",
+ "proptest",
+ "rusqlite",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2",
+ "subtle",
+ "thiserror",
+ "tokio",
+ "tokio-util",
+ "tower",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "bazhen-capped"
 version = "0.1.0"
 dependencies = [
@@ -235,6 +268,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "base64",
+ "bazhen-access",
  "bazhen-client",
  "bazhen-config",
  "bazhen-core",
@@ -284,6 +318,7 @@ dependencies = [
 name = "bazhen-daemon-bin"
 version = "0.1.0-dev"
 dependencies = [
+ "bazhen-access",
  "bazhen-client",
  "bazhen-daemon",
  "bazhen-harness",
@@ -616,6 +651,7 @@ dependencies = [
  "bazhen-holder-proto",
  "bazhen-json",
  "bazhen-protocol",
+ "bazhen-store",
  "jiff",
  "libc",
  "proptest",
@@ -625,6 +661,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "thiserror",
+ "tokio",
  "toml",
  "tracing",
  "unicode-segmentation",
@@ -688,6 +725,7 @@ name = "bazhen-work"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "bazhen-access",
  "bazhen-client",
  "bazhen-core",
  "bazhen-daemon",

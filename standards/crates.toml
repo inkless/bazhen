@@ -193,6 +193,9 @@ feature = ["holders", "packed-page", "sandbox-tripwire", "schema", "testing"]
 # The members that may reach a crate in HEAVY_CRATES, each with why. A member that depends on
 # one of them reaches the heavy crate too, so it needs its own entry.
 [HEAVY_ALLOWED]
+bazhen-access = """\
+  who connects to the daemon and whether they may: it serves the listeners' connections with hyper \
+  and axum under tokio, and finds an agent by its token in the store, as only the daemon does"""
 bazhen-capped = """\
   builds no runtime: it takes bazhen-host-guard without the holders feature, which alone brings \
   tokio, but Cargo.lock, which this reads, lists an optional dependency all the same"""
@@ -218,7 +221,7 @@ bazhen-soak = """\
 bazhen-stand-in-daemon = """\
   the chaos tests' stand-in for the daemon's side of holder terminals: it attaches through the \
   daemon's holder runtime, under tokio, and only the holder suite runs it"""
-bazhen-store = "the daemon's SQLite seam: it builds SQLite, which only the daemon needs"
+bazhen-store = "the daemon's SQLite seam: it builds SQLite, and its writer answers under tokio, which only the daemon needs"
 bazhen-test-real = """\
   builds no runtime: it takes bazhen-host-guard without the holders feature, which alone brings \
   tokio, but Cargo.lock, which this reads, lists an optional dependency all the same; \
@@ -380,15 +383,18 @@ OpencodeStarter.why = "a readiness sign, recorded as the adapter gives it"
 ]
 "crates/bazhen-config/src/env/login.rs".why = """\
   what each harness sets for the commands it runs, by which a start inside an agent is told"""
-"crates/bazhen-daemon/src/peer.rs".names = [
+"crates/bazhen-access/src/peer.rs".names = [
   "Codex",
   "codex_server",
   "codex_server_in",
   "codex_server_session",
 ]
-"crates/bazhen-daemon/src/peer.rs".why = """\
+"crates/bazhen-access/src/peer.rs".why = """\
   caller identity, as callers.rs: a Codex app-server among the caller's ancestors, the session \
   it is in, and whether one runs in the caller's session. Permanent"""
+"crates/bazhen-access/src/testing/agents.rs".names = ["\"claude-code"]
+"crates/bazhen-access/src/testing/agents.rs".why = """\
+  a test's two agents, written into the store as rows, which name the harness they are on"""
 "crates/bazhen-standards/src/frozen.rs".names = ["\"codex", "\"codex-fixtures", "\"Codex"]
 "crates/bazhen-standards/src/frozen.rs".why = """\
   holds the fixtures frozen when the Rust daemon took over, one folder of them what the TypeScript \
@@ -450,6 +456,7 @@ bazhen-daemon = "the daemon: its API, harness sessions, the inbox, callers and p
 bazhen-store = "the daemon's database: its tables, migrations and event log"
 bazhen-protocol = "the daemon's wire: every type its API and events carry"
 bazhen-core = "the daemon's rules over sessions, with no I/O"
+bazhen-access = "the connections to the daemon, and whether they may be made: callers' processes, paired devices, passes and tokens"
 bazhen-config = "what the person has set, and what of it is in force: the daemon's settings"
 bazhen-harness = "the harness adapters: how each harness is launched and read"
 bazhen-opencode = "what runs in an opencode agent's terminal, and the plan its adapter gives it"
@@ -517,6 +524,21 @@ bazhen-config.deps = [
   "tokio",
 ]
 bazhen-config.never = "a caller, a database, HTTP, a terminal or an agent: it says what is set, not who asks"
+bazhen-access.deps = [
+  "axum",
+  "bazhen-config",
+  "bazhen-core",
+  "bazhen-json",
+  "bazhen-peer",
+  "bazhen-pid",
+  "bazhen-protocol",
+  "bazhen-store",
+  "hyper",
+  "rusqlite",
+  "tokio",
+  "tower",
+]
+bazhen-access.never = "a route, a terminal or an agent's life: it says who connects and whether they may, not what they ask for"
 
 # The most lines of Rust a crate may have under src/, tests and all: one rustc takes them at once, and
 # its memory grows with them, for the daemon up to the cap of the test build. The number falls with each

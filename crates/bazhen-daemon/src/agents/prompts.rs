@@ -185,10 +185,15 @@ pub(crate) fn daemon_prompts(run: &Path, uid: u32) -> Prompts {
 
 #[cfg(test)]
 mod tests {
+    use bazhen_access::testing::{CLOSED, LIVE, UNKNOWN, try_store};
+
     use super::*;
     use crate::redaction::hides_the_secret;
     use crate::testing::TempDir;
-    use crate::tokens::tests::{CLOSED, LIVE, UNKNOWN, store};
+
+    fn store(dir: &Path) -> bazhen_store::Store {
+        try_store(dir).unwrap()
+    }
 
     #[test]
     fn says_what_is_told_besides_after_the_prompt_and_alone_where_there_is_none() {

@@ -6,6 +6,11 @@ rust-version.workspace = true
 publish.workspace = true
 license.workspace = true
 
+[features]
+# What a test of a crate above reads of the writer, or needs in its place (src/writer.rs). On in this
+# crate's own tests, through its dev-dependency on itself; off as it ships.
+testing = []
+
 [dependencies]
 bazhen-core = { workspace = true }
 bazhen-holder-proto = { workspace = true }
@@ -19,11 +24,14 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
 thiserror = { workspace = true }
+tokio = { workspace = true }
 tracing = { workspace = true }
 unicode-segmentation = { workspace = true }
 
 [dev-dependencies]
+bazhen-store = { workspace = true, features = ["testing"] }
 proptest = { workspace = true }
+tokio = { workspace = true, features = ["macros"] }
 toml = { workspace = true }
 
 [lints]

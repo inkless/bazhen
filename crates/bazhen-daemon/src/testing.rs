@@ -10,7 +10,6 @@ use crate::layer::Routes;
 use crate::routes::{Shared, Stop};
 use crate::writer::{Thread, Writer};
 
-mod browser;
 mod daemon;
 #[cfg(test)]
 mod own;
@@ -19,9 +18,9 @@ pub(crate) mod stub_harness;
 mod views_read;
 mod views_socket;
 
+pub use bazhen_access::testing::Browser;
 #[cfg(test)]
 pub(crate) use bazhen_config::testing::Echo;
-pub use browser::Browser;
 pub use daemon::{Daemon, HeldCreates, pull, taking};
 #[cfg(test)]
 pub(crate) use own::*;

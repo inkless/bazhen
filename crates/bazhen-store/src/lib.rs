@@ -46,6 +46,7 @@ mod terminals;
 mod testing;
 mod theme;
 mod views;
+pub mod writer;
 
 use std::cell::Cell;
 use std::collections::BTreeSet;

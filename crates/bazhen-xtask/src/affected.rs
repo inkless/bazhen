@@ -564,7 +564,12 @@ pub(crate) const TESTED_WITH: [(&str, &str); 9] = [
 /// Pairs the source scan finds that are no edge, each with why: the name is data, and a never
 /// runs or reads b.
 #[cfg(test)]
-const NOT_EDGES: [(&str, &str, &str); 26] = [
+const NOT_EDGES: [(&str, &str, &str); 27] = [
+    (
+        "bazhen-access",
+        "bazhen",
+        "a site that serves the daemon, in its tests, and the command its refusals name",
+    ),
     ("bazhen-client", "bazhen-daemon-bin", LAYOUT_PATHS),
     ("bazhen-client", "bazhen-holder", LAYOUT_PATHS),
     ("bazhen-client", "bazhen-hook", LAYOUT_PATHS),

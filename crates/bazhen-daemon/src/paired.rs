@@ -736,7 +736,7 @@ mod tests {
     use tower::ServiceExt as _;
 
     use crate::routes::{Stop, http_router, socket_router};
-    use crate::testing::Browser;
+    use crate::testing::{Browser, New as _};
 
     const HOST: &str = "127.0.0.1:7900";
     const OWN: &str = "http://127.0.0.1:7900";

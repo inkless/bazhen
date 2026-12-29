@@ -39,13 +39,6 @@ doc = false
 bench = false
 
 [[bin]]
-name = "proof"
-path = "fuzz_targets/proof.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
 name = "rpc_frame"
 path = "fuzz_targets/rpc_frame.rs"
 test = false

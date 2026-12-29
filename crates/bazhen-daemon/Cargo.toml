@@ -18,6 +18,7 @@ packed-page = []
 [dependencies]
 axum = { workspace = true }
 base64 = { workspace = true }
+bazhen-access = { workspace = true }
 bazhen-client = { workspace = true }
 bazhen-config = { workspace = true }
 bazhen-core = { workspace = true }
@@ -62,8 +63,10 @@ unicode-segmentation = { workspace = true }
 bazhen-malloc = { workspace = true }
 
 [dev-dependencies]
+bazhen-access = { workspace = true, features = ["testing"] }
 bazhen-config = { workspace = true, features = ["testing"] }
 bazhen-daemon = { workspace = true, features = ["testing"] }
+bazhen-store = { workspace = true, features = ["testing"] }
 tokio = { workspace = true, features = ["test-util"] }
 bazhen-test-signal = { workspace = true }
 proptest = { workspace = true }

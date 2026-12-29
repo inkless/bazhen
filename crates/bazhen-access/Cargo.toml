@@ -1,0 +1,48 @@
+[package]
+name = "bazhen-access"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[features]
+# What a test of a crate above reaches the daemon with (src/testing.rs). On in this crate's own
+# tests, through its dev-dependency on itself; off as it ships.
+testing = []
+
+[dependencies]
+axum = { workspace = true }
+base64 = { workspace = true }
+bazhen-config = { workspace = true }
+bazhen-core = { workspace = true }
+bazhen-json = { workspace = true }
+bazhen-peer = { workspace = true }
+bazhen-pid = { workspace = true }
+bazhen-protocol = { workspace = true }
+bazhen-store = { workspace = true }
+futures-util = { workspace = true }
+graviola = { workspace = true }
+hyper = { workspace = true }
+hyper-util = { workspace = true }
+rusqlite = { workspace = true }
+rustix = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+subtle = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tokio-util = { workspace = true }
+tower = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+bazhen-access = { workspace = true, features = ["testing"] }
+bazhen-store = { workspace = true, features = ["testing"] }
+proptest = { workspace = true }
+tokio = { workspace = true, features = ["test-util"] }
+tracing-subscriber = { workspace = true }
+
+[lints]
+workspace = true

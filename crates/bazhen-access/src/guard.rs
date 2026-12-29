@@ -1,11 +1,11 @@
 //! Who may reach the daemon over HTTP: the Host and Origin allowlists, and where a pass counts.
 //! Pure: the HTTP layers apply them.
 
-use crate::port::LOOPBACK;
+use bazhen_config::port::LOOPBACK;
 
 /// What a request may name as its Host, and the origins a browser may act from.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Allowlists {
+pub struct Allowlists {
     /// Host header values accepted; anything else is refused as a DNS-rebinding defence.
     pub(crate) hosts: Vec<String>,
     pub(crate) origins: Vec<String>,
@@ -18,7 +18,7 @@ fn loopback(port: &str) -> [String; 2] {
 /// Who may reach the daemon: its own loopback address; the pages of each web dev server in
 /// `dev_servers`, which keep their origin through its proxy, as origins only; and each external
 /// origin the user configured, as a host and as an origin.
-pub(crate) fn allowlists(port: u16, dev_servers: &[u16], external: &[String]) -> Allowlists {
+pub fn allowlists(port: u16, dev_servers: &[u16], external: &[String]) -> Allowlists {
     let own = loopback(&port.to_string());
     let web: Vec<String> = dev_servers
         .iter()
@@ -45,18 +45,18 @@ pub(crate) fn allowlists(port: u16, dev_servers: &[u16], external: &[String]) ->
 
 /// A request as the guard sees it.
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct Arrival<'a> {
-    pub(crate) host: Option<&'a str>,
-    pub(crate) origin: Option<&'a str>,
+pub struct Arrival<'a> {
+    pub host: Option<&'a str>,
+    pub origin: Option<&'a str>,
     /// It changes state or opens a socket, rather than only reading.
-    pub(crate) acting: bool,
+    pub acting: bool,
     /// What it asks for, which matters at a local port that isn't the daemon's own.
-    pub(crate) wants: Wants,
+    pub wants: Wants,
 }
 
 /// What a request asks for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Wants {
+pub enum Wants {
     /// The page or a file of it, which hold no secret.
     Page,
     /// The API, which the pairing gate stands in front of.
@@ -65,7 +65,7 @@ pub(crate) enum Wants {
 
 /// Why the guard refused a request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Refusal {
+pub enum Refusal {
     HostNotAllowed,
     OriginNotAllowed,
 }
@@ -77,7 +77,7 @@ pub(crate) enum Refusal {
 /// A tunnel may end at any local port, so one that isn't the daemon's own serves the page and the
 /// API too. Its Origin must be that very address: a name that only resolves here is never
 /// `127.0.0.1` or `localhost`, and a page of another port has another Origin.
-pub(crate) fn refusal(allow: &Allowlists, arrival: Arrival<'_>) -> Option<Refusal> {
+pub fn refusal(allow: &Allowlists, arrival: Arrival<'_>) -> Option<Refusal> {
     let host = arrival.host.unwrap_or_default();
     if allow.hosts.iter().any(|h| h == host) {
         return match arrival.origin {
@@ -110,7 +110,7 @@ fn is_local(host: &str) -> bool {
 
 /// Whether what was given for a page of `bound` counts for a request to `host` from `origin`: at
 /// that address itself, or at the daemon's own where a proxy in front of it names that instead.
-pub(crate) fn counts_at(
+pub fn counts_at(
     allow: &Allowlists,
     bound: &str,
     host: Option<&str>,
