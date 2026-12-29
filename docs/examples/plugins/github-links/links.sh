@@ -1,7 +1,6 @@
 #!/bin/sh
-# Labels each link to a GitHub pull request with how it stands, for a program named `links`
-# (docs/programs.md). Needs jq, and gh, logged in. A link to anything else gets no
-# answer, so it stays as it is.
+# Labels each link to a GitHub pull request with how it stands, for a plugin (docs/plugins.md).
+# Needs jq, and gh, logged in. A link to anything else gets no answer, so it stays as it is.
 
 # The labels are the ones in $tones: they replace each other, and a link keeps any other label, and
 # its name. The first line that fits names the label. The newest run of each check counts. GitHub doesn't

@@ -32,7 +32,7 @@ use crate::gate::{Env, Host};
 /// Files whose change runs everything: each is read by every build, or by CI itself, or is built
 /// into a crate from a folder of prose. The
 /// Makefile is too, but a change to it is told by the targets it changes (`CHECK_ONLY_TARGETS`).
-const FULL_FILES: [&str; 11] = [
+const FULL_FILES: [&str; 10] = [
     "Cargo.lock",
     "Cargo.toml",
     "rust-toolchain.toml",
@@ -43,8 +43,6 @@ const FULL_FILES: [&str; 11] = [
     "pnpm-workspace.yaml",
     ".nvmrc",
     ".npmrc",
-    // The CLI prints it: `bazhen tasks links example`.
-    "docs/examples/links-github.sh",
 ];
 
 /// Folders whose change runs everything. xtask is a crate, but it builds and runs every gate. A
@@ -1363,7 +1361,6 @@ mod tests {
             ("packages/protocol/src/a.ts", "docs/a.md"),
             ("tests/other/a.spec.ts", "tests/e2e/a.spec.ts"),
             ("docs/a.ts", "docs/a.md"),
-            ("docs/examples/links-github.sh", "docs/examples/a.sh"),
             ("docs/examples/plugins/a/b.sh", "docs/examples/b.sh"),
             ("site/a.MTS", "site/a.html"),
             ("sub/README.md", "README.md"),
@@ -2445,7 +2442,7 @@ mod tests {
 
     /// Includes that leave their crate: `(file, included, why)`, a folder ending in `/` for each
     /// file in it.
-    const INCLUDES_OUT: [(&str, &str, &str); 7] = [
+    const INCLUDES_OUT: [(&str, &str, &str); 5] = [
         (
             "crates/bazhen-protocol/src/id/files.rs",
             "packages/protocol/schema/",
@@ -2467,19 +2464,9 @@ mod tests {
             "a change to packages/ runs everything",
         ),
         (
-            "crates/bazhen/src/daemon_verbs.rs",
-            "docs/examples/links-github.sh",
-            "of FULL_FILES, so its change runs everything",
-        ),
-        (
             "crates/bazhen/src/plugins.rs",
             "docs/examples/plugins/",
             "of FULL_DIRS, so its change runs everything",
-        ),
-        (
-            "crates/bazhen/tests/cli/reach.rs",
-            "docs/examples/links-github.sh",
-            "of FULL_FILES, so its change runs everything",
         ),
     ];
 

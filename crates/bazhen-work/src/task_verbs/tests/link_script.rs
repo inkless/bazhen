@@ -139,7 +139,9 @@ fn asks_of_at_most_a_hundred_links_a_run() {
 /// What `write` answers, the paused clock held until it does: tokio holds it while a blocking task
 /// runs, as each of the store's reads is, but lets it run on while a write waits on the store's
 /// own thread.
-async fn clock_held<T: Send + 'static>(write: impl Future<Output = T> + Send + 'static) -> T {
+pub(super) async fn clock_held<T: Send + 'static>(
+    write: impl Future<Output = T> + Send + 'static,
+) -> T {
     let runtime = tokio::runtime::Handle::current();
     let held = tokio::task::spawn_blocking(move || runtime.block_on(write));
     held.await.unwrap()

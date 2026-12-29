@@ -18,6 +18,7 @@ mod edge;
 mod escalate;
 mod folders;
 mod link;
+mod link_plugins;
 mod link_script;
 mod notebook_file;
 mod notebook_level;

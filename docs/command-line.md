@@ -88,9 +88,9 @@ or take them for what Bazhen says.
 
 ## A plugin to begin from
 
-`bazhen plugins example jira-links` writes an example [plugin](plugins.md#an-example-how-jira-tickets-stand)
-into your plugins, or into those of the Bazhen that `--home` or `BAZHEN_HOME` names. It needs no running
-daemon, and exits 1 if something of that name is there.
+`bazhen plugins example` writes an example [plugin](plugins.md) into your plugins, or into those of the Bazhen
+that `--home` or `BAZHEN_HOME` names: `github-links` for GitHub's pull requests, or `jira-links` for Jira's
+tickets. It needs no running daemon, and exits 1 if something of that name is there.
 
 ## Waiting
 

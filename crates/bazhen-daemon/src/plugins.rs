@@ -225,6 +225,32 @@ impl Held {
     fn parts(&self) -> &[Part] {
         self.read.as_ref().map_or(&[], |(_, parts)| parts)
     }
+
+    /// Its part `name`, if it runs and has one.
+    fn part(&self, name: &'static str) -> Option<ConfirmedPart> {
+        self.parts().iter().find(|part| part.name == name)?;
+        let plugin = &self.confirmed.plugin;
+        let mut about: ::toml::Table = plugin.files.get(ABOUT)?.text.parse().ok()?;
+        match about.remove(name)? {
+            ::toml::Value::Table(table) => Some(ConfirmedPart {
+                plugin: plugin.name.clone(),
+                fingerprint: self.confirmed.fingerprint.clone(),
+                table,
+            }),
+            _ => None,
+        }
+    }
+}
+
+/// A part of a plugin in force.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ConfirmedPart {
+    /// The plugin's name.
+    pub plugin: String,
+    /// The fingerprint it was confirmed by, which another confirmation of anything else changes.
+    pub fingerprint: String,
+    /// The part's table in the `plugin.toml` that was confirmed.
+    pub table: ::toml::Table,
 }
 
 /// What the store has of all plugins.
@@ -389,6 +415,24 @@ impl Plugins {
             decided.insert(change.name, change.stopped);
         }
         Ok(Stored { decided, held })
+    }
+
+    /// By name, each plugin in force that runs and has `part`, as the store has it now.
+    ///
+    /// # Errors
+    ///
+    /// Why the store wasn't read.
+    pub(crate) async fn with_part(
+        self: &Arc<Self>,
+        store: &Writer,
+        part: &'static str,
+    ) -> Result<Vec<ConfirmedPart>, PluginError> {
+        let store = store.clone();
+        self.aside(move |plugins| {
+            let held = plugins.stored(&store).map_err(confirm::internal)?.held;
+            Ok(held.iter().filter_map(|held| held.part(part)).collect())
+        })
+        .await
     }
 
     /// Reads the folder of every plugin that is listed, which on a disk that doesn't answer never

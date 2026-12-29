@@ -26,21 +26,19 @@ fn names(dir: &Path) -> Res<Vec<String>> {
     Ok(names)
 }
 
-#[test]
-fn plugins_example_writes_the_folder_the_docs_show_and_says_where_and_what_comes_next() -> Res<()> {
+/// Has the example `name` written, and holds it to the folder the docs show, and what is said to that
+/// and to `next`.
+fn writes_as_shown(name: &str, next: &str) -> Res<()> {
     let s = Scene::new()?;
-    let ran = s.bazhen(&EXAMPLE)?;
-    let at = plugins(&s).join("jira-links");
-    let said = format!(
-        "jira-links is in {}\nNext, put in your Jira site's address and your token. The comments in \
-         its two files, plugin.toml and links.sh, say what goes where; docs/plugins.md says more.\n",
-        text(&at)
-    );
+    let ran = s.bazhen(&["plugins", "example", name])?;
+    let at = plugins(&s).join(name);
+    let said = format!("{name} is in {}\nNext, {next}\n", text(&at));
     assert_eq!((ran.code, ran.stdout, ran.stderr.as_str()), (0, said, ""));
-    assert_eq!(names(&plugins(&s))?, ["jira-links"]);
+    assert_eq!(names(&plugins(&s))?, [name]);
     assert_eq!(names(&at)?, ["links.sh", "plugin.toml"]);
-    let shown =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/examples/plugins/jira-links");
+    let shown = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../docs/examples/plugins")
+        .join(name);
     for file in ["links.sh", "plugin.toml"] {
         let mode = |dir: &Path| -> Res<bool> {
             Ok(fs::metadata(dir.join(file))?.permissions().mode() & 0o100 != 0)
@@ -50,6 +48,24 @@ fn plugins_example_writes_the_folder_the_docs_show_and_says_where_and_what_comes
     }
     assert_eq!(s.daemon.routes(), Vec::<String>::new());
     Ok(())
+}
+
+#[test]
+fn plugins_example_writes_the_folder_the_docs_show_and_says_where_and_what_comes_next() -> Res<()> {
+    writes_as_shown(
+        "jira-links",
+        "put in your Jira site's address and your token. The comments in its two files, plugin.toml \
+         and links.sh, say what goes where; docs/plugins.md says more.",
+    )
+}
+
+#[test]
+fn plugins_example_writes_github_links_as_the_docs_show_it_too() -> Res<()> {
+    writes_as_shown(
+        "github-links",
+        "see that jq and gh are installed and that gh is signed in (gh auth status), then press \
+         Reload in Settings and confirm the plugin there; docs/plugins.md says more.",
+    )
 }
 
 #[test]
@@ -104,11 +120,12 @@ fn plugins_example_names_those_there_are_for_an_unknown_name_or_none() -> Res<()
     assert_eq!(unknown.code, 2);
     assert_eq!(
         unknown.stderr,
-        "there is no example ../x, only: jira-links\n"
+        "there is no example ../x, only: github-links, jira-links\n"
     );
     let none = s.bazhen(&["plugins", "example"])?;
     assert_eq!(none.code, 2);
-    let needs = "plugins example needs a name: jira-links\nusage: bazhen plugins example <name>";
+    let needs = "plugins example needs a name: github-links, jira-links\nusage: bazhen \
+                 plugins example <name>";
     assert!(none.stderr.starts_with(needs), "{}", none.stderr);
     assert!(!plugins(&s).exists());
     Ok(())

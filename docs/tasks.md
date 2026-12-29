@@ -102,4 +102,4 @@ Each task has a folder in the [notebook](notebook.md) for its plan and notes, wh
 beside the agent. `bazhen tasks show` prints its path.
 
 `bazhen tasks link LK-214 https://github.com/you/repo/pull/7 --labels "in review:accent"` puts an address
-on it. A script can [keep the labels up to date](programs.md#labels-on-a-tasks-links).
+on it. A script can [keep the labels up to date](plugins.md#how-links-stand).

@@ -1,0 +1,9 @@
+api = "0.1"
+title = "GitHub pull requests"
+
+[links]
+run = "links.sh"
+# It asks GitHub about one link after another.
+time_limit_seconds = 60
+# A pull request, and the pages below it.
+patterns = ["https://github.com/*/*/pull/*/**"]

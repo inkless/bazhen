@@ -2,6 +2,7 @@ use std::os::unix::fs::symlink;
 use std::sync::mpsc;
 use std::time::Duration;
 
+use super::confirm::tests::Fixture;
 use super::folder::tests::fill;
 use super::toml::tests::KNOWN;
 use super::*;
@@ -244,4 +245,57 @@ fn reads_again_when_asked_and_once_for_all_that_asked_meanwhile() {
     assert_eq!(third, Err(mpsc::RecvTimeoutError::Timeout));
     stop.cancel();
     runtime.block_on(following).unwrap();
+}
+
+#[test]
+fn names_each_plugin_in_force_with_its_part_as_it_was_confirmed() {
+    let names = [
+        "altered", "both", "changed", "old", "stopped", "waiting", "without",
+    ];
+    let w = Fixture::new("plugins-with-part", &names);
+    let alerts = "api = \"0.1\"\ntitle = \"T\"\n[alerts]\nrun = \"send.sh\"\n";
+    let links = format!("{alerts}[links]\nrun = \"send.sh\"\n");
+    let about = |name: &str, text: &str| {
+        std::fs::write(w.folder(name).join("plugin.toml"), text).unwrap();
+    };
+    for name in names {
+        about(name, &links);
+    }
+    about("without", alerts);
+    for name in ["altered", "both", "changed", "stopped", "without"] {
+        w.confirm_what_is_shown(name);
+    }
+    w.confirm_of_old_api("old");
+    w.stop("stopped").unwrap();
+    about("changed", &format!("{links}good = true\n"));
+    w.sql(
+        "UPDATE plugin_files SET is_program = 0
+          WHERE confirmation_id = (SELECT id FROM plugin_confirmations WHERE name = 'altered')",
+    );
+    let read = || w.rt.block_on(w.plugins.with_part(&w.store, "links"));
+    // Each with the keys of its `[links]`, and of no other part.
+    let read_as = |parts: &[ConfirmedPart]| -> Vec<(String, Vec<String>)> {
+        let keys = |part: &ConfirmedPart| part.table.keys().cloned().collect();
+        let parts = parts.iter();
+        parts
+            .map(|part| (part.plugin.clone(), keys(part)))
+            .collect()
+    };
+    let of = |name: &str, keys: &[&str]| {
+        let keys = keys.iter().map(|&key| key.to_owned());
+        (name.to_owned(), keys.collect::<Vec<_>>())
+    };
+    let first = read().unwrap();
+    assert_eq!(
+        read_as(&first),
+        [of("both", &["run"]), of("changed", &["run"])]
+    );
+    w.confirm_what_is_shown("changed");
+    let second = read().unwrap();
+    assert_eq!(
+        read_as(&second),
+        [of("both", &["run"]), of("changed", &["good", "run"])]
+    );
+    let same = |at: usize| first[at].fingerprint == second[at].fingerprint;
+    assert_eq!((same(0), same(1)), (true, false));
 }

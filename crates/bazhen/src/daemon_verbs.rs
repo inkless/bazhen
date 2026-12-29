@@ -77,23 +77,14 @@ pub(crate) fn config_check(p: &Parsed, out: &mut Out) -> Exit {
     run_daemon("check", "bazhen config check", p, out)
 }
 
-/// The script that `docs/` shows, which labels links to GitHub's pull requests.
-const LINKS_EXAMPLE: &str = include_str!("../../../docs/examples/links-github.sh");
-
-/// Prints the example of a links script, or has the daemon's program, which reads what one prints,
-/// say what it can't use of the lines on stdin.
+/// Has the daemon's program, which reads what a links script prints, say what it can't use of the
+/// lines on stdin.
 pub(crate) fn links(p: &Parsed, usage: &str, out: &mut Out) -> Exit {
-    match p.word(2) {
-        Some("example") => {
-            out.line(LINKS_EXAMPLE.trim_end());
-            Exit::Done
-        }
-        Some("check") => run_daemon("check-links", "bazhen tasks links check", p, out),
-        _ => {
-            out.err(&format!("tasks links needs example or check\n{usage}"));
-            Exit::Usage
-        }
+    if p.word(2) == Some("check") {
+        return run_daemon("check-links", "bazhen tasks links check", p, out);
     }
+    out.err(&format!("tasks links needs check\n{usage}"));
+    Exit::Usage
 }
 
 /// Has the running daemon take the config file as it is now, and says what became of it.
