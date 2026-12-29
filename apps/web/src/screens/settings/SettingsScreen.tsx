@@ -23,7 +23,7 @@ import { usePresets } from "../../subjects/presets.ts";
 import { useSpending } from "../../subjects/spending.ts";
 import { type ThemeOutcome, useThemeChoice } from "../../subjects/theme.ts";
 import { failureOf } from "../needs-you/NeedRowView.tsx";
-import { ConfigFile } from "./ConfigFile.tsx";
+import { ConfigFile, ConfigProblem } from "./ConfigFile.tsx";
 import { Devices } from "./Devices.tsx";
 import { OtherComputers } from "./OtherComputers.tsx";
 import { Programs } from "./Programs.tsx";
@@ -43,9 +43,11 @@ const OPTION_KEY = [
 const KEYS_EXAMPLE = String.raw`{"shift+enter": "\u001b\r"}`;
 
 /**
- * What of config.toml doesn't count, the order of the person's projects, the programs they confirm,
- * the computers the desktop app shows and those they connected for messages, the devices they paired, and what this device keeps for itself, each setting applied as it is chosen or saved. At every
- * `size` but compact, whose tabs lead elsewhere, a link goes back to where the person was.
+ * The theme, the order of the person's projects, the programs they confirm, the computers the
+ * desktop app shows and those they connected for messages, the devices they paired, what of
+ * config.toml doesn't count, and what this device keeps for itself, each setting applied as it is
+ * chosen or saved. A config.toml with something wrong in it is said first. At every `size` but
+ * compact, whose tabs lead elsewhere, a link goes back to where the person was.
  */
 export function SettingsScreen({ size }: { readonly size: SizeClass }) {
   const device = useDevice();
@@ -54,6 +56,7 @@ export function SettingsScreen({ size }: { readonly size: SizeClass }) {
   const { read: presets } = usePresets(true);
   const spending = useSpending({ days: 7, project: null, limit: 1 });
   const keys = useKeys();
+  const configFile = useRef<HTMLElement>(null);
   const keysFileLeft = keys.status !== "loading" && keys.data?.keysFileLeft === true;
   return (
     <div className="settings">
@@ -61,7 +64,7 @@ export function SettingsScreen({ size }: { readonly size: SizeClass }) {
       <ScrollPane label="Settings">
         <div className="settings-body">
           <WhenRead devices={devices} presets={presets}>
-            <ConfigFile />
+            <ConfigProblem part={configFile} />
             <ThemeSetting />
             <ProjectOrder />
             <PresetList read={presets} />
@@ -69,6 +72,7 @@ export function SettingsScreen({ size }: { readonly size: SizeClass }) {
             <Programs />
             <OtherComputers />
             <Devices {...devices} />
+            <ConfigFile ref={configFile} />
             <p>The settings below are kept in this browser, and each device has its own.</p>
             {!isKept && (
               <p role="alert" className="settings-problem">

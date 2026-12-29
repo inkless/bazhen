@@ -13,6 +13,7 @@ import { HostContext } from "../../host/hooks.ts";
 import { ProjectsProvider } from "../../shell/project.tsx";
 import type { SizeClass } from "../../shell/Shell.tsx";
 import { computerRow, computersBody } from "../../subjects/computers.fixture.ts";
+import { configBody } from "../../subjects/config.fixture.ts";
 import { devicesAnswer } from "../../subjects/devices.fixture.ts";
 import { LEAD, presetsAnswer } from "../../subjects/presets.fixture.ts";
 import { WEEK, spent, spentIn } from "../../subjects/spending.fixture.ts";
@@ -191,13 +192,13 @@ const spendingSaid = async (read: () => unknown) => {
 
 describe("the settings screen", () => {
   const ALL = [
-    "config.toml",
     "Theme",
     "Projects",
     "Presets",
     "Spending",
     "Approver",
     "Devices",
+    "config.toml",
     "Terminal font",
     "Terminal text size",
     "Terminal keys",
@@ -225,6 +226,14 @@ describe("the settings screen", () => {
       ALL,
       ["Couldn't read the presets: It broke."],
     ]);
+  });
+
+  it("says before all its parts that config.toml has a mistake, as what it leads to is far down", async () => {
+    const mistake = configBody([{ line: 12, setting: "memory.remind_at" }]);
+    await open({}, { views: { config: mistake } });
+    expect(document.querySelector(".settings-body > :first-child")?.textContent).toBe(
+      "config.toml has a mistake, so its last change isn't in effect. Show",
+    );
   });
 
   it("is drawn with what it has after two seconds, or at once when Bazhen can't be reached", async () => {
