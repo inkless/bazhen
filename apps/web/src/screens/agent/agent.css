@@ -245,6 +245,13 @@ button.agent-background-item:focus-visible {
   white-space: pre-wrap;
 }
 
+.agent-background-note {
+  margin: var(--space-6) 0 0;
+  color: var(--color-text-muted);
+  font: var(--typography-caption);
+  letter-spacing: var(--typography-caption-letter-spacing);
+}
+
 .agent-messages {
   padding-block-start: var(--space-4);
   border-block-start: var(--stroke-hairline) solid var(--color-border);

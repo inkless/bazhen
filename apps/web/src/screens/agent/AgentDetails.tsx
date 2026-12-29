@@ -25,7 +25,13 @@ export function AgentDetails({
   return (
     <div className="agent-details">
       {background !== null && (
-        <AgentBackground key={agent.id} agentId={agent.id} background={background} now={now} />
+        <AgentBackground
+          key={agent.id}
+          agentId={agent.id}
+          harness={agent.harness}
+          background={background}
+          now={now}
+        />
       )}
       <section className="agent-section">
         <h3 className="agent-section-title">Agent</h3>
