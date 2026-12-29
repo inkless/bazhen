@@ -14,11 +14,16 @@ export function galleryPort(value: string | undefined): number {
  * What `--mode gallery` adds to the web config: a build of the gallery page alone, to a folder of
  * its own because the app's `dist` is for the daemon to serve to other machines and a dev page
  * must not ship in it, and a preview of that folder on a port of its own that proxies nothing,
- * since the gallery calls no daemon.
+ * since the gallery calls no daemon. A `development` build, with React's warnings in it, as the
+ * gallery's tests make, isn't minified, so a warning names the component it is about.
  */
-export function galleryConfig(port: number) {
+export function galleryConfig(port: number, development = false) {
   return {
-    build: { outDir: "dist-gallery", rolldownOptions: { input: "gallery.html" } },
+    build: {
+      outDir: "dist-gallery",
+      minify: !development,
+      rolldownOptions: { input: "gallery.html" },
+    },
     preview: { port, strictPort: true, proxy: {} },
   };
 }

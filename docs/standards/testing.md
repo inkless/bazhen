@@ -164,8 +164,8 @@ it moves, in one change that also redraws the gallery's baselines. The build ref
 earlier than the node image's own Debian, and a node image that doesn't record one.
 The gallery's tests, its screenshots, axe and the stories' behaviour, run in the image's renderer,
 the one the baselines are made in, and need none of test-real's sandbox: no daemon, holder or agent,
-so nothing in them signals a host's process, only the stories' dev server and Chromium, with no
-network. So `make test-gallery` runs the gallery rail (`scripts/xtask.sh gallery`,
+so nothing in them signals a host's process, only the stories' build, its server and Chromium, with
+no network. So `make test-gallery` runs the gallery rail (`scripts/xtask.sh gallery`,
 `crates/bazhen-test-real/src/renderer.rs`), which builds the Dockerfile's `gallery` stage and runs
 `make test-gallery-in-renderer` in it through a plain docker, on any Docker host. It looks for no
 slice: Docker Desktop and rootful Docker put containers outside it, so its container gets a cap of

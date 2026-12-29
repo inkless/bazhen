@@ -147,6 +147,20 @@ const SCRIPT_KEPT_OUT = ["about:srcdoc", "about:blank"].map(
     "'allow-scripts' permission is not set.",
 );
 
+/** What goes wrong on the page as it draws `id`, filled as it comes: any of it fails the story. */
+function errorsOf(page: Page, id: string): readonly string[] {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  // A widget reports a misuse it survives, such as an icon button's blank label, on the console, as
+  // React's development build does.
+  page.on("console", (message) => {
+    if (message.type() !== "error") return;
+    if (FRAMED.has(id) && SCRIPT_KEPT_OUT.includes(message.text())) return;
+    errors.push(message.text());
+  });
+  return errors;
+}
+
 /**
  * The one test of `id` in one scheme at one size, which opens it once for every check. Once the
  * story has drawn each check is soft, so one that fails hides none after it. A story `drawn` gives
@@ -161,14 +175,7 @@ function holds(id: string, scheme: Scheme, size: Size): void {
       refuseOutsideRenderer();
       await page.clock.setFixedTime(SHOT_AT);
     }
-    const errors: string[] = [];
-    page.on("pageerror", (error) => errors.push(error.message));
-    // A widget reports a misuse it survives, such as an icon button's blank label, on the console.
-    page.on("console", (message) => {
-      if (message.type() !== "error") return;
-      if (FRAMED.has(id) && SCRIPT_KEPT_OUT.includes(message.text())) return;
-      errors.push(message.text());
-    });
+    const errors = errorsOf(page, id);
     // No fade is sampled half-way: axe reads colours as they end.
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.setViewportSize(size);
@@ -205,6 +212,12 @@ for (const id of STORIES) {
     for (const size of SIZES) holds(id, scheme, size);
   }
 }
+
+test("what React warns of as a story draws is one of the errors that fail it", async ({ page }) => {
+  const errors = errorsOf(page, "warns");
+  await drawn(page, "warns", "light");
+  expect(errors).toEqual([expect.stringContaining('should have a unique "key" prop')]);
+});
 
 for (const id of FORCED_COLOURS) {
   test(`${id} looks as its baseline in forced colours`, { tag: "@renderer" }, async ({ page }) => {

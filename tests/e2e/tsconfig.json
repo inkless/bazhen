@@ -14,6 +14,7 @@
     "../support/programs.ts",
     "../support/key-*.ts",
     "../../scripts/e2e-shards.ts",
-    "../../scripts/e2e-time-limit.ts"
+    "../../scripts/e2e-time-limit.ts",
+    "../../scripts/gallery-build.ts"
   ]
 }

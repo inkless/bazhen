@@ -27,6 +27,7 @@ export default defineConfig({
   // colour is a differing pixel.
   expect: { toHaveScreenshot: { maxDiffPixels: 0, threshold: 0 } },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  globalSetup: "./gallery-setup.ts",
   use: {
     baseURL: `http://127.0.0.1:${port}`,
     trace: "retain-on-failure",
@@ -36,10 +37,13 @@ export default defineConfig({
     locale: "en-US",
     deviceScaleFactor: 1,
   },
+  // The built page is a few files, where the dev server's is some 250 modules, fetched anew by each
+  // test, whose browser context has nothing cached: most of a small story's time. The build is of
+  // React's development build, whose warnings on the console fail a story.
   webServer: {
-    command: "make web-app-dev",
+    command: "make gallery-preview",
     cwd: fileURLToPath(new URL("../..", import.meta.url)),
-    env: { BAZHEN_WEB_PORT: String(port) },
+    env: { BAZHEN_GALLERY_PORT: String(port), NODE_ENV: "development" },
     port,
     reuseExistingServer: false,
   },

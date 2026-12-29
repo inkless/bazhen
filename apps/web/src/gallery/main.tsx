@@ -9,6 +9,7 @@ import "@bazhen/web-ui/ui.css";
 import "./gallery.css";
 import { Failed, StoryCanvas } from "./Frame.tsx";
 import { GalleryPage } from "./GalleryPage.tsx";
+import { Warns, WARNS } from "./Warns.tsx";
 import {
   applyInput,
   coarseDeclarations,
@@ -67,7 +68,7 @@ function page(): ReactNode {
     );
   }
   applyTheme(view.scheme, root);
-  const story = stories.find((s) => s.id === view.story);
+  const story = view.story === WARNS ? { render: Warns } : stories.find((s) => s.id === view.story);
   return (
     <main className="gallery-frame">
       {story === undefined ? (

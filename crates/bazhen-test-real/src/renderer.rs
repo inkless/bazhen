@@ -4,8 +4,8 @@
 //! runs it with `--update` to draw them afresh.
 //!
 //! Its container runs no daemon, holder or agent, so nothing in it signals a process of the host's:
-//! only the stories' dev server and Chromium, with no network, under the capped every test target
-//! runs in, which owns the container's PID namespace. That is why it needs no disposable host.
+//! only the stories' build, its server and Chromium, with no network, under the capped every test
+//! target runs in, which owns the container's PID namespace. That is why it needs no disposable host.
 //! Nor does it look for test-real's slice, which holds every run's containers under one memory cap
 //! together: it runs where containers land, as Docker Desktop and rootful Docker put them outside
 //! it, and gives its container a cap of its own instead, half the machine's memory and at most
@@ -34,8 +34,8 @@ pub const UPDATE_SNAPSHOTS: &str = "--update-snapshots=all";
 /// what CI's gallery job gave it. Its memory plus swap is the same, so a runaway meets the cap at
 /// once.
 pub const MEMORY_CAP: u64 = 6 * 1024 * 1024 * 1024;
-/// The most tasks the container may run: Chromium's processes and threads, the dev server's, and
-/// room besides, but no fork bomb.
+/// The most tasks the container may run: Chromium's processes and threads, those of the page's
+/// server, and room besides, but no fork bomb.
 pub const PIDS: &str = "4096";
 /// What a build context is made with as falsify's base, which the gallery stage never reads.
 const NO_BASE: &str = "HEAD";

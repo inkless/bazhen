@@ -43,7 +43,7 @@ class Boundary extends Component<{ children: ReactNode }, Caught> {
 }
 
 /** A story drawn in a scheme, its error shown in its place if it throws. */
-export function StoryCanvas({ story, scheme }: { story: Story; scheme: Scheme }) {
+export function StoryCanvas({ story, scheme }: { story: Pick<Story, "render">; scheme: Scheme }) {
   const { render: Render } = story;
   return (
     <SchemeContext value={scheme}>
