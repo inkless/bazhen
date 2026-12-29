@@ -1,0 +1,15 @@
+/* What is said lies over the room its longest words take, so that its coming moves nothing below. */
+.spending-part-words {
+  display: grid;
+  flex: 1;
+  align-items: center;
+  min-inline-size: 0;
+}
+
+.spending-part-words > * {
+  grid-area: 1 / 1;
+}
+
+.spending-part-room {
+  visibility: hidden;
+}

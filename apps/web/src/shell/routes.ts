@@ -19,6 +19,8 @@ export type Route =
   /** A folder of the notebook, by its whole path there. */
   | { readonly name: "notebook-folder"; readonly path: string }
   | { readonly name: "settings" }
+  /** What agents spent, by day, project and agent. */
+  | { readonly name: "spending" }
   /** What agents start with, at one of its pages, or its list. */
   | { readonly name: "presets"; readonly show?: StartsPage };
 
@@ -55,6 +57,7 @@ const FIXED: Readonly<Record<string, Route>> = {
   tasks: { name: "tasks" },
   notebook: { name: "notebook" },
   settings: { name: "settings" },
+  spending: { name: "spending" },
   presets: { name: "presets" },
 };
 
@@ -162,6 +165,7 @@ const BASE: Readonly<Record<RouteName, string>> = {
   "notebook-file": "/notebook",
   "notebook-folder": "/notebook",
   settings: "/settings",
+  spending: "/spending",
   presets: "/presets",
 };
 

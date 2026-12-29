@@ -8,6 +8,8 @@ export type ListPageProps = Omit<ComponentProps<"section">, "title"> & {
   title: string;
   /** What its sections are, as the pane they scroll in is called. */
   sections: string;
+  /** The way back, before the title. */
+  back?: ReactNode;
   /** Beside the title: which of it is shown. */
   choice?: ReactNode;
   /** A box at the end of the head that finds something on the page; its room alone until there is something to find. */
@@ -15,11 +17,19 @@ export type ListPageProps = Omit<ComponentProps<"section">, "title"> & {
 };
 
 /** A page of lists: its title and choices in a head, and its sections under it. */
-export function ListPage({ title, sections, choice, search, children, ...rest }: ListPageProps) {
+export function ListPage({
+  title,
+  sections,
+  back,
+  choice,
+  search,
+  children,
+  ...rest
+}: ListPageProps) {
   const id = useId();
   return (
     <section className="list-page" aria-labelledby={id} {...rest}>
-      <PageHead title={title} id={id}>
+      <PageHead title={title} id={id} back={back}>
         {choice}
         {search === "later" ? (
           <div className="list-page-search-room" />

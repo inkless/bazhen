@@ -15,6 +15,12 @@
   max-inline-size: 320px;
 }
 
+/* What is left of the title's line, or on a phone a line of its own, whatever the project's name: so
+   picking another moves nothing. */
+.list-page[data-project="still"] > .bz-page-head > .list-page-project {
+  flex: 1 1 0;
+}
+
 .list-page-search-room {
   block-size: var(--size-control);
 }
@@ -38,6 +44,14 @@
   /* Beside the title, however long the project's name is, which is cut. */
   .list-page > .bz-page-head > .list-page-project {
     flex: 1 1 0;
+  }
+
+  .list-page[data-project="still"] > .bz-page-head > .list-page-project {
+    flex-basis: 100%;
+  }
+
+  .list-page[data-project="still"] .list-page-project .select-chosen {
+    max-inline-size: none;
   }
 
   .list-page > .bz-page-head > :is(.search-field, .list-page-search-room) {

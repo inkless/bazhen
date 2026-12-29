@@ -1,0 +1,267 @@
+.spending-total {
+  padding: var(--space-16) var(--space-4) 0;
+}
+
+.spending-total > * {
+  margin: 0;
+}
+
+.spending-total h2 {
+  font: var(--typography-display);
+  letter-spacing: var(--typography-display-letter-spacing);
+}
+
+.spending-total p {
+  margin-block-start: var(--space-4);
+  color: var(--color-text-muted);
+  font: var(--typography-body-sm);
+  letter-spacing: var(--typography-body-sm-letter-spacing);
+}
+
+.spending-days,
+.spending-rows {
+  margin: 0;
+  overflow: hidden;
+  border: var(--stroke-hairline) solid var(--color-border);
+  border-radius: var(--radius-l);
+  background: var(--color-surface-raised);
+}
+
+.spending-days {
+  padding: var(--space-12);
+}
+
+.day-bars {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: var(--space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.day-bars > * {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.day-bar-room {
+  display: flex;
+  align-items: end;
+  justify-content: center;
+  box-sizing: border-box;
+  block-size: 100px;
+  inline-size: 100%;
+  border-block-end: var(--stroke-hairline) solid var(--color-border-strong);
+}
+
+/* What is little beside the highest is still there. */
+.day-bar {
+  min-block-size: 2px;
+  inline-size: min(40px, 70%);
+  border-start-start-radius: var(--radius-xs);
+  border-start-end-radius: var(--radius-xs);
+  background: var(--tone-solid);
+}
+
+.day-bar-amount,
+.day-bars-said strong {
+  color: var(--color-text);
+  font: var(--typography-caption-bold);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--typography-caption-bold-letter-spacing);
+}
+
+.day-bar-amount,
+.day-bar-name {
+  white-space: nowrap;
+}
+
+.day-bar-name {
+  min-block-size: 1lh;
+  font: var(--typography-caption);
+  letter-spacing: var(--typography-caption-letter-spacing);
+}
+
+.day-bars-said {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-4) var(--space-16);
+  margin: 0 0 var(--space-8);
+  font: var(--typography-caption);
+  letter-spacing: var(--typography-caption-letter-spacing);
+}
+
+.day-bars-drawn {
+  position: relative;
+}
+
+.day-bars-many .day-bars {
+  gap: 0;
+}
+
+.day-bars-many .day-bar {
+  border-start-start-radius: 2px;
+  border-start-end-radius: 2px;
+}
+
+/* A name wider than its day stays within the bars. */
+.day-bars-many .day-bars > :nth-child(-n + 2) > .day-bar-name {
+  align-self: start;
+}
+
+.day-bars-many .day-bars > :last-child > .day-bar-name {
+  align-self: end;
+}
+
+.day-bars-many [data-shown] > .day-bar-room {
+  background: var(--selection-ground);
+}
+
+/* Over the bars and their names, with nothing of its own to see but its focus. */
+.day-bars-pick {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  inline-size: 100%;
+  block-size: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  appearance: none;
+  background: none;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+
+/* As wide as a day, so that the browser takes a press for the day it is on. */
+.day-bars-pick::-webkit-slider-thumb {
+  inline-size: calc(100% / 30);
+  block-size: 100%;
+  appearance: none;
+  background: none;
+}
+
+.day-bars-pick::-moz-range-thumb {
+  inline-size: calc(100% / 30);
+  block-size: 100%;
+  border: 0;
+  background: none;
+}
+
+.spending-rows {
+  padding: 0;
+  list-style: none;
+}
+
+/* The name over what is said of it, and beside both the bar and the amount. */
+.spending-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2) var(--space-12);
+  min-block-size: var(--size-hit-min);
+  padding: var(--space-10) var(--space-12);
+  box-sizing: border-box;
+}
+
+.spending-row + .spending-row {
+  border-block-start: var(--stroke-hairline) solid var(--color-border);
+}
+
+.spending-name {
+  justify-self: start;
+  min-block-size: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  font: var(--typography-body-strong);
+  letter-spacing: var(--typography-body-strong-letter-spacing);
+  text-align: start;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+/* The whole row is pressed. */
+:is(a, button).spending-name {
+  cursor: pointer;
+}
+
+:is(a, button).spending-name::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+
+.spending-row:has(:is(a, button).spending-name:hover) {
+  background: var(--color-surface-hover);
+}
+
+:is(a, button).spending-name:focus-visible {
+  outline: none;
+}
+
+.spending-row:has(.spending-name:focus-visible) {
+  outline: var(--focus-ring-width) var(--focus-ring-style) var(--color-focus-ring);
+  outline-offset: calc(-1 * var(--focus-ring-width));
+}
+
+.spending-under {
+  grid-row: 2;
+  font: var(--typography-caption);
+  letter-spacing: var(--typography-caption-letter-spacing);
+  overflow-wrap: anywhere;
+}
+
+.spending-row > :is(.meter, .spending-figure) {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+}
+
+.spending-row .meter-track {
+  inline-size: 160px;
+}
+
+.spending-row :is(.meter-figure, .spending-figure) {
+  min-inline-size: 76px;
+  color: var(--color-text);
+  font: var(--typography-label);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--typography-label-letter-spacing);
+  text-align: end;
+}
+
+.spending-more {
+  margin-inline-start: auto;
+}
+
+@media (width < 600px) {
+  .day-bars {
+    gap: var(--space-2);
+  }
+
+  .spending-days {
+    padding-inline: var(--space-6);
+  }
+
+  .day-bars-said {
+    padding-inline: var(--space-6);
+  }
+
+  .spending-row .meter-track {
+    inline-size: 56px;
+  }
+}
+
+@media (forced-colors: active) {
+  .day-bar {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+}

@@ -15,6 +15,7 @@ import type { SizeClass } from "../../shell/Shell.tsx";
 import { computerRow, computersBody } from "../../subjects/computers.fixture.ts";
 import { devicesAnswer } from "../../subjects/devices.fixture.ts";
 import { LEAD, presetsAnswer } from "../../subjects/presets.fixture.ts";
+import { WEEK, spent, spentIn } from "../../subjects/spending.fixture.ts";
 import { fakeSubjects, wireId } from "../../subjects/subjects.fixture.ts";
 import { serveSettings } from "./settings.fixture.ts";
 import { SettingsScreen } from "./SettingsScreen.tsx";
@@ -22,6 +23,7 @@ import { SettingsScreen } from "./SettingsScreen.tsx";
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const NONE_KEPT = { kept: [] };
+const WEEK_READ = "/v1/spending?days=7&limit=1";
 
 const roots: Root[] = [];
 afterEach(() => {
@@ -61,6 +63,7 @@ async function open(
   const answers: Readonly<Record<string, () => unknown>> = {
     "/v1/devices": () => devicesAnswer([], null),
     "/v1/presets": () => presetsAnswer([LEAD]),
+    [WEEK_READ]: () => WEEK,
     ...reads,
   };
   const { Provide, sent, view, down } = fakeSubjects(
@@ -174,12 +177,25 @@ const DEFAULT = "Use the default size";
 const parts = () => [...document.querySelectorAll("h2")].map((heading) => heading.textContent);
 const never = () => new Promise(() => undefined);
 
+/** The words of the Spending part and where it leads, its read answered with `read`. */
+const spendingSaid = async (read: () => unknown) => {
+  await open({}, { reads: { [WEEK_READ]: read } });
+  const part = document.querySelector('[aria-labelledby="spending-heading"]');
+  const words = [".preset-list-title", ".preset-list-description", ".settings-problem"].map(
+    (one) => part?.querySelector(`.preset-list-words:not([aria-hidden]) ${one}`)?.textContent,
+  );
+  const way = part?.querySelector("a")?.getAttribute("href");
+  for (const root of roots.splice(0)) act(() => root.unmount());
+  return [...words, way];
+};
+
 describe("the settings screen", () => {
   const ALL = [
     "config.toml",
     "Theme",
     "Projects",
     "Presets",
+    "Spending",
     "Approver",
     "Devices",
     "Terminal font",
@@ -237,6 +253,33 @@ describe("the settings screen", () => {
       [],
       ["Computers", "Messages to other computers"],
     ]);
+  });
+
+  it("says what agents spent in 7 days, and leads to the page that says on what", async () => {
+    const tokens = { ...WEEK, total: spent(0, 1_100_000) };
+    const untold = [spentIn("larkspur", 1, spent(0), { unknown: 1 })];
+    const unknown = { ...WEEK, total: spent(0), projects: untold };
+    expect([
+      await spendingSaid(() => WEEK),
+      await spendingSaid(() => tokens),
+      await spendingSaid(() => unknown),
+      await spendingSaid(() => Promise.reject(new Error("no answer"))),
+    ]).toEqual([
+      ["About $428 in 7 days", "Claude Code’s own estimate, not your bill", undefined, "/spending"],
+      ["1.1M tokens in 7 days", "Codex gives tokens, no dollars.", undefined, "/spending"],
+      ["Not known in 7 days", "1 agent doesn’t say what it spends.", undefined, "/spending"],
+      [undefined, undefined, "Couldn't read what agents spent: no answer", "/spending"],
+    ]);
+  });
+
+  it("doesn't wait for what agents spent, whose part is there with its way on from the start", async () => {
+    await open({}, { reads: { [WEEK_READ]: never } });
+    const part = document.querySelector('[aria-labelledby="spending-heading"]');
+    expect([
+      parts(),
+      part?.querySelector(".preset-list-words")?.textContent,
+      part?.querySelector("a")?.getAttribute("href"),
+    ]).toEqual([ALL, "Adding up the last 7 days…", "/spending"]);
   });
 
   it("has a way back beside its heading at every size but compact, whose tabs lead elsewhere", async () => {

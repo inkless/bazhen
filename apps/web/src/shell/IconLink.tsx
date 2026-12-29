@@ -27,7 +27,8 @@ export const IconLink = ({ to, name, icon, waiting, isWithin = false }: IconLink
 /** The way to Settings, marked while a program waits there to be confirmed. */
 export function SettingsLink() {
   const programs = usePrograms();
-  const isWithin = useRoute()?.name === "presets";
+  const route = useRoute();
+  const isWithin = route?.name === "presets" || route?.name === "spending";
   const known = programs.status === "loading" ? undefined : programs.data?.programs;
   return (
     <IconLink

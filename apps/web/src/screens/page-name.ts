@@ -8,6 +8,7 @@ const NAMES: Readonly<Partial<Record<Route["name"], string>>> = {
   tasks: "Tasks",
   notebook: "Notebook",
   settings: "Settings",
+  spending: "Spending",
 };
 
 /** What a task's page is called by the `id` in its address, which is short where the task has one. */

@@ -16,6 +16,7 @@ import { followSteps, navigate, navigateInstead } from "../shell/router.tsx";
 import { rowsBody } from "../shell/projects.fixture.ts";
 import { type Route, pathOf } from "../shell/routes.ts";
 import { LEAD, presetDefinition, presetsAnswer } from "../subjects/presets.fixture.ts";
+import { WEEK } from "../subjects/spending.fixture.ts";
 import { START_TEXTS } from "../subjects/start-texts.fixture.ts";
 import { type Serve, fakeSubjects, wireId } from "../subjects/subjects.fixture.ts";
 import { fakeCanvas } from "../terminal/canvas.fixture.ts";
@@ -45,6 +46,8 @@ const shelf = shelving(listed, {
 const ANSWERS: Readonly<Record<string, unknown>> = {
   [`/v1/agents/${ID}/told`]: TOLD.changed,
   "/v1/presets/texts": START_TEXTS,
+  "/v1/spending?days=7&limit=10": WEEK,
+  "/v1/spending?days=7&limit=1": WEEK,
   "/v1/presets": presetsAnswer([LEAD, presetDefinition("worker", { title: "Worker" })]),
 };
 const answer = (path: string) => ANSWERS[path] ?? shelf(path);
@@ -187,6 +190,22 @@ describe("the way back from what agents start with", () => {
     await go(presetAt("lead"));
     await follow("Worker");
     expect(await backToTheEnd()).toEqual(["Settings", "Back", `/agents/${ID}`]);
+  });
+
+  it("is the page that what agents spent was opened from, or Settings by its address", async () => {
+    await load(WIDE);
+    await go({ name: "spending" });
+    const fromTasks = await backToTheEnd();
+    await go({ name: "settings" });
+    await go({ name: "spending" });
+    const fromSettings = await backToTheEnd();
+    window.history.replaceState(null, "", "/spending");
+    await load(WIDE);
+    expect([fromTasks, fromSettings, await backToTheEnd()]).toEqual([
+      ["Tasks", "/tasks"],
+      ["Settings", "Back", "/tasks"],
+      ["Settings", "Back", "/needs-you"],
+    ]);
   });
 
   it("ends at Needs you from a preset opened by its address", async () => {

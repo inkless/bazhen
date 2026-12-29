@@ -47,12 +47,9 @@ function markedAt(path: string) {
 
 describe("the way to Settings", () => {
   it("is marked current on the pages that open from there, and not elsewhere", () => {
-    expect(["/settings", "/presets", "/presets/lead", "/tasks"].map(markedAt)).toEqual([
-      "page",
-      "true",
-      "true",
-      null,
-    ]);
+    expect(["/settings", "/presets", "/presets/lead", "/spending", "/tasks"].map(markedAt)).toEqual(
+      ["page", "true", "true", "true", null],
+    );
   });
 
   it("is marked, with no count, while programs wait to be confirmed", () => {

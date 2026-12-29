@@ -8,6 +8,7 @@ import { fakeDevice } from "../../shell/device-settings.fixture.ts";
 import { ProjectsProvider } from "../../shell/project.tsx";
 import { devicesAnswer, pairedDevice } from "../../subjects/devices.fixture.ts";
 import { LEAD, presetDefinition, presetsAnswer } from "../../subjects/presets.fixture.ts";
+import { WEEK } from "../../subjects/spending.fixture.ts";
 import { wireId } from "../../subjects/subjects.fixture.ts";
 import { FakeApp } from "../app.fixture.tsx";
 import { computerRow, computersBody, heldRow } from "../../subjects/computers.fixture.ts";
@@ -42,6 +43,7 @@ function Over({ stored, kept = 0, bodies, ...app }: OverProps) {
     <FakeApp
       answer={(path) => {
         if (path === "/v1/devices") return DEVICES;
+        if (path.startsWith("/v1/spending")) return WEEK;
         return path === "/v1/presets" ? PRESETS : { kept: shells(kept) };
       }}
       serve={serveSettings(bodies)}

@@ -46,6 +46,7 @@ const everywhere = (screen: Screen): Screens => ({
   "notebook-file": screen,
   "notebook-folder": screen,
   settings: screen,
+  spending: screen,
   presets: screen,
 });
 
@@ -2087,7 +2088,7 @@ describe("the shell's keys", () => {
     act(() => resize(390, 844));
     expect([large?.includes("Show or hide the fleet"), goTo()]).toEqual([
       true,
-      ["Needs you", "Tasks", FIND, "Keyboard shortcuts", "Settings", "Back"],
+      ["Needs you", "Tasks", FIND, "Keyboard shortcuts", "Settings", "Spending"],
     ]);
   });
 
@@ -2095,7 +2096,14 @@ describe("the shell's keys", () => {
     resize(390, 844);
     openShell("/tasks", PLAIN);
     chord("KeyK", "K");
-    expect(goTo()).toEqual(["Needs you", "Tasks", FIND, "Keyboard shortcuts", "Settings", "Back"]);
+    expect(goTo()).toEqual([
+      "Needs you",
+      "Tasks",
+      FIND,
+      "Keyboard shortcuts",
+      "Settings",
+      "Spending",
+    ]);
   });
 
   it("leaves Details' action out of Go to on a screen without any", () => {
