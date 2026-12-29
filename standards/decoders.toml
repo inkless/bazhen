@@ -434,6 +434,9 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-daemon/src/launchers.rs::KeptServer::read" = """\
   reads the file the daemon keeps a launcher's server address in, and hands its text as it is to \
   the session's kept, fuzzed by the launcher_started target"""
+"crates/bazhen-daemon/src/doctor.rs::Logout::lingering" = """\
+  hands /proc/self/cgroup to under_user_manager, and compares loginctl's whole output to two fixed \
+  words; parses nothing"""
 "crates/bazhen-daemon/src/doctor.rs::server_marked" = """\
   connects to a server and hands the connection to Peers::read, which asks the kernel for the \
   peer; reads no bytes"""
@@ -971,6 +974,9 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   reads /proc/<pid>/cgroup only to hand it to in_terminal_scope_by"""
 "crates/bazhen-host-guard/src/scope.rs::in_terminal_scope_by" = """\
   hands a cgroup file to cgroup_of and is_terminal_scope, which its containment target fuzzes"""
+"crates/bazhen-host-guard/src/scope.rs::under_user_manager" = """\
+  hands a cgroup file to cgroup_of, which bazhen-cgroup's cgroup_of target fuzzes, and compares each \
+  part of its path to one fixed name"""
 "crates/bazhen-host-guard/src/scope/probe.rs::step_of" = """\
   makes a step's stderr text, lossily, and passes its stdout on to parse_probe or systemd_version, \
   which its containment target fuzzes"""
