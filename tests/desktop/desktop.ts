@@ -1,4 +1,4 @@
-import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { type ChildProcess, execFileSync, spawn, spawnSync } from "node:child_process";
 import {
   chmodSync,
   copyFileSync,
@@ -388,6 +388,7 @@ export const test = playwrightTest.extend<DesktopOptions & { desktop: Launcher }
           env,
         });
         started.push(app);
+        processes.set(app, app.process());
         const window = await app.firstWindow();
         if (page?.startsWith("http:") === true) await window.waitForURL(`${page}/`);
         return desktop(app, window);
@@ -440,7 +441,7 @@ export const test = playwrightTest.extend<DesktopOptions & { desktop: Launcher }
         return share;
       },
     });
-    for (const app of started) await app.close();
+    for (const app of started) await quit(app);
     for (const end of ends) await end();
     await stopDaemon();
     rmSync(home, { recursive: true, force: true });
@@ -470,6 +471,27 @@ async function desktop(app: ElectronApplication, page: Page): Promise<Desktop> {
     counts: async () => (await recorded()).counts,
     pagePid: () => app.evaluate(({ webContents }) => webContents.fromId(1)?.getOSProcessId() ?? 0),
   };
+}
+
+/** The process of each app started: Playwright doesn't give it any more once the app has ended. */
+const processes = new WeakMap<ElectronApplication, ChildProcess>();
+/**
+ * Quits the app, waits until it has ended and gives its exit code. Playwright's own `close` quits it
+ * by the debugger, which may break into Node as it reads a socket. The app closes that socket, Node
+ * throws as it reads on, and Electron's box for the error keeps the app open. So the app quits by
+ * itself, as for a person.
+ */
+export async function quit(app: ElectronApplication): Promise<number | null> {
+  const child = processes.get(app);
+  if (child === undefined) throw new Error("the suite didn't start this app");
+  if (child.exitCode === null && child.signalCode === null) {
+    const ended = once(child, "exit");
+    await app.evaluate(({ app: electronApp }) => void setTimeout(() => electronApp.quit()));
+    await ended;
+  }
+  // Nothing is left to quit: Playwright only clears up what it had for it.
+  await app.close();
+  return child.exitCode;
 }
 
 /** Picks an item as the menu on a Mac does, which isn't there on the system the tests run on. */

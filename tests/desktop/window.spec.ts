@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Locator } from "@playwright/test";
-import { type Desktop, type StandIn, VERSION, expect, standIn, test } from "./desktop.ts";
+import { type Desktop, type StandIn, VERSION, expect, quit, standIn, test } from "./desktop.ts";
 
 const servers: StandIn[] = [];
 const serve = async (options?: Parameters<typeof standIn>[0]) => {
@@ -261,7 +261,7 @@ test("zooms the page on Ctrl with + and -, keeps it for the next start, and undo
   const near = (levels: number) => SCALE[session] * 1.2 ** levels;
   await expect.poll(await pressed(first, "=", "=", "=", "-")).toBeCloseTo(near(1), 2);
   expect(await first.page.evaluate(() => globalThis.keys)).toEqual([]);
-  await first.app.close();
+  await quit(first.app);
 
   const second = await desktop.launch();
   await expect.poll(await pressed(second)).toBeCloseTo(near(1), 2);
@@ -458,8 +458,10 @@ async function drawnAt({ page }: Desktop, width: number) {
 /** Closes the window as its person does, and waits for the app to end. */
 async function close({ app }: Desktop) {
   const ended = app.waitForEvent("close");
-  // The app may end before it answers this, which then fails; that it ends is what counts.
-  app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows()[0]?.close()).catch(() => undefined);
+  // By the app itself, for the reason `quit` gives.
+  await app.evaluate(({ BaseWindow }) => {
+    setTimeout(() => BaseWindow.getAllWindows()[0]?.close());
+  });
   await ended;
 }
 
@@ -793,7 +795,7 @@ test("runs as installed, in Chromium's sandbox, from the entry a launcher reads"
   // The page has the desktop's keys by the name its engine goes by.
   expect(await running.page.evaluate(() => navigator.userAgent)).toMatch(/\bElectron\//);
   await expectSandboxed(running);
-  await running.app.close();
+  await quit(running.app);
   desktop.installer("remove");
   expect([existsSync(entry), existsSync(program)]).toEqual([false, false]);
 });

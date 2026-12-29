@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { chmodSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import type { ElectronApplication, Locator, Page } from "@playwright/test";
@@ -10,6 +10,7 @@ import {
   boxes,
   expect,
   pick,
+  quit,
   standIn,
   test,
 } from "./desktop.ts";
@@ -336,7 +337,7 @@ test("opens it once Bazhen on this computer runs, and not after the person went 
   const { here, running } = await beside(desktop);
   await add(running);
   await otherPage(running);
-  await running.app.close();
+  await quit(running.app);
   await desktop.stopDaemon();
 
   const second = await desktop.launch();
@@ -369,7 +370,7 @@ test("says that Bazhen here is older where its page opens no dialog", async ({ d
   const { here, running } = await beside(desktop);
   await add(running);
   await otherPage(running);
-  await running.app.close();
+  await quit(running.app);
   here.ages();
   const { app } = await desktop.launch();
   await app.evaluate(({ dialog }) => {
@@ -509,7 +510,7 @@ test("puts no dialog and no download of another computer's page over the one sho
   const { there, running } = await beside(desktop);
   await add(running);
   await otherPage(running);
-  await running.app.close();
+  await quit(running.app);
   // It goes on past each dialog only once that is answered, and here is no one to do so.
   there.adds(`<script>
     fetch("/came");
@@ -675,7 +676,7 @@ test("tells that this app was removed there, and adds the computer again", async
   const { there, running } = await beside(desktop);
   await add(running);
   const { port } = new URL((await otherPage(running)).url());
-  await running.app.close();
+  await quit(running.app);
   const reached = { daemonId: ID, name: "dev box", port: portOf(there), pass: PASS };
   const refused = { code: "revoked", message: "This app was removed in Settings there." };
   desktop.other("my-dev-box", { ...reached, refused });
@@ -707,13 +708,13 @@ test("opens another computer where it was, and never where another program liste
   await add(running);
   const first = new URL((await otherPage(running)).url()).port;
   await (await otherPage(running)).evaluate(() => localStorage.setItem("kept", "yes"));
-  await running.app.close();
+  await quit(running.app);
 
   const second = await desktop.launch();
   const again = await otherPage(second);
   expect(new URL(again.url()).port).toBe(first);
   expect(await again.evaluate(() => localStorage.getItem("kept"))).toBe("yes");
-  await second.app.close();
+  await quit(second.app);
 
   let came = 0;
   const thief = createServer((socket) => {
@@ -744,7 +745,7 @@ test("removes a computer by a right click, with all it kept", async ({ desktop }
     .toEqual(["/v1/devices", "/v1/devices/dev_app/revoke"]);
   expect(JSON.parse(readFileSync(keptIn(desktop), "utf8"))).toEqual([]);
   await expect.poll(() => other.isClosed()).toBe(true);
-  await app.close();
+  await quit(app);
   // The same computer at the same address, where what its page kept would be found.
   writeFileSync(keptIn(desktop), kept);
   const next = await desktop.launch();
@@ -793,7 +794,7 @@ test("leaves the keyboard with the page shown, whatever a hidden one does", asyn
   const { running } = await beside(desktop);
   await add(running);
   await otherPage(running);
-  await running.app.close();
+  await quit(running.app);
 
   const { app, page, ...rest } = await desktop.launch();
   const next = { app, page, ...rest };
@@ -902,6 +903,22 @@ test("follows a page's colour and title no more often than one can see", async (
   await expect.poll(async () => (await drawn()).colours.at(-1)).toMatch(/^#00012c$/i);
   const { colours, titles } = await drawn();
   expect(Math.max(colours.length, titles.length)).toBeLessThan(60);
+});
+
+test("quits though the folder of its sockets can't be taken away", async ({ desktop }) => {
+  const { running } = await beside(desktop);
+  await add(running);
+  await otherPage(running);
+  const run = join(desktop.home, "run");
+  const folder = join(run, readdirSync(run).find((name) => name.startsWith("bazhen-app-")) ?? "");
+  // As where an ssh makes its socket in it at that moment.
+  chmodSync(folder, 0o500);
+  // Shown, Electron's box for an error in main would keep the app until someone presses OK.
+  await running.app.evaluate(({ app, dialog }) => void (dialog.showErrorBox = () => app.exit(1)));
+  const code = await quit(running.app);
+  chmodSync(folder, 0o700);
+  expect(code).toBe(0);
+  expect(readdirSync(folder)).not.toEqual([]);
 });
 
 test("quits while its pages still change their titles", async ({ desktop }) => {
@@ -1428,7 +1445,7 @@ test("renames a computer that can't be reached, for this app alone, and keeps th
   const { there, running } = await beside(desktop);
   await add(running);
   await otherPage(running);
-  await running.app.close();
+  await quit(running.app);
   const reached = { daemonId: ID, port: portOf(there), pass: PASS, name: "dev box" };
   desktop.other("my-dev-box", { ...reached, isGone: true });
 
@@ -1454,7 +1471,7 @@ test("renames a computer that can't be reached, for this app alone, and keeps th
   });
   await expect.poll(() => windowTitle(app)).toBe("(2) basement · Bazhen");
   expect(await texts(await strip(app), "nav a span")).toEqual(["PC", "basement"]);
-  await app.close();
+  await quit(app);
 
   const third = await desktop.launch();
   await expect.poll(async () => texts(await otherPage(third), "h1")).toEqual(["Stand-in"]);
