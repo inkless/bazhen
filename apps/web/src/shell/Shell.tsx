@@ -41,7 +41,7 @@ import {
   useRenewal,
 } from "./Connection.tsx";
 import { DetailsContext, DetailsTabContext } from "./DetailsButton.tsx";
-import { FrameContext, type FrameWays } from "./frame.ts";
+import { type ConfigAsk, ConfigAskContext, FrameContext, type FrameWays } from "./frame.ts";
 import { LiveGoTo } from "./go-to/LiveGoTo.tsx";
 import { SettingsLink } from "./IconLink.tsx";
 import { AgentKeys } from "./keys/AgentKeys.tsx";
@@ -725,6 +725,20 @@ function Frame({
   });
   useAppKey("settings", () => navigate({ name: "settings" }));
   useAppKey("spending", () => navigate({ name: "spending" }));
+  useAppKey("page.reload", reload);
+  const [isConfigAsked, setConfigAsked] = useState(false);
+  // One that Settings was left before is not to come with the next visit.
+  if (isConfigAsked && route?.name !== "settings") setConfigAsked(false);
+  const configAsk = useMemo<ConfigAsk>(
+    () => ({ isAsked: isConfigAsked, take: () => setConfigAsked(false) }),
+    [isConfigAsked],
+  );
+  useAppKey("config.reload", () =>
+    flushSync(() => {
+      navigate({ name: "settings" });
+      setConfigAsked(true);
+    }),
+  );
   // The key that opened a drawer or a sheet closes it from inside, as Escape does.
   useAppKey(
     "shortcuts",
@@ -809,7 +823,9 @@ function Frame({
     <NewProjectContext value={openNew ?? null}>
       <BeginningContext value={beginning}>
         <StartFormContext value={toStartForm}>
-          {screens[shown.name].centre(shown, size)}
+          <ConfigAskContext value={configAsk}>
+            {screens[shown.name].centre(shown, size)}
+          </ConfigAskContext>
         </StartFormContext>
       </BeginningContext>
     </NewProjectContext>

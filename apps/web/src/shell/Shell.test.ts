@@ -12,7 +12,7 @@ import { DeviceContext, createDeviceStore } from "./device-settings.ts";
 import { programRow, programsBody } from "../subjects/programs.fixture.ts";
 import { usePanels } from "../subjects/panels.ts";
 import { fakeSubjects, wireId } from "../subjects/subjects.fixture.ts";
-import { LeaveDetails } from "./frame.ts";
+import { ConfigAskContext, LeaveDetails } from "./frame.ts";
 import { FleetWay, PageLink, PageMessage, WayOut } from "./PageMessage.tsx";
 import { type Listed, rowsBody } from "./projects.fixture.ts";
 import { RailHead, useStartFirst } from "./RailLists.tsx";
@@ -176,6 +176,7 @@ function openShell(
   startAgent?: ShellProps["startAgent"],
   newProject?: ShellProps["newProject"],
   { host } = fakeHost(),
+  reload?: ShellProps["reload"],
 ) {
   window.history.replaceState(null, "", path);
   const entries = window.history.length;
@@ -188,7 +189,7 @@ function openShell(
   const page = createElement(
     fake.Provide,
     null,
-    createElement(Shell, { screens, rail, startAgent, newProject }),
+    createElement(Shell, { screens, rail, startAgent, newProject, ...(reload && { reload }) }),
   );
   const device = createDeviceStore({ storage: host.storage, events: window });
   act(() =>
@@ -456,6 +457,48 @@ describe("config.toml's keys in the shell", () => {
       1,
     ]);
     expect(hint()).toContain("J");
+  });
+});
+
+/** Settings' part for config.toml, as far as it is asked to reload the file. */
+function Asked() {
+  return createElement("b", null, use(ConfigAskContext)?.isAsked === true ? "asked" : "not asked");
+}
+const askedOf = () => document.querySelector("main b")?.textContent;
+const ASKED: Screens = everywhere({ centre: () => createElement(Asked) });
+/** Types `name` in Go to, and picks the action it finds. */
+function pickTyped(name: string) {
+  chord("KeyK", "K");
+  const field = document.querySelector<HTMLInputElement>(".command-palette-input");
+  act(() => {
+    Reflect.set(HTMLInputElement.prototype, "value", name, field);
+    field?.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  pick(name);
+}
+
+describe("the two reloads in the shell", () => {
+  it("loads the page anew from Go to, as the page's own Reload does", () => {
+    resize(1280, 800);
+    const reload = vi.fn<() => void>();
+    openShell("/tasks", PLAIN, undefined, undefined, undefined, undefined, reload);
+    pickTyped("Reload Page");
+    expect(reload.mock.calls).toEqual([[]]);
+  });
+
+  it("goes to Settings to reload config.toml, and forgets it once Settings is left", () => {
+    resize(1280, 800);
+    openShell("/tasks", ASKED);
+    const before = askedOf();
+    pickTyped("Reload config.toml");
+    expect([before, window.location.pathname, askedOf()]).toEqual([
+      "not asked",
+      "/settings",
+      "asked",
+    ]);
+    act(() => navigate({ name: "tasks" }));
+    act(() => navigate({ name: "settings" }));
+    expect(askedOf()).toBe("not asked");
   });
 });
 

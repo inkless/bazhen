@@ -15,7 +15,7 @@ bazhen config check  # names each mistake in the file, with its line; changes no
 bazhen config apply  # takes the file, and says what counts now and what after a restart
 ```
 
-**Reload** in Settings does the same as `apply`. With a mistake anywhere in the
+**Reload** in Settings, or **Reload config.toml** in Go to, does the same as `apply`. With a mistake anywhere in the
 file, neither changes anything, and a restart stops with a message that names it. So check the file
 before you restart. (Only a mistake under `[programs]`, `[plugins]` or `[keys]` doesn't stop a start: Settings,
 the log or the shortcut list shows it.) `bazhen doctor` says what Bazhen runs with.

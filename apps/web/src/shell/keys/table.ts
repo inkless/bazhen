@@ -34,7 +34,9 @@ export type AppAction =
   | "shell.standalone"
   | "shell.close"
   | "dock.toggle"
-  | "changes.toggle";
+  | "changes.toggle"
+  | "page.reload"
+  | "config.reload";
 
 /** The shortcut list's groups, in the order it shows them. */
 export const KEY_GROUPS = [
@@ -304,6 +306,9 @@ export const APP_KEY_TABLE: readonly AppKeyRow[] = [
   },
   { action: "back", label: "Back", group: "Go", chords: ["mod+["] },
   { action: "forward", label: "Forward", group: "Go", chords: ["mod+]"] },
+  // Called as the desktop app's menu on a Mac calls them (apps/electron, platform.ts).
+  { action: "page.reload", label: "Reload Page", group: "View", chords: [] },
+  { action: "config.reload", label: "Reload config.toml", group: "View", chords: [] },
 ];
 
 /** A key a list handles itself, on its own lines: listed with the app's, and bound nowhere else. */

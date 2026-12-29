@@ -1,5 +1,6 @@
 import { Button } from "@bazhen/web-ui/Button.tsx";
-import { useState } from "react";
+import { use, useEffect, useRef, useState } from "react";
+import { ConfigAskContext } from "../../shell/frame.ts";
 import {
   type ConfigFile as Config,
   type ConfigMistake,
@@ -16,20 +17,38 @@ export function ConfigFile() {
   const config = useConfigFile();
   const reload = useReloadConfig();
   const [reloaded, setReloaded] = useState<Reloaded | null>(null);
-  const press = () => {
-    setReloaded("pending");
+  const heading = useRef<HTMLHeadingElement>(null);
+  const ask = use(ConfigAskContext);
+  const send = () => {
     reload().then(
       (applied) => setReloaded({ applied }),
       (error: unknown) => setReloaded({ why: messageOf(error) }),
     );
   };
+  const press = () => {
+    setReloaded("pending");
+    send();
+  };
+  // Asked for from Go to or the desktop app's menu, it goes as if Reload was pressed here.
+  const isAsked = ask?.isAsked === true;
+  const [wasAsked, setWasAsked] = useState(false);
+  if (isAsked !== wasAsked) {
+    setWasAsked(isAsked);
+    if (isAsked) setReloaded("pending");
+  }
+  useEffect(() => {
+    if (!isAsked) return;
+    ask?.take();
+    heading.current?.closest("section")?.scrollIntoView();
+    send();
+  });
   const read = config.status === "ready" ? config.data : null;
   const wrong = read === null ? null : wrongIn(read);
   const came = reloaded === "pending" ? null : reloaded;
   const applied = came !== null && "applied" in came && came.applied && wrong === null;
   return (
     <section className="settings-item">
-      <h2>config.toml</h2>
+      <h2 ref={heading}>config.toml</h2>
       <p>Bazhen reads config.toml when it starts and when you press Reload.</p>
       {read !== null && (
         <div className="settings-actions">
