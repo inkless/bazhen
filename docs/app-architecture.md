@@ -409,9 +409,10 @@ directories, `XDG_RUNTIME_DIR`, macOS's `TMPDIR`). So the app starts Bazhen with
 
 - `bazhen` first takes out what the app and its package added (`crates/bazhen/src/app_env.rs`):
   `ELECTRON_*`, `CHROME_DESKTOP`, an AppImage's `APPDIR`, `APPIMAGE`, `ARGV0` and `OWD`, its folders
-  in `PATH`, `XDG_DATA_DIRS`, `LD_LIBRARY_PATH` and `GSETTINGS_SCHEMA_DIR`, and four more where they
-  hold what Electron sets. `NODE_OPTIONS` and the other `CHROME_*` are the person's, and stay. All
-  that starts afterwards starts from there.
+  in `PATH`, `XDG_DATA_DIRS`, `LD_LIBRARY_PATH` and `GSETTINGS_SCHEMA_DIR`, five more where they hold
+  what Electron sets, and a Mac's `__CFBundleIdentifier` and `XPC_SERVICE_NAME` where they name our
+  app. `NODE_OPTIONS` and the other `CHROME_*` are the person's, and stay. All that starts afterwards
+  starts from there.
 - It hands on none of the files the app has open, which Electron leaves to its children: its connection
   to the screen, its caches and their locks (`bazhen_pid::keeps_only_its_own`). The daemon would hold
   them long after the app is gone. `bazhen` itself has them for as long as the start takes.
