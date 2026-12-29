@@ -58,14 +58,15 @@ export function useReload(load: () => void): () => void {
  * The app's one banner, at the head of the centre. Over what the daemon last said, while the page
  * can't reach the daemon, it says so, and that it shows what the daemon last said only once it has
  * heard it. Once the daemon serves a newer page than this one, it says that Bazhen was updated, with
- * the reload. The first stays until the daemon has said what it serves, so that the second takes its
+ * the reload; where the daemon speaks another protocol too, it refuses this page's terminals, so the
+ * banner says that they have stopped and can't be closed. The first stays until the daemon has said what it serves, so that the second takes its
  * place and a terminal under them changes its size once. It is read out as it changes, so its live
  * region stays drawn when there is nothing to say. A browser the daemon refuses gets the pairing
  * form in the shell's place (`app.tsx`). In the moment after the page is shown again it says nothing
  * of a lost connection, as one lost meanwhile is being replaced.
  */
 export function ConnectionBanner({ renewal }: { renewal: Renewal }) {
-  const { link, checking } = useConnection();
+  const { link, checking, anotherBuild } = useConnection();
   const away = link === "unreached" || link === "down" ? link : null;
   const isQuiet = useQuietReturn(away !== null);
   // Only what was said stays until the check is done: after a quiet return it would come up late.
@@ -82,20 +83,35 @@ export function ConnectionBanner({ renewal }: { renewal: Renewal }) {
         </p>
       )}
       {cut === null && renewal.isDue && (
-        <div className="bz-shell-banner">
+        <div className="bz-shell-banner bz-shell-banner-due">
           <Icon name="info" size="sm" />
-          <span className="bz-shell-banner-said">Bazhen was updated.</span>
+          <span className="bz-shell-banner-said">
+            {anotherBuild ? (
+              <>
+                <span className="bz-shell-banner-more">Bazhen was updated. </span>
+                Terminals here have stopped
+                <span className="bz-shell-banner-more"> until you reload</span>.
+              </>
+            ) : (
+              <>
+                Bazhen was updated.
+                <span className="bz-shell-banner-more"> Reload to use the new version.</span>
+              </>
+            )}
+          </span>
           {/* A press leaves the cursor in the terminal it is in. */}
           <Button size="sm" preventFocusOnPress onPress={renewal.reload}>
             Reload
           </Button>
-          <IconButton
-            size="sm"
-            icon="x"
-            aria-label="Close"
-            preventFocusOnPress
-            onPress={renewal.close}
-          />
+          {!anotherBuild && (
+            <IconButton
+              size="sm"
+              icon="x"
+              aria-label="Close"
+              preventFocusOnPress
+              onPress={renewal.close}
+            />
+          )}
         </div>
       )}
     </div>

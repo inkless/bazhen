@@ -64,7 +64,7 @@ describe("what the well says over the screen", () => {
     expect([
       wellWords({ kind: "ended", why: "closed" }),
       wellWords({ kind: "ended", why: "refused", message: "no such terminal" }),
-    ]).toEqual(["The terminal has closed.", "The daemon refused this view: no such terminal"]);
+    ]).toEqual(["The terminal has closed.", "This terminal can't be shown: no such terminal"]);
   });
 });
 

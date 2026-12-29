@@ -137,8 +137,16 @@ describe("the connection banner", () => {
   });
 });
 
+/** The buttons the banner has, by name. */
+const buttons = () =>
+  [...document.querySelectorAll('[role="status"] button')].map(
+    (button) => button.getAttribute("aria-label") ?? button.textContent,
+  );
+
 describe("the line that Bazhen was updated", () => {
-  const UPDATED = "Bazhen was updated.Reload";
+  const UPDATED = "Bazhen was updated. Reload to use the new version.Reload";
+  /** What it says where the daemon speaks another protocol, and so refuses the page's terminals. */
+  const STOPPED = "Bazhen was updated. Terminals here have stopped until you reload.Reload";
 
   it("shows while the daemon serves a newer page, and reloads only as Reload is pressed", () => {
     let reloads = 0;
@@ -196,7 +204,19 @@ describe("the line that Bazhen was updated", () => {
       fake.newPage("next");
       fake.anotherBuild(true);
     });
-    expect([banner(), toasts()]).toEqual([UPDATED, []]);
+    expect([banner(), toasts()]).toEqual([STOPPED, []]);
+  });
+
+  it("can't be closed while the page's terminals have stopped, only once they work", () => {
+    const { fake } = open();
+    act(() => {
+      fake.newPage("next");
+      fake.anotherBuild(true);
+    });
+    const seen = [buttons()];
+    act(() => fake.anotherBuild(false));
+    seen.push(buttons());
+    expect(seen).toEqual([["Reload"], ["Reload", "Close"]]);
   });
 
   it("doesn't reload where words in Needs you would be lost, but says so and leaves the choice", () => {
