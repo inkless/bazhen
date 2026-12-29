@@ -360,6 +360,11 @@ jobs:
       - name: The two computers' suite
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: sudo env "PATH=$PATH" tests/computers/other.sh "$USER" make test-computers
+      # The release build with the page in it, whose page it checks first. Last, as that daemon takes
+      # the place of the one the suites above run.
+      - name: The daemon that carries its page
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: sudo env "PATH=$PATH" tests/page/owned-by-root.sh "$USER"
 
   # The check the branch ruleset requires, standing for the suites as `e2e` does for its shards.
   # A matrix job skipped before it expands reports under its unexpanded name, so the job named for
@@ -437,6 +442,11 @@ jobs:
       # The suites drive the app through its dev server, so a production build that breaks
       # would land unseen: build it here, where every change that reaches the client runs.
       - run: make web-build
+      # The check a release runs on its page, here too, where every change that reaches the client
+      # runs. In one shard: each builds the same page.
+      - name: Check the page for kills
+        if: ${{ matrix.shard == 1 }}
+        run: node scripts/page-check.ts apps/web/dist.pack /dev/null
       # Under the job's limit, so the upload below still gets its turn when a run hangs.
       # Playwright stops at what the deadline leaves after the builds, less a reserve for its
       # teardown and report, so a hang ends with a report rather than at this limit.

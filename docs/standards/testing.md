@@ -49,6 +49,7 @@ Engineering at Google_.
 | large  | `crates/bazhen-daemon-bin/tests/api`              | the daemon as a process, holders, CLI  | `make test-real ARGS=rust`                         |
 | large  | `crates/bazhen-daemon-bin/tests/api/fleet.rs`     | 25 real agents on a daemon killed -9   | `make test-real ARGS=fleet`, never CI              |
 | large  | `crates/bazhen-daemon-bin/tests/api/computers.rs` | another computer's Bazhen over ssh     | `make test-real ARGS=computers`                    |
+| large  | `crates/bazhen-daemon-bin/tests/api/page.rs`      | a daemon that carries its page         | `make test-real ARGS=page`                         |
 | large  | `tests/e2e/*.spec.ts` but the gallery's           | a daemon on holders, web, browser      | `make test-real ARGS=e2e`                          |
 | large  | `tests/e2e/gallery.spec.ts`                       | web, a browser in the renderer         | `make test-gallery`                                |
 | large  | `bazhen-soak smoke` (`crates/bazhen-soak`)        | a daemon on holders, for minutes       | `make test-real ARGS=soak`                         |
@@ -65,7 +66,7 @@ starts it on a home it must refuse, or only to check its config file, so it exit
 serves. The Rust tests that start a holder, close a child or sweep the ledger do signal such
 processes, as a closing holder signals its child's session, so they run only on a disposable host: `make test-real ARGS=holder` (the holder's
 tests and the stand-in daemon's chaos tests, `make test-holder`) and `make test-real ARGS=rust`
-(all of them but `make dev`'s, the real opencode's, the fleet and the two computers', which have suites of their own), or CI. Either suite
+(all of them but `make dev`'s, the real opencode's, the fleet, the two computers' and the carried page's, which have suites of their own), or CI. Either suite
 takes `--test <name>,…` to run only the tests whose paths
 contain a name, `make test-real ARGS='rust --test a_test'`; names no test has fail the run.
 With both suites named, each takes every name, so names only one of them has tests for fail the
@@ -91,6 +92,12 @@ move the other daemon's clock with libfaketime, so a pass runs out there in no t
 `tests/computers/line.spec.ts`: the desktop app's own line to that computer, over real ssh, also as
 the network goes dead, and the command it runs there in sh, bash, zsh and fish. CI's api job runs it
 all too, also for a change to `apps/electron/src/remote/`.
+
+`make test-real ARGS=page` tests the daemon that carries its page, as an installed one does.
+`tests/page/owned-by-root.sh <user>`, as root, has `<user>` build the page, that daemon and the other
+programs, puts a copy in a folder of root's, then has `<user>` run `make test-page`: the daemon there,
+and one in a folder of its own, each with no checkout around it, must serve the page as it was built.
+CI's api job runs it last, as it leaves that daemon where the other suites' release build was.
 
 `make test-real ARGS=desktop` drives the desktop window (`tests/desktop`) on an X server and a
 Wayland compositor that draw to no screen, with Chromium's sandbox on. Its image is a stage of its

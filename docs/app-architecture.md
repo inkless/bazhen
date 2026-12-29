@@ -391,11 +391,20 @@ directories, `XDG_RUNTIME_DIR`, macOS's `TMPDIR`). So the app starts Bazhen with
 login shell again over what it was started in. Agents and shells started from then on have the
 answer; the daemon's home stays where it is until it is started again.
 
-**Where the page comes from** _(planned; today the daemon serves the build from `apps/web/dist`
-on disk, `crates/bazhen-daemon/src/web.rs`)_. The daemon carries the built page in its binary and serves it; the
-desktop app opens `http://127.0.0.1:<port>/`. The page's version is the daemon's, there is nothing
-on disk to tamper with, and the page is same-origin with the API, as a tab is. A daemon built in a
-checkout serves the checkout's build for development.
+**Where the page comes from.** An installed daemon carries the built page in its own program and
+serves it from there (`crates/bazhen-daemon/src/web.rs`); the desktop app opens
+`http://127.0.0.1:<port>/`. The page's version is the daemon's, there is nothing on disk to tamper
+with, whoever owns the folder the program is in, and the page is same-origin with the API, as a tab
+is. `make web-build` packs its build into one file, `apps/web/dist.pack`, each file gzipped.
+`make build-daemon-packed` runs the kill check on that file (`scripts/page-check.ts`): it reads
+every script in the page for a signal sent, a kill typed into a shell or a program started, refuses
+`eval` and `new Function`, and searches every file for the names of Node's ways to do either. It
+stops at what it finds, and at a file it can't read or doesn't know. Three word lists the code view
+colours languages by hold the word `kill`, and pass by their exact text. The bytes it checked are
+what the daemon's `packed-page` feature then takes in. CI runs the check on every change that
+reaches the client, too. A daemon built in a checkout any other way serves the checkout's
+`apps/web/dist`, for as long as nobody else can change it. No release is built this way yet: the
+daemon still looks for the programs beside it where a checkout has them.
 
 **Proving and starting the daemon** _(planned; today `/v1/health` names the page's address but
 carries no instance id)_. The app asks the daemon over its owner-only Unix socket for

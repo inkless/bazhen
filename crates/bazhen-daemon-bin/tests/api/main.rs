@@ -53,6 +53,8 @@ mod one_answer;
 mod one_answer_codex;
 #[cfg(target_os = "linux")]
 mod opencode;
+#[cfg(target_os = "linux")]
+mod page;
 mod pairing;
 mod port;
 mod programs;

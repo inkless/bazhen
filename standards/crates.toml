@@ -107,7 +107,9 @@ feature = """\
   crates/bazhen-xtask/src/gate.rs). CFG_VALUES holds it to those, and to bazhen-host-guard's \
   holders, which is the other way round: on by default, so every build has it but \
   bazhen-capped's, which takes the crate without it, and bazhen-capped's own two passes lint the \
-  crate with it off"""
+  crate with it off; and to bazhen-daemon's packed-page, on in every test build as \
+  the gates turn every feature on, where the page it takes in is empty, and with the page itself \
+  in `make build-daemon-packed`, which the suite `page` tests"""
 target_os = """\
   `rust-linux` builds Linux and `rust-macos` builds macOS, each running clippy and nextest; \
   CFG_VALUES holds it to those two"""
@@ -119,7 +121,7 @@ target_arch = """\
 [CFG_VALUES]
 target_arch = ["x86_64", "aarch64"]
 target_os = ["linux", "macos"]
-feature = ["holders", "sandbox-tripwire", "schema", "testing"]
+feature = ["holders", "packed-page", "sandbox-tripwire", "schema", "testing"]
 
 # The modules that may define a macro_rules! macro, each with why. Clippy doesn't lint inside a
 # macro's expansion, so a macro of ours wrapping `.unwrap()` hides it from `unwrap_used`; a macro

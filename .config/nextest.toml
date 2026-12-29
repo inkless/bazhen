@@ -44,9 +44,11 @@ test-group = "port-7900"
 # opencode, which only `make test-opencode` installs.
 # crates/bazhen-daemon-bin/tests/api/fleet.rs runs 25 agents on release builds, which only `make
 # test-fleet` builds. crates/bazhen-daemon-bin/tests/api/computers.rs reaches another computer, which
-# only tests/computers/other.sh makes, for `make test-computers`. Every other run leaves these out, and each one's profile runs it alone.
+# only tests/computers/other.sh makes, for `make test-computers`.
+# crates/bazhen-daemon-bin/tests/api/page.rs runs a daemon that carries its page, which only
+# tests/page/owned-by-root.sh builds. Every other run leaves these out, and each one's profile runs it alone.
 [profile.default]
-default-filter = "not (binary_id(bazhen-capped::namespace) | binary_id(bazhen-capped::scope) | binary_id(bazhen-host-guard::containment) | binary_id(bazhen-daemon-bin::make_dev) | binary_id(bazhen::opencode) | (binary_id(bazhen-daemon-bin::api) & test(/^(computers|fleet|opencode)::/)))"
+default-filter = "not (binary_id(bazhen-capped::namespace) | binary_id(bazhen-capped::scope) | binary_id(bazhen-host-guard::containment) | binary_id(bazhen-daemon-bin::make_dev) | binary_id(bazhen::opencode) | (binary_id(bazhen-daemon-bin::api) & test(/^(computers|fleet|opencode|page)::/)))"
 
 # Each test's time, which CI keeps from every leg, to read what a slice's tests took.
 [profile.default.junit]
@@ -88,3 +90,7 @@ default-filter = "binary_id(bazhen-daemon-bin::api) & test(/^computers::/) & not
 [[profile.computers.overrides]]
 filter = "all()"
 test-group = "computers"
+
+# On the daemon that carries its page, which only tests/page/owned-by-root.sh builds and lays out.
+[profile.page]
+default-filter = "binary_id(bazhen-daemon-bin::api) & test(/^page::/)"

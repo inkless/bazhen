@@ -136,7 +136,7 @@ test-group = "chaos"
 filter = "binary_id(bazhen-daemon-bin::api) & test(/^port::/)"
 test-group = "port-7900"
 [profile.default]
-default-filter = "not (binary_id(bazhen-capped::namespace) | binary_id(bazhen-capped::scope) | binary_id(bazhen-host-guard::containment) | binary_id(bazhen-daemon-bin::make_dev) | binary_id(bazhen::opencode) | (binary_id(bazhen-daemon-bin::api) & test(/^(computers|fleet|opencode)::/)))"
+default-filter = "not (binary_id(bazhen-capped::namespace) | binary_id(bazhen-capped::scope) | binary_id(bazhen-host-guard::containment) | binary_id(bazhen-daemon-bin::make_dev) | binary_id(bazhen::opencode) | (binary_id(bazhen-daemon-bin::api) & test(/^(computers|fleet|opencode|page)::/)))"
 [profile.default.junit]
 path = "junit.xml"
 [profile.namespace]
@@ -160,6 +160,8 @@ default-filter = "binary_id(bazhen-daemon-bin::api) & test(/^computers::/) & not
 [[profile.computers.overrides]]
 filter = "all()"
 test-group = "computers"
+[profile.page]
+default-filter = "binary_id(bazhen-daemon-bin::api) & test(/^page::/)"
 "#;
 
 const XTASK_SCRIPT: &str = "scripts/xtask.sh";
