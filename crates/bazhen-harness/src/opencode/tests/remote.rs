@@ -184,7 +184,7 @@ fn answers(code: Option<i32>, stdout: &str, stderr: &str) -> Answers {
     }
 }
 
-fn ask() -> Ask {
+pub(super) fn ask() -> Ask {
     Ask {
         server: vec!["devbox".to_owned(), "connect".to_owned()],
         search: Some("fix".to_owned()),

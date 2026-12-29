@@ -12,7 +12,8 @@ use super::{AUTO_CONTINUED, INTERRUPTED, Threads, background, lock, on};
 use crate::js::Js;
 use crate::{
     AgentId, Bound, BoxFuture, ChannelError, ChannelErrorKind, ChannelPort, Endpoint, Followed,
-    HarnessActivity, HarnessId, Keyed, Lookup, Observed, Reloaded, Session, SessionKey,
+    HarnessActivity, HarnessId, Keyed, LaunchError, Lookup, Observed, Reloaded, Session,
+    SessionKey,
 };
 use bazhen_protocol::agents::{ActivityValue, ExternalRef, ExternalRefKind};
 use bazhen_protocol::daemon::CommandSocket;
@@ -106,6 +107,11 @@ impl Home {
         self.through
             .as_ref()
             .is_some_and(|through| real(path) == real(&through.apart_from))
+    }
+
+    /// Refuses what needs `cli` where that file isn't there.
+    pub(super) fn there(&self, cli: &str) -> Result<(), LaunchError> {
+        crate::there(&*self.real_path, cli)
     }
 
     fn known(&self) -> MutexGuard<'_, Option<At>> {

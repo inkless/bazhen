@@ -171,7 +171,8 @@ impl Hooks {
                     self.account(shared, server, update.clone()).await?;
                     continue;
                 }
-                (Key::Account, _) => continue,
+                // Tools that failed are told in the log as that comes in.
+                (Key::Account, _) | (_, Observed::ToolsFailed { .. }) => continue,
                 (Key::Session(session), Observed::MailTaken { message_id }) => {
                     taken(&shared.store, harness, session, message_id).await?;
                     continue;

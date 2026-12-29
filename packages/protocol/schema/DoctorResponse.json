@@ -15,6 +15,9 @@
             "string",
             "null"
           ]
+        },
+        "restart": {
+          "type": "boolean"
         }
       },
       "required": [

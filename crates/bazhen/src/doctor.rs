@@ -102,6 +102,7 @@ pub(crate) fn lines(d: &DoctorResponse, macos: bool, to_agent: bool) -> Vec<Stri
     if let Some(cli) = &d.agent_cli {
         let login = d.agents.shell == AgentShell::Login;
         out.extend(match (installed, &cli.expected) {
+            _ if cli.restart => other_build_lines(cli, reader),
             (Some(installed), None) => missing_cli_lines(cli, installed, reader),
             _ => agent_cli_lines(cli, login),
         });
@@ -350,6 +351,22 @@ fn agent_cli_lines(cli: &AgentCli, login_shell: bool) -> Vec<String> {
             ]
         }
     }
+}
+
+/// The `bazhen` agents find where it is another build than the daemon, and so is what is installed by
+/// now: Bazhen was updated, or built again, and hasn't been restarted since.
+fn other_build_lines(cli: &AgentCli, reader: Reader) -> Vec<String> {
+    let restart = match reader {
+        Reader::Person => "restart Bazhen: `bazhen stop`, then `bazhen start`",
+        Reader::Agent => "Bazhen has to be restarted. Only the person can do that: ask them",
+    };
+    vec![
+        format!("agent CLI: {}", cli.on_path.as_deref().unwrap_or("none")),
+        format!(
+            "  warning: that is another build of Bazhen than the daemon that runs, so agents may \
+             speak another protocol; {restart}"
+        ),
+    ]
 }
 
 /// The `bazhen` agents find where this install has none of its own.
@@ -685,6 +702,7 @@ mod tests {
         AgentCli {
             expected: expected.map(str::to_owned),
             on_path: on_path.map(str::to_owned),
+            restart: false,
         }
     }
 
@@ -790,6 +808,25 @@ mod tests {
                 "on it (agents.shell = login: a PATH its rc adds is not in the one captured, so this may be wrong)"
             ),
             "{lines:?}"
+        );
+    }
+
+    #[test]
+    fn says_to_restart_where_what_is_installed_is_another_build_than_the_daemon() {
+        let updated = AgentCli {
+            restart: true,
+            ..cli(None, Some("/new/bazhen"))
+        };
+        let [person, agent] = [Reader::Person, Reader::Agent]
+            .map(|reader| other_build_lines(&updated, reader).join("\n"));
+        assert!(person.starts_with("agent CLI: /new/bazhen\n"), "{person}");
+        assert!(
+            person.ends_with("restart Bazhen: `bazhen stop`, then `bazhen start`"),
+            "{person}"
+        );
+        assert!(
+            agent.ends_with("Only the person can do that: ask them") && !agent.contains('`'),
+            "{agent}"
         );
     }
 }

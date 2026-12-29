@@ -134,7 +134,8 @@ pub enum InstalledBy {
 }
 
 /// The `bazhen` agents run: the first on the PATH the daemon captured for them, and the one built
-/// beside the daemon, each as a resolved path, none as null.
+/// beside the daemon, each as a resolved path, none as null. A file of that build's bytes counts as it
+/// wherever it is.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "AgentCli", rename_all = "camelCase")]
@@ -143,6 +144,11 @@ pub struct AgentCli {
     pub expected: Option<String>,
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
     pub on_path: Option<String>,
+    /// Whether the one on the PATH is another build than the daemon, and so is what lies beside it by
+    /// now, or nothing does: only a restart of the daemon brings them together. False from an older
+    /// daemon.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub restart: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

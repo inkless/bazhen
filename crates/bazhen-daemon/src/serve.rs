@@ -28,6 +28,7 @@ use crate::config::Settings;
 use crate::doctor::Settled;
 use crate::former_folder;
 use crate::guard::{self, Allowlists};
+use crate::hook_link::NoHook;
 use crate::layer::{self, Launcher, Layer, Routes};
 use crate::lock::{Claim, InUse, Lock, claim, claim_folder};
 use crate::port;
@@ -473,7 +474,7 @@ fn run(startup: &Startup, serving: Serving) -> Result<Reason, Refused> {
 async fn shell_integration(
     startup: &Startup,
     store: &Writer,
-    hook: Option<&str>,
+    hook: Result<&str, &NoHook>,
 ) -> Result<Option<Integration>, Refused> {
     if !startup.settings.config.retype_last_command {
         store
@@ -483,11 +484,21 @@ async fn shell_integration(
             .map_err(|err| Refused::Said(format!("bazhen can't forget shells' lines: {err}")))?;
         return Ok(None);
     }
-    let Some(hook) = hook else {
-        tracing::warn!(
-            "shells.retype_last_command is on, but bazhen-hook is not built: shells report nothing"
-        );
-        return Ok(None);
+    let hook = match hook {
+        Ok(hook) => hook,
+        Err(NoHook::Unbuilt) => {
+            tracing::warn!(
+                "shells.retype_last_command is on, but bazhen-hook is not built: shells report nothing"
+            );
+            return Ok(None);
+        }
+        Err(NoHook::Gone(path)) => {
+            tracing::warn!(
+                "shells.retype_last_command is on, but {} isn't there: shells report nothing",
+                path.display()
+            );
+            return Ok(None);
+        }
     };
     let dir = Path::new(&startup.paths.state).join("shell-integration");
     match install_shell_integration(&dir, startup.uid) {
@@ -523,7 +534,9 @@ async fn shells(
         .await
         .map_err(|err| Refused::Said(format!("bazhen can't start its store: {err}")))?
         .map_err(|err| Refused::Said(format!("bazhen can't register this machine: {err}")))?;
-    let integration = shell_integration(startup, store, runner.hook.as_deref()).await?;
+    let no_hook = runner.no_hook.as_ref().unwrap_or(&NoHook::Unbuilt);
+    let hook = runner.hook.as_deref().ok_or(no_hook);
+    let integration = shell_integration(startup, store, hook).await?;
     let budget = Arc::clone(&runner.budget);
     let run = Path::new(&startup.paths.run);
     let turns = Arc::<crate::turns::Turns>::default();
@@ -1603,6 +1616,7 @@ mod tests {
             asks: Arc::new(crate::env::tests::Echo),
             live: live.clone(),
             hook: None,
+            kept_cli: None,
             notifies: true,
             logout: nowhere(),
         });
@@ -2147,8 +2161,9 @@ mod tests {
         let mut startup = startup(h.dir.path());
         let said = crate::shells::tests::Said::default();
         let _logging = said.logging();
-        let built = Some("/opt/bazhen/bazhen-hook");
-        let unbuilt = None;
+        let built = Ok("/opt/bazhen/bazhen-hook");
+        let unbuilt = Err(&NoHook::Unbuilt);
+        let gone = NoHook::Gone("/opt/bazhen/bazhen-hook".into());
         runtime().block_on(async {
             let id = h.open("o").await.unwrap();
             let report = ShellReport {
@@ -2174,6 +2189,8 @@ mod tests {
             std::fs::remove_file(state.join("shell-integration")).unwrap();
             let on = shell_integration(&startup, &h.store, built).await;
             let no_hook = shell_integration(&startup, &h.store, unbuilt).await;
+            let lost_hook = shell_integration(&startup, &h.store, Err(&gone)).await;
+            assert_eq!(lost_hook.unwrap(), None);
             assert_eq!((off.unwrap(), forgotten), (None, (None, None)));
             assert_eq!((no_hook.unwrap(), unwritten.unwrap()), (None, None));
             assert_eq!(
@@ -2191,6 +2208,13 @@ mod tests {
         assert_eq!(
             said.times(
                 "shells.retype_last_command is on, but bazhen-hook is not built: shells report nothing"
+            ),
+            1
+        );
+        assert_eq!(
+            said.times(
+                "shells.retype_last_command is on, but /opt/bazhen/bazhen-hook isn't there: shells \
+                 report nothing"
             ),
             1
         );
@@ -2444,6 +2468,7 @@ mod tests {
                 ..InForce::default()
             }),
             hook: None,
+            kept_cli: None,
             notifies: false,
             logout: nowhere(),
         })));
@@ -2689,6 +2714,7 @@ mod tests {
             asks,
             live: Live::new(InForce::default()),
             hook: None,
+            kept_cli: None,
             notifies: false,
             logout: nowhere(),
         })));
@@ -2778,6 +2804,7 @@ printf '{"is_error":false,"result":"%s %s"}' "${FROM_RC-none}" "${REFRESHED-none
             asks: Arc::new(crate::env::tests::Echo),
             live: faked.live.clone(),
             hook: None,
+            kept_cli: None,
             notifies: false,
             logout: nowhere(),
         });
@@ -2830,6 +2857,7 @@ printf '{"is_error":false,"result":"%s %s"}' "${FROM_RC-none}" "${REFRESHED-none
             asks: Arc::new(crate::env::tests::Echo),
             live: faked.live.clone(),
             hook: None,
+            kept_cli: None,
             notifies: false,
             logout: nowhere(),
         });

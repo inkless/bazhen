@@ -30,6 +30,8 @@ pub(crate) use attach::DETACH;
 pub(crate) use codex::{
     CODEX, CODEX_BANNER, CODEX_READY, input_items, shell_prompt, shows_thread, tool_outputs,
 };
+#[cfg(target_os = "linux")]
+pub(crate) use daemon::lay_flat;
 pub(crate) use daemon::{Daemon, Ran, ran};
 pub(crate) use events::{Cursor, EventStream, Outcome, Refused, Upgrade};
 pub(crate) use http::{Reply, Via, request};

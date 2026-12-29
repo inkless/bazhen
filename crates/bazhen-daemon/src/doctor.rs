@@ -123,6 +123,8 @@ impl Logout {
 /// the daemon spoke to the other's server.
 pub(crate) struct Current {
     exe: PathBuf,
+    /// The copy of the CLI beside it that this start kept.
+    kept_cli: Option<PathBuf>,
     rules: EnvRules,
     asks: Arc<dyn Asks>,
     /// Whose launchers' commands are looked up in the environment agents are given now.
@@ -170,10 +172,12 @@ fn count(n: usize) -> u64 {
 }
 
 impl Current {
-    /// What `capture` holds, for the daemon `exe`, refreshed under `rules`.
+    /// What `capture` holds, for the daemon `exe`, whose CLI was kept as `kept_cli`, refreshed under
+    /// `rules`.
     pub(crate) fn of(
         capture: &Capture,
         exe: &Path,
+        kept_cli: Option<PathBuf>,
         rules: &EnvRules,
         asks: Arc<dyn Asks>,
         live: Live,
@@ -195,8 +199,9 @@ impl Current {
                     asked: capture.asked.as_ref().map(asked_shell),
                 },
                 agents: capture.env.clone(),
-                agent_cli: crate::agent_cli::Lookup::of(&capture.env, exe),
+                agent_cli: crate::agent_cli::Lookup::of(&capture.env, exe, kept_cli.as_deref()),
             }),
+            kept_cli,
         }
     }
 
@@ -256,6 +261,13 @@ impl Current {
         terminals: &dyn Terminals,
     ) -> Result<Refresh, String> {
         let _turn = self.asking.lock().await;
+        if let Some(gone) = self.asks.missing() {
+            return Err(format!(
+                "Bazhen can't ask your login shell: {} isn't there, which the shell is to run. \
+                 Nothing changed. Bazhen puts it there again as it is restarted",
+                gone.display()
+            ));
+        }
         let Answered { shell, base, env } = self.asks.ask(env, *whence, &self.rules).await;
         match env {
             Ok(refreshed) => Ok(self.replace(shell, &base, refreshed, by, terminals)),
@@ -307,7 +319,7 @@ impl Current {
         *shown = Shown {
             env: captured.clone(),
             agents: env.clone(),
-            agent_cli: crate::agent_cli::Lookup::of(env, &self.exe),
+            agent_cli: crate::agent_cli::Lookup::of(env, &self.exe, self.kept_cli.as_deref()),
         };
         Refresh {
             shell,
@@ -344,6 +356,8 @@ pub(crate) struct Settings<'a> {
     pub(crate) live: Live,
     /// The hook client this start installed, or none when none is built.
     pub(crate) hook: Option<&'a InstalledHook>,
+    /// The copy of the CLI this start kept, or none where there is none to copy.
+    pub(crate) kept_cli: Option<PathBuf>,
     /// Whether this start found a desktop notifier.
     pub(crate) notifies: bool,
     pub(crate) logout: Logout,
@@ -405,6 +419,7 @@ impl Settled {
             current: Arc::new(Current::of(
                 capture,
                 settings.exe,
+                settings.kept_cli,
                 &config.env_rules,
                 settings.asks,
                 settings.live,

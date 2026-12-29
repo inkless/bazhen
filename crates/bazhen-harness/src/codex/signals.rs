@@ -1,6 +1,7 @@
 //! What Codex's notifications say a thread is doing: its status, its turns, the account's limits,
 //! the items a turn starts and the compactions it finishes.
 
+use super::threads::TOOL_SERVER;
 use super::wire::{field, object, string};
 use crate::ModelInUse;
 use crate::js::Js;
@@ -99,6 +100,19 @@ pub(super) fn read_thread_status(method: &str, params: &Js) -> Option<ThreadStat
         activity: activity_of(status)?,
         not_loaded: is_not_loaded(status),
     })
+}
+
+/// Why the agent's tools didn't start on a thread, from `mcpServer/startupStatus/updated`; none for
+/// any other word of a tool server. Codex tells it as it loads the thread.
+pub(super) fn read_tools_failed(method: &str, params: &Js) -> Option<Observed> {
+    if method != "mcpServer/startupStatus/updated"
+        || string(params, "name")? != TOOL_SERVER
+        || string(params, "status")? != "failed"
+    {
+        return None;
+    }
+    let why = string(params, "error").map(|why| whole(why, 200).to_owned());
+    Some(Observed::ToolsFailed { why })
 }
 
 /// A turn that started, or one that ended and how.

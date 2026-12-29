@@ -332,6 +332,17 @@ async fn inbound(
         if let (Key::Account, Observed::SessionAnnounced { session }) = (&keyed.key, &keyed.fact) {
             shared.hooks.follows.announced(server, session.clone());
         }
+        if let (Key::Session(on), Observed::ToolsFailed { why }) = (&keyed.key, &keyed.fact) {
+            let whose = agent.as_ref().map_or_else(
+                || format!("the agent on session {}", on.0),
+                |agent| format!("agent {agent}"),
+            );
+            tracing::warn!(
+                "bazhen: {whose} has none of Bazhen's tools: {} couldn't start them: {}",
+                server.harness.as_str(),
+                why.as_deref().unwrap_or("it doesn't say why")
+            );
+        }
     }
     // Apart from what else the server says, which waits for none of it.
     if let (Some(session), Some(agent)) = (&session, &agent)

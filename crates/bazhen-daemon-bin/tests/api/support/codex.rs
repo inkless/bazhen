@@ -189,6 +189,16 @@ impl Daemon {
         daemon.started_on(model, "")
     }
 
+    /// As `installed`, not yet started, with Codex on its PATH and on `model`.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn installed_codex_on(model: &FakeResponses) -> Res<Self> {
+        let daemon = Self::installed(Some(r#"{"by":"archive"}"#))?;
+        select_server_package(&daemon.codex_dir())?;
+        std::os::unix::fs::symlink(CODEX, daemon.home.join("cli/codex"))?;
+        write_config(&daemon.codex_dir(), &daemon.work(), model.url())?;
+        Ok(daemon)
+    }
+
     /// As `codex_on`, on a Codex home as a new user's is: its first launch has Codex install its
     /// app-server's package there.
     pub(crate) fn codex_on_new_home(model: &FakeResponses, toml: &str) -> Res<Self> {

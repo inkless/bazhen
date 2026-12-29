@@ -9,6 +9,7 @@ use bazhen_protocol::daemon::AgentCli;
 use rustix::fs::{Access, access};
 
 use crate::env::Env;
+use crate::kept_program;
 
 /// Where a command the agents run is looked for: the captured environment's `PATH` and `HOME`.
 #[derive(Debug, Clone)]
@@ -46,40 +47,89 @@ impl Search {
     }
 }
 
-/// What doctor reads the agents' `bazhen` from: where a command is looked for, and the CLI built
-/// beside the daemon.
+/// What doctor reads the agents' `bazhen` from: where a command is looked for, the CLI built beside
+/// the daemon, and the copy of that one this start kept, if there was one.
 #[derive(Debug, Clone)]
 pub(crate) struct Lookup {
     search: Search,
     built: PathBuf,
+    kept: Option<PathBuf>,
 }
 
-/// The `bazhen` beside the daemon, resolved through links, if one runs there.
-pub(crate) fn built(layout: &Layout) -> Option<String> {
-    runnable(&layout.beside("bazhen"))
+const CLI: &str = "bazhen";
+
+/// The `bazhen` that agents are given to run by its path, and doctor compares with.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct Given {
+    /// What agents are given; none in a checkout where none is built.
+    pub(crate) path: Option<String>,
+    /// The copy this start kept.
+    pub(crate) kept: Option<PathBuf>,
+}
+
+/// Keeps the `bazhen` beside the daemon in `dir`, for agents that outlive this daemon or the folder
+/// it runs from. An install without one gives agents that missing path, which refuses each one that
+/// needs it by name: a copy an earlier start kept there may not fit this daemon.
+pub(crate) fn keep(layout: &Layout, dir: &Path, uid: u32) -> Given {
+    let built = layout.beside(CLI);
+    let text = |path: &Path| path.to_string_lossy().into_owned();
+    if runnable(&built).is_some() {
+        let kept = kept_program::keep(CLI, &built, dir, uid).path;
+        return Given {
+            path: Some(text(&kept)),
+            kept: Some(kept),
+        };
+    }
+    Given {
+        path: layout.is_install().then(|| text(&built)),
+        kept: None,
+    }
 }
 
 impl Lookup {
     /// The agents' `bazhen` as `env`, the environment captured for them, finds it, beside the CLI
-    /// built beside `exe`, the daemon.
-    pub(crate) fn of(env: &Env, exe: &Path) -> Self {
+    /// built beside `exe`, the daemon, and its copy `kept`.
+    pub(crate) fn of(env: &Env, exe: &Path, kept: Option<&Path>) -> Self {
         Self {
             search: Search::of(env),
-            built: exe
-                .parent()
-                .unwrap_or_else(|| Path::new("/"))
-                .join("bazhen"),
+            built: exe.parent().unwrap_or_else(|| Path::new("/")).join(CLI),
+            kept: kept.map(Path::to_owned),
         }
     }
 
-    /// The first `bazhen` on the `PATH`, and the build, each resolved through links, so a link to
-    /// the build is the build and a copy is not.
+    /// The first `bazhen` on the `PATH`, and the build, each resolved through links. A file of the
+    /// same bytes is the same build, wherever it is, and the folder may hold another by now, as after
+    /// an update: that is told by the copy this start kept. With none kept, only the paths are
+    /// compared. It reads both files whole.
     pub(crate) fn read(&self) -> AgentCli {
+        let beside = runnable(&self.built);
+        let on_path = self.search.find(CLI);
+        let Some(kept) = &self.kept else {
+            return AgentCli {
+                expected: beside,
+                on_path,
+                restart: false,
+            };
+        };
+        let ours = |file: &Option<String>| {
+            file.as_ref()
+                .is_some_and(|file| same_bytes(Path::new(file), kept))
+        };
+        let found_ours = ours(&on_path);
         AgentCli {
-            expected: runnable(&self.built),
-            on_path: self.search.find("bazhen"),
+            restart: on_path.is_some() && !found_ours && !ours(&beside),
+            expected: beside.map(|beside| on_path.clone().filter(|_| found_ours).unwrap_or(beside)),
+            on_path,
         }
     }
+}
+
+/// Whether two files hold the same bytes; no for one that can't be read.
+fn same_bytes(one: &Path, other: &Path) -> bool {
+    let len = |path: &Path| std::fs::metadata(path).ok().map(|meta| meta.len());
+    len(one).is_some()
+        && len(one) == len(other)
+        && matches!((std::fs::read(one), std::fs::read(other)), (Ok(one), Ok(other)) if one == other)
 }
 
 /// `file` as a shell would run it, resolved through links; none for anything it would skip.
@@ -150,7 +200,7 @@ mod tests {
             .iter()
             .map(|(name, value)| (OsString::from(name), OsString::from(value)))
             .collect();
-        Lookup::of(&env, &built.with_file_name("bazhen-daemon")).read()
+        Lookup::of(&env, &built.with_file_name("bazhen-daemon"), None).read()
     }
 
     fn text(path: &Path) -> String {
@@ -168,6 +218,7 @@ mod tests {
             AgentCli {
                 expected: Some(text(&root.built)),
                 on_path: Some(text(&root.built)),
+                restart: false,
             }
         );
     }
@@ -198,6 +249,7 @@ mod tests {
             AgentCli {
                 expected: Some(text(&root.built)),
                 on_path: Some(text(&bin.join("bazhen"))),
+                restart: false,
             }
         );
     }
@@ -270,7 +322,97 @@ mod tests {
             AgentCli {
                 expected: None,
                 on_path: None,
+                restart: false,
             }
+        );
+    }
+
+    fn uid() -> u32 {
+        rustix::process::getuid().as_raw()
+    }
+
+    impl Root {
+        /// A folder with a runnable `bazhen` holding `bytes`, and that file.
+        fn with_cli(&self, name: &str, bytes: &str) -> PathBuf {
+            let file = self.dir(name).join("bazhen");
+            std::fs::write(&file, bytes).unwrap();
+            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
+            file
+        }
+    }
+
+    #[test]
+    fn gives_agents_a_copy_that_runs_once_the_folder_it_came_from_is_gone() {
+        let root = root();
+        let built = root.with_cli("tools", "#!/bin/sh\necho kept\n");
+        let layout = Layout::of(&built.with_file_name("bazhen-daemon"));
+        let given = keep(&layout, &root.path.join("state/cli"), uid());
+        std::fs::remove_dir_all(built.parent().unwrap()).unwrap();
+        let path = given.path.unwrap();
+        let out = std::process::Command::new(&path).output().unwrap();
+        assert_eq!(
+            (path, String::from_utf8_lossy(&out.stdout).into_owned()),
+            (
+                text(&root.path.join("state/cli/bazhen")),
+                "kept\n".to_owned()
+            )
+        );
+    }
+
+    #[test]
+    fn gives_agents_the_installs_missing_path_never_an_older_starts_copy() {
+        let root = root();
+        let built = root.with_cli("tools", "older");
+        let layout = Layout::of(&built.with_file_name("bazhen-daemon"));
+        let dir = root.path.join("state/cli");
+        keep(&layout, &dir, uid());
+        std::fs::remove_file(&built).unwrap();
+        let given = keep(&layout, &dir, uid());
+        assert!(dir.join("bazhen").is_file());
+        assert_eq!(
+            given,
+            Given {
+                path: Some(text(&built)),
+                kept: None
+            }
+        );
+    }
+
+    #[test]
+    fn tells_builds_apart_by_their_bytes_once_a_copy_is_kept() {
+        let root = root();
+        let kept = root.with_cli("kept", "ours");
+        let beside = root.with_cli("tools", "ours");
+        let copy = root.with_cli("copy", "ours");
+        // As long as the build, so only its bytes tell it apart.
+        let other = root.with_cli("other", "news");
+        let read = |on_path: &Path, beside: &Path| {
+            let dir = on_path.parent().unwrap().to_owned();
+            let env = Env::from([(OsString::from("PATH"), dir.into_os_string())]);
+            Lookup::of(&env, &beside.with_file_name("bazhen-daemon"), Some(&kept)).read()
+        };
+        let says = |expected: Option<&Path>, on_path: &Path, restart| AgentCli {
+            expected: expected.map(text),
+            on_path: Some(text(on_path)),
+            restart,
+        };
+        let gone = root.path.join("gone/bazhen");
+        assert_eq!(
+            [
+                read(&beside, &beside),
+                read(&copy, &beside),
+                read(&other, &beside),
+                // The folder holds another build by now, or none.
+                read(&other, &other),
+                read(&other, &gone),
+            ],
+            [
+                says(Some(&beside), &beside, false),
+                says(Some(&copy), &copy, false),
+                says(Some(&beside), &other, false),
+                says(Some(&other), &other, true),
+                says(None, &other, true),
+            ]
         );
     }
 }

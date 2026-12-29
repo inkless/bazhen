@@ -210,7 +210,8 @@ fn touch(path: &Path) -> io::Result<()> {
         .map_err(io::Error::from)
 }
 
-/// Installs `options.source` in `options.dir`, under its build, unless it already is. The copy
+/// Installs `options.source` in `options.dir`, under its build, unless it already is, which writes
+/// nothing: a start would else wait for the disk to have the same bytes again. The copy
 /// is made in a temporary directory and renamed into place, so no holder finds it half written;
 /// the build is the copy's hash, not the source's, which a build running meanwhile could change.
 /// Something else under the build's name is moved aside, never written over: a holder may run
@@ -245,6 +246,9 @@ fn install_holder_with(
             why,
         });
     }
+    if let Some(installed) = found(options) {
+        return Ok(installed);
+    }
     let temp = dir.join(format!(".tmp-{}", tag()));
     let installed = place(options, &temp, seams).map_err(|source| InstallError::Failed {
         command: command.clone(),
@@ -253,6 +257,31 @@ fn install_holder_with(
     // Gone once renamed into place; a copy that failed goes with it, or is left to a prune.
     let _ = fs::remove_dir_all(&temp);
     installed
+}
+
+/// The build the source is now, where it is installed already, made fresh again. A source that can't
+/// be read is no build here, and the copy says why.
+fn found(options: &InstallOptions) -> Option<InstalledHolder> {
+    let InstallOptions {
+        source,
+        command,
+        dir,
+        uid,
+    } = options;
+    if !fs::metadata(source).ok()?.is_file() {
+        return None;
+    }
+    let build = build_of(source).ok()?;
+    let target = dir.join(&build);
+    // Fresh again, so a prune by another start that installed some other build leaves it.
+    if !holds(&target, &build, *uid, command) || touch(&target).is_err() {
+        return None;
+    }
+    Some(InstalledHolder {
+        binary: target.join(command),
+        build,
+        install_dir: dir.clone(),
+    })
 }
 
 fn place(options: &InstallOptions, temp: &Path, seams: &Seams<'_>) -> io::Result<InstalledHolder> {
@@ -789,6 +818,18 @@ mod tests {
             ),
             (first, inode, vec![build_of_text("build one")])
         );
+    }
+
+    #[test]
+    fn copies_nothing_where_the_build_is_there_already() {
+        let h = home();
+        let first = install_holder(&h.options()).unwrap();
+        let copied = || panic!("the same bytes were written again");
+        let seams = Seams {
+            after_copy: Some(&copied),
+            ..Seams::default()
+        };
+        assert_eq!(install_holder_with(&h.options(), &seams).unwrap(), first);
     }
 
     #[test]

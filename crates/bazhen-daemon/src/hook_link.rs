@@ -1,15 +1,11 @@
 //! The hook client agents and shells run: a copy of the build under its content's hash, which no
 //! rebuild or move of the checkout touches, reached through a hard link each start points at it.
 
-use std::collections::BTreeSet;
-use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
 
 use bazhen_client::layout::{Layout, Reader, broken};
-use bazhen_runtime_holder::{InstallOptions, install_holder, prune_holder_builds};
 
-use crate::private_dir::ensure_private_dir;
+use crate::kept_program::{self, Kept};
 
 const HOOK_COMMAND: &str = "bazhen-hook";
 
@@ -68,118 +64,11 @@ pub(crate) fn link_in(dir: &Path) -> PathBuf {
 }
 
 /// The hook client as a start installed it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct InstalledHook {
-    /// What hooks are given to run.
-    pub(crate) path: PathBuf,
-    /// The file `path` runs.
-    pub(crate) client: PathBuf,
-}
+pub(crate) type InstalledHook = Kept;
 
-/// A path in `dir` that runs `client`, for hooks that outlive this daemon: running agents and
-/// shells keep the path they were given, and each start points it at wherever the client now is.
-/// It is a hard link, renamed over the old one, so a hook running meanwhile never finds the path
-/// missing: the name is always there, and it names a file, never a link to follow. A symbolic link
-/// renamed over can't promise that, since on macOS a reader following the old one as it is
-/// replaced fails with EINVAL. `dir` must be private to `uid`, since whoever can write it chooses
-/// what every hook runs. Where it can't be made, as across file systems, `client` itself, said.
-fn stable_link(dir: &Path, client: &Path, uid: u32) -> PathBuf {
-    let link = link_in(dir);
-    let next = dir.join(format!("{HOOK_COMMAND}.tmp"));
-    let made = ensure_private_dir(dir, uid)
-        .map_err(|err| err.to_string())
-        .and_then(|()| relink(client, &next, &link).map_err(|err| err.to_string()));
-    match made {
-        Ok(()) => link,
-        Err(err) => {
-            tracing::warn!(
-                "hooks run {} by its own path, which a move breaks: {err}",
-                client.display()
-            );
-            client.to_owned()
-        }
-    }
-}
-
-/// Points `link` at `client` through a new hard link at `next`, renamed over it.
-fn relink(client: &Path, next: &Path, link: &Path) -> std::io::Result<()> {
-    match std::fs::remove_file(next) {
-        Err(err) if err.kind() != std::io::ErrorKind::NotFound => return Err(err),
-        _ => {}
-    }
-    std::fs::hard_link(client, next)?;
-    std::fs::rename(next, link)
-}
-
-/// The build in `dir` that `link` is a hard link to, if it is one: the one whose copy is the same
-/// file.
-fn linked_build(link: &Path, dir: &Path) -> Option<String> {
-    let file = |path: &Path| {
-        std::fs::symlink_metadata(path)
-            .ok()
-            .filter(std::fs::Metadata::is_file)
-            .map(|meta| (meta.dev(), meta.ino()))
-    };
-    let linked = file(link)?;
-    std::fs::read_dir(dir)
-        .ok()?
-        .flatten()
-        .find(|entry| file(&entry.path().join(HOOK_COMMAND)) == Some(linked))
-        .and_then(|entry| entry.file_name().to_str().map(str::to_owned))
-}
-
-/// Installs `source` in `dir` under its content's hash and points the link at that copy. Once
-/// the link is made, hooks reach a build only through it, so the builds it no longer names are
-/// removed. Where no link can be made, hooks are given the copy by its own path, which a later
-/// start can't tell is in use, so nothing is removed.
+/// Keeps `source` in `dir` for hooks that outlive this daemon, as [`kept_program`] says.
 pub(crate) fn install_hook_client(source: &Path, dir: &Path, uid: u32) -> InstalledHook {
-    install_with(source, dir, uid, || {})
-}
-
-/// [`install_hook_client`], calling `before_prune` once the link is made, before the builds it
-/// doesn't name are removed.
-fn install_with(source: &Path, dir: &Path, uid: u32, before_prune: impl FnOnce()) -> InstalledHook {
-    // Tightened first: the install refuses a directory others may write, and never repairs one.
-    let installed = ensure_private_dir(dir, uid)
-        .map_err(|err| err.to_string())
-        .and_then(|()| {
-            install_holder(&InstallOptions {
-                source: source.to_owned(),
-                command: HOOK_COMMAND.to_owned(),
-                dir: dir.to_owned(),
-                uid,
-            })
-            .map_err(|err| err.to_string())
-        });
-    let installed = match installed {
-        Ok(installed) => Some(installed),
-        Err(reason) => {
-            tracing::warn!("hooks run {} from the checkout: {reason}", source.display());
-            None
-        }
-    };
-    let client = installed
-        .as_ref()
-        .map_or_else(|| source.to_owned(), |installed| installed.binary.clone());
-    let path = stable_link(dir, &client, uid);
-    if let Some(installed) = &installed
-        && path != client
-    {
-        before_prune();
-        // Another start on this state may have pointed the link at its own build since.
-        let keep: BTreeSet<String> = [Some(installed.build.clone()), linked_build(&path, dir)]
-            .into_iter()
-            .flatten()
-            .collect();
-        let removed = prune_holder_builds(dir, uid, &keep, SystemTime::now());
-        if !removed.is_empty() {
-            tracing::info!(
-                "removed hook client builds nothing names: {}",
-                removed.join(", ")
-            );
-        }
-    }
-    InstalledHook { path, client }
+    kept_program::keep(HOOK_COMMAND, source, dir, uid)
 }
 
 #[cfg(test)]
@@ -188,8 +77,22 @@ mod tests {
     use crate::shells::tests::Said;
     use crate::testing::TempDir;
     use bazhen_runtime_holder::FRESH;
-    use std::os::unix::fs::{PermissionsExt as _, symlink};
+    use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _, symlink};
     use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::SystemTime;
+
+    fn stable_link(dir: &Path, client: &Path, uid: u32) -> PathBuf {
+        kept_program::stable_link(HOOK_COMMAND, dir, client, uid)
+    }
+
+    fn install_with(
+        source: &Path,
+        dir: &Path,
+        uid: u32,
+        before_prune: impl FnOnce(),
+    ) -> InstalledHook {
+        kept_program::keep_with(HOOK_COMMAND, source, dir, uid, before_prune)
+    }
 
     fn uid() -> u32 {
         rustix::process::getuid().as_raw()
@@ -493,7 +396,7 @@ mod tests {
         let _logging = said.logging();
         let installed = install_hook_client(&i.source, &i.state, uid() + 1);
         assert_eq!(
-            (installed, said.times("hooks run")),
+            (installed, said.times("bazhen-hook is run ")),
             (
                 InstalledHook {
                     path: i.source.clone(),
