@@ -43,19 +43,23 @@ More may come, so leave alone what you don't know.
 
 **`tasks list`**: `tasks`, the open ones. Inside an agent they are its own, unless you give `--all`. Each has:
 
-| Field    | What it is                                                                    |
-| -------- | ----------------------------------------------------------------------------- |
-| `id`     | As every command takes it: `LK-214`. The letters are its project's            |
-| `title`  | Its title                                                                     |
-| `agents` | The agents on it now, each with its `id`, as in `agents list`, and its `name` |
+| Field    | What it is                                                                       |
+| -------- | -------------------------------------------------------------------------------- |
+| `id`     | As every command takes it: `LK-214`, or a long id for a task without a short one |
+| `title`  | Its title                                                                        |
+| `agents` | The agents on it now, each with its `id`, as in `agents list`, and its `name`    |
+
+The letters of an `id` are those its project had when the task was made, and stay when the project gets
+others. `tasks show` says for certain which project a task is in.
 
 **`tasks show`**: the task's `id`, `title` and `agents`, as above, and:
 
-| Field   | What it is                                                                 |
-| ------- | -------------------------------------------------------------------------- |
-| `state` | `open`, `done` or `cancelled`                                              |
-| `parts` | The tasks that are part of it, each with its `id`, `title` and `state`     |
-| `links` | The links on it, each with its `address`, but not what a script says of it |
+| Field     | What it is                                                                 |
+| --------- | -------------------------------------------------------------------------- |
+| `project` | Its project's name, `null` for none                                        |
+| `state`   | `open`, `done` or `cancelled`                                              |
+| `parts`   | The tasks that are part of it, each with its `id`, `title` and `state`     |
+| `links`   | The links on it, each with its `address`, but not what a script says of it |
 
 **`agents list`**: `agents`, those that are open. Each has:
 

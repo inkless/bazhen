@@ -126,6 +126,7 @@ fn tasks_show_json_holds_these_fields_and_no_others() -> Res<()> {
         json!({
             "id": "LK-214",
             "title": "Fix the login test",
+            "project": "larkspur",
             "state": "open",
             "agents": [{ "id": AGENT, "name": "LK-214" }],
             "parts": [{ "id": "LK-215", "title": "The first part", "state": "done" }],
@@ -241,7 +242,7 @@ fn json_has_an_empty_list_or_a_null_for_what_there_is_none_of() -> Res<()> {
                 json!({ "tasks": [] }),
                 json!({ "agents": [] }),
                 json!({
-                    "id": TASK, "title": "t", "state": "open", "agents": [{ "id": THIRD, "name": null }],
+                    "id": TASK, "title": "t", "project": null, "state": "open", "agents": [{ "id": THIRD, "name": null }],
                     "parts": [], "links": [],
                 }),
             ],
@@ -268,7 +269,7 @@ fn json_keeps_a_title_that_looks_like_fields_in_the_title() -> Res<()> {
         (listed, shown),
         (
             json!({ "tasks": [{ "id": TASK, "title": title, "agents": [] }] }),
-            json!({ "id": TASK, "title": title, "state": "open", "agents": [], "parts": [], "links": [] }),
+            json!({ "id": TASK, "title": title, "project": null, "state": "open", "agents": [], "parts": [], "links": [] }),
         )
     );
     Ok(())

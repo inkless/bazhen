@@ -175,8 +175,8 @@ pub(crate) const TASKS_USAGE: &str = "usage:
   bazhen tasks wait <task> done [--timeout <seconds>] [--json]
 You and any agent may do each of these to any task. <preset> is one of the presets bazhen presets lists.
 show prints a task in full, with its folder and its parts. --json is for a script: list prints
-{ tasks: [{ id, title, agents: [{ id, name }] }] }, and show { id, title, state, agents, parts:
-[{ id, title, state }], links: [{ address }] }, where agents are those on the task now.
+{ tasks: [{ id, title, agents: [{ id, name }] }] }, and show { id, title, project, state, agents,
+parts: [{ id, title, state }], links: [{ address }] }, where agents are those on the task now.
 create makes the task in the project
 --project names, else in its --parent's, else in the one whose folder it runs in or under, as agents
 launch, or in none. An agent's is in the agent's own project, else in its --parent's, and --project

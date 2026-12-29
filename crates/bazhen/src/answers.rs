@@ -7,6 +7,7 @@
 use bazhen_protocol::agents::{ActivityValue, Agent, AgentState, StateSnapshot};
 use bazhen_protocol::computers::ComputerAgent;
 use bazhen_protocol::ids::{AgentId, TaskId};
+use bazhen_protocol::names::AgentName;
 use bazhen_protocol::short_ids::called;
 use bazhen_protocol::tasks::{Assignment, Task, TaskDetail, TaskState};
 use bazhen_protocol::views::JsonObject;
@@ -40,6 +41,8 @@ struct Named<'a> {
 pub(crate) struct ShownTask<'a> {
     id: String,
     title: &'a str,
+    /// Null for a task in none.
+    project: Option<&'a str>,
     state: TaskState,
     agents: Vec<Named<'a>>,
     parts: Vec<Part<'a>>,
@@ -127,6 +130,7 @@ pub(crate) fn shown_task<'a>(d: &'a TaskDetail, s: &'a StateSnapshot) -> ShownTa
     ShownTask {
         id: called(d.short_id.as_ref(), &d.id),
         title: &d.title,
+        project: d.project.as_deref().and_then(filled),
         state: d.state,
         agents: on_it(s, &d.assignments, &d.id),
         parts: d.subtasks.iter().map(part).collect(),
@@ -157,7 +161,7 @@ pub(crate) fn agents(s: &StateSnapshot) -> Agents<'_> {
 pub(crate) fn agents_there(agents: &[ComputerAgent]) -> AgentsThere<'_> {
     let listed = agents.iter().map(|a| Named {
         id: &a.id,
-        name: a.name.as_ref().map(|name| name.as_str()),
+        name: a.name.as_ref().map(AgentName::as_str),
     });
     AgentsThere {
         agents: listed.collect(),
