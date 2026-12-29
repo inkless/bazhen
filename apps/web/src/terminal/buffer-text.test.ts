@@ -1,12 +1,15 @@
 import { Terminal } from "@xterm/headless";
 import { describe, expect, it } from "vitest";
-import { bufferText } from "./buffer-text.ts";
+import { type Cell, bufferText } from "./buffer-text.ts";
 
 /** The text taken from a terminal 10 columns by 4 rows that was written `vt`. */
-async function taken(vt: string, maxRows?: number) {
+async function taken(vt: string, maxRows?: number, at?: Cell) {
   const term = new Terminal({ cols: 10, rows: 4, scrollback: 100, allowProposedApi: true });
   await new Promise<void>((done) => term.write(vt, done));
-  return bufferText(term.buffer.active, maxRows);
+  return bufferText(term.buffer.active, {
+    ...(maxRows !== undefined && { maxRows }),
+    ...(at && { at }),
+  });
 }
 
 describe("a terminal's text", () => {
@@ -68,5 +71,50 @@ describe("a terminal's text", () => {
       text: "456789ABCDEFGHIJ",
       isCut: true,
     });
+  });
+});
+
+/** The word a press on column `x` of row `y` finds in what was written, and where it starts. */
+async function pressed(vt: string, x: number, y: number) {
+  const { text, pressed: word } = await taken(vt, undefined, { x, y });
+  return [text.slice(word?.start, word?.end), word?.start];
+}
+
+describe("the word that was pressed", () => {
+  it("is the one at the cell, on a line of the history or of the screen, and said only of a press", async () => {
+    const lines = "one two\r\n2\r\n3\r\n4\r\n5\r\nsix ten";
+    expect(await pressed(lines, 5, 0)).toEqual(["two", 4]);
+    expect(await pressed(lines, 0, 5)).toEqual(["six", 16]);
+    expect(await taken(lines)).not.toHaveProperty("pressed");
+  });
+
+  it("is whole where the terminal wrapped it, from either row", async () => {
+    const line = "see a/long/path/x now";
+    for (const [x, y] of [
+      [6, 0],
+      [2, 1],
+    ] as const) {
+      expect(await pressed(line, x, y)).toEqual(["a/long/path/x", 4]);
+    }
+  });
+
+  it("ends at a quote or a bracket", async () => {
+    expect(await pressed("f('a.ts')", 5, 0)).toEqual(["a.ts", 3]);
+  });
+
+  it("is counted by characters, not cells, after wide ones", async () => {
+    expect(await pressed("界面 ok", 5, 0)).toEqual(["ok", 3]);
+    expect(await pressed("界面 ok", 3, 0)).toEqual(["界面", 0]);
+  });
+
+  it("is the nearest on the line for a press beside it", async () => {
+    expect(await pressed("  ab   cd", 0, 0)).toEqual(["ab", 2]);
+    expect(await pressed("ab    cd", 4, 0)).toEqual(["cd", 6]);
+    expect(await pressed("ab cd\r\nnext", 9, 0)).toEqual(["cd", 3]);
+  });
+
+  it("has no character on a blank line, or under the last one", async () => {
+    expect(await pressed("one\r\n\r\ntwo", 3, 1)).toEqual(["", 4]);
+    expect(await pressed("one\r\ntwo", 3, 3)).toEqual(["", 7]);
   });
 });

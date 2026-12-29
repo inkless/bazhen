@@ -42,9 +42,10 @@ const LOOK: Look = {
   colours: "bazhen",
   keyMap: DEFAULT_KEY_MAP,
   settings: BUILT_IN,
-  holdsToPaste: false,
+  hasLongPress: false,
   copy: null,
   leadOf: () => null,
+  showText: () => undefined,
 };
 const boundTo = (text: string): Look => ({ ...LOOK, keyMap: new Map([["ctrl+j", text]]) });
 
@@ -72,7 +73,7 @@ it(
   "lays the input over the cursor's line of a terminal opened on a device with a long press",
   { timeout: LIMIT_MS },
   async () => {
-    const { parent } = await shown({ ...LOOK, holdsToPaste: true });
+    const { parent } = await shown({ ...LOOK, hasLongPress: true });
     expect(holdsPaste(parent)).toBe(true);
   },
 );
@@ -83,8 +84,8 @@ it(
   async () => {
     const { view, parent } = await shown(LOOK);
     const seen = [holdsPaste(parent)];
-    for (const holdsToPaste of [true, false]) {
-      view.look({ ...LOOK, holdsToPaste });
+    for (const hasLongPress of [true, false]) {
+      view.look({ ...LOOK, hasLongPress });
       seen.push(holdsPaste(parent));
     }
     expect(seen).toEqual([false, true, false]);

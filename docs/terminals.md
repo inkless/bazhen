@@ -12,7 +12,11 @@ drag over, to the clipboard of the device you are at.
 Mac and Ctrl+Insert elsewhere, as Ctrl+C goes to the program. Select once the program has stopped
 printing: the selection stays where it is on the screen while the text moves under it.
 
-**On a phone,** Copy text in the key bar has what is on the screen.
+**On a phone or a tablet,** hold a finger on the text. The terminal's text opens with that word
+selected. Copy selected copies it, or what you select with the device's handles; with nothing selected
+the button is Copy all. Copy text in the key bar opens
+it too; while the keyboard is up it is the last key, so swipe the keys to the left. On the line you type
+in, a long press pastes instead.
 
 A program's copy has limits:
 

@@ -1,6 +1,7 @@
 import type { Colours, TuiTheme } from "@bazhen/protocol/web";
 import { terminalFont } from "@bazhen/web-ui/font.ts";
 import type { GridSize, StreamEnv, StreamStatus } from "../client/terminal-stream.ts";
+import type { BufferText } from "./buffer-text.ts";
 import type { Copy, Uncopied } from "./clipboard-write.ts";
 import { FOLLOWING, type Follow } from "./follow.ts";
 import type { KeyMap } from "./keymap.ts";
@@ -44,11 +45,13 @@ export interface Look {
   readonly colours: Colours;
   readonly keyMap: KeyMap;
   readonly settings: TerminalSettings;
-  /** Whether the device has a long press, which then pastes on the cursor's line. */
-  readonly holdsToPaste: boolean;
+  /** Whether the device has a long press: on the cursor's line it pastes, elsewhere it copies. */
+  readonly hasLongPress: boolean;
   /** Puts a text in the device's clipboard; null where the page has none. */
   readonly copy: Copy | null;
   readonly leadOf: LeadOf;
+  /** Shows the terminal's text for a long press, at the place that was pressed. */
+  readonly showText: (taken: BufferText) => void;
 }
 
 /** What to show, and how. */
@@ -119,7 +122,7 @@ function openView(
           settings: now.settings,
           lateFont: inTime ? null : font.settled,
           guardsClose,
-          holdsToPaste: now.holdsToPaste,
+          hasLongPress: now.hasLongPress,
           copy: () => now.copy,
           leadOf: (address) => now.leadOf(address),
         },
@@ -135,6 +138,7 @@ function openView(
           ctrl: (ctrl) => change({ ctrl }),
           uncopied: (uncopied) => change({ uncopied }),
           link: (link) => change({ link }),
+          text: (taken) => now.showText(taken),
         },
       );
     };
@@ -147,13 +151,13 @@ function openView(
       return () => void watchers.delete(changed);
     },
     look(next) {
-      const { theme, colours, settings, holdsToPaste } = now;
+      const { theme, colours, settings, hasLongPress } = now;
       now = next;
       if (next.theme !== theme || next.colours !== colours) {
         session?.paint(next.theme, next.colours);
       }
       if (next.settings !== settings) session?.use(next.settings);
-      if (next.holdsToPaste !== holdsToPaste) session?.holdToPaste(next.holdsToPaste);
+      if (next.hasLongPress !== hasLongPress) session?.longPress(next.hasLongPress);
     },
     session: () => session,
     show(parent) {

@@ -1,7 +1,7 @@
 import { Button, IconButton } from "@bazhen/web-ui/Button.tsx";
 import { ToggleButton } from "@bazhen/web-ui/ToggleButton.tsx";
 import { Toolbar } from "@bazhen/web-ui/Toolbar.tsx";
-import { useSyncExternalStore } from "react";
+import { type Ref, useSyncExternalStore } from "react";
 import { type BarKey, wantsKeyBar } from "./bar-keys.ts";
 
 interface Key {
@@ -31,10 +31,12 @@ interface KeyBarProps {
   readonly onPress: (key: BarKey) => void;
   readonly onCtrl: (held: boolean) => void;
   readonly onCopyText: () => void;
+  /** The Copy text that is there while the keyboard is down. */
+  readonly copyButton?: Ref<HTMLButtonElement>;
 }
 
 /** The keys a phone's or an iPad's keyboard lacks, typed as if on it. */
-export function KeyBar({ ctrl, onPress, onCtrl, onCopyText }: KeyBarProps) {
+export function KeyBar({ ctrl, onPress, onCtrl, onCopyText, copyButton = null }: KeyBarProps) {
   // Pressing a key mustn't move focus off the terminal, or a phone closes its soft keyboard.
   const button = ({ key, label, name }: Key) => (
     <Button
@@ -55,6 +57,8 @@ export function KeyBar({ ctrl, onPress, onCtrl, onCopyText }: KeyBarProps) {
             Ctrl
           </ToggleButton>
           {AFTER_CTRL.map(button)}
+          {/* While the keyboard is up, and last, so that no key moves for it. */}
+          <IconButton icon="copy" aria-label="Copy text" preventFocusOnPress onPress={onCopyText} />
         </div>
         {/* Safari's own Done is on an accessory bar that may not show; this does the same. */}
         <Button preventFocusOnPress aria-label="Close keyboard" onPress={closeKeyboard}>
@@ -62,7 +66,7 @@ export function KeyBar({ ctrl, onPress, onCtrl, onCopyText }: KeyBarProps) {
         </Button>
         {/* In its place while the keyboard is down, so the two never take room from the keys. It
             takes focus: given back to the terminal as the sheet closes, it could open the keyboard. */}
-        <IconButton icon="copy" aria-label="Copy text" onPress={onCopyText} />
+        <IconButton ref={copyButton} icon="copy" aria-label="Copy text" onPress={onCopyText} />
       </Toolbar>
     </div>
   );

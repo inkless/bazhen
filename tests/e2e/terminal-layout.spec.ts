@@ -556,8 +556,13 @@ test("a narrow phone's key bar shows the keys that answer a prompt beside Copy t
   }
   await expect(key("Close keyboard")).toBeHidden();
   await page.evaluate("bazhenKeyboard(340)");
-  await expect(key("Close keyboard")).toBeVisible();
-  await expect(key("Copy text")).toBeHidden();
+  for (const name of ["Esc", "Tab", "Ctrl", "Up arrow", "Down arrow", "Enter", "Close keyboard"]) {
+    await expect(key(name), name).toBeInViewport({ ratio: 1 });
+  }
+  // It is the last of the keys that scroll.
+  await expect(key("Copy text")).not.toBeInViewport();
+  await key("Copy text").scrollIntoViewIfNeeded();
+  await expect(key("Copy text")).toBeInViewport({ ratio: 1 });
   await page.context().close();
 });
 

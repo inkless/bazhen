@@ -75,7 +75,7 @@ async function shown(screen: string, platform = "Linux x86_64") {
       settings: BUILT_IN,
       lateFont: null,
       guardsClose: false,
-      holdsToPaste: false,
+      hasLongPress: false,
       copy: () => null,
       leadOf: leading(opened),
     },
@@ -88,6 +88,7 @@ async function shown(screen: string, platform = "Linux x86_64") {
       ctrl: () => undefined,
       uncopied: () => undefined,
       link: (now) => void links.push(now),
+      text: () => undefined,
     },
   );
   sessions.push(session);

@@ -285,12 +285,19 @@ does the click that opens any link where a program has the mouse. A finger can't
 before it taps it: a tap on one whose text isn't its address says the address first, with a button
 that opens it. Where an address may lead is the app's to say (`docs/app-architecture.md` §7).
 
-On a touch screen nothing can be selected in the terminal itself. Copy text, in the key bar while the
-soft keyboard is down, opens its text as it was at the press in a sheet, as the page's own text
-(`apps/web/src/terminal/buffer-text.ts`): rows the terminal wrapped are one line again, and a
-full-screen program's is only what is on its screen.
+On a touch screen nothing can be selected in the terminal itself: each new output would drop the
+selection, and the history isn't on the page. Its text opens in a sheet instead, as it was at the
+press and as the page's own text (`apps/web/src/terminal/buffer-text.ts`): rows the terminal wrapped
+are one line again, and a full-screen program's is only what is on its screen. A long press anywhere
+but on the cursor's line opens it (`apps/web/src/terminal/hold-to-copy.ts`), with that line in its
+middle and the word under the finger selected, for the phone's own handles. The button at its foot
+copies what is selected, or all of the text where nothing is, as a phone may not offer its own Copy
+for what the page selected. The press sends the
+program nothing, doesn't focus the terminal and doesn't take it over. Copy text, in the key bar, opens
+it at its end: beside the keys while the soft keyboard is down, and the last of the keys that scroll
+while it is up, so that it never takes room from them.
 
-A long press on the cursor's line there opens the phone's own menu, with Paste in it: xterm.js's
+A long press on the cursor's line opens the phone's own menu, with Paste in it: xterm.js's
 input, which a phone would otherwise find nowhere, lies over that line unseen, 44px high
 (`apps/web/src/terminal/hold-to-paste.ts`). The press focuses the terminal and takes it over, as a
 tap does, and sends the program nothing of the mouse. A tap on it clicks the row it was on. While the
