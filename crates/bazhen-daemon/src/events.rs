@@ -496,7 +496,7 @@ mod tests {
         stop: crate::routes::Stop,
         store: Writer,
         thread: Option<crate::writer::Thread>,
-        runtime: tokio::runtime::Runtime,
+        runtime: crate::testing::Runtime,
         dir: TempDir,
     }
 
@@ -509,6 +509,7 @@ mod tests {
                 .worker_threads(2)
                 .enable_all()
                 .build()
+                .map(crate::testing::Runtime::from)
                 .unwrap();
             let stop = crate::routes::Stop::default();
             let shared = crate::routes::Shared::new("f", stop.clone(), store.clone());

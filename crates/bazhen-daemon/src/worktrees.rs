@@ -340,6 +340,7 @@ pub(crate) mod held {
             .collect();
         let ran = tokio::runtime::Builder::new_current_thread()
             .build()
+            .map(crate::testing::Runtime::from)
             .unwrap()
             .block_on(plain(&at).run(&words, Duration::MAX))
             .unwrap();

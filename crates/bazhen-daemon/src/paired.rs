@@ -809,6 +809,7 @@ mod tests {
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
+            .map(crate::testing::Runtime::from)
             .unwrap();
         runtime.block_on(async {
             let response = router.clone().oneshot(request).await.unwrap();
@@ -885,6 +886,7 @@ mod tests {
             let store = self.shared.store.clone();
             let opened = tokio::runtime::Builder::new_current_thread()
                 .build()
+                .map(crate::testing::Runtime::from)
                 .unwrap()
                 .block_on(store.run(move |store| store.program_failed(program, "it exited 1")));
             assert!(opened.unwrap().unwrap());
@@ -989,6 +991,7 @@ mod tests {
                 .worker_threads(2)
                 .enable_all()
                 .build()
+                .map(crate::testing::Runtime::from)
                 .unwrap();
             let listener = runtime
                 .block_on(tokio::net::TcpListener::bind("127.0.0.1:0"))
@@ -2034,7 +2037,7 @@ mod tests {
     struct Listening {
         address: std::net::SocketAddr,
         stop: CancellationToken,
-        runtime: tokio::runtime::Runtime,
+        runtime: crate::testing::Runtime,
     }
 
     impl Drop for Listening {
@@ -2048,6 +2051,7 @@ mod tests {
             .worker_threads(2)
             .enable_all()
             .build()
+            .map(crate::testing::Runtime::from)
             .unwrap();
         let listener = runtime
             .block_on(tokio::net::TcpListener::bind("127.0.0.1:0"))
@@ -2275,6 +2279,7 @@ mod tests {
             .enable_time()
             .start_paused(true)
             .build()
+            .map(crate::testing::Runtime::from)
             .unwrap();
         // A blocking task holds paused time still, so each wait here lets the loop catch up.
         let settle =

@@ -113,11 +113,11 @@ impl TempDir {
     }
 }
 
-pub(crate) fn runtime() -> tokio::runtime::Runtime {
+pub(crate) fn runtime() -> super::Runtime {
     try_runtime().unwrap()
 }
 
-pub(crate) fn paused() -> tokio::runtime::Runtime {
+pub(crate) fn paused() -> super::Runtime {
     try_paused().unwrap()
 }
 

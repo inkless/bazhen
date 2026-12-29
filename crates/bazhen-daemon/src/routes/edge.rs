@@ -168,6 +168,7 @@ fn each_route_refuses_as_invalid_what_the_edge_refuses_and_nothing_it_takes() {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
+        .map(crate::testing::Runtime::from)
         .unwrap();
     let mut found = Vec::new();
     let mut listed = BTreeSet::new();
@@ -254,6 +255,7 @@ fn an_agent_s_launch_or_rename_written_as_an_array_is_refused_as_invalid() {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
+        .map(crate::testing::Runtime::from)
         .unwrap();
     let answered = [
         ("/v1/agents", r#"["k","claude-code","/"]"#),
@@ -273,6 +275,7 @@ fn launched_with(extra: &str) -> (bool, u16, Value) {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
+        .map(crate::testing::Runtime::from)
         .unwrap();
     let body = format!(r#"{{"idempotencyKey":"k","harness":"codex","cwd":"/"{extra}}}"#);
     let (invalid, status, answer) = runtime.block_on(refused("/v1/agents", false, &body));

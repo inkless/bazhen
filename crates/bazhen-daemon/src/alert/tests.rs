@@ -229,7 +229,7 @@ struct Followed {
     presence: Arc<Presence>,
     stop: CancellationToken,
     tracker: TaskTracker,
-    rt: tokio::runtime::Runtime,
+    rt: crate::testing::Runtime,
     dir: TempDir,
 }
 

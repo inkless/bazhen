@@ -25,7 +25,7 @@ echo "$SSH_AUTH_SOCK" >> "$HOME/agent"
 struct Dialler {
     f: Fixture,
     dir: TempDir,
-    runtime: tokio::runtime::Runtime,
+    runtime: crate::testing::Runtime,
     /// Where the environment in force says ssh's agent is.
     agent: Arc<Mutex<&'static str>>,
 }

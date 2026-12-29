@@ -126,15 +126,44 @@ fn logging_as_here(runtime: &mut tokio::runtime::Builder) -> &mut tokio::runtime
     })
 }
 
+/// The runtime a test runs on: tokio's, with a [`block_on`](Self::block_on) that is compiled once
+/// for each type of answer. tokio's own is compiled, the poll loop with it, for each future it is
+/// given: with one in most tests, that was a fifth of this crate's test binary, and a fifth of the
+/// memory its rustc took (docs/standards/rust.md § Build profiles).
+#[derive(Debug)]
+pub struct Runtime(tokio::runtime::Runtime);
+
+impl Runtime {
+    /// Runs `future` to its end, as tokio's does.
+    pub fn block_on<T>(&self, future: impl Future<Output = T>) -> T {
+        let future: std::pin::Pin<Box<dyn Future<Output = T> + '_>> = Box::pin(future);
+        self.0.block_on(future)
+    }
+}
+
+impl std::ops::Deref for Runtime {
+    type Target = tokio::runtime::Runtime;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl From<tokio::runtime::Runtime> for Runtime {
+    fn from(runtime: tokio::runtime::Runtime) -> Self {
+        Self(runtime)
+    }
+}
+
 /// # Errors
 ///
 /// Building the runtime.
-pub fn try_runtime() -> Result<tokio::runtime::Runtime, Failed> {
-    Ok(
+pub fn try_runtime() -> Result<Runtime, Failed> {
+    Ok(Runtime(
         logging_as_here(&mut tokio::runtime::Builder::new_current_thread())
             .enable_all()
             .build()?,
-    )
+    ))
 }
 
 /// A runtime whose clock moves only as its timers come due, once nothing else can run.
@@ -142,13 +171,13 @@ pub fn try_runtime() -> Result<tokio::runtime::Runtime, Failed> {
 /// # Errors
 ///
 /// Building the runtime.
-pub fn try_paused() -> Result<tokio::runtime::Runtime, Failed> {
-    Ok(
+pub fn try_paused() -> Result<Runtime, Failed> {
+    Ok(Runtime(
         logging_as_here(&mut tokio::runtime::Builder::new_current_thread())
             .enable_all()
             .start_paused(true)
             .build()?,
-    )
+    ))
 }
 
 /// The daemon's store, as its writer thread serves it.
@@ -261,7 +290,7 @@ mod tests {
 
     /// How often the caller guard's warning of a caller it can't read, which it logs from a
     /// blocking thread, is captured on the runtime `build` makes.
-    fn refusals_captured(build: fn() -> Result<tokio::runtime::Runtime, Failed>) -> usize {
+    fn refusals_captured(build: fn() -> Result<Runtime, Failed>) -> usize {
         let said = Said::default();
         let _logging = said.logging();
         let router = on_an_empty_store(|store| {

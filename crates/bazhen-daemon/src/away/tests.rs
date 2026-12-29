@@ -42,7 +42,7 @@ const LOOKS_EVERY: Duration = Duration::from_millis(2);
 struct Pair {
     pc: Fixture,
     mac: Fixture,
-    runtime: tokio::runtime::Runtime,
+    runtime: crate::testing::Runtime,
 }
 
 fn name(text: &str) -> ComputerName {
@@ -759,7 +759,7 @@ fn scripted<F: Future<Output = ()>>(
 
 /// The same, on `runtime`: the daemon's own has its clock paused, so hours pass at once.
 fn scripted_on<F: Future<Output = ()>>(
-    runtime: &tokio::runtime::Runtime,
+    runtime: &crate::testing::Runtime,
     f: &Fixture,
     side: Side,
     script: impl FnOnce(ByHand) -> F,

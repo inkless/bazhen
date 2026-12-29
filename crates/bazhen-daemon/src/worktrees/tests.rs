@@ -83,6 +83,7 @@ impl Repo {
         tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
+            .map(crate::testing::Runtime::from)
             .unwrap()
             .block_on(async {
                 let app = self.at("app");

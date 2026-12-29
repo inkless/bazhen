@@ -814,7 +814,10 @@ Only code that serves many connections at once is async, and only the daemon's c
 async runtime (§ Crates). A crate the CLI or the hook shares stays blocking.
 
 - **tokio, multi-threaded, built in `main`** with `tokio::runtime::Builder`, and in tests by a
-  helper (§ Lints says why not its macros).
+  helper (§ Lints says why not its macros). A test of the daemon runs its futures on
+  `bazhen_daemon::testing::Runtime`, which `try_runtime()` and `try_paused()` give and any tokio
+  runtime turns into: tokio's own `block_on` is compiled again for each future it is given, and
+  the tests give it over a thousand (§ Build profiles).
 - **Every task has an owner.** A `TaskTracker` or a `JoinSet` holds each spawned task, and
   shutdown waits for them: a task nothing awaits loses its error. Once tokio is a dependency,
   `clippy.toml` disallows `tokio::spawn` and `tokio::task::spawn`, so a spawn goes through one.

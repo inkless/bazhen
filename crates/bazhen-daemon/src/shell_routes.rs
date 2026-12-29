@@ -639,7 +639,7 @@ mod tests {
     /// What a router answers a POST of `body` to `path` with, reaching it from this machine, on
     /// `runtime`: a test's requests share one, as the daemon's do, which runs the shells' keeper.
     fn posted(
-        runtime: &tokio::runtime::Runtime,
+        runtime: &crate::testing::Runtime,
         router: axum::Router,
         path: &str,
         body: Vec<u8>,
