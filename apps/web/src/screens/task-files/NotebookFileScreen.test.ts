@@ -445,7 +445,12 @@ describe("NotebookFileScreen", () => {
     ["compact", []],
     ["medium", ["Files"]],
   ] as const)("offers no focus in a %s window, which has no fleet beside it", async (size, had) => {
-    const { texts } = await reader("a.txt", shelving([fileAt("a.txt")]), size);
+    const answer = shelving([fileAt("a.txt")]);
+    const wide = await reader("a.txt", answer);
+    const wideHas = wide.element.querySelectorAll('[aria-label="Focus on the page"]').length;
+    const { element, texts } = await reader("a.txt", answer, size);
+    const has = element.querySelectorAll('[aria-label="Focus on the page"]').length;
+    expect([wideHas, has]).toEqual([1, 0]);
     expect(texts(".reader-room-buttons button")).toEqual(had);
   });
 
