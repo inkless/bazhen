@@ -8,7 +8,7 @@ use bazhen_testkit::fake_anthropic::FakeAnthropic;
 use bazhen_testkit::fake_responses::FakeResponses;
 use serde_json::{Value, json};
 
-use crate::support::{BANNER, Daemon, Res, UP, terminal, wait_within};
+use crate::support::{BANNER, Daemon, Res, UP, requests_on, terminal, wait_within};
 
 const NEARLY_FULL: &str = "Leave a handoff, says the owner.";
 const SHORTENED: &str = "Read the brief again, says the owner.";
@@ -166,16 +166,18 @@ fn puts_each_reminder_on_a_codex_agents_thread_unseen_on_its_screen_and_queues_n
                 Ok(logged(&daemon, &worker).get(file).is_some())
             })
         };
+        // Codex's request for a title carries the first prompt too, on a thread of its own.
+        let turns = || requests_on(&model, &thread);
         for prompt in ["hello there", FILL] {
-            turn(&daemon, &worker, prompt, || model.requests())?;
+            turn(&daemon, &worker, prompt, turns)?;
         }
         sent(0)?;
-        turn(&daemon, &worker, "after filling", || model.requests())?;
+        turn(&daemon, &worker, "after filling", turns)?;
         let nearly = as_developer(&model, "after filling", NEARLY_FULL);
         daemon.codex_request("thread/compact/start", &json!({ "threadId": thread }))?;
         sent(1)?;
         daemon.doing_becomes(agent, ActivityValue::Idle, UP)?;
-        turn(&daemon, &worker, "after shortening", || model.requests())?;
+        turn(&daemon, &worker, "after shortening", turns)?;
         let shortened = as_developer(&model, "after shortening", SHORTENED);
         let screen = daemon.screen(&terminal(&worker)?)?;
         let shown = [NEARLY_FULL, SHORTENED].map(|text| screen.contains(text));

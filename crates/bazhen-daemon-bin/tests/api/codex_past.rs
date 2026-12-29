@@ -9,7 +9,7 @@ use bazhen_protocol::agents::{
 use bazhen_testkit::fake_responses::FakeResponses;
 use serde_json::json;
 
-use crate::support::{CODEX_READY, Daemon, Res, UP, wait_within};
+use crate::support::{CODEX_READY, Daemon, Res, UP, requests_on, wait_within};
 
 /// The thread the daemon has the agent bound to.
 fn thread_of(daemon: &Daemon, launched: &LaunchAgentResponse) -> Res<String> {
@@ -20,18 +20,18 @@ fn thread_of(daemon: &Daemon, launched: &LaunchAgentResponse) -> Res<String> {
         .id)
 }
 
-/// Prompts `launched` with `text` and waits for the request that sends it, then for the turn to
-/// end: every request after the prompt that holds `text`.
+/// Prompts `launched` with `text` and waits for the request on its thread that sends it, then for
+/// the turn to end: every request there after the prompt that holds `text`.
 fn turn(
     daemon: &Daemon,
     model: &FakeResponses,
     launched: &LaunchAgentResponse,
     text: &str,
 ) -> Res<Vec<String>> {
-    let sent = model.requests().len();
+    let thread = thread_of(daemon, launched)?;
+    let sent = requests_on(model, &thread).len();
     let asked = || -> Vec<String> {
-        model
-            .requests()
+        requests_on(model, &thread)
             .into_iter()
             .skip(sent)
             .filter(|r| r.contains(text))

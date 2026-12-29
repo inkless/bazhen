@@ -11,7 +11,8 @@ use bazhen_testkit::fake_responses::FakeResponses;
 use serde_json::json;
 
 use crate::support::{
-    Daemon, LAUNCHED, Res, Started, UP, printed_after, terminal, wait_until, wait_within,
+    Daemon, LAUNCHED, Res, Started, UP, printed_after, requests_on, terminal, wait_until,
+    wait_within,
 };
 
 /// What git answers `args` in the folder `at`.
@@ -294,10 +295,18 @@ fn codex_in(daemon: &Daemon, repo: &str, brief: &str) -> Res<(String, LaunchAgen
     Ok((task, agent))
 }
 
-/// Waits until the model is sent `brief`.
-fn takes_its_turn(model: &FakeResponses, brief: &str) -> Res<()> {
+/// Waits until the model is sent `brief` on the agent's thread: Codex's request for a title, on
+/// another, may carry it too.
+fn takes_its_turn(
+    daemon: &Daemon,
+    model: &FakeResponses,
+    agent: &LaunchAgentResponse,
+    brief: &str,
+) -> Res<()> {
     wait_within("a turn on its brief", UP, || {
-        Ok(model.requests().iter().any(|sent| sent.contains(brief)))
+        let thread = daemon.shown_agent(agent.agent_id.as_str())?.external_ref;
+        let turns = thread.map(|thread| requests_on(model, &thread.id));
+        Ok(turns.is_some_and(|turns| turns.iter().any(|sent| sent.contains(brief))))
     })
 }
 
@@ -311,7 +320,7 @@ fn codex_works_in_a_worktree_of_a_repository_it_trusts_asking_nothing() {
     let run = || -> Res<_> {
         repository(&work)?;
         let (task, agent) = codex_in(&daemon, &work, "Pin Node.")?;
-        takes_its_turn(&model, "Pin Node.")?;
+        takes_its_turn(&daemon, &model, &agent, "Pin Node.")?;
         let cwd = daemon.shown_agent(agent.agent_id.as_str())?.cwd;
         let done = json!({ "task": task, "note": "Pinned." });
         let (_, asked) = daemon.called_with(&model, &agent, "tasks_done", &done)?;
@@ -351,12 +360,12 @@ fn codex_asks_once_for_all_worktrees_of_a_repository_and_the_human_is_told_it_wa
         view.drive()?;
         // Trusting it is the answer already chosen.
         view.type_text("\r")?;
-        takes_its_turn(&model, "Pin Node.")?;
+        takes_its_turn(&daemon, &model, &first, "Pin Node.")?;
         daemon.agent_running(first.agent_id.as_str())?;
         view.close();
 
         let (_, next) = codex_in(&daemon, &other, "Pin Rust.")?;
-        takes_its_turn(&model, "Pin Rust.")?;
+        takes_its_turn(&daemon, &model, &next, "Pin Rust.")?;
         let screen = daemon.screen(&terminal(&next)?)?;
         Ok((stuck(&first)?, screen.contains(QUESTION)))
     };

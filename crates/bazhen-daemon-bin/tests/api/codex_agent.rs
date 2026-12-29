@@ -7,7 +7,7 @@ use bazhen_protocol::stream::AttachmentMode;
 use bazhen_testkit::fake_responses::FakeResponses;
 use serde_json::Value;
 
-use crate::support::{BOUND, Daemon, Res, UP, input_items, terminal, wait_within};
+use crate::support::{BOUND, Daemon, Res, UP, input_items, requests_on, terminal, wait_within};
 
 /// Each user input item the model was sent, as JSON text.
 fn user_inputs(model: &FakeResponses) -> Vec<String> {
@@ -80,8 +80,10 @@ fn submits_a_prompt_typed_with_its_enter_in_one_write() {
         view.drive()?;
         view.type_text("typed at once\r")?;
         view.close();
+        let thread = daemon.session_of(launched.agent_id.as_str())?;
         wait_within("the model asked about the prompt", BOUND, || {
-            Ok(model.requests().iter().any(|r| r.contains("typed at once")))
+            let turns = requests_on(&model, &thread);
+            Ok(turns.iter().any(|r| r.contains("typed at once")))
         })
     };
     daemon.explained(run()).unwrap();

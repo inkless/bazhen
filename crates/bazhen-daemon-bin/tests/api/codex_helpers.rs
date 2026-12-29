@@ -9,7 +9,7 @@ use bazhen_protocol::mail::MailboxState;
 use bazhen_testkit::fake_responses::FakeResponses;
 use serde_json::{Value, json};
 
-use crate::support::{Daemon, Res, UP, terminal, wait_within};
+use crate::support::{Daemon, Res, UP, requests_on, terminal, wait_within};
 
 /// The longest a helper may take to go: well past Codex's unload delay below, and short enough that
 /// a thread never let go fails the test inside falsify's limit, four times its usual run.
@@ -163,7 +163,9 @@ fn delivers_the_mail_sent_around_an_exit_once_each_and_in_order_after_a_respawn(
             daemon.message_becomes(sent, MailboxState::Delivered, UP)?;
         }
         daemon.called(&model, &launched, "agents_whoami")?;
-        let last: Value = serde_json::from_str(&model.requests().pop().unwrap_or_default())?;
+        // A title Codex asks for can be the latest request of all.
+        let last = requests_on(&model, &daemon.session_of(agent)?).pop();
+        let last: Value = serde_json::from_str(&last.unwrap_or_default())?;
         // The model's replies repeat what they answer: only what it was sent counts.
         let sent: String = last["input"]
             .as_array()
@@ -269,7 +271,7 @@ fn shows_mail_a_turn_took_while_its_agent_was_exited_as_delivered_after_a_respaw
             return Err(format!("the queue wasn't started: {started}").into());
         }
         wait_within("the turn that takes the mail", UP, || {
-            let last = model.requests().pop().unwrap_or_default();
+            let last = requests_on(&model, &thread).pop().unwrap_or_default();
             Ok(last.contains("mail-taken-unseen"))
         })?;
         drop(client);
