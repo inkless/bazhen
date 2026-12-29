@@ -526,6 +526,13 @@ pub struct DoctorResponse {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(with = "LaunchersResponse"))]
     pub launchers: Option<LaunchersResponse>,
+    /// Whether lingering is on for the user whose systemd manager the daemon runs under: where it is
+    /// off, that manager ends the daemon and every terminal soon after the user's last logout.
+    /// Absent where the daemon runs under none, where the system doesn't say, and from an older
+    /// daemon.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "bool"))]
+    pub lingering: Option<bool>,
 }
 
 /// `POST /v1/daemon/env`: the environment of the shell running `bazhen env refresh`, of which the

@@ -48,6 +48,27 @@ lines of 200 columns are roughly 240 MB a view.
 draws full screen, so its conversation isn't in the history:
 [how to change that](harnesses.md#codex).
 
+## What a logout ends
+
+On Linux, logging out of your desktop ends Bazhen about 10 seconds later, and every agent and shell
+with it. Closing the window or locking the screen ends nothing. To keep them running while you are
+logged out:
+
+    loginctl enable-linger
+
+This is a setting of your account: other services of yours keep running too, and start with the
+computer. To turn it off:
+
+    loginctl disable-linger
+
+Do that while you are logged in: while you are logged out, it ends them at once.
+
+If you started Bazhen over ssh, it runs on after you log out. But if you then stop it and log out, its
+agents end.
+
+A shutdown or a restart of the computer always ends them. Afterwards, start Bazhen and relaunch each
+agent that shows as lost: it goes on in its conversation. What ran in its terminal is gone.
+
 ## Shells
 
 Open a shell and type at once: what you type from the press on waits for the shell, and reaches it in

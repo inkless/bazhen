@@ -3377,5 +3377,81 @@
         "problem": null
       }
     }
+  },
+  {
+    "name": "lingering = false",
+    "wire": {
+      "appVersion": "0.1.0",
+      "protocolId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "runtimes": [
+        {
+          "kind": "holder",
+          "state": "not-running",
+          "version": null
+        }
+      ],
+      "hookClient": {
+        "path": "/r/hook.sh",
+        "fallback": true
+      },
+      "config": {
+        "path": "/c.toml",
+        "found": false
+      },
+      "agents": {
+        "shell": "direct",
+        "loginShell": null
+      },
+      "env": {
+        "capturedAt": "2026-11-16T12:00:00.000Z",
+        "source": "start",
+        "kept": 3,
+        "removed": {},
+        "asked": {
+          "shell": "/bin/zsh",
+          "failed": "it didn't answer within 10 s",
+          "inside": "agent"
+        }
+      },
+      "lingering": false
+    }
+  },
+  {
+    "name": "lingering = true",
+    "wire": {
+      "appVersion": "0.1.0",
+      "protocolId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "runtimes": [
+        {
+          "kind": "holder",
+          "state": "not-running",
+          "version": null
+        }
+      ],
+      "hookClient": {
+        "path": "/r/hook.sh",
+        "fallback": true
+      },
+      "config": {
+        "path": "/c.toml",
+        "found": false
+      },
+      "agents": {
+        "shell": "direct",
+        "loginShell": null
+      },
+      "env": {
+        "capturedAt": "2026-11-16T12:00:00.000Z",
+        "source": "start",
+        "kept": 3,
+        "removed": {},
+        "asked": {
+          "shell": "/bin/zsh",
+          "failed": "it didn't answer within 10 s",
+          "inside": "agent"
+        }
+      },
+      "lingering": true
+    }
   }
 ]

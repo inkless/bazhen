@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 use std::os::unix::fs::PermissionsExt as _;
 
+use bazhen_protocol::daemon::DoctorResponse;
 use serde_json::json;
 
 use crate::support::{Daemon, Ran, Res, UP, wait_until, wait_within};
@@ -27,12 +28,44 @@ fn of<'a>(env: &'a Env, names: &[&str]) -> Vec<Option<&'a str>> {
     names.iter().map(value).collect()
 }
 
+/// The system's command `name`, as the daemon finds it, answering with the shell `script`.
+fn stand_in(daemon: &Daemon, name: &str, script: &str) -> Res<()> {
+    let command = daemon.home.join("cli").join(name);
+    std::fs::write(&command, format!("#!/bin/sh\n{script}\n"))?;
+    std::fs::set_permissions(&command, std::fs::Permissions::from_mode(0o755))?;
+    Ok(())
+}
+
 /// A `busctl` that says a desktop session has `env`.
 fn desktop(daemon: &Daemon, env: &[&str]) -> Res<()> {
-    let busctl = daemon.home.join("cli/busctl");
     let said = json!({ "type": "as", "data": env });
-    std::fs::write(&busctl, format!("#!/bin/sh\ncat <<'END'\n{said}\nEND\n"))?;
-    std::fs::set_permissions(&busctl, std::fs::Permissions::from_mode(0o755))?;
+    stand_in(daemon, "busctl", &format!("cat <<'END'\n{said}\nEND"))
+}
+
+/// The daemon runs where this test does: under no user manager in a container, and under the user's
+/// own on a machine whose systemd starts the suite.
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn asks_whether_the_user_lingers_only_where_bazhen_runs_under_the_users_own_manager() -> Res<()> {
+    bazhen_test_signal::require_sandbox()?;
+    let daemon = Daemon::start()?;
+    let asked = daemon.home.join("asked-loginctl");
+    stand_in(
+        &daemon,
+        "loginctl",
+        &format!(": > '{}'; echo no", asked.display()),
+    )?;
+    let doctor: DoctorResponse = daemon
+        .call("GET", "/v1/daemon/doctor", None::<&()>)?
+        .json()?;
+    let manager = format!("/user@{}.service/", rustix::process::getuid().as_raw());
+    let under =
+        std::fs::read_to_string("/proc/self/cgroup").is_ok_and(|cgroup| cgroup.contains(&manager));
+    assert_eq!(
+        (doctor.lingering, asked.exists()),
+        (under.then_some(false), under),
+        "under the user's own manager: {under}"
+    );
     Ok(())
 }
 
