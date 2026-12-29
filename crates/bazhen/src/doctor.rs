@@ -438,6 +438,13 @@ fn web_lines(web: &Web, of_install: Option<Reader>) -> Vec<String> {
             )
         }
     }];
+    if web.from.is_some() {
+        out.push(
+            "  note: pairing is the only lock behind a proxy; SSH is recommended \
+             (docs/other-devices.md)"
+                .to_owned(),
+        );
+    }
     match &web.app {
         Nullable::Null if let Some(why) = &web.app_refused => {
             let why = of_install.map_or_else(|| why.clone(), |reader| broken(why, reader));

@@ -1,15 +1,18 @@
 # Reaching Bazhen from another machine
 
 The daemon listens on IPv4 loopback (`127.0.0.1`) and nowhere else, and it never terminates TLS.
-To open it from a laptop or another machine, forward a port to that loopback address over SSH.
+To open it from any other device, forward a port to that loopback address over SSH: it is the way we
+recommend, and this page is about a laptop or another computer. For a phone or tablet, see
+[Opening Bazhen from another device](other-devices.md#a-phone-or-tablet).
 When the two machines aren't on one network, reach the daemon host's SSH port through a VPN such as
 Tailscale. The forward carries the page and its API, and the daemon needs no extra configuration
 for it. Build the web app first (`make build`): the daemon serves whatever was built last, and
 answers that it isn't built until then.
 
 The daemon has no LAN listener ([docs/other-devices.md](other-devices.md)): it refuses to start with
-`web.listen = "lan"`, `web.lan_port` or `web.lan_allow`. A proxy such as Caddy
-([docs/caddy.md](caddy.md)) with external origins is another route; this page needs neither.
+`web.listen = "lan"`, `web.lan_port` or `web.lan_allow`. A domain of your own, through a proxy such as
+Caddy, is another route and a weaker one ([why](other-devices.md#a-domain-of-your-own)); this page needs
+neither a proxy nor external origins.
 
 `<daemon-host>` below is the machine the daemon runs on, `<user>` your account there, and `7900`
 the daemon's port, which `bazhen status` says there. Replace them with yours.
@@ -30,7 +33,8 @@ Each part matters:
 - **Any free port on your side.** The first `7900` is the port on your machine. If it is taken (by a
   Bazhen of your own, say), choose another, as in `127.0.0.1:8000:127.0.0.1:7900`, and open
   `http://127.0.0.1:8000`. A browser keeps what it stores by address, port included, so pair it at
-  the address you will go on using. `ExitOnForwardFailure=yes` makes `ssh` quit instead of running
+  the address you will go on using. `http://localhost:7900` is another address than
+  `http://127.0.0.1:7900`, and pairs by itself. `ExitOnForwardFailure=yes` makes `ssh` quit instead of running
   without the forward.
 - **`127.0.0.1` in the forward, and in the address bar.** The daemon listens on IPv4 loopback only,
   so name that address as the forward's target rather than `localhost`, which can mean `::1`. The

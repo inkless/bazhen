@@ -52,7 +52,7 @@ shell = "direct" # or "login"; see "The environment agents get"
 deny = ["MY_SESSION_*"] # example: never give agents these: names, or prefixes ending in *
 passthrough = ["ITERM_PROFILE"] # example: give agents these, though Bazhen would leave them out
 
-[web] # see other-devices.md
+[web] # a domain of your own; an SSH port forward is safer, and needs none: see other-devices.md
 external_origins = [
   "https://bazhen.example.com",
 ] # example, or BAZHEN_EXTERNAL_ORIGINS, comma-separated

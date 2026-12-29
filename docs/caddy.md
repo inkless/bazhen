@@ -1,11 +1,14 @@
 # Reaching Bazhen through Caddy
 
-> The daemon serves loopback only, over plain HTTP. To reach it from another machine without a
-> proxy, see [docs/remote.md](remote.md).
+> **SSH is safer, and what we recommend for every device, a phone too:** see
+> [Opening Bazhen from another device](other-devices.md). Over SSH, a stranger has to get past your SSH login
+> and then pairing. Through Caddy, whoever it lets in reaches the pairing page, so pairing is the only lock,
+> and a mistake in Caddy's setup lets in more people than you meant. So name only your own devices in
+> `remote_ip`, use this on your home network or a VPN only, and never open it to the internet.
 
-To open Bazhen from a phone on your home network, put Caddy in front of it: the daemon doesn't
-serve HTTPS or listen on the LAN itself ([docs/other-devices.md](other-devices.md)). Caddy gives the phone a
-certificate it trusts, for your own domain or from a certificate authority the phone trusts for
+This page is for opening Bazhen at an address of your own, such as `https://bazhen.example.com`. The daemon
+doesn't serve HTTPS or listen on the LAN itself, so Caddy stands in front of it. It gives the browser a
+certificate it trusts, for your own domain or from a certificate authority the device trusts for
 good. It has to be HTTPS: a browser makes the key it pairs with only for a page it got over HTTPS or
 from its own computer.
 
@@ -63,7 +66,8 @@ abort @outside
   ([On a high port](#on-a-high-port)).
 
 `remote_ip` acts only after the TLS handshake, so whoever can reach the port still sees the
-certificate, and with it the hostname.
+certificate, and with it the hostname. On port 80 Caddy only sends a browser on to HTTPS, and it does that
+for every address, one outside the range too.
 
 On the machine Bazhen runs on, `http://127.0.0.1:7900` works without Caddy. A browser there may use
 Caddy's address too, but each address is paired by itself.
@@ -237,7 +241,14 @@ If you log a site's requests, put the same `format filter` in that site's `log` 
 
 ## Running it as yourself
 
-Run Caddy as your user, never with `sudo`. `sudo` keeps your `HOME`, so Caddy writes its
+Run Caddy as your user, never with `sudo`. On Linux, only root may listen on a port below 1024, so allow
+this one program to, once, and again after each update of Caddy, or use [a high port](#on-a-high-port):
+
+```sh
+sudo setcap cap_net_bind_service=+ep "$(command -v caddy)"
+```
+
+On macOS, `sudo` keeps your `HOME`, so Caddy writes its
 certificates and authority under `~/Library/Application Support/Caddy` as root, and the next run
 as yourself fails with "permission denied". If that happened, give the directory back:
 
