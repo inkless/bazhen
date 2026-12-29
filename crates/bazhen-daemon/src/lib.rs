@@ -48,6 +48,7 @@ mod mail;
 mod needs;
 mod notifier;
 mod notify;
+mod own_copy;
 mod paired;
 mod pairing;
 mod passes;
