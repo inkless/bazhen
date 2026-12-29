@@ -71,7 +71,8 @@ function useNaming({ name, host, mayAct }: Messages) {
       : undefined,
     dialog: canName && (
       <NameComputer
-        key={opening}
+        // The windows of the other computers stand beside it, by keys of their own.
+        key={`here-${opening}`}
         name={name}
         host={host}
         isOpen={isOpen}

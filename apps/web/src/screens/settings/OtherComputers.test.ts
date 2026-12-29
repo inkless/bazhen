@@ -169,6 +169,19 @@ describe("this computer's name", () => {
     expect(saved(fake)).toEqual([["/v1/computer/name", { name: null }], "health"]);
   });
 
+  it("has a window that is never taken for the one of another computer", async () => {
+    const complains = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    draw(appComputers(appOf([BOX]).bridge));
+    await settle();
+    await press("Edit PC");
+    const first = title();
+    await press("Cancel");
+    await press("Edit dev box");
+    const said = complains.mock.calls;
+    complains.mockRestore();
+    expect([first, title(), said]).toEqual(["Edit this computer", "Edit dev box", []]);
+  });
+
   it("stays in its field with why it wasn't taken", async () => {
     const problem = { code: "bad_request", message: "It can't be shown.", retryable: false };
     const fake = draw(null, {}, () =>
