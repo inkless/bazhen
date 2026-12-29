@@ -181,9 +181,6 @@ const MAKE_DEV_BUILDS: [&[&str]; 3] = [
 /// a run rebuilds: here, with the reason `--verbose` gives for each crate, rather than as a start
 /// that never came.
 fn build_what_make_dev_builds() -> Res<()> {
-    // What the Makefile tells them: cargo builds again what is told another commit.
-    let commit = Command::new(repo().join("scripts/commit.sh")).output()?;
-    let commit = String::from_utf8(commit.stdout)?.trim_end().to_owned();
     for args in MAKE_DEV_BUILDS {
         let begun = Instant::now();
         let built = Command::new("cargo")
@@ -196,7 +193,6 @@ fn build_what_make_dev_builds() -> Res<()> {
                     .iter()
                     .filter_map(|k| Some((k, std::env::var_os(k)?))),
             )
-            .env("BAZHEN_COMMIT", &commit)
             .stdin(Stdio::null())
             .output()?;
         let said: String = String::from_utf8_lossy(&built.stderr)

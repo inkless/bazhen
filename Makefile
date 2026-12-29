@@ -327,7 +327,6 @@ test-line: ## The desktop app's line to that computer, over ssh: a sandbox only,
 .PHONY: page-programs
 page-programs:
 	$(MAKE) build-daemon-packed
-	$(MAKE) build-cli
 	$(MAKE) build-holder-release
 
 # On the release builds, and in the folder of root's, that tests/page/owned-by-root.sh makes first.
@@ -399,20 +398,21 @@ bench-hook: ## Time the hook client: ARGS='[client]'
 capped: ## Any command under a memory and time cap: ARGS='<command>'
 	exec scripts/xtask.sh capped --memory 8G --time 120m -- $(value ARGS)
 
-# A build says the commit it was made from in its version, so one of another commit links it again.
 .PHONY: build-cli
 build-cli: ## The CLI's release build
-	exec env BAZHEN_COMMIT="$$(scripts/commit.sh)" cargo build --release --quiet --locked -p bazhen $(value ARGS)
+	exec cargo build --release --quiet --locked -p bazhen $(value ARGS)
 
 # The hook client beside it, which the daemon installs for agents and shells to run.
 .PHONY: build-daemon
 build-daemon: ## The Rust daemon's release build
-	exec env BAZHEN_COMMIT="$$(scripts/commit.sh)" cargo build --release --quiet --locked -p bazhen-daemon-bin -p bazhen-hook $(value ARGS)
+	exec cargo build --release --quiet --locked -p bazhen-daemon-bin -p bazhen-hook $(value ARGS)
 
 # The daemon as it is installed, its page in its own program: the web build, once it has passed the
 # kill check (scripts/page-check.ts). It takes the place of build-daemon's until that runs again.
+# The CLI is built with it, as both say the commit they were built from. No other build says it: each
+# commit would link them again, which takes most of a minute.
 .PHONY: build-daemon-packed
-build-daemon-packed: ## The Rust daemon's release build with the web app in it, checked first
+build-daemon-packed: ## The Rust daemon's release build with the web app in it, checked first, and the CLI
 	$(MAKE) web-build
 	exec scripts/build-daemon-packed.sh $(value ARGS)
 

@@ -42,15 +42,11 @@ function makeWith(extra: Record<string, string>, cwd: string, ...args: string[])
   return run.stdout;
 }
 
-/** The CLI's release build, which is told the commit it says in its version. */
-const BUILD_CLI =
-  'exec env BAZHEN_COMMIT="$(scripts/commit.sh)" cargo build --release --quiet --locked -p bazhen';
-
 /** The release builds `make -n <target>` would run. */
 const builds = (target: string) =>
   make(repo, "-n", target)
     .split("\n")
-    .filter((line) => line.includes(" cargo build --release "))
+    .filter((line) => line.startsWith("exec cargo build --release "))
     .map((line) => line.trimEnd());
 
 describe("the root Makefile under make", () => {
@@ -66,8 +62,11 @@ describe("the root Makefile under make", () => {
   it("hands ARGS, quotes and `$` as written, to the named target's command and not its deps'", () => {
     const lines = make(repo, "-n", "test-bench", 'ARGS=-t "a $b"').trimEnd().split("\n");
     expect(
-      lines.filter((line) => line.includes(" cargo build ")).map((line) => line.trimEnd()),
-    ).toEqual(["exec cargo build --release --quiet --locked -p bazhen-hook", BUILD_CLI]);
+      lines.filter((line) => line.startsWith("exec cargo ")).map((line) => line.trimEnd()),
+    ).toEqual([
+      "exec cargo build --release --quiet --locked -p bazhen-hook",
+      "exec cargo build --release --quiet --locked -p bazhen",
+    ]);
     expect(lines.at(-1)).toBe(
       "exec scripts/xtask.sh capped --memory 4G --time 10m -- scripts/xtask.sh bench-hook --check " +
         '-t "a $b"',
@@ -76,7 +75,10 @@ describe("the root Makefile under make", () => {
 
   // A client that isn't built makes the timed sh exit at once, quicker than any real run.
   it("builds the release hook client and CLI before either bench-hook target times them", () => {
-    const both = ["exec cargo build --release --quiet --locked -p bazhen-hook", BUILD_CLI];
+    const both = [
+      "exec cargo build --release --quiet --locked -p bazhen-hook",
+      "exec cargo build --release --quiet --locked -p bazhen",
+    ];
     expect([builds("test-bench"), builds("bench-hook")]).toEqual([both, both]);
   });
 });
