@@ -534,11 +534,9 @@ impl Shells {
 #[cfg(test)]
 mod tests {
     use bazhen_protocol::events::RuntimeRefPayload;
-    use bazhen_protocol::events::{TerminalIncarnation as Incarnation, TerminalOpened};
+    use bazhen_protocol::events::TerminalIncarnation as Incarnation;
     use bazhen_protocol::ids::{AgentId, TerminalId};
     use std::sync::Arc;
-
-    use bazhen_store::NewEvent;
 
     use super::*;
     use crate::shells::tests::{Harness, setup};
@@ -548,31 +546,8 @@ mod tests {
     const AGENT: &str = "agent_0190a1b2c3d47abc8def0123456789ad";
 
     impl Harness {
-        /// A shell the store records opening on the holder runtime, which the runtime started
-        /// nothing for.
         pub(crate) async fn opening_unanswered(&self) -> String {
-            self.store
-                .run(|store| {
-                    store.write(|w| {
-                        let terminal = w.mint_terminal()?;
-                        w.append(&NewEvent::Terminal {
-                            terminal: terminal.clone(),
-                            actor: Actor::User,
-                            change: TerminalChange::Opened(TerminalOpened {
-                                environment_id: w.local_environment()?,
-                                cwd: "/".to_owned(),
-                                linked_agent_id: None,
-                                theme: None,
-                                restart_of: None,
-                                runtime: Some(RUNTIME.to_owned()),
-                            }),
-                        })?;
-                        Ok::<_, bazhen_store::AppendError>(terminal.as_str().to_owned())
-                    })
-                })
-                .await
-                .unwrap()
-                .unwrap()
+            self.try_opening_unanswered().await.unwrap()
         }
 
         /// The runtime starts a terminal for `id`, as one the daemon died before recording.

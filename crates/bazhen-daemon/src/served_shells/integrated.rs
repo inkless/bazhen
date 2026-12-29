@@ -20,9 +20,9 @@ use crate::budget::Budget;
 use crate::budget::{Machine, roomy};
 use crate::holder::Holder;
 use crate::shells::integration::{Integration, install_shell_integration};
-use crate::shells::tests::opening;
 use crate::shells::{Shells, ShellsDeps};
 use crate::terminals::{Recorded, Terminals};
+use crate::testing::shells::opening;
 use crate::testing::{Said, TempDir, runtime};
 use crate::writer::{Thread, Writer};
 

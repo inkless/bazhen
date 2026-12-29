@@ -1207,7 +1207,7 @@ mod tests {
 
     #[test]
     fn offers_a_shell_in_the_state_the_commands_its_state_takes() {
-        let h = crate::shells::tests::setup(100);
+        let h = crate::testing::shells::setup(100);
         let runtime = crate::testing::runtime();
         let running = runtime.block_on(h.open("k-running")).unwrap();
         let lost = runtime.block_on(h.lost(bazhen_protocol::shells::TuiTheme::Dark));
@@ -1238,7 +1238,7 @@ mod tests {
     /// of the shells: the state is refused, not read from it as though none ran.
     #[test]
     fn refuses_the_state_once_a_new_store_is_made_at_the_stores_path() {
-        let h = crate::shells::tests::setup(100);
+        let h = crate::testing::shells::setup(100);
         let running = crate::testing::runtime()
             .block_on(h.open("k-running"))
             .unwrap();
@@ -1439,7 +1439,7 @@ mod tests {
 
     #[test]
     fn closes_an_agent_with_its_linked_shells_keeping_those_it_names_standalone() {
-        use crate::shells::tests::beside;
+        use crate::testing::shells::beside;
         use crate::testing::stub_harness::{StubHarness, pull};
         use bazhen_protocol::shells::TerminalState;
         let f = crate::agents::tests::stubbed(&StubHarness::new(pull()));
@@ -1608,7 +1608,7 @@ mod tests {
         let shell = crate::testing::runtime()
             .block_on(
                 f.shells()
-                    .open(&crate::shells::tests::beside("s-1", &agent), None),
+                    .open(&crate::testing::shells::beside("s-1", &agent), None),
             )
             .unwrap()
             .terminal_id;
@@ -1768,7 +1768,7 @@ mod tests {
         let agent = f.launched_by(Some(&launcher), "k-2");
         let shells = f.shells();
         let shell = crate::testing::runtime()
-            .block_on(shells.open(&crate::shells::tests::beside("s-1", &agent), None))
+            .block_on(shells.open(&crate::testing::shells::beside("s-1", &agent), None))
             .unwrap()
             .terminal_id;
         f.fake().run_in_foreground(shell.as_str(), "vim");
@@ -1810,7 +1810,7 @@ mod tests {
         crate::testing::runtime()
             .block_on(
                 f.shells()
-                    .open(&crate::shells::tests::beside("s-1", beside_lost), None),
+                    .open(&crate::testing::shells::beside("s-1", beside_lost), None),
             )
             .unwrap();
         f.fake().set(|state| {
@@ -1883,7 +1883,7 @@ mod tests {
     #[test]
     fn says_a_shells_close_it_couldnt_finish_stands_and_a_later_tick_finishes_it() {
         use bazhen_protocol::shells::TerminalState;
-        let h = crate::shells::tests::setup(100);
+        let h = crate::testing::shells::setup(100);
         let id = crate::testing::runtime().block_on(h.open("o")).unwrap();
         let mut shared = Shared::new("f".repeat(64).as_str(), Stop::default(), h.store.clone());
         shared.shells = Some(Arc::clone(&h.shells));

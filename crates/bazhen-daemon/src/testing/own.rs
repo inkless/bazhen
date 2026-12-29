@@ -361,3 +361,10 @@ pub(crate) async fn waits<F: Future + Unpin>(future: &mut F) -> bool {
         () = std::future::ready(()) => true,
     }
 }
+
+/// The shells of the tests of what serves them.
+pub(crate) mod shells {
+    pub(crate) use crate::shells::tests::{
+        Harness, beside, choosing, integration, lost_shell, opening, setup, setup_with,
+    };
+}

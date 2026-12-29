@@ -2354,7 +2354,8 @@ mod tests {
     #[test]
     fn tells_shells_to_report_only_with_retyping_on_the_hook_built_and_the_snippets_written() {
         use bazhen_protocol::shells::ShellReport;
-        let h = crate::shells::tests::setup_with(100, Some(crate::shells::tests::integration()));
+        let h =
+            crate::testing::shells::setup_with(100, Some(crate::testing::shells::integration()));
         let mut startup = startup(h.dir.path());
         let said = crate::testing::Said::default();
         let _logging = said.logging();
@@ -3470,7 +3471,7 @@ printf '{"is_error":false,"result":"%s %s"}' "${FROM_RC-none}" "${REFRESHED-none
     fn tries_again_on_the_next_tick_a_shell_the_start_couldnt_settle() {
         use crate::terminals::fake::{Held, Reach};
         use bazhen_protocol::shells::TerminalState;
-        let h = crate::shells::tests::setup(100);
+        let h = crate::testing::shells::setup(100);
         crate::testing::paused().block_on(async {
             let id = h.opening_unanswered().await;
             h.fake.set(|state| {
@@ -3503,7 +3504,7 @@ printf '{"is_error":false,"result":"%s %s"}' "${FROM_RC-none}" "${REFRESHED-none
     fn stops_at_once_amid_a_tick_trying_again_a_shell_the_start_couldnt_settle() {
         use crate::terminals::fake::{Held, Reach};
         use bazhen_protocol::shells::TerminalState;
-        let h = crate::shells::tests::setup(100);
+        let h = crate::testing::shells::setup(100);
         crate::testing::paused().block_on(async {
             let id = h.opening_unanswered().await;
             h.fake.set(|state| {

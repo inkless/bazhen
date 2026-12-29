@@ -334,8 +334,7 @@ pub(crate) mod tests {
 
     impl Harness {
         pub(crate) fn last_command(&self, id: &str) -> Option<String> {
-            let reader = self.store.reader().unwrap();
-            reader.reads().last_shell_command(id).unwrap()
+            self.try_last_command(id).unwrap()
         }
     }
 
