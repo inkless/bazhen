@@ -5,7 +5,16 @@ import { BROKEN } from "./relay.ts";
 
 const chart = (text = "pie"): Chart => ({ text, light: {}, dark: {}, room: null });
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg"><g/></svg>';
-const drawn = { is: "drawn", light: SVG, dark: SVG, width: 9, height: 8, kind: "pie", words: "a" };
+const drawn = {
+  is: "drawn",
+  light: SVG,
+  dark: SVG,
+  width: 9,
+  height: 8,
+  written: 9,
+  kind: "pie",
+  words: "a",
+};
 
 /** What a worker does with a chart: answers, says something else, or never answers. */
 type Does = (ask: Ask) => unknown;
@@ -143,6 +152,7 @@ describe("a page's charts", () => {
     ["a picture with a size below nothing", { ...drawn, height: -1 }],
     ["a size that isn't a number", { ...drawn, height: "8" }],
     ["a size without end", { ...drawn, width: 1_000_001 }],
+    ["no width as it is written", { ...drawn, written: null }],
     ["words without end", { ...drawn, words: "a".repeat(301) }],
     ["a kind without end", { ...drawn, kind: "a".repeat(301) }],
     ["a kind that isn't a word", { ...drawn, kind: null }],

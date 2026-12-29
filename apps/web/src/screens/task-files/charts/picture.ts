@@ -2,6 +2,8 @@ import { firstTag } from "./plain.ts";
 
 /** The room left around a chart, so that its lines don't touch the picture's edge. */
 const EDGE = 12;
+/** How far its ground goes on past that edge, which a browser may round to let white through. */
+const PAST = 9;
 
 interface Drawn {
   readonly light: string;
@@ -40,7 +42,8 @@ export function pictureOf(
 ): Picture {
   const [width, height] = [drawn.width + 2 * EDGE, drawn.height + 2 * EDGE];
   const side = (scheme: "light" | "dark") =>
-    `<g class="${scheme}"><rect width="${width}" height="${height}" fill="${grounds[scheme]}"/>` +
+    `<g class="${scheme}"><rect x="-${PAST}" y="-${PAST}" width="${width + 2 * PAST}" ` +
+    `height="${height + 2 * PAST}" fill="${grounds[scheme]}"/>` +
     `${placed(drawn[scheme], drawn.width, drawn.height)}</g>`;
   const svg =
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" ` +

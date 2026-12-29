@@ -5,6 +5,7 @@ import { DestinationContext } from "../../shell/addresses.ts";
 import { RouteLink } from "../../shell/router.tsx";
 import type { Route } from "../../shell/routes.ts";
 import { unescaped } from "../../subjects/task-files.ts";
+import { Chart } from "./charts/Chart.tsx";
 import { LONGEST_LINK, pathFrom } from "./files.ts";
 import { type Page, withCharacters, wordsOf } from "./page.ts";
 import { Drawn } from "./Picture.tsx";
@@ -40,7 +41,7 @@ type Drawing = Parts & { readonly depth: number };
 /**
  * A page of Markdown, drawn as elements of the app's own and never from HTML: what is written as
  * HTML shows as it is written. A picture shows once `PicturesContext` has it, and no other is
- * loaded. A link leads to a page of the app, an http(s) address, a file or a heading of the page, or is
+ * loaded. A block of mermaid's text is a chart where `ChartsContext` draws them. A link leads to a page of the app, an http(s) address, a file or a heading of the page, or is
  * only words.
  */
 export const Markdown = memo((props: MarkdownProps) => (
@@ -103,12 +104,15 @@ function draw(token: Token, key: number, props: Parts, depth: number): ReactNode
       return <Box key={key} isDone={token.checked} />;
     case "table":
       return <Table key={key} token={token} {...props} depth={depth} />;
-    case "code":
+    case "code": {
+      const number = props.page.charts.get(token);
+      if (number !== undefined) return <Chart key={key} text={token.text} number={number} />;
       return (
         <pre key={key} className="md-block">
           {textAs(token.text)}
         </pre>
       );
+    }
     case "hr":
       return <hr key={key} />;
     case "html":

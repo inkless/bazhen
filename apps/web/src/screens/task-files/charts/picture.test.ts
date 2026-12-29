@@ -14,9 +14,9 @@ it("holds a chart in both schemes, each at its size on its own ground, and shows
   expect(svg).toBe(
     '<svg xmlns="http://www.w3.org/2000/svg" width="124" height="74" viewBox="0 0 124 74">' +
       "<style>.dark{display:none}@media(prefers-color-scheme:dark){.dark{display:inline}.light{display:none}}</style>" +
-      '<g class="light"><rect width="124" height="74" fill="#ffffff"/>' +
+      '<g class="light"><rect x="-9" y="-9" width="142" height="92" fill="#ffffff"/>' +
       '<svg x="12" y="12" width="100" height="50" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 50"><rect width="7"/><text>day</text></svg></g>' +
-      '<g class="dark"><rect width="124" height="74" fill="#000000"/>' +
+      '<g class="dark"><rect x="-9" y="-9" width="142" height="92" fill="#000000"/>' +
       '<svg x="12" y="12" width="100" height="50" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 50"><rect width="7"/><text>night</text></svg></g></svg>',
   );
 });

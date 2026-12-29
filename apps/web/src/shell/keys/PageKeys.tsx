@@ -3,7 +3,7 @@ import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
 import { isDesktop } from "../../host/host.ts";
 import { useBackToTerminal } from "./back-to-terminal.ts";
 import { type AppKeyPage, behindModal } from "./listen.ts";
-import { currentOver, useOver } from "../router.tsx";
+import { isAnyOver, useIsAnyOver } from "../router.tsx";
 import { step } from "../steps.ts";
 import { useAppKey } from "./AppKeys.tsx";
 import { answerAsked } from "./frame-keys.ts";
@@ -22,10 +22,10 @@ const PAGE: AppKeyPage = {
   modalOpen: () => behindModal(document.getElementById("root")),
 };
 
-/** The page, whose modals but a picture hold it where it is: that one is closed by a step back. */
+/** The page, whose modals but a picture or a chart hold it where it is: a step back closes that one. */
 const STEPPED: AppKeyPage = {
   ...PAGE,
-  modalOpen: () => currentOver() === undefined && PAGE.modalOpen(),
+  modalOpen: () => !isAnyOver() && PAGE.modalOpen(),
 };
 
 /**
@@ -39,7 +39,7 @@ export function PageKeys({ show, backRef }: PageKeysProps) {
     latest.current = goBack;
     backRef.current = goBack;
   });
-  const isOver = useOver() !== undefined;
+  const isOver = useIsAnyOver();
   useAppKey("back", () => step(-1), isOver);
   useAppKey("forward", () => step(1), isOver);
   useEffect(() => listenForPageKeys(PAGE, { back: () => latest.current() }), []);

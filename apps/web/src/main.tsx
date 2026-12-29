@@ -9,6 +9,8 @@ import { browserKeys } from "./client/key.ts";
 import { type Bare, type Shown, showingPass } from "./client/pass.ts";
 import { type Company, company } from "./client/reach.ts";
 import { browserHost } from "./host/host.ts";
+import { MeansContext } from "./screens/task-files/charts/charts.ts";
+import { meansOf } from "./screens/task-files/charts/frame.ts";
 import { followOpenFiles } from "./shell/open-files.ts";
 import { followSteps } from "./shell/router.tsx";
 import { followPresses } from "./shell/terminal-focus.ts";
@@ -75,6 +77,7 @@ const app = createApp(client, host, {
   ...env,
   cutOff: () => client.askHealth(),
 });
+const charts = meansOf(() => import("virtual:bazhen/chart-drawer"));
 client.start();
 window.addEventListener("pagehide", () => app.dispose());
 
@@ -82,6 +85,8 @@ const root = document.getElementById("root");
 if (!root) throw new Error("missing #root element");
 createRoot(root).render(
   <StrictMode>
-    <app.Page />
+    <MeansContext value={charts}>
+      <app.Page />
+    </MeansContext>
   </StrictMode>,
 );

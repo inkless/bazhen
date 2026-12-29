@@ -6,10 +6,12 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   closeOver,
   currentOver,
+  isAnyOver,
   LinksTaken,
   navigate,
   navigateInstead,
   navigateWithin,
+  openChartOver,
   openOver,
   RouteLink,
   useCameFrom,
@@ -274,6 +276,24 @@ describe("a route link", () => {
     });
     // Not taken in place, the browser follows it as it would any link.
     expect(taken).toEqual([false, false, false, false, false]);
+  });
+});
+
+describe("a chart over the page", () => {
+  it("is a step of its own too, and is no picture's path", async () => {
+    navigate({ name: "tasks" });
+    const steps = window.history.length;
+    openChartOver("2 77");
+    expect([isAnyOver(), currentOver(), window.history.length]).toEqual([
+      true,
+      undefined,
+      steps + 1,
+    ]);
+    expect(window.history.state).toMatchObject({ chart: "2 77" });
+    const back = new Promise((done) => window.addEventListener("popstate", done, { once: true }));
+    closeOver();
+    await back;
+    expect([isAnyOver(), window.location.pathname]).toEqual([false, "/tasks"]);
   });
 });
 

@@ -4,8 +4,19 @@ import { type Serve, wireId } from "../../subjects/subjects.fixture.ts";
 import { FakeApp } from "../app.fixture.tsx";
 import { NOW, ago, fleetBody, tasksBody, wireAgent } from "../fleet/fleet.fixture.ts";
 import { useSizeClass } from "../../shell/size.ts";
+import { MeansContext } from "./charts/charts.ts";
+import { meansOf } from "./charts/frame.ts";
 import { NotebookFileScreen } from "./NotebookFileScreen.tsx";
-import { ASKING, ASKS, PAGE, PICTURE, PLAN, fileAt, shelving } from "./task-files.fixture.ts";
+import {
+  ASKING,
+  ASKS,
+  CHARTS,
+  PAGE,
+  PICTURE,
+  PLAN,
+  fileAt,
+  shelving,
+} from "./task-files.fixture.ts";
 
 export default { title: "File in the notebook", component: NotebookFileScreen } satisfies StoryMeta;
 
@@ -18,6 +29,7 @@ const FILES = [
   fileAt("decide.html", { bytes: 1_620 }),
   fileAt("files/archive.html", { bytes: 14_680_064 }),
   fileAt("shots.md", { bytes: 402 }),
+  fileAt("charts.md", { bytes: 2_310 }),
   fileAt("files/before.png", { bytes: PICTURE.size, modifiedAt: ago(7200) }),
   fileAt("files/after.png", { bytes: 40 }),
   fileAt("files/before-and-after-the-second-try/a-comparison-of-three-carts.md", { bytes: 90 }),
@@ -27,6 +39,7 @@ const FILES = [
 ];
 const TEXTS = {
   "plan.md": PLAN,
+  "charts.md": CHARTS,
   "files/shots.html": `<style>body { font: 16px/1.5 system-ui; margin: 24px } img { max-width: 100% }</style>
 <h1>The cart, before</h1><p>As the page is now.</p><img src="before.png" alt="An empty cart">
 <h2>After</h2><img src="after.png" alt="The cart as it was"><p>That one was cut short.</p>
@@ -113,6 +126,15 @@ export const HtmlTooLarge = () => <Shown path="files/archive.html" />;
 
 /** Markdown with a picture beside it, one that is damaged, and one of another folder. */
 export const MarkdownPictures = () => <Shown path="shots.md" />;
+
+const charts = meansOf(() => import("virtual:bazhen/chart-drawer"));
+
+/** Markdown with charts, wide ones too, and those that are shown as their text. */
+export const MarkdownCharts = () => (
+  <MeansContext value={charts}>
+    <Shown path="charts.md" />
+  </MeansContext>
+);
 
 /** HTML with a picture beside it and one of another folder written in, and one that is damaged left out. */
 export const HtmlPictures = () => <Shown path="files/shots.html" />;

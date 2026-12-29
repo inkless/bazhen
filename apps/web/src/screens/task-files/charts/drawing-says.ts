@@ -20,6 +20,8 @@ export type Answer =
       readonly dark: string;
       readonly width: number;
       readonly height: number;
+      /** How wide it is as it is written, before it is arranged for its place. */
+      readonly written: number;
       /** Mermaid's name for what it is, such as `flowchart-v2`. */
       readonly kind: string;
       /** The words in it, one after another. */
@@ -45,6 +47,9 @@ export const MOST_EDGES = 5_000;
 export const MOST_PICTURE = 300_000;
 /** The most characters of what is said of a chart: its words, or its mistake. */
 export const MOST_WORDS = 300;
+
+/** A chart that would be shown under this much of its size is arranged anew, to fit its place. */
+export const LEAST_OF_ITS_SIZE = 0.6;
 
 /** What a worker says once it can be asked. */
 export const READY = "ready";

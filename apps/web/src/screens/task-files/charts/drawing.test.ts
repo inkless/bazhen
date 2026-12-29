@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { draw, serve } from "./drawing.ts";
 import { type Ask, MOST_PICTURE, MOST_TEXT, READY } from "./drawing-says.ts";
+import { isPlain } from "./plain.ts";
 
 const light = { background: "#ffffff", primaryColor: "#eeeeee", primaryTextColor: "#111111" };
 const dark = { background: "#000000", primaryColor: "#222222", primaryTextColor: "#fefefe" };
@@ -42,6 +43,26 @@ describe("a chart as the worker draws it", () => {
     const anew = await drawn(WIDE, { room: 360 });
     expect([fits.width, fits.height]).toEqual([asWritten.width, asWritten.height]);
     expect([anew.width <= 360, anew.height > anew.width]).toEqual([true, true]);
+    expect([fits.written, anew.written]).toEqual([asWritten.width, asWritten.width]);
+  });
+
+  it("is arranged so in a place as wide as a computer's too", async () => {
+    const chart = await drawn(WIDE, { room: 800 });
+    expect([chart.width <= 800, chart.height > chart.width]).toEqual([true, true]);
+    expect(chart.written).toBe((await drawn(WIDE)).width);
+    // One that fits it by itself stays as it is.
+    const gantt = "gantt\n dateFormat YYYY-MM-DD\n One :a, 2026-01-01, 90d\n Two :b, after a, 90d";
+    const [asWritten, fitted] = [await drawn(gantt), await drawn(gantt, { room: 660 })];
+    expect([asWritten.width > 1100, fitted.width]).toEqual([true, 660]);
+  });
+
+  it.each([
+    ["a line that moves", " e@--> B\n e@{ animate: true }", 'stroke-dasharray="9,5"'],
+    ["dashes in a unit", "--> B\n linkStyle 0 stroke-dasharray: 5px 3px", 'stroke-dasharray="5 3"'],
+    ["dashes too short", "--> B\n linkStyle 0 stroke-dasharray: 0.2 9", '<path d="M'],
+  ])("is drawn still, and passes the check, with %s", async (_, line, has) => {
+    const { light: svg } = await drawn(`flowchart LR\n A ${line}`);
+    expect([isPlain(svg), svg.includes(has)]).toEqual([true, true]);
   });
 
   it("has no address of its text, and no more of its words than is said of it", async () => {

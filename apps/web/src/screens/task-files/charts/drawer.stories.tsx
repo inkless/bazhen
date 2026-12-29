@@ -1,7 +1,6 @@
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import type { StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
 import { useEffect, useState } from "react";
-import { address, html } from "virtual:bazhen/chart-drawer";
 import { type Outcome, openDrawer } from "./closed.ts";
 import { meansOf } from "./frame.ts";
 import { pictureOf } from "./picture.ts";
@@ -12,7 +11,7 @@ type DrawnProps = {
   library?: string;
 };
 
-const means = meansOf({ address, html });
+const means = meansOf(() => import("virtual:bazhen/chart-drawer"));
 const PIE = 'pie\n  "One" : 1\n  "Two" : 2';
 
 /** What comes of `text` in a closed place of its own, and of two charts after it. */
@@ -80,7 +79,7 @@ onmessage = async ({ data: { id, text } }) => {
   for (const name of ["caches", "Worker", "BroadcastChannel"]) if (name in self) said.push(name);
   const words = said.join() || "nothing";
   const svg = '<svg xmlns="http://www.w3.org/2000/svg"><g/></svg>';
-  postMessage({ is: "drawn", id, light: svg, dark: svg, width: 1, height: 1, kind: "x", words });
+  postMessage({ is: "drawn", id, light: svg, dark: svg, width: 1, height: 1, written: 1, kind: "x", words });
 };
 postMessage("ready");`;
 
@@ -91,7 +90,7 @@ const TAKEN_OVER: Readonly<Record<string, string>> = {
   "Answers with a script":
     `const svg = '<svg xmlns="http://www.w3.org/2000/svg"><script>1</' + "script></svg>"; ` +
     `onmessage = ({ data: { id } }) => postMessage({ is: "drawn", id, light: svg, dark: svg, ` +
-    `width: 1, height: 1, kind: "x", words: "x" }); postMessage("ready");`,
+    `width: 1, height: 1, written: 1, kind: "x", words: "x" }); postMessage("ready");`,
   "Reaches out": TRY,
 };
 

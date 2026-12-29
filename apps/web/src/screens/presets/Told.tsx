@@ -1,6 +1,7 @@
 import { Icon } from "@bazhen/web-ui/Icon.tsx";
 import type { TextPiece } from "@bazhen/protocol/web";
 import { Fragment, type ReactNode, useId, useMemo } from "react";
+import { ChartsContext, useCharts } from "../task-files/charts/charts.ts";
 import { Markdown } from "../task-files/Markdown.tsx";
 import { readMarkdown } from "../task-files/page.ts";
 import { withBreaks } from "./lines.ts";
@@ -24,17 +25,20 @@ export function Told({ pieces }: { readonly pieces: readonly TextPiece[] }) {
   const id = useId();
   const text = joined(pieces).trim();
   const page = useMemo(() => readMarkdown(withBreaks(text)), [text]);
+  const { charts } = useCharts(page);
   if (page === undefined) return <pre className="starts-written">{marked(text)}</pre>;
   return (
-    <Markdown
-      page={page}
-      path=""
-      idOf={(slug) => `${id}-${slug}`}
-      routeTo={none}
-      onHeading={(slug) => document.getElementById(`${id}-${slug}`)?.scrollIntoView()}
-      under={2}
-      textAs={marked}
-    />
+    <ChartsContext value={charts}>
+      <Markdown
+        page={page}
+        path=""
+        idOf={(slug) => `${id}-${slug}`}
+        routeTo={none}
+        onHeading={(slug) => document.getElementById(`${id}-${slug}`)?.scrollIntoView()}
+        under={2}
+        textAs={marked}
+      />
+    </ChartsContext>
   );
 }
 
