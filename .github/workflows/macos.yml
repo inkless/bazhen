@@ -32,7 +32,8 @@ jobs:
   rust-macos:
     name: rust (macos, ${{ matrix.leg }})
     runs-on: macos-latest
-    timeout-minutes: 30
+    # The Macs GitHub hands out differ by half in speed. On the slower ones a tests leg took 28 minutes.
+    timeout-minutes: 40
     env:
       # Each leg builds from nothing and throws its build away. Without the state cargo keeps for a next
       # build, a rustc takes less memory and less time.
