@@ -56,7 +56,8 @@ export function FilesInPlace({ agentId, folders, size, now, children }: FilesInP
   useGoneDropped({
     agentId,
     recalled: isRecalled ? path : undefined,
-    isFound: found !== undefined,
+    // Not where only what was listed before they left has it: it may be gone since.
+    isFound: found !== undefined && found.files.status !== "reading",
     areListed: folders.every(({ files }) => files.status === "ready"),
   });
   const { box, openerRef } = useFocusMoved(path, { isDrawn: found !== undefined, isRecalled });

@@ -91,17 +91,24 @@ async function inShort(over: Over = {}, around: Around = {}) {
 const hour = (path: string, hours: number) => fileAt(path, { modifiedAt: ago(3600 * hours) });
 
 /** Files last written to in another order than their names'. */
-const FOUR = [hour("a.md", 3), hour("b.md", 1), hour("c.md", 4), hour("d.md", 2)];
+const SIX = [
+  hour("a.md", 3),
+  hour("b.md", 1),
+  hour("c.md", 6),
+  hour("d.md", 2),
+  hour("e.md", 5),
+  hour("f.md", 4),
+];
 
 describe("AgentTask", () => {
-  it("lists the three files written to last, the newest first, and leads to the rest in the notebook", async () => {
-    const { texted, links } = await inShort({}, { files: FOUR });
-    expect(texted(".task-line .task-row-title")).toEqual(["b.md", "d.md", "a.md"]);
-    expect(links(".task-part-head")).toEqual([["All 4 files", "/notebook/tasks/LK-214/b.md"]]);
+  it("lists the five files written to last, the newest first, and leads to the rest in the notebook", async () => {
+    const { texted, links } = await inShort({}, { files: SIX });
+    expect(texted(".task-line .task-row-title")).toEqual(["b.md", "d.md", "a.md", "f.md", "e.md"]);
+    expect(links(".task-part-head")).toEqual([["All 6 files", "/notebook/tasks/LK-214/b.md"]]);
   });
 
   it("counts files that are all listed, and doesn't count a list that may not be whole", async () => {
-    const files = FOUR.slice(0, 3);
+    const files = SIX.slice(0, 3);
     const whole = await inShort({}, { files });
     const heads = [whole.texted(".task-part-head").at(-1)];
     unmount();

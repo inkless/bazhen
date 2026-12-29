@@ -150,3 +150,12 @@ export function summaryOf(
     needsYou: (attentionCount ?? 0) > 0,
   };
 }
+
+/** What Details say while they are read. */
+export const LOADING = "Loading the agent's details";
+
+/**
+ * How long Details wait for the agent's task and files once the agent is read: a little more than
+ * they take, so that going from agent to agent is never held up by a read that is slow.
+ */
+export const MOST_MS = 250;

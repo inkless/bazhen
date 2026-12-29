@@ -185,14 +185,18 @@ test("opens the file whose whole path stands below a question's title, and goes 
 test("reads what an agent was asked for, and a file of its task, beside its terminal", async ({
   page,
 }) => {
-  const files = { "plan.md": "# The plan\n", "a.md": "a", "b.md": "b", "c.md": "c" };
+  const names = ["a.md", "b.md", "c.md", "d.md", "e.md"];
+  const files = {
+    "plan.md": "# The plan\n",
+    ...Object.fromEntries(names.map((name) => [name, name])),
+  };
   const { agentId, shortId, title, finish } = await taskWith(page, files);
   await page.goto(appPage(`/agents/${agentId}`));
   const details = page.getByRole("complementary", { name: "Details" });
   const task = details.getByRole("region", { name: title });
   await expect(task.getByText("Write it down.")).toBeVisible();
   const listed = task.getByRole("region", { name: "Files" });
-  await expect(listed.getByRole("listitem")).toHaveCount(3);
+  await expect(listed.getByRole("listitem")).toHaveCount(5);
 
   await listed.getByRole("link", { name: "c.md" }).click();
   await expect(details.getByRole("article", { name: "c.md" })).toBeVisible();
@@ -202,11 +206,11 @@ test("reads what an agent was asked for, and a file of its task, beside its term
   await expect(listed.getByRole("link", { name: "c.md" })).toBeFocused();
   await expect(page).toHaveURL(new RegExp(`/agents/${agentId}$`));
 
-  await listed.getByRole("link", { name: "All 4 files" }).click();
+  await listed.getByRole("link", { name: "All 6 files" }).click();
   // The folder has no page of its own: it opens at its newest file, the rest beside it.
-  await expect(page).toHaveURL(pageOf(shortId, "c.md"));
+  await expect(page).toHaveURL(pageOf(shortId, "e.md"));
   const whole = page.getByRole("navigation", { name: "Files beside it" });
-  await expect(whole.getByRole("link", { name: /\.md$/ })).toHaveCount(4);
+  await expect(whole.getByRole("link", { name: /\.md$/ })).toHaveCount(6);
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await finish();
 });
@@ -281,14 +285,21 @@ test("lists a folder's files over one of them in a narrow window, from the noteb
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  const texts = { "a.md": "a", "b.md": "b", "c.md": "c", "d.md": "# The newest\n" };
+  const texts = {
+    "a.md": "a",
+    "b.md": "b",
+    "c.md": "c",
+    "e.md": "e",
+    "f.md": "f",
+    "d.md": "# The newest\n",
+  };
   const { agentId, shortId, title, folder, finish } = await taskWith(page, texts);
   const list = page.getByRole("dialog", { name: "Files" });
   const name = page.getByRole("button", { name: "d.md, choose another file" });
   const listed = async () => {
     await expect(page).toHaveURL(pageOf(shortId, "d.md"));
     await toRest(list, 844);
-    await expect(list.getByRole("listitem")).toHaveCount(4);
+    await expect(list.getByRole("listitem")).toHaveCount(6);
   };
   writeInTwoProjects(folder);
   await page.goto(appPage("/notebook"));
@@ -315,7 +326,7 @@ test("lists a folder's files over one of them in a narrow window, from the noteb
 
   await page.goto(appPage(`/agents/${agentId}`));
   await page.getByRole("tab", { name: "Details" }).click();
-  await page.getByRole("link", { name: "All 4 files" }).click();
+  await page.getByRole("link", { name: "All 6 files" }).click();
   await listed();
   await list.getByRole("link", { name: "a.md" }).click();
   await expect(page).toHaveURL(pageOf(shortId, "a.md"));

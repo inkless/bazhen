@@ -33,6 +33,7 @@ const { mount, unmount } = mounted();
 afterEach(() => {
   vi.restoreAllMocks();
   unmount();
+  vi.useRealTimers();
   window.history.replaceState(null, "", "/");
 });
 
@@ -49,12 +50,17 @@ function drawn(page: Page, tasks = tasksBody({}), size: SizeClass = "large") {
   return page;
 }
 
-function panel(body = agentBody(), tasks = tasksBody({})) {
-  const page = drawn(
-    mount(() => ({ agentId: wireId("agent", 1), eventIds: [] })),
-    tasks,
-  );
+/** Answers for each folder that it is empty, and all else with `rest`. */
+const holdingNone = (rest: unknown) => (path: string) =>
+  path.endsWith("/files") ? { files: [], more: false } : rest;
+
+/** Details of agent 1 as `body` has it, once its folders are read, which are empty, and its task can't be. */
+async function panel(body = agentBody(), tasks = tasksBody({})) {
+  const page = drawn(mount(holdingNone({ agentId: wireId("agent", 1), eventIds: [] })), tasks);
   act(() => page.fake.view(1, body));
+  const task = subOf(page, "work.task");
+  if (task !== 0) act(() => page.fake.gone(task, "unavailable"));
+  await settle();
   return page;
 }
 
@@ -70,8 +76,8 @@ const lastFact = () => [
 ];
 
 /** Details once a view that had answered fails: the reason said, its facts, its buttons. */
-const failing = (reason: "unavailable" | "not_found") => {
-  const { fake } = panel();
+const failing = async (reason: "unavailable" | "not_found") => {
+  const { fake } = await panel();
   act(() => fake.tell({ type: "gone", sub: 1, gen: fake.opened(1).gen, reason }));
   const seen = [
     document.querySelector("[role=alert]")?.textContent,
@@ -161,14 +167,14 @@ const typeFolder = (folder: string) =>
     input?.dispatchEvent(new Event("input", { bubbles: true }));
   });
 
-/** Four files, each written to an hour before the one ahead of it. */
-const FOUR = ["d.md", "a.md", "c.md", "b.html"].map((path, i) =>
+/** Six files, each written to an hour before the one ahead of it. */
+const SIX = ["d.md", "a.md", "c.md", "b.html", "f.md", "e.md"].map((path, i) =>
   fileAt(path, { modifiedAt: ago(3600 * (i + 1)) }),
 );
 
 /** The file marked in the list over an open one, in a popover and in a sheet, in a window of `size`. */
 async function listedIn(size: SizeClass) {
-  const page = await withFiles(holding(FOUR, { "a.md": "x" }), undefined, undefined, size);
+  const page = await withFiles(holding(SIX, { "a.md": "x" }), undefined, undefined, size);
   await page.follow("a.md");
   act(() => page.element.querySelector<HTMLElement>(".agent-file h1 button")?.click());
   await settle();
@@ -186,6 +192,44 @@ function farDown(this: Element) {
   return new DOMRect(0, this.matches("[aria-current]") ? 5_000 : 0);
 }
 
+/** Details of agent 1 on `tasks`, each folder's files read only once `answer` gives them. */
+function partsOf(tasks: ReturnType<typeof tasksBody>) {
+  const waiting = new Map<string, (files: object) => void>();
+  const page = drawn(
+    mount((path) =>
+      path.endsWith("/files")
+        ? new Promise((resolve) => waiting.set(path, resolve))
+        : messagesPage([]),
+    ),
+    tasks,
+  );
+  const answer = (path: string, name: string) =>
+    act(async () => {
+      // A read is only on its way once what asked for it is done.
+      await vi.advanceTimersByTimeAsync(0);
+      waiting.get(path)?.({ files: [fileAt(name)], more: false });
+      await vi.advanceTimersByTimeAsync(0);
+    });
+  /** The files listed, and the agent's own part, in the order they are drawn. */
+  const parts = () =>
+    [...page.element.querySelectorAll(".task-row-title, .agent-details h3")]
+      .map((e) => e.textContent)
+      .filter((text) => text !== null && (text.endsWith(".md") || text === "Agent"));
+  return { page, answer, parts };
+}
+
+/** As `partsOf`, once all is read: "own.md" in the agent's folder, "plan.md" in its task's if it has one. */
+async function readParts(tasks: ReturnType<typeof tasksBody>) {
+  const drawnParts = partsOf(tasks);
+  const { page, answer } = drawnParts;
+  act(() => page.fake.view(1, agentBody()));
+  const task = subOf(page, "work.task");
+  if (task !== 0) act(() => page.fake.view(task, taskBody(readTask({}))));
+  await answer(`/v1/agents/${wireId("agent", 1)}/files`, "own.md");
+  await answer(`/v1/tasks/${wireId("task", 1)}/files`, "plan.md");
+  return drawnParts;
+}
+
 describe("AgentPanel", () => {
   it("lists the files of an agent without a task over the agent, and none where it has none", async () => {
     const { texts } = await withFiles(holding([fileAt("about-me.html")]));
@@ -197,20 +241,20 @@ describe("AgentPanel", () => {
     expect((await withFiles(holding([]))).texts("h3")[0]).toBe("Agent");
   });
 
-  it("lists the three written to last, no old version among them, and leads to all in the notebook", async () => {
+  it("lists the five written to last, no old version among them, and leads to all in the notebook", async () => {
     const copy = fileAt("handoffs/a.md", { modifiedAt: ago(1), kept: true });
-    const { element, texts, follow } = await withFiles(holding([copy, ...FOUR]));
+    const { element, texts, follow } = await withFiles(holding([copy, ...SIX]));
     const latest = [texts(".task-part-head"), texts(".task-row-title")];
-    await follow("All 5 files");
+    await follow("All 7 files");
     expect([latest, window.location.pathname, element.querySelector(".agent-file")]).toEqual([
-      [["FilesAll 5 files"], ["d.md", "a.md", "c.md"]],
+      [["FilesAll 7 files"], ["d.md", "a.md", "c.md", "b.html", "f.md"]],
       "/notebook/tasks/LK-214/d.md",
       null,
     ]);
   });
 
   it("leads to all the files, not saying how many, where the list may not be whole", async () => {
-    const { texts } = await withFiles(holding(FOUR.slice(1), {}, true));
+    const { texts } = await withFiles(holding(SIX.slice(3), {}, true));
     expect(texts(".task-part-head")).toEqual(["FilesAll files"]);
   });
 
@@ -354,14 +398,14 @@ describe("AgentPanel", () => {
     expect(texts(".task-part > p")).toEqual(["Couldn't list the agent's files: no answer"]);
   });
 
-  it("names each shell a close would end, by its label if it has no name, leaving out one already closing", () => {
+  it("names each shell a close would end, by its label if it has no name, leaving out one already closing", async () => {
     const shells = [
       wireShell(1, "pnpm dev"),
       wireShell(2, null),
       wireShell(3, null, { state: "closing" }),
       wireShell(4, null, { name: null, label: "lark" }),
     ];
-    panel(agentBody({ shells, fields: { shellCount: 6 } }));
+    await panel(agentBody({ shells, fields: { shellCount: 6 } }));
     press("Close…");
     expect([
       [...document.querySelectorAll(".agent-close-shells label")].map((l) => l.textContent),
@@ -369,14 +413,15 @@ describe("AgentPanel", () => {
     ]).toEqual([["Keep shell 1 (pnpm dev is running)", "Keep shell 2", "Keep lark"], true]);
   });
 
-  it("names the agent that started it, or says another did when the daemon has no name for it", () => {
-    const said = [{}, { launchedByLabel: null }].map((over) => {
-      panel(agentBody({ card: wireCard(over) }));
-      const link = document.querySelector(".agent-facts a");
-      const seen = [link?.textContent, link?.getAttribute("href")];
+  it("names the agent that started it, or says another did when the daemon has no name for it", async () => {
+    const said = [];
+    for (const over of [{}, { launchedByLabel: null }]) {
+      await panel(agentBody({ card: wireCard(over) }));
+      // Under what it was started as, which is a link of its own.
+      const link = [...document.querySelectorAll('.agent-facts a[href^="/agents/"]')].at(-1);
+      said.push([link?.textContent, link?.getAttribute("href")]);
       unmount();
-      return seen;
-    });
+    }
     const href = `/agents/${wireId("agent", 2)}`;
     expect(said).toEqual([
       ["agent @lark-lead", href],
@@ -384,19 +429,19 @@ describe("AgentPanel", () => {
     ]);
   });
 
-  it("counts the tokens its harness reports against the size its launch set, once it reports them", () => {
+  it("counts the tokens its harness reports against the size its launch set, once it reports them", async () => {
     const usage = {
       contextUsedPercent: 47,
       contextUsedTokens: 142_000,
       contextWindowTokens: 1_000_000,
     };
-    const said = [usage, { contextUsedPercent: 47 }, {}].map((used) => {
+    const said = [];
+    for (const used of [usage, { contextUsedPercent: 47 }, {}]) {
       const live = { ...wireLive(), usage: used };
-      panel(agentBody({ card: wireCard({ compactWindowTokens: 300_000 }), live }));
-      const seen = document.querySelector(".agent-facts .meter")?.parentElement?.textContent;
+      await panel(agentBody({ card: wireCard({ compactWindowTokens: 300_000 }), live }));
+      said.push(document.querySelector(".agent-facts .meter")?.parentElement?.textContent);
       unmount();
-      return seen;
-    });
+    }
     expect(said).toEqual([
       "47% · 142k of 300k tokensShortened at 300k, window 1M",
       "47%",
@@ -404,12 +449,61 @@ describe("AgentPanel", () => {
     ]);
   });
 
-  it("waits for the agent's tasks before it draws the agent, and draws it without where they fail", () => {
+  it("draws nothing before the agent's task and both folders are read, and then all at once", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+    const { page, answer, parts } = partsOf(tasksBody({ 1: "Merge the log" }));
+    const seen: unknown[] = [parts()];
+    act(() => page.fake.view(1, agentBody()));
+    seen.push(parts());
+    act(() => page.fake.view(subOf(page, "work.task"), taskBody(readTask({}))));
+    seen.push(parts());
+    await answer(`/v1/agents/${wireId("agent", 1)}/files`, "own.md");
+    seen.push(parts());
+    await answer(`/v1/tasks/${wireId("task", 1)}/files`, "plan.md");
+    expect([seen, parts()]).toEqual([
+      [[], [], [], []],
+      ["plan.md", "own.md", "Agent"],
+    ]);
+    // Another task it is given meanwhile takes nothing away that is drawn.
+    act(() => page.fake.view(subOf(page, "work.assignments"), tasksBody({ 2: "Tag it" })));
+    expect(parts().at(-1)).toBe("Agent");
+  });
+
+  it("is drawn without a folder that doesn't answer, whose files come in once they are read", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+    const { page, answer, parts } = partsOf(tasksBody({}));
+    act(() => page.fake.view(1, agentBody()));
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    const before = parts();
+    await act(() => vi.advanceTimersByTimeAsync(50));
+    const without = parts();
+    await answer(`/v1/agents/${wireId("agent", 1)}/files`, "own.md");
+    expect([before, without, parts()]).toEqual([[], ["Agent"], ["own.md", "Agent"]]);
+  });
+
+  it.each([
+    { who: "an agent with a task", tasks: { 1: "Merge the log" }, had: ["plan.md", "own.md"] },
+    { who: "an agent without one", tasks: {}, had: ["own.md"] },
+  ])("is drawn at once on going back to $who, with the files it had", async ({ tasks, had }) => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+    const { page, answer, parts } = await readParts(tasksBody(tasks));
+    const before = parts();
+    page.render(null);
+    const away = parts();
+    page.render(createElement(AgentPanel, { id: wireId("agent", 1), size: "large", now: NOW }));
+    const back = parts();
+    await answer(`/v1/agents/${wireId("agent", 1)}/files`, "new.md");
+    expect([before, away, back]).toEqual([[...had, "Agent"], [], [...had, "Agent"]]);
+    expect(parts()).toEqual([...had.slice(0, -1), "new.md", "Agent"]);
+  });
+
+  it("waits for the agent's tasks before it draws the agent, and draws it without where they fail", async () => {
     const page = mount();
     page.render(createElement(AgentPanel, { id: wireId("agent", 1), size: "large", now: NOW }));
     act(() => page.fake.view(1, agentBody()));
     const before = named();
     act(() => page.fake.gone(subOf(page, "work.assignments"), "unavailable"));
+    await settle();
     expect([before, named().slice(0, 1), document.querySelector(".agent-task")]).toEqual([
       [],
       ["Rename"],
@@ -417,8 +511,8 @@ describe("AgentPanel", () => {
     ]);
   });
 
-  it("has nothing of a task for an agent that never had one", () => {
-    const page = panel();
+  it("has nothing of a task for an agent that never had one", async () => {
+    const page = await panel();
     expect([
       document.querySelector(".agent-task"),
       taskLinks("body"),
@@ -426,8 +520,8 @@ describe("AgentPanel", () => {
     ]).toEqual([null, [], 0]);
   });
 
-  it("shows the task given last over the agent, and only links to the others it holds", () => {
-    const page = panel(agentBody(), tasksBody({ 1: "Merge the log", 2: "Tag the release" }));
+  it("shows the task given last over the agent, and only links to the others it holds", async () => {
+    const page = await panel(agentBody(), tasksBody({ 1: "Merge the log", 2: "Tag the release" }));
     const [first, second] = [wireId("task", 1), wireId("task", 2)];
     expect([headings()[0], page.fake.opened(subOf(page, "work.task")).args]).toEqual([
       "Tag the release",
@@ -439,10 +533,10 @@ describe("AgentPanel", () => {
     ]);
   });
 
-  it("shows the task the agent finished its part of last, where it holds none", () => {
+  it("shows the task the agent finished its part of last, where it holds none", async () => {
     const { lists, fields } = tasksBody({ 1: "Merge the log" });
     const last = lists.assignments?.[0];
-    panel(agentBody(), { lists: { assignments: [] }, fields: { ...fields, last } });
+    await panel(agentBody(), { lists: { assignments: [] }, fields: { ...fields, last } });
     expect([headings()[0], taskLinks(".agent-facts")]).toEqual(["Merge the log", []]);
   });
 
@@ -513,15 +607,15 @@ describe("AgentPanel", () => {
     );
   });
 
-  it("offers no command for an agent with no generation to name", () => {
-    panel(
+  it("offers no command for an agent with no generation to name", async () => {
+    await panel(
       agentBody({ card: wireCard({ generation: null, terminalId: null, terminalState: null }) }),
     );
     expect(named().filter((name) => name !== "Rename")).toEqual(["Agent messages "]);
   });
 
-  it("says why its view failed over what it had, and offers nothing of an agent that is gone", () => {
-    expect([failing("unavailable"), failing("not_found")]).toEqual([
+  it("says why its view failed over what it had, and offers nothing of an agent that is gone", async () => {
+    expect([await failing("unavailable"), await failing("not_found")]).toEqual([
       [
         "Couldn't read the agent: the daemon can't build this view now",
         true,
@@ -531,16 +625,19 @@ describe("AgentPanel", () => {
     ]);
   });
 
-  it("says the messages of an agent gone before they were read can't be, not that it reads them", () => {
-    const { fake } = panel();
+  it("says the messages of an agent gone before they were read can't be, not that it reads them", async () => {
+    const page = drawn(mount(holdingNone(new Promise(() => undefined))));
+    const { fake } = page;
+    act(() => fake.view(1, agentBody()));
+    await settle();
     act(() => fake.gone(1, "not_found"));
     press("Agent messages");
     const said = [...document.querySelectorAll(".agent-messages-body p")].map((p) => p.textContent);
     expect(said.slice(1)).toEqual(["Couldn't read the latest messages: it no longer exists"]);
   });
 
-  it("calls an agent with no name by its project, in its facts and as it asks to close it", () => {
-    panel(agentBody({ card: wireCard({ name: "" }) }));
+  it("calls an agent with no name by its project, in its facts and as it asks to close it", async () => {
+    await panel(agentBody({ card: wireCard({ name: "" }) }));
     press("Close…");
     const called = `lark (${wireId("agent", 1).slice(-6)})`;
     expect([
@@ -550,7 +647,7 @@ describe("AgentPanel", () => {
   });
 
   it("offers Pin or Unpin, as the fleet says, and neither before the fleet is read", async () => {
-    const page = panel();
+    const page = await panel();
     const seen = [pins()];
     for (const [pinned, offered] of [
       [false, "Pin"],
@@ -569,21 +666,21 @@ describe("AgentPanel", () => {
     ]);
   });
 
-  it("offers no Rename once the agent has ended", () => {
-    panel(agentBody({ card: wireCard({ state: "closed", commands: [] }) }));
+  it("offers no Rename once the agent has ended", async () => {
+    await panel(agentBody({ card: wireCard({ state: "closed", commands: [] }) }));
     expect(named()).toEqual(["Agent messages "]);
   });
 
-  it("says how to attach to its terminal after its directory, unless it can't be or is gone", () => {
+  it("says how to attach to its terminal after its directory, unless it can't be or is gone", async () => {
     const command = "bazhen terminals attach term_1";
-    const said = [command, null].map((attachCommand) => {
-      const { fake } = panel(agentBody({ card: wireCard({ attachCommand }) }));
+    const said = [];
+    for (const attachCommand of [command, null]) {
+      const { fake } = await panel(agentBody({ card: wireCard({ attachCommand }) }));
       const before = lastFact();
       act(() => fake.tell({ type: "gone", sub: 1, gen: fake.opened(1).gen, reason: "not_found" }));
-      const seen = [before, lastFact()];
+      said.push([before, lastFact()]);
       unmount();
-      return seen;
-    });
+    }
     const directory = ["Directory", "/home/ada/src/lark"];
     expect(said).toEqual([
       [["Attach", command], directory],
@@ -592,7 +689,7 @@ describe("AgentPanel", () => {
   });
 
   it("asks for what is pressed, of the agent as it was seen", async () => {
-    const { fake } = panel();
+    const { fake } = await panel();
     await act(async () => press("Respawn"));
     expect(fake.sent.filter((s) => s.type === "act")).toEqual([
       {
@@ -626,8 +723,8 @@ describe("AgentPanel", () => {
     );
   });
 
-  it("reads no messages while the page is hidden, for an agent that is gone, or once closed", () => {
-    const page = panel();
+  it("reads no messages while the page is hidden, for an agent that is gone, or once closed", async () => {
+    const page = await panel();
     const before = mailReads(page).length;
     page.host.page.shown = false;
     act(() => page.fake.up());

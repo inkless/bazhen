@@ -1,7 +1,7 @@
 import { type FolderFile, type NotebookFolder, placeOf } from "./task-files.ts";
 
 /** How many of a folder's files are listed before all are asked for. */
-export const LATEST = 3;
+export const LATEST = 5;
 
 /** How far ahead of this device's clock a time is still believed, as the daemon's clock is its own. */
 const AHEAD_MS = 5 * 60_000;

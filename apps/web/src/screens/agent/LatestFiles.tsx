@@ -1,5 +1,5 @@
 import { LATEST, newest, opensAt } from "../../subjects/notebook.ts";
-import type { Folder, FolderFiles, Read } from "../../subjects/task-files.ts";
+import { type Folder, type FolderFiles, isDrawable, type Read } from "../../subjects/task-files.ts";
 import { FolderLink } from "../notebook/FolderLink.tsx";
 import { FileRow } from "../task-files/FilesSection.tsx";
 import { PageSection, type PageSectionProps } from "../tasks/PageSection.tsx";
@@ -18,9 +18,9 @@ export type LatestFilesProps = Required<Pick<PageSectionProps, "title" | "level"
  * nothing where there are none.
  */
 export function LatestFiles({ title, level, folder, read, now }: LatestFilesProps) {
-  if (read.status === "reading") return null;
+  if (!isDrawable(read)) return null;
   const { files = [], more = false } = read.data ?? {};
-  if (read.status === "ready" && files.length === 0) return null;
+  if (read.status !== "failed" && files.length === 0) return null;
   const latest = newest(files, now).slice(0, LATEST);
   const first = opensAt(files, now);
   const isLong = more || files.length > latest.length;

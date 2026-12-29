@@ -65,7 +65,8 @@ const MAIL: AgentMessage[] = [
 ];
 
 /** Answers for the agent's own folder, of `files`, and for its task's, which holds none. */
-const answering = (files: readonly FolderFile[]) => (path: string) => {
+const answering = (files: readonly FolderFile[] | "never") => (path: string) => {
+  if (files === "never") return new Promise(() => undefined);
   if (path.endsWith("/messages")) return messagesPage([wireMessage(1), ...MAIL.toReversed()]);
   if (path.startsWith("/v1/observed-messages/")) return { text: NEXT, cut: false };
   return holding(path.startsWith("/v1/tasks/") ? [] : files, TEXTS)(path);
@@ -88,8 +89,8 @@ function Shown({
   serve: Serve;
   screen?: string;
   size?: AgentScreenProps["size"];
-  /** What its own folder holds. */
-  files?: readonly FolderFile[];
+  /** What its own folder holds; `never` for one that doesn't answer. */
+  files?: readonly FolderFile[] | "never";
 }) {
   const [streams] = useState(() => fakeStreams({ screen }));
   const page = <AgentScreen id={ID} size={size} now={NOW} />;
@@ -155,6 +156,8 @@ const OWN = [
   fileAt("handoff.md", { bytes: 3_080, modifiedAt: ago(660) }),
   fileAt("about-me.html", { bytes: 1_204, modifiedAt: ago(240) }),
   fileAt("shots/before.png", { bytes: 40_100, modifiedAt: ago(7_200) }),
+  fileAt("shots/after.png", { bytes: 41_700, modifiedAt: ago(6_300) }),
+  fileAt("questions.md", { bytes: 2_310, modifiedAt: ago(9_000) }),
 ];
 
 /** A lead without a task, with what it wrote in its own folder. */
@@ -196,6 +199,9 @@ export const Lost = () => (
     })}
   />
 );
+
+/** Its folder can't be listed yet: the rest is drawn, and the files come in once they are read. */
+export const FilesToCome = () => <Shown files="never" serve={() => ({ body: agentBody() })} />;
 
 /** An address of no agent. */
 export const Missing = () => <Shown serve={() => ({ gone: "not_found" })} />;

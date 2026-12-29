@@ -8,6 +8,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FileContent, Schema } from "../store/async.ts";
 import { useStores } from "../store/hooks.ts";
+import { KEPT_FOR_MS, VIEWS_KEPT } from "../store/views.ts";
 
 export type { FileContent, FolderFile, FolderFiles, Notebook, NotebookFile, NotebookFolder };
 
@@ -16,7 +17,8 @@ export type Folder = { readonly of: "task" | "agent"; readonly id: string };
 
 /** What was read, or why it couldn't be, with what had been read before if anything had. */
 export type Read<T> =
-  | { readonly status: "reading" }
+  /** With `data`, it was read when the person was here before, and may have changed since. */
+  | { readonly status: "reading"; readonly data?: T }
   | { readonly status: "ready"; readonly data: T }
   | {
       readonly status: "failed";
@@ -82,16 +84,64 @@ export function keepAsking(client: Client, ask: () => void, pace: Pace = "often"
 /** What was read last, from where, and when. */
 type Held<T> = { readonly from: string; readonly read: Read<T>; readonly at: number };
 
-type Asking = { readonly isWanted?: boolean; readonly pace?: Pace };
+/** What was read last of each place, to be drawn at once as the person comes back to it. */
+type Memory<T> = {
+  readonly recall: (from: string) => T | undefined;
+  readonly note: (from: string, data: T) => void;
+};
+
+/** One that holds as many places as views stay open once left, for as long; none once refused. */
+function createMemory<T>(client: Client): Memory<T> {
+  const last = new Map<string, { readonly data: T; readonly at: number }>();
+  client.onUnpaired(() => last.clear());
+  return {
+    recall(from) {
+      const known = last.get(from);
+      return known && Date.now() - known.at < KEPT_FOR_MS ? known.data : undefined;
+    },
+    note(from, data) {
+      last.delete(from);
+      last.set(from, { data, at: Date.now() });
+      const [oldest] = last.keys();
+      if (last.size > VIEWS_KEPT && oldest !== undefined) last.delete(oldest);
+    },
+  };
+}
+
+const listings = new WeakMap<Client, Memory<FolderFiles>>();
+
+/** The folders' files as `client` listed them last. */
+function listingsOf(client: Client): Memory<FolderFiles> {
+  const held = listings.get(client);
+  if (held !== undefined) return held;
+  const made = createMemory<FolderFiles>(client);
+  listings.set(client, made);
+  return made;
+}
+
+type Asking<T> = {
+  readonly isWanted?: boolean;
+  readonly pace?: Pace;
+  /** Where what is read stays for the next to read it from the same place. */
+  readonly memory?: Memory<T>;
+};
+
+/** `data` read before, if any was, while it is read again. */
+const recalled = <T>(data: T | undefined): Read<T> =>
+  data === undefined ? READING : { status: "reading", data };
 
 /** As `useKept`, with what reads it again at once, as after what it says was changed. */
 export function useReread<T>(
   from: string,
   schema: Schema<T>,
-  { isWanted = true, pace = "often" }: Asking = {},
+  { isWanted = true, pace = "often", memory }: Asking<T> = {},
 ): { held: Held<T>; readAgain: () => void; keep: (data: T) => void } {
   const { client } = useStores();
-  const [held, setHeld] = useState<Held<T>>({ from, read: READING, at: 0 });
+  const [held, setHeld] = useState<Held<T>>(() => ({
+    from,
+    read: recalled(memory?.recall(from)),
+    at: 0,
+  }));
   const asks = useRef<(() => void) | null>(null);
   useEffect(() => {
     if (!isWanted) return undefined;
@@ -111,7 +161,10 @@ export function useReread<T>(
         });
       };
       client.get(from, schema, { signal }).then(
-        (data) => land(() => ({ status: "ready", data })),
+        (data) => {
+          if (!signal.aborted) memory?.note(from, data);
+          land(() => ({ status: "ready", data }));
+        },
         (error: unknown) => land((last) => failed(error, last)),
       );
     };
@@ -123,7 +176,7 @@ export function useReread<T>(
       stop();
       reading.abort();
     };
-  }, [client, from, schema, isWanted, pace]);
+  }, [client, from, schema, isWanted, pace, memory]);
   const readAgain = useCallback(() => asks.current?.(), []);
   // The answer to a change says what is there now. It is read again too, in place of a read that is on
   // its way and may have been answered before the change.
@@ -144,15 +197,23 @@ export function useReread<T>(
  * in sight, and each time the daemon is reached again. An answer that says the same is the same object. What was
  * read from elsewhere before stands until there is one.
  */
-export const useKept = <T>(from: string, schema: Schema<T>, asking?: Asking): Held<T> =>
+export const useKept = <T>(from: string, schema: Schema<T>, asking?: Asking<T>): Held<T> =>
   useReread(from, schema, asking).held;
 
-/** The files in the folder, as they are now, and what reads them again at once. */
+/**
+ * The files in the folder, as they are now, and what reads them again at once. Drawn again soon after
+ * it was left, it has those it had while they are read.
+ */
 export function useFolder({ of, id }: Folder): { files: Read<FolderFiles>; readAgain: () => void } {
   const from = `/v1/${of}s/${encodeURIComponent(id)}/files`;
-  const { held, readAgain } = useReread(from, FolderFiles);
+  const { client } = useStores();
+  const { held, readAgain } = useReread(from, FolderFiles, { memory: listingsOf(client) });
   return { files: held.from === from ? held.read : READING, readAgain };
 }
+
+/** Whether there is something to draw of what is read: what it says, why not, or what it said before. */
+export const isDrawable = (read: Read<unknown>): boolean =>
+  read.status !== "reading" || read.data !== undefined;
 
 /** The files in the folder, as they are now. */
 export const useFolderFiles = (folder: Folder): Read<FolderFiles> => useFolder(folder).files;
