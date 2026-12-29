@@ -886,7 +886,11 @@ of its own, and a runaway dies alone.
   each run of the Rust tests so, since a test ended at its time limit dies before its holders are
   stopped; it fails on what a run with no mutant left, unless a test of that run was ended so. The
   slice holds all capped runs together to 60% of the machine. GitHub's ubuntu-latest runners have
-  such a user manager, so CI's jobs there run in scopes. Elsewhere (macOS, containers, older
+  such a user manager, so CI's jobs there run in scopes. A run also marks itself, and so all it
+  starts, for the kernel to end first where the whole machine runs out of memory
+  (`crates/bazhen-capped/src/first.rs`, Linux alone): a build is run again, an agent or an editor
+  is not. `make lint-rust` and `make build-daemon` run no tests and are capped for that, and to
+  count under the slice's cap. Elsewhere (macOS, containers, older
   systemd) a watchdog sums the anonymous memory of the run's process tree, and past the cap kills
   the whole run. A run prints its peak, and the cap that fired, if one did:
   `capped: peak 1.2 GiB of 8 GiB`.

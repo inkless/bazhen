@@ -12,6 +12,7 @@ use crate::caps::{
 };
 use crate::cover::{Cover, Escapes, OWNER_ENV, cover_here, escapes};
 use crate::escape::{Subreaper, counts_escapes_here};
+use crate::first::go_first;
 use crate::helper::output;
 use crate::mark::own_mark;
 use crate::owned::owned_argv;
@@ -108,6 +109,8 @@ pub fn enclosed_here(capped: Option<&str>) -> Result<Option<String>, RunError> {
 /// When the run's signals can't be heard, or the chokepoint refuses a send.
 pub fn run(invocation: &Invocation, say: impl Fn(&str)) -> Result<Status, RunError> {
     let test_binary = invocation.kind == Kind::TestBinary;
+    // Before anything starts, so all of it inherits the mark.
+    go_first(&say);
     let total = total_memory()?;
     let cap = Cap {
         memory: clamp_memory(invocation.cap.memory, total, cgroup_limit(&read_file)),

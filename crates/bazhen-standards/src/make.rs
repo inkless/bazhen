@@ -56,10 +56,14 @@ pub const PARALLEL_TARGETS: [(&str, &str); 1] = [(
 )];
 
 /// The make targets that run the Rust gates, exactly. The commands themselves are fixed in
-/// crates/bazhen-xtask/src/gate.rs; the tests run under a cap like any.
+/// crates/bazhen-xtask/src/gate.rs; the tests run under a cap like any, and clippy under one too, so
+/// that its build counts with the tests' under the slice they share.
 pub const RUST_GATE_TARGETS: [(&str, &str); 4] = [
     ("gate-fmt", "scripts/xtask.sh xtask gate fmt"),
-    ("lint-rust", "scripts/xtask.sh xtask gate lint"),
+    (
+        "lint-rust",
+        "scripts/xtask.sh capped --memory 4G --time 30m -- scripts/xtask.sh xtask gate lint",
+    ),
     ("deny", "scripts/xtask.sh xtask gate deny"),
     (
         "test-rust",
@@ -1322,7 +1326,7 @@ gate-fmt:
 
 .PHONY: lint-rust
 lint-rust:
-	exec scripts/xtask.sh xtask gate lint $(value ARGS)
+	exec scripts/xtask.sh capped --memory 4G --time 30m -- scripts/xtask.sh xtask gate lint $(value ARGS)
 
 .PHONY: deny
 deny:

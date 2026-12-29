@@ -1530,6 +1530,9 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   discards signal wake-ups, whose bytes the handler wrote and which carry no content"""
 "crates/bazhen-capped/src/wakeups.rs::Wakeup::clear" = """\
   discards signal wake-ups, whose bytes the handler wrote and which carry no content"""
+"crates/bazhen-capped/src/first.rs::marked" = """\
+  parses its own oom_score_adj, one number the kernel writes, with str::parse, and takes anything \
+  else for no mark"""
 "crates/bazhen-capped/src/caps.rs::read_file" = """\
   reads a file whole as text for a caller to parse; parses nothing itself"""
 "crates/bazhen-capped/src/caps.rs::own_cgroup" = """\
