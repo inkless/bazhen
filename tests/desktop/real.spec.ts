@@ -258,6 +258,23 @@ test("@real opened as Bazhen is started elsewhere, shows the one that runs", asy
   expect(running(person.home, "bazhen-daemon")).toHaveLength(1);
 });
 
+test("@real pressed to start as Bazhen is started elsewhere, shows the one that runs", async ({
+  desktop,
+  person,
+}) => {
+  const { page } = await desktop.launch(undefined, person.installsTheApp());
+  await press(page, "Set up");
+  await isBazhens(page);
+  const stopped = person.bazhen("stop");
+  expect(stopped, stopped.said).toMatchObject({ status: 0 });
+  await says(page, "Bazhen isn't running on this computer.");
+
+  const [, code] = await Promise.all([press(page, "Start Bazhen"), person.starts()]);
+  await isBazhens(page);
+  expect(code).toBe(0);
+  expect(running(person.home, "bazhen-daemon")).toHaveLength(1);
+});
+
 test("@real says the reason of a start that Bazhen refuses", async ({ desktop, person }) => {
   person.logsIn("export BAZHEN_HOME=rel\n");
   const { page } = await desktop.launch(undefined, person.installsTheApp());

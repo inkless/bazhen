@@ -1,6 +1,10 @@
-import type { Name } from "./programs.ts";
-import { type Press, type Stage, pressOn } from "./setup-page.ts";
-import type { Started } from "./starting.ts";
+import { type Command, type Press, type Stage, pressOn } from "./setup-page.ts";
+import type { Found, Started } from "./starting.ts";
+
+/** How long the look for a Bazhen may take before the person is told of it. */
+const LOOKING_MS = 1_000;
+/** What is known where the login shell couldn't be asked: as much as where it gave no answer. */
+const UNASKED: Found = { bazhen: null, path: null, isSilent: true };
 
 /** What getting Bazhen to run here needs of the app and of this computer. */
 export interface World extends Bazhen {
@@ -8,6 +12,14 @@ export interface World extends Bazhen {
   show(stage: Stage): void;
   /** Bazhen answers on `socket`: it is looked for there from now on, and at once. */
   runs(socket: string): void;
+  after(ms: number, run: () => void): void;
+}
+
+/** A `bazhen` to start Bazhen by. */
+export interface Program {
+  readonly bazhen: string;
+  /** The `PATH` it needs, of the terminals it was found by; null for the app's own. */
+  readonly path: string | null;
 }
 
 /** What the app can do for a Bazhen on this computer. */
@@ -16,13 +28,15 @@ export interface Bazhen {
   installed(): string | null;
   /** Whether the app brings programs along that it could put here. */
   carries(): boolean;
-  /** What has the name of the command the person may want. */
-  name(): Name;
+  /** Asks the login shell for one that somebody else put here. */
+  find(): Promise<Found>;
+  /** How it is with the command the person may want, whose terminals have the `PATH` `path`. */
+  command(path: string | null): Command;
   /** Puts the app's programs here, with that command where `isLinked`, and gives their `bazhen`. */
   setUp(isLinked: boolean): Promise<string>;
   /** Why that failed, for the person. */
   whyNot(error: unknown): string;
-  start(bazhen: string, says: (said: string) => void): Promise<Started>;
+  start(program: Program, says: (said: string) => void): Promise<Started>;
 }
 
 /**
@@ -37,23 +51,31 @@ export function opening(world: World) {
   let isHeld = false;
   /** Where a Bazhen answers that the person hasn't opened yet. */
   let ready = "";
+  /** The look for one that somebody else put here, while it goes on; null as soon as one answers. */
+  let looking: object | null = null;
+  /** The `PATH` of the person's terminals, once the login shell said it. */
+  let path: string | null = null;
 
   const show = (next: Stage) => {
     stage = next;
     world.show(next);
   };
 
-  /** Starts Bazhen by `bazhen`, and once more where that fails, as another start may only be ahead. */
-  const start = async (bazhen: string) => {
+  /** Starts Bazhen by `program`, and once more where that fails, as another start may only be ahead. */
+  const start = async (program: Program) => {
     const attempt = (before: string | null) => {
       show({ kind: "starting", said: "", before });
-      return world.start(bazhen, (said) => show({ kind: "starting", said, before }));
+      return world.start(program, (said) => show({ kind: "starting", said, before }));
     };
     const first = await attempt(null);
     const came = first.kind === "failed" ? await attempt(first.why) : first;
     if (came.kind === "failed") {
       isHeld = false;
-      show({ kind: "failed", why: came.why });
+      show({
+        kind: "failed",
+        why: came.why,
+        found: program.path === null ? null : program.bazhen,
+      });
       return;
     }
     if (came.warning !== null) {
@@ -71,25 +93,49 @@ export function opening(world: World) {
       bazhen = await world.setUp(isLinked);
     } catch (error) {
       isHeld = false;
-      show({ kind: "not-set-up", why: world.whyNot(error), name: world.name(), isLinked });
+      const why = world.whyNot(error);
+      show({ kind: "not-set-up", why, command: world.command(path), isLinked });
       return;
     }
-    await start(bazhen);
+    await start({ bazhen, path: null });
+  };
+  /**
+   * Starts the Bazhen that somebody else put here, or offers to set one up. One that answers
+   * meanwhile is opened, and what the look comes to is then no matter.
+   */
+  const lookFor = async () => {
+    const mine = {};
+    looking = mine;
+    world.after(LOOKING_MS, () => {
+      if (looking === mine) show({ kind: "looking" });
+    });
+    const found = await world.find().catch(() => UNASKED);
+    if (looking !== mine) return;
+    looking = null;
+    path = found.path;
+    if (found.bazhen === null) {
+      const { isSilent } = found;
+      show({ kind: "nothing", command: world.command(path), isLinked: true, isSilent });
+      return;
+    }
+    isHeld = true;
+    await start({ bazhen: found.bazhen, path });
   };
 
   /** Runs `work` with what it shows held. */
   const hold = (work: Promise<void>) => {
     work.catch((error: unknown) => {
       isHeld = false;
-      show({ kind: "failed", why: String(error) });
+      show({ kind: "failed", why: String(error), found: null });
     });
   };
   const begin = () => {
+    if (looking !== null) return;
     const bazhen = world.installed();
     if (bazhen !== null) {
       isHeld = true;
-      hold(start(bazhen));
-    } else if (world.carries()) show({ kind: "nothing", name: world.name(), isLinked: true });
+      hold(start({ bazhen, path: null }));
+    } else if (world.carries()) hold(lookFor());
     else show({ kind: "none" });
   };
 
@@ -112,9 +158,11 @@ export function opening(world: World) {
     /** Something answered: whatever comes of it, the app isn't being opened any more. */
     answered() {
       isOpened = true;
+      looking = null;
     },
     /** Nothing answers, and no page of Bazhen's is shown. */
     absent() {
+      if (looking !== null) return;
       if (!isOpened) {
         isOpened = true;
         begin();

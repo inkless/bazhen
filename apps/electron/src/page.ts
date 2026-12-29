@@ -317,6 +317,7 @@ export function openHome(
   };
   const opener = opening({
     ...bazhen,
+    after: (ms, run) => CLOCK.after(ms, run),
     show(stage) {
       put({
         page: (isAwaited) => stagePage(stage, isAwaited),

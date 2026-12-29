@@ -1,0 +1,22 @@
+{
+  "$id": "AppFind",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "bazhen": {
+      "type": "string"
+    },
+    "failed": {
+      "type": "string"
+    },
+    "path": {
+      "type": "string"
+    },
+    "shell": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "shell"
+  ],
+  "type": "object"
+}

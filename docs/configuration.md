@@ -223,7 +223,9 @@ folders, `XDG_RUNTIME_DIR`, on a Mac `TMPDIR`, and your other `BAZHEN_*` setting
 terminals use one Bazhen. It takes no `--home` and no `--port`.
 
 Asked so, bash reads `.bash_profile` and not `.bashrc`, which a new terminal window may read alone. Set
-`BAZHEN_HOME` where both see it: in `.bashrc`, with a `.bash_profile` that sources that.
+`BAZHEN_HOME` where both see it: in `.bashrc`, with a `.bash_profile` that sources that. The same goes for
+your `PATH`, by which the app [finds a `bazhen`](desktop-app.md#setting-bazhen-up-and-starting-it) it didn't
+set up itself.
 
 If your login shell gives no answer, Bazhen starts all the same and names the folder it keeps its data
 in. Where your shell's files set `BAZHEN_HOME`, an XDG folder or, on a Mac, `TMPDIR`, that isn't the

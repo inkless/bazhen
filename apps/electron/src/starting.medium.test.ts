@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { heardOut, started, startedBy, versionOf } from "./starting.ts";
+import { found, heardOut, started, startedBy, versionOf } from "./starting.ts";
 
 let dir = "";
 beforeEach(() => {
@@ -83,6 +83,34 @@ describe("a start of Bazhen", () => {
 
   it("is of a bazhen named by its whole path alone", async () => {
     expect(await started("bazhen", none).catch(String)).toBe("Error: bazhen isn't a whole path");
+  });
+});
+
+/** A `bazhen` that answers a look with `said`. */
+const finds = (said: string) => `[ "$*" = "find --login-env" ] && echo '${said}'`;
+
+describe("a look for a Bazhen by the login shell", () => {
+  it.each([
+    [
+      "one that is there",
+      finds('{"shell": "/bin/zsh", "path": "/brew/bin", "bazhen": "/brew/bin/bazhen"}'),
+      { bazhen: "/brew/bin/bazhen", path: "/brew/bin", isSilent: false },
+    ],
+    ["none", finds('{"path": "/bin"}'), { bazhen: null, path: "/bin", isSilent: false }],
+    [
+      "no whole path",
+      finds('{"path": "/bin", "bazhen": "bazhen"}'),
+      { bazhen: null, path: "/bin", isSilent: false },
+    ],
+    [
+      "a shell that gave no answer",
+      finds(`{"failed": "it did not answer within 10 s"}`),
+      { bazhen: null, path: null, isSilent: true },
+    ],
+    ["nothing at all", "exit 1", { bazhen: null, path: null, isSilent: true }],
+    ["no JSON", finds("bazhen"), { bazhen: null, path: null, isSilent: true }],
+  ])("takes %s for what it is", async (_what, script, comes) => {
+    expect(await found(bazhen(script))).toEqual(comes);
   });
 });
 

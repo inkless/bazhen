@@ -16,7 +16,8 @@ const START_NONE: Readonly<Record<string, string>> = {
     "gives a daemon of a checkout what an AppImage has in its environment",
   "crates/bazhen-daemon-bin/tests/api/page/install.rs":
     "starts them on a home of Daemon::installed or installed_at, which name the proxy",
-  "tests/desktop/setup.spec.ts": "its programs are stand-ins of its own",
+  "tests/desktop/setup.spec.ts":
+    "its programs are stand-ins of its own, but for one that asks the login shell and starts none",
   "tests/packed/try-mac.ts": "starts it as the person of trial.ts, who has the proxy",
   "tests/packed/try.ts": "starts it as the person of trial.ts, who has the proxy",
   "tests/page/owned-by-root.sh": "its tests start the programs by Daemon::installed_at",

@@ -69,6 +69,9 @@ export type AnswerOption = z.infer<typeof AnswerOption>;
 export const AnswerPageResponse = z.object({ messageId: z.string().regex(new RegExp("^msg_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")) });
 export type AnswerPageResponse = z.infer<typeof AnswerPageResponse>;
 
+export const AppFind = z.object({ bazhen: z.string().optional(), failed: z.string().optional(), path: z.string().optional(), shell: z.string() });
+export type AppFind = z.infer<typeof AppFind>;
+
 export const AppKey = z.object({ action: z.string().max(64), chords: z.array(z.string().max(64)).max(4) });
 export type AppKey = z.infer<typeof AppKey>;
 

@@ -21,7 +21,7 @@ use bazhen_protocol::programs::{SwitchApproverRequest, SwitchApproverResponse};
 use bazhen_protocol::record::Record;
 
 use crate::absent::{Presence, presence, unanswering_text, unbound_text};
-use crate::app_env::without_the_apps;
+use crate::app_env::{runs_apart, without_the_apps};
 use crate::args::Parsed;
 use crate::call::{CALL, Daemon, Failed};
 use crate::fmt::{encode_uri_component, local, printable};
@@ -68,6 +68,23 @@ pub(crate) fn start(p: &Parsed, usage: &str, out: &mut Out) -> Exit {
     // daemon says so in its log: what is said here, the app shows.
     #[cfg(target_os = "linux")]
     let _: std::io::Result<()> = bazhen_pid::next_leaves_lax_profile();
+    exits_as(&mut daemon, command, out)
+}
+
+/// Has the daemon's program ask the login shell which `bazhen` it would run, for the desktop app. It
+/// runs none.
+pub(crate) fn find(p: &Parsed, usage: &str, out: &mut Out) -> Exit {
+    let given: Vec<_> = p.given().collect();
+    if given != [LOGIN_ENV] {
+        out.err(&format!("find takes --{LOGIN_ENV}, and no more\n{usage}"));
+        return Exit::Usage;
+    }
+    let command = "bazhen find --login-env";
+    let Some(mut daemon) = daemon_program(command, out) else {
+        return Exit::Failed;
+    };
+    daemon.args(["find", "--login-env"]);
+    runs_apart(&mut daemon);
     exits_as(&mut daemon, command, out)
 }
 

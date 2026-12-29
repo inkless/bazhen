@@ -7,6 +7,7 @@ import {
   readdirSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -39,6 +40,7 @@ function app(version: string) {
     join(resources, "bazhen", "bazhen"),
     `#!/bin/sh
 [ "$1" = --version ] && { echo "bazhen ${version}"; exit 0; }
+[ "$1" = find ] && { cat "${home}/found"; exit 0; }
 echo "$0" >> "${home}/ran"
 echo '{"socket": "/run/bazhen.sock"}'
 `,
@@ -71,7 +73,7 @@ describe("Bazhen on this computer", () => {
     await app("0.1.0").setUp(false);
     const here = app("0.2.0");
     await here.setUp(true);
-    const came = await here.start(String(here.installed()), none);
+    const came = await here.start({ bazhen: String(here.installed()), path: null }, none);
     expect(came).toMatchObject({ kind: "runs", socket: "/run/bazhen.sock" });
     expect(readFileSync(join(home, "ran"), "utf8")).toBe(`${root()}/0.2.0/bazhen\n`);
   });
@@ -80,7 +82,66 @@ describe("Bazhen on this computer", () => {
     const here = app("0.1.0");
     const bazhen = await here.setUp(false);
     mkdirSync(join(root(), "0.1.0.old"));
-    await here.start(bazhen, none);
+    await here.start({ bazhen, path: null }, none);
     await vi.waitFor(() => expect(readdirSync(root()).toSorted()).toEqual(["0.1.0", "current"]));
+  });
+});
+
+/** Has the login shell say that it runs `bazhen`. */
+const says = (bazhen: string) =>
+  writeFileSync(join(home, "found"), JSON.stringify({ path: "/brew/bin", bazhen }));
+
+describe("a Bazhen that somebody else put here", () => {
+  it("is what the login shell runs, wherever a link of its name leads", async () => {
+    const shim = join(home, "shim");
+    writeFileSync(shim, "");
+    symlinkSync(shim, join(home, "bazhen"));
+    says(join(home, "bazhen"));
+    expect(await app("0.1.0").find()).toEqual({
+      bazhen: join(home, "bazhen"),
+      path: "/brew/bin",
+      isSilent: false,
+    });
+  });
+
+  it("is none that leads into an install of the app's own, which a set-up mends", async () => {
+    const here = app("0.1.0");
+    await here.setUp(true);
+    rmSync(join(root(), "0.1.0/bazhen-hook"));
+    says(command());
+    expect([here.installed(), (await here.find()).bazhen]).toEqual([null, null]);
+  });
+
+  it("is started with the PATH of the person's terminals, and else with all the app has", async () => {
+    const program = join(home, "bazhen");
+    writeFileSync(program, `#!/bin/sh\necho "$PATH $HOME" > "${home}/env"\n`);
+    chmodSync(program, 0o755);
+    await app("0.1.0").start({ bazhen: program, path: "/brew/bin:/usr/bin" }, none);
+    expect(readFileSync(join(home, "env"), "utf8")).toBe(
+      `/brew/bin:/usr/bin ${String(process.env["HOME"])}\n`,
+    );
+  });
+});
+
+describe("the command", () => {
+  it("is on the terminals' PATH however that names its folder, where the PATH is known", () => {
+    const here = app("0.1.0");
+    const paths = [`/bin:${home}/.local/bin/`, "~/.local/bin", "/bin:/usr/bin", null];
+    expect(paths.map((path) => here.command(path))).toEqual(
+      [true, true, false, null].map((isOnPath) => ({ is: "ours", isOnPath })),
+    );
+  });
+
+  it("is somebody else's where a link or a file has its name", () => {
+    const here = app("0.1.0");
+    mkdirSync(join(home, ".local/bin"), { recursive: true });
+    symlinkSync("../../src/built/bazhen", command());
+    const linked = here.command(null);
+    rmSync(command());
+    writeFileSync(command(), "");
+    expect([linked, here.command(null)]).toEqual([
+      { is: "taken", leads: join(home, "src/built/bazhen") },
+      { is: "taken", leads: null },
+    ]);
   });
 });

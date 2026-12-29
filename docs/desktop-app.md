@@ -19,16 +19,19 @@ removed in the same place:
 
 ## Setting Bazhen up and starting it
 
-An app that brings Bazhen's programs along offers to set Bazhen up on a computer where none runs. One
+An app that brings Bazhen's programs along starts the Bazhen this computer has, or offers to set one up. One
 you built with `make desktop-app` brings none: start Bazhen in a terminal, with `bazhen start`.
 
 - **Set up** puts the programs in `~/.local/share/bazhen-app`, a folder for each version, and starts
   Bazhen. It needs no password. With its box ticked you also have `bazhen` in your terminals, as
-  `~/.local/bin/bazhen`. Another program of that name there stays as it is. From then on Bazhen
+  `~/.local/bin/bazhen`. Another program or link of that name there stays as it is. From then on Bazhen
   [looks for updates](configuration.md#updates) once a day, until you turn that off in Settings.
-- **Each time you open the app** it starts the Bazhen it set up, if none runs.
+- **Each time you open the app** it starts the Bazhen it set up, if none runs. Without one of its own it
+  asks your login shell for a `bazhen`, as Homebrew, npm or you may have put there, and starts that one.
+  Nothing is copied then. A shell that gives no answer within 10 seconds is said on the page that offers
+  to set Bazhen up, as there may be one all the same.
 - **Once it is open** it starts none by itself, so `bazhen stop` holds. The window then says that Bazhen
-  isn't running, with a button that starts it.
+  isn't running, with a button that starts it, found in the same way.
 - **Closing or removing the app** ends nothing: Bazhen, its agents and terminals run on.
 
 The app starts Bazhen as your login shell would:

@@ -1,0 +1,55 @@
+[
+  {
+    "name": "example 1",
+    "wire": {
+      "shell": "/bin/zsh",
+      "path": "/opt/homebrew/bin:/usr/bin:/bin",
+      "bazhen": "/opt/homebrew/bin/bazhen"
+    },
+    "parsed": {
+      "shell": "/bin/zsh",
+      "path": "/opt/homebrew/bin:/usr/bin:/bin",
+      "bazhen": "/opt/homebrew/bin/bazhen"
+    }
+  },
+  {
+    "name": "example 2: none on the PATH",
+    "wire": {
+      "shell": "/usr/bin/fish",
+      "path": "/usr/bin:/bin"
+    },
+    "parsed": {
+      "shell": "/usr/bin/fish",
+      "path": "/usr/bin:/bin"
+    }
+  },
+  {
+    "name": "example 3: the shell gave no answer",
+    "wire": {
+      "shell": "/bin/bash",
+      "failed": "it didn't answer within 10 s"
+    },
+    "parsed": {
+      "shell": "/bin/bash",
+      "failed": "it didn't answer within 10 s"
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "shell": "/bin/zsh",
+      "path": "/opt/homebrew/bin:/usr/bin:/bin",
+      "bazhen": "/opt/homebrew/bin/bazhen",
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "shell": "/bin/zsh",
+      "path": "/opt/homebrew/bin:/usr/bin:/bin",
+      "bazhen": "/opt/homebrew/bin/bazhen"
+    }
+  }
+]

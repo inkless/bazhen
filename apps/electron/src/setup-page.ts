@@ -1,24 +1,38 @@
 import { NEEDS_BAZHEN, type Notice, link, noticePage, noticeSays, pageOf } from "./notice.ts";
 import { asking, escaped } from "./own-page.ts";
-import type { Name } from "./programs.ts";
+
+/** How it is with the name of Bazhen's command, `~/.local/bin/bazhen`. */
+export type Command =
+  /** It is the app's to give. `isOnPath` whether the person's terminals look there, if that is known. */
+  | { readonly is: "ours"; readonly isOnPath: boolean | null }
+  /** Something else has it: a link that leads to `leads`, or none. */
+  | { readonly is: "taken"; readonly leads: string | null };
 
 /** Where Bazhen stands on this computer while its page can't be shown for want of one that answers. */
 export type Stage =
   /** Nothing here, and nothing the app could put here. */
   | { readonly kind: "none" }
-  /** Nothing here. `name` is what has the command's name already, `isLinked` whether it is wanted. */
-  | { readonly kind: "nothing"; readonly name: Name; readonly isLinked: boolean }
+  /** The login shell is asked for a Bazhen that somebody else put here. */
+  | { readonly kind: "looking" }
+  /** None found here: `isSilent` where the login shell didn't say, `isLinked` whether the command is wanted. */
+  | {
+      readonly kind: "nothing";
+      readonly command: Command;
+      readonly isLinked: boolean;
+      readonly isSilent: boolean;
+    }
   | { readonly kind: "setting-up" }
   /** It couldn't be put here, and `why`. */
   | {
       readonly kind: "not-set-up";
       readonly why: string;
-      readonly name: Name;
+      readonly command: Command;
       readonly isLinked: boolean;
     }
   /** `said` so far by the start, and `before` by the one that failed before it. */
   | { readonly kind: "starting"; readonly said: string; readonly before: string | null }
-  | { readonly kind: "failed"; readonly why: string }
+  /** `found` is the `bazhen` that failed, where it isn't the app's own. */
+  | { readonly kind: "failed"; readonly why: string; readonly found: string | null }
   /** It runs, and the person has to know something of it first. */
   | { readonly kind: "warned"; readonly warning: string }
   /** It is no longer there, or can't be reached, and the app can start one. */
@@ -30,6 +44,7 @@ export type Press = "set-up" | "set-up-linked" | "start" | "open";
 /** What the page of each stage offers. Main takes nothing else while it is shown. */
 const OFFERS: Readonly<Record<Stage["kind"], readonly Press[]>> = {
   none: [],
+  looking: [],
   nothing: ["set-up", "set-up-linked"],
   "setting-up": [],
   "not-set-up": ["set-up", "set-up-linked"],
@@ -45,6 +60,7 @@ export const pressOn = ({ kind }: Stage, what: string): Press | null =>
 
 const SAYS: Readonly<Record<Stage["kind"], string>> = {
   none: noticeSays("absent"),
+  looking: "Bazhen is looked for on this computer.",
   nothing: "Bazhen isn't set up on this computer.",
   "setting-up": "Bazhen is being set up.",
   "not-set-up": "Bazhen couldn't be set up.",
@@ -80,28 +96,42 @@ const said = (text: string) =>
 const button = (press: Press, says: string, kinds: readonly string[]) =>
   `<a class="button ${kinds.join(" ")}" href="${asking(press)}">${says}</a>`;
 
+/** A new `~/.local/bin` is on some systems' PATH by itself from the next sign-in on. */
+const OFF_PATH = ` Your terminals may not look there yet.
+If they don't find <code>bazhen</code>, add that folder to your PATH.`;
+
 /**
  * The button that sets Bazhen up, with the box for its command over it. The page has no script and
  * sends nothing, so there are two buttons of which the box shows one.
  */
-function setUp(name: Name, isLinked: boolean, says: string, ...kinds: "primary"[]): string {
-  if (name === "taken") {
-    return `<div class="set-up"><p><code>~/.local/bin/bazhen</code> is there already and stays as it is.</p>
+function setUp(command: Command, isLinked: boolean, says: string, ...kinds: "primary"[]): string {
+  if (command.is === "taken") {
+    const { leads } = command;
+    const what = leads === null ? "there already" : `a link to <code>${escaped(leads)}</code>`;
+    return `<div class="set-up"><p><code>~/.local/bin/bazhen</code> is ${what} and stays as it is.</p>
 <nav>${button("set-up", says, kinds)}</nav></div>`;
   }
   return `<div class="set-up"><input type="checkbox" id="linked" aria-describedby="where"${isLinked ? " checked" : ""}><label for="linked">Also as <code>bazhen</code> in the terminal</label>
-<p id="where">In <code>~/.local/bin</code>.</p>
+<p id="where">In <code>~/.local/bin</code>.${command.isOnPath === false ? OFF_PATH : ""}</p>
 <nav>${button("set-up", says, ["bare", ...kinds])}${button("set-up-linked", says, ["linked", ...kinds])}</nav></div>`;
 }
 
+const SILENT = `<p>Your login shell gave no answer, so there may be a Bazhen this app can't see.</p>
+`;
+
 function noticeOf(stage: Exclude<Stage, { kind: "none" }>): Notice {
   switch (stage.kind) {
+    case "looking":
+      return {
+        says: "Looking for Bazhen…",
+        how: "<p>Your login shell is asked where it is, which may take 10 seconds.</p>",
+      };
     case "nothing":
       return {
         says: "Set up Bazhen",
         how: `<p>Bazhen goes in your own folder and needs no password.
 It keeps running when this app is closed.</p>
-${setUp(stage.name, stage.isLinked, "Set up", "primary")}
+${stage.isSilent ? SILENT : ""}${setUp(stage.command, stage.isLinked, "Set up", "primary")}
 <p class="looks">Looks for updates once a day. Settings turns it off.</p>`,
       };
     case "setting-up":
@@ -109,7 +139,7 @@ ${setUp(stage.name, stage.isLinked, "Set up", "primary")}
     case "not-set-up":
       return {
         says: stageSays(stage),
-        how: `${said(stage.why)}\n${setUp(stage.name, stage.isLinked, "Try again")}`,
+        how: `${said(stage.why)}\n${setUp(stage.command, stage.isLinked, "Try again")}`,
       };
     case "starting":
       return {
@@ -121,7 +151,11 @@ ${said(stage.said)}`
             : `${said(stage.before)}\n<p>Trying once more…</p>\n${said(stage.said)}`,
       };
     case "failed":
-      return { says: stageSays(stage), how: `${said(stage.why)}\n${link("start", "Try again")}` };
+      return {
+        says: stageSays(stage),
+        how: `${said(stage.why)}
+${stage.found === null ? "" : `<p>The app tried to start <code>${escaped(stage.found)}</code>.</p>\n`}${link("start", "Try again")}`,
+      };
     case "warned":
       return {
         says: stageSays(stage),

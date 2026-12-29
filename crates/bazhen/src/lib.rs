@@ -301,6 +301,11 @@ const DAEMON_USAGE: &str =
 start --login-env is what Bazhen's desktop app runs. It finds Bazhen's home by the environment your login
 shell has, never by the app's own, and prints where Bazhen answers as one line of JSON.";
 
+/// Said to whoever asks for it by name alone: only the desktop app runs it.
+const FIND_USAGE: &str = "usage: bazhen find --login-env
+It is what Bazhen's desktop app runs: it prints which bazhen your login shell would run, as one line of
+JSON, and runs none.";
+
 const HELP_USAGE: &str = "usage: bazhen [<command>] --help
   bazhen --version
 --help runs nothing: it prints all of this, or with a command only the part that command is in, as
@@ -391,6 +396,7 @@ fn help(p: &args::Parsed) -> Option<String> {
     let text = match p.word(0) {
         None => return Some(usage()),
         Some("start" | "stop" | "status" | "doctor") => DAEMON_USAGE,
+        Some("find") => FIND_USAGE,
         Some("mcp") => mcp::MCP_USAGE,
         Some("opencode") => opencode::OPENCODE_USAGE,
         Some(namespace) => NAMESPACES.iter().find(|(name, _)| *name == namespace)?.1,
@@ -413,6 +419,7 @@ enum Handler {
     Attach,
     Screen,
     Start,
+    Find,
     Stop,
     Status,
     Doctor,
@@ -436,14 +443,15 @@ enum Handler {
 /// that code doesn't read: `agents send` reaches `send` as its first word.
 fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
     use Handler::{
-        ApproverOff, Attach, ConfigApply, ConfigCheck, Devices, Doctor, EnvRefresh, Fleet, Follow,
-        Lifecycle, Links, Mcp, Opencode, Pair, PluginExample, Projects, Remote, RemoteMail, Screen,
-        Shells, Spending, Start, Status, Stop, Wait, Worktrees,
+        ApproverOff, Attach, ConfigApply, ConfigCheck, Devices, Doctor, EnvRefresh, Find, Fleet,
+        Follow, Lifecycle, Links, Mcp, Opencode, Pair, PluginExample, Projects, Remote, RemoteMail,
+        Screen, Shells, Spending, Start, Status, Stop, Wait, Worktrees,
     };
     Some(match (p.word(0)?, p.word(1)) {
         ("mcp", _) => (Mcp, 0),
         ("opencode", _) => (Opencode, 0),
         ("start", _) => (Start, 0),
+        ("find", _) => (Find, 0),
         ("stop", _) => (Stop, 0),
         ("status", _) => (Status, 0),
         ("doctor", _) => (Doctor, 0),
@@ -494,13 +502,14 @@ fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
 /// for the handlers that don't count their own.
 fn most_words(handler: Handler, p: &args::Parsed) -> Option<(usize, &'static str)> {
     use Handler::{
-        ApproverOff, ConfigApply, ConfigCheck, Devices, Doctor, EnvRefresh, Links, Mcp, Opencode,
-        Pair, PluginExample, Remote, RemoteMail, Start, Status, Stop,
+        ApproverOff, ConfigApply, ConfigCheck, Devices, Doctor, EnvRefresh, Find, Links, Mcp,
+        Opencode, Pair, PluginExample, Remote, RemoteMail, Start, Status, Stop,
     };
     match handler {
         Mcp => Some((1, mcp::MCP_USAGE)),
         Opencode => Some((opencode::most_words(p), opencode::OPENCODE_USAGE)),
         Start | Stop | Status | Doctor => Some((1, DAEMON_USAGE)),
+        Find => Some((1, FIND_USAGE)),
         EnvRefresh => Some((2, DAEMON_USAGE)),
         ApproverOff => Some((2, APPROVER_USAGE)),
         ConfigCheck | ConfigApply => Some((2, CONFIG_USAGE)),
@@ -613,6 +622,7 @@ fn run(args: Vec<OsString>, out: &mut Out) -> Exit {
     let own_program = matches!(
         handler,
         Handler::Start
+            | Handler::Find
             | Handler::ConfigCheck
             | Handler::Links
             | Handler::PluginExample
@@ -666,6 +676,7 @@ fn dispatch(
         Handler::Attach => attach::run(v, Path::new(&daemon.socket()), daemon, out),
         Handler::Screen => screen::run(v, daemon, out),
         Handler::Start => Ok(daemon_verbs::start(v, DAEMON_USAGE, out)),
+        Handler::Find => Ok(daemon_verbs::find(v, FIND_USAGE, out)),
         Handler::ConfigCheck => Ok(daemon_verbs::config_check(v, out)),
         Handler::Links => Ok(daemon_verbs::links(v, TASKS_USAGE, out)),
         Handler::PluginExample => Ok(plugins::example(v, out)),
