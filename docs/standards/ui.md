@@ -868,6 +868,8 @@ page ready for a policy that allows only its own scripts:
   `dangerouslySetInnerHTML`): terminal output and agent text are text nodes.
 - No script from another origin, and no new inline script. `index.html` has one, which draws the
   last theme known: only an inline script runs before the first paint, and a policy can name its hash.
+  The closed frame that draws charts has one too, which its own policy names by its hash
+  (`docs/app-architecture.md`, A chart's text).
 - Widening `script-src` (`'unsafe-inline'`, a host or `https:` allowlist) needs its reason in the
   commit: an allowlisted host's open redirect is a way past it.
 

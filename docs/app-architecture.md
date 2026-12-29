@@ -759,6 +759,21 @@ or 100 million pixels of them. An HTML page has them written in as data before i
 frame still loads nothing. In Markdown one that can't be shown is a link to it that says why; above
 an HTML page a line says how many it is without.
 
+**A chart's text.** Mermaid reads it, and a stranger may have written it, so the library never runs in
+the app (`screens/task-files/charts/`). A page that has a chart opens a closed place of its own
+(`closed.ts`): a hidden frame with no origin, whose policy allows its one script, by its hash, and a
+worker from a blob, so nothing in it can load or reach anything. The app reads the library as text and
+hands it in, and it runs in a worker without the means to keep anything or to start another worker.
+Between the two is a second worker (`relay.ts`), so that nothing the first says holds up the app's
+thread: it passes on one answer for each chart, and ends the library's worker at the first message
+that is anything else. The app takes the frame away with the page, and as soon as a chart takes over 4
+seconds or answers with what isn't a chart's picture; the next chart has a new one, and one asked for
+just as its worker ended is asked for once more. A page has 50 charts drawn at most, and none begun
+after 10 seconds in all. What comes back is two SVGs of at most 300,000 characters each, well formed and
+held to the elements and attributes mermaid draws with (`plain.ts`), so that nothing in them loads or
+runs. They are only ever shown as a picture, never as elements of the page. `scripts/chart-drawer.ts` makes the library one `.js` file, which the kill check of
+a release reads, and which a page with no chart never loads.
+
 The task page draws what was asked for, the notes and the finish note the same way, as files at the
 top of the folder (`screens/tasks/Texts.tsx`), all within one page's limits for pictures. Each line
 of them stays a line, as many are written with no thought of Markdown.

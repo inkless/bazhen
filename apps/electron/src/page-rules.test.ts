@@ -15,7 +15,7 @@ describe("another computer's page", () => {
     ]);
     expect(ruled["Content-Security-Policy"]).toEqual([
       "frame-ancestors 'none'",
-      expect.stringMatching(/^sandbox allow-scripts allow-same-origin .*; worker-src 'none'$/),
+      expect.stringMatching(/^sandbox allow-scripts allow-same-origin .*; worker-src blob:$/),
     ]);
     expect(JSON.stringify(ruled)).not.toContain("allow-modals");
     expect(ruled["Permissions-Policy"]).toEqual(["picture-in-picture=()"]);

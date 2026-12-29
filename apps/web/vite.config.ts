@@ -12,6 +12,7 @@ import {
   quietClosedSockets,
   shipLicences,
 } from "../../scripts/vite-plugins.ts";
+import { chartDrawer } from "../../scripts/chart-drawer.ts";
 import { stampBuild } from "../../scripts/gallery-build.ts";
 import { changesLanguages, emptyGlsl, webPublicDir } from "../../scripts/web-public.ts";
 import { galleryConfig, galleryPort, sendHome } from "./src/dev/gallery.ts";
@@ -43,6 +44,8 @@ const UNUSED = new Set([
   "shiki/wasm",
 ]);
 
+const charts = chartDrawer();
+
 export default defineConfig(({ mode }) => ({
   publicDir: webPublicDir,
   ...(cacheDir === undefined ? {} : { cacheDir }),
@@ -56,7 +59,8 @@ export default defineConfig(({ mode }) => ({
     quietClosedSockets(),
     protocolIdentity(),
     leaveOut(UNUSED),
-    shipLicences(),
+    charts,
+    shipLicences(charts.modules),
     ...(mode === "gallery" ? [] : [buildIdentity(), packBuild()]),
     ...(mode === "gallery" ? [galleryHome(), stampBuild()] : []),
   ],

@@ -44,6 +44,7 @@ COUNTED_KILLS_TARGETS = ["test-falsify", "test-falsify-base", "test-mutants-hold
 "apps/web/src/store/presets.fixture.ts" = "apps/web/src/store/presets.test.ts"
 "apps/web/src/host/host.fixture.ts" = "apps/web/src/screens/needs-you/signals.test.ts"
 "apps/web/src/screens/needs-you/needs.fixture.ts" = "apps/web/src/screens/needs-you/NeedsYou.test.ts"
+"apps/web/src/screens/task-files/charts/drawing-says.ts" = "apps/web/src/screens/task-files/charts/drawing.test.ts"
 "apps/web/src/screens/presets/Told.tsx" = "apps/web/src/screens/presets/PresetsScreen.test.ts"
 "apps/web/src/shell/start-form.ts" = "apps/web/src/shell/Shell.test.ts"
 "apps/web/src/subjects/start-texts.ts" = "apps/web/src/screens/presets/PresetsScreen.test.ts"
