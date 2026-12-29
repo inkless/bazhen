@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
 import type { ViewBody } from "@bazhen/protocol/web";
-import { type ReactNode, act, createElement, useState } from "react";
+import { type FunctionComponent, act, createElement, createRef, useState } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { configBody } from "../../subjects/config.fixture.ts";
 import { fakeSubjects } from "../../subjects/subjects.fixture.ts";
 import { ConfigAskContext } from "../../shell/frame.ts";
-import { ConfigFile } from "./ConfigFile.tsx";
+import { ConfigFile, ConfigProblem } from "./ConfigFile.tsx";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -18,8 +18,8 @@ afterEach(() => {
 
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
 
-/** The section over a daemon that serves `body` and answers a reload with `answer`. */
-async function open(body: ViewBody, answer?: () => unknown, Drawn: () => ReactNode = ConfigFile) {
+/** `Drawn`, the section unless named, over a daemon that serves `body` and answers a reload with `answer`. */
+async function open(body: ViewBody, answer?: () => unknown, Drawn: FunctionComponent = ConfigFile) {
   const fake = fakeSubjects(answer, () => ({ body }));
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   roots.push(root);
@@ -115,6 +115,13 @@ describe("config.toml in Settings", () => {
     expect(said()).toEqual([mistaken("a mistake on line 12 (memory.remind_at)")]);
   });
 
+  it("leads up to Computers for what [computers] in the file did", async () => {
+    await open(configBody([], [], {}, ["computers"]));
+    expect(said()).toEqual([
+      "[computers] does nothing any more, so you can delete it. Messages with another computer are turned on above, under Computers.",
+    ]);
+  });
+
   it("says why a reload couldn't be asked for", async () => {
     await open(configBody([]), () => Promise.reject(new Error("couldn't reach the daemon")));
     await press();
@@ -151,5 +158,61 @@ describe("a reload of config.toml that is asked for from Go to or a menu", () =>
     ask();
     await settle();
     expect(acted()).toHaveLength(2);
+  });
+});
+
+/** The section below the line that says something is wrong in it, as Settings has them. */
+const part = createRef<HTMLElement>();
+const Both = () =>
+  createElement(
+    "div",
+    null,
+    createElement(ConfigProblem, { part }),
+    createElement(ConfigFile, { ref: part }),
+  );
+/** What stands above the section. */
+const above = () =>
+  [...document.querySelectorAll("p")].filter((p) => p.closest("section") === null);
+const words = () => above().map((p) => p.textContent);
+
+describe("the line at the head of Settings about config.toml", () => {
+  it.each([
+    [configBody([PLACE]), "config.toml has a mistake, so its last change isn't in effect. Show"],
+    [
+      configBody([PLACE, PLACE]),
+      "config.toml has 2 mistakes, so its last change isn't in effect. Show",
+    ],
+    [
+      configBody([], [], { unread: true }),
+      "config.toml can't be read, so its last change isn't in effect. Show",
+    ],
+  ])("says in short what is wrong with the file: %#", async (body, line) => {
+    await open(body, undefined, Both);
+    expect(words()).toEqual([line]);
+  });
+
+  it("says nothing of a file in which only a change waits for a restart", async () => {
+    await open(configBody([], ["daemon.port"]), undefined, Both);
+    expect(words()).toEqual([]);
+  });
+
+  it("leads to the section, which takes focus", async () => {
+    await open(configBody([PLACE]), undefined, Both);
+    act(() => above()[0]?.querySelector("button")?.click());
+    expect(document.activeElement).toBe(document.querySelector("section"));
+  });
+
+  it("goes once the file is mended", async () => {
+    const { serve } = await open(configBody([PLACE]), undefined, Both);
+    const before = words().length;
+    serve(configBody([]));
+    expect([before, words()]).toEqual([1, []]);
+  });
+
+  it("doesn't come up over a mistake found while Settings is open, which would move Reload", async () => {
+    const { serve } = await open(configBody([]), applied(false), Both);
+    await press();
+    serve(configBody([PLACE]));
+    expect([words(), said()]).toEqual([[], [mistaken("a mistake on line 12 (memory.remind_at)")]]);
   });
 });

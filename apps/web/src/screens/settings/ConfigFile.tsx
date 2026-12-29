@@ -1,5 +1,5 @@
 import { Button } from "@bazhen/web-ui/Button.tsx";
-import { use, useEffect, useRef, useState } from "react";
+import { type Ref, type RefObject, use, useEffect, useId, useRef, useState } from "react";
 import { ConfigAskContext } from "../../shell/frame.ts";
 import {
   type ConfigFile as Config,
@@ -12,8 +12,34 @@ import { messageOf } from "./program-words.ts";
 /** What came of the last Reload here: whether the file was applied, or why it wasn't asked. */
 type Reloaded = "pending" | { readonly applied: boolean } | { readonly why: string };
 
+/**
+ * That config.toml has a mistake or can't be read, with a way to `part`, which says more far below.
+ * Only where it was so as the page was drawn: one found by a Reload is said beside it, and a line
+ * put in up here would move the button from under the press.
+ */
+export function ConfigProblem({ part }: { readonly part: RefObject<HTMLElement | null> }) {
+  const config = useConfigFile();
+  const problem = config.status === "ready" ? problemOf(config.data) : null;
+  const [wasWrong, setWasWrong] = useState<boolean | null>(null);
+  if (wasWrong === null && config.status === "ready") setWasWrong(problem !== null);
+  if (wasWrong !== true || problem === null) return null;
+  const show = () => {
+    part.current?.focus({ preventScroll: true });
+    part.current?.scrollIntoView();
+  };
+  return (
+    <p className="settings-problem">
+      config.toml {problem}, so its last change isn't in effect.{" "}
+      <Button variant="link" aria-label="Show config.toml" onPress={show}>
+        Show
+      </Button>
+    </p>
+  );
+}
+
 /** Reload, and what of config.toml doesn't count since the daemon last read it. */
-export function ConfigFile() {
+export function ConfigFile({ ref }: { readonly ref?: Ref<HTMLElement> }) {
+  const id = useId();
   const config = useConfigFile();
   const reload = useReloadConfig();
   const [reloaded, setReloaded] = useState<Reloaded | null>(null);
@@ -47,8 +73,10 @@ export function ConfigFile() {
   const came = reloaded === "pending" ? null : reloaded;
   const applied = came !== null && "applied" in came && came.applied && wrong === null;
   return (
-    <section className="settings-item">
-      <h2 ref={heading}>config.toml</h2>
+    <section ref={ref} tabIndex={-1} aria-labelledby={`${id}-name`} className="settings-item">
+      <h2 ref={heading} id={`${id}-name`}>
+        config.toml
+      </h2>
       <p>Bazhen reads config.toml when it starts and when you press Reload.</p>
       {read !== null && (
         <div className="settings-actions">
@@ -74,7 +102,7 @@ export function ConfigFile() {
       {read?.unused.includes("computers") === true && (
         <p>
           <code>[computers]</code> does nothing any more, so you can delete it. Messages with
-          another computer are turned on below, under Computers.
+          another computer are turned on above, under Computers.
         </p>
       )}
       <div role="status">{read !== null && <Standing config={read} applied={applied} />}</div>
@@ -96,24 +124,32 @@ function Standing({ config, applied }: { config: Config; applied: boolean }) {
   );
 }
 
+/** What is wrong with the file, after its name, or null: any of it kept the whole file from counting. */
+function problemOf({ unread, mistakeCount: count }: Config): string | null {
+  if (unread) return "can't be read";
+  if (count === 0) return null;
+  return count === 1 ? "has a mistake" : `has ${count} mistakes`;
+}
+
 /** Why the daemon applied nothing of the file when it last read it, if it didn't. */
-function wrongIn({ unread, mistakes, mistakeCount: count }: Config) {
+function wrongIn(config: Config) {
+  const { unread, mistakes, mistakeCount: count } = config;
+  const problem = problemOf(config);
+  if (problem === null) return null;
   if (unread) {
     return (
       <>
-        config.toml can't be read, so nothing changed. Run <code>bazhen config apply</code> to see
-        why.
+        config.toml {problem}, so nothing changed. Run <code>bazhen config apply</code> to see why.
       </>
     );
   }
-  if (count === 0) return null;
   const [first] = mistakes;
   const only = count === 1 && first !== undefined ? placeOf(first) : [];
   const at = only.map((place) => `${first?.line === null ? " in" : " on"} ${place}`);
   const where = count === 1 ? "" : listed(mistakes.flatMap(placeOf), count - mistakes.length);
   return (
     <>
-      config.toml has {count === 1 ? "a mistake" : `${count} mistakes`}
+      config.toml {problem}
       {at}, so nothing changed{where === "" ? "" : `: ${where}`}. Run{" "}
       <code>bazhen config check</code> to see what's wrong, then fix {count === 1 ? "it" : "them"}{" "}
       and press Reload.

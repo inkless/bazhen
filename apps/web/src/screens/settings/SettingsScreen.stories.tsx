@@ -12,6 +12,7 @@ import { WEEK } from "../../subjects/spending.fixture.ts";
 import { wireId } from "../../subjects/subjects.fixture.ts";
 import { FakeApp } from "../app.fixture.tsx";
 import { computerRow, computersBody, heldRow } from "../../subjects/computers.fixture.ts";
+import { configBody } from "../../subjects/config.fixture.ts";
 import { programRow, programsBody } from "../../subjects/programs.fixture.ts";
 import { serveSettings } from "./settings.fixture.ts";
 import { SettingsScreen } from "./SettingsScreen.tsx";
@@ -112,6 +113,11 @@ export const Unusable = () => (
 /** An old keys.toml still there, which is said under Terminal keys. */
 export const KeysFileLeft = () => (
   <Over bodies={{ keys: { fields: { problemCount: 0, keysFileLeft: true }, lists: {} } }} />
+);
+
+/** A mistake in config.toml, said at the head of the page with a way to its part. */
+export const ConfigMistake = () => (
+  <Over bodies={{ config: configBody([{ line: 12, setting: "memory.remind_at" }]) }} />
 );
 
 /** A program still to be let in, and the computers with messages on, as they stand in a browser. */
