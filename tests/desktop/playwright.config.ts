@@ -15,9 +15,14 @@ export default defineConfig<DesktopOptions>({
   // The two ways a Linux desktop shows a window; the app picks by the session it is started in.
   projects: [
     { name: "x11", use: { session: "x11" } },
-    // Its desktop has no keyboard, so no window there ever has the keys. What runs a real Bazhen is
-    // the same on both, and takes its time.
-    { name: "wayland", use: { session: "wayland" }, grepInvert: /@keyboard|@real/ },
+    // Its desktop has no keyboard, so no window there ever has the keys. What runs a real Bazhen, and
+    // the pages that set one up and start it, are the same on both and take their time: of those the
+    // first test alone runs here, by the way that ends in Bazhen's page.
+    {
+      name: "wayland",
+      use: { session: "wayland" },
+      grepInvert: /@keyboard|@real|setup\.spec\.ts (?!sets Bazhen up where there is none)/,
+    },
   ],
   webServer: [
     {

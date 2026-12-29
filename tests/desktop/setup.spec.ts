@@ -495,7 +495,8 @@ for (const [way, ask] of Object.entries(WAYS)) {
     // The app offered it a moment ago.
     await says(page, "Set up Bazhen");
     await desktop.daemon(server.origin);
-    for (const what of ["start", "open", "set-up", "set-up-linked"]) {
+    // First what was offered last: once a redirect was stopped, the app has offered something else.
+    for (const what of ["set-up", "set-up-linked", "start", "open"]) {
       const url = `bazhen-app:${what}`;
       const link = `<a href="${url}" target="_top">press</a>`;
       const asked: Asked = { url, link, sender: `/to/${encodeURIComponent(url)}` };
