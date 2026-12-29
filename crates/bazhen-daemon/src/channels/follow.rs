@@ -406,6 +406,13 @@ impl Follows {
         booted || moved
     }
 
+    /// Whether no follow runs or is due one, so none is on its way.
+    #[cfg(test)]
+    pub(crate) fn idle(&self) -> bool {
+        let state = self.state();
+        state.due.is_empty() && !state.follows.values().any(|follow| follow.running)
+    }
+
     /// The follow ends, unless the title changed since its last try began, in the same hold of
     /// the lock a change is told under, so none is lost: whether it ended.
     fn end(&self, agent: &AgentId) -> bool {

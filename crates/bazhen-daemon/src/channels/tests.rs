@@ -2125,6 +2125,14 @@ async fn applied_so_far(f: &Fixture, server: &mut Server) {
     .await;
 }
 
+/// Waits until each push a connection began, applied by now ([`applied_so_far`]), is over: it runs
+/// on a task of its own, and one that finds mail queued since asks Codex for the thread's turns.
+/// Only where it asks nothing yet, as its asking waits for the server's answer.
+async fn connection_pushed(f: &Fixture) {
+    let pushers = &f.shared.hooks.pushers;
+    until("the connection's push never ended", || pushers.idle()).await;
+}
+
 /// The agent bound to Codex thread [`THREAD`], its channel's connection up and the thread picked
 /// up, all of it applied, and running in a terminal of the fake runtime whose title names its
 /// thread: the server's side, the terminal, and its process's generation.
@@ -2159,6 +2167,7 @@ async fn up_on_thread_retrying(
     let (mut server, _) = f.pickup(&listener, &[]).await;
     rest_picked_up(f, &mut server).await;
     applied_so_far(f, &mut server).await;
+    connection_pushed(f).await;
     let found = f
         .shared
         .store
@@ -3036,9 +3045,7 @@ fn reads_no_title_and_moves_nothing_for_an_agent_no_longer_up() {
         let (mut server, terminal, generation) = up_on_thread(&f).await;
         set_now(&f, "state = 'exited'").await;
         titled(&f, &terminal, generation, OTHER);
-        tokio::time::timeout(Duration::from_secs(1), heard(&mut server))
-            .await
-            .ok()
+        follow_asks(&f, &mut server).await
     });
     assert_eq!(asked, None);
 }
@@ -3077,11 +3084,22 @@ fn dials_no_connection_for_a_move_while_none_is_up() {
     assert!(!dialed);
 }
 
+/// What the follow told of asks next, none once it has ended: it waits for the answer to all it
+/// asks, so it has nothing asked by then.
+async fn follow_asks(f: &Fixture, server: &mut Server) -> Option<Value> {
+    let follows = &f.shared.hooks.follows;
+    tokio::select! {
+        biased;
+        asked = heard(server) => Some(asked),
+        () = until("the follow never ended", || follows.idle()) => None,
+    }
+}
+
 /// Answers each `thread/list` of a follow's next try as a page with more after it: how many pages
-/// it asked, until it stopped, or a try after it began, asking from the start again.
-async fn paged(server: &mut Server) -> usize {
+/// it asked, until it ended, or a try after it began, asking from the start again.
+async fn paged(f: &Fixture, server: &mut Server) -> usize {
     let mut pages = 0;
-    while let Ok(asked) = tokio::time::timeout(Duration::from_millis(300), heard(server)).await {
+    while let Some(asked) = follow_asks(f, server).await {
         assert_eq!(asked["method"], "thread/list", "{asked}");
         if pages > 0 && asked["params"].get("cursor").is_none() {
             break;
@@ -3104,12 +3122,12 @@ fn gives_a_move_up_in_time_showing_it_untracked_letting_its_mail_go_and_forgetti
         mailed(&f, &f.agent).await;
         tokio::select! {
             () = following_through(&mut server, &[]) => {}
-            _ = within_wait(Duration::from_secs(3), || !queues.threads().is_empty()) => {}
+            () = until("its mail never went", || !queues.threads().is_empty()) => {}
         }
         let shown = detail(&f);
         // Forgotten by the harness too: the next try reads the list from its start again.
         titled(&f, &terminal, generation, OTHER);
-        (shown, queues.threads(), paged(&mut server).await)
+        (shown, queues.threads(), paged(&f, &mut server).await)
     });
     assert_eq!(
         after,
@@ -4731,6 +4749,7 @@ fn hands_an_agents_waiting_mail_over_before_codex_goes_on_with_it() {
         // Not up as the daemon connects, so that its mail still waits as it starts.
         set_now(&f, "state = 'starting'").await;
         let mut server = releasing_up(&f).await;
+        connection_pushed(&f).await;
         assert_eq!(queues.0.lock().unwrap().len(), 0, "pushed before it was up");
         comes_up(&f).await;
         turns_asked(&mut server, &[]).await;
