@@ -186,3 +186,11 @@ export function placedBy(query: string): (file: NamedFile) => Fit | undefined {
     return words.length > 1 ? byWords(path.toLowerCase(), folder) : undefined;
   };
 }
+
+/** Narrows a list of projects to choose from by what is typed over it. */
+export const PROJECT_FILTER = {
+  label: "Filter projects",
+  find: <T extends { readonly label: string }>(projects: readonly T[], typed: string) =>
+    foundByName(projects, typed, ({ label }) => label),
+  none: "No project matches.",
+};

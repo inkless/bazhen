@@ -26,8 +26,6 @@ export interface ProjectListProps<P> {
   /** The id of the one chosen now. */
   readonly current: string;
   readonly onChoose: (project: P) => void;
-  /** Whether a person can type at once. */
-  readonly isFilterFocused: boolean;
   /** What is said of a project under its name, and at the end of its row. */
   readonly under?: (project: P) => ReactNode;
   readonly aside?: (project: P) => ReactNode;
@@ -41,7 +39,6 @@ export function ProjectList<P extends { readonly id: string; readonly name: stri
   projects,
   current,
   onChoose,
-  isFilterFocused,
   under,
   aside,
 }: ProjectListProps<P>) {
@@ -69,7 +66,7 @@ export function ProjectList<P extends { readonly id: string; readonly name: stri
             if (filter === "") setHeight(list.current?.offsetHeight ?? 0);
             setFilter(typed);
           }}
-          {...(isFilterFocused && { autoFocus: true })}
+          autoFocus
         />
       </form>
       <div ref={list} style={{ minBlockSize: height }}>

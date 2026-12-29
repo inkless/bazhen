@@ -1193,13 +1193,31 @@ test("the start form keeps its size whatever it starts with", async ({ page }) =
 });
 
 test("the list of projects to switch to keeps its height as it is narrowed", async ({ page }) => {
-  await drawn(page, "project-switch--four", "light");
+  await drawn(page, "project-switcher--open", "light");
   const dialog = page.getByRole("dialog");
   const before = await dialog.boundingBox();
-  await dialog.getByRole("searchbox", { name: "Filter projects" }).fill("quince");
+  await dialog.getByRole("searchbox", { name: "Filter projects" }).fill("willow");
   await expect(dialog.getByRole("listitem")).toHaveCount(1);
   expect(await dialog.boundingBox()).toEqual(before);
 });
+
+for (const size of SIZES) {
+  test(`a page's list of projects keeps its size and place as it is narrowed, ${String(size.width)} wide`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(size);
+    await drawn(page, "project-switch--twenty", "light");
+    const filter = page.getByRole("combobox", { name: "Filter projects" });
+    const box = () => page.locator(".select-popover").boundingBox();
+    const before = await box();
+    await filter.fill("quince");
+    await expect(page.getByRole("option")).toHaveCount(1);
+    expect(await box()).toEqual(before);
+    await filter.fill("");
+    await expect(page.getByRole("option")).not.toHaveCount(1);
+    expect(await box()).toEqual(before);
+  });
+}
 
 test("a press outside closes the list and not the form under it", async ({ page }) => {
   await page.goto("/gallery.html?frame=select--filtered&scheme=light");

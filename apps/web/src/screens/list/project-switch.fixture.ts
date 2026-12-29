@@ -1,10 +1,10 @@
 import { act } from "react";
 
-const button = () => document.querySelector<HTMLElement>(".project-switcher > button");
-const rows = () => [...document.querySelectorAll<HTMLElement>("[role=dialog] .project-row")];
+const button = () => document.querySelector<HTMLElement>(".list-page-project button");
+const rows = () => [...document.querySelectorAll<HTMLElement>(".select-item")];
 
 /** The project a page's switch is at. */
-export const switchedTo = () => button()?.querySelector(".project-switcher-name")?.textContent;
+export const switchedTo = () => button()?.textContent.replace("Project: ", "");
 
 /** Opens a page's switch of projects, and answers the names it offers. */
 export function openSwitch(): string[] {

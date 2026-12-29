@@ -124,12 +124,7 @@ export function TaskBoard({
       data-search="wide"
       choice={
         <>
-          <ProjectSwitch
-            title="Show tasks of"
-            projects={projects}
-            selected={project ?? EVERY.id}
-            onSelect={pick}
-          />
+          <ProjectSwitch projects={projects} selected={project ?? EVERY.id} onSelect={pick} />
           <div className="list-page-choices">
             <Select
               label="State"

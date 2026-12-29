@@ -31,7 +31,6 @@ function Shown({ names, selected = EVERY.id, isOpen }: ShownProps) {
           sections="Folders of the notebook"
           choice={
             <ProjectSwitch
-              title="Show files of"
               projects={names.map((name) => ({ id: name, name }))}
               selected={selected}
               onSelect={() => undefined}
@@ -49,7 +48,7 @@ function Shown({ names, selected = EVERY.id, isOpen }: ShownProps) {
   if (isOpen === undefined) return page;
   const name = selected === EVERY.id ? "All projects" : selected;
   return (
-    <Pressed names={[`Project: ${name}`]} until="[role=dialog]:focus-within">
+    <Pressed names={[`Project: ${name}`]} until=".select-filter input:focus">
       {page}
     </Pressed>
   );
@@ -58,7 +57,7 @@ function Shown({ names, selected = EVERY.id, isOpen }: ShownProps) {
 /** Four projects to choose from. */
 export const Four = () => <Shown names={FOUR} isOpen />;
 
-/** Twenty, which scroll in the dialog, one of a name longer than its row. */
+/** Twenty, which scroll in the list, one of a name longer than its row. */
 export const Twenty = () => <Shown names={TWENTY} isOpen />;
 
 /** A name too long for the head is cut there. */

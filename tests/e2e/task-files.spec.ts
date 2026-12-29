@@ -63,8 +63,8 @@ async function showAllProjects(page: Page) {
     .getByRole("region", { name: "Notebook" })
     .getByRole("button", { name: /^Project: / })
     .click();
-  const choices = page.getByRole("dialog", { name: "Show files of" });
-  await choices.getByRole("button", { name: "All projects" }).click();
+  const choices = page.getByRole("listbox");
+  await choices.getByRole("option", { name: "All projects" }).click();
   await expect(choices).toHaveCount(0);
 }
 
