@@ -11,7 +11,7 @@ Run many coding agents at once on your own computer, and see in one place which 
   from any device.
 - **They keep working** when you close the page, and when Bazhen itself restarts.
 
-Homepage: <https://bazhen.guangda.me/>
+Homepage: <https://bazhen.dev/>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/agent-dark.webp">
