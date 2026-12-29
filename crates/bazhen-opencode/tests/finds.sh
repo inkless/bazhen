@@ -5,11 +5,21 @@ cd "$1" || exit 1
 echo asked >>asked
 if [ -e alone ] && ! mkdir connecting 2>/dev/null; then
   echo 'another one is connecting' >&2
+  touch refused
   exit 1
 fi
-if [ -e slow ]; then
+if [ -e holds ]; then
   echo 'signing in' >&2
-  sleep 0.5
+  # Until another has asked too, and was refused where only one may connect. The test's folder goes
+  # when the test ends, and this with it.
+  while [ -e "$1/holds" ]; do
+    if [ -e alone ]; then
+      [ -e refused ] && break
+    elif [ "$(wc -l <asked)" -gt 1 ]; then
+      break
+    fi
+    sleep 0.05
+  done
 fi
 rmdir connecting 2>/dev/null
 [ -e words ] && cat words >&2
