@@ -29,7 +29,7 @@ use crate::doctor::Settled;
 use crate::former_folder;
 use crate::guard::{self, Allowlists};
 use crate::layer::{self, Launcher, Layer, Routes};
-use crate::lock::{Claim, Lock, claim};
+use crate::lock::{Claim, InUse, Lock, claim, claim_folder};
 use crate::port;
 use crate::private_dir::ensure_private_dir;
 use crate::probe::{probe, silence};
@@ -145,8 +145,45 @@ pub(crate) enum Refused {
         .lock.display()
     )]
     Held { lock: PathBuf, socket: String },
+    #[error("{}", in_use(.folder, .by))]
+    InUse { folder: String, by: InUse },
     #[error("{0}")]
     Said(String),
+}
+
+/// Why bazhen won't start on the data folder `folder`, and what the person can do about it. The
+/// Bazhen there has another socket than this start's, so what reaches it names that.
+fn in_use(folder: &str, by: &InUse) -> String {
+    let used = format!("bazhen won't start: another Bazhen uses the data folder {folder}");
+    let reach = |socket: &str, verb: &str| {
+        format!(
+            "BAZHEN_SOCKET={} bazhen {verb}",
+            crate::harnesses::word(socket)
+        )
+    };
+    match by {
+        InUse::Running { socket } => format!(
+            "{used}. It has a socket of its own, so a plain `bazhen stop` may not reach it. To stop \
+             it: {}",
+            reach(socket, "stop")
+        ),
+        InUse::Held {
+            socket: Some(socket),
+        } => format!(
+            "{used}, and doesn't answer: it may be starting, stopping or stuck. Try again in a \
+             moment. To see how it is: {}. If that still says it isn't running, its socket was \
+             removed: end its `bazhen-daemon` process, then start again. Its agents and shells keep \
+             running, and a start with the same socket finds them",
+            reach(socket, "doctor")
+        ),
+        InUse::Held { socket: None } => format!(
+            "{used}, and doesn't say on which socket: it may be starting or stopping, or it couldn't \
+             write that down. Try again in a moment"
+        ),
+        InUse::Io(err) => {
+            format!("bazhen won't start: it can't lock the data folder {folder}: {err}")
+        }
+    }
 }
 
 /// Runs the daemon until it is stopped.
@@ -161,9 +198,9 @@ pub(crate) fn serve(startup: &Startup) -> ExitCode {
         .map(say_how_sigchld_was_kept)
         .map_err(|e| Refused::Said(format!("bazhen can't keep its exited children: {e}")))
         .and_then(|()| hold(startup, LOCK_WAIT))
-        .and_then(|lock| {
+        .and_then(|locks| {
             let reason = run(startup, serving);
-            drop(lock);
+            drop(locks);
             reason
         });
     match served {
@@ -206,9 +243,23 @@ impl Refused {
     }
 }
 
-/// Makes this start the only one on its home: its directories, a private `run`, and the start-up
-/// lock, with no daemon on the socket.
-fn hold(startup: &Startup, wait: Duration) -> Result<Lock, Refused> {
+/// The locks a daemon holds, let go in the order they stand here: the socket's last, as `bazhen
+/// stop` waits for that one alone.
+#[derive(Debug)]
+struct Locks {
+    _folder: Lock,
+    _socket: Lock,
+}
+
+/// The lock file in the data folder, never removed, as the one beside the socket isn't. The lock is
+/// the file's, by whatever path the folder is reached.
+fn folder_lock(startup: &Startup) -> PathBuf {
+    Path::new(&startup.paths.data).join("bazhen.lock")
+}
+
+/// Makes this start the only one on its home: its directories, a private `run`, the lock beside the
+/// socket, with no daemon on that, then the data folder's.
+fn hold(startup: &Startup, wait: Duration) -> Result<Locks, Refused> {
     let p = &startup.paths;
     for dir in [&p.config, &p.data, &p.state, &p.cache] {
         std::fs::create_dir_all(dir)
@@ -220,7 +271,7 @@ fn hold(startup: &Startup, wait: Duration) -> Result<Lock, Refused> {
     let socket = Path::new(&p.socket);
     let lock_file = lock_of(socket);
     Step::Lock.begins();
-    claim(&lock_file, wait, || probe(socket)).map_err(|claimed| match claimed {
+    let on_socket = claim(&lock_file, wait, || probe(socket)).map_err(|claimed| match claimed {
         Claim::Running => Refused::Running(p.socket.clone()),
         Claim::Silent { seen } => Refused::Silent {
             socket: p.socket.clone(),
@@ -233,6 +284,17 @@ fn hold(startup: &Startup, wait: Duration) -> Result<Lock, Refused> {
         Claim::Io(err) => {
             Refused::Said(format!("bazhen can't lock {}: {err}", lock_file.display()))
         }
+    })?;
+    // A killed daemon's two locks go one after the other, so this one is waited for too.
+    let folder = claim_folder(&folder_lock(startup), &p.socket, wait, probe).map_err(|by| {
+        Refused::InUse {
+            folder: p.data.clone(),
+            by,
+        }
+    })?;
+    Ok(Locks {
+        _folder: folder,
+        _socket: on_socket,
     })
 }
 
@@ -240,7 +302,7 @@ fn database(startup: &Startup) -> PathBuf {
     Path::new(&startup.paths.data).join("bazhen.db")
 }
 
-/// What the daemon serves from, under the lock [`hold`] took: the notebook's folder, moved from its
+/// What the daemon serves from, under the locks [`hold`] took: the notebook's folder, moved from its
 /// former place, and the store, migrated, on its writer thread.
 fn open(startup: &Startup) -> Result<(Writer, writer::Thread), Refused> {
     let p = &startup.paths;
@@ -1167,13 +1229,13 @@ mod tests {
     use super::*;
     use crate::testing::{TempDir, runtime};
 
-    /// The lock and the store a start has once it has its port.
+    /// The locks and the store a start has once it has its port.
     fn prepare(
         startup: &Startup,
         wait: Duration,
-    ) -> Result<(Lock, (Writer, writer::Thread)), Refused> {
-        let lock = hold(startup, wait)?;
-        Ok((lock, open(startup)?))
+    ) -> Result<(Locks, (Writer, writer::Thread)), Refused> {
+        let locks = hold(startup, wait)?;
+        Ok((locks, open(startup)?))
     }
 
     async fn bind_http(startup: &Startup) -> TcpListener {
@@ -3291,6 +3353,135 @@ mod tests {
         assert!(!Path::new(&startup.paths.data).join("bazhen.db").exists());
     }
 
+    /// The names of what is in `dir`, sorted.
+    fn listed(dir: &str) -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    }
+
+    /// `startup` with its data folder at `data`.
+    fn on_data(mut startup: Startup, data: &Path) -> Startup {
+        startup.paths.data = data.to_string_lossy().into_owned();
+        startup.paths.notebook = data.join("notebook").to_string_lossy().into_owned();
+        startup
+    }
+
+    #[test]
+    fn a_start_on_another_socket_refuses_a_data_folder_in_use_and_changes_nothing_in_it() {
+        let [home, other] = ["folder-first", "folder-second"].map(TempDir::new);
+        let first = startup(home.path());
+        let data = first.paths.data.clone();
+        let locks = hold(&first, QUICK.drain).unwrap();
+        // What a start that opens the folder would move, and make anew.
+        std::fs::create_dir(Path::new(&data).join("bank")).unwrap();
+        std::fs::write(Path::new(&data).join("bank/plan.md"), "kept").unwrap();
+        let before = listed(&data);
+        let second = on_data(startup(other.path()), Path::new(&data));
+        let refused = prepare(&second, QUICK.drain).map(|_| ());
+        let after = listed(&data);
+        // The refused start keeps neither lock: it starts once the first has let go of the folder.
+        drop(locks);
+        let started = prepare(&second, QUICK.drain).map(|_| ());
+        assert!(
+            matches!(&refused, Err(Refused::InUse { folder: named, .. }) if *named == data),
+            "{refused:?}"
+        );
+        assert_eq!(before, ["bank", "bazhen.lock"]);
+        assert_eq!(after, before);
+        assert!(!Path::new(&second.paths.state).join("port").exists());
+        assert!(started.is_ok(), "{started:?}");
+    }
+
+    #[test]
+    fn a_data_folder_reached_through_a_link_is_the_folder_it_links_to() {
+        let [home, other] = ["folder-real", "folder-link"].map(TempDir::new);
+        let first = startup(home.path());
+        let _locks = hold(&first, QUICK.drain).unwrap();
+        let link = other.path().join("linked");
+        std::os::unix::fs::symlink(&first.paths.data, &link).unwrap();
+        let second = on_data(startup(other.path()), &link);
+        let refused = prepare(&second, QUICK.drain).map(|_| ());
+        assert!(
+            matches!(&refused, Err(Refused::InUse { .. })),
+            "{refused:?}"
+        );
+        assert_eq!(listed(&first.paths.data), ["bazhen.lock"]);
+    }
+
+    #[test]
+    fn says_which_folder_is_in_use_and_what_reaches_the_bazhen_there_as_a_shell_takes_it() {
+        let said = |by| {
+            Refused::InUse {
+                folder: "/d".to_owned(),
+                by,
+            }
+            .to_string()
+        };
+        let socket = "/run/it's $me/bazhen.sock".to_owned();
+        assert_eq!(
+            [
+                said(InUse::Running {
+                    socket: socket.clone()
+                }),
+                said(InUse::Held {
+                    socket: Some(socket)
+                }),
+                said(InUse::Held { socket: None }),
+                said(InUse::Io(rustix::io::Errno::NOTSUP.into())),
+            ],
+            [
+                r"bazhen won't start: another Bazhen uses the data folder /d. It has a socket of its own, so a plain `bazhen stop` may not reach it. To stop it: BAZHEN_SOCKET='/run/it'\''s $me/bazhen.sock' bazhen stop".to_owned(),
+                r"bazhen won't start: another Bazhen uses the data folder /d, and doesn't answer: it may be starting, stopping or stuck. Try again in a moment. To see how it is: BAZHEN_SOCKET='/run/it'\''s $me/bazhen.sock' bazhen doctor. If that still says it isn't running, its socket was removed: end its `bazhen-daemon` process, then start again. Its agents and shells keep running, and a start with the same socket finds them".to_owned(),
+                "bazhen won't start: another Bazhen uses the data folder /d, and doesn't say on which socket: it may be starting or stopping, or it couldn't write that down. Try again in a moment".to_owned(),
+                format!(
+                    "bazhen won't start: it can't lock the data folder /d: {}",
+                    std::io::Error::from(rustix::io::Errno::NOTSUP)
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_start_beside_a_daemon_whose_socket_was_removed_says_to_end_its_process() {
+        let home = TempDir::new("folder-socketless");
+        let startup = startup(home.path());
+        let _locks = hold(&startup, QUICK.drain).unwrap();
+        // The lock beside the socket goes with it, so the next start takes one of its own there.
+        std::fs::remove_dir_all(&startup.paths.run).unwrap();
+        let refused = prepare(&startup, QUICK.drain).map(|_| ());
+        let said = refused.map_err(|err| err.to_string()).unwrap_err();
+        let (_, helps) = said.split_once("To see how it is: ").unwrap_or_default();
+        assert_eq!(
+            helps,
+            format!(
+                "BAZHEN_SOCKET='{}' bazhen doctor. If that still says it isn't running, its socket \
+                 was removed: end its `bazhen-daemon` process, then start again. Its agents and \
+                 shells keep running, and a start with the same socket finds them",
+                startup.paths.socket
+            ),
+            "{said}"
+        );
+    }
+
+    #[test]
+    fn refuses_a_data_folder_it_cant_lock_naming_it_and_makes_no_database() {
+        let home = TempDir::new("folder-unlockable");
+        let startup = startup(home.path());
+        std::fs::create_dir_all(folder_lock(&startup)).unwrap();
+        let refused = prepare(&startup, QUICK.drain).map(|_| ());
+        let said = refused.map_err(|err| err.to_string()).unwrap_err();
+        let names = format!(
+            "bazhen won't start: it can't lock the data folder {}: ",
+            startup.paths.data
+        );
+        assert!(said.starts_with(&names), "{said}");
+        assert_eq!(listed(&startup.paths.data), ["bazhen.lock"]);
+    }
+
     #[test]
     fn exits_75_only_when_another_daemon_held_the_lock_and_1_for_every_other_refusal() {
         let refused = [
@@ -3303,12 +3494,17 @@ mod tests {
                 socket: "bazhen.sock".to_owned(),
                 seen: "timed out".to_owned(),
             },
+            Refused::InUse {
+                folder: "data".to_owned(),
+                by: InUse::Held { socket: None },
+            },
             Refused::Said("bazhen can't listen".to_owned()),
         ];
         assert_eq!(
             refused.map(|r| r.exit_code()),
             [
                 ExitCode::from(75),
+                ExitCode::FAILURE,
                 ExitCode::FAILURE,
                 ExitCode::FAILURE,
                 ExitCode::FAILURE

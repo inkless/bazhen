@@ -12,7 +12,7 @@ use crate::env::Env;
 use crate::pairing::random_bytes;
 
 /// One shell word, whatever the string holds.
-fn word(text: &str) -> String {
+pub(crate) fn word(text: &str) -> String {
     format!("'{}'", text.replace('\'', "'\\''"))
 }
 

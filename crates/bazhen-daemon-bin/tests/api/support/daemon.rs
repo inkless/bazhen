@@ -219,6 +219,36 @@ impl Daemon {
         Ok(daemon)
     }
 
+    /// As `by_cli`, placed by the XDG variables, and macOS's `TMPDIR`, with no `BAZHEN_HOME`: its
+    /// socket in a folder of its own, whose name a shell must have quoted, and its data folder
+    /// `sharing`'s, else one of its own.
+    pub(crate) fn by_cli_on_xdg(sharing: Option<&Self>) -> Res<Self> {
+        let mut daemon = Self::by_cli("")?;
+        let runtime = daemon.home.join("run time");
+        DirBuilder::new().mode(0o700).create(&runtime)?;
+        // Where the clients of a test look for the socket.
+        std::os::unix::fs::symlink(runtime.join("bazhen"), daemon.home.join("run"))?;
+        let share = sharing
+            .map_or(&daemon.home, |other| &other.home)
+            .join("share");
+        daemon.env.retain(|(name, _)| name != "BAZHEN_HOME");
+        daemon.env.extend(
+            [
+                ("XDG_RUNTIME_DIR", &runtime),
+                ("TMPDIR", &runtime),
+                ("XDG_DATA_HOME", &share),
+            ]
+            .map(|(name, at)| (name.to_owned(), at.display().to_string())),
+        );
+        Ok(daemon)
+    }
+
+    /// Has this daemon, not yet started, find `other`'s data folder at its own, through a link.
+    pub(crate) fn link_data_of(&self, other: &Self) -> Res<()> {
+        std::os::unix::fs::symlink(other.home.join("data"), self.home.join("data"))?;
+        Ok(())
+    }
+
     /// As `start`, keeping each shell's last line to type back at a restart, with `$SHELL` a
     /// `kind` shell on the rc `rc` makes (see `RcShell::write`).
     #[cfg(target_os = "linux")]

@@ -1,14 +1,17 @@
-//! The start-up lock: an exclusive `flock` on a file beside the socket, held for the daemon's
-//! whole life. A daemon holds it while it starts, serves, drains and is stuck, so start-up never
-//! takes over a socket whose daemon lives, whatever a probe of the socket says. On macOS a stuck
-//! daemon's full backlog refuses a connect as a stale socket does, and two starts can both probe
-//! before either binds; only the lock tells those apart.
+//! The start-up locks, each an exclusive `flock` on a file, held for the daemon's whole life: one
+//! beside the socket, then one in the data folder, as daemons on two sockets may share that. The
+//! first tells whether a daemon is there. A daemon holds it while it starts, serves, drains and is
+//! stuck, so start-up never takes over a socket whose daemon lives, whatever a probe of the socket
+//! says. On macOS a stuck daemon's full backlog refuses a connect as a stale socket does, and two
+//! starts can both probe before either binds; only the lock tells those apart.
 
 use std::fs::{File, OpenOptions};
+use std::io::Write as _;
 use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+use bazhen_client::read_regular;
 use rustix::fs::{FlockOperation, flock};
 use rustix::io::Errno;
 
@@ -16,12 +19,14 @@ use crate::probe::Answer;
 
 /// How often a start waits on a lock another daemon holds.
 const RETRY: Duration = Duration::from_millis(100);
+/// More than a socket's path and a newline take.
+const NAME_MAX: u64 = 1024;
 
 /// The lock, held until it is dropped or the process ends, however it ends. The file is
 /// close-on-exec, so no child, a holder that outlives the daemon included, keeps it held.
 #[derive(Debug)]
 pub(crate) struct Lock {
-    _file: File,
+    file: File,
 }
 
 /// Why a start didn't get the lock, or got it over a socket something else still holds.
@@ -57,7 +62,7 @@ pub(crate) fn try_lock(path: &Path) -> std::io::Result<Option<Lock>> {
 /// another start, which a lock on the old one wouldn't hold off.
 fn lock_opened(file: File, path: &Path) -> std::io::Result<Option<Lock>> {
     match flock(&file, FlockOperation::NonBlockingLockExclusive) {
-        Ok(()) if same_file(&file, path)? => Ok(Some(Lock { _file: file })),
+        Ok(()) if same_file(&file, path)? => Ok(Some(Lock { file })),
         Ok(()) | Err(Errno::WOULDBLOCK) => Ok(None),
         Err(err) => Err(err.into()),
     }
@@ -73,33 +78,118 @@ fn same_file(file: &File, path: &Path) -> std::io::Result<bool> {
     }
 }
 
-/// The lock at `path`, taken only where nothing answers `probe`. While another daemon holds it,
-/// silently, it may be starting, or stopping: it removes its socket before it stops listening, and
-/// holds the lock to the end. So the lock is tried again for up to `wait` before the start gives
-/// up.
+/// How a wait for a lock ended.
+enum Waited {
+    Locked(Lock),
+    /// Another daemon holds it, and answers.
+    Answered,
+    /// Another daemon held it throughout, and never answered.
+    Held,
+}
+
+/// Tries the lock at `path` again for up to `wait` while another daemon holds it and doesn't
+/// answer, as `answers` says: it may be starting, or stopping, as it removes its socket before it
+/// stops listening, and holds its locks to the end.
+fn wait_for(
+    path: &Path,
+    wait: Duration,
+    mut answers: impl FnMut() -> bool,
+) -> std::io::Result<Waited> {
+    let begun = Instant::now();
+    loop {
+        if let Some(lock) = try_lock(path)? {
+            return Ok(Waited::Locked(lock));
+        }
+        if answers() {
+            return Ok(Waited::Answered);
+        }
+        if begun.elapsed() >= wait {
+            return Ok(Waited::Held);
+        }
+        std::thread::sleep(RETRY);
+    }
+}
+
+/// The lock beside the socket, at `path`, taken only where nothing answers `probe`, and waited for
+/// for up to `wait` while a daemon that doesn't answer holds it.
 pub(crate) fn claim(
     path: &Path,
     wait: Duration,
     mut probe: impl FnMut() -> Answer,
 ) -> Result<Lock, Claim> {
-    let begun = Instant::now();
-    loop {
-        if let Some(lock) = try_lock(path)? {
-            // A daemon of a build without the lock, or one whose lock file someone removed.
-            return match probe() {
-                Answer::Nothing => Ok(lock),
-                Answer::Silent { seen } => Err(Claim::Silent { seen }),
-                Answer::Daemon { .. } => Err(Claim::Running),
-            };
-        }
-        if matches!(probe(), Answer::Daemon { .. }) {
-            return Err(Claim::Running);
-        }
-        if begun.elapsed() >= wait {
-            return Err(Claim::Held);
-        }
-        std::thread::sleep(RETRY);
+    match wait_for(path, wait, || matches!(probe(), Answer::Daemon { .. }))? {
+        // A daemon of a build without the lock, or one whose lock file someone removed.
+        Waited::Locked(lock) => match probe() {
+            Answer::Nothing => Ok(lock),
+            Answer::Silent { seen } => Err(Claim::Silent { seen }),
+            Answer::Daemon { .. } => Err(Claim::Running),
+        },
+        Waited::Answered => Err(Claim::Running),
+        Waited::Held => Err(Claim::Held),
     }
+}
+
+/// Why a start didn't get the data folder's lock.
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum InUse {
+    /// The daemon on `socket` holds it, and answers there.
+    #[error("the daemon on {socket} answers")]
+    Running { socket: String },
+    /// A daemon held it throughout the wait without answering, on `socket` where it said one.
+    #[error("held")]
+    Held { socket: Option<String> },
+    #[error("{0}")]
+    Io(#[from] std::io::Error),
+}
+
+/// The data folder's lock, at `path`, for the daemon on `socket`, which it then names in the file:
+/// a start on another socket finds it there, and says it. While another daemon holds the lock
+/// without answering, it is waited for for up to `wait`.
+pub(crate) fn claim_folder(
+    path: &Path,
+    socket: &str,
+    wait: Duration,
+    mut probe: impl FnMut(&Path) -> Answer,
+) -> Result<Lock, InUse> {
+    let mut answering = None;
+    let waited = wait_for(path, wait, || {
+        answering = named_in(path).filter(|named| {
+            matches!(probe(Path::new(named)), Answer::Daemon { .. })
+                // Until its holder has named its own, the file names the socket of the one before,
+                // where a daemon on another folder may answer by now.
+                && named_in(path).as_ref() == Some(named)
+        });
+        answering.is_some()
+    })?;
+    match (waited, answering) {
+        (Waited::Locked(lock), _) => {
+            name(&lock.file, socket);
+            Ok(lock)
+        }
+        (Waited::Answered, Some(socket)) => Err(InUse::Running { socket }),
+        (Waited::Answered | Waited::Held, _) => Err(InUse::Held {
+            socket: named_in(path),
+        }),
+    }
+}
+
+/// Writes `socket` as the whole of `file`, or nothing where it can't: the lock holds without it.
+fn name(mut file: &File, socket: &str) {
+    let named = file
+        .set_len(0)
+        .and_then(|()| file.write_all(format!("{socket}\n").as_bytes()));
+    if let Err(err) = named {
+        tracing::warn!("bazhen: can't name its socket in the data folder's lock: {err}");
+        let _ = file.set_len(0);
+    }
+}
+
+/// The socket the file at `path` names, if it holds the whole of one the CLI can be given.
+fn named_in(path: &Path) -> Option<String> {
+    let bytes = read_regular(path, NAME_MAX).ok()?;
+    let socket = std::str::from_utf8(&bytes).ok()?.strip_suffix('\n')?;
+    let whole = socket.starts_with('/') && !socket.chars().any(char::is_control);
+    whole.then(|| socket.to_owned())
 }
 
 #[cfg(test)]
@@ -249,5 +339,97 @@ mod tests {
             on_the_new.is_some(),
             "the lock on the old file wasn't let go"
         );
+    }
+
+    /// A data folder's lock held by the daemon on `socket`.
+    fn folder_held_by(path: &Path, socket: &str) -> Lock {
+        claim_folder(path, socket, QUICK, |_| Answer::Nothing).unwrap()
+    }
+
+    #[test]
+    fn a_folder_whose_daemon_answers_is_refused_at_once_naming_its_socket() {
+        let dir = TempDir::new("folder-running");
+        let path = dir.path().join("bazhen.lock");
+        std::fs::write(&path, "/run/a/much/longer/one/before/bazhen.sock\n").unwrap();
+        let _held = folder_held_by(&path, "/run/first.sock");
+        let begun = Instant::now();
+        let mut asked = Vec::new();
+        let claimed = claim_folder(&path, "/run/second.sock", Duration::from_secs(5), |at| {
+            asked.push(at.to_owned());
+            daemon()
+        });
+        assert!(
+            matches!(&claimed, Err(InUse::Running { socket }) if socket == "/run/first.sock"),
+            "{claimed:?}"
+        );
+        assert_eq!(asked, [Path::new("/run/first.sock")]);
+        assert!(begun.elapsed() < Duration::from_secs(1));
+    }
+
+    #[test]
+    fn a_folder_whose_daemon_never_answers_is_given_up_on_after_the_wait_naming_its_socket() {
+        let dir = TempDir::new("folder-held");
+        let path = dir.path().join("bazhen.lock");
+        let _held = folder_held_by(&path, "/run/first.sock");
+        let begun = Instant::now();
+        let claimed = claim_folder(&path, "/run/second.sock", QUICK, |_| Answer::Nothing);
+        let took = begun.elapsed();
+        assert!(
+            matches!(&claimed, Err(InUse::Held { socket: Some(socket) }) if socket == "/run/first.sock"),
+            "{claimed:?}"
+        );
+        assert!(took >= QUICK && took < QUICK * 3, "{took:?}");
+    }
+
+    #[test]
+    fn a_folder_let_go_during_the_wait_is_taken_and_then_names_the_new_socket() {
+        let dir = TempDir::new("folder-released");
+        let path = dir.path().join("bazhen.lock");
+        let held = folder_held_by(&path, "/run/first.sock");
+        let letting_go = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(150));
+            drop(held);
+        });
+        let claimed = claim_folder(&path, "/run/2.sock", Duration::from_secs(5), |_| {
+            Answer::Nothing
+        });
+        letting_go.join().unwrap();
+        assert!(claimed.is_ok(), "{claimed:?}");
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "/run/2.sock\n");
+    }
+
+    #[test]
+    fn names_no_daemon_that_answers_where_the_folders_holder_was_yet_to_name_its_own() {
+        let dir = TempDir::new("folder-renamed");
+        let path = dir.path().join("bazhen.lock");
+        let _held = folder_held_by(&path, "/run/before.sock");
+        // The holder names its own socket while the one before, now another folder's, is asked.
+        let claimed = claim_folder(&path, "/run/second.sock", QUICK, |at| {
+            if at == Path::new("/run/before.sock") {
+                std::fs::write(&path, "/run/holder.sock\n").unwrap();
+                daemon()
+            } else {
+                Answer::Nothing
+            }
+        });
+        assert!(
+            matches!(&claimed, Err(InUse::Held { socket: Some(socket) }) if socket == "/run/holder.sock"),
+            "{claimed:?}"
+        );
+    }
+
+    #[test]
+    fn asks_no_socket_a_folders_lock_names_only_in_part_or_as_no_shell_should_be_given() {
+        let dir = TempDir::new("folder-unnamed");
+        let path = dir.path().join("bazhen.lock");
+        let _held = try_lock(&path).unwrap().unwrap();
+        for named in ["", "/run/ba", "bazhen.sock\n", "/run/a\u{1b}[2J.sock\n"] {
+            std::fs::write(&path, named).unwrap();
+            let claimed = claim_folder(&path, "/run/second.sock", Duration::ZERO, |_| daemon());
+            assert!(
+                matches!(claimed, Err(InUse::Held { socket: None })),
+                "{named:?}: {claimed:?}"
+            );
+        }
     }
 }

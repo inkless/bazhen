@@ -11,6 +11,12 @@
 Bazhen follows XDG, so your `XDG_*` variables move these. `BAZHEN_HOME` puts everything in one folder, as a
 second Bazhen beside the first. `BAZHEN_NOTEBOOK` moves the notebook alone.
 
+One Bazhen runs on a data folder at a time. It holds a lock there, `bazhen.lock`, for as long as it runs. A
+second start on that folder, also through a link or with its socket elsewhere, refuses and changes nothing in
+it. Where the first answers, it prints the command that stops it. The lock ends with its process, so nothing is
+left to clean up after a crash. Don't remove or replace `bazhen.lock` while Bazhen runs. A program that copies
+or reads the folder isn't held up by it.
+
 Where the socket's path would be too long, the folder is `/tmp/bazhen-<uid>-<hash>`, and for terminals'
 sockets alone `/tmp/bazhen-holders-<uid>-<hash>/holders`.
 
