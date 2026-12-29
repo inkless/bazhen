@@ -1,6 +1,7 @@
-.other-computers {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-8);
+.other-computers-away {
+  color: var(--color-tone-danger-fg);
+}
+
+.other-computers-away::after {
+  content: " · ";
 }

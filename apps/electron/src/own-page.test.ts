@@ -5,14 +5,10 @@ const htmlOf = (url: string) => decodeURIComponent(url.slice(url.indexOf(",") + 
 const rule = (html: string) => /default-src 'none'; .*?form-action [^"]*/.exec(html)?.[0];
 
 describe("a page of the app's own", () => {
-  it("runs no script, and sends a form to the app alone, where it has one", () => {
-    expect([
-      rule(htmlOf(ownPage("", ""))),
-      rule(htmlOf(ownPage("", "", { hasForm: true }))),
-    ]).toEqual([
+  it("runs no script, loads nothing and sends no form", () => {
+    expect(rule(htmlOf(ownPage("", "")))).toBe(
       "default-src 'none'; style-src 'unsafe-inline'; font-src data:; form-action 'none'",
-      "default-src 'none'; style-src 'unsafe-inline'; font-src data:; form-action bazhen-app:",
-    ]);
+    );
   });
 
   it("is told from every other", () => {

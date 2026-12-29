@@ -4,7 +4,7 @@ import { askedBy } from "./own-page.ts";
 
 /**
  * A view of the app's own, on `page`, one that `ownPage` made. It keeps nothing and loads nothing,
- * and what a link or the form in it asks for is `hears`'s.
+ * and what a link in it asks for is `hears`'s.
  */
 export function ownView(page: string, hears: (what: string, fields: URLSearchParams) => void) {
   const view = new WebContentsView({
@@ -48,14 +48,10 @@ export function ownView(page: string, hears: (what: string, fields: URLSearchPar
       document.head.append(rules);
     }`);
   let isLoaded = false;
-  /** What is to have the focus once the page is there. */
-  let wanted: string | null = null;
-  const focus = (id: string) => run(`document.getElementById(${JSON.stringify(id)})?.focus()`);
   webContents.on("did-finish-load", () => {
     isLoaded = true;
     dress();
     put();
-    if (wanted !== null) focus(wanted);
   });
   webContents.loadURL(page).catch(() => undefined);
   return {
@@ -69,10 +65,6 @@ export function ownView(page: string, hears: (what: string, fields: URLSearchPar
       if (next === rules) return;
       rules = next;
       if (isLoaded) dress();
-    },
-    focus(id: string) {
-      if (isLoaded) focus(id);
-      else wanted = id;
     },
     /** Has nothing in it focused, so that no key does anything there. */
     blur: () => run("document.activeElement?.blur()"),

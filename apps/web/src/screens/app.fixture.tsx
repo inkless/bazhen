@@ -1,3 +1,5 @@
+import { appComputers } from "../host/app-computers.ts";
+import type { DesktopBridge } from "../host/desktop-bridge.ts";
 import type { PresetDefinition } from "@bazhen/protocol/web";
 import { type ReactNode, useState } from "react";
 import { HostContext } from "../host/hooks.ts";
@@ -18,6 +20,8 @@ export interface FakeAppProps {
   readonly permission?: NotifyPermission;
   /** What the page is in; a browser unless given. */
   readonly where?: Host["platform"]["host"];
+  /** The desktop app's bridge, on the page of the computer it runs on; none unless given. */
+  readonly bridge?: DesktopBridge;
   /** Why the daemon refuses this browser; it is let in unless given. */
   readonly unpaired?: Unpaired;
   readonly children: ReactNode;
@@ -33,13 +37,15 @@ export function FakeApp({
   presets,
   permission,
   where,
+  bridge,
   unpaired,
   children,
 }: FakeAppProps) {
   const [app] = useState(() => {
     const subjects = fakeSubjects(answer, serve, true, presets);
     if (unpaired !== undefined) subjects.unpair(unpaired);
-    return { host: fakeHost(permission, where).host, subjects };
+    const computers = bridge === undefined ? null : appComputers(bridge);
+    return { host: { ...fakeHost(permission, where).host, computers }, subjects };
   });
   const { Provide } = app.subjects;
   return (

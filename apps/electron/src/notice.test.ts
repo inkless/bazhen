@@ -22,6 +22,16 @@ describe("noticePage", () => {
   });
 });
 
+describe("the notice in place of the dialog for a computer", () => {
+  it("says where computers are added and edited, to who asked for that alone", () => {
+    const says = "<p>Computers are added and edited in its Settings.</p>";
+    expect([
+      htmlOf(noticePage("absent")).includes(says),
+      htmlOf(noticePage("absent", true)).includes(says),
+    ]).toEqual([false, true]);
+  });
+});
+
 describe("the notices of two versions apart", () => {
   it("say which is older, in the words for another computer, and to update that", () => {
     expect(htmlOf(noticePage("older"))).toContain(

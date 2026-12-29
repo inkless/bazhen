@@ -50,8 +50,17 @@ nav { margin-top: 16px; }`;
 
 const page = ({ says, how }: Notice) => ownPage(`<main>\n<h1>${says}</h1>\n${how}\n</main>`, STYLE);
 
-/** The address of the app's own page for `what`. It holds no script. */
-export const noticePage = (what: Says): string => page(NOTICES[what]);
+/** What the person who asked to add or edit a computer finds in the notice in that dialog's place. */
+const NEEDS_BAZHEN = "<p>Computers are added and edited in its Settings.</p>";
+
+/**
+ * The address of the app's own page for `what`, which holds no script. `isAwaited` where the person
+ * waits for Bazhen's page, to add or edit a computer there.
+ */
+export function noticePage(what: Says, isAwaited = false): string {
+  const { says, how } = NOTICES[what];
+  return page({ says, how: isAwaited ? `${how}\n${NEEDS_BAZHEN}` : how });
+}
 
 /** Why the page of another computer isn't shown. */
 export type OtherSays =

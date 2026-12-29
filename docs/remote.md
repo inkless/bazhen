@@ -104,9 +104,10 @@ what you type after `ssh` for it; where two names look alike, that stands under 
 Ctrl+Alt+1 to 9 go to the computer at that place, on a Mac ⌘⌥1 to 9. To change the order, drag one
 up or down, or right-click it for Move up and Move down. This computer stays the first.
 
-**Manage computers**, in this computer's Settings under Other computers, lists them all in the app:
-what you type after `ssh` for each, whether it can't be reached now, and buttons to move, to edit and
-to remove it. It all works by keyboard. Escape goes back.
+**Other computers** in this computer's Settings lists them all in the app: what you type after `ssh`
+for each, whether it can't be reached now, and Edit. Reorder puts buttons to move them there. It all
+works by keyboard. `+` and Edit in the strip open the same windows there, so they show this computer,
+and wait for its Bazhen where it isn't running. Moving and removing in the strip work without it.
 
 Edit, which a right click in the strip has too, changes two things:
 
@@ -142,14 +143,15 @@ ssh -N -L 127.0.0.1:3000:localhost:3000 dev-box
 In an HTML page of the Notebook there, a link to a site opens in your browser by a click or Enter. By
 a tap on a touch screen it doesn't yet.
 
-To remove one, press Remove in Manage computers, or right-click it in the strip. The app asks first,
+To remove one, press Remove computer… in its Edit, or right-click it in the strip. The app asks first,
 then forgets it, with all its page kept here, and takes itself off the list of devices there if that
 computer is reached just then. If it isn't, remove the app there too, in Settings under Devices.
 
 **What stays apart.** Each computer's page has storage of its own here, and reaches its own Bazhen
 and no other address: not this computer's, not another's, not the web. This computer may still look
 up the name of an address the page writes, as a browser does before it asks there. The page learns
-of no other computer you added. It opens one address in your browser for a click or Enter of yours
+of no other computer you added: only this computer's own page has the list, and only it can have the
+app change it. It opens one address in your browser for a click or Enter of yours
 in it, and none by itself. It can raise no `alert` or `confirm`, print nothing, save no file and
 show no video in a window of its own. While it isn't shown it doesn't get the keyboard, and no page
 takes it from another program by itself. One that closes itself, or that does nothing but change its

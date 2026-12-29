@@ -4,6 +4,7 @@ import type { Client } from "./client/client.ts";
 import type { StreamEnv } from "./client/terminal-stream.ts";
 import { HostContext } from "./host/hooks.ts";
 import type { Host } from "./host/host.ts";
+import { AskedInApp } from "./shell/AskedInApp.tsx";
 import { AgentPanel } from "./screens/agent/AgentPanel.tsx";
 import { AgentScreen } from "./screens/agent/AgentScreen.tsx";
 import { RailFleet } from "./screens/fleet/RailFleet.tsx";
@@ -140,6 +141,7 @@ function PairedPage({ device }: { device: DeviceStore }) {
     <>
       <PageTheme />
       <NeedsYouSignals />
+      <AskedInApp />
       <BoardChoicesProvider>
         <NotebookChoicesProvider>
           <Shell

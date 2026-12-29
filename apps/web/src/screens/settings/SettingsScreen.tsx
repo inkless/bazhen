@@ -43,7 +43,7 @@ const KEYS_EXAMPLE = String.raw`{"shift+enter": "\u001b\r"}`;
 
 /**
  * What of config.toml doesn't count, the order of the person's projects, the programs they confirm,
- * the computers they connected, the devices they paired, and what this device keeps for itself, each setting applied as it is chosen or saved. At every
+ * the computers the desktop app shows and those they connected for messages, the devices they paired, and what this device keeps for itself, each setting applied as it is chosen or saved. At every
  * `size` but compact, whose tabs lead elsewhere, a link goes back to where the person was.
  */
 export function SettingsScreen({ size }: { readonly size: SizeClass }) {
@@ -64,9 +64,9 @@ export function SettingsScreen({ size }: { readonly size: SizeClass }) {
             <ProjectOrder />
             <PresetList read={presets} />
             <Programs />
+            <OtherComputers />
             <MessageComputers />
             <Devices {...devices} />
-            <OtherComputers />
             <p>The settings below are kept in this browser, and each device has its own.</p>
             {!isKept && (
               <p role="alert" className="settings-problem">

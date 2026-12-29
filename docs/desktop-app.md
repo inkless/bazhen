@@ -13,8 +13,8 @@ It never asks for a pairing code: Bazhen lets it in over the local socket, one a
 isn't among your paired devices.
 
 It can show the Bazhen of your other computers too, over your own `ssh`. Add one in Settings, under
-Other computers, and a strip at the left switches between them. Manage computers, in the same
-place, moves and removes them:
+Other computers, and a strip at the left switches between them. They are edited, put in order and
+removed in the same place:
 [The desktop app on another computer](remote.md#the-desktop-app-on-another-computer).
 
 ## Keys a browser tab can't have
@@ -35,7 +35,7 @@ place, moves and removes them:
 - **In a notebook's web page** the app's keys go on working once you clicked in it. In a tab the browser
   has your keys there, and its own go back: ⌘[ or Alt+Left.
 - **The computers' keys** go by the strip's order, which you change by dragging. They count once you
-  added one; until then a terminal's program gets them. Moving and removing one take a mouse for now.
+  added one; until then a terminal's program gets them. Settings has buttons that move and remove one without a mouse.
 - **Closing a shell** asks first while a program runs in it, and never closes an agent.
 - **On Linux**, Alt+K also opens Go to, and Alt+1 to 9 switch to the project at that place and
   Alt+0 to all projects, so a terminal's program no longer gets them. In a vi mode, where Alt+K is Esc then k, press the two one

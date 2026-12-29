@@ -10,13 +10,12 @@ import {
   nativeTheme,
   powerMonitor,
 } from "electron";
-import { type Adding, NOT_ADDING, addBody, addPage } from "./add-form.ts";
-import { type Kept, NAME_MAX, computersIn, greetedAs, namedAs } from "./computers.ts";
-import { type Editing, editBody } from "./edit-form.ts";
+import type { DesktopAnswer, DesktopOpening } from "./desktop-bridge.ts";
+import { type Asked, type Decided, added, changed } from "./change-computer.ts";
+import { type Kept, NAME_MAX, computersIn } from "./computers.ts";
 import type { Home } from "./find.ts";
 import { groundIn } from "./ground.ts";
 import { LOOK } from "./look.ts";
-import { focusAfter, listBody, managePage } from "./manage-page.ts";
 import { dragging, movedTo } from "./dragging.ts";
 import { type Other, openOther } from "./other.ts";
 import { askedBy } from "./own-page.ts";
@@ -26,7 +25,6 @@ import { keyOf, placeOf } from "./places.ts";
 import { type Pushes, pushes } from "./pushes.ts";
 import { greetingOf } from "./remote/line.ts";
 import { shownLine } from "./remote/lines.ts";
-import { isDestination } from "./remote/ssh.ts";
 import { openWorld } from "./remote/world.ts";
 import { AGAIN_MS, attend, sight } from "./sight.ts";
 import { STRIP_WIDTH, onGround, stripBody, stripPage } from "./strip.ts";
@@ -92,17 +90,9 @@ export function openWindow(socket: string, uid: number, spellcheck: boolean): Ba
   let shown = HOME;
   /** Whether the page shown came up by itself, and hasn't the keyboard until the person gives it. */
   let isPushed = false;
-  /** Where adding a computer stands; null while no one is adding one. */
-  let adding: Adding | null = null;
-  /** Whether the page to manage the computers is open, under the form where that is too. */
-  let isManaging = false;
-  /**
-   * The computer that is being changed on it, by its id, and whether the page was opened for that
-   * alone; null while it shows them all.
-   */
-  let editing: (Editing & { readonly id: string; readonly isAlone: boolean }) | null = null;
   /** Whether the person is being asked if a computer is to be removed. */
   let isAsking = false;
+  /** Which try to add or change a computer is the last: an answer to one before it is too late. */
   let tried = 0;
 
   const homeName = () => shownLine(home?.name ?? hostname(), NAME_MAX);
@@ -110,7 +100,7 @@ export function openWindow(socket: string, uid: number, spellcheck: boolean): Ba
   const nameOf = (daemonId: string) =>
     daemonId === home?.daemonId ? homeName() : seats.get(daemonId)?.kept.name;
 
-  const homeView = openHome(
+  const homePage = openHome(
     { socket, uid, spellcheck },
     {
       found(found) {
@@ -130,31 +120,36 @@ export function openWindow(socket: string, uid: number, spellcheck: boolean): Ba
         paint();
       },
       notified() {
-        if (shown !== HOME || atop() !== null) show(HOME);
+        if (shown !== HOME) show(HOME);
         if (!window.isFocused()) raise(window);
       },
-      asked({ what }) {
-        if (what === "add") startAdding();
-        if (what === "manage") manage("top");
+      isOld() {
+        void dialog.showMessageBox(window, {
+          type: "info",
+          message: "Bazhen on this computer is older than this app.",
+          detail: "Update it and start it again to add or edit computers.",
+        });
       },
     },
+    {
+      add: (destination, name) => add(destination, name),
+      edit: (id, name, destination) => edit(id, { name, destination }),
+      giveUp() {
+        tried += 1;
+      },
+      move(id, to) {
+        if (seats.has(id) && to >= 0 && to < seats.size) move(id, to);
+      },
+      remove: (id) => forget(id),
+    },
   );
-  // Each is made as it is first needed: with this computer alone the window has its page and no more.
+  const homeView = homePage.view;
+  // Made as it is first needed: with this computer alone the window has its page and no more.
   let strip: OwnView | null = null;
-  let form: OwnView | null = null;
-  let manager: OwnView | null = null;
 
-  /** The app's own page that stands in for a computer's; null while none does. */
-  const atop = () => {
-    if (adding !== null) return form;
-    return isManaging ? manager : null;
-  };
   /** The page in sight, and the view it is in. */
-  const seen = (): WebContentsView | null => {
-    const own = atop();
-    if (own !== null) return own.view;
-    return shown === HOME ? homeView : (seats.get(shown)?.other?.view() ?? null);
-  };
+  const seen = (): WebContentsView | null =>
+    shown === HOME ? homeView : (seats.get(shown)?.other?.view() ?? null);
   const fit = () => {
     const { width, height } = contentView.getBounds();
     const left = seats.size === 0 ? 0 : Math.min(STRIP_WIDTH, width);
@@ -163,14 +158,9 @@ export function openWindow(socket: string, uid: number, spellcheck: boolean): Ba
     for (const view of pages()) view.setBounds(rest);
   };
   /** Every view that takes the place beside the strip. */
-  const pages = () => [
-    homeView,
-    ...[form, manager].flatMap((one) => (one === null ? [] : [one.view])),
-    ...others().map(({ view }) => view()),
-  ];
-  /** The computers' pages that aren't shown. */
-  const hidden = () =>
-    [homeView, ...others().map(({ view }) => view())].filter((view) => view !== seen());
+  const pages = () => [homeView, ...others().map(({ view }) => view())];
+  /** Those that aren't shown. */
+  const hidden = () => pages().filter((view) => view !== seen());
   const others = () => [...seats.values()].flatMap(({ other }) => (other === null ? [] : [other]));
 
   const paint = () => {
@@ -179,10 +169,8 @@ export function openWindow(socket: string, uid: number, spellcheck: boolean): Ba
     const colour = seat === undefined ? homeGround : (seat.ground ?? LOOK[scheme()].bg);
     window.setBackgroundColor(colour);
     for (const view of pages()) view.setBackgroundColor(colour);
-    for (const one of [strip, form, manager]) {
-      one?.view.setBackgroundColor(colour);
-      one?.style(onGround(colour));
-    }
+    strip?.view.setBackgroundColor(colour);
+    strip?.style(onGround(colour));
   };
   const retitle = () => {
     // What a page said last may come after the window has gone.
@@ -207,20 +195,28 @@ export function openWindow(socket: string, uid: number, spellcheck: boolean): Ba
       stripBody(
         tiles.map((one, at) => ({
           ...one,
-          isShown: shown === one.id && atop() === null,
+          isShown: shown === one.id,
           key: keyOf(at + 1, MAC),
         })),
       ),
     );
-    // What is typed there stays, as the form is put in again only where it changed.
-    manager?.put(
-      editing !== null
-        ? editBody(editing)
-        : listBody(
-            { name: homeName(), isNamed: home?.name !== undefined },
-            [...seats].map(([id, { kept, isAway }]) => ({ ...kept, id, isAway })),
-          ),
-    );
+    homePage.tell({
+      home: { name: homeName(), isNamed: home?.name !== undefined },
+      others: [...seats].map(
+        ([
+          id,
+          {
+            kept: { name, destination },
+            isAway,
+          },
+        ]) => ({
+          id,
+          name,
+          destination,
+          isAway,
+        }),
+      ),
+    });
   };
   /** An old count would mislead, so one that can't be reached has none. */
   const countOf = ({ isAway, count }: Seat) => (isAway ? 0 : count);
@@ -233,7 +229,7 @@ export function openWindow(socket: string, uid: number, spellcheck: boolean): Ba
   };
   /** Gives the keyboard to the page in sight, which also takes it from any other program. */
   const aim = () => {
-    if (!isPushed || atop() !== null) seen()?.webContents.focus();
+    if (!isPushed) seen()?.webContents.focus();
     else if (strip !== null) {
       strip.view.webContents.focus();
       strip.blur();
@@ -275,7 +271,6 @@ export function openWindow(socket: string, uid: number, spellcheck: boolean): Ba
     // Before it is hidden, so that it is never out of sight for its Bazhen.
     if (sits.isThere()) for (const { webContents } of hidden()) void attend(webContents, true);
     strip?.view.setVisible(seats.size > 0);
-    for (const one of [form, manager]) one?.view.setVisible(one === atop());
     homeView.setVisible(at === homeView);
     for (const other of others()) other.show(other.view() === at);
     fit();
@@ -287,10 +282,8 @@ export function openWindow(socket: string, uid: number, spellcheck: boolean): Ba
   const turnTo = (id: string) => {
     if (id !== shown) left();
     shown = id;
-    adding = null;
-    editing = null;
-    isManaging = false;
-    tried += 1;
+    // Elsewhere the person no longer waits for a dialog of this computer's page.
+    if (id !== HOME) homePage.drop();
     settle();
   };
   /** The person has the page shown no longer before them. */
@@ -307,7 +300,7 @@ export function openWindow(socket: string, uid: number, spellcheck: boolean): Ba
    * so by itself, so it doesn't get what the person types until they press something in it.
    */
   const push = (id: string) => {
-    if (shown === id && atop() === null && window.isFocused()) return;
+    if (shown === id && window.isFocused()) return;
     if (seats.get(id)?.pushes.take() !== true) return;
     isPushed = true;
     turnTo(id);
@@ -337,13 +330,8 @@ export function openWindow(socket: string, uid: number, spellcheck: boolean): Ba
       contentView.removeChildView(seat.other.view());
       void seat.other.forget();
     }
-    if (editing?.id === id) editing = null;
-    if (shown === id && atop() === null) {
-      show(HOME);
-      return;
-    }
-    if (shown === id) shown = HOME;
-    settle();
+    if (shown === id) show(HOME);
+    else settle();
   };
   /** Puts the page of `id` in the window, in sight if that is the one shown. */
   const place = (id: string, other: Other) => {
@@ -457,152 +445,52 @@ export function openWindow(socket: string, uid: number, spellcheck: boolean): Ba
     draw();
   };
 
-  /** Opens the page to manage the computers, or goes back to it, with the focus on `focused`. */
-  const manage = (focused: string) => {
-    adding = null;
-    editing = null;
-    isManaging = true;
-    tried += 1;
-    manager ??= managerMade();
-    settle();
-    manager.view.webContents.focus();
-    manager.focus(focused);
-  };
-  /** Moves the computer `id` a place `way`, as asked on that page. */
-  const step = (id: string, way: "up" | "down") => {
-    const from = [...seats.keys()].indexOf(id);
-    const to = way === "up" ? from - 1 : from + 1;
-    if (from === -1 || to < 0 || to >= seats.size) return;
-    move(id, to);
-    manager?.focus(focusAfter(way, id, to, seats.size));
-  };
-
-  /** Opens the form to change the computer `id` on that page. */
-  const startEditing = (id: string) => {
-    const kept = seats.get(id)?.kept;
-    if (kept === undefined) return;
-    const { name, destination } = kept;
-    const isAlone = atop() !== manager || manager === null || editing?.isAlone === true;
-    adding = null;
-    isManaging = true;
-    tried += 1;
-    editing = { id, isAlone, called: name, name, destination, isTrying: false, problem: null };
-    manager ??= managerMade();
-    settle();
-    manager.view.webContents.focus();
-    manager.focus("name");
-  };
-  /** Goes back to where that form was opened from. */
-  const leaveEditing = () => {
-    if (editing?.isAlone === false) manage(`edit-${editing.id}`);
-    else show(shown);
-  };
-  /** Keeps `next` of the computer `old` is for, which is called anew only where it is reached otherwise. */
-  const change = (old: Seat, next: Kept) => {
-    if (next === old.kept) return;
-    if (next.destination !== old.kept.destination || old.other === null) reseat(old, next);
-    else old.other.rename(next);
-  };
-  const save = async (typed: { readonly name: string; readonly destination: string }) => {
-    if (editing === null || editing.isTrying) return;
-    const at = { ...editing, ...typed };
-    const old = seats.get(at.id);
-    if (old === undefined) return;
-    const put = (next: typeof at) => {
-      editing = next;
-      draw();
-    };
-    const refuse = (why: string) => {
-      put({ ...at, problem: `Nothing was changed, and the old address is kept. ${why}` });
-      manager?.focus("destination");
-    };
-    if (typed.destination === old.kept.destination) {
-      change(old, namedAs(old.kept, typed.name));
-      leaveEditing();
-      return;
-    }
-    if (!isDestination(typed.destination)) {
-      refuse("ssh takes no such name. Try it in a terminal first.");
-      return;
-    }
+  /** What adding or changing one asks of the world. */
+  const asked: Asked = { greets: (destination) => greetingOf(destination, world), nameOf };
+  /** Has `keep` do what is decided, unless the person went on meanwhile, and answers for the page. */
+  const attempt = async (
+    decides: Promise<Decided>,
+    keep: (kept: Kept) => void,
+  ): Promise<DesktopAnswer> => {
     tried += 1;
     const turn = tried;
-    put({ ...at, isTrying: true, problem: null });
-    const found = await greetingOf(typed.destination, world);
-    // The person went on to something else meanwhile, or removed it.
-    const now = seats.get(at.id);
-    if (turn !== tried || now === undefined || window.isDestroyed()) return;
-    if (!("greeting" in found)) {
-      // ssh's own words may end without a full stop.
-      const why = found.why.replace(/[^.!?]$/, "$&.");
-      refuse(`${why} Try again once that computer is on, or remove it and add it again.`);
-      return;
-    }
-    const { greeting } = found;
-    if (greeting.daemonId !== at.id) {
-      const known = nameOf(greeting.daemonId) ?? shownLine(greeting.name ?? "", NAME_MAX);
-      refuse(`${known || "Another Bazhen"} answers there, not ${now.kept.name}.`);
-      return;
-    }
-    const next = { ...namedAs(now.kept, typed.name), destination: typed.destination };
-    change(now, greetedAs(next, greeting));
-    leaveEditing();
+    const decided = await decides;
+    if (turn !== tried || window.isDestroyed()) return { kind: "given_up" };
+    if (decided.kind !== "keep") return decided;
+    keep(decided.kept);
+    return { kind: "done" };
   };
-
-  const startAdding = () => {
-    adding = NOT_ADDING;
-    tried += 1;
-    form ??= formMade();
-    form.put(addBody(adding, seats.size > 0));
-    settle();
-    form.view.webContents.focus();
-    form.focus("destination");
-  };
-  const say = (next: Adding, focused: string | null) => {
-    adding = next;
-    form?.put(addBody(next, seats.size > 0));
-    if (focused !== null) form?.focus(focused);
-  };
-  const connect = async (destination: string, name: string | null) => {
-    const asked = { destination, name, isTrying: false, problem: null };
-    if (!isDestination(destination)) {
-      say(
-        { ...asked, problem: "ssh takes no such name. Try it in a terminal first." },
-        "destination",
-      );
-      return;
-    }
-    tried += 1;
-    const turn = tried;
-    say({ ...asked, isTrying: true }, null);
-    const found = await greetingOf(destination, world);
-    // The person went on to something else meanwhile.
-    if (turn !== tried || window.isDestroyed()) return;
-    if (!("greeting" in found)) {
-      say({ ...asked, name: null, problem: found.why }, "destination");
-      return;
-    }
-    const { daemonId, port, name: own } = found.greeting;
-    const known = nameOf(daemonId);
-    if (known !== undefined) {
-      const problem = `That is ${known}, which is here already.`;
-      say({ ...asked, name: null, problem }, "destination");
-      return;
-    }
-    const called = shownLine(own ?? name ?? "", NAME_MAX);
-    if (called === "") {
-      const host = destination.replace(/^ssh:\/\//, "").replace(/^.*@/, "");
-      say({ ...asked, name: shownLine(host, NAME_MAX) }, "name");
-      return;
-    }
+  /** Adds the computer at `destination`, as this computer's page asks. */
+  const add = (destination: string, name: string | null) => {
     const appId = randomBytes(16).toString("hex");
-    seat({ destination, daemonId, port, appId, name: called, door: null, isRenamed: false });
-    show(daemonId);
+    return attempt(added({ destination: destination.trim(), name, appId }, asked), (kept) => {
+      seat(kept);
+      // Not where the person went to another one while it was called.
+      if (shown === HOME) show(kept.daemonId);
+      else settle();
+    });
+  };
+  /** Changes the computer `id` to what was `typed` in that page. */
+  const edit = (id: string, typed: { readonly name: string; readonly destination: string }) => {
+    const to = { ...typed, destination: typed.destination.trim() };
+    const kept = () => seats.get(id)?.kept;
+    return attempt(changed(kept, to, asked), (next) => {
+      const old = seats.get(id);
+      if (old === undefined || next === old.kept) return;
+      // It is called anew only where it is reached otherwise.
+      if (next.destination !== old.kept.destination || old.other === null) reseat(old, next);
+      else old.other.rename(next);
+    });
+  };
+  /** Has this computer's page open the dialog for `what`, over its Settings. */
+  const openThere = (what: DesktopOpening) => {
+    show(HOME);
+    homePage.open(what);
   };
   const stripMade = (): OwnView => {
     const made = ownView(stripPage(), (what, at) => {
       if (what === "show") show(at.get("whom") ?? "");
-      if (what === "add") startAdding();
+      if (what === "add") openThere({ what: "add" });
     });
     made.view.webContents.on("context-menu", (_event, { linkURL, x, y }) => {
       const id = askedBy(linkURL)?.fields.get("whom") ?? "";
@@ -613,7 +501,7 @@ export function openWindow(socket: string, uid: number, spellcheck: boolean): Ba
         { label: "Move up", enabled: at > 0, click: () => move(id, at - 1) },
         { label: "Move down", enabled: at < seats.size - 1, click: () => move(id, at + 1) },
         { type: "separator" },
-        { label: "Edit…", click: () => startEditing(id) },
+        { label: "Edit…", click: () => openThere({ what: "edit", id }) },
         { label: `Remove ${name}…`, click: () => void confirm(id) },
       ]).popup({ window, x, y });
     });
@@ -646,43 +534,6 @@ export function openWindow(socket: string, uid: number, spellcheck: boolean): Ba
     contentView.addChildView(made.view);
     return made;
   };
-  /** Puts `page` in the window, one of the app's own that `leave` closes, as Escape does. */
-  const overlaid = (page: string, leave: () => void, hears: Parameters<typeof ownView>[1]) => {
-    const made = ownView(page, hears);
-    made.view.webContents.on("before-input-event", (event, { type, key }) => {
-      if (type !== "keyDown" || key !== "Escape") return;
-      event.preventDefault();
-      leave();
-    });
-    takeKeys(made.view);
-    contentView.addChildView(made.view);
-    return made;
-  };
-  const leaveManager = () => (editing === null ? show(shown) : leaveEditing());
-  const leaveForm = () => (isManaging ? manage("add") : show(shown));
-  const formMade = (): OwnView => {
-    return overlaid(addPage(), leaveForm, (what, at) => {
-      if (what === "cancel") leaveForm();
-      if (what === "connect" && adding?.isTrying === false) {
-        void connect((at.get("destination") ?? "").trim(), at.get("name"));
-      }
-    });
-  };
-  const managerMade = (): OwnView => {
-    return overlaid(managePage(), leaveManager, (what, at) => {
-      const id = at.get("whom") ?? "";
-      if (what === "done") leaveManager();
-      if (what === "add") startAdding();
-      if (what === "up" || what === "down") step(id, what);
-      if (what === "edit") startEditing(id);
-      if (what === "remove") void confirm(id);
-      if (what === "cancel") leaveManager();
-      if (what === "save") {
-        const destination = (at.get("destination") ?? "").trim();
-        void save({ name: at.get("name") ?? "", destination });
-      }
-    });
-  };
   const confirm = async (id: string) => {
     const kept = seats.get(id)?.kept;
     if (kept === undefined || isAsking) return;
@@ -701,10 +552,7 @@ export function openWindow(socket: string, uid: number, spellcheck: boolean): Ba
       .finally(() => {
         isAsking = false;
       });
-    if (response !== 1) return;
-    forget(id);
-    // The button that had the focus is gone.
-    if (atop() === manager && editing === null) manager?.focus("top");
+    if (response === 1) forget(id);
   };
 
   const { contentView } = window;
@@ -730,7 +578,7 @@ export function openWindow(socket: string, uid: number, spellcheck: boolean): Ba
     clearInterval(looking);
     // Electron leaves the page of a view running when its window goes.
     homeView.webContents.close();
-    for (const one of [strip, form, manager]) one?.view.webContents.close();
+    strip?.view.webContents.close();
     for (const other of others()) other.close();
     world.close();
   });

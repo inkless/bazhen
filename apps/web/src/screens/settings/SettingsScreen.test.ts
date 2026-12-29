@@ -1,14 +1,18 @@
 // @vitest-environment happy-dom
+import type { DesktopBridge } from "../../host/desktop-bridge.ts";
 import type { ViewBody } from "@bazhen/protocol/web";
 import { act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DeviceContext } from "../../shell/device-settings.ts";
 import { fakeDevice } from "../../shell/device-settings.fixture.ts";
+import { desktopComputers, fakeBridge } from "../../host/app-computers.fixture.ts";
+import { appComputers } from "../../host/app-computers.ts";
 import { fakeHost } from "../../host/host.fixture.ts";
 import { HostContext } from "../../host/hooks.ts";
 import { ProjectsProvider } from "../../shell/project.tsx";
 import type { SizeClass } from "../../shell/Shell.tsx";
+import { computerRow, computersBody } from "../../subjects/computers.fixture.ts";
 import { devicesAnswer } from "../../subjects/devices.fixture.ts";
 import { LEAD, presetsAnswer } from "../../subjects/presets.fixture.ts";
 import { fakeSubjects, wireId } from "../../subjects/subjects.fixture.ts";
@@ -41,6 +45,7 @@ async function open(
     size = "large",
     views = {},
     reads = {},
+    bridge,
     ...how
   }: {
     answer?: unknown;
@@ -48,6 +53,8 @@ async function open(
     size?: SizeClass;
     views?: Parameters<typeof serveSettings>[0];
     reads?: Readonly<Record<string, () => unknown>>;
+    /** What the desktop app gives its own computer's page. */
+    bridge?: DesktopBridge;
   } = {},
 ) {
   const device = fakeDevice(stored, how);
@@ -70,7 +77,9 @@ async function open(
     createElement(SettingsScreen, { size }),
   );
   const page = createElement(Provide, null, createElement(ProjectsProvider, null, screen));
-  act(() => root.render(createElement(HostContext, { value: fakeHost().host }, page)));
+  const computers = bridge === undefined ? null : appComputers(bridge);
+  const host = { ...fakeHost().host, computers };
+  act(() => root.render(createElement(HostContext, { value: host }, page)));
   await settle();
   /** Serves the view `name` with `fields` and nothing in its lists. */
   const serve = (name: string, fields: ViewBody["fields"]) => {
@@ -214,6 +223,20 @@ describe("the settings screen", () => {
     const { down } = await open({}, { reads: { "/v1/presets": never } });
     down();
     expect([waiting, late, parts()]).toEqual([[], without, without]);
+  });
+
+  it("has the computers of the desktop app just above those for messages, once the app told", async () => {
+    const { bridge } = fakeBridge(desktopComputers());
+    const views = { computers: computersBody([computerRow()]) };
+    await open({}, { views, bridge: { ...bridge, listen: () => undefined } });
+    const untold = parts();
+    for (const root of roots.splice(0)) act(() => root.unmount());
+    await open({}, { views, bridge });
+    const all = parts();
+    expect([untold, all.slice(all.indexOf("Other computers"), all.indexOf("Devices"))]).toEqual([
+      [],
+      ["Other computers", "Messages to other computers"],
+    ]);
   });
 
   it("has a way back beside its heading at every size but compact, whose tabs lead elsewhere", async () => {
