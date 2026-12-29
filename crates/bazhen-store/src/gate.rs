@@ -26,8 +26,11 @@ use bazhen_protocol::agents::{HarnessId, PermissionMode};
 use bazhen_protocol::events::EventKind;
 use bazhen_protocol::ids::AgentId;
 use bazhen_protocol::names::LabelWord;
+use jiff::Timestamp;
+use jiff::civil::Date;
 
 use crate::attention::AttentionItem;
+use crate::cost_reads::AgentCosts;
 use crate::events::Reads;
 
 /// What the statement being prepared may do, or none while no layer's is.
@@ -325,8 +328,8 @@ impl<'c> Gated<'c> {
     }
 }
 
-/// The core's typed reads a layer may make: of an agent, where and how it runs, and none of what
-/// proves a caller, answers one, or was said to or by anyone.
+/// The core's typed reads a layer may make: of an agent, where and how it runs and what it spent, and none
+/// of what proves a caller, answers one, or was said to or by anyone.
 #[derive(Debug, Clone, Copy)]
 pub struct CoreReads<'c>(Reads<'c>);
 
@@ -446,6 +449,20 @@ impl CoreReads<'_> {
     /// The query's, or a column it can't read.
     pub fn open_attention(self, agent_id: &str) -> rusqlite::Result<Vec<AttentionItem>> {
         self.0.open_attention(agent_id)
+    }
+
+    /// As [`Reads::costs`]: the agents there from `since`, and what each spent from `first` to `last`.
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s, or a stored row that doesn't read as the protocol's.
+    pub fn costs(
+        self,
+        since: Timestamp,
+        first: Date,
+        last: Date,
+    ) -> rusqlite::Result<Vec<AgentCosts>> {
+        self.0.costs(since, first, last)
     }
 
     /// As [`Reads::latest_event_id`]: the newest event's id, or 0 for an empty log.

@@ -29,6 +29,7 @@ mod routes;
 mod search;
 mod set;
 mod short_ids;
+mod spending;
 mod start;
 mod starts_in;
 mod state;

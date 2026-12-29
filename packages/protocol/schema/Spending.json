@@ -1,0 +1,280 @@
+{
+  "$id": "Spending",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "agentCount": {
+      "format": "uint32",
+      "maximum": 4294967295,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "agents": {
+      "items": {
+        "properties": {
+          "harness": {
+            "enum": [
+              "claude-code",
+              "codex",
+              "opencode"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "project": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "spent": {
+            "anyOf": [
+              {
+                "properties": {
+                  "cachedInputTokens": {
+                    "format": "uint64",
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "inputTokens": {
+                    "format": "uint64",
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "outputTokens": {
+                    "format": "uint64",
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "usdMicros": {
+                    "format": "uint64",
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "usdMicros",
+                  "inputTokens",
+                  "cachedInputTokens",
+                  "outputTokens"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "anyOf": [
+              {
+                "enum": [
+                  "starting",
+                  "running",
+                  "exited",
+                  "unknown",
+                  "lost",
+                  "closing",
+                  "closed",
+                  "failed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "project",
+          "harness",
+          "state",
+          "spent"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "days": {
+      "items": {
+        "properties": {
+          "day": {
+            "type": "string"
+          },
+          "spent": {
+            "properties": {
+              "cachedInputTokens": {
+                "format": "uint64",
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "inputTokens": {
+                "format": "uint64",
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "outputTokens": {
+                "format": "uint64",
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "usdMicros": {
+                "format": "uint64",
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "usdMicros",
+              "inputTokens",
+              "cachedInputTokens",
+              "outputTokens"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "day",
+          "spent"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "projects": {
+      "items": {
+        "properties": {
+          "agents": {
+            "format": "uint32",
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "project": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "spent": {
+            "properties": {
+              "cachedInputTokens": {
+                "format": "uint64",
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "inputTokens": {
+                "format": "uint64",
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "outputTokens": {
+                "format": "uint64",
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "usdMicros": {
+                "format": "uint64",
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "usdMicros",
+              "inputTokens",
+              "cachedInputTokens",
+              "outputTokens"
+            ],
+            "type": "object"
+          },
+          "spentNothing": {
+            "format": "uint32",
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "unknown": {
+            "format": "uint32",
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "project",
+          "spent",
+          "agents",
+          "unknown",
+          "spentNothing"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "total": {
+      "properties": {
+        "cachedInputTokens": {
+          "format": "uint64",
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "inputTokens": {
+          "format": "uint64",
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "outputTokens": {
+          "format": "uint64",
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "usdMicros": {
+          "format": "uint64",
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "usdMicros",
+        "inputTokens",
+        "cachedInputTokens",
+        "outputTokens"
+      ],
+      "type": "object"
+    }
+  },
+  "required": [
+    "total",
+    "days",
+    "projects",
+    "agents",
+    "agentCount"
+  ],
+  "type": "object"
+}

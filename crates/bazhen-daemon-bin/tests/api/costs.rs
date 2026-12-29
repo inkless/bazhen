@@ -2,6 +2,7 @@
 
 use bazhen_protocol::agents::{ActivityValue, LaunchAgentResponse};
 use bazhen_testkit::fake_responses::FakeResponses;
+use bazhen_work::Spending;
 use serde_json::Value;
 
 use crate::support::{Daemon, Res, UP, terminal, wait_within};
@@ -155,4 +156,26 @@ fn reads_a_claude_code_sessions_dollars_from_its_status_line() {
         Ok(total)
     };
     assert_eq!(daemon.explained(run()).unwrap(), Some(0));
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn answers_what_agents_spend_to_the_human_and_refuses_it_to_an_agent_which_is_told_to_ask() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let daemon = Daemon::start().unwrap();
+    let (agent, _terminal) = daemon.program(&["sh", "-c", "exec sleep 600"]).unwrap();
+    let path = "/v1/spending?days=7";
+    let answered = daemon.call("GET", path, None::<&()>).unwrap();
+    let token = daemon.token_of(&agent).unwrap();
+    let as_agent = [("bazhen-agent-token", token.as_str())];
+    let refused = daemon
+        .call_with("GET", path, &as_agent, None::<&()>)
+        .unwrap();
+    let ran = daemon.as_agent(&agent, &["spending"]).unwrap();
+    assert_eq!(answered.status, 200, "{}", answered.text());
+    assert_eq!(answered.json::<Spending>().unwrap().days.len(), 7);
+    assert_eq!(refused.status, 403, "{}", refused.text());
+    let told = "What agents spend is for the person to see. Ask them.\n";
+    assert_eq!((ran.code, ran.stdout.as_str()), (Some(1), ""));
+    assert!(ran.stderr.ends_with(told), "{}", ran.stderr);
 }

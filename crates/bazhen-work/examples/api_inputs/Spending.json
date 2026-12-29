@@ -1,0 +1,414 @@
+[
+  {
+    "name": "example 1",
+    "wire": {
+      "total": {
+        "usdMicros": 12340000,
+        "inputTokens": 52000,
+        "cachedInputTokens": 40000,
+        "outputTokens": 1800
+      },
+      "days": [
+        {
+          "day": "2026-12-27",
+          "spent": {
+            "usdMicros": 0,
+            "inputTokens": 0,
+            "cachedInputTokens": 0,
+            "outputTokens": 0
+          }
+        },
+        {
+          "day": "2026-12-28",
+          "spent": {
+            "usdMicros": 12340000,
+            "inputTokens": 52000,
+            "cachedInputTokens": 40000,
+            "outputTokens": 1800
+          }
+        }
+      ],
+      "projects": [
+        {
+          "project": "larkspur",
+          "spent": {
+            "usdMicros": 12000000,
+            "inputTokens": 52000,
+            "cachedInputTokens": 40000,
+            "outputTokens": 1800
+          },
+          "agents": 3,
+          "unknown": 1,
+          "spentNothing": 2
+        },
+        {
+          "project": "",
+          "spent": {
+            "usdMicros": 300000,
+            "inputTokens": 0,
+            "cachedInputTokens": 0,
+            "outputTokens": 0
+          },
+          "agents": 1,
+          "unknown": 0,
+          "spentNothing": 0
+        },
+        {
+          "project": null,
+          "spent": {
+            "usdMicros": 40000,
+            "inputTokens": 0,
+            "cachedInputTokens": 0,
+            "outputTokens": 0
+          },
+          "agents": 1,
+          "unknown": 0,
+          "spentNothing": 0
+        }
+      ],
+      "agents": [
+        {
+          "id": "agent_01900000000070008000000000000001",
+          "name": "ada",
+          "project": "larkspur",
+          "harness": "claude-code",
+          "state": "running",
+          "spent": {
+            "usdMicros": 12000000,
+            "inputTokens": 0,
+            "cachedInputTokens": 0,
+            "outputTokens": 0
+          }
+        },
+        {
+          "id": "agent_01900000000070008000000000000002",
+          "name": "finch",
+          "project": "larkspur",
+          "harness": "codex",
+          "state": "closed",
+          "spent": {
+            "usdMicros": 0,
+            "inputTokens": 52000,
+            "cachedInputTokens": 40000,
+            "outputTokens": 1800
+          }
+        },
+        {
+          "id": "agent_01900000000070008000000000000003",
+          "name": null,
+          "project": null,
+          "harness": "claude-code",
+          "state": null,
+          "spent": {
+            "usdMicros": 40000,
+            "inputTokens": 0,
+            "cachedInputTokens": 0,
+            "outputTokens": 0
+          }
+        },
+        {
+          "id": "agent_01900000000070008000000000000004",
+          "name": "wren",
+          "project": "larkspur",
+          "harness": "opencode",
+          "state": "running",
+          "spent": null
+        }
+      ],
+      "agentCount": 5
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "total": {
+        "usdMicros": 12340000,
+        "inputTokens": 52000,
+        "cachedInputTokens": 40000,
+        "outputTokens": 1800,
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
+      "days": [
+        {
+          "day": "2026-12-27",
+          "spent": {
+            "usdMicros": 0,
+            "inputTokens": 0,
+            "cachedInputTokens": 0,
+            "outputTokens": 0,
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "day": "2026-12-28",
+          "spent": {
+            "usdMicros": 12340000,
+            "inputTokens": 52000,
+            "cachedInputTokens": 40000,
+            "outputTokens": 1800,
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        }
+      ],
+      "projects": [
+        {
+          "project": "larkspur",
+          "spent": {
+            "usdMicros": 12000000,
+            "inputTokens": 52000,
+            "cachedInputTokens": 40000,
+            "outputTokens": 1800,
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          "agents": 3,
+          "unknown": 1,
+          "spentNothing": 2,
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "project": "",
+          "spent": {
+            "usdMicros": 300000,
+            "inputTokens": 0,
+            "cachedInputTokens": 0,
+            "outputTokens": 0,
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          "agents": 1,
+          "unknown": 0,
+          "spentNothing": 0,
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "project": null,
+          "spent": {
+            "usdMicros": 40000,
+            "inputTokens": 0,
+            "cachedInputTokens": 0,
+            "outputTokens": 0,
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          "agents": 1,
+          "unknown": 0,
+          "spentNothing": 0,
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        }
+      ],
+      "agents": [
+        {
+          "id": "agent_01900000000070008000000000000001",
+          "name": "ada",
+          "project": "larkspur",
+          "harness": "claude-code",
+          "state": "running",
+          "spent": {
+            "usdMicros": 12000000,
+            "inputTokens": 0,
+            "cachedInputTokens": 0,
+            "outputTokens": 0,
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "id": "agent_01900000000070008000000000000002",
+          "name": "finch",
+          "project": "larkspur",
+          "harness": "codex",
+          "state": "closed",
+          "spent": {
+            "usdMicros": 0,
+            "inputTokens": 52000,
+            "cachedInputTokens": 40000,
+            "outputTokens": 1800,
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "id": "agent_01900000000070008000000000000003",
+          "name": null,
+          "project": null,
+          "harness": "claude-code",
+          "state": null,
+          "spent": {
+            "usdMicros": 40000,
+            "inputTokens": 0,
+            "cachedInputTokens": 0,
+            "outputTokens": 0,
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "id": "agent_01900000000070008000000000000004",
+          "name": "wren",
+          "project": "larkspur",
+          "harness": "opencode",
+          "state": "running",
+          "spent": null,
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        }
+      ],
+      "agentCount": 5,
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "example 2, an agent in each other state",
+    "wire": {
+      "total": {
+        "usdMicros": 60000,
+        "inputTokens": 0,
+        "cachedInputTokens": 0,
+        "outputTokens": 0
+      },
+      "days": [
+        {
+          "day": "2026-12-28",
+          "spent": {
+            "usdMicros": 60000,
+            "inputTokens": 0,
+            "cachedInputTokens": 0,
+            "outputTokens": 0
+          }
+        }
+      ],
+      "projects": [
+        {
+          "project": "larkspur",
+          "spent": {
+            "usdMicros": 60000,
+            "inputTokens": 0,
+            "cachedInputTokens": 0,
+            "outputTokens": 0
+          },
+          "agents": 6,
+          "unknown": 0,
+          "spentNothing": 0
+        }
+      ],
+      "agents": [
+        {
+          "id": "agent_01900000000070008000000000000010",
+          "name": "starting",
+          "project": "larkspur",
+          "harness": "claude-code",
+          "state": "starting",
+          "spent": {
+            "usdMicros": 10000,
+            "inputTokens": 0,
+            "cachedInputTokens": 0,
+            "outputTokens": 0
+          }
+        },
+        {
+          "id": "agent_01900000000070008000000000000011",
+          "name": "exited",
+          "project": "larkspur",
+          "harness": "claude-code",
+          "state": "exited",
+          "spent": {
+            "usdMicros": 10000,
+            "inputTokens": 0,
+            "cachedInputTokens": 0,
+            "outputTokens": 0
+          }
+        },
+        {
+          "id": "agent_01900000000070008000000000000012",
+          "name": "unknown",
+          "project": "larkspur",
+          "harness": "claude-code",
+          "state": "unknown",
+          "spent": {
+            "usdMicros": 10000,
+            "inputTokens": 0,
+            "cachedInputTokens": 0,
+            "outputTokens": 0
+          }
+        },
+        {
+          "id": "agent_01900000000070008000000000000013",
+          "name": "lost",
+          "project": "larkspur",
+          "harness": "claude-code",
+          "state": "lost",
+          "spent": {
+            "usdMicros": 10000,
+            "inputTokens": 0,
+            "cachedInputTokens": 0,
+            "outputTokens": 0
+          }
+        },
+        {
+          "id": "agent_01900000000070008000000000000014",
+          "name": "closing",
+          "project": "larkspur",
+          "harness": "claude-code",
+          "state": "closing",
+          "spent": {
+            "usdMicros": 10000,
+            "inputTokens": 0,
+            "cachedInputTokens": 0,
+            "outputTokens": 0
+          }
+        },
+        {
+          "id": "agent_01900000000070008000000000000015",
+          "name": "failed",
+          "project": "larkspur",
+          "harness": "claude-code",
+          "state": "failed",
+          "spent": {
+            "usdMicros": 10000,
+            "inputTokens": 0,
+            "cachedInputTokens": 0,
+            "outputTokens": 0
+          }
+        }
+      ],
+      "agentCount": 6
+    }
+  }
+]

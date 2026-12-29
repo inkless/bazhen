@@ -13,7 +13,7 @@ use bazhen_work::{
     NotebookOpened, OpenNotebookRequest, OpenNotebookResponse, PrefixArgs, PrefixView,
     ProjectCommandResponse, ProjectsArgs, ProjectsView, ReopenTaskRequest, ReopenTaskResponse,
     Search, SetAgentNotesFolderRequest, SetProjectRequest, SetProjectWorktreesRequest,
-    SetTaskRequest, StartTaskRequest, TaskArgs, TaskList, TaskPage, TasksArgs, TasksView,
+    SetTaskRequest, Spending, StartTaskRequest, TaskArgs, TaskList, TaskPage, TasksArgs, TasksView,
 };
 use serde_json::{Value, json};
 
@@ -53,6 +53,7 @@ fn schema() -> Result<Value, String> {
         generator.subschema_for::<OpenNotebookRequest>(),
         generator.subschema_for::<OpenNotebookResponse>(),
         generator.subschema_for::<Search>(),
+        generator.subschema_for::<Spending>(),
         generator.subschema_for::<AgentNotesFolder>(),
         generator.subschema_for::<SetAgentNotesFolderRequest>(),
     ]

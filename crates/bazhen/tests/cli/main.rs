@@ -20,6 +20,7 @@ mod remote_mail;
 mod screen;
 mod send;
 mod shells;
+mod spending;
 mod status;
 mod support;
 mod tasks;

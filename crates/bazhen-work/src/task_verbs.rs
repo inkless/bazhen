@@ -98,6 +98,10 @@ pub(crate) fn routes(core: RouteCore) -> Routes {
             "/search",
             get(crate::search::search).with_state(core.clone()),
         )
+        .both(
+            "/spending",
+            get(crate::spending::spending).with_state(core.clone()),
+        )
         .both("/escalations", post(escalate).with_state(core.clone()))
         .both(
             "/escalations/{id}/withdraw",
@@ -146,7 +150,8 @@ pub(crate) fn routes(core: RouteCore) -> Routes {
 }
 
 /// What of [`routes`] an agent may call: all of it but a launch from a preset, which is the human's,
-/// as the core's launch is, and what the notebook holds, which an agent reads on the disk.
+/// as the core's launch is, what agents spend, and what the notebook holds, which an agent reads on
+/// the disk.
 pub(crate) const AGENT_OPEN: &[(&str, &str)] = &[
     ("GET", "/tasks"),
     ("POST", "/tasks"),

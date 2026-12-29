@@ -28,6 +28,7 @@ mod remote;
 pub mod reply;
 mod screen;
 mod shells;
+mod spending;
 mod target;
 mod tasks;
 #[cfg(test)]
@@ -270,6 +271,14 @@ themselves in the same way as its last agent closes.
 --force, for a person alone, takes away what is in it too, though not while such an agent or shell is
 open; a branch with commits that main doesn't have still stays.";
 
+pub(crate) const SPENDING_USAGE: &str = "usage:
+  bazhen spending [--days 1|7|30] [--project <project>] [--json]
+spending shows what agents spent today and on the days before it, 7 days in all unless --days says
+otherwise: by day, by project, and by agent, the most first. Dollars are the harness's own estimate at
+list price, even on a subscription, and not your bill; a harness that gives no price has its tokens
+shown, never added to the dollars. An agent whose harness says neither is not known. Only a person can
+run it, not an agent.";
+
 pub(crate) const EVENTS_USAGE: &str = "usage:
   bazhen events follow [--after <event>] [--json]
 events follow prints each event as it happens, after the event --after names if given, until
@@ -336,6 +345,7 @@ pub(crate) fn usage() -> String {
         SHELLS_USAGE,
         PROJECTS_USAGE,
         WORKTREES_USAGE,
+        SPENDING_USAGE,
         EVENTS_USAGE,
         mcp::MCP_USAGE,
         opencode::OPENCODE_USAGE,
@@ -344,7 +354,7 @@ pub(crate) fn usage() -> String {
 }
 
 /// Each namespace, with the usage a verb it doesn't have is answered with.
-const NAMESPACES: [(&str, &str); 14] = [
+const NAMESPACES: [(&str, &str); 15] = [
     ("agents", AGENTS_USAGE),
     ("tasks", TASKS_USAGE),
     ("inbox", INBOX_USAGE),
@@ -352,6 +362,7 @@ const NAMESPACES: [(&str, &str); 14] = [
     ("shells", SHELLS_USAGE),
     ("projects", PROJECTS_USAGE),
     ("worktrees", WORKTREES_USAGE),
+    ("spending", SPENDING_USAGE),
     ("events", EVENTS_USAGE),
     ("devices", DEVICES_USAGE),
     ("remote", REMOTE_USAGE),
@@ -383,6 +394,7 @@ enum Handler {
     Shells,
     Projects,
     Worktrees,
+    Spending,
     Wait(waits::Noun),
     Follow,
     Attach,
@@ -411,8 +423,8 @@ enum Handler {
 fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
     use Handler::{
         ApproverOff, Attach, ConfigApply, ConfigCheck, Devices, Doctor, EnvRefresh, Fleet, Follow,
-        Lifecycle, Links, Mcp, Opencode, Pair, Projects, Remote, RemoteMail, Screen, Shells, Start,
-        Status, Stop, Wait, Worktrees,
+        Lifecycle, Links, Mcp, Opencode, Pair, Projects, Remote, RemoteMail, Screen, Shells,
+        Spending, Start, Status, Stop, Wait, Worktrees,
     };
     Some(match (p.word(0)?, p.word(1)) {
         ("mcp", _) => (Mcp, 0),
@@ -446,6 +458,7 @@ fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
             None | Some("list" | "add" | "folder" | "prefix" | "worktrees" | "forget"),
         ) => (Projects, 0),
         ("worktrees", None | Some("list" | "create" | "remove")) => (Worktrees, 0),
+        ("spending", _) => (Spending, 0),
         ("shells", Some("wait")) => (Wait(waits::Noun::Shell), 1),
         ("events", Some("follow")) => (Follow, 0),
         ("terminals", Some("attach")) => (Attach, 1),
@@ -621,6 +634,7 @@ fn dispatch(
         Handler::Shells => shells::run(v, daemon, out),
         Handler::Projects => projects::run(v, daemon, out),
         Handler::Worktrees => worktrees::run(v, daemon, out),
+        Handler::Spending => spending::run(v, daemon, out),
         Handler::Wait(noun) => waits::run(v, noun, daemon, out),
         Handler::Follow => events::run_follow(v, daemon, out),
         Handler::Attach => attach::run(v, Path::new(&daemon.socket()), daemon, out),

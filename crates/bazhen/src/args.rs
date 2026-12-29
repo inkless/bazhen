@@ -25,6 +25,7 @@ const VALUED: &[&str] = &[
     "home",
     "port",
     "timeout",
+    "days",
     "after",
     "compact-window",
     "model",
