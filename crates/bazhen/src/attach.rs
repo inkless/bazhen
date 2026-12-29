@@ -252,7 +252,7 @@ fn straight(
 }
 
 /// The config directory of the home `--home`, `BAZHEN_HOME` or the XDG variables name.
-fn config_dir(p: &Parsed) -> Option<PathBuf> {
+pub(crate) fn config_dir(p: &Parsed) -> Option<PathBuf> {
     let inputs =
         bazhen_client::paths::Inputs::current(p.value("home"), rustix::process::getuid().as_raw());
     bazhen_client::paths::resolve(&inputs)

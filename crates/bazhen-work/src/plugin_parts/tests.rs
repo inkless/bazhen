@@ -48,3 +48,23 @@ fn a_page_takes_no_key_of_its_own() {
     let page = PARTS.iter().find(|part| part.name == "page").unwrap();
     assert_eq!(page.keys, [""; 0]);
 }
+
+#[test]
+fn the_example_jira_links_is_taken_with_the_site_its_script_asks() {
+    let folder = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/examples/plugins/jira-links"
+    );
+    let read = |file: &str| std::fs::read_to_string(format!("{folder}/{file}")).unwrap();
+    let about = read("plugin.toml");
+    let taken = bazhen_daemon::plugins::toml::parse(&about, &PARTS);
+    assert_eq!(taken.map(|contents| contents.parts.len()), Ok(1));
+    let script = read("links.sh");
+    let site = script
+        .lines()
+        .find_map(|line| line.strip_prefix("site="))
+        .unwrap();
+    let table: Table = about.parse().unwrap();
+    let pattern = format!("{site}/browse/*");
+    assert_eq!(table["links"]["patterns"], Value::from(vec![pattern]));
+}

@@ -1,0 +1,8 @@
+api = "0.1"
+title = "Jira tickets"
+
+[links]
+run = "links.sh"
+time_limit_seconds = 30
+# Put your site's address here, before /browse/*, and in links.sh, which also says where your key goes.
+patterns = ["https://example.atlassian.net/browse/*"]

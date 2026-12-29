@@ -8,6 +8,7 @@ license.workspace = true
 
 [dependencies]
 bazhen-client = { workspace = true }
+bazhen-fs-trust = { workspace = true }
 bazhen-holder-proto = { workspace = true }
 bazhen-json = { workspace = true }
 bazhen-opencode = { workspace = true }
