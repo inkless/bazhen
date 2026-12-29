@@ -23,7 +23,8 @@ use serde_json::value::RawValue;
 use serde_json::{Map, Value};
 
 use bazhen_core::server::ServerId;
-use bazhen_protocol::agents::{ActivityValue, HarnessId, StartDetail};
+use bazhen_protocol::agents::{ActivityValue, Background, HarnessId, StartDetail};
+use bazhen_protocol::ids::AgentId;
 use bazhen_protocol::mail::{AttentionAction, AttentionKind};
 use bazhen_protocol::shells::TuiTheme;
 
@@ -88,6 +89,7 @@ const COLUMNS_SINCE: &[(&str, &str)] = &[
     ("agent_sessions", "remote"),
 ];
 const AGENT_FIELDS_SINCE: &[&str] = &[
+    "background",
     "labels",
     "lastStartedAt",
     "launcher",
@@ -137,6 +139,10 @@ impl AgentView for FixtureView {
 
     fn listening(&self, agent: &Listener<'_>) -> bool {
         agent.activity == Some(ActivityValue::Idle)
+    }
+
+    fn background(&self, _: &AgentId) -> Option<Background> {
+        None
     }
 
     fn starting(&self, _: &ServerId) -> Option<StartDetail> {
@@ -589,6 +595,10 @@ impl AgentView for Asked {
         let asked = (agent.id.as_str().to_owned(), agent.bound);
         self.0.lock().unwrap().push(asked);
         FixtureView.listening(agent)
+    }
+
+    fn background(&self, _: &AgentId) -> Option<Background> {
+        None
     }
 
     fn starting(&self, server: &ServerId) -> Option<StartDetail> {

@@ -2202,3 +2202,70 @@ fn asks_for_a_subagent_that_was_over_and_asks_again() {
         .unwrap();
     assert_eq!(f.doing().pop().unwrap()[0], json!("needs_approval"));
 }
+
+/// The end of a turn that leaves a shell whose command holds a secret, as Claude Code reports it.
+fn stop_leaving_a_shell() -> Value {
+    let (_, mut stop) = session_hook("Stop", None);
+    stop["background_tasks"] = json!([{
+        "id": "b1", "type": "shell", "description": "Wait", "command": "TOKEN=s3cret make",
+    }]);
+    stop
+}
+
+fn commands(f: &Fixture) -> Vec<Option<String>> {
+    let background = f.shared.hooks.background(&f.agent);
+    let items = background.map_or_else(Vec::new, |all| all.items);
+    items.into_iter().map(|item| item.command).collect()
+}
+
+#[test]
+fn holds_the_command_a_turn_left_running_until_a_prompt_says_it_ended_and_records_it_nowhere() {
+    let f = fixture();
+    f.hook("Stop", &stop_leaving_a_shell(), its_tui());
+    let left = commands(&f);
+    let recorded = format!("{:?}", f.since_launch());
+    // The turn its end starts fails, and a turn that fails gives no list.
+    let (event, mut ended) = session_hook("UserPromptSubmit", None);
+    ended["prompt"] = json!(
+        "<task-notification>\n<task-id>b1</task-id>\n<status>completed</status>\n</task-notification>"
+    );
+    f.hook(&event, &ended, its_tui());
+    let (event, failed) = session_hook("StopFailure", None);
+    f.hook(&event, &failed, its_tui());
+    assert_eq!(
+        (left, commands(&f)),
+        (vec![Some("TOKEN=s3cret make".to_owned())], Vec::new())
+    );
+    assert!(
+        recorded.contains("idle") && !recorded.contains("s3cret"),
+        "{recorded}"
+    );
+}
+
+#[test]
+fn takes_what_is_in_the_background_from_the_waiter_that_asks_again_after_a_restart_and_from_no_other_session()
+ {
+    let f = fixture();
+    f.hook("Stop", &stop_leaving_a_shell(), its_tui());
+    let restart = || {
+        let harnesses = production_for_test();
+        runtime()
+            .block_on(f.shared.hooks.restarted(&f.shared.store, &harnesses))
+            .unwrap();
+    };
+    restart();
+    let forgotten = commands(&f);
+    let mut stop = stop_leaving_a_shell();
+    stop["session_id"] = json!("session-2");
+    f.hook("Stop", &stop, its_tui());
+    let of_another = commands(&f);
+    f.wait(&stop_leaving_a_shell(), its_tui());
+    assert_eq!(
+        (forgotten, of_another, commands(&f)),
+        (
+            Vec::new(),
+            Vec::new(),
+            vec![Some("TOKEN=s3cret make".to_owned())]
+        )
+    );
+}

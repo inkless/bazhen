@@ -39,6 +39,7 @@ export const wireAgent = (n: number, over: Partial<AgentListRow> = {}): AgentLis
   startOverdueAt: null,
   startPhase: null,
   remote: false,
+  background: null,
   ...over,
 });
 

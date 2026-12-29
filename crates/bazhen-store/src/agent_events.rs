@@ -887,6 +887,10 @@ mod tests {
             false
         }
 
+        fn background(&self, _: &AgentId) -> Option<bazhen_protocol::agents::Background> {
+            None
+        }
+
         fn starting(
             &self,
             _: &bazhen_core::server::ServerId,

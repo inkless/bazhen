@@ -311,6 +311,22 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/AwayState.json"),
     ),
     (
+        "Background.json",
+        include_str!("../../../../packages/protocol/schema/Background.json"),
+    ),
+    (
+        "BackgroundCount.json",
+        include_str!("../../../../packages/protocol/schema/BackgroundCount.json"),
+    ),
+    (
+        "BackgroundItem.json",
+        include_str!("../../../../packages/protocol/schema/BackgroundItem.json"),
+    ),
+    (
+        "BackgroundKind.json",
+        include_str!("../../../../packages/protocol/schema/BackgroundKind.json"),
+    ),
+    (
         "BusyShell.json",
         include_str!("../../../../packages/protocol/schema/BusyShell.json"),
     ),

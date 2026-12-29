@@ -1,5 +1,7 @@
 use bazhen_core::server::ServerId;
-use bazhen_protocol::agents::{HarnessId, StartDetail, StartPhase};
+use bazhen_protocol::agents::{
+    BACKGROUND_MAX, Background, BackgroundItem, BackgroundKind, HarnessId, StartDetail, StartPhase,
+};
 use bazhen_protocol::ids::AgentId;
 use bazhen_protocol::mail::AttentionAction;
 use bazhen_protocol::shells::{TerminalState, TuiTheme};
@@ -21,7 +23,7 @@ fn at(second: u32) -> String {
 
 struct Plain;
 
-impl AgentView for Plain {
+impl AgentView for Fixture {
     fn resumes(&self, _: &Evidence<'_>) -> bool {
         false
     }
@@ -32,6 +34,10 @@ impl AgentView for Plain {
 
     fn listening(&self, _: &Listener<'_>) -> bool {
         false
+    }
+
+    fn background(&self, _: &AgentId) -> Option<Background> {
+        self.background.clone()
     }
 
     /// Only Codex's starts install first.
@@ -52,13 +58,19 @@ impl AttentionView for Plain {
 struct Fixture {
     _dir: TempDir,
     store: Store,
+    /// What each of its agents has in the background.
+    background: Option<Background>,
 }
 
 impl Fixture {
     fn new(name: &str) -> Self {
         let dir = TempDir::new(name);
         let store = Store::open(&dir.db("agent.db")).unwrap();
-        let fixture = Self { _dir: dir, store };
+        let fixture = Self {
+            _dir: dir,
+            store,
+            background: None,
+        };
         let event = fixture.event(0);
         fixture.sql(&format!(
             "INSERT INTO environments (id, kind, created_event_id)
@@ -155,7 +167,7 @@ impl Fixture {
                 },
                 AgentSources {
                     snapshot: &snapshot,
-                    agents: &Plain,
+                    agents: self,
                     kinds: &self.store.kinds(),
                     attention: &Plain,
                 },
@@ -503,6 +515,44 @@ fn an_activity_change_puts_only_the_agents_live_row() {
     assert_eq!(put, ["live"]);
 }
 
+/// `count` shells left running, each with `text` as its title and its command.
+fn shells(count: usize, text: &str) -> Background {
+    let shell = |n| BackgroundItem {
+        id: format!("b{n}"),
+        kind: BackgroundKind::Shell,
+        title: Some(text.to_owned()),
+        command: Some(text.to_owned()),
+        next_at: None,
+        repeats: false,
+    };
+    Background {
+        items: (0..count).map(shell).collect(),
+        as_of: Some(at(1)),
+    }
+}
+
+#[test]
+fn shows_what_a_running_agent_has_in_the_background_each_text_cut_and_nothing_once_it_has_exited() {
+    let mut f = Fixture::new("agent-background");
+    let running = f.agent(1, "p", "running");
+    let exited = f.agent(2, "p", "exited");
+    let of = |f: &Fixture, agent: &str| f.page(agent, 0).lists.live.remove(0).background;
+    let none = of(&f, &running);
+    f.background = Some(shells(1, "make\ntest"));
+    let short = of(&f, &running);
+    f.background = Some(shells(1, &"m".repeat(2 * CARD_TEXT_MAX_BYTES)));
+    let long = of(&f, &running);
+    assert_eq!(
+        [none, short, long, of(&f, &exited)],
+        [
+            None,
+            Some(shells(1, "make\ntest")),
+            Some(shells(1, &"m".repeat(CARD_TEXT_MAX_BYTES))),
+            None,
+        ]
+    );
+}
+
 /// What the defaults show of an agent at work: a few shells and items, and messages of the
 /// length agents send.
 const BODY_BUDGET: usize = 64 << 10;
@@ -535,9 +585,10 @@ fn keeps_a_body_of_the_defaults_within_its_budget_however_much_the_agent_has_don
 
 #[test]
 fn keeps_a_body_with_every_list_full_and_every_field_at_its_longest_under_half_what_is_served() {
-    let f = Fixture::new("agent-largest");
+    let mut f = Fixture::new("agent-largest");
     let control = "\u{1}";
     let quotes = "\"".repeat(2000);
+    f.background = Some(shells(BACKGROUND_MAX, &quotes));
     let one = f.agent(1, &quotes, "running");
     let other = f.agent(2, &quotes, "running");
     f.store

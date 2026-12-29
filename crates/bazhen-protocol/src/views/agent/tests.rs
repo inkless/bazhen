@@ -39,7 +39,7 @@ fn splits_an_agent_into_a_card_and_its_live_row_with_every_key_of_it_in_one_of_t
     let mut all = keys(&agent);
     all.extend(["launchedByLabel", "terminalState"].map(str::to_owned));
 
-    let (card, live) = AgentCard::split(agent, None, None);
+    let (card, live) = AgentCard::split(agent, None, None, None);
     let (card, live) = (keys(&card), keys(&live));
 
     assert_eq!(&card | &live, all);
@@ -50,7 +50,7 @@ fn splits_an_agent_into_a_card_and_its_live_row_with_every_key_of_it_in_one_of_t
     );
     assert_eq!(
         live,
-        ["activity", "id", "listening", "usage"]
+        ["activity", "background", "id", "listening", "usage"]
             .map(str::to_owned)
             .into()
     );

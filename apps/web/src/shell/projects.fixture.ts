@@ -13,6 +13,7 @@ const row = (n: number, project: string, needsYou: boolean): AgentListRow => ({
   harness: "claude-code",
   state: "running",
   activity: "working",
+  background: null,
   needsYou,
   pinned: false,
   shells: { total: 0, busy: 0 },

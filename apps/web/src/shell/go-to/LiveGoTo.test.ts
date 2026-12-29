@@ -133,6 +133,7 @@ const agent = (n: number, over: Partial<AgentListRow> = {}): AgentListRow => ({
   harness: "claude-code",
   state: "running",
   activity: "working",
+  background: null,
   needsYou: false,
   pinned: false,
   shells: { total: 0, busy: 0 },

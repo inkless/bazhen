@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use bazhen_harness::HarnessActivity;
-use bazhen_protocol::agents::ActivityValue;
+use bazhen_protocol::agents::{ActivityValue, Background, BackgroundItem};
 use bazhen_protocol::ids::AgentId;
 
 /// What an agent is doing while one of its subagents works and its own session doesn't.
@@ -103,6 +103,9 @@ pub(crate) struct Tracker {
     /// of the agent's own hooks says what it is doing, its mark stands and its waiters' word is
     /// passed over.
     kept: HashMap<AgentId, ActivityValue>,
+    /// What each agent's session last said it has in the background. Held here alone, as a command
+    /// in it may hold a secret.
+    background: HashMap<AgentId, Background>,
 }
 
 impl Tracker {
@@ -145,6 +148,40 @@ impl Tracker {
         subagents.turn_over(running, others);
     }
 
+    /// `agent`'s harness said, `now`, that it has `items` in the background. A `waiter` says it at
+    /// the end of the turn it runs for, beside that end's own report, and again to a daemon that
+    /// has started since: its word counts only while there is no other, and doesn't say when that
+    /// turn ended.
+    pub(crate) fn has_in_background(
+        &mut self,
+        agent: &AgentId,
+        items: &[BackgroundItem],
+        waiter: bool,
+        now: String,
+    ) {
+        if waiter && self.background.contains_key(agent) {
+            return;
+        }
+        let said = Background {
+            items: items.to_vec(),
+            as_of: (!waiter).then_some(now),
+        };
+        self.background.insert(agent.clone(), said);
+    }
+
+    /// Those of what `agent` has in the background that `ids` name have ended.
+    pub(crate) fn background_over(&mut self, agent: &AgentId, ids: &[String]) {
+        if let Some(background) = self.background.get_mut(agent) {
+            background.items.retain(|item| !ids.contains(&item.id));
+        }
+    }
+
+    /// What `agent` has in the background; none for nothing, or while nothing has said.
+    pub(crate) fn background(&self, agent: &AgentId) -> Option<Background> {
+        let background = self.background.get(agent)?;
+        (!background.items.is_empty()).then(|| background.clone())
+    }
+
     /// The agent's session started over: the subagents of the one before are gone with it.
     pub(crate) fn session_started(&mut self, agent: &AgentId) {
         self.subagents.remove(agent);
@@ -164,6 +201,7 @@ impl Tracker {
         self.main.remove(agent);
         self.subagents.remove(agent);
         self.kept.remove(agent);
+        self.background.remove(agent);
     }
 
     /// A request for approval anywhere holds the agent; else its own session working, else any
@@ -198,6 +236,8 @@ fn doing(value: ActivityValue, detail: Option<&str>) -> HarnessActivity {
 
 #[cfg(test)]
 mod tests {
+    use bazhen_protocol::agents::BackgroundKind;
+
     use super::*;
 
     const AGENT: &str = "agent_01900000000070008000000000000001";
@@ -289,6 +329,84 @@ mod tests {
         let mut tracker = Tracker::default();
         let stopped = Change::SubagentStopped("s1".to_owned());
         assert_eq!(tracker.observe(&agent(), Some("s1"), false, stopped), None);
+    }
+
+    fn left(ids: &[&str]) -> Vec<BackgroundItem> {
+        let item = |id: &&str| BackgroundItem {
+            id: (*id).to_owned(),
+            kind: BackgroundKind::Shell,
+            title: None,
+            command: None,
+            next_at: None,
+            repeats: false,
+        };
+        ids.iter().map(item).collect()
+    }
+
+    /// What the agent has in the background by its ids, and when its harness said so.
+    fn held(tracker: &Tracker) -> Option<(Vec<String>, Option<String>)> {
+        let held = tracker.background(&agent())?;
+        Some((
+            held.items.into_iter().map(|item| item.id).collect(),
+            held.as_of,
+        ))
+    }
+
+    fn said(ids: &[&str], as_of: Option<&str>) -> (Vec<String>, Option<String>) {
+        let ids = ids.iter().map(|id| (*id).to_owned()).collect();
+        (ids, as_of.map(str::to_owned))
+    }
+
+    #[test]
+    fn takes_a_waiters_list_of_what_is_in_the_background_only_while_no_turns_end_has_given_one() {
+        let mut tracker = Tracker::default();
+        let agent = agent();
+        tracker.restarted(&agent, ActivityValue::Idle);
+        let mut after = |ids: &[&str], waiter, now: &str| {
+            tracker.has_in_background(&agent, &left(ids), waiter, now.to_owned());
+            held(&tracker)
+        };
+        assert_eq!(
+            [
+                after(&["b1"], true, "t1"),
+                after(&["b1", "b2"], false, "t2"),
+                after(&["b1"], true, "t3"),
+                // An end that leaves nothing is a word too, which a waiter's older one doesn't undo.
+                after(&[], false, "t4"),
+                after(&["b1"], true, "t5"),
+            ],
+            [
+                Some(said(&["b1"], None)),
+                Some(said(&["b1", "b2"], Some("t2"))),
+                Some(said(&["b1", "b2"], Some("t2"))),
+                None,
+                None,
+            ]
+        );
+    }
+
+    #[test]
+    fn drops_what_has_ended_from_the_background_keeps_the_rest_past_a_clear_and_none_past_a_respawn()
+     {
+        let mut tracker = Tracker::default();
+        let agent = agent();
+        tracker.background_over(&agent, &["b1".to_owned()]);
+        let unsaid = held(&tracker);
+        tracker.has_in_background(&agent, &left(&["b1", "b2"]), false, "t1".to_owned());
+        tracker.background_over(&agent, &["b1".to_owned(), "b9".to_owned()]);
+        let ended = held(&tracker);
+        tracker.session_started(&agent);
+        let cleared = held(&tracker);
+        tracker.replaced(&agent);
+        assert_eq!(
+            [unsaid, ended, cleared, held(&tracker)],
+            [
+                None,
+                Some(said(&["b2"], Some("t1"))),
+                Some(said(&["b2"], Some("t1"))),
+                None
+            ]
+        );
     }
 
     fn restarted() -> (ActivityValue, Option<String>) {

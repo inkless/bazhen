@@ -6,7 +6,7 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 use super::stepped;
-use crate::agents::{ActivityValue, AgentState, HarnessId, StartPhase};
+use crate::agents::{ActivityValue, AgentState, BackgroundCount, HarnessId, StartPhase};
 use crate::ids::{AgentId, EnvironmentId};
 use crate::names::LabelWord;
 
@@ -124,6 +124,13 @@ pub struct AgentListRow {
         schemars(with = "crate::schema::Required<ActivityValue>")
     )]
     pub activity: Option<ActivityValue>,
+    /// How much it has in the background, as its harness last said; none for nothing, or where that
+    /// isn't known.
+    #[cfg_attr(
+        feature = "schema",
+        schemars(with = "crate::schema::Required<BackgroundCount>")
+    )]
+    pub background: Option<BackgroundCount>,
     /// It has an open item for the human.
     pub needs_you: bool,
     /// It stands before those of its project that aren't pinned.
