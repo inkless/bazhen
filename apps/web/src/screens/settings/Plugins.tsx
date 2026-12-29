@@ -17,7 +17,10 @@ import "./programs.css";
 
 const NONE = { problems: [], more: 0, plugins: [], changes: [] };
 
-/** The person's plugins, each with how it stands, and where to put one. The page goes to them where it `isAsked`. */
+/**
+ * The person's plugins, each with how it stands, and where to put one. The page goes to them where it
+ * `isAsked`.
+ */
 export function Plugins({ isAsked }: { readonly isAsked: boolean }) {
   const read = usePlugins();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -49,7 +52,7 @@ export function Plugins({ isAsked }: { readonly isAsked: boolean }) {
           {ended(problem)}
         </p>
       ))}
-      {failed === null && plugins.length === 0 && (
+      {failed === null && problems.length === 0 && plugins.length === 0 && (
         <p>
           There are no plugins. To add one, put its folder in <code>plugins</code>, beside
           config.toml, then press Reload.

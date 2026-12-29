@@ -45,7 +45,7 @@ one, and neither can a command.
 
 When a plugin has changed since, the button says **Read the change**. You then see the lines that changed, the
 files that are new or gone, and how many are as you confirmed them. A file that changed too much to compare is
-shown whole. **Stop** is beside it.
+shown whole as it is now, without the lines that went. **Stop** is beside it.
 
 - **You confirm all of it:** its name, every file with its text and whether it is a program, where its folder
   is and leads, and its `pages`. If any of that changes between your look and your press, Bazhen refuses, and

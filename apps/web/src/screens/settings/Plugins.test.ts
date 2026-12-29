@@ -56,6 +56,11 @@ describe("the plugins in Settings", () => {
     ]);
   });
 
+  it("doesn't say that there are none while something is wrong with the folder", async () => {
+    await open(pluginsBody([], [], { problems: ["can't read plugins/: EACCES"] }));
+    expect(words("section > p").slice(1)).toEqual(["can't read plugins/: EACCES."]);
+  });
+
   it("shows a plugin's title, name, folder and where that leads, what it does and makes", async () => {
     const row = pluginRow({ leadsTo: "/srv/tickets", pages: ["a/x.html", "b/y.html"] });
     await open(pluginsBody([row]));
