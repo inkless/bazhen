@@ -23,10 +23,11 @@ export function Found({ sought, box, now, onEverywhere, onAny }: FoundProps) {
   const { held } = searching;
   const isNone = held !== null && !held.found.outOfTime && countOf(held.found) === 0;
   const none = isNone ? held.sought : null;
+  const isEmpty = isNone && held.found.names.length === 0;
   return (
     <SearchResults
       searching={searching}
-      fewer={useFewer(none)}
+      fewer={useFewer(isEmpty ? held.sought : null)}
       wider={useWider(none)}
       now={now}
       onSeek={({ find, isEverywhere = false, isOfAny = false }) => {

@@ -67,7 +67,7 @@ use crate::keep::{Rule, copied_from};
 pub use crate::keep::{Skips, among};
 use crate::listing;
 use crate::listing::By;
-pub use crate::listing::{Everything, Level, LevelKind, LevelRow, Most, Reach};
+pub use crate::listing::{Everything, Extent, Level, LevelKind, LevelRow, Most, Reach};
 pub use crate::mail::{CLOSED_CALLER, GONE, MAIL_LIMIT, length};
 use crate::mail::{Queued, Sending};
 pub use crate::plugins::ConfirmedPart;
@@ -855,10 +855,10 @@ impl Folders {
         whole: impl Fn(&Path) -> bool,
         first: &[&str],
     ) -> std::io::Result<Everything> {
-        self.everything_within(listing::EVERYTHING, whole, first, || true)
+        self.everything_within(Extent::of(listing::EVERYTHING), whole, first, || true)
     }
 
-    /// As [`Folders::everything`], but as much as `most` allows, and no further once `goes_on`, asked
+    /// As [`Folders::everything`], but as far as `extent` says, and no further once `goes_on`, asked
     /// before each folder, says no.
     ///
     /// # Errors
@@ -866,7 +866,7 @@ impl Folders {
     /// As [`Folders::everything`]'s.
     pub fn everything_within(
         &self,
-        most: Most,
+        extent: Extent,
         whole: impl Fn(&Path) -> bool,
         first: &[&str],
         goes_on: impl Fn() -> bool,
@@ -876,7 +876,7 @@ impl Folders {
         };
         let (root, by) = (&now.root, now.by());
         let now = std::time::SystemTime::now();
-        listing::everything(most, root, whole, first, by, now, goes_on)
+        listing::everything(extent, root, whole, first, by, now, goes_on)
     }
 
     /// What reads the files of the folder served; none where it isn't there, or no layer gives agents

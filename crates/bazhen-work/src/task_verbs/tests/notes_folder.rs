@@ -383,6 +383,8 @@ fn shows_a_folder_set_on_an_agent_apart_from_what_is_beside_it_in_the_notebook()
     ] {
         write(&f, folder, file);
     }
+    let size = notebook(&f).join("projects/repo/notes/size/a.md");
+    std::fs::write(size, "How it is measured.").unwrap();
     let folders = || {
         let (status, all) = send(&f, &router(&f, true), "GET", "/v1/notebook", None);
         assert_eq!(status, 200, "{all}");
@@ -400,7 +402,13 @@ fn shows_a_folder_set_on_an_agent_apart_from_what_is_beside_it_in_the_notebook()
         file["folder"]["path"].as_str().unwrap().to_owned()
     };
     let searched = || {
-        let (status, page) = send(&f, &router(&f, true), "GET", "/v1/search?find=size", None);
+        let (status, page) = send(
+            &f,
+            &router(&f, true),
+            "GET",
+            "/v1/search?find=measured",
+            None,
+        );
         assert_eq!(status, 200, "{page}");
         let results = page["results"].as_array().unwrap().iter();
         let below = |it: &Value| it["below"].as_str().unwrap().to_owned();

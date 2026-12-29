@@ -41,10 +41,7 @@
       ]
     },
     "line": {
-      "type": [
-        "string",
-        "null"
-      ]
+      "type": "string"
     },
     "under": {
       "type": [

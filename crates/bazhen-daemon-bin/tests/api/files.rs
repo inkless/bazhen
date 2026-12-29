@@ -472,6 +472,9 @@ fn finds_a_folder_by_what_its_file_says_for_the_human_alone_at_an_address_that_o
     let run = || -> Res<_> {
         let path = "/v1/search?find=reload%20button";
         let found: Search = get(&daemon, path)?.json()?;
+        let by_name: Search = get(&daemon, "/v1/search?find=bar.html")?.json()?;
+        let name = by_name.names.first().ok_or("no name")?;
+        let named = name.file.as_ref().map(|file| file.address.clone());
         let result = found.results.first().ok_or("nothing found")?;
         let hit = result.hit.as_ref().ok_or("no place")?;
         let file = hit.file.as_ref().ok_or("no file")?;
@@ -482,6 +485,7 @@ fn finds_a_folder_by_what_its_file_says_for_the_human_alone_at_an_address_that_o
         let refused = daemon.call_with("GET", path, &as_agent, None::<&()>)?;
         Ok((
             (result.part, hit.under.clone(), hit.line.clone()),
+            named == Some(file.address.clone()),
             (found.results.len(), found.left_out, found.out_of_time),
             opened.text(),
             refused.status,
@@ -493,8 +497,9 @@ fn finds_a_folder_by_what_its_file_says_for_the_human_alone_at_an_address_that_o
             (
                 SearchPart::Text,
                 Some("The bar".to_owned()),
-                Some("Its reload button.".to_owned())
+                "Its reload button.".to_owned()
             ),
+            true,
             (1, 0, false),
             page.to_owned(),
             403,

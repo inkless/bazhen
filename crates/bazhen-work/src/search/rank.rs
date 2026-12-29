@@ -1,5 +1,5 @@
-//! The order of what was found: by where the words stand, then by whether they stand together as they
-//! were typed, or how well a place that was typed fits, then the newest. There are no scores, so why one is above another can be seen.
+//! The order of what was found in a text: by where the words stand, then by whether they stand together
+//! as they were typed, then the newest. There are no scores, so why one is above another can be seen.
 
 use std::cmp::Reverse;
 
@@ -7,15 +7,15 @@ use serde::{Deserialize, Serialize};
 
 use super::SearchPart;
 use super::page::Page;
-use super::words::{Asked, folded, start};
+use super::words::{Asked, folded};
 
 /// Where a result is in the order. The next page goes on by it, so one whose file is written to
 /// meanwhile isn't shown twice.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Place {
     pub part: SearchPart,
-    /// How many better fits its part has: of words, that they stand together is the one.
-    pub behind: u8,
+    /// Whether the words stand apart, and not together as they were typed.
+    pub apart: bool,
     /// Empty for no time, which is the oldest.
     pub at: String,
     /// What tells two of the same time apart.
@@ -24,7 +24,7 @@ pub(crate) struct Place {
 
 impl Place {
     fn order(&self) -> impl Ord + '_ {
-        (self.part, self.behind, Reverse(&self.at), &self.key)
+        (self.part, self.apart, Reverse(&self.at), &self.key)
     }
 }
 
@@ -87,8 +87,8 @@ pub(crate) fn seen(page: &Page, asked: &Asked) -> Option<Seen> {
                 });
             }
         } else if best.is_none() {
-            let has = |word: &&String| start(low, word).is_some();
-            let count = asked.words.iter().filter(has).count();
+            let has = asked.words.iter().filter(|word| word.start(low).is_some());
+            let count = has.count();
             if count > most.0 {
                 most = (count, line, above.filter(|_| !is_heading));
             }
@@ -154,14 +154,11 @@ mod tests {
     fn the_order_is_the_part_then_the_words_together_then_the_newest() {
         let place = |part, together: bool, at: &str, key: &str| Place {
             part,
-            behind: u8::from(!together),
+            apart: !together,
             at: at.into(),
             key: key.into(),
         };
         let ordered = [
-            place(SearchPart::Number, true, "1", "a"),
-            place(SearchPart::Name, true, "1", "a"),
-            place(SearchPart::Name, false, "9", "a"),
             place(SearchPart::Heading, false, "1", "a"),
             place(SearchPart::Text, true, "1", "a"),
             place(SearchPart::Text, false, "3", "b"),
@@ -169,7 +166,6 @@ mod tests {
             place(SearchPart::Text, false, "2", "b"),
             place(SearchPart::Text, false, "", "a"),
             place(SearchPart::Apart, false, "9", "a"),
-            place(SearchPart::FileName, false, "9", "a"),
         ];
         let mut mixed = ordered.to_vec();
         mixed.reverse();

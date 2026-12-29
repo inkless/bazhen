@@ -30,7 +30,7 @@ const written = (
   over: Partial<SearchResult> = {},
 ): Written => ({
   isCut: false,
-  result: foundTask(n, title, "name", {
+  result: foundTask(n, title, "text", {
     at: on(day, hour, minute),
     files: files.map(([path, says]) => ({
       ...foundFile(`tasks/LK-${n}`, path, says),
@@ -182,14 +182,16 @@ const RELOADING = {
     found: answerOf(RELOAD, { elsewhere: [{ project: "quince", count: 2 }] }),
     at: NOW,
     turn: 0,
-    unfolded: [],
+    isAllNames: false,
+    called: new Map(),
     isReadOn: false,
   },
   isSearching: false,
   failure: null,
   again: nothing,
   readMore: undefined,
-  unfold: nothing,
+  moreNames: nothing,
+  moreCalled: nothing,
 };
 
 /** Nothing of the kind and time chosen, and how many there are of any. */

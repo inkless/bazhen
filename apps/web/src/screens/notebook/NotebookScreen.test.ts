@@ -178,13 +178,13 @@ async function choose(from: string, to: string) {
   await settle();
 }
 
-const SIX = [1, 2, 3, 4, 5, 6].map((n) => foundTask(n, "A size", "name"));
+const SIX = [1, 2, 3, 4, 5, 6].map((n) => foundTask(n, "A size"));
 
 /** What "wiindow size" finds in larkspur and in every project, and what has one word fewer. */
 const SIZES: Readonly<Record<string, Search>> = {
   "size in larkspur": answerOf(SIX),
   "wiindow size in larkspur": answerOf([], { elsewhere: [{ project: "quince", count: 1 }] }),
-  "wiindow size in undefined": answerOf([foundTask(9, "Elsewhere", "name")]),
+  "wiindow size in undefined": answerOf([foundTask(9, "Elsewhere")]),
 };
 
 const sized: Given["searched"] = ({ find, project }) =>
@@ -256,8 +256,7 @@ describe("NotebookScreen", () => {
 
   it("leads out of a kind and a time that hide every result", async () => {
     const { texts } = await open({
-      searched: ({ kind }) =>
-        answerOf([foundTask(1, "Found", "name")].filter(() => kind === undefined)),
+      searched: ({ kind }) => answerOf([foundTask(1, "Found")].filter(() => kind === undefined)),
     });
     await choose("Kind: Everything", "Pictures");
     await choose("Time: Any time", "Today");
@@ -314,7 +313,7 @@ describe("NotebookScreen", () => {
 
   it("searches for the file whose page's address is pasted", async () => {
     const { texts } = await open({
-      searched: ({ find }) => answerOf([foundTask(1, String(find), "name")]),
+      searched: ({ find }) => answerOf([foundTask(1, String(find))]),
     });
     await typeIn(
       `${window.location.origin}/notebook/projects/larkspur/tasks/LK-1/the%20plan.md#end`,
@@ -325,7 +324,7 @@ describe("NotebookScreen", () => {
   it("searches though the notebook can't be listed", async () => {
     const { texts } = await open({
       answer: () => Promise.reject(new Error("the daemon doesn't answer")),
-      searched: () => answerOf([foundTask(1, "Found", "name")]),
+      searched: () => answerOf([foundTask(1, "Found")]),
     });
     await typeIn("found");
     expect(texts(".task-row-title")).toEqual(["Found"]);
@@ -388,7 +387,7 @@ describe("NotebookScreen", () => {
   it("keeps the project picked, the words typed and what was found while a file is read", async () => {
     let asked = 0;
     const { show, texts } = await open({
-      searched: ({ project }) => answerOf([foundTask(1, `${project} ${(asked += 1)}`, "name")]),
+      searched: ({ project }) => answerOf([foundTask(1, `${project} ${(asked += 1)}`)]),
     });
     await pick("larkspur", "quince");
     await typeIn("map");
@@ -403,7 +402,7 @@ describe("NotebookScreen", () => {
 
   it("leads by the arrows from its box to what was found, and back", async () => {
     await open({
-      searched: () => answerOf([foundTask(1, "One", "name"), foundTask(2, "Two", "name")]),
+      searched: () => answerOf([foundTask(1, "One"), foundTask(2, "Two")]),
     });
     await typeIn("map");
     expect([pressKey("ArrowDown", true), pressKey("ArrowDown"), pressKey("ArrowUp")]).toEqual([
@@ -447,7 +446,7 @@ describe("NotebookScreen", () => {
 
   it("gives the list for a kind or a time or a word, and the tree back as it was without them", async () => {
     const { numbers, texts } = await open({
-      searched: () => answerOf([foundTask(9, "A size", "name")]),
+      searched: () => answerOf([foundTask(9, "A size")]),
     });
     await showing("Folders");
     await pressRow("tasks");
@@ -464,7 +463,7 @@ describe("NotebookScreen", () => {
 
   it("brings the tree back at its place without the kind or the word", async () => {
     const { element } = await open({
-      searched: () => answerOf([foundTask(9, "A size", "name")]),
+      searched: () => answerOf([foundTask(9, "A size")]),
     });
     await showing("Folders");
     const pane = scrollPaneIn(element);

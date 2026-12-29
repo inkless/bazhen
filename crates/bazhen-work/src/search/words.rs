@@ -1,38 +1,90 @@
 //! The words asked for, and where a text has them: in either case, each as the start of a word, so
-//! "search" isn't found in "research".
+//! "search" isn't found in "research". Words in quotes are found as they stand, to the end of the last.
 
 use std::collections::HashSet;
 
 /// What was asked for.
 pub(crate) struct Asked {
-    /// The words as they were typed, one space between each two.
+    /// The words as they were typed, one space between each two, without the quotes around any.
     pub together: String,
-    /// Each word once.
-    pub words: Vec<String>,
+    /// Each word once, and what is in quotes as one.
+    pub words: Vec<Word>,
+}
+
+/// A word to be found, or the words in quotes.
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub(crate) struct Word {
+    pub text: String,
+    pub is_quoted: bool,
+}
+
+impl Word {
+    /// Each place in `text`, folded, that has it.
+    pub(crate) fn starts<'a>(&'a self, text: &'a str) -> impl Iterator<Item = usize> + 'a {
+        starts(text, &self.text).filter(move |at| {
+            let end = text.as_bytes().get(at + self.text.len());
+            let within = self.text.ends_with(|c: char| c.is_ascii_alphanumeric());
+            !self.is_quoted || !within || !end.is_some_and(u8::is_ascii_alphanumeric)
+        })
+    }
+
+    pub(crate) fn start(&self, text: &str) -> Option<usize> {
+        self.starts(text).next()
+    }
+}
+
+/// `find` in its words, those in quotes together. A phone writes its quotes curled. One that no other
+/// closes at the end of a word is a letter like any other.
+fn typed(find: &str) -> Vec<Word> {
+    let is_quote = |c: char| matches!(c, '"' | '“' | '”' | '„');
+    let mut words = Vec::new();
+    let mut rest = find.trim_start();
+    while !rest.is_empty() {
+        let quoted = rest.strip_prefix(is_quote).and_then(|from| {
+            from.match_indices(is_quote).find_map(|(at, quote)| {
+                let (within, after) = (from.get(..at)?, from.get(at + quote.len()..)?);
+                let ends = after.is_empty() || after.starts_with(char::is_whitespace);
+                (ends && !within.trim().is_empty()).then_some((within, after))
+            })
+        });
+        let is_quoted = quoted.is_some();
+        let (word, after) = quoted
+            .or_else(|| rest.split_once(char::is_whitespace))
+            .unwrap_or((rest, ""));
+        let parts: Vec<String> = word.split_whitespace().map(folded).collect();
+        words.push(Word {
+            text: parts.join(" "),
+            is_quoted,
+        });
+        rest = after.trim_start();
+    }
+    words
 }
 
 impl Asked {
     pub(crate) fn of(find: &str) -> Self {
-        let typed: Vec<String> = find.split_whitespace().map(folded).collect();
+        let typed = typed(find);
+        let texts: Vec<&str> = typed.iter().map(|word| word.text.as_str()).collect();
+        let together = texts.join(" ");
         let mut seen = HashSet::new();
         Self {
-            together: typed.join(" "),
-            words: (typed.iter())
-                .filter(|word| seen.insert(word.as_str()))
-                .cloned()
+            together,
+            words: (typed.into_iter())
+                .filter(|word| seen.insert(word.clone()))
                 .collect(),
         }
     }
 
     /// Whether `text`, folded, has every word.
     pub(crate) fn all_in(&self, text: &str) -> bool {
-        self.words.iter().all(|word| start(text, word).is_some())
+        self.words.iter().all(|word| word.start(text).is_some())
     }
 
-    /// The words that `text`, folded, doesn't have.
-    pub(crate) fn missing(&self, text: &str) -> Vec<&str> {
-        let words = self.words.iter().map(String::as_str);
-        words.filter(|word| start(text, word).is_none()).collect()
+    /// Whether `text`, folded, has every word, wherever a line of it ends: one in quotes may go on in
+    /// the next.
+    pub(crate) fn may_be_in(&self, text: &str) -> bool {
+        let words = self.words.iter().flat_map(|word| word.text.split(' '));
+        words.into_iter().all(|word| start(text, word).is_some())
     }
 
     /// Whether `text`, folded, has the words together as they were typed.
@@ -49,11 +101,18 @@ pub(crate) fn folded(text: &str) -> String {
 /// Where a word of `text` starts with `word`, both folded. A letter beyond ASCII doesn't bar one after
 /// it, as many of those scripts set no space between words.
 pub(crate) fn start(text: &str, word: &str) -> Option<usize> {
+    starts(text, word).next()
+}
+
+/// Each such place.
+fn starts<'a>(text: &'a str, word: &'a str) -> impl Iterator<Item = usize> + 'a {
     let within = word.starts_with(|c: char| c.is_ascii_alphanumeric());
-    text.match_indices(word).map(|(at, _)| at).find(|at| {
-        let before = at.checked_sub(1).and_then(|at| text.as_bytes().get(at));
-        !within || !before.is_some_and(u8::is_ascii_alphanumeric)
-    })
+    text.match_indices(word)
+        .map(|(at, _)| at)
+        .filter(move |at| {
+            let before = at.checked_sub(1).and_then(|at| text.as_bytes().get(at));
+            !within || !before.is_some_and(u8::is_ascii_alphanumeric)
+        })
 }
 
 /// `line` cut to about `most` characters around the first of the words, with a mark where it is cut.
@@ -62,10 +121,8 @@ pub(crate) fn shortened(line: &str, asked: &Asked, most: usize) -> String {
         return line.to_owned();
     }
     let low = folded(line);
-    let at = [&asked.together]
-        .into_iter()
-        .chain(&asked.words)
-        .find_map(|word| start(&low, word))
+    let at = start(&low, &asked.together)
+        .or_else(|| asked.words.iter().find_map(|word| word.start(&low)))
         .unwrap_or_default();
     // The case set aside may take more bytes or fewer, but hardly ever another number of characters.
     let found = low.get(..at).map_or(0, |before| before.chars().count());
@@ -99,8 +156,9 @@ mod tests {
     #[test]
     fn asks_for_each_word_once_and_for_all_of_them() {
         let asked = Asked::of("  Reload   button reload ");
-        assert_eq!(asked.words, ["reload", "button"]);
-        assert_eq!(asked.missing("a button"), ["reload"]);
+        let words: Vec<&str> = asked.words.iter().map(|word| word.text.as_str()).collect();
+        assert_eq!(words, ["reload", "button"]);
+        assert!(!asked.all_in("a button"));
         assert!(asked.all_in("the button to reload"));
         assert!(!asked.together_in("the button to reload"));
         assert!(Asked::of("reload  Button").together_in("the reload button"));

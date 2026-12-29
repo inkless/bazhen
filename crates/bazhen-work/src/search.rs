@@ -1,8 +1,9 @@
-//! `GET /v1/search`: the tasks and folders that have some words, in their names or in what their files
-//! say. Nothing is kept between two searches: each reads the files as they are, so what it finds is what
+//! `GET /v1/search`: the tasks, folders and files that are called as some words say, and the tasks and
+//! folders whose files say them. Nothing is kept between two searches: each reads the files as they are, so what it finds is what
 //! is there, and it stops at the bounds below, saying what it left out.
 
 mod files;
+mod names;
 mod page;
 mod place;
 mod rank;
@@ -31,7 +32,7 @@ use self::rank::Place;
 /// How much one search reads.
 #[derive(Debug, Clone, Copy)]
 struct Bounds {
-    /// Of all the files there are. Each folder is listed as far as any list of it goes.
+    /// Of all the files there are, in whatever folder.
     listed: Most,
     /// The bytes of one file.
     file: u64,
@@ -54,7 +55,7 @@ const BOUNDS: Bounds = Bounds {
     readers: 4,
 };
 
-/// The most results a page has.
+/// The most results a page has, and the most names.
 pub const SEARCH_PAGE: usize = 100;
 
 /// The most characters `find` may have.
@@ -66,19 +67,35 @@ pub const SEARCH_LINE_MAX_CHARS: usize = 300;
 /// The most files a result names where no words were asked for.
 pub const SEARCH_FILES_SHOWN: usize = 20;
 
-/// `GET /v1/search`: a page of what was found, in the order of [`SearchPart`]. In each part, what has the
-/// words together as they were typed comes first, then what is newest. Where no words were asked for,
-/// everything is one part.
+/// The most characters `called` may have, which are the most bytes of a file's name.
+pub const SEARCH_CALLED_MAX_CHARS: usize = 255;
+
+/// `GET /v1/search`: what is called so, and what says so in its text, each a list of its own: a task may
+/// stand in both. The results are in the order of [`SearchPart`]. In each part, what has the words
+/// together as they were typed comes first, then what is newest. Where no words were asked for,
+/// everything is one part of the results, and there are no names.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Search {
+    /// What is called so, the best first: exactly so, then with words that start so, then with it in
+    /// the middle of a word, then with the rest of it in its place; in each the newest first. Where
+    /// nothing has the words, neither a name nor a text, what is called much like them. None on a page
+    /// that goes on with the results.
+    #[cfg_attr(feature = "schema", schemars(length(max = SEARCH_PAGE)))]
+    pub names: Vec<SearchName>,
+    /// How many are called so, on this page or not, those that share a row too.
+    pub name_count: u64,
+    /// What `after` takes for more names; null at the end.
+    #[cfg_attr(feature = "schema", schemars(schema_with = "text_schema"))]
+    pub names_next: Option<String>,
+    /// None on a page of names alone, which reads no file.
     #[cfg_attr(feature = "schema", schemars(length(max = SEARCH_PAGE)))]
     pub results: Vec<SearchResult>,
     /// How many there are in each part, on this page or not.
     pub counts: SearchCounts,
-    /// What other projects have of it, the one with the most first, where one was asked for. What only
-    /// a file's name has isn't counted.
+    /// What other projects have of it, names and results together, the one with the most first, where one
+    /// was asked for.
     pub elsewhere: Vec<SearchElsewhere>,
     /// How many files weren't looked in: too large, closed to the daemon, or not come to in time.
     pub left_out: u64,
@@ -97,27 +114,66 @@ pub struct Search {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct SearchCounts {
-    pub number: u64,
-    pub name: u64,
     pub heading: u64,
     pub text: u64,
     pub apart: u64,
-    pub file_name: u64,
 }
 
-/// Where the words were found, the best place first: they are the task's number, its short id, or where
-/// it or one of its files is, as `LK-214/plan.md`; or in its name, or some there and the others in one file's name; in one heading; in one line, or a
-/// paragraph of notes; on one page, but in no one line; or only in a file's name.
+/// Where in a text the words were found, the best place first: in one heading; in one line, or a
+/// paragraph of notes; or on one page, but in no one line.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub enum SearchPart {
-    Number,
-    Name,
     Heading,
     Text,
     Apart,
-    FileName,
+}
+
+/// What a name is of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub enum SearchNamed {
+    Task,
+    Folder,
+    File,
+}
+
+/// A task, a folder or a file that is called as was asked for. A task's own folder is the task.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct SearchName {
+    pub of: SearchNamed,
+    /// The task's title, or the name of the folder or the file. A project's folder goes by its project's.
+    pub name: String,
+    /// The task it is, or in whose folder it is; null for none.
+    #[cfg_attr(feature = "schema", schemars(schema_with = "task_schema"))]
+    pub task: Option<SearchTask>,
+    /// The project it is in; null for none.
+    #[cfg_attr(feature = "schema", schemars(schema_with = "text_schema"))]
+    pub project: Option<String>,
+    /// The path of the folder it is in, below its task's, or else below its project's or the one of the
+    /// tasks in no project; empty for what is right in that one, for a project's own, and for a task.
+    pub below: String,
+    /// The folder's path in the notebook; empty for a task and a file.
+    pub path: String,
+    /// When the file was written, or the newest in the folder or of the task; for a task with none, or
+    /// where only tasks were asked for, its own time, as [`SearchStands`] goes. Null for a task finished
+    /// before the daemon kept when.
+    #[cfg_attr(feature = "schema", schemars(schema_with = "at_schema"))]
+    pub at: Option<String>,
+    /// The file; null for a task and a folder.
+    #[cfg_attr(feature = "schema", schemars(schema_with = "file_schema"))]
+    pub file: Option<SearchFile>,
+    /// How many files the folder holds, at any depth, of the time asked for; 0 for a task and a file.
+    pub file_count: u64,
+    /// How many others are called just so, which this row stands for. `called` asks for each.
+    pub alike: u64,
+    /// The words of it that are like those asked for; null where it has those.
+    #[cfg_attr(feature = "schema", schemars(schema_with = "text_schema"))]
+    pub like: Option<String>,
 }
 
 /// A task, or a folder of no task.
@@ -140,18 +196,14 @@ pub struct SearchResult {
     #[cfg_attr(feature = "schema", schemars(schema_with = "at_schema"))]
     pub at: Option<String>,
     pub part: SearchPart,
-    /// The best place of the words in it; null where they are in its name alone, or none were asked for.
+    /// The best place of the words in it; null where none were asked for.
     #[cfg_attr(feature = "schema", schemars(schema_with = "hit_schema"))]
     pub hit: Option<SearchHit>,
     /// How many lines have all the words.
     pub places: u64,
     /// How many files have them all.
     pub pages: u64,
-    /// How many files fit as the one of `hit` does, that one too, where it was found by its name or by
-    /// where it is, and not for what it says; else 0.
-    pub named: u64,
-    /// Its newest files, where no words were asked for; the newest alone, for a folder of no task that
-    /// was found by its name.
+    /// Its newest files, where no words were asked for.
     #[cfg_attr(feature = "schema", schemars(length(max = SEARCH_FILES_SHOWN)))]
     pub files: Vec<SearchFile>,
     /// How many files it has, of the kind and time asked for.
@@ -199,9 +251,8 @@ pub struct SearchHit {
     #[cfg_attr(feature = "schema", schemars(schema_with = "text_schema"))]
     pub under: Option<String>,
     /// The line, cut around them to [`SEARCH_LINE_MAX_CHARS`]: the one that has them all, or else the
-    /// first of them. Null where only the file's name has them.
-    #[cfg_attr(feature = "schema", schemars(schema_with = "text_schema"))]
-    pub line: Option<String>,
+    /// first of them.
+    pub line: String,
 }
 
 /// A file of a result.
@@ -302,8 +353,10 @@ pub(crate) struct Asked {
     since: Option<String>,
     /// The time that what is found is before.
     before: Option<String>,
-    /// The page before's `next`.
+    /// The page before's `next`, or its `namesNext`.
     after: Option<String>,
+    /// Of what is found by name, each that is called just so, and nothing else.
+    called: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -333,13 +386,27 @@ struct Wanted {
     kind: Option<FileKind>,
     since: Option<String>,
     before: Option<String>,
-    after: Option<Place>,
+    after: Option<After>,
+    /// Folded.
+    called: Option<String>,
+}
+
+/// Which of the two lists a page goes on with, and from where.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum After {
+    Name(names::Rank),
+    Text(Place),
 }
 
 impl Wanted {
     /// What `asked` asks for; none where it can't be read.
     fn of(asked: Asked) -> Option<Self> {
-        if asked.find.chars().count() > SEARCH_FIND_MAX_CHARS {
+        let called = asked.called.as_deref().map(words::folded);
+        if asked.find.chars().count() > SEARCH_FIND_MAX_CHARS
+            || (asked.called.as_ref())
+                .is_some_and(|called| called.chars().count() > SEARCH_CALLED_MAX_CHARS)
+        {
             return None;
         }
         // Written as every time here is, so that two compare as they read.
@@ -358,6 +425,20 @@ impl Wanted {
             since: time(asked.since).ok()?,
             before: time(asked.before).ok()?,
             after: after.transpose().ok()?,
+            called,
+        })
+    }
+
+    /// Whether only names are, for which no file is read.
+    const fn is_of_names(&self) -> bool {
+        self.called.is_some() || matches!(self.after, Some(After::Name(_)))
+    }
+
+    /// Whether what is in `project`, or in none, is of the one asked for.
+    fn is_in(&self, project: Option<&str>) -> bool {
+        self.project.as_deref().is_none_or(|wanted| {
+            let own = project.unwrap_or_default();
+            crate::store::projects::name_key(own) == crate::store::projects::name_key(wanted)
         })
     }
 
@@ -376,7 +457,8 @@ impl Wanted {
 
 const REFUSED: &str = "a search is asked for by find, of up to 200 characters, project, of, which is \
     tasks, state, which is held, available, put_off, done or cancelled, kind, which is web, text or \
-    picture, since and before, which are times, and after, each at most once";
+    picture, since and before, which are times, after, and called, of up to 255 characters, each at \
+    most once";
 
 /// One search at a time, whoever asks: each reads as fast as the disk allows, so two would only slow
 /// each other, and any number of them take one of the daemon's blocking threads.

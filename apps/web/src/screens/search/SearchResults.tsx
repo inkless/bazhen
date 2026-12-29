@@ -7,14 +7,17 @@ import {
   countOf,
   type Fewer,
   type HeldSearch,
+  isLike,
   keyOf,
   type Search,
   type Searching,
-  type SearchPart,
   type SearchResult,
   type Sought,
+  textCountOf,
+  wordsOf,
 } from "../../subjects/search.ts";
 import { ListSection } from "../list/ListPage.tsx";
+import { NameRows } from "./NameRow.tsx";
 import { ResultRow } from "./ResultRow.tsx";
 import "../tasks/tasks.css";
 import "./search.css";
@@ -31,30 +34,9 @@ export type SearchResultsProps = {
   onSeek: (next: { find?: string; isEverywhere?: boolean; isOfAny?: boolean }) => void;
 };
 
-type Section = {
-  readonly title: string;
-  readonly parts: readonly SearchPart[];
-  /** Folds it where one of these parts has a result, under what unfolds it. */
-  readonly fold?: { readonly under: readonly SearchPart[]; readonly label: (n: number) => string };
-};
-
-const BEST: readonly SearchPart[] = ["number", "name", "heading", "text"];
-
-const SECTIONS: readonly Section[] = [
-  { title: "In the name", parts: ["number", "name"] },
-  { title: "In a heading", parts: ["heading"] },
-  { title: "In the text", parts: ["text"] },
-  {
-    title: "The words apart, on one page",
-    parts: ["apart"],
-    fold: { under: BEST, label: (n) => `Show ${n} with the words in different places` },
-  },
-  {
-    title: "Only in a file's name",
-    parts: ["fileName"],
-    fold: { under: [...BEST, "apart"], label: (n) => `Show ${n} found only by a file's name` },
-  },
-];
+/** How many names stand over what was found in the text, and how many where the first stands for others. */
+const FIRST = 3;
+const FIRST_OF_MANY = 4;
 
 /** How many results are shown of what has one word fewer. */
 const FEW = 5;
@@ -88,17 +70,26 @@ export function SearchResults({ searching, fewer, wider = null, now, onSeek }: S
   const said = isSlow ? "Searching…" : summaryOf(found, sought);
   const elsewhere = found.elsewhere.reduce((sum, { count }) => sum + count, 0);
   const isNone = countOf(found) === 0;
+  const like = found.names[0]?.like ?? null;
   return (
     <div className="search-results">
       {failure !== null && <ErrorState message={`Couldn't search: ${failure}`} onRetry={again} />}
       <LiveStatus text={isSearching && !isSlow ? "" : said} />
       <p>
         {said}
+        {like !== null && !isSlow && (
+          <>
+            {" "}
+            <Button variant="link" onPress={() => onSeek({ find: like })}>
+              {`Search for “${like}”`}
+            </Button>
+          </>
+        )}
         {elsewhere > 0 && !isSlow && (
           <>
             {" "}
             <Button variant="link" onPress={() => onSeek({ isEverywhere: true })}>
-              {`${elsewhere.toLocaleString("en")}${isNone ? "" : " more"} in other projects`}
+              {`${elsewhere.toLocaleString("en")}${isNone && like === null ? "" : " more"} in other projects`}
             </Button>
           </>
         )}
@@ -116,7 +107,8 @@ export function SearchResults({ searching, fewer, wider = null, now, onSeek }: S
         fewer?.map((one) => (
           <WithFewer key={one.word} fewer={one} sought={sought} now={now} onSeek={onSeek} />
         ))}
-      <Sections searching={searching} held={held} now={now} />
+      <Names searching={searching} held={held} now={now} />
+      <InTheText searching={searching} held={held} now={now} />
     </div>
   );
 }
@@ -125,19 +117,9 @@ export function SearchResults({ searching, fewer, wider = null, now, onSeek }: S
 export function summaryOf(found: Search, sought: Sought): string {
   const { find, project, of, state, kind, since, before } = sought;
   const isOfTasks = of === "tasks";
-  const count = countOf(found);
   const isCut = found.outOfTime;
-  if (count > 0) {
-    const one = isOfTasks ? "task" : "result";
-    const results = count === 1 ? `1 ${one}` : `${count.toLocaleString("en")} ${one}s`;
-    return `${results}${isCut ? " so far" : ""}${count === 1 ? "" : ", the best first"}.`;
-  }
+  if (countOf(found) > 0) return `${countsOf(found, sought)}${isCut ? " so far" : ""}.`;
   const words = `“${find.trim()}”`;
-  if (found.counts.fileName > 0) {
-    return isCut
-      ? `Only files' names have ${words} so far.`
-      : `Only files' names have ${words}, and nothing that is written.`;
-  }
   if (isCut) return "The search ran out of time before it found anything.";
   const isTimed = since !== undefined || before !== undefined;
   const nothing = [
@@ -148,11 +130,30 @@ export function summaryOf(found: Search, sought: Sought): string {
   ]
     .filter(Boolean)
     .join(" ");
+  if (isLike(found)) {
+    const names = found.nameCount === 1 ? "This name is" : "These names are";
+    return `${nothing} has ${words}. ${names} like it.`;
+  }
   if (project === undefined) return `${nothing} in any project has ${words}.`;
   if (found.elsewhere.length > 0) {
     return `${nothing} ${project === null ? "outside a project" : `in ${project}`} has ${words}.`;
   }
   return `${nothing} has ${words}, ${project === null ? "in a project or outside one" : `in ${project} or any other project`}.`;
+}
+
+const countOfNames = (count: number) =>
+  count === 1 ? "1 name" : `${count.toLocaleString("en")} names`;
+
+/** How many are called so, and how many say so. */
+function countsOf(found: Search, { of, find }: Sought): string {
+  const texts = textCountOf(found);
+  const one = of === "tasks" ? "task" : "task or folder";
+  const many = of === "tasks" ? "tasks" : "tasks and folders";
+  const inText = `${texts.toLocaleString("en")} ${texts === 1 ? one : many}`;
+  const it = wordsOf(find).length > 1 ? "them" : "it";
+  if (found.nameCount === 0) return `${inText} ${texts === 1 ? "has" : "have"} ${it} in the text`;
+  const names = countOfNames(found.nameCount);
+  return texts === 0 ? names : `${names}, and ${inText} whose text has ${it}`;
 }
 
 /** What the search didn't look in, and why. */
@@ -181,6 +182,8 @@ function LeftOut({ found, again }: { found: Search; again: () => void }) {
   );
 }
 
+const NONE_CALLED: HeldSearch["called"] = new Map();
+
 type WithFewerProps = Pick<SearchResultsProps, "now" | "onSeek"> & {
   fewer: Fewer;
   sought: Sought;
@@ -189,15 +192,23 @@ type WithFewerProps = Pick<SearchResultsProps, "now" | "onSeek"> & {
 function WithFewer({ fewer: { word, sought, found }, sought: own, now, onSeek }: WithFewerProps) {
   const id = useId();
   const count = countOf(found);
+  const names = isLike(found) ? [] : found.names.slice(0, FEW);
+  const results = found.results.slice(0, FEW - names.length);
   const isWider = sought.project !== own.project;
   const seek = () => onSeek({ find: sought.find, isEverywhere: isWider });
   return (
     <ListSection id={id} title={`Without “${word}”`} aside={<Count of={count} />}>
-      <Rows
-        results={found.results.filter(({ part }) => part !== "fileName").slice(0, FEW)}
-        {...{ sought, now }}
-      />
-      {count > FEW && (
+      {names.length > 0 && (
+        <NameRows
+          names={names.map((name) => ({ ...name, alike: 0 }))}
+          called={NONE_CALLED}
+          find={sought.find}
+          now={now}
+          isNamed={sought.project === undefined}
+        />
+      )}
+      {results.length > 0 && <Rows results={results} {...{ sought, now }} />}
+      {count > names.length + results.length && (
         <p>
           <Button variant="link" onPress={seek}>
             {`All ${count.toLocaleString("en")} for “${sought.find}”`}
@@ -210,43 +221,52 @@ function WithFewer({ fewer: { word, sought, found }, sought: own, now, onSeek }:
 
 type SectionsProps = { searching: Searching; held: HeldSearch; now: number };
 
-function Sections({ searching: { readMore, unfold }, held, now }: SectionsProps) {
+/** What is called so: the first few, until the person asks for all. */
+function Names({ searching: { moreNames, moreCalled }, held, now }: SectionsProps) {
   const id = useId();
-  const { found, sought, unfolded } = held;
-  const drawn = SECTIONS.flatMap((section) => {
-    const { parts, fold } = section;
-    const results = found.results.filter(({ part }) => parts.includes(part));
-    if (results.length === 0) return [];
-    const isFolded =
-      fold !== undefined &&
-      !parts.some((part) => unfolded.includes(part)) &&
-      fold.under.some((part) => found.counts[part] > 0);
-    const count = parts.reduce((sum, part) => sum + found.counts[part], 0);
-    return [{ ...section, results, count, isFolded }];
-  });
+  const { found, sought, isAllNames, called } = held;
+  const { names, nameCount, namesNext } = found;
+  if (names.length === 0) return null;
+  const first = (names[0]?.alike ?? 0) > 0 ? FIRST_OF_MANY : FIRST;
+  // A link for one more would take the line that one takes.
+  const isEach = isAllNames || (namesNext === null && names.length <= first + 1);
+  const title = isLike(found) ? `Names like “${sought.find.trim()}”` : "Names";
   return (
-    <>
-      {drawn.map(({ title, parts, results, count, isFolded, fold }) => (
-        <ListSection key={title} id={`${id}${parts[0]}`} title={title} aside={<Count of={count} />}>
-          {isFolded ? (
-            <p>
-              <Button variant="link" onPress={() => parts.forEach(unfold)}>
-                {fold?.label(count)}
-              </Button>
-            </p>
-          ) : (
-            <Rows results={results} sought={sought} now={now} />
-          )}
-        </ListSection>
-      ))}
-      {found.next !== null && drawn.at(-1)?.isFolded === false && (
+    <ListSection id={id} title={title} aside={<Count of={nameCount} />}>
+      <NameRows
+        names={isEach ? names : names.slice(0, first)}
+        called={called}
+        onMoreCalled={moreCalled}
+        find={sought.find}
+        now={now}
+        isNamed={sought.project === undefined}
+      />
+      {(namesNext !== null || !isEach) && (
+        <p>
+          <Button variant="link" isDisabled={moreNames === undefined} onPress={() => moreNames?.()}>
+            {names.length === nameCount ? `All ${countOfNames(nameCount)}` : "More names"}
+          </Button>
+        </p>
+      )}
+    </ListSection>
+  );
+}
+
+/** What says so, in a heading, in a line, or on one page with the words apart. */
+function InTheText({ searching: { readMore }, held: { found, sought }, now }: SectionsProps) {
+  const id = useId();
+  if (found.results.length === 0) return null;
+  return (
+    <ListSection id={id} title="In the text" aside={<Count of={textCountOf(found)} />}>
+      <Rows results={found.results} sought={sought} now={now} />
+      {found.next !== null && (
         <p>
           <Button isDisabled={readMore === undefined} onPress={() => readMore?.()}>
             Show more
           </Button>
         </p>
       )}
-    </>
+    </ListSection>
   );
 }
 

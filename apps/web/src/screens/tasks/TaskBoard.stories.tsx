@@ -5,7 +5,7 @@ import { useMemo } from "react";
 import { NOW, ago } from "../fleet/fleet.fixture.ts";
 import { aProject, noProject } from "../../shell/projects.fixture.ts";
 import { NOW as SEARCH_NOW } from "../../subjects/notebook.fixture.ts";
-import { answerOf, RELOAD } from "../../subjects/search.fixture.ts";
+import { answerOf, namedTask, RELOAD } from "../../subjects/search.fixture.ts";
 import type { Narrowed as Narrowing, Search } from "../../subjects/search.ts";
 import { SearchResults, type SearchResultsProps } from "../search/SearchResults.tsx";
 import { readLists, type Stood } from "./board.fixture.ts";
@@ -174,14 +174,16 @@ function Board({
                 found: found.search,
                 at: NOW,
                 turn: 0,
-                unfolded: [],
+                isAllNames: false,
+                called: new Map(),
                 isReadOn: false,
               },
               isSearching: false,
               failure: null,
               again: noMore,
               readMore: undefined,
-              unfold: noMore,
+              moreNames: noMore,
+              moreCalled: noMore,
             }}
             fewer={found.fewer}
             wider={found.wider ?? null}
@@ -415,7 +417,10 @@ export const Found = () => (
       sought: { project: "lark" },
       search: answerOf(
         RELOAD.filter(({ task }) => task !== null),
-        { elsewhere: [{ project: "fern", count: 2 }] },
+        {
+          names: [namedTask(214, "The reload button stays")],
+          elsewhere: [{ project: "fern", count: 2 }],
+        },
       ),
       fewer: null,
     }}

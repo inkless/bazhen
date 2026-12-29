@@ -17,7 +17,7 @@ const task = (
   fileCount = files.length,
 ): Written => ({
   isCut: false,
-  result: foundTask(n, `Task ${n}`, "name", {
+  result: foundTask(n, `Task ${n}`, "text", {
     at,
     files: files.map(([path, says = null, modifiedAt = on(26, 1)]) => ({
       ...foundFile(`tasks/LK-${n}`, path, says),
