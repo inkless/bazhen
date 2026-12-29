@@ -1088,7 +1088,9 @@ mod tests {
 
     mod properties {
         use super::super::*;
-        use proptest::prelude::{Just, Strategy, any, prop, prop_assert_eq, prop_oneof, proptest};
+        use proptest::prelude::{
+            Just, Strategy, any, prop, prop_assert, prop_assert_eq, prop_oneof, proptest,
+        };
         use serde_json::json;
 
         fn method() -> impl Strategy<Value = String> {
@@ -1164,7 +1166,8 @@ mod tests {
 
             #[test]
             fn never_panics_on_any_text(text in ".{0,64}") {
-                let _ = decode(&text);
+                let read = decode(&text);
+                prop_assert!(read.is_none() || text.trim_start().starts_with('{'), "{read:?}");
             }
 
             #[test]
@@ -1172,7 +1175,7 @@ mod tests {
                 let text = encoded(&message);
                 let at = cut.index(text.len() + 1);
                 if let Some(head) = text.get(..at) {
-                    let _ = decode(head);
+                    prop_assert_eq!(decode(head).is_some(), at == text.len());
                 }
             }
         }
