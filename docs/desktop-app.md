@@ -8,7 +8,7 @@ This builds a window for Bazhen on the Linux or Mac computer you run it on, and 
 alone, with no `sudo`: in `~/.local/share` with an entry in your app launcher, or in `~/Applications` on
 a Mac. Run it again after an update. `make desktop-app-remove` takes the app away.
 
-It shows the Bazhen that runs on the same computer, which it finds by itself, and doesn't start one.
+It shows the Bazhen that runs on the same computer, which it finds by itself, whoever installed it.
 It never asks for a pairing code: Bazhen lets it in over the local socket, one app at a time, so it
 isn't among your paired devices.
 
@@ -16,6 +16,22 @@ It can show the Bazhen of your other computers too, over your own `ssh`. Add one
 Computers, and a strip at the left switches between them. They are edited, put in order and
 removed in the same place:
 [The desktop app on another computer](remote.md#the-desktop-app-on-another-computer).
+
+## Setting Bazhen up and starting it
+
+An app that brings Bazhen's programs along offers to set Bazhen up on a computer where none runs. One
+you built with `make desktop-app` brings none: start Bazhen in a terminal, with `bazhen start`.
+
+- **Set up** puts the programs in `~/.local/share/bazhen-app`, a folder for each version, and starts
+  Bazhen. It needs no password. With its box ticked you also have `bazhen` in your terminals, as
+  `~/.local/bin/bazhen`. Another program of that name there stays as it is.
+- **Each time you open the app** it starts the Bazhen it set up, if none runs.
+- **Once it is open** it starts none by itself, so `bazhen stop` holds. The window then says that Bazhen
+  isn't running, with a button that starts it.
+- **Closing or removing the app** ends nothing: Bazhen, its agents and terminals run on.
+
+The app starts Bazhen as your login shell would:
+[Started by the desktop app](configuration.md#started-by-the-desktop-app).
 
 ## Keys a browser tab can't have
 

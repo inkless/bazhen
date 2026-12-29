@@ -218,6 +218,21 @@ every launch. `$SHELL` must be an absolute path. Then:
   `[ -z "$TMUX$BAZHEN_AGENT_ID$BAZHEN_ENV_CAPTURE" ] && exec tmux` (fish:
   `set -q BAZHEN_AGENT_ID; or set -q BAZHEN_ENV_CAPTURE`)
 
+### Started by the desktop app
+
+The app has no terminal's environment, so it runs `bazhen start --login-env`. That leaves out what the
+app itself added, and asks your login shell where Bazhen's home is: `BAZHEN_HOME`, the `XDG_*_HOME`
+folders, `XDG_RUNTIME_DIR`, on a Mac `TMPDIR`, and your other `BAZHEN_*` settings. So the app and your
+terminals use one Bazhen. It takes no `--home` and no `--port`.
+
+Asked so, bash reads `.bash_profile` and not `.bashrc`, which a new terminal window may read alone. Set
+`BAZHEN_HOME` where both see it: in `.bashrc`, with a `.bash_profile` that sources that.
+
+If your login shell gives no answer, Bazhen starts all the same and names the folder it keeps its data
+in. Where your shell's files set `BAZHEN_HOME`, an XDG folder or, on a Mac, `TMPDIR`, that isn't the
+Bazhen your terminals use. To go back to yours, mend the file so that it answers within 10 seconds,
+end this one with `env -u BAZHEN_HOME bazhen stop`, and press Start Bazhen in the app's window.
+
 ## Desktop notifications
 
 On Linux Bazhen shows them itself, through `notify-send`, and `notifications.desktop` turns them off.

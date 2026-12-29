@@ -323,7 +323,7 @@ test-computers: ## Another computer's Bazhen over ssh, in tests/computers/other.
 test-line: ## The desktop app's line to that computer, over ssh: a sandbox only, under tests/computers/other.sh
 	exec scripts/xtask.sh capped --memory 4G --time 15m -- node_modules/.bin/vitest run --config tests/computers/vitest.config.ts $(value ARGS)
 
-# What tests/page/owned-by-root.sh puts in place for test-page.
+# What tests/page/owned-by-root.sh puts in place for test-page, and test-desktop in the app.
 .PHONY: page-programs
 page-programs:
 	$(MAKE) build-daemon-packed
@@ -537,11 +537,12 @@ desktop-app-remove: ## Take that app away again
 	$(MAKE) build-desktop
 	exec node apps/electron/dist/install/main.js remove $(value ARGS)
 
-# Its windows open on an X server and a Wayland compositor that playwright.config.ts starts.
+# Its windows open on an X server and a Wayland compositor that playwright.config.ts starts. Some of
+# its tests have the app set up a Bazhen with its page in it, which page-programs builds.
 .PHONY: test-desktop
 test-desktop: ## The desktop window's suite: a sandbox only
 	$(MAKE) build-desktop
-	$(MAKE) web-build
+	$(MAKE) page-programs
 	cd tests/desktop && exec ../../scripts/xtask.sh capped --memory 4G --time 15m -- node_modules/.bin/playwright test $(value ARGS)
 
 # The gallery's stories, in the renderer their baselines were drawn in (tests/e2e/gallery.config.ts

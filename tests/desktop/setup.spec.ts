@@ -9,12 +9,15 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
+import { once } from "node:events";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import {
   type Launcher,
   type StandIn,
+  HOME_ID,
+  VERSION,
   boxes,
   expect,
   pick,
@@ -230,9 +233,9 @@ test("starts its own install as it is opened, and opens what runs then", async (
 
 test("goes by the socket that the start names", async ({ desktop, programs, server }) => {
   const elsewhere = join(desktop.home, "elsewhere.sock");
-  const daemon = createServer((_asked, answer) => {
-    const daemonId = `host_${"0".repeat(32)}`;
-    answer.end(JSON.stringify({ status: "ok", v: 1, page: server.origin, daemonId }));
+  const daemon = createServer((asked, answer) => {
+    const health = { protocolId: "a", v: VERSION, page: server.origin, daemonId: HOME_ID };
+    answer.writeHead(asked.url === "/v1/health" ? 200 : 404).end(JSON.stringify(health));
   });
   await new Promise<void>((resolve) => void daemon.listen(elsewhere, resolve));
   servers.push({
@@ -353,7 +356,12 @@ test("leaves a start alone as it is quit", async ({ desktop, programs }) => {
   programs.come({ said: "still at it", waits: true });
   const { app } = await desktop.launch();
   await expect.poll(programs.ran).toHaveLength(1);
-  await app.close();
+  // Not `close`, which also waits for whoever has the app's files, as this start does.
+  const gone = once(app.process(), "exit");
+  await app.evaluate(({ app: electronApp }) => {
+    setTimeout(() => electronApp.quit(), 0);
+  });
+  await gone;
   expect(programs.ended()).toBe(0);
   programs.go(1);
   await expect.poll(programs.ended).toBe(1);
