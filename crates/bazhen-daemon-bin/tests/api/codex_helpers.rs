@@ -198,10 +198,13 @@ fn delivers_the_mail_sent_around_an_exit_that_cut_a_turn_short() {
         let launched = helped(&daemon, &model, "cut")?;
         let agent = launched.agent_id.as_str();
         let helper = daemon.mcp_helper(agent)?;
-        let asked = model.requests().len();
         daemon.mail(agent, "m-0", "mail-cut-short [[fake:slow:45000]]")?;
+        // Not any request more: the title Codex asks for with the first prompt can still be to come.
         wait_within("the turn that is cut short", UP, || {
-            Ok(model.requests().len() > asked)
+            Ok(model
+                .requests()
+                .iter()
+                .any(|r| r.contains("mail-cut-short")))
         })?;
         let during = daemon.mail(agent, "m-1", "mail-during-the-turn")?;
         daemon.message_becomes(&during, MailboxState::QueuedInCodex, UP)?;
@@ -234,10 +237,13 @@ fn shows_mail_a_turn_took_while_its_agent_was_exited_as_delivered_after_a_respaw
         let launched = helped(&daemon, &model, "unseen")?;
         let agent = launched.agent_id.as_str();
         let helper = daemon.mcp_helper(agent)?;
-        let asked = model.requests().len();
         daemon.mail(agent, "m-0", "mail-cut-short [[fake:slow:45000]]")?;
+        // Not any request more: the title Codex asks for with the first prompt can still be to come.
         wait_within("the turn that is cut short", UP, || {
-            Ok(model.requests().len() > asked)
+            Ok(model
+                .requests()
+                .iter()
+                .any(|r| r.contains("mail-cut-short")))
         })?;
         let unseen = daemon.mail(agent, "m-1", "mail-taken-unseen")?;
         daemon.message_becomes(&unseen, MailboxState::QueuedInCodex, UP)?;

@@ -7,7 +7,8 @@ use bazhen_testkit::fake_responses::FakeResponses;
 use serde_json::{Value, json};
 
 use crate::support::{
-    CODEX_BANNER, Cursor, Daemon, Res, UP, shell_prompt, shows_thread, terminal, wait_within,
+    CODEX_BANNER, Cursor, Daemon, Res, UP, requests_on, requests_told, shell_prompt, shows_thread,
+    terminal, wait_within,
 };
 
 /// The thread the daemon has the agent bound to.
@@ -42,11 +43,18 @@ fn effort_of_a_turn(
     text: &str,
 ) -> Res<Option<String>> {
     daemon.prompt(launched, text)?;
+    let thread = thread_of(daemon, launched)?;
     let mut asked = None;
-    wait_within(&format!("the request sending {text:?}"), UP, || {
-        asked = model.requests().into_iter().find(|r| r.contains(text));
-        Ok(asked.is_some())
-    })?;
+    wait_within(
+        &format!("the request sending {text:?} on {thread}"),
+        UP,
+        || {
+            let turns = requests_on(model, &thread);
+            asked = turns.into_iter().find(|r| r.contains(text));
+            Ok(asked.is_some())
+        },
+    )
+    .map_err(|e| format!("{e}; the model was asked:\n{}", requests_told(model)))?;
     let asked: Value = serde_json::from_str(&asked.unwrap_or_default())?;
     let effort = asked.pointer("/reasoning/effort").and_then(Value::as_str);
     Ok(effort.map(str::to_owned))
@@ -74,10 +82,16 @@ fn thinks_as_hard_as_its_launch_named_on_a_home_with_no_server_yet_and_once_resp
         daemon.agent_running(agent)?;
         daemon.agent_shows(&launched, CODEX_BANNER)?;
         let second = effort_of_a_turn(&daemon, &model, &launched, "Say two.")?;
-        Ok((respawned, [first, second]))
+        Ok((respawned, [first, second], thread_of(&daemon, &launched)?))
     };
+    let (respawned, efforts, thread) = daemon.explained(run()).unwrap();
     let high = || Some("high".to_owned());
-    assert_eq!(daemon.explained(run()).unwrap(), (200, [high(), high()]));
+    assert_eq!(
+        (respawned, efforts),
+        (200, [high(), high()]),
+        "the agent is on {thread}; the model was asked:\n{}",
+        requests_told(&model)
+    );
 }
 
 #[test]

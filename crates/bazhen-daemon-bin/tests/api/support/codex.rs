@@ -761,6 +761,44 @@ fn tool_names(tools: &Value) -> Vec<String> {
     seen
 }
 
+/// The requests the model got on `thread`, in the order they came. Codex asks for a title along with a
+/// thread's first prompt, in a request that carries the prompt too, on a thread of its own and at no
+/// effort: either of the two may come first.
+pub(crate) fn requests_on(model: &FakeResponses, thread: &str) -> Vec<String> {
+    let mut requests = model.requests();
+    requests.retain(|request| {
+        serde_json::from_str::<Value>(request)
+            .is_ok_and(|request| request_thread(&request) == thread)
+    });
+    requests
+}
+
+/// The thread a request is on, which Codex keys its prompt cache by; empty where it names none.
+fn request_thread(request: &Value) -> &str {
+    let key = request.get("prompt_cache_key").and_then(Value::as_str);
+    key.unwrap_or_default()
+}
+
+/// Every request the model got, a line each in the order they came, for a failure: the thread it is
+/// on, the effort it asks for, how many tools it offers and the end of what it says last.
+pub(crate) fn requests_told(model: &FakeResponses) -> String {
+    let told = model.requests().into_iter().map(|request| {
+        let request: Value = serde_json::from_str(&request).unwrap_or_default();
+        let effort = request.pointer("/reasoning/effort").and_then(Value::as_str);
+        let tools = request.get("tools").and_then(Value::as_array);
+        let said = request.get("input").and_then(Value::as_array);
+        let last = said.and_then(|items| items.last()).map(Value::to_string);
+        let last: Vec<char> = last.unwrap_or_default().chars().collect();
+        let end: String = last.iter().skip(last.len().saturating_sub(120)).collect();
+        format!(
+            "on {}, effort {effort:?}, {} tools: {end}",
+            request_thread(&request),
+            tools.map_or(0, Vec::len),
+        )
+    });
+    told.collect::<Vec<_>>().join("\n")
+}
+
 /// Every input item of every request the model was sent.
 pub(crate) fn input_items(model: &FakeResponses) -> Vec<Value> {
     model

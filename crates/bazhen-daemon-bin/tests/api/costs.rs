@@ -3,9 +3,8 @@
 use bazhen_protocol::agents::{ActivityValue, LaunchAgentResponse};
 use bazhen_testkit::fake_responses::FakeResponses;
 use bazhen_work::Spending;
-use serde_json::Value;
 
-use crate::support::{Daemon, Res, UP, terminal, wait_within};
+use crate::support::{Daemon, Res, UP, requests_on, terminal, wait_within};
 
 /// The input and output tokens the test model server says each call took.
 const CALL: i64 = 15;
@@ -31,18 +30,6 @@ fn counted(daemon: &Daemon, launched: &LaunchAgentResponse) -> Res<Option<i64>> 
     )
 }
 
-/// The requests the model got on the thread. Codex's side requests name a thread of their own.
-fn calls(model: &FakeResponses, thread: &str) -> Vec<String> {
-    model
-        .requests()
-        .into_iter()
-        .filter(|r| {
-            serde_json::from_str::<Value>(r)
-                .is_ok_and(|r| r.get("prompt_cache_key").and_then(Value::as_str) == Some(thread))
-        })
-        .collect()
-}
-
 /// The requests the model got on the thread, once its total holds each and no more can come. The
 /// daemon hears Codex in order, so an agent idle after that total has ended the turn they were in.
 fn settled(
@@ -54,11 +41,11 @@ fn settled(
     let mut asked = Vec::new();
     let mut total = None;
     wait_within("the agent idle and every call reported", UP, || {
-        asked = calls(model, thread);
+        asked = requests_on(model, thread);
         total = reported(daemon, thread)?;
         Ok(total == Some(tokens(asked.len())?)
             && daemon.doing(launched.agent_id.as_str())? == Some(ActivityValue::Idle)
-            && calls(model, thread).len() == asked.len())
+            && requests_on(model, thread).len() == asked.len())
     })
     .map_err(|e| {
         let asked = asked.len();

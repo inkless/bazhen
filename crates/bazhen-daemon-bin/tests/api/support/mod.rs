@@ -28,7 +28,8 @@ pub(crate) use agents::{BANNER, LAUNCHED, Started, UP, printed_after, terminal};
 #[cfg(target_os = "linux")]
 pub(crate) use attach::DETACH;
 pub(crate) use codex::{
-    CODEX, CODEX_BANNER, CODEX_READY, input_items, shell_prompt, shows_thread, tool_outputs,
+    CODEX, CODEX_BANNER, CODEX_READY, input_items, requests_on, requests_told, shell_prompt,
+    shows_thread, tool_outputs,
 };
 #[cfg(target_os = "linux")]
 pub(crate) use daemon::lay_flat;
