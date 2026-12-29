@@ -94,9 +94,6 @@ time_limit_seconds = 10 # 1 to 120
 folder = "~/work/status" # absolute, or under your home as ~/; left out, it is in plugins/ beside this file
 pages = ["website/status.html"] # the files it makes, each a project and a path in it
 
-[computers.mac] # example: another computer whose agents yours may write to, once you press Connect; see messages.md
-ssh = "my-mac" # what you type after ssh to get there
-
 [launchers.gateway] # example: see "Launchers"
 tool = "claude-code" # or "codex"
 command = ["my-wrapper", "claude"] # the program and its first arguments

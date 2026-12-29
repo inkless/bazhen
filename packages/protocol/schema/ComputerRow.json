@@ -14,13 +14,6 @@
         }
       ]
     },
-    "computerId": {
-      "pattern": "^host_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
-      "type": [
-        "string",
-        "null"
-      ]
-    },
     "held": {
       "anyOf": [
         {
@@ -72,10 +65,6 @@
             {
               "const": "refused",
               "type": "string"
-            },
-            {
-              "const": "not_connected",
-              "type": "string"
             }
           ]
         },
@@ -91,48 +80,10 @@
       ]
     },
     "id": {
+      "pattern": "^host_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
       "type": "string"
     },
-    "instead": {
-      "anyOf": [
-        {
-          "properties": {
-            "host": {
-              "type": "string"
-            },
-            "id": {
-              "pattern": "^host_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
-              "type": "string"
-            },
-            "name": {
-              "type": [
-                "string",
-                "null"
-              ]
-            }
-          },
-          "required": [
-            "id",
-            "name",
-            "host"
-          ],
-          "type": "object"
-        },
-        {
-          "type": "null"
-        }
-      ]
-    },
-    "isConnectedTo": {
-      "type": "boolean"
-    },
     "name": {
-      "type": [
-        "string",
-        "null"
-      ]
-    },
-    "problem": {
       "type": [
         "string",
         "null"
@@ -163,9 +114,6 @@
     },
     "state": {
       "enum": [
-        "unusable",
-        "unconfirmed",
-        "changed",
         "connecting",
         "connected",
         "away"
@@ -185,15 +133,11 @@
     "called",
     "ssh",
     "state",
-    "problem",
-    "isConnectedTo",
-    "computerId",
     "host",
     "held",
     "said",
     "since",
-    "waiting",
-    "instead"
+    "waiting"
   ],
   "type": "object"
 }

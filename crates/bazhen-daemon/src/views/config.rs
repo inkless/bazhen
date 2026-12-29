@@ -1,8 +1,8 @@
 //! The `config` view: what of `config.toml`, as last read, doesn't count, and where.
 
 use bazhen_protocol::views::{
-    CONFIG_SHOWN, ConfigFields, ConfigLists, ConfigMistake, ConfigView, ConfigWaiting, JsonObject,
-    ViewBody,
+    CONFIG_SHOWN, ConfigFields, ConfigLists, ConfigMistake, ConfigUnused, ConfigView,
+    ConfigWaiting, JsonObject, ViewBody,
 };
 use bazhen_store::{Reads, ViewerClass};
 
@@ -18,13 +18,14 @@ pub(super) fn build(
     _: &JsonObject,
     _: ViewerClass,
 ) -> Result<ViewBody, BuildError> {
-    let Some(applier) = &inputs.applier else {
-        return body_of(&view(&Pending::default()));
-    };
-    body_of(&view(&applier.pending()))
+    let pending = inputs
+        .applier
+        .as_ref()
+        .map_or_default(|applier| applier.pending());
+    body_of(&view(&pending, &inputs.live.now().unused))
 }
 
-fn view(pending: &Pending) -> ConfigView {
+fn view(pending: &Pending, unused: &[&'static str]) -> ConfigView {
     let setting = |name: &String| super::row_text(name, SETTING_MAX_BYTES);
     let mistakes = pending.mistakes.iter().enumerate();
     let waiting = pending.after_restart.iter().enumerate();
@@ -48,6 +49,13 @@ fn view(pending: &Pending) -> ConfigView {
                 .map(|(at, name)| ConfigWaiting {
                     id: at.to_string(),
                     setting: setting(name),
+                })
+                .collect(),
+            unused: unused
+                .iter()
+                .take(CONFIG_SHOWN)
+                .map(|name| ConfigUnused {
+                    id: (*name).to_owned(),
                 })
                 .collect(),
         },
@@ -76,15 +84,18 @@ mod tests {
 
     #[test]
     fn says_where_each_mistake_is_and_what_waits_for_a_restart() {
-        let shown = view(&Pending {
-            mistakes: vec![
-                place(Some(12), Some("memory.remind_at")),
-                place(Some(14), None),
-                place(None, None),
-            ],
-            after_restart: vec!["daemon.port".to_owned()],
-            unread: false,
-        });
+        let shown = view(
+            &Pending {
+                mistakes: vec![
+                    place(Some(12), Some("memory.remind_at")),
+                    place(Some(14), None),
+                    place(None, None),
+                ],
+                after_restart: vec!["daemon.port".to_owned()],
+                unread: false,
+            },
+            &["computers"],
+        );
         assert_eq!(
             serde_json::to_value(shown).unwrap(),
             json!({
@@ -100,6 +111,7 @@ mod tests {
                         { "id": "2", "line": null, "setting": null },
                     ],
                     "waiting": [{ "id": "0", "setting": "daemon.port" }],
+                    "unused": [{ "id": "computers" }],
                 },
             })
         );
@@ -113,7 +125,7 @@ mod tests {
             after_restart: vec![long; CONFIG_SHOWN + 2],
             unread: false,
         };
-        let shown = view(&pending);
+        let shown = view(&pending, &[]);
         let counts = (shown.fields.mistake_count, shown.fields.waiting_count);
         assert_eq!(counts, (CONFIG_SHOWN as u64 + 1, CONFIG_SHOWN as u64 + 2));
         let lists = shown.lists;

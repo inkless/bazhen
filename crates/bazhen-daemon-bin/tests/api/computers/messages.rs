@@ -9,15 +9,16 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use bazhen_protocol::computers::ConnectComputerRequest;
+use bazhen_protocol::ids::HostId;
 use bazhen_protocol::views::ViewResponse;
 use bazhen_test_signal::Signal;
 use serde_json::Value;
 
-use super::{Other, Res, done};
-use crate::support::{Daemon, command_lines, wait_until, wait_within};
+use super::{Other, Res, app, done};
+use crate::support::{Daemon, command_lines, fresh_id, wait_until, wait_within};
 
-/// What is known here of the other computer.
-const MAC: &str = "[computers.mac]\nssh = \"other\"\n";
+/// What named the other computer once, and leads nowhere now.
+const BEFORE: &str = "[computers.mac]\nssh = \"nowhere\"\n";
 
 /// Past the 15 s that ssh takes to notice a line that carries nothing.
 const NOTICED: Duration = Duration::from_secs(40);
@@ -32,12 +33,13 @@ const BOB: &str = "while [ ! -s ~/write-to ]; do sleep 0.1; done; \
 struct Here {
     daemon: Daemon,
     phone: String,
+    mac: HostId,
 }
 
 impl Here {
     /// Its `ssh` reads the configuration `hosts` alone. It calls itself `name`, another in each test:
     /// the other computer keeps the one before in mind, and lets no second in by its name.
-    fn start(name: &str, hosts: &str) -> Res<Self> {
+    fn start(name: &str, hosts: &str, mac: &HostId) -> Res<Self> {
         let mut daemon = Daemon::released()?;
         let config = daemon.home.join("ssh_config");
         fs::write(&config, hosts)?;
@@ -49,23 +51,33 @@ impl Here {
             format!("#!/bin/sh\necho ran >> \"$HOME/ssh-ran\"\n{line}\n"),
         )?;
         fs::set_permissions(&ssh, fs::Permissions::from_mode(0o700))?;
-        daemon.write_config(&format!("[computer]\nname = \"{name}\"\n{MAC}"))?;
+        daemon.write_config(&format!("[computer]\nname = \"{name}\"\n{BEFORE}"))?;
         daemon.restart()?;
         let phone = daemon.pair_browser("Phone", &daemon.url())?;
-        Ok(Self { daemon, phone })
+        Ok(Self {
+            daemon,
+            phone,
+            mac: mac.clone(),
+        })
     }
 
     fn presses(&self, what: &str) -> Res<u16> {
+        self.presses_for(&self.mac, what)
+    }
+
+    fn presses_for(&self, id: &HostId, what: &str) -> Res<u16> {
         let url = self.daemon.url();
         let headers = [("Origin", url.as_str()), ("authorization", &self.phone)];
-        let path = format!("/v1/computers/mac/{what}");
-        let ssh = "other".to_owned();
-        let body = ConnectComputerRequest { ssh, accepts: None };
+        let path = format!("/v1/computers/{id}/{what}");
+        let body = ConnectComputerRequest {
+            ssh: "other".to_owned(),
+            name: "Mac".to_owned(),
+        };
         let body = (what == "connect").then_some(&body);
         Ok(self.daemon.browser("POST", &path, &headers, body)?.status)
     }
 
-    /// What Settings shows of `field` of the computer `mac`.
+    /// What Settings shows of `field` of the other computer; nothing where it shows none.
     fn shows(&self, field: &str) -> Res<String> {
         let view = self
             .daemon
@@ -114,6 +126,7 @@ impl Here {
 /// The other computer with the agent `bob` open on it, and its config put back as this drops.
 struct WithBob {
     _other: Other,
+    id: HostId,
 }
 
 /// Closes `bob`, on a Bazhen started for it where none runs, and puts the config back.
@@ -135,7 +148,9 @@ impl WithBob {
         )?;
         let other = Other::start("bazhen start")?;
         done("mkdir -p ~/work; bazhen agents launch bob --dir ~/work --name bob")?;
-        Ok(Self { _other: other })
+        // As the desktop app learns it.
+        let id = app(&fresh_id()?)?.greeting()?.daemon_id;
+        Ok(Self { _other: other, id })
     }
 }
 
@@ -163,14 +178,14 @@ fn lines_left() -> Res<Vec<String>> {
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn agents_of_two_computers_write_to_each_other_once_the_human_connected_them() {
     bazhen_test_signal::require_sandbox().unwrap();
-    let _other = WithBob::start().unwrap();
-    let mut here = Here::start("pc", &hosts().unwrap()).unwrap();
+    let other = WithBob::start().unwrap();
+    let mut here = Here::start("pc", &hosts().unwrap(), &other.id).unwrap();
     let ada = here
         .daemon
         .program(&["sh", "-c", "exec sleep 600"])
         .unwrap()
         .0;
-    assert_eq!(here.shows("state").unwrap(), "unconfirmed");
+    assert_eq!(here.shows("state").unwrap(), "");
     assert_eq!((here.presses("retry").unwrap(), here.ssh_ran()), (409, 0));
 
     assert_eq!(here.presses("connect").unwrap(), 204);
@@ -221,9 +236,9 @@ fn agents_of_two_computers_write_to_each_other_once_the_human_connected_them() {
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn settings_says_why_ssh_gets_nowhere_and_an_agent_is_told_in_bazhens_words() {
     bazhen_test_signal::require_sandbox().unwrap();
-    let _other = WithBob::start().unwrap();
+    let other = WithBob::start().unwrap();
     let hosts = hosts().unwrap();
-    let here = Here::start("laptop", &hosts).unwrap();
+    let here = Here::start("laptop", &hosts, &other.id).unwrap();
     let ada = here
         .daemon
         .program(&["sh", "-c", "exec sleep 600"])
@@ -271,14 +286,14 @@ fn settings_says_why_ssh_gets_nowhere_and_an_agent_is_told_in_bazhens_words() {
         }
     }
     assert_eq!(here.presses("disconnect").unwrap(), 204);
-    here.waits_for(NOTICED, "state", "unconfirmed").unwrap();
+    here.waits_for(NOTICED, "state", "").unwrap();
     let told = here.daemon.store_row::<String>(
         "SELECT body FROM mailbox WHERE agent_session_id = ? ORDER BY created_event_id DESC LIMIT 1",
         &ada,
     );
     let told = told.unwrap().unwrap();
     assert!(
-        told.contains("was given up: the human disconnected mac."),
+        told.contains("was given up: the human turned messages with mac off."),
         "{told}"
     );
 }
@@ -331,13 +346,13 @@ fn carry(mut from: &TcpStream, mut to: &TcpStream, frozen: &AtomicBool) -> io::R
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn a_line_that_carries_nothing_is_given_up_and_what_waits_goes_once_it_can() {
     bazhen_test_signal::require_sandbox().unwrap();
-    let _other = WithBob::start().unwrap();
+    let other = WithBob::start().unwrap();
     let relay = Relay::to(2222).unwrap();
     let hosts = hosts().unwrap().replace(
         "Port 2222",
         &format!("Port {}\n  HostKeyAlias [127.0.0.1]:2222", relay.port),
     );
-    let here = Here::start("desk", &hosts).unwrap();
+    let here = Here::start("desk", &hosts, &other.id).unwrap();
     let ada = here
         .daemon
         .program(&["sh", "-c", "exec sleep 600"])
@@ -358,4 +373,25 @@ fn a_line_that_carries_nothing_is_given_up_and_what_waits_goes_once_it_can() {
         Ok(state.is_some_and(|state| state != "waiting"))
     })
     .unwrap();
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn another_bazhen_than_the_one_the_human_turned_on_is_refused_as_it_answers() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let other = WithBob::start().unwrap();
+    let here = Here::start("studio", &hosts().unwrap(), &other.id).unwrap();
+    let ada = here
+        .daemon
+        .program(&["sh", "-c", "exec sleep 600"])
+        .unwrap()
+        .0;
+    let gone = HostId::parse("host_01900000000070008000000000000009").unwrap();
+    assert_eq!(here.presses_for(&gone, "connect").unwrap(), 204);
+    here.waits_for(NOTICED, "held", "another_computer").unwrap();
+    let (code, said) = here.writes(&ada, "for the one before").unwrap();
+    assert_eq!(code, Some(1), "{said}");
+    assert_eq!(here.presses_for(&gone, "disconnect").unwrap(), 204);
+    assert_eq!(here.presses("connect").unwrap(), 204);
+    here.waits_for(NOTICED, "state", "connected").unwrap();
 }

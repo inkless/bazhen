@@ -26,7 +26,9 @@ use bazhen_protocol::agents::{
     RestartAgentRequest, SignalAgentRequest, StateSnapshot,
 };
 use bazhen_protocol::changes::AgentChangesResponse;
-use bazhen_protocol::computers::{ComputersResponse, ConnectComputerRequest};
+use bazhen_protocol::computers::{
+    ChangeComputerRequest, ComputersResponse, ConnectComputerRequest,
+};
 use bazhen_protocol::daemon::{
     AppStart, ApplyConfigResponse, DoctorResponse, EnvRefreshRequest, EnvRefreshResponse,
     ErrorResponse, HealthResponse, ReloadConfigResponse, StopResponse,
@@ -133,6 +135,7 @@ const MESSAGES: &[Message] = &[
     message("DismissAttentionResponse", read::<DismissAttentionResponse>),
     message("ConfirmProgramRequest", at_edge::<ConfirmProgramRequest>),
     message("ConnectComputerRequest", at_edge::<ConnectComputerRequest>),
+    message("ChangeComputerRequest", at_edge::<ChangeComputerRequest>),
     message("SwitchApproverRequest", at_edge::<SwitchApproverRequest>),
     message("SwitchApproverResponse", read::<SwitchApproverResponse>),
     message("DismissNoticeRequest", at_edge::<DismissNoticeRequest>),

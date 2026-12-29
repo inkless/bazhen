@@ -57,15 +57,14 @@ pub(super) fn refused(
     tell(w, agents, id, words, fresh)
 }
 
-/// Has the store give up messages as `leave` does, and tells each one's sender in the same write;
-/// what `leave` answered.
+/// Has the store give up messages as `leave` does, as the human turned messages with their computer
+/// off, and tells each one's sender in the same write; what `leave` answered.
 ///
 /// # Errors
 ///
 /// The store's, in words.
 pub(super) async fn giving_up<T: Send + 'static>(
     shared: &Shared,
-    why: AwayRefused,
     leave: impl FnOnce(&StoreWriter<'_>) -> Result<(T, Vec<MessageId>), AppendError> + Send + 'static,
 ) -> Result<T, String> {
     let agents = shared.agents.clone().ok_or("this daemon runs no agents")?;
@@ -76,7 +75,7 @@ pub(super) async fn giving_up<T: Send + 'static>(
             let answered = store.write_durable(|w| {
                 let (answer, gave_up) = leave(w).map_err(Sending::from)?;
                 for id in &gave_up {
-                    refused(w, &agents, id, why, &mut fresh)?;
+                    refused(w, &agents, id, AwayRefused::Disconnected, &mut fresh)?;
                 }
                 Ok::<_, Sending>(answer)
             })?;
@@ -101,7 +100,11 @@ pub(super) async fn still_waits(
 ) -> Result<(), String> {
     let is_told = matches!(
         held,
-        AwayHeld::NotLetIn | AwayHeld::HostUnknown | AwayHeld::OlderHere | AwayHeld::OlderThere
+        AwayHeld::NotLetIn
+            | AwayHeld::HostUnknown
+            | AwayHeld::OlderHere
+            | AwayHeld::OlderThere
+            | AwayHeld::AnotherComputer
     );
     if !is_told {
         return Ok(());

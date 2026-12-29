@@ -48,12 +48,12 @@ mod keys;
 mod theme;
 
 pub use computers::{
-    COMPUTER_TEXT_MAX_BYTES, COMPUTERS, ComputerInstead, ComputerRow, ComputerState, ComputersArgs,
-    ComputersFields, ComputersLists, ComputersView, TURNED_AWAY_SHOWN, TurnedAway, TurnedAwayRow,
+    COMPUTER_TEXT_MAX_BYTES, COMPUTERS, ComputerRow, ComputerState, ComputersArgs, ComputersFields,
+    ComputersLists, ComputersView, TURNED_AWAY_SHOWN, TurnedAway, TurnedAwayRow,
 };
 pub use config::{
-    CONFIG, CONFIG_SHOWN, ConfigArgs, ConfigFields, ConfigLists, ConfigMistake, ConfigView,
-    ConfigWaiting,
+    CONFIG, CONFIG_SHOWN, ConfigArgs, ConfigFields, ConfigLists, ConfigMistake, ConfigUnused,
+    ConfigView, ConfigWaiting,
 };
 pub use keys::{
     KEY_ACTIONS_MAX, KEY_CHORDS_MAX, KEY_PROBLEMS_SHOWN, KEYS, KeyBindingRow, KeyProblemRow,

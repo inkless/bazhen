@@ -1,6 +1,6 @@
 //! `config`: what of `config.toml`, as the daemon was last asked to read it, doesn't count: the
-//! mistakes that kept the whole file from counting, or the settings that wait for a restart. It never
-//! says what the file holds.
+//! mistakes that kept the whole file from counting, or the settings that wait for a restart or do
+//! nothing any more. It never says what the file holds.
 
 use serde::{Deserialize, Serialize};
 
@@ -46,6 +46,9 @@ pub struct ConfigLists {
     pub mistakes: Vec<ConfigMistake>,
     #[cfg_attr(feature = "schema", schemars(length(max = CONFIG_SHOWN)))]
     pub waiting: Vec<ConfigWaiting>,
+    /// What the file in force sets that does nothing any more, to be deleted.
+    #[cfg_attr(feature = "schema", schemars(length(max = CONFIG_SHOWN)))]
+    pub unused: Vec<ConfigUnused>,
 }
 
 /// Where a mistake is; `bazhen config check` says what it is.
@@ -75,6 +78,15 @@ pub struct ConfigWaiting {
     pub setting: String,
 }
 
+/// A setting that does nothing any more.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "ConfigUnused")]
+pub struct ConfigUnused {
+    /// The setting's name, as `computers`.
+    pub id: String,
+}
+
 crate::object::objects!(
     ConfigArgs,
     ConfigView,
@@ -82,4 +94,5 @@ crate::object::objects!(
     ConfigLists,
     ConfigMistake,
     ConfigWaiting,
+    ConfigUnused,
 );

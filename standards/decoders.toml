@@ -1668,6 +1668,8 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   text; parses none"""
 "crates/bazhen-daemon/src/away/settings.rs::connect" = """\
   hands the body to edge, which the edge target fuzzes; reads nothing itself"""
+"crates/bazhen-daemon/src/away/settings.rs::change" = """\
+  hands the body to edge, which the edge target fuzzes; reads nothing itself"""
 "crates/bazhen-protocol/src/remote/printed.rs::Printed::add" = "reached only through Printed::take, fuzzed"
 "crates/bazhen-protocol/src/remote/printed.rs::Printed::meant" = "reached only through Printed::take, fuzzed"
 "crates/bazhen-protocol/src/remote/printed.rs::text" = "reached only through Printed::take, fuzzed"

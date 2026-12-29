@@ -54,8 +54,8 @@ const GREETS_WITHIN: Duration = SILENT_FOR;
 /// Which end of a line this is.
 #[derive(Debug)]
 pub(crate) struct Side {
-    /// What the human connected the computer it dialled as; none at the end that was dialled.
-    pub(crate) link: Option<ComputerName>,
+    /// The computer it dialled, which must be the one that answers; none at the end that was dialled.
+    pub(crate) link: Option<HostId>,
     /// How often it says it is there, so the other end can tell. The end that was dialled answers
     /// each, so this one can tell too.
     pub(crate) here_every: Option<Duration>,
@@ -66,8 +66,8 @@ pub(crate) struct Side {
 }
 
 impl Side {
-    /// The end that dialled the computer the human connected as `link`.
-    pub(crate) fn dialling(link: ComputerName) -> Self {
+    /// The end that dialled `link`, a computer the human connected.
+    pub(crate) fn dialling(link: HostId) -> Self {
         Self {
             link: Some(link),
             here_every: Some(HERE_EVERY),
@@ -280,7 +280,7 @@ async fn talk<E>(
                     Ended::Refused(refusal("connected_already", "another line took its place"))
                 }
                 Over::Disconnected => {
-                    Ended::Refused(refusal("disconnected", "the human disconnected this computer"))
+                    Ended::Refused(refusal("disconnected", "the human turned messages with this computer off"))
                 }
                 Over::Anew => Ended::Anew,
             },
@@ -393,54 +393,29 @@ enum Unrecorded {
     Refused(RemoteRefusal),
 }
 
-/// The computer whose place the one recorded took, if any did.
-type Recorded = Result<Option<HostId>, Unrecorded>;
-
-/// Records the computer that greeted, as the one the human connected as `link` where this end
-/// dialled it. One that is refused isn't recorded, but where another was connected, or this one is
-/// known by another way: then the link keeps which one it was, for the human to accept. Where it is
-/// recorded, answers the one that link led to before, if it was another, with the messages given up
-/// that waited for that one. This computer goes by `here`.
+/// Records the computer that greeted, which is `link` where this end dialled it. One that is refused
+/// isn't recorded. This computer goes by `here`.
 fn record(
     w: &StoreWriter<'_>,
     here: Option<ComputerName>,
     computer: &OtherComputer,
-    link: Option<&ComputerName>,
-) -> Result<(Recorded, Vec<MessageId>), AppendError> {
-    let refused = |code, why| {
-        let why = Unrecorded::Refused(refusal(code, why));
-        Ok((Err(why), Vec::new()))
-    };
+    link: Option<&HostId>,
+) -> Result<Result<(), Unrecorded>, AppendError> {
+    let refused = |code, why| Ok(Err(Unrecorded::Refused(refusal(code, why))));
     let computers = w.reads().computers_named(here)?;
-    let Some(name) = link else {
-        if let Err(why) = computers.called(computer) {
-            return Ok((Err(Unrecorded::Unnamed(why)), Vec::new()));
+    match link {
+        None => {
+            if let Err(why) = computers.called(computer) {
+                return Ok(Err(Unrecorded::Unnamed(why)));
+            }
         }
-        w.computer_greeted(computer)?;
-        return Ok((Ok(None), Vec::new()));
-    };
-    let Some(link) = computers.links.iter().find(|link| link.name.is(name)) else {
-        let why = "the human connected no computer by that name";
-        return refused("not_connected", why);
-    };
-    if link
-        .computer
-        .as_ref()
-        .is_some_and(|before| *before != computer.id)
-    {
-        w.link_answered_by_another(name, computer)?;
-        let why = "another Bazhen answers there than the one that was connected";
-        return refused("another_computer", why);
+        Some(link) if !computers.links.iter().any(|of| of.id == *link) => {
+            return refused("not_connected", "the human connected no such computer");
+        }
+        Some(_) => {}
     }
-    if computers.is_known_elsewhere(link, &computer.id) {
-        w.link_answered_by_another(name, computer)?;
-        let why = "that Bazhen is known here by another way, and the human must accept it first";
-        return refused("another_computer", why);
-    }
-    let left = computers.left_by(link, &computer.id).cloned();
     w.computer_greeted(computer)?;
-    let gave_up = w.link_answered(name, &computer.id)?;
-    Ok((Ok(left), gave_up))
+    Ok(Ok(()))
 }
 
 impl<'a> Talk<'a> {
@@ -479,12 +454,21 @@ impl<'a> Talk<'a> {
             let why = refusal("no_greeting", "the first line is no greeting");
             return Err(Ended::Refused(why));
         };
-        if !dialled {
-            say(says, &greeting);
-        }
         if theirs.daemon_id == me {
             let why = refusal("itself", "that is this same Bazhen");
             return Err(Ended::Refused(why));
+        }
+        // Another than the one it dialled isn't told who this is.
+        if side
+            .link
+            .as_ref()
+            .is_some_and(|link| *link != theirs.daemon_id)
+        {
+            let why = "another Bazhen answers there than the one that was connected";
+            return Err(Ended::Refused(refusal("another_computer", why)));
+        }
+        if !dialled {
+            say(says, &greeting);
         }
         let computer = theirs.daemon_id.clone();
         let link = side.link.clone();
@@ -495,19 +479,17 @@ impl<'a> Talk<'a> {
         };
         let of = greeted.clone();
         let here = super::called(shared);
-        let recorded = told::giving_up(shared, AwayRefused::Replaced, move |w| {
-            record(w, here, &of, link.as_ref())
-        });
-        let left = recorded.await.map_err(failed)?.map_err(|why| match why {
+        let recorded = shared
+            .store
+            .run(move |store| store.write(|w| record(w, here, &of, link.as_ref())));
+        let recorded = recorded.await.map_err(failed)?.map_err(failed)?;
+        recorded.map_err(|why| match why {
             Unrecorded::Unnamed(why) => {
                 turn_away(shared, &greeted, why);
                 Ended::Refused(unnamed(why))
             }
             Unrecorded::Refused(why) => Ended::Refused(why),
         })?;
-        if let Some(left) = left {
-            shared.lines.end(&left, Over::Disconnected);
-        }
         let place = shared
             .lines
             .stand(&me, &computer, side.link.is_some())
@@ -515,8 +497,8 @@ impl<'a> Talk<'a> {
                 let why = "a line between the two stands already";
                 Ended::Refused(refusal("connected_already", why))
             })?;
-        if let Some(link) = &side.link {
-            shared.lines.stood(link, &computer);
+        if side.link.is_some() {
+            shared.lines.stood(&computer);
         }
         Ok(Self {
             shared,

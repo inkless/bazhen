@@ -80,6 +80,11 @@ const REOPENED: &[Reopened] = &[
         by: "2026-12-28-agent-remote",
         why: "it plans the query Needs you asks now, which reads the column that migration adds",
     },
+    Reopened {
+        test: "keeps_every_computer_the_human_connected_as_it_was_before_an_entry_kept_the_one_before",
+        by: "2026-12-28-computer-links-by-id",
+        why: "it reads the links config.toml named, which that migration drops",
+    },
 ];
 
 /// Where a home's `Migration` is defined, and so what its migrations file may hold.

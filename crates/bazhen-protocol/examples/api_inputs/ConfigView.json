@@ -25,7 +25,8 @@
             "setting": null
           }
         ],
-        "waiting": []
+        "waiting": [],
+        "unused": []
       }
     }
   },
@@ -44,7 +45,8 @@
             "id": "0",
             "setting": "daemon.port"
           }
-        ]
+        ],
+        "unused": []
       }
     }
   },
@@ -58,7 +60,8 @@
       },
       "lists": {
         "mistakes": [],
-        "waiting": []
+        "waiting": [],
+        "unused": []
       }
     }
   },
@@ -72,7 +75,8 @@
       },
       "lists": {
         "mistakes": [],
-        "waiting": []
+        "waiting": [],
+        "unused": []
       }
     }
   },
@@ -118,6 +122,57 @@
           {
             "id": "0",
             "setting": "daemon.port",
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          }
+        ],
+        "unused": [],
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "a table that does nothing any more",
+    "wire": {
+      "fields": {
+        "unread": false,
+        "mistakeCount": 0,
+        "waitingCount": 0
+      },
+      "lists": {
+        "mistakes": [],
+        "waiting": [],
+        "unused": [
+          {
+            "id": "computers"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "a table that does nothing any more, with a field no version defines in each of its objects",
+    "wire": {
+      "fields": {
+        "unread": false,
+        "mistakeCount": 0,
+        "waitingCount": 0,
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
+      "lists": {
+        "mistakes": [],
+        "waiting": [],
+        "unused": [
+          {
+            "id": "computers",
             "fieldFromANewerDaemon": {
               "any": [1]
             }

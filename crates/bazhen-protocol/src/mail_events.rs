@@ -139,12 +139,8 @@ pub enum AwayRefused {
     /// The agent takes no messages.
     NoMail,
     Other,
-    /// Given up here while it waited: the human disconnected that computer, or forgot it.
+    /// Given up here while it waited: the human turned messages with that computer off.
     Disconnected,
-    /// Given up here while it waited: that computer was taken out of `config.toml`.
-    Removed,
-    /// Given up here while it waited: the human connected another Bazhen in that one's place.
-    Replaced,
 }
 
 impl AwayRefused {
@@ -165,7 +161,7 @@ impl AwayRefused {
     /// that it did.
     #[must_use]
     pub const fn given_up(self) -> bool {
-        matches!(self, Self::Disconnected | Self::Removed | Self::Replaced)
+        matches!(self, Self::Disconnected)
     }
 
     /// Why a message to `to` on the computer `on` wasn't taken, for whoever sent it.
@@ -178,9 +174,7 @@ impl AwayRefused {
             Self::AgentGone => format!("{to} on {on} is closed"),
             Self::NoMail => format!("{to} on {on} takes no messages"),
             Self::Other => format!("{on} didn't take it"),
-            Self::Disconnected => format!("the human disconnected {on}"),
-            Self::Removed => format!("{on} was taken out of config.toml"),
-            Self::Replaced => format!("the human connected another Bazhen in the place of {on}"),
+            Self::Disconnected => format!("the human turned messages with {on} off"),
         }
     }
 }
@@ -508,17 +502,11 @@ mod tests {
         for why in theirs {
             assert_eq!((AwayRefused::of(&code(why)), why.given_up()), (why, false));
         }
-        let ours = [
-            AwayRefused::Disconnected,
-            AwayRefused::Removed,
-            AwayRefused::Replaced,
-        ];
-        for why in ours {
-            assert_eq!(
-                (AwayRefused::of(&code(why)), why.given_up()),
-                (AwayRefused::Other, true)
-            );
-        }
+        let ours = AwayRefused::Disconnected;
+        assert_eq!(
+            (AwayRefused::of(&code(ours)), ours.given_up()),
+            (AwayRefused::Other, true)
+        );
     }
 
     #[test]

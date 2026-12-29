@@ -83,12 +83,7 @@ fn sent(
     }
     let (computer, on) = match w.reads().computers_named(here)?.named(on) {
         Named::Computer(computer, on) => (computer, on),
-        // Answering one that dialled in and goes by that name, while its line stands.
-        Named::NeverReached {
-            on,
-            by_itself: Some(computer),
-        } if lines.agents(&computer).is_some() => (computer, on),
-        Named::NeverReached { on, .. } => {
+        Named::NeverReached(on) => {
             return Err(Sending::NotAway(format!(
                 "{on} was connected, but no Bazhen has answered there yet, so it takes no messages"
             )));

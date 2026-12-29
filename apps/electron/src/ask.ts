@@ -25,7 +25,8 @@ export const ask = (origin: string, path: string, method: "GET" | "POST", pass: 
         else parts.push(part);
       });
       answer.on("end", () => {
-        if (answer.statusCode === 200) resolve(Buffer.concat(parts).toString());
+        if (answer.statusCode === 200 || answer.statusCode === 204)
+          resolve(Buffer.concat(parts).toString());
         else reject(new Error(`the answer is ${answer.statusCode}`));
       });
     });

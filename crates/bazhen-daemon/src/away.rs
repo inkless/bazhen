@@ -213,7 +213,7 @@ struct Up {
 pub(crate) enum Over {
     /// Another between the two took its place.
     Replaced,
-    /// The human disconnected that computer, or it was taken out of the config file.
+    /// The human turned messages with that computer off.
     Disconnected,
     /// It is to begin again, as what is said when one does has changed.
     Anew,

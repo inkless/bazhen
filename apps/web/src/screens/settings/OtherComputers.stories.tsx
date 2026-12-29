@@ -6,6 +6,14 @@ import { appComputers } from "../../host/app-computers.ts";
 import { HostContext } from "../../host/hooks.ts";
 import { fakeHost } from "../../host/host.fixture.ts";
 import type { Host } from "../../host/host.ts";
+import {
+  byItself,
+  computerRow,
+  computersBody,
+  heldRow,
+  turnedAwayRow,
+} from "../../subjects/computers.fixture.ts";
+import { fakeSubjects, wireId } from "../../subjects/subjects.fixture.ts";
 import { OtherComputers } from "./OtherComputers.tsx";
 
 export default {
@@ -28,9 +36,17 @@ const REFUSED =
   "Nothing was changed, and the old address is kept. ssh: connect to host my-dev-box port 22: " +
   "Connection refused. Try again once that computer is on, or remove it and add it again.";
 
+interface OverProps {
+  /** What the app has; none in a browser. */
+  readonly others?: readonly DesktopComputer[];
+  readonly body?: ReturnType<typeof computersBody>;
+}
+
 /** The section at the width Settings gives it, in a desktop app that adds and changes nothing. */
-function Over({ others }: { others: readonly DesktopComputer[] }) {
+function Over({ others, body = computersBody([]) }: OverProps) {
+  const [{ Provide }] = useState(() => fakeSubjects(undefined, () => ({ body })));
   const [host] = useState<Host>(() => {
+    if (others === undefined) return fakeHost("granted", "browser").host;
     const { bridge } = fakeBridge(desktopComputers(...others), () => ({
       kind: "refused",
       why: REFUSED,
@@ -39,13 +55,15 @@ function Over({ others }: { others: readonly DesktopComputer[] }) {
   });
   return (
     <HostContext value={host}>
-      <Overlaid>
-        <ShownOnce selector=".programs">
-          <div className="settings-body">
-            <OtherComputers />
-          </div>
-        </ShownOnce>
-      </Overlaid>
+      <Provide>
+        <Overlaid>
+          <ShownOnce selector=".programs">
+            <div className="settings-body">
+              <OtherComputers />
+            </div>
+          </ShownOnce>
+        </Overlaid>
+      </Provide>
     </HostContext>
   );
 }
@@ -82,4 +100,50 @@ export const Removing = () => (
   <Pressed names={["Edit dev box", "Remove computer…"]}>
     <Over others={LISTED} />
   </Pressed>
+);
+
+const MAC = desktopComputer(wireId("host", 1), { name: "Mac", destination: "my-mac" });
+const box = (n: number, name: string, more: Partial<DesktopComputer> = {}) =>
+  desktopComputer(wireId("host", n), { name, destination: `my-${name}`, ...more });
+
+/** One with messages on, one off, one asleep, and one that was turned on from its own side. */
+export const Messages = () => (
+  <Over
+    others={[MAC, box(4, "dev box", { destination: "me@my-dev-box" }), box(5, "studio")]}
+    body={computersBody([
+      computerRow(),
+      heldRow("unreachable", { id: wireId("host", 5), name: "studio", waiting: 2 }),
+      byItself(),
+    ])}
+  />
+);
+
+/** What only the person can mend, and one whose ssh the app has otherwise. */
+export const NeedsYou = () => (
+  <Over
+    others={[MAC, box(4, "devbox"), box(5, "studio"), box(6, "mini", { destination: "mini-new" })]}
+    body={computersBody(
+      [
+        heldRow("not_let_in", { waiting: 1, said: "ada@mac: Permission denied (publickey)." }),
+        heldRow("host_unknown", {
+          id: wireId("host", 4),
+          name: "devbox",
+          said: "Host key verification failed.",
+        }),
+        heldRow("another_computer", { id: wireId("host", 5), name: "studio" }),
+        computerRow({ id: wireId("host", 6), name: "mini", called: "mini-2" }),
+      ],
+      [turnedAwayRow()],
+    )}
+  />
+);
+
+/** In a browser or on a phone, which show those with messages on. */
+export const Browser = () => (
+  <Over body={computersBody([computerRow(), byItself({ state: "away" })])} />
+);
+
+/** On a device that may only look. */
+export const NotPaired = () => (
+  <Over body={computersBody([heldRow("not_running")], [], { mayAct: false })} />
 );

@@ -322,7 +322,9 @@ page alone, which takes and gives nothing but the list of computers:
   the address main opened, and that what is asked can be read. What is typed after ssh is checked in
   main, whatever the page says. No other computer's page, no frame and no notice gets or hears any of
   it. An app from before this opened pages of its own, and says so by a mark in its user agent,
-  `BazhenComputers/1`: there Settings asks for a newer app. A page from before this never listens, and
+  `BazhenComputers/1`: there Settings asks for a newer app. The page joins that list with the daemon's
+  `computers` view by the Bazhen's own id, and the switch for messages is the daemon's, not main's; as
+  it removes a computer, main has the daemon here turn them off. A page from before this never listens, and
   then the app asks for a newer Bazhen.
 - The page runs in Chromium's sandbox, in an isolated context, held to that origin. Links and pages
   elsewhere go to the browser, http(s) only, and a redirect elsewhere is refused. A file of the

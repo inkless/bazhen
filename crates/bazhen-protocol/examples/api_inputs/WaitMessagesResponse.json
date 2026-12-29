@@ -522,82 +522,6 @@
     }
   },
   {
-    "name": "a message to another computer, given up as removed",
-    "wire": {
-      "messages": [],
-      "away": [
-        {
-          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "on": "mac",
-          "to": "ada",
-          "state": "refused",
-          "refused": "removed",
-          "connected": false
-        }
-      ]
-    }
-  },
-  {
-    "name": "a message to another computer, given up as removed, with a field no version defines in each of its objects",
-    "wire": {
-      "messages": [],
-      "away": [
-        {
-          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "on": "mac",
-          "to": "ada",
-          "state": "refused",
-          "refused": "removed",
-          "connected": false,
-          "fieldFromANewerDaemon": {
-            "any": [1]
-          }
-        }
-      ],
-      "fieldFromANewerDaemon": {
-        "any": [1]
-      }
-    }
-  },
-  {
-    "name": "a message to another computer, given up as replaced",
-    "wire": {
-      "messages": [],
-      "away": [
-        {
-          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "on": "mac",
-          "to": "ada",
-          "state": "refused",
-          "refused": "replaced",
-          "connected": false
-        }
-      ]
-    }
-  },
-  {
-    "name": "a message to another computer, given up as replaced, with a field no version defines in each of its objects",
-    "wire": {
-      "messages": [],
-      "away": [
-        {
-          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "on": "mac",
-          "to": "ada",
-          "state": "refused",
-          "refused": "replaced",
-          "connected": false,
-          "fieldFromANewerDaemon": {
-            "any": [1]
-          }
-        }
-      ],
-      "fieldFromANewerDaemon": {
-        "any": [1]
-      }
-    }
-  },
-  {
     "name": "a message to another computer that waits here, held as connecting",
     "wire": {
       "messages": [],
@@ -1043,44 +967,6 @@
           "state": "waiting",
           "connected": false,
           "held": "refused",
-          "fieldFromANewerDaemon": {
-            "any": [1]
-          }
-        }
-      ],
-      "fieldFromANewerDaemon": {
-        "any": [1]
-      }
-    }
-  },
-  {
-    "name": "a message to another computer that waits here, held as not_connected",
-    "wire": {
-      "messages": [],
-      "away": [
-        {
-          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "on": "mac",
-          "to": "ada",
-          "state": "waiting",
-          "connected": false,
-          "held": "not_connected"
-        }
-      ]
-    }
-  },
-  {
-    "name": "a message to another computer that waits here, held as not_connected, with a field no version defines in each of its objects",
-    "wire": {
-      "messages": [],
-      "away": [
-        {
-          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "on": "mac",
-          "to": "ada",
-          "state": "waiting",
-          "connected": false,
-          "held": "not_connected",
           "fieldFromANewerDaemon": {
             "any": [1]
           }

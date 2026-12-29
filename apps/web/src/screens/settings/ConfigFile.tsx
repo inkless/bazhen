@@ -52,6 +52,12 @@ export function ConfigFile() {
           {wrong}
         </p>
       )}
+      {read?.unused.includes("computers") === true && (
+        <p>
+          <code>[computers]</code> does nothing any more, so you can delete it. Messages with
+          another computer are turned on below, under Computers.
+        </p>
+      )}
       <div role="status">{read !== null && <Standing config={read} applied={applied} />}</div>
     </section>
   );

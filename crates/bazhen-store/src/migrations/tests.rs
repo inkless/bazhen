@@ -1429,26 +1429,49 @@ fn keeps_every_computer_the_human_connected_as_it_was_before_an_entry_kept_the_o
     )
     .unwrap();
     drop(db);
-    let store = crate::Store::open(&path).unwrap();
-    let links = store.reads().computers().unwrap().links;
-    let links: Vec<_> = links
-        .iter()
-        .map(|link| {
-            let answered = link.computer.as_ref().map(ToString::to_string);
-            (
-                link.name.as_str(),
-                link.destination.as_str(),
-                answered,
-                link.before.is_some(),
-            )
-        })
-        .collect();
-    let mac = Some("host_01900000000070008000000000000001".to_owned());
+    let store = crate::Store::open_with(&path, MIGRATIONS.get(..=before).unwrap()).unwrap();
+    let links = crate::fixture::rows(
+        &store.db,
+        "SELECT name, destination, computer_id, before_id FROM computer_links ORDER BY name",
+        (),
+    );
+    let mac = "host_01900000000070008000000000000001";
     assert_eq!(
         links,
         [
-            ("box", "my-box", None, false),
-            ("mac", "my-mac", mac, false)
+            serde_json::json!({ "name": "box", "destination": "my-box", "computer_id": null,
+                "before_id": null }),
+            serde_json::json!({ "name": "mac", "destination": "my-mac", "computer_id": mac,
+                "before_id": null }),
         ]
     );
+}
+
+/// `mac`, which answered, `box`, which didn't, and a computer that connected by itself.
+const LINKS_BY_NAME: &str = "INSERT INTO computers (id, name, host, greeted_at) VALUES
+       ('host_01900000000070008000000000000001', 'Mac', 'mac', 't'),
+       ('host_01900000000070008000000000000002', 'Lab', 'lab', 't');
+     INSERT INTO computer_links (name, destination, connected_at, computer_id) VALUES
+       ('mac', 'my-mac', 't', 'host_01900000000070008000000000000001'),
+       ('box', 'my-box', 't', NULL);";
+
+#[test]
+fn drops_what_config_toml_named_and_forgets_the_computers_that_answered_there() {
+    let upgrade = "2026-12-28-computer-links-by-id";
+    crate::fixture::upgrades_through("2026-12-28-computer-links-by-id");
+    let before = MIGRATIONS.iter().position(|m| m.name == upgrade).unwrap();
+    let dir = crate::testing::TempDir::new("computer-links-by-id");
+    let path = dir.db("bazhen.db");
+    drop(crate::Store::open_with(&path, MIGRATIONS.get(..before).unwrap()).unwrap());
+    let db = Connection::open(&path).unwrap();
+    db.execute_batch(LINKS_BY_NAME).unwrap();
+    drop(db);
+    let computers = crate::Store::open(&path)
+        .unwrap()
+        .reads()
+        .computers()
+        .unwrap();
+    assert_eq!(computers.links, []);
+    let known: Vec<_> = computers.known.iter().map(|c| c.host.as_str()).collect();
+    assert_eq!(known, ["lab"]);
 }

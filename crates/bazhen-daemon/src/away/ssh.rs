@@ -306,7 +306,6 @@ fn how(ended: &Ended, stood: bool, code: Option<i32>, complaint: &str) -> Went {
         }),
         Ended::Refused(why) => held(match why.code.as_str() {
             "another_computer" => AwayHeld::AnotherComputer,
-            "not_connected" => AwayHeld::NotConnected,
             _ => AwayHeld::Refused,
         }),
         Ended::Silent | Ended::Behind | Ended::Stopping | Ended::Failed(_) => {
@@ -324,6 +323,9 @@ fn how(ended: &Ended, stood: bool, code: Option<i32>, complaint: &str) -> Went {
         },
     }
 }
+
+/// How ssh's line ends where the program that holds a key refused to use it.
+const KEY_REFUSED: &str = "agent refused operation";
 
 /// Why ssh itself failed, by what it complained of.
 fn failed(complaint: &str) -> Went {
@@ -343,7 +345,13 @@ fn failed(complaint: &str) -> Went {
         }
     };
     let found = shown_lines(complaint).find_map(|line| Some((why(&line)?, line)));
+    // Said just before: the key is there, and the program that holds it said no.
+    let kept = |line: &String| line.ends_with(KEY_REFUSED);
     match found {
+        Some((held @ AwayHeld::NotLetIn, line)) => {
+            let said = shown_lines(complaint).find(kept).unwrap_or(line);
+            (How::Held(held), Some(said))
+        }
         Some((held, line)) => (How::Held(held), Some(line)),
         None => (How::Held(AwayHeld::Unreachable), last_line(complaint)),
     }
@@ -602,7 +610,6 @@ mod tests {
         assert_eq!(
             [
                 ours("another_computer"),
-                ours("not_connected"),
                 ours("bad_line"),
                 theirs("not_running"),
                 theirs("name_taken"),
@@ -614,7 +621,6 @@ mod tests {
             ],
             [
                 AwayHeld::AnotherComputer,
-                AwayHeld::NotConnected,
                 AwayHeld::Refused,
                 AwayHeld::NotRunning,
                 AwayHeld::NameTaken,
@@ -663,5 +669,22 @@ mod tests {
             assert_eq!(call.ends(by).await, Some(0));
         });
         assert_eq!(read(&dir, "over"), "over\n");
+    }
+
+    #[test]
+    fn says_that_the_program_that_holds_the_key_refused_where_ssh_said_so_before() {
+        let refused = "sign_and_send_pubkey: signing failed for ED25519 \"/home/me/.ssh/id\" from \
+                       agent: agent refused operation";
+        let denied = "me@mac: Permission denied (publickey).";
+        let said = |complaint: &str| how(&Ended::Gone, false, Some(SSH_FAILED), complaint);
+        let not_let_in = |line: &str| (How::Held(AwayHeld::NotLetIn), Some(line.to_owned()));
+        assert_eq!(
+            said(&format!("{refused}\r\n{denied}\r\n")),
+            not_let_in(refused)
+        );
+        assert_eq!(said(denied), not_let_in(denied));
+        // It got further with another key.
+        let (held, _) = said(&format!("{refused}\nssh: connect to host mac: timed out"));
+        assert_eq!(held, How::Held(AwayHeld::Unreachable));
     }
 }

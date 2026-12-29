@@ -325,6 +325,7 @@ export function openWindow(socket: string, uid: number, spellcheck: boolean): Ba
     seat.isGone = true;
     seats.delete(id);
     computers.forget(id);
+    void homePage.endMessages(id);
     recount();
     if (seat.other !== null) {
       contentView.removeChildView(seat.other.view());
@@ -544,7 +545,8 @@ export function openWindow(socket: string, uid: number, spellcheck: boolean): Ba
         message: `Remove ${kept.name} (ssh ${kept.destination})?`,
         detail:
           "This app forgets it, with the settings and the unsent comments of its page here. " +
-          "Bazhen and its agents there go on.",
+          "Bazhen and its agents there go on. Messages between the agents there and here end too, " +
+          "if you turned them on here.",
         buttons: ["Cancel", "Remove"],
         defaultId: 0,
         cancelId: 0,

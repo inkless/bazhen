@@ -6,7 +6,7 @@ use std::path::Path;
 use bazhen_client::paths::Inputs;
 use toml::de::{DeTable, DeValue};
 
-use super::schema::{self, COMPUTERS, Issue, LAUNCHERS, PLUGINS, PROGRAMS};
+use super::schema::{self, Issue, LAUNCHERS, PLUGINS, PROGRAMS};
 use super::{
     Config, FileConfig, InvalidConfig, config_bytes, config_file, document, is_there,
     resolve_config,
@@ -20,8 +20,17 @@ pub(crate) struct Report {
     path: String,
     found: bool,
     mistakes: Vec<Mistake>,
-    /// What to do with each file beside it that isn't read any more, which is no mistake.
+    /// What the file sets that does nothing any more, by name, which is no mistake.
+    unused: Vec<&'static str>,
+    /// What to do with that, and with each file beside it that isn't read any more.
     left: Vec<&'static str>,
+}
+
+const COMPUTERS_DO_NOTHING: &str = "[computers] does nothing now, so you can delete it: messages with another computer are turned on in Settings, under Computers";
+
+/// What to do with `setting`, which does nothing any more.
+fn what_to_do(setting: &str) -> Option<&'static str> {
+    (setting == schema::COMPUTERS).then_some(COMPUTERS_DO_NOTHING)
 }
 
 /// The file of the lists that said who is asked, which are no more.
@@ -111,8 +120,12 @@ pub(crate) fn check(
     let left = left
         .into_iter()
         .filter(|(file, _)| is_there(&Path::new(&report.path).with_file_name(file)))
-        .map(|(_, what_to_do)| what_to_do)
-        .collect();
+        .map(|(_, what_to_do)| what_to_do);
+    let unused = report
+        .unused
+        .iter()
+        .filter_map(|setting| what_to_do(setting));
+    let left = unused.chain(left).collect();
     Ok(Report { left, ..report })
 }
 
@@ -130,7 +143,11 @@ pub(crate) fn read(
     let (_, path) = config_file(inputs)?;
     let bytes = bytes_of(&path)?;
     let found = bytes.is_some();
-    let (config, mistakes) = match judged(&bytes.unwrap_or_default(), env) {
+    let bytes = bytes.unwrap_or_default();
+    // Said beside a mistake too, which leaves no settings to ask.
+    let unused =
+        document(&String::from_utf8_lossy(&bytes)).map_or_default(|table| schema::unused(&table));
+    let (config, mistakes) = match judged(&bytes, env) {
         Ok(config) => (Some(config), Vec::new()),
         Err(mistakes) => (None, mistakes),
     };
@@ -138,6 +155,7 @@ pub(crate) fn read(
         path,
         found,
         mistakes,
+        unused,
         left: Vec::new(),
     };
     Ok((report, config))
@@ -197,25 +215,21 @@ fn judged(bytes: &[u8], env: &dyn Fn(&str) -> Option<String>) -> Result<Config, 
 /// which begins what it says.
 const TOGETHER: [&str; 3] = ["agents.shell", "web.external_origins", "web.listen"];
 
-/// What keeps a program, a plugin, another computer, a launcher or a key binding from being used, which stops no daemon.
+/// What keeps a program, a plugin, a launcher or a key binding from being used, which stops no daemon.
 fn unusable(root: &DeTable<'_>, config: &FileConfig) -> Vec<Issue> {
     let programs = config.programs.named.iter();
     let programs = programs.map(|(name, entry)| (name.as_str(), entry.as_ref().err()));
     let plugins = config.plugins.named.iter();
     let plugins = plugins.map(|(name, entry)| (name.as_str(), entry.as_ref().err()));
-    let computers = config.computers.named.iter();
-    let computers = computers.map(|(name, entry)| (name.as_str(), entry.as_ref().err()));
     let launchers = config.launchers.named.iter();
     let launchers = launchers.map(|(name, entry)| (name.as_str(), entry.as_ref().err()));
     let entries = programs
         .map(|(name, why)| (PROGRAMS, Some(name), why))
         .chain(plugins.map(|(name, why)| (PLUGINS, Some(name), why)))
-        .chain(computers.map(|(name, why)| (COMPUTERS, Some(name), why)))
         .chain(launchers.map(|(name, why)| (LAUNCHERS, Some(name), why)));
     [
         (PROGRAMS, None, config.programs.problem.as_ref()),
         (PLUGINS, None, config.plugins.problem.as_ref()),
-        (COMPUTERS, None, config.computers.problem.as_ref()),
         (LAUNCHERS, None, config.launchers.problem.as_ref()),
     ]
     .into_iter()
@@ -449,9 +463,7 @@ file = "~/bin/approver"
     #[test]
     fn a_table_that_is_none_and_a_name_no_longer_used_are_one_mistake_each() {
         assert_eq!(
-            found(
-                "daemon = 7\nprograms = 7\nlaunchers = 7\ncomputers = 7\n[bank]\npath = \"/b\"\n"
-            ),
+            found("daemon = 7\nprograms = 7\nlaunchers = 7\n[bank]\npath = \"/b\"\n"),
             [
                 at(1, "daemon: Invalid input: expected object, received number"),
                 at(2, "programs: programs is a table: write [programs.<name>]"),
@@ -461,10 +473,6 @@ file = "~/bin/approver"
                 ),
                 at(
                     4,
-                    "computers: computers is a table: write [computers.<name>]"
-                ),
-                at(
-                    5,
                     "bank: the bank is now the notebook: write [notebook] path instead"
                 ),
             ]
@@ -517,6 +525,7 @@ file = "~/bin/approver"
             path: "/c/config.toml".to_owned(),
             found: true,
             mistakes: mistakes(b"\"a\\nb\\u001b[2J\" = 1\n", NO_ENV),
+            unused: Vec::new(),
             left: Vec::new(),
         };
         assert_eq!(
@@ -568,6 +577,7 @@ file = "~/bin/approver"
             path: "/c/config.toml".to_owned(),
             found,
             mistakes,
+            unused: Vec::new(),
             left: Vec::new(),
         };
         let mistake = |line, message: &str| Mistake {
@@ -620,6 +630,29 @@ file = "~/bin/approver"
     }
 
     #[test]
+    fn says_that_a_computers_table_does_nothing_whatever_else_is_wrong() {
+        let dir = crate::testing::TempDir::new("check-computers-left");
+        let inputs = Inputs {
+            home_flag: Some(dir.path().to_str().unwrap().to_owned()),
+            home: "/nowhere".to_owned(),
+            ..Inputs::default()
+        };
+        let at = dir.path().join("config/config.toml");
+        std::fs::create_dir_all(at.parent().unwrap()).unwrap();
+        for (beside, is_clean) in [("", true), ("a = 1\n", false)] {
+            std::fs::write(&at, format!("{beside}[computers.mac]\nssh = 7\n")).unwrap();
+            let report = check(&inputs, NO_ENV).unwrap();
+            let said = report.to_string();
+            let said: Vec<_> = said.lines().collect();
+            assert_eq!((report.is_clean(), said.len()), (is_clean, 2), "{said:?}");
+            assert!(
+                said[1].starts_with("[computers] does nothing now"),
+                "{said:?}"
+            );
+        }
+    }
+
+    #[test]
     fn finds_each_key_binding_that_cant_be_used_on_its_line_and_names_no_key_as_its_setting() {
         let text = "[keys.app]\ngoto = \"mod+k\"\ntasks = \"mod+k\"\nagent.Next = \"x\"\n\
                     [keys.terminal]\n\"Ctrl+A\" = \"x\"\n\"ctrl+a\" = \"y\"\n\"hyper+a\" = \"z\"\n\
@@ -654,8 +687,7 @@ file = "~/bin/approver"
                 .collect::<Vec<_>>()
         };
         let text = "secret = 1\n[daemon]\nport = 0\n[agents.env]\ndeny = [\"not a name\"]\n\
-                    [programs.notify]\nfile = \"bin/notify\"\nsecret = 1\n\
-                    [computers.mac]\nssh = \"my mac\"\n";
+                    [programs.notify]\nfile = \"bin/notify\"\nsecret = 1\n";
         assert_eq!(
             settings(text, NO_ENV),
             [
@@ -663,7 +695,6 @@ file = "~/bin/approver"
                 Some("daemon.port".to_owned()),
                 Some("agents.env.deny.0".to_owned()),
                 Some("programs.notify".to_owned()),
-                Some("computers.mac".to_owned()),
             ]
         );
         assert_eq!(settings("port = [\n", NO_ENV), [None]);

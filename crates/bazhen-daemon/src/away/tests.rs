@@ -103,7 +103,7 @@ fn strangers() -> Pair {
         mac: daemon("mac"),
         runtime: crate::testing::runtime(),
     };
-    connect(&pair.pc, "mac");
+    connect(&pair.pc, "mac", &host_of(&pair.mac));
     pair
 }
 
@@ -122,30 +122,30 @@ fn restart(f: &mut Fixture) {
     f.shared.host = host;
 }
 
-fn connect(f: &Fixture, link: &str) {
-    assert!(connects(f, link, None));
+/// Has the human of `f` connect the computer `id` as `called`.
+fn connect(f: &Fixture, called: &str, id: &HostId) {
+    connect_by(f, called, id, "my-host");
 }
 
-fn connects(f: &Fixture, link: &str, accepts: Option<HostId>) -> bool {
-    connects_by(f, link, "my-host", accepts)
+fn connect_by(f: &Fixture, called: &str, id: &HostId, ssh: &str) {
+    let link = bazhen_store::ComputerLink {
+        id: id.clone(),
+        name: name(called),
+        destination: ssh.to_owned(),
+    };
+    let here = super::called(&f.shared);
+    let connected = f
+        .shared
+        .store
+        .run(move |s| s.write_durable(|w| w.connect_computer(&link, here)));
+    let connected = f.runtime.block_on(connected).unwrap().unwrap();
+    assert_eq!(connected, bazhen_store::Connected::Yes);
 }
 
-/// Whether the human's press counts for `link`, which `ssh` reaches.
-fn connects_by(f: &Fixture, link: &str, ssh: &'static str, accepts: Option<HostId>) -> bool {
-    let link = name(link);
-    let connected =
-        f.runtime
-            .block_on(f.shared.store.run(move |s| {
-                s.write_durable(|w| w.connect_computer(&link, ssh, accepts.as_ref()))
-            }))
-            .unwrap()
-            .unwrap();
-    matches!(connected, bazhen_store::Connected::Yes { .. })
-}
-
-fn dialling(link: &str) -> Side {
+/// The end that dials the computer `id`.
+fn dialling(id: &HostId) -> Side {
     Side {
-        link: Some(name(link)),
+        link: Some(id.clone()),
         here_every: Some(Duration::from_secs(15)),
         silent_for: Some(SILENT_FOR),
         unsent_max: UNSENT_MAX,
@@ -236,7 +236,7 @@ impl Pair {
     async fn over(&self, pipe: &Pipe) -> (Ended, Ended) {
         let (to_mac, at_mac) = mpsc::channel(1);
         let (to_pc, at_pc) = mpsc::channel(1);
-        let (dials, dialled) = (dialling("mac"), Side::dialled());
+        let (dials, dialled) = (dialling(&host_of(&self.mac)), Side::dialled());
         tokio::join!(
             serve(
                 &self.pc.shared,
@@ -806,8 +806,8 @@ fn a_message_that_breaks_a_rule_is_refused_by_its_id_and_those_behind_it_are_tak
 #[test]
 fn never_puts_the_other_computers_words_in_bazhens_own_note() {
     let f = daemon("pc");
-    connect(&f, "mac");
-    let ended = scripted(&f, dialling("mac"), |mut far| {
+    connect(&f, "mac", &host(1));
+    let ended = scripted(&f, dialling(&host(1)), |mut far| {
         let f = &f;
         async move {
             far.greet(&host(1), None);
@@ -839,9 +839,9 @@ fn never_puts_the_other_computers_words_in_bazhens_own_note() {
 #[test]
 fn says_at_most_32_messages_not_yet_answered_the_oldest_first_and_one_more_for_each_answer() {
     let f = daemon("pc");
-    connect(&f, "mac");
+    connect(&f, "mac", &host(1));
     // Known from a line before, so it can be written to.
-    scripted(&f, dialling("mac"), |mut far| async move {
+    scripted(&f, dialling(&host(1)), |mut far| async move {
         far.greet(&host(1), None);
         far.next(|line| line.agents).await;
     });
@@ -851,7 +851,7 @@ fn says_at_most_32_messages_not_yet_answered_the_oldest_first_and_one_more_for_e
             kept(f.runtime.block_on(send_on(&f, &n, "bob", "mac", &n)))
         })
         .collect();
-    scripted(&f, dialling("mac"), |mut far| {
+    scripted(&f, dialling(&host(1)), |mut far| {
         let ids = &ids;
         async move {
             far.greet(&host(1), None);
@@ -960,16 +960,14 @@ fn begins(f: &Fixture, side: Side, id: &HostId, called: &str) -> Result<(), Stri
 }
 
 #[test]
-fn an_entry_nothing_answered_at_keeps_no_computer_of_that_name_out_and_one_that_did_does() {
+fn a_name_the_human_gave_a_computer_is_that_ones_alone_before_it_ever_answered_too() {
     let f = daemon("pc");
-    connect(&f, "mac");
-    assert_eq!(begins(&f, Side::dialled(), &host(1), "Mac"), Ok(()));
-    // The human's own line gets through, to the same computer, once they say that it is.
-    let other = Err("another_computer".to_owned());
-    assert_eq!(begins(&f, dialling("mac"), &host(1), "Mac"), other);
-    assert!(connects(&f, "mac", Some(host(1))));
-    assert_eq!(begins(&f, dialling("mac"), &host(1), "Mac"), Ok(()));
+    connect(&f, "mac", &host(1));
     let taken = Err("name_taken".to_owned());
+    assert_eq!(begins(&f, Side::dialled(), &host(2), "Mac"), taken);
+    // That one itself may dial in, and be dialled.
+    assert_eq!(begins(&f, Side::dialled(), &host(1), "Mac"), Ok(()));
+    assert_eq!(begins(&f, dialling(&host(1)), &host(1), "Mac"), Ok(()));
     assert_eq!(begins(&f, Side::dialled(), &host(2), "Mac"), taken);
     assert_eq!(begins(&f, Side::dialled(), &host(2), "Laptop"), Ok(()));
 }
@@ -977,8 +975,8 @@ fn an_entry_nothing_answered_at_keeps_no_computer_of_that_name_out_and_one_that_
 #[test]
 fn a_name_a_known_computer_goes_by_stays_that_one_s_as_another_dials_in_and_says_it() {
     let f = daemon("pc");
-    connect(&f, "work");
-    assert_eq!(begins(&f, dialling("work"), &host(1), "Mac"), Ok(()));
+    connect(&f, "work", &host(1));
+    assert_eq!(begins(&f, dialling(&host(1)), &host(1), "Mac"), Ok(()));
     let taken = Err("name_taken".to_owned());
     for said in ["Mac", "Work"] {
         assert_eq!(begins(&f, Side::dialled(), &host(2), said), taken, "{said}");
@@ -991,39 +989,15 @@ fn a_name_a_known_computer_goes_by_stays_that_one_s_as_another_dials_in_and_says
 }
 
 #[test]
-fn an_answer_goes_over_the_line_that_stands_where_our_own_entry_never_got_through() {
+fn takes_no_message_of_a_computer_whose_name_is_this_ones_by_now() {
     let f = daemon("pc");
-    connect(&f, "mac");
-    let mut waiting = None;
     let ended = scripted(&f, Side::dialled(), |mut far| {
-        let (f, waiting) = (&f, &mut waiting);
+        let f = &f;
         async move {
             far.greet(&host(1), Some("Mac"));
             far.next(|line| line.agents).await;
-            far.say(|line| line.agents = Some(vec![bob()]));
-            eventually(|| f.shared.lines.agents(&host(1)).is_some()).await;
-            let answer = kept(send_on(f, "k1", "bob", "mac", "hi").await);
-            assert_eq!(
-                far.next(|line| line.message).await.id,
-                answer.as_str(),
-                "over the line that stands"
-            );
-            *waiting = Some(answer);
-            // Our entry gets through after all, to another computer: the name is that one's now.
-            let recorded = f.shared.store.run(|store| {
-                store.write(|w| {
-                    w.computer_greeted(&bazhen_store::OtherComputer {
-                        id: host(2),
-                        name: None,
-                        host: "other".to_owned(),
-                    })?;
-                    w.link_answered(&name("mac"), &host(2))
-                })
-            });
-            recorded.await.unwrap().unwrap();
-            let later = kept(send_on(f, "k2", "bob", "mac", "later").await);
-            assert_eq!(goes_to(f, &later), host(2));
-            // An answer to this one would go to the other, so it isn't taken.
+            set_name(f, "mac");
+            // An answer to it would go to nobody.
             far.say(|line| {
                 line.message = Some(message(message_id(1).as_str(), &f.to, "hi"));
             });
@@ -1032,98 +1006,77 @@ fn an_answer_goes_over_the_line_that_stands_where_our_own_entry_never_got_throug
         }
     });
     assert!(matches!(ended, Ended::Refused(_)), "{ended:?}");
-    assert_eq!(goes_to(&f, &waiting.unwrap()), host(1));
     assert_eq!(words(&f, &f.to), [""; 0]);
 }
 
 #[test]
-fn lets_in_a_new_bazhen_where_one_was_connected_only_once_the_human_accepts_that_one() {
+fn refuses_another_bazhen_that_answers_at_a_connected_one_s_ssh_from_the_first_time_on() {
     let f = daemon("pc");
-    connect(&f, "mac");
-    assert_eq!(begins(&f, dialling("mac"), &host(1), "Mac"), Ok(()));
+    connect(&f, "mac", &host(1));
     let other = Err("another_computer".to_owned());
-    assert_eq!(begins(&f, dialling("mac"), &host(2), "Mac"), other);
-    connect(&f, "mac");
-    assert_eq!(begins(&f, dialling("mac"), &host(2), "Mac"), other);
-    assert!(!connects(&f, "mac", Some(host(3))));
-    assert!(connects(&f, "mac", Some(host(2))));
-    assert_eq!(begins(&f, dialling("mac"), &host(2), "Mac"), Ok(()));
-    let id = kept(f.runtime.block_on(send_on(&f, "k", "bob", "mac", "hi")));
-    assert_eq!(goes_to(&f, &id), host(2));
+    let known = || {
+        let reader = f.shared.store.reader().unwrap();
+        let known = reader.reads().computers().unwrap().known;
+        known.into_iter().map(|of| of.id).collect::<Vec<_>>()
+    };
+    assert_eq!(begins(&f, dialling(&host(1)), &host(2), "Mac"), other);
+    assert_eq!(known(), []);
+    assert_eq!(begins(&f, dialling(&host(1)), &host(1), "Mac"), Ok(()));
+    assert_eq!(begins(&f, dialling(&host(1)), &host(2), "Mac"), other);
+    assert_eq!(known(), [host(1)]);
+    let none = Err("not_connected".to_owned());
+    assert_eq!(begins(&f, dialling(&host(3)), &host(3), "Box"), none);
 }
 
 #[test]
-fn an_entry_keeps_to_one_computer_and_one_computer_to_one_entry_until_the_human_accepts_it() {
+fn another_bazhen_than_the_one_it_dials_is_refused_before_it_is_told_who_this_is() {
     let f = daemon("pc");
-    connect(&f, "dev");
-    connect(&f, "mac");
-    let other = Err("another_computer".to_owned());
-    let ended = scripted(&f, dialling("dev"), |mut dev| {
-        let (f, other) = (&f, &other);
+    connect(&f, "mac", &host(1));
+    for other in [host(2), host_of(&f)] {
+        let ended = scripted(&f, dialling(&host(1)), |mut far| async move {
+            far.greet(&other, Some("mac"));
+            let line = far.hear().await;
+            assert_eq!(
+                (line.greeting.is_none(), line.refused.is_some()),
+                (true, true)
+            );
+        });
+        assert!(matches!(ended, Ended::Refused(_)), "{ended:?}");
+    }
+}
+
+#[test]
+fn a_computer_that_answers_at_another_s_ssh_is_refused_and_its_own_line_goes_on() {
+    let f = daemon("pc");
+    connect(&f, "dev", &host(5));
+    connect(&f, "mac", &host(1));
+    let ended = scripted(&f, dialling(&host(5)), |mut dev| {
+        let f = &f;
         async move {
             dev.greet(&host(5), Some("dev"));
             dev.say(|line| line.agents = Some(vec![bob()]));
             eventually(|| greeted(f)).await;
-            let (serving, mut mac) = by_hand(f, dialling("mac"));
+            let (serving, mut mac) = by_hand(f, dialling(&host(1)));
             let refused = async {
                 mac.greet(&host(5), Some("mac"));
-                let answered = mac.next(|line| match (line.agents, line.refused) {
-                    (_, Some(why)) => Some(Err(why.code)),
-                    (Some(_), None) => Some(Ok(())),
-                    (None, None) => None,
-                });
-                assert_eq!(answered.await, *other);
+                let why = mac.next(|line| line.refused).await;
+                assert_eq!(why.code, "another_computer");
                 drop(mac);
             };
             tokio::join!(serving, refused);
-            // The line that stands goes on.
             let id = kept(send_on(f, "k", "bob", "dev", "hi").await);
             assert_eq!(dev.next(|line| line.message).await.id, id.as_str());
         }
     });
     assert!(matches!(ended, Ended::Gone), "{ended:?}");
-    connect(&f, "mac");
-    assert_eq!(begins(&f, dialling("mac"), &host(5), "mac"), other);
-    assert!(connects(&f, "mac", Some(host(5))));
-    for link in ["mac", "dev"] {
-        assert_eq!(
-            begins(&f, dialling(link), &host(5), "dev"),
-            Ok(()),
-            "{link}"
-        );
-    }
-}
-
-#[test]
-fn a_computer_that_connects_by_itself_answers_at_an_entry_only_once_the_human_accepts_it() {
-    let f = daemon("pc");
-    assert_eq!(begins(&f, Side::dialled(), &host(5), "dev"), Ok(()));
-    let id = kept(f.runtime.block_on(send_on(&f, "k", "bob", "dev", "hi")));
-    connect(&f, "mac");
-    let other = Err("another_computer".to_owned());
-    assert_eq!(begins(&f, dialling("mac"), &host(5), "mac"), other);
-    assert_eq!(sent_state(&f, &id), AwayState::Waiting);
-    assert!(connects(&f, "mac", Some(host(5))));
-    assert_eq!(begins(&f, dialling("mac"), &host(5), "dev"), Ok(()));
-}
-
-#[test]
-fn an_entry_whose_ssh_leads_to_the_same_computer_again_needs_no_second_press() {
-    let f = daemon("pc");
-    connect(&f, "mac");
-    assert_eq!(begins(&f, dialling("mac"), &host(1), "Mac"), Ok(()));
-    for ssh in ["new-host", "newer-host"] {
-        assert!(connects_by(&f, "mac", ssh, None));
-    }
-    assert_eq!(begins(&f, dialling("mac"), &host(1), "Mac"), Ok(()));
 }
 
 #[test]
 fn a_name_a_computer_dialled_in_with_stays_its_own_as_a_connected_one_says_it() {
     let f = daemon("pc");
-    connect(&f, "mac");
+    connect(&f, "mac", &host(6));
     assert_eq!(begins(&f, Side::dialled(), &host(5), "dev"), Ok(()));
-    assert_eq!(begins(&f, dialling("mac"), &host(6), "dev"), Ok(()));
+    assert_eq!(begins(&f, dialling(&host(6)), &host(6), "dev"), Ok(()));
     let goes = |on: &'static str| {
         let sent = f.runtime.block_on(send_on(&f, on, "bob", on, "hi"));
         goes_to(&f, &kept(sent))
@@ -1131,17 +1084,6 @@ fn a_name_a_computer_dialled_in_with_stays_its_own_as_a_connected_one_says_it() 
     assert_eq!([goes("dev"), goes("mac")], [host(5), host(6)]);
     // It isn't kept out by that name either.
     assert_eq!(begins(&f, Side::dialled(), &host(5), "dev"), Ok(()));
-}
-
-#[test]
-fn passes_nothing_to_another_computer_that_answers_where_one_was_connected() {
-    let f = daemon("pc");
-    connect(&f, "mac");
-    assert_eq!(begins(&f, dialling("mac"), &host(1), "Mac"), Ok(()));
-    let other = Err("another_computer".to_owned());
-    assert_eq!(begins(&f, dialling("mac"), &host(2), "Mac"), other);
-    let none = Err("not_connected".to_owned());
-    assert_eq!(begins(&f, dialling("box"), &host(3), "Box"), none);
 }
 
 #[test]
@@ -1216,8 +1158,8 @@ fn a_line_its_dialler_says_nothing_on_for_45_s_ends_and_one_it_is_still_there_on
 #[test]
 fn the_dialler_says_every_15_s_that_it_is_there() {
     let f = daemon("pc");
-    connect(&f, "mac");
-    scripted_on(&f.runtime, &f, dialling("mac"), |mut far| async move {
+    connect(&f, "mac", &host(1));
+    scripted_on(&f.runtime, &f, dialling(&host(1)), |mut far| async move {
         far.greet(&host(1), None);
         far.next(|line| line.agents).await;
         let begun = Instant::now();
@@ -1233,9 +1175,9 @@ fn the_dialler_says_every_15_s_that_it_is_there() {
 
 #[test]
 fn the_end_that_was_dialled_answers_each_here_and_the_dialler_none() {
-    for (side, answers) in [(Side::dialled(), true), (dialling("mac"), false)] {
+    for (side, answers) in [(Side::dialled(), true), (dialling(&host(1)), false)] {
         let f = daemon("pc");
-        connect(&f, "mac");
+        connect(&f, "mac", &host(1));
         scripted(&f, side, |mut far| async move {
             far.greet(&host(1), None);
             far.next(|line| line.agents).await;
@@ -1253,8 +1195,8 @@ fn the_end_that_was_dialled_answers_each_here_and_the_dialler_none() {
 #[test]
 fn a_dialler_ends_a_line_whose_other_end_says_nothing_for_45_s() {
     let f = daemon("pc");
-    connect(&f, "mac");
-    let ended = scripted_on(&f.runtime, &f, dialling("mac"), |mut far| async move {
+    connect(&f, "mac", &host(1));
+    let ended = scripted_on(&f.runtime, &f, dialling(&host(1)), |mut far| async move {
         far.greet(&host(1), None);
         let begun = Instant::now();
         while far.hears.recv().await.is_some() {}
@@ -1573,9 +1515,9 @@ fn a_computer_that_says_what_this_one_is_called_never_goes_by_it() {
     set_name(&f, "desk");
     assert_eq!(begins(&f, Side::dialled(), &host(1), "PC"), Ok(()));
     assert_eq!(begins(&f, Side::dialled(), &host(2), "Desk"), taken);
-    connect(&f, "mac");
+    connect(&f, "mac", &host(3));
     let to = f.to.clone();
-    scripted(&f, dialling("mac"), |mut far| async move {
+    scripted(&f, dialling(&host(3)), |mut far| async move {
         far.greet(&host(3), Some("Desk"));
         far.say(|line| line.message = Some(message(message_id(1).as_str(), &to, "hi")));
         assert!(far.next(|line| line.took).await.refused.is_none());
@@ -1590,20 +1532,17 @@ fn a_computer_that_says_what_this_one_is_called_never_goes_by_it() {
 }
 
 #[test]
-fn a_new_ssh_gives_up_what_waits_for_the_one_before_only_as_another_computer_answers() {
+fn a_new_ssh_keeps_what_waits_and_the_computer_it_was_connected_for() {
     let f = daemon("pc");
-    connect(&f, "mac");
-    assert_eq!(begins(&f, dialling("mac"), &host(1), "Mac"), Ok(()));
+    connect(&f, "mac", &host(1));
+    assert_eq!(begins(&f, dialling(&host(1)), &host(1), "Mac"), Ok(()));
     let id = kept(f.runtime.block_on(send_on(&f, "k", "bob", "mac", "hi")));
-    assert!(connects_by(&f, "mac", "new-host", None));
-    assert_eq!(begins(&f, dialling("mac"), &host(1), "Mac"), Ok(()));
-    assert!(connects_by(&f, "mac", "newer-host", None));
+    connect_by(&f, "mac", &host(1), "new-host");
+    let other = Err("another_computer".to_owned());
+    assert_eq!(begins(&f, dialling(&host(1)), &host(2), "Mac"), other);
+    assert_eq!(begins(&f, dialling(&host(1)), &host(1), "Mac"), Ok(()));
     assert_eq!(sent_state(&f, &id), AwayState::Waiting);
-    assert_eq!(begins(&f, dialling("mac"), &host(2), "Mac"), Ok(()));
-    assert_eq!(sent_state(&f, &id), AwayState::Refused);
-    let [told] = words(&f, &f.peer).try_into().unwrap();
-    let why = "was given up: the human connected another Bazhen in the place of mac.";
-    assert!(told.contains(why), "{told}");
+    assert_eq!(goes_to(&f, &id), host(1));
 }
 
 #[test]

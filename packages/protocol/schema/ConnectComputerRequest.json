@@ -2,9 +2,11 @@
   "$id": "ConnectComputerRequest",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
-    "accepts": {
-      "pattern": "^host_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
-      "type": "string"
+    "name": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string",
+      "x-bazhen-check": "nameInACommand"
     },
     "ssh": {
       "pattern": "^(?:ssh:\\/\\/(?:[A-Za-z0-9_\\.][A-Za-z0-9_\\.-]*@)?[A-Za-z0-9_\\.:\\[][A-Za-z0-9_\\.:\\[\\]-]*|(?:[A-Za-z0-9_\\.][A-Za-z0-9_\\.-]*@)?[A-Za-z0-9_\\.:\\[][A-Za-z0-9_\\.:\\[\\]%-]*)$",
@@ -12,7 +14,8 @@
     }
   },
   "required": [
-    "ssh"
+    "ssh",
+    "name"
   ],
   "type": "object"
 }

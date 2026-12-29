@@ -49,10 +49,6 @@
     {
       "const": "refused",
       "type": "string"
-    },
-    {
-      "const": "not_connected",
-      "type": "string"
     }
   ]
 }

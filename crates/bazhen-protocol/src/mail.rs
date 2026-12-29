@@ -1181,8 +1181,6 @@ pub enum AwayHeld {
     NameTaken,
     /// That Bazhen refused the line, or what it says can't be read.
     Refused,
-    /// The human hasn't pressed Connect since its entry in `config.toml` changed.
-    NotConnected,
 }
 
 impl AwayHeld {
@@ -1226,9 +1224,6 @@ impl AwayHeld {
             }
             Self::NameTaken => format!("this computer's name is taken on {on}"),
             Self::Refused => format!("Bazhen on {on} doesn't take the line"),
-            Self::NotConnected => {
-                format!("{on} isn't connected: its entry in config.toml changed")
-            }
         }
     }
 }
@@ -1327,7 +1322,6 @@ mod tests {
             AwayHeld::AnotherComputer,
             AwayHeld::NameTaken,
             AwayHeld::Refused,
-            AwayHeld::NotConnected,
         ] {
             let why = why(held);
             assert!(why.ends_with(". Only the human can mend that."), "{why}");

@@ -1852,14 +1852,6 @@
             {
               "const": "disconnected",
               "type": "string"
-            },
-            {
-              "const": "removed",
-              "type": "string"
-            },
-            {
-              "const": "replaced",
-              "type": "string"
             }
           ]
         },

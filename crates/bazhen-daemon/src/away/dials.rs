@@ -1,5 +1,5 @@
 //! What this computer knows of those it connects to itself: whether each is being tried, how the
-//! last try went, and what is told of it. Each goes by the name the human connected it as.
+//! last try went, and what is told of it. Each goes by its own id.
 
 use std::collections::HashMap;
 use std::sync::PoisonError;
@@ -7,8 +7,8 @@ use std::time::Duration;
 
 use bazhen_protocol::ids::HostId;
 use bazhen_protocol::mail::AwayHeld;
-use bazhen_protocol::names::ComputerName;
 use tokio::time::Instant;
+use tokio_util::sync::CancellationToken;
 
 use super::Lines;
 use super::ssh::Went;
@@ -17,11 +17,7 @@ use super::tries::{Ask, How, STANDS_LONG, STARTS_WITHIN, WAKES_WITHIN, heeds, ne
 /// A computer this one connects to.
 #[derive(Debug)]
 pub(super) struct Dial {
-    name: ComputerName,
-    /// The computer that answered there; none until one has.
-    computer: Option<HostId>,
-    /// Whether its entry in `config.toml` is as the human connected it: it isn't tried otherwise.
-    is_on: bool,
+    computer: HostId,
     /// Whether a try is under way, or due at once.
     is_tried: bool,
     /// Since when the line that try came to stood, if it did.
@@ -58,6 +54,18 @@ pub(crate) struct Shown {
 }
 
 impl Dial {
+    fn new(computer: HostId) -> Self {
+        Self {
+            computer,
+            is_tried: false,
+            stood: None,
+            woke: None,
+            stopped: None,
+            last: None,
+            failed: 0,
+        }
+    }
+
     /// Whether a try is under way, or due at once.
     fn is_due(&self) -> bool {
         let woke = self.woke.is_some_and(|at| at.elapsed() < WAKES_WITHIN);
@@ -73,9 +81,6 @@ impl Dial {
 
     /// Why no line stands.
     fn held(&self) -> AwayHeld {
-        if !self.is_on {
-            return AwayHeld::NotConnected;
-        }
         match &self.last {
             _ if self.is_due() => AwayHeld::Connecting,
             None => AwayHeld::Connecting,
@@ -102,61 +107,45 @@ impl Lines {
         of(&mut dials)
     }
 
-    /// Does `to` to the dial by `name`, if there is one, and says that something changed.
-    fn dial<T>(&self, name: &ComputerName, to: impl FnOnce(&mut Dial) -> T) -> Option<T> {
-        let done = self.dials(|dials| dials.iter_mut().find(|dial| dial.name.is(name)).map(to));
+    /// Does `to` to the dial of `computer`, if there is one, and says that something changed.
+    fn dial<T>(&self, computer: &HostId, to: impl FnOnce(&mut Dial) -> T) -> Option<T> {
+        let done = self.dials(|dials| {
+            dials
+                .iter_mut()
+                .find(|dial| dial.computer == *computer)
+                .map(to)
+        });
         self.changed();
         done
     }
 
-    /// The computers the human connected, each as it is connected now and with whether its entry is
-    /// as it was then. One that wasn't dialled is tried at once; any other is no more.
-    pub(super) fn dials_these(&self, these: &[(ComputerName, Option<HostId>, bool)]) {
+    /// The computers the human connected. One that wasn't dialled is tried at once; any other is no
+    /// more.
+    pub(super) fn dials_these(&self, these: &[HostId]) {
         self.dials(|dials| {
-            dials.retain(|dial| these.iter().any(|(name, ..)| dial.name.is(name)));
-            for (name, computer, is_on) in these {
-                if let Some(dial) = dials.iter_mut().find(|dial| dial.name.is(name)) {
-                    if *is_on && !dial.is_on {
-                        dial.last = None;
-                    }
-                    dial.is_on = *is_on;
-                    dial.computer.clone_from(computer);
-                } else {
-                    dials.push(Dial {
-                        name: name.clone(),
-                        computer: computer.clone(),
-                        is_on: *is_on,
-                        is_tried: false,
-                        stood: None,
-                        woke: None,
-                        stopped: None,
-                        last: None,
-                        failed: 0,
-                    });
+            dials.retain(|dial| these.contains(&dial.computer));
+            for computer in these {
+                if !dials.iter().any(|dial| dial.computer == *computer) {
+                    dials.push(Dial::new(computer.clone()));
                 }
             }
         });
         self.changed();
     }
 
-    /// The computer `name` leads to is `computer`. Told to nobody: whoever asks learned it.
-    pub(super) fn leads_to(&self, name: &ComputerName, computer: Option<HostId>) {
-        self.dials(|dials| {
-            if let Some(dial) = dials.iter_mut().find(|dial| dial.name.is(name)) {
-                dial.computer = computer;
-            }
-        });
+    /// `computer` is reached otherwise from now on: what is known of its tries says nothing of that.
+    pub(super) fn dials_anew(&self, computer: &HostId) {
+        self.dial(computer, |dial| *dial = Dial::new(computer.clone()));
     }
 
-    /// When the computer `name` is tried next, `needed` or not: none, and it isn't, until asked.
-    pub(super) fn due(&self, name: &ComputerName, needed: bool) -> Option<Instant> {
+    /// When `computer` is tried next, `needed` or not; none where this one doesn't connect to it.
+    pub(super) fn due(&self, computer: &HostId, needed: bool) -> Option<Instant> {
         self.dials(|dials| {
-            let dial = dials.iter().find(|dial| dial.name.is(name))?;
+            let dial = dials.iter().find(|dial| dial.computer == *computer)?;
             match &dial.last {
-                _ if !dial.is_on => None,
                 Some(last) if !dial.is_due() => {
                     let needed = needed || dial.starts();
-                    let after = next(last.how, needed, dial.failed, last.chance)?;
+                    let after = next(last.how, needed, dial.failed, last.chance);
                     Some(last.ended + after)
                 }
                 _ => Some(Instant::now()),
@@ -164,13 +153,9 @@ impl Lines {
         })
     }
 
-    /// Asks for a try of `name` at once; answers whether it is one that is tried at all.
-    pub(super) fn ask(&self, name: &ComputerName, ask: Ask) -> bool {
-        self.dial(name, |dial| {
-            dial.asked(ask);
-            dial.is_on
-        })
-        .unwrap_or(false)
+    /// Asks for a try of `computer` at once; answers whether this one connects to it at all.
+    pub(super) fn ask(&self, computer: &HostId, ask: Ask) -> bool {
+        self.dial(computer, |dial| dial.asked(ask)).is_some()
     }
 
     /// This computer woke: every other one is tried, or once its line ends where one stands.
@@ -186,55 +171,58 @@ impl Lines {
         if self.connected().has(computer) {
             return;
         }
-        self.dials(|dials| {
-            dials
-                .iter_mut()
-                .filter(|dial| dial.computer.as_ref() == Some(computer))
-                .for_each(|dial| dial.asked(Ask::Message));
-        });
-        self.changed();
+        self.ask(computer, Ask::Message);
     }
 
     /// A line to it stands that it dialled, so nothing asked for a try any more.
-    pub(super) fn needs_no_try(&self, name: &ComputerName) {
+    pub(super) fn needs_no_try(&self, computer: &HostId) {
         self.dials(|dials| {
-            if let Some(dial) = dials.iter_mut().find(|dial| dial.name.is(name)) {
+            if let Some(dial) = dials.iter_mut().find(|dial| dial.computer == *computer) {
                 dial.is_tried = false;
             }
         });
     }
 
-    /// A try of `name` begins.
-    pub(super) fn tries(&self, name: &ComputerName) {
-        self.dial(name, |dial| {
+    /// A try of `computer` begins, of those that go on until `over`; answers whether they do. Asked
+    /// under the lock that [`Self::dials_anew`] takes, so what an ssh of before came to is never
+    /// written of the one in its place.
+    pub(super) fn tries(&self, computer: &HostId, over: &CancellationToken) -> bool {
+        let goes_on = self.dial(computer, |dial| {
+            if over.is_cancelled() {
+                return false;
+            }
             dial.is_tried = true;
             dial.stood = None;
             if dial.woke.take().is_some() {
                 dial.failed = 0;
             }
+            true
         });
+        goes_on.unwrap_or(false)
     }
 
-    /// The line dialled to `name` stands, and `computer` is at its end.
-    pub(super) fn stood(&self, name: &ComputerName, computer: &HostId) {
-        self.dial(name, |dial| {
+    /// The line dialled to `computer` stands.
+    pub(super) fn stood(&self, computer: &HostId) {
+        self.dial(computer, |dial| {
             dial.stood = Some(Instant::now());
             dial.is_tried = false;
-            dial.computer = Some(computer.clone());
         });
     }
 
-    /// Whether the last try of `name` came to a line that stood.
-    pub(super) fn has_stood(&self, name: &ComputerName) -> bool {
+    /// Whether the last try of `computer` came to a line that stood.
+    pub(super) fn has_stood(&self, computer: &HostId) -> bool {
         self.dials(|dials| {
-            let dial = dials.iter().find(|dial| dial.name.is(name));
+            let dial = dials.iter().find(|dial| dial.computer == *computer);
             dial.is_some_and(|dial| dial.stood.is_some())
         })
     }
 
-    /// How the try of `name` went that ended now.
-    pub(super) fn tried(&self, name: &ComputerName, (how, said): Went) {
-        self.dial(name, |dial| {
+    /// How the try of `computer` went that ended now, of those that go on until `over`.
+    pub(super) fn tried(&self, computer: &HostId, (how, said): Went, over: &CancellationToken) {
+        self.dial(computer, |dial| {
+            if over.is_cancelled() {
+                return;
+            }
             let stood_long = dial.stood.is_some_and(|at| at.elapsed() >= STANDS_LONG);
             dial.failed = if stood_long { 1 } else { dial.failed + 1 };
             dial.stopped = match how {
@@ -257,32 +245,20 @@ impl Lines {
         });
     }
 
-    /// Why each computer this one connects to isn't connected, by its id where one answered.
+    /// Why each computer this one connects to isn't connected.
     pub(super) fn held(&self) -> HashMap<HostId, AwayHeld> {
         self.dials(|dials| {
-            let mut all = HashMap::new();
-            for dial in dials.iter() {
-                let Some(computer) = &dial.computer else {
-                    continue;
-                };
-                let held = dial.held();
-                // One connected by two names is being connected to while either is.
-                all.entry(computer.clone())
-                    .and_modify(|other| {
-                        if held == AwayHeld::Connecting {
-                            *other = held;
-                        }
-                    })
-                    .or_insert(held);
-            }
-            all
+            let held = dials
+                .iter()
+                .map(|dial| (dial.computer.clone(), dial.held()));
+            held.collect()
         })
     }
 
-    /// What the human is shown of the computer `name`; none for one this computer doesn't dial.
-    pub(crate) fn shown(&self, name: &ComputerName) -> Option<Shown> {
+    /// What the human is shown of `computer`; none for one this computer doesn't dial.
+    pub(crate) fn shown(&self, computer: &HostId) -> Option<Shown> {
         self.dials(|dials| {
-            let dial = dials.iter().find(|dial| dial.name.is(name))?;
+            let dial = dials.iter().find(|dial| dial.computer == *computer)?;
             let last = dial.last.as_ref();
             Some(Shown {
                 held: dial.held(),
@@ -295,11 +271,10 @@ impl Lines {
 
 impl Dial {
     fn asked(&mut self, ask: Ask) {
-        let heeded = self.is_on
-            && self.last.as_ref().is_none_or(|last| {
-                let ago: Duration = Instant::now().saturating_duration_since(last.ended);
-                heeds(last.how, ask, ago)
-            });
+        let heeded = self.last.as_ref().is_none_or(|last| {
+            let ago: Duration = Instant::now().saturating_duration_since(last.ended);
+            heeds(last.how, ask, ago)
+        });
         // A line that stands is no try, and what is asked of one under way it answers.
         if heeded && !self.is_tried {
             self.is_tried = true;

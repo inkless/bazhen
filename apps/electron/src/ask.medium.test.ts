@@ -32,6 +32,10 @@ describe("asking a page's Bazhen", () => {
     expect([requests, said]).toEqual([["/v1/keys Bearer pass"], "in two parts"]);
   });
 
+  it("takes a yes with nothing to say", async () => {
+    expect(await asked((_asked, answer) => answer.writeHead(204).end())).toBe("");
+  });
+
   it("takes nothing but a yes, and goes nowhere else for one", async () => {
     const elsewhere = await serve((_asked, answer) => answer.end("planted"));
     const said = await asked((_asked, answer) =>

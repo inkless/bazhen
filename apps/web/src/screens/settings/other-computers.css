@@ -10,3 +10,27 @@
 .other-computers-away::after {
   content: " · ";
 }
+
+/* Under the words of its row, whose own line has the space above it. */
+.computer-messages {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  padding: 0 var(--space-12) var(--space-12);
+}
+
+/* From where its name begins, past the number and its gap. */
+ol > .project-order-row > .computer-messages {
+  padding-inline-start: calc(16px + 2 * var(--space-12));
+}
+
+/* The computer's name is what its row is about. */
+.computer-messages .switch-label {
+  font: var(--typography-body);
+  letter-spacing: var(--typography-body-letter-spacing);
+}
+
+/* A list of its own stands apart from the one before. */
+.programs > .project-order ~ h3 {
+  margin-block-start: var(--space-12);
+}

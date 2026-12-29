@@ -1,19 +1,20 @@
 //! What the human does about other computers in Settings, over HTTP alone and from a paired device:
-//! an agent can name one in `config.toml`, and nothing connects to it before the human said so.
+//! nothing connects to one, and no agent writes there, before they turned that on.
 
 use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use bazhen_protocol::computers::ConnectComputerRequest;
+use bazhen_protocol::away::computer_name;
+use bazhen_protocol::computers::{ChangeComputerRequest, ConnectComputerRequest};
 use bazhen_protocol::daemon::ErrorCode;
 use bazhen_protocol::edge::{Refused, edge};
 use bazhen_protocol::ids::HostId;
-use bazhen_protocol::mail_events::AwayRefused;
 use bazhen_protocol::names::ComputerName;
+use bazhen_store::{ComputerLink, Connected};
 
 use super::tries::Ask;
-use super::{Over, dial, told};
+use super::{Over, told};
 use crate::paired::{NotPaired, PairedDevice};
 use crate::routes::{PathId, Shared, fail};
 
@@ -24,15 +25,17 @@ enum NotDone {
     NotPaired(#[from] NotPaired),
     #[error("{0}")]
     BadRequest(String),
-    #[error("no computer is named so")]
+    #[error("no computer has that id")]
     Unknown,
-    #[error("its entry in config.toml changed since you looked: look at it again")]
-    Changed,
-    #[error("another Bazhen answers there now than the one you saw: look at it again")]
-    AnotherSince,
-    #[error("press Connect first")]
+    #[error("that is this computer itself")]
+    Itself,
+    #[error("it connects to this computer by itself, so its agents can write here already")]
+    ByItself,
+    #[error("another computer goes by that name here: give this one another name")]
+    NameTaken,
+    #[error("this computer doesn't connect to it")]
     NotConnected,
-    #[error("it is connected: only one that isn't can be forgotten")]
+    #[error("it was turned on there, and is connected: turn it off there")]
     Stands,
     #[error("{0}")]
     Internal(String),
@@ -44,7 +47,7 @@ impl IntoResponse for NotDone {
             Self::NotPaired(_) => (StatusCode::FORBIDDEN, ErrorCode::Forbidden),
             Self::BadRequest(_) => (StatusCode::BAD_REQUEST, ErrorCode::InvalidRequest),
             Self::Unknown => (StatusCode::NOT_FOUND, ErrorCode::NotFound),
-            Self::Changed | Self::AnotherSince | Self::NotConnected | Self::Stands => {
+            Self::Itself | Self::ByItself | Self::NameTaken | Self::NotConnected | Self::Stands => {
                 (StatusCode::CONFLICT, ErrorCode::Conflict)
             }
             Self::Internal(why) => return crate::routes::internal(why),
@@ -60,111 +63,129 @@ fn answer(done: Result<(), NotDone>) -> Response {
     }
 }
 
-fn named(name: &str) -> Result<ComputerName, NotDone> {
-    ComputerName::parse(name).map_err(|_| NotDone::Unknown)
+fn of(id: &str) -> Result<HostId, NotDone> {
+    HostId::parse(id).ok_or(NotDone::Unknown)
 }
 
-/// `POST /v1/computers/:name/connect`.
+/// What the store made of a press.
+fn came_to(connected: Connected) -> Result<(), NotDone> {
+    match connected {
+        Connected::Yes => Ok(()),
+        Connected::Itself => Err(NotDone::Itself),
+        Connected::ByItself => Err(NotDone::ByItself),
+        Connected::NameTaken => Err(NotDone::NameTaken),
+        Connected::Off => Err(NotDone::NotConnected),
+    }
+}
+
+fn called(name: &str) -> Result<ComputerName, NotDone> {
+    computer_name(name).ok_or_else(|| NotDone::BadRequest("name can't be used".to_owned()))
+}
+
+/// `POST /v1/computers/:id/connect`: has this computer connect to that one.
 pub(crate) async fn connect(
     State(shared): State<Shared>,
-    PathId(name): PathId,
+    PathId(id): PathId,
     device: Result<PairedDevice, NotPaired>,
     body: Bytes,
 ) -> Response {
     let connected = async {
         device?;
+        let id = of(&id)?;
         let asked: ConnectComputerRequest =
             edge(&body).map_err(|Refused(rule)| NotDone::BadRequest(rule))?;
-        let now = shared.live.now();
-        let entry = match now.computers.named.get(named(&name)?.as_str()) {
-            None => return Err(NotDone::Unknown),
-            Some(Ok(entry)) if entry.ssh == asked.ssh => entry.clone(),
-            Some(_) => return Err(NotDone::Changed),
+        let link = ComputerLink {
+            id,
+            name: called(&asked.name)?,
+            destination: asked.ssh,
         };
-        let name = entry.name.clone();
-        let replaced = told::giving_up(&shared, AwayRefused::Replaced, move |w| {
-            let accepts = asked.accepts.as_ref();
-            let computers = w.reads().computers()?;
-            let link = computers
-                .links
-                .iter()
-                .find(|link| link.name.is(&entry.name));
-            let left = link
-                .zip(accepts)
-                .and_then(|(link, id)| computers.left_by(link, id));
-            Ok(
-                match w.connect_computer(&entry.name, &entry.ssh, accepts)? {
-                    bazhen_store::Connected::Yes { gave_up } => (Some(left.cloned()), gave_up),
-                    bazhen_store::Connected::NotShown => (None, Vec::new()),
-                },
-            )
-        })
-        .await
-        .map_err(NotDone::Internal)?
-        .ok_or(NotDone::AnotherSince)?;
-        if let Some(replaced) = replaced {
-            shared.lines.end(&replaced, Over::Disconnected);
-        }
+        let here = super::called(&shared);
+        let connected = shared
+            .store
+            .run(move |store| store.write_durable(|w| w.connect_computer(&link, here)));
+        let connected = connected
+            .await
+            .map_err(|err| NotDone::Internal(err.to_string()))?
+            .map_err(|err: rusqlite::Error| NotDone::Internal(err.to_string()))?;
+        came_to(connected)?;
+        // Dials it at once where it is new or its `ssh` is, and leaves the line as it is otherwise.
         shared.lines.settle();
-        shared.lines.ask(&name, Ask::Again);
         Ok(())
     };
     answer(connected.await)
 }
 
-/// `POST /v1/computers/:name/disconnect`.
+/// `POST /v1/computers/:id/change`: has this computer reach that one by another `ssh`, or call it
+/// otherwise, from now on, which keeps what waits for it. One that messages aren't on with stays so.
+pub(crate) async fn change(
+    State(shared): State<Shared>,
+    PathId(id): PathId,
+    device: Result<PairedDevice, NotPaired>,
+    body: Bytes,
+) -> Response {
+    let changed = async {
+        device?;
+        let id = of(&id)?;
+        let asked: ChangeComputerRequest =
+            edge(&body).map_err(|Refused(rule)| NotDone::BadRequest(rule))?;
+        let name = asked.name.as_deref().map(called).transpose()?;
+        let here = super::called(&shared);
+        let changed = shared.store.run(move |store| {
+            store.write_durable(|w| {
+                w.change_computer(&id, asked.ssh.as_deref(), name.as_ref(), here)
+            })
+        });
+        let changed = changed
+            .await
+            .map_err(|err| NotDone::Internal(err.to_string()))?
+            .map_err(|err: rusqlite::Error| NotDone::Internal(err.to_string()))?;
+        came_to(changed)?;
+        shared.lines.settle();
+        Ok(())
+    };
+    answer(changed.await)
+}
+
+/// `POST /v1/computers/:id/disconnect`: takes that back, and what waits for that computer is given
+/// up. One that connects by itself is forgotten so where it isn't connected now: it would only
+/// connect again.
 pub(crate) async fn disconnect(
-    State(shared): State<Shared>,
-    PathId(name): PathId,
-    device: Result<PairedDevice, NotPaired>,
-) -> Response {
-    let disconnected = async {
-        device?;
-        let was = dial::disconnect(&shared, &named(&name)?, AwayRefused::Disconnected).await;
-        was.map_err(NotDone::Internal)?
-            .then_some(())
-            .ok_or(NotDone::Unknown)
-    };
-    answer(disconnected.await)
-}
-
-/// `POST /v1/computers/:name/retry`.
-pub(crate) async fn retry(
-    State(shared): State<Shared>,
-    PathId(name): PathId,
-    device: Result<PairedDevice, NotPaired>,
-) -> Response {
-    let asked = || {
-        device?;
-        let is_dialled = shared.lines.ask(&named(&name)?, Ask::Again);
-        is_dialled.then_some(()).ok_or(NotDone::NotConnected)
-    };
-    answer(asked())
-}
-
-/// `POST /v1/computers/:id/forget`: one that connected by itself, and isn't connected now.
-pub(crate) async fn forget(
     State(shared): State<Shared>,
     PathId(id): PathId,
     device: Result<PairedDevice, NotPaired>,
 ) -> Response {
-    let forgotten = async {
+    let disconnected = async {
         device?;
-        let id = HostId::parse(&id).ok_or(NotDone::Unknown)?;
-        if shared.lines.connected().has(&id) {
-            return Err(NotDone::Stands);
-        }
-        let of = id.clone();
-        let known = told::giving_up(&shared, AwayRefused::Disconnected, move |w| {
-            let gave_up = w.forget_computer(&of)?;
-            Ok((gave_up.is_some(), gave_up.unwrap_or_default()))
+        let id = of(&id)?;
+        let (gone, lines) = (id.clone(), shared.lines.clone());
+        let done = told::giving_up(&shared, move |w| {
+            let mut turned_on = w.reads().computer_links()?.into_iter();
+            if !turned_on.any(|link| link.id == gone) && lines.connected().has(&gone) {
+                return Ok((Err(NotDone::Stands), Vec::new()));
+            }
+            Ok(match w.disconnect_computer(&gone)? {
+                None => (Err(NotDone::Unknown), Vec::new()),
+                Some(gave_up) => (Ok(()), gave_up),
+            })
         });
-        let known = known.await.map_err(NotDone::Internal)?;
-        if known {
-            shared.lines.end(&id, Over::Disconnected);
-        }
+        done.await.map_err(NotDone::Internal)??;
+        shared.lines.end(&id, Over::Disconnected);
         shared.lines.settle();
-        known.then_some(()).ok_or(NotDone::Unknown)
+        Ok(())
     };
-    answer(forgotten.await)
+    answer(disconnected.await)
+}
+
+/// `POST /v1/computers/:id/retry`.
+pub(crate) async fn retry(
+    State(shared): State<Shared>,
+    PathId(id): PathId,
+    device: Result<PairedDevice, NotPaired>,
+) -> Response {
+    let asked = || {
+        device?;
+        let is_dialled = shared.lines.ask(&of(&id)?, Ask::Again);
+        is_dialled.then_some(()).ok_or(NotDone::NotConnected)
+    };
+    answer(asked())
 }

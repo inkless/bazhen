@@ -752,6 +752,25 @@ test("removes a computer by a right click, with all it kept", async ({ desktop }
   expect(await again.evaluate(() => localStorage.getItem("kept"))).toBeNull();
 });
 
+test("ends the messages with a computer in Bazhen here as it is removed, from the strip or the page", async ({
+  desktop,
+}) => {
+  desktop.gives("pass-of-this-computer");
+  const { here, running } = await beside(desktop);
+  await expect.poll(() => here.shown).toContain("Bearer pass-of-this-computer");
+  const { app, page } = running;
+  const ended = () => here.asked.filter((at) => at.startsWith("/v1/computers/"));
+  await add(running);
+  await addMac(desktop, running);
+  expect(ended()).toEqual([]);
+  await saysYes(app);
+  await press(await strip(app), "dev box", "right");
+  await expect.poll(ended).toEqual([`/v1/computers/${ID}/disconnect`]);
+  await page.evaluate((id) => globalThis.bazhenDesktop?.remove(id), MAC_ID);
+  await expect.poll(ended).toHaveLength(2);
+  expect(ended()[1]).toBe(`/v1/computers/${MAC_ID}/disconnect`);
+});
+
 test("removes a computer without asking anything of another address", async ({ desktop }) => {
   const { here, there, running } = await beside(desktop);
   await add(running);

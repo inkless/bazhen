@@ -16,6 +16,8 @@ export interface OrderedRow {
   readonly name: string;
   /** What is said of it under its name, on one line. */
   readonly says: ReactNode;
+  /** What stands under that line, but not while the list is being reordered. */
+  readonly below?: ReactNode;
   /** Opens its window; none for one that has nothing to change. */
   readonly onEdit?: (() => void) | undefined;
 }
@@ -121,7 +123,7 @@ interface RowProps {
 }
 
 function Row({
-  row: { id, name, says, onEdit },
+  row: { id, name, says, below, onEdit },
   isReordering,
   pressed,
   at,
@@ -150,59 +152,62 @@ function Row({
   };
   return (
     <li className="project-order-row" data-dragged={isDragged || undefined} data-landing={landing}>
-      {/* For a pointer alone: the buttons do the same from the keyboard and to a screen reader. */}
-      {isReordering && (
-        <span
-          className="project-order-handle"
-          aria-hidden="true"
-          onPointerDown={(event) => {
-            if (event.button !== 0) return;
-            event.preventDefault();
-            event.currentTarget.setPointerCapture(event.pointerId);
-            onDrag(null);
-          }}
-          onPointerMove={(event) => {
-            if (isHeld(event)) onDrag(event.clientY);
-          }}
-          onPointerUp={(event) => {
-            if (isHeld(event)) onDrop(event.clientY);
-          }}
-          onPointerCancel={() => onDrop(null)}
-          onLostPointerCapture={() => onDrop(null)}
-        >
-          <Icon name="grip-vertical" size="sm" />
+      <div className="project-order-line">
+        {/* For a pointer alone: the buttons do the same from the keyboard and to a screen reader. */}
+        {isReordering && (
+          <span
+            className="project-order-handle"
+            aria-hidden="true"
+            onPointerDown={(event) => {
+              if (event.button !== 0) return;
+              event.preventDefault();
+              event.currentTarget.setPointerCapture(event.pointerId);
+              onDrag(null);
+            }}
+            onPointerMove={(event) => {
+              if (isHeld(event)) onDrag(event.clientY);
+            }}
+            onPointerUp={(event) => {
+              if (isHeld(event)) onDrop(event.clientY);
+            }}
+            onPointerCancel={() => onDrop(null)}
+            onLostPointerCapture={() => onDrop(null)}
+          >
+            <Icon name="grip-vertical" size="sm" />
+          </span>
+        )}
+        <span className="project-order-place">{at + 1}</span>
+        <span className="project-order-words">
+          <span className="project-order-name">{name}</span>
+          {says}
         </span>
-      )}
-      <span className="project-order-place">{at + 1}</span>
-      <span className="project-order-words">
-        <span className="project-order-name">{name}</span>
-        {says}
-      </span>
-      {!isReordering && onEdit !== undefined && (
-        <Button size="sm" aria-label={`Edit ${name}`} onPress={onEdit}>
-          Edit
-        </Button>
-      )}
-      {isReordering && (
-        <span className="project-order-moves">
-          <IconButton
-            ref={up}
-            variant="quiet"
-            icon="chevron-up"
-            aria-label={`Move ${name} up`}
-            isDisabled={at === first}
-            onPress={step("up")}
-          />
-          <IconButton
-            ref={down}
-            variant="quiet"
-            icon="chevron-down"
-            aria-label={`Move ${name} down`}
-            isDisabled={at === count - 1}
-            onPress={step("down")}
-          />
-        </span>
-      )}
+        {!isReordering && onEdit !== undefined && (
+          <Button size="sm" aria-label={`Edit ${name}`} onPress={onEdit}>
+            Edit
+          </Button>
+        )}
+        {isReordering && (
+          <span className="project-order-moves">
+            <IconButton
+              ref={up}
+              variant="quiet"
+              icon="chevron-up"
+              aria-label={`Move ${name} up`}
+              isDisabled={at === first}
+              onPress={step("up")}
+            />
+            <IconButton
+              ref={down}
+              variant="quiet"
+              icon="chevron-down"
+              aria-label={`Move ${name} down`}
+              isDisabled={at === count - 1}
+              onPress={step("down")}
+            />
+          </span>
+        )}
+      </div>
+      {!isReordering && below}
     </li>
   );
 }

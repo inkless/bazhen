@@ -4,7 +4,7 @@ import { messageOf } from "./program-words.ts";
 
 type Held = NonNullable<ComputerRow["held"]>;
 
-const HELD: Readonly<Record<Exclude<Held, "another_computer">, (name: string) => string>> = {
+const HELD: Readonly<Record<Held, (name: string) => string>> = {
   connecting: () => "Connecting…",
   unreachable: () => "Can't be reached. It may be off or asleep.",
   not_running: (name) => `Bazhen isn't running on ${name}.`,
@@ -14,84 +14,41 @@ const HELD: Readonly<Record<Exclude<Held, "another_computer">, (name: string) =>
   host_unknown: () => "ssh can't log in: it doesn't know that computer's key, or the key changed.",
   older_here: () => "Its Bazhen is newer: update the one here.",
   older_there: () => "Its Bazhen is older: update it there.",
+  another_computer: () => "Another Bazhen answers there now.",
   name_taken: () => "This computer's name is taken there, by that one or another.",
   refused: () => "The Bazhen there doesn't take the connection.",
-  not_connected: () => "Not connected: its entry in config.toml changed.",
 };
 
 /** What to call a computer: its name, else its host's. */
 export const nameOf = ({ name, host }: Pick<ComputerRow, "name" | "host">) =>
   name ?? host ?? "A computer with no name";
 
-/**
- * The other computer of these that the one answering for `row` says it is; null where it is none of
- * them. An entry of config.toml comes before one that connects by itself.
- */
-export const saysItIs = (
-  { id, instead }: Pick<ComputerRow, "id" | "instead">,
-  computers: readonly ComputerRow[],
-): ComputerRow | null =>
-  computers.find((other) => other.id !== id && other.computerId === instead?.id) ?? null;
-
-/** Who answers for `row` in place of the one connected, or of none yet, where that needs a yes. */
-function answersInstead(row: ComputerRow, is: ComputerRow | null): string {
-  const known =
-    is === null
-      ? "one Bazhen here knew already"
-      : `${nameOf(is)}, which ${is.isConnectedTo ? "you connected already" : "connects to this one by itself"}`;
-  if (row.computerId === null) return `The computer that answers there says it is ${known}.`;
-  const another = "Another Bazhen answers there now than the one you connected.";
-  return is === null ? another : `${another} It says it is ${known}.`;
+/** How messages stand with a computer the page calls `name`; null where there is nothing to say. */
+export function standingOf(row: ComputerRow, name: string): string | null {
+  const { state, ssh, held } = row;
+  if (ssh === null) {
+    return state === "connected"
+      ? `Turned on at ${name}. Turn it off there.`
+      : `Turned on at ${name}, which isn't connected now.`;
+  }
+  if (state === "connected") return null;
+  if (state === "connecting") return "Connecting…";
+  return held === null ? "Not connected." : HELD[held](name);
 }
 
-/** How one stands that isn't connected, though the person connected it or it connects by itself. */
-function awayOf(row: ComputerRow, is: ComputerRow | null): string {
-  if (row.held === "another_computer") return answersInstead(row, is);
-  if (row.held !== null) return HELD[row.held](nameOf(row));
-  return row.ssh === null
-    ? "Not connected now. It connects to this computer by itself."
-    : "Not connected.";
+/** Whether pressing Try again can help. */
+export const mayRetry = ({ state, ssh, held }: ComputerRow): boolean =>
+  state === "away" && ssh !== null && held !== "connecting";
+
+/** What agents write to a computer as; null where it is what the page calls it, in small letters. */
+export function writtenAs(row: ComputerRow, name: string): string | null {
+  const address = row.called ?? row.name;
+  return row.state !== "connected" || address === name.toLowerCase() ? null : address;
 }
 
-const STANDING: Readonly<
-  Record<ComputerRow["state"], (row: ComputerRow, is: ComputerRow | null) => string>
-> = {
-  unusable: ({ problem }) => `Can't be connected: ${problem ?? "its entry can't be read"}.`,
-  unconfirmed: () => "Not connected. Bazhen connects to it once you press Connect.",
-  changed: () =>
-    "Its entry in config.toml changed since you pressed Connect. Bazhen connects to it once you press it again.",
-  connecting: () => "Connecting…",
-  connected: ({ ssh }) => (ssh === null ? "Connected from there." : "Connected."),
-  away: awayOf,
-};
-
-/** How this computer stands with another; `is` is what `saysItIs` finds for it. */
-export const standingOf = (row: ComputerRow, is: ComputerRow | null = null): string =>
-  STANDING[row.state](row, is);
-
-const SOON =
-  "While this page is open Bazhen tries again at least every minute, and at once when you press Try again.";
-const RARELY = "Bazhen tries again every 15 minutes, and at once when you press Try again.";
-
-const TRIES: Readonly<Record<Held, string | null>> = {
-  connecting: null,
-  another_computer: null,
-  not_connected: null,
-  unreachable: SOON,
-  not_running: SOON,
-  no_bazhen: RARELY,
-  no_ssh: RARELY,
-  not_let_in: RARELY,
-  host_unknown: RARELY,
-  older_here: RARELY,
-  older_there: RARELY,
-  name_taken: RARELY,
-  refused: RARELY,
-};
-
-/** When Bazhen tries again by itself, where Try again can hurry it; null where it doesn't. */
-export const triesOf = ({ state, held }: ComputerRow): string | null =>
-  state === "away" && held !== null ? TRIES[held] : null;
+/** Whether ssh said that the program that holds the key didn't let it be used. */
+export const keyRefused = ({ said }: Pick<ComputerRow, "said">): boolean =>
+  said?.endsWith("agent refused operation") === true;
 
 export const waitingOf = (count: number) =>
   count === 1 ? "1 message waits for it." : `${count} messages wait for it.`;
@@ -105,12 +62,17 @@ export const givenUp = (count: number) =>
 /** Why one that connected by itself wasn't let in, and what the person can do about it. */
 export const TURNED_AWAY: Readonly<Record<TurnedAwayRow["why"], string>> = {
   name_taken:
-    "Its name is taken here, by this computer or another. Forget or disconnect that other one if it is gone, else give one of the two another name in its config.toml.",
+    "Its name is taken here, by this computer or another. Turn that other one off if it is gone, else give one of the two another name in its config.toml.",
   no_name: "It has no name agents can write to. Give it one in its config.toml, under [computer].",
 };
 
-/** Why a press did nothing, or that nobody knows: a lost answer has no code of the daemon's. */
-export function notDone(error: unknown): string {
-  const isRefused = typeof refusalOf(error).code === "string";
-  return `${isRefused ? "Nothing was changed" : "It isn't known whether that worked"}: ${messageOf(error)}`;
-}
+/** Whether the daemon refused what was asked; a lost answer has no code of its own. */
+const isRefused = (error: unknown) => typeof refusalOf(error).code === "string";
+
+/** Why a press did nothing, or that nobody knows. */
+export const notDone = (error: unknown): string =>
+  `${isRefused(error) ? "Nothing was changed" : "It isn't known whether that worked"}: ${messageOf(error)}`;
+
+/** Why agents don't write to a computer by the `name` the person gave it, or that nobody knows. */
+export const notCalled = (name: string, error: unknown): string =>
+  `${isRefused(error) ? "Agents can't" : "It isn't known whether agents can"} write to it as ${name}: ${messageOf(error)}`;

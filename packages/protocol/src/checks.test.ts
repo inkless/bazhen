@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   denialReason,
   linkedShellTakesNoCwd,
+  nameInACommand,
   noControl,
   permissionModeFitsHarness,
   reasonOnDenial,
@@ -81,6 +82,20 @@ describe("the checks the Rust schema names", () => {
     expect(denialReason("Not on main.\nUse a branch.")).toBe(true);
     expect(denialReason(" \n\t")).toBe(false);
     expect(denialReason("\u001b[1mbold")).toBe(false);
+  });
+
+  it("takes a computer's name only where a command can hold something of it", () => {
+    expect(["Work Mac", "办公室 2", "7"].map((name) => nameInACommand(name))).toEqual([
+      true,
+      true,
+      true,
+    ]);
+    expect(["办公室", "--", "_", "Mac\ud83d"].map((name) => nameInACommand(name))).toEqual([
+      false,
+      false,
+      false,
+      false,
+    ]);
   });
 
   it("takes a cwd only for a shell linked to no agent", () => {

@@ -52,10 +52,8 @@ enum Pace {
     Soon,
     /// Soon where somebody needs it, else later.
     AsNeeded,
-    /// Only the human can mend it, on this computer or that.
+    /// Only the human can mend it, on this computer or that, or what leads there does by itself.
     Later,
-    /// Not before the human has done what it takes here.
-    Never,
 }
 
 fn pace(how: How) -> Pace {
@@ -72,36 +70,33 @@ fn pace(how: How) -> Pace {
             | AwayHeld::OlderHere
             | AwayHeld::OlderThere
             | AwayHeld::NameTaken
-            | AwayHeld::Refused,
+            | AwayHeld::Refused
+            // It is never taken for the one that was connected, and that one may be back.
+            | AwayHeld::AnotherComputer,
         ) => Pace::Later,
-        How::Held(AwayHeld::AnotherComputer | AwayHeld::NotConnected) => Pace::Never,
     }
 }
 
-/// How long after the last try ended the next is made; none where nothing but an [`Ask`] has it
-/// tried again. `needed`: a message waits for that computer, or the human looks at Settings.
+/// How long after the last try ended the next is made with nobody asking. `needed`: a message waits for that computer, or the human looks at Settings.
 /// `failed`: how many tries in a row came to nothing. `chance`, from 0 to 1, keeps two computers
 /// from trying in step.
-pub(crate) fn next(how: How, needed: bool, failed: u32, chance: f64) -> Option<Duration> {
+pub(crate) fn next(how: How, needed: bool, failed: u32, chance: f64) -> Duration {
     let doubled = 2_u32.saturating_pow(failed.saturating_sub(1).min(16));
     let soon = Duration::from_secs(1)
         .saturating_mul(doubled)
         .min(SOON_MOST)
         .mul_f64(0.75 + 0.25 * chance.clamp(0.0, 1.0));
     match pace(how) {
-        Pace::Soon => Some(soon),
-        Pace::AsNeeded if needed => Some(soon),
-        Pace::AsNeeded | Pace::Later => Some(LATER),
-        Pace::Never => None,
+        Pace::Soon => soon,
+        Pace::AsNeeded if needed => soon,
+        Pace::AsNeeded | Pace::Later => LATER,
     }
 }
 
 /// Whether `ask` has a computer tried at once, whose last try ended so, that long `ago`.
 pub(crate) fn heeds(how: How, ask: Ask, ago: Duration) -> bool {
     match (ask, pace(how)) {
-        (Ask::Again, _) => true,
-        (_, Pace::Never) => false,
-        (Ask::Woke, _) | (Ask::Message, Pace::Soon | Pace::AsNeeded) => true,
+        (Ask::Again | Ask::Woke, _) | (Ask::Message, Pace::Soon | Pace::AsNeeded) => true,
         (Ask::Message, Pace::Later) => {
             // What either Bazhen refuses, a message changes nothing of.
             let is_sshs = matches!(
@@ -122,7 +117,7 @@ pub(crate) fn heeds(how: How, ask: Ask, ago: Duration) -> bool {
 mod tests {
     use super::*;
 
-    const HELD: [AwayHeld; 13] = [
+    const HELD: [AwayHeld; 12] = [
         AwayHeld::Connecting,
         AwayHeld::Unreachable,
         AwayHeld::NotRunning,
@@ -135,10 +130,9 @@ mod tests {
         AwayHeld::NameTaken,
         AwayHeld::Refused,
         AwayHeld::AnotherComputer,
-        AwayHeld::NotConnected,
     ];
-    const SOON: Option<Duration> = Some(Duration::from_secs(1));
-    const QUARTER: Option<Duration> = Some(Duration::from_mins(15));
+    const SOON: Duration = Duration::from_secs(1);
+    const QUARTER: Duration = Duration::from_mins(15);
 
     #[test]
     fn a_computer_nobody_needs_is_left_alone_for_15_minutes_and_one_needed_is_tried_soon() {
@@ -162,12 +156,9 @@ mod tests {
 
     #[test]
     fn what_only_the_human_can_mend_is_tried_every_15_minutes_whoever_needs_it() {
-        for held in &HELD[3..11] {
+        for held in &HELD[3..] {
             let after = |needed| next(How::Held(*held), needed, 1, 1.0);
             assert_eq!([after(false), after(true)], [QUARTER, QUARTER], "{held:?}");
-        }
-        for held in &HELD[11..] {
-            assert_eq!(next(How::Held(*held), true, 1, 1.0), None, "{held:?}");
         }
     }
 
@@ -175,7 +166,7 @@ mod tests {
     fn soon_is_a_second_then_twice_as_long_each_time_to_a_minute_less_some_chance() {
         let after = |failed, chance| {
             let how = How::Held(AwayHeld::Unreachable);
-            next(how, true, failed, chance).unwrap().as_secs_f64()
+            next(how, true, failed, chance).as_secs_f64()
         };
         assert_eq!(
             [0, 1, 2, 3, 6, 7, 8, u32::MAX].map(|failed| after(failed, 1.0)),
@@ -185,12 +176,12 @@ mod tests {
     }
 
     #[test]
-    fn try_again_always_tries_and_waking_wherever_a_try_could_help() {
+    fn try_again_and_waking_always_try() {
         for held in HELD {
             let how = How::Held(held);
-            let waits = matches!(held, AwayHeld::AnotherComputer | AwayHeld::NotConnected);
-            assert!(heeds(how, Ask::Again, Duration::ZERO), "{held:?}");
-            assert_eq!(heeds(how, Ask::Woke, Duration::ZERO), !waits, "{held:?}");
+            for ask in [Ask::Again, Ask::Woke] {
+                assert!(heeds(how, ask, Duration::ZERO), "{held:?}, {ask:?}");
+            }
         }
     }
 
@@ -200,7 +191,7 @@ mod tests {
             |how| [0, 60, 61].map(|ago| heeds(how, Ask::Message, Duration::from_secs(ago)));
         let mut expected = vec![[true; 3]; 3];
         expected.extend([[false, false, true]; 4]);
-        expected.extend([[false; 3]; 6]);
+        expected.extend([[false; 3]; 5]);
         assert_eq!(HELD.map(|held| heeded(How::Held(held))).to_vec(), expected);
         assert_eq!(
             [How::Ended, How::ConnectedAlready].map(heeded),

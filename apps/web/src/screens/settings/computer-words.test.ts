@@ -1,52 +1,35 @@
 import { describe, expect, it } from "vitest";
 import { byItself, computerRow, heldRow } from "../../subjects/computers.fixture.ts";
-import { wireId } from "../../subjects/subjects.fixture.ts";
-import { nameOf, notDone, saysItIs, standingOf, triesOf, waitingOf } from "./computer-words.ts";
+import { mayRetry, nameOf, notDone, standingOf, waitingOf, writtenAs } from "./computer-words.ts";
 
 describe("standingOf", () => {
   it.each([
-    [computerRow(), "Not connected. Bazhen connects to it once you press Connect."],
-    [
-      computerRow({ state: "unusable", problem: "its ssh is missing" }),
-      "Can't be connected: its ssh is missing.",
-    ],
-    [computerRow({ state: "connected" }), "Connected."],
-    [byItself(), "Connected from there."],
-    [byItself({ state: "away" }), "Not connected now. It connects to this computer by itself."],
-    [heldRow("not_running"), "Bazhen isn't running on mac."],
-    [heldRow("no_bazhen", { name: null }), "No Bazhen was found on mac.local. Install it there."],
-    [heldRow("another_computer"), "Another Bazhen answers there now than the one you connected."],
+    [computerRow(), null],
+    [computerRow({ state: "connecting" }), "Connecting…"],
+    [byItself(), "Turned on at Mac. Turn it off there."],
+    [byItself({ state: "away" }), "Turned on at Mac, which isn't connected now."],
+    [heldRow("not_running"), "Bazhen isn't running on Mac."],
+    [heldRow("another_computer"), "Another Bazhen answers there now."],
   ])("says how %o stands", (row, said) => {
-    expect(standingOf(row)).toBe(said);
+    expect(standingOf(row, "Mac")).toBe(said);
   });
 });
 
-it("says of another that answers in one's place which it says it is", () => {
-  const instead = { id: wireId("host", 2), name: null, host: "laptop.local" };
-  const row = heldRow("another_computer", { instead });
-  expect(standingOf(row, saysItIs(row, [row, byItself()]))).toBe(
-    "Another Bazhen answers there now than the one you connected. It says it is laptop, which connects to this one by itself.",
-  );
-  expect(saysItIs(row, [row, computerRow()])).toBeNull();
+it("has Try again only for one that this computer connects to and can't reach", () => {
+  const rows = [
+    heldRow("unreachable"),
+    heldRow("another_computer"),
+    heldRow("connecting"),
+    computerRow(),
+    byItself({ state: "away" }),
+  ];
+  expect(rows.map(mayRetry)).toEqual([true, true, false, false, false]);
 });
 
-describe("triesOf", () => {
-  it("says every minute only of one that may come back by itself", () => {
-    const tries = (["unreachable", "not_running", "not_let_in", "refused"] as const).map((held) =>
-      triesOf(heldRow(held))?.includes("every minute"),
-    );
-    expect(tries).toEqual([true, true, false, false]);
-  });
-
-  it("says nothing of one that isn't tried by itself, or that is connected", () => {
-    const rows = [
-      heldRow("another_computer"),
-      heldRow("not_connected"),
-      computerRow({ state: "connected" }),
-      byItself({ state: "away" }),
-    ];
-    expect(rows.map(triesOf)).toEqual([null, null, null, null]);
-  });
+it("says what agents write only where that isn't the name shown, in small letters", () => {
+  const named = [computerRow(), computerRow({ called: "work-mac" }), heldRow("unreachable")];
+  expect(named.map((row) => writtenAs(row, "Mac"))).toEqual([null, "work-mac", null]);
+  expect(writtenAs(computerRow({ name: "my-mac" }), "My Mac")).toBe("my-mac");
 });
 
 it("calls a computer by its name, else by its host's, else says that it has none", () => {

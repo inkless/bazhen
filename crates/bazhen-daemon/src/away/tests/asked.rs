@@ -70,8 +70,8 @@ async fn held(f: &Fixture) {
 /// A daemon that dials `mac`, which has greeted it once.
 fn dialler() -> Fixture {
     let f = daemon("pc");
-    connect(&f, "mac");
-    scripted(&f, dialling("mac"), |mut far| async move {
+    connect(&f, "mac", &host(1));
+    scripted(&f, dialling(&host(1)), |mut far| async move {
         far.greet(&host(1), None);
         far.next(|line| line.agents).await;
     });
@@ -80,7 +80,7 @@ fn dialler() -> Fixture {
 
 /// A line of `dialler`'s that stands, on which `bob` is open, while `script` runs.
 fn with_bob<F: Future<Output = ByHand>>(f: &Fixture, script: impl FnOnce(ByHand) -> F) {
-    scripted(f, dialling("mac"), |far| async move {
+    scripted(f, dialling(&host(1)), |far| async move {
         far.greet(&host(1), None);
         far.say(|line| line.agents = Some(vec![bob()]));
         eventually(|| greeted(f)).await;
@@ -91,11 +91,11 @@ fn with_bob<F: Future<Output = ByHand>>(f: &Fixture, script: impl FnOnce(ByHand)
 #[test]
 fn lists_each_computer_with_who_is_open_there_only_while_it_is_connected_and_not_how_its_reached() {
     let f = dialler();
-    connect(&f, "dev");
+    connect(&f, "dev", &host(9));
     let dev = json!({ "name": "dev", "connected": false });
     let away = json!({ "computers": [dev, { "name": "mac", "connected": false }] });
     assert_eq!(f.runtime.block_on(listed(&f)), away);
-    scripted(&f, dialling("mac"), |mut far| {
+    scripted(&f, dialling(&host(1)), |mut far| {
         let f = &f;
         async move {
             far.greet(&host(1), None);
@@ -240,7 +240,7 @@ fn a_wait_for_a_message_to_arrive_ends_as_it_does_and_at_once_where_nothing_can(
     });
     // A line that ends is no commit, and ends the wait all the same.
     let second = second.unwrap();
-    let (serving, far) = by_hand(&f, dialling("mac"));
+    let (serving, far) = by_hand(&f, dialling(&host(1)));
     crate::testing::runtime().block_on(async {
         far.greet(&host(1), None);
         let ends = async {
@@ -365,7 +365,7 @@ fn says_who_is_open_only_once_no_message_is_left_to_say() {
             kept(f.runtime.block_on(send_on(&f, &n, "bob", "mac", &n)))
         })
         .collect();
-    scripted(&f, dialling("mac"), |mut far| async move {
+    scripted(&f, dialling(&host(1)), |mut far| async move {
         far.greet(&host(1), None);
         let mut answered = 0;
         loop {

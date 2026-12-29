@@ -820,48 +820,6 @@
     }
   },
   {
-    "name": "a message to an agent of another computer, refused: removed",
-    "wire": {
-      "messages": [
-        {
-          "went": "away",
-          "message": {
-            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "on": "mac",
-            "to": "ada",
-            "text": "It builds here.",
-            "state": "refused",
-            "refused": "removed",
-            "sentAt": "2026-12-28T12:00:00.000Z"
-          }
-        }
-      ],
-      "count": 1,
-      "next": null
-    }
-  },
-  {
-    "name": "a message to an agent of another computer, refused: replaced",
-    "wire": {
-      "messages": [
-        {
-          "went": "away",
-          "message": {
-            "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "on": "mac",
-            "to": "ada",
-            "text": "It builds here.",
-            "state": "refused",
-            "refused": "replaced",
-            "sentAt": "2026-12-28T12:00:00.000Z"
-          }
-        }
-      ],
-      "count": 1,
-      "next": null
-    }
-  },
-  {
     "name": "a message to an agent of another computer, waiting, with a field no version defines in each of its objects",
     "wire": {
       "messages": [

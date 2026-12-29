@@ -22,6 +22,9 @@
 
 .project-order-row {
   position: relative;
+}
+
+.project-order-line {
   display: flex;
   align-items: center;
   gap: var(--space-12);
@@ -68,7 +71,7 @@
   touch-action: none;
 }
 
-.project-order-row[data-dragged] > .project-order-handle {
+.project-order-row[data-dragged] .project-order-handle {
   cursor: grabbing;
 }
 
@@ -138,7 +141,7 @@
   }
 
   /* Its words end where the arrows that take its place do. */
-  .project-order-row > .button-sm {
+  .project-order-line > .button-sm {
     margin-inline-end: calc(-1 * var(--space-12));
     border-color: transparent;
     background: transparent;
