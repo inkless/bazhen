@@ -198,6 +198,19 @@ describe("the bridge", () => {
     expect(sent).toHaveLength(2);
   });
 
+  it("keeps what is asked for while the page is on its way out for the next one", () => {
+    const { bridge, ask, sent, at, navigates } = bridged();
+    ask("listen");
+    // A notice of the app's own is about to take the page's place.
+    at.origin = "";
+    bridge.open({ what: "add" });
+    expect([sent, bridge.isAwaited()]).toEqual([[], true]);
+    at.origin = HOME;
+    navigates();
+    ask("listen");
+    expect([sent, bridge.isAwaited()]).toEqual([[["open", { what: "add" }]], false]);
+  });
+
   it("says that the page is old where it loaded and never listened, each time it is asked", () => {
     const { bridge, asked, loads, waits } = bridged();
     bridge.open({ what: "add" });

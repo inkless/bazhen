@@ -59,12 +59,18 @@ function Computers({ app, now, asked }: ComputersProps) {
     setOpened((last) =>
       last.isOpen ? last : { computer, isOpen: true, opening: last.opening + 1 },
     );
+  const close = () => setOpened((last) => ({ ...last, isOpen: false }));
+  const { computer, isOpen, opening } = opened;
+  // It may be removed in the app's strip meanwhile.
+  if (isOpen && computer !== null && others.every(({ id }) => id !== computer.id)) close();
   /** The last ask of the person's in the app that was seen to here. */
   const [seen, setSeen] = useState<ComputersProps["asked"]>(null);
   if (asked !== null && asked !== seen) {
     setSeen(asked);
-    const wanted = asked.what === "edit" ? others.find(({ id }) => id === asked.id) : null;
-    if (wanted !== undefined) open(wanted);
+    // A newer app may ask for more than this page knows.
+    if (asked.what === "add") open(null);
+    const wanted = asked.what === "edit" && others.find(({ id }) => id === asked.id);
+    if (wanted) open(wanted);
   }
   useEffect(() => {
     if (asked === null) return;
@@ -72,11 +78,6 @@ function Computers({ app, now, asked }: ComputersProps) {
     // The person may have been anywhere, and is to see the list once the window closes.
     heading.current?.scrollIntoView();
   }, [app, asked]);
-  const close = () => setOpened((last) => ({ ...last, isOpen: false }));
-  const { computer, opening } = opened;
-  // It may be removed in the app's strip meanwhile.
-  const isOpen =
-    opened.isOpen && (computer === null || others.some(({ id }) => id === computer.id));
   const canOrder = others.length > 1;
   const isReordering = wantsOrder && canOrder;
   const rows: readonly OrderedRow[] = [

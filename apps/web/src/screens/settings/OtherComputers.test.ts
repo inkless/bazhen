@@ -46,6 +46,8 @@ const given = (answer: DesktopAnswer | undefined): DesktopAnswer => {
   return answer;
 };
 
+const leaveSettings = () => act(async () => roots.pop()?.unmount());
+
 const nameOf = (one: Element) => one.getAttribute("aria-label") ?? one.textContent;
 const names = () =>
   [...document.querySelectorAll(".project-order-name")].map((one) => one.textContent);
@@ -178,6 +180,23 @@ describe("adding a computer", () => {
     expect([asked, title()]).toEqual([[["add", "slow", null], ["give-up"]], undefined]);
   });
 
+  it("gives it up where the person goes elsewhere while ssh connects, and only then", async () => {
+    const answer = vi.fn<() => Promise<DesktopAnswer>>(() => new Promise(() => undefined));
+    const { asked } = open([], answer.mockResolvedValueOnce({ kind: "done" }));
+    await press("Add a computer");
+    await type(SSH, "my-box");
+    await submit();
+    await press("Add a computer");
+    await type(SSH, "slow");
+    await submit();
+    expect(asked).toEqual([
+      ["add", "my-box", null],
+      ["add", "slow", null],
+    ]);
+    await leaveSettings();
+    expect(asked.slice(2)).toEqual([["give-up"]]);
+  });
+
   it("says so where the app gives no answer", async () => {
     open([], () => Promise.reject(new Error("the app can't read what was asked")));
     await press("Add a computer");
@@ -248,6 +267,14 @@ describe("what the person asks for in the app's strip", () => {
     expect(title()).toBe("Add a computer");
   });
 
+  it("opens nothing for what only a newer app asks for", async () => {
+    const { open: ask } = open([BOX]);
+    await act(async () => void Reflect.apply(ask, null, [{ what: "computers" }]));
+    expect(title()).toBeUndefined();
+    await act(async () => ask({ what: "add" }));
+    expect(title()).toBe("Add a computer");
+  });
+
   it("has the list in sight behind that window, wherever Settings was", async () => {
     const seen: unknown[] = [];
     vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element) {
@@ -273,5 +300,7 @@ describe("what the person asks for in the app's strip", () => {
     await press("Edit dev box");
     await act(async () => tell(desktopComputers()));
     expect(title()).toBeUndefined();
+    await press("Add a computer");
+    expect(title()).toBe("Add a computer");
   });
 });

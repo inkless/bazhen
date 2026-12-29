@@ -58,8 +58,9 @@ export function bridgeTo(
   let wanted: DesktopOpening | null = null;
   let hasLoaded = false;
 
+  const isHere = () => isAt(page.mainFrame.url, origin());
   const send = (channel: string, what: unknown) => {
-    if (isListening && isAt(page.mainFrame.url, origin())) page.mainFrame.send(channel, what);
+    if (isListening && isHere()) page.mainFrame.send(channel, what);
   };
   const tell = () => {
     const news = JSON.stringify(now);
@@ -68,11 +69,12 @@ export function bridgeTo(
     send("computers", now);
   };
   const open = () => {
-    if (wanted === null) return;
+    // On its way out for a notice, the page would lose it.
+    if (wanted === null || !isHere()) return;
     if (isListening) {
       send("open", wanted);
       wanted = null;
-    } else if (hasLoaded && isAt(page.mainFrame.url, origin())) {
+    } else if (hasLoaded) {
       wanted = null;
       isOld();
     }

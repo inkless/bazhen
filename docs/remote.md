@@ -106,8 +106,9 @@ up or down, or right-click it for Move up and Move down. This computer stays the
 
 **Computers** in this computer's Settings lists them all in the app: what you type after `ssh`
 for each, whether it can't be reached now, and Edit. Reorder puts buttons to move them there. It all
-works by keyboard. `+` and Edit in the strip open the same windows there, so they show this computer,
-and wait for its Bazhen where it isn't running. Moving and removing in the strip work without it.
+works by keyboard. `+` and Edit in the strip open the same windows there, so they show this computer.
+Where its page says that Bazhen isn't running, they wait until it runs. A window that is open as Bazhen
+stops is lost, with what you typed in it. Moving and removing in the strip work without Bazhen here.
 
 Edit, which a right click in the strip has too, changes two things:
 

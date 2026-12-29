@@ -2,7 +2,7 @@ import { Button } from "@bazhen/web-ui/Button.tsx";
 import { ConfirmDialog } from "@bazhen/web-ui/ConfirmDialog.tsx";
 import { Dialog } from "@bazhen/web-ui/Dialog.tsx";
 import type { DesktopAnswer, DesktopComputer } from "../../host/desktop-bridge.ts";
-import { type SubmitEvent, useEffect, useId, useRef, useState } from "react";
+import { type SubmitEvent, useCallback, useEffect, useId, useRef, useState } from "react";
 import type { AppComputers } from "../../host/app-computers.ts";
 import { Said } from "../start-agent/fields.tsx";
 import "./edit-project.css";
@@ -24,12 +24,22 @@ interface ComputerDialogProps {
 function useAsk({ app, onClose }: Pick<ComputerDialogProps, "app" | "onClose">) {
   const [isPending, setPending] = useState(false);
   const [why, setWhy] = useState<string | null>(null);
+  /** Whether the app is to give up what was asked once this window is left. */
+  const isAwaited = useRef(false);
+  const giveUp = useCallback(() => {
+    if (isAwaited.current) void app.giveUp();
+    isAwaited.current = false;
+  }, [app]);
+  // Settings may be left under it, as by a click on a notification.
+  useEffect(() => giveUp, [giveUp]);
   const ask = (post: () => Promise<DesktopAnswer>, onUnnamed?: (name: string) => void) => {
     if (isPending) return;
     setPending(true);
+    isAwaited.current = true;
     setWhy(null);
     const hear = (answer: DesktopAnswer) => {
       setPending(false);
+      isAwaited.current = false;
       if (answer.kind === "done") onClose();
       if (answer.kind === "refused") setWhy(answer.why);
       if (answer.kind === "unnamed") onUnnamed?.(answer.name);
@@ -43,7 +53,7 @@ function useAsk({ app, onClose }: Pick<ComputerDialogProps, "app" | "onClose">) 
     typeIn: () => setWhy(null),
     /** Closes it, giving up what has no answer yet. */
     leave: () => {
-      if (isPending) void app.giveUp();
+      giveUp();
       onClose();
     },
   };
