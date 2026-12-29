@@ -1,7 +1,7 @@
 # Plugins
 
-**Not finished yet: you can confirm and stop a plugin in Settings, but Bazhen runs no part of one so far:
-no `[links]`, no `[alerts]` and no `[page]`.** Until then, [programs](programs.md) do this work.
+**Not finished yet: of a plugin you confirmed, Bazhen runs `[links]`, but so far no `[alerts]` and no
+`[page]`.** Until then, a [program](programs.md) passes on alerts.
 
 A plugin is a folder with a `plugin.toml` and one or more scripts of yours. It can do three things: say how
 the links on tasks stand, pass on an alert when something needs you, or make a page.
@@ -96,12 +96,65 @@ Then come its parts, one or more. Each is a table with these keys:
 | `time_limit_seconds` | How long a run may take: 1 to 120, 10 if you leave it out                                                  |
 
 - **`[links]`** has two more keys. `patterns` says which links it reads: web addresses in which `*` is any text
-  between two slashes and `**` any text at all. So `https://github.com/*/*/pull/*` takes a pull request and no
-  issue. What follows `?` or `#` in a link isn't looked at, so a pattern has neither. `every_minutes` says how
-  often it reads them: 1 to 1440, 5 if you leave it out.
+  between two slashes, and `**`, alone between two slashes or at the end, any number of such parts, none too.
+  So `https://github.com/*/*/pull/*` takes a pull request and no issue, and with `/**` behind it the pages
+  below a pull request too. What follows `?` or `#` in a link isn't looked at, so a pattern has neither.
+  `every_minutes` says how often it reads them: 1 to 1440, 5 if you leave it out. More is under
+  [How links stand](#how-links-stand).
 - **`[alerts]`** and **`[page]`** have no more keys.
 
 A key or a part that Bazhen doesn't know is refused, so a misspelt one doesn't go unnoticed.
+
+## How links stand
+
+A task can link to a pull request, a ticket or any address, with up to 5 short labels. You and agents set them
+with `bazhen tasks link`. A plugin with `[links]` keeps them up to date, for example with "CI failing". Bazhen
+only shows them: it reads nothing at an address itself, and tells no agent of a label.
+
+**Which links a plugin gets.** Each link goes to one plugin: the first by name with a pattern that fits it. Two
+plugins never read the same link. What no plugin wants goes to the [program](programs.md#labels-on-a-tasks-links)
+named `links`, if you confirmed one.
+
+**When it runs:**
+
+- All its links are read every `every_minutes`, counted from the start of the last such run. They are also read
+  within a minute of a start of Bazhen, and of your confirming the plugin or a change of it.
+- A new link is read alone, within a minute.
+- After a run that failed, the links it gave no answer for are tried again after 5 minutes, or after
+  `every_minutes` if that is shorter. The others wait for their time.
+- One that fails or takes long holds up no other plugin.
+
+**When it no longer answers,** the labels stay as they were, and the task's page says when the link was last
+read: after three times `every_minutes`, so 15 minutes unless you set it. For a link that no plugin wants any
+more, as after **Stop**, it is 15 minutes.
+
+### What the script gets and prints
+
+It gets the links on its stdin, one a line, at most 100 a run. For each it knows, it prints a line with the `id`
+and what changes:
+
+```text
+in:  {"id":"link_…","address":"https://…/pull/431","name":"#431","labels":[{"text":"p1","tone":"neutral"}]}
+out: {"id":"link_…","labels":[{"text":"CI failing","tone":"danger"},{"text":"p1"}]}
+```
+
+- `labels` are all the link's labels from then on, so print again those you want kept. A name or a label is 1 to
+  40 characters. `bazhen tasks --help` lists the tones; `neutral` is the one used if none is given.
+- The last to say something wins, you, an agent or the plugin. What it says of a link it wasn't given is passed
+  over.
+- A line that can't be used is skipped, and the daemon's log gives its number. The other lines of a run that
+  failed still count.
+- Links of a finished task are read for 24 hours more.
+
+JSON Schemas describe a line it gets, [`Link.json`](../packages/protocol/schema/Link.json), and one it prints,
+[`LinksScriptAnswer.json`](../packages/protocol/schema/LinksScriptAnswer.json).
+
+**Test it** in a terminal. `check` says why a line can't be used, and needs no running Bazhen:
+
+```sh
+echo '{"id":"link_01900000000070008000000000000000","address":"https://…"}' |
+  ~/.config/bazhen/plugins/tickets/links.sh | bazhen tasks links check
+```
 
 ## In config.toml
 
@@ -121,12 +174,33 @@ pages = ["website/status.html"]
 A mistake here doesn't stop Bazhen from starting. `bazhen config check` names it, and Reload refuses the file
 until it is mended.
 
+## An example: how GitHub's pull requests stand
+
+`github-links` puts a label on each link to a pull request: "CI failing", "waits for review", "ready to merge"
+and so on. It needs `jq`, and `gh`, signed in.
+
+1. **Write it into your plugins:**
+
+   ```sh
+   bazhen plugins example github-links
+   ```
+
+   It says where the folder is, and never writes over one that is there. The files are
+   [plugin.toml](examples/plugins/github-links/plugin.toml) and
+   [links.sh](examples/plugins/github-links/links.sh).
+
+2. **See that `gh` is signed in:** `gh auth status`. The script asks GitHub as you, once for each link.
+3. **Press Reload in Settings,** then read the plugin there and confirm it.
+
+It replaces only labels of its own and leaves any other. A link without a name gets the number, as `#431`. If
+`gh` can't read one pull request, as when it was in a repository that is gone, the run counts as failed:
+Settings says so, the others get their labels, and that one is tried again every 5 minutes.
+
 ## An example: how Jira tickets stand
 
 `jira-links` puts a ticket's status on each link to it, in Jira's own words: "In progress". It is for Jira in
 the cloud, at an address like `https://example.atlassian.net`. A Jira your company hosts itself signs in
-another way, and isn't covered. As with any plugin, Bazhen can't run it yet, but you can set it up and test it
-in a terminal.
+another way, and isn't covered.
 
 It needs `curl` and `jq`. If one isn't installed, the script says which.
 
@@ -177,6 +251,9 @@ It needs `curl` and `jq`. If one isn't installed, the script says which.
    It prints a line with the label. If it prints nothing, the address in `links.sh` isn't the one in your
    link, or Jira doesn't show you that ticket. Put `| bazhen tasks links check` behind it, and Bazhen says
    whether it can use the line.
+
+6. **Press Reload in Settings,** then read the plugin there and confirm it. Its tickets get their labels within
+   a minute.
 
 The token goes to the site in `links.sh` and nowhere else, whatever address is on a task. The script asks
 only for the tickets' status, up to 100 of them in one call.

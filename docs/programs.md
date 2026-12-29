@@ -96,25 +96,12 @@ time_limit_seconds = 60 # it asks about many links in one run
 
 ### Write your own
 
-Every 5 minutes, and within a minute of a link being added, the program gets the links on its stdin, one a
-line, at most 100 a run. For each it knows, it prints a line with the `id` and what changes:
+Every 5 minutes, and within a minute of a link being added, the program gets all the links that no plugin
+wants. It gets and prints [the same lines as a plugin's script](plugins.md#what-the-script-gets-and-prints).
 
-```text
-in:  {"id":"link_…","address":"https://…/pull/431","name":"#431","labels":[{"text":"p1","tone":"neutral"}]}
-out: {"id":"link_…","labels":[{"text":"CI failing","tone":"danger"},{"text":"p1"}]}
-```
-
-- `labels` are all the link's labels from then on, so print again those you want kept. A name or a label is
-  1 to 40 characters. `bazhen tasks --help` lists the tones; `neutral` is the one used if none is given.
+- A link it doesn't answer for stays as it was. After 15 minutes without an answer for one it knew, the task's
+  page says when it was last read.
 - A task's row shows the first label of each of its first 3 links; its page shows them all.
-- The last to say something wins, you, an agent or the program. A link it doesn't answer for stays as it
-  was. After 15 minutes without an answer for one it knew, the task's page says when it was last read.
-- A line that can't be used is skipped, and the daemon's log gives its number. The other lines of a run
-  that failed still count.
-- Links of a finished task are read for 24 hours more.
-
-JSON Schemas describe a line it gets, [`Link.json`](../packages/protocol/schema/Link.json), and one it
-prints, [`LinksScriptAnswer.json`](../packages/protocol/schema/LinksScriptAnswer.json).
 
 **Test it** in a terminal. `check` says why a line can't be used, and needs no running Bazhen. (Try, in
 Settings, gives the program no links.)
