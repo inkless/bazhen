@@ -32,4 +32,8 @@ esac
 
 licences=target/licences.txt
 node scripts/licences.ts "$system" target/dist/bazhen-daemon "$licences"
-node scripts/release-archive.ts "$system" "$licences" "$@"
+# One archive at a time, so nobody tries an older one.
+archive=target/archive
+rm -rf "$archive"
+mkdir -p "$archive"
+node scripts/release-archive.ts "$PWD/$archive" "$system" "$licences" "$@"

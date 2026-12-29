@@ -1,9 +1,9 @@
 // The last step of `make release-archive` (scripts/release-archive.sh): puts a release's four
 // programs, who installed them and their licences in one archive,
-// `node scripts/release-archive.ts <system> <licences> <program>...`, in target/archive/, and says
+// `node scripts/release-archive.ts <folder> <system> <licences> <program>...`, in that folder, and says
 // where. The same files at the same commit give the same bytes.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
@@ -11,7 +11,6 @@ import { isMain } from "./is-main.ts";
 import { type TarFile, tarred } from "./tar.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
-const TO = join(ROOT, "target/archive");
 const PROGRAMS = "bazhen bazhen-daemon bazhen-holder bazhen-hook";
 
 /**
@@ -29,16 +28,19 @@ export function archiveName(said: string, system: string, changed: boolean): str
 }
 
 if (isMain(import.meta)) {
-  const [system, licences, ...programs] = process.argv.slice(2);
+  const [folder, system, licences, ...programs] = process.argv.slice(2);
   const [bazhen] = programs;
   const names = programs.map((program) => basename(program)).join(" ");
   if (
+    folder === undefined ||
     system === undefined ||
     licences === undefined ||
     bazhen === undefined ||
     names !== PROGRAMS
   ) {
-    console.error(`usage: node scripts/release-archive.ts <system> <licences> <${PROGRAMS}>`);
+    console.error(
+      `usage: node scripts/release-archive.ts <folder> <system> <licences> <${PROGRAMS}>`,
+    );
     process.exit(2);
   }
   const git = (...args: string[]) => execFileSync("git", args, { cwd: ROOT, encoding: "utf8" });
@@ -57,9 +59,7 @@ if (isMain(import.meta)) {
     { name: `${name}/licences.txt`, mode: 0o644, data: readFileSync(licences) },
   ];
   const archive = gzipSync(tarred(files, Number(git("log", "-1", "--format=%ct"))), { level: 9 });
-  // One archive at a time, so nobody tries an older one.
-  rmSync(TO, { recursive: true, force: true });
-  mkdirSync(TO, { recursive: true });
-  writeFileSync(join(TO, `${name}.tar.gz`), archive);
-  console.log(`${join(TO, `${name}.tar.gz`)}: ${archive.length} bytes`);
+  const to = join(folder, `${name}.tar.gz`);
+  writeFileSync(to, archive);
+  console.log(`${to}: ${archive.length} bytes`);
 }
