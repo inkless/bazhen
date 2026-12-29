@@ -472,6 +472,30 @@
       ],
       "type": "object"
     },
+    "installed": {
+      "properties": {
+        "by": {
+          "enum": [
+            "app",
+            "homebrew",
+            "npm",
+            "cargo",
+            "archive"
+          ],
+          "type": "string"
+        },
+        "folder": {
+          "type": "string"
+        },
+        "problem": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "folder"
+      ],
+      "type": "object"
+    },
     "launchers": {
       "properties": {
         "launchers": {
@@ -606,24 +630,6 @@
         "desktop"
       ],
       "type": "object"
-    },
-    "peerReader": {
-      "anyOf": [
-        {
-          "properties": {
-            "path": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "path"
-          ],
-          "type": "object"
-        },
-        {
-          "type": "null"
-        }
-      ]
     },
     "protocolId": {
       "type": "string"

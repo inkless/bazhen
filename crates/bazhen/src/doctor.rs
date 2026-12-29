@@ -1,11 +1,12 @@
 //! What `bazhen status` and `bazhen doctor` say of the daemon, as lines.
 
+use bazhen_client::layout::{Reader, broken};
 use bazhen_protocol::agents::{LaunchersResponse, typed};
 use bazhen_protocol::daemon::{
     AgentCli, AgentShell, AskedShell, CapturedEnv, CommandSocket, Containment, DoctorResponse,
-    EnvSource, Holder, MemoryCap, Notifications, OriginsFrom, Refusing, RunningHolder,
-    RuntimeHealthReport, RuntimeReportState, SocketConnections, StartedInside, StoreHealth,
-    Terminals, ToolCalls, Web,
+    EnvSource, Holder, HookClient, Installed, InstalledBy, MemoryCap, Notifications, OriginsFrom,
+    Refusing, RunningHolder, RuntimeHealthReport, RuntimeReportState, SocketConnections,
+    StartedInside, StoreHealth, Terminals, ToolCalls, Web,
 };
 use bazhen_protocol::id;
 use bazhen_protocol::nullable::Nullable;
@@ -82,19 +83,28 @@ fn notifications_line(n: &Notifications, macos: bool) -> String {
 
 /// Everything `bazhen doctor` prints of `d`.
 pub(crate) fn lines(d: &DoctorResponse, macos: bool, to_agent: bool) -> Vec<String> {
+    let reader = if to_agent {
+        Reader::Agent
+    } else {
+        Reader::Person
+    };
+    let installed = d.installed.as_ref();
     let mut out = build_lines(&d.app_version, &d.protocol_id, "");
+    out.extend(
+        installed
+            .into_iter()
+            .flat_map(|i| installed_lines(i, reader)),
+    );
     for r in &d.runtimes {
         out.push(runtime_line(r));
     }
-    out.push(format!("hook client: {}", d.hook_client.path));
-    if d.hook_client.fallback {
-        out.push(
-            "  warning: bazhen-hook is not built; hooks use the slower curl script".to_owned(),
-        );
-    }
-    out.extend(peer_reader_lines(&d.peer_reader));
+    out.extend(hook_lines(&d.hook_client, installed, reader));
     if let Some(cli) = &d.agent_cli {
-        out.extend(agent_cli_lines(cli, d.agents.shell == AgentShell::Login));
+        let login = d.agents.shell == AgentShell::Login;
+        out.extend(match (installed, &cli.expected) {
+            (Some(installed), None) => missing_cli_lines(cli, installed, reader),
+            _ => agent_cli_lines(cli, login),
+        });
     }
     out.extend(settings_lines(d));
     out.extend(d.launchers.iter().flat_map(launcher_lines));
@@ -121,7 +131,7 @@ pub(crate) fn lines(d: &DoctorResponse, macos: bool, to_agent: bool) -> Vec<Stri
         out.extend(command_socket_lines(codex.command_socket.value().copied()));
     }
     if let Some(web) = &d.web {
-        out.extend(web_lines(web));
+        out.extend(web_lines(web, installed.map(|_| reader)));
     }
     if let Some(socket) = &d.socket {
         out.extend(socket_lines(socket));
@@ -246,19 +256,42 @@ fn command_socket_lines(socket: Option<CommandSocket>) -> Vec<String> {
     )]
 }
 
-/// The program the daemon reads its callers with, or a warning that there is none.
-fn peer_reader_lines(reader: &Nullable<bazhen_protocol::daemon::PeerReader>) -> Vec<String> {
-    match reader {
-        Nullable::Null => vec![
-            "peer reader: none".to_owned(),
-            "  warning: the daemon can't read which process calls on its socket, so a call from \
-             inside an agent that presents nothing passes as yours; make build builds \
-             bazhen-peer, so this install is incomplete"
-                .to_owned(),
-        ],
-        Nullable::Value(reader) => vec![format!("peer reader: {}", reader.path)],
-        Nullable::Absent => vec![],
+/// Who installed this Bazhen, and where, with what is wrong with the file that should say who.
+fn installed_lines(installed: &Installed, reader: Reader) -> Vec<String> {
+    let by = match installed.by {
+        Some(InstalledBy::App) => "the desktop app",
+        Some(InstalledBy::Homebrew) => "Homebrew",
+        Some(InstalledBy::Npm) => "npm",
+        Some(InstalledBy::Cargo) => "Cargo",
+        Some(InstalledBy::Archive) => "hand, from an archive",
+        None => "not known",
+    };
+    let mut out = vec![format!("installed by: {by}, in {}", installed.folder)];
+    let problem = installed.problem.as_deref();
+    out.extend(problem.map(|why| format!("  warning: {}", broken(&printable(why), reader))));
+    out
+}
+
+/// The hook client agents report through, with a warning where none was built, or where it is
+/// missing from an install.
+fn hook_lines(hook: &HookClient, installed: Option<&Installed>, reader: Reader) -> Vec<String> {
+    if !hook.fallback {
+        return vec![format!("hook client: {}", hook.path)];
     }
+    if installed.is_some() {
+        let gone = format!("{} isn't there", hook.path);
+        return vec![
+            "hook client: none".to_owned(),
+            format!(
+                "  warning: no agent can be started: {}",
+                broken(&gone, reader)
+            ),
+        ];
+    }
+    vec![
+        format!("hook client: {}", hook.path),
+        "  warning: bazhen-hook is not built; hooks use the slower curl script".to_owned(),
+    ]
 }
 
 /// How many connections the socket serves at once, and a warning when the open-file limit leaves
@@ -319,6 +352,16 @@ fn agent_cli_lines(cli: &AgentCli, login_shell: bool) -> Vec<String> {
     }
 }
 
+/// The `bazhen` agents find where this install has none of its own.
+fn missing_cli_lines(cli: &AgentCli, installed: &Installed, reader: Reader) -> Vec<String> {
+    let gone = std::path::Path::new(&installed.folder).join("bazhen");
+    let gone = format!("{} isn't there", gone.display());
+    vec![
+        format!("agent CLI: {}", cli.on_path.as_deref().unwrap_or("none")),
+        format!("  warning: {}", broken(&gone, reader)),
+    ]
+}
+
 /// The config file, and the shell agents start through.
 fn settings_lines(d: &DoctorResponse) -> Vec<String> {
     let found = if d.config.found {
@@ -362,8 +405,9 @@ fn launcher_lines(listed: &LaunchersResponse) -> Vec<String> {
     out
 }
 
-/// The origins the daemon admits besides loopback, that every browser pairs, and the risks.
-fn web_lines(web: &Web) -> Vec<String> {
+/// The origins the daemon admits besides loopback, that every browser pairs, and the risks. The page
+/// is in an install's program, so one without it is broken, as `of_install`, its reader, is told.
+fn web_lines(web: &Web, of_install: Option<Reader>) -> Vec<String> {
     let mut out = vec![match web.from {
         None => "external origins: none (loopback only)".to_owned(),
         Some(from) => {
@@ -379,6 +423,7 @@ fn web_lines(web: &Web) -> Vec<String> {
     }];
     match &web.app {
         Nullable::Null if let Some(why) = &web.app_refused => {
+            let why = of_install.map_or_else(|| why.clone(), |reader| broken(why, reader));
             out.push(format!("web app: not served: {why}"));
         }
         Nullable::Null => out.push(

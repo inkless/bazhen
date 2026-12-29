@@ -464,22 +464,26 @@ fn start_runs_the_bazhen_daemon_beside_it_through_a_link_too_and_names_the_targe
 }
 
 #[test]
-fn an_install_whose_daemon_isnt_there_says_which_file_and_to_install_again_never_to_build()
--> Res<()> {
+fn an_install_whose_daemon_isnt_there_says_which_file_and_who_mends_it_never_to_build() -> Res<()> {
     let s = Scene::new()?;
     let cli = cli_beside(&s.root.join("tools/bazhen"), None)?;
     let gone = text(&cli.canonicalize()?.with_file_name("bazhen-daemon"));
+    let agent = [("BAZHEN_AGENT_ID", "agent_x")];
     for args in [&["start"][..], &["config", "check"]] {
         let command = args.join(" ");
+        let why = format!(
+            "bazhen {command} needs its daemon: {gone} isn't there, so this install of Bazhen is \
+             broken"
+        );
         assert_eq!(
-            s.run_of(&cli, args, &[])?,
-            failed(
-                1,
-                format!(
-                    "bazhen {command} needs its daemon: {gone} isn't there, so this install of \
-                     Bazhen is broken: install Bazhen again\n"
-                )
-            )
+            [s.run_of(&cli, args, &[])?, s.run_of(&cli, args, &agent)?],
+            [
+                failed(1, format!("{why}: install Bazhen again\n")),
+                failed(
+                    1,
+                    format!("{why}. Only the person can mend that: ask them.\n")
+                ),
+            ]
         );
     }
     Ok(())

@@ -3,9 +3,10 @@
 //! tests/page/owned-by-root.sh makes. What it serves is held against the web build in this checkout,
 //! which its page was packed from. `make test-real ARGS=page` builds both.
 
+mod install;
+
 use std::collections::BTreeMap;
 use std::fs;
-use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 
 use bazhen_protocol::daemon::HealthResponse;
@@ -130,8 +131,9 @@ fn holds_the_checked_pack(program: &Path) -> Res<bool> {
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn a_daemon_that_carries_its_page_serves_it_from_a_folder_of_programs_alone() {
     bazhen_test_signal::require_sandbox().unwrap();
-    let mut daemon = Daemon::released().unwrap();
-    daemon.restart().unwrap();
+    let mut daemon = Daemon::installed(Some(r#"{"by":"archive"}"#)).unwrap();
+    let started = daemon.cli_start(&[]).unwrap();
+    assert_eq!(started.code, Some(0), "{started:?}");
     let program = daemon.binary().to_path_buf();
     assert!(!daemon.home.join("apps").exists());
     assert!(holds_the_checked_pack(&program).unwrap());
@@ -143,16 +145,11 @@ fn a_daemon_that_carries_its_page_serves_it_from_a_folder_of_programs_alone() {
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn it_serves_its_page_as_well_where_root_owns_the_programs_and_their_folder() {
     bazhen_test_signal::require_sandbox().unwrap();
-    let folder = PathBuf::from(
-        std::env::var_os("BZ_ROOTS_PROGRAMS").expect("run by tests/page/owned-by-root.sh"),
-    );
-    let program = folder.join("target/release/bazhen-daemon");
-    assert_eq!(
-        [&folder, &program].map(|path| fs::metadata(path).unwrap().uid()),
-        [0, 0]
-    );
+    let folder = install::roots().unwrap();
+    let program = folder.join("bazhen-daemon");
     assert!(holds_the_checked_pack(&program).unwrap());
-    let mut daemon = Daemon::released_at(&program).unwrap();
-    daemon.restart().unwrap();
+    let mut daemon = Daemon::installed_at(&folder).unwrap();
+    let started = daemon.cli_start(&[]).unwrap();
+    assert_eq!(started.code, Some(0), "{started:?}");
     serves_the_build(&daemon, &program).unwrap();
 }

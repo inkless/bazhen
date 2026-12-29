@@ -15,8 +15,10 @@
         "path": "/r/target/release/bazhen-hook",
         "fallback": false
       },
-      "peerReader": {
-        "path": "/r/target/release/bazhen-peer"
+      "installed": {
+        "folder": "/opt/bazhen",
+        "by": "homebrew",
+        "problem": "x"
       },
       "agentCli": {
         "expected": "/r/target/release/bazhen",
@@ -189,7 +191,6 @@
           "inside": "shell"
         }
       },
-      "peerReader": null,
       "socket": {
         "serves": 1024,
         "most": 1024,
@@ -538,8 +539,9 @@
         "path": "/r/target/release/bazhen-hook",
         "fallback": false
       },
-      "peerReader": {
-        "path": "/r/target/release/bazhen-peer"
+      "installed": {
+        "folder": "/opt/bazhen",
+        "by": "app"
       },
       "agentCli": {
         "expected": "/r/target/release/bazhen",
@@ -652,8 +654,9 @@
         "path": "/r/target/release/bazhen-hook",
         "fallback": false
       },
-      "peerReader": {
-        "path": "/r/target/release/bazhen-peer"
+      "installed": {
+        "folder": "/opt/bazhen",
+        "by": "npm"
       },
       "agentCli": {
         "expected": "/r/target/release/bazhen",
@@ -766,8 +769,9 @@
         "path": "/r/target/release/bazhen-hook",
         "fallback": false
       },
-      "peerReader": {
-        "path": "/r/target/release/bazhen-peer"
+      "installed": {
+        "folder": "/opt/bazhen",
+        "by": "cargo"
       },
       "agentCli": {
         "expected": "/r/target/release/bazhen",
@@ -880,8 +884,9 @@
         "path": "/r/target/release/bazhen-hook",
         "fallback": false
       },
-      "peerReader": {
-        "path": "/r/target/release/bazhen-peer"
+      "installed": {
+        "folder": "/opt/bazhen",
+        "by": "archive"
       },
       "agentCli": {
         "expected": "/r/target/release/bazhen",
@@ -995,8 +1000,9 @@
         "path": "/r/target/release/bazhen-hook",
         "fallback": false
       },
-      "peerReader": {
-        "path": "/r/target/release/bazhen-peer"
+      "installed": {
+        "folder": "/opt/bazhen",
+        "problem": "/opt/bazhen/install.json names nobody this Bazhen knows"
       },
       "agentCli": {
         "expected": "/r/target/release/bazhen",
@@ -1110,8 +1116,10 @@
         "path": "/r/target/release/bazhen-hook",
         "fallback": false
       },
-      "peerReader": {
-        "path": "/r/target/release/bazhen-peer"
+      "installed": {
+        "folder": "/opt/bazhen",
+        "by": "homebrew",
+        "problem": "x"
       },
       "agentCli": {
         "expected": "/r/target/release/bazhen",
@@ -1225,8 +1233,10 @@
         "path": "/r/target/release/bazhen-hook",
         "fallback": false
       },
-      "peerReader": {
-        "path": "/r/target/release/bazhen-peer"
+      "installed": {
+        "folder": "/opt/bazhen",
+        "by": "homebrew",
+        "problem": "x"
       },
       "agentCli": {
         "expected": "/r/target/release/bazhen",
@@ -1340,8 +1350,10 @@
         "path": "/r/target/release/bazhen-hook",
         "fallback": false
       },
-      "peerReader": {
-        "path": "/r/target/release/bazhen-peer"
+      "installed": {
+        "folder": "/opt/bazhen",
+        "by": "homebrew",
+        "problem": "x"
       },
       "agentCli": {
         "expected": "/r/target/release/bazhen",
@@ -1455,8 +1467,10 @@
         "path": "/r/target/release/bazhen-hook",
         "fallback": false
       },
-      "peerReader": {
-        "path": "/r/target/release/bazhen-peer"
+      "installed": {
+        "folder": "/opt/bazhen",
+        "by": "homebrew",
+        "problem": "x"
       },
       "agentCli": {
         "expected": "/r/target/release/bazhen",
@@ -1892,8 +1906,10 @@
           "any": [1]
         }
       },
-      "peerReader": {
-        "path": "/r/target/release/bazhen-peer",
+      "installed": {
+        "folder": "/opt/bazhen",
+        "by": "homebrew",
+        "problem": "x",
         "fieldFromANewerDaemon": {
           "any": [1]
         }
@@ -2169,7 +2185,6 @@
           }
         }
       },
-      "peerReader": null,
       "socket": {
         "serves": 1024,
         "most": 1024,
@@ -2475,8 +2490,10 @@
         "path": "/r/target/release/bazhen-hook",
         "fallback": false
       },
-      "peerReader": {
-        "path": "/r/target/release/bazhen-peer"
+      "installed": {
+        "folder": "/opt/bazhen",
+        "by": "homebrew",
+        "problem": "x"
       },
       "agentCli": {
         "expected": "/r/target/release/bazhen",
@@ -2614,8 +2631,10 @@
         "path": "/r/target/release/bazhen-hook",
         "fallback": false
       },
-      "peerReader": {
-        "path": "/r/target/release/bazhen-peer"
+      "installed": {
+        "folder": "/opt/bazhen",
+        "by": "homebrew",
+        "problem": "x"
       },
       "agentCli": {
         "expected": "/r/target/release/bazhen",
@@ -2733,8 +2752,10 @@
         "path": "/r/target/release/bazhen-hook",
         "fallback": false
       },
-      "peerReader": {
-        "path": "/r/target/release/bazhen-peer"
+      "installed": {
+        "folder": "/opt/bazhen",
+        "by": "homebrew",
+        "problem": "x"
       },
       "agentCli": {
         "expected": "/r/target/release/bazhen",
@@ -2852,8 +2873,10 @@
         "path": "/r/target/release/bazhen-hook",
         "fallback": false
       },
-      "peerReader": {
-        "path": "/r/target/release/bazhen-peer"
+      "installed": {
+        "folder": "/opt/bazhen",
+        "by": "homebrew",
+        "problem": "x"
       },
       "agentCli": {
         "expected": "/r/target/release/bazhen",
@@ -2995,8 +3018,10 @@
         "path": "/r/target/release/bazhen-hook",
         "fallback": false
       },
-      "peerReader": {
-        "path": "/r/target/release/bazhen-peer"
+      "installed": {
+        "folder": "/opt/bazhen",
+        "by": "homebrew",
+        "problem": "x"
       },
       "agentCli": {
         "expected": "/r/target/release/bazhen",
@@ -3124,8 +3149,10 @@
         "path": "/r/target/release/bazhen-hook",
         "fallback": false
       },
-      "peerReader": {
-        "path": "/r/target/release/bazhen-peer"
+      "installed": {
+        "folder": "/opt/bazhen",
+        "by": "homebrew",
+        "problem": "x"
       },
       "agentCli": {
         "expected": "/r/target/release/bazhen",
@@ -3253,8 +3280,10 @@
         "path": "/r/target/release/bazhen-hook",
         "fallback": false
       },
-      "peerReader": {
-        "path": "/r/target/release/bazhen-peer"
+      "installed": {
+        "folder": "/opt/bazhen",
+        "by": "homebrew",
+        "problem": "x"
       },
       "agentCli": {
         "expected": "/r/target/release/bazhen",
@@ -3470,8 +3499,10 @@
         "path": "/r/target/release/bazhen-hook",
         "fallback": false
       },
-      "peerReader": {
-        "path": "/r/target/release/bazhen-peer"
+      "installed": {
+        "folder": "/opt/bazhen",
+        "by": "homebrew",
+        "problem": "x"
       },
       "agentCli": {
         "expected": "/r/target/release/bazhen",
@@ -3590,8 +3621,10 @@
         "path": "/r/target/release/bazhen-hook",
         "fallback": false
       },
-      "peerReader": {
-        "path": "/r/target/release/bazhen-peer"
+      "installed": {
+        "folder": "/opt/bazhen",
+        "by": "homebrew",
+        "problem": "x"
       },
       "agentCli": {
         "expected": "/r/target/release/bazhen",
@@ -3715,8 +3748,10 @@
         "path": "/r/target/release/bazhen-hook",
         "fallback": false
       },
-      "peerReader": {
-        "path": "/r/target/release/bazhen-peer"
+      "installed": {
+        "folder": "/opt/bazhen",
+        "by": "homebrew",
+        "problem": "x"
       },
       "agentCli": {
         "expected": "/r/target/release/bazhen",

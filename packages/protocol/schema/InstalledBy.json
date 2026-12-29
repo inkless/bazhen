@@ -1,0 +1,12 @@
+{
+  "$id": "InstalledBy",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "enum": [
+    "app",
+    "homebrew",
+    "npm",
+    "cargo",
+    "archive"
+  ],
+  "type": "string"
+}

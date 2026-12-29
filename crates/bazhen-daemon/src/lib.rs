@@ -36,6 +36,7 @@ mod holder;
 mod hook_link;
 mod hooks;
 mod in_force;
+mod installed;
 mod joined;
 mod keep;
 pub mod keys;

@@ -7,6 +7,7 @@ use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use bazhen_client::layout::Reader;
 use bazhen_host_guard::{Ended, Ran, run_answering, run_kept};
 use bazhen_protocol::daemon::StartedInside;
 use futures_util::future::join3;
@@ -105,6 +106,14 @@ impl Whence {
         Self {
             inside,
             ssh: set("SSH_CONNECTION") || set("SSH_TTY"),
+        }
+    }
+
+    /// Who reads what is said to whoever ran a command there.
+    pub(crate) fn reader(self) -> Reader {
+        match self.inside {
+            Some(StartedInside::Agent) => Reader::Agent,
+            Some(StartedInside::Shell) | None => Reader::Person,
         }
     }
 }

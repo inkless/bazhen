@@ -429,8 +429,11 @@ which holds other programs too, has no such file; there Cargo's list of what it 
 (`.crates.toml`) says it.
 
 Holder and hook run from copies in the state folder, made at each start under the hash of what was
-copied. So root's files do as well as the person's own, and the folder may be replaced or taken away
-while Bazhen runs. Nobody checks who can write the folder: whoever can may replace the daemon itself.
+copied. So root's files do as well as the person's own, and once the folder is replaced or taken away,
+terminals, shells and agents' reports go on. What runs `bazhen` or the daemon's program from the folder
+needs a restart of Bazhen from the new one: new opencode agents, a new Codex agent's tools,
+`bazhen env refresh` and Look again. Nobody checks who can write the folder: whoever can may replace the
+daemon itself.
 
 **The version** is `version` in the root `Cargo.toml`. Between releases it ends in `-dev`, and
 `make build-daemon-packed` adds the commit, `0.1.0-dev+52b92b426`, with `-dirty` where files were

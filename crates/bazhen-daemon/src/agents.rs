@@ -18,6 +18,7 @@ use std::future::Future;
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
+use bazhen_client::layout::Reader;
 use bazhen_harness::{
     ChannelPort, ELSEWHERE, Harness, Harnesses, LaunchError, LaunchRequest, LaunchSpec, Launcher,
     ModelInUse, ServerId, SessionRef,
@@ -51,6 +52,7 @@ use crate::budget::{Budget, Counts, TerminalLimit};
 use crate::channel::reconnect::Channel;
 use crate::channels::Channels;
 use crate::failure::failure_detail;
+use crate::hook_link::NoHook;
 use crate::hooks::limits;
 use crate::in_force::{InForce, Live};
 use crate::launchers::{Found, Unfound};
@@ -181,9 +183,6 @@ pub(crate) const NO_CHANNEL: &str =
 /// The word the part of a prompt that says what there is to say of the agent's worktree is kept
 /// under.
 const WORKTREE: &str = "worktree";
-
-/// Why no agent can be launched while no hook client is built: agents report through it.
-pub(crate) const NO_HOOK: &str = "this daemon can't launch agents: bazhen-hook, which they report through, isn't built. Build it with make build-hook, then start the daemon again";
 
 /// The request as a launch key keeps it: as it was asked, before its directory was resolved.
 /// It doesn't say which agent launches it, as the TypeScript daemon's didn't: a launch an agent
@@ -440,8 +439,8 @@ pub(crate) struct AgentsDeps {
     pub(crate) worktrees: Worktrees,
     /// The launchers, and the size a launch that names none has its harness compact at.
     pub(crate) live: Live,
-    /// Whether a hook client is built, which every agent reports through.
-    pub(crate) hook_built: bool,
+    /// Why there is no hook client for agents to report through; none where there is one.
+    pub(crate) no_hook: Option<NoHook>,
     pub(crate) tokens: AgentTokens,
     pub(crate) prompts: Prompts,
     /// With `agents.shell = "login"`, the shell every agent starts through.
@@ -1021,7 +1020,7 @@ impl Agents {
             run: Arc::clone(&deps.run),
             worktrees: deps.worktrees.clone(),
             live,
-            hook_built,
+            no_hook: (!hook_built).then_some(NoHook::Unbuilt),
             tokens: deps.tokens.clone(),
             prompts: deps.prompts.clone(),
             login_shell: None,
@@ -1352,7 +1351,8 @@ impl Agents {
         if let Some(prior) = self.write(move |w| replayed(w, &k, &a)).await? {
             return Ok(prior.into());
         }
-        self.can_report()?;
+        let by_person = by.is_none() && given.as_ref().is_none_or(|given| given.by_person);
+        self.can_report(by_person)?;
         let now = self.in_force();
         let found = launcher_of(&now, req.launcher.as_ref(), req.harness);
         let found = found.map_err(AgentError::Invalid)?;
@@ -1379,7 +1379,6 @@ impl Agents {
         let terminal: TerminalId = minted()?;
         // Taken before the agent is recorded, so nothing else settles it while it starts.
         let _turn = self.deps.turns.take(agent.as_str()).await;
-        let by_person = by.is_none() && given.as_ref().is_none_or(|given| given.by_person);
         let recording = Recording {
             agent: agent.clone(),
             terminal: terminal.clone(),
@@ -1597,12 +1596,17 @@ impl Agents {
             .collect())
     }
 
-    /// Refuses a launch while there is no hook client for its agent to report through.
-    fn can_report(&self) -> Result<(), AgentError> {
-        if self.deps.hook_built {
-            return Ok(());
-        }
-        Err(AgentError::Unavailable(NO_HOOK.to_owned()))
+    /// Refuses a launch while there is no hook client for its agent to report through, and says why
+    /// to the person who asks for it, or else to an agent.
+    fn can_report(&self, by_person: bool) -> Result<(), AgentError> {
+        let reader = if by_person {
+            Reader::Person
+        } else {
+            Reader::Agent
+        };
+        self.deps.no_hook.as_ref().map_or(Ok(()), |none| {
+            Err(AgentError::Unavailable(none.told(reader)))
+        })
     }
 
     /// Refuses an effort that `harness` doesn't list for the model `req` names, or for any where it
@@ -2331,7 +2335,7 @@ pub(crate) mod tests {
     pub(crate) struct Setup {
         pub(crate) harnesses: Harnesses,
         pub(crate) launchers: Launchers,
-        pub(crate) hook_built: bool,
+        pub(crate) no_hook: Option<NoHook>,
         pub(crate) max: u64,
         pub(crate) login_shell: Option<String>,
         pub(crate) shorten_at: Option<u32>,
@@ -2358,7 +2362,7 @@ pub(crate) mod tests {
             Self {
                 harnesses: StubHarness::new(pull()).served_as(HarnessId::ClaudeCode),
                 launchers: Launchers::default(),
-                hook_built: true,
+                no_hook: None,
                 max: 100,
                 login_shell: None,
                 shorten_at: None,
@@ -2414,7 +2418,7 @@ pub(crate) mod tests {
                 shorten_at: setup.shorten_at,
                 ..InForce::default()
             }),
-            hook_built: setup.hook_built,
+            no_hook: setup.no_hook,
             tokens: AgentTokens::new(run.join("agents"), uid, store.clone()),
             prompts: prompts::daemon_prompts(&run, uid),
             login_shell: setup.login_shell,
@@ -2579,7 +2583,7 @@ pub(crate) mod tests {
         /// Agents over the same store, runtime, token files and hooks, as a daemon started again
         /// builds them: no command's turn held, and nothing a start remembered.
         pub(crate) fn restarted(&self) -> Arc<Agents> {
-            self.agents.restarted(self.agents.deps.hook_built)
+            self.agents.restarted(self.agents.deps.no_hook.is_none())
         }
 
         /// The fake runtime the agents run on.
@@ -3869,16 +3873,42 @@ pub(crate) mod tests {
         assert_eq!(f.last("agent.running")["externalRef"]["id"], "session-1");
     }
 
-    #[test]
-    fn refuses_every_launch_while_no_hook_client_is_built_recording_nothing() {
+    /// What a launch by a person, and by an agent, is refused with where there is no hook client.
+    fn refused_for(no_hook: NoHook) -> [Option<AgentError>; 2] {
         let f = setup_with(Setup {
-            hook_built: false,
+            no_hook: Some(no_hook),
             ..Setup::default()
         });
-        let refused = runtime().block_on(f.launch(request("k-1")));
-        assert_eq!(refused, Err(AgentError::Unavailable(NO_HOOK.to_owned())));
-        assert!(NO_HOOK.contains("make build-hook"));
+        let agent = AgentId::parse("agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d").unwrap();
+        let refused = [None, Some(&agent)].map(|by| {
+            let asked = request("k-1");
+            runtime().block_on(f.agents.launch_as(&asked, by)).err()
+        });
         assert_eq!(f.types(), Vec::<String>::new());
+        refused
+    }
+
+    #[test]
+    fn refuses_every_launch_while_no_hook_client_is_built_recording_nothing() {
+        let why = "this daemon can't launch agents: bazhen-hook, which they report through, isn't \
+                   built. Build it with make build-hook, then start the daemon again";
+        let refused = Some(AgentError::Unavailable(why.to_owned()));
+        assert_eq!(refused_for(NoHook::Unbuilt), [refused.clone(), refused]);
+    }
+
+    #[test]
+    fn says_of_an_install_without_its_hook_client_to_install_again_and_to_an_agent_to_ask() {
+        let gone = NoHook::Gone("/opt/bazhen/bazhen-hook".into());
+        let why = "this daemon can't launch agents: /opt/bazhen/bazhen-hook isn't there, so this \
+                   install of Bazhen is broken";
+        assert_eq!(
+            refused_for(gone),
+            [
+                format!("{why}: install Bazhen again"),
+                format!("{why}. Only the person can mend that: ask them."),
+            ]
+            .map(|why| Some(AgentError::Unavailable(why)))
+        );
     }
 
     #[test]

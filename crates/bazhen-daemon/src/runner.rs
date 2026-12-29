@@ -45,6 +45,8 @@ pub(crate) struct Runner {
     pub(crate) streams: Option<Arc<HolderRuntime>>,
     /// What hooks are given to run, or none when no hook client is built.
     pub(crate) hook: Option<String>,
+    /// Why there is none, where there is none.
+    pub(crate) no_hook: Option<hook_link::NoHook>,
     /// The harnesses agents run in, over that hook client, or over where its link would be.
     pub(crate) harnesses: bazhen_harness::Harnesses,
     /// The settings that count at once, those the daemon started with.
@@ -72,7 +74,9 @@ pub(crate) async fn holders(startup: &Startup) -> Result<Runner, Refused> {
     let captured = env::at_start(&source, &config.env_rules, &*asks).await;
     let state = Path::new(&settings.paths.state);
     Step::Holder.begins();
-    let install = holder::install(&layout, state, startup.uid);
+    // Without a holder the start is refused, and whoever ran it reads why.
+    let reader = captured.starter.whence.reader();
+    let install = holder::install(&layout, state, startup.uid, reader);
     if let Some(refused) = no_holder_refusal(&install) {
         return Err(Refused::Said(format!("bazhen: {refused}")));
     }
@@ -98,8 +102,7 @@ pub(crate) async fn holders(startup: &Startup) -> Result<Runner, Refused> {
         Box::new(|message| tracing::warn!("bazhen: {message}")),
     );
     // With none built, a link an earlier start made is left as it is.
-    let hook = hook_link::built_in(&layout)
-        .map(|built| hook_link::install_hook_client(&built, &state.join("hook"), startup.uid));
+    let (hook, no_hook) = hook_link::install(&layout, &state.join("hook"), startup.uid);
     // Found once, at start: one installed later is picked up by a restart.
     let notifier = crate::notifier::found(std::env::consts::OS);
     let holder = Holder::new(runtime, config.history_lines);
@@ -150,6 +153,7 @@ pub(crate) async fn holders(startup: &Startup) -> Result<Runner, Refused> {
         doctor,
         shell: login_shell(&captured.shells),
         hook: hook_path,
+        no_hook,
         harnesses,
         live,
         notifier,

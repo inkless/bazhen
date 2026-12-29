@@ -112,7 +112,7 @@ fn agents_over(
             &dir.path().join("home").to_string_lossy(),
         ),
         live: crate::in_force::Live::default(),
-        hook_built: true,
+        no_hook: None,
         turns: Arc::default(),
         tokens: AgentTokens::new(run.join("agents"), uid, store.clone()),
         prompts: prompts::daemon_prompts(&run, uid),

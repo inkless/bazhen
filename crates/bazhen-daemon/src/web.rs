@@ -21,7 +21,7 @@ use axum::body::Body;
 use axum::extract::Request;
 use axum::http::{Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use bazhen_client::layout::{Layout, Reader, broken};
+use bazhen_client::layout::Layout;
 use bazhen_fs_trust::{Refused, Untrusted, Writers, ancestry_refusal, untrusted};
 use bazhen_protocol::nullable::Nullable;
 
@@ -278,7 +278,8 @@ pub(crate) fn app(bundle: &Bundle, state: &State) -> (Nullable<String>, Option<S
         ),
         State::Unbuilt => (Nullable::Null, None),
         State::Refused(why) => (Nullable::Null, Some(why.clone())),
-        State::Broken(what) => (Nullable::Null, Some(broken(what, Reader::Person))),
+        // Whoever asks doctor is told there what that means, and what to do.
+        State::Broken(what) => (Nullable::Null, Some(what.clone())),
     }
 }
 
@@ -1169,10 +1170,7 @@ mod tests {
         let program = dir.path().join("tools/bazhen/bazhen-daemon");
         let bundle = Bundle::of(&program, me());
         let (page, doctor) = seen(&bundle);
-        let why = format!(
-            "{} has no page in it, so this install of Bazhen is broken: install Bazhen again",
-            program.display()
-        );
+        let why = format!("{} has no page in it", program.display());
         assert_eq!(
             (page.status, page.body.as_str(), bundle.build(), doctor),
             (404, NO_PAGE, None, (Nullable::Null, Some(why)))
@@ -1437,10 +1435,7 @@ mod tests {
     fn serves_no_page_from_a_pack_it_cant_read_and_says_so_to_doctor() {
         let bundle = Bundle::carried(Path::new(PROGRAM), packed::read(b"not a pack".to_vec()));
         let (page, doctor) = seen(&bundle);
-        let why = format!(
-            "the page in {PROGRAM} can't be read, so this install of Bazhen is broken: install \
-             Bazhen again"
-        );
+        let why = format!("the page in {PROGRAM} can't be read");
         assert_eq!(
             (page.status, page.body.as_str(), doctor),
             (404, NO_PAGE, (Nullable::Null, Some(why)))

@@ -72,7 +72,6 @@ fn prints_every_verbs_usage_for_no_verb_one_it_doesnt_know_or_one_with_no_namesp
     Ok(())
 }
 
-/// An agent reads the part it needs, not all of it, and no command runs for it.
 /// What this build of the CLI says it is, before the commit it may add.
 const NUMBER: &str = concat!("bazhen ", env!("CARGO_PKG_VERSION"));
 
@@ -89,6 +88,7 @@ fn says_its_version_asking_no_daemon_and_takes_no_other_word_with_it() -> Res<()
     Ok(())
 }
 
+/// An agent reads the part it needs, not all of it, and no command runs for it.
 #[test]
 fn prints_with_help_the_part_of_the_usage_the_command_is_in_and_runs_nothing() -> Res<()> {
     let s = Scene::new()?;

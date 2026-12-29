@@ -223,7 +223,7 @@ impl Daemon {
             run: Arc::new(crate::commands::Commands::new(crate::env::Env::default())),
             worktrees: crate::worktrees::Worktrees::for_test(&home.to_string_lossy()),
             live: live.clone(),
-            hook_built: true,
+            no_hook: None,
             turns: Arc::default(),
             tokens: AgentTokens::new(run.join("agents"), uid, store.clone()),
             prompts: prompts::daemon_prompts(&run, uid),

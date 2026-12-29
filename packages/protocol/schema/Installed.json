@@ -1,0 +1,26 @@
+{
+  "$id": "Installed",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "by": {
+      "enum": [
+        "app",
+        "homebrew",
+        "npm",
+        "cargo",
+        "archive"
+      ],
+      "type": "string"
+    },
+    "folder": {
+      "type": "string"
+    },
+    "problem": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "folder"
+  ],
+  "type": "object"
+}

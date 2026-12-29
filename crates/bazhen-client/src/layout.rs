@@ -5,6 +5,8 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
+use crate::Caller;
+
 /// The file an install names who installed it in. Only an install has one.
 pub const INSTALL_FILE: &str = "install.json";
 
@@ -21,6 +23,17 @@ pub enum Reader {
     Person,
     /// An agent does what it reads, and an install isn't its to change.
     Agent,
+}
+
+impl Reader {
+    /// Who reads what is said to `caller`: an agent wherever anything says it may be one.
+    pub fn of(caller: &Caller) -> Self {
+        if caller.may_be_agent() {
+            Self::Agent
+        } else {
+            Self::Person
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -185,8 +198,6 @@ mod tests {
     #[test]
     fn takes_any_other_folder_for_an_install_with_the_holder_beside() {
         let root = Root::new();
-        // A web app of the person's own near it makes no checkout of it.
-        fs::create_dir_all(root.0.join("apps/web")).unwrap();
         let daemon = root.daemon_in("tools/bazhen");
         let layout = Layout::of(&daemon);
         assert_eq!(

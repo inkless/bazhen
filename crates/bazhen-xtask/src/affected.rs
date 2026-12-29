@@ -562,7 +562,10 @@ pub(crate) const TESTED_WITH: [(&str, &str); 9] = [
 /// Pairs the source scan finds that are no edge, each with why: the name is data, and a never
 /// runs or reads b.
 #[cfg(test)]
-const NOT_EDGES: [(&str, &str, &str); 22] = [
+const NOT_EDGES: [(&str, &str, &str); 25] = [
+    ("bazhen-client", "bazhen-daemon-bin", LAYOUT_PATHS),
+    ("bazhen-client", "bazhen-holder", LAYOUT_PATHS),
+    ("bazhen-client", "bazhen-hook", LAYOUT_PATHS),
     ("bazhen-falsify", "bazhen", FALSIFY_FIXTURES),
     ("bazhen-falsify", "bazhen-daemon-bin", FALSIFY_FIXTURES),
     ("bazhen-falsify", "bazhen-hook", FALSIFY_FIXTURES),
@@ -635,6 +638,10 @@ const NOT_EDGES: [(&str, &str, &str); 22] = [
         "a binary's name in the wrapper's fixtures",
     ),
 ];
+
+#[cfg(test)]
+const LAYOUT_PATHS: &str =
+    "a file name it makes a path of, in a checkout or an install: it runs none";
 
 #[cfg(test)]
 const FALSIFY_FIXTURES: &str = "fixture trees, stub tool output and listings: its rail tests \

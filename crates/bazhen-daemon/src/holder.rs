@@ -67,13 +67,13 @@ impl Install {
 /// Installs the holder that `layout` has under `state`, then removes the builds no process
 /// runs, saying which, or why it can't tell which; a failure to install is said, and leaves only
 /// new terminals unable to start.
-pub(crate) fn install(layout: &Layout, state: &Path, uid: u32) -> Install {
+pub(crate) fn install(layout: &Layout, state: &Path, uid: u32, reader: Reader) -> Install {
     let dir = state.join("holder");
     let options = InstallOptions::new(layout.holder(), dir.clone(), uid);
     let install = match bazhen_runtime_holder::install_holder(&options) {
         Ok(installed) => Install::Installed(installed),
         Err(err) => {
-            let why = no_holder(layout, &err);
+            let why = no_holder(layout, &err, reader);
             tracing::warn!("no holder: {why}");
             Install::None(why)
         }
@@ -92,9 +92,9 @@ pub(crate) fn install(layout: &Layout, state: &Path, uid: u32) -> Install {
 
 /// Why none was installed: a holder that isn't there is to be built in a checkout, and in an install
 /// means that it is broken.
-fn no_holder(layout: &Layout, err: &InstallError) -> String {
+fn no_holder(layout: &Layout, err: &InstallError, reader: Reader) -> String {
     match err {
-        InstallError::NotBuilt { binary } => layout.broken_without(binary, Reader::Person),
+        InstallError::NotBuilt { binary } => layout.broken_without(binary, reader),
         InstallError::Refused { .. } | InstallError::Failed { .. } => None,
     }
     .unwrap_or_else(|| err.to_string())
@@ -1087,20 +1087,23 @@ mod tests {
 
     #[test]
     fn says_to_build_a_holder_that_isnt_there_in_a_checkout_and_to_install_again_in_an_install() {
-        let why = |daemon: &str| {
+        let why = |daemon: &str, reader| {
             let layout = Layout::of(Path::new(daemon));
             let binary = layout.holder();
-            no_holder(&layout, &InstallError::NotBuilt { binary })
+            no_holder(&layout, &InstallError::NotBuilt { binary }, reader)
         };
         assert_eq!(
             [
-                why("/nowhere/target/release/bazhen-daemon"),
-                why("/nowhere/bazhen/bazhen-daemon"),
+                why("/nowhere/target/release/bazhen-daemon", Reader::Agent),
+                why("/nowhere/bazhen/bazhen-daemon", Reader::Person),
+                why("/nowhere/bazhen/bazhen-daemon", Reader::Agent),
             ],
             [
                 "/nowhere/target/release-holder/bazhen-holder isn't built; run `make build`",
                 "/nowhere/bazhen/bazhen-holder isn't there, so this install of Bazhen is broken: \
                  install Bazhen again",
+                "/nowhere/bazhen/bazhen-holder isn't there, so this install of Bazhen is broken. \
+                 Only the person can mend that: ask them.",
             ]
         );
     }

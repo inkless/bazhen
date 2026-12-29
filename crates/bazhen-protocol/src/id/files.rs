@@ -927,6 +927,14 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/IdempotencyKey.json"),
     ),
     (
+        "Installed.json",
+        include_str!("../../../../packages/protocol/schema/Installed.json"),
+    ),
+    (
+        "InstalledBy.json",
+        include_str!("../../../../packages/protocol/schema/InstalledBy.json"),
+    ),
+    (
         "KeyBindingRow.json",
         include_str!("../../../../packages/protocol/schema/KeyBindingRow.json"),
     ),
@@ -1249,10 +1257,6 @@ pub(super) const FILES: &[(&str, &str)] = &[
     (
         "PastSessionsResponse.json",
         include_str!("../../../../packages/protocol/schema/PastSessionsResponse.json"),
-    ),
-    (
-        "PeerReader.json",
-        include_str!("../../../../packages/protocol/schema/PeerReader.json"),
     ),
     (
         "PermissionMode.json",

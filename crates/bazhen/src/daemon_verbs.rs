@@ -6,6 +6,7 @@ use std::process::Command;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
+use bazhen_client::Caller;
 use bazhen_client::layout::{Layout, Reader, program};
 use bazhen_client::paths::LOCK_WAIT;
 use bazhen_protocol::agents::StateSnapshot;
@@ -162,7 +163,8 @@ fn daemon_program(command: &str, out: &mut Out) -> Option<Command> {
     if bin.is_file() {
         return Some(Command::new(bin));
     }
-    out.err(&layout.broken_without(&bin, Reader::Person).map_or_else(
+    let reader = Reader::of(&Caller::from_env());
+    out.err(&layout.broken_without(&bin, reader).map_or_else(
         || {
             format!(
                 "{command} runs the {DAEMON_BIN} built beside it, and finds none: `make build-daemon` builds it"

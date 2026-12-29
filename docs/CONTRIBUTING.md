@@ -64,7 +64,8 @@ Each crate says at the top of its `lib.rs` or `main.rs` what it is for. How it f
 `bazhen start` finds the rest of Bazhen from where the program is. So link to `target/release/bazhen`
 rather than copy it: a copy outside the checkout is taken for an install, which has all its programs in
 one folder ([Where the programs are](app-architecture.md#6-the-desktop-app)). A `CARGO_TARGET_DIR`
-elsewhere leaves the daemon without its page, which it finds three levels up. `bazhen doctor` warns when agents find no `bazhen` on their `PATH`, or another build's.
+elsewhere leaves the daemon without its page, which it finds three levels up. `bazhen doctor` warns when
+agents find no `bazhen` on their `PATH`, or another build's.
 
 ## When the pinned Codex moves
 
