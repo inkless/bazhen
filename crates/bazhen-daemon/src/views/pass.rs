@@ -10,7 +10,8 @@ use tokio::time::{Instant, Interval, MissedTickBehavior};
 use tokio_util::sync::CancellationToken;
 
 use super::hub::{Job, Made};
-use super::{BuildError, Inputs, Nudge, PASS_EVERY, TICK, Views, build};
+use super::{BuildError, Inputs, PASS_EVERY, TICK, Views, build};
+use crate::nudge::Nudge;
 use crate::routes::Shared;
 use crate::writer::Writer;
 
@@ -190,13 +191,14 @@ mod tests {
 
     use super::{Schedule, follow, once, pass};
     use crate::agents::tests::{Fixture, request, stubbed};
+    use crate::nudge::Nudge;
     use crate::redaction::hides_the_secret;
     use crate::routes::{Shared, Stop};
     use crate::shells::tests::Said;
     use crate::testing::stub_harness::{StubHarness, pull};
     use crate::testing::{TempDir, paused, runtime};
     use crate::views::hub::Peer;
-    use crate::views::{BuildError, Inputs, Nudge, Spec, Views};
+    use crate::views::{BuildError, Inputs, Spec, Views};
 
     /// A builder whose thread ends as it builds.
     fn ends(

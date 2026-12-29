@@ -45,12 +45,13 @@ use tokio::time::Instant;
 use tokio_util::task::TaskTracker;
 
 use self::elsewhere::may_go;
-use self::lifecycle::{Doing, from_runtime};
+use self::lifecycle::from_runtime;
 use self::prompts::{Composed, Prompts};
 use self::restart::Failed;
 use crate::budget::{Budget, Counts, TerminalLimit};
 use crate::channel::reconnect::Channel;
 use crate::channels::Channels;
+use crate::doing::Doing;
 use crate::failure::failure_detail;
 use crate::hook_link::NoHook;
 use crate::hooks::limits;

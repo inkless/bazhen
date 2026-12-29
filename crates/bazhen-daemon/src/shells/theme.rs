@@ -530,7 +530,7 @@ mod tests {
 
     #[test]
     fn has_the_views_show_the_theme_chosen_with_no_shell_to_draw() {
-        let nudge = crate::views::Nudge::default();
+        let nudge = crate::nudge::Nudge::default();
         let h = setup(100);
         let shells = Arc::new(h.again(None).nudging(nudge.clone()));
         runtime().block_on(async {

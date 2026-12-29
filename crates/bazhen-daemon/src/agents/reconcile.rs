@@ -20,9 +20,10 @@ use bazhen_protocol::ids::{AgentId, TerminalId};
 use bazhen_protocol::shells::TerminalState;
 use bazhen_store::{Actor, AgentChange, AgentTerminal, Writer as StoreWriter};
 
-use super::lifecycle::{ClosedMail, Closing, append, ended, exited_at, record_closed, recorded};
+use super::lifecycle::{ClosedMail, Closing, append, ended, record_closed, recorded};
 use super::watch::{adopt, kept_runtime_ref, losable, runtime_ref};
 use super::{AgentError, Agents};
+use crate::exits::exited_at;
 use crate::shells::{RUNTIME, another_launch, generation_of, locator_of};
 use crate::terminals::{AgentsFound, FoundAgent, Recorded, Unanswering};
 use crate::tokens::unheld;

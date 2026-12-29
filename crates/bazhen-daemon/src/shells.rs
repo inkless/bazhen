@@ -48,8 +48,8 @@ use tokio_util::task::TaskTracker;
 use self::integration::Integration;
 use self::reports::new_shell_token;
 use self::retype::{PendingRetypes, Typing};
-use crate::agents::lifecycle::{Doing, Subject, unconfirmed_words, unservable_words};
 use crate::budget::{Budget, Counts, TerminalLimit};
+use crate::doing::{Doing, Subject, unconfirmed_words, unservable_words};
 use crate::stays::Stays;
 use crate::terminals::{
     Event, Exit, Kind, NewTerminal, Recorded, ShellsFound, TerminalError, Terminals,
@@ -318,7 +318,7 @@ pub(crate) struct Shells {
     /// Which terminals need a restart, as last read.
     restarts: crate::restarts::Restarts,
     /// What has the views show a new theme, which no event tells of.
-    nudge: crate::views::Nudge,
+    nudge: crate::nudge::Nudge,
     /// The terminals of agents a command held as the theme changed, each to be drawn after it.
     undrawn: Mutex<HashSet<String>>,
     /// The lines restarts are to type back, each until its new shell's first prompt.
@@ -582,7 +582,7 @@ impl Shells {
             unended: Mutex::new(HashSet::new()),
             foreground_fault: Mutex::new(None),
             restarts: crate::restarts::Restarts::default(),
-            nudge: crate::views::Nudge::default(),
+            nudge: crate::nudge::Nudge::default(),
             undrawn: Mutex::new(HashSet::new()),
             keeper: self::reports::Keeper::default(),
             unreconciled: Mutex::new(reconcile::Unreconciled::default()),
@@ -647,7 +647,7 @@ impl Shells {
 
     /// The same shells, nudging `nudge` as the theme changes, and as a read proves a holder to end
     /// or proves one no more.
-    pub(crate) fn nudging(self, nudge: crate::views::Nudge) -> Self {
+    pub(crate) fn nudging(self, nudge: crate::nudge::Nudge) -> Self {
         Self {
             restarts: crate::restarts::Restarts::nudging(nudge.clone()),
             nudge,

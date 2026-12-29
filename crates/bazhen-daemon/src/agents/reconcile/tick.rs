@@ -14,8 +14,9 @@ use bazhen_store::{Actor, AgentTerminal};
 
 use super::{Cause, Listed, Unsettled};
 use crate::agents::Agents;
-use crate::agents::lifecycle::{Doing, from_runtime, record_closed, recorded};
+use crate::agents::lifecycle::{from_runtime, record_closed, recorded};
 use crate::agents::watch::{adopt, adopts};
+use crate::doing::Doing;
 use crate::shells::RUNTIME;
 use crate::terminals::{FoundAgent, Recorded};
 
