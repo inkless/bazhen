@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import type { Locator } from "@playwright/test";
 import { type Desktop, type StandIn, VERSION, expect, standIn, test } from "./desktop.ts";
 
 const servers: StandIn[] = [];
@@ -118,6 +119,20 @@ test("opens another site in the browser and stays where it is", async ({ desktop
   expect([page.url(), other.asked, running.app.windows().length]).toEqual([`${origin}/`, [], 1]);
 });
 
+/**
+ * Moves the mouse to `one`, which is in a frame just made, until the frame has it. Until the browser
+ * has the new frame's picture, it gives a press there to the page around it. Playwright can't tell:
+ * its check of what a click hit is a listener in the frame, where scripts are off. The mouse's move
+ * goes the way of the click, and the frame's style shows it came.
+ */
+const reached = (one: Locator) =>
+  expect
+    .poll(async () => {
+      await one.hover();
+      return one.evaluate((element) => element.matches(":hover"));
+    })
+    .toBe(true);
+
 test("opens a site linked to in a closed frame in the browser, however it is clicked", async ({
   desktop,
 }) => {
@@ -136,15 +151,7 @@ test("opens a site linked to in a closed frame in the browser, however it is cli
     document.body.prepend(frame);
   }, other.origin);
   const link = page.frameLocator('[title="A page"]').getByRole("link", { name: "A site" });
-  // Until the browser has the new frame's picture, it gives a press there to the page around it.
-  // Playwright can't tell: its check of what a click hit is a listener in the frame, where scripts
-  // are off. The mouse's move goes the way of the click, and the frame's style shows it came.
-  await expect
-    .poll(async () => {
-      await link.hover();
-      return link.evaluate((element) => element.matches(":hover"));
-    })
-    .toBe(true);
+  await reached(link);
   await link.click();
   await link.click({ modifiers: ["Control"] });
   await link.click({ modifiers: ["Shift"] });
@@ -284,6 +291,9 @@ test("leaves a zoom key that config.toml gives to an action to the page, and has
     .toBeCloseTo(near(0), 2);
 });
 
+/** A key no test here presses. */
+const LAST = "F9";
+
 /**
  * Presses `keyCode` `times` with Ctrl and Shift, once the page has said what it takes, and answers
  * whether main held each press back from what has the focus, and what the page was given. A press sent
@@ -312,11 +322,17 @@ async function ctrlShift({ app, page }: Desktop, keyCode: string, times = 1) {
       }
       shown?.sendInputEvent({ type: "keyUp", keyCode: "Control" });
       shown?.off("before-input-event", see);
+      for (const type of ["keyDown", "keyUp"] as const) {
+        shown?.sendInputEvent({ type, keyCode: asked.last });
+      }
       return seen;
     },
-    { keyCode, times },
+    { keyCode, times, last: LAST },
   );
-  return { held, given: await page.evaluate(() => globalThis.keys.splice(0)) };
+  // A script may come to the page before a key sent ahead of it, but the keys come in their order.
+  await expect.poll(() => page.evaluate(() => globalThis.keys)).toContain(LAST);
+  const given = await page.evaluate(() => globalThis.keys.splice(0));
+  return { held, given: given.filter((key) => key !== LAST) };
 }
 
 /** Whether main sees the keyboard in a frame of the page, not in the page itself. */
@@ -338,6 +354,7 @@ test("gives the page a key it takes from a frame that has the focus, and leaves 
   const running = await desktop.launch(server.origin);
   const { page } = running;
   const text = page.frameLocator('[title="A page"]').getByRole("textbox", { name: "Text" });
+  await reached(text);
   await text.click();
   await expect.poll(() => isInFrame(running)).toBe(true);
   const once = ["Control+Shift+ArrowLeft"];
@@ -368,11 +385,14 @@ test("goes on from a frame that a key took away: that key again, held, and then 
   );
   const running = await desktop.launch(server.origin);
   const { page } = running;
-  await page.frameLocator('[title="A page"]').getByRole("textbox", { name: "Text" }).click();
+  const text = page.frameLocator('[title="A page"]').getByRole("textbox", { name: "Text" });
+  await reached(text);
+  await text.click();
   await expect.poll(() => isInFrame(running)).toBe(true);
   // The second is the page's own, as the frame is gone.
   const { held, given } = await ctrlShift(running, "[", 2);
-  expect([held, given.length]).toEqual([[true, false], 2]);
+  expect(held).toEqual([true, false]);
+  expect(given).toHaveLength(2);
   // This goes to what has the focus, as a key of the keyboard's does.
   await page.keyboard.type("a");
   await expect(page.getByRole("textbox", { name: "Terminal" })).toHaveValue("a");
