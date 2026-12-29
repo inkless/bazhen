@@ -16,6 +16,7 @@ mod gone;
 mod included;
 mod plain;
 mod settings;
+mod taken;
 #[cfg(test)]
 mod tests;
 

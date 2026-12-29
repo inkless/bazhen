@@ -12,9 +12,6 @@ use super::claim::{Claim, going};
 use super::included::{NAMES, list};
 use super::{ASK, Error, Git, HALF_MADE, Owner, entry, failed, word};
 
-/// How many commits of the main branch are looked at for one that took in all of a branch.
-const LOOKED_AT: usize = 1000;
-
 /// Counts the looks at an origin, as two at once don't share a ref.
 static LOOKS: AtomicU64 = AtomicU64::new(0);
 
@@ -32,8 +29,8 @@ pub struct Place {
 /// The main branch of a repository, as far as it is known.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Main {
-    /// Its commits: `origin`'s, and the local branch's.
-    commits: Vec<String>,
+    /// Its commits: `origin`'s, and the local branch's where that is another.
+    pub(crate) commits: Vec<String>,
     /// What it is called.
     named: String,
     /// Why `origin` couldn't be asked, where it couldn't.
@@ -117,6 +114,7 @@ impl Git {
             }
         };
         let local = self.tip(shared, &format!("refs/heads/{named}")).await?;
+        let local = local.filter(|local| origins.as_ref() != Some(local));
         Ok(Main {
             commits: origins.into_iter().chain(local).collect(),
             named: match named.as_str() {
@@ -324,46 +322,6 @@ impl Git {
             said = format!("{said}, as far as is known: origin couldn't be asked: {why}");
         }
         Ok(Some(said))
-    }
-
-    /// Whether a commit of `all` that `part` doesn't have holds every change `part` makes, as one
-    /// does that a pull request was squashed into. A later one may change the same lines again, so
-    /// each is asked.
-    async fn took_in(&self, shared: &str, all: &str, part: &str) -> Result<bool, Error> {
-        let args = ["merge-base", all, part];
-        let base = self.output(shared, &args, "", ASK).await?;
-        // They have nothing in common.
-        if base.code != Some(0) {
-            return Ok(false);
-        }
-        let base = base.stdout.trim_end();
-        let args = ["diff-tree", "-r", "--name-only", "--no-renames", "-z"];
-        let files = [&args[..], &[base, part]].concat();
-        let files = self.git(shared, &files, ASK).await?;
-        // The list of files for `rev-list` has one a line.
-        if files.is_empty() || files.contains('\n') {
-            return Ok(false);
-        }
-        let files = files.trim_end_matches('\0').replace('\0', "\n");
-        let asked = format!("{all}\n^{base}\n--\n{files}\n");
-        let most = format!("--max-count={LOOKED_AT}");
-        let args = ["--literal-pathspecs", "rev-list", &most, "--stdin"];
-        let found = self.output(shared, &args, &asked, ASK).await?;
-        if found.code != Some(0) {
-            return Err(failed(&args[1..], found.stderr.trim_end().to_owned()));
-        }
-        for commit in found.stdout.lines() {
-            let args = ["merge-tree", "--write-tree", commit, part];
-            let merged = self.output(shared, &args, "", ASK).await?;
-            if merged.code != Some(0) {
-                continue;
-            }
-            let tree = ["rev-parse", "--verify", &format!("{commit}^{{tree}}")];
-            if self.git(shared, &tree, ASK).await? == merged.stdout.trim_end() {
-                return Ok(true);
-            }
-        }
-        Ok(false)
     }
 }
 

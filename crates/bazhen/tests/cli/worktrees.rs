@@ -14,6 +14,9 @@ use crate::support::{Res, Scene};
 
 const REMOVE: &str = "POST /v1/worktrees/LK-1/remove";
 
+/// What `remove` says before it has an answer.
+const LOOKS: &str = "Looking at the worktrees of LK-1, and asking their origin what main has…\n";
+
 fn answer(of: &str, said: &str) -> Value {
     let mut answer = json!({ "removed": [], "kept": [] });
     if let Some(list) = answer.get_mut(of) {
@@ -48,6 +51,22 @@ fn list_shows_each_with_its_folder_and_all_that_keeps_it() -> Res<()> {
 }
 
 #[test]
+fn list_says_what_it_does_on_stderr_alone() -> Res<()> {
+    let s = Scene::new()?;
+    s.daemon
+        .answer::<WorktreesResponse>("GET /v1/worktrees", json!({ "worktrees": [] }))?;
+    let listed = s.bazhen(&["worktrees"])?;
+    assert_eq!(
+        [listed.stdout, listed.stderr],
+        [
+            "no worktrees\n",
+            "Looking at each worktree, and asking its origin what main has…\n"
+        ]
+    );
+    Ok(())
+}
+
+#[test]
 fn remove_says_what_went_and_exits_1_with_why_for_what_stays() -> Res<()> {
     let s = Scene::new()?;
     s.daemon.answer_each::<RemoveWorktreeResponse>(
@@ -62,11 +81,11 @@ fn remove_says_what_went_and_exits_1_with_why_for_what_stays() -> Res<()> {
     assert_eq!(
         [removed, kept].map(|ran| (ran.code, ran.stdout, ran.stderr)),
         [
-            (0, "Removed /w/LK-1/app.\n".to_owned(), String::new()),
+            (0, "Removed /w/LK-1/app.\n".to_owned(), LOOKS.to_owned()),
             (
                 1,
                 String::new(),
-                "/w/LK-1/app stays: agent lark isn't closed\n".to_owned()
+                format!("{LOOKS}/w/LK-1/app stays: agent lark isn't closed\n")
             )
         ]
     );

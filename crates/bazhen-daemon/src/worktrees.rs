@@ -256,6 +256,7 @@ mod tests;
 
 #[cfg(test)]
 pub(crate) mod held {
+    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::Duration;
 
     use bazhen_harness::{Output, RunError, RunPort};
@@ -327,6 +328,75 @@ pub(crate) mod held {
                 self.gate.acquire().await.unwrap().forget();
                 self.plain.run_holding(argv, held, timeout).await
             })
+        }
+    }
+
+    /// Git that others get on beside while each of its runs goes on, the longest for a folder with
+    /// `last` in its path.
+    pub(crate) struct Slow {
+        last: &'static str,
+        now: AtomicUsize,
+        most: AtomicUsize,
+    }
+
+    struct SlowRun(Arc<Slow>, Plain);
+
+    impl Slow {
+        pub(crate) fn new(last: &'static str) -> Arc<Self> {
+            Arc::new(Self {
+                last,
+                now: AtomicUsize::new(0),
+                most: AtomicUsize::new(0),
+            })
+        }
+
+        pub(crate) fn git(self: &Arc<Self>, home: &str) -> Git {
+            Git::new(Arc::new(SlowRun(Arc::clone(self), plain(home))), aside)
+        }
+
+        /// The most that went on at once.
+        pub(crate) fn most(&self) -> usize {
+            self.most.load(Ordering::Relaxed)
+        }
+    }
+
+    impl RunPort for SlowRun {
+        fn run<'a>(
+            &'a self,
+            argv: &'a [String],
+            timeout: Duration,
+        ) -> BoxFuture<'a, Result<Output, RunError>> {
+            self.run_fed(argv, "", usize::MAX, timeout)
+        }
+
+        fn run_fed<'a>(
+            &'a self,
+            argv: &'a [String],
+            input: &'a str,
+            keep: usize,
+            timeout: Duration,
+        ) -> BoxFuture<'a, Result<Output, RunError>> {
+            Box::pin(async move {
+                let Self(slow, plain) = self;
+                let now = slow.now.fetch_add(1, Ordering::Relaxed) + 1;
+                slow.most.fetch_max(now, Ordering::Relaxed);
+                let last = argv.iter().any(|word| word.contains(slow.last));
+                for _ in 0..if last { 500 } else { 5 } {
+                    tokio::task::yield_now().await;
+                }
+                let ran = plain.run_fed(argv, input, keep, timeout).await;
+                slow.now.fetch_sub(1, Ordering::Relaxed);
+                ran
+            })
+        }
+
+        fn run_holding<'a>(
+            &'a self,
+            argv: &'a [String],
+            held: std::fs::File,
+            timeout: Duration,
+        ) -> BoxFuture<'a, Result<Output, RunError>> {
+            self.1.run_holding(argv, held, timeout)
         }
     }
 

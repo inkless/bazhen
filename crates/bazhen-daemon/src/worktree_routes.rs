@@ -14,6 +14,7 @@ use bazhen_protocol::worktrees::{
 };
 use bazhen_store::InFolder;
 use bazhen_worktrees::{Error, Git, Main, Owner, Place, by_hand};
+use futures_util::{StreamExt as _, stream};
 
 use crate::agent_routes::{agents_of, refusal};
 use crate::agents::AgentError;
@@ -22,6 +23,9 @@ use crate::layer::OnCloses;
 use crate::routes::{PathId, Shared};
 use crate::worktrees::Worktrees;
 use crate::writer::Writer;
+
+/// How many worktrees the list has git look at at once.
+const AT_ONCE: usize = 4;
 
 /// `GET /v1/worktrees/root`.
 pub(crate) async fn root(State(shared): State<Shared>) -> Response {
@@ -43,17 +47,17 @@ pub(crate) async fn list(State(shared): State<Shared>) -> Response {
     let worktrees = agents.worktrees();
     let git = worktrees.git();
     let mut mains = HashMap::new();
-    let mut listed = Vec::new();
+    let mut asked = Vec::new();
     for place in all(worktrees.root()).await {
         let there = match who_is_in(&shared.store, &place).await {
             Ok(there) => there,
             Err(err) => return refusal(&err),
         };
-        let mut worktree = told_by_git(git, &place, &mut mains).await;
-        worktree.keeps.splice(0..0, held_by(&there));
-        listed.push(worktree);
+        let of = whose(git, &place, &mut mains).await;
+        asked.push((place, held_by(&there), of));
     }
-    axum::Json(WorktreesResponse { worktrees: listed }).into_response()
+    let worktrees = looked_at(git, asked).await;
+    axum::Json(WorktreesResponse { worktrees }).into_response()
 }
 
 /// `POST /v1/worktrees/:name/remove`.
@@ -194,47 +198,60 @@ fn its_finished(
     Ok(places)
 }
 
-/// What git says of the worktree at `place`; `mains` has the main branch of each repository asked
-/// already, so each origin is asked once.
-async fn told_by_git(
+/// A worktree's repository with its main branch, or why git can't be asked of it.
+type Whose = Result<(Owner, Main), String>;
+
+/// Whose the worktree at `place` is; `mains` has the main branch of each repository asked already,
+/// so each origin is asked once.
+async fn whose(
     git: &Git,
     place: &Place,
     mains: &mut HashMap<String, Result<Main, String>>,
-) -> ListedWorktree {
-    let mut listed = ListedWorktree {
-        name: place.name.clone(),
-        folder: place.checkout(),
-        repository: None,
-        branch: None,
-        keeps: Vec::new(),
-    };
-    let told = async {
-        let owner = owner_of(place).await.map_err(|err| err.to_string())?;
-        let unknown = git.unknown_setting(&owner).await;
-        if let Some(setting) = unknown.map_err(|err| err.to_string())? {
-            return Err(by_hand(place, &owner, &setting));
-        }
-        if !mains.contains_key(&owner.shared) {
-            let main = git.main_branch(&owner).await;
-            mains.insert(owner.shared.clone(), main.map_err(|err| err.to_string()));
-        }
-        let main = match mains.get(&owner.shared) {
-            Some(Ok(main)) => main,
-            Some(Err(err)) => return Err(err.clone()),
-            None => return Err("its main branch isn't known".to_owned()),
-        };
-        let standing = git.standing(place, &owner, main).await;
-        standing.map_err(|err| err.to_string())
-    };
-    match told.await {
-        Ok(standing) => {
-            listed.repository = Some(standing.main);
-            listed.branch = standing.branch;
-            listed.keeps = standing.keeps;
-        }
-        Err(why) => listed.keeps.push(why),
+) -> Whose {
+    let owner = owner_of(place).await.map_err(|err| err.to_string())?;
+    let unknown = git.unknown_setting(&owner).await;
+    if let Some(setting) = unknown.map_err(|err| err.to_string())? {
+        return Err(by_hand(place, &owner, &setting));
     }
-    listed
+    let main = if let Some(main) = mains.get(&owner.shared) {
+        main.clone()
+    } else {
+        let main = git.main_branch(&owner).await;
+        let main = main.map_err(|err| err.to_string());
+        mains.insert(owner.shared.clone(), main.clone());
+        main
+    };
+    Ok((owner, main?))
+}
+
+/// What git says of each worktree in `asked`, after what holds it already, in their order.
+async fn looked_at(git: &Git, asked: Vec<(Place, Vec<String>, Whose)>) -> Vec<ListedWorktree> {
+    let looks = asked.into_iter().map(|(place, held, whose)| async move {
+        let mut listed = ListedWorktree {
+            name: place.name.clone(),
+            folder: place.checkout(),
+            repository: None,
+            branch: None,
+            keeps: held,
+        };
+        let standing = match whose {
+            Ok((owner, main)) => git.standing(&place, &owner, &main).await,
+            Err(why) => {
+                listed.keeps.push(why);
+                return listed;
+            }
+        };
+        match standing {
+            Ok(standing) => {
+                listed.repository = Some(standing.main);
+                listed.branch = standing.branch;
+                listed.keeps.extend(standing.keeps);
+            }
+            Err(why) => listed.keeps.push(why.to_string()),
+        }
+        listed
+    });
+    stream::iter(looks).buffered(AT_ONCE).collect().await
 }
 
 /// Every worktree there is.
@@ -284,7 +301,7 @@ pub(crate) mod tests {
     use crate::agents::tests::{Fixture, Setup, launched_in_worktree, request, setup_with};
     use crate::layer::Layer;
     use crate::testing::runtime;
-    use crate::worktrees::held::{git, repository};
+    use crate::worktrees::held::{Slow, git, repository};
 
     /// A daemon with an agent the human launched in the worktree LK-1 of `~/repo`.
     pub(crate) struct There {
@@ -551,5 +568,33 @@ pub(crate) mod tests {
         }
         git(Path::new(&shared), &["worktree", "remove", &folder]);
         assert_eq!(there.listed(), []);
+    }
+
+    #[test]
+    fn looks_at_a_few_worktrees_at_once_and_lists_them_by_name_though_the_first_ends_last() {
+        let there = There::new();
+        let repo = Path::new(&there.home()).join("repo");
+        let names = ["LK-1", "LK-2", "LK-3", "LK-4", "LK-5", "LK-6"];
+        for name in &names[1..] {
+            let folder = format!("{}/worktrees/{name}/repo", there.home());
+            git(&repo, &["worktree", "add", "--quiet", "-b", name, &folder]);
+        }
+        let slow = Slow::new("LK-1/");
+        let git = slow.git(&there.home());
+        let listed = runtime().block_on(async {
+            let mut mains = HashMap::new();
+            let mut asked = Vec::new();
+            for place in all(format!("{}/worktrees", there.home())).await {
+                let whose = whose(&git, &place, &mut mains).await;
+                asked.push((place, Vec::new(), whose));
+            }
+            looked_at(&git, asked).await
+        });
+        let listed: Vec<_> = listed
+            .into_iter()
+            .map(|one| (one.name, one.keeps))
+            .collect();
+        assert_eq!(listed, names.map(|name| (name.to_owned(), vec![])));
+        assert_eq!(slow.most(), AT_ONCE);
     }
 }
