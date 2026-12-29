@@ -43,8 +43,8 @@ pub struct PeerSocket {
 /// (`bazhen_peer::PINS_CONNECTOR`), the process it named then.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Accepted {
-    pub at: u64,
-    pub connector: Option<Connector>,
+    pub(crate) at: u64,
+    pub(crate) connector: Option<Connector>,
 }
 
 #[derive(Debug, Clone)]
@@ -148,8 +148,8 @@ pub(crate) type DaemonLine = dyn Fn() -> Result<Vec<i32>, String> + Send + Sync;
 /// What `reading_of` reads beyond the caller's own line, each only when the reading turns on it.
 #[derive(Clone, Copy)]
 pub struct Probes<'a> {
-    pub served: &'a Served,
-    pub daemon_line: &'a DaemonLine,
+    pub(crate) served: &'a Served,
+    pub(crate) daemon_line: &'a DaemonLine,
 }
 
 impl std::fmt::Debug for Probes<'_> {
@@ -199,14 +199,23 @@ impl std::fmt::Debug for Peers {
 
 impl Default for Peers {
     fn default() -> Self {
-        Self::with(READ, |socket, accepted: Accepted| {
+        Self::read_by(READ, |socket, accepted: Accepted| {
             bazhen_peer::of(socket, accepted.at, accepted.connector)
         })
     }
 }
 
 impl Peers {
+    /// Peers read by `read`, for a test to say who calls.
+    #[cfg(feature = "testing")]
     pub fn with(
+        deadline: Duration,
+        read: impl Fn(BorrowedFd<'_>, Accepted) -> Result<Peer, Refused> + Send + Sync + 'static,
+    ) -> Self {
+        Self::read_by(deadline, read)
+    }
+
+    fn read_by(
         deadline: Duration,
         read: impl Fn(BorrowedFd<'_>, Accepted) -> Result<Peer, Refused> + Send + Sync + 'static,
     ) -> Self {
@@ -278,14 +287,14 @@ fn unread(why: &Refused) -> PeerRead {
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct TerminalPids {
     /// Each live agent terminal's root process: its holder's child.
-    pub agents: HashMap<i32, AgentId>,
+    pub(crate) agents: HashMap<i32, AgentId>,
     /// Each live shell terminal's root process.
-    pub shells: HashSet<i32>,
+    pub(crate) shells: HashSet<i32>,
     /// The processes that run terminals: holders.
-    pub runtimes: HashSet<i32>,
+    pub(crate) runtimes: HashSet<i32>,
     /// The holders of agent terminals being respawned, each with its agent: the new process may
     /// run under one before the store records it.
-    pub respawning: HashMap<i32, AgentId>,
+    pub(crate) respawning: HashMap<i32, AgentId>,
 }
 
 /// The pids `terminals` record, as the TypeScript store read them.
@@ -382,12 +391,12 @@ pub enum Reading {
 /// How a caller reads as an agent's: the process read, and whether the agent's root process is it or an ancestor, or leads its session.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct How {
-    pub pid: i32,
-    pub by: By,
+    pub(crate) pid: i32,
+    pub(crate) by: By,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum By {
+pub(crate) enum By {
     Ancestry,
     Session,
 }
@@ -465,7 +474,7 @@ impl Reading {
 /// wait for it, as `Respawning`, rather than refused: once the new process is recorded it reads
 /// as the agent, or is refused, by the rules above. It is never read as the agent before then,
 /// since anything else under that holder looks the same.
-pub fn reading_of(peer: &Peer, terminals: &TerminalPids, probes: Probes<'_>) -> Reading {
+pub(crate) fn reading_of(peer: &Peer, terminals: &TerminalPids, probes: Probes<'_>) -> Reading {
     let line: Vec<i32> = std::iter::once(peer.pid)
         .chain(peer.ancestors.iter().copied())
         .map(rustix::process::Pid::as_raw_pid)

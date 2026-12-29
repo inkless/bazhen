@@ -900,7 +900,9 @@ pub(crate) async fn caller(caller: Option<axum::Extension<Caller>>) -> Response 
 
 #[cfg(test)]
 mod tests {
-    use std::collections::{HashMap, HashSet};
+    use std::collections::HashMap;
+
+    use bazhen_access::testing::{by_ancestry, probes, reading_of, terminals};
 
     use super::*;
 
@@ -982,11 +984,7 @@ mod tests {
     const MARKED_ONLY: Reading = Reading::Codex(Via::Environment);
 
     fn under(agent: AgentId) -> Reading {
-        let how = peer::How {
-            pid: 150,
-            by: peer::By::Ancestry,
-        };
-        Reading::Agent(agent, how)
+        Reading::Agent(agent, by_ancestry(150))
     }
 
     /// A thread id a live Codex agent is bound to by a Claude session ref.
@@ -1333,15 +1331,9 @@ mod tests {
             ancestors: [700, 690, 680, 900, 1].map(pid).to_vec(),
             names: vec![String::new(); 5],
         };
-        let terminals = peer::TerminalPids {
-            agents: HashMap::from([(100, tokened())]),
-            ..peer::TerminalPids::default()
-        };
-        let probes = peer::Probes {
-            daemon_line: &|| Ok(vec![600, 700, 690, 680, 900, 1]),
-            ..peer::UNPROBED
-        };
-        let reading = peer::reading_of(&orphan, &terminals, probes);
+        let terminals = terminals(&[(100, tokened())], &[], &[]);
+        let probes = probes(&|_| Ok(false), &|| Ok(vec![600, 700, 690, 680, 900, 1]));
+        let reading = reading_of(&orphan, &terminals, probes);
         assert_eq!(
             [
                 presents(None, None, Some(CODER_THREAD)),
@@ -1369,17 +1361,9 @@ mod tests {
             ancestors: [300, 10, 900, 1].map(pid).to_vec(),
             names: vec![String::new(); 4],
         };
-        let terminals = peer::TerminalPids {
-            agents: HashMap::from([(100, tokened())]),
-            shells: HashSet::from([300]),
-            runtimes: HashSet::from([10]),
-            respawning: HashMap::new(),
-        };
-        let probes = peer::Probes {
-            daemon_line: &|| Ok(vec![600, 900, 1]),
-            ..peer::UNPROBED
-        };
-        let reading = peer::reading_of(&in_shell, &terminals, probes);
+        let terminals = terminals(&[(100, tokened())], &[300], &[10]);
+        let probes = probes(&|_| Ok(false), &|| Ok(vec![600, 900, 1]));
+        let reading = reading_of(&in_shell, &terminals, probes);
         assert_eq!(
             [
                 presents(None, None, Some(CODER_THREAD)),
@@ -1407,11 +1391,8 @@ mod tests {
             ancestors: [700, 690, 900, 1].map(pid).to_vec(),
             names: vec![String::new(); 4],
         };
-        let terminals = peer::TerminalPids {
-            agents: HashMap::from([(100, tokened())]),
-            ..peer::TerminalPids::default()
-        };
-        let reading = peer::reading_of(&orphan, &terminals, peer::UNPROBED);
+        let terminals = terminals(&[(100, tokened())], &[], &[]);
+        let reading = reading_of(&orphan, &terminals, peer::UNPROBED);
         assert_eq!(
             [
                 presents(None, None, Some(CODER_THREAD)),
@@ -1996,10 +1977,10 @@ mod tests {
         #[test]
         fn a_probe_that_panics_placing_a_caller_through_the_writers_connection_leaves_the_writer_serving()
          {
-            const PANICKING: crate::peer::Probes<'static> = crate::peer::Probes {
-                served: &|_| panic!("a probe of the caller's process panicked"),
-                daemon_line: &|| Ok(Vec::new()),
-            };
+            const PANICKING: crate::peer::Probes<'static> = bazhen_access::testing::probes(
+                &|_| panic!("a probe of the caller's process panicked"),
+                &|| Ok(Vec::new()),
+            );
             let (dir, store, thread) = daemon();
             std::fs::remove_dir_all(dir.path()).unwrap();
             // In agent 1's terminal's session, yet not under it: whether an app-server runs there

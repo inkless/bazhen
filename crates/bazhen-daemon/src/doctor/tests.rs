@@ -470,7 +470,7 @@ fn says_a_server_is_unread_where_its_reading_is_refused_or_late() {
     let refused = Peers::with(crate::peer::READ, |_, _| Err(bazhen_peer::Refused::Endless));
     let late = Peers::with(Duration::from_millis(10), |socket, accepted| {
         std::thread::sleep(Duration::from_millis(200));
-        bazhen_peer::of(socket, accepted.at, accepted.connector)
+        bazhen_access::testing::peer_of(socket, accepted)
     });
     let said = runtime().block_on(async {
         (
