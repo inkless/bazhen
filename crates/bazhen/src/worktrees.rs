@@ -68,18 +68,63 @@ fn takes(p: &Parsed, sub: &str, own: &[&str], words: usize) -> Step<()> {
 }
 
 fn list(p: &Parsed, daemon: &Daemon, out: &mut Out) -> Step<String> {
-    takes(p, "list", &[], 2)?;
+    takes(p, "list", &["all"], 2)?;
+    let only = if p.has("all") { None } else { here()? };
+    let (path, whose) = match only {
+        Some(shared) => {
+            let shared = encode_uri_component(&shared);
+            let path = format!("/v1/worktrees?repository={shared}");
+            (path, "this repository's worktrees")
+        }
+        None => ("/v1/worktrees".to_owned(), "each worktree"),
+    };
     // It may take seconds, for as long as an origin takes to answer.
-    out.err("Looking at each worktree, and asking its origin what main has…");
-    let listed: WorktreesResponse = daemon.get("/v1/worktrees", GIT)?;
+    out.err(&format!(
+        "Looking at {whose}, and asking its origin what main has…"
+    ));
+    let listed: WorktreesResponse = daemon.get(&path, GIT)?;
     if p.has("json") {
         return pretty(&listed);
     }
-    if listed.worktrees.is_empty() {
-        return Ok("no worktrees".to_owned());
+    let mut lines: Vec<_> = listed.worktrees.iter().map(line).collect();
+    let more = if lines.is_empty() { "" } else { " more" };
+    let elsewhere = match listed.others {
+        0 => None,
+        1 => Some("another repository"),
+        _ => Some("other repositories"),
+    };
+    if lines.is_empty() {
+        let of = elsewhere.map_or("", |_| " of this repository");
+        lines.push(format!("no worktrees{of}"));
     }
-    let lines: Vec<_> = listed.worktrees.iter().map(line).collect();
+    if let Some(elsewhere) = elsewhere {
+        let others = listed.others;
+        lines.push(format!(
+            "{others}{more} in {elsewhere}: bazhen worktrees --all"
+        ));
+    }
     Ok(lines.join("\n"))
+}
+
+/// The folder the worktrees of the repository this runs in share, or none where it runs in none.
+fn here() -> Step<Option<String>> {
+    let untold = |why: String| {
+        Stop::Refused(format!(
+            "which repository this is can't be told: {why}; --all lists every worktree"
+        ))
+    };
+    let at = std::env::current_dir().map_err(|err| untold(err.to_string()))?;
+    let shared = to_its_end(git().shared_by(&at.to_string_lossy()));
+    shared.map_err(|err| untold(err.to_string()))
+}
+
+/// Git run in this process, not the daemon: the repository's own config can name programs git runs,
+/// and those are then its caller's to run.
+fn git() -> Git {
+    Git::new(Arc::new(Plain::new(std::env::vars_os())), |work| {
+        work();
+        Box::pin(std::future::ready(()))
+    })
 }
 
 fn line(worktree: &ListedWorktree) -> String {
@@ -93,8 +138,7 @@ fn line(worktree: &ListedWorktree) -> String {
     format!("{name}  {folder}{branch}  {stays}")
 }
 
-/// Makes the worktree in this process, not the daemon: the repository's own config can name programs
-/// git runs, and those are then its caller's to run.
+/// Makes the worktree in this process, as [`git`] says why.
 fn create(p: &Parsed, daemon: &Daemon) -> Step<String> {
     takes(p, "create", &["task"], 3)?;
     let folder = need(p.word(2), "the repository's folder")?;
@@ -107,13 +151,9 @@ fn create(p: &Parsed, daemon: &Daemon) -> Step<String> {
         None => own_task(p, daemon)?,
     };
     let WorktreesRoot { folder: root } = daemon.get("/v1/worktrees/root", CALL)?;
-    let git = Git::new(Arc::new(Plain::new(std::env::vars_os())), |work| {
-        work();
-        Box::pin(std::future::ready(()))
-    });
     let at =
         std::fs::canonicalize(folder).map_err(|err| Stop::Refused(format!("{folder}: {err}")))?;
-    let made = to_its_end(git.beside(&root, &task, &at.to_string_lossy()));
+    let made = to_its_end(git().beside(&root, &task, &at.to_string_lossy()));
     let (folder, notice) = made.map_err(|err| Stop::Refused(err.to_string()))?;
     if p.has("json") {
         return pretty(&json!({ "folder": folder, "notice": notice }));

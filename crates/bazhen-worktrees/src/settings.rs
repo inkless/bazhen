@@ -101,6 +101,27 @@ impl Owner {
 }
 
 impl Git {
+    /// The [`Owner::shared`] of the repository `cwd` is in, or none for a folder in none.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Git`].
+    pub async fn shared_by(&self, cwd: &str) -> Result<Option<String>, Error> {
+        let args = ["rev-parse", "--git-common-dir"];
+        let shared = match self.git(cwd, &args, ASK).await {
+            Ok(shared) => shared,
+            Err(Error::Git { why, .. }) if why.contains("not a git repository") => return Ok(None),
+            Err(err) => return Err(err),
+        };
+        // Git may say it from `cwd`.
+        let shared = std::fs::canonicalize(Path::new(cwd).join(shared));
+        let shared = shared.map_err(|err| failed(&args, err.to_string()))?;
+        match shared.into_os_string().into_string() {
+            Ok(shared) => Ok(Some(shared)),
+            Err(_) => Err(failed(&args, "its folder's name isn't UTF-8".to_owned())),
+        }
+    }
+
     /// The first setting `owner` has of its own that isn't known to be harmless, or none.
     ///
     /// # Errors

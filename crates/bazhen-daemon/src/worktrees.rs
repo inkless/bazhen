@@ -339,6 +339,7 @@ pub(crate) mod held {
         last: &'static str,
         now: AtomicUsize,
         most: AtomicUsize,
+        ran: std::sync::Mutex<Vec<Vec<String>>>,
     }
 
     struct SlowRun(Arc<Slow>, Plain);
@@ -349,6 +350,7 @@ pub(crate) mod held {
                 last,
                 now: AtomicUsize::new(0),
                 most: AtomicUsize::new(0),
+                ran: std::sync::Mutex::default(),
             })
         }
 
@@ -359,6 +361,11 @@ pub(crate) mod held {
         /// The most that went on at once.
         pub(crate) fn most(&self) -> usize {
             self.most.load(Ordering::Relaxed)
+        }
+
+        /// The words of each run since this was last asked.
+        pub(crate) fn ran(&self) -> Vec<Vec<String>> {
+            std::mem::take(&mut *self.ran.lock().unwrap())
         }
     }
 
@@ -380,6 +387,7 @@ pub(crate) mod held {
         ) -> BoxFuture<'a, Result<Output, RunError>> {
             Box::pin(async move {
                 let Self(slow, plain) = self;
+                slow.ran.lock().unwrap().push(argv.to_vec());
                 let now = slow.now.fetch_add(1, Ordering::Relaxed) + 1;
                 slow.most.fetch_max(now, Ordering::Relaxed);
                 let last = argv.iter().any(|word| word.contains(slow.last));
