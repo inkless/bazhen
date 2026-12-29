@@ -12,9 +12,9 @@ export default defineConfig({
   testDir: ".",
   testMatch: "gallery.spec.ts",
   // Each test is a group of its own, so CI's legs can deal the one spec out between them by
-  // --shard; each leg runs one worker, one browser in the run's memory cap.
+  // --shard. Two workers, each a browser of its own, which the run's memory cap holds.
   fullyParallel: true,
-  workers: 1,
+  workers: 2,
   // A story's one test loads it, takes its picture and runs axe, which on a loaded runner nears
   // Playwright's default of 30 s.
   timeout: 60_000,
