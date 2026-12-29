@@ -10,6 +10,7 @@ pub mod configs;
 pub mod content_debug;
 pub mod context;
 pub mod crate_deps;
+pub mod crate_lines;
 pub mod crate_names;
 pub mod decoder_fns;
 pub mod decoder_macros;
@@ -102,6 +103,10 @@ pub fn check(
     out.extend(sources.failures.iter().cloned());
     out.extend(attributes::failures(&sources, &lists.crates));
     out.extend(fn_length::failures(tree, &sources));
+    out.extend(crate_lines::failures(
+        &sources,
+        &lists.crates.crate_lines_max,
+    ));
     out.extend(socket_flags::failures(&sources));
     out.extend(macros::failures(
         tree,
