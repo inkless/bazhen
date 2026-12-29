@@ -13,6 +13,8 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use bazhen_harness::{BoxFuture, ChannelPort, Harness, Output, RunError, RunPort, ServerId};
+use bazhen_host_guard::scope::under_user_manager;
+use bazhen_host_guard::{Ended, run_kept};
 use bazhen_protocol::agents::HarnessId;
 use bazhen_protocol::daemon::{
     AgentShell, AgentsSettings, AskedShell, CapturedEnv, Codex, ConfigFile, DoctorResponse,
@@ -23,6 +25,7 @@ use bazhen_protocol::edge::edge;
 use bazhen_protocol::ids::AgentId;
 use bazhen_protocol::nullable::Nullable;
 use bazhen_protocol::record::Record;
+use tokio::process::Command;
 
 use crate::budget::Counts;
 use crate::callers::{Caller, caller_of};
@@ -55,6 +58,56 @@ pub(crate) struct Settled {
     /// later show finds the notifier missing. Whether they are on is for the settings in force to
     /// say.
     pub(crate) notifications: Notifications,
+    /// How doctor learns what a logout ends.
+    pub(crate) logout: Logout,
+}
+
+/// The most `loginctl` is waited for. It answers in milliseconds, and doctor is asked by a person.
+const LINGER_WITHIN: Duration = Duration::from_millis(500);
+
+/// Where doctor learns what a logout ends: whose processes the daemon is among, and whether that
+/// user's lingers. Each is asked anew for each doctor, as lingering can be turned on and off while
+/// the daemon runs.
+#[derive(Debug, Clone)]
+pub(crate) struct Logout {
+    pub(crate) uid: u32,
+    /// The file that names the daemon's cgroup.
+    pub(crate) cgroup: PathBuf,
+    /// The command `loginctl` is, before its arguments.
+    pub(crate) loginctl: Vec<String>,
+}
+
+impl Logout {
+    pub(crate) fn of(uid: u32) -> Self {
+        Self {
+            uid,
+            cgroup: "/proc/self/cgroup".into(),
+            loginctl: vec!["loginctl".to_owned()],
+        }
+    }
+
+    /// Whether lingering is on for the user whose systemd manager the daemon runs under. None where
+    /// it runs under none, as on macOS or from an ssh login, and then nothing is asked; and none
+    /// where `loginctl` isn't there, fails, is late or says something else.
+    async fn lingering(&self) -> Option<bool> {
+        let cgroup = tokio::fs::read(&self.cgroup).await.ok()?;
+        if !under_user_manager(&cgroup, self.uid) {
+            return None;
+        }
+        let (program, words) = self.loginctl.split_first()?;
+        let mut command = Command::new(program);
+        command
+            .args(words)
+            .arg("show-user")
+            .arg(self.uid.to_string())
+            .args(["--property=Linger", "--value"]);
+        let ran = run_kept(command, LINGER_WITHIN).await.ok()?;
+        match (&ran.ended, ran.stdout()) {
+            (Ended::Exited(status), b"yes\n") if status.success() => Some(true),
+            (Ended::Exited(status), b"no\n") if status.success() => Some(false),
+            _ => None,
+        }
+    }
 }
 
 /// The environment the daemon captured, as doctor shows it: at start, then as each `bazhen env
@@ -244,6 +297,7 @@ pub(crate) struct Settings<'a> {
     pub(crate) hook: Option<&'a InstalledHook>,
     /// Whether this start found a desktop notifier.
     pub(crate) notifies: bool,
+    pub(crate) logout: Logout,
 }
 
 /// The hook client agents run beside this daemon: the copy of `bazhen-hook` this start
@@ -307,6 +361,7 @@ impl Settled {
             notifications: Notifications {
                 desktop: settings.notifies,
             },
+            logout: settings.logout,
         }
     }
 }
@@ -627,7 +682,8 @@ pub(crate) async fn doctor(
     };
     (settled.web.app, settled.web.app_refused) = app;
     let agent = caller_of(caller).is_some();
-    let codex = codex(&shared, agent).await;
+    let (codex, lingering) =
+        futures_util::future::join(codex(&shared, agent), settled.logout.lingering()).await;
     settled.config.found = now.found;
     settled.notifications.desktop &= now.desktop_notifications;
     let launchers = Some(now.launchers.listed(&started))
@@ -652,6 +708,7 @@ pub(crate) async fn doctor(
         socket: settled.socket,
         env,
         launchers,
+        lingering,
     };
     axum::Json(answer).into_response()
 }

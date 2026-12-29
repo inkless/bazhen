@@ -573,6 +573,9 @@
       ],
       "type": "object"
     },
+    "lingering": {
+      "type": "boolean"
+    },
     "notifications": {
       "properties": {
         "desktop": {

@@ -409,6 +409,14 @@ fn in_terminal_scope_by(pid: Pid, read: impl Fn(&str) -> Option<Vec<u8>>) -> Opt
     cgroup_of(&text).map(is_terminal_scope)
 }
 
+/// Whether a process whose `/proc/<pid>/cgroup` reads `text` runs under the systemd manager of the
+/// user `uid`, so that it ends when that manager does, as it can once the user has logged out.
+#[must_use]
+pub fn under_user_manager(text: &[u8], uid: u32) -> bool {
+    let manager = format!("user@{uid}.service");
+    cgroup_of(text).is_some_and(|path| path.split('/').any(|part| part == manager))
+}
+
 #[cfg(test)]
 mod tests {
     use std::ffi::{OsStr, OsString};
@@ -423,7 +431,7 @@ mod tests {
         ProbeDeps, ProbeReading, Scoped, Step, TERMINALS_SLICE, TerminalCaps,
         delegating_probe_script, delegation, in_terminal_scope_by, is_terminal_scope, mem_total,
         memory_max_refusal, parse_probe, probe_with, scope_args, swap_max_refusal, systemd_version,
-        terminal_scope,
+        terminal_scope, under_user_manager,
     };
 
     const GIB: u64 = 1 << 30;
@@ -1239,6 +1247,50 @@ mod tests {
         let pid = |raw| Pid::from_raw(raw).unwrap();
         assert_eq!(in_terminal_scope_by(pid(42), read), Some(true));
         assert_eq!(in_terminal_scope_by(pid(43), read), None);
+    }
+
+    #[test]
+    fn tells_what_runs_under_the_users_own_manager_from_a_login_session_and_look_alikes() {
+        let user = "/user.slice/user-1000.slice";
+        let terminal =
+            format!("bazhen.slice/{TERMINALS_SLICE}/bazhen-terminal-term_a-0f.scope/terminal");
+        for (cgroup, under) in [
+            (
+                format!("0::{user}/user@1000.service/app.slice/app-gnome-bazhen-4242.scope\n"),
+                true,
+            ),
+            (format!("0::{user}/user@1000.service/{terminal}\n"), true),
+            (
+                format!("1:name=systemd:/x\n0::{user}/user@1000.service/init.scope\n"),
+                true,
+            ),
+            (format!("0::{user}/session-c98.scope\n"), false),
+            (
+                "0::/user.slice/user-1001.slice/user@1001.service/app.slice/a.scope\n".to_owned(),
+                false,
+            ),
+            (
+                format!("0::{user}/session-3.scope/not-user@1000.service\n"),
+                false,
+            ),
+            (
+                format!("0::{user}/session-3.scope/user@1000.service.d\n"),
+                false,
+            ),
+            ("0::/system.slice/bazhen.service\n".to_owned(), false),
+            ("0::/\n".to_owned(), false),
+            (
+                format!("1:name=systemd:{user}/user@1000.service/init.scope\n"),
+                false,
+            ),
+            (String::new(), false),
+        ] {
+            assert_eq!(
+                under_user_manager(cgroup.as_bytes(), 1000),
+                under,
+                "{cgroup:?}"
+            );
+        }
     }
 
     #[test]

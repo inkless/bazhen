@@ -537,3 +537,116 @@ fn reads_the_server_again_for_an_agent_after_a_reading_that_couldn_t_tell() {
         (ToolCalls::Marked, 2)
     );
 }
+
+const UNDER_MANAGER: &str =
+    "0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-a.scope\n";
+
+/// What doctor learns of a daemon in `cgroup`, or where none can be read, with `loginctl` the shell
+/// `script`, whose arguments are loginctl's; and whether the script ran.
+fn lingering(cgroup: Option<&str>, script: &str) -> (Option<bool>, bool) {
+    let dir = TempDir::new("lingering");
+    let [named, ran] = ["cgroup", "ran"].map(|name| dir.path().join(name));
+    if let Some(cgroup) = cgroup {
+        std::fs::write(&named, cgroup).unwrap();
+    }
+    let script = format!(": > '{}'; {script}", ran.display());
+    let logout = Logout {
+        uid: 1000,
+        cgroup: named,
+        loginctl: ["/bin/sh", "-c", &script, "loginctl"]
+            .map(str::to_owned)
+            .to_vec(),
+    };
+    let said = runtime().block_on(logout.lingering());
+    (said, ran.exists())
+}
+
+#[test]
+fn asks_loginctl_whether_the_daemons_own_user_lingers_and_takes_its_yes_or_no() {
+    let asked = |answer: &str| {
+        let script =
+            format!(r#"[ "$*" = "show-user 1000 --property=Linger --value" ] && echo {answer}"#);
+        lingering(Some(UNDER_MANAGER), &script)
+    };
+    assert_eq!(
+        [asked("yes"), asked("no")],
+        [(Some(true), true), (Some(false), true)]
+    );
+}
+
+#[test]
+fn says_nothing_of_lingering_where_loginctl_fails_or_says_neither_yes_nor_no() {
+    let said = [
+        "echo no; exit 1",
+        "echo 'Failed to get user' >&2; exit 1",
+        "echo Linger=no",
+        "echo NO",
+        "echo maybe",
+        "printf 'no\\nyes\\n'",
+        "true",
+        "echo no",
+    ]
+    .map(|script| lingering(Some(UNDER_MANAGER), script));
+    let mut nothing = [(None, true); 8];
+    // The last, a plain answer, shows that the others were asked.
+    nothing[7] = (Some(false), true);
+    assert_eq!(said, nothing);
+}
+
+#[test]
+fn says_nothing_of_lingering_where_there_is_no_loginctl() {
+    let dir = TempDir::new("no-loginctl");
+    let cgroup = dir.path().join("cgroup");
+    std::fs::write(&cgroup, UNDER_MANAGER).unwrap();
+    let said = |loginctl: &[&str]| {
+        let logout = Logout {
+            uid: 1000,
+            cgroup: cgroup.clone(),
+            loginctl: loginctl.iter().map(|&word| word.to_owned()).collect(),
+        };
+        runtime().block_on(logout.lingering())
+    };
+    let missing = dir.path().join("loginctl").display().to_string();
+    assert_eq!(
+        (
+            said(&[&missing]),
+            said(&["/bin/echo", "yes"]),
+            said(&["/bin/sh", "-c", "echo yes"])
+        ),
+        (None, None, Some(true))
+    );
+}
+
+#[test]
+fn asks_loginctl_nothing_where_the_daemon_runs_under_no_manager_of_its_users() {
+    let session = "0::/user.slice/user-1000.slice/session-c98.scope\n";
+    let another = UNDER_MANAGER.replace("1000", "1001");
+    assert_eq!(
+        [
+            Some(UNDER_MANAGER),
+            Some(session),
+            Some(another.as_str()),
+            Some("0::/\n"),
+            None
+        ]
+        .map(|cgroup| lingering(cgroup, "echo no")),
+        [
+            (Some(false), true),
+            (None, false),
+            (None, false),
+            (None, false),
+            (None, false)
+        ]
+    );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn gives_up_on_a_loginctl_that_is_late_within_a_moment() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let start = std::time::Instant::now();
+    let late = lingering(Some(UNDER_MANAGER), "echo no; exec sleep 30");
+    let waited = start.elapsed();
+    assert_eq!(late, (None, true));
+    assert!(waited < Duration::from_secs(5), "{waited:?}");
+}

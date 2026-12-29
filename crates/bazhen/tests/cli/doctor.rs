@@ -517,6 +517,53 @@ fn says_how_holder_terminals_are_contained_with_each_cap_rounded_as_said() -> Re
     )
 }
 
+/// Said where Bazhen runs under the user's systemd manager alone: a daemon that runs elsewhere, one
+/// that couldn't tell and an older one leave the field out. A warning doesn't make doctor fail.
+#[test]
+fn says_what_a_logout_ends_only_where_the_daemon_says_whether_the_user_lingers() -> Res<()> {
+    let s = Scene::new()?;
+    let lines = |over: Value| -> Res<(i32, Vec<String>)> {
+        let ran = doctored(&s, over)?;
+        let said = ran
+            .stdout
+            .lines()
+            .skip_while(|l| !l.starts_with("agents.shell:"))
+            .skip(1)
+            .take_while(|l| !l.starts_with("environment:"))
+            .map(str::to_owned)
+            .collect();
+        Ok((ran.code, said))
+    };
+    let off = lines(json!({ "lingering": false }))?;
+    let on = lines(json!({ "lingering": true }))?;
+    let unsaid = lines(json!({}))?;
+    assert_eq!(
+        [off, on, unsaid],
+        [
+            (
+                0,
+                vec![
+                    "logout: ends Bazhen, your agents and your shells, about 10 seconds after your \
+                     last one"
+                        .to_owned(),
+                    "  warning: to keep them running, turn on lingering for your account: \
+                     `loginctl enable-linger`. To turn it off again: `loginctl disable-linger`"
+                        .to_owned(),
+                ]
+            ),
+            (
+                0,
+                vec![
+                    "logout: Bazhen, your agents and your shells keep running (lingering is on)"
+                        .to_owned()
+                ]
+            ),
+            (0, vec![]),
+        ]
+    );
+    Ok(())
+}
+
 #[test]
 fn counts_holder_terminals_outside_a_scope_saying_to_restart_them_only_when_scopes_are_made()
 -> Res<()> {

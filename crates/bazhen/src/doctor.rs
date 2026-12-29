@@ -139,8 +139,26 @@ pub(crate) fn lines(d: &DoctorResponse, macos: bool) -> Vec<String> {
         let holders = d.holder.as_ref().map_or(&[][..], |h| h.holders.as_slice());
         out.extend(containment_lines(c, holders));
     }
+    out.extend(d.lingering.into_iter().flat_map(logout_lines));
     out.extend(environment_lines(&d.env));
     out
+}
+
+/// What a logout ends of a Bazhen that runs under the user's systemd manager, and how to change it
+/// where it ends all. Bazhen never does: lingering counts for the whole account.
+fn logout_lines(lingering: bool) -> Vec<String> {
+    if lingering {
+        return vec![
+            "logout: Bazhen, your agents and your shells keep running (lingering is on)".to_owned(),
+        ];
+    }
+    vec![
+        "logout: ends Bazhen, your agents and your shells, about 10 seconds after your last one"
+            .to_owned(),
+        "  warning: to keep them running, turn on lingering for your account: \
+         `loginctl enable-linger`. To turn it off again: `loginctl disable-linger`"
+            .to_owned(),
+    ]
 }
 
 /// What agents start from: when and where it was taken, and what was removed, by count alone.

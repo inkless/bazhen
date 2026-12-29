@@ -151,7 +151,8 @@ On Linux with a systemd user manager, each holder starts in a transient scope of
 `bazhen-terminal-<terminal>-<random>.scope`, in `bazhen-terminals.slice` (under `bazhen.slice`).
 Everything the terminal runs is in that scope, outside the cgroup of the app that ran
 `bazhen start` and of the daemon. So closing that app, or an OOM in it, leaves terminals running,
-and a runaway in one terminal can't take memory from the rest.
+and a runaway in one terminal can't take memory from the rest. A logout can end them all: see
+[What a logout ends](terminals.md#what-a-logout-ends).
 
 - **Caps.** `terminals.memory_max` caps each terminal's program (default `50%` of RAM), and
   `terminals.total_memory_max` caps the slice they share (default `80%`). Each is bytes with an

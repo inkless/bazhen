@@ -1490,6 +1490,15 @@ mod tests {
         Shared::new(&"f".repeat(64), Stop::default(), store.clone())
     }
 
+    /// A daemon that runs under no systemd manager, whatever this test runs under.
+    fn nowhere() -> crate::doctor::Logout {
+        crate::doctor::Logout {
+            uid: 1000,
+            cgroup: "/nowhere/cgroup".into(),
+            loginctl: Vec::new(),
+        }
+    }
+
     fn faked(startup: &Startup) -> Runner {
         use crate::budget::tests::{Machine, roomy};
         let captured = crate::env::capture(
@@ -1511,6 +1520,7 @@ mod tests {
             live: live.clone(),
             hook: None,
             notifies: true,
+            logout: nowhere(),
         });
         let budget = crate::budget::Budget::new(
             3,
@@ -2285,6 +2295,44 @@ mod tests {
     }
 
     #[test]
+    fn says_in_doctor_whether_the_user_lingers_as_the_system_says_it_each_time() {
+        let home = TempDir::new("doctor-lingering");
+        let startup = startup(home.path());
+        let path = home.path().join("bazhen.db");
+        let (store, thread) =
+            crate::writer::start(bazhen_store::Store::open(&path).unwrap(), &path).unwrap();
+        let [cgroup, says] = ["cgroup", "says"].map(|name| home.path().join(name));
+        let mut shared = doctored(&startup, &store, &crate::terminals::fake::Fake::default());
+        let mut settled = shared.doctor.as_deref().unwrap().clone();
+        settled.logout = crate::doctor::Logout {
+            uid: 1000,
+            cgroup: cgroup.clone(),
+            loginctl: ["/bin/sh", "-c", r#"cat "$0""#, &says.to_string_lossy()]
+                .map(str::to_owned)
+                .to_vec(),
+        };
+        shared.doctor = Some(Arc::new(settled));
+        let session = "/user.slice/user-1000.slice/session-3.scope";
+        let manager = "/user.slice/user-1000.slice/user@1000.service/app.slice/app-a.scope";
+        let said = [(manager, "no"), (manager, "yes"), (session, "no")].map(|(within, answer)| {
+            std::fs::write(&cgroup, format!("0::{within}\n")).unwrap();
+            std::fs::write(&says, format!("{answer}\n")).unwrap();
+            let state = axum::extract::State(shared.clone());
+            let (status, doctor) = runtime().block_on(answered(crate::doctor::doctor(state, None)));
+            (status, doctor.get("lingering").cloned())
+        });
+        thread.finish();
+        assert_eq!(
+            said,
+            [
+                (200, Some(serde_json::json!(false))),
+                (200, Some(serde_json::json!(true))),
+                (200, None),
+            ]
+        );
+    }
+
+    #[test]
     fn shows_an_agent_the_launchers_too_and_finds_their_commands_where_a_refresh_says() {
         let home = TempDir::new("doctor-launchers");
         let startup = startup(home.path());
@@ -2312,6 +2360,7 @@ mod tests {
             }),
             hook: None,
             notifies: false,
+            logout: nowhere(),
         })));
         let (bin, _) = a_bazhen_in(home.path());
         let sent = serde_json::json!({ "env": { "PATH": bin.to_string_lossy() } }).to_string();
@@ -2556,6 +2605,7 @@ mod tests {
             live: Live::new(InForce::default()),
             hook: None,
             notifies: false,
+            logout: nowhere(),
         })));
         let device =
             bazhen_protocol::ids::DeviceId::parse("dev_0190a7b2c3d47e8f9a0b1c2d3e4f5a6b").unwrap();

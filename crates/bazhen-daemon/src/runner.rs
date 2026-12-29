@@ -138,6 +138,7 @@ pub(crate) async fn holders(startup: &Startup) -> Result<Runner, Refused> {
         live: live.clone(),
         hook: hook.as_ref(),
         notifies: notifier.is_some(),
+        logout: doctor::Logout::of(startup.uid),
     });
     Ok(Runner {
         commands: Arc::new(Commands::new(captured.env.clone())),
