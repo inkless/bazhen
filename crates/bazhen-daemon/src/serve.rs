@@ -888,7 +888,8 @@ async fn run_on(
              one without following a link: {err}"
         ),
     }
-    shared.streams = crate::stream::on_holders(store, streaming, &watched.shells, tracker, stop);
+    shared.streams =
+        crate::stream::route::Streams::on_holders(store, streaming, &watched.shells, tracker, stop);
     // A harness that takes mail by push runs a command of its own to hand it over.
     shared.push = Some(crate::mail::PushTo(
         Arc::clone(&commands) as Arc<dyn bazhen_harness::RunPort>

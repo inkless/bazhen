@@ -923,7 +923,7 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   nothing of its own"""
 "crates/bazhen-daemon/src/serve.rs::run_on" = """\
   hands the runner, holder runtime and all, to shells, and starts the mail drain; reads no bytes"""
-"crates/bazhen-daemon/src/stream.rs::on_holders" = """\
+"crates/bazhen-daemon/src/stream/route.rs::Streams::on_holders" = """\
   builds the hub over the holder runtime it is given; reads no bytes"""
 "crates/bazhen-daemon/src/stream/holder.rs::HolderStreams::new" = """\
   keeps the store and the HolderRuntime it is given; reads no bytes"""
