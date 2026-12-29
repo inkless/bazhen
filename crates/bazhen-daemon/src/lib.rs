@@ -80,6 +80,7 @@ mod titles;
 mod tokens;
 mod turns;
 mod unanswered;
+mod updates;
 mod views;
 mod waits;
 mod web;

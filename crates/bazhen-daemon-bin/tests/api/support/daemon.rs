@@ -394,6 +394,9 @@ impl Daemon {
         std::os::unix::fs::symlink(&self.cli, link)?;
         [self.port] = port::free()?;
         self.by_cli = true;
+        // Where nothing listens: an install of a release's version would ask GitHub for a newer one.
+        self.env
+            .push(("HTTPS_PROXY".to_owned(), "http://127.0.0.1:9".to_owned()));
         self.login_env(&[])?;
         Ok(self)
     }

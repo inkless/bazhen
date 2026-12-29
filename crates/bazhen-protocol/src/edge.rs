@@ -20,6 +20,7 @@ use crate::away::computer_name;
 use crate::computers::{ChangeComputerRequest, ConnectComputerRequest, NameComputerRequest};
 use crate::daemon::{COMPUTER_NAME_MAX, EnvRefreshRequest};
 use crate::ids::kind::Task;
+use crate::latest::Released;
 use crate::mail::{
     AnswerAttentionRequest, DismissAttentionRequest, HookAck, HookRequest,
     MESSAGE_WAIT_MAX_MESSAGES, MESSAGE_WAIT_MAX_MS, ReplyAttentionRequest, ResendAttentionRequest,
@@ -45,6 +46,7 @@ use crate::text::{
     task_note_text, title_safe, trim,
 };
 use crate::theme::{ChooseColoursRequest, ChooseThemeRequest, PageLookRequest};
+use crate::updates::{CloseUpdateRequest, SwitchLookRequest};
 use crate::views::ReopenNeedRequest;
 use crate::waits::WaitRequest;
 use crate::worktrees::RemoveWorktreeRequest;
@@ -778,6 +780,22 @@ fn calls_a_computer(name: &str) -> Result<(), Refused> {
 
 impl EdgeCheck for SwitchApproverRequest {
     fn checked(self) -> Result<Self, Refused> {
+        Ok(self)
+    }
+}
+
+impl EdgeCheck for SwitchLookRequest {
+    fn checked(self) -> Result<Self, Refused> {
+        Ok(self)
+    }
+}
+
+impl EdgeCheck for CloseUpdateRequest {
+    fn checked(self) -> Result<Self, Refused> {
+        holds(
+            Released::parse(&self.version).is_some(),
+            "version is a release's, as 0.3.0 or 0.3.0-beta.2",
+        )?;
         Ok(self)
     }
 }

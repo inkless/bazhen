@@ -59,12 +59,16 @@ use crate::terminals::TerminalScreen;
 use crate::theme::{ChooseColoursRequest, ChooseThemeRequest, PageLookRequest, ThemeResponse};
 use crate::time::TIMESTAMP_PATTERN;
 use crate::told::AgentToldResponse;
+use crate::updates::{
+    CloseUpdateRequest, CloseUpdateResponse, SwitchLookRequest, SwitchLookResponse,
+};
 use crate::views::{
     AgentArgs, AgentListArgs, AgentListView, AgentNamesArgs, AgentNamesView, AgentPage,
     ComputersArgs, ComputersView, ConfigArgs, ConfigView, KeysArgs, KeysView, NeedsYouArgs,
     NeedsYouView, PluginsArgs, PluginsView, ProgramsArgs, ProgramsView, RecentFoldersArgs,
     RecentFoldersView, ReopenNeedRequest, ReopenNeedResponse, ShellArgs, ShellListArgs,
-    ShellListView, ShellPage, ThemeArgs, ThemeView, ViewClientFrame, ViewResponse, ViewServerFrame,
+    ShellListView, ShellPage, ThemeArgs, ThemeView, UpdatesArgs, UpdatesView, ViewClientFrame,
+    ViewResponse, ViewServerFrame,
 };
 use crate::waits::{WaitRequest, WaitResponse};
 use crate::worktrees::{
@@ -215,8 +219,9 @@ pub fn add_messages(generator: &mut SchemaGenerator) -> Result<Vec<String>, Stri
 }
 
 /// Adds the messages of what the human alone decides in Settings: which programs and plugins may run,
-/// which computers are connected to, and what this one is called.
-fn settings_messages(generator: &mut SchemaGenerator) -> [Schema; 10] {
+/// which computers are connected to, what this one is called, and whether a newer Bazhen is looked
+/// for.
+fn settings_messages(generator: &mut SchemaGenerator) -> [Schema; 14] {
     [
         generator.subschema_for::<ConfirmProgramRequest>(),
         generator.subschema_for::<ConnectComputerRequest>(),
@@ -224,6 +229,10 @@ fn settings_messages(generator: &mut SchemaGenerator) -> [Schema; 10] {
         generator.subschema_for::<NameComputerRequest>(),
         generator.subschema_for::<SwitchApproverRequest>(),
         generator.subschema_for::<SwitchApproverResponse>(),
+        generator.subschema_for::<SwitchLookRequest>(),
+        generator.subschema_for::<SwitchLookResponse>(),
+        generator.subschema_for::<CloseUpdateRequest>(),
+        generator.subschema_for::<CloseUpdateResponse>(),
         generator.subschema_for::<ProgramOffer>(),
         generator.subschema_for::<ConfirmPluginRequest>(),
         generator.subschema_for::<PluginOffer>(),
@@ -285,7 +294,7 @@ fn task_messages(generator: &mut SchemaGenerator) -> [Schema; 6] {
 }
 
 /// Adds the views' messages: each view's args and body, and the frames that carry them.
-fn view_messages(generator: &mut SchemaGenerator) -> [Schema; 29] {
+fn view_messages(generator: &mut SchemaGenerator) -> [Schema; 31] {
     [
         generator.subschema_for::<AgentArgs>(),
         generator.subschema_for::<AgentPage>(),
@@ -309,6 +318,8 @@ fn view_messages(generator: &mut SchemaGenerator) -> [Schema; 29] {
         generator.subschema_for::<ShellPage>(),
         generator.subschema_for::<ThemeArgs>(),
         generator.subschema_for::<ThemeView>(),
+        generator.subschema_for::<UpdatesArgs>(),
+        generator.subschema_for::<UpdatesView>(),
         generator.subschema_for::<ShellListArgs>(),
         generator.subschema_for::<ShellListView>(),
         generator.subschema_for::<NeedsYouArgs>(),
@@ -819,6 +830,8 @@ pub fn verdict(name: &str, body: &[u8]) -> Option<Result<serde_json::Value, Stri
         "ChangeComputerRequest" => given(edge::<ChangeComputerRequest>(body)),
         "NameComputerRequest" => given(edge::<NameComputerRequest>(body)),
         "SwitchApproverRequest" => given(edge::<SwitchApproverRequest>(body)),
+        "SwitchLookRequest" => given(edge::<SwitchLookRequest>(body)),
+        "CloseUpdateRequest" => given(edge::<CloseUpdateRequest>(body)),
         "DismissNoticeRequest" => given(edge::<DismissNoticeRequest>(body)),
         "ReopenNeedRequest" => given(edge::<ReopenNeedRequest>(body)),
         "EscalateRequest" => given(edge::<EscalateRequest>(body)),

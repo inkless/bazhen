@@ -75,12 +75,16 @@ use bazhen_protocol::theme::{
 };
 use bazhen_protocol::time::timestamp_ms;
 use bazhen_protocol::told::AgentToldResponse;
+use bazhen_protocol::updates::{
+    CloseUpdateRequest, CloseUpdateResponse, SwitchLookRequest, SwitchLookResponse,
+};
 use bazhen_protocol::views::{
     AgentArgs, AgentListArgs, AgentListView, AgentNamesArgs, AgentNamesView, AgentPage,
     ComputersArgs, ComputersView, ConfigArgs, ConfigView, KeysArgs, KeysView, NeedsYouArgs,
     NeedsYouView, PluginsArgs, PluginsView, ProgramsArgs, ProgramsView, RecentFoldersArgs,
     RecentFoldersView, ReopenNeedRequest, ReopenNeedResponse, ShellArgs, ShellListArgs,
-    ShellListView, ShellPage, ThemeArgs, ThemeView, ViewClientFrame, ViewResponse, ViewServerFrame,
+    ShellListView, ShellPage, ThemeArgs, ThemeView, UpdatesArgs, UpdatesView, ViewClientFrame,
+    ViewResponse, ViewServerFrame,
 };
 use bazhen_protocol::waits::{AgentCondition, ShellCondition, WaitRequest, WaitResponse};
 use bazhen_protocol::wire;
@@ -416,6 +420,16 @@ const MESSAGES: &[(&str, RoundTrip)] = &[
         "SwitchApproverResponse",
         round_trips::<SwitchApproverResponse>,
     ),
+    (
+        "SwitchLookRequest",
+        round_trips_at_edge::<SwitchLookRequest>,
+    ),
+    ("SwitchLookResponse", round_trips::<SwitchLookResponse>),
+    (
+        "CloseUpdateRequest",
+        round_trips_at_edge::<CloseUpdateRequest>,
+    ),
+    ("CloseUpdateResponse", round_trips::<CloseUpdateResponse>),
     ("ProgramOffer", round_trips::<ProgramOffer>),
     ("TryProgramResponse", round_trips::<TryProgramResponse>),
     (
@@ -573,6 +587,8 @@ const MESSAGES: &[(&str, RoundTrip)] = &[
     ("KeysView", round_trips::<KeysView>),
     ("ThemeArgs", round_trips::<ThemeArgs>),
     ("ThemeView", round_trips::<ThemeView>),
+    ("UpdatesArgs", round_trips::<UpdatesArgs>),
+    ("UpdatesView", round_trips::<UpdatesView>),
     ("ComputersResponse", round_trips::<ComputersResponse>),
     ("ConfigArgs", round_trips::<ConfigArgs>),
     ("ConfigView", round_trips::<ConfigView>),

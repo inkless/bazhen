@@ -33,9 +33,13 @@ const ITS = join(home, ".local/");
 export const display = process.env["DISPLAY"] ?? "";
 const user = userInfo().username;
 
+// Where nothing listens: a release's version would ask GitHub for a newer one.
+const HTTPS_PROXY = "http://127.0.0.1:9";
+
 /** What a program started from the person's desktop has, and nothing of the caller's. */
 export const DESKTOP: Readonly<Record<string, string>> = {
   HOME: home,
+  HTTPS_PROXY,
   LOGNAME: user,
   USER: user,
   ...(isMac
@@ -330,7 +334,7 @@ exec sleep 600
 `,
   );
   chmodSync(join(home, "bin/claude"), 0o755);
-  const login = `PATH="$HOME/bin:$HOME/.local/bin:$PATH"\nexport PATH\necho "sum $((40 + 2))"\n`;
+  const login = `export HTTPS_PROXY=${HTTPS_PROXY}\nPATH="$HOME/bin:$HOME/.local/bin:$PATH"\nexport PATH\necho "sum $((40 + 2))"\n`;
   for (const file of [".bashrc", ".bash_profile", ".zshrc"]) writeFileSync(join(home, file), login);
 }
 

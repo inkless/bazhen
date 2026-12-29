@@ -87,6 +87,8 @@ bazhen tasks create --launch claude-code \
 - Agents run as you, with your files and sign-ins. Bazhen keeps an agent from answering its own
   permission requests, but it isn't a sandbox: [what it checks, and what gets past
   it](docs/who-is-calling.md).
+- An installed Bazhen asks GitHub once a day whether there is a newer one. GitHub sees your internet
+  address and the time, and nothing else of yours. [Settings turns it off](docs/configuration.md#updates).
 
 ## Read more
 

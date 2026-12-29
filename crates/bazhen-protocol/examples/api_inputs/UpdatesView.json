@@ -1,0 +1,86 @@
+[
+  {
+    "name": "a newer version",
+    "wire": {
+      "fields": {
+        "looking": "on",
+        "newer": {
+          "version": "0.3.0",
+          "date": "2027-02-14",
+          "news": ["Update Bazhen with one press.", "Agents start twice as fast."],
+          "command": "brew upgrade bazhen",
+          "page": "https://github.com/inkless/bazhen/releases/tag/v0.3.0",
+          "closed": false
+        }
+      },
+      "lists": {}
+    }
+  },
+  {
+    "name": "one with no command, whose line was closed",
+    "wire": {
+      "fields": {
+        "looking": "on",
+        "newer": {
+          "version": "0.3.0",
+          "date": "2027-02-14",
+          "news": [],
+          "command": null,
+          "page": "https://github.com/inkless/bazhen/releases/tag/v0.3.0",
+          "closed": true
+        }
+      },
+      "lists": {}
+    }
+  },
+  {
+    "name": "a newer version, with a field no version defines in each of its objects",
+    "wire": {
+      "fields": {
+        "looking": "on",
+        "newer": {
+          "version": "0.3.0",
+          "date": "2027-02-14",
+          "news": ["Update Bazhen with one press.", "Agents start twice as fast."],
+          "command": "brew upgrade bazhen",
+          "page": "https://github.com/inkless/bazhen/releases/tag/v0.3.0",
+          "closed": false,
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
+      "lists": {
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "turned off in Settings",
+    "wire": {
+      "fields": {
+        "looking": "off",
+        "newer": null
+      },
+      "lists": {}
+    }
+  },
+  {
+    "name": "a daemon that never looks",
+    "wire": {
+      "fields": {
+        "looking": "never",
+        "newer": null
+      },
+      "lists": {}
+    }
+  }
+]

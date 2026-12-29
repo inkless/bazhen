@@ -58,7 +58,10 @@ EOF
 chmod +x "$work/stand-in/claude"
 
 # A person's own shell, started as they would have it, with nothing of the caller's Bazhen.
+# The proxy is where nothing listens: a release's version would ask GitHub for a newer one.
+nowhere=HTTPS_PROXY=http://127.0.0.1:9
 cat >"$work/home/.bashrc" <<EOF
+export $nowhere
 PATH="$work/stand-in:$folder:\$PATH"
 export PATH
 echo "sum \$((40 + 2))"
@@ -67,7 +70,7 @@ cp "$work/home/.bashrc" "$work/home/.bash_profile"
 cp "$work/home/.bashrc" "$work/home/.zshrc"
 case "$(uname -s)" in Darwin) shell=/bin/zsh ;; *) shell=/bin/bash ;; esac
 bz() {
-  env -i HOME="$work/home" USER="$(id -un)" LOGNAME="$(id -un)" SHELL="$shell" LANG=C.UTF-8 \
+  env -i "$nowhere" HOME="$work/home" USER="$(id -un)" LOGNAME="$(id -un)" SHELL="$shell" LANG=C.UTF-8 \
     TERM=xterm-256color PATH="$work/stand-in:$folder:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin" \
     bazhen "$@"
 }

@@ -1,0 +1,10 @@
+{
+  "$id": "Looking",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "enum": [
+    "never",
+    "off",
+    "on"
+  ],
+  "type": "string"
+}

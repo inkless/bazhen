@@ -157,6 +157,8 @@ pub(crate) struct Shared {
     pub(crate) views: Arc<crate::views::Views>,
     /// The lines to other computers that stand.
     pub(crate) lines: crate::away::Lines,
+    /// The daily look for a newer Bazhen.
+    pub(crate) updates: Arc<crate::updates::Updates>,
 }
 
 impl Shared {
@@ -209,6 +211,7 @@ impl Shared {
             presence: Arc::default(),
             views: Arc::default(),
             lines: crate::away::Lines::default(),
+            updates: Arc::default(),
             layer_waits: crate::layer::WaitKinds::default(),
             agent_open: Arc::from([]),
         }
@@ -297,6 +300,12 @@ impl Shared {
     /// The same, reading and running the human's `plugins`.
     pub(crate) fn with_plugins(mut self, plugins: crate::plugins::Plugins) -> Self {
         self.plugins = Arc::new(plugins);
+        self
+    }
+
+    /// The same, looking for a newer Bazhen as `updates` may.
+    pub(crate) fn with_updates(mut self, updates: crate::updates::Updates) -> Self {
+        self.updates = Arc::new(updates);
         self
     }
 
@@ -783,6 +792,8 @@ impl Listed {
             .http_only("/computers/{id}/change", post(computers::change))
             .http_only("/computers/{id}/disconnect", post(computers::disconnect))
             .http_only("/computers/{id}/retry", post(computers::retry))
+            .http_only("/updates/look", post(crate::updates::routes::switch))
+            .http_only("/updates/close", post(crate::updates::routes::close))
     }
 
     fn route(mut self, path: &'static str, reach: Reach, route: MethodRouter<Shared>) -> Self {
@@ -2203,6 +2214,8 @@ mod tests {
                 "/computers/{id}/change",
                 "/computers/{id}/disconnect",
                 "/computers/{id}/retry",
+                "/updates/look",
+                "/updates/close",
                 "/config/reload",
                 "/daemon/env/ask",
             ]

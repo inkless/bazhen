@@ -556,6 +556,10 @@ pub struct DoctorResponse {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(with = "bool"))]
     pub lingering: Option<bool>,
+    /// The daily look for a newer Bazhen. Absent where the daemon never looks, and from an older one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "crate::updates::Updates"))]
+    pub updates: Option<crate::updates::Updates>,
 }
 
 /// `POST /v1/daemon/env`: the environment of the shell running `bazhen env refresh`, of which the

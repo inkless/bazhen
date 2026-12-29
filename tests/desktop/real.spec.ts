@@ -74,6 +74,9 @@ const theAppsFiles = (files: string[], lines: string[]) =>
       lines.some((line) => file.includes(line)),
   );
 
+// Where nothing listens: an install of a release's version would ask GitHub for a newer one.
+const HTTPS_PROXY = "http://127.0.0.1:9";
+
 /** The person at this computer, whose app brings Bazhen's own programs along. */
 class Person {
   readonly home: string;
@@ -92,7 +95,7 @@ class Person {
 
   /** Has their login files end with `lines`. */
   logsIn(lines: string): void {
-    const path = `PATH="${this.home}/.local/bin:${this.home}/bin:$PATH"\nexport PATH\n`;
+    const path = `PATH="${this.home}/.local/bin:${this.home}/bin:$PATH"\nexport PATH\nexport HTTPS_PROXY=${HTTPS_PROXY}\n`;
     for (const file of [".bash_profile", ".bashrc"]) {
       writeFileSync(join(this.home, file), path + lines);
     }
@@ -142,6 +145,7 @@ class Person {
   get #env() {
     return {
       HOME: this.home,
+      HTTPS_PROXY,
       LANG: "C.UTF-8",
       PATH: `${this.home}/bin:/usr/local/bin:/usr/bin:/bin`,
       SHELL: "/bin/bash",

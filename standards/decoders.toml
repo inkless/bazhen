@@ -125,6 +125,7 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 # must call the function.
 [FUZZED_DECODERS]
 "crates/bazhen-protocol/src/remote/printed.rs::Printed::take" = "printed"
+"crates/bazhen-protocol/src/latest.rs::Latest::read" = "latest"
 "crates/bazhen-client/src/framing.rs::reply_end" = "framing"
 "crates/bazhen-client/src/framing.rs::Framing::end_of" = "framing"
 "crates/bazhen-client/src/framing.rs::is_truncated" = "framing"
@@ -259,6 +260,20 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   runs a query of the store it is given off the writer's thread, and reads no bytes"""
 "crates/bazhen-store/src/devices.rs::Reads::device_by_key" = """\
   finds the row of a key proof::check read, which the proof target fuzzes: SQLite compares it whole"""
+"crates/bazhen-store/src/updates.rs::Reads::updates" = """\
+  hands the file it kept to Latest::read, which the protocol's latest target fuzzes, and reads the \
+  other columns as text"""
+"crates/bazhen-daemon/src/updates/ask.rs::Source::ask" = """\
+  hands the file to Latest::read, which the protocol's latest target fuzzes; decodes nothing itself"""
+"crates/bazhen-daemon/src/updates/ask.rs::answer" = """\
+  reads the status and the address that curl writes last on its stderr, as text; the file it hands on \
+  unread"""
+"crates/bazhen-daemon/src/updates/routes.rs::switch" = """\
+  hands its body to bazhen_protocol::edge::edge for SwitchLookRequest, which the protocol's edge \
+  target fuzzes; decodes nothing itself"""
+"crates/bazhen-daemon/src/updates/routes.rs::close" = """\
+  hands its body to bazhen_protocol::edge::edge for CloseUpdateRequest, which the protocol's edge \
+  target fuzzes; decodes nothing itself"""
 "crates/bazhen-store/src/devices.rs::Store::pair_device" = """\
   stores a key proof::check read, which the proof target fuzzes, and reads nothing of it"""
 "crates/bazhen-fs-trust/src/lib.rs::Writers::of_user" = """\

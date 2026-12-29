@@ -15,6 +15,7 @@ mod pass;
 pub(crate) mod plugins;
 mod programs;
 pub(crate) mod route;
+mod updates;
 
 use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -26,7 +27,7 @@ use bazhen_protocol::views::{
     CONFIG, ComputersArgs, ConfigArgs, JsonObject, KEYS, KeysArgs, NEEDS_YOU, NeedsYouArgs,
     PLUGINS, PROGRAMS, PluginsArgs, ProgramsArgs, RECENT_FOLDERS, RecentFoldersArgs, SHELL,
     SHELL_LIST, ShellArgs, ShellListArgs, THEME, ThemeArgs, ThemeFields, ThemeLists, ThemeView,
-    ViewBody,
+    UPDATES, UpdatesArgs, ViewBody,
 };
 use bazhen_store::{AgentSources, AgentView, Kinds, Owner, Reader, Reads, ViewError, ViewerClass};
 use serde::Serialize;
@@ -176,6 +177,11 @@ const CORE: &[Spec] = &[
         args: canonical::<ThemeArgs>,
         build: Build::Core(theme),
     },
+    Spec {
+        name: UPDATES,
+        args: canonical::<UpdatesArgs>,
+        build: Build::Core(updates::build),
+    },
 ];
 
 /// What a builder reads besides the store: what the hooks hold for each open item, the event
@@ -194,6 +200,7 @@ pub(crate) struct Inputs {
     shells: Option<Arc<crate::shells::Shells>>,
     agents: Option<Arc<crate::agents::Agents>>,
     files: Option<Arc<crate::files::Tree>>,
+    updates: Arc<crate::updates::Updates>,
 }
 
 /// The inputs by what they are, not what they hold.
@@ -220,6 +227,7 @@ impl Inputs {
             shells: None,
             agents: None,
             files: None,
+            updates: Arc::default(),
         }
     }
 
@@ -238,6 +246,7 @@ impl Inputs {
             shells: shared.shells.clone(),
             agents: shared.agents.clone(),
             files: shared.files.clone(),
+            updates: Arc::clone(&shared.updates),
         }
     }
 }
