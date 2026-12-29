@@ -17,7 +17,6 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { getAppImageTools } from "app-builder-lib/out/toolsets/linux.js";
 import type { Arch } from "electron-builder";
 import { APP_ID } from "../apps/electron/src/app-id.ts";
 import { launcherEntry } from "../apps/electron/src/install/entry.ts";
@@ -45,6 +44,8 @@ export function layOut(app: string, stage: string): void {
 
 /** Packs the app in `app` as the AppImage `to`, by way of `stage`, for a processor of kind `arch`. */
 export async function appImage(app: string, stage: string, to: string, arch: Arch): Promise<void> {
+  // Only here: it changes the lines that Node says an error or a test is at, for all that is loaded.
+  const { getAppImageTools } = await import("app-builder-lib/out/toolsets/linux.js");
   const { mksquashfs, runtime } = await getAppImageTools(TOOLS, arch);
   const head = readFileSync(runtime);
   rmSync(stage, { recursive: true, force: true });
