@@ -105,7 +105,8 @@ says otherwise. The workflow the core still holds is listed so it can only leave
   aside the tables a layer owns.
 
 `make check` holds both lists to the merge base with main: they lose entries and never gain one,
-and they end empty. `WORKFLOW_FREE` takes an item whose name only looks like workflow, such as a
+and they end empty. A name that moves with its code from one core crate to another moves in the
+list too, one gain for one loss. `WORKFLOW_FREE` takes an item whose name only looks like workflow, such as a
 tokio `tasks` field, with why. It is keyed by the item (`Type.field`, `Enum::Variant`), never by
 a word, and it may grow; the check prints each entry main doesn't hold, for review.
 `WORKFLOW_RENAMED` exists for renames only: it lets a new name take the place of an old one that

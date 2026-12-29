@@ -539,6 +539,47 @@ tasks = { columns = ["task_id"], why = "why" }
         );
     }
 
+    /// The core's crates a, b and c, each with the names its list now holds.
+    fn across<'a>(named: &[(&'a str, &'a [&'a str])]) -> Given<'a> {
+        Given {
+            core: &["a", "b", "c"],
+            named: named.to_vec(),
+            ..given(&[], &[])
+        }
+    }
+
+    #[test]
+    fn takes_a_name_that_moves_to_another_crate_of_the_core() {
+        let moved = across(&[("a", &["Task", "bank_dir"]), ("b", &["bank"])]);
+        assert_eq!(found(Ok(BASE), &moved), Vec::<String>::new());
+    }
+
+    #[test]
+    fn refuses_a_name_no_core_crate_gives_up_for_it() {
+        let kept = across(&[("a", &["Task", "bank", "bank_dir"]), ("b", &["bank"])]);
+        let twice = across(&[
+            ("a", &["Task", "bank_dir"]),
+            ("b", &["bank"]),
+            ("c", &["bank"]),
+        ]);
+        let mut renamed = across(&[("a", &["Task", "bank_dir", "notebook"]), ("b", &["bank"])]);
+        renamed.renamed = &[("a", "notebook", "bank")];
+        let mut outside = across(&[("b", &["bank"])]);
+        outside.core = &["b", "c"];
+        outside.outside = &["a"];
+        let refused = [kept, twice, renamed, outside].map(|lists| found(Ok(BASE), &lists));
+        let adds = |to: &str| format!("WORKFLOW_NAMED adds bank to {to}, which");
+        for (found, to) in refused
+            .iter()
+            .zip([&["b"][..], &["b", "c"], &["b"], &["b"]])
+        {
+            assert_eq!(found.len(), to.len(), "{found:#?}");
+            for (message, to) in found.iter().zip(to) {
+                assert!(message.contains(&adds(to)), "{message}");
+            }
+        }
+    }
+
     #[test]
     fn refuses_a_table_or_a_column_main_didnt_list() {
         let mut lists = given(&["Task", "bank", "bank_dir"], &[]);
