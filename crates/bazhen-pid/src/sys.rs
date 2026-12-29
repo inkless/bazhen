@@ -279,7 +279,7 @@ pub(crate) fn open_descriptors(open: &mut [Listed]) -> usize {
     usize::try_from(wrote).unwrap_or(0) / size_of::<Listed>()
 }
 
-/// None: Linux has no such call, and nothing the daemon starts there needs it.
+/// None: Linux has no such call, so a child there goes through every number.
 #[cfg(target_os = "linux")]
 pub(crate) fn open_descriptors(_open: &mut [Listed]) -> usize {
     0

@@ -21,7 +21,7 @@ import { type ShownPage, askShown } from "./menu-asks.ts";
 import { type Other, openOther } from "./other.ts";
 import { askedBy } from "./own-page.ts";
 import { type OwnView, ownView } from "./own-view.ts";
-import { openHome } from "./page.ts";
+import { type Here, openHome } from "./page.ts";
 import { keyOf, placeOf } from "./places.ts";
 import type { Picked } from "./platform.ts";
 import { type Pushes, pushes } from "./pushes.ts";
@@ -68,10 +68,10 @@ export interface Opened {
 }
 
 /**
- * Opens the window onto the page of the daemon on `socket`, the person's own, whose id is `uid`,
- * and beside it onto those of the other computers the person added, one at a time.
+ * Opens the window onto the page of this computer's Bazhen, and beside it onto those of the other
+ * computers the person added, one at a time.
  */
-export function openWindow(socket: string, uid: number, spellcheck: boolean): Opened {
+export function openWindow(here: Here): Opened {
   const data = app.getPath("userData");
   const ground = groundIn(join(data, "ground.json"));
   const computers = computersIn(join(data, "computers.json"));
@@ -109,7 +109,7 @@ export function openWindow(socket: string, uid: number, spellcheck: boolean): Op
     daemonId === home?.daemonId ? homeName() : seats.get(daemonId)?.kept.name;
 
   const homePage = openHome(
-    { socket, uid, spellcheck },
+    here,
     {
       found(found) {
         const isNews = found.name !== home?.name;
@@ -370,7 +370,7 @@ export function openWindow(socket: string, uid: number, spellcheck: boolean): Op
     const isCurrent = () => seats.get(id) === made;
     openOther(
       kept,
-      { appName: homeName, world, spellcheck },
+      { appName: homeName, world, spellcheck: here.spellcheck },
       {
         keeps(computer) {
           made.kept = computer;

@@ -48,6 +48,8 @@ p { margin: 0; color: ${colour("muted")}; }
   padding: 0 12px; border: 1px solid var(--line, color-mix(in srgb, currentColor 16%, transparent));
   border-radius: 8px; background: none; color: inherit; font: var(--label); text-decoration: none; }
 .button:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
+.button.primary { border-color: ${colour("text")}; background: ${colour("text")}; color: ${colour("bg")}; }
+.button.primary:hover { border-color: ${colour("secondary")}; background: ${colour("secondary")}; }
 :focus-visible { outline: 1.5px solid light-dark(oklch(0.6 0.01 118), oklch(0.56 0.012 250));
   outline-offset: 1px; }`;
 

@@ -2,11 +2,14 @@
 //! what the CLI says when that daemon isn't running, may be stuck, or refuses.
 
 use std::fs;
+use std::os::fd::AsRawFd as _;
 use std::os::unix::fs::{PermissionsExt as _, symlink};
+use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use bazhen::bazhen_protocol::{agents, daemon, notices, waits};
+use rustix::io::{FdFlags, fcntl_dupfd_cloexec, fcntl_setfd};
 use serde_json::json;
 use sha2::{Digest as _, Sha256};
 
@@ -518,6 +521,32 @@ fn start_with_login_env_runs_the_daemons_program_with_none_of_the_desktop_apps_v
     let plain = s.run_of(&binary, &["start"], &apps)?;
     let has = |name: &&str| plain.stdout.contains(*name);
     assert!(left.iter().all(has), "{}", plain.stdout);
+    Ok(())
+}
+
+/// Electron leaves what it has open to its children, and the daemon runs on once the app has quit.
+#[test]
+fn start_with_login_env_hands_the_daemons_program_no_file_or_socket_the_app_has_open() -> Res<()> {
+    let s = Scene::new()?;
+    let binary = cli_beside(&s.root.join("bin"), Some("#!/bin/sh\nls /dev/fd\n"))?;
+    // Numbers no shell and no `ls` uses for itself, open to children as Electron's are.
+    let (ours, _theirs) = UnixStream::pair()?;
+    let file = fcntl_dupfd_cloexec(fs::File::open(&binary)?, 100)?;
+    let socket = fcntl_dupfd_cloexec(&ours, 200)?;
+    for fd in [&file, &socket] {
+        fcntl_setfd(fd, FdFlags::empty())?;
+    }
+    let apps = [&file, &socket].map(|fd| fd.as_raw_fd().to_string());
+    let has = |args: &[&str]| -> Res<Vec<bool>> {
+        let ran = s.run_of(&binary, args, &[])?;
+        assert_eq!((ran.code, ran.stderr.as_str()), (0, ""));
+        let open: Vec<&str> = ran.stdout.lines().collect();
+        assert!(open.contains(&"0"), "{open:?}");
+        Ok(apps.iter().map(|fd| open.contains(&fd.as_str())).collect())
+    };
+    // A plain start hands on all it has.
+    assert_eq!(has(&["start"])?, [true, true]);
+    assert_eq!(has(&["start", "--login-env"])?, [false, false]);
     Ok(())
 }
 

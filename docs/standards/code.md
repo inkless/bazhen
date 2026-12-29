@@ -49,9 +49,12 @@ Each layer has one job:
   (`Reflect.apply`, a seam object, an export), or the module loaded other than by a static `import`
   (`require`, `import()`, a re-export), is an error. A child's stdio streams are sockets this
   process holds, and one that fails with no `error` listener ends it, so product source starts no
-  async child process, but for one: `apps/electron/src/remote/ssh.ts` runs the person's own ssh,
-  which has to stay up beside the app. It starts nothing else, hears the errors of the child and of
-  each stream, and ends it by closing its input.
+  async child process, but for two modules, which start nothing else and hear the errors of the
+  child and of each stream. `apps/electron/src/remote/ssh.ts` runs the person's own ssh, which has to
+  stay up beside the app, and ends it by closing its input. `apps/electron/src/starting.ts` runs
+  `bazhen start --login-env` and `bazhen --version`, by the program's whole path: a start may take
+  two minutes and more, for which the app's windows would stand still. Nothing ends that one: it
+  has no time limit, and no other module gets hold of it.
 - `packages/web-ui` is the design system: the tokens, the stylesheets and the one wrapper of each
   widget, for any web app. It imports none.
 - `apps/web` is the web client, in layered folders (`docs/app-architecture.md` §2): it talks to the

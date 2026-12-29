@@ -228,10 +228,16 @@ const STORAGES = ["localStorage", "sessionStorage"];
 /** The one module of the web that reaches the browser's storage. */
 export const DEVICE_STORAGE = "apps/web/src/host/device-storage.ts";
 /**
- * The one product module that starts an async child process: the person's own ssh, which holds the
- * desktop app's line to another computer for as long as it stands. It hears every stream's error.
+ * The two product modules that start an async child process. Each hears every stream's error.
+ * The first runs the person's own ssh, which holds the desktop app's line to another computer for as
+ * long as it stands.
  */
 export const RUNS_SSH = "apps/electron/src/remote/ssh.ts";
+/**
+ * The second has `bazhen` start Bazhen. A start takes up to two minutes and more, as a login shell
+ * is asked and a large store opened, and the app's windows stand still while main waits for a child.
+ */
+export const RUNS_BAZHEN = "apps/electron/src/starting.ts";
 
 /** The web's source: what the page runs, its app's and its design system's. */
 const WEB_SOURCES = ["apps/web/src", "packages/web-ui/src"];
@@ -552,7 +558,7 @@ function overrides(): Override[] {
       files: ["**/*.test.ts", "**/*.test.tsx", "**/testing/**"],
       rules: { "bazhen/stdio-guard": "off" },
     },
-    { files: [RUNS_SSH], rules: { "bazhen/stdio-guard": "off" } },
+    { files: [RUNS_SSH, RUNS_BAZHEN], rules: { "bazhen/stdio-guard": "off" } },
     // Icons are drawn in one component: no other code in the web app makes an svg of its own.
     {
       files: WEB_SOURCES.flatMap((dir) => [`${dir}/**/*.ts`, `${dir}/**/*.tsx`]),

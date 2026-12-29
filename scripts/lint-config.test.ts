@@ -90,10 +90,16 @@ const ruled = (value: string) =>
   config.overrides.filter((o) => o.rules["bazhen/stdio-guard"] === value).flatMap((o) => o.files);
 
 describe("the ban on async child processes", () => {
-  it("is on for all product source, and lifts for no file of it but the app's own ssh", () => {
+  it("is on for all product source, and lifts for no file of it but the app's own ssh and its start of Bazhen", () => {
     expect([ruled("error"), ruled("off")]).toEqual([
       ["apps/*/src/**", "packages/*/src/**"],
-      ["**/*.test.ts", "**/*.test.tsx", "**/testing/**", "apps/electron/src/remote/ssh.ts"],
+      [
+        "**/*.test.ts",
+        "**/*.test.tsx",
+        "**/testing/**",
+        "apps/electron/src/remote/ssh.ts",
+        "apps/electron/src/starting.ts",
+      ],
     ]);
   });
 });

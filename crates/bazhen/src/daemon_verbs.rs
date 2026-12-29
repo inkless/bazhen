@@ -41,7 +41,8 @@ const LOGIN_ENV: &str = "login-env";
 /// Runs the daemon's own start-up, which detaches it and reports whether it came up: the
 /// `bazhen-daemon` beside this binary, which finds its holder, hook and web build from where it is.
 /// For the desktop app, which has no terminal's environment, the daemon's program is run without what
-/// the app and its package added to its own, and looks for the home as a terminal would.
+/// the app and its package added to its own and without the files the app has open, and looks for the
+/// home as a terminal would.
 pub(crate) fn start(p: &Parsed, usage: &str, out: &mut Out) -> Exit {
     if !p.has(LOGIN_ENV) {
         return run_daemon("start", "bazhen start", p, out);
@@ -60,6 +61,9 @@ pub(crate) fn start(p: &Parsed, usage: &str, out: &mut Out) -> Exit {
         .args(["start", "--login-env"])
         .env_clear()
         .envs(without_the_apps(std::env::vars_os().collect()));
+    // Electron leaves its files open to its children: its connection to the screen, its caches and
+    // their locks. The daemon would hold them for as long as it runs.
+    bazhen_pid::keeps_only_its_own(&mut daemon);
     exits_as(&mut daemon, command, out)
 }
 

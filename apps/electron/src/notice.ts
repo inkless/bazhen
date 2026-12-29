@@ -3,7 +3,7 @@ import { asking, escaped, isOwn, ownPage } from "./own-page.ts";
 /** Why Bazhen's page isn't shown. */
 export type Says = "absent" | "older" | "newer" | "stopped" | "stopping";
 
-interface Notice {
+export interface Notice {
   readonly says: string;
   /** What to do, a command each on a line of its own. */
   readonly how: string;
@@ -51,10 +51,12 @@ pre { width: fit-content; margin: 8px 0 16px; padding: 4px 10px; border-radius: 
   font: 13px/1.5 ui-monospace, monospace; }
 nav { margin-top: 16px; }`;
 
-const page = ({ says, how }: Notice) => ownPage(`<main>\n<h1>${says}</h1>\n${how}\n</main>`, STYLE);
+/** The address of a page of the app's own that says `notice`, drawn as all are, with `style` over it. */
+export const pageOf = ({ says, how }: Notice, style = ""): string =>
+  ownPage(`<main>\n<h1>${says}</h1>\n${how}\n</main>`, STYLE + style);
 
 /** What the person who asked to add or edit a computer finds in the notice in that dialog's place. */
-const NEEDS_BAZHEN = "<p>Computers are added and edited in its Settings.</p>";
+export const NEEDS_BAZHEN = "<p>Computers are added and edited in its Settings.</p>";
 
 /**
  * The address of the app's own page for `what`, which holds no script. `isAwaited` where the person
@@ -62,7 +64,7 @@ const NEEDS_BAZHEN = "<p>Computers are added and edited in its Settings.</p>";
  */
 export function noticePage(what: Says, isAwaited = false): string {
   const { says, how } = NOTICES[what];
-  return page({ says, how: isAwaited ? `${how}\n${NEEDS_BAZHEN}` : how });
+  return pageOf({ says, how: isAwaited ? `${how}\n${NEEDS_BAZHEN}` : how });
 }
 
 /** Why the page of another computer isn't shown. */
@@ -73,27 +75,28 @@ export type OtherSays =
   | { readonly kind: "stopped"; readonly why: string; readonly isRemoved: boolean }
   | { readonly kind: "page"; readonly what: "stopped" | "stopping" };
 
-const link = (to: string, says: string) =>
-  `<nav><a class="button" href="${asking(to)}">${says}</a></nav>`;
+/** A button that asks the app to do `to`, filled where it is its page's `primary` one. */
+export const link = (to: string, says: string, kind: "" | "primary" = ""): string =>
+  `<nav><a class="button ${kind}" href="${asking(to)}">${says}</a></nav>`;
 
 /** The address of the app's own page for the computer called `name`. */
 export function otherNoticePage(name: string, what: OtherSays): string {
   const called = escaped(name);
-  if (what.kind === "page") return page(NOTICES[what.what]);
-  if (what.kind === "connecting") return page({ says: `Connecting to ${called}…`, how: "" });
+  if (what.kind === "page") return pageOf(NOTICES[what.what]);
+  if (what.kind === "connecting") return pageOf({ says: `Connecting to ${called}…`, how: "" });
   const why = `<p>${escaped(what.why)}</p>`;
   if (what.kind === "away") {
-    return page({
+    return pageOf({
       says: `${called} can't be reached.`,
       how: `${why}\n<p>It is tried again by itself.</p>\n${link("again", "Try now")}`,
     });
   }
   return what.isRemoved
-    ? page({
+    ? pageOf({
         says: `This app was removed on ${called}.`,
         how: `${why}\n${link("renew", "Add it again")}`,
       })
-    : page({ says: `${called} can't be opened.`, how: `${why}\n${link("again", "Try again")}` });
+    : pageOf({ says: `${called} can't be opened.`, how: `${why}\n${link("again", "Try again")}` });
 }
 
 /** Whether `url` is a notice of ours. */

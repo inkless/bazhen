@@ -44,7 +44,8 @@ pub fn leads_a_session(command: &mut std::process::Command) {
 /// closed as it execs, one another thread was only just opening included. macOS's std and mio open
 /// a pipe or a socket first and mark it as not for children in a second call, and a child started
 /// in between would hold a copy for as long as it runs. Nobody waits for another's start for this,
-/// however long that takes.
+/// however long that takes. And on every system a program that was itself started with files of
+/// another's hands them on, as the desktop app's do to the `bazhen` it starts.
 pub fn keeps_only_its_own(command: &mut std::process::Command) {
     sys::keeps_only_its_own(command, sys::open_descriptors);
 }

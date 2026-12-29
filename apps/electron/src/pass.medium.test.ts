@@ -32,7 +32,13 @@ async function beside(instead?: { status: number; body: string }) {
   });
   servers.push(own);
   await new Promise<void>((resolve) => own.listen(socket, resolve));
-  return { daemon, pass: passFrom(socket, () => daemon.time) };
+  return {
+    daemon,
+    pass: passFrom(
+      () => socket,
+      () => daemon.time,
+    ),
+  };
 }
 const ASK = "POST /v1/pass/desktop";
 

@@ -273,20 +273,28 @@ daemon shows none: the desktop app alone does.
 
 ## 6. The desktop app
 
-**Today** `apps/electron` is a window onto a daemon that already runs, on Linux and on a Mac, and
-the rest of this section is _(planned)_. It is a main process, and a preload for this computer's
-page alone, which takes and gives nothing but the list of computers:
+**Today** `apps/electron` is a window onto the daemon, which it can put on the computer and start, on
+Linux and on a Mac, and what this section says beyond that is _(planned)_ where it is marked so. It is
+a main process, and a preload for this computer's page alone, which takes and gives nothing but the
+list of computers:
 
-- It finds the daemon by its Unix socket, at the default place alone, and only a socket that is the
-  person's own. `/v1/health` over it names the page (`page`), whatever its port, and says the version
+- It finds the daemon by its Unix socket, at the default place or where a start of its own said, and
+  only a socket that is the person's own. `/v1/health` over it names the page (`page`), whatever its port, and says the version
   of what the app needs of a daemon (`v`). The two may be one version apart; further apart, the window
   says which is older, by the rule for other computers too
   ([remote.md](remote.md#the-desktop-app-on-another-computer)). The app tries no
   port, and neither shows nor keeps an address. It asks every two seconds, so it opens Bazhen once
   it runs, and goes along to another port, where it opens the same route.
-- When nothing answers on the socket it says that Bazhen isn't running on this computer and how to
-  start it, and does nothing else. A page that was open stays for ten seconds first, longer than a
-  restart takes. It doesn't start the daemon, nor ask the port to prove itself.
+- When nothing answers on the socket as the app is opened, it starts the install of its own. Without
+  one it offers to set Bazhen up, where it carries the programs, and else says how to start it. Once
+  open it starts nothing by itself: people and scripts stop and start Bazhen meanwhile. It then says
+  that Bazhen isn't running, with a button that starts it (`opening.ts`). A page that was open stays
+  for ten seconds first, longer than a restart takes. It doesn't ask the port to prove itself.
+- A start that fails is tried once more by itself, since of two starts at once the daemon lets one
+  win, and the second try finds the winner. The window shows what a start says as it says it. It goes
+  on looking on the socket behind a failure, so a daemon that comes up late is opened too.
+- What these pages offer is a link of theirs, taken only while the view holds a page of the app's own,
+  and only if that page offers it (`own-page.ts`, `setup-page.ts`). Bazhen's page can press none.
 - When the page's process ends, the window says so and opens the page once more; if that one soon
   ends too, the notice stands. On stock Ubuntu a page that crashes likely stays on screen, frozen,
   for some seconds first, while the system's crash handler has it: seen in CI, the reason not proven.
@@ -376,22 +384,34 @@ where the suite's desktop has no keyboard, whether the page has the keys as the 
 whether the desktop gives the window the focus when the app is started again.
 
 **The desktop app is the install.** One download per platform carries Electron and the four
-programs: `bazhen-daemon`, `bazhen-holder`, `bazhen` and `bazhen-hook`. The app installs them into
-a stable per-user place by content hash, so nothing runs from an AppImage's mount and an update
-never rewrites a running program. On first run, asking first, it links `bazhen` onto the login
-shell's PATH from a directory the user owns, leaving an existing `bazhen` alone unless asked;
-`bazhen-hook` stays off PATH, since the daemon hands hooks its own copy.
+programs: `bazhen-daemon`, `bazhen-holder`, `bazhen` and `bazhen-hook` _(planned; an app built by
+`make desktop-app` carries none, and so offers no set-up)_. It looks for them in `bazhen/` in its
+resources, with `install.json` and `licences.txt`, and Bazhen never runs from there: an AppImage's
+mount goes as the app ends. Once the person asks for it (`programs.ts`):
+
+- They are copied to `~/.local/share/bazhen-app/<version>.new`, compared, and renamed to `<version>`, so a
+  version is there whole or not at all. The place is the same whatever `XDG_DATA_HOME` says, which the
+  app may not know. The same version with other files in it gives way to the new one.
+- `current` beside the versions is a link to the one in use, turned in one step. A start goes by the
+  version's own folder, never by that link: the daemon finds its holder and hook beside the program that
+  was started, and the link may lead elsewhere by then.
+- `~/.local/bin/bazhen` leads through `current`, unless the person unticks its box. Anything else of
+  that name stays. `bazhen-hook` stays off PATH, since the daemon hands hooks its own copy.
+- What a set-up that was cut short leaves is mended by the next, and cleared away at the next start.
 
 **One home.** An app opened from the Dock or a launcher has the GUI's environment, not the
 login shell's, and where Bazhen lives comes from the environment (`BAZHEN_HOME`, the XDG
 directories, `XDG_RUNTIME_DIR`, macOS's `TMPDIR`). So the app starts Bazhen with
-`bazhen start --login-env` _(the app doesn't yet; the command is there)_:
+`bazhen start --login-env` (`apps/electron/src/starting.ts`):
 
 - `bazhen` first takes out what the app and its package added (`crates/bazhen/src/app_env.rs`):
   `ELECTRON_*`, `CHROME_DESKTOP`, an AppImage's `APPDIR`, `APPIMAGE`, `ARGV0` and `OWD`, its folders
   in `PATH`, `XDG_DATA_DIRS`, `LD_LIBRARY_PATH` and `GSETTINGS_SCHEMA_DIR`, and three more where they
   hold what Electron sets. `NODE_OPTIONS` and the other `CHROME_*` are the person's, and stay. All
   that starts afterwards starts from there.
+- It hands on none of the files the app has open, which Electron leaves to its children: its connection
+  to the screen, its caches and their locks (`bazhen_pid::keeps_only_its_own`). The daemon would hold
+  them long after the app is gone. `bazhen` itself has them for as long as the start takes.
 - The daemon's program asks the login shell (`crates/bazhen-daemon/src/env/login.rs`), and takes from
   its answer where Bazhen's home is and the daemon's own `BAZHEN_*` settings. A value that isn't a
   full path is refused, as in a terminal. The start leaves its terminal first, if it has one: a
@@ -405,6 +425,8 @@ directories, `XDG_RUNTIME_DIR`, macOS's `TMPDIR`). So the app starts Bazhen with
   which a `BAZHEN_HOME` moves, the page's address, the data folder, whether Bazhen ran already, and
   why the shell gave no answer. Of a Bazhen that ran already it names no data folder, as two homes
   may share a socket.
+- The app goes by the exit code and that line, and shows what was said on stderr word for word. It sets
+  no time limit, and nothing in it can end the start, which goes on if the app is quit.
 
 "Look again" is `POST /v1/daemon/env/ask`, for a paired page and never an agent: the daemon asks the
 login shell again over what it was started in. Agents and shells started from then on have the
@@ -499,14 +521,15 @@ build it. Between two computers nobody checks that.
 `.github/workflows/archive.yml` builds and tries one on Linux, x86-64 and Arm, and on a Mac, for a
 change to the packaging and when started by hand. It keeps and uploads nothing.
 
-**Proving and starting the daemon** _(planned; today `/v1/health` names the page's address but
+**Proving the daemon** _(planned; today `/v1/health` names the page's address but
 carries no instance id)_. The app asks the daemon over its owner-only Unix socket for
 its port and an instance id, and loads the page only when `/v1/health` over TCP answers the same
 id, before every load, reload and navigation: while the daemon is down any process can listen on
-its port, and this keeps a stranger's page from the bridge and every key. If nothing answers, the
-app starts its installed daemon, detached and under the captured environment, so the daemon and
-its agents outlive the app. A daemon already running from a checkout is attached to, never
-restarted. Quitting the app stops nothing.
+its port, and this keeps a stranger's page from the bridge and every key.
+
+**The daemon outlives the app.** The app starts it detached and under the captured environment. One
+that runs already, whoever installed it, is attached to, never restarted. Quitting the app stops
+nothing.
 
 **The port** stays put, since the address keys the page's storage, pairing and links
 (`crates/bazhen-daemon/src/port.rs`). It is `BAZHEN_PORT`, else `daemon.port`, else the one kept in the

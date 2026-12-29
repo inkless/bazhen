@@ -142,6 +142,7 @@ dependencies = [
  "bazhen-json",
  "bazhen-opencode",
  "bazhen-panic",
+ "bazhen-pid",
  "bazhen-protocol",
  "bazhen-test-signal",
  "bazhen-testkit",

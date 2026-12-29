@@ -6,12 +6,14 @@ import { follow } from "./follow.ts";
 import { ASK, frameKeys } from "./frame-keys.ts";
 import { keysOf } from "./keys.ts";
 import { whereTo } from "./navigation.ts";
-import { type Says, noticePage, noticeSays } from "./notice.ts";
+import { noticePage, noticeSays } from "./notice.ts";
+import { type Bazhen, opening } from "./opening.ts";
 import { type Asked, askedBy, isOwn } from "./own-page.ts";
 import { ask } from "./ask.ts";
 import { isApi, passFrom, withPass } from "./pass.ts";
 import { type Clock, newest } from "./newest.ts";
 import { mayUse } from "./permissions.ts";
+import { stagePage, stageSays } from "./setup-page.ts";
 import { zoomedBy } from "./zoom.ts";
 
 /** Chromium's code for a load that another took over, or that a guard below stopped. */
@@ -248,17 +250,42 @@ export interface HomePage extends Pick<Bridge, "tell" | "open" | "drop"> {
   readonly endMessages: (daemonId: string) => Promise<void>;
   /** What the notice in the page's place says; null while Bazhen's page is there. */
   notice(): string | null;
-  /** Looks at once whether Bazhen runs. */
+  /** Looks at once whether Bazhen runs, and starts none. */
   again(): void;
 }
 
-/** The page of the daemon on `socket`, this computer's and the person's own, whose id is `uid`. */
+/** What this computer's page is opened with. */
+export interface Here {
+  /** Where the person's Bazhen answers unless a start of it says another place. */
+  readonly socket: string;
+  /** The person's own id. */
+  readonly uid: number;
+  readonly spellcheck: boolean;
+  readonly bazhen: Bazhen;
+}
+
+/** A page of the app's own in the place of Bazhen's. */
+interface Said {
+  /** Its address, `isAwaited` as in `noticePage`. */
+  page(isAwaited: boolean): string;
+  readonly says: string;
+  /** Hears what was pressed in it. */
+  pressed(what: string): void;
+}
+
+/** The page of this computer's Bazhen, or what stands in its place until one answers. */
 export function openHome(
-  { socket, uid, spellcheck }: { socket: string; uid: number; spellcheck: boolean },
+  { socket: usual, uid, spellcheck, bazhen }: Here,
   tells: HomeTells,
   asks: Asks,
 ): HomePage {
-  const pass = passFrom(socket, () => performance.now());
+  let socket = usual;
+  /** Grows as `socket` changes: what was found at the one before is of no use then. */
+  let turn = 0;
+  const pass = passFrom(
+    () => socket,
+    () => performance.now(),
+  );
   const { view, open, say, origin, hasPage } = pageView(
     {
       session: null,
@@ -269,19 +296,41 @@ export function openHome(
       pass: pass.held,
       refused: (at) => void pass.refused(at),
       failed: () => following.failed(),
-      stopped: () => following.stopped(),
+      stopped() {
+        if (!opener.showsAgain()) following.stopped();
+      },
       flooded: () => following.stopped(),
     },
-    // Its notices ask for nothing.
-    { ...tells, asked: () => undefined },
+    { ...tells, asked: ({ what }) => said?.pressed(what) },
   );
   const page = view.webContents;
   const bridge = bridgeTo(page, origin, asks, {
     isOld: () => tells.isOld(),
     after: (ms, run) => CLOCK.after(ms, run),
   });
-  /** The notice in the view; null while Bazhen's page is. */
-  let said: Says | null = null;
+  /** The page of the app's own in the view; null while Bazhen's is. */
+  let said: Said | null = null;
+  const put = (next: Said) => {
+    said = next;
+    // A start may end once the window has gone.
+    if (!page.isDestroyed()) say(next.page(bridge.isAwaited()));
+  };
+  const opener = opening({
+    ...bazhen,
+    show(stage) {
+      put({
+        page: (isAwaited) => stagePage(stage, isAwaited),
+        says: stageSays(stage),
+        pressed: (what) => opener.pressed(what),
+      });
+    },
+    runs(at) {
+      socket = at;
+      turn += 1;
+      following.left();
+      void look();
+    },
+  });
   const following = follow({
     now: () => performance.now(),
     open(at) {
@@ -289,8 +338,15 @@ export function openHome(
       open(at);
     },
     say(what) {
-      said = what;
-      say(noticePage(what, bridge.isAwaited()));
+      if (what === "absent") {
+        opener.absent();
+        return;
+      }
+      put({
+        page: (isAwaited) => noticePage(what, isAwaited),
+        says: noticeSays(what),
+        pressed: () => undefined,
+      });
     },
   });
   let isLooking = false;
@@ -299,26 +355,34 @@ export function openHome(
     if (isLooking) return;
     isLooking = true;
     clearTimeout(next);
+    const at = turn;
     const found = await findPage(socket, uid);
-    if (typeof found === "object") {
+    if (typeof found === "object" && at === turn) {
       tells.found(found);
       await pass.check(found.page);
     }
     isLooking = false;
     if (page.isDestroyed()) return;
-    following.found(found);
+    if (at !== turn) {
+      void look();
+      return;
+    }
+    if (!opener.isHeld()) {
+      if (found !== "absent") opener.answered();
+      following.found(found);
+    }
     next = setTimeout(() => void look(), LOOK_EVERY_MS);
   };
   void look();
   return {
     view,
     // Before the first look there is neither.
-    notice: () => (hasPage() ? null : noticeSays(said ?? "absent")),
+    notice: () => (hasPage() ? null : (said?.says ?? noticeSays("absent"))),
     again: () => void look(),
     tell: bridge.tell,
     open(what) {
       bridge.open(what);
-      if (said !== null) say(noticePage(said, true));
+      if (said !== null) say(said.page(true));
     },
     drop: bridge.drop,
     async endMessages(daemonId) {
