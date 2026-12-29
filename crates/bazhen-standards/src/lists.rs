@@ -68,6 +68,8 @@ pub struct CrateDeps {
     pub deps: Vec<String>,
     /// What the crate never takes, as the end of "It never takes".
     pub never: String,
+    /// The only crates that take it, where the entry names them; any may where it doesn't.
+    pub taken_by: Option<Vec<String>>,
 }
 
 #[derive(Debug, PartialEq, Eq, Deserialize)]

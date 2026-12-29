@@ -511,7 +511,8 @@ bazhen-xtask = "the repository's own commands, run as cargo xtask"
 
 # The crates split from the daemon by subject, each with every workspace crate it takes, and every
 # one of HEAVY_CRATES, but for what only its tests build; and the line it never crosses. A
-# dependency added or dropped fails until its entry says so (docs/standards/rust.md § Crates).
+# dependency added or dropped fails until its entry says so. Where taken_by names crates, only they
+# take it, but for their tests (docs/standards/rust.md § Crates).
 [CRATE_DEPS]
 bazhen-config.deps = [
   "bazhen-client",
@@ -523,6 +524,7 @@ bazhen-config.deps = [
   "bazhen-protocol",
   "tokio",
 ]
+bazhen-config.taken_by = ["bazhen-access", "bazhen-daemon"]
 bazhen-config.never = "a caller, a database, HTTP, a terminal or an agent: it says what is set, not who asks"
 bazhen-access.deps = [
   "axum",
@@ -538,6 +540,7 @@ bazhen-access.deps = [
   "tokio",
   "tower",
 ]
+bazhen-access.taken_by = ["bazhen-daemon"]
 bazhen-access.never = "a route, a terminal or an agent's life: it says who connects and whether they may, not what they ask for"
 
 # The most lines of Rust a crate may have under src/, tests and all: one rustc takes them at once, and

@@ -1,7 +1,7 @@
 //! The crates split from the daemon stay apart: each `CRATE_DEPS` lists takes from the workspace, and
 //! of `HEAVY_CRATES`, exactly what its entry names, so the line its entry says it never crosses
-//! holds until a reviewed change moves it (docs/standards/rust.md § Crates). A dev-dependency,
-//! which only its tests build, doesn't count.
+//! holds until a reviewed change moves it (docs/standards/rust.md § Crates). An entry may also name
+//! the only crates that take its crate. A dev-dependency, which only tests build, doesn't count.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -54,6 +54,39 @@ pub fn failures(
                 format!("CRATE_DEPS names {dep} for {name}, which doesn't take it. Drop it."),
             ));
         }
+        let Some(taken_by) = &entry.taken_by else {
+            continue;
+        };
+        let found: BTreeSet<&str> = meta
+            .packages
+            .iter()
+            .filter(|p| {
+                p.dependencies
+                    .iter()
+                    .any(|d| d.kind.as_deref() != Some("dev") && d.name == *name)
+            })
+            .map(|p| p.name.as_str())
+            .collect();
+        let named: BTreeSet<&str> = taken_by.iter().map(String::as_str).collect();
+        for taker in found.difference(&named) {
+            out.push(Finding::new(
+                "crate-deps.taker",
+                LIST,
+                format!(
+                    "{taker} takes {name}, which only {} may. Ask the daemon for what it knows \
+                     instead; if another crate has to take it, say so in the entry's taken_by \
+                     (docs/standards/rust.md § Crates).",
+                    taken_by.join(" and ")
+                ),
+            ));
+        }
+        for taker in named.difference(&found) {
+            out.push(Finding::new(
+                "crate-deps.taker-stale",
+                LIST,
+                format!("CRATE_DEPS says {taker} takes {name}, which it doesn't. Drop it."),
+            ));
+        }
     }
     out
 }
@@ -84,6 +117,7 @@ mod tests {
                 let entry = CrateDeps {
                     deps: deps.iter().map(|&d| d.to_owned()).collect(),
                     never: "a database".to_owned(),
+                    taken_by: None,
                 };
                 (name.to_owned(), entry)
             })
@@ -111,6 +145,46 @@ mod tests {
                 "settings takes tokio, which its CRATE_DEPS entry doesn't name",
                 "settings takes wire, which its CRATE_DEPS entry doesn't name",
                 "CRATE_DEPS names store for settings, which doesn't take it",
+            ]
+        );
+    }
+
+    #[test]
+    fn refuses_a_taker_an_entry_doesnt_name_and_one_that_doesnt_take_it_but_no_test_of_one() {
+        let workspace = meta(vec![
+            pkg("guard", vec![], vec![]),
+            pkg("daemon", vec![], vec![dep("guard", None)]),
+            pkg("work", vec![], vec![dep("guard", Some("build"))]),
+            pkg("program", vec![], vec![dep("guard", Some("dev"))]),
+        ]);
+        let found = |taken_by: Option<&[&str]>| -> Vec<String> {
+            let entry = CrateDeps {
+                deps: vec![],
+                never: "a route".to_owned(),
+                taken_by: taken_by.map(|names| names.iter().map(|&n| n.to_owned()).collect()),
+            };
+            failures(
+                &workspace,
+                &[],
+                &BTreeMap::from([("guard".to_owned(), entry)]),
+            )
+            .into_iter()
+            .map(|f| f.message.split(". ").next().unwrap_or_default().to_owned())
+            .collect()
+        };
+        assert_eq!(
+            [
+                found(None),
+                found(Some(&["daemon", "work"])),
+                found(Some(&["daemon", "program"])),
+            ],
+            [
+                vec![],
+                vec![],
+                vec![
+                    "work takes guard, which only daemon and program may".to_owned(),
+                    "CRATE_DEPS says program takes guard, which it doesn't".to_owned(),
+                ],
             ]
         );
     }

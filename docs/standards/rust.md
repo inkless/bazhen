@@ -90,7 +90,9 @@ reaches, so it needs an entry of its own: the daemon's crates go there, and the 
 
 **A crate split from the daemon stays apart.** `CRATE_DEPS` in `standards/crates.toml` names each
 workspace crate it takes, and each of `HEAVY_CRATES`, with the line it never crosses. `make check`
-holds the manifest to exactly that, so code that needs more goes in a crate above it.
+holds the manifest to exactly that, so code that needs more goes in a crate above it. An entry may
+also name, in `taken_by`, the only crates that take it, their tests aside: `bazhen-access` is the
+daemon's alone, and `bazhen-config`, which holds the person's environment, theirs alone.
 
 **A crate stays small enough for one compiler.** `CRATE_LINES_MAX` in `standards/crates.toml` gives
 the daemon the most lines of Rust it may have in its `src` directory, tests and all. `make check` counts them,
