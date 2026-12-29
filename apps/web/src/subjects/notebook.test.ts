@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { filesIn, folderOf, NOW } from "./notebook.fixture.ts";
-import { byAge, calledOf, newest, opensAt } from "./notebook.ts";
+import { calledOf, newest, opensAt } from "./notebook.ts";
 
 const YEARS = 60 * 24 * 365;
 const paths = (files: readonly { path: string }[]) => files.map(({ path }) => path);
@@ -58,45 +58,6 @@ describe("a folder's name", () => {
       { id: null, name: "larkspur" },
       { id: null, name: "tasks" },
       { id: null, name: "Notebook" },
-    ]);
-  });
-});
-
-describe("every file by age", () => {
-  it("has the newest first of any folder, with whose it is, and old versions after them all", () => {
-    const [copy] = filesIn("projects/larkspur", { "handoffs/2026-12-25.md": 0 });
-    const own = folderOf("larkspur", "", { "playbook.md": 90 });
-    const folders = [
-      { ...own, files: [{ ...copy!, kept: true }, ...own.files] },
-      folderOf("larkspur", "tasks/LK-214", { "plan.md": 60 }, task("Keep both", "LK-214")),
-      folderOf(null, "T-3", { "a b.md": 5 }, task("Try the new model", "T-3")),
-    ];
-    folders[2]!.files[0]!.address = "tasks/T-3/a%20b.md";
-    expect(byAge(folders, NOW)).toEqual([
-      {
-        place: "tasks/T-3/a b.md",
-        path: "a b.md",
-        folder: "Try the new model · No project",
-        task: "T-3",
-      },
-      {
-        place: "projects/larkspur/tasks/LK-214/plan.md",
-        path: "plan.md",
-        folder: "LK-214 Keep both · larkspur",
-        task: "LK-214",
-      },
-      {
-        place: "projects/larkspur/playbook.md",
-        path: "playbook.md",
-        folder: "larkspur",
-        task: null,
-      },
-      {
-        place: "projects/larkspur/handoffs/2026-12-25.md",
-        path: "handoffs/2026-12-25.md",
-        folder: "larkspur",
-        task: null,
-      },
     ]);
   });
 });

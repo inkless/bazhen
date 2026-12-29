@@ -277,7 +277,7 @@ test("finds a file by where it is, from the Notebook's key and in Go to", async 
   await page.getByRole("banner").getByRole("button", { name: "Go to" }).click();
   const goTo = page.getByRole("dialog", { name: "Go to" });
   await goTo.getByRole("textbox", { name: "Go to" }).pressSequentially(`${shortId}/pictures/rows`);
-  await expect(goTo.getByRole("menuitem").first()).toContainText("pictures/rows.html");
+  await expect(goTo.getByRole("menuitem").first()).toContainText("rows.html");
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(pageOf(shortId, "pictures/rows.html"));
   await finish();

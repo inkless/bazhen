@@ -3,6 +3,9 @@ import { useState } from "react";
 import { AppKeysProvider } from "../keys/AppKeys.tsx";
 import { appKeyHandlers } from "../keys/listen.ts";
 import type { AppAction } from "../keys/table.ts";
+import { namedFile, namedFolder, namedTask } from "../../subjects/search.fixture.ts";
+import { searchPath } from "../../subjects/search.ts";
+import type { NamesSought } from "../../subjects/names.ts";
 import { goToAgent, goToSources, goToTask } from "./go-to.fixture.ts";
 import { GoTo } from "./GoTo.tsx";
 
@@ -20,6 +23,15 @@ const SOURCES = goToSources({
     goToTask(198, { title: "The rail keeps its width" }),
   ],
 });
+
+/** What the notebook has by its name, of whatever is typed. */
+const NAMES = [
+  namedFolder("mailbox", "tasks/LK-301/pictures"),
+  namedTask(171, "Find every page that names the mailbox"),
+  namedFolder("mailbox-old", "plans"),
+  namedFile("mailbox.html", [198, "The rail keeps its width"]),
+  namedFile("mailbox-steps.md", [21, "Trim the cache on startup"], { alike: 3 }),
+];
 
 const ACTIONS: readonly AppAction[] = [
   "needs-you",
@@ -40,6 +52,7 @@ function largeWindowKeys() {
 function Open() {
   const [isOpen, setOpen] = useState(true);
   const [handlers] = useState(largeWindowKeys);
+  const [sought, ask] = useState<NamesSought | null>(null);
   return (
     <AppKeysProvider handlers={handlers}>
       <GoTo
@@ -49,7 +62,9 @@ function Open() {
         agents={SOURCES.agents}
         tasks={SOURCES.tasks}
         shells={SOURCES.shells}
-        files={SOURCES.files}
+        names={sought && { path: searchPath(sought), names: NAMES, hasFailed: false }}
+        onNames={ask}
+        onSeek={() => undefined}
         projects={SOURCES.projects}
         onProject={() => undefined}
         onShell={() => undefined}

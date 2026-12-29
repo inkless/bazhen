@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { SeekContext } from "../../shell/go-to/seek.ts";
 import type { Parts } from "../../subjects/notebook-level.ts";
 import type { ReadLists } from "../../subjects/paged.ts";
 import { type FileKind, type SearchBox, useSearchBox } from "../../subjects/search.ts";
@@ -103,7 +104,21 @@ function useOwnChoices(): NotebookChoices {
 
 /** Keeps the page's choices for the app's life, as opening a file takes the page away. */
 export function NotebookChoicesProvider({ children }: { children: ReactNode }) {
-  return <ChoicesContext value={useOwnChoices()}>{children}</ChoicesContext>;
+  const choices = useOwnChoices();
+  const { pick, narrow, find } = choices;
+  const seek = useCallback(
+    (words: string) => {
+      pick("all");
+      narrow({ kind: "any", when: "any" });
+      find(words);
+    },
+    [pick, narrow, find],
+  );
+  return (
+    <ChoicesContext value={choices}>
+      <SeekContext value={seek}>{children}</SeekContext>
+    </ChoicesContext>
+  );
 }
 
 /** The page's choices: those kept above it, or its own where nothing keeps them. */
