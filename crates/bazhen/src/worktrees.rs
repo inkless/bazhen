@@ -25,9 +25,12 @@ const GIT: Duration = Duration::from_mins(11);
 /// Runs the worktrees verb the command line names, and says how it went.
 pub(crate) fn run(p: &Parsed, daemon: &Daemon, out: &mut Out) -> Result<Exit, Failed> {
     let removed = match p.word(1).unwrap_or("list") {
-        "remove" => remove(p, daemon),
+        "remove" => remove(p, daemon, out),
         "create" => return answer(create(p, daemon), WORKTREES_USAGE, out),
-        _ => return answer(list(p, daemon), WORKTREES_USAGE, out),
+        _ => {
+            let listed = list(p, daemon, out);
+            return answer(listed, WORKTREES_USAGE, out);
+        }
     };
     let removed = match removed {
         Ok(removed) => removed,
@@ -64,8 +67,10 @@ fn takes(p: &Parsed, sub: &str, own: &[&str], words: usize) -> Step<()> {
     }
 }
 
-fn list(p: &Parsed, daemon: &Daemon) -> Step<String> {
+fn list(p: &Parsed, daemon: &Daemon, out: &mut Out) -> Step<String> {
     takes(p, "list", &[], 2)?;
+    // It may take seconds, for as long as an origin takes to answer.
+    out.err("Looking at each worktree, and asking its origin what main has…");
     let listed: WorktreesResponse = daemon.get("/v1/worktrees", GIT)?;
     if p.has("json") {
         return pretty(&listed);
@@ -116,10 +121,14 @@ fn create(p: &Parsed, daemon: &Daemon) -> Step<String> {
     Ok(printable(&notice))
 }
 
-fn remove(p: &Parsed, daemon: &Daemon) -> Step<RemoveWorktreeResponse> {
+fn remove(p: &Parsed, daemon: &Daemon, out: &mut Out) -> Step<RemoveWorktreeResponse> {
     takes(p, "remove", &["force"], 3)?;
     let task = need(p.word(2), "the task")?;
     let path = format!("/v1/worktrees/{}/remove", encode_uri_component(task));
     let force = p.has("force").then_some(true);
+    out.err(&format!(
+        "Looking at the worktrees of {}, and asking their origin what main has…",
+        printable(task)
+    ));
     Ok(daemon.post(&path, &RemoveWorktreeRequest { force }, GIT)?)
 }

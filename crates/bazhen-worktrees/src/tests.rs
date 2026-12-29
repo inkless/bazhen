@@ -10,6 +10,7 @@ use crate::to_its_end as at_once;
 mod beside;
 mod diff;
 mod gone;
+mod taken;
 
 /// A repository `app` and the `origin` it was cloned from, in a home with no git config.
 struct Repo {
