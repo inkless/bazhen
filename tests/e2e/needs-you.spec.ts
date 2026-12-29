@@ -296,6 +296,46 @@ test("counts what's open on the page's title, and clears it once nothing is", as
   await expect(page).toHaveTitle(badged(before));
 });
 
+/**
+ * The title the browser shows for `page`: each entry of its history keeps one, which a step to it
+ * brings back, whatever the document's own is by then.
+ */
+async function shownTitle(page: Page): Promise<string | undefined> {
+  const cdp = await page.context().newCDPSession(page);
+  const { currentIndex, entries } = await cdp.send("Page.getNavigationHistory");
+  await cdp.detach();
+  return entries[currentIndex]?.title;
+}
+
+test("counts what's open now after steps back and forward, not what was when each page was left", async ({
+  page,
+}) => {
+  const home = daemonHome();
+  const agentId = await launch(page, uniqueName("needs"));
+  const before = (await openNeeds(home)).length;
+  const first = await raiseApproval(home, agentId, "ship step-one");
+  await page.goto(appPage("/settings"));
+  await expect(page).toHaveTitle(badged(before + 1));
+  const bar = page.getByRole("banner");
+  await bar.getByRole("link", { name: /^Needs you/ }).click();
+  await bar.getByRole("link", { name: "Tasks", exact: true }).click();
+  await expect(page).toHaveURL(/\/tasks$/);
+
+  await answerOnSocket(home, first.id, "allow");
+  await expect(page).toHaveTitle(badged(before));
+  await page.evaluate("history.back()");
+  await page.evaluate("history.back()");
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect.poll(() => shownTitle(page)).toBe(badged(before));
+
+  await raiseApproval(home, agentId, "ship step-two");
+  await expect(page).toHaveTitle(badged(before + 1));
+  await page.evaluate("history.forward()");
+  await page.evaluate("history.forward()");
+  await expect(page).toHaveURL(/\/tasks$/);
+  await expect.poll(() => shownTitle(page)).toBe(badged(before + 1));
+});
+
 test("says the daemon's refusal of an answer in a toast, and gives the row its actions back", async ({
   page,
 }) => {

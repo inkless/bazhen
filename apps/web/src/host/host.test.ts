@@ -14,7 +14,41 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   Reflect.deleteProperty(window, "Notification");
+  Reflect.deleteProperty(window.document, "title");
 });
+
+/**
+ * The title Chromium shows for `win`: each entry of the history keeps its own, which a step to it
+ * brings back, and the page changes it only by a title other than the one it has itself.
+ */
+function titled(win: Window) {
+  let own = win.document.title;
+  let shown = own;
+  let heard: string[] = [];
+  Object.defineProperty(win.document, "title", {
+    configurable: true,
+    get: () => own,
+    set(title: string) {
+      if (title.trim() === own) return;
+      own = title.trim();
+      shown = own;
+      heard.push(own);
+    },
+  });
+  return {
+    shown: () => shown,
+    /**
+     * Steps to an entry that kept `title`, and gives the two titles the page's last host says after
+     * it. Those of the tests before share the window, and say theirs first.
+     */
+    stepTo(title: string) {
+      shown = title;
+      heard = [];
+      win.dispatchEvent(new PopStateEvent("popstate"));
+      return heard.slice(-2);
+    },
+  };
+}
 
 /** Notifications the person answered `permission` to, listing each one shown. */
 function notifications(permission: NotificationPermission) {
@@ -80,6 +114,26 @@ describe("browserHost", () => {
       return win.document.title;
     });
     expect(titles).toEqual(["Mac · Bazhen", "(2) Mac · Bazhen", "(2) Bazhen", "Bazhen"]);
+  });
+
+  it("says how many need the person again once a step through the history brought an old title back", () => {
+    const win = page();
+    const tab = titled(win);
+    const host = browserHost(win);
+    const stepped = [
+      { count: 0, kept: "(1) Bazhen" },
+      { count: 2, kept: "Bazhen" },
+    ].map(({ count, kept }) => {
+      host.badge(count);
+      return tab.stepTo(kept).map((title) => title.replace("\u200b", ""));
+    });
+    expect([stepped, tab.shown()]).toEqual([
+      [
+        ["Bazhen", "Bazhen"],
+        ["(2) Bazhen", "(2) Bazhen"],
+      ],
+      "(2) Bazhen",
+    ]);
   });
 
   it("opens only an http(s) link outside the app, with no way back to the page", () => {

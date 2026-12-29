@@ -79,6 +79,9 @@ type Notifications = typeof Notification;
 /** How long a download's blob URL outlives its click, which some browsers read after. */
 const DOWNLOAD_HOLD_MS = 10_000;
 
+/** A character with no width, which a title doesn't lose at its end as it does a space. */
+const UNSEEN = "\u200b";
+
 /**
  * The host of a page in a browser tab, or in the desktop window, from what `win` gives it. Its badge
  * counts on the title the page had when the host was made.
@@ -90,10 +93,20 @@ export function browserHost(win: Window & typeof globalThis = window): Host {
   const title = win.document.title;
   const says = { count: 0, computer: null as string | null };
   // The count first: the desktop app reads it from there.
-  const retitle = () => {
+  const saying = () => {
     const named = says.computer === null ? title : `${says.computer} · ${title}`;
-    win.document.title = says.count > 0 ? `(${says.count}) ${named}` : named;
+    return says.count > 0 ? `(${says.count}) ${named}` : named;
   };
+  const retitle = () => {
+    win.document.title = saying();
+  };
+  // Chromium keeps a title for each entry of the history, and a step to one shows that again: a count
+  // from when it was left. The document's own title is still the right one, and setting it to the
+  // same words tells the browser nothing, so other words go first, which look the same.
+  win.addEventListener("popstate", () => {
+    win.document.title = `${saying()}${UNSEEN}`;
+    retitle();
+  });
   const capabilities = new Set<Capability>(["badge", "openExternal", "download"]);
   if (notifications !== undefined) capabilities.add("notify");
   if (clipboard !== undefined) capabilities.add("copy");
