@@ -834,6 +834,9 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   finds a view by its id; reads none of the output it holds"""
 "crates/bazhen-daemon/src/stream/hub.rs::State::view_mut" = """\
   finds a view by its id; reads none of the output it holds"""
+"crates/bazhen-daemon/src/stream/hub.rs::State::resumed" = """\
+  finds an open view by its id and compares the hash of a token with that view's; decodes \
+  neither"""
 "crates/bazhen-daemon/src/stream/hub.rs::announce_lease" = """\
   holds the hub's state, whose views hold output queued for them; queues each a lease frame, \
   reading none of that output"""

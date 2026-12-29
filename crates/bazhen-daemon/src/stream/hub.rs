@@ -437,6 +437,8 @@ struct State {
     opening: Option<Opening>,
     /// The hub is done with the stream: it closed, or its last view left.
     closed: bool,
+    /// Its last view left, so it takes no more of them: a view that finds it opens another.
+    left: bool,
 }
 
 struct View {
@@ -645,25 +647,22 @@ impl<R: Runtime, L: AttachmentLog> Shared<R, L> {
         size: Size,
         resumes: Option<Resumes>,
     ) -> Result<Attachment, JoinError> {
-        let watched = self.watch(terminal).await?;
         let id = AttachmentId::mint(now_ms(), random()?);
         let resume_token = crate::devices::token_of(random()?);
         let mode = viewer.mode;
-        let (from, exited, replacing) = {
+        let (watched, from, exited, replacing) = loop {
+            let watched = self.watch(terminal).await?;
+            // Looked at under the lock the view is added under: the last view may leave at any
+            // moment before, and takes the stream out of the map under it, so the next turn finds
+            // another.
             let mut state = watched.lock();
+            if state.left {
+                continue;
+            }
             if state.closed {
                 return Err(JoinError::Ended);
             }
-            let replacing = resumes
-                .filter(|r| {
-                    state.view(&r.attachment_id).is_some_and(|v| {
-                        crate::pairing::same(
-                            &crate::devices::hash_token(&r.token),
-                            &v.resume_digest,
-                        )
-                    })
-                })
-                .map(|r| r.attachment_id);
+            let replacing = resumes.and_then(|resumes| state.resumed(resumes));
             if state.views.len() - usize::from(replacing.is_some()) >= self.options.max_views {
                 drop(state);
                 self.log.started(&id, terminal, mode);
@@ -696,7 +695,7 @@ impl<R: Runtime, L: AttachmentLog> Shared<R, L> {
             if !state.sized {
                 self.fit(&watched, &mut state);
             }
-            (from, exited, replacing)
+            break (Arc::clone(&watched), from, exited, replacing);
         };
         let mut joining = Joining {
             hub: Arc::clone(self),
@@ -820,7 +819,8 @@ impl<R: Runtime, L: AttachmentLog> Shared<R, L> {
         Ok(())
     }
 
-    /// The terminal's stream, opened if nobody has it open.
+    /// The terminal's stream, opened if nobody has it open. It may have closed, or its last view
+    /// left, by the time the caller looks at it.
     async fn watch(
         self: &Arc<Self>,
         terminal: &TerminalId,
@@ -836,10 +836,12 @@ impl<R: Runtime, L: AttachmentLog> Shared<R, L> {
             .await
             .clone();
         match watched {
-            Ok(watched) if !watched.lock().closed => Ok(watched),
-            Ok(_) => {
-                self.forget(terminal, &slot);
-                Err(JoinError::Ended)
+            Ok(watched) => {
+                // One that closed before its slot held it is still in the map.
+                if watched.lock().closed {
+                    self.forget(terminal, &slot);
+                }
+                Ok(watched)
             }
             Err(err) => {
                 self.forget(terminal, &slot);
@@ -879,6 +881,7 @@ impl<R: Runtime, L: AttachmentLog> Shared<R, L> {
                 wanted: None,
                 opening: Some(Opening::new(snapshot, geometry)),
                 closed: false,
+                left: false,
             }),
             sent_output: AtomicBool::new(false),
             moved: watch::Sender::new(0),
@@ -1424,6 +1427,7 @@ impl<R: Runtime, L: AttachmentLog> Shared<R, L> {
         watched.moved();
         if state.views.is_empty() {
             state.closed = true;
+            state.left = true;
             self.forget_watched(watched);
             self.park(watched);
             return;
@@ -1547,6 +1551,13 @@ impl State {
     fn view_mut(&mut self, id: &AttachmentId) -> Option<&mut View> {
         self.views.iter_mut().find(|v| &v.id == id)
     }
+
+    /// The attachment a view comes back for, if it is open here and the token is its own.
+    fn resumed(&self, resumes: Resumes) -> Option<AttachmentId> {
+        let view = self.view(&resumes.attachment_id)?;
+        let digest = crate::devices::hash_token(&resumes.token);
+        crate::pairing::same(&digest, &view.resume_digest).then_some(resumes.attachment_id)
+    }
 }
 
 fn announce_lease(state: &mut State) {
@@ -1642,6 +1653,7 @@ pub(crate) mod tests {
     use bazhen_holder_engine::{Engine, HistoryRows};
     use bazhen_holder_proto::body::{Cols, ExitCode, ExitStatus, Generation, Rows};
     use bazhen_protocol::stream::Resumes;
+    use futures_util::FutureExt;
     use tokio::sync::{Semaphore, mpsc, oneshot};
 
     use super::*;
@@ -3726,6 +3738,53 @@ pub(crate) mod tests {
                     (before_it_sent, once, counts(), back.seen.last_output()),
                     ((2, 0), (2, 1), (2, 1), Some("out".to_owned()))
                 );
+            });
+        }
+
+        /// How a view's join goes, and how many streams were opened, when it waits on the open of
+        /// a stream another view then attaches to, and `meanwhile` comes before it looks at it.
+        async fn joined_after(
+            meanwhile: impl AsyncFnOnce(&Hub<Flaky, Log>, &TerminalId, &Fake, &AttachmentId),
+        ) -> (Result<(), JoinError>, usize) {
+            let rt = Fake::new("earlier output", 100);
+            let slow_to_open = Flaky {
+                inner: rt.clone(),
+                fails: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            };
+            let tasks = TaskTracker::new();
+            let options = HubOptions::default();
+            let hub = Hub::new(slow_to_open, Log::default(), options, tasks.clone());
+            let terminal = TerminalId::mint(1, [7; 16]);
+            let join = || hub.join(&terminal, viewer(&tasks), standard(), None);
+            let (mut first, mut late) = (pin!(join()), pin!(join()));
+            assert!(first.as_mut().now_or_never().is_none(), "it opens it");
+            assert!(late.as_mut().now_or_never().is_none(), "it waits on it");
+            // `late` goes on only when it is polled again.
+            let first = first.await.unwrap();
+            meanwhile(&hub, &terminal, &rt, &first.id).await;
+            (late.await.map(|_| ()), rt.attaches())
+        }
+
+        #[test]
+        fn opens_a_stream_of_its_own_for_a_view_that_finds_one_whose_last_view_has_just_left() {
+            paused().block_on(async {
+                let joined = joined_after(async |hub, terminal, _, first| {
+                    hub.leave(terminal, first, LeaveReason::ClientClosed);
+                })
+                .await;
+                assert_eq!(joined, (Ok(()), 2));
+            });
+        }
+
+        #[test]
+        fn ends_a_view_that_finds_a_stream_that_has_just_closed_and_opens_it_no_other() {
+            paused().block_on(async {
+                let joined = joined_after(async |_, _, rt, _| {
+                    rt.vanish();
+                    settle().await;
+                })
+                .await;
+                assert_eq!(joined, (Err(JoinError::Ended), 1));
             });
         }
 
