@@ -1134,6 +1134,34 @@ test("a picture opens over a page that asks as quickly the second time", async (
   await finish();
 });
 
+test("a pick after a picture was open over the page leaves the page open to the next one", async ({
+  page,
+}) => {
+  const { taskId, folder, finish } = await taskWith(page, { "decide.html": DECIDE_TWO });
+  write(folder, { "shot.png": await pictureOf(page, 300, 150) });
+  await page.goto(appPage(`/tasks/${taskId}/files/decide.html`));
+  const over = page.getByRole("dialog", { name: "shot.png" });
+  const frame = page.locator("iframe");
+  const made = page.frameLocator("iframe");
+  await made.getByRole("link", { name: "The shot" }).click();
+  await expect(over).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(over).toHaveCount(0);
+  await expect(frame).toBeFocused();
+  const no = made.getByRole("link", { name: "Pick No", exact: true });
+  await expect(no).toBeVisible();
+  await no.evaluate((link) => link.ownerDocument.body.setAttribute("data-is-same", ""));
+  await no.click();
+  await showsPicked(page, "No", true);
+  // It takes no press until the step of the last one is taken back, or else until it is drawn anew.
+  await expect(frame).not.toHaveCSS("pointer-events", "none");
+  await expect(made.locator("body[data-is-same]")).toBeVisible({ timeout: 1000 });
+  await made.getByRole("link", { name: "Pick Slow" }).click();
+  await showsPicked(page, "Slow", true);
+  await showsPicked(page, "No", true);
+  await finish();
+});
+
 /** Options with no place of their own, and one with what is scrolled and opened in it. */
 const DECIDE_LAID_OUT = `<style>.row { display: contents } pre { overflow: auto; width: 300px }</style>
 <h2 data-decision="How?">How?</h2>
