@@ -133,6 +133,8 @@ async function passesAxe(page: Page): Promise<void> {
 const FRAMED: ReadonlyMap<string, string> = new Map([
   ["file-in-the-notebook--html", "No script ran."],
   ["file-in-the-notebook--html-pictures", "As the page is now."],
+  ["file-in-the-notebook--decisions", "A refused card empties the cart today."],
+  ["file-in-the-notebook--decisions-for-anyone", "A refused card empties the cart today."],
 ]);
 /**
  * What the browser says of a script such a frame doesn't run, nor the empty one the app ends its page
