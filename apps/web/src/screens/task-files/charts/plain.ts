@@ -26,21 +26,28 @@ const NOT_XML =
 const STYLE = /^(?:max-width:\d+(?:\.\d+)?px|mix-blend-mode:[a-z-]+)?;?$/;
 /** A colour of the picture's own, the one address a value may be. */
 const OWN_COLOUR = /^url\(#[\w-]+\)$/;
+/** Nothing is made smaller, which would make what is drawn in it shorter than it says. */
+const MOVES = /^(?:(?:translate|rotate)\([-\d.,\s]*\)\s*)+$/;
 /** A line of shorter dashes is millions of them, which a browser may draw one by one. */
 const SHORTEST_DASH = 0.5;
+/** One letter of so many characters takes a browser seconds, where a word as long takes it none. */
+const ENDLESS_LETTER = /(?:[^\u200d]?\u200d|\p{M}){30}/u;
+/**
+ * The most parts of a picture, and of those the most dashed and the most filled with a gradient.
+ * The largest charts have about 6,500 and 700, and a browser takes under a second for as many as these.
+ */
+const MOST = { parts: 10_000, dashed: 1_000, shaded: 500 };
 
 const hasLongDashes = (dashes: string) =>
   dashes === "none" ||
-  (!dashes.includes("&") &&
-    dashes
-      .split(/[\s,]+/)
-      .every((dash) => dash === "0" || Number.parseFloat(dash) >= SHORTEST_DASH));
+  dashes.split(/[\s,]+/).every((dash) => dash === "0" || Number(dash) >= SHORTEST_DASH);
 
 function isPlainValue(name: string, value: string): boolean {
   if (!ATTRIBUTES.has(name)) return false;
   if (name === "xmlns") return value === "http://www.w3.org/2000/svg";
   if (name === "style") return STYLE.test(value);
   if (name === "cursor") return value === "pointer";
+  if (name === "transform") return MOVES.test(value);
   if (name === "stroke-dasharray") return hasLongDashes(value);
   if (name === "fill" || name === "stroke")
     return OWN_COLOUR.test(value) || !/[(\\&]/.test(value.replace(/^(?:rgb|hsl)a?\(/, ""));
@@ -59,7 +66,9 @@ const attributesOf = (written = ""): Attributes =>
  */
 export function isPlain(svg: string): boolean {
   if (!svg.startsWith("<svg ") || !svg.endsWith("</svg>") || NOT_XML.test(svg)) return false;
+  if (ENDLESS_LETTER.test(svg)) return false;
   const open: string[] = [];
+  const count = { parts: 0, dashed: 0, shaded: 0 };
   PIECE.lastIndex = 0;
   while (PIECE.lastIndex < svg.length) {
     // Past its end, once the first tag is closed, there is nothing more to read.
@@ -73,9 +82,17 @@ export function isPlain(svg: string): boolean {
       if (open.pop() !== element || attributes.length > 0 || isWhole === "/") return false;
       continue;
     }
-    if (!ELEMENTS.has(element)) return false;
+    if (!ELEMENTS.has(element) || (element === "svg" && open.length > 0)) return false;
     if (new Set(attributes.map(([name]) => name)).size < attributes.length) return false;
     if (!attributes.every(([name, value]) => isPlainValue(name, value))) return false;
+    count.parts += 1;
+    for (const [name, value] of attributes) {
+      if (name === "stroke-dasharray" && value !== "none") count.dashed += 1;
+      if (OWN_COLOUR.test(value)) count.shaded += 1;
+    }
+    if (count.parts > MOST.parts || count.dashed > MOST.dashed || count.shaded > MOST.shaded) {
+      return false;
+    }
     if (isWhole !== "/") open.push(element);
   }
   return open.length === 0;

@@ -65,13 +65,13 @@ function read(said: unknown): Outcome | null {
     return { is, message, line: line === null ? null : Number(line) };
   }
   const [light, dark, width, height] = [of("light"), of("dark"), of("width"), of("height")];
-  const [kind, words] = [of("kind"), of("words")];
+  const [kind, words, written] = [of("kind"), of("words"), of("written")];
   if (is !== "drawn" || typeof light !== "string" || typeof dark !== "string") return null;
-  if (!isSide(width) || !isSide(height)) return null;
+  if (!isSide(width) || !isSide(height) || !isSide(written)) return null;
   if (!isText(kind, MOST_WORDS) || !isText(words, MOST_WORDS)) return null;
   if (Math.max(light.length, dark.length) > MOST_PICTURE) return { is: "too-large" };
   if (!isPlain(light) || !isPlain(dark)) return null;
-  return { is, light, dark, width, height, kind, words };
+  return { is, light, dark, width, height, written, kind, words };
 }
 
 /** What draws the charts of one page. */

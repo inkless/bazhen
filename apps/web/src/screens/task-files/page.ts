@@ -1,4 +1,4 @@
-import { Lexer, type Token, type Tokens } from "marked";
+import { Lexer, type Token, type Tokens, walkTokens } from "marked";
 
 /** A heading of a page, for its outline: its words, its level from 1, and what a link to it says. */
 export interface Heading {
@@ -14,6 +14,8 @@ export interface Page {
   readonly headings: ReadonlyMap<Token, Heading>;
   /** What a link to each of them says. */
   readonly slugs: ReadonlySet<string>;
+  /** Which of its charts each block of mermaid's text is, from 1. */
+  readonly charts: ReadonlyMap<Token, number>;
 }
 
 /** The most Markdown that is drawn, in characters: a longer page would hold the app up. */
@@ -74,8 +76,21 @@ export function readMarkdown(text: string, { areLinesKept = false } = {}): Page 
     slugs.add(slug);
     headings.set(block, { text: words, depth: block.depth, slug });
   }
-  return { blocks, headings, slugs };
+  const charts = new Map<Token, number>();
+  void walkTokens([...blocks], (token) => {
+    if (isChart(token)) charts.set(token, charts.size + 1);
+  });
+  return { blocks, headings, slugs, charts };
 }
+
+/**
+ * Whether `token` is a block of code that says it is mermaid's. One with a private character isn't:
+ * that is where a preset's text has a part Bazhen fills in, which only words can show.
+ */
+const isChart = (token: Token): boolean =>
+  token.type === "code" &&
+  /^mermaid(?:\s|$)/i.test(String(token.lang ?? "")) &&
+  /^[^\uE000-\uF8FF]*\S[^\uE000-\uF8FF]*$/.test(String(token.text));
 
 /** A heading's words as a link to it says them, as GitHub makes them. */
 const slugOf = (words: string) =>

@@ -144,6 +144,62 @@ on("payment.settled", () => cart.clear());
 <details><summary>Left out</summary>Coupons</details>
 `;
 
+/** A page with a chart of each kind that is drawn its own way, and of each that isn't drawn. */
+export const CHARTS = `# How a payment goes
+
+A card is either taken or refused, and the cart is kept until it is known which.
+
+\`\`\`mermaid
+flowchart LR
+  A[Pay] --> B{Taken?}
+  B -->|yes| C[Clear the cart]
+  B -->|no| D[Keep the cart]
+  D --> E[Say why] --> A
+\`\`\`
+
+## Who says what
+
+\`\`\`mermaid
+sequenceDiagram
+  participant S as Shop
+  participant B as Bank
+  S->>B: Take 40.00
+  B-->>S: Refused
+  Note over S: The cart is kept
+\`\`\`
+
+## Every step of it
+
+\`\`\`mermaid
+flowchart LR
+  a[Cart opened] --> b[Address given] --> c[Card given] --> d[Bank asked] --> e[Bank answers] --> f[Payment settled] --> g[Cart cleared] --> h[Order packed] --> i[Order sent]
+\`\`\`
+
+## Why cards are refused
+
+\`\`\`mermaid
+pie
+  "No funds" : 52
+  "Expired" : 31
+  "Not known" : 17
+\`\`\`
+
+## With a mistake
+
+\`\`\`mermaid
+flowchart LR
+  A[Pay] --> B{Taken?}
+  B --> [Keep the cart
+\`\`\`
+
+## Too large
+
+\`\`\`mermaid
+flowchart LR
+  ${Array.from({ length: 80 }, (_, i) => `a${i}`).join(" & ")} --> ${Array.from({ length: 80 }, (_, i) => `b${i}`).join(" & ")}
+\`\`\`
+`;
+
 /** A page of HTML as an agent writes one to compare two ways, with a script that isn't to run. */
 export const PAGE = `<!doctype html>
 <html lang="en">

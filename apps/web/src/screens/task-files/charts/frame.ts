@@ -27,14 +27,18 @@ export function openFrame(html: string, heard: (said: unknown) => void): Promise
   });
 }
 
-/** What a page's charts are drawn by: the library at `address`, in a frame of `html`. */
-export const meansOf = ({ address, html }: { address: string; html: string }): Means => ({
+/** The library's address, and the frame's page. */
+type Built = { readonly address: string; readonly html: string };
+
+/** What a page's charts are drawn by, as the build made it; `load` is asked for it by the first chart. */
+export const meansOf = (load: () => Promise<Built>): Means => ({
   library: async () => {
+    const { address } = await load();
     const answer = await fetch(address);
     if (!answer.ok) throw new Error(`the charts' library: ${answer.status}`);
     return answer.text();
   },
-  open: (heard) => openFrame(html, heard),
+  open: async (heard) => openFrame((await load()).html, heard),
   now: () => performance.now(),
   after: (ms, go) => {
     const timer = setTimeout(go, ms);

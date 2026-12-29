@@ -50,3 +50,17 @@ describe("a character reference", () => {
     );
   });
 });
+
+describe("a page of charts", () => {
+  it.each([
+    ["```mermaid\npie\n```", 1],
+    ["~~~Mermaid theme\npie\n~~~", 1],
+    ["- a\n\n  ```mermaid\n  pie\n  ```", 1],
+    ["```mermaid\n\n```", 0],
+    ["```mermaidjs\npie\n```", 0],
+    ["```\nmermaid\n```", 0],
+    ["```mermaid\npie \uE000name\uE001\n```", 0],
+  ])("has a block named mermaid drawn as a chart, and no other: %j", (text, count) => {
+    expect(readMarkdown(text)?.charts.size).toBe(count);
+  });
+});

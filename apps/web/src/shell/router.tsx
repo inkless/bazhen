@@ -83,12 +83,23 @@ export function useCameFrom(): Route | undefined {
   return useMemo(() => (from === undefined ? undefined : parseRoute(from)), [from]);
 }
 
-/** The path of the picture that is open over the page, as its history entry keeps it. */
-export function currentOver(): string | undefined {
+/** What the page's history entry keeps as its `name`, where that is words. */
+function keptAs(name: "over" | "chart"): string | undefined {
   const state: unknown = window.history.state;
-  if (typeof state !== "object" || state === null || !("over" in state)) return undefined;
-  return typeof state.over === "string" ? state.over : undefined;
+  const kept: unknown = Reflect.get(Object(state), name);
+  return typeof kept === "string" ? kept : undefined;
 }
+
+/** The path of the picture that is open over the page, as its history entry keeps it. */
+export const currentOver = (): string | undefined => keptAs("over");
+
+const currentChart = () => keptAs("chart");
+
+/** Whether a picture or a chart is open over the page, which a step back closes. */
+export const isAnyOver = (): boolean => currentOver() !== undefined || currentChart() !== undefined;
+
+/** Whether one is, as it comes and goes. */
+export const useIsAnyOver = (): boolean => useSyncExternalStore(subscribe, isAnyOver);
 
 /** The path in the notebook of the picture open over the page, if one is. */
 export const useOver = (): string | undefined => useSyncExternalStore(subscribe, currentOver);
@@ -97,15 +108,23 @@ export const useOver = (): string | undefined => useSyncExternalStore(subscribe,
  * Opens the picture at `path` of the notebook over the page, as a history entry of the page's own
  * address: one step of the browser's Back closes it, and a reload shows it again.
  */
-export function openOver(path: string): void {
+export const openOver = (path: string): void => openOne({ over: path });
+
+/** The chart of the page that is open over it, by the name it was opened with. */
+export const useChartOver = (): string | undefined => useSyncExternalStore(subscribe, currentChart);
+
+/** Opens a chart of the page over it, as `openOver` does a picture; the page finds it by `name`. */
+export const openChartOver = (name: string): void => openOne({ chart: name });
+
+function openOne(one: { readonly over: string } | { readonly chart: string }): void {
   const kept = entryOf(currentBehind());
-  window.history.pushState({ ...kept, over: path }, "", window.location.href);
+  window.history.pushState({ ...kept, ...one }, "", window.location.href);
   tell();
 }
 
-/** Closes the picture over the page by the step back that opened it, leaving no entry of it to go back to. */
+/** Closes what is over the page by the step back that opened it, leaving no entry of it to go back to. */
 export function closeOver(): void {
-  if (currentOver() !== undefined) window.history.back();
+  if (isAnyOver()) window.history.back();
 }
 
 /**

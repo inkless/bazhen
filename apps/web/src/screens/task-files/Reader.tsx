@@ -53,6 +53,7 @@ import { fileName } from "../page-name.ts";
 import { MORE } from "./FilesSection.tsx";
 import { Answers } from "./Answers.tsx";
 import { answerTo, answersIn, picksIn } from "./answering.ts";
+import { ChartsContext, useCharts } from "./charts/charts.ts";
 import { isPicture, kindOf, sizeOf } from "./files.ts";
 import { fileRoute } from "./folder.ts";
 import { Markdown } from "./Markdown.tsx";
@@ -203,6 +204,7 @@ export function Reader(props: ReaderProps) {
   );
   const all = useMemo(() => [...placed, ...others], [placed, others]);
   const { pictures, areRead } = usePictures(all, wanted, areFound);
+  const { charts, areDrawn } = useCharts(page);
   const { idOf, goTo } = useHeadings();
   const headings = page === undefined ? [] : [...page.headings.values()];
   // One that an agent's Details brought back by themselves isn't one the person opened.
@@ -232,7 +234,8 @@ export function Reader(props: ReaderProps) {
   });
   useAppKey("page.focus", mayFocus ? layout.toggleFocus : undefined);
   const { leaveAt, backAt } = useNotebookChoices();
-  const isDrawn = page !== undefined && (wanted.size === 0 || areRead);
+  const isDrawn =
+    page !== undefined && (wanted.size === 0 || areRead) && (page.charts.size === 0 || areDrawn);
   useLayoutEffect(() => {
     const top = isDrawn ? backAt(place) : null;
     if (top !== null && article.current !== null) scrollPaneIn(article.current)?.scrollTo(0, top);
@@ -396,13 +399,15 @@ export function Reader(props: ReaderProps) {
               {text === "" && <p className="reader-said">The file is empty.</p>}
               {page !== undefined && (
                 <PicturesContext value={pictures}>
-                  <Markdown
-                    page={page}
-                    path={place}
-                    idOf={idOf}
-                    routeTo={routeTo}
-                    onHeading={goTo}
-                  />
+                  <ChartsContext value={charts}>
+                    <Markdown
+                      page={page}
+                      path={place}
+                      idOf={idOf}
+                      routeTo={routeTo}
+                      onHeading={goTo}
+                    />
+                  </ChartsContext>
                 </PicturesContext>
               )}
               {isPageOnly && frame === undefined && (

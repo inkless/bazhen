@@ -66,9 +66,43 @@ describe("the check on a chart's picture", () => {
     ["a value with none", "<rect x=1/>"],
     ["millions of dashes", '<path stroke-dasharray="4 0.001"/>'],
     ["millions of dashes behind a tab", '<path stroke-dasharray="1&#9;0.001"/>'],
+    ["a part made smaller by another name", '<g transform="translate(1) matrix(1 0 0 1 0 0)"/>'],
+    ["a picture within the picture", "<svg/>"],
+    ["more parts than any chart", "<g/>".repeat(10_001)],
+    ["more shaded parts than any chart", '<path fill="url(#a)"/>'.repeat(501)],
     ["another language's part", '<g xmlns="http://www.w3.org/1999/xhtml"/>'],
   ])("refuses %s", (_, inside) => {
     expect([isPlain(svg("<g/>")), isPlain(svg(inside))]).toEqual([true, false]);
+  });
+
+  it.each([
+    [
+      "words of many accents",
+      `<text>${"Zürich, Việt Nam e\u0323\u0302 ".repeat(400)}${"w".repeat(9_000)}</text>`,
+      `<text>a${"\u0301".repeat(40)}</text>`,
+    ],
+    [
+      "a family, joined",
+      "<text>\u{1f468}\u200d\u{1f469}\u200d\u{1f467}\u200d\u{1f466}</text>",
+      `<text>${"\u{1f468}\u200d".repeat(40)}</text>`,
+    ],
+    [
+      "a part moved and turned",
+      '<g transform="translate(5, 6) rotate(-45)"/>',
+      '<g transform="translate(5, 6) scale(0.002)"/>',
+    ],
+    [
+      "dashes of two lengths",
+      '<path stroke-dasharray="5, 0.5"/>',
+      '<path stroke-dasharray="5, 1em"/>',
+    ],
+    [
+      "many parts with no dashes",
+      '<path stroke-dasharray="none"/>'.repeat(1_001),
+      '<path stroke-dasharray="3"/>'.repeat(1_001),
+    ],
+  ])("passes %s, but not what is past its limit", (_, inside, past) => {
+    expect([isPlain(svg(inside)), isPlain(svg(past))]).toEqual([true, false]);
   });
 
   it.each([

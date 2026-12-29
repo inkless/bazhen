@@ -347,6 +347,68 @@ test("a chart's worker reaches no address, no other script and nothing the brows
   expect(arrived).toEqual(["GET"]);
 });
 
+/** The colour of the first chart's ground as it is on the page, in its corner. */
+async function groundOf(page: Page): Promise<string> {
+  const shot = await page.locator(".chart img").first().screenshot();
+  return page.evaluate<string>(`(async () => {
+    const picture = new Image();
+    picture.src = "data:image/png;base64,${shot.toString("base64")}";
+    await picture.decode();
+    const point = new OffscreenCanvas(1, 1).getContext("2d");
+    point.drawImage(picture, -4, -4);
+    return String(point.getImageData(0, 0, 1, 1).data.slice(0, 3));
+  })()`);
+}
+
+// Only a build settles the page's colours for one scheme, so no smaller test can tell.
+test("a chart on the page follows a switch of its theme, there and back", async ({ page }) => {
+  await drawn(page, "file-in-the-notebook--markdown-charts", "light");
+  await expect(page.locator(".chart img")).toHaveCount(4);
+  const light = await groundOf(page);
+  const turn = (to: string) => page.evaluate(`document.documentElement.dataset.theme = "${to}"`);
+  await turn("dark");
+  await expect.poll(() => groundOf(page)).toBe("17,19,21");
+  await turn("light");
+  await expect.poll(() => groundOf(page)).toBe(light);
+  expect(light).toBe("252,252,250");
+});
+
+// Only a browser lays it out. The pie is 617 wide, and can't be arranged anew.
+test("a chart too wide is whole down to half its size, and scrolls at 60% in a narrower place", async ({
+  page,
+}) => {
+  await drawn(page, "file-in-the-notebook--markdown-charts", "light");
+  const pie = page.locator(".chart-room").filter({ has: page.getByRole("img", { name: /^Pie/ }) });
+  const widthIn = async (room: number) => {
+    await pie.evaluate(
+      (element, width) => element.setAttribute("style", `width: ${width}px`),
+      room,
+    );
+    return (await pie.getByRole("img").boundingBox())?.width;
+  };
+  expect(await widthIn(700)).toBe(617);
+  expect(await widthIn(360)).toBe(360);
+  expect(await widthIn(309)).toBe(309);
+  expect(await widthIn(308)).toBeCloseTo(370.2, 1);
+});
+
+test("a chart pressed is large over the page, after a reload too, until a step back", async ({
+  page,
+}) => {
+  await drawn(page, "file-in-the-notebook--markdown-charts", "light");
+  await page
+    .getByRole("button", { name: /^Show it large: Flowchart/ })
+    .first()
+    .click();
+  const large = page.getByRole("dialog", { name: "Flowchart" });
+  await expect(large.getByRole("img")).toBeVisible();
+  await page.reload();
+  await expect(large.getByRole("img")).toBeVisible();
+  await page.goBack();
+  await expect(large).toHaveCount(0);
+  await expect(page.locator(".chart img")).toHaveCount(4);
+});
+
 test("the gallery lists exactly the stories the story files export", async ({ page }) => {
   expect(STORIES).not.toEqual([]);
   expect((await storyIds(page)).toSorted()).toEqual(STORIES);

@@ -1,0 +1,49 @@
+.md .chart {
+  margin: 0 0 var(--space-12);
+}
+
+/* A chart that can't be made smaller and still be read scrolls by itself, as a table does. */
+.chart-room {
+  overflow-x: auto;
+}
+
+.chart-picture {
+  display: block;
+  inline-size: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+}
+
+.chart-picture img {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+}
+
+.chart-code > summary {
+  inline-size: fit-content;
+  padding-block: var(--space-4);
+  color: var(--color-text-muted);
+  font: var(--typography-body-sm);
+  letter-spacing: var(--typography-body-sm-letter-spacing);
+  cursor: pointer;
+}
+
+.chart .md-block {
+  margin-block-end: 0;
+}
+
+.md .chart-why {
+  margin-block-end: var(--space-6);
+  color: var(--color-tone-attention-fg);
+  font: var(--typography-body-sm);
+  letter-spacing: var(--typography-body-sm-letter-spacing);
+}
+
+.chart mark {
+  display: block;
+  background: var(--color-tone-attention-subtle);
+  color: inherit;
+}

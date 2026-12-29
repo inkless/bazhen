@@ -787,10 +787,21 @@ thread: it passes on one answer for each chart, and ends the library's worker at
 that is anything else. The app takes the frame away with the page, and as soon as a chart takes over 4
 seconds or answers with what isn't a chart's picture; the next chart has a new one, and one asked for
 just as its worker ended is asked for once more. A page has 50 charts drawn at most, and none begun
-after 10 seconds in all. What comes back is two SVGs of at most 300,000 characters each, well formed and
-held to the elements and attributes mermaid draws with (`plain.ts`), so that nothing in them loads or
-runs. They are only ever shown as a picture, never as elements of the page. `scripts/chart-drawer.ts` makes the library one `.js` file, which the kill check of
-a release reads, and which a page with no chart never loads.
+after 10 seconds in all. What comes back is two SVGs of at most 300,000 characters each, about 370 lines
+of a flowchart, well formed and held to the elements and attributes mermaid draws with (`plain.ts`), so
+that nothing in them loads or runs, and to fewer parts than would hold a browser up. They are only ever
+shown as a picture, never as elements of the page. `scripts/chart-drawer.ts` makes the library one `.js`
+file, which the kill check of a release reads, and which a page with no chart never loads.
+
+A block of code named `mermaid` is such a chart wherever Markdown is drawn: a file, a task's texts and
+what an agent is told (`charts/Chart.tsx`). Its one picture holds it in the theme's light and its dark
+colours, so a switch between them draws nothing again. Those come from the tokens' own table
+(`charts/colours.ts`), as a build settles the page's tokens for one of the two. A chart that would be
+shown under 60% of its size is drawn again to fit its place, from top to bottom if need be. Where that
+isn't enough it is shown whole down to half its size, and scrolls sideways at 60% in a place narrower
+still. It is drawn anew as its place changes only where it would come out otherwise. Pressed, it is
+large over the page, a step of its history as a picture is (`openChartOver`). One that isn't drawn is
+its text, with why, and with the line of a mistake marked.
 
 The task page draws what was asked for, the notes and the finish note the same way, as files at the
 top of the folder (`screens/tasks/Texts.tsx`), all within one page's limits for pictures. Each line
