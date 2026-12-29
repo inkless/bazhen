@@ -29,8 +29,8 @@ export interface Keeping<T> {
 export interface Kept<T> {
   /** The same object until it changes. */
   readonly of: (id: string) => T;
-  /** Makes what is kept of `id` what `make` makes of it, or changes nothing where that is the same. */
-  readonly change: (id: string, make: (was: T) => T) => void;
+  /** Makes what is kept of `id` what `update` gives for it, or changes nothing where that is the same. */
+  readonly change: (id: string, update: (was: T) => T) => void;
   /** Those of which something is kept, the one changed last at the end. */
   readonly ids: () => readonly string[];
   /** Whether what there is of it, if anything, is stored: it isn't where the device has no room. */
@@ -74,9 +74,9 @@ export function createKept<T>(
   });
   return {
     of,
-    change(id, make) {
+    change(id, update) {
       const was = of(id);
-      const now = make(was);
+      const now = update(was);
       if (now === was) return;
       const next = new Map(state);
       next.delete(id);
