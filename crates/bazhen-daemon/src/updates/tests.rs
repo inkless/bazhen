@@ -157,7 +157,9 @@ fn never_looks_from_a_checkout_nor_as_a_build_that_isnt_a_release() {
         std::fs::create_dir_all(&folder).unwrap();
         folder.join("bazhen-daemon")
     });
-    let looks = |program: &Path, version| Install::of(program, version).is_some();
+    let looks = |program: &std::path::Path, version| {
+        Install::of(&crate::installed::this(program, version)).is_some()
+    };
     assert_eq!(
         [
             looks(&install, "0.2.0"),

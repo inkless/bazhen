@@ -14,6 +14,12 @@
           "command": "brew upgrade bazhen",
           "page": "https://github.com/inkless/bazhen/releases/tag/v0.3.0",
           "closed": false
+        },
+        "this": {
+          "version": "0.2.0",
+          "folder": "/opt/homebrew/Cellar/bazhen/0.2.0/bin",
+          "by": "homebrew",
+          "checkout": false
         }
       },
       "lists": {}
@@ -31,6 +37,12 @@
           "command": "brew upgrade bazhen",
           "page": "https://github.com/inkless/bazhen/releases/tag/v0.3.0",
           "closed": false
+        },
+        "this": {
+          "version": "0.2.0",
+          "folder": "/opt/homebrew/Cellar/bazhen/0.2.0/bin",
+          "by": "homebrew",
+          "checkout": false
         }
       },
       "lists": {}
@@ -48,6 +60,11 @@
           "command": null,
           "page": "https://github.com/inkless/bazhen/releases/tag/v0.3.0",
           "closed": true
+        },
+        "this": {
+          "version": "0.2.0",
+          "folder": "/opt/bazhen",
+          "checkout": false
         }
       },
       "lists": {}
@@ -62,6 +79,11 @@
           "command": null,
           "page": "https://github.com/inkless/bazhen/releases/tag/v0.3.0",
           "closed": true
+        },
+        "this": {
+          "version": "0.2.0",
+          "folder": "/opt/bazhen",
+          "checkout": false
         }
       },
       "lists": {}
@@ -82,6 +104,17 @@
           "command": "brew upgrade bazhen",
           "page": "https://github.com/inkless/bazhen/releases/tag/v0.3.0",
           "closed": false,
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        },
+        "this": {
+          "version": "0.2.0",
+          "folder": "/opt/homebrew/Cellar/bazhen/0.2.0/bin",
+          "by": "homebrew",
+          "checkout": false,
           "fieldFromANewerDaemon": {
             "any": [
               1
@@ -120,6 +153,12 @@
           "command": "brew upgrade bazhen",
           "page": "https://github.com/inkless/bazhen/releases/tag/v0.3.0",
           "closed": false
+        },
+        "this": {
+          "version": "0.2.0",
+          "folder": "/opt/homebrew/Cellar/bazhen/0.2.0/bin",
+          "by": "homebrew",
+          "checkout": false
         }
       },
       "lists": {}
@@ -130,14 +169,16 @@
     "wire": {
       "fields": {
         "looking": "off",
-        "newer": null
+        "newer": null,
+        "this": null
       },
       "lists": {}
     },
     "parsed": {
       "fields": {
         "looking": "off",
-        "newer": null
+        "newer": null,
+        "this": null
       },
       "lists": {}
     }
@@ -147,14 +188,140 @@
     "wire": {
       "fields": {
         "looking": "never",
-        "newer": null
+        "newer": null,
+        "this": {
+          "version": "0.1.0-dev+52b92b426",
+          "folder": "/home/ada/bazhen/target/release",
+          "checkout": true
+        }
       },
       "lists": {}
     },
     "parsed": {
       "fields": {
         "looking": "never",
-        "newer": null
+        "newer": null,
+        "this": {
+          "version": "0.1.0-dev+52b92b426",
+          "folder": "/home/ada/bazhen/target/release",
+          "checkout": true
+        }
+      },
+      "lists": {}
+    }
+  },
+  {
+    "name": "set up by the desktop app",
+    "wire": {
+      "fields": {
+        "looking": "on",
+        "newer": null,
+        "this": {
+          "version": "0.2.0",
+          "folder": "/home/ada/.local/share/bazhen-app/0.2.0",
+          "by": "app",
+          "checkout": false
+        }
+      },
+      "lists": {}
+    },
+    "parsed": {
+      "fields": {
+        "looking": "on",
+        "newer": null,
+        "this": {
+          "version": "0.2.0",
+          "folder": "/home/ada/.local/share/bazhen-app/0.2.0",
+          "by": "app",
+          "checkout": false
+        }
+      },
+      "lists": {}
+    }
+  },
+  {
+    "name": "installed by npm",
+    "wire": {
+      "fields": {
+        "looking": "on",
+        "newer": null,
+        "this": {
+          "version": "0.2.0",
+          "folder": "/usr/lib/node_modules/bazhen/bin",
+          "by": "npm",
+          "checkout": false
+        }
+      },
+      "lists": {}
+    },
+    "parsed": {
+      "fields": {
+        "looking": "on",
+        "newer": null,
+        "this": {
+          "version": "0.2.0",
+          "folder": "/usr/lib/node_modules/bazhen/bin",
+          "by": "npm",
+          "checkout": false
+        }
+      },
+      "lists": {}
+    }
+  },
+  {
+    "name": "installed by Cargo",
+    "wire": {
+      "fields": {
+        "looking": "on",
+        "newer": null,
+        "this": {
+          "version": "0.2.0",
+          "folder": "/home/ada/.cargo/bin",
+          "by": "cargo",
+          "checkout": false
+        }
+      },
+      "lists": {}
+    },
+    "parsed": {
+      "fields": {
+        "looking": "on",
+        "newer": null,
+        "this": {
+          "version": "0.2.0",
+          "folder": "/home/ada/.cargo/bin",
+          "by": "cargo",
+          "checkout": false
+        }
+      },
+      "lists": {}
+    }
+  },
+  {
+    "name": "unpacked from a download",
+    "wire": {
+      "fields": {
+        "looking": "on",
+        "newer": null,
+        "this": {
+          "version": "0.2.0",
+          "folder": "/opt/bazhen",
+          "by": "archive",
+          "checkout": false
+        }
+      },
+      "lists": {}
+    },
+    "parsed": {
+      "fields": {
+        "looking": "on",
+        "newer": null,
+        "this": {
+          "version": "0.2.0",
+          "folder": "/opt/bazhen",
+          "by": "archive",
+          "checkout": false
+        }
       },
       "lists": {}
     }

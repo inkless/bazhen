@@ -1,4 +1,4 @@
-import type { Looking, Update } from "./updates.ts";
+import type { Looking, ThisBazhen, Update } from "./updates.ts";
 
 /** A newer version, as the daemon of an install by Homebrew tells of it. */
 export const update = (more: Partial<Update> = {}): Update => ({
@@ -11,8 +11,21 @@ export const update = (more: Partial<Update> = {}): Update => ({
   ...more,
 });
 
+/** A Bazhen that the desktop app set up. */
+export const thisBazhen = (more: Partial<ThisBazhen> = {}): ThisBazhen => ({
+  version: "0.1.0",
+  folder: "/home/ada/.local/share/bazhen-app/0.1.0",
+  by: "app",
+  checkout: false,
+  ...more,
+});
+
 /** The view of the daily look, as the daemon serves it. */
-export const updatesBody = (newer: Update | null, looking: Looking = "on") => ({
-  fields: { looking, newer },
+export const updatesBody = (
+  newer: Update | null,
+  looking: Looking = "on",
+  runs: ThisBazhen | null = null,
+) => ({
+  fields: { looking, newer, this: runs },
   lists: {},
 });

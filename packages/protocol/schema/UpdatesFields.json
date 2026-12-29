@@ -55,11 +55,48 @@
           "type": "null"
         }
       ]
+    },
+    "this": {
+      "anyOf": [
+        {
+          "properties": {
+            "by": {
+              "enum": [
+                "app",
+                "homebrew",
+                "npm",
+                "cargo",
+                "archive"
+              ],
+              "type": "string"
+            },
+            "checkout": {
+              "type": "boolean"
+            },
+            "folder": {
+              "type": "string"
+            },
+            "version": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "version",
+            "folder",
+            "checkout"
+          ],
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ]
     }
   },
   "required": [
     "looking",
-    "newer"
+    "newer",
+    "this"
   ],
   "type": "object"
 }

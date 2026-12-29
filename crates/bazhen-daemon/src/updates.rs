@@ -6,14 +6,13 @@
 mod ask;
 pub(crate) mod routes;
 
-use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use bazhen_client::layout::Layout;
 use bazhen_protocol::daemon::InstalledBy;
 use bazhen_protocol::latest::{Latest, Released};
 use bazhen_protocol::updates::{Looking, NewerVersion, Updates as Doctor};
+use bazhen_protocol::views::ThisBazhen;
 use bazhen_store::{AppendError, Updates as Kept};
 use jiff::{SignedDuration, Timestamp};
 use tokio::sync::Notify;
@@ -42,14 +41,12 @@ pub(crate) struct Install {
 }
 
 impl Install {
-    /// The install `program` runs in, which says its version is `version`; none for a checkout, and
-    /// for a version that isn't a release's. It blocks.
-    pub(crate) fn of(program: &Path, version: &str) -> Option<Self> {
-        let version = Released::parse(version)?;
-        let installed = crate::installed::installed(&Layout::of(program))?;
-        Some(Self {
+    /// `this`, where it may look; none for a checkout, and for a version that isn't a release's.
+    pub(crate) fn of(this: &ThisBazhen) -> Option<Self> {
+        let version = Released::parse(&this.version)?;
+        (!this.checkout).then(|| Self {
             version,
-            by: installed.by,
+            by: this.by,
             source: Source::github(),
         })
     }
@@ -69,6 +66,8 @@ impl Install {
 pub(crate) struct Updates {
     /// None where it never looks.
     install: Option<Install>,
+    /// None where it can't tell where it runs.
+    this: Option<ThisBazhen>,
     /// Told as a look may have become due before its hour.
     changed: Notify,
 }
@@ -77,8 +76,22 @@ impl Updates {
     pub(crate) fn of(install: Option<Install>) -> Self {
         Self {
             install,
-            changed: Notify::new(),
+            ..Self::default()
         }
+    }
+
+    /// Those of the Bazhen that runs, `this`; it never looks where that isn't known.
+    pub(crate) fn by(this: Option<ThisBazhen>) -> Self {
+        let install = this.as_ref().and_then(Install::of);
+        Self {
+            this,
+            ..Self::of(install)
+        }
+    }
+
+    /// The Bazhen that runs.
+    pub(crate) fn this(&self) -> Option<&ThisBazhen> {
+        self.this.as_ref()
     }
 
     /// Has the daemon see at once whether a look is due, as its human may just have turned it on.

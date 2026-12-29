@@ -34,6 +34,8 @@ you built with `make desktop-app` brings none: start Bazhen in a terminal, with 
   isn't running, with a button that starts it, found in the same way.
 - **Closing or removing the app** ends nothing: Bazhen, its agents and terminals run on.
 
+Settings says under This Bazhen which one runs, who installed it and where it is.
+
 The app starts Bazhen as your login shell would:
 [Started by the desktop app](configuration.md#started-by-the-desktop-app).
 

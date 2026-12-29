@@ -5,7 +5,7 @@ import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Async } from "../store/async.ts";
 import { fakeSubjects } from "./subjects.fixture.ts";
-import { update, updatesBody } from "./updates.fixture.ts";
+import { thisBazhen, update, updatesBody } from "./updates.fixture.ts";
 import { type Updates, useUpdates } from "./updates.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -34,11 +34,12 @@ const ready = (data: Updates) => ["updates", { status: "ready", stale: false, da
 
 describe("useUpdates", () => {
   it("holds whether Bazhen looks and the newer version", () => {
-    expect(read(updatesBody(update()))).toEqual(ready({ looking: "on", newer: update() }));
+    const said = { looking: "on", newer: update(), this: thisBazhen() } as const;
+    expect(read(updatesBody(update(), "on", thisBazhen()))).toEqual(ready(said));
   });
 
   it("knows of nothing where this build can't read what another daemon says", () => {
     const body = { fields: { looking: "weekly", newer: null }, lists: {} };
-    expect(read(body)).toEqual(ready({ looking: "never", newer: null }));
+    expect(read(body)).toEqual(ready({ looking: "never", newer: null, this: null }));
   });
 });

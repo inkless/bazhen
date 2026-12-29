@@ -2067,6 +2067,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/ThemeView.json"),
     ),
     (
+        "ThisBazhen.json",
+        include_str!("../../../../packages/protocol/schema/ThisBazhen.json"),
+    ),
+    (
         "Timestamp.json",
         include_str!("../../../../packages/protocol/schema/Timestamp.json"),
     ),

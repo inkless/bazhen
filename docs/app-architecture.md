@@ -488,7 +488,7 @@ A checkout is told to build what isn't there. An install is told which file isn'
 again. It never looks at a folder for its page: a daemon that carries none says it is broken.
 
 `install.json` says who put it there: `{"by": "app"}`, or `homebrew`, `npm`, `cargo` or `archive`. The
-daemon reads it once, at its start, and `bazhen doctor` shows it. A file that is missing, broken or says
+daemon reads it once, at its start, and `bazhen doctor` and Settings show it. A file that is missing, broken or says
 something else never keeps Bazhen from starting: who installed it is then not known. Cargo's own `bin`,
 which holds other programs too, has no such file; there Cargo's list of what it installed
 (`.crates.toml`) says it.

@@ -1,8 +1,9 @@
 //! `updates`: the newer Bazhen the daily look found, for the line in the page, and whether it looks,
-//! for Settings.
+//! for Settings, which also says which Bazhen this is.
 
 use serde::{Deserialize, Serialize};
 
+use crate::daemon::InstalledBy;
 use crate::updates::Looking;
 
 /// The view of the daily look for a newer Bazhen.
@@ -30,6 +31,28 @@ pub struct UpdatesFields {
     /// The newer version; null where none is known of, or where it doesn't look.
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<Update>"))]
     pub newer: Option<Update>,
+    /// The Bazhen that says so; null where it can't tell where it runs.
+    #[cfg_attr(
+        feature = "schema",
+        schemars(with = "crate::schema::Required<ThisBazhen>")
+    )]
+    pub this: Option<ThisBazhen>,
+}
+
+/// The Bazhen that runs, and where its programs are.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "ThisBazhen")]
+pub struct ThisBazhen {
+    pub version: String,
+    /// The folder of its programs, on the daemon's computer.
+    pub folder: String,
+    /// Who put it there; absent where that isn't known, and for a checkout.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "InstalledBy"))]
+    pub by: Option<InstalledBy>,
+    /// Whether that folder is a checkout's, where it was built.
+    pub checkout: bool,
 }
 
 /// A newer version of Bazhen.
@@ -69,6 +92,7 @@ crate::object::objects!(
     UpdatesArgs,
     UpdatesView,
     UpdatesFields,
+    ThisBazhen,
     Update,
     UpdatesLists
 );

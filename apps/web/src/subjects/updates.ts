@@ -2,6 +2,7 @@ import {
   CloseUpdateResponse,
   type Looking,
   SwitchLookResponse,
+  type ThisBazhen,
   type Update,
   UpdatesFields,
   type ViewBody,
@@ -12,14 +13,16 @@ import { useStores, useView } from "../store/hooks.ts";
 import { viewRef } from "../store/views.ts";
 import { fieldsReader } from "./rows.ts";
 
-export type { Looking, Update };
+export type { Looking, ThisBazhen, Update };
 
-/** What the daemon's daily look for a newer Bazhen came to. */
+/** What the daemon's daily look for a newer Bazhen came to, and which one it is itself. */
 export interface Updates {
   /** Whether it looks: `never`, whatever the switch says, where it runs in a checkout. */
   readonly looking: Looking;
   /** The newer version it knows of; none while it doesn't look. */
   readonly newer: Update | null;
+  /** The Bazhen that runs; none where it can't tell where. */
+  readonly this: ThisBazhen | null;
 }
 
 const VIEW = "updates";
@@ -27,7 +30,7 @@ const REF = viewRef(VIEW, {});
 
 const fieldsOf = fieldsReader(VIEW, UpdatesFields);
 
-const NOTHING: Updates = { looking: "never", newer: null };
+const NOTHING: Updates = { looking: "never", newer: null, this: null };
 
 /** What the daily look came to, rendering again as it changes. */
 export function useUpdates(): Async<Updates> {

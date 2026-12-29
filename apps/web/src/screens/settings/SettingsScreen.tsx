@@ -31,6 +31,7 @@ import { Programs } from "./Programs.tsx";
 import { PresetList } from "./PresetList.tsx";
 import { ProjectOrder } from "./ProjectOrder.tsx";
 import { SpendingPart } from "./SpendingPart.tsx";
+import { ThisBazhen } from "./ThisBazhen.tsx";
 import { Updates } from "./Updates.tsx";
 import { WhenRead } from "./WhenRead.tsx";
 
@@ -81,6 +82,7 @@ export function SettingsScreen({ at, size }: SettingsScreenProps) {
             <Programs />
             <OtherComputers />
             <Devices {...devices} />
+            <ThisBazhen />
             <Updates />
             <ConfigFile ref={configFile} />
             <p>The settings below are kept in this browser, and each device has its own.</p>
