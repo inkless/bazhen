@@ -36,18 +36,20 @@ export const TerminalHead = ({
 }: TerminalHeadProps) => (
   <header className="terminal-head">
     <Lamp state={lamp} />
-    <h1 className="terminal-head-name" aria-label={`${said}, ${word}`}>
-      {name}
-    </h1>
-    {tag}
-    <p className="terminal-head-sub" title={subtitle}>
-      {subtitle}
-    </p>
-    {(driven !== null || drivenRef !== undefined) && (
-      <span ref={drivenRef} className="terminal-head-driven">
-        {driven}
-      </span>
-    )}
+    <div className="terminal-head-words">
+      <h1 className="terminal-head-name" aria-label={`${said}, ${word}`}>
+        {name}
+      </h1>
+      {tag}
+      <p className="terminal-head-sub" title={subtitle}>
+        {subtitle}
+      </p>
+      {(driven !== null || drivenRef !== undefined) && (
+        <span ref={drivenRef} className="terminal-head-driven">
+          {driven}
+        </span>
+      )}
+    </div>
     {action}
   </header>
 );

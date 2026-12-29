@@ -267,7 +267,7 @@ describe("FleetList", () => {
     expect(texts(".agent-line-delta")).toEqual(["12s", "4m"]);
   });
 
-  it("says what an idle agent has running in the background, and not what one at work has", () => {
+  it("says what an agent idle or at work has running in the background, and not what one that waits has", () => {
     const background = { running: 1, kind: "shell", jobs: 0, nextJobAt: null } as const;
     const { texts } = draw({
       agents: [
@@ -278,7 +278,7 @@ describe("FleetList", () => {
     });
     expect(texts(".agent-line-word")).toEqual([
       "idle, 1\u00a0shell running",
-      "working",
+      "working, 1\u00a0shell running",
       "needs you",
     ]);
   });

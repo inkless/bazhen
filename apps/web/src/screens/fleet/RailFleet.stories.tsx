@@ -95,6 +95,13 @@ export const AllProjects = () => (
             pinned: true,
             background: { running: 1, kind: "shell", jobs: 0, nextJobAt: null },
           }),
+          wireAgent(9, {
+            name: "the-longest-name-of-an-agent",
+            project: LONG,
+            pinned: true,
+            background: { running: 2, kind: "shell", jobs: 0, nextJobAt: null },
+          }),
+          wireAgent(10, { name: "scratch", project: LONG, labels: {}, pinned: true }),
         ]),
       )}
     >

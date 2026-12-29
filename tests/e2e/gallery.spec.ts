@@ -73,9 +73,10 @@ const computed = (element: Locator, property: string) =>
  * well opens once its faces have settled), and every face the page asked for loaded, none failed
  * or still loading. A face that doesn't load fails by name; it is never waited out.
  */
-async function drawn(page: Page, id: string, scheme: string): Promise<void> {
+async function drawn(page: Page, id: string, scheme: string, input = "fine"): Promise<void> {
   const what = `${id} in ${scheme}`;
-  await page.goto(`/gallery.html?frame=${id}&scheme=${scheme}`);
+  const coarse = input === "coarse" ? "&input=coarse" : "";
+  await page.goto(`/gallery.html?frame=${id}&scheme=${scheme}${coarse}`);
   await expect(page.locator("html"), what).toHaveAttribute("data-story", "ready");
   await expect(page.locator('[aria-busy="true"]'), what).toHaveCount(0);
   // A string, as the e2e package has no DOM types.
@@ -1626,6 +1627,71 @@ test("an agent's head starts where its terminal's text does", async ({ page }) =
     .map((part) => document.querySelector(part).getBoundingClientRect().left)`);
   expect(starts[0]).toBe(starts[1]);
 });
+
+for (const input of ["fine", "coarse"]) {
+  test(`the words of a row in the rail, and of the head over a terminal, stand on one baseline, its pictures centred on them, with ${input} input`, async ({
+    page,
+  }) => {
+    for (const story of [
+      "rail-fleet--all-projects",
+      "fleet-list--in-the-background",
+      "agent-line--remote",
+      "shell-list--lifecycle",
+      "terminal-head--lamps",
+      "terminal-head--long-and-driven",
+    ]) {
+      await drawn(page, story, "light", input);
+      // How far each text's baseline, and each picture's middle, is from where the row's first text
+      // has them, in px. A box of no size stands on the baseline of the text it is put into.
+      const off = await page.evaluate<{
+        rows: number;
+        words: number[];
+        pictures: number[];
+      }>(`(() => {
+        const box = (of) => of.getBoundingClientRect();
+        const baseline = (text) => {
+          const at = document.createElement("span");
+          at.style.cssText = "display: inline-block; inline-size: 0; block-size: 0";
+          text.prepend(at);
+          const { bottom } = box(at);
+          at.remove();
+          return bottom;
+        };
+        const middle = (of) => (box(of).top + box(of).bottom) / 2;
+        const isShown = (of) => box(of).width > 0;
+        // One that gave way whole is on its box's second row, which is hidden.
+        const isIn = (of) => {
+          const cut = of.closest(".agent-line-preset, .agent-line-project");
+          return cut === null || box(of).top < box(cut).bottom - 1;
+        };
+        const rows = [
+          [".agent-line-head", ".agent-line-title, .agent-line-who > span > span > span, .remote-tag",
+            ".agent-line-delta", ".lamp, .preset-icon, .agent-line-pin, .agent-line-unpin .icon"],
+          [".agent-line-foot", ".agent-line-word, .agent-line-left, .agent-line-model, .meter-figure",
+            null, ".meter-track"],
+          [".shell-line", ".shell-line-open, .shell-line-age", null, ".lamp"],
+          [".terminal-head", ".terminal-head-name, .terminal-head-sub, .terminal-head-driven", null, ".lamp"],
+        ].flatMap(([row, words, last, pictures]) =>
+          [...document.querySelectorAll(row)].map((one) => ({
+            words: [...[...one.querySelectorAll(words)].filter(isShown).filter(isIn),
+              ...(last === null ? [] : one.querySelectorAll(last))],
+            pictures: [...one.querySelectorAll(pictures)].filter(isShown),
+          })));
+        return {
+          rows: rows.length,
+          words: rows.flatMap(({ words: [first, ...rest] }) =>
+            rest.map((text) => baseline(text) - baseline(first))),
+          pictures: rows.flatMap(({ words: [first], pictures }) =>
+            pictures.map((picture) => middle(picture) - middle(first))),
+        };
+      })()`);
+      expect(Math.min(off.rows, off.words.length), story).toBeGreaterThan(0);
+      expect(new Set(off.words), story).toEqual(new Set([0]));
+      // A row's first box has its capitals in the middle, to half a pixel.
+      expect(Math.max(...off.pictures.map(Math.abs)), story).toBeLessThanOrEqual(0.5);
+    }
+  });
+}
 
 for (const { what, story, row, count } of [
   { what: "what was written", story: "all-projects", row: ".written-row", count: 8 },

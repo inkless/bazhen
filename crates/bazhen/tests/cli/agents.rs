@@ -220,8 +220,8 @@ fn has_left(value: &str, running: u32, kind: Option<&str>, jobs: u32, next: Opti
 }
 
 #[test]
-fn says_what_an_idle_agent_still_has_in_the_background_and_nothing_of_it_for_one_at_work() -> Res<()>
-{
+fn says_what_runs_in_the_background_of_an_agent_idle_or_at_work_and_the_jobs_of_an_idle_one_alone()
+-> Res<()> {
     let s = Scene::new()?;
     let (soon, past) = (ago(-1830), ago(60));
     let left = [
@@ -232,7 +232,9 @@ fn says_what_an_idle_agent_still_has_in_the_background_and_nothing_of_it_for_one
         has_left("idle", 0, None, 1, Some(&past)),
         has_left("idle", 0, None, 1, None),
         has_left("idle", 1, Some("other"), 0, None),
-        has_left("working", 1, Some("shell"), 0, None),
+        has_left("working", 1, Some("shell"), 1, Some(&soon)),
+        has_left("working", 0, None, 1, Some(&soon)),
+        has_left("failed", 1, Some("shell"), 0, None),
     ];
     let agents: Vec<Value> = left
         .into_iter()
@@ -255,7 +257,9 @@ fn says_what_an_idle_agent_still_has_in_the_background_and_nothing_of_it_for_one
             "idle 2m, 1 job, due now",
             "idle 2m, 1 job",
             "idle 2m, 1 running",
+            "working 2m, 1 shell running",
             "working 2m",
+            "failed 2m",
         ]
     );
     Ok(())
