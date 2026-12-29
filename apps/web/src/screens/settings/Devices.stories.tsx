@@ -1,12 +1,15 @@
 import { Overlaid, Pressed, ShownOnce, type StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
 import type { ReactNode } from "react";
 import { COMPUTER, EXPIRED, devicesAnswer, pairedDevice } from "../../subjects/devices.fixture.ts";
-import type { Device } from "../../subjects/devices.ts";
+import { type Device, useDevices } from "../../subjects/devices.ts";
 import { refused } from "../../subjects/programs.fixture.ts";
 import { FakeApp } from "../app.fixture.tsx";
 import { Devices } from "./Devices.tsx";
 
 export default { title: "Devices", component: Devices, overlay: true } satisfies StoryMeta;
+
+/** The part, over the devices as the page reads them. */
+const Read = () => <Devices {...useDevices()} />;
 
 const THIS = pairedDevice(2, { name: "Firefox on the laptop" });
 const SEVERAL = [
@@ -21,7 +24,7 @@ const SEVERAL = [
 function Listed({
   devices,
   answer = () => devicesAnswer(devices, THIS.id),
-  children = <Devices />,
+  children = <Read />,
 }: {
   devices: readonly Device[];
   answer?: () => unknown;
@@ -43,7 +46,7 @@ export const Removing = () => (
   <Listed devices={SEVERAL}>
     <Pressed names={["Remove, Pixel"]} until="[role=alertdialog]">
       <Overlaid>
-        <Devices />
+        <Read />
       </Overlaid>
     </Pressed>
   </Listed>
@@ -54,7 +57,7 @@ export const RemovingThisOne = () => (
   <Listed devices={SEVERAL}>
     <Pressed names={["Remove, Firefox on the laptop"]} until="[role=alertdialog]">
       <Overlaid>
-        <Devices />
+        <Read />
       </Overlaid>
     </Pressed>
   </Listed>
@@ -65,7 +68,7 @@ export const InTheDesktopApp = () => (
   <FakeApp where="desktop" answer={() => devicesAnswer(SEVERAL, pairedDevice(30).id)}>
     <ShownOnce selector=".devices">
       <div className="settings-body">
-        <Devices />
+        <Read />
       </div>
     </ShownOnce>
   </FakeApp>

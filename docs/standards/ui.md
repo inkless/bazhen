@@ -477,6 +477,11 @@ and one filled with a tone of its own in `TONED` there.
   look through gets a `filter`. **A list to choose from floats over the page, never in its flow**, and
   a dialog whose fields come and go keeps one height (`Dialog`'s `keepsHeight`), so nothing moves
   under the pointer.
+- **Nothing a person is about to press moves by itself.** A field checked as it is left has a line
+  kept for its mistake (`KeptProblem`), or says it in its hint's place (`Said`): the press that leaves
+  the field is often the form's own button, and one that moves loses the press. Parts of a page that
+  are read apart are drawn together once each is read, as `WhenRead` does for Settings, and what is
+  slow to answer has a line in its place that says what is being read.
 - `Toasts` for the app's one queue of short notices, at the bottom of the page, each read out as
   it appears. A screen adds one with `toast()`, never a queue of its own. A failure's message is
   bold in the danger tone, and an optional `detail` follows it in the toast's own colour.

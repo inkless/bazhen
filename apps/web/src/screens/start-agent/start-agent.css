@@ -298,6 +298,16 @@
   min-block-size: 1lh;
 }
 
+/* Room for what may be wrong with the field above. It takes the place of the next group's gap. */
+.start-agent-line {
+  min-block-size: 1lh;
+  font: var(--typography-caption);
+  letter-spacing: var(--typography-caption-letter-spacing);
+}
+.start-agent > .start-agent-line + .start-agent-group {
+  margin-block-start: 0;
+}
+
 /* Room for a title of two lines, which is read after the fold has been scrolled to. */
 .start-agent-found {
   min-block-size: 2lh;

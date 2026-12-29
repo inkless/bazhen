@@ -21,6 +21,7 @@ import {
 } from "../../subjects/launch.ts";
 import { type ModelLists, useModelLists } from "../../subjects/models.ts";
 import type { Conversation } from "../../subjects/conversations.ts";
+import { useRecentFolders } from "../../subjects/folders.ts";
 import { useLaunchers } from "../../subjects/launchers.ts";
 import { useProjectRows } from "../../subjects/projects.ts";
 import { refusalOf } from "../../subjects/refusal.ts";
@@ -85,6 +86,8 @@ export function StartAgent({ isOpen, ...starting }: Starting) {
   if (opening.isOpen !== isOpen) {
     setOpening({ isOpen, count: opening.count + (isOpen ? 1 : 0) });
   }
+  // Read before it opens, so that they don't come in over what the person is about to press.
+  useRecentFolders();
   return <StartForm key={opening.count} isOpen={isOpen} {...starting} />;
 }
 

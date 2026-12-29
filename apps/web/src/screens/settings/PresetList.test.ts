@@ -2,6 +2,7 @@
 import { act, createElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { LEAD, presetDefinition, presetsAnswer } from "../../subjects/presets.fixture.ts";
+import { usePresets } from "../../subjects/presets.ts";
 import { mounted } from "../needs-you/needs.fixture.ts";
 import { PresetList } from "./PresetList.tsx";
 
@@ -10,8 +11,11 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const { mount, unmount } = mounted();
 afterEach(unmount);
 
+/** The part, over the presets as the page reads them. */
+const Read = () => createElement(PresetList, { read: usePresets(true).read });
+
 async function open(answer: () => unknown) {
-  mount(answer, null).render(createElement(PresetList));
+  mount(answer, null).render(createElement(Read));
   await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
 }
 const words = (selector: string) =>

@@ -192,7 +192,7 @@ describe("NewProject", () => {
     const letters = [...marked(), hint()];
     list([1, "willow"]);
     expect([letters, marked(), alerts()]).toEqual([
-      [["Letters"], "Letters", "Bazhen suggests them from the name."],
+      [["Letters"], "Letters", undefined],
       [["Name"], "Name"],
       ["taken"],
     ]);
@@ -264,6 +264,43 @@ describe("NewProject", () => {
     expect(asks().map((s) => s.body)).toEqual([
       { name: "Willow", folder: "~/willow", worktrees: true, prefix: "WL" },
     ]);
+  });
+
+  it("keeps a line for a mistake in the name, and says one in the letters in their hint's place", async () => {
+    open(() => MADE);
+    const line = document.querySelector(".start-agent-line");
+    const before = [line?.textContent, hint()];
+    type("Name", "x".repeat(61));
+    void leave("Name");
+    type("Letters", "1");
+    void leave("Letters");
+    await settle();
+    expect([before, [line?.textContent, hint()], alerts()[1]]).toEqual([
+      ["", "Bazhen suggests them from the name."],
+      [
+        "A project's name is 1 to 60 characters, none of them invisible, and isn't an id.",
+        undefined,
+      ],
+      "Use 2 to 4 letters, A to Z.",
+    ]);
+  });
+
+  it("asks for the folders used last before it opens", () => {
+    const { fake, render } = mount(() => undefined, null);
+    render(
+      createElement(
+        ProjectsProvider,
+        null,
+        createElement(NewProject, {
+          isOpen: false,
+          onOpenChange: () => undefined,
+          onMade: () => undefined,
+        }),
+      ),
+    );
+    expect(fake.sent).toContainEqual(
+      expect.objectContaining({ type: "open", view: "recent_folders" }),
+    );
   });
 
   it("can't be left while it waits", async () => {

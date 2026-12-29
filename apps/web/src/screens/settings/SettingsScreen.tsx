@@ -17,7 +17,9 @@ import { ScrollPane } from "../../shell/ScrollPane.tsx";
 import type { SizeClass } from "../../shell/Shell.tsx";
 import { defaultFontSize } from "../../terminal/font-size.ts";
 import { FONT_SIZES } from "../../terminal/settings.ts";
+import { useDevices } from "../../subjects/devices.ts";
 import { useKeys } from "../../subjects/keys.ts";
+import { usePresets } from "../../subjects/presets.ts";
 import { type ThemeOutcome, useThemeChoice } from "../../subjects/theme.ts";
 import { failureOf } from "../needs-you/NeedRowView.tsx";
 import { ConfigFile } from "./ConfigFile.tsx";
@@ -27,6 +29,7 @@ import { OtherComputers } from "./OtherComputers.tsx";
 import { Programs } from "./Programs.tsx";
 import { PresetList } from "./PresetList.tsx";
 import { ProjectOrder } from "./ProjectOrder.tsx";
+import { WhenRead } from "./WhenRead.tsx";
 
 /** The choice that stores nothing, and so leaves the default. */
 const UNSET = "unset";
@@ -46,6 +49,8 @@ const KEYS_EXAMPLE = String.raw`{"shift+enter": "\u001b\r"}`;
 export function SettingsScreen({ size }: { readonly size: SizeClass }) {
   const device = useDevice();
   const { isKept } = useDeviceState(device);
+  const devices = useDevices();
+  const { read: presets } = usePresets(true);
   const keys = useKeys();
   const keysFileLeft = keys.status !== "loading" && keys.data?.keysFileLeft === true;
   return (
@@ -53,57 +58,60 @@ export function SettingsScreen({ size }: { readonly size: SizeClass }) {
       <PageHead title="Settings" back={size !== "compact" && <BackLink />} />
       <ScrollPane label="Settings">
         <div className="settings-body">
-          <ConfigFile />
-          <ThemeSetting />
-          <ProjectOrder />
-          <PresetList />
-          <Programs />
-          <MessageComputers />
-          <Devices />
-          <OtherComputers />
-          <p>The settings below are kept in this browser, and each device has its own.</p>
-          {!isKept && (
-            <p role="alert" className="settings-problem">
-              This browser isn't keeping your changes, so they last only until the page closes or
-              reloads. Allow this site to store data to keep them.
-            </p>
-          )}
-          <TextField
-            device={device}
-            name="fontFamily"
-            label="Terminal font"
-            placeholder={'"Iosevka Term"'}
-          >
-            A font installed on this device, or a few with commas between them. The font Bazhen
-            comes with draws whatever yours lacks, so leave out <code>monospace</code>.
-          </TextField>
-          <TextSize device={device} />
-          <TextField
-            device={device}
-            name="keyMap"
-            label="Terminal keys"
-            placeholder={KEYS_EXAMPLE}
-            rows={5}
-            notice={
-              keysFileLeft && (
-                <p>
-                  keys.toml isn&apos;t read any more. Move its tables to <code>[keys]</code> in
-                  config.toml, for example <code>[terminal]</code> to <code>[keys.terminal]</code>.
-                </p>
-              )
-            }
-          >
-            What keys send in a terminal on this device, over <code>[keys.terminal]</code> in
-            config.toml, as JSON: <code>{KEYS_EXAMPLE}</code> has Shift+Enter send Esc and Enter.{" "}
-            <code>null</code> unbinds a key. The list of keyboard shortcuts shows every key that
-            applies.
-          </TextField>
-          {isApple(navigator.userAgent) && (
-            <Choice device={device} name="optionIsMeta" label="Option key" items={OPTION_KEY}>
-              In a terminal, Option can type the characters it puts on keys, or send Alt with the
-              letter.
-            </Choice>
-          )}
+          <WhenRead devices={devices} presets={presets}>
+            <ConfigFile />
+            <ThemeSetting />
+            <ProjectOrder />
+            <PresetList read={presets} />
+            <Programs />
+            <MessageComputers />
+            <Devices {...devices} />
+            <OtherComputers />
+            <p>The settings below are kept in this browser, and each device has its own.</p>
+            {!isKept && (
+              <p role="alert" className="settings-problem">
+                This browser isn't keeping your changes, so they last only until the page closes or
+                reloads. Allow this site to store data to keep them.
+              </p>
+            )}
+            <TextField
+              device={device}
+              name="fontFamily"
+              label="Terminal font"
+              placeholder={'"Iosevka Term"'}
+            >
+              A font installed on this device, or a few with commas between them. The font Bazhen
+              comes with draws whatever yours lacks, so leave out <code>monospace</code>.
+            </TextField>
+            <TextSize device={device} />
+            <TextField
+              device={device}
+              name="keyMap"
+              label="Terminal keys"
+              placeholder={KEYS_EXAMPLE}
+              rows={5}
+              notice={
+                keysFileLeft && (
+                  <p>
+                    keys.toml isn&apos;t read any more. Move its tables to <code>[keys]</code> in
+                    config.toml, for example <code>[terminal]</code> to <code>[keys.terminal]</code>
+                    .
+                  </p>
+                )
+              }
+            >
+              What keys send in a terminal on this device, over <code>[keys.terminal]</code> in
+              config.toml, as JSON: <code>{KEYS_EXAMPLE}</code> has Shift+Enter send Esc and Enter.{" "}
+              <code>null</code> unbinds a key. The list of keyboard shortcuts shows every key that
+              applies.
+            </TextField>
+            {isApple(navigator.userAgent) && (
+              <Choice device={device} name="optionIsMeta" label="Option key" items={OPTION_KEY}>
+                In a terminal, Option can type the characters it puts on keys, or send Alt with the
+                letter.
+              </Choice>
+            )}
+          </WhenRead>
         </div>
       </ScrollPane>
     </div>
