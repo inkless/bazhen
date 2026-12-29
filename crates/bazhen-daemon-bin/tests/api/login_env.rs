@@ -130,7 +130,12 @@ fn starts_from_an_appimage_on_the_home_an_rc_file_names_with_nothing_of_the_apps
             false
         )
     );
-    assert_eq!((first.failed, ran.stderr.as_str()), (None, ""));
+    assert_eq!(first.failed, None);
+    // A login shell slower than a second and a half, as on a busy computer, is rightly said to be
+    // waited for.
+    let waited = "bazhen waits for your login shell, which says what environment a new terminal \
+                  has; it gives it 10s\n";
+    assert!(["", waited].contains(&ran.stderr.as_str()), "{ran:?}");
     has_nothing_of_the_app(&daemon, &helper)
 }
 
