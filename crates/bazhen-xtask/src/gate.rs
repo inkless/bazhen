@@ -320,7 +320,7 @@ const BUILD_JOBS: &str = "CARGO_BUILD_JOBS";
 /// Makefile's 6G cap, but cargo's default is a job per core, and bazhen-daemon's unit-test rustc
 /// runs an LLVM codegen unit per job it holds. It reaches its codegen late in the build, when it
 /// gets most of them, so the build's peak follows the job count. Measured in test-real's container,
-/// with full debuginfo:
+/// with full debuginfo and that crate at two thirds of its size in the numbers below:
 ///
 /// | jobs | build's peak | that rustc  |
 /// |------|--------------|-------------|
@@ -330,15 +330,22 @@ const BUILD_JOBS: &str = "CARGO_BUILD_JOBS";
 /// | 4    | 3.6 GiB      | 2.6 GiB     |
 ///
 /// 4 jobs peaked at most a GiB lower than 8 and built slower, 115 s against 59-104; 6, measured
-/// beside 8, peaked no lower. `dev`'s line tables in place of full debuginfo took 8 jobs' peak from
-/// 4.1-5.4 GiB to 3.7-4.0 and its build from 55-72 s to 42-51, on two or three runs of each
-/// (docs/standards/rust.md § Build profiles): about two thirds of the cap, not the half that a cap
-/// of twice the peak would (docs/standards/testing.md). The whole gate's peak is its build's: its
-/// tests stayed under 2.4 GiB.
+/// beside 8, peaked no lower. An incremental build splits each crate into 256 codegen units, not
+/// 16: without it, 16 jobs peaked at 5.0 GiB, but 8 no lower than with it.
 ///
-/// An incremental build splits each crate into 256 codegen units, not 16: without it, 16 jobs
-/// peaked at 5.0 GiB, but 8 no lower than with it. An 8-job peak above 5 GiB is a crate grown, to
-/// look into, not a job to drop.
+/// With line tables alone (docs/standards/rust.md § Build profiles), 8 jobs on a developer's
+/// machine, 2026-12-28, on two to four runs of each:
+///
+/// | build                    | peak        | with its tests on `testing::Runtime` |
+/// |--------------------------|-------------|--------------------------------------|
+/// | clean                    | 5.0-5.1 GiB | 3.9-4.4 GiB                          |
+/// | again, ten commits later | 5.4-5.8 GiB | 4.9-5.1 GiB                          |
+///
+/// That rustc is nearly all of each peak: nothing else compiles by then. The gate's tests stayed
+/// under 3.1 GiB, so its peak is its build's. Building again costs up to a GiB more than a clean
+/// build, which leaves about a GiB of the cap, not the half of it that a cap of twice the peak would
+/// (docs/standards/testing.md). A clean build's peak above 5 GiB is a crate grown, to look into, not
+/// a job to drop.
 const MAX_BUILD_JOBS: usize = 8;
 
 /// `test-all`, built for what `scope` selects in place of the whole workspace, then `tail`.
