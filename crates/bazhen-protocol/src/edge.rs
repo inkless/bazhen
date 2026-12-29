@@ -17,7 +17,7 @@ use crate::agents::{
     RespawnAgentRequest, RestartAgentRequest, SignalAgentRequest, is_remote_session,
 };
 use crate::away::computer_name;
-use crate::computers::{ChangeComputerRequest, ConnectComputerRequest};
+use crate::computers::{ChangeComputerRequest, ConnectComputerRequest, NameComputerRequest};
 use crate::daemon::{COMPUTER_NAME_MAX, EnvRefreshRequest};
 use crate::ids::kind::Task;
 use crate::mail::{
@@ -740,6 +740,20 @@ impl EdgeCheck for ChangeComputerRequest {
     fn checked(self) -> Result<Self, Refused> {
         self.ssh.as_deref().map_or(Ok(()), reaches_a_computer)?;
         self.name.as_deref().map_or(Ok(()), calls_a_computer)?;
+        Ok(self)
+    }
+}
+
+impl EdgeCheck for NameComputerRequest {
+    fn checked(mut self) -> Result<Self, Refused> {
+        if let Some(name) = &self.name {
+            let trimmed = trim(name);
+            holds(
+                (1..=COMPUTER_NAME_MAX).contains(&chars(trimmed)) && title_safe(trimmed),
+                "name is 1 to 64 characters once trimmed, with none that doesn't show",
+            )?;
+            self.name = Some(trimmed.to_owned());
+        }
         Ok(self)
     }
 }
@@ -1949,6 +1963,35 @@ mod tests {
             prop_assert_eq!(taken.is_ok(), (1..=200).contains(&points), "{} code points", points);
             prop_assert!(taken.as_ref().ok().is_none_or(settled));
         }
+    }
+
+    #[test]
+    fn this_computer_is_named_by_1_to_64_characters_that_show_or_by_none() {
+        let named = |body: serde_json::Value| {
+            let read = edge::<NameComputerRequest>(body.to_string().as_bytes());
+            read.ok().map(|request| request.name)
+        };
+        let called = |name: &str| named(serde_json::json!({ "name": name })).flatten();
+        let longest = "m".repeat(COMPUTER_NAME_MAX);
+        for (given, is) in [
+            (" Work PC ", "Work PC"),
+            ("办公室", "办公室"),
+            (&longest, &longest),
+        ] {
+            assert_eq!(called(given).as_deref(), Some(is), "{given}");
+        }
+        for refused in [
+            "",
+            "  ",
+            "a\nb",
+            "a\u{202e}b",
+            "a\u{200b}b",
+            &format!("{longest}m"),
+        ] {
+            assert_eq!(called(refused), None, "{refused:?}");
+        }
+        let none = [serde_json::json!({ "name": null }), serde_json::json!({})].map(named);
+        assert_eq!(none, [Some(None), None]);
     }
 
     #[test]

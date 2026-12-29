@@ -72,7 +72,7 @@ function fakeClient() {
     onChecked: () => () => undefined,
     onServed: () => () => undefined,
     onComputer: () => () => undefined,
-    checkPairing: () => undefined,
+    askHealth: () => undefined,
     tryNow: () => undefined,
     isUp: () => true,
     start: () => undefined,

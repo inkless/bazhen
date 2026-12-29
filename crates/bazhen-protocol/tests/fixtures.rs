@@ -18,7 +18,7 @@ use bazhen_protocol::agents::{
 };
 use bazhen_protocol::changes::AgentChangesResponse;
 use bazhen_protocol::computers::{
-    ChangeComputerRequest, ComputersResponse, ConnectComputerRequest,
+    ChangeComputerRequest, ComputersResponse, ConnectComputerRequest, NameComputerRequest,
 };
 use bazhen_protocol::daemon::{
     AppStart, ApplyConfigResponse, DoctorResponse, EnvRefreshRequest, EnvRefreshResponse,
@@ -403,6 +403,10 @@ const MESSAGES: &[(&str, RoundTrip)] = &[
     (
         "ChangeComputerRequest",
         round_trips_at_edge::<ChangeComputerRequest>,
+    ),
+    (
+        "NameComputerRequest",
+        round_trips_at_edge::<NameComputerRequest>,
     ),
     (
         "SwitchApproverRequest",

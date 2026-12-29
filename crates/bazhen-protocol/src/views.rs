@@ -53,8 +53,8 @@ pub use computers::{
     ComputersLists, ComputersView, TURNED_AWAY_SHOWN, TurnedAway, TurnedAwayRow,
 };
 pub use config::{
-    CONFIG, CONFIG_SHOWN, ConfigArgs, ConfigFields, ConfigLists, ConfigMistake, ConfigUnused,
-    ConfigView, ConfigWaiting,
+    CONFIG, CONFIG_SHOWN, ConfigArgs, ConfigFields, ConfigLists, ConfigMistake, ConfigView,
+    ConfigWaiting,
 };
 pub use keys::{
     KEY_ACTIONS_MAX, KEY_CHORDS_MAX, KEY_PROBLEMS_SHOWN, KEYS, KeyBindingRow, KeyProblemRow,

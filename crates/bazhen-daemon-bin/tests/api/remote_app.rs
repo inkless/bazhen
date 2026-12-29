@@ -7,7 +7,13 @@ use crate::support::{Cursor, Daemon, Refused, RemoteApp, Res, Upgrade, fresh_id,
 
 /// A daemon on a computer its person named.
 fn daemon() -> Res<Daemon> {
-    Daemon::configured_with(&[], "[computer]\nname = \"Mac\"\n")
+    let daemon = Daemon::start()?;
+    let pass = daemon.pair_browser("Phone", &daemon.url())?;
+    daemon.name_computer(&pass, "Mac")?;
+    // It leaves the app's the one device.
+    let phone = device(&daemon)?;
+    daemon.bazhen(&["devices", "revoke", &phone])?;
+    Ok(daemon)
 }
 
 /// The command for the app `id`, greeted.

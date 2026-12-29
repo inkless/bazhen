@@ -115,13 +115,6 @@ describe("config.toml in Settings", () => {
     expect(said()).toEqual([mistaken("a mistake on line 12 (memory.remind_at)")]);
   });
 
-  it("leads up to Computers for what [computers] in the file did", async () => {
-    await open(configBody([], [], {}, ["computers"]));
-    expect(said()).toEqual([
-      "[computers] does nothing any more, so you can delete it. Messages with another computer are turned on above, under Computers.",
-    ]);
-  });
-
   it("says why a reload couldn't be asked for", async () => {
     await open(configBody([]), () => Promise.reject(new Error("couldn't reach the daemon")));
     await press();

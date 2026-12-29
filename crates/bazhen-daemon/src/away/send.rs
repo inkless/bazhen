@@ -1,6 +1,8 @@
 //! An agent's message to one on another computer. It is kept here before the sender is answered,
 //! and goes there as soon as a line stands.
 
+use std::sync::Arc;
+
 use bazhen_protocol::away::{AwayAgent, MAIL_AGENTS_MAX};
 use bazhen_protocol::ids::AgentId;
 use bazhen_protocol::mail::{SendMessageRequest, SendMessageResponse};
@@ -44,12 +46,12 @@ pub(crate) async fn send(
         return Err(Sending::Unnamed(reference));
     };
     let lines = shared.lines.clone();
-    let here = super::called(shared);
+    let host = Arc::clone(&shared.host);
     shared
         .store
         .run(move |store| {
             // Flushed as it commits: once the agent is told it is sent, a power cut can't lose it.
-            store.write_durable(|w| sent(w, &lines, here, &caller, (&to, &on), &request))
+            store.write_durable(|w| sent(w, &lines, &host, &caller, (&to, &on), &request))
         })
         .await
         .map_err(|err| Sending::Internal(err.to_string()))?
@@ -58,7 +60,7 @@ pub(crate) async fn send(
 fn sent(
     w: &StoreWriter<'_>,
     lines: &Lines,
-    here: Option<ComputerName>,
+    host: &str,
     caller: &AgentId,
     (to, on): (&AgentRef, &ComputerName),
     request: &SendMessageRequest,
@@ -81,7 +83,7 @@ fn sent(
     if !open {
         return Err(Sending::NoAgent(format!("no agent {caller} that is open")));
     }
-    let (computer, on) = match w.reads().computers_named(here)?.named(on) {
+    let (computer, on) = match w.reads().computers_named(host)?.named(on) {
         Named::Computer(computer, on) => (computer, on),
         Named::NeverReached(on) => {
             return Err(Sending::NotAway(format!(

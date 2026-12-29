@@ -31,9 +31,9 @@ pub(crate) use codex::{
     CODEX, CODEX_BANNER, CODEX_READY, input_items, requests_on, requests_told, shell_prompt,
     shows_thread, tool_outputs,
 };
-#[cfg(target_os = "linux")]
-pub(crate) use daemon::lay_flat;
 pub(crate) use daemon::{Daemon, Ran, ran};
+#[cfg(target_os = "linux")]
+pub(crate) use daemon::{lay_flat, name_computer};
 pub(crate) use events::{Cursor, EventStream, Outcome, Refused, Upgrade};
 pub(crate) use http::{Reply, Via, request};
 pub(crate) use keys::{KEY_PROBE, KeyLog, PROBE_READY, now_ms};

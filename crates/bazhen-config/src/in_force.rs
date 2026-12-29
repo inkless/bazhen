@@ -34,8 +34,6 @@ pub struct InForce {
     pub programs: NamedPrograms,
     /// What the file says of plugins, whose folders are read again after it is applied.
     pub plugins: NamedPlugins,
-    /// What the file sets that does nothing any more, by name.
-    pub unused: Vec<&'static str>,
     /// The human's key bindings, as they are served.
     pub keys: Arc<KeysResponse>,
     pub launchers: Launchers,
@@ -49,8 +47,6 @@ pub struct InForce {
     /// The size a launch that names none has its harness compact at.
     pub shorten_at: Option<u32>,
     pub desktop_notifications: bool,
-    /// `computer.name`: what the person calls this computer.
-    pub computer_name: Option<String>,
     /// `[[keep]]`: which files' old versions are kept, and no others.
     pub keep: Arc<[Rule]>,
 }
@@ -61,7 +57,6 @@ impl InForce {
             found,
             programs: config.programs.clone(),
             plugins: config.plugins.clone(),
-            unused: config.unused.clone(),
             keys: Arc::new(config.keys.served()),
             launchers,
             approver: config.approver.clone(),
@@ -69,7 +64,6 @@ impl InForce {
             remind_at: config.remind_at,
             shorten_at: config.shorten_at,
             desktop_notifications: config.desktop_notifications,
-            computer_name: config.computer_name.clone(),
             keep: config.keep.clone().into(),
         }
     }
@@ -83,7 +77,6 @@ impl InForce {
                 "notifications.desktop",
                 self.desktop_notifications != before.desktop_notifications,
             ),
-            ("computer.name", self.computer_name != before.computer_name),
             ("keep", self.keep != before.keep),
             (
                 "approver.harness",
@@ -346,13 +339,11 @@ fn waiting(config: &Config, settings: &Settings) -> impl Iterator<Item = String>
         notebook: _,
         // In force at once.
         desktop_notifications: _,
-        computer_name: _,
         keep: _,
         remind_at: _,
         shorten_at: _,
         programs: _,
         plugins: _,
-        unused: _,
         keys: _,
         launchers: _,
         approver: _,

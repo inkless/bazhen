@@ -48,8 +48,8 @@ Once is enough for both ways, and it goes on while the app is closed. On the oth
 press: it needs `ssh` to let this one in, and a Bazhen that runs. Only you can turn it on, from a paired device:
 an agent is refused, and one that changes the app's list of computers doesn't change where messages go.
 
-Each computer goes by the `[computer] name` of its own `config.toml`, else by what the app calls it, else by its
-host's name, in small letters. The switch says so where agents write to it by another name than you see. A name of
+Each computer goes by the [name you gave it in its own Settings](remote.md#names), else by what the app calls it,
+else by its host's name, in small letters. The switch says so where agents write to it by another name than you see. A name of
 a computer you turned on is that one's alone, and so is what this computer is called: another that connects by
 itself under such a name isn't let in. Give one of the two its own.
 

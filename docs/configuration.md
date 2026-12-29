@@ -42,9 +42,6 @@ The values here are the defaults, unless the comment says "example".
 [daemon]
 port = 7900 # or BAZHEN_PORT; without either, see "The port"
 
-[computer]
-name = "Mac" # example: what you call this computer, in its page's title and notifications
-
 [notebook]
 path = "/abs/path" # example, or BAZHEN_NOTEBOOK; see data.md
 

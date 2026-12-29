@@ -52,6 +52,6 @@
     "VIEW_SUBS_PER_SOCKET": 64,
     "VISIBILITY_HEARTBEAT_MS": 30000
   },
-  "reason": "`/v1/computers/:id/connect`, `change`, `disconnect` and `retry` name a computer by its own id, `change` turns nothing on, and `forget` is gone: `disconnect` forgets one that connects by itself.",
-  "revision": 14
+  "reason": "`/v1/computer/name` names this computer, which `[computer]` in config.toml no longer does.",
+  "revision": 15
 }

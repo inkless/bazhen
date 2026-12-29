@@ -1483,3 +1483,9 @@ fn has_no_plugin_confirmed_in_a_database_from_before_them() {
     assert_eq!(reads.newest_plugin_changes().unwrap(), []);
     assert_eq!(reads.plugin_in_force("tickets").unwrap(), None);
 }
+
+#[test]
+fn has_no_name_for_this_computer_in_a_database_from_before_it_was_kept() {
+    let upgraded = crate::fixture::upgrades_through("2026-12-29-computer-name");
+    assert_eq!(upgraded.store.reads().computer_name().unwrap(), None);
+}

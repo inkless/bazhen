@@ -274,10 +274,8 @@ describe("computers that aren't in this app", () => {
   });
 
   it("are all a browser has, if any, which can turn one off once told that it can't turn it on", async () => {
-    await open(computersBody([]));
-    expect(headings()).toEqual([]);
     const acted = await open(computersBody([computerRow()]));
-    expect([headings(), buttons(), drawn()]).toEqual([["Computers"], [], ["on"]]);
+    expect([headings(), buttons(), drawn()]).toEqual([["Computers"], ["Edit PC"], ["on"]]);
     await flip();
     expect([acted(), question()]).toEqual([
       [],

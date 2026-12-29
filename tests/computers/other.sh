@@ -9,7 +9,7 @@
 #                        two hosts: `other`, and `other-held`, whose key is held to one command.
 #   BZ_OTHER_PROGRAMS    the directory the other computer runs Bazhen's programs from, which <user>
 #                        may write: `release/` and `release-holder/`, as they stand in target/.
-# Its Bazhen is configured for port 7911, and named Mac. The command starts it, by
+# Its Bazhen is configured for port 7911. The command starts it, by
 # `ssh -F "$BZ_OTHER_SSH_CONFIG" other bazhen start`.
 #
 # Nothing here ends sshd: it stops with the container, or the runner, it was started in.
@@ -54,9 +54,6 @@ install -d -o other -g other /home/other/.config /home/other/.config/bazhen
 cat > /home/other/.config/bazhen/config.toml <<EOF
 [daemon]
 port = 7911
-
-[computer]
-name = "Mac"
 EOF
 chown -R other:other /home/other
 

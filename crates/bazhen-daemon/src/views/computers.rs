@@ -12,7 +12,7 @@ use bazhen_protocol::views::{
 use bazhen_store::{ComputerLink, Computers, OtherComputer, Reads, ViewerClass};
 
 use super::{BuildError, Inputs, body_of, row_text};
-use crate::away::{Connected, Lines, called_here};
+use crate::away::{Connected, Lines};
 
 pub(super) fn build(
     reads: Reads<'_>,
@@ -21,18 +21,22 @@ pub(super) fn build(
     viewer: ViewerClass,
 ) -> Result<ViewBody, BuildError> {
     // Read before the store, as a wait reads it: a line that stands is of a computer it knows.
-    let now = inputs.live.now();
     let known = Known {
+        name: reads.computer_name()?,
+        host: &inputs.host,
         connected: inputs.lines.connected(),
         lines: &inputs.lines,
-        computers: reads.computers_named(called_here(&now, &inputs.host))?,
+        computers: reads.computers_named(&inputs.host)?,
         waits: reads.away_waits()?,
     };
     body_of(&view(&known, viewer))
 }
 
-/// What is known of the other computers.
+/// What is known of this computer and the others.
 struct Known<'a> {
+    /// What the person calls this one.
+    name: Option<String>,
+    host: &'a str,
     connected: Connected,
     lines: &'a Lines,
     computers: Computers,
@@ -50,6 +54,8 @@ fn view(known: &Known<'_>, viewer: ViewerClass) -> ComputersView {
     ComputersView {
         fields: ComputersFields {
             may_act: viewer == ViewerClass::Device,
+            name: known.name.clone(),
+            host: shown(known.host),
             called_there: known.computers.here.clone(),
         },
         lists: ComputersLists {
@@ -59,7 +65,7 @@ fn view(known: &Known<'_>, viewer: ViewerClass) -> ComputersView {
     }
 }
 
-/// `text`, which another computer or ssh wrote, as a row shows it.
+/// `text`, which another computer, this one's host or ssh wrote, as the page shows it.
 fn shown(text: &str) -> String {
     row_text(text, COMPUTER_TEXT_MAX_BYTES)
 }

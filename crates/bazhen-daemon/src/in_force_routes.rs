@@ -47,8 +47,6 @@ async fn applied(shared: Shared) -> Result<ApplyConfigResponse, String> {
     if answer.mistakes.is_empty() {
         shared.plugins.read_again();
     }
-    // Nor what tells the other computers this one's name.
-    shared.lines.settle();
     Ok(answer)
 }
 

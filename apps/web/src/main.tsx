@@ -73,7 +73,7 @@ const host = browserHost(window);
 linkManifest(document, thisPlatform(host.platform));
 const app = createApp(client, host, {
   ...env,
-  cutOff: () => client.checkPairing(),
+  cutOff: () => client.askHealth(),
 });
 client.start();
 window.addEventListener("pagehide", () => app.dispose());

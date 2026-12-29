@@ -67,8 +67,7 @@ pub struct HealthResponse {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(with = "HostId"))]
     pub daemon_id: Option<HostId>,
-    /// What the person calls this computer, `[computer] name` in `config.toml`; absent where they
-    /// didn't say.
+    /// What the person calls this computer; absent where they gave it no name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(with = "String", length(min = 1, max = COMPUTER_NAME_MAX)))]
     pub computer_name: Option<String>,

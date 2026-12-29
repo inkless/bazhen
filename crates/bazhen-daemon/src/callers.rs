@@ -461,6 +461,7 @@ pub(crate) const HUMANS_ONLY: &[(&str, &str)] = &[
         "get another computer's desktop app a pass",
     ),
     ("/v1/computers/line", "speak for another computer"),
+    ("/v1/computer/name", "name this computer"),
     (
         "/v1/computers/:id/connect",
         "turn messages with another computer on",

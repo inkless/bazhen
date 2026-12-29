@@ -62,8 +62,8 @@ export const givenUp = (count: number) =>
 /** Why one that connected by itself wasn't let in, and what the person can do about it. */
 export const TURNED_AWAY: Readonly<Record<TurnedAwayRow["why"], string>> = {
   name_taken:
-    "Its name is taken here, by this computer or another. Turn that other one off if it is gone, else give one of the two another name in its config.toml.",
-  no_name: "It has no name agents can write to. Give it one in its config.toml, under [computer].",
+    "Its name is taken here, by this computer or another. Turn that other one off if it is gone, else give one of the two another name in its Settings, under Computers.",
+  no_name: "It has no name agents can write to. Give it one in its Settings, under Computers.",
 };
 
 /** Whether the daemon refused what was asked; a lost answer has no code of its own. */

@@ -109,6 +109,7 @@ const ROUTES: &[(&str, &str, bool)] = &[
         "/v1/computers/host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d/connect",
         true,
     ),
+    ("NameComputerRequest", "/v1/computer/name", true),
     ("SwitchApproverRequest", "/v1/approver", false),
 ];
 

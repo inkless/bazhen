@@ -34,6 +34,8 @@ fn seen(
     waits: &[(u8, u64)],
 ) -> ComputersView {
     let known = Known {
+        name: Some("Desk".to_owned()),
+        host: "desk\u{1b}.local",
         connected,
         lines: &Lines::default(),
         computers: Computers {
@@ -83,7 +85,20 @@ fn shows_each_the_human_connected_by_what_they_called_it_and_whether_a_line_stan
             },
         ]
     );
-    assert_eq!(view.fields.called_there, Some(name("desk")));
+}
+
+#[test]
+fn says_what_this_computer_is_called_and_its_host_and_what_others_call_it() {
+    let fields = seen((vec![], vec![]), Connected::default(), &[]).fields;
+    assert_eq!(
+        fields,
+        ComputersFields {
+            may_act: true,
+            name: Some("Desk".to_owned()),
+            host: "desk .local".to_owned(),
+            called_there: Some(name("desk")),
+        }
+    );
 }
 
 #[test]

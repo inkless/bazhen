@@ -4,10 +4,12 @@ import { Dialog } from "@bazhen/web-ui/Dialog.tsx";
 import type { DesktopAnswer, DesktopComputer } from "../../host/desktop-bridge.ts";
 import { type SubmitEvent, useCallback, useEffect, useId, useRef, useState } from "react";
 import type { AppComputers } from "../../host/app-computers.ts";
+import { useComputerActions } from "../../subjects/computers.ts";
 import { Said } from "../start-agent/fields.tsx";
+import { notDone } from "./computer-words.ts";
 import "./edit-project.css";
 
-/** The longest name the app takes. */
+/** The longest name a computer has. */
 const NAME_MAX = 64;
 const NO_ANSWER = "The app didn't answer. Try again.";
 const CONNECTING = "Connecting…";
@@ -254,7 +256,7 @@ export function EditComputer(props: EditComputerProps) {
         <Said
           id={`${id}-name`}
           why={null}
-          hint="For this app only. The computer's own name, which its page and messages go by, is set in config.toml there. Leave this empty to go by that one again from the next connection on."
+          hint="For this app only. The computer's own name, which its page and messages go by, is set in its own Settings, under Computers. Leave this empty to go by that one again from the next connection on."
         />
         <label className="start-agent-field start-agent-group">
           <span className="start-agent-label">What you type after ssh</span>
@@ -276,6 +278,76 @@ export function EditComputer(props: EditComputerProps) {
           id={`${id}-destination`}
           why={why}
           hint={isPending ? CONNECTING : "Changed only once the same Bazhen answers there."}
+        />
+      </form>
+    </Dialog>
+  );
+}
+
+interface NameComputerProps extends Omit<ComputerDialogProps, "app"> {
+  /** What the person called this computer as the window opened, or null. */
+  readonly name: string | null;
+  /** What it goes by without a name. */
+  readonly host: string;
+}
+
+/** The window that names the computer whose Settings this is. */
+export function NameComputer({ name: was, host, isOpen, onClose }: NameComputerProps) {
+  const id = useId();
+  const [name, setName] = useState(was ?? "");
+  const [isPending, setPending] = useState(false);
+  const [why, setWhy] = useState<string | null>(null);
+  const nameInput = useRef<HTMLInputElement>(null);
+  const actions = useComputerActions();
+  useEffect(() => {
+    if (why !== null) nameInput.current?.focus();
+  }, [why]);
+  const submit = (event: SubmitEvent) => {
+    event.preventDefault();
+    if (isPending) return;
+    setPending(true);
+    setWhy(null);
+    const typed = name.trim();
+    actions.name(typed === "" ? null : typed).then(onClose, (error: unknown) => {
+      setPending(false);
+      setWhy(notDone(error));
+    });
+  };
+  return (
+    <Dialog
+      title="Edit this computer"
+      isOpen={isOpen}
+      onOpenChange={(open) => !open && onClose()}
+      headAction={<Button onPress={onClose}>Cancel</Button>}
+      actions={
+        <Button type="submit" form={`${id}-form`} variant="primary" isPending={isPending}>
+          Save
+        </Button>
+      }
+    >
+      <form id={`${id}-form`} className="start-agent" onSubmit={submit}>
+        <label className="start-agent-field">
+          <span className="start-agent-label">Name</span>
+          <input
+            ref={nameInput}
+            {...AS_TYPED}
+            autoFocus
+            maxLength={NAME_MAX}
+            placeholder={host}
+            value={name}
+            readOnly={isPending}
+            aria-invalid={why !== null}
+            aria-describedby={`${id}-name`}
+            onChange={(event) => {
+              setWhy(null);
+              setName(event.target.value);
+            }}
+          />
+        </label>
+        <Said
+          id={`${id}-name`}
+          why={why}
+          hint="Your other computers see this name. Leave it empty to use the host name."
         />
       </form>
     </Dialog>

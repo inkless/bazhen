@@ -1,7 +1,6 @@
 import {
   ConfigFields,
   ConfigMistake,
-  ConfigUnused,
   ConfigWaiting,
   ReloadConfigResponse,
   type ViewBody,
@@ -24,8 +23,6 @@ export interface ConfigFile {
   /** The first settings that wait for a restart, of `waitingCount`. */
   readonly waiting: readonly ConfigWaiting[];
   readonly waitingCount: number;
-  /** The settings that do nothing any more, by name. */
-  readonly unused: readonly string[];
 }
 
 const VIEW = "config";
@@ -33,18 +30,12 @@ const REF = viewRef(VIEW, {});
 
 const mistakeOf = rowReader(VIEW, ConfigMistake);
 const waitingOf = rowReader(VIEW, ConfigWaiting);
-const unusedOf = rowReader(VIEW, ConfigUnused);
 const fieldsOf = fieldsReader(VIEW, ConfigFields);
 
 /** What of config.toml doesn't count, rendering again once the daemon reads it again. */
 export function useConfigFile(): Async<ConfigFile> {
   const stores = useStores();
-  const [mistake, wait, unused, fields] = [
-    mistakeOf(stores),
-    waitingOf(stores),
-    unusedOf(stores),
-    fieldsOf(stores),
-  ];
+  const [mistake, wait, fields] = [mistakeOf(stores), waitingOf(stores), fieldsOf(stores)];
   const select = useCallback(
     (body: ViewBody): ConfigFile => {
       const mistakes = (body.lists.mistakes ?? []).flatMap((raw) => mistake(raw) ?? []);
@@ -56,10 +47,9 @@ export function useConfigFile(): Async<ConfigFile> {
         mistakeCount: counts?.mistakeCount ?? mistakes.length,
         waiting,
         waitingCount: counts?.waitingCount ?? waiting.length,
-        unused: (body.lists.unused ?? []).flatMap((raw) => unused(raw)?.id ?? []),
       };
     },
-    [mistake, wait, unused, fields],
+    [mistake, wait, fields],
   );
   return useView(REF, select);
 }

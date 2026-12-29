@@ -25,10 +25,10 @@ use axum::extract::State;
 use axum::extract::ws::rejection::WebSocketUpgradeRejection;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade, close_code};
 use axum::response::Response;
-use bazhen_protocol::away::{AwayAgent, MAIL_AGENTS_MAX, MAIL_LINE_MAX_BYTES, computer_name};
+use bazhen_protocol::away::{AwayAgent, MAIL_AGENTS_MAX, MAIL_LINE_MAX_BYTES};
 use bazhen_protocol::ids::{AgentId, HostId};
 use bazhen_protocol::mail::AwayHeld;
-use bazhen_protocol::names::{AgentRef, ComputerName};
+use bazhen_protocol::names::AgentRef;
 use bazhen_protocol::views::{TURNED_AWAY_SHOWN, TurnedAwayRow};
 use futures_util::{SinkExt, StreamExt};
 use tokio::sync::{Notify, watch};
@@ -39,7 +39,6 @@ pub(crate) use self::dial::follow;
 pub(crate) use self::list::{Elsewhere, elsewhere, list};
 pub(crate) use self::send::send;
 use crate::accept::Held;
-use crate::in_force::InForce;
 use crate::mail::{Sending, refusal};
 use crate::routes::{Shared, not_found};
 use crate::socket::{self, Ending, closing};
@@ -106,19 +105,6 @@ async fn over(socket: WebSocket, shared: &Shared) {
 /// `at` as every time is written that is stored or shown.
 fn written(at: jiff::Timestamp) -> String {
     format!("{at:.3}")
-}
-
-/// What this computer goes by in a command: what the person calls it, else its host's short name.
-pub(crate) fn called_here(now: &InForce, host: &str) -> Option<ComputerName> {
-    now.computer_name
-        .as_deref()
-        .and_then(computer_name)
-        .or_else(|| computer_name(host.split('.').next().unwrap_or_default()))
-}
-
-/// The same, of the computer `shared` serves.
-fn called(shared: &Shared) -> Option<ComputerName> {
-    called_here(&shared.live.now(), &shared.host)
 }
 
 /// Whether `to` names `agent`, by its id or its name.
@@ -282,7 +268,7 @@ impl Lines {
         }
     }
 
-    /// What the human connected, or the config file, may have changed: whoever dials looks again.
+    /// What the human connected may have changed: whoever dials looks again.
     pub(crate) fn settle(&self) {
         self.0.settles.notify_one();
     }

@@ -1912,10 +1912,8 @@ mod tests {
     #[test]
     fn tells_which_daemon_it_is_and_its_computers_name_only_to_a_caller_let_in() {
         let daemon = over_a_store();
-        daemon.shared.live.replace(crate::in_force::InForce {
-            computer_name: Some("Kitchen".to_owned()),
-            ..crate::in_force::InForce::default()
-        });
+        let db = rusqlite::Connection::open(&daemon.path).unwrap();
+        db.execute("UPDATE host SET name = 'Kitchen'", ()).unwrap();
         let id = daemon.shared.store.host().unwrap().to_string();
         let (pass, _) = computer(&daemon);
         let asked = |headers: &[(&str, &str)]| {

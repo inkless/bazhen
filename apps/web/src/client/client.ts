@@ -155,10 +155,11 @@ export interface Client {
   /** What the person calls the daemon's computer, or null, each time its health answers. */
   onComputer(listener: (name: string | null) => void): () => void;
   /**
-   * Asks the daemon whether this browser is still paired, which `onUnpaired` tells, as for a
-   * terminal's stream it cut off. While the views socket is down it is asked once.
+   * Asks the daemon's health again: whether this browser is still paired, which `onUnpaired` tells,
+   * as for a terminal's stream it cut off, and the computer's name, which `onComputer` tells. While
+   * the views socket is down it is asked once.
    */
-  checkPairing(): void;
+  askHealth(): void;
   /** Opens a socket at once, in place of one that is up, and soon again if it is refused. */
   tryNow(): void;
   /** Whether the socket is up. */
@@ -546,7 +547,7 @@ export function createClient(env: ClientEnv): Client {
     onChecked: adder(checked),
     onServed: adder(served),
     onComputer: adder(computer),
-    checkPairing() {
+    askHealth() {
       if (up || !probedDown) void probe(!up);
     },
     tryNow: again,

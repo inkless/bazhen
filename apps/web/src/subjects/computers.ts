@@ -3,6 +3,7 @@ import {
   ComputerRow,
   ComputersFields,
   type ConnectComputerRequest,
+  type NameComputerRequest,
   TurnedAwayRow,
   type ViewBody,
 } from "@bazhen/protocol/web";
@@ -16,6 +17,10 @@ export type { ComputerRow, TurnedAwayRow };
 
 /** The other computers whose agents exchange messages with those here, as the daemon serves them. */
 export interface Computers {
+  /** What the person calls this computer, or null. */
+  readonly name: string | null;
+  /** This computer's host name; null until it is known. */
+  readonly host: string | null;
   /** Whether this device may turn messages with one on and off. */
   readonly mayAct: boolean;
   /** What another computer calls this one, or null. */
@@ -43,6 +48,8 @@ export function useComputers(): Async<Computers> {
     (body: ViewBody): Computers => {
       const read = fields(body.fields);
       return {
+        name: read?.name ?? null,
+        host: read?.host ?? null,
         mayAct: read?.mayAct ?? false,
         calledThere: read?.calledThere ?? null,
         computers: (body.lists.computers ?? []).flatMap((raw) => row(raw) ?? []),
@@ -54,8 +61,10 @@ export function useComputers(): Async<Computers> {
   return useView(REF, select);
 }
 
-/** What the person can do about another computer, by its id. Each rejects with a ProblemError. */
+/** What the person can do about this computer, and by its id about another. Each rejects with a ProblemError. */
 export interface ComputerActions {
+  /** Calls this computer `name` from now on, or by its host's name for null. */
+  readonly name: (name: string | null) => Promise<void>;
   /** Turns messages with it on, over the `ssh` and by the name the person sees. */
   readonly connect: (id: string, by: ConnectComputerRequest) => Promise<void>;
   /** Has those that are on go by another `ssh` or name from now on; it turns none on. */
@@ -74,6 +83,12 @@ export function useComputerActions(): ComputerActions {
     const act = (id: string, verb: string, body: object = {}) =>
       client.act(`/v1/computers/${encodeURIComponent(id)}/${verb}`, body, client.newKey(), nothing);
     return {
+      name: async (name) => {
+        const body: NameComputerRequest = { name };
+        await client.act("/v1/computer/name", body, client.newKey(), nothing);
+        // The page's title goes by what health says.
+        client.askHealth();
+      },
       connect: (id, by) => act(id, "connect", by),
       change: (id, to) => act(id, "change", to),
       disconnect: (id) => act(id, "disconnect"),

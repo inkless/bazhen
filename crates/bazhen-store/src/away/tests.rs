@@ -92,15 +92,14 @@ fn connect(store: &mut Store, n: u8, called: &str, to: &str) -> Connected {
         destination: to.to_owned(),
     };
     store
-        .write_durable(|w| w.connect_computer(&link, Some(name("pc"))))
+        .write_durable(|w| w.connect_computer(&link, "pc.local"))
         .unwrap()
 }
 
 /// What a change of the computer `n` came to.
 fn change(store: &mut Store, n: u8, ssh: Option<&str>, called: Option<&ComputerName>) -> Connected {
-    let here = Some(name("pc"));
     store
-        .write_durable(|w| w.change_computer(&host_id(n), ssh, called, here))
+        .write_durable(|w| w.change_computer(&host_id(n), ssh, called, "pc.local"))
         .unwrap()
 }
 
@@ -575,6 +574,29 @@ fn a_computer_that_says_this_ones_name_goes_by_what_it_was_connected_as_or_by_no
 }
 
 #[test]
+fn this_computer_goes_by_what_its_person_calls_it_else_by_its_host() {
+    let dir = TempDir::new("away-here");
+    let mut store = store(&dir);
+    for (named, is_new, here) in [
+        (None, false, Some("desk")),
+        (Some("Work PC"), true, Some("work-pc")),
+        (Some("Work PC"), false, Some("work-pc")),
+        // Nothing of it is left in a command.
+        (Some("办公室"), true, Some("desk")),
+        (None, true, Some("desk")),
+    ] {
+        let changed = store.write(|w| w.name_computer(named)).unwrap();
+        let kept = store.reads().computer_name().unwrap();
+        let computers = store.reads().computers_named("desk.local").unwrap();
+        assert_eq!(
+            (changed, kept.as_deref(), computers.here),
+            (is_new, named, here.map(name)),
+            "{named:?}"
+        );
+    }
+}
+
+#[test]
 fn lists_each_computer_that_can_be_written_to_once_by_the_name_it_goes_by() {
     let known = [
         a_computer(1, Some("Mac"), "a"),
@@ -642,7 +664,7 @@ fn connects_no_computer_that_connects_by_itself_nor_this_one_nor_by_a_name_anoth
         name: name("me"),
         destination: "localhost".to_owned(),
     };
-    let itself = store.write(|w| w.connect_computer(&me, None)).unwrap();
+    let itself = store.write(|w| w.connect_computer(&me, "pc")).unwrap();
     assert_eq!((itself, links(&store)), (Connected::Itself, vec![]));
     assert_eq!(connect(&mut store, 3, "three", "d"), Connected::Yes);
     assert_eq!(connect(&mut store, 4, "Three", "d"), Connected::NameTaken);
