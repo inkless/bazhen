@@ -676,6 +676,13 @@ pub(crate) mod fake {
     }
 
     impl State {
+        /// What it holds of `terminal_id`, failing where it runs no such terminal.
+        fn running(&mut self, terminal_id: &str) -> Result<&mut Running, TerminalError> {
+            self.running
+                .get_mut(terminal_id)
+                .ok_or_else(|| TerminalError::Other(format!("the fake runs no {terminal_id}")))
+        }
+
         fn tell(&mut self, event: &Event) {
             self.told.retain(|to| to.send(event.clone()).is_ok());
         }
@@ -758,7 +765,7 @@ pub(crate) mod fake {
     }
 
     /// The same, failing where `terminal_id` isn't a terminal's id.
-    fn try_recorded_at(
+    pub(crate) fn try_recorded_at(
         terminal_id: &str,
         generation: u64,
         mark: Option<u64>,
@@ -802,7 +809,14 @@ pub(crate) mod fake {
 
         #[cfg(test)]
         pub(crate) fn spec_of(&self, terminal_id: &str) -> NewTerminal {
-            self.lock().running[terminal_id].spec.clone()
+            self.try_spec_of(terminal_id).unwrap()
+        }
+
+        /// What it was asked to run at `terminal_id`, failing where it runs no such terminal.
+        #[cfg(test)]
+        pub(crate) fn try_spec_of(&self, terminal_id: &str) -> Result<NewTerminal, TerminalError> {
+            let mut state = self.lock();
+            Ok(state.running(terminal_id)?.spec.clone())
         }
 
         #[cfg(test)]
@@ -812,14 +826,19 @@ pub(crate) mod fake {
 
         #[cfg(test)]
         fn change(&self, terminal_id: &str, change: impl FnOnce(&mut Running)) {
-            change(
-                self.state
-                    .lock()
-                    .unwrap()
-                    .running
-                    .get_mut(terminal_id)
-                    .unwrap(),
-            );
+            self.try_change(terminal_id, change).unwrap();
+        }
+
+        /// Changes what it holds of `terminal_id`, told to no one, failing where it runs no such
+        /// terminal.
+        #[cfg(test)]
+        pub(crate) fn try_change(
+            &self,
+            terminal_id: &str,
+            change: impl FnOnce(&mut Running),
+        ) -> Result<(), TerminalError> {
+            change(self.lock().running(terminal_id)?);
+            Ok(())
         }
 
         #[cfg(test)]
@@ -845,12 +864,9 @@ pub(crate) mod fake {
         }
 
         /// The same, failing where the fake runs no such terminal.
-        fn try_exit(&self, terminal_id: &str) -> Result<(), TerminalError> {
+        pub(crate) fn try_exit(&self, terminal_id: &str) -> Result<(), TerminalError> {
             let mut state = self.lock();
-            let running = state
-                .running
-                .get_mut(terminal_id)
-                .ok_or_else(|| TerminalError::Other(format!("the fake runs no {terminal_id}")))?;
+            let running = state.running(terminal_id)?;
             running.exited = true;
             let generation = running.generation;
             let found = state.found(terminal_id, generation)?;
@@ -872,9 +888,20 @@ pub(crate) mod fake {
         /// Its process sets its title to `title`, which is told to every listener.
         #[cfg(test)]
         pub(crate) fn title(&self, terminal_id: &str, title: &str) {
+            self.try_title(terminal_id, title).unwrap();
+        }
+
+        /// The same, failing where the fake runs no such terminal.
+        #[cfg(test)]
+        pub(crate) fn try_title(
+            &self,
+            terminal_id: &str,
+            title: &str,
+        ) -> Result<(), TerminalError> {
             let mut state = self.lock();
-            state.running.get_mut(terminal_id).unwrap().title = title.to_owned();
-            state.tell(&Event::Title(TerminalId::parse(terminal_id).unwrap()));
+            state.running(terminal_id)?.title = title.to_owned();
+            state.tell(&Event::Title(terminal(terminal_id)?));
+            Ok(())
         }
 
         /// Its process sets its title to `title`, told to no one, as one set while events were
@@ -904,8 +931,20 @@ pub(crate) mod fake {
             agent_id: &bazhen_protocol::ids::AgentId,
             generation: u64,
         ) {
+            self.try_start_unseen(terminal_id, agent_id, generation)
+                .unwrap();
+        }
+
+        /// The same, failing where `terminal_id` isn't a terminal's id.
+        #[cfg(test)]
+        pub(crate) fn try_start_unseen(
+            &self,
+            terminal_id: &str,
+            agent_id: &bazhen_protocol::ids::AgentId,
+            generation: u64,
+        ) -> Result<(), TerminalError> {
             let spec = NewTerminal {
-                terminal_id: TerminalId::parse(terminal_id).unwrap(),
+                terminal_id: terminal(terminal_id)?,
                 kind: Kind::Agent {
                     agent_id: agent_id.clone(),
                     harness_session: None,
@@ -931,6 +970,7 @@ pub(crate) mod fake {
                     title: String::new(),
                 },
             );
+            Ok(())
         }
 
         /// Its holder is tagged with the harness session `session` its process was started on.
