@@ -544,7 +544,7 @@ bazhen-access.never = "a route, a terminal or an agent's life: it says who conne
 # its memory grows with them, for the daemon up to the cap of the test build. The number falls with each
 # part that leaves it: what is left, with room for small changes (docs/standards/rust.md § Crates).
 [CRATE_LINES_MAX]
-bazhen-daemon = 145_000
+bazhen-daemon = 138_000
 
 # The words a name holding AI workflow has, each with why: what the core never knows.
 # A name holds one when, lower case and without `_`, it contains it, so a word here is written
