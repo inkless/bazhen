@@ -74,6 +74,7 @@ export function NotebookFileScreen({ path, size, now }: NotebookFileScreenProps)
     <OpenFile
       list={shown.folder}
       file={file}
+      size={size}
       next={isRead ? null : path}
       now={clock}
       problem={problem}
@@ -99,7 +100,7 @@ export function NotebookFileScreen({ path, size, now }: NotebookFileScreenProps)
       tools={size !== "compact" && <CopyLink />}
       beside={{
         page: tree,
-        sheet: size === "compact" ? <BesideOnPhone {...shown} now={clock} /> : tree,
+        over: size === "compact" ? <BesideOnPhone {...shown} now={clock} /> : tree,
       }}
     />
   );

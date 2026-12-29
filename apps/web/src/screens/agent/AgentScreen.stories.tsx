@@ -109,7 +109,7 @@ function Shown({
             {size === "compact" ? page : <InARoom>{page}</InARoom>}
           </div>
           <div style={{ flex: "0 1 372px" }}>
-            <AgentPanel id={ID} now={NOW} />
+            <AgentPanel id={ID} size={size} now={NOW} />
           </div>
         </div>
       </StreamsContext>

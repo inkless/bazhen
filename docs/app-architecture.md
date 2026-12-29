@@ -658,7 +658,7 @@ screen fills with `ScreenLine`. In a compact window an agent's screen draws its 
 of its tabs (`hasTabs`, `DetailsTabContext`), and its tabs are its line. Under the line the terminal and the panel at its right are one grid
 (`PanelRoom`), which an agent's screen puts its Changes and its Shells in too: one of the three is at the right, or Shells
 are under the terminal, and a move from one place to the other draws no terminal anew. `store/panels.ts` keeps which is
-open, for every agent, where Shells are, and their sizes. The shell hands each screen the class it
+open, for every agent, where Shells are, and their sizes. The shell hands each screen, and its Details, the class it
 is drawn in, as an agent's shells are tabs when compact; at any other size they sit in a dock,
 if the agent's screen has the room (`docs/standards/ui.md`). Screens get the space
 they're given; a component still uses CSS media and container queries to draw itself at a size. The

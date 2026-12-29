@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import type { AgentMessage } from "@bazhen/protocol/web";
 import { act, createElement } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { mounted } from "../needs-you/needs.fixture.ts";
 import {
   eitherOf,
@@ -11,6 +11,7 @@ import {
   notesOnceSet,
 } from "../task-files/task-files.fixture.ts";
 import { press as pressed, refusing, settle } from "../tasks/forms.fixture.ts";
+import type { SizeClass } from "../../shell/Shell.tsx";
 import { AgentPanel } from "./AgentPanel.tsx";
 import { fleetBody, tasksBody, wireAgent } from "../fleet/fleet.fixture.ts";
 import { readTask, taskBody } from "../tasks/tasks.fixture.ts";
@@ -30,6 +31,7 @@ import { buttons, press } from "./page.fixture.ts";
 
 const { mount, unmount } = mounted();
 afterEach(() => {
+  vi.restoreAllMocks();
   unmount();
   window.history.replaceState(null, "", "/");
 });
@@ -40,9 +42,9 @@ type Page = ReturnType<typeof mount>;
 const subOf = ({ fake }: Page, view: string) =>
   fake.sent.flatMap((s) => (s.type === "open" && s.view === view ? [s.sub] : []))[0] ?? 0;
 
-/** Draws Details of agent 1 into `page`, its tasks answered with `tasks`. */
-function drawn(page: Page, tasks = tasksBody({})) {
-  page.render(createElement(AgentPanel, { id: wireId("agent", 1), now: NOW }));
+/** Draws Details of agent 1 into `page`, its tasks answered with `tasks`, in a window of `size`. */
+function drawn(page: Page, tasks = tasksBody({}), size: SizeClass = "large") {
+  page.render(createElement(AgentPanel, { id: wireId("agent", 1), size, now: NOW }));
   act(() => page.fake.view(subOf(page, "work.assignments"), tasks));
   return page;
 }
@@ -121,8 +123,9 @@ async function withFiles(
   answer: (path: string) => unknown,
   tasks = tasksBody({}),
   card: Parameters<typeof wireCard>[0] = {},
+  size: SizeClass = "large",
 ) {
-  const page = drawn(mount(answer), tasks);
+  const page = drawn(mount(answer), tasks, size);
   act(() => page.fake.view(1, agentBody({ card: wireCard(card) })));
   await settle();
   const texts = (selector: string) =>
@@ -162,6 +165,26 @@ const typeFolder = (folder: string) =>
 const FOUR = ["d.md", "a.md", "c.md", "b.html"].map((path, i) =>
   fileAt(path, { modifiedAt: ago(3600 * (i + 1)) }),
 );
+
+/** The file marked in the list over an open one, in a popover and in a sheet, in a window of `size`. */
+async function listedIn(size: SizeClass) {
+  const page = await withFiles(holding(FOUR, { "a.md": "x" }), undefined, undefined, size);
+  await page.follow("a.md");
+  act(() => page.element.querySelector<HTMLElement>(".agent-file h1 button")?.click());
+  await settle();
+  const seen = [".popover", ".sheet"].map(
+    (over) =>
+      document.querySelector(`${over} [role=dialog] [aria-current=page]`)?.textContent ?? null,
+  );
+  unmount();
+  window.history.replaceState(null, "", "/");
+  return seen;
+}
+
+/** Where an element is that has only what is current far down in it. */
+function farDown(this: Element) {
+  return new DOMRect(0, this.matches("[aria-current]") ? 5_000 : 0);
+}
 
 describe("AgentPanel", () => {
   it("lists the files of an agent without a task over the agent, and none where it has none", async () => {
@@ -207,6 +230,25 @@ describe("AgentPanel", () => {
       null,
       "about-me.html",
     ]);
+  });
+
+  it("lists the files under an open one's name, and in a sheet in a compact window alone", async () => {
+    expect(await listedIn("large")).toEqual(["a.md", null]);
+    expect(await listedIn("compact")).toEqual([null, "a.md"]);
+  });
+
+  it("brings the open file into sight among many", async () => {
+    const files = Array.from({ length: 40 }, (_, i) => fileAt(`${i}.md`));
+    const { element, follow } = await withFiles(holding(files, { "0.md": "x" }));
+    await follow("0.md");
+    const scrolledTo = vi.spyOn(Element.prototype, "scrollTo").mockReturnValue(undefined);
+    const sheet = document.head.appendChild(document.createElement("style"));
+    sheet.textContent = ".popover-body { overflow-y: auto; }";
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(farDown);
+    act(() => element.querySelector<HTMLElement>(".agent-file h1 button")?.click());
+    await settle();
+    sheet.remove();
+    expect(scrolledTo).toHaveBeenLastCalledWith(0, 5_000);
   });
 
   it("links to the agent's own file at its page in the notebook, and leads there from the open one", async () => {
@@ -364,7 +406,7 @@ describe("AgentPanel", () => {
 
   it("waits for the agent's tasks before it draws the agent, and draws it without where they fail", () => {
     const page = mount();
-    page.render(createElement(AgentPanel, { id: wireId("agent", 1), now: NOW }));
+    page.render(createElement(AgentPanel, { id: wireId("agent", 1), size: "large", now: NOW }));
     act(() => page.fake.view(1, agentBody()));
     const before = named();
     act(() => page.fake.gone(subOf(page, "work.assignments"), "unavailable"));

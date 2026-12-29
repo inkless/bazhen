@@ -86,11 +86,11 @@ export interface Screen {
   /** What fills the centre, in a window of `size`. */
   readonly centre: (route: Route, size: SizeClass) => ReactNode;
   /**
-   * What fills Details. A route without it has no Details, and nothing that opens or hides one; nor
-   * has a screen that draws `NoDetails`. A screen with Details draws the way to them, on its
-   * `ScreenLine`, by `DetailsButton`.
+   * What fills Details, in a window of `size`. A route without it has no Details, and nothing that
+   * opens or hides one; nor has a screen that draws `NoDetails`. A screen with Details draws the way
+   * to them, on its `ScreenLine`, by `DetailsButton`.
    */
-  readonly details?: (route: Route) => ReactNode;
+  readonly details?: (route: Route, size: SizeClass) => ReactNode;
   /** Set where the screen has tabs in a compact window, of which it draws Details as the last. */
   readonly hasTabs?: true;
   /** Set where the screen goes without the rail, and so without all that opens or hides it. */
@@ -652,7 +652,7 @@ function Frame({
   const railShown = hasRail && !railInDrawer && !railHidden;
   const detailsOf = route === undefined ? undefined : screens[route.name].details;
   const detailsBody = route !== undefined && (
-    <FrameContext value={ways}>{detailsOf?.(route)}</FrameContext>
+    <FrameContext value={ways}>{detailsOf?.(route, size)}</FrameContext>
   );
   const hasDetails = detailsOf !== undefined && bare === 0;
   // What a terminal and its panels fill, but for a banner over them: here before they are.

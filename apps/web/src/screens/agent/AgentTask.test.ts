@@ -59,7 +59,7 @@ async function inShort(over: Over = {}, around: Around = {}) {
   const frame = framed();
   const details = createElement(
     AgentTask,
-    { agentId: wireId("agent", 2), held: HELD, isOn, now: NOW },
+    { agentId: wireId("agent", 2), held: HELD, isOn, size: "large", now: NOW },
     below,
   );
   page.render(createElement(FrameContext, { value: frame.ways }, details));

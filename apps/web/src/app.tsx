@@ -86,7 +86,8 @@ const SCREENS: Screens = {
   agent: {
     centre: (route, size) =>
       route.name === "agent" && <AgentScreen key={route.id} id={route.id} size={size} />,
-    details: (route) => route.name === "agent" && <AgentPanel key={route.id} id={route.id} />,
+    details: (route, size) =>
+      route.name === "agent" && <AgentPanel key={route.id} id={route.id} size={size} />,
     hasTabs: true,
   },
   shell: {

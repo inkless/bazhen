@@ -1,11 +1,14 @@
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
 import { Icon } from "@bazhen/web-ui/Icon.tsx";
+import { Popover } from "@bazhen/web-ui/Popover.tsx";
 import { Sheet } from "@bazhen/web-ui/Sheet.tsx";
 import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
+import { bringIntoSight, scrollerOf, topIn } from "@bazhen/web-ui/scroller.ts";
 import {
   Fragment,
   type ReactNode,
+  type RefObject,
   use,
   useCallback,
   useEffect,
@@ -25,6 +28,7 @@ import {
   useRecalled,
 } from "../../shell/router.tsx";
 import type { Route } from "../../shell/routes.ts";
+import type { SizeClass } from "../../shell/Shell.tsx";
 import { ScrollPane, scrollPaneIn } from "../../shell/ScrollPane.tsx";
 import {
   type FileContent,
@@ -65,6 +69,8 @@ export type ReaderProps = {
   file: FolderFile;
   /** What it holds. */
   read: Read<FileContent>;
+  /** The window's: a list over the page is a sheet in a compact one, and floats in any other. */
+  size: SizeClass;
   /** The path in the notebook of a file that is still looked for, and stands in its place then. */
   next?: string | null;
   now: number;
@@ -74,8 +80,8 @@ export type ReaderProps = {
   aside?: ReactNode;
   /** What can be done with the file, at the end of its line. */
   tools?: ReactNode;
-  /** Stands in place of the folder's files: beside the page, or in the sheet its name opens. */
-  beside?: { readonly page: ReactNode; readonly sheet: ReactNode };
+  /** Stands in place of the folder's files: beside the page, or in the list its name opens. */
+  beside?: { readonly page: ReactNode; readonly over: ReactNode };
 };
 
 const NO_PICTURES: ReadonlyMap<string, number> = new Map();
@@ -86,7 +92,7 @@ const NO_PICTURES: ReadonlyMap<string, number> = new Map();
  */
 export function Reader(props: ReaderProps) {
   const { back, name, list, file, read, now, problem = null, next = null } = props;
-  const { aside, tools, beside } = props;
+  const { size, aside, tools, beside } = props;
   const { path, bytes, modifiedAt } = file;
   const held = next === null && "data" in read ? read.data : undefined;
   const text = held?.is === "text" ? held.text : undefined;
@@ -172,7 +178,7 @@ export function Reader(props: ReaderProps) {
           {list.files.length > 1 || beside !== undefined ? (
             <h1>
               <span className="reader-wide">{breaking(called)}</span>
-              <FileChoice list={list} path={called} place={shownAt} beside={beside} />
+              <FileChoice size={size} list={list} path={called} place={shownAt} beside={beside} />
             </h1>
           ) : (
             <h1>{breaking(called)}</h1>
@@ -190,7 +196,7 @@ export function Reader(props: ReaderProps) {
             <p>Loading</p>
           )}
         </div>
-        {headings.length > 0 && <OutlineButton headings={headings} onHeading={goTo} />}
+        {headings.length > 0 && <OutlineButton size={size} headings={headings} onHeading={goTo} />}
         {(frame !== undefined || isAsText) && !isPageOnly && (
           <Button onPress={() => setAsText(isAsText ? null : place)}>
             {isAsText ? "Show as a page" : "Show as text"}
@@ -370,11 +376,26 @@ const Outline = ({ headings, onHeading }: OutlineProps) => (
   </ul>
 );
 
+type OverPageProps = {
+  size: SizeClass;
+  title: string;
+  /** The button that opens it. */
+  under: RefObject<HTMLElement | null>;
+  isOpen: boolean;
+  onOpenChange: (isOpen: boolean) => void;
+  children: ReactNode;
+};
+
+/** A list over the page: a sheet from the bottom of a phone, and under its button anywhere else. */
+const OverPage = ({ size, under, ...shown }: OverPageProps) =>
+  size === "compact" ? <Sheet side="bottom" {...shown} /> : <Popover under={under} {...shown} />;
+
 /** The outline over the page, for a room too narrow to hold it beside. */
-function OutlineButton({ headings, onHeading }: OutlineProps) {
+function OutlineButton({ size, headings, onHeading }: OutlineProps & Pick<ReaderProps, "size">) {
+  const button = useRef<HTMLButtonElement>(null);
   const [isOpen, setOpen] = useState(false);
   const chosen = useRef<string | null>(null);
-  // The page takes no focus while the sheet is over it, and the sheet gives it back as it goes.
+  // The page takes no focus while the list is over it, and the list gives it back as it goes.
   const onGone = useCallback(() => {
     const slug = chosen.current;
     chosen.current = null;
@@ -382,9 +403,22 @@ function OutlineButton({ headings, onHeading }: OutlineProps) {
   }, [onHeading]);
   return (
     <div className="reader-narrow">
-      <Button onPress={() => setOpen(true)}>Outline</Button>
-      <Sheet title="On this page" side="bottom" isOpen={isOpen} onOpenChange={setOpen}>
-        <div className="reader-outline-sheet">
+      <Button
+        ref={button}
+        aria-haspopup="dialog"
+        aria-expanded={isOpen}
+        onPress={() => setOpen(true)}
+      >
+        Outline
+      </Button>
+      <OverPage
+        size={size}
+        title="On this page"
+        under={button}
+        isOpen={isOpen}
+        onOpenChange={setOpen}
+      >
+        <div className="reader-outline-over">
           <Outline
             headings={headings}
             onHeading={(slug) => {
@@ -394,7 +428,7 @@ function OutlineButton({ headings, onHeading }: OutlineProps) {
           />
           <WhileDrawn onGone={onGone} />
         </div>
-      </Sheet>
+      </OverPage>
     </div>
   );
 }
@@ -405,16 +439,53 @@ function WhileDrawn({ onGone }: { onGone: () => void }) {
   return null;
 }
 
+type FilesOverProps = Pick<ReaderProps, "list"> & { path: string; onStay: () => void };
+
+/** The folder's files over the page, the one at `path` that is open in sight; picked, it stays open. */
+function FilesOver({ list, path, onStay }: FilesOverProps) {
+  const open = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    const { current: row } = open;
+    const pane = row && scrollerOf(row);
+    if (pane) bringIntoSight(pane, topIn(pane, row), row.clientHeight);
+  }, []);
+  return (
+    <>
+      <ul>
+        {list.files.map((one) => (
+          <li key={one.path}>
+            {one.path === path ? (
+              <button
+                ref={open}
+                type="button"
+                className="reader-file"
+                aria-current="page"
+                onClick={onStay}
+              >
+                <FileLabel path={path} />
+              </button>
+            ) : (
+              <FileLink file={one} />
+            )}
+          </li>
+        ))}
+      </ul>
+      {list.more && <p>{MORE}</p>}
+    </>
+  );
+}
+
 /**
  * The file's name in a room with no list beside, which opens the list to choose another from. It is
  * open from the start where the person asked for all of the folder's files.
  */
 function FileChoice({
+  size,
   list,
   path,
   place,
   beside,
-}: Pick<ReaderProps, "list"> & {
+}: Pick<ReaderProps, "size" | "list"> & {
   path: string;
   /** Its path in the notebook. */
   place: string;
@@ -443,19 +514,19 @@ function FileChoice({
     now.current = place;
   }, [place]);
   const opened = useRef(place);
-  // The sheet gives focus back to the button as it goes, where a finger picked the page: it is for
-  // the page that was gone to.
+  // As the list goes, focus goes back to the button, or falls to what the reader is in: it is for the
+  // page that was gone to.
   const onGone = useCallback(() => {
     if (now.current === opened.current) return;
     requestAnimationFrame(() => {
       const reader = button.current?.closest(".reader");
       const { activeElement } = document;
-      if (reader && (activeElement === button.current || activeElement === document.body)) {
+      if (reader && (activeElement === button.current || activeElement?.contains(reader))) {
         scrollPaneIn(reader)?.focus({ preventScroll: true });
       }
     });
   }, []);
-  /** The page that is open is there under the sheet. Another takes focus, which its row lets go of. */
+  /** The page that is open is there under the list. Another takes focus, which its row lets go of. */
   const take = (to: Route) => {
     const isThis = to.name === "notebook-file" && to.path === place;
     if (isThis) setOpenAt(null);
@@ -478,45 +549,26 @@ function FileChoice({
         <span className="reader-name">{path.slice(end)}</span>
         <Icon name="chevron-down" size="sm" />
       </button>
-      <Sheet
+      <OverPage
+        size={size}
         title={
           beside !== undefined || list.more || list.files.length === 1
             ? "Files"
             : `All ${list.files.length} files`
         }
-        side="bottom"
+        under={button}
         isOpen={isOpen}
         onOpenChange={(isNowOpen) => setOpenAt(isNowOpen ? place : null)}
       >
-        <div className="reader-files-sheet">
+        <div className="reader-files-over">
           {beside === undefined ? (
-            <>
-              <ul>
-                {list.files.map((one) => (
-                  <li key={one.path}>
-                    {one.path === path ? (
-                      <button
-                        type="button"
-                        className="reader-file"
-                        aria-current="page"
-                        onClick={() => setOpenAt(null)}
-                      >
-                        <FileLabel path={path} />
-                      </button>
-                    ) : (
-                      <FileLink file={one} />
-                    )}
-                  </li>
-                ))}
-              </ul>
-              {list.more && <p>{MORE}</p>}
-            </>
+            <FilesOver list={list} path={path} onStay={() => setOpenAt(null)} />
           ) : (
-            <LinksTaken value={take}>{beside.sheet}</LinksTaken>
+            <LinksTaken value={take}>{beside.over}</LinksTaken>
           )}
           <WhileDrawn onGone={onGone} />
         </div>
-      </Sheet>
+      </OverPage>
     </>
   );
 }
