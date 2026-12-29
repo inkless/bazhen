@@ -128,10 +128,12 @@ export function openWindow(here: Here): Opened {
         paint();
       },
       notified() {
+        if (window.isDestroyed()) return;
         if (shown !== HOME) show(HOME);
         if (!window.isFocused()) raise(window);
       },
       isOld() {
+        if (window.isDestroyed()) return;
         void dialog.showMessageBox(window, {
           type: "info",
           message: "Bazhen on this computer is older than this app.",
@@ -248,6 +250,8 @@ export function openWindow(here: Here): Opened {
    * person is in another program only once they are back.
    */
   const came = (id: string) => {
+    // A page on its way in as the app quits still arrives after the window has gone.
+    if (window.isDestroyed()) return;
     if (shown === id && window.isFocused()) aim();
   };
   // The page shown says itself whether it is in sight. The others would have their Bazhen alert the
@@ -308,6 +312,7 @@ export function openWindow(here: Here): Opened {
    * so by itself, so it doesn't get what the person types until they press something in it.
    */
   const push = (id: string) => {
+    if (window.isDestroyed()) return;
     if (shown === id && window.isFocused()) return;
     if (seats.get(id)?.pushes.take() !== true) return;
     isPushed = true;

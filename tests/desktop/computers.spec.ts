@@ -922,6 +922,34 @@ test("quits while its pages still change their titles", async ({ desktop }) => {
   ).toBe(0);
 });
 
+test("quits while its pages are still on their way in", async ({ desktop }) => {
+  const { running } = await beside(desktop);
+  await add(running);
+  await otherPage(running);
+  const process = running.app.process();
+  const ended = new Promise((resolve) => process.once("exit", resolve));
+  await running.app.evaluate(({ app, BaseWindow, dialog, webContents }) => {
+    // Shown, Electron's box for an error in main would keep the app until someone presses OK.
+    dialog.showErrorBox = () => app.exit(1);
+    const pages = webContents.getAllWebContents();
+    // A page that loads as the window goes comes in after it, or not, as it happens: here each does.
+    BaseWindow.getAllWindows()[0]?.once("closed", () => {
+      for (const page of pages) {
+        const url = page.getURL();
+        page.emit("did-navigate", {}, url);
+        if (url.startsWith("http")) {
+          page.emit("did-navigate-in-page", {}, `${new URL(url).origin}/tasks`, true);
+          page.emit("did-navigate-in-page", {}, `${new URL(url).origin}/needs-you`, true);
+        }
+      }
+    });
+    setTimeout(() => app.quit());
+  });
+  expect(
+    await Promise.race([ended, new Promise((resolve) => setTimeout(resolve, 10_000, "stays"))]),
+  ).toBe(0);
+});
+
 test("closes a page that does nothing but change its title", async ({ desktop }) => {
   const { there, running } = await beside(desktop);
   await add(running);
