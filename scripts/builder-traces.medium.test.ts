@@ -1,9 +1,9 @@
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { type Builder, traceFailures } from "./builder-traces.ts";
+import { type Builder, foldersOf, traceFailures } from "./builder-traces.ts";
 import { packed } from "./page-pack.ts";
 
 const ANNA: Builder = { computer: "annas-desk", user: "anna", folders: ["/home/anna"] };
@@ -63,6 +63,17 @@ it("looks at the names of files, and at where links lead", () => {
     `${folder}/b, a link, names the folder /home/anna`,
     `${folder}/b, a link, names the user's name, anna`,
   ]);
+});
+
+it("knows a folder by both its names, and a Mac's own by the one its passing files are in", () => {
+  const real = realpathSync(folder);
+  mkdirSync(join(folder, "private/var/x1/T"), { recursive: true });
+  mkdirSync(join(folder, "home"));
+  symlinkSync(join(folder, "private/var"), join(folder, "var"));
+  expect(foldersOf(join(folder, "home/"), "/", join(folder, "var/x1/T"))).toEqual(
+    expect.arrayContaining([join(folder, "var/x1"), join(real, "private/var/x1")]),
+  );
+  expect(foldersOf(join(folder, "home"), join(folder, "home"), "/tmp")).not.toContain("/tmp");
 });
 
 it("passes over a file that is known to be another's", () => {

@@ -117,6 +117,10 @@ bare Ubuntu what it needs. CI does all three in `desktop-files.yml`, only for a 
 packaging: the first two on Ubuntu 22.04, where it builds, and the last two on 24.04, for which
 `make desktop-files-on-jammy` builds in a container.
 
+On a Mac `node tests/packed/try-mac.ts <.dmg>` does the same with the app out of the .dmg: copied to
+Applications, opened, set up, used, quit and deleted. It uses the home of whoever is logged in, so it
+too runs only on a host that exists to be thrown away. CI does it on macOS 26.
+
 `make test-real ARGS=desktop` drives the desktop window (`tests/desktop`) on an X server and a
 Wayland compositor that draw to no screen, with Chromium's sandbox on. Its image is a stage of its
 own, so it runs alone, and only when it is named.

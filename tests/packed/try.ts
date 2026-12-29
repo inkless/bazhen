@@ -7,110 +7,45 @@
 // It needs a display with a window manager, wmctrl, and sudo without a password. What it starts it ends
 // as a person would, by closing the window or by Bazhen's own commands: it sends no signal.
 import { type ChildProcess, execFileSync, spawn, spawnSync } from "node:child_process";
-import {
-  chmodSync,
-  existsSync,
-  lstatSync,
-  mkdirSync,
-  mkdtempSync,
-  openSync,
-  readFileSync,
-  readdirSync,
-  readlinkSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
-import { userInfo } from "node:os";
+import { existsSync, lstatSync, openSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
-
-if (!existsSync("/etc/bazhen-disposable-host")) {
-  console.error(
-    "tests/packed/try.ts installs the app and starts Bazhen, so it runs only on a host that exists to be thrown away. Never create /etc/bazhen-disposable-host on a machine you work on.",
-  );
-  process.exit(2);
-}
+import {
+  addedTo,
+  all,
+  answers,
+  bazhens,
+  DESKTOP,
+  display,
+  endsBazhen,
+  home,
+  inProc,
+  leadsTo,
+  moveIn,
+  need,
+  ok,
+  once,
+  orNone,
+  portIn,
+  pressesSetUp,
+  run,
+  type Running,
+  shell,
+  startsAnAgent,
+  until,
+  versionIn,
+  works,
+} from "./trial.ts";
 
 const ENTRY = "/usr/share/applications/io.github.bazhen.app.desktop";
 /** The package's own profile, and the one docs/desktop-app.md has people write for a build of theirs. */
 const PROFILE = "/etc/apparmor.d/io.github.bazhen.app";
 const THEIRS = "/etc/apparmor.d/bazhen-desktop";
 
-/** In /tmp, as a socket's path has little room. */
-const home = mkdtempSync("/tmp/bz-app.");
-const display = process.env["DISPLAY"] ?? "";
-const user = userInfo().username;
-
-/** What a program started from the person's desktop has, and nothing of the caller's. */
-const DESKTOP: Readonly<Record<string, string>> = {
-  DISPLAY: display,
-  HOME: home,
-  LANG: "C.UTF-8",
-  LOGNAME: user,
-  PATH: "/usr/local/bin:/usr/bin:/bin",
-  SHELL: "/bin/bash",
-  USER: user,
-  XDG_RUNTIME_DIR: join(home, "run"),
-};
-
-/** What a shell gives itself, the agent's as well as the one that starts an AppImage. */
-const SHELLS = new Set(["PWD", "OLDPWD", "SHLVL", "_"]);
-
-const ok = (what: string) => console.log(`ok: ${what}`);
-function need(holds: boolean, what: string): asserts holds {
-  if (!holds) throw new Error(what);
-}
-
-/** Gives what `look` finds, once it finds something. */
-async function until<T>(what: string, look: () => T | undefined, seconds = 60): Promise<T> {
-  const end = Date.now() + seconds * 1000;
-  for (;;) {
-    const found = look();
-    if (found !== undefined) return found;
-    if (Date.now() > end) throw new Error(`Not within ${seconds} seconds: ${what}`);
-    await sleep(200);
-  }
-}
-const once = (is: boolean): true | undefined => (is ? true : undefined);
-
-/** What `read` gives; nothing of a process that ended meanwhile, or is another user's. */
-function orNone<T>(read: () => T, none: T): T {
-  try {
-    return read();
-  } catch {
-    return none;
-  }
-}
-
-interface Running {
-  readonly pid: string;
-  readonly exe: string;
-  readonly args: readonly string[];
-  readonly env: readonly string[];
-}
-const inProc = (pid: string, file: string) =>
-  orNone(() => readFileSync(`/proc/${pid}/${file}`, "utf8"), "");
-const leadsTo = (path: string) => orNone(() => readlinkSync(path), "");
 /** The AppArmor profile a process is in, with its mode. */
 const profileOf = ({ pid }: Running) => inProc(pid, "attr/current").trim();
 /** The user namespace a process is in; nothing where it may not be read. */
 const usersOf = (pid: string) => leadsTo(`/proc/${pid}/ns/user`);
-const all = (): Running[] =>
-  readdirSync("/proc")
-    .filter((pid) => /^\d+$/.test(pid))
-    .map((pid) => ({
-      pid,
-      exe: leadsTo(`/proc/${pid}/exe`),
-      // Chromium writes its own over, with spaces between them.
-      args: inProc(pid, "cmdline").split(/[\0 ]/).filter(Boolean),
-      env: inProc(pid, "environ").split("\0").filter(Boolean),
-    }));
 const theApps = () => all().filter(({ exe }) => /\/bazhen-desktop( \(deleted\))?$/.test(exe));
-/** Bazhen's own programs, and what runs in its terminals. */
-const bazhens = () =>
-  all().filter(
-    ({ exe, env }) => exe.startsWith(`${home}/`) || env.some((v) => v.startsWith("BAZHEN_")),
-  );
 const mounts = () =>
   readFileSync("/proc/self/mounts", "utf8")
     .split("\n")
@@ -119,19 +54,6 @@ const mounts = () =>
 
 const windows = () =>
   spawnSync("wmctrl", ["-l"], { encoding: "utf8" }).stdout.split("\n").filter(Boolean);
-
-function run(program: string, ...args: string[]): string {
-  const { status, stdout, stderr, error } = spawnSync(program, args, {
-    cwd: home,
-    encoding: "utf8",
-    env: { ...DESKTOP, DISPLAY: "", TERM: "xterm-256color" },
-    maxBuffer: 64 * 1024 * 1024,
-  });
-  need(status === 0, `${program} ${args.join(" ")}: ${error?.message ?? stdout + stderr}`);
-  return stdout;
-}
-/** The command as the set-up linked it. */
-const bazhen = (...args: string[]) => run(join(home, ".local/bin/bazhen"), ...args);
 
 const UNSAFE = "no-sandbox";
 
@@ -200,79 +122,6 @@ class App {
   }
 }
 
-/** Asks Chromium's debugging port, which it opens for a switch of its own, for `method`. */
-async function ask(socket: WebSocket, method: string, params: object): Promise<unknown> {
-  const id = Math.trunc(Math.random() * 1e9);
-  const answer = new Promise<unknown>((done, failed) => {
-    const hear = (event: MessageEvent) => {
-      const said = JSON.parse(String(event.data));
-      if (said.id !== id) return;
-      socket.removeEventListener("message", hear);
-      if (said.error === undefined) done(said.result);
-      else failed(new Error(`${method}: ${said.error.message}`));
-    };
-    socket.addEventListener("message", hear);
-  });
-  socket.send(JSON.stringify({ id, method, params }));
-  return answer;
-}
-
-interface Page {
-  readonly type: string;
-  readonly url: string;
-  readonly webSocketDebuggerUrl: string;
-}
-const pages = async (port: string): Promise<Page[]> => {
-  const got = await fetch(`http://127.0.0.1:${port}/json/list`);
-  return JSON.parse(await got.text());
-};
-
-/** What those pages are, for a person to read: a page of the app's own is its whole text. */
-const shown = async (port: string) =>
-  (await pages(port)).map(({ type, url }) => `${type} ${url.slice(0, 60)}`).join(", ");
-
-/** Clicks the button for `asks` in whichever of the app's pages shows it, with the mouse. */
-async function press(port: string, asks: string): Promise<void> {
-  const where = `(() => {
-    const shown = [...document.querySelectorAll('a[href^="bazhen-app:${asks}"]')]
-      .map((a) => a.getBoundingClientRect()).find((box) => box.width > 0);
-    return shown && [shown.x + shown.width / 2, shown.y + shown.height / 2];
-  })()`;
-  const end = Date.now() + 60_000;
-  while (Date.now() < end) {
-    for (const { type, webSocketDebuggerUrl } of await pages(port)) {
-      if (type !== "page" && type !== "webview") continue;
-      const socket = new WebSocket(webSocketDebuggerUrl);
-      try {
-        await new Promise((done, failed) => {
-          socket.addEventListener("open", done);
-          socket.addEventListener("error", failed);
-        });
-        const found = await ask(socket, "Runtime.evaluate", {
-          expression: where,
-          returnByValue: true,
-        });
-        const [x, y] = JSON.parse(JSON.stringify(found)).result?.value ?? [];
-        if (x === undefined) continue;
-        for (const event of ["mousePressed", "mouseReleased"]) {
-          await ask(socket, "Input.dispatchMouseEvent", {
-            type: event,
-            x,
-            y,
-            button: "left",
-            clickCount: 1,
-          });
-        }
-        return;
-      } finally {
-        socket.close();
-      }
-    }
-    await sleep(200);
-  }
-  throw new Error(`No page shows ${asks}: ${await shown(port)}`);
-}
-
 /** Opens the app as the desktop does, then again to press "Set up", and gives it, set up. */
 async function setsUp(command: readonly string[]): Promise<{ app: App; added: string[] }> {
   const first = new App(command);
@@ -282,52 +131,10 @@ async function setsUp(command: readonly string[]): Promise<{ app: App; added: st
 
   const app = new App(command, "--remote-debugging-port=0");
   await app.opens();
-  const port = await until(
-    "the debugging port",
-    () => /^DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)\//m.exec(app.said)?.[1],
-  );
-  await press(port, "set-up");
-  const end = Date.now() + 90_000;
-  while (!(await pages(port)).some(({ url }) => /^http:\/\/127\.0\.0\.1:\d+\//.test(url))) {
-    need(Date.now() < end, `Bazhen's page isn't open: ${await shown(port)}`);
-    await sleep(200);
-  }
-  ok("set up by its button, and Bazhen's page is open");
+  await pressesSetUp(await until("the debugging port", () => portIn(app.said)));
   const [again] = theApps().filter(({ args }) => !args.join(" ").includes("--type="));
-  const names = (again?.env ?? []).map((line) => line.replace(/=.*/s, ""));
-  const added = names.filter((name) => !(name in DESKTOP) && !SHELLS.has(name));
-  console.log(
-    `the app was started with, beside the desktop's own: ${added.join(" ") || "nothing"}`,
-  );
+  const added = addedTo(again);
   return { app, added };
-}
-
-/** Opens a shell and gives its id, once it answers. */
-async function shell(): Promise<string> {
-  const { terminalId } = JSON.parse(bazhen("shells", "open", "--json"));
-  await answers(terminalId);
-  return terminalId;
-}
-async function answers(terminal: string): Promise<void> {
-  await until(`the shell ${terminal}: ${bazhen("terminals", "screen", terminal)}`, () =>
-    once(bazhen("terminals", "screen", terminal).includes("sum 42")),
-  );
-}
-
-/** Sees that the Bazhen that was set up works, being `version`. Gives its shell. */
-async function works(version: string): Promise<string> {
-  const said = bazhen("--version").trim();
-  need(said === `bazhen ${version}`, `It is ${said}, and the file is of ${version}`);
-  const opened = await shell();
-  const doctor = bazhen("doctor");
-  need(doctor.includes("\ninstalled by: the desktop app, in "), doctor);
-  // No runner has Codex, and a trial's own home has no systemd to keep terminals apart.
-  const warns = doctor
-    .split("\n")
-    .filter((line) => line.includes("warning:") && !/warning: (Codex |one terminal's )/.test(line));
-  need(warns.length === 0, `doctor warns: ${warns.join("\n")}`);
-  ok(`${said} by its link, a shell opens, and doctor finds nothing wrong`);
-  return opened;
 }
 
 /** Sees that nothing of Bazhen's lies in the app's own folder `at`, which goes or may go. */
@@ -348,57 +155,6 @@ function liesOutside(at: string): void {
   }
   ok(`nothing of Bazhen's lies in ${at}: no program, folder, open file or variable`);
 }
-
-/** Electron gives its app some more, which /proc doesn't show. */
-const isElectrons = (name: string) =>
-  /^(ELECTRON_|CHROME_DESKTOP$|FC_FONTATIONS$|NO_AT_BRIDGE$|EGL_PLATFORM$)/.test(name);
-
-/** Starts an agent and sees that it has nothing of the app's, whose own variables are `added`. */
-async function startsAnAgent(added: readonly string[]): Promise<void> {
-  bazhen("agents", "launch", "claude-code", "--name", "tried");
-  const written = join(home, "agent-env");
-  await until("the agent's environment", () => once(existsSync(written)));
-  const names = readFileSync(written, "utf8")
-    .split("\n")
-    .map((line) => line.replace(/=.*/, ""));
-  need(names.includes("HOME"), "The agent wrote no environment");
-  const left = names.filter((name) => added.includes(name) || isElectrons(name));
-  const more = names.filter((name) => !(name in DESKTOP) && !SHELLS.has(name));
-  console.log(`a new agent has, beside the desktop's own: ${more.filter(Boolean).join(" ")}`);
-  need(left.length === 0, `The agent has of the app's variables: ${left.join(" ")}`);
-  ok("a new agent has none of the app's variables");
-}
-
-async function endsBazhen(shells: readonly string[]): Promise<void> {
-  bazhen("agents", "close", "tried", "--confirm-busy");
-  for (const id of shells) bazhen("shells", "close", id, "--confirm-busy");
-  bazhen("stop");
-  await until("Bazhen's end", () => once(bazhens().length === 0));
-  ok("Bazhen stopped, with nothing left running");
-}
-
-/** Writes the login files of a person who has Claude Code, which here only says what it was given. */
-function moveIn(): void {
-  mkdirSync(join(home, "run"), { mode: 0o700 });
-  mkdirSync(join(home, "bin"));
-  writeFileSync(
-    join(home, "bin/claude"),
-    `#!/bin/sh
-case "\${1-}" in --version) echo "2.1.400 (Claude Code)"; exit 0 ;; esac
-env > "$HOME/agent-env.new" && mv "$HOME/agent-env.new" "$HOME/agent-env"
-exec sleep 600
-`,
-  );
-  chmodSync(join(home, "bin/claude"), 0o755);
-  const login = `PATH="$HOME/bin:$HOME/.local/bin:$PATH"\nexport PATH\necho "sum $((40 + 2))"\n`;
-  for (const file of [".bashrc", ".bash_profile"]) writeFileSync(join(home, file), login);
-}
-
-const versionIn = (file: string) => {
-  const [, version] = /[-_](\d+\.\d+\.\d+.*?)[-_](?:x86_64|arm64|amd64)\./.exec(file) ?? [];
-  need(version !== undefined, `${file} names no version`);
-  return version;
-};
 
 async function image(file: string): Promise<void> {
   const { app, added } = await setsUp([file]);

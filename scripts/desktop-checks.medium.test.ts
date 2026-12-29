@@ -1,8 +1,22 @@
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { codeOf, fuseFailures, ownerFailures, sandboxFailures } from "./desktop-checks.ts";
+import {
+  codeOf,
+  differences,
+  fuseFailures,
+  ownerFailures,
+  sandboxFailures,
+} from "./desktop-checks.ts";
 
 let folder = "";
 beforeEach(() => {
@@ -77,4 +91,23 @@ it("finds a file of the package that another than root may change", () => {
     listed("-rw-r--r--", "anna/anna"),
   ];
   expect(ownerFailures([...good, ...bad])).toEqual(bad);
+});
+
+it("finds each file that isn't the same in two folders", () => {
+  const [one, other] = [join(folder, "one"), join(folder, "other")];
+  mkdirSync(one);
+  for (const name of ["same", "text", "rights", "gone"]) writeFileSync(join(one, name), name);
+  symlinkSync("same", join(one, "link"));
+  cpSync(one, other, { recursive: true, verbatimSymlinks: true });
+  expect(differences(one, other)).toEqual([]);
+  writeFileSync(join(other, "text"), "another");
+  chmodSync(join(other, "rights"), 0o755);
+  rmSync(join(other, "gone"));
+  rmSync(join(other, "link"));
+  symlinkSync("text", join(other, "link"));
+  expect(differences(one, other)).toEqual(
+    ["gone", "link", "rights", "text"].map(
+      (path) => `${path} isn't the same in ${one} and ${other}`,
+    ),
+  );
 });

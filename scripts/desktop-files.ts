@@ -13,14 +13,14 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Arch, type Configuration, Platform, build } from "electron-builder";
 import { APP_ID } from "../apps/electron/src/app-id.ts";
 import { FONT } from "../apps/electron/src/own-font.ts";
 import { FILES, isWhole } from "../apps/electron/src/programs.ts";
 import { appImage } from "./app-image.ts";
-import { linuxFailures } from "./desktop-checks.ts";
+import { MAC, linuxFailures, macFailures } from "./desktop-checks.ts";
 import { debVersion, versionOf } from "./desktop-version.ts";
 import { isMain } from "./is-main.ts";
 
@@ -161,10 +161,36 @@ function configuration(electronVersion: string, version: string): Configuration 
     },
     // Of Electron's own folder, what isn't the app's.
     afterPack: ({ appOutDir }) => {
-      for (const extra of ["resources/default_app.asar", "version"]) {
+      for (const extra of [
+        "resources/default_app.asar",
+        "Bazhen.app/Contents/Resources/default_app.asar",
+        "version",
+      ]) {
         rmSync(join(appOutDir, extra), { force: true });
       }
       return Promise.resolve();
+    },
+    mac: {
+      artifactName: `Bazhen-${version}-\${arch}.\${ext}`,
+      category: "public.app-category.developer-tools",
+      icon: join(APP, "bazhen.icns"),
+      minimumSystemVersion: MAC,
+      // Of its own accord it leaves out what follows a +.
+      bundleShortVersion: version,
+      // We sign it ourselves, once it is whole.
+      identity: null,
+    },
+    dmg: {
+      title: "Bazhen",
+      // Else it has a picture.
+      backgroundColor: "#ffffff",
+      window: { width: 540, height: 300 },
+      iconSize: 96,
+      contents: [
+        { x: 150, y: 130, type: "file" },
+        { x: 390, y: 130, type: "link", path: "/Applications" },
+      ],
+      writeUpdateInfo: false,
     },
     linux: {
       executableName: PROGRAM,
@@ -196,36 +222,63 @@ function configuration(electronVersion: string, version: string): Configuration 
   };
 }
 
+const OUT = join(WORK, "out");
+
+/** Has electron-builder make `targets`, of the app in the folder `prepackaged` where that is given. */
+const pack = (
+  config: Configuration,
+  platform: Platform,
+  arch: Arch,
+  targets: readonly string[],
+  prepackaged?: string,
+) =>
+  build({
+    projectDir: join(WORK, "app"),
+    config,
+    publish: "never",
+    targets: platform.createTarget([...targets], arch),
+    ...(prepackaged !== undefined && { prepackaged }),
+  });
+
+/** The one in the folder electron-builder writes to whose name `is` that of what it was to make. */
+function made(is: RegExp): string {
+  const [name, ...more] = readdirSync(OUT).filter((one) => is.test(one));
+  if (name === undefined || more.length > 0) {
+    throw new Error(`electron-builder made ${readdirSync(OUT).join(" and ") || "nothing"}`);
+  }
+  return join(OUT, name);
+}
+
 async function linuxFiles(config: Configuration, version: string): Promise<void> {
   const [arch, image] = ARCHES[process.arch] ?? [];
   if (arch === undefined) throw new Error(`the app isn't packed for ${process.arch}`);
-  const out = join(WORK, "out");
-  const pack = (target: string, prepackaged?: string) =>
-    build({
-      projectDir: join(WORK, "app"),
-      config,
-      publish: "never",
-      targets: Platform.LINUX.createTarget([target], arch),
-      ...(prepackaged !== undefined && { prepackaged }),
-    });
-  await pack("dir");
+  await pack(config, Platform.LINUX, arch, ["dir"]);
   const unpacked = join(WORK, "unpacked");
-  const made = readdirSync(out).filter((name) => name.endsWith("-unpacked"));
-  if (made[0] === undefined || made.length > 1) {
-    throw new Error(`electron-builder made ${made.join(" and ") || "nothing"}`);
-  }
-  renameSync(join(out, made[0]), unpacked);
+  renameSync(made(/-unpacked$/), unpacked);
   // First, as the .deb's step adds the .deb's profile to that folder.
   const file = join(TARGET, `Bazhen-${version}-${image}.AppImage`);
   await appImage(unpacked, join(WORK, "AppDir"), file, arch);
-  await pack("deb", unpacked);
-  for (const name of readdirSync(out).filter((one) => one.endsWith(".deb"))) {
-    renameSync(join(out, name), join(TARGET, name));
-  }
+  await pack(config, Platform.LINUX, arch, ["deb"], unpacked);
+  const deb = made(/\.deb$/);
+  renameSync(deb, join(TARGET, basename(deb)));
+}
+
+/** Macs with Apple's own processors alone. Both files hold the one app that is signed here. */
+async function macFiles(config: Configuration): Promise<void> {
+  if (process.arch !== "arm64") throw new Error(`the app isn't packed for ${process.arch}`);
+  await pack(config, Platform.MAC, Arch.arm64, ["dir"]);
+  const app = join(made(/^mac/), "Bazhen.app");
+  // By no one, as in apps/electron/src/install/mac.ts: a Mac starts nothing unsigned. Bazhen's programs
+  // in its Resources are part of what is signed, and stay as they were built.
+  execFileSync("codesign", ["--force", "--deep", "--sign", "-", app], { stdio: "inherit" });
+  await pack(config, Platform.MAC, Arch.arm64, ["zip", "dmg"], app);
+  for (const file of [made(/\.zip$/), made(/\.dmg$/)])
+    renameSync(file, join(TARGET, basename(file)));
 }
 
 if (isMain(import.meta)) {
-  if (process.platform !== "linux") throw new Error("the app is packed for Linux alone so far");
+  const isMac = process.platform === "darwin";
+  if (!isMac && process.platform !== "linux") throw new Error("the app is for Linux and the Mac");
   process.umask(0o022);
   for (const folder of [WORK, TARGET]) {
     rmSync(folder, { recursive: true, force: true });
@@ -242,9 +295,11 @@ if (isMain(import.meta)) {
   copy(join(PACK, "icons/512.png"), join(WORK, "icons/512.png"));
   copy(join(PACK, "apparmor-profile"), join(WORK, "apparmor-profile"));
   writeFileSync(join(WORK, "copyright"), COPYRIGHT);
-  await linuxFiles(configuration(own.devDependencies.electron, version), version);
+  const config = configuration(own.devDependencies.electron, version);
+  await (isMac ? macFiles(config) : linuxFiles(config, version));
 
-  const failures = await linuxFailures(TARGET, join(WORK, "checked"), version);
+  const check = isMac ? macFailures : linuxFailures;
+  const failures = await check(TARGET, join(WORK, "checked"), version, bazhen);
   if (failures.length > 0) {
     console.error(`Not fit to be downloaded:\n${failures.map((f) => `  - ${f}`).join("\n")}`);
     process.exit(1);
