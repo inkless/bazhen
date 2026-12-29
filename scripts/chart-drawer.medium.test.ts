@@ -80,7 +80,8 @@ function framed(html: string) {
     postMessage = (told: unknown) => relay.push(told);
   }
   const workers: (Worker & { onmessage?: (event: object) => void; onerror?: () => void })[] = [];
-  runInNewContext(/<script>(.*)<\/script>/s.exec(html)?.[1] ?? "", {
+  const [, script = ""] = html.split("<script>");
+  runInNewContext(script.slice(0, script.indexOf("</script>")), {
     parent,
     addEventListener: (_: string, hears: typeof heard) => (heard = hears),
     Blob: function Made(parts: string[]) {
