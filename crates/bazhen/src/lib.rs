@@ -264,18 +264,20 @@ that off; the worktrees there are stay. forget leaves its agents, its folder and
 they are. list --json is for a script: { projects: [{ name, folder, prefix }], projectCount }.";
 
 pub(crate) const WORKTREES_USAGE: &str = "usage:
-  bazhen worktrees [list] [--json]
+  bazhen worktrees [list] [--all] [--json]
   bazhen worktrees create <folder> [--task <task>] [--json]
   bazhen worktrees remove <task> [--force] [--json]
 A worktree is the git worktree the agents of one task work in, on the branch of the same name.
 create makes the task one more, of the repository <folder> is in, for a change there, and says where
 it is; the one the task has of it, if it has. An agent's is of its own task unless --task names one.
-list shows each and why it can't go yet, if it can't. remove takes the task's away, and the branch
-with each, where nothing would be lost: no agent of the task is open and no shell in any of them, no
-change in it isn't committed, and the repository's main branch has every commit. Files git ignores
-go with it, and it doesn't say so, an .env an agent wrote there too; only those .worktreeinclude
-names keep it, while they differ from the ones in the repository's own folder. A done task's go by
-themselves in the same way as its last agent closes.
+list shows each and why it can't go yet, if it can't: in a repository, its folder or any worktree of
+it, only that repository's, and how many others there are; --all, or anywhere else, every one. list
+--json is for a script: { worktrees: [{ name, folder, repository, branch, keeps }], others }.
+remove takes the task's away, and the branch with each, where nothing would be lost: no agent of the
+task is open and no shell in any of them, no change in it isn't committed, and the repository's main
+branch has every commit. Files git ignores go with it, and it doesn't say so, an .env an agent wrote
+there too; only those .worktreeinclude names keep it, while they differ from the ones in the
+repository's own folder. A done task's go by themselves in the same way as its last agent closes.
 --force, for a person alone, takes away what is in it too, though not while such an agent or shell is
 open; a branch with commits that main doesn't have still stays.";
 

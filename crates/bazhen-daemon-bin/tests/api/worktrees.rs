@@ -11,7 +11,7 @@ use bazhen_testkit::fake_responses::FakeResponses;
 use serde_json::json;
 
 use crate::support::{
-    Daemon, LAUNCHED, Res, Started, UP, printed_after, requests_on, terminal, wait_until,
+    Daemon, LAUNCHED, Res, Started, UP, printed_after, ran, requests_on, terminal, wait_until,
     wait_within,
 };
 
@@ -218,6 +218,18 @@ fn one_task_works_in_two_repositories_and_both_worktrees_go_once_their_commits_a
     let listed = daemon.bazhen(&["worktrees"])?.out();
     let open = format!("agent {} isn't closed", agent.task);
     assert_eq!(listed.matches(&open).count(), 2, "{listed}");
+    // In a repository's own folder, and in a worktree of it, only its own.
+    for (at, its) in [(&other, &second), (&first, &first)] {
+        let mut list = daemon.cli_command(&["worktrees"]);
+        let listed = ran(list.current_dir(at), UP, "bazhen worktrees")?.stdout;
+        let lines: Vec<_> = listed.lines().collect();
+        assert_eq!(lines.len(), 2, "{listed}");
+        assert!(lines[0].contains(its.as_str()), "{listed}");
+        assert_eq!(
+            lines[1],
+            "1 more in another repository: bazhen worktrees --all"
+        );
+    }
 
     let generation = json!({ "generation": 0 });
     assert_eq!(

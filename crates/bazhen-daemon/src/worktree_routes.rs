@@ -5,7 +5,8 @@ use std::path::Path;
 use std::sync::Arc;
 
 use axum::body::Bytes;
-use axum::extract::State;
+use axum::extract::rejection::QueryRejection;
+use axum::extract::{Query, State};
 use axum::response::{IntoResponse, Response};
 use bazhen_protocol::edge::{OBJECT_RULE, edge, is_object};
 use bazhen_protocol::ids::AgentId;
@@ -38,26 +39,64 @@ pub(crate) async fn root(State(shared): State<Shared>) -> Response {
     }
 }
 
-/// `GET /v1/worktrees`.
-pub(crate) async fn list(State(shared): State<Shared>) -> Response {
-    let agents = match agents_of(&shared) {
-        Ok(agents) => agents,
-        Err(err) => return refusal(&err),
+/// `GET /v1/worktrees?repository=<folder>`: those of the repository whose worktrees share that
+/// folder of git's, or all of them where none is named.
+pub(crate) async fn list(
+    State(shared): State<Shared>,
+    query: Result<Query<Vec<(String, String)>>, QueryRejection>,
+) -> Response {
+    let answered = async {
+        let only = repository(query)?;
+        let worktrees = agents_of(&shared)?.worktrees();
+        let (git, root) = (worktrees.git(), worktrees.root());
+        listed(&shared.store, git, root, only.as_deref()).await
     };
-    let worktrees = agents.worktrees();
-    let git = worktrees.git();
+    match answered.await {
+        Ok(listed) => axum::Json(listed).into_response(),
+        Err(err) => refusal(&err),
+    }
+}
+
+/// The repository a query names, if it names one.
+fn repository(
+    query: Result<Query<Vec<(String, String)>>, QueryRejection>,
+) -> Result<Option<String>, AgentError> {
+    let Query(query) = query.map_err(|err| AgentError::Invalid(err.to_string()))?;
+    let named = query.into_iter().filter(|(name, _)| name == "repository");
+    let mut named = named.map(|(_, folder)| folder);
+    match (named.next(), named.next()) {
+        (Some(folder), None) if !folder.is_empty() => Ok(Some(folder)),
+        (None, _) => Ok(None),
+        _ => Err(AgentError::Invalid(
+            "repository names the folder a repository's worktrees share, once".to_owned(),
+        )),
+    }
+}
+
+/// The worktrees in `root` of the repository `only` names, or all of them. The others are counted
+/// from their own files, with no git run for one.
+async fn listed(
+    store: &Writer,
+    git: &Git,
+    root: String,
+    only: Option<&str>,
+) -> Result<WorktreesResponse, AgentError> {
+    let mut others = 0;
     let mut mains = HashMap::new();
     let mut asked = Vec::new();
-    for place in all(worktrees.root()).await {
-        let there = match who_is_in(&shared.store, &place).await {
-            Ok(there) => there,
-            Err(err) => return refusal(&err),
-        };
+    for place in all(root).await {
+        if let Some(only) = only
+            && !matches!(owner_of(&place).await, Ok(owner) if owner.shared == only)
+        {
+            others += 1;
+            continue;
+        }
+        let there = who_is_in(store, &place).await?;
         let of = whose(git, &place, &mut mains).await;
         asked.push((place, held_by(&there), of));
     }
     let worktrees = looked_at(git, asked).await;
-    axum::Json(WorktreesResponse { worktrees }).into_response()
+    Ok(WorktreesResponse { worktrees, others })
 }
 
 /// `POST /v1/worktrees/:name/remove`.
@@ -394,10 +433,20 @@ pub(crate) mod tests {
         }
 
         fn listed(&self) -> Vec<ListedWorktree> {
-            let (status, body) = answered(list(State(self.shared.clone())));
+            let (status, body) = self.asked(&[]);
             assert_eq!(status, 200, "{body}");
             let listed: WorktreesResponse = serde_json::from_value(body).unwrap();
+            assert_eq!(listed.others, 0);
             listed.worktrees
+        }
+
+        /// What a list of the worktrees of each of `repositories` is answered.
+        fn asked(&self, repositories: &[&str]) -> (u16, serde_json::Value) {
+            let named = repositories
+                .iter()
+                .map(|folder| ("repository".to_owned(), (*folder).to_owned()));
+            let query = Ok(Query(named.collect()));
+            answered(list(State(self.shared.clone()), query))
         }
 
         fn remove(
@@ -568,6 +617,64 @@ pub(crate) mod tests {
         }
         git(Path::new(&shared), &["worktree", "remove", &folder]);
         assert_eq!(there.listed(), []);
+    }
+
+    #[test]
+    fn lists_one_repositorys_worktrees_alone_and_says_how_many_others_there_are() {
+        let there = There::new();
+        let folders = [there.folder(), there.second()];
+        // One whose repository can't be told is none of this one's.
+        std::fs::create_dir(Path::new(&there.home()).join("worktrees/LK-1/lost")).unwrap();
+        let of = |folder: &str| {
+            let (status, body) = there.asked(&[folder]);
+            assert_eq!(status, 200, "{body}");
+            let listed: WorktreesResponse = serde_json::from_value(body).unwrap();
+            let folders = listed.worktrees.into_iter().map(|one| one.folder);
+            (folders.collect::<Vec<_>>(), listed.others)
+        };
+        let [repo, shop, none] =
+            ["repo", "shop", "none"].map(|name| of(&format!("{}/{name}/.git", there.home())));
+        assert_eq!(repo, (vec![folders[0].clone()], 2));
+        assert_eq!(shop, (vec![folders[1].clone()], 2));
+        assert_eq!(none, (vec![], 3));
+        assert_eq!(there.listed().len(), 3);
+    }
+
+    #[test]
+    fn refuses_a_list_for_two_repositories_or_one_with_no_name() {
+        let there = There::new();
+        for repositories in [&["/a", "/a"][..], &[""]] {
+            let (status, body) = there.asked(repositories);
+            assert_eq!(
+                (status, &body["error"]),
+                (400, &serde_json::json!("invalid_request"))
+            );
+        }
+    }
+
+    #[test]
+    fn runs_no_git_for_another_repositorys_worktree() {
+        let there = There::new();
+        there.second();
+        let slow = Slow::new("LK-1/");
+        let git = slow.git(&there.home());
+        let ran_for = |only: Option<&str>| {
+            let root = format!("{}/worktrees", there.home());
+            let listed = listed(&there.shared.store, &git, root, only);
+            runtime().block_on(listed).unwrap();
+            let ran = slow.ran();
+            ["repo", "shop"].map(|name| {
+                let ends = [format!("/{name}"), format!("/{name}/.git")];
+                let words = ran.iter().flatten();
+                words
+                    .filter(|word| ends.iter().any(|end| word.ends_with(end)))
+                    .count()
+                    > 0
+            })
+        };
+        let repo = format!("{}/repo/.git", there.home());
+        assert_eq!(ran_for(Some(&repo)), [true, false]);
+        assert_eq!(ran_for(None), [true, true]);
     }
 
     #[test]

@@ -2,12 +2,15 @@
 
 use serde::{Deserialize, Serialize};
 
-/// `GET /v1/worktrees`: every worktree there is, by the name it was made for.
+/// `GET /v1/worktrees`: every worktree there is, by the name it was made for, or with
+/// `?repository=<folder>` those of the repository whose worktrees share that folder of git's.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "WorktreesResponse", rename_all = "camelCase")]
 pub struct WorktreesResponse {
     pub worktrees: Vec<ListedWorktree>,
+    /// How many more there are, of other repositories than the one asked for.
+    pub others: u64,
 }
 
 /// `GET /v1/worktrees/root`: the folder each is in, two below it, as `LK-214/shop`.

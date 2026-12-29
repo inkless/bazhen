@@ -15,13 +15,15 @@
           "folder": "/home/me/.bazhen/worktrees/LK-9/shop",
           "keeps": []
         }
-      ]
+      ],
+      "others": 33
     }
   },
   {
     "name": "example 2",
     "wire": {
-      "worktrees": []
+      "worktrees": [],
+      "others": 0
     }
   },
   {
@@ -47,6 +49,7 @@
           }
         }
       ],
+      "others": 33,
       "fieldFromANewerDaemon": {
         "any": [1]
       }
@@ -56,6 +59,7 @@
     "name": "example 2, with a field no version defines in each of its objects",
     "wire": {
       "worktrees": [],
+      "others": 0,
       "fieldFromANewerDaemon": {
         "any": [1]
       }

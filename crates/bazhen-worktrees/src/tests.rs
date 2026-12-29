@@ -11,6 +11,7 @@ mod beside;
 mod diff;
 mod gone;
 mod leftover;
+mod shared;
 mod taken;
 mod unfinished;
 

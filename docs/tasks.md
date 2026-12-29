@@ -77,7 +77,8 @@ stays that would lose something: where a shell is open in one, something isn't c
 have its commits, squashed or not. So do those of a task that was cancelled, or done only after its agent
 closed.
 
-`bazhen worktrees list` says what keeps each. `bazhen worktrees remove LK-214` takes a task's away by the
+`bazhen worktrees list` says what keeps each. In a repository, or a worktree of one, it lists only that
+repository's and says how many others there are; `--all` lists every one. `bazhen worktrees remove LK-214` takes a task's away by the
 same rule. `--force`, which only you may give, removes a folder with what is in it.
 
 **Files git ignores go with the folder, and nothing says so:** what a build left, but also an `.env` an

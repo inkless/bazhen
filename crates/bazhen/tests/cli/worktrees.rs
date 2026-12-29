@@ -33,7 +33,7 @@ fn list_shows_each_with_its_folder_and_all_that_keeps_it() -> Res<()> {
           "keeps": [] },
         { "name": "LK-2", "folder": "/w/LK-2/app", "repository": "/app", "branch": "other",
           "keeps": ["agent lark isn't closed", "1 change in it isn't committed"] },
-    ] });
+    ], "others": 0 });
     s.daemon
         .answer::<WorktreesResponse>("GET /v1/worktrees", listed.clone())?;
     assert_eq!(
@@ -44,8 +44,10 @@ fn list_shows_each_with_its_folder_and_all_that_keeps_it() -> Res<()> {
     );
     let as_json = s.bazhen(&["worktrees", "list", "--json"])?.stdout;
     assert_eq!(serde_json::from_str::<Value>(&as_json)?, listed);
-    s.daemon
-        .answer::<WorktreesResponse>("GET /v1/worktrees", json!({ "worktrees": [] }))?;
+    s.daemon.answer::<WorktreesResponse>(
+        "GET /v1/worktrees",
+        json!({ "worktrees": [], "others": 0 }),
+    )?;
     assert_eq!(s.bazhen(&["worktrees", "list"])?.stdout, "no worktrees\n");
     Ok(())
 }
@@ -53,8 +55,10 @@ fn list_shows_each_with_its_folder_and_all_that_keeps_it() -> Res<()> {
 #[test]
 fn list_says_what_it_does_on_stderr_alone() -> Res<()> {
     let s = Scene::new()?;
-    s.daemon
-        .answer::<WorktreesResponse>("GET /v1/worktrees", json!({ "worktrees": [] }))?;
+    s.daemon.answer::<WorktreesResponse>(
+        "GET /v1/worktrees",
+        json!({ "worktrees": [], "others": 0 }),
+    )?;
     let listed = s.bazhen(&["worktrees"])?;
     assert_eq!(
         [listed.stdout, listed.stderr],
@@ -116,6 +120,102 @@ fn repository(s: &Scene, folder: &str) -> Res<()> {
             return Err(String::from_utf8_lossy(&ran.stderr).into_owned().into());
         }
     }
+    Ok(())
+}
+
+/// The list of the worktrees of the repository whose git folder is `shared`.
+fn list_of(shared: &std::path::Path) -> String {
+    let shared = shared.display().to_string().replace('/', "%2F");
+    format!("GET /v1/worktrees?repository={shared}")
+}
+
+#[test]
+fn list_asks_for_the_repository_it_runs_in_alone_unless_all_are_asked_for() -> Res<()> {
+    let mut s = Scene::new()?;
+    repository(&s, "app")?;
+    let app = s.dir.join("app");
+    fs::create_dir(app.join("within"))?;
+    let tree = s.root.join("tree").display().to_string();
+    let add = ["worktree", "add", "--quiet", &tree];
+    let ran = std::process::Command::new("git")
+        .arg("-C")
+        .arg(&app)
+        .args(add)
+        .output()?;
+    assert!(ran.status.success(), "{ran:?}");
+    std::os::unix::fs::symlink(&app, s.root.join("link"))?;
+    let (every, its) = ("GET /v1/worktrees", list_of(&app.join(".git")));
+    for route in [every, &its] {
+        let none = json!({ "worktrees": [], "others": 0 });
+        s.daemon.answer::<WorktreesResponse>(route, none)?;
+    }
+    let mut asks = |at: std::path::PathBuf, args: &[&str]| -> Res<String> {
+        s.dir = at;
+        let ran = s.bazhen(args)?;
+        assert_eq!(ran.code, 0, "{}", ran.stderr);
+        Ok(s.daemon.routes().pop().unwrap_or_default())
+    };
+    let root = app.join("../..");
+    for at in ["work/app", "work/app/within", "tree", "link/within"] {
+        assert_eq!(asks(root.join(at), &["worktrees"])?, its, "{at}");
+        assert_eq!(asks(root.join(at), &["worktrees", "--all"])?, every, "{at}");
+    }
+    assert_eq!(asks(root, &["worktrees"])?, every);
+    Ok(())
+}
+
+#[test]
+fn list_ends_with_how_many_others_there_are_and_how_to_see_them() -> Res<()> {
+    let mut s = Scene::new()?;
+    repository(&s, "app")?;
+    s.dir = s.dir.join("app");
+    let its = list_of(&s.dir.join(".git"));
+    let one = json!({ "name": "LK-1", "folder": "/w/LK-1/app", "keeps": [] });
+    for (worktrees, others, said) in [
+        (
+            json!([one]),
+            33,
+            "LK-1  /w/LK-1/app  can go\n33 more in other repositories: bazhen worktrees --all\n",
+        ),
+        (json!([one]), 0, "LK-1  /w/LK-1/app  can go\n"),
+        (
+            json!([]),
+            1,
+            "no worktrees of this repository\n1 in another repository: bazhen worktrees --all\n",
+        ),
+        (json!([]), 0, "no worktrees\n"),
+    ] {
+        let listed = json!({ "worktrees": worktrees, "others": others });
+        s.daemon.answer::<WorktreesResponse>(&its, listed.clone())?;
+        let text = s.bazhen(&["worktrees"])?;
+        assert_eq!(text.stdout, said);
+        assert_eq!(
+            text.stderr,
+            "Looking at this repository's worktrees, and asking its origin what main has…\n"
+        );
+        let as_json = s.bazhen(&["worktrees", "--json"])?.stdout;
+        assert_eq!(serde_json::from_str::<Value>(&as_json)?, listed);
+    }
+    Ok(())
+}
+
+#[test]
+fn list_says_why_git_cant_tell_the_repository_and_how_to_list_all() -> Res<()> {
+    let s = Scene::new()?;
+    fs::write(s.dir.join(".git"), "neither a folder nor a link")?;
+    let ran = s.bazhen(&["worktrees"])?;
+    assert_eq!((ran.code, ran.stdout.as_str()), (1, ""));
+    assert!(
+        ran.stderr.contains("invalid gitfile format"),
+        "{}",
+        ran.stderr
+    );
+    assert!(
+        ran.stderr.contains("--all lists every worktree"),
+        "{}",
+        ran.stderr
+    );
+    assert_eq!(s.daemon.routes(), <Vec<String>>::new());
     Ok(())
 }
 
