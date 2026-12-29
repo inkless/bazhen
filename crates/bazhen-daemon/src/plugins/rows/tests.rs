@@ -297,6 +297,43 @@ fn a_folder_that_never_answers_holds_up_no_notice_that_one_no_longer_runs() {
 }
 
 #[test]
+fn a_later_row_names_each_that_runs_before_it_and_can_want_the_same() {
+    let names = ["a", "b", "c", "d", "e", "f", "g"];
+    let w = Fixture::new("plugins-behind", &names);
+    let links = |name: &str, wants: &str| {
+        let about = format!(
+            "api = \"0.1\"\ntitle = \"T\"\n[links]\nrun = \"send.sh\"\nwants = \"{wants}\"\n"
+        );
+        fs::write(w.folder(name).join("plugin.toml"), about).unwrap();
+    };
+    for name in names {
+        links(name, if name == "b" { "other" } else { "same" });
+    }
+    let confirmed = ["a", "b", "c", "d", "e", "g"];
+    for name in confirmed {
+        w.confirm_what_is_shown(name);
+    }
+    // One that is stopped, one changed in the database, and one that only its folder has otherwise.
+    w.stop("c").unwrap();
+    w.sql(
+        "UPDATE plugin_files SET text = '#!/bin/planted' WHERE path = 'send.sh'
+           AND confirmation_id = (SELECT id FROM plugin_confirmations WHERE name = 'd')",
+    );
+    links("a", "since");
+    w.read();
+    let behind = |name| -> Vec<String> {
+        let parts = w.row(name).parts.into_iter();
+        parts.flat_map(|part| part.behind).collect()
+    };
+    assert_eq!(behind("g"), ["a", "e"]);
+    assert_eq!(behind("e"), ["a"]);
+    // The first, one that wants another, one stopped, one that doesn't run, and one that waits.
+    for name in ["a", "b", "c", "d", "f"] {
+        assert_eq!(behind(name), [""; 0], "{name}");
+    }
+}
+
+#[test]
 fn a_row_names_what_runs_and_never_what_the_folder_holds_since() {
     let w = Fixture::new("plugin-row-in-force", &["p"]);
     w.confirm_what_is_shown("p");

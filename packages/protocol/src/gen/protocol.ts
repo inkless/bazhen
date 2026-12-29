@@ -1488,7 +1488,7 @@ export type PastSessionsResponse = z.infer<typeof PastSessionsResponse>;
 export const PluginOffer = z.object({ altered: z.boolean(), confirmed: PluginContents.nullable(), fingerprint: z.string().regex(new RegExp("^[0-9a-f]{64}$")), name: z.string(), now: PluginContents, passedOver: z.array(z.string()).max(8), passedOverMore: z.number().int().min(0).max(4294967295), title: z.string() });
 export type PluginOffer = z.infer<typeof PluginOffer>;
 
-export const PluginPartRow = z.object({ lastRun: PluginRun.nullable(), name: z.string(), run: z.string(), timeLimitSeconds: z.number().int().min(0).max(4294967295) });
+export const PluginPartRow = z.object({ behind: z.array(z.string()), lastRun: PluginRun.nullable(), name: z.string(), run: z.string(), timeLimitSeconds: z.number().int().min(0).max(4294967295) });
 export type PluginPartRow = z.infer<typeof PluginPartRow>;
 
 export const PresetsResponse = z.object({ notices: z.array(PresetProblem), presets: z.array(PresetDefinition), problems: z.array(PresetProblem) });

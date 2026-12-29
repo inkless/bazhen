@@ -123,6 +123,12 @@
           "parts": {
             "items": {
               "properties": {
+                "behind": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
                 "lastRun": {
                   "anyOf": [
                     {
@@ -166,6 +172,7 @@
                 "name",
                 "run",
                 "timeLimitSeconds",
+                "behind",
                 "lastRun"
               ],
               "type": "object"

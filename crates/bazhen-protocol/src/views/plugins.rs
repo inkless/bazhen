@@ -120,6 +120,9 @@ pub struct PluginPartRow {
     pub name: String,
     pub run: String,
     pub time_limit_seconds: u32,
+    /// The plugins, by name, that come before it: what one of them and it both want goes to that one.
+    /// Only while it runs, and of those that run.
+    pub behind: Vec<String>,
     /// How it last ended since the daemon started.
     #[cfg_attr(
         feature = "schema",

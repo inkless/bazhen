@@ -1,18 +1,24 @@
 use super::*;
 
-/// The parts of these tests: `alerts`, and `links` with one key of its own, which must be `true`.
+/// The parts of these tests: `alerts`, and `links` with two keys of its own: `good`, which must be
+/// `true`, and `wants`, of which two that are the same want the same.
 pub(in crate::plugins) const KNOWN: [PluginPart; 2] = [
     PluginPart {
         name: "alerts",
         keys: &[],
         check: |_| Ok(()),
+        both_want: |_, _| false,
     },
     PluginPart {
         name: "links",
-        keys: &["good"],
+        keys: &["good", "wants"],
         check: |table| match table.get("good") {
             None | Some(Value::Boolean(true)) => Ok(()),
             Some(_) => Err("its good is true".to_owned()),
+        },
+        both_want: |one, other| {
+            let wants = one.get("wants");
+            wants.is_some() && wants == other.get("wants")
         },
     },
 ];

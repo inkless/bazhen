@@ -112,8 +112,9 @@ with `bazhen tasks link`. A plugin with `[links]` keeps them up to date, for exa
 only shows them: it reads nothing at an address itself, and tells no agent of a label.
 
 **Which links a plugin gets.** Each link goes to one plugin: the first by name with a pattern that fits it. Two
-plugins never read the same link. What no plugin wants goes to the [program](programs.md#labels-on-a-tasks-links)
-named `links`, if you confirmed one.
+plugins never read the same link. Where two can want the same, **Settings** says at the later one which goes
+first. What no plugin wants goes to the [program](programs.md#labels-on-a-tasks-links) named `links`, if you
+confirmed one.
 
 **When it runs:**
 

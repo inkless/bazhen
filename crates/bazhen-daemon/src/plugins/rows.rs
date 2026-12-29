@@ -9,6 +9,7 @@ use bazhen_store::{PluginChange, WholePlugin};
 
 use super::{Entry, Held, Known, Plugins};
 use crate::attention::printable;
+use crate::layer::PluginPart;
 
 /// What of `now` isn't as in `confirmed`.
 fn changed(now: &WholePlugin, confirmed: &WholePlugin) -> Vec<PluginChanged> {
@@ -42,12 +43,29 @@ fn state(entry: Option<&Entry>, newest: Option<&PluginChange>) -> PluginState {
 }
 
 impl Known {
+    /// The plugins that run, by name, of which each comes before `held` and may want something for its
+    /// `part` that `held` wants too. `newest` has each plugin's newest change, by name.
+    fn before(&self, held: &Held, part: &PluginPart, newest: &[PluginChange]) -> Vec<String> {
+        let Some(wanted) = held.part(part.name) else {
+            return Vec::new();
+        };
+        newest
+            .iter()
+            .filter(|other| !other.stopped && other.name < wanted.plugin)
+            .filter_map(|other| self.held.get(&other.fingerprint)?.part(part.name))
+            .filter(|other| (part.both_want)(&other.table, &wanted.table))
+            .map(|other| other.plugin)
+            .collect()
+    }
+
     fn row(
         &self,
         name: &str,
-        newest: Option<&PluginChange>,
+        known: &[PluginPart],
+        changes: &[PluginChange],
         confirmation: Option<ProgramConfirmation>,
     ) -> PluginRow {
+        let newest = changes.iter().find(|newest| newest.name == name);
         let entry = self
             .found
             .as_ref()
@@ -67,6 +85,11 @@ impl Known {
         let parts = match held {
             Some(held) => held.parts(),
             None => now.map_or(&[][..], |now| &now.parts),
+        };
+        let behind = |name| {
+            let part = known.iter().find(|part| part.name == name);
+            held.zip(part)
+                .map_or_else(Vec::new, |(held, part)| self.before(held, part, changes))
         };
         let last_run = |part| self.runs.get(&(name.to_owned(), part)).cloned();
         PluginRow {
@@ -95,6 +118,7 @@ impl Known {
                     name: part.name.to_owned(),
                     run: part.run.clone(),
                     time_limit_seconds: part.time_limit_seconds,
+                    behind: behind(part.name),
                     last_run: last_run(part.name),
                 })
                 .collect(),
@@ -128,9 +152,11 @@ impl Plugins {
             )
             .collect();
         let rows = names.into_iter().map(|name| {
-            let newest = newest.iter().find(|newest| newest.name == *name);
-            let in_force = newest.filter(|newest| !newest.stopped);
-            Ok(known.row(name, newest, in_force.map(&confirmed).transpose()?))
+            let in_force = newest
+                .iter()
+                .find(|newest| newest.name == *name && !newest.stopped);
+            let confirmation = in_force.map(&confirmed).transpose()?;
+            Ok(known.row(name, &self.world.parts, newest, confirmation))
         });
         let rows = rows.collect::<Result<_, E>>()?;
         let fields = PluginsFields {

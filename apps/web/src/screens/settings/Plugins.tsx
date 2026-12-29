@@ -157,8 +157,30 @@ interface PartProps {
   readonly runs: boolean;
 }
 
-/** What a part does, how it last ran, and what it said if that failed. */
+/** What a part does and how it last ran, and which plugins come before it for the same links. */
 function Part({ part, runs }: PartProps) {
+  const { behind } = part;
+  return (
+    <>
+      <PartRun part={part} runs={runs} />
+      {behind.length > 0 && (
+        <p>
+          A link that{" "}
+          {behind.map((name, at) => (
+            <span key={name}>
+              {at > 0 && (at === behind.length - 1 ? " or " : ", ")}
+              <code>{name}</code>
+            </span>
+          ))}{" "}
+          wants too goes there, as {behind.length === 1 ? "it is" : "they are"} first by name.
+        </p>
+      )}
+    </>
+  );
+}
+
+/** What a part does, how it last ran, and what it said if that failed. */
+function PartRun({ part, runs }: PartProps) {
   const { lastRun } = part;
   const said = partSaid(part);
   if (lastRun === null) {

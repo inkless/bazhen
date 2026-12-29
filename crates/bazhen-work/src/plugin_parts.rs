@@ -4,7 +4,7 @@
 
 use std::time::Duration;
 
-use bazhen_daemon::layer::{PluginPart, among};
+use bazhen_daemon::layer::{PluginPart, among, fit};
 use toml::{Table, Value};
 
 use crate::task_verbs::link::is_address;
@@ -17,11 +17,15 @@ pub(crate) const PARTS: [PluginPart; 2] = [
         name: LINKS,
         keys: &["every_minutes", "patterns"],
         check: |table| Links::of(table).map(drop),
+        both_want: |one, other| {
+            Links::of(one).is_ok_and(|one| Links::of(other).is_ok_and(|other| one.shares(&other)))
+        },
     },
     PluginPart {
         name: "page",
         keys: &[],
         check: |_| Ok(()),
+        both_want: |_, _| false,
     },
 ];
 
@@ -81,6 +85,57 @@ impl Links {
         let place = address.split(['?', '#']).next().unwrap_or_default();
         let place: Vec<&str> = place.split('/').collect();
         self.patterns.iter().any(|pattern| among(pattern, &place))
+    }
+
+    /// Whether there is an address that both it and `other` read.
+    fn shares(&self, other: &Self) -> bool {
+        let is_shared = |one| other.patterns.iter().any(|other| share(one, other));
+        self.patterns.iter().any(|one| is_shared(one))
+    }
+}
+
+/// Whether an address fits both `one` and `other`, two patterns.
+fn share(one: &[String], other: &[String]) -> bool {
+    meet(
+        one,
+        other,
+        |part| part == "**",
+        |one, other| {
+            meet(
+                one.as_bytes(),
+                other.as_bytes(),
+                |c| *c == b'*',
+                PartialEq::eq,
+            )
+        },
+    )
+}
+
+/// Whether something fits both `one` and `other`, in each of which what `is_any` fits any number of
+/// items, and any other part an item that it and the part beside it `agree` on. Where both have one
+/// that is any, all between fits: one's middle in the other's any, so only their starts and their ends
+/// must agree, as far as the shorter goes.
+fn meet<T>(
+    one: &[T],
+    other: &[T],
+    is_any: impl Fn(&T) -> bool,
+    agree: impl Fn(&T, &T) -> bool,
+) -> bool {
+    let has_any = |parts: &[T]| parts.iter().any(&is_any);
+    match (has_any(one), has_any(other)) {
+        (true, true) => {
+            let fixed = |part: &&T| !is_any(part);
+            let start = |parts| <[T]>::iter(parts).take_while(fixed);
+            let end = |parts| <[T]>::iter(parts).rev().take_while(fixed);
+            start(one)
+                .zip(start(other))
+                .all(|(one, other)| agree(one, other))
+                && end(one)
+                    .zip(end(other))
+                    .all(|(one, other)| agree(one, other))
+        }
+        (true, false) => fit(one, other, is_any, agree),
+        (false, _) => fit(other, one, is_any, agree),
     }
 }
 

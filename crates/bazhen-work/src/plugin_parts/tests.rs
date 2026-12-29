@@ -118,3 +118,94 @@ fn the_example_github_links_wants_a_pull_request_and_its_pages_and_no_issue() {
         assert_eq!(links.wants(&address), wanted, "{address}");
     }
 }
+
+/// Whether the `[links]` of two plugins, with one pattern each, can want the same link.
+fn both_want(one: &str, other: &str) -> bool {
+    let links = PARTS.iter().find(|part| part.name == LINKS).unwrap();
+    let table = |pattern: &str| format!("patterns = [\"{pattern}\"]").parse().unwrap();
+    (links.both_want)(&table(one), &table(other))
+}
+
+#[test]
+fn two_want_the_same_link_where_an_address_fits_both() {
+    for (one, other, shared) in [
+        ("a/*/pull/*", "a/*/pull/*", true),
+        ("lark/**", "*/*/pull/*", true),
+        ("lark/nest/pull/7", "*/*/pull/*", true),
+        ("browse/AB-*", "browse/*-1", true),
+        // One's end is all in what the other's wildcard takes.
+        ("**/a/b", "c/d/e/**", true),
+        ("*ab", "cde*", true),
+        ("**/a*/b", "c/**/b*", true),
+        ("browse/AB-*", "browse/CD-*", false),
+        ("*/*/pull/*", "*/*/issues/*", false),
+        ("*/*/pull/*", "*/*/pull/*/files", false),
+        ("**/a", "b/**/c", false),
+        ("*a", "b*c", false),
+    ] {
+        let at = |rest: &str| format!("https://example.com/{rest}");
+        for (one, other) in [(one, other), (other, one)] {
+            assert_eq!(both_want(&at(one), &at(other)), shared, "{one} and {other}");
+        }
+    }
+    assert!(!both_want("https://a.example/**", "https://b.example/**"));
+}
+
+/// Every text of up to `most` of `a` and `b`.
+fn words(most: usize) -> Vec<String> {
+    let mut all = vec![String::new()];
+    let mut last = all.clone();
+    for _ in 0..most {
+        let longer = |word: &String| ["a", "b"].map(|c| format!("{word}{c}"));
+        last = last.iter().flat_map(longer).collect();
+        all.extend_from_slice(&last);
+    }
+    all
+}
+
+/// Every text of one part of up to 8 letters, and of up to 4 parts of up to 2, by its parts. If two of
+/// [`pattern`] share any, they share one of these.
+fn texts() -> Vec<Vec<String>> {
+    let mut all: Vec<_> = words(8).into_iter().map(|word| vec![word]).collect();
+    let short = words(2);
+    let mut last: Vec<_> = short.iter().map(|word| vec![word.clone()]).collect();
+    for _ in 1..4 {
+        let longer = |text: &Vec<String>| {
+            let text = text.clone();
+            short
+                .iter()
+                .map(move |word| [text.clone(), vec![word.clone()]].concat())
+        };
+        last = last.iter().flat_map(longer).collect();
+        all.extend_from_slice(&last);
+    }
+    all
+}
+
+/// A pattern of one part of up to 4 characters, or of up to 3 parts, each `**` or up to 2.
+fn pattern() -> impl proptest::strategy::Strategy<Value = Vec<String>> {
+    use proptest::prelude::*;
+    let part = prop_oneof![1 => Just("**".to_owned()), 2 => "[ab*]{0,2}"];
+    prop_oneof![
+        "[ab*]{0,4}".prop_map(|part| vec![part]),
+        proptest::collection::vec(part, 1..=3),
+    ]
+}
+
+proptest::proptest! {
+    #![proptest_config(proptest::prelude::ProptestConfig::with_cases(1_000))]
+
+    #[test]
+    fn two_patterns_share_an_address_just_where_a_text_fits_both(
+        one in pattern(),
+        other in pattern(),
+    ) {
+        static TEXTS: std::sync::LazyLock<Vec<Vec<String>>> = std::sync::LazyLock::new(texts);
+        let found = TEXTS.iter().find(|text| {
+            let text: Vec<&str> = text.iter().map(String::as_str).collect();
+            among(&one, &text) && among(&other, &text)
+        });
+        proptest::prop_assert_eq!(share(&one, &other), found.is_some(), "{:?}", found);
+        proptest::prop_assert_eq!(share(&other, &one), found.is_some(), "{:?}", found);
+    }
+}

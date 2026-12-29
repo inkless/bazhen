@@ -2,6 +2,12 @@
   "$id": "PluginPartRow",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
+    "behind": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
     "lastRun": {
       "anyOf": [
         {
@@ -45,6 +51,7 @@
     "name",
     "run",
     "timeLimitSeconds",
+    "behind",
     "lastRun"
   ],
   "type": "object"

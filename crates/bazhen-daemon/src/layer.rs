@@ -64,7 +64,7 @@ pub use crate::attention::{SUMMARY_MAX, printable, printable_lines};
 pub use crate::callers::Caller;
 pub use crate::devices::whole;
 use crate::keep::{Rule, copied_from};
-pub use crate::keep::{Skips, among};
+pub use crate::keep::{Skips, among, fit};
 use crate::listing;
 use crate::listing::By;
 pub use crate::listing::{Everything, Level, LevelKind, LevelRow, Most, Reach};
@@ -189,6 +189,9 @@ pub struct PluginPart {
     pub keys: &'static [&'static str],
     /// Checks the values of `keys` in its table, and says why one can't be used.
     pub check: fn(&toml::Table) -> Result<(), String>,
+    /// Whether the tables of two plugins, each one that `check` takes, can both want the same thing,
+    /// which then goes to the first by name alone.
+    pub both_want: fn(&toml::Table, &toml::Table) -> bool,
 }
 
 /// The part that passes on what needs the human.
@@ -196,6 +199,7 @@ const ALERTS: PluginPart = PluginPart {
     name: "alerts",
     keys: &[],
     check: |_| Ok(()),
+    both_want: |_, _| false,
 };
 
 /// The parts a plugin may have: the core's own, then those of `layers`.
@@ -4136,6 +4140,7 @@ mod tests {
                 name,
                 keys: &[],
                 check: |_| Ok(()),
+                both_want: |_, _| false,
             }
         }
         const OWN: &[PluginPart] = &[part("notes")];
