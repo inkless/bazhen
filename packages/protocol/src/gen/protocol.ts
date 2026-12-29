@@ -207,6 +207,9 @@ export type ConfigUnused = z.infer<typeof ConfigUnused>;
 export const ConfigWaiting = z.object({ id: z.string(), setting: z.string() });
 export type ConfigWaiting = z.infer<typeof ConfigWaiting>;
 
+export const ConfirmPluginRequest = z.object({ fingerprint: z.string().regex(new RegExp("^[0-9a-f]{64}$")) });
+export type ConfirmPluginRequest = z.infer<typeof ConfirmPluginRequest>;
+
 export const ConfirmProgramRequest = z.object({ digest: z.string().regex(new RegExp("^[0-9a-f]{64}$")) });
 export type ConfirmProgramRequest = z.infer<typeof ConfirmProgramRequest>;
 
@@ -539,6 +542,24 @@ export type PastSessionId = z.infer<typeof PastSessionId>;
 
 export const PermissionMode = z.enum(["ask", "acceptEdits", "plan", "auto", "readOnly"]);
 export type PermissionMode = z.infer<typeof PermissionMode>;
+
+export const PluginChanged = z.enum(["files", "folder", "leads_to", "pages"]);
+export type PluginChanged = z.infer<typeof PluginChanged>;
+
+export const PluginFile = z.object({ isProgram: z.boolean(), path: z.string(), text: z.string() });
+export type PluginFile = z.infer<typeof PluginFile>;
+
+export const PluginPart = z.object({ name: z.string(), run: z.string(), timeLimitSeconds: z.number().int().min(0).max(4294967295) });
+export type PluginPart = z.infer<typeof PluginPart>;
+
+export const PluginState = z.enum(["waiting", "confirmed", "changed", "missing", "unusable", "stopped"]);
+export type PluginState = z.infer<typeof PluginState>;
+
+export const PluginsArgs = z.object({});
+export type PluginsArgs = z.infer<typeof PluginsArgs>;
+
+export const PluginsFields = z.object({ more: z.number().int().min(0).max(4294967295), problems: z.array(z.string()) });
+export type PluginsFields = z.infer<typeof PluginsFields>;
 
 export const PrefixArgs = z.object({ name: z.string() });
 export type PrefixArgs = z.infer<typeof PrefixArgs>;
@@ -1149,6 +1170,15 @@ export type PastSession = z.infer<typeof PastSession>;
 export const PinAgentRequest = z.object({ idempotencyKey: IdempotencyKey, pinned: z.boolean() });
 export type PinAgentRequest = z.infer<typeof PinAgentRequest>;
 
+export const PluginChangeRow = z.object({ at: Timestamp, deviceId: z.string().regex(new RegExp("^dev_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), deviceName: z.string(), devicePairedAt: Timestamp, folder: z.string(), id: z.string(), name: z.string(), stopped: z.boolean() });
+export type PluginChangeRow = z.infer<typeof PluginChangeRow>;
+
+export const PluginContents = z.object({ files: z.array(PluginFile), folder: z.string(), leadsTo: z.string().nullable(), pages: z.array(z.string()), parts: z.array(PluginPart) });
+export type PluginContents = z.infer<typeof PluginContents>;
+
+export const PluginRun = z.object({ at: Timestamp, problem: z.string().nullable() });
+export type PluginRun = z.infer<typeof PluginRun>;
+
 export const PrefixView = z.object({ fields: PrefixFields, lists: PrefixLists });
 export type PrefixView = z.infer<typeof PrefixView>;
 
@@ -1419,6 +1449,12 @@ export type PageDecisions = z.infer<typeof PageDecisions>;
 export const PastSessionsResponse = z.object({ sessions: z.array(PastSession) });
 export type PastSessionsResponse = z.infer<typeof PastSessionsResponse>;
 
+export const PluginOffer = z.object({ altered: z.boolean(), confirmed: PluginContents.nullable(), fingerprint: z.string().regex(new RegExp("^[0-9a-f]{64}$")), name: z.string(), now: PluginContents, passedOver: z.array(z.string()).max(8), passedOverMore: z.number().int().min(0).max(4294967295), title: z.string() });
+export type PluginOffer = z.infer<typeof PluginOffer>;
+
+export const PluginPartRow = z.object({ lastRun: PluginRun.nullable(), name: z.string(), run: z.string(), timeLimitSeconds: z.number().int().min(0).max(4294967295) });
+export type PluginPartRow = z.infer<typeof PluginPartRow>;
+
 export const PresetsResponse = z.object({ notices: z.array(PresetProblem), presets: z.array(PresetDefinition), problems: z.array(PresetProblem) });
 export type PresetsResponse = z.infer<typeof PresetsResponse>;
 
@@ -1512,6 +1548,9 @@ export type ListedTask = z.infer<typeof ListedTask>;
 export const NeedsYouLists = z.object({ closed: z.array(NeedRow), open: z.array(NeedRow) });
 export type NeedsYouLists = z.infer<typeof NeedsYouLists>;
 
+export const PluginRow = z.object({ besideUnused: z.boolean(), changed: z.array(PluginChanged), confirmation: ProgramConfirmation.nullable(), folder: z.string().nullable(), id: z.string(), leadsTo: z.string().nullable(), pages: z.array(z.string()), parts: z.array(PluginPartRow), problem: z.string().nullable(), state: PluginState, title: z.string().nullable(), wontRun: z.string().nullable() });
+export type PluginRow = z.infer<typeof PluginRow>;
+
 export const ProgramsLists = z.object({ changes: z.array(ProgramChangeRow).max(20), programs: z.array(ProgramRow) });
 export type ProgramsLists = z.infer<typeof ProgramsLists>;
 
@@ -1563,6 +1602,9 @@ export type EventFrame = z.infer<typeof EventFrame>;
 export const NeedsYouView = z.object({ fields: NeedsYouFields, lists: NeedsYouLists });
 export type NeedsYouView = z.infer<typeof NeedsYouView>;
 
+export const PluginsLists = z.object({ changes: z.array(PluginChangeRow).max(20), plugins: z.array(PluginRow) });
+export type PluginsLists = z.infer<typeof PluginsLists>;
+
 export const ProgramsView = z.object({ fields: ProgramsFields, lists: ProgramsLists });
 export type ProgramsView = z.infer<typeof ProgramsView>;
 
@@ -1586,6 +1628,9 @@ export type WaitResponse = z.infer<typeof WaitResponse>;
 
 export const AgentPage = z.object({ fields: AgentPageFields, lists: AgentPageLists });
 export type AgentPage = z.infer<typeof AgentPage>;
+
+export const PluginsView = z.object({ fields: PluginsFields, lists: PluginsLists });
+export type PluginsView = z.infer<typeof PluginsView>;
 
 export const EVENTS = {
   "agent.activity": { entity: "agent", payload: z.object({ confidence: z.number().min(0).max(1), detail: z.string().max(200).optional(), observedAt: Timestamp, resetsAt: Timestamp.optional(), source: ActivitySource, value: ActivityValue }) },

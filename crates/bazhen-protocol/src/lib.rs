@@ -24,6 +24,7 @@ pub mod names;
 pub mod notices;
 pub mod nullable;
 mod object;
+pub mod plugins;
 pub mod presets;
 pub mod programs;
 pub mod record;

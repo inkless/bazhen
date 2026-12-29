@@ -1,0 +1,170 @@
+[
+  {
+    "name": "example 1",
+    "wire": {
+      "name": "tickets",
+      "fingerprint": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+      "title": "Tickets",
+      "now": {
+        "folder": "/config/plugins/tickets",
+        "leadsTo": "/work/tickets",
+        "pages": ["website/status.html"],
+        "parts": [
+          {
+            "name": "links",
+            "run": "links.sh",
+            "timeLimitSeconds": 60
+          }
+        ],
+        "files": [
+          {
+            "path": "links.sh",
+            "text": "#!/bin/sh\necho two\n",
+            "isProgram": true
+          },
+          {
+            "path": "plugin.toml",
+            "text": "api = \"0.1\"\n",
+            "isProgram": false
+          }
+        ]
+      },
+      "confirmed": {
+        "folder": "/config/plugins/tickets",
+        "leadsTo": null,
+        "pages": [],
+        "parts": [
+          {
+            "name": "links",
+            "run": "links.sh",
+            "timeLimitSeconds": 10
+          }
+        ],
+        "files": [
+          {
+            "path": "links.sh",
+            "text": "#!/bin/sh\necho one\n",
+            "isProgram": true
+          }
+        ]
+      },
+      "altered": false,
+      "passedOver": [".git", "node_modules"],
+      "passedOverMore": 3
+    }
+  },
+  {
+    "name": "one whose confirmed files were changed in the database",
+    "wire": {
+      "name": "tickets",
+      "fingerprint": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+      "title": "Tickets",
+      "now": {
+        "folder": "/config/plugins/tickets",
+        "leadsTo": null,
+        "pages": ["website/status.html"],
+        "parts": [
+          {
+            "name": "links",
+            "run": "links.sh",
+            "timeLimitSeconds": 60
+          }
+        ],
+        "files": [
+          {
+            "path": "links.sh",
+            "text": "#!/bin/sh\necho two\n",
+            "isProgram": true
+          },
+          {
+            "path": "plugin.toml",
+            "text": "api = \"0.1\"\n",
+            "isProgram": false
+          }
+        ]
+      },
+      "confirmed": null,
+      "altered": true,
+      "passedOver": [],
+      "passedOverMore": 0
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "name": "tickets",
+      "fingerprint": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+      "title": "Tickets",
+      "now": {
+        "folder": "/config/plugins/tickets",
+        "leadsTo": "/work/tickets",
+        "pages": ["website/status.html"],
+        "parts": [
+          {
+            "name": "links",
+            "run": "links.sh",
+            "timeLimitSeconds": 60,
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          }
+        ],
+        "files": [
+          {
+            "path": "links.sh",
+            "text": "#!/bin/sh\necho two\n",
+            "isProgram": true,
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          {
+            "path": "plugin.toml",
+            "text": "api = \"0.1\"\n",
+            "isProgram": false,
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          }
+        ],
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
+      "confirmed": {
+        "folder": "/config/plugins/tickets",
+        "leadsTo": null,
+        "pages": [],
+        "parts": [
+          {
+            "name": "links",
+            "run": "links.sh",
+            "timeLimitSeconds": 10,
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          }
+        ],
+        "files": [
+          {
+            "path": "links.sh",
+            "text": "#!/bin/sh\necho one\n",
+            "isProgram": true,
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          }
+        ],
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
+      "altered": false,
+      "passedOver": [".git", "node_modules"],
+      "passedOverMore": 3,
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  }
+]

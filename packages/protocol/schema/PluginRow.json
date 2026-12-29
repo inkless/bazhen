@@ -1,0 +1,171 @@
+{
+  "$id": "PluginRow",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "besideUnused": {
+      "type": "boolean"
+    },
+    "changed": {
+      "items": {
+        "enum": [
+          "files",
+          "folder",
+          "leads_to",
+          "pages"
+        ],
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "confirmation": {
+      "anyOf": [
+        {
+          "properties": {
+            "at": {
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+              "type": "string"
+            },
+            "deviceId": {
+              "pattern": "^dev_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+              "type": "string"
+            },
+            "deviceName": {
+              "type": "string"
+            },
+            "devicePairedAt": {
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+              "type": "string"
+            }
+          },
+          "required": [
+            "at",
+            "deviceId",
+            "deviceName",
+            "devicePairedAt"
+          ],
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "folder": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "id": {
+      "type": "string"
+    },
+    "leadsTo": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "pages": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "parts": {
+      "items": {
+        "properties": {
+          "lastRun": {
+            "anyOf": [
+              {
+                "properties": {
+                  "at": {
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                    "type": "string"
+                  },
+                  "problem": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "at",
+                  "problem"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "run": {
+            "type": "string"
+          },
+          "timeLimitSeconds": {
+            "format": "uint32",
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "run",
+          "timeLimitSeconds",
+          "lastRun"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "problem": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "state": {
+      "enum": [
+        "waiting",
+        "confirmed",
+        "changed",
+        "missing",
+        "unusable",
+        "stopped"
+      ],
+      "type": "string"
+    },
+    "title": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "wontRun": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "id",
+    "title",
+    "state",
+    "changed",
+    "problem",
+    "folder",
+    "leadsTo",
+    "besideUnused",
+    "pages",
+    "parts",
+    "confirmation",
+    "wontRun"
+  ],
+  "type": "object"
+}

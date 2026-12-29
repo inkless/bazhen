@@ -58,6 +58,7 @@ use bazhen_protocol::notices::{
     DismissNoticeResponse, FileTicketResponse, PAIRING_ALPHABET, PAIRING_CODE_LENGTH, PairRequest,
     PairResponse, PairingCodeResponse, PassResponse, RevokeDeviceResponse,
 };
+use bazhen_protocol::plugins::{ConfirmPluginRequest, PluginOffer};
 use bazhen_protocol::presets::{PresetsResponse, StartTextsResponse};
 use bazhen_protocol::programs::{
     ConfirmProgramRequest, ProgramOffer, SwitchApproverRequest, SwitchApproverResponse,
@@ -85,9 +86,9 @@ use bazhen_protocol::told::AgentToldResponse;
 use bazhen_protocol::views::{
     AgentArgs, AgentListArgs, AgentListView, AgentNamesArgs, AgentNamesView, AgentPage,
     ComputersArgs, ComputersView, ConfigArgs, ConfigView, KeysArgs, KeysView, NeedsYouArgs,
-    NeedsYouView, ProgramsArgs, ProgramsView, RecentFoldersArgs, RecentFoldersView,
-    ReopenNeedRequest, ReopenNeedResponse, ShellArgs, ShellListArgs, ShellListView, ShellPage,
-    ThemeArgs, ThemeView, ViewClientFrame, ViewResponse, ViewServerFrame,
+    NeedsYouView, PluginsArgs, PluginsView, ProgramsArgs, ProgramsView, RecentFoldersArgs,
+    RecentFoldersView, ReopenNeedRequest, ReopenNeedResponse, ShellArgs, ShellListArgs,
+    ShellListView, ShellPage, ThemeArgs, ThemeView, ViewClientFrame, ViewResponse, ViewServerFrame,
 };
 use bazhen_protocol::waits::{AgentCondition, ShellCondition, WaitRequest, WaitResponse};
 use bazhen_protocol::wire;
@@ -133,6 +134,8 @@ const MESSAGES: &[Message] = &[
         at_edge::<DismissAttentionRequest>,
     ),
     message("DismissAttentionResponse", read::<DismissAttentionResponse>),
+    message("ConfirmPluginRequest", at_edge::<ConfirmPluginRequest>),
+    message("PluginOffer", read::<PluginOffer>),
     message("ConfirmProgramRequest", at_edge::<ConfirmProgramRequest>),
     message("ConnectComputerRequest", at_edge::<ConnectComputerRequest>),
     message("ChangeComputerRequest", at_edge::<ChangeComputerRequest>),
@@ -240,6 +243,8 @@ const MESSAGES: &[Message] = &[
     message("ConfigView", read::<ConfigView>),
     message("ComputersArgs", read::<ComputersArgs>),
     message("ComputersView", read::<ComputersView>),
+    message("PluginsArgs", read::<PluginsArgs>),
+    message("PluginsView", read::<PluginsView>),
     message("ProgramsArgs", read::<ProgramsArgs>),
     message("ProgramsView", read::<ProgramsView>),
     message("RecentFoldersArgs", read::<RecentFoldersArgs>),

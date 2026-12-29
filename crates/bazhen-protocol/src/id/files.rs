@@ -491,6 +491,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/ConfigWaiting.json"),
     ),
     (
+        "ConfirmPluginRequest.json",
+        include_str!("../../../../packages/protocol/schema/ConfirmPluginRequest.json"),
+    ),
+    (
         "ConfirmProgramRequest.json",
         include_str!("../../../../packages/protocol/schema/ConfirmProgramRequest.json"),
     ),
@@ -1273,6 +1277,62 @@ pub(super) const FILES: &[(&str, &str)] = &[
     (
         "PinAgentRequest.json",
         include_str!("../../../../packages/protocol/schema/PinAgentRequest.json"),
+    ),
+    (
+        "PluginChangeRow.json",
+        include_str!("../../../../packages/protocol/schema/PluginChangeRow.json"),
+    ),
+    (
+        "PluginChanged.json",
+        include_str!("../../../../packages/protocol/schema/PluginChanged.json"),
+    ),
+    (
+        "PluginContents.json",
+        include_str!("../../../../packages/protocol/schema/PluginContents.json"),
+    ),
+    (
+        "PluginFile.json",
+        include_str!("../../../../packages/protocol/schema/PluginFile.json"),
+    ),
+    (
+        "PluginOffer.json",
+        include_str!("../../../../packages/protocol/schema/PluginOffer.json"),
+    ),
+    (
+        "PluginPart.json",
+        include_str!("../../../../packages/protocol/schema/PluginPart.json"),
+    ),
+    (
+        "PluginPartRow.json",
+        include_str!("../../../../packages/protocol/schema/PluginPartRow.json"),
+    ),
+    (
+        "PluginRow.json",
+        include_str!("../../../../packages/protocol/schema/PluginRow.json"),
+    ),
+    (
+        "PluginRun.json",
+        include_str!("../../../../packages/protocol/schema/PluginRun.json"),
+    ),
+    (
+        "PluginState.json",
+        include_str!("../../../../packages/protocol/schema/PluginState.json"),
+    ),
+    (
+        "PluginsArgs.json",
+        include_str!("../../../../packages/protocol/schema/PluginsArgs.json"),
+    ),
+    (
+        "PluginsFields.json",
+        include_str!("../../../../packages/protocol/schema/PluginsFields.json"),
+    ),
+    (
+        "PluginsLists.json",
+        include_str!("../../../../packages/protocol/schema/PluginsLists.json"),
+    ),
+    (
+        "PluginsView.json",
+        include_str!("../../../../packages/protocol/schema/PluginsView.json"),
     ),
     (
         "PrefixArgs.json",

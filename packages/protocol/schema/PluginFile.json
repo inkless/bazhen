@@ -1,0 +1,21 @@
+{
+  "$id": "PluginFile",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "isProgram": {
+      "type": "boolean"
+    },
+    "path": {
+      "type": "string"
+    },
+    "text": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "path",
+    "text",
+    "isProgram"
+  ],
+  "type": "object"
+}

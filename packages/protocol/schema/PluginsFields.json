@@ -1,0 +1,23 @@
+{
+  "$id": "PluginsFields",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "more": {
+      "format": "uint32",
+      "maximum": 4294967295,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "problems": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "problems",
+    "more"
+  ],
+  "type": "object"
+}
