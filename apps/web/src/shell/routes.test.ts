@@ -17,6 +17,7 @@ const anyRoute: Arbitrary<Route> = oneof(
   constant<Route>({ name: "needs-you" }),
   constant<Route>({ name: "tasks" }),
   constant<Route>({ name: "settings" }),
+  constant<Route>({ name: "spending" }),
   tuple(
     constantFrom("agent", "shell", "task"),
     string({ minLength: 1 }).filter((id) => id !== "." && id !== ".."),
@@ -92,9 +93,15 @@ describe("the routes", () => {
 
   it("read each path the app links to as its route", () => {
     expect(
-      ["/needs-you", "/agents/agt_1", "/shells/sh%201", "/tasks", "/tasks/tsk_2", "/settings"].map(
-        parseRoute,
-      ),
+      [
+        "/needs-you",
+        "/agents/agt_1",
+        "/shells/sh%201",
+        "/tasks",
+        "/tasks/tsk_2",
+        "/settings",
+        "/spending",
+      ].map(parseRoute),
     ).toEqual([
       { name: "needs-you" },
       { name: "agent", id: "agt_1" },
@@ -102,6 +109,7 @@ describe("the routes", () => {
       { name: "tasks" },
       { name: "task", id: "tsk_2" },
       { name: "settings" },
+      { name: "spending" },
     ]);
   });
 

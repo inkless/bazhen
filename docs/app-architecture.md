@@ -473,7 +473,7 @@ opened at its files), each by the task's short id (`/tasks/LK-214`), which one o
 turns into, `/notebook/*path`, a file of the notebook, or with a slash at its end a folder of it,
 `/settings`, and `/presets`, what agents start with, with a page for
 each part: `/presets/:key`, `/presets/all/text`, `/presets/all/reminders` and
-`/presets/tools/:harness`; later `/projects/:id`. `/tasks/:id/files/*path`, where a
+`/presets/tools/:harness`, and `/spending`, what agents spent; later `/projects/:id`. `/tasks/:id/files/*path`, where a
 task's file had its page before, turns into the file's in the notebook. Routes never take `/v1`, `/assets` or `/files`. The daemon
 never answers a path under `/v1` or `/files` with the page, so `/files/…` _(planned, with
 `/v1/files`)_ is its sandboxed-file route's alone: a grant URL reaches its file or a 404, never the
@@ -656,7 +656,7 @@ Its edge resizes it, to one width for every agent and shell, kept on the device 
 is laid out again once, as the edge is let go. Compact shows one region at a time over
 tabs at its foot: Needs you, Fleet, the agent or shell opened last, and Tasks, whose tab holds a
 task's page too and goes from it to the list. Settings takes the agent's tab while it is open.
-A screen can go without the rail (`noRail`), as Settings does: there no size with a top bar has the
+A screen can go without the rail (`noRail`), as Settings, Presets and Spending do: there no size with a top bar has the
 rail, its drawer or its button, and its key does nothing. Settings has a
 link back instead, to the page it was opened from, or home. The shell hands a screen with Details what shows and hides them, through `DetailsContext`, for
 it to draw on its terminal's line with `DetailsButton`. That line runs over the screen and Details

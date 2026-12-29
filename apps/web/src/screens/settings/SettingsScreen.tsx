@@ -20,6 +20,7 @@ import { FONT_SIZES } from "../../terminal/settings.ts";
 import { useDevices } from "../../subjects/devices.ts";
 import { useKeys } from "../../subjects/keys.ts";
 import { usePresets } from "../../subjects/presets.ts";
+import { useSpending } from "../../subjects/spending.ts";
 import { type ThemeOutcome, useThemeChoice } from "../../subjects/theme.ts";
 import { failureOf } from "../needs-you/NeedRowView.tsx";
 import { ConfigFile } from "./ConfigFile.tsx";
@@ -29,6 +30,7 @@ import { OtherComputers } from "./OtherComputers.tsx";
 import { Programs } from "./Programs.tsx";
 import { PresetList } from "./PresetList.tsx";
 import { ProjectOrder } from "./ProjectOrder.tsx";
+import { SpendingPart } from "./SpendingPart.tsx";
 import { WhenRead } from "./WhenRead.tsx";
 
 /** The choice that stores nothing, and so leaves the default. */
@@ -51,6 +53,7 @@ export function SettingsScreen({ size }: { readonly size: SizeClass }) {
   const { isKept } = useDeviceState(device);
   const devices = useDevices();
   const { read: presets } = usePresets(true);
+  const spending = useSpending({ days: 7, project: null, limit: 1 });
   const keys = useKeys();
   const keysFileLeft = keys.status !== "loading" && keys.data?.keysFileLeft === true;
   return (
@@ -58,11 +61,12 @@ export function SettingsScreen({ size }: { readonly size: SizeClass }) {
       <PageHead title="Settings" back={size !== "compact" && <BackLink />} />
       <ScrollPane label="Settings">
         <div className="settings-body">
-          <WhenRead devices={devices} presets={presets}>
+          <WhenRead devices={devices} presets={presets} spending={spending}>
             <ConfigFile />
             <ThemeSetting />
             <ProjectOrder />
             <PresetList read={presets} />
+            <SpendingPart {...spending} />
             <Programs />
             <OtherComputers />
             <MessageComputers />

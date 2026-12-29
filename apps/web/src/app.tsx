@@ -18,6 +18,8 @@ import { PairBrowser } from "./screens/pairing/PairBrowser.tsx";
 import { AgentText } from "./screens/presets/AgentText.tsx";
 import { PresetsScreen } from "./screens/presets/PresetsScreen.tsx";
 import { SettingsScreen } from "./screens/settings/SettingsScreen.tsx";
+import { SpendingChoicesProvider } from "./screens/spending/choices.tsx";
+import { SpendingScreen } from "./screens/spending/SpendingScreen.tsx";
 import { RailShells } from "./screens/shells/RailShells.tsx";
 import { ShellKeys } from "./screens/shells/ShellKeys.tsx";
 import { ShellPage } from "./screens/shells/ShellPage.tsx";
@@ -115,6 +117,7 @@ const SCREENS: Screens = {
       route.name === "notebook-file" && <NotebookFileScreen path={route.path} size={size} />,
   },
   settings: { centre: (_, size) => <SettingsScreen size={size} />, noRail: true },
+  spending: { centre: () => <SpendingScreen />, noRail: true },
   presets: {
     centre: (route, size) => {
       if (route.name !== "presets") return null;
@@ -144,19 +147,21 @@ function PairedPage({ device }: { device: DeviceStore }) {
       <AskedInApp />
       <BoardChoicesProvider>
         <NotebookChoicesProvider>
-          <Shell
-            screens={SCREENS}
-            startAgent={StartAgent}
-            newProject={NewProject}
-            settingsProblems={problems}
-            screenKeys={<ShellKeys />}
-            rail={
-              <>
-                <RailFleet />
-                <RailShells />
-              </>
-            }
-          />
+          <SpendingChoicesProvider>
+            <Shell
+              screens={SCREENS}
+              startAgent={StartAgent}
+              newProject={NewProject}
+              settingsProblems={problems}
+              screenKeys={<ShellKeys />}
+              rail={
+                <>
+                  <RailFleet />
+                  <RailShells />
+                </>
+              }
+            />
+          </SpendingChoicesProvider>
         </NotebookChoicesProvider>
       </BoardChoicesProvider>
     </>

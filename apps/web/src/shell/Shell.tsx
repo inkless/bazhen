@@ -153,6 +153,7 @@ const TITLES: Readonly<Record<RouteName, string>> = {
   "notebook-file": "Notebook",
   "notebook-folder": "Notebook",
   settings: "Settings",
+  spending: "Settings",
   presets: "Settings",
 };
 
@@ -168,6 +169,7 @@ const TAB_ICONS: Readonly<Record<RouteName, IconName>> = {
   "notebook-file": "book-open",
   "notebook-folder": "book-open",
   settings: "settings",
+  spending: "settings",
   presets: "settings",
 };
 
@@ -722,6 +724,7 @@ function Frame({
     focusNotebookSearch();
   });
   useAppKey("settings", () => navigate({ name: "settings" }));
+  useAppKey("spending", () => navigate({ name: "spending" }));
   // The key that opened a drawer or a sheet closes it from inside, as Escape does.
   useAppKey(
     "shortcuts",

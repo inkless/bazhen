@@ -188,6 +188,7 @@ describe("shortcutGroups", () => {
         ["Switch to project 1 to 9", ["mod+1"]],
         ["Keyboard shortcuts", ["mod+/", "?"]],
         ["Settings", ["mod+,"]],
+        ["Spending", []],
         ["Back", ["mod+["]],
         ["Forward", ["mod+]"]],
         ["Back to the terminal", ["escape"]],

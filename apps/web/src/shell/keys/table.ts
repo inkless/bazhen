@@ -19,6 +19,7 @@ export type AppAction =
   | "back"
   | "forward"
   | "settings"
+  | "spending"
   | "fleet.toggle"
   | "details.toggle"
   | "shortcuts"
@@ -294,6 +295,12 @@ export const APP_KEY_TABLE: readonly AppKeyRow[] = [
     caveats: [
       { chord: "mod+,", apple: true, reason: "Chrome and Firefox open their own settings on ⌘,." },
     ],
+  },
+  {
+    action: "spending",
+    label: "Spending",
+    group: "Go",
+    chords: [],
   },
   { action: "back", label: "Back", group: "Go", chords: ["mod+["] },
   { action: "forward", label: "Forward", group: "Go", chords: ["mod+]"] },
