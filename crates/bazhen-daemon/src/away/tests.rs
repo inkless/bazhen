@@ -192,6 +192,8 @@ impl Pipe {
             (self.clone(), to),
             move |(pipe, to), line: String| async move {
                 let read = MailLine::read(line.as_bytes()).unwrap();
+                // Decided once there is room for the line, so one the rule saw pass has arrived.
+                let room = to.reserve().await.map_err(drop)?;
                 let does = (pipe.rule.lock().unwrap())(dialler, &read);
                 if does == Do::CutBefore {
                     pipe.cut.cancel();
@@ -199,7 +201,7 @@ impl Pipe {
                 if pipe.cut.is_cancelled() {
                     return Err(());
                 }
-                to.send(line).await.map_err(drop)?;
+                room.send(line);
                 pipe.passed.lock().unwrap().push((dialler, read));
                 if does == Do::CutAfter {
                     pipe.cut.cancel();
