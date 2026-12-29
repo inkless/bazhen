@@ -82,10 +82,12 @@ describe("leftRunning", () => {
     ]);
   });
 
-  it("says nothing beside any other word, or for nothing", () => {
-    const shell = left({ running: 1, kind: "shell" });
+  it("says beside working what runs, never a job, and nothing beside any other word", () => {
+    const shell = left({ running: 1, kind: "shell", jobs: 1, nextJobAt: LATER });
     const said = ["working", "needs you", "failing"].map((word) => leftRunning(shell, word, NOW));
-    expect([...said, leftRunning(null, "idle", NOW)]).toEqual(["", "", "", ""]);
+    const job = leftRunning(left({ jobs: 1, nextJobAt: LATER }), "working", NOW);
+    const none = ["idle", "working"].map((word) => leftRunning(null, word, NOW));
+    expect(plain([...said, job, ...none])).toEqual([", 1 shell running", "", "", "", "", ""]);
   });
 });
 

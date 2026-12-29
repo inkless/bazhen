@@ -33,8 +33,9 @@ export type AgentLineProps = {
 
 /**
  * One agent in the fleet, at a glance: its lamp, its preset's icon if that has one, its name, its
- * preset, that it works on another computer, how long since it last said something new, its headline,
- * its state with what it left running, its project if it is given, the model it runs on, and how full its context is.
+ * preset, its project if it is given, that it works on another computer, how long since it last said
+ * something new, its headline, its state with what it left running, the model it runs on, and how
+ * full its context is.
  * Its button's label is the name it shows, then that state in words, so what a speech user reads off
  * the line names it; the button stretches over the whole line, and the preset, the project, the
  * headline, the model and the context are its description. The context in words is hidden, as the meter is named on its
@@ -95,6 +96,13 @@ export const AgentLine = memo(function AgentLine({
               </span>
             </span>
           )}
+          {project !== undefined && (
+            <span className="agent-line-project">
+              <span>
+                <span id={`${id}-project`}>{project}</span>
+              </span>
+            </span>
+          )}
           {line.remote && <RemoteTag id={`${id}-remote`} />}
         </span>
         {line.pinned && (
@@ -131,11 +139,6 @@ export const AgentLine = memo(function AgentLine({
           {word}
           {left !== "" && <span className="agent-line-left">{left}</span>}
         </span>
-        {project !== undefined && (
-          <span className="agent-line-project" id={`${id}-project`}>
-            {project}
-          </span>
-        )}
         {(line.model !== null || context !== null) && (
           <span className="agent-line-figures">
             {line.model !== null && (

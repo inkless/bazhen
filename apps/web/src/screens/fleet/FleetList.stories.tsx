@@ -131,10 +131,11 @@ const LEFT = [
     { running: 1, kind: "shell" },
     { model: "bedrock/anthropic.claude-opus-5-6-v1:0" },
   ),
-  fleetLine("lark-8"),
+  fleetLine("lark-8", { background: { running: 2, kind: "shell", jobs: 1, nextJobAt: ago(-900) } }),
+  fleetLine("lark-9"),
 ];
 
-/** Idle agents that go on by themselves: what each left running, or when its next job is due. */
+/** What each agent left running, idle or at work, or when an idle one's next job is due. */
 export const InTheBackground = () => (
   <Rail drive={nothing}>
     <List agents={LEFT} />

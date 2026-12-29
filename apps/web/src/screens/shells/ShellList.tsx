@@ -38,16 +38,18 @@ export const ShellLine = memo(function ShellLine({
     <>
       <div className="shell-line picks">
         <Lamp state={lamp} />
-        <RouteLink
-          to={{ name: "shell", id: shell.id }}
-          className="shell-line-open"
-          label={`${shell.label}, ${word}`}
-        >
-          <span id={id}>{shell.label}</span>
-        </RouteLink>
-        {shell.openedAt !== null && (
-          <span className="shell-line-age">{since(shell.openedAt, now)}</span>
-        )}
+        <span className="shell-line-words">
+          <RouteLink
+            to={{ name: "shell", id: shell.id }}
+            className="shell-line-open"
+            label={`${shell.label}, ${word}`}
+          >
+            <span id={id}>{shell.label}</span>
+          </RouteLink>
+          {shell.openedAt !== null && (
+            <span className="shell-line-age">{since(shell.openedAt, now)}</span>
+          )}
+        </span>
       </div>
       {notice !== null && (
         <div className="shell-line-notice" role="group" aria-labelledby={id}>

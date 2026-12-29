@@ -108,6 +108,15 @@
   background: var(--color-surface-selected-hover);
 }
 
+/* On one baseline, in the middle of the line. */
+.shell-line-words {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: inherit;
+  min-inline-size: 0;
+}
+
 .shell-line-open {
   flex: 1;
   min-inline-size: 0;

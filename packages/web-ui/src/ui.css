@@ -2020,17 +2020,19 @@ pre {
 }
 
 /* The mockup's context bar: a short track, filled in the caller's tone, with the figure beside it.
-   Neutral's fill is the secondary text colour, as the mockup's ink, not the tone's grey solid. */
+   Neutral's fill is the secondary text colour, as the mockup's ink, not the tone's grey solid.
+   Beside other words it stands on its figure's baseline, with the track in the figure's middle. */
 .meter {
   display: inline-flex;
   flex: none;
-  align-items: center;
+  align-items: baseline;
   gap: var(--space-4);
   font-variant-numeric: tabular-nums;
 }
 
 /* The mockup's own meter: a 32×4 track with a radius of 2, no step of the spacing scale. */
 .meter-track {
+  align-self: center;
   width: 32px;
   height: 4px;
   overflow: hidden;

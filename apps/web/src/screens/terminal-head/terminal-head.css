@@ -17,6 +17,15 @@
   color: var(--color-terminal-text);
 }
 
+/* On one baseline, which the strip's height and its buttons leave alone. */
+.terminal-head-words {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: inherit;
+  min-inline-size: 0;
+}
+
 [data-terminal] .terminal-head-name {
   flex: 0 1 auto;
   min-inline-size: 0;

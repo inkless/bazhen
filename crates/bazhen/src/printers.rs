@@ -54,11 +54,9 @@ pub(crate) fn list_agents(s: &StateSnapshot, now_ms: i64) -> String {
                 ActivityValue::Unknown if a.remote.is_some() => "no connection",
                 value => value.as_str(),
             };
-            let left = a
-                .background
-                .as_ref()
-                .filter(|_| activity.value == ActivityValue::Idle)
-                .map_or_else(String::new, |left| in_background(left, now_ms));
+            let left = a.background.as_ref().map_or_else(String::new, |left| {
+                in_background(left, activity.value, now_ms)
+            });
             format!("{value} {age}{reset}{left}")
         });
         let state = match &a.starting {
@@ -86,9 +84,15 @@ pub(crate) fn list_agents(s: &StateSnapshot, now_ms: i64) -> String {
     lines.join("\n")
 }
 
-/// What an idle agent has in the background, to follow the word for what it is doing: what runs by
-/// its count and kind, then its jobs and when the first is due.
-fn in_background(left: &BackgroundCount, now_ms: i64) -> String {
+/// What an agent `doing` that has in the background, to follow the word for it: what runs by its
+/// count and kind, for one idle or at work, then an idle one's jobs and when the first is due. The
+/// web's list of agents says it beside the same words: `leftRunning`, in the fleet screen's
+/// background.ts.
+fn in_background(left: &BackgroundCount, doing: ActivityValue, now_ms: i64) -> String {
+    let idle = doing == ActivityValue::Idle;
+    if !idle && doing != ActivityValue::Working {
+        return String::new();
+    }
     let some = |n: u32, what: &str| format!("{n} {what}{}", if n == 1 { "" } else { "s" });
     let running = match (left.running, left.kind) {
         (0, _) => None,
@@ -99,6 +103,7 @@ fn in_background(left: &BackgroundCount, now_ms: i64) -> String {
         seconds_until(at, now_ms).map_or_else(|| "due now".to_owned(), |s| format!("in {}", ago(s)))
     });
     let jobs = match (left.jobs, due) {
+        _ if !idle => None,
         (0, _) => None,
         (_, Some(due)) if running.is_some() => Some(format!("next job {due}")),
         (1, Some(due)) => Some(format!("1 job, {due}")),

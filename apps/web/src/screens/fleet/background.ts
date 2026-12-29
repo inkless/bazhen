@@ -49,14 +49,16 @@ const jobs = (n: number, next: string | null, now: number) => {
 };
 
 /**
- * What an agent whose line says `word` has in the background that may set it going again, to follow
- * that word: only an idle one's, as one at work goes on by itself. Jobs are left out beside what
- * runs. "" for nothing.
+ * What an agent whose line says `word` has in the background, to follow that word: what runs, for
+ * one idle or at work, and an idle one's jobs, where nothing runs. "" for nothing. The CLI's list
+ * says it beside the same words: `in_background` in crates/bazhen/src/printers.rs.
  */
 export function leftRunning(left: BackgroundCount | null, word: string, now: number): string {
-  if (left === null || word !== "idle") return "";
+  const isIdle = word === "idle";
+  if (left === null || !(isIdle || word === "working")) return "";
   const { running, kind, nextJobAt } = left;
   if (running === 0) {
+    if (!isIdle) return "";
     if (nextJobAt === null) return `, ${some(left.jobs, "job")}`;
     return `, ${left.jobs === 1 ? "job" : "next job"} ${dueInShort(nextJobAt, now)}`;
   }

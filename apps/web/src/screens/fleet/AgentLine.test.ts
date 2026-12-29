@@ -101,12 +101,17 @@ describe("AgentLine", () => {
     );
   });
 
-  it("says the project it is given beside its state, not in its name, and in its description", () => {
+  it("says the project it is given after its preset, not in its label, and in its description", () => {
     const props = { line: fleetLine("lark-3"), delta: "12s", project: "fernhill" };
     const markup = renderToStaticMarkup(createElement(AgentLine, props));
     const [, project] = String(attribute(markup, "aria-describedby")).split(" ");
     expect(markup).toContain(`id="${project}">fernhill<`);
-    expect(texts(props, [".agent-line-word + .agent-line-project"])).toEqual(["fernhill"]);
+    const bare = { ...props, line: fleetLine("lark-3", { labels: {} }) };
+    const parts = [".agent-line-preset + .agent-line-project", ".agent-line-who"];
+    expect([texts(props, parts), texts(bare, parts)]).toEqual([
+      ["fernhill", "@lark-3Workerfernhill"],
+      [undefined, "@lark-3fernhill"],
+    ]);
     expect(attribute(markup, "aria-label")).toBe("agent lark-3, working");
   });
 

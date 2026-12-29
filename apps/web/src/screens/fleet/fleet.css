@@ -127,11 +127,12 @@
   color: var(--color-text-muted);
 }
 
-/* The name, and what follows it. In too little room the preset gives way before the name is cut. */
+/* The name, and what follows it. In too little room the project gives way first, then the preset,
+   before the name is cut. */
 .agent-line-who {
   display: flex;
   flex: 1;
-  align-items: center;
+  align-items: baseline;
   gap: var(--space-8);
   min-width: 0;
 }
@@ -139,6 +140,7 @@
 .agent-line-open {
   display: flex;
   flex: 0 1 auto;
+  align-items: center;
   min-width: 0;
   padding: 0;
   border: 0;
@@ -167,11 +169,17 @@
   content: "";
 }
 
+/* Its words stand on one baseline. The name's box is as tall as the row, and capitals are in the
+   middle of it, so what is a picture is centred on them. */
 .agent-line-head {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: var(--space-10);
   width: 100%;
+}
+
+.agent-line-head > :is(.lamp, .preset-icon, .agent-line-pin, .agent-line-unpin) {
+  align-self: center;
 }
 
 .agent-line-title {
@@ -186,7 +194,7 @@
 
 /* In less room than a few letters take, it wraps onto a second row, which is hidden, so it goes whole.
    The first row is what it wraps from. */
-.agent-line-preset {
+:is(.agent-line-preset, .agent-line-project) {
   display: flex;
   flex: 0 10000000 auto;
   flex-wrap: wrap;
@@ -198,24 +206,39 @@
   letter-spacing: var(--typography-caption-letter-spacing);
 }
 
-.agent-line-preset::before {
+:is(.agent-line-preset, .agent-line-project)::before {
   width: 0.02px;
   height: 1lh;
-  content: "";
+  /* Some text, as the box takes its baseline from this. */
+  content: "\200b" / "";
 }
 
-.agent-line-preset > span {
+:is(.agent-line-preset, .agent-line-project) > span {
   display: flex;
   flex: 1 1 5ch;
   min-width: 0;
   max-width: max-content;
 }
 
-.agent-line-preset > span > span {
+:is(.agent-line-preset, .agent-line-project) > span > span {
   overflow: hidden;
   min-width: 0;
   text-overflow: ellipsis;
   white-space: pre;
+}
+
+/* It gives way that much sooner than the preset as the preset does than the name. */
+.agent-line-project {
+  flex-shrink: 100000000000000;
+}
+
+/* As far from the dot before it as its name is. */
+.agent-line-preset + .agent-line-project {
+  margin-inline-start: calc(-1 * var(--space-4));
+}
+
+.agent-line-preset + .agent-line-project > span > span::before {
+  content: "· " / "";
 }
 
 .agent-line-pin {
@@ -283,11 +306,11 @@
   overflow-wrap: anywhere;
 }
 
-/* One row. Where it is short of room, the project's name is cut to its first letters, then the
-   model's: the state, with what runs in the background, and the context stay whole. */
+/* One row, on one baseline. Where it is short of room, the model's name is cut: the state, with what
+   runs in the background, and the context stay whole. */
 .agent-line-foot {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: var(--space-8);
   padding-inline-start: var(--space-20);
   color: var(--color-text-muted);
@@ -310,21 +333,6 @@
   letter-spacing: var(--typography-caption-letter-spacing);
 }
 
-.agent-line-project {
-  flex: 0 10000000 auto;
-  overflow: hidden;
-  min-width: 6ch;
-  /* As far from the dot before it as its name is. */
-  margin-inline-start: calc(-1 * var(--space-4));
-  text-overflow: ellipsis;
-  white-space: pre;
-}
-
-/* What an agent left running is as quiet, and would read on into the project's name. */
-.agent-line-project::before {
-  content: "· " / "";
-}
-
 .agent-line-model {
   overflow: hidden;
   min-width: 0;
@@ -334,7 +342,7 @@
 
 .agent-line-figures {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: var(--space-8);
   min-width: 0;
   margin-inline-start: auto;
