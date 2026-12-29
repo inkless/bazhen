@@ -93,6 +93,8 @@ fn ends_the_helper_of_the_thread_a_new_left() {
         };
         let before = thread()?;
         let old = daemon.mcp_helper(agent)?;
+        // Codex keeps a thread left during its turn, on purpose, for as long as its TUI is up.
+        daemon.tui_ends_turn(&launched, "[[fake:mcp:agents_whoami]]")?;
         daemon.prompt(&launched, "/new")?;
         daemon.on_another_thread(&terminal(&launched)?, &before)?;
         daemon.prompt(&launched, "hello after /new")?;

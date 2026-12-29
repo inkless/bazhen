@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 
 use bazhen_protocol::agents::LaunchAgentResponse;
 use bazhen_protocol::mail::Attention;
+use bazhen_protocol::stream::HISTORY_LINES;
 use bazhen_testkit::fake_responses::FakeResponses;
 use bazhen_testkit::slots::{self, Slot};
 use serde_json::{Value, json};
@@ -19,7 +20,7 @@ use tungstenite::{Message, WebSocket};
 use super::daemon::Builds;
 use super::daemon::Daemon;
 use super::http::unanswered;
-use super::{Res, SETTLE, UP, holder, wait_within};
+use super::{Res, SETTLE, UP, holder, terminal, wait_within};
 
 /// What Codex's TUI shows once it is up.
 pub(crate) const CODEX_BANNER: &str = "OpenAI Codex";
@@ -280,6 +281,19 @@ impl Daemon {
         })
         .map_err(|e| format!("{e}, titled {title:?} and showing:\n{}", screen.join("\n")))?;
         Ok(title)
+    }
+
+    /// Waits until the agent's TUI has ended the turn it was prompted `asked` in. It hears a turn end
+    /// on its own connection to the app-server, not through the daemon, so it can still be in the
+    /// turn once the daemon has the agent idle, or the model has given its last reply.
+    pub(crate) fn tui_ends_turn(&self, launched: &LaunchAgentResponse, asked: &str) -> Res<()> {
+        let terminal = terminal(launched)?;
+        let mut screen = String::new();
+        wait_within(&format!("the TUI's turn over after {asked}"), UP, || {
+            screen = self.screen_after(&terminal, HISTORY_LINES)?;
+            Ok(turn_over_on_screen(&screen, asked))
+        })
+        .map_err(|e| format!("{e}, showing:\n{screen}").into())
     }
 
     /// Where the daemon's Codex home is.
@@ -638,7 +652,7 @@ pub(crate) fn shell_prompt(command: &str, tag: &str) -> String {
 /// else the TUI draws during the turn proves nothing: its approval dialog, for one, hides every
 /// line of the turn but the prompt. Only the sent prompt's own line counts, since the status line
 /// under the composer can name the thread after its first prompt.
-pub(crate) fn turn_over_on_screen(screen: &str, asked: &str) -> bool {
+fn turn_over_on_screen(screen: &str, asked: &str) -> bool {
     let lines: Vec<&str> = screen.lines().collect();
     let asked_at = lines
         .iter()

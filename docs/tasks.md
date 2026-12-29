@@ -94,7 +94,7 @@ repository's own folder.
   or it is part of none, the agent that made it does. You aren't told.
 - When the last agent on a task closes or fails to start, the same agents are told that no one is on it.
 - Closing an agent ends its own work and no one else's: the agents a closed lead started stay on their
-  parts.
+  parts. A turn a Codex agent left with `/new` while it ran goes on to its end.
 
 ## Its folder and its links
 
