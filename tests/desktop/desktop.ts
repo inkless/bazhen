@@ -216,10 +216,11 @@ export interface Launcher {
   /** The folder the app keeps its data in. */
   readonly data: string;
   /**
-   * Starts the app with no Playwright in it, which answers a page's dialogs and takes its downloads
-   * before the app is asked. Gives what became of each download so far.
+   * Starts the app with no Playwright in it, which answers a page's dialogs, takes its downloads
+   * before the app is asked, and has a page think it is in sight. Gives what became of each download
+   * so far, and what hides the window.
    */
-  alone(): () => readonly string[];
+  alone(): { readonly downloads: () => readonly string[]; readonly hide: () => void };
   /** Starts another program with a window, and gives what has it take the keyboard. */
   neighbour(): Promise<() => void>;
   /** Starts the app once more beside the running one and waits for that start to end. */
@@ -339,7 +340,10 @@ export const test = playwrightTest.extend<DesktopOptions & { desktop: Launcher }
         child.stdout.setEncoding("utf8").on("data", (more: string) => {
           said += more;
         });
-        return () => said.split("\n").filter((line) => line !== "");
+        return {
+          downloads: () => said.split("\n").filter((line) => line !== ""),
+          hide: () => void child.stdin.write("\n"),
+        };
       },
       async neighbour() {
         const child = spawn(PROGRAM, [`--user-data-dir=${join(home, "neighbour")}`, NEIGHBOUR], {

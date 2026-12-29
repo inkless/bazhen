@@ -69,18 +69,8 @@ jobs:
         env:
           HOMEBREW_NO_AUTO_UPDATE: 1
       - run: pnpm install --frozen-lockfile
-        id: install
       - if: matrix.leg == 'gates'
         run: make lint-rust
-      # The notifier is built only on a Mac, so only here does its build run its self-test. It runs
-      # after the gate has failed, so one red gate doesn't hide what the other finds, but not after
-      # a setup step has, which would only add red steps that aren't test failures.
-      - if: ${{ !cancelled() && steps.install.outcome == 'success' && matrix.leg == 'gates' }}
-        # A rail that skipped would exit 0 too, so the app it built must be there.
-        run: |
-          make build-notify ARGS="$RUNNER_TEMP/notify"
-          test -x "$RUNNER_TEMP/notify/Bazhen.app/Contents/MacOS/bazhen-notify"
-          test -f "$RUNNER_TEMP/notify/Bazhen.app/Contents/Resources/AppIcon.icns"
       # The tests of what `ssh -L` carries to the daemon need an sshd laid out as a Mac's own, which
       # only root starts. One of the slices runs them, and which one changes as tests are added. With
       # none started, those tests fail by themselves, and every other still runs.

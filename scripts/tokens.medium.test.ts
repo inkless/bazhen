@@ -152,15 +152,12 @@ function hexOf(path: string): string {
   return token.resolved.value.hex ?? "";
 }
 
-describe("the app icons", () => {
-  // The browser and the OS draw them as images, where no token resolves, so they hold sRGB
+describe("the app icon", () => {
+  // The browser and the OS draw it as an image, where no token resolves, so it holds sRGB
   // literals: the text colour, the background and the dark accent.
   const expected = new Set(["color.neutral.12", "color.neutral.1", "color.blue-dark.9"].map(hexOf));
 
-  it.each([`${WEB_PUBLIC}/icon.svg`, "apps/notify-mac/icon.svg"])(
-    "%s draws only the source's colours",
-    (icon) => {
-      expect(coloursIn(read(icon))).toEqual(expected);
-    },
-  );
+  it.each([`${WEB_PUBLIC}/icon.svg`])("%s draws only the source's colours", (icon) => {
+    expect(coloursIn(read(icon))).toEqual(expected);
+  });
 });

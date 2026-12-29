@@ -4,40 +4,10 @@
   "properties": {
     "desktop": {
       "type": "boolean"
-    },
-    "notifier": {
-      "type": [
-        "string",
-        "null"
-      ]
-    },
-    "permission": {
-      "anyOf": [
-        {
-          "oneOf": [
-            {
-              "enum": [
-                "allowed",
-                "denied"
-              ],
-              "type": "string"
-            },
-            {
-              "const": "notDetermined",
-              "type": "string"
-            }
-          ]
-        },
-        {
-          "type": "null"
-        }
-      ]
     }
   },
   "required": [
-    "desktop",
-    "notifier",
-    "permission"
+    "desktop"
   ],
   "type": "object"
 }

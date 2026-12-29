@@ -152,8 +152,8 @@ The crates this gives, by what builds them:
   `bazhen-xtask`, the repository's own commands: the gates and the schema. `bazhen-falsify`, the
   falsify rail, which judges a branch's TypeScript and Rust tests: its own crate, so the gates'
   xtask doesn't build what falsify will. `bazhen-rails`, what every program `scripts/xtask.sh` builds shares.
-  `bazhen-tools`, the bench and notify rails: one package with three bins (`bench-engine`,
-  `bench-hook`, `build-notify`) that `scripts/xtask.sh` builds and runs.
+  `bazhen-tools`, the bench rails: one package with two bins (`bench-engine`, `bench-hook`) that
+  `scripts/xtask.sh` builds and runs.
   `bazhen-standards`, the standards check's rail for Rust: it checks Rust source, the manifests,
   the `Makefile`, the workflows and the lists under `standards/`. It is its own crate, so the
   parsers it reads the repository with aren't built by the gates' xtask.

@@ -42,9 +42,7 @@
         "app": "/r/apps/web/dist"
       },
       "notifications": {
-        "desktop": true,
-        "notifier": "notify-send",
-        "permission": null
+        "desktop": true
       },
       "terminals": {
         "open": 3,
@@ -214,9 +212,7 @@
         "appRefused": "/tmp: other users may write it"
       },
       "notifications": {
-        "desktop": false,
-        "notifier": null,
-        "permission": null
+        "desktop": false
       },
       "terminals": {
         "open": 0,
@@ -568,9 +564,7 @@
         "app": "/r/apps/web/dist"
       },
       "notifications": {
-        "desktop": true,
-        "notifier": "notify-send",
-        "permission": null
+        "desktop": true
       },
       "terminals": {
         "open": 3,
@@ -684,9 +678,7 @@
         "app": "/r/apps/web/dist"
       },
       "notifications": {
-        "desktop": true,
-        "notifier": "/r/apps/notify-mac/dist/Bazhen.app",
-        "permission": "allowed"
+        "desktop": true
       },
       "terminals": {
         "open": 3,
@@ -800,9 +792,7 @@
         "app": "/r/apps/web/dist"
       },
       "notifications": {
-        "desktop": false,
-        "notifier": "/r/apps/notify-mac/dist/Bazhen.app",
-        "permission": "denied"
+        "desktop": false
       },
       "terminals": {
         "open": 3,
@@ -917,9 +907,7 @@
         "app": "/r/apps/web/dist"
       },
       "notifications": {
-        "desktop": true,
-        "notifier": "/r/apps/notify-mac/dist/Bazhen.app",
-        "permission": "notDetermined"
+        "desktop": true
       },
       "terminals": {
         "open": 3,
@@ -1034,9 +1022,7 @@
         "app": "/r/apps/web/dist"
       },
       "notifications": {
-        "desktop": true,
-        "notifier": "notify-send",
-        "permission": null
+        "desktop": true
       },
       "terminals": {
         "open": 3,
@@ -1151,9 +1137,7 @@
         "app": "/r/apps/web/dist"
       },
       "notifications": {
-        "desktop": true,
-        "notifier": "notify-send",
-        "permission": null
+        "desktop": true
       },
       "terminals": {
         "open": 3,
@@ -1268,9 +1252,7 @@
         "app": "/r/apps/web/dist"
       },
       "notifications": {
-        "desktop": true,
-        "notifier": "notify-send",
-        "permission": null
+        "desktop": true
       },
       "terminals": {
         "open": 3,
@@ -1385,9 +1367,7 @@
         "app": "/r/apps/web/dist"
       },
       "notifications": {
-        "desktop": true,
-        "notifier": "notify-send",
-        "permission": null
+        "desktop": true
       },
       "terminals": {
         "open": 3,
@@ -1502,9 +1482,7 @@
         "app": "/r/apps/web/dist"
       },
       "notifications": {
-        "desktop": true,
-        "notifier": "notify-send",
-        "permission": null
+        "desktop": true
       },
       "terminals": {
         "open": 3,
@@ -1959,8 +1937,6 @@
       },
       "notifications": {
         "desktop": true,
-        "notifier": "notify-send",
-        "permission": null,
         "fieldFromANewerDaemon": {
           "any": [1]
         }
@@ -2228,8 +2204,6 @@
       },
       "notifications": {
         "desktop": false,
-        "notifier": null,
-        "permission": null,
         "fieldFromANewerDaemon": {
           "any": [1]
         }
@@ -2528,9 +2502,7 @@
         "app": "/r/apps/web/dist"
       },
       "notifications": {
-        "desktop": true,
-        "notifier": "notify-send",
-        "permission": null
+        "desktop": true
       },
       "terminals": {
         "open": 3,
@@ -2669,9 +2641,7 @@
         "app": "/r/apps/web/dist"
       },
       "notifications": {
-        "desktop": true,
-        "notifier": "notify-send",
-        "permission": null
+        "desktop": true
       },
       "terminals": {
         "open": 3,
@@ -2790,9 +2760,7 @@
         "app": "/r/apps/web/dist"
       },
       "notifications": {
-        "desktop": true,
-        "notifier": "notify-send",
-        "permission": null
+        "desktop": true
       },
       "terminals": {
         "open": 3,
@@ -2911,9 +2879,7 @@
         "app": "/r/apps/web/dist"
       },
       "notifications": {
-        "desktop": true,
-        "notifier": "notify-send",
-        "permission": null
+        "desktop": true
       },
       "terminals": {
         "open": 3,
@@ -3056,9 +3022,7 @@
         "app": "/r/apps/web/dist"
       },
       "notifications": {
-        "desktop": true,
-        "notifier": "notify-send",
-        "permission": null
+        "desktop": true
       },
       "terminals": {
         "open": 3,
@@ -3187,9 +3151,7 @@
         "app": "/r/apps/web/dist"
       },
       "notifications": {
-        "desktop": true,
-        "notifier": "notify-send",
-        "permission": null
+        "desktop": true
       },
       "terminals": {
         "open": 3,
@@ -3318,9 +3280,7 @@
         "app": "/r/apps/web/dist"
       },
       "notifications": {
-        "desktop": true,
-        "notifier": "notify-send",
-        "permission": null
+        "desktop": true
       },
       "terminals": {
         "open": 3,

@@ -61,7 +61,7 @@ external_origins = [
 ] # example, or BAZHEN_EXTERNAL_ORIGINS, comma-separated
 
 [notifications]
-desktop = true # show what needs you on this computer's desktop while no Bazhen page is in sight
+desktop = true # on Linux, show what needs you on the desktop while no Bazhen page is in sight
 
 [shells]
 retype_last_command = false # keep each shell's last line to type back; see shell-integration.md
@@ -215,9 +215,7 @@ every launch. `$SHELL` must be an absolute path. Then:
 
 ## Desktop notifications
 
-On Linux they go through `notify-send`. On macOS they need Bazhen's own notifier app: `make build-notify`
-builds it, with Xcode's command-line tools; restart Bazhen after. The first notification asks for
-permission for "Bazhen", and clicking one opens Needs you.
+On Linux Bazhen shows them itself, through `notify-send`, and `notifications.desktop` turns them off.
 
-`bazhen doctor` says when the app isn't built, and whether macOS allows its notifications. If it doesn't,
-turn them on in System Settings → Notifications → Bazhen.
+On a Mac [the desktop app](desktop-app.md#notifications) shows them, and `notifications.desktop` does
+nothing there: a `config.toml` you share between the two needs no change.

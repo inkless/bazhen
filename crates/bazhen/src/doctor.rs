@@ -3,46 +3,14 @@
 use bazhen_protocol::agents::{LaunchersResponse, typed};
 use bazhen_protocol::daemon::{
     AgentCli, AgentShell, AskedShell, CapturedEnv, CommandSocket, Containment, DoctorResponse,
-    EnvSource, Holder, MemoryCap, NotificationPermission, Notifications, OriginsFrom, Refusing,
-    RunningHolder, RuntimeHealthReport, RuntimeReportState, SocketConnections, StartedInside,
-    StoreHealth, Terminals, ToolCalls, Web,
+    EnvSource, Holder, MemoryCap, Notifications, OriginsFrom, Refusing, RunningHolder,
+    RuntimeHealthReport, RuntimeReportState, SocketConnections, StartedInside, StoreHealth,
+    Terminals, ToolCalls, Web,
 };
 use bazhen_protocol::id;
 use bazhen_protocol::nullable::Nullable;
 
 use crate::call::ANOTHER_BUILD;
-
-/// Whether desktop notifications are on, and on macOS, what keeps them from showing.
-fn notification_lines(n: &Notifications, macos: bool) -> Vec<String> {
-    let mut out = vec![format!(
-        "desktop notifications: {}",
-        if n.desktop { "on" } else { "off" }
-    )];
-    if !macos {
-        return out;
-    }
-    let warning = match (&n.notifier, n.permission) {
-        (None, _) => Some(
-            "Bazhen.app is not built; run `make build-notify`, then restart the daemon, for \
-             macOS notifications",
-        ),
-        (Some(_), Some(NotificationPermission::Denied)) => Some(
-            "macOS doesn't allow them; turn on Allow notifications in System Settings → \
-             Notifications → Bazhen",
-        ),
-        (Some(_), Some(NotificationPermission::NotDetermined)) => Some(
-            "macOS hasn't asked whether Bazhen may notify you; allow it when the first \
-             notification asks",
-        ),
-        (Some(_), None) if n.desktop => Some(
-            "macOS's permission for Bazhen.app couldn't be read; rebuild it with \
-             `make build-notify`",
-        ),
-        (Some(_), _) => None,
-    };
-    out.extend(warning.map(|warning| format!("  warning: {warning}")));
-    out
-}
 use crate::fmt::{gib, mib, printable};
 
 fn state(s: RuntimeReportState) -> &'static str {
@@ -102,6 +70,16 @@ pub(crate) fn build_lines(app_version: &str, protocol_id: &str, state: &str) -> 
     ]
 }
 
+/// Whether the daemon shows desktop notifications, or what does on a Mac, where it shows none.
+fn notifications_line(n: &Notifications, macos: bool) -> String {
+    let shown = match (macos, n.desktop) {
+        (true, _) => "the desktop app shows them",
+        (false, true) => "on",
+        (false, false) => "off",
+    };
+    format!("desktop notifications: {shown}")
+}
+
 /// Everything `bazhen doctor` prints of `d`.
 pub(crate) fn lines(d: &DoctorResponse, macos: bool) -> Vec<String> {
     let mut out = build_lines(&d.app_version, &d.protocol_id, "");
@@ -149,7 +127,7 @@ pub(crate) fn lines(d: &DoctorResponse, macos: bool) -> Vec<String> {
         out.extend(socket_lines(socket));
     }
     if let Some(n) = &d.notifications {
-        out.extend(notification_lines(n, macos));
+        out.push(notifications_line(n, macos));
     }
     if let Some(t) = &d.terminals {
         out.extend(terminal_lines(t));
@@ -579,59 +557,15 @@ mod tests {
     }
 
     #[test]
-    fn says_on_macos_what_keeps_notifications_from_showing() {
-        let said = |desktop, notifier: Option<&str>, permission, macos| {
-            let n = Notifications {
-                desktop,
-                notifier: notifier.map(str::to_owned),
-                permission,
-            };
-            notification_lines(&n, macos)
+    fn says_on_a_mac_that_the_desktop_app_shows_notifications_whatever_the_daemon_says() {
+        let said = |macos| {
+            [true, false].map(|desktop| notifications_line(&Notifications { desktop }, macos))
         };
-        let app = Some("/r/apps/notify-mac/dist/Bazhen.app");
-        let warned = |warning: &str| ["desktop notifications: on".to_owned(), warning.to_owned()];
-        let (allowed, denied, unasked) = (
-            Some(NotificationPermission::Allowed),
-            Some(NotificationPermission::Denied),
-            Some(NotificationPermission::NotDetermined),
-        );
         assert_eq!(
-            said(true, app, allowed, true),
-            ["desktop notifications: on"]
-        );
-        assert_eq!(
-            said(true, Some("/usr/bin/notify-send"), None, false),
-            ["desktop notifications: on"]
-        );
-        assert_eq!(said(false, app, None, true), ["desktop notifications: off"]);
-        assert_eq!(
-            said(false, app, denied, true),
+            [said(true), said(false)],
             [
-                "desktop notifications: off",
-                "  warning: macOS doesn't allow them; turn on Allow notifications in System \
-                 Settings → Notifications → Bazhen"
-            ]
-        );
-        assert_eq!(
-            said(true, app, unasked, true),
-            warned(
-                "  warning: macOS hasn't asked whether Bazhen may notify you; allow it when the \
-                 first notification asks"
-            )
-        );
-        assert_eq!(
-            said(true, app, None, true),
-            warned(
-                "  warning: macOS's permission for Bazhen.app couldn't be read; rebuild it with \
-                 `make build-notify`"
-            )
-        );
-        assert_eq!(
-            said(false, None, None, true),
-            [
-                "desktop notifications: off",
-                "  warning: Bazhen.app is not built; run `make build-notify`, then restart the \
-                 daemon, for macOS notifications"
+                ["desktop notifications: the desktop app shows them"; 2],
+                ["desktop notifications: on", "desktop notifications: off"],
             ]
         );
     }

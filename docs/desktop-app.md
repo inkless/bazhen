@@ -42,6 +42,15 @@ place, moves and removes them:
 
 To change the first three, see `agent.start`, `shell.new` and `shell.close` in [Keys](keys.md).
 
+## Notifications
+
+The app tells you of a request that needs you while its window is out of sight, and a click on the
+notification opens Needs you. On a Mac that goes on after you close the window, which only hides it, and
+ends when you quit with ⌘Q. If none show there, allow them for Bazhen in System Settings → Notifications.
+
+On Linux Bazhen shows its own too, also with the app closed: see
+[Desktop notifications](configuration.md#desktop-notifications).
+
 ## When something is off
 
 **A page of the notebook opens in your browser.** The app does that with a web page it can't show. That

@@ -965,10 +965,6 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-daemon/src/commands.rs::output" = """\
   takes a run's streams as text through Ran::text and hands them on with its exit; parses \
   nothing"""
-"crates/bazhen-host-guard/src/notify.rs::Told::read" = """\
-  reads at most TOLD_MAX bytes of Bazhen.app's stdout file and hands them to std's \
-  String::from_utf8_lossy, which takes any bytes; said and permitted only compare its first line \
-  to fixed words; parses nothing"""
 "crates/bazhen-host-guard/src/scope/probe.rs::said" = """\
   trims a step's stderr, already text, and keeps its first 2000 characters; parses nothing"""
 "crates/bazhen-host-guard/src/scope.rs::in_terminal_scope" = """\

@@ -1147,10 +1147,6 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/NoticeState.json"),
     ),
     (
-        "NotificationPermission.json",
-        include_str!("../../../../packages/protocol/schema/NotificationPermission.json"),
-    ),
-    (
         "Notifications.json",
         include_str!("../../../../packages/protocol/schema/Notifications.json"),
     ),
