@@ -2502,7 +2502,7 @@ fn in_background(event: &str, payload: &str) -> Option<Vec<BackgroundItem>> {
     facts(&ingest(event, payload))
         .into_iter()
         .find_map(|fact| match fact {
-            Observed::Background(items) => Some(items),
+            Observed::Background { items, .. } => Some(items),
             _ => None,
         })
 }

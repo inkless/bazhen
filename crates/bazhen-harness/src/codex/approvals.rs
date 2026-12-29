@@ -166,7 +166,7 @@ const SHELLS: [&str; 6] = [
 
 /// The line the model asked to run, without the shell Codex wraps it in: `/bin/bash -lc '…'`. All
 /// of `command` where it isn't just that, or its quotes can't be undone exactly.
-fn unwrapped(command: &str) -> Cow<'_, str> {
+pub(super) fn unwrapped(command: &str) -> Cow<'_, str> {
     let script = || {
         let (shell, rest) = command.split_once(' ')?;
         let (flag, script) = rest.split_once(' ')?;

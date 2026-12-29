@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use bazhen_harness::HarnessActivity;
-use bazhen_protocol::agents::{ActivityValue, Background, BackgroundItem};
+use bazhen_protocol::agents::{ActivityValue, Background};
 use bazhen_protocol::ids::AgentId;
 
 /// What an agent is doing while one of its subagents works and its own session doesn't.
@@ -148,24 +148,22 @@ impl Tracker {
         subagents.turn_over(running, others);
     }
 
-    /// `agent`'s harness said, `now`, that it has `items` in the background. A `waiter` says it at
+    /// `agent`'s harness `said` what it has in the background. A `waiter` says it at
     /// the end of the turn it runs for, beside that end's own report, and again to a daemon that
     /// has started since: its word counts only while there is no other, and doesn't say when that
     /// turn ended.
     pub(crate) fn has_in_background(
         &mut self,
         agent: &AgentId,
-        items: &[BackgroundItem],
+        mut said: Background,
         waiter: bool,
-        now: String,
     ) {
         if waiter && self.background.contains_key(agent) {
             return;
         }
-        let said = Background {
-            items: items.to_vec(),
-            as_of: (!waiter).then_some(now),
-        };
+        if waiter {
+            said.as_of = None;
+        }
         self.background.insert(agent.clone(), said);
     }
 
@@ -236,7 +234,7 @@ fn doing(value: ActivityValue, detail: Option<&str>) -> HarnessActivity {
 
 #[cfg(test)]
 mod tests {
-    use bazhen_protocol::agents::BackgroundKind;
+    use bazhen_protocol::agents::{BackgroundItem, BackgroundKind};
 
     use super::*;
 
@@ -331,7 +329,8 @@ mod tests {
         assert_eq!(tracker.observe(&agent(), Some("s1"), false, stopped), None);
     }
 
-    fn left(ids: &[&str]) -> Vec<BackgroundItem> {
+    /// What a turn that ended `now` leaves in the background.
+    fn left(ids: &[&str], now: &str) -> Background {
         let item = |id: &&str| BackgroundItem {
             id: (*id).to_owned(),
             kind: BackgroundKind::Shell,
@@ -340,7 +339,11 @@ mod tests {
             next_at: None,
             repeats: false,
         };
-        ids.iter().map(item).collect()
+        Background {
+            items: ids.iter().map(item).collect(),
+            as_of: Some(now.to_owned()),
+            live: false,
+        }
     }
 
     /// What the agent has in the background by its ids, and when its harness said so.
@@ -363,7 +366,7 @@ mod tests {
         let agent = agent();
         tracker.restarted(&agent, ActivityValue::Idle);
         let mut after = |ids: &[&str], waiter, now: &str| {
-            tracker.has_in_background(&agent, &left(ids), waiter, now.to_owned());
+            tracker.has_in_background(&agent, left(ids, now), waiter);
             held(&tracker)
         };
         assert_eq!(
@@ -392,7 +395,7 @@ mod tests {
         let agent = agent();
         tracker.background_over(&agent, &["b1".to_owned()]);
         let unsaid = held(&tracker);
-        tracker.has_in_background(&agent, &left(&["b1", "b2"]), false, "t1".to_owned());
+        tracker.has_in_background(&agent, left(&["b1", "b2"], "t1"), false);
         tracker.background_over(&agent, &["b1".to_owned(), "b9".to_owned()]);
         let ended = held(&tracker);
         tracker.session_started(&agent);

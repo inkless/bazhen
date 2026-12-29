@@ -99,7 +99,7 @@ fuzz_target!(|input: (&str, &[u8])| {
                 | Observed::SubagentStarted { .. }
                 | Observed::SubagentStopped { .. }
                 | Observed::SubagentsLeft { .. }
-                | Observed::Background(_)
+                | Observed::Background { .. }
                 | Observed::BackgroundOver(_)
         );
         assert!(!in_session || k.gate != Gate::None, "{k:?}");

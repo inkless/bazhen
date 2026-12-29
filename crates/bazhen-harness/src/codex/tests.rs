@@ -641,6 +641,79 @@ fn a_thread_no_agent_is_on_any_more_is_forgotten() {
     assert_eq!(idle, vec![activity(ActivityValue::Idle, None)]);
 }
 
+/// A command `id` that Codex starts, with the process it names, or none for one the person runs.
+pub(super) fn runs(codex: &Codex, id: &str, command: &str, process: Option<&str>) -> Vec<Keyed> {
+    let item = json!({
+        "type": "commandExecution", "id": id, "processId": process, "status": "inProgress",
+        "command": command,
+    });
+    let params = json!({ "threadId": THREAD, "turnId": "t1", "item": item });
+    notify(codex, Some(&agent()), "item/started", &params)
+}
+
+pub(super) fn ends(codex: &Codex, id: &str) -> Vec<Keyed> {
+    let item = json!({ "type": "commandExecution", "id": id, "status": "completed" });
+    let params = json!({ "threadId": THREAD, "turnId": "t1", "item": item });
+    notify(codex, Some(&agent()), "item/completed", &params)
+}
+
+/// The commands a thread is said to have in the background, each its id and what it runs.
+pub(super) fn left(facts: &[Keyed]) -> Vec<Vec<(String, Option<String>)>> {
+    let items = |fact: &Keyed| match &fact.fact {
+        Observed::Background { items, live: true } => Some(
+            items
+                .iter()
+                .map(|item| (item.id.clone(), item.command.clone()))
+                .collect(),
+        ),
+        _ => None,
+    };
+    facts.iter().filter_map(items).collect()
+}
+
+pub(super) fn commands(of: &[(&str, &str)]) -> Vec<(String, Option<String>)> {
+    of.iter()
+        .map(|(id, command)| ((*id).to_owned(), Some((*command).to_owned())))
+        .collect()
+}
+
+#[test]
+fn a_command_that_outlives_its_turn_is_in_the_background_until_codex_says_it_ended() {
+    let codex = harness();
+    let turn_ends = |how| {
+        left(&notify(
+            &codex,
+            Some(&agent()),
+            "turn/completed",
+            &turn(Some(how)),
+        ))
+    };
+    let started = [
+        runs(
+            &codex,
+            "c1",
+            "/bin/bash -lc 'sleep 60; echo over'",
+            Some("71"),
+        ),
+        runs(&codex, "c2", "ls", Some("72")),
+        runs(&codex, "c3", "sleep 9", None),
+        ends(&codex, "c2"),
+    ];
+    assert_eq!(started.concat(), vec![]);
+    let both = commands(&[("c1", "sleep 60; echo over"), ("c4", "make")]);
+    assert_eq!(turn_ends("completed"), vec![both[..1].to_vec()]);
+    // Esc ends the turn and none of its commands.
+    runs(&codex, "c4", "make", Some("73"));
+    assert_eq!(turn_ends("interrupted"), vec![both]);
+    // A turn that leaves it all as it was says nothing of it.
+    assert_eq!(turn_ends("completed"), Vec::<Vec<_>>::new());
+    let over = on(THREAD, Observed::BackgroundOver(vec!["c1".to_owned()]));
+    assert_eq!(
+        (ends(&codex, "c1"), ends(&codex, "c1")),
+        (vec![over], vec![])
+    );
+}
+
 #[test]
 fn a_turn_that_doesnt_say_how_it_ended_is_left_to_the_threads_status() {
     let codex = harness();

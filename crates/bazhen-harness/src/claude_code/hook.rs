@@ -337,7 +337,7 @@ fn facts_of(hook: Hook, offered: &[String]) -> Said {
             facts.push((owner, ready));
             let waited = waited(session_started, compacted, turn_end);
             facts.extend(waited.into_iter().map(|fact| (owner, fact)));
-            facts.extend(background.map(|items| (owner, Observed::Background(items))));
+            facts.extend(background.map(|items| (owner, in_background(items))));
             (reply, reply_gate) = (Reply::Hold(Held::Waiter), owner);
         }
         Hook::Permission {
@@ -372,7 +372,7 @@ fn facts_of(hook: Hook, offered: &[String]) -> Said {
             background,
         } => {
             facts.extend(turn_end(Observed::TurnEnded { prompt_id }, left));
-            facts.extend(background.map(|items| (in_session, Observed::Background(items))));
+            facts.extend(background.map(|items| (in_session, in_background(items))));
         }
         Hook::TurnFailed {
             prompt_id,
@@ -596,9 +596,6 @@ fn left_of(payload: &Js) -> Option<Left> {
     })
 }
 
-/// The most UTF-16 units kept of a background task's words, or of its command.
-const BACKGROUND_TEXT_MAX: usize = 1_000;
-
 /// All a turn's end leaves in the background: its session's background tasks, then its scheduled
 /// jobs. None for a turn a subagent ended, or an end that lists no tasks, as a `StopFailure`.
 fn background_of(payload: &Js) -> Option<Vec<BackgroundItem>> {
@@ -617,6 +614,10 @@ fn background_of(payload: &Js) -> Option<Vec<BackgroundItem>> {
         .filter_map(task_of)
         .chain(jobs.iter().filter_map(job_of));
     Some(items.take(BACKGROUND_MAX).collect())
+}
+
+fn in_background(items: Vec<BackgroundItem>) -> Observed {
+    Observed::Background { items, live: false }
 }
 
 fn task_of(task: &Js) -> Option<BackgroundItem> {
@@ -651,9 +652,7 @@ fn job_of(job: &Js) -> Option<BackgroundItem> {
 }
 
 fn background_text(of: &Js, name: &str) -> Option<String> {
-    str_field(of, name)
-        .filter(|text| !text.is_empty())
-        .map(|text| whole(text, BACKGROUND_TEXT_MAX).to_owned())
+    str_field(of, name).and_then(crate::text::background)
 }
 
 /// The background tasks `prompt` says have ended: Claude Code starts a turn as one does, whose

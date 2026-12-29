@@ -128,11 +128,15 @@
                 "type": "object"
               },
               "type": "array"
+            },
+            "live": {
+              "type": "boolean"
             }
           },
           "required": [
             "items",
-            "asOf"
+            "asOf",
+            "live"
           ],
           "type": "object"
         },

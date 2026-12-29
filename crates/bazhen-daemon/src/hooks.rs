@@ -1148,9 +1148,15 @@ impl Hooks {
                 self.tracker().turn_over(agent, running, *others);
                 return true;
             }
-            Observed::Background(items) => {
+            Observed::Background { items, live } => {
                 let now = format!("{:.3}", jiff::Timestamp::now());
-                self.tracker().has_in_background(agent, items, waiter, now);
+                let as_of = (!live).then_some(now);
+                let said = Background {
+                    items: items.clone(),
+                    as_of,
+                    live: *live,
+                };
+                self.tracker().has_in_background(agent, said, waiter);
             }
             Observed::BackgroundOver(ids) => self.tracker().background_over(agent, ids),
             _ => return false,
