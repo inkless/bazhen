@@ -120,17 +120,18 @@ id_in() {
   sed -n "s/.*\"$1\": *\"\([^\"]*\)\".*/\1/p" | head -n 1
 }
 bz shells open --json >"$work/shell.json" || fail "bazhen shells open"
-shell_id=$(id_in shellId <"$work/shell.json")
+shell_id=$(id_in terminalId <"$work/shell.json")
 [ -n "$shell_id" ] || fail "no shell's id in $(cat "$work/shell.json")"
 within_a_minute shows "$shell_id" "sum 42" || fail "the shell: $(bz terminals screen "$shell_id")"
 ok "a shell"
 
 bz agents launch claude-code --name tried || fail "bazhen agents launch"
 within_a_minute shows tried "the stand-in runs" || fail "the agent: $(bz terminals screen tried)"
-running() {
-  bz agents list | grep tried | grep -qi "running"
+# Its row says so only once the hook has reported a prompt.
+at_work() {
+  bz agents list | grep "^tried " | grep -q "  working"
 }
-within_a_minute running || fail "the agent's report didn't arrive: $(bz agents list)"
+within_a_minute at_work || fail "the agent's report didn't arrive: $(bz agents list)"
 ok "an agent, whose report arrived"
 
 bz doctor >"$work/doctor" || fail "bazhen doctor: $(cat "$work/doctor")"
