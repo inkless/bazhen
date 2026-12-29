@@ -1051,6 +1051,85 @@ test("lets another computer's page print nothing and show no video of its own wi
   await expect.poll(() => texts(other, "button")).toEqual(["no video,no worker"]);
 });
 
+/** The page of a frame closed as the one that draws charts is, which starts a worker from a blob. */
+const CLOSED =
+  `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; ` +
+  `script-src 'unsafe-inline'; worker-src blob:"><script>` +
+  `const made = new Worker(URL.createObjectURL(new Blob(["postMessage('started')"])));` +
+  `made.onmessage = ({ data }) => parent.postMessage(data, "*");` +
+  `made.onerror = () => parent.postMessage("refused", "*");</script>`;
+
+test("lets another computer's page start a worker of its own making, and none from an address", async ({
+  desktop,
+}) => {
+  const { running } = await beside(desktop);
+  await add(running);
+  const other = await otherPage(running);
+  await expect.poll(() => isSeen(running, other)).toBe(true);
+  const closed = await other.evaluate(
+    (html) =>
+      new Promise((done) => {
+        addEventListener("message", ({ data }) => done(data), { once: true });
+        const frame = document.createElement("iframe");
+        frame.setAttribute("sandbox", "allow-scripts");
+        frame.srcdoc = html;
+        document.body.append(frame);
+      }),
+    CLOSED,
+  );
+  expect(closed).toBe("started");
+  // By the rule that stops each, as the stand-in has no script at either address.
+  const refused = await other.evaluate(async () => {
+    const stopped: string[] = [];
+    const both = new Promise<void>((done) => {
+      document.addEventListener("securitypolicyviolation", (event) => {
+        stopped.push(`${event.effectiveDirective} ${new URL(event.blockedURI).pathname}`);
+        if (stopped.length === 2) done();
+      });
+    });
+    const starts = [() => new Worker("/worker.js"), () => new SharedWorker("/shared.js")];
+    for (const start of starts) start();
+    await both;
+    const { message } = await navigator.serviceWorker.register("/service.js").then(
+      () => ({ message: "a service worker" }),
+      (error: Error) => error,
+    );
+    return [...stopped.toSorted(), message.includes("Content Security Policy")];
+  });
+  expect(refused).toEqual(["worker-src /shared.js", "worker-src /worker.js", true]);
+});
+
+test("ends the workers of another computer's page with the page, one it shares too", async ({
+  desktop,
+}) => {
+  const { running } = await beside(desktop);
+  await add(running);
+  const other = await otherPage(running);
+  const ticks = () =>
+    other.evaluate(
+      () =>
+        new Promise<number>((done) => {
+          let count = 0;
+          const channel = new BroadcastChannel("ticks");
+          channel.addEventListener("message", () => (count += 1));
+          setTimeout(() => {
+            channel.close();
+            done(count);
+          }, 2_000);
+        }),
+    );
+  await other.evaluate(() => {
+    const code = `const to = new BroadcastChannel("ticks"); setInterval(() => to.postMessage(1), 50);`;
+    const address = URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
+    // It asks to go on without its page, which Chromium allows and the app doesn't.
+    const options: object = { extendedLifetime: true };
+    return new SharedWorker(address, options).port.start();
+  });
+  expect(await ticks()).toBeGreaterThan(0);
+  await other.reload();
+  await expect.poll(ticks, { timeout: 15_000 }).toBe(0);
+});
+
 test("tells two computers of one name apart in the strip", async ({ desktop }) => {
   const { running } = await beside(desktop, { name: "PC" });
   await add(running);

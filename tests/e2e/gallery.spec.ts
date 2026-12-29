@@ -297,6 +297,49 @@ test(
   },
 );
 
+/** What came of each chart of the story that is open: a picture's words, or why there is none. */
+const chartsIn = (page: Page) =>
+  page
+    .getByRole("list", { name: "What came of each" })
+    .getByRole("listitem")
+    .evaluateAll((all) =>
+      all.map((one) => one.querySelector("img")?.getAttribute("alt") ?? one.textContent),
+    );
+const PIE = "33%, 67%, One, Two";
+
+for (const [does, first] of [
+  ["Loops for ever", ["stopped", PIE, PIE]],
+  // The first is an answer as any other. The second was asked for as its worker was ended.
+  ["Answers without end", ["too-large", PIE, PIE]],
+  ["Answers with a script", ["failed", PIE, PIE]],
+] as const) {
+  test(`a chart's worker that ${does.toLowerCase()} is ended, and the charts after it are drawn`, async ({
+    page,
+  }) => {
+    await drawn(page, "chart-drawer--taken-over", "light");
+    await page.getByRole("button", { name: does }).click();
+    await expect.poll(() => chartsIn(page), { timeout: 20_000 }).toEqual(first);
+  });
+}
+
+test("a chart's worker reaches no address, no other script and nothing the browser keeps", async ({
+  page,
+}) => {
+  // Counted where they arrive: the browser's own list also names those the page's rules refused.
+  const arrived: string[] = [];
+  await page.context().route("**/reached", async (route) => {
+    arrived.push(route.request().method());
+    await route.fulfill({ headers: { "access-control-allow-origin": "*" }, body: "" });
+  });
+  await drawn(page, "chart-drawer--taken-over", "light");
+  await page.getByRole("button", { name: "Reaches out" }).click();
+  await expect.poll(() => chartsIn(page)).toEqual(["nothing", "nothing", "nothing"]);
+  expect(arrived).toEqual([]);
+  // It would have been seen: the page itself may ask for the same.
+  await page.evaluate("fetch('/reached')");
+  expect(arrived).toEqual(["GET"]);
+});
+
 test("the gallery lists exactly the stories the story files export", async ({ page }) => {
   expect(STORIES).not.toEqual([]);
   expect((await storyIds(page)).toSorted()).toEqual(STORIES);

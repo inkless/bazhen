@@ -53,6 +53,8 @@ function start(): void {
 
 app.setDesktopName(DESKTOP_NAME);
 app.enableSandbox();
+// A page's workers end with the page.
+app.commandLine.appendSwitch("disable-blink-features", "SharedWorkerExtendedLifetime");
 const does = (picked: Picked) => void events.emit(PICKED, picked);
 Menu.setApplicationMenu(menu === null ? null : Menu.buildFromTemplate(menu(does)));
 

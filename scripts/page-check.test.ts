@@ -85,20 +85,35 @@ describe("the kill check on the built page", () => {
   it("finds one named in a file of any kind", async () => {
     const more = {
       "assets/a.woff2": "\0process.binding(1)",
-      "a.txt": "getBuiltinModule",
-      "b.txt": "var{execve:a}=process",
-      "c.txt": "process._debugProcess(a)",
-      "d.txt": 'import a from"node:cluster"',
-      "e.txt": "require(`cluster`)",
+      "a.css": "getBuiltinModule",
+      "b.css": "var{execve:a}=process",
+      "c.css": "process._debugProcess(a)",
+      "d.css": 'import a from"node:cluster"',
+      "licences.txt": "require(`cluster`)",
     };
     expect(await failures("a()", more)).toEqual([
       "assets/a.woff2: it names process.binding",
-      "a.txt: it names getBuiltinModule",
-      "b.txt: it names execve",
-      "c.txt: it names _debugProcess",
-      "d.txt: it names node:cluster",
-      "e.txt: it names require(`cluster",
+      "a.css: it names getBuiltinModule",
+      "b.css: it names execve",
+      "c.css: it names _debugProcess",
+      "d.css: it names node:cluster",
+      "licences.txt: it names require(`cluster",
     ]);
+  });
+
+  it("takes no text but the licences it knows by name", async () => {
+    const known = ["licences.txt", "fonts/LICENSE.txt", "fonts/Geist-OFL.txt"];
+    const other = [
+      "a.txt",
+      "assets/licences.txt",
+      "licences.txt.txt",
+      "xlicences.txt",
+      "fonts/a.txt",
+    ];
+    const files = Object.fromEntries([...known, ...other].map((name) => [name, "a"]));
+    expect(await failures("a()", files)).toEqual(
+      other.map((name) => `${name}: a kind of file the check doesn't know`),
+    );
   });
 
   it.each(["eval(a)", "(0,eval)(a)", "new Function(`a`,b)", "Function(b)"])(

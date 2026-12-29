@@ -148,15 +148,16 @@ export const LICENCES = "licences.txt";
 /**
  * Ships, as `LICENCES`, the licence of each package with code in the build, of the grammars code is
  * coloured by, and of the icons and colours copied from others, as they ask. A licence that isn't
- * allowed stops the build.
+ * allowed stops the build. `others` are modules in a file of the build that isn't one of its chunks.
  */
-export const shipLicences = (): Plugin => ({
+export const shipLicences = (others: ReadonlySet<string> = new Set()): Plugin => ({
   name: "bazhen:licences",
   apply: "build",
   async generateBundle(_options, bundle) {
-    const modules = Object.values(bundle).flatMap((out) =>
+    const chunks = Object.values(bundle).flatMap((out) =>
       out.type === "chunk" ? out.moduleIds : [],
     );
+    const modules = [...chunks, ...others];
     const folders = new Set(modules.flatMap((module) => packageOf(module) ?? []));
     const licences = await Promise.all([...folders].map(packageLicence));
     const grammars = new Map(

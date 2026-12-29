@@ -11,8 +11,9 @@ import { isMain } from "./is-main.ts";
 import { type PageFiles, unpacked } from "./page-pack.ts";
 import { rawSignalCalls, startsKill, tsCode } from "./signal-paths.ts";
 
-/** The files that run nothing, by their names' ends: searched for `NAMES` alone. */
-const INERT = /(?:\.(?:css|txt|webmanifest|woff2)|^build-id)$/;
+/** The files that run nothing, by their names' ends, a text by its whole name: searched for `NAMES` alone. */
+const INERT =
+  /(?:\.(?:css|webmanifest|woff2)|^(?:build-id|licences\.txt|fonts\/(?:LICENSE|Geist-OFL)\.txt))$/;
 /** A picture, which runs nothing either, where the file begins as every PNG does. */
 const PICTURE = /\.png$/;
 const PNG_SIGNATURE = Buffer.from("89504e470d0a1a0a", "hex");

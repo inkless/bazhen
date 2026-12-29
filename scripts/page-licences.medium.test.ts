@@ -29,6 +29,13 @@ it("gives a package's name, licence and every text it brings", async () => {
   expect(await packageLicence(scratch)).toBe("a 1.2.3 (MIT)\n\nthe licence\n\n\nthe notice");
 });
 
+it("gives the notices of others' work that a package holds", async () => {
+  put("package.json", made("MIT"));
+  put("LICENSE", "the licence\n");
+  put("THIRD_PARTY_NOTICES", "another's\n");
+  expect(await packageLicence(scratch)).toBe("a 1.2.3 (MIT)\n\nthe licence\n\n\nanother's");
+});
+
 it("stops at a package whose licence isn't allowed, or that names none", async () => {
   put("package.json", made("GPL-3.0-only"));
   expect(await said()).toContain("a 1.2.3 is under GPL-3.0-only, which");

@@ -49,7 +49,7 @@ export async function packageLicence(folder: string): Promise<string> {
     );
   }
   const files = (await readdir(folder)).filter((file) =>
-    /^(?:licen[cs]e|copying|notice)\b/i.test(file),
+    /^(?:licen[cs]e|copying|(?:third_party_)?notices?)\b/i.test(file),
   );
   const texts = await Promise.all(
     files.toSorted().map((file) => readFile(join(folder, file), "utf8")),
