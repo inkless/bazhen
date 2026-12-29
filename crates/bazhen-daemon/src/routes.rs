@@ -1600,6 +1600,39 @@ mod tests {
         )
     }
 
+    #[test]
+    fn answers_a_close_as_busy_naming_what_runs_in_the_agents_shells_until_it_is_confirmed() {
+        use crate::testing::stub_harness::{StubHarness, pull};
+        let f = crate::agents::tests::stubbed(&StubHarness::new(pull()));
+        let agent = f.launched_by(None, "k-1");
+        let shell = crate::testing::runtime()
+            .block_on(
+                f.shells()
+                    .open(&crate::shells::tests::beside("s-1", &agent), None),
+            )
+            .unwrap()
+            .terminal_id;
+        f.fake().run_in_foreground(shell.as_str(), "vim");
+        let [unconfirmed, confirmed] = [false, true].map(|confirmed| {
+            let extra = json!({ "confirmBusy": confirmed });
+            commanded(&f, None, &agent, "close", &extra)
+        });
+        assert_eq!(
+            (
+                unconfirmed.0,
+                &unconfirmed.1["error"],
+                &unconfirmed.1["busy"],
+                confirmed.0,
+            ),
+            (
+                409,
+                &json!("busy"),
+                &json!([{ "terminalId": shell, "program": "vim" }]),
+                200,
+            )
+        );
+    }
+
     /// Who closed each agent closed, as its `kind` events record it, oldest first.
     fn closers(f: &crate::agents::tests::Fixture, kind: &str) -> Vec<(String, String)> {
         let reader = f.store.reader().unwrap();

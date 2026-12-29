@@ -12,7 +12,6 @@ use bazhen_store::{Actor, ShellRow, TerminalChange};
 use rustix::process::Pid;
 
 use super::{ShellError, Shells};
-use crate::agents::AgentError;
 use crate::stays::Stays;
 
 impl Shells {
@@ -22,32 +21,34 @@ impl Shells {
     /// leads its foreground. The shells named in `keepShells` are made
     /// standalone before the agent closes, so a shell still linked to a closed agent was never
     /// kept. Every other one is closed once the agent is; any that can't be is reported, and
-    /// repeating the command finishes them.
-    pub(crate) async fn close_agent<F>(
+    /// repeating the command finishes them. A refusal of the shells' own is `refused`'s to put in
+    /// the caller's terms.
+    pub(crate) async fn close_agent<F, E>(
         &self,
         agent: &str,
         req: &CloseAgentRequest,
         caller: Option<Pid>,
         close: F,
-    ) -> Result<AgentCommandResponse, AgentError>
+        refused: impl Fn(ShellError) -> E,
+    ) -> Result<AgentCommandResponse, E>
     where
-        F: Future<Output = Result<AgentCommandResponse, AgentError>>,
+        F: Future<Output = Result<AgentCommandResponse, E>>,
     {
         // A repeat replays the agent's first answer; what it asked was checked and done the
         // first time, so only the shells left to close are settled again.
         if !self
             .recalled(&req.idempotency_key)
             .await
-            .map_err(AgentError::Shells)?
+            .map_err(&refused)?
         {
             self.before_agent_closes(agent, req, caller)
                 .await
-                .map_err(AgentError::Shells)?;
+                .map_err(&refused)?;
         }
         let response = close.await?;
         self.settle_with_agent(agent)
             .await
-            .map_err(|err| AgentError::Shells(unread(agent, err)))?;
+            .map_err(|err| refused(unread(agent, err)))?;
         Ok(response)
     }
 
@@ -253,6 +254,15 @@ mod tests {
     use crate::terminals::Kind;
     use crate::testing::runtime;
 
+    /// Why an agent wasn't closed, as a caller may tell it.
+    #[derive(Debug, PartialEq, thiserror::Error)]
+    enum NotClosed {
+        #[error("{0}")]
+        Agent(String),
+        #[error(transparent)]
+        Shells(ShellError),
+    }
+
     fn closing(key: &str) -> CloseAgentRequest {
         CloseAgentRequest {
             idempotency_key: key.to_owned(),
@@ -270,6 +280,18 @@ mod tests {
             agent_id: agent.clone(),
             event_ids: vec![7],
         }
+    }
+
+    /// Closes `agent` with its shells, itself with `agents_own`.
+    async fn close(
+        h: &Harness,
+        agent: &AgentId,
+        req: &CloseAgentRequest,
+        agents_own: impl Future<Output = Result<AgentCommandResponse, NotClosed>>,
+    ) -> Result<AgentCommandResponse, NotClosed> {
+        h.shells
+            .close_agent(agent.as_str(), req, None, agents_own, NotClosed::Shells)
+            .await
     }
 
     async fn opened_beside(h: &Harness, key: &str, agent: &AgentId) -> String {
@@ -352,11 +374,7 @@ mod tests {
                 keep_shells: Some(vec![TerminalId::parse(&kept).unwrap()]),
                 ..closing("k")
             };
-            let response = h
-                .shells
-                .close_agent(live.as_str(), &req, None, agent_closed)
-                .await
-                .unwrap();
+            let response = close(&h, &live, &req, agent_closed).await.unwrap();
             let (unlinked, kind) = {
                 let state = h.fake.state.lock().unwrap();
                 let kind = state.running.get(&kept).map(|r| r.spec.kind.clone());
@@ -413,14 +431,8 @@ mod tests {
                 keep_shells: Some(vec![TerminalId::parse(&standalone).unwrap()]),
                 ..closing("k")
             };
-            let not_beside = h
-                .shells
-                .close_agent(live.as_str(), &keeping, None, agent_closed())
-                .await;
-            let unconfirmed = h
-                .shells
-                .close_agent(live.as_str(), &closing("u"), None, agent_closed())
-                .await;
+            let not_beside = close(&h, &live, &keeping, agent_closed()).await;
+            let unconfirmed = close(&h, &live, &closing("u"), agent_closed()).await;
             let other_program = CloseAgentRequest {
                 confirmed_busy: Some(vec![BusyShell {
                     terminal_id: TerminalId::parse(&busy).unwrap(),
@@ -428,10 +440,7 @@ mod tests {
                 }]),
                 ..closing("o")
             };
-            let misconfirmed = h
-                .shells
-                .close_agent(live.as_str(), &other_program, None, agent_closed())
-                .await;
+            let misconfirmed = close(&h, &live, &other_program, agent_closed()).await;
             let refused_reached = *reached.lock().unwrap();
             let confirmed = CloseAgentRequest {
                 confirmed_busy: Some(vec![BusyShell {
@@ -440,9 +449,7 @@ mod tests {
                 }]),
                 ..closing("v")
             };
-            let confirmed = h
-                .shells
-                .close_agent(live.as_str(), &confirmed, None, agent_closed())
+            let confirmed = close(&h, &live, &confirmed, agent_closed())
                 .await
                 .map(|_| ());
             let busy_shells = vec![BusyShell {
@@ -450,7 +457,7 @@ mod tests {
                 program: "vim".to_owned(),
             }];
             let refusal = |busy_shells: Vec<BusyShell>| {
-                AgentError::Shells(ShellError::Busy {
+                NotClosed::Shells(ShellError::Busy {
                     message: format!(
                         "vim is running in agent {live}'s shells; close anyway to end it"
                     ),
@@ -460,7 +467,7 @@ mod tests {
             assert_eq!(
                 (not_beside, unconfirmed, misconfirmed, refused_reached),
                 (
-                    Err(AgentError::Shells(ShellError::Conflict(format!(
+                    Err(NotClosed::Shells(ShellError::Conflict(format!(
                         "shell {standalone} is not running beside agent {live}"
                     )))),
                     Err(refusal(busy_shells.clone())),
@@ -499,8 +506,7 @@ mod tests {
                 keep_shells: Some(vec![TerminalId::parse(&busy).unwrap()]),
                 ..closing("k")
             };
-            h.shells
-                .close_agent(live.as_str(), &req, None, async { Ok(answered(&live)) })
+            close(&h, &live, &req, async { Ok(answered(&live)) })
                 .await
                 .unwrap();
             assert_eq!(h.state_of(&busy), Some(TerminalState::Closed));
@@ -516,18 +522,10 @@ mod tests {
             let first = opened_beside(&h, "a", &live).await;
             let second = opened_beside(&h, "b", &live).await;
             h.fake.set(|state| state.fail_closes = true);
-            let unsettled = h
-                .shells
-                .close_agent(live.as_str(), &closing("k"), None, async {
-                    Ok(answered(&live))
-                })
-                .await;
+            let unsettled = close(&h, &live, &closing("k"), async { Ok(answered(&live)) }).await;
             let left = [&first, &second].map(|id| h.state_of(id));
             h.fake.set(|state| state.fail_closes = false);
-            h.shells
-                .close_agent(live.as_str(), &closing("k"), None, async {
-                    Ok(answered(&live))
-                })
+            close(&h, &live, &closing("k"), async { Ok(answered(&live)) })
                 .await
                 .unwrap();
             assert_eq!(
@@ -555,16 +553,14 @@ mod tests {
             let live = agent(1);
             h.launched(&live, "/repo/live").await;
             let shell = opened_beside(&h, "a", &live).await;
-            let refused = h
-                .shells
-                .close_agent(live.as_str(), &closing("k"), None, async {
-                    Err(AgentError::Conflict("agent is closed".to_owned()))
-                })
-                .await;
+            let refused = close(&h, &live, &closing("k"), async {
+                Err(NotClosed::Agent("agent is closed".to_owned()))
+            })
+            .await;
             assert_eq!(
                 (refused, h.state_of(&shell)),
                 (
-                    Err(AgentError::Conflict("agent is closed".to_owned())),
+                    Err(NotClosed::Agent("agent is closed".to_owned())),
                     Some(TerminalState::Running)
                 )
             );
