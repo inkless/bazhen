@@ -28,6 +28,7 @@ async function answers(health: string) {
   await new Promise<void>((resolve) => daemon.listen(socket, resolve));
 }
 const ok = { status: "ok", protocolId: "a" };
+const HERE = { page: "http://127.0.0.1:7911" };
 
 describe("findPage", () => {
   it("gives the page the daemon on the socket names", async () => {
@@ -38,6 +39,33 @@ describe("findPage", () => {
   it("knows a daemon too old to name one", async () => {
     await answers(JSON.stringify(ok));
     expect(await findPage(socket, UID)).toBe("older");
+  });
+
+  it("opens one a version apart, and says which is older of two further apart", async () => {
+    const found = [];
+    for (const v of [3, 4, 5, 6, 7]) {
+      await answers(JSON.stringify({ ...ok, v, ...HERE }));
+      found.push(await findPage(socket, UID, 5));
+      server?.close();
+    }
+    expect(found).toEqual(["older", HERE, HERE, HERE, "newer"]);
+  });
+
+  it("takes one that says no version for the first, whatever the app's own", async () => {
+    await answers(JSON.stringify({ ...ok, ...HERE }));
+    const found = [];
+    for (const own of [1, 2, 3]) found.push(await findPage(socket, UID, own));
+    expect(found).toEqual([HERE, HERE, "older"]);
+  });
+
+  it("knows one too new, though it names its page in another way", async () => {
+    await answers(JSON.stringify({ ...ok, v: 3 }));
+    expect(await findPage(socket, UID, 1)).toBe("newer");
+  });
+
+  it.each([`0`, `-1`, `1.5`, `"1"`, `null`])("takes no version %s", async (v) => {
+    await answers(`{"status":"ok","protocolId":"a","v":${v},"page":"${HERE.page}"}`);
+    expect(await findPage(socket, UID)).toBe("absent");
   });
 
   it("finds nothing where there is no socket, and where nothing answers on it", async () => {

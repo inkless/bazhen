@@ -50,6 +50,11 @@ pub struct HealthResponse {
     pub app_version: String,
     /// The protocol the daemon speaks: a client of another is another build, to restart.
     pub protocol_id: String,
+    /// The version of what the desktop app needs of the daemon ([`crate::remote`]), as `bazhen
+    /// remote app` says it to one on another computer; absent from an older daemon.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "u32"))]
+    pub v: Option<u32>,
     /// Every runtime, each read by itself.
     pub runtimes: Vec<RuntimeHealthReport>,
     /// Where this computer's browser finds the web client, as `http://127.0.0.1:7900`; absent from

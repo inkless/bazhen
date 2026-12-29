@@ -1,9 +1,16 @@
 //! What `bazhen remote app` and the desktop app on another computer say to each other, a line each,
 //! over the person's own ssh. These lines are the one thing an app and a Bazhen of different
-//! versions must both understand, so they are kept apart from the rest of the protocol: `v` counts
-//! their form alone. A new field leaves it as it is, and a reader skips a field it doesn't know. It
-//! grows only where a reader of the version before would misread a line, and the prefix, `v` and
-//! `refused` with its `message` never change, so either side can always say why it goes no further.
+//! versions must both understand, so they are kept apart from the rest of the protocol, and `v`
+//! counts what the app needs of a Bazhen: their form, and on its own computer, where it asks the
+//! daemon by the socket, that of the health answer and of the pass. Health says the same number.
+//!
+//! Each side speaks its own version and the one before ([`spoken`]), so the two may be one apart,
+//! whichever is older, and then both speak the lower. A new field leaves `v` as it is, and a reader
+//! skips a field it doesn't know. It grows only where a reader of the version before would misread
+//! a line. What is said before the other side's version is known stays readable by the version
+//! before: the greeting, and all that the daemon answers on the socket, where the app never says
+//! its own. The prefix, `v`, `refused` with its `message`, and health's `protocolId` and `v` never
+//! change, so either side can always say why it goes no further.
 
 mod printed;
 
@@ -16,8 +23,36 @@ use crate::notices::PassResponse;
 
 /// What each line of the command begins with: a shell's startup files may print others first.
 pub const REMOTE_PREFIX: &str = "bazhen-remote ";
-/// The version of the lines this build writes, and the only one it reads.
+/// The version this build speaks, beside the one before. The app's own is in
+/// `apps/electron/src/version.ts`, and a test holds the two equal.
 pub const REMOTE_VERSION: u32 = 1;
+/// The version of a daemon whose health answer has none: it is of before health said it.
+pub const REMOTE_VERSION_UNSAID: u32 = 1;
+
+/// Which of two sides is too old for the other.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Older {
+    Ours,
+    Theirs,
+}
+
+/// The version that sides of `ours` and `theirs` both speak: the lower, as each speaks its own and
+/// the one before.
+///
+/// # Errors
+/// Which side is too old, where they are two or more apart.
+pub const fn spoken(ours: u32, theirs: u32) -> Result<u32, Older> {
+    let (lower, older) = if ours < theirs {
+        (ours, Older::Ours)
+    } else {
+        (theirs, Older::Theirs)
+    };
+    if ours.abs_diff(theirs) <= 1 {
+        Ok(lower)
+    } else {
+        Err(older)
+    }
+}
 /// How many digits an app's id has.
 pub const APP_ID_DIGITS: usize = 32;
 
@@ -148,6 +183,15 @@ mod tests {
             pass,
             refused: None,
         }
+    }
+
+    #[test]
+    fn speaks_the_lower_of_two_versions_one_apart_and_says_which_is_older_beyond() {
+        assert_eq!(
+            [3, 4, 5, 6, 7].map(|theirs| spoken(5, theirs)),
+            [Err(Older::Theirs), Ok(4), Ok(5), Ok(5), Err(Older::Ours)]
+        );
+        assert_eq!(spoken(1, u32::MAX), Err(Older::Ours));
     }
 
     /// An app of another version reads these, so they are written out here to the letter.

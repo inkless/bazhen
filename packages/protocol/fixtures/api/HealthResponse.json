@@ -5,6 +5,7 @@
       "status": "ok",
       "appVersion": "0.1.0",
       "protocolId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "v": 1,
       "page": "http://127.0.0.1:7900",
       "build": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
       "runtimes": [
@@ -26,6 +27,7 @@
       "status": "ok",
       "appVersion": "0.1.0",
       "protocolId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "v": 1,
       "runtimes": [
         {
           "kind": "holder",

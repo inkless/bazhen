@@ -15,7 +15,7 @@ const file = join(import.meta.dirname, `${destination}.json`);
 const ends = (says, code) => {
   process.stderr.write(`${says}\n`, () => process.exit(code));
 };
-const says = (line) => process.stdout.write(`bazhen-remote ${JSON.stringify({ v: 1, ...line })}\n`);
+const says = (line) => process.stdout.write(`bazhen-remote ${JSON.stringify(line)}\n`);
 const read = () => {
   try {
     return JSON.parse(readFileSync(file, "utf8"));
@@ -29,14 +29,15 @@ await new Promise((resolve) => setTimeout(resolve, computer?.takes ?? 0));
 if (computer === null || computer.isGone) {
   ends(`ssh: Could not resolve hostname ${destination}: Name or service not known`, 255);
 } else {
-  const { daemonId, name, port, pass, refused } = computer;
+  const { v = 1, daemonId, name, port, pass, refused } = computer;
   process.stdout.write("Welcome\n");
-  if (refused) says({ refused });
-  else says({ greeting: { daemonId, port, version: "0.1.0", ...(name && { name }) } });
+  if (refused) says({ v, refused });
+  else says({ v, greeting: { daemonId, port, version: "0.1.0", ...(name && { name }) } });
   const input = createInterface({ input: process.stdin });
   input.on("line", (line) => {
     appendFileSync(join(import.meta.dirname, "said"), `${line}\n`);
-    if (!refused) says({ pass: { pass, expiresInMs: 600_000 } });
+    // In the version the app settled on.
+    if (!refused) says({ v: JSON.parse(line).v, pass: { pass, expiresInMs: 600_000 } });
   });
   input.on("close", () => process.exit(0));
   if (socket !== null) {

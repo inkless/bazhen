@@ -24,6 +24,7 @@ use bazhen_protocol::daemon::{
     ErrorCode, ErrorResponse, FieldRefused, HealthResponse, HealthStatus, StopResponse, StoreHealth,
 };
 use bazhen_protocol::events::EVENT_FRAME_MAX_BYTES;
+use bazhen_protocol::remote::REMOTE_VERSION;
 use bazhen_store::{LayerReads, Reader, SnapshotError, SnapshotView};
 use tokio_util::sync::CancellationToken;
 
@@ -164,6 +165,7 @@ impl Shared {
                 status: HealthStatus::Ok,
                 app_version: env!("CARGO_PKG_VERSION").to_owned(),
                 protocol_id: protocol_id.to_owned(),
+                v: Some(REMOTE_VERSION),
                 // Each runtime reports here once this daemon runs one.
                 runtimes: Vec::new(),
                 page: None,
@@ -2106,6 +2108,7 @@ mod tests {
                     "status": "ok",
                     "appVersion": env!("CARGO_PKG_VERSION"),
                     "protocolId": "f".repeat(64),
+                    "v": REMOTE_VERSION,
                     "runtimes": [],
                     "daemonId": store.host_id().unwrap(),
                 })

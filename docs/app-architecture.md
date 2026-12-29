@@ -272,7 +272,10 @@ the rest of this section is _(planned)_. It is a main process alone, with no pre
 and no message from the page:
 
 - It finds the daemon by its Unix socket, at the default place alone, and only a socket that is the
-  person's own. `/v1/health` over it names the page (`page`), whatever its port. The app tries no
+  person's own. `/v1/health` over it names the page (`page`), whatever its port, and says the version
+  of what the app needs of a daemon (`v`). The two may be one version apart; further apart, the window
+  says which is older, by the rule for other computers too
+  ([remote.md](remote.md#the-desktop-app-on-another-computer)). The app tries no
   port, and neither shows nor keeps an address. It asks every two seconds, so it opens Bazhen once
   it runs, and goes along to another port, where it opens the same route.
 - When nothing answers on the socket it says that Bazhen isn't running on this computer and how to

@@ -103,15 +103,21 @@ function fakeWorld() {
 const greets = (fields: object = {}) => ({ greeting: { daemonId: ID, port: 7900, ...fields } });
 const gives = (pass = PASS) => ({ pass: { pass, expiresInMs: 600_000 } });
 
-function started() {
+function started(own?: number) {
   const fake = fakeWorld();
   const states: State[] = [];
   const leads: (string | null)[] = [];
-  const line = lineTo(MAC, () => "PC", fake.world, {
-    stands: (state) => states.push(state),
-    leads: (path) => leads.push(path),
-    greeted: () => undefined,
-  });
+  const line = lineTo(
+    MAC,
+    () => "PC",
+    fake.world,
+    {
+      stands: (state) => states.push(state),
+      leads: (path) => leads.push(path),
+      greeted: () => undefined,
+    },
+    own,
+  );
   const comesUp = async (made = fake.last()) => {
     made.says(greets());
     made.says(gives());
@@ -133,6 +139,23 @@ describe("the line to another computer", () => {
     expect(asked).toEqual([{ v: 1, id: MAC.appId, name: "PC" }]);
     expect([line.pass(), state(), leads]).toEqual([PASS, { kind: "up" }, ["/run/1"]]);
     expect(calls).toMatchObject([{ to: "mac", forward: { socket: "/run/1", port: 7900 } }]);
+  });
+
+  it("asks a Bazhen one version apart in the lower version, and none further apart", () => {
+    const became = [3, 4, 5, 6, 7].map((v) => {
+      const { last, state } = started(5);
+      last().says({ v, ...greets() });
+      return last()
+        .heard.map((said) => JSON.parse(said).v)
+        .concat(state()?.kind);
+    });
+    expect(became).toEqual([
+      ["stopped"],
+      [4, "connecting"],
+      [5, "connecting"],
+      [5, "connecting"],
+      ["stopped"],
+    ]);
   });
 
   it("takes each newer pass, and asks for one as its page is refused, once a second", async () => {
@@ -479,7 +502,9 @@ describe("the first word with a computer", () => {
     const answer = greetingOf("mac", world);
     last().prints("Welcome\n");
     last().says(greets({ name: "Mac" }));
-    expect(await answer).toEqual({ greeting: { daemonId: ID, port: 7900, name: "Mac" } });
+    expect(await answer).toEqual({
+      greeting: { daemonId: ID, port: 7900, name: "Mac", speaks: 1 },
+    });
     expect([last().forward, last().heard, last().isHungUp]).toEqual([null, [], true]);
   });
 

@@ -3,11 +3,10 @@
  * (`crates/bazhen-protocol/src/remote.rs`, docs/remote.md). All of it comes from outside: a line is
  * read no further than it is understood, and one that can't be ends the reading.
  */
+import { VERSION, isVersion, spoken } from "../version.ts";
 
 /** What each line of the command begins with. */
 const PREFIX = "bazhen-remote ";
-/** The version of the lines this app writes, and the only one it reads. */
-const VERSION = 1;
 /** The longest line read, in bytes: far past what one of the command's holds. */
 export const LINE_MAX = 16_384;
 /** The most that is read before the greeting, which what a login there prints comes before. */
@@ -26,6 +25,8 @@ export interface Greeting {
   readonly port: number;
   /** What the person calls that computer; null where they didn't say. */
   readonly name: string | null;
+  /** The version this app and that Bazhen both speak. */
+  readonly speaks: number;
 }
 
 /** What a line says. */
@@ -34,7 +35,7 @@ export type Said =
   | { readonly kind: "pass"; readonly pass: string }
   /** The command goes no further, as `message` tells the person. */
   | { readonly kind: "refused"; readonly code: string; readonly message: string }
-  /** The other side speaks another version of the lines: which of the two is to be updated. */
+  /** The other side's version is too far from this app's: which of the two is to be updated. */
   | { readonly kind: "version"; readonly older: "app" | "bazhen" }
   /** What was said can't be understood. */
   | { readonly kind: "unreadable" };
@@ -72,12 +73,12 @@ const isName = (name: unknown): name is string =>
   Array.from(name).length <= NAME_MAX &&
   !HIDDEN.test(name);
 
-function greetingIn({ daemonId, port, name }: Fields): Said {
+function greetingIn({ daemonId, port, name }: Fields, speaks: number): Said {
   const isId = typeof daemonId === "string" && /^host_[0-9a-f]{32}$/.test(daemonId);
   const isPort = typeof port === "number" && Number.isInteger(port) && port > 0 && port < 65_536;
   const isNamed = name === undefined || isName(name);
   if (!isId || !isPort || !isNamed) return UNREADABLE;
-  return { kind: "greeting", greeting: { daemonId, port, name: name?.trim() ?? null } };
+  return { kind: "greeting", greeting: { daemonId, port, name: name?.trim() ?? null, speaks } };
 }
 
 /** The pass goes into a header, so it holds nothing that could end one. */
@@ -89,20 +90,22 @@ function refusalIn({ code, message }: Fields): Said {
   return { kind: "refused", code, message: shownLine(message, MESSAGE_MAX) };
 }
 
-/** What the JSON of a line says; null for a kind of line this app doesn't know. */
-function saidIn(json: string): Said | null {
+/** What the JSON of a line says to an app of version `own`; null for a kind of line it doesn't know. */
+function saidIn(json: string, own: number): Said | null {
   let line: unknown;
   try {
     line = JSON.parse(json);
   } catch {
     return UNREADABLE;
   }
-  if (!isObject(line) || !Number.isInteger(line["v"])) return UNREADABLE;
+  if (!isObject(line)) return UNREADABLE;
   const { v, greeting, pass, refused } = line;
+  if (!isVersion(v)) return UNREADABLE;
   // First, as every version says a refusal alike.
   if (isObject(refused)) return refusalIn(refused);
-  if (v !== VERSION) return { kind: "version", older: Number(v) > VERSION ? "app" : "bazhen" };
-  if (isObject(greeting)) return greetingIn(greeting);
+  const speaks = spoken(own, v);
+  if (typeof speaks === "string") return { kind: "version", older: speaks };
+  if (isObject(greeting)) return greetingIn(greeting, speaks);
   if (isObject(pass)) return passIn(pass);
   return [greeting, pass, refused].every((field) => field === undefined) ? null : UNREADABLE;
 }
@@ -110,9 +113,9 @@ function saidIn(json: string): Said | null {
 /**
  * Reads the command's output as it comes. The greeting comes first, once, then the passes. Nothing
  * more is read after a refusal, a line that can't be understood, or more in a minute than passes
- * need, as reading takes this computer's time.
+ * need, as reading takes this computer's time. `own` is the version this app speaks.
  */
-export function reader(now: () => number): (bytes: Uint8Array) => readonly Said[] {
+export function reader(now: () => number, own = VERSION): (bytes: Uint8Array) => readonly Said[] {
   /** The bytes of the line that hasn't ended. */
   let line: number[] = [];
   /** How much was read before the greeting, or since `since` after it. */
@@ -127,7 +130,7 @@ export function reader(now: () => number): (bytes: Uint8Array) => readonly Said[
     // What a login prints before the greeting may leave its own last line open.
     const at = isGreeted ? (text.startsWith(PREFIX) ? 0 : -1) : text.indexOf(`${PREFIX}{`);
     if (at === -1) return null;
-    const said = saidIn(text.slice(at + PREFIX.length));
+    const said = saidIn(text.slice(at + PREFIX.length), own);
     if (said === null) return null;
     const isInPlace = said.kind === "greeting" ? !isGreeted : said.kind !== "pass" || isGreeted;
     return isInPlace ? said : UNREADABLE;
@@ -165,6 +168,9 @@ export function reader(now: () => number): (bytes: Uint8Array) => readonly Said[
   };
 }
 
-/** What the app says to be given a pass, and again for each it needs before its time. */
-export const asks = (id: string, name: string): string =>
-  `${JSON.stringify({ v: VERSION, id, name: shownLine(name, NAME_MAX) })}\n`;
+/**
+ * What the app says to be given a pass, and again for each it needs before its time, in the version
+ * `speaks` of the greeting: a Bazhen one behind this app doesn't know the app's own.
+ */
+export const asks = (speaks: number, id: string, name: string): string =>
+  `${JSON.stringify({ v: speaks, id, name: shownLine(name, NAME_MAX) })}\n`;

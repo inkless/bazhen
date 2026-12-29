@@ -46,6 +46,7 @@ fn schema() -> Result<Value, String> {
                 "HOLDER_ERROR_CODES": ErrorCode::ALL.map(ErrorCode::as_str),
                 "BUILTIN_PRESETS": bazhen_protocol::presets::BUILTIN_PRESETS,
                 "HARNESS_IDS": HarnessId::ALL.map(HarnessId::as_str),
+                "REMOTE_VERSION": bazhen_protocol::remote::REMOTE_VERSION,
                 "TERMINAL_COLOURS": terminal_colours(),
             },
         },

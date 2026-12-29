@@ -2,7 +2,15 @@ import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import type { ElectronApplication, Locator, Page } from "@playwright/test";
-import { type Desktop, type Launcher, type StandIn, expect, standIn, test } from "./desktop.ts";
+import {
+  type Desktop,
+  type Launcher,
+  type StandIn,
+  VERSION,
+  expect,
+  standIn,
+  test,
+} from "./desktop.ts";
 
 const ID = `host_${"1".repeat(32)}`;
 const SSH = "What you type after ssh";
@@ -197,7 +205,7 @@ const keptIn = (desktop: Launcher) => join(desktop.data, "computers.json");
 /** The app on this computer's page, with a dev box that ssh reaches. */
 async function beside(
   desktop: Launcher,
-  more: { name?: string; takes?: number } = { name: "dev box" },
+  more: { name?: string; takes?: number; v?: number } = { name: "dev box" },
 ) {
   const [here, there] = [await serve(), await serve()];
   there.admit(PASS);
@@ -478,6 +486,34 @@ test("says that a computer is lost, and is back with it", async ({ desktop }) =>
     .poll(() => secondTitle(running.app), { timeout: 15_000 })
     .toBe("dev box (ssh my-dev-box). Ctrl+Alt+2");
   expect(await other.evaluate(async () => (await fetch("/v1/state")).status)).toBe(200);
+});
+
+test("opens another computer's Bazhen one version newer, and says that the app is older than one two newer", async ({
+  desktop,
+}) => {
+  const { there, running } = await beside(desktop, { name: "dev box", v: VERSION + 1 });
+  await add(running);
+  const other = await otherPage(running);
+  await expect.poll(() => texts(other, "h1")).toEqual(["Stand-in"]);
+  expect(JSON.parse(desktop.toldOthers().split("\n")[0] ?? "")).toMatchObject({ v: VERSION });
+
+  const newest = { daemonId: ID, name: "dev box", port: portOf(there), pass: PASS, v: VERSION + 2 };
+  desktop.other("my-dev-box", { ...newest, isGone: true });
+  await expect.poll(() => secondTitle(running.app)).toContain("can't be reached");
+  desktop.other("my-dev-box", newest);
+  const notice = await noticeOf(running.app, "dev box can't be opened.");
+  const words = "This app is older than Bazhen on dev box. Update the app.";
+  expect(await texts(notice, "p")).toEqual([words]);
+
+  // Nor is one added.
+  desktop.other("my-mac", { ...newest, daemonId: `host_${"2".repeat(32)}`, name: "Mac" });
+  await press(await strip(running.app), "Add a computer");
+  const at = await form(running.app);
+  await write(at, SSH, "my-mac");
+  await press(at, "Add");
+  await expect
+    .poll(() => texts(at, "[role=status]"))
+    .toEqual(["This app is older than Bazhen on my-mac. Update the app."]);
 });
 
 test("tells that this app was removed there, and adds the computer again", async ({ desktop }) => {

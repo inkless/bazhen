@@ -19,16 +19,21 @@ const greets = (fields: object = {}) =>
 const gives = (pass: unknown = PASS) => line({ v: 1, pass: { pass, expiresInMs: 600_000 } });
 const refuses = (message: unknown, v = 1) => line({ v, refused: { code: "revoked", message } });
 
-const GREETED: Said = { kind: "greeting", greeting: { daemonId: ID, port: 7900, name: null } };
+const settledOn = (speaks: number): Said => ({
+  kind: "greeting",
+  greeting: { daemonId: ID, port: 7900, name: null, speaks },
+});
+const GREETED = settledOn(1);
 const GIVEN: Said = { kind: "pass", pass: PASS };
 const UNREADABLE: Said = { kind: "unreadable" };
 
 const bytes = (text: string) => new TextEncoder().encode(text);
-/** What is understood of `parts`, each of which comes in one read. */
-const read = (...parts: string[]) => {
-  const take = reader(() => 0);
+/** What an app of version `own` understands of `parts`, each of which comes in one read. */
+const readAs = (own: number | undefined, ...parts: string[]) => {
+  const take = reader(() => 0, own);
   return parts.flatMap((part) => take(bytes(part)));
 };
+const read = (...parts: string[]) => readAs(undefined, ...parts);
 
 describe("the lines of another computer's Bazhen", () => {
   it("say who it is and give passes, among what a login there prints", () => {
@@ -39,7 +44,7 @@ describe("the lines of another computer's Bazhen", () => {
       gives(),
       gives(),
     );
-    const greeting = { daemonId: ID, port: 7900, name: "Mac" };
+    const greeting = { daemonId: ID, port: 7900, name: "Mac", speaks: 1 };
     expect(said).toEqual([{ kind: "greeting", greeting }, GIVEN, GIVEN]);
   });
 
@@ -71,6 +76,9 @@ describe("the lines of another computer's Bazhen", () => {
     ["a list", "bazhen-remote {}\n"],
     ["no version", line({ greeting: { daemonId: ID, port: 7900 } })],
     ["a version in words", line({ v: "1", greeting: { daemonId: ID, port: 7900 } })],
+    ["version 0", line({ v: 0, greeting: { daemonId: ID, port: 7900 } })],
+    ["a version below", line({ v: -1, greeting: { daemonId: ID, port: 7900 } })],
+    ["half a version", line({ v: 1.5, greeting: { daemonId: ID, port: 7900 } })],
     ["a greeting that is none", line({ v: 1, greeting: "hello" })],
     ["a greeting that is null", line({ v: 1, greeting: null })],
     ["an id of another kind", greets({ daemonId: "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d" })],
@@ -151,10 +159,22 @@ describe("the lines of another computer's Bazhen", () => {
   });
 
   it("tell which side is to be updated", () => {
-    const says = [2, 0].map((v) => line({ v, greeting: { daemonId: ID, port: 7900 } }));
-    expect(says.map((said) => read(said, greets()))).toEqual([
+    const says = [7, 3].map((v) => line({ v, greeting: { daemonId: ID, port: 7900 } }));
+    expect(says.map((said) => readAs(5, said, greets()))).toEqual([
       [{ kind: "version", older: "app" }],
       [{ kind: "version", older: "bazhen" }],
+    ]);
+  });
+
+  it("are read from a Bazhen one version apart, and settle on the lower", () => {
+    const says = [4, 5, 6].map((v) => [
+      line({ v, greeting: { daemonId: ID, port: 7900 } }),
+      line({ v: Math.min(v, 5), pass: { pass: PASS, expiresInMs: 600_000 } }),
+    ]);
+    expect(says.map((said) => readAs(5, ...said))).toEqual([
+      [settledOn(4), GIVEN],
+      [settledOn(5), GIVEN],
+      [settledOn(5), GIVEN],
     ]);
   });
 
@@ -198,10 +218,10 @@ describe("a line to show", () => {
 
 describe("the app's line", () => {
   it("names the app in one line, as the command takes it", () => {
-    const said = asks("0".repeat(32), `PC\n${"a".repeat(80)}`);
+    const said = asks(4, "0".repeat(32), `PC\n${"a".repeat(80)}`);
     expect(said.endsWith("\n")).toBe(true);
     expect(JSON.parse(said)).toEqual({
-      v: 1,
+      v: 4,
       id: "0".repeat(32),
       name: `PC ${"a".repeat(60)}…`,
     });
