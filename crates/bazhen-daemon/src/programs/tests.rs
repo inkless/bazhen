@@ -60,7 +60,6 @@ impl Fixture {
                     .iter()
                     .map(|(name, value)| ((*name).into(), (*value).into()))
                     .collect(),
-                origin: Some("https://bazhen.example.com".to_owned()),
                 tracker: TaskTracker::new(),
                 stop: CancellationToken::new(),
             },
@@ -442,10 +441,7 @@ fn a_try_gives_the_alert_a_sample_and_another_program_no_input() {
     );
     assert_eq!(
         [w.confirm_and_try("notify"), w.confirm_and_try("other")].map(|ran| ran.stdout),
-        [
-            "Bazhen\nThis is a test alert\nhttps://bazhen.example.com/needs-you\n".to_owned(),
-            String::new(),
-        ]
+        ["Bazhen\nThis is a test alert\n".to_owned(), String::new(),]
     );
 }
 

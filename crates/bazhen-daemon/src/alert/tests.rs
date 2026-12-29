@@ -12,7 +12,6 @@ use super::*;
 use crate::testing::{TempDir, paused, runtime};
 
 const AGENT: &str = "agent_01900000000070008000000000000001";
-const ORIGIN: &str = "https://bazhen.example.com";
 
 fn request(event: u64) -> Unanswered {
     Unanswered {
@@ -118,7 +117,7 @@ fn a_request_goes_with_three_failed_runs_and_is_then_given_up_on_alone() {
 }
 
 #[test]
-fn gives_the_script_the_project_the_kind_and_a_link_to_the_card_or_to_the_list_for_several() {
+fn gives_the_script_the_project_and_the_kind_or_how_many_there_are_and_no_link() {
     let now = Instant::now() + SETTLES;
     let mut waiting = waiting(&[1, 2], now);
     let in_none = Unanswered {
@@ -131,25 +130,18 @@ fn gives_the_script_the_project_the_kind_and_a_link_to_the_card_or_to_the_list_f
         ..request(4)
     };
     waiting.look(vec![request(1), request(2), in_none, odd], 4, 0, now);
-    let id = |event: u64| request(event).id.as_str().to_owned();
     assert_eq!(
         [
-            waiting.words(&[1], Some(ORIGIN)),
-            waiting.words(&[1, 2], Some(ORIGIN)),
-            waiting.words(&[3], None),
-            waiting.words(&[4], Some(ORIGIN)),
+            waiting.words(&[1]),
+            waiting.words(&[1, 2]),
+            waiting.words(&[3]),
+            waiting.words(&[4]),
         ],
         [
-            format!(
-                "proj\nA tool call needs your approval\n{ORIGIN}/needs-you#{}\n",
-                id(1)
-            ),
-            format!("Bazhen\n2 requests need you\n{ORIGIN}/needs-you\n"),
-            "Bazhen\nThe agent asks you a question\n\n".to_owned(),
-            format!(
-                "proj\nA tool call needs your approval\n{ORIGIN}/needs-you#{}\n",
-                id(4)
-            ),
+            "proj\nA tool call needs your approval\n",
+            "Bazhen\n2 requests need you\n",
+            "Bazhen\nThe agent asks you a question\n",
+            "proj\nA tool call needs your approval\n",
         ]
     );
 }
@@ -157,16 +149,8 @@ fn gives_the_script_the_project_the_kind_and_a_link_to_the_card_or_to_the_list_f
 #[test]
 fn the_sample_alert_says_it_is_a_test_and_no_other_program_is_given_one() {
     assert_eq!(
-        [
-            sample("notify", Some(ORIGIN)),
-            sample("notify", None),
-            sample("backup", Some(ORIGIN)),
-        ],
-        [
-            format!("Bazhen\nThis is a test alert\n{ORIGIN}/needs-you\n"),
-            "Bazhen\nThis is a test alert\n\n".to_owned(),
-            String::new(),
-        ]
+        [sample("notify"), sample("backup")],
+        ["Bazhen\nThis is a test alert\n", ""]
     );
 }
 
@@ -277,7 +261,6 @@ impl Followed {
                 self.store.clone(),
                 Arc::clone(&self.presence),
                 Arc::clone(fake) as Arc<dyn Tell>,
-                Some(ORIGIN.to_owned()),
                 self.stop.clone(),
             ),
             self.rt.handle(),

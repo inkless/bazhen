@@ -1,7 +1,7 @@
 //! The human's own script, run when something needs them and no dashboard is in sight: the program
-//! they confirmed under the name [`PROGRAM`]. It is given three lines on its stdin: whose request
-//! it is, what kind, and a link that opens it. What it sends passes through others and shows on a
-//! locked phone, so no word of an agent's is among them.
+//! they confirmed under the name [`PROGRAM`]. It is given two lines on its stdin: whose request it
+//! is, and what kind. What it sends passes through others and shows on a locked phone, so no word of
+//! an agent's is among them.
 //!
 //! Nothing is kept across a restart: a daemon that starts looks back [`LOOK_BACK`], so it may tell
 //! of a request a second time rather than not at all.
@@ -174,8 +174,8 @@ impl Waiting {
             .collect()
     }
 
-    /// What the script is given for `told`, its link under `origin` if there is one.
-    fn words(&self, told: &[u64], origin: Option<&str>) -> String {
+    /// What the script is given for `told`.
+    fn words(&self, told: &[u64]) -> String {
         let one = match told {
             [event] => self.waits.get(event),
             _ => None,
@@ -184,10 +184,8 @@ impl Waiting {
             Some(Waits { request, .. }) => lines(
                 &request.project.as_deref().map_or_else(String::new, shown),
                 says(Some(&request.kind)),
-                origin,
-                &format!("#{}", request.id.as_str()),
             ),
-            None => lines("", &format!("{} requests need you", told.len()), origin, ""),
+            None => lines("", &format!("{} requests need you", told.len())),
         }
     }
 
@@ -208,21 +206,17 @@ impl Waiting {
     }
 }
 
-/// The three lines the script is given: `who`, or `Bazhen` for nobody; `what`; and the link to
-/// `fragment` of what needs the human under `origin`, empty without one.
-fn lines(who: &str, what: &str, origin: Option<&str>, fragment: &str) -> String {
+/// The two lines the script is given: `who`, or `Bazhen` for nobody, and `what`.
+fn lines(who: &str, what: &str) -> String {
     let who = if who.is_empty() { "Bazhen" } else { who };
-    let link = origin.map_or_else(String::new, |origin| {
-        format!("{origin}/needs-you{fragment}")
-    });
-    format!("{who}\n{what}\n{link}\n")
+    format!("{who}\n{what}\n")
 }
 
 /// What a Try of the program `name` is given: an alert that says it is a test, or nothing for a
 /// program that isn't the alert.
-pub(crate) fn sample(name: &str, origin: Option<&str>) -> String {
+pub(crate) fn sample(name: &str) -> String {
     if name == PROGRAM {
-        lines("", "This is a test alert", origin, "")
+        lines("", "This is a test alert")
     } else {
         String::new()
     }
@@ -257,14 +251,13 @@ pub(crate) async fn follow(
     store: Writer,
     presence: Arc<Presence>,
     tell: Arc<dyn Tell>,
-    origin: Option<String>,
     stop: CancellationToken,
 ) {
-    let watched = following(&store, &presence, &*tell, origin.as_deref());
+    let watched = following(&store, &presence, &*tell);
     stop.run_until_cancelled(watched).await;
 }
 
-async fn following(store: &Writer, presence: &Presence, tell: &dyn Tell, origin: Option<&str>) {
+async fn following(store: &Writer, presence: &Presence, tell: &dyn Tell) {
     let mut committed = store.committed();
     let since_ms = jiff::Timestamp::now().as_millisecond()
         - i64::try_from(LOOK_BACK.as_millis()).unwrap_or(i64::MAX);
@@ -292,7 +285,7 @@ async fn following(store: &Writer, presence: &Presence, tell: &dyn Tell, origin:
                 let due = waiting.due(presence.seen(now), now);
                 if !due.is_empty() {
                     match held {
-                        Some(held) => run(&mut waiting, &due, store, tell, held, origin).await,
+                        Some(held) => run(&mut waiting, &due, store, tell, held).await,
                         // Getting it may take as long as a Try: what is due is looked at again.
                         None => turn = Some(tell.turn().await),
                     }
@@ -317,16 +310,9 @@ async fn following(store: &Writer, presence: &Presence, tell: &dyn Tell, origin:
 }
 
 /// Tells of `due` in this `turn`, and takes in how that ended.
-async fn run(
-    waiting: &mut Waiting,
-    due: &[u64],
-    store: &Writer,
-    tell: &dyn Tell,
-    turn: Turn,
-    origin: Option<&str>,
-) {
+async fn run(waiting: &mut Waiting, due: &[u64], store: &Writer, tell: &dyn Tell, turn: Turn) {
     let started = Instant::now();
-    let how = match tell.tell(&waiting.words(due, origin), turn).await {
+    let how = match tell.tell(&waiting.words(due), turn).await {
         Ran::Off => return waiting.told(due),
         Ran::Sent => {
             waiting.next = started + APART;

@@ -360,11 +360,10 @@ fn a_phone_is_told_of_a_confirmation_alone_and_dismisses_it_but_only_the_owner_o
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn a_request_with_no_page_open_runs_the_confirmed_notify_with_its_project_and_a_link_to_it() {
+fn a_request_with_no_page_open_runs_the_confirmed_notify_with_its_project_and_its_kind() {
     bazhen_test_signal::require_sandbox().unwrap();
     let model = FakeAnthropic::start().unwrap();
-    let toml = format!("[web]\nexternal_origins = [\"https://bazhen.example.com\"]\n{CONFIG}");
-    let daemon = Daemon::configured_with(&[("ANTHROPIC_BASE_URL", model.url())], &toml).unwrap();
+    let daemon = Daemon::configured_with(&[("ANTHROPIC_BASE_URL", model.url())], CONFIG).unwrap();
     let run = || -> Res<_> {
         write(&daemon, "#!/bin/sh\ncat >> \"$HOME/alerted\"\n")?;
         let phone = daemon.pair_browser("Phone", &daemon.url())?;
@@ -384,23 +383,13 @@ fn a_request_with_no_page_open_runs_the_confirmed_notify_with_its_project_and_a_
         })?;
         let item = item.ok_or("no request")?;
         let given = || fs::read_to_string(&alerted).unwrap_or_default();
-        wait_within("the alert", ALERTED, || Ok(given().lines().count() >= 3))?;
+        wait_within("the alert", ALERTED, || Ok(given().lines().count() >= 2))?;
         daemon.answer(&item, "allow", "allow")?;
-        Ok((sample, given(), item.id))
+        Ok((sample, given()))
     };
-    let (sample, given, item) = daemon.explained(run()).unwrap();
-    assert_eq!(
-        sample,
-        "Bazhen\nThis is a test alert\nhttps://bazhen.example.com/needs-you\n"
-    );
-    assert_eq!(
-        given.lines().collect::<Vec<_>>(),
-        [
-            "lark".to_owned(),
-            "A tool call needs your approval".to_owned(),
-            format!("https://bazhen.example.com/needs-you#{item}")
-        ]
-    );
+    let (sample, given) = daemon.explained(run()).unwrap();
+    assert_eq!(sample, "Bazhen\nThis is a test alert\n");
+    assert_eq!(given, "lark\nA tool call needs your approval\n");
 }
 
 #[test]

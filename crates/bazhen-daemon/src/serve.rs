@@ -861,7 +861,6 @@ async fn run_on(
                 folder: Path::new(&startup.paths.data).join("programs"),
                 uid: startup.uid,
                 env: commands.env(),
-                origin: startup.external_origins.first().cloned(),
                 tracker: tracker.clone(),
                 stop: stop.clone(),
             },
@@ -1185,7 +1184,6 @@ async fn let_go(
             programs: Arc::clone(&shared.programs),
             store: store.clone(),
         }),
-        startup.external_origins.first().cloned(),
         shared.stop.token().clone(),
     ));
     tracker.spawn(crate::readiness::follow(

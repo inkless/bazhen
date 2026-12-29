@@ -45,12 +45,12 @@ latest. If you didn't make one, stop the program, then remove that device under 
 Confirm a program named `notify`, and Bazhen runs it when a request needs you and no Bazhen page is in
 sight. The script hands the alert to whatever service you use; Bazhen itself sends nothing.
 
-It gets three lines on its stdin: the project (or `Bazhen`), what is needed, and a link to the request.
+It gets two lines on its stdin: the project (or `Bazhen`), and what is needed. There is no third line with a
+link any more, so a script that still reads one gets nothing there.
 
 ```
 web
 A tool call needs your approval
-https://bazhen.example.com/needs-you#attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d
 ```
 
 A script that posts them, to save as `~/bin/notify`. Name the fields as your service does:
@@ -59,23 +59,19 @@ A script that posts them, to save as `~/bin/notify`. Name the fields as your ser
 #!/bin/sh
 read -r project
 read -r what
-read -r link
 curl --fail --silent --show-error --max-time 8 \
-  --form-string "title=$project" --form-string "message=$what" --form-string "url=$link" \
+  --form-string "title=$project" --form-string "message=$what" \
   https://push.example.com/send
 ```
 
 A script that must log in should read its key from a file only you can read: Settings shows the text you
 confirm.
 
-- **The link** starts with the first address in `web.external_origins`, so put the one your phone opens
-  first. With none set, the line is empty. The link holds no key: a browser that isn't paired gets the
-  pairing form.
 - **What it says** is only the project and the kind of request, never an agent's words, since it passes
   through a service and shows on a locked phone.
 - **When it runs:** at once if no page is in sight, else as soon as none is, or after the request has
   waited 5 minutes. Runs start at least a minute apart. What comes meanwhile goes in one alert, with the
-  number of requests and a link to the list. A request answered before then isn't in it.
+  number of requests. A request answered before then isn't in it.
 - **If it fails,** the request goes with the next run. After three failed runs Bazhen gives that request
   up, and a notice in Needs you says how the last one ended.
 - **After a restart** the daemon alerts again for what opened in the last 10 minutes and is still open.
