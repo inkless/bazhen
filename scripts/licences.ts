@@ -1,5 +1,5 @@
 // The licences of all that is in a release, for its `licences.txt`:
-// `node scripts/licences.ts <system> <pack> <file>` writes those of Bazhen, of the page in <pack>, of
+// `node scripts/licences.ts <system> <daemon> <file>` writes those of Bazhen, of the page in <daemon>, of
 // the crates in the programs for <system>, by the lockfile, and of Rust's own library. It stops at a
 // crate that brings no text. Which licences a crate may have is `make deny`'s to say.
 //
@@ -9,7 +9,7 @@ import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isMain } from "./is-main.ts";
-import { unpacked } from "./page-pack.ts";
+import { packsIn, unpacked } from "./page-pack.ts";
 import { LICENCES } from "./vite-plugins.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -151,8 +151,10 @@ function rustLicences(): string {
   return asText(readFileSync(join(root, "share/doc/rust/COPYRIGHT-library.html"), "utf8"));
 }
 
-/** The licences in the packed page: of its packages, icons and colours, then of its fonts. */
-function pageLicences(pack: Buffer): string {
+/** The licences in the page `daemon` carries: of its packages, icons and colours, then of its fonts. */
+function pageLicences(daemon: Buffer): string {
+  const [pack] = packsIn(daemon);
+  if (pack === undefined) throw new Error("The daemon carries no page.");
   const files = unpacked(pack);
   const own = files.get(LICENCES);
   const fonts = [...files].filter(([name]) => /^fonts\/.*\.txt$/.test(name));
@@ -165,23 +167,23 @@ function pageLicences(pack: Buffer): string {
 const part = (title: string, text: string) =>
   `${"=".repeat(80)}\n${title}\n${"=".repeat(80)}\n\n${text}\n`;
 
-function licences(system: string, pack: Buffer): string {
+function licences(system: string, daemon: Buffer): string {
   const ours = ["LICENSE-MIT", "LICENSE-APACHE"].map((file) =>
     readFileSync(join(ROOT, file), "utf8").trim(),
   );
   return [
     part("Bazhen, under either of these, as you choose", ours.join(RULE)),
-    part("What Bazhen's page is made with", pageLicences(pack)),
+    part("What Bazhen's page is made with", pageLicences(daemon)),
     part("What Bazhen's programs are made with", listed(crateLicences(system))),
     part("Rust's own library, which is in each program", rustLicences()),
   ].join("\n");
 }
 
 if (isMain(import.meta)) {
-  const [system, pack, to, ...more] = process.argv.slice(2);
-  if (system === undefined || pack === undefined || to === undefined || more.length > 0) {
-    console.error("usage: node scripts/licences.ts <system> <pack> <file>");
+  const [system, daemon, to, ...more] = process.argv.slice(2);
+  if (system === undefined || daemon === undefined || to === undefined || more.length > 0) {
+    console.error("usage: node scripts/licences.ts <system> <daemon> <file>");
     process.exit(2);
   }
-  writeFileSync(to, licences(system, readFileSync(pack)));
+  writeFileSync(to, licences(system, readFileSync(daemon)));
 }

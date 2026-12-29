@@ -15,6 +15,8 @@ function put(file: string, text: string): void {
   writeFileSync(join(scratch, file), text);
 }
 
+const said = () => packageLicence(scratch).catch((error: unknown) => String(error));
+
 const made = (licence: string | undefined) =>
   JSON.stringify({ name: "a", version: "1.2.3", license: licence });
 
@@ -28,9 +30,9 @@ it("gives a package's name, licence and every text it brings", async () => {
 
 it("stops at a package whose licence isn't allowed, or that names none", async () => {
   put("package.json", made("GPL-3.0-only"));
-  await expect(packageLicence(scratch)).rejects.toThrow("a 1.2.3 is under GPL-3.0-only, which");
+  expect(await said()).toContain("a 1.2.3 is under GPL-3.0-only, which");
   put("package.json", made(undefined));
-  await expect(packageLicence(scratch)).rejects.toThrow("a 1.2.3 names no licence");
+  expect(await said()).toContain("a 1.2.3 names no licence");
 });
 
 it("gives the licences of the icons and of each theme, and stops at a theme with none", async () => {

@@ -4,6 +4,8 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { isMain } from "./is-main.ts";
 
 export const PROTOCOL_FILE = "crates/bazhen-holder-proto/src/version.rs";
 
@@ -55,4 +57,10 @@ export function holderMajorFailures(root: string): string[] {
   const now = protocolVersion(readFileSync(join(root, PROTOCOL_FILE), "utf8"));
   const then = protocolVersion(git("show", `${tag}:${PROTOCOL_FILE}`));
   return [majorFailure(now, then, tag) ?? []].flat();
+}
+
+if (isMain(import.meta)) {
+  const failures = holderMajorFailures(fileURLToPath(new URL("..", import.meta.url)));
+  for (const failure of failures) console.error(failure);
+  process.exitCode = failures.length;
 }
