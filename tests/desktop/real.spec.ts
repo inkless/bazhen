@@ -24,28 +24,34 @@ const PROGRAMS: Readonly<Record<string, string>> = {
   "bazhen-holder": "release-holder/bazhen-holder",
 };
 
-/** What an agent runs in place of Claude Code: it keeps the environment it has. */
+/** What an agent runs in place of Claude Code: it writes down the environment and the files it has. */
 const CLAUDE = `#!/bin/sh
 case "\${1-}" in --version) echo "2.1.400 (Claude Code)"; exit 0 ;; esac
+ls -l /proc/$$/fd > "$HOME/agent-files"
 env > "$HOME/agent-env.new" && mv "$HOME/agent-env.new" "$HOME/agent-env"
 exec sleep 600
 `;
 
-/** The programs of Bazhen that run from the folder \`home\`, or from the copies a daemon made there. */
-function running(home: string, name = ""): string[] {
-  return readdirSync("/proc")
-    .filter((pid) => /^\d+$/.test(pid))
-    .map((pid) => {
-      try {
-        return readlinkSync(`/proc/${pid}/exe`);
-      } catch {
-        // It ended meanwhile.
-        return "";
-      }
-    })
-    .filter((exe) => exe.startsWith(`${home}/`) && /\/bazhen[^/]*( \(deleted\))?$/.test(exe))
-    .filter((exe) => exe.includes(name));
+/** Where the link at `path` leads; nowhere once what it was of has ended. */
+function leadsTo(path: string): string {
+  try {
+    return readlinkSync(path);
+  } catch {
+    return "";
+  }
 }
+
+/** The programs of Bazhen that run from the folder `home`, or from the copies a daemon made there. */
+const running = (home: string, name = "") =>
+  readdirSync("/proc")
+    .filter((pid) => /^\d+$/.test(pid))
+    .map((pid) => ({ pid, exe: leadsTo(`/proc/${pid}/exe`) }))
+    .filter(({ exe }) => exe.startsWith(`${home}/`) && !exe.includes("/bazhen-desktop/"))
+    .filter(({ exe }) => /\/bazhen[^/]*( \(deleted\))?$/.test(exe) && exe.includes(name));
+
+/** Those of `files`, each a path or a line that holds one, that only the app opens. */
+const theAppsFiles = (files: string[]) =>
+  files.filter((file) => /\/config\/Bazhen\/|\/bazhen-desktop\//.test(file));
 
 /** The person at this computer, whose app brings Bazhen's own programs along. */
 class Person {
@@ -124,17 +130,24 @@ class Person {
     };
   }
 
-  /** Ends all that they started. */
+  /** Has them end all that they started: what a terminal holds outlives a stop of Bazhen. */
   async leaves(): Promise<void> {
     if (!existsSync(this.#command)) return;
-    this.bazhen("agents", "close", "tried", "--confirm-busy");
-    for (const [, id = ""] of this.bazhen("shells", "--json").stdout.matchAll(
-      /"terminalId": *"([^"]+)"/g,
-    )) {
-      this.bazhen("shells", "close", id, "--confirm-busy");
+    for (const [kind, list] of Object.entries(this.#open())) {
+      for (const { id } of list) {
+        const closed = this.bazhen(kind, "close", id, "--confirm-busy");
+        expect(closed, closed.said).toMatchObject({ status: 0 });
+      }
     }
     this.bazhen("stop");
     await expect.poll(() => running(this.home), { timeout: 20_000 }).toEqual([]);
+  }
+
+  /** The agents and shells of a Bazhen that runs; none where it doesn't. */
+  #open(): Record<"agents" | "shells", { id: string }[]> {
+    if (this.bazhen("status").status !== 0) return { agents: [], shells: [] };
+    const { agents } = JSON.parse(this.bazhen("agents", "--json").stdout);
+    return { agents, shells: JSON.parse(this.bazhen("shells", "--json").stdout) };
   }
 }
 
@@ -172,6 +185,12 @@ test("@real sets up a Bazhen that works, and that stays as the app is taken away
   const ofTheApp = theApps(await app.evaluate(() => Object.keys(process.env)));
   expect(ofTheApp).not.toEqual([]);
 
+  const files = running(person.home).flatMap(({ pid }) =>
+    readdirSync(`/proc/${pid}/fd`).map((fd) => leadsTo(`/proc/${pid}/fd/${fd}`)),
+  );
+  expect(files).not.toEqual([]);
+  expect(theAppsFiles(files)).toEqual([]);
+
   await app.close();
   desktop.installer("remove");
   const opened = person.bazhen("shells", "open", "--json");
@@ -184,6 +203,8 @@ test("@real sets up a Bazhen that works, and that stays as the app is taken away
   expect(agents).toContain(`HOME=${person.home}`);
   expect(theApps(agents)).toEqual([]);
   expect(agents).not.toContain("DBUS_SESSION_BUS_ADDRESS=disabled:");
+  const its = readFileSync(join(person.home, "agent-files"), "utf8").split("\n");
+  expect(theAppsFiles(its)).toEqual([]);
 
   const doctor = person.bazhen("doctor");
   expect(doctor, doctor.said).toMatchObject({ status: 0 });

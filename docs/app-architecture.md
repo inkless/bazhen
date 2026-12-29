@@ -409,6 +409,9 @@ directories, `XDG_RUNTIME_DIR`, macOS's `TMPDIR`). So the app starts Bazhen with
   in `PATH`, `XDG_DATA_DIRS`, `LD_LIBRARY_PATH` and `GSETTINGS_SCHEMA_DIR`, and three more where they
   hold what Electron sets. `NODE_OPTIONS` and the other `CHROME_*` are the person's, and stay. All
   that starts afterwards starts from there.
+- It hands on none of the files the app has open, which Electron leaves to its children: its connection
+  to the screen, its caches and their locks (`bazhen_pid::keeps_only_its_own`). The daemon would hold
+  them long after the app is gone. `bazhen` itself has them for as long as the start takes.
 - The daemon's program asks the login shell (`crates/bazhen-daemon/src/env/login.rs`), and takes from
   its answer where Bazhen's home is and the daemon's own `BAZHEN_*` settings. A value that isn't a
   full path is refused, as in a terminal. The start leaves its terminal first, if it has one: a
