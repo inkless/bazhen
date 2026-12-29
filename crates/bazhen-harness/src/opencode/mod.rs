@@ -11,6 +11,7 @@ mod rules;
 #[cfg(test)]
 mod tests;
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use bazhen_opencode::{Ask, Looked, Plan};
@@ -24,9 +25,10 @@ use crate::js::Js;
 use crate::{
     ActivitySource, AgentRef, Answer, BoxFuture, Capabilities, ChannelPort, Delivery, Evidence,
     Gate, Harness, HarnessActivity, HarnessDeps, HarnessDoctor, Held, HookOutput, IngestContext,
-    Ingested, Keyed, LaunchError, LaunchRequest, LaunchSpec, LauncherFile, Listen, MailRefusal,
-    Model, Observed, Origin, Outgoing, PastSession, Pending, PushPort, Pushed, ReadySource, Reply,
-    Report, Resolution, RunPort, Session, SessionRef, ToolKey, Waiting, own_program,
+    Ingested, Keyed, LaunchError, LaunchRequest, LaunchSpec, LauncherFile, Listen, Lookup,
+    MailRefusal, Model, Observed, Origin, Outgoing, PastSession, Pending, PushPort, Pushed,
+    ReadySource, Reply, Report, Resolution, RunPort, Session, SessionRef, ToolKey, Waiting,
+    own_program, there,
 };
 
 /// What an agent on opencode is told beside its instructions.
@@ -49,6 +51,7 @@ pub(crate) struct Opencode {
     new_session_id: Box<dyn Fn() -> String + Send + Sync>,
     /// The `bazhen` that is the starter.
     cli: Option<String>,
+    real_path: Arc<Lookup>,
     hook: String,
     /// The file opencode's servers start under the lock of, in the folder of its database: every
     /// Bazhen on that database takes the same one.
@@ -77,17 +80,20 @@ impl Opencode {
         Self {
             new_session_id,
             cli: deps.agent_cli.clone(),
+            real_path: Arc::clone(&deps.real_path),
             hook: deps.hook_command.clone(),
             lock: format!("{data}/opencode/bazhen-start.lock"),
         }
     }
 
     fn starter(&self) -> Result<String, LaunchError> {
-        self.cli.clone().ok_or_else(|| {
+        let cli = self.cli.as_deref().ok_or_else(|| {
             LaunchError::Unavailable(
                 "there is no `bazhen` beside the daemon to run opencode".into(),
             )
-        })
+        })?;
+        there(&*self.real_path, cli)?;
+        Ok(cli.to_owned())
     }
 
     /// The start of `request` on `session`, which is there already where it is a `resume`.

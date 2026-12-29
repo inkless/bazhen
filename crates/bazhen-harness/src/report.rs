@@ -235,6 +235,11 @@ pub enum Observed {
     /// The server unloaded the session, so its facts stop until [`crate::Session::reload`] picks
     /// it up again.
     Unloaded,
+    /// The server couldn't start the agent's tools for the session, which goes on without them: why,
+    /// when it says.
+    ToolsFailed {
+        why: Option<String>,
+    },
     /// The new connection picked the session up again ([`crate::Session::connected`]), and never
     /// one it failed to: the requests the server sends for it come again, so one asked on an
     /// earlier connection that doesn't was lost with the server that held it.
@@ -379,6 +384,7 @@ impl std::fmt::Debug for Observed {
             Self::AccountLimits(value) => f.debug_tuple("AccountLimits").field(value).finish(),
             Self::Unloaded => f.write_str("Unloaded"),
             Self::Resumed => f.write_str("Resumed"),
+            Self::ToolsFailed { why } => f.debug_struct("ToolsFailed").field("why", why).finish(),
             Self::SessionAnnounced { session } => write!(f, "SessionAnnounced({session:?})"),
             Self::ToolStarted { key, use_id } => f
                 .debug_struct("ToolStarted")

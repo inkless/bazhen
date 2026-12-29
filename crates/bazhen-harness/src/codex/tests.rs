@@ -2478,7 +2478,9 @@ fn started(spec: Result<LaunchSpec, LaunchError>) -> Value {
             };
             json!({ "refused": kind })
         }
-        Err(LaunchError::Refused(detail)) => json!({ "refused": detail }),
+        Err(LaunchError::Refused(detail) | LaunchError::Missing(detail)) => {
+            json!({ "refused": detail })
+        }
     }
 }
 
@@ -3636,6 +3638,79 @@ fn refuses_to_launch_resume_or_fork_in_a_mode_codex_has_none_of_asking_its_serve
     }
 }
 
+/// As Codex 0.180.0 told it of a server whose command isn't there.
+#[test]
+fn tells_why_a_threads_own_tools_didnt_start_before_an_agent_is_on_it_too() {
+    let said = |name: &str, status: &str, error: Value| {
+        json!({
+            "threadId": THREAD, "name": name, "environmentId": null, "status": status,
+            "durationMs": 31, "error": error, "failureReason": null,
+        })
+    };
+    let why = "MCP client for `bazhen` failed to start: MCP startup failed: No such file or \
+               directory (os error 2)";
+    let codex = harness();
+    for bound in [Some(agent()), None] {
+        let told = |params: &Value| {
+            let params = params.to_string();
+            let report = Report::Notification {
+                method: "mcpServer/startupStatus/updated",
+                params: params.as_bytes(),
+            };
+            let context = IngestContext {
+                agent: bound.as_ref(),
+                offered: &[],
+                session: None,
+                elsewhere: false,
+                launcher: None,
+            };
+            codex.ingest(report, &context).observed
+        };
+        let failed = |why: Option<&str>| {
+            let why = why.map(str::to_owned);
+            vec![on(THREAD, Observed::ToolsFailed { why })]
+        };
+        assert_eq!(
+            told(&said("bazhen", "failed", json!(why))),
+            failed(Some(why))
+        );
+        assert_eq!(told(&said("bazhen", "failed", Value::Null)), failed(None));
+        assert_eq!(told(&said("bazhen", "ready", Value::Null)), []);
+        assert_eq!(told(&said("other", "failed", json!(why))), []);
+    }
+}
+
+#[test]
+fn refuses_a_start_whose_tool_server_isnt_there_by_its_path_asking_codex_nothing() {
+    let session = ExternalRef {
+        environment_id: EnvironmentId::parse("env_01900000000070008000000000000001").unwrap(),
+        kind: ExternalRefKind::CodexThread,
+        id: "old".to_owned(),
+    };
+    let codex = Codex::on(launch::Starts {
+        home: home(),
+        socket: Some("/run/b.sock".to_owned()),
+        cli: Some("/gone/bazhen".to_owned()),
+    });
+    let server = Server::new(fixture("starts.json")[0]["answers"].clone());
+    let request = LaunchRequest {
+        agent: Some(agent()),
+        ..launch_request(&json!({}))
+    };
+    let answers = [
+        ready(codex.launch(&request, Some(&server))),
+        ready(codex.resume(&request, &session, Some(&server)).unwrap()),
+        ready(codex.fork(&request, "old", Some(&server))),
+    ];
+    for answer in answers {
+        let Err(LaunchError::Missing(why)) = answer else {
+            panic!("started without its tools: {answer:?}");
+        };
+        assert!(why.starts_with("/gone/bazhen isn't there"), "{why}");
+    }
+    assert_eq!(server.sent(), json!([]));
+}
+
 #[test]
 fn lists_the_shown_threads_its_folder_ran_newest_first_titled_by_their_names() {
     let thread = |id: &str, extra: Value| {
@@ -3759,8 +3834,10 @@ fn started_with(codex: &Codex, request: &LaunchRequest) -> (Value, Vec<String>) 
 
 /// A Codex on the daemon's socket, with `cli` to serve its agents' tools.
 fn serving(cli: Option<&str>) -> Codex {
+    let there = cli.map(str::to_owned);
+    let real_path = move |path: &str| there.clone().filter(|there| there == path);
     let starts = launch::Starts {
-        home: home(),
+        home: Home::new(HOME.to_owned(), Arc::new(real_path)),
         socket: Some("/run/b.sock".to_owned()),
         cli: cli.map(str::to_owned),
     };

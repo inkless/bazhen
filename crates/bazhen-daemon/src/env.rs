@@ -6,7 +6,8 @@ pub(crate) mod login;
 
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 use bazhen_harness::BoxFuture;
 use bazhen_protocol::daemon::StartedInside;
@@ -513,6 +514,11 @@ pub(crate) trait Asks: Send + Sync {
         rules: &'a EnvRules,
     ) -> BoxFuture<'a, Answered>;
 
+    /// The program the shell is to run, where it isn't there, so that no shell can answer.
+    fn missing(&self) -> Option<PathBuf> {
+        None
+    }
+
     /// What it would be asked with, asking nothing.
     fn terminal<'a>(
         &'a self,
@@ -522,12 +528,40 @@ pub(crate) trait Asks: Send + Sync {
     ) -> BoxFuture<'a, Terminal>;
 }
 
-/// This machine's login shell, which runs `printer`.
+/// This machine's login shell, which runs the daemon's own program to print what it has.
+#[derive(Debug)]
 pub(crate) struct Here {
-    pub(crate) printer: PathBuf,
+    /// The program as it was started, whose folder may be gone by the time a shell is asked again.
+    started: PathBuf,
+    /// The copy of it that is kept, once it is made.
+    kept: OnceLock<PathBuf>,
+}
+
+impl Here {
+    pub(crate) fn new(started: PathBuf) -> Self {
+        Self {
+            started,
+            kept: OnceLock::new(),
+        }
+    }
+
+    /// Has each shell asked from now on run `copy`.
+    pub(crate) fn run_kept(&self, copy: PathBuf) {
+        // A start keeps one copy.
+        let _ = self.kept.set(copy);
+    }
+
+    fn printer(&self) -> &Path {
+        self.kept.get().unwrap_or(&self.started)
+    }
 }
 
 impl Asks for Here {
+    fn missing(&self) -> Option<PathBuf> {
+        let printer = self.printer();
+        (!printer.is_file()).then(|| printer.to_owned())
+    }
+
     fn ask<'a>(
         &'a self,
         starter: &'a Env,
@@ -536,7 +570,7 @@ impl Asks for Here {
     ) -> BoxFuture<'a, Answered> {
         Box::pin(async move {
             let Terminal { shell, base } = self.terminal(starter, whence, rules).await;
-            let answered = login::ask(&shell, &base, &self.printer, login::LIMIT).await;
+            let answered = login::ask(&shell, &base, self.printer(), login::LIMIT).await;
             Answered {
                 shell,
                 base,
@@ -1126,5 +1160,23 @@ pub(crate) mod tests {
                 ("BAZHEN_HOME", "/b")
             ])
         );
+    }
+
+    #[test]
+    fn has_a_shell_run_the_kept_copy_and_says_which_program_is_missing() {
+        let dir = crate::testing::TempDir::new("here");
+        let (started, kept) = (dir.path().join("started"), dir.path().join("kept"));
+        for file in [&started, &kept] {
+            std::fs::write(file, "").unwrap();
+        }
+        let here = Here::new(started.clone());
+        let mut seen = vec![here.missing()];
+        std::fs::remove_file(&started).unwrap();
+        seen.push(here.missing());
+        here.run_kept(kept.clone());
+        seen.push(here.missing());
+        std::fs::remove_file(&kept).unwrap();
+        seen.push(here.missing());
+        assert_eq!(seen, [None, Some(started), None, Some(kept)]);
     }
 }

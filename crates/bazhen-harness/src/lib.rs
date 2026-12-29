@@ -696,8 +696,20 @@ pub struct HarnessDeps {
     /// doesn't exist: a harness's server may name the same directory by another path.
     pub real_path: Arc<Lookup>,
     /// The `bazhen` built with this daemon, which speaks its protocol, for a harness to run as its
-    /// agents' tool server; none when none is built beside it.
+    /// agents' tool server; none when none is built beside it. An install that lacks it gives the
+    /// path where it should be.
     pub agent_cli: Option<String>,
+}
+
+/// Refuses what needs `cli`, the `bazhen` agents are given, where that file isn't there: a terminal
+/// would say that its holder failed, and Codex nothing at all.
+pub(crate) fn there(real_path: &Lookup, cli: &str) -> Result<(), LaunchError> {
+    match real_path(cli) {
+        Some(_) => Ok(()),
+        None => Err(LaunchError::Missing(format!(
+            "{cli} isn't there, which Bazhen runs for its agents"
+        ))),
+    }
 }
 
 impl fmt::Debug for HarnessDeps {

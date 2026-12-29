@@ -3,12 +3,14 @@
 //! of a program that isn't there, which in an install is never to be built.
 
 use std::fs;
-use std::os::unix::fs::MetadataExt as _;
+use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 
+use bazhen_protocol::agents::LaunchAgentResponse;
+use bazhen_testkit::fake_responses::FakeResponses;
 use serde_json::json;
 
-use crate::support::{Daemon, Ran, Res, wait_until};
+use crate::support::{Daemon, Ran, Res, lay_flat, wait_until};
 
 /// The folder of root's that tests/page/owned-by-root.sh makes, which this test's user can't write.
 pub(super) fn roots() -> Res<PathBuf> {
@@ -190,4 +192,227 @@ fn goes_on_serving_its_page_shells_and_agents_once_its_folder_is_gone() {
     let hook = daemon.home.join("state/hook/bazhen-hook");
     let (agent, _) = daemon.program_reporting(&hook, &["sleep", "600"]).unwrap();
     daemon.agent_running(&agent).unwrap();
+}
+
+/// The program at the daemon's kept path for `name`, in the state folder.
+fn kept(daemon: &Daemon, name: &str) -> PathBuf {
+    let folder = name.strip_prefix("bazhen-").unwrap_or("cli");
+    daemon.home.join("state").join(folder).join(name)
+}
+
+/// Takes the install's folder away under the running daemon, and keeps its `bazhen` for the test to
+/// type, as a person has the newer one.
+fn takes_away(daemon: &mut Daemon, folder: &Path) -> Res<()> {
+    let typed = daemon.home.join("bazhen-kept");
+    fs::copy(folder.join("bazhen"), &typed)?;
+    fs::remove_dir_all(folder)?;
+    daemon.cli = typed;
+    Ok(())
+}
+
+/// Puts a stand-in for opencode on the daemon's PATH, whose server only writes down that it ran.
+fn stand_in_opencode(daemon: &Daemon) -> Res<()> {
+    let program = daemon.home.join("cli/opencode");
+    let served = daemon.home.join("opencode-served");
+    fs::write(
+        &program,
+        format!(
+            "#!/bin/sh\n[ \"$1\" = serve ] || exit 1\necho ran >> '{}'\nexec cat > /dev/null\n",
+            served.display()
+        ),
+    )?;
+    Ok(fs::set_permissions(
+        &program,
+        fs::Permissions::from_mode(0o755),
+    )?)
+}
+
+/// Starts an opencode agent keyed by `key`, whose starter gets as far as opencode's server.
+fn starts_opencode(daemon: &Daemon, key: &str) -> Res<()> {
+    let served = daemon.home.join("opencode-served");
+    let ran = || fs::read_to_string(&served).map_or(0, |text| text.lines().count());
+    let before = ran();
+    daemon.launch_agent_with(json!({ "idempotencyKey": key, "harness": "opencode" }))?;
+    wait_until("opencode's server to run", || Ok(ran() > before))
+}
+
+/// The answer to a paired page's Look again: its status and what it says.
+fn look_again(daemon: &Daemon) -> Res<(u16, String)> {
+    let url = daemon.url();
+    let page = daemon.pair_browser("Page", &url)?;
+    let headers = [("Origin", url.as_str()), ("authorization", page.as_str())];
+    let answer = daemon.browser("POST", "/v1/daemon/env/ask", &headers, None::<&()>)?;
+    Ok((answer.status, answer.text()))
+}
+
+/// That the agent's tools answer: they say which agent it is.
+fn tools_answer(daemon: &Daemon, model: &FakeResponses, agent: &LaunchAgentResponse) -> Res<()> {
+    let (said, asked) = daemon.called(model, agent, "agents_whoami")?;
+    if said.contains(agent.agent_id.as_str()) && !asked {
+        return Ok(());
+    }
+    Err(format!("{}'s tools: {said}, asked: {asked}", agent.agent_id).into())
+}
+
+/// Has `before`, an agent from before its folder went, and new ones, named after `key`, use what
+/// they run of Bazhen, and has the login shell asked again both ways.
+fn goes_on(
+    daemon: &Daemon,
+    model: &FakeResponses,
+    before: &LaunchAgentResponse,
+    key: &str,
+) -> Res<()> {
+    tools_answer(daemon, model, before)?;
+    tools_answer(
+        daemon,
+        model,
+        &daemon.launch_codex(&format!("{key}-codex"), None)?,
+    )?;
+    starts_opencode(daemon, &format!("{key}-opencode"))?;
+    let refreshed = daemon.bazhen(&["env", "refresh"])?;
+    let again = look_again(daemon)?;
+    if (refreshed.code, again.0) == (Some(0), 200) {
+        return Ok(());
+    }
+    Err(format!("env refresh: {refreshed:?}; Look again: {again:?}").into())
+}
+
+/// Stops Bazhen, and starts it from the install in `folder`: the agents' and the login shell's
+/// programs are that one's.
+fn starts_from(daemon: &mut Daemon, folder: &Path) -> Res<()> {
+    let stopped = daemon.bazhen(&["stop"])?;
+    if stopped.code != Some(0) {
+        return Err(format!("bazhen stop: {stopped:?}").into());
+    }
+    daemon.cli = folder.join("bazhen");
+    started(daemon)?;
+    for name in ["bazhen", "bazhen-daemon", "bazhen-hook"] {
+        let (ours, theirs) = (kept(daemon, name), fs::read(folder.join(name))?);
+        // The daemon's own is put there once it serves.
+        wait_until("the kept program to be the new one", || {
+            Ok(fs::read(&ours).is_ok_and(|bytes| bytes == theirs))
+        })?;
+    }
+    Ok(())
+}
+
+/// Removes the folder, as a package manager does that puts a newer one elsewhere, and starts from
+/// that one after.
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn goes_on_with_agents_tools_and_the_login_shell_once_its_folder_is_gone() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeResponses::start().unwrap();
+    let mut daemon = Daemon::installed_codex_on(&model).unwrap();
+    stand_in_opencode(&daemon).unwrap();
+    let run = |daemon: &mut Daemon| -> Res<()> {
+        started(daemon)?;
+        let before = daemon.launch_codex("before", None)?;
+        let folder = daemon.home.join("tools/bazhen");
+        takes_away(daemon, &folder)?;
+        goes_on(daemon, &model, &before, "gone")?;
+        let newer = daemon.home.join("tools/newer");
+        lay_flat(&newer, "newer")?;
+        starts_from(daemon, &newer)?;
+        goes_on(daemon, &model, &before, "newer")
+    };
+    let ran = run(&mut daemon);
+    daemon.explained(ran).unwrap();
+}
+
+/// Puts another build in the folder's place, as an unpacked archive does.
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn goes_on_with_its_own_build_once_another_is_in_its_folder_until_it_starts_from_that() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeResponses::start().unwrap();
+    let mut daemon = Daemon::installed_codex_on(&model).unwrap();
+    stand_in_opencode(&daemon).unwrap();
+    let run = |daemon: &mut Daemon| -> Res<_> {
+        started(daemon)?;
+        let before = daemon.launch_codex("before", None)?;
+        let folder = daemon.home.join("tools/bazhen");
+        let own = fs::read(folder.join("bazhen"))?;
+        fs::remove_dir_all(&folder)?;
+        lay_flat(&folder, "newer")?;
+        goes_on(daemon, &model, &before, "replaced")?;
+        let same = fs::read(kept(daemon, "bazhen"))? == own;
+        let told = daemon.bazhen(&["doctor"])?.stdout;
+        starts_from(daemon, &folder)?;
+        goes_on(daemon, &model, &before, "newer")?;
+        Ok((same, told, daemon.bazhen(&["doctor"])?.stdout))
+    };
+    let ran = run(&mut daemon);
+    let (same, told, after) = daemon.explained(ran).unwrap();
+    let restart = "another build of Bazhen than the daemon that runs";
+    assert!(same, "new agents got the build that isn't running");
+    assert!(told.contains(restart), "{told}");
+    assert!(!after.contains(restart), "{after}");
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn names_the_program_that_isnt_there_where_its_own_copy_is_gone_too() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeResponses::start().unwrap();
+    let mut daemon = Daemon::installed_codex_on(&model).unwrap();
+    stand_in_opencode(&daemon).unwrap();
+    let run = |daemon: &mut Daemon| -> Res<_> {
+        started(daemon)?;
+        let [cli, own] = ["bazhen", "bazhen-daemon"].map(|name| kept(daemon, name));
+        wait_until("the daemon's own copy", || Ok(own.exists()))?;
+        let folder = daemon.home.join("tools/bazhen");
+        takes_away(daemon, &folder)?;
+        for copy in [&cli, &own] {
+            fs::remove_dir_all(copy.parent().ok_or("a copy in no folder")?)?;
+        }
+        let refused = |harness: &str| {
+            let asked = json!({ "idempotencyKey": harness, "harness": harness });
+            match daemon.launch_agent_with(asked) {
+                Ok(launched) => format!("launched {launched:?}"),
+                Err(why) => why.to_string(),
+            }
+        };
+        let agents = ["codex", "opencode"].map(refused);
+        let refreshed = daemon.bazhen(&["env", "refresh"])?.out();
+        Ok((cli, own, agents, [refreshed, look_again(daemon)?.1]))
+    };
+    let ran = run(&mut daemon);
+    let (cli, own, agents, shells) = daemon.explained(ran).unwrap();
+    for (gone, said) in [(&cli, agents), (&own, shells)] {
+        let words = format!("{} isn't there", gone.display());
+        for said in said {
+            assert!(said.contains(&words), "{said}");
+        }
+    }
+}
+
+/// The copy an earlier start kept is of another build, which may not fit this daemon.
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn refuses_agents_that_run_bazhen_where_its_install_has_none_though_an_older_copy_is_there() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let (mut daemon, gone) = without("bazhen").unwrap();
+    stand_in_opencode(&daemon).unwrap();
+    let older = kept(&daemon, "bazhen");
+    fs::create_dir_all(older.parent().unwrap()).unwrap();
+    fs::copy(daemon.home.join("tools/bazhen/bazhen-daemon"), &older).unwrap();
+    let run = |daemon: &mut Daemon| -> Res<String> {
+        let typed = daemon.home.join("typed");
+        lay_flat(&typed, "")?;
+        daemon.cli = typed.join("bazhen");
+        // By its own program: `bazhen start` would start the daemon beside the one typed.
+        daemon.restart()?;
+        let asked = json!({ "idempotencyKey": "opencode", "harness": "opencode" });
+        Ok(match daemon.launch_agent_with(asked) {
+            Ok(launched) => format!("launched {launched:?}"),
+            Err(why) => why.to_string(),
+        })
+    };
+    let ran = run(&mut daemon);
+    let refused = daemon.explained(ran).unwrap();
+    assert!(
+        refused.contains(&format!("{} isn't there", gone.display())),
+        "{refused}"
+    );
 }

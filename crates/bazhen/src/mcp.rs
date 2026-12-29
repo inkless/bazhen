@@ -695,7 +695,9 @@ pub(crate) fn serve(p: &Parsed, socket: &paths::Socket, out: &mut Out) -> Exit {
 }
 
 impl Server {
-    /// The server `p` asks for on the daemon at `socket`, for the agent `agent` names.
+    /// The server `p` asks for on the daemon at `socket`, for the agent `agent` names. What `p` may
+    /// hold is only ever added to: Codex starts the server of a thread again with the arguments
+    /// the daemon gave when it loaded the thread, which may have been an older one.
     fn new(p: &Parsed, socket: &paths::Socket, agent: Option<&str>) -> Result<Self, String> {
         if let Some(other) = p.given().find(|&o| o != "permission-mode") {
             return Err(format!("mcp takes no --{other}"));

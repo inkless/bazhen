@@ -435,12 +435,17 @@ something else never keeps Bazhen from starting: who installed it is then not kn
 which holds other programs too, has no such file; there Cargo's list of what it installed
 (`.crates.toml`) says it.
 
-Holder and hook run from copies in the state folder, made at each start under the hash of what was
-copied. So root's files do as well as the person's own, and once the folder is replaced or taken away,
-terminals, shells and agents' reports go on. What runs `bazhen` or the daemon's program from the folder
-needs a restart of Bazhen from the new one: new opencode agents, a new Codex agent's tools,
-`bazhen env refresh` and Look again. Nobody checks who can write the folder: whoever can may replace the
-daemon itself.
+All that agents, terminals and the daemon itself run of Bazhen are copies in the state folder, made at
+each start under the hash of what was copied: the holder, the hook, `bazhen` for opencode agents and
+Codex's tools, and the daemon's own program, which the login shell runs for `bazhen env refresh` and Look
+again. All but the holder are run by a link that names the copy of the daemon that started last, in a
+checkout as well. So root's files do as well as the person's own, and once the folder is replaced or
+taken away, everything goes on as the build that runs, until Bazhen is started from the new one. An agent
+that lives through that start keeps the program it runs, and gets the new one when it is started again: so
+the arguments of `bazhen mcp` go on being taken from one version to the next. The build a link no longer
+names goes at the next start, once it is ten minutes old. What an agent types is the `bazhen` on its
+`PATH`, which none of this touches: `doctor` says to restart where that is another build than the daemon.
+Nobody checks who can write the folder: whoever can may replace the daemon itself.
 
 **The version** is `version` in the root `Cargo.toml`. Between releases it ends in `-dev`, and
 `make build-daemon-packed` adds the commit, `0.1.0-dev+52b92b426`, with `-dirty` where files were

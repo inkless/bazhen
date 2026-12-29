@@ -171,6 +171,9 @@ pub(super) fn thread_config(socket: &str) -> Vec<(&'static str, Setting)> {
 /// nothing until its first call.
 const SERVER_START_S: u64 = 30;
 
+/// What a thread's config names that server.
+pub(super) const TOOL_SERVER: &str = "bazhen";
+
 /// The MCP server a thread of `agent` runs its verbs through: `cli`, as `bazhen mcp`, reaching the
 /// daemon at `socket`. Codex runs it outside the thread's sandbox, which refuses the socket, and
 /// filters its environment, so the server is given both. The thread is offered the tools `mode`

@@ -285,6 +285,10 @@ impl Codex {
             .map(|message_id| on(&thread, Observed::MailTaken { message_id }))
             .into_iter()
             .collect();
+        // Told as the thread is loaded, which for a new agent is before it is bound to it.
+        if let Some(failed) = signals::read_tools_failed(method, params) {
+            out.push(on(&thread, failed));
+        }
         if !bound {
             t.forget(&thread);
             return out;

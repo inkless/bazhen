@@ -182,7 +182,7 @@ fn start_on_login(uid: u32, err: &mut dyn Write) -> Result<ExitCode, String> {
         .enable_all()
         .build()
         .map_err(|e| format!("bazhen can't start its runtime: {e}"))?
-        .block_on(on_login(std::env::vars_os().collect(), &Here { printer }));
+        .block_on(on_login(std::env::vars_os().collect(), &Here::new(printer)));
     let given = |name: &str| found.env.get(OsStr::new(name));
     let inputs = Inputs::of(None, uid, |name| given(name)?.to_str().map(str::to_owned));
     let settings = load_settings(&inputs, &|name| given(name).map(|v| as_node_reads(v)))

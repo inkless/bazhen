@@ -10,8 +10,9 @@ use bazhen_protocol::ids::AgentId;
 use bazhen_protocol::names::{Effort, LauncherName, ModelName, NameOrNone};
 
 use super::prompts::Composed;
-use super::{AgentError, Agents, Settled, Through, check_launcher_shown};
+use super::{AgentError, Agents, Settled, Through, check_launcher_shown, reader};
 use crate::failure::failure_detail;
+use crate::kept_program;
 use crate::launchers::Found;
 
 /// How many names a refusal lists of those there are.
@@ -187,7 +188,12 @@ impl Agents {
     }
 
     /// What `ask` finds on the computer of the launcher `found`. Nothing of it is logged.
-    async fn look(&self, found: &Found, ask: &Ask) -> Result<Looked, AgentError> {
+    async fn look(
+        &self,
+        found: &Found,
+        ask: &Ask,
+        by: Option<&AgentId>,
+    ) -> Result<Looked, AgentError> {
         let server = ServerId::of(ELSEWHERE, Some(found.name.clone()));
         let harness = self.harness_at(&server)?;
         let looked = harness.look(ask, self.deps.run.as_ref()).await;
@@ -197,6 +203,7 @@ impl Agents {
                 LaunchError::Refused(why) => {
                     format!("reached {name}, but {}", failure_detail(&why))
                 }
+                LaunchError::Missing(fact) => kept_program::missing(&fact, reader(by.is_none())),
                 LaunchError::Unavailable(why) | LaunchError::Unloading(why) => {
                     format!("couldn't reach {name}. {}", sentence(&failure_detail(&why)))
                 }
@@ -221,7 +228,7 @@ impl Agents {
             models: false,
             folder: None,
         };
-        let looked = self.look(&found, &ask).await?;
+        let looked = self.look(&found, &ask, by).await?;
         let sessions = self.held(looked.sessions).await?;
         Ok(RemoteSessionsResponse {
             on: looked.on,
@@ -248,7 +255,7 @@ impl Agents {
             models: true,
             folder: Some(folder),
         };
-        let looked = self.look(&found, &ask).await?;
+        let looked = self.look(&found, &ask, None).await?;
         let models = looked.models.unwrap_or_default().into_iter();
         Ok(models.filter_map(as_listed).collect())
     }
@@ -310,7 +317,7 @@ impl Agents {
             models: model.is_some(),
             folder: start.folder.clone(),
         };
-        let looked = self.look(found, &ask).await?;
+        let looked = self.look(found, &ask, by).await?;
         let folder = match (&start.session, &looked.session) {
             (Some(_), Some(there)) => there.folder.clone(),
             (Some(id), None) => {

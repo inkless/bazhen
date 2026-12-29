@@ -28,6 +28,7 @@ use crate::config::Settings;
 use crate::doctor::Settled;
 use crate::former_folder;
 use crate::guard::{self, Allowlists};
+use crate::hook_link::NoHook;
 use crate::layer::{self, Launcher, Layer, Routes};
 use crate::lock::{Claim, InUse, Lock, claim, claim_folder};
 use crate::port;
@@ -473,7 +474,7 @@ fn run(startup: &Startup, serving: Serving) -> Result<Reason, Refused> {
 async fn shell_integration(
     startup: &Startup,
     store: &Writer,
-    hook: Option<&str>,
+    hook: Result<&str, &NoHook>,
 ) -> Result<Option<Integration>, Refused> {
     if !startup.settings.config.retype_last_command {
         store
@@ -483,11 +484,21 @@ async fn shell_integration(
             .map_err(|err| Refused::Said(format!("bazhen can't forget shells' lines: {err}")))?;
         return Ok(None);
     }
-    let Some(hook) = hook else {
-        tracing::warn!(
-            "shells.retype_last_command is on, but bazhen-hook is not built: shells report nothing"
-        );
-        return Ok(None);
+    let hook = match hook {
+        Ok(hook) => hook,
+        Err(NoHook::Unbuilt) => {
+            tracing::warn!(
+                "shells.retype_last_command is on, but bazhen-hook is not built: shells report nothing"
+            );
+            return Ok(None);
+        }
+        Err(NoHook::Gone(path)) => {
+            tracing::warn!(
+                "shells.retype_last_command is on, but {} isn't there: shells report nothing",
+                path.display()
+            );
+            return Ok(None);
+        }
     };
     let dir = Path::new(&startup.paths.state).join("shell-integration");
     match install_shell_integration(&dir, startup.uid) {
@@ -523,7 +534,9 @@ async fn shells(
         .await
         .map_err(|err| Refused::Said(format!("bazhen can't start its store: {err}")))?
         .map_err(|err| Refused::Said(format!("bazhen can't register this machine: {err}")))?;
-    let integration = shell_integration(startup, store, runner.hook.as_deref()).await?;
+    let no_hook = runner.no_hook.as_ref().unwrap_or(&NoHook::Unbuilt);
+    let hook = runner.hook.as_deref().ok_or(no_hook);
+    let integration = shell_integration(startup, store, hook).await?;
     let budget = Arc::clone(&runner.budget);
     let run = Path::new(&startup.paths.run);
     let turns = Arc::<crate::turns::Turns>::default();
@@ -1603,6 +1616,7 @@ mod tests {
             asks: Arc::new(crate::env::tests::Echo),
             live: live.clone(),
             hook: None,
+            kept_cli: None,
             notifies: true,
             logout: nowhere(),
         });
@@ -2147,8 +2161,9 @@ mod tests {
         let mut startup = startup(h.dir.path());
         let said = crate::shells::tests::Said::default();
         let _logging = said.logging();
-        let built = Some("/opt/bazhen/bazhen-hook");
-        let unbuilt = None;
+        let built = Ok("/opt/bazhen/bazhen-hook");
+        let unbuilt = Err(&NoHook::Unbuilt);
+        let gone = NoHook::Gone("/opt/bazhen/bazhen-hook".into());
         runtime().block_on(async {
             let id = h.open("o").await.unwrap();
             let report = ShellReport {
@@ -2174,6 +2189,8 @@ mod tests {
             std::fs::remove_file(state.join("shell-integration")).unwrap();
             let on = shell_integration(&startup, &h.store, built).await;
             let no_hook = shell_integration(&startup, &h.store, unbuilt).await;
+            let lost_hook = shell_integration(&startup, &h.store, Err(&gone)).await;
+            assert_eq!(lost_hook.unwrap(), None);
             assert_eq!((off.unwrap(), forgotten), (None, (None, None)));
             assert_eq!((no_hook.unwrap(), unwritten.unwrap()), (None, None));
             assert_eq!(
@@ -2191,6 +2208,13 @@ mod tests {
         assert_eq!(
             said.times(
                 "shells.retype_last_command is on, but bazhen-hook is not built: shells report nothing"
+            ),
+            1
+        );
+        assert_eq!(
+            said.times(
+                "shells.retype_last_command is on, but /opt/bazhen/bazhen-hook isn't there: shells \
+                 report nothing"
             ),
             1
         );
@@ -2312,6 +2336,7 @@ mod tests {
     ) -> impl std::future::Future<Output = axum::response::Response> {
         crate::doctor::refresh_env(
             axum::extract::State(shared.clone()),
+            None,
             axum::body::Bytes::from(body.to_owned()),
         )
     }
@@ -2444,6 +2469,7 @@ mod tests {
                 ..InForce::default()
             }),
             hook: None,
+            kept_cli: None,
             notifies: false,
             logout: nowhere(),
         })));
@@ -2658,6 +2684,64 @@ mod tests {
     /// The status and the body of each answer.
     type Answers = Vec<(u16, serde_json::Value)>;
 
+    /// What doctor shows of a Bazhen started in `captured` whose login shell is asked through `asks`.
+    fn asking(
+        startup: &Startup,
+        captured: &crate::env::Capture,
+        asks: Arc<dyn crate::env::Asks>,
+    ) -> Arc<Settled> {
+        Arc::new(Settled::of(crate::doctor::Settings {
+            exe: Path::new("/nowhere/target/release/bazhen-daemon"),
+            config: &startup.settings,
+            install: crate::holder::Install::None("no build".to_owned()),
+            capture: captured,
+            asks,
+            live: Live::new(InForce::default()),
+            hook: None,
+            kept_cli: None,
+            notifies: false,
+            logout: nowhere(),
+        }))
+    }
+
+    #[test]
+    fn a_refresh_without_the_program_the_shell_is_to_run_names_it_and_tells_an_agent_to_ask() {
+        let home = TempDir::new("refresh-missing");
+        let startup = startup(home.path());
+        let path = home.path().join("bazhen.db");
+        let (store, thread) =
+            crate::writer::start(bazhen_store::Store::open(&path).unwrap(), &path).unwrap();
+        let fake = crate::terminals::fake::Fake::default();
+        let mut shared = doctored(&startup, &store, &fake);
+        let captured = crate::env::capture(
+            &[],
+            &startup.settings.config.env_rules,
+            jiff::Timestamp::UNIX_EPOCH,
+        );
+        let here = crate::env::Here::new("/state/daemon/bazhen-daemon".into());
+        shared.doctor = Some(asking(&startup, &captured, Arc::new(here)));
+        let agent = bazhen_protocol::ids::AgentId::parse("agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d");
+        let answers = [None, agent].map(|by| {
+            let caller = Some(axum::Extension(crate::callers::Caller(by)));
+            let body = r#"{"env":{}}"#.to_owned().into();
+            let state = axum::extract::State(shared.clone());
+            runtime().block_on(answered(crate::doctor::refresh_env(state, caller, body)))
+        });
+        thread.finish();
+        let why = "Nothing changed: the login shell can't be asked, as /state/daemon/bazhen-daemon \
+                   isn't there, which it is to run.";
+        let ends = [
+            "Restart Bazhen, with `bazhen stop` and then `bazhen start`, or install it again where \
+             that doesn't help. Agents and shells keep running.",
+            "Bazhen has to be restarted, or installed again where that doesn't help. Only the person \
+             can do that: ask them.",
+        ];
+        assert_eq!(
+            answers.map(|(status, said)| (status, said["message"].clone())),
+            ends.map(|end| (503, serde_json::json!(format!("{why} {end}"))))
+        );
+    }
+
     /// What a paired page's Look again answers, and what it has new terminals start with, pressed
     /// `times` at once and then, for each of `refreshed`, `bazhen env refresh` run with that
     /// variable, of a Bazhen started in `source` whose login shell is asked through `asks`.
@@ -2681,17 +2765,7 @@ mod tests {
             &startup.settings.config.env_rules,
             jiff::Timestamp::UNIX_EPOCH,
         );
-        shared.doctor = Some(Arc::new(Settled::of(crate::doctor::Settings {
-            exe: Path::new("/nowhere/target/release/bazhen-daemon"),
-            config: &startup.settings,
-            install: crate::holder::Install::None("no build".to_owned()),
-            capture: &captured,
-            asks,
-            live: Live::new(InForce::default()),
-            hook: None,
-            notifies: false,
-            logout: nowhere(),
-        })));
+        shared.doctor = Some(asking(&startup, &captured, asks));
         let device =
             bazhen_protocol::ids::DeviceId::parse("dev_0190a7b2c3d47e8f9a0b1c2d3e4f5a6b").unwrap();
         let state = || axum::extract::State(shared.clone());
@@ -2701,7 +2775,7 @@ mod tests {
         };
         let refresh = |name: &&str| {
             let body = serde_json::json!({ "env": { *name: "1" } }).to_string();
-            answered(crate::doctor::refresh_env(state(), body.into())).boxed_local()
+            answered(crate::doctor::refresh_env(state(), None, body.into())).boxed_local()
         };
         let asked = (0..times)
             .map(|_| press())
@@ -2778,6 +2852,7 @@ printf '{"is_error":false,"result":"%s %s"}' "${FROM_RC-none}" "${REFRESHED-none
             asks: Arc::new(crate::env::tests::Echo),
             live: faked.live.clone(),
             hook: None,
+            kept_cli: None,
             notifies: false,
             logout: nowhere(),
         });
@@ -2830,6 +2905,7 @@ printf '{"is_error":false,"result":"%s %s"}' "${FROM_RC-none}" "${REFRESHED-none
             asks: Arc::new(crate::env::tests::Echo),
             live: faked.live.clone(),
             hook: None,
+            kept_cli: None,
             notifies: false,
             logout: nowhere(),
         });
@@ -2877,7 +2953,7 @@ printf '{"is_error":false,"result":"%s %s"}' "${FROM_RC-none}" "${REFRESHED-none
     fn a_refresh_leaves_the_harnesses_commands_and_the_approver_in_what_they_had() {
         let ran = own_commands_after("own-refresh", |shared, path| {
             let body = serde_json::json!({ "env": { "PATH": path, "REFRESHED": "1" } });
-            crate::doctor::refresh_env(axum::extract::State(shared), body.to_string().into())
+            crate::doctor::refresh_env(axum::extract::State(shared), None, body.to_string().into())
         });
         assert_eq!(ran, ["none none", "none none"]);
     }

@@ -97,6 +97,21 @@ impl Builds {
     }
 }
 
+/// Puts the release builds flat in the new folder `folder`, as an install has them, each with `more`
+/// after its end: another build of the same Bazhen, which runs as well.
+#[cfg(target_os = "linux")]
+pub(crate) fn lay_flat(folder: &Path, more: &str) -> Res<()> {
+    fs::create_dir_all(folder)?;
+    let builds = Builds::released()?;
+    for built in [&builds.daemon, &builds.cli, &builds.hook, &builds.holder] {
+        let copy = folder.join(built.file_name().ok_or("a build with no name")?);
+        fs::copy(built, &copy)?;
+        let mut copy = fs::OpenOptions::new().append(true).open(copy)?;
+        std::io::Write::write_all(&mut copy, more.as_bytes())?;
+    }
+    Ok(())
+}
+
 /// A directory under `/tmp` of this process's own: short, as a socket's path must be.
 fn fresh_home() -> Res<PathBuf> {
     static MADE: AtomicU32 = AtomicU32::new(0);
@@ -361,12 +376,7 @@ impl Daemon {
         let daemon = Self::released()?;
         fs::remove_dir_all(daemon.home.join("target"))?;
         let folder = daemon.home.join("tools/bazhen");
-        fs::create_dir_all(&folder)?;
-        let builds = Builds::released()?;
-        for built in [&builds.daemon, &builds.cli, &builds.hook, &builds.holder] {
-            let name = built.file_name().ok_or("a build with no name")?;
-            fs::copy(built, folder.join(name))?;
-        }
+        lay_flat(&folder, "")?;
         if let Some(says) = says {
             fs::write(folder.join("install.json"), says)?;
         }

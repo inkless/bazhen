@@ -2,7 +2,7 @@
 //! installed and its old builds pruned, a start refused when the default runtime can't run, and
 //! the runtime over the holders, with the budget its new terminals open under.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use bazhen_client::layout::{self, Layout};
@@ -10,6 +10,7 @@ use bazhen_host_guard::ptys::PtyReader;
 use bazhen_host_guard::scope;
 use bazhen_runtime_holder::{HolderRoot, HolderRuntime, RuntimeOptions};
 
+use crate::agent_cli;
 use crate::budget::Budget;
 use crate::commands::Commands;
 use crate::doctor::{self, Settled};
@@ -18,6 +19,7 @@ use crate::harnesses::{self, World};
 use crate::holder::{self, Holder, no_holder_refusal, runtime_env};
 use crate::hook_link;
 use crate::in_force::{InForce, Live};
+use crate::kept_program;
 use crate::launchers::Launchers;
 use crate::serve::{Refused, Startup};
 use crate::starting::Step;
@@ -57,6 +59,14 @@ pub(crate) struct Runner {
     pub(crate) notifier: Option<bazhen_host_guard::notify::Notifier>,
 }
 
+/// Keeps the daemon's own program, `exe`, in `dir`, and has `here` run that copy from then on. It is
+/// the largest of Bazhen's programs, and run only as a shell is asked again: no start waits for it.
+fn keep_own(here: Arc<env::Here>, exe: PathBuf, dir: PathBuf, uid: u32) {
+    drop(tokio::task::spawn_blocking(move || {
+        here.run_kept(kept_program::keep("bazhen-daemon", &exe, &dir, uid).path);
+    }));
+}
+
 /// The holder runtime, with the build installed for its new terminals, or why the daemon can't
 /// start with the runtime configured.
 pub(crate) async fn holders(startup: &Startup) -> Result<Runner, Refused> {
@@ -68,11 +78,17 @@ pub(crate) async fn holders(startup: &Startup) -> Result<Runner, Refused> {
     // Taken once: agents get what a new terminal of the person's would have, and shells what that
     // terminal starts its own shell with.
     let source: Vec<_> = std::env::vars_os().collect();
-    let asks: Arc<dyn env::Asks> = Arc::new(env::Here {
-        printer: exe.clone(),
-    });
-    let captured = env::at_start(&source, &config.env_rules, &*asks).await;
+    let here = Arc::new(env::Here::new(exe.clone()));
+    let asks: Arc<dyn env::Asks> = Arc::<env::Here>::clone(&here);
     let state = Path::new(&settings.paths.state);
+    let uid = startup.uid;
+    // Copied while the login shell is asked.
+    let (beside, dir) = (layout.clone(), state.join("cli"));
+    let cli = tokio::task::spawn_blocking(move || agent_cli::keep(&beside, &dir, uid));
+    let captured = env::at_start(&source, &config.env_rules, &*asks).await;
+    let cli = cli
+        .await
+        .map_err(|err| Refused::Said(format!("bazhen: {}", crate::joined::said(&err))))?;
     Step::Holder.begins();
     // Without a holder the start is refused, and whoever ran it reads why.
     let reader = captured.starter.whence.reader();
@@ -121,7 +137,7 @@ pub(crate) async fn holders(startup: &Startup) -> Result<Runner, Refused> {
             user_env: captured.env.clone(),
             home: startup.home.clone(),
             socket: startup.paths.socket.clone(),
-            agent_cli: crate::agent_cli::built(&layout),
+            agent_cli: cli.path,
         },
         &config.launchers,
     );
@@ -142,9 +158,11 @@ pub(crate) async fn holders(startup: &Startup) -> Result<Runner, Refused> {
         asks,
         live: live.clone(),
         hook: hook.as_ref(),
+        kept_cli: cli.kept,
         notifies: notifier.is_some(),
         logout: doctor::Logout::of(startup.uid),
     });
+    keep_own(here, exe, state.join("daemon"), uid);
     Ok(Runner {
         commands: doctor.current.commands(),
         streams: Some(holder.runtime()),

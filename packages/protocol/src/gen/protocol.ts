@@ -12,7 +12,7 @@ export type ActivityValue = z.infer<typeof ActivityValue>;
 export const AgentArgs = z.object({ id: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), observed: z.number().int().min(0).max(100).refine(checks.listStep, checks.listStep.message).default(40) });
 export type AgentArgs = z.infer<typeof AgentArgs>;
 
-export const AgentCli = z.object({ expected: z.string().nullable(), onPath: z.string().nullable() });
+export const AgentCli = z.object({ expected: z.string().nullable(), onPath: z.string().nullable(), restart: z.boolean().optional() });
 export type AgentCli = z.infer<typeof AgentCli>;
 
 export const AgentColor = z.enum(["purple", "pink", "cyan"]);

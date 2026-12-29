@@ -33,7 +33,7 @@ fn deps(data: Option<&str>) -> HarnessDeps {
         list_dir: Box::new(|_| Vec::new()),
         now_ms: Box::new(|| 0),
         daemon_socket: "/run/bazhen.sock".to_owned(),
-        real_path: Arc::new(|_| None),
+        real_path: Arc::new(|path| Some(path.to_owned())),
         agent_cli: Some("/opt/bazhen".to_owned()),
     }
 }
@@ -1040,4 +1040,39 @@ fn lists_the_models_the_starter_prints_and_tells_why_it_printed_none() {
         message: "it didn't end within 30s".to_owned(),
     }));
     assert_eq!(failed(&late), unlisted("it didn't end within 30s"));
+}
+
+#[test]
+fn refuses_what_runs_the_starter_where_it_isnt_there_by_its_path_running_nothing() {
+    let gone = HarnessDeps {
+        agent_cli: Some("/gone/bazhen".to_owned()),
+        real_path: Arc::new(|_| None),
+        ..deps(None)
+    };
+    let opencode = Opencode::new(&gone, Box::new(String::new));
+    let session = ExternalRef {
+        environment_id: EnvironmentId::parse("env_01900000000070008000000000000001").unwrap(),
+        kind: ExternalRefKind::OpencodeSession,
+        id: "ses_old".to_owned(),
+    };
+    let runs = Answers {
+        answer: Err(RunError {
+            message: "it ran".to_owned(),
+        }),
+        asked: Mutex::default(),
+    };
+    let request = asked();
+    let refusals = [
+        ready(opencode.launch(&request, None)).unwrap_err(),
+        ready(opencode.resume(&request, &session, None).unwrap()).unwrap_err(),
+        ready(opencode.models(None, &runs)).unwrap_err(),
+        ready(opencode.look(&remote::ask(), &runs)).unwrap_err(),
+    ];
+    for refusal in refusals {
+        let LaunchError::Missing(why) = refusal else {
+            panic!("not missing: {refusal:?}");
+        };
+        assert!(why.starts_with("/gone/bazhen isn't there"), "{why}");
+    }
+    assert!(runs.asked.lock().unwrap().is_empty());
 }

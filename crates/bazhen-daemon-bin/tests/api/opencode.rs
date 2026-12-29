@@ -955,3 +955,26 @@ fn closes_a_question_answered_on_its_screen() {
     let closed = shown(&daemon, run()).unwrap();
     assert_eq!(closed, Some(AttentionCloseReason::AnsweredInTui));
 }
+
+/// As an update does that puts the newer programs elsewhere.
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn starts_agents_and_lists_models_once_its_own_programs_are_gone_and_the_one_there_goes_on() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeChat::start().unwrap();
+    let daemon = daemon(&model).unwrap();
+    let run = || -> Res<_> {
+        let before = launch(&daemon, "before", json!({}))?;
+        fs::remove_dir_all(daemon.home.join("target"))?;
+        say(&daemon, &model, &before, "said-to-the-one-there")?;
+        daemon.mail(before.agent_id.as_str(), "mail", "mailed-to-the-one-there")?;
+        reads(&model, "mailed-to-the-one-there")?;
+        let after = launch(&daemon, "after", json!({}))?;
+        say(&daemon, &model, &after, "said-to-the-new-one")?;
+        let models = "/v1/harnesses/opencode/models";
+        Ok(daemon
+            .call_within("GET", models, None::<&()>, LISTED)?
+            .status)
+    };
+    assert_eq!(shown(&daemon, run()).unwrap(), 200);
+}

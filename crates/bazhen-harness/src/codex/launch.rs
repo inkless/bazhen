@@ -554,12 +554,20 @@ impl Starts {
         self.server(request).is_some()
     }
 
+    /// Refuses a start whose thread would be given a tool server that isn't there: Codex starts such a
+    /// thread all the same, without its tools, and nothing on its screen says so.
+    fn can_serve(&self, request: &LaunchRequest) -> Result<(), LaunchError> {
+        self.server(request)
+            .map_or(Ok(()), |(_, cli, _)| self.home.there(cli))
+    }
+
     /// A new thread for the agent, with the item that binds it, and the TUI on it.
     pub(super) async fn launch(
         &self,
         request: &LaunchRequest,
         channel: &dyn ChannelPort,
     ) -> Result<LaunchSpec, LaunchError> {
+        self.can_serve(request)?;
         let (admission, unthemed) = admission(self.socket.as_deref(), &request.cwd, channel).await;
         let config = config(self, request, &admission);
         let mut params = Map::new();
@@ -584,6 +592,7 @@ impl Starts {
         session: &str,
         channel: &dyn ChannelPort,
     ) -> Result<LaunchSpec, LaunchError> {
+        self.can_serve(request)?;
         let (admission, unthemed) = admission(self.socket.as_deref(), &request.cwd, channel).await;
         let config = config(self, request, &admission);
         let mut params = Map::new();
@@ -659,6 +668,7 @@ impl Starts {
         session: &str,
         channel: &dyn ChannelPort,
     ) -> Result<LaunchSpec, LaunchError> {
+        self.can_serve(request)?;
         let (admission, unthemed) = admission(self.socket.as_deref(), &request.cwd, channel).await;
         let config = config(self, request, &admission);
         let params = resume_params(self, session, request, &admission);

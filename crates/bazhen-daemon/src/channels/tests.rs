@@ -801,6 +801,42 @@ fn tells_what_its_server_runs_in_the_background_as_so_now_until_it_ends() {
 }
 
 #[test]
+fn logs_whose_tools_its_server_couldnt_start_and_goes_on_with_what_comes_after() {
+    let f = fixture();
+    let said = crate::shells::tests::Said::default();
+    let _logging = said.logging();
+    runtime().block_on(async {
+        let (mut server, _) = f.picked_up().await;
+        for thread in [STUB_SESSION, "t-new"] {
+            let failed = json!({
+                "threadId": thread, "name": "bazhen", "status": "failed",
+                "error": "No such file or directory (os error 2)",
+            });
+            let failed = notification("mcpServer/startupStatus/updated", &failed);
+            say(&mut server, failed).await;
+        }
+        let turn =
+            json!({ "threadId": STUB_SESSION, "turn": { "id": "u-2", "status": "inProgress" } });
+        say(&mut server, notification("turn/started", &turn)).await;
+        until("the turn was recorded", || {
+            f.activity() == Some(ActivityValue::Working)
+        })
+        .await;
+    });
+    let tools = "has none of Bazhen's tools: codex couldn't start them: No such file or directory \
+                 (os error 2)";
+    assert_eq!(
+        [
+            said.times(&format!("the agent on session t-new {tools}")),
+            said.times(tools)
+        ],
+        [1, 2],
+        "{}",
+        said.text()
+    );
+}
+
+#[test]
 fn picks_up_the_served_agents_session_on_the_model_and_in_the_mode_its_launch_named() {
     let f = fixture_launched(
         Hooks::default(),

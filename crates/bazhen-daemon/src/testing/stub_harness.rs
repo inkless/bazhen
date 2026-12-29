@@ -303,6 +303,7 @@ pub(crate) fn production_for_test() -> Harnesses {
 pub(crate) fn production_with_cli_for_test() -> Harnesses {
     bazhen_harness::production(bazhen_harness::HarnessDeps {
         agent_cli: Some("/opt/bazhen".to_owned()),
+        real_path: Arc::new(|path| (path == "/opt/bazhen").then(|| path.to_owned())),
         ..deps_for_test()
     })
 }

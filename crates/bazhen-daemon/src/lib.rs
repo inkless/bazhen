@@ -39,6 +39,7 @@ mod in_force;
 mod installed;
 mod joined;
 mod keep;
+mod kept_program;
 pub mod keys;
 mod launchers;
 pub mod layer;
