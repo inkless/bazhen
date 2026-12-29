@@ -391,14 +391,15 @@ jobs:
           echo "api (ubuntu-24.04, suites): $RESULT; select: $SELECT, api $RUNS"
           make -s job-passed ARGS="--job=$RESULT --select=$SELECT --runs=$RUNS"
 
-  # The browser suite in four shards side by side, each building what it runs: the tests take about
-  # 17 minutes on one worker, and the builds before them 3.5, or 4.5 on a slow runner. In two, a slow
-  # runner's reached the test step's limit. Playwright deals the spec files out whole, by their number
-  # of tests, not their time, so between them the shards run each test once, and a shard dealt none
-  # fails: in three, one would get two fifths of the time. Each shard starts its own daemons. The
-  # gallery's tests run in `gallery-run`, not here.
+  # The browser suite in five shards side by side, each building what it runs: the tests take about
+  # 21 minutes on one worker, or 26 on a slow runner, and the builds before them 3.5, or 5.5.
+  # Playwright deals the spec files out whole, by their number of tests, not their time, so between
+  # them the shards run each test once, and a shard dealt none fails. One file, task-files.spec.ts,
+  # takes 5 minutes by itself, and a test or two more can move it to another shard: in four, one
+  # could get it beside 6 minutes of others, and reached the test step's limit. Each shard starts
+  # its own daemons. The gallery's tests run in `gallery-run`, not here.
   e2e-shard:
-    name: e2e (${{ matrix.shard }}/4)
+    name: e2e (${{ matrix.shard }}/5)
     needs: select
     if: ${{ github.event_name != 'schedule' && !cancelled() && (needs.select.result != 'success' || needs.select.outputs.e2e != 'false') }}
     runs-on: ubuntu-latest
@@ -411,7 +412,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -457,7 +458,7 @@ jobs:
         run: |
           BZ_E2E_DEADLINE=$(($(date +%s) + 60 * E2E_STEP_MINUTES))
           export BZ_E2E_DEADLINE
-          make test-e2e ARGS="--shard $SHARD/4"
+          make test-e2e ARGS="--shard $SHARD/5"
       # The report and traces of a run that failed or hit its time limit; always(), since a hang
       # is what they are for. Anyone can download them: they hold only the run's throwaway
       # daemons' device cookie and pairing codes, and screens of synthetic sessions, and no
@@ -486,7 +487,7 @@ jobs:
           RESULT: ${{ needs.e2e-shard.result }}
           SELECTED: ${{ needs.select.result }}:${{ needs.select.outputs.e2e }}
         run: |
-          echo "e2e (1/4, 2/4, 3/4, 4/4): $RESULT; select: $SELECTED"
+          echo "e2e (1/5, 2/5, 3/5, 4/5, 5/5): $RESULT; select: $SELECTED"
           test "$RESULT" = success || { test "$RESULT" = skipped && test "$SELECTED" = success:false; }
 
   # The gallery's stories, drawn in the renderer their baselines were drawn in: the gallery stage of
