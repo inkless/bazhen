@@ -41,6 +41,7 @@ use crate::runner::{self, Runner};
 use crate::shells::integration::{Integration, install_shell_integration};
 use crate::shells::{ShellError, Shells, ShellsDeps};
 use crate::starting::Step;
+use crate::stopping;
 use crate::terminals::{Event, Events};
 use crate::tokens::{self, AgentTokens};
 use crate::web::State;
@@ -462,10 +463,16 @@ fn run(startup: &Startup, serving: Serving) -> Result<Reason, Refused> {
         let runner = runner::holders(startup).await?;
         listen(startup, serving, store, layered, Some(runner), taken.http).await
     });
-    // Its tasks end before the store closes, which refuses what they would still send it.
-    drop(runtime);
-    writer.finish();
+    end(runtime, writer);
     served
+}
+
+/// Ends the daemon's work, then closes the store, which refuses what that would still send it.
+fn end(runtime: tokio::runtime::Runtime, store: writer::Thread) {
+    stopping::Step::Work.begins();
+    drop(runtime);
+    stopping::Step::Store.begins();
+    store.finish();
 }
 
 /// What new shells report their lines with: with `shells.retype_last_command` off, nothing, and
@@ -1073,7 +1080,9 @@ async fn listen(
     ));
     tracker.close();
     token.cancelled().await;
+    stopping::Step::Connections.begins();
     drain(&tracker, serving.drain, &hurry).await;
+    stopping::Step::Terminals.begins();
     end_terminals(streams, ending, serving.drain, &hurry).await;
     Ok(stop.reason().unwrap_or(Reason::Requested))
 }
@@ -1517,6 +1526,43 @@ mod tests {
             serving.await.unwrap().unwrap();
         });
         writer.finish();
+    }
+
+    #[test]
+    fn a_stop_logs_each_step_as_it_begins() {
+        let home = TempDir::new("stop-steps");
+        let startup = startup(home.path());
+        let socket = PathBuf::from(&startup.paths.socket);
+        let (_lock, (store, writer)) = prepare(&startup, QUICK.drain).unwrap();
+        let log = crate::shells::tests::Said::default();
+        let _logging = log.logging();
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        runtime.block_on(async {
+            let tracker = TaskTracker::new();
+            let serving =
+                tracker.spawn(async move { bound_listen(&startup, QUICK, store, None).await });
+            ask(&socket, STOP).await;
+            serving.await.unwrap().unwrap();
+        });
+        end(runtime, writer);
+        let log = log.text();
+        let steps = log.lines().filter_map(|line| {
+            let (_, step) = line.split_once("bazhen: stopping: ")?;
+            Some(step)
+        });
+        assert_eq!(
+            steps.collect::<Vec<_>>(),
+            [
+                "waiting for its connections",
+                "letting go of its terminals",
+                "ending its work",
+                "closing its store",
+            ],
+            "{log}"
+        );
     }
 
     /// Starts a daemon on `home` whose `config.toml` is `toml`, waits until its log holds `said`, asks
