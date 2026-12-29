@@ -42,10 +42,10 @@ describe("the part of Settings on this Bazhen", () => {
   });
 
   it("says that it runs in a checkout, where it never looks for a newer one", async () => {
-    const here = { version: "0.1.0-dev+52b92b426", folder: "/src/target/release", checkout: true };
+    const here = { version: "0.1.0-dev+52b92b426", folder: "/src/built/release", checkout: true };
     expect(await lines(here)).toEqual([
       "Version 0.1.0-dev+52b92b426, built from a checkout",
-      "/src/target/release",
+      "/src/built/release",
     ]);
   });
 

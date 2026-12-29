@@ -26,7 +26,7 @@ export const Checkout = () => (
     here={{
       version: "0.1.0-dev+52b92b426",
       folder:
-        "/home/ada/workspace/a-folder-with-a-long-name/another-one-in-it/bazhen/target/release",
+        "/home/ada/workspace/a-folder-with-a-long-name/another-one-in-it/bazhen/built/release",
       checkout: true,
     }}
   />
