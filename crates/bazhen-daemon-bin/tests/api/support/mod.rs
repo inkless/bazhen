@@ -29,7 +29,6 @@ pub(crate) use agents::{BANNER, LAUNCHED, Started, UP, printed_after, terminal};
 pub(crate) use attach::DETACH;
 pub(crate) use codex::{
     CODEX, CODEX_BANNER, CODEX_READY, input_items, shell_prompt, shows_thread, tool_outputs,
-    turn_over_on_screen,
 };
 pub(crate) use daemon::{Daemon, Ran, ran};
 pub(crate) use events::{Cursor, EventStream, Outcome, Refused, Upgrade};

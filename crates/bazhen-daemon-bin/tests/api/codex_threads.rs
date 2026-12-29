@@ -3,13 +3,11 @@
 
 use bazhen_holder_proto::body::Signal;
 use bazhen_protocol::agents::{ActivityValue, AgentState, ExternalRefKind, LaunchAgentResponse};
-use bazhen_protocol::stream::HISTORY_LINES;
 use bazhen_testkit::fake_responses::FakeResponses;
 use serde_json::{Value, json};
 
 use crate::support::{
-    CODEX_BANNER, Cursor, Daemon, Res, UP, shell_prompt, shows_thread, terminal,
-    turn_over_on_screen, wait_within,
+    CODEX_BANNER, Cursor, Daemon, Res, UP, shell_prompt, shows_thread, terminal, wait_within,
 };
 
 /// The thread the daemon has the agent bound to.
@@ -176,17 +174,10 @@ pub(super) fn switched(
 ) -> Res<()> {
     let terminal = terminal(launched)?;
     let before = thread_of(daemon, launched)?;
-    // The TUI refuses a `/new` or `/fork` typed while a turn runs, and drops it. It hears the turn
-    // end, and its approval answered, on its own connection to the app-server, not through the
-    // daemon, so it can still be in the turn once the daemon has the agent idle.
+    // The TUI refuses a `/fork` typed while a turn runs, and drops it. A `/new` it takes, and then
+    // keeps the thread it left.
     daemon.doing_becomes(launched.agent_id.as_str(), ActivityValue::Idle, UP)?;
-    let asked = shell_prompt(last, tag);
-    let mut screen = String::new();
-    wait_within(&format!("the TUI's turn over before {command}"), UP, || {
-        screen = daemon.screen_after(&terminal, HISTORY_LINES)?;
-        Ok(turn_over_on_screen(&screen, &asked))
-    })
-    .map_err(|e| format!("{e}, showing:\n{screen}"))?;
+    daemon.tui_ends_turn(launched, &shell_prompt(last, tag))?;
     daemon.prompt(launched, command)?;
     daemon
         .on_another_thread(&terminal, &before)
