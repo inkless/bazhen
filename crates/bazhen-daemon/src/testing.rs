@@ -98,10 +98,18 @@ impl TempDir {
 
     fn under(root: &Path, name: &str) -> Result<Self, Failed> {
         static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-        let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let dir = root.join(format!("bz-daemon-{name}-{}-{n}", std::process::id()));
-        std::fs::create_dir(&dir)?;
-        Ok(Self(dir))
+        loop {
+            let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let dir = root.join(format!("bz-daemon-{name}-{}-{n}", std::process::id()));
+            match std::fs::create_dir(&dir) {
+                // Left by a test that was killed, in a process of the same number.
+                Err(taken) if taken.kind() == std::io::ErrorKind::AlreadyExists => {}
+                made => {
+                    made?;
+                    return Ok(Self(dir));
+                }
+            }
+        }
     }
 
     pub fn path(&self) -> &Path {
@@ -304,6 +312,22 @@ mod tests {
         let answer = build().unwrap().block_on(router.oneshot(request)).unwrap();
         assert_eq!(answer.status(), axum::http::StatusCode::FORBIDDEN);
         said.times("refused a caller: the caller's process can't be read for sure")
+    }
+
+    #[test]
+    fn makes_a_directory_of_its_own_beside_those_a_process_of_its_number_left() {
+        let root = TempDir::try_new("root").unwrap();
+        let left: Vec<PathBuf> = (0..100)
+            .map(|n| format!("bz-daemon-taken-{}-{n}", std::process::id()))
+            .map(|name| root.path().join(name))
+            .collect();
+        for dir in &left {
+            std::fs::create_dir(dir).unwrap();
+        }
+        let made = TempDir::under(root.path(), "taken").unwrap();
+        assert!(made.path().is_dir() && !left.contains(&made.0), "{made:?}");
+        drop(made);
+        assert!(left.iter().all(|dir| dir.is_dir()));
     }
 
     #[test]
