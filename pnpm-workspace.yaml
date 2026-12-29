@@ -8,3 +8,7 @@ packages:
 allowBuilds:
   # Links the pinned platform binary that the api tests run as the real Claude Code TUI.
   "@anthropic-ai/claude-code": true
+
+overrides:
+  # What electron-builder needs for Windows alone: one package of it wants to run a script of its own.
+  "electron-builder-squirrel-windows": "-"

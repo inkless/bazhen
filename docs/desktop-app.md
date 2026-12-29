@@ -33,6 +33,28 @@ you built with `make desktop-app` brings none: start Bazhen in a terminal, with 
 The app starts Bazhen as your login shell would:
 [Started by the desktop app](configuration.md#started-by-the-desktop-app).
 
+## The app as one file
+
+There is nothing to download yet. `make release-archive` and then `make desktop-files` pack the app for
+Linux with Bazhen's programs in it, as a .deb and an AppImage in `target/desktop/`; built on the oldest
+system it is for, Ubuntu 22.04, it runs on newer ones too.
+
+- **The .deb** puts the app in `/opt/Bazhen`, with an entry in the launcher. On Ubuntu 24.04 and later it
+  also brings the AppArmor profile that the app's sandbox needs.
+- **The AppImage** needs `fusermount3`, from the package `fuse3`, which Ubuntu's desktop has; without it
+  only a terminal says so. It adds no entry to the launcher. Where the system refuses its sandbox, as
+  Ubuntu 24.04 does, a window says that this computer needs the .deb.
+- **Removing the package** takes away the app, its entry and its profile. What is yours stays, and Bazhen
+  runs on: the programs in `~/.local/share/bazhen-app`, the link `~/.local/bin/bazhen`, Bazhen's own data,
+  and the app's in `~/.config/Bazhen`.
+- **Beside an app of `make desktop-app`** you see one Bazhen in the launcher, the one you built, until
+  `make desktop-app-remove`. Both have the same data, and only one runs at a time.
+
+The licences are in the app's folder: Bazhen's own and the font's in `resources/`, those of Bazhen's
+programs in `resources/bazhen/licences.txt`, and Electron's and Chromium's beside the program as
+`LICENSE.electron.txt` and `LICENSES.chromium.html`. In an AppImage, `--appimage-extract` unpacks them, with
+those of its own runtime in `licences-appimage/`.
+
 ## Keys a browser tab can't have
 
 |                             | Linux                    | Mac                |

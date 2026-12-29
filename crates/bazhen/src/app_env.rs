@@ -12,12 +12,14 @@ const ELECTRON: &[u8] = b"ELECTRON_";
 /// person's, so they stay.
 const APPS: [&str; 5] = ["CHROME_DESKTOP", "APPDIR", "APPIMAGE", "ARGV0", "OWD"];
 
-/// Set by Electron to these values, the last once it has a window. Another value is the person's.
+/// Set by Electron to these values, `NO_AT_BRIDGE` once it has a window and `EGL_PLATFORM` on
+/// Wayland alone. Another value is the person's.
 /// The same value of their own can't be told from it: only their login shell or session gives it back.
-const APPS_VALUES: [(&str, &str); 3] = [
+const APPS_VALUES: [(&str, &str); 4] = [
     ("FC_FONTATIONS", "1"),
     ("DBUS_SESSION_BUS_ADDRESS", "disabled:"),
     ("NO_AT_BRIDGE", "1"),
+    ("EGL_PLATFORM", "wayland"),
 ];
 
 /// The lists an `AppImage`'s launcher puts folders of its mount in, which is gone once the app ends.
@@ -115,11 +117,13 @@ mod tests {
             ("FC_FONTATIONS", "1"),
             ("DBUS_SESSION_BUS_ADDRESS", "disabled:"),
             ("NO_AT_BRIDGE", "1"),
+            ("EGL_PLATFORM", "wayland"),
         ];
         let persons = [
             ("FC_FONTATIONS", "0"),
             ("DBUS_SESSION_BUS_ADDRESS", "unix:path=/run/user/1000/bus"),
             ("NO_AT_BRIDGE", "0"),
+            ("EGL_PLATFORM", "x11"),
         ];
         assert_eq!(cleaned(&electrons), owned(&[]));
         assert_eq!(cleaned(&persons), owned(&persons));

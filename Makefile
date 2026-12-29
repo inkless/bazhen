@@ -427,6 +427,21 @@ release-archive: ## A release's four programs and their licences in one archive,
 test-archive: ## Tries a release's archive in containers of two Linux systems: ARGS=<archive>
 	exec tests/archive/in-containers.sh $(value ARGS)
 
+# Out of what release-archive made, which has to be there. For Linux on Ubuntu 22.04, as that one.
+.PHONY: desktop-files
+desktop-files: ## The desktop app as the files people download, with the release archive's programs in it
+	$(MAKE) desktop-program
+	$(MAKE) build-desktop
+	exec node scripts/desktop-files.ts $(value ARGS)
+
+.PHONY: desktop-files-on-jammy
+desktop-files-on-jammy: ## Both of those, from what is committed, in a container of Ubuntu 22.04
+	exec tests/packed/build-on-jammy.sh $(value ARGS)
+
+.PHONY: test-desktop-files
+test-desktop-files: ## Tries such a file on a throwaway host: ARGS="<image, deb or refused> <file>"
+	exec tests/packed/try.sh $(value ARGS)
+
 # The browser suite's process work: its sandbox gate, its servers' start, and its teardown.
 .PHONY: build-testkit
 build-testkit: ## The test kit's release build

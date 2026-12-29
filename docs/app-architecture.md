@@ -374,6 +374,8 @@ list of computers:
   in it: on Linux into the data folder, with a launcher entry and an icon, on a Mac as a bundle in
   `~/Applications`, signed ad hoc. `make desktop-app-remove` takes away what it put there and leaves
   its data. It has no fuses set, no updater and no AppArmor profile.
+- `make desktop-files` packs it for others, for Linux so far, and nothing is published yet
+  (_Packaging and updates_).
 
 Its suite, `tests/desktop`, runs it on X11 and on Wayland (`make test-real ARGS=desktop`). Once,
 by hand, the installed app ran on a Mac that no one sat at (macOS 26, Apple silicon): its signature
@@ -383,9 +385,10 @@ documentation: on a Mac, notifications, the count drawn on the Dock and a click 
 where the suite's desktop has no keyboard, whether the page has the keys as the window opens, and
 whether the desktop gives the window the focus when the app is started again.
 
-**The desktop app is the install.** One download per platform carries Electron and the four
-programs: `bazhen-daemon`, `bazhen-holder`, `bazhen` and `bazhen-hook` _(planned; an app built by
-`make desktop-app` carries none, and so offers no set-up)_. It looks for them in `bazhen/` in its
+**The desktop app is the install.** One file per platform carries Electron and the four
+programs: `bazhen-daemon`, `bazhen-holder`, `bazhen` and `bazhen-hook` (`make desktop-files`; there is
+nothing to download yet, and an app built by `make desktop-app` carries none, and so offers no
+set-up). It looks for them in `bazhen/` in its
 resources, with `install.json` and `licences.txt`, and Bazhen never runs from there: an AppImage's
 mount goes as the app ends. Once the person asks for it (`programs.ts`):
 
@@ -406,12 +409,14 @@ directories, `XDG_RUNTIME_DIR`, macOS's `TMPDIR`). So the app starts Bazhen with
 
 - `bazhen` first takes out what the app and its package added (`crates/bazhen/src/app_env.rs`):
   `ELECTRON_*`, `CHROME_DESKTOP`, an AppImage's `APPDIR`, `APPIMAGE`, `ARGV0` and `OWD`, its folders
-  in `PATH`, `XDG_DATA_DIRS`, `LD_LIBRARY_PATH` and `GSETTINGS_SCHEMA_DIR`, and three more where they
+  in `PATH`, `XDG_DATA_DIRS`, `LD_LIBRARY_PATH` and `GSETTINGS_SCHEMA_DIR`, and four more where they
   hold what Electron sets. `NODE_OPTIONS` and the other `CHROME_*` are the person's, and stay. All
   that starts afterwards starts from there.
 - It hands on none of the files the app has open, which Electron leaves to its children: its connection
   to the screen, its caches and their locks (`bazhen_pid::keeps_only_its_own`). The daemon would hold
   them long after the app is gone. `bazhen` itself has them for as long as the start takes.
+- The app's AppArmor profile is for the app alone, so on Linux the daemon is started outside it
+  (`bazhen_pid::next_leaves_lax_profile`).
 - The daemon's program asks the login shell (`crates/bazhen-daemon/src/env/login.rs`), and takes from
   its answer where Bazhen's home is and the daemon's own `BAZHEN_*` settings. A value that isn't a
   full path is refused, as in a terminal. The start leaves its terminal first, if it has one: a
@@ -557,10 +562,36 @@ binding it (`registerAccelerator: false`) and its click runs the page's action. 
 and ⌘ chords go through the menu bar first; until that is measured on a Mac, no Mac menu item
 binds an app key.
 
-**Packaging and updates.** electron-builder: a deb (with an AppArmor profile, so Chromium's
-sandbox runs on current Ubuntu), an AppImage, and a dmg on the Mac, every bundled program signed
-and notarized there. electron-updater ships with the first build anyone else installs, since the
-app shows the daemon's pages and keystrokes in Chromium. An update installs the new programs
+**Packaging and updates.** `make desktop-files` packs the app for the system it runs on, around the
+programs in the archive of `make release-archive`, into `target/desktop/`
+(`scripts/desktop-files.ts`). For Linux that is a .deb and an AppImage, x86-64 or Arm. It stops where
+the app's version (`apps/electron/package.json`) isn't Bazhen's. electron-builder does the packing, but
+these are ours:
+
+- **The AppImage's last step** (`scripts/app-image.ts`). electron-builder's start script gives up
+  Chromium's sandbox where the system refuses it. Ours (`apps/electron/pack/app-run.sh`) sets no
+  variable and never does: where the app can't open for want of a sandbox, it says in a window that
+  this computer needs the .deb, and ends. The AppImage begins with the AppImage project's static
+  runtime, which needs `fusermount3` and not libfuse2. The licences of what is in it are in
+  `licences/appimage-runtime/`.
+- **The .deb's two scripts**, which run as root. The first puts an AppArmor profile that lets the app
+  have user namespaces in `/etc/apparmor.d/io.github.bazhen.app`, where AppArmor runs and can read it;
+  the other takes it away when the package is removed. No program of the package runs with root's rights,
+  and nothing is linked into `/usr/bin`.
+
+It then unpacks both files again and stops where one isn't as it has to be (`scripts/desktop-checks.ts`):
+the fuses read back from the program, the app's archive holding its built code and nothing more, no file
+beside Electron's own that names the switch against the sandbox, every file root's alone to change, and
+nothing of the builder's name, computer and folders in any of them (`scripts/builder-traces.ts`, which
+`make release-archive` runs too). Off are the fuses `runAsNode`, `nodeOptions`, `nodeCliInspect` and
+`grantFileProtocolExtraPrivileges`; on are `onlyLoadAppFromAsar` and `embeddedAsarIntegrityValidation`.
+
+`.github/workflows/desktop-files.yml` builds the files and tries them, for a change to the packaging and
+when started by hand. It keeps and uploads nothing.
+
+_(Planned)_ A dmg on the Mac, every bundled program signed and notarized there. electron-updater ships
+with the first build anyone else installs, since the app shows the daemon's pages and keystrokes in
+Chromium. An update installs the new programs
 beside the old and restarts only a daemon the app started, at a quiet moment or with consent.
 Terminals survive the restart only while the new daemon speaks the running holders' protocol
 major, so a release keeps that major, or the updater says which terminals would end and asks.
@@ -568,8 +599,8 @@ major, so a release keeps that major, or the updater says which terminals would 
 **Tests.** The browser e2e stays the main suite. The Playwright `_electron` suite that drives
 today's window grows with the app: it starts, proves the daemon, loads the page, holds the baseline,
 passes the keys, starts the daemon under the login shell's environment, and restarts on update
-with live holders. It can't check a release build's sandbox or fuses, so each release also checks
-the packaged build on a stock machine.
+with live holders. It can't start the packed app, whose fuses keep Playwright out, so
+`tests/packed/try.ts` tries that from outside, on a throwaway machine (docs/standards/testing.md).
 
 ## 7. Routes, sizes, focus
 

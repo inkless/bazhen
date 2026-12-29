@@ -11,6 +11,7 @@
     "packages/protocol/widths/sequences.json",
     "tests/support/*.ts",
     "tests/computers/*.ts",
+    "tests/packed/*.ts",
     "tests/e2e/support/*.ts",
     "apps/electron/src/**/*.test.ts",
     "scripts/*.ts",
