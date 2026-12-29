@@ -47,9 +47,9 @@ pub fn parse(text: &str, known: &[PluginPart]) -> Result<Contents, String> {
     })?;
     api(table.get("api"))?;
     let title = title(table.get("title"))?;
-    let named = |key: &str| known.iter().any(|part| part.name == key);
+    let is_part = |key: &str| known.iter().any(|part| part.name == key);
     only(&table, "it", |key| {
-        key == "api" || key == "title" || named(key)
+        key == "api" || key == "title" || is_part(key)
     })?;
     let parts: Vec<Part> = known
         .iter()

@@ -46,5 +46,5 @@ fn patterns_are_one_or_more_web_addresses_with_nothing_that_isnt_looked_at() {
 #[test]
 fn a_page_takes_no_key_of_its_own() {
     let page = PARTS.iter().find(|part| part.name == "page").unwrap();
-    assert!(page.keys.is_empty());
+    assert_eq!(page.keys, [""; 0]);
 }

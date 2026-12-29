@@ -991,14 +991,7 @@ async fn listen(
     start_layers(startup, &shared, &launcher, stop.token(), &tracker).await?;
     let allow = admitted(startup);
     let url = format!("http://{}:{}", guard::LOOPBACK, startup.port);
-    let web = match shared.web.clone() {
-        Some(bundle) => {
-            let read = Arc::clone(&bundle);
-            let state = tokio::task::spawn_blocking(move || read.state()).await;
-            Some((bundle, state.unwrap_or(State::Unbuilt)))
-        }
-        None => None,
-    };
+    let web = web_state(&shared).await;
     say_whom_it_serves(
         startup,
         web.as_ref().map(|(bundle, state)| (bundle.place(), state)),
@@ -1059,6 +1052,14 @@ async fn listen(
     drain(&tracker, serving.drain, &hurry).await;
     end_terminals(streams, ending, serving.drain, &hurry).await;
     Ok(stop.reason().unwrap_or(Reason::Requested))
+}
+
+/// The web UI it serves, if any, and whether that is built.
+async fn web_state(shared: &Shared) -> Option<(Arc<crate::web::Bundle>, State)> {
+    let bundle = shared.web.clone()?;
+    let read = Arc::clone(&bundle);
+    let state = tokio::task::spawn_blocking(move || read.state()).await;
+    Some((bundle, state.unwrap_or(State::Unbuilt)))
 }
 
 /// Has the plugins' folders read beside the daemon, until it stops.

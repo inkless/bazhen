@@ -83,10 +83,10 @@ fn names_in(dir: &Path) -> (BTreeSet<String>, Option<String>) {
 /// plugin may have.
 pub(crate) fn find(dir: &Path, home: &Path, named: &NamedPlugins, parts: &[PluginPart]) -> Found {
     let (there, problem) = names_in(dir);
-    let names: BTreeSet<_> = there.iter().chain(named.named.keys()).collect();
-    let more = names.len().saturating_sub(PROGRAMS_MAX);
+    let all: BTreeSet<_> = there.iter().chain(named.named.keys()).collect();
+    let more = all.len().saturating_sub(PROGRAMS_MAX);
     let unset = NamedPlugin::default();
-    let plugins = names.into_iter().take(PROGRAMS_MAX).map(|name| {
+    let plugins = all.into_iter().take(PROGRAMS_MAX).map(|name| {
         let is_there = there.contains(name);
         let mut beside = false;
         let read = match named.named.get(name).map_or(Ok(&unset), Result::as_ref) {

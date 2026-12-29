@@ -11,7 +11,6 @@ use axum::response::{IntoResponse as _, Response};
 use bazhen_daemon::layer::{
     Caller, Folders, LayerTx, PathId, RouteCore, Undelivered, called_filled, fail, internal,
 };
-use bazhen_protocol::agents::NOTES_FOLDER_MAX_CHARS;
 use bazhen_protocol::daemon::ErrorCode;
 use bazhen_protocol::edge::{EdgeCheck, KEY_RULE, Refused, edge, is_key, task_title};
 use bazhen_protocol::ids::AgentId;
@@ -75,7 +74,7 @@ fn text_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
 #[cfg(feature = "schema")]
 fn folder_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
     schemars::json_schema!({
-        "type": ["string", "null"], "minLength": 1, "maxLength": NOTES_FOLDER_MAX_CHARS,
+        "type": ["string", "null"], "minLength": 1, "maxLength": crate::NOTES_FOLDER_MAX_CHARS,
     })
 }
 

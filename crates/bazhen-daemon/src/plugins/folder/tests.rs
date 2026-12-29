@@ -91,9 +91,9 @@ fn reads_32_files_and_not_one_more() {
 #[test]
 fn reads_a_file_of_64_kib_and_not_one_byte_more() {
     let folder = Folder::new("plugin-64k");
-    folder.put("words", &[b'a'; 65536]);
+    folder.put("words", &vec![b'a'; 65536]);
     assert_eq!(folder.count(), Ok(3));
-    folder.put("words", &[b'a'; 65537]);
+    folder.put("words", &vec![b'a'; 65537]);
     assert_eq!(
         folder.count(),
         Err("words: it is over 65536 bytes".to_owned())
