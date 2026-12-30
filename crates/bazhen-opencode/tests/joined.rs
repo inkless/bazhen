@@ -20,6 +20,9 @@ use serde_json::{Value, json};
 const SCREEN: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/stand-in.sh");
 const FINDS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/finds.sh");
 
+/// What a start in `/work/app` is told where the server would work in `/work`.
+const WORKS_ELSEWHERE: &str = "opencode there would work in /work, not in /work/app. Start it in /work, or have the connection there pass the folder on";
+
 type Res<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
 fn wait_for(what: &str, mut done: impl FnMut() -> bool) -> Res<()> {
@@ -52,6 +55,10 @@ struct Held {
     closes: bool,
     /// Whether a session it makes is lost at once, as one made on another server is.
     forgets: bool,
+    /// The folder it says it works in, whichever it is asked about.
+    names: Option<&'static str>,
+    /// Where a session it makes is, whichever folder was asked for.
+    makes_in: Option<Value>,
     /// The server that has this one's port once it was next asked for `ses_one`: what it says of the
     /// session is true, and too old. What it was connected to stays open, as if no end of it was seen.
     yields_to: Option<Server>,
@@ -215,7 +222,7 @@ impl Server {
         let ok = |said: Value| Ok(("200 OK", said));
         match (method, path) {
             (_, "/api/info") => ok(json!({ "version": held.version.unwrap_or("2.6.6") })),
-            (_, "/api/location") => ok(json!({ "directory": "/work/app" })),
+            (_, "/api/location") => ok(json!({ "directory": held.names.unwrap_or("/work/app") })),
             (_, "/api/plugin") => ok(json!({ "data": [{ "id": "a" }] })),
             (_, "/api/model") => ok(json!({ "data": [
                 { "providerID": "fake", "id": "one", "variants": [{ "id": "low" }] },
@@ -226,7 +233,10 @@ impl Server {
                 { "id": "p2", "canonical": "/work/\u{1b}[2J" },
             ])),
             ("POST", "/api/session") => {
-                let made: Value = serde_json::from_slice(body)?;
+                let mut made: Value = serde_json::from_slice(body)?;
+                if let (Some(at), Some(made)) = (&held.makes_in, made.as_object_mut()) {
+                    made.insert("location".to_owned(), at.clone());
+                }
                 let id = made
                     .get("id")
                     .and_then(Value::as_str)
@@ -873,6 +883,56 @@ fn refuses_a_folder_a_model_an_effort_or_a_version_that_is_not_there_and_makes_n
 }
 
 #[test]
+fn makes_no_session_where_the_server_answers_for_another_folder_than_the_one_asked() -> Res<()> {
+    let (scene, server) = (Scene::new("names")?, Server::start()?);
+    scene.leads_to(&server, None)?;
+    server.held().names = Some("/work");
+    let ended = join(&scene.plan(None), &mut |_| {}).map_err(|error| error.to_string());
+    assert_eq!(ended, Err(WORKS_ELSEWHERE.to_owned()));
+    assert_eq!(
+        (server.held().sessions.len(), scene.read("shown")),
+        (0, String::new())
+    );
+    // A person learns it before anything is started, too.
+    let ask = Ask {
+        server: scene.server(),
+        search: None,
+        session: None,
+        models: false,
+        folder: Some("/work/app".to_owned()),
+    };
+    let refused = look(&ask, &mut |_| {}).map_err(|error| error.to_string());
+    assert_eq!(refused.err().as_deref(), Some(WORKS_ELSEWHERE));
+    Ok(())
+}
+
+#[test]
+fn shows_no_screen_of_a_session_that_was_made_in_another_folder_than_the_one_asked() -> Res<()> {
+    for (at, why) in [
+        (
+            json!({ "directory": "/work" }),
+            "the session made there is in /work, not in /work/app, and stays there, empty. Start it in /work, or have the connection there pass the folder on",
+        ),
+        (
+            Value::Null,
+            "the session made there doesn't say that it is in /work/app, and stays there, empty",
+        ),
+    ] {
+        let (scene, server) = (Scene::new("made-in")?, Server::start()?);
+        scene.leads_to(&server, None)?;
+        server.held().makes_in = Some(at);
+        let ended = join(&scene.plan(None), &mut |_| {}).map_err(|error| error.to_string());
+        assert_eq!(ended, Err(why.to_owned()));
+        // It isn't tried again, which would leave another there.
+        assert_eq!(
+            (server.held().sessions.len(), scene.read("shown")),
+            (1, String::new())
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn makes_another_session_under_a_new_id_when_the_first_is_not_there_afterwards() -> Res<()> {
     let (scene, server) = (Scene::new("again")?, Server::start()?);
     scene.leads_to(&server, None)?;
@@ -1205,6 +1265,34 @@ fn tells_the_folder_of_a_session_whole_or_as_no_path() -> Res<()> {
     assert_eq!(told("/work/an app")?, "/work/an app");
     assert_eq!(told(&long)?, long);
     assert_eq!(told("/work/two\nlines")?, "…/work/two lines");
+    Ok(())
+}
+
+#[test]
+fn offers_the_servers_own_folder_only_where_no_session_there_is_in_a_repository() -> Res<()> {
+    let (scene, server) = (Scene::new("own-folder")?, Server::start()?);
+    scene.leads_to(&server, None)?;
+    server.held().names = Some("/work/own");
+    let ask = Ask {
+        server: scene.server(),
+        search: None,
+        session: None,
+        models: true,
+        folder: None,
+    };
+    let looked = look(&ask, &mut |_| {})?;
+    assert_eq!(looked.repositories, ["/work/own"]);
+    assert_eq!(looked.models.map_or(0, |models| models.len()), 1);
+
+    // A search that finds nothing isn't a server with nothing on it.
+    let searched = Ask {
+        search: Some("words".to_owned()),
+        ..ask.clone()
+    };
+    assert_eq!(look(&searched, &mut |_| {})?.repositories, [""; 0]);
+
+    server.holds("ses_a", None);
+    assert_eq!(look(&ask, &mut |_| {})?.repositories, ["/work/app"]);
     Ok(())
 }
 

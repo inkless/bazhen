@@ -2563,6 +2563,9 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-testkit/src/far_server.rs::Way::forth" = """\
   reads the head of a request the starter under test sends, line by line, for its end and its \
   length, to put a login in, and passes the rest on as it is"""
+"crates/bazhen-testkit/src/far_server.rs::without_folder" = """\
+  takes the folder out of a request that a test's own program sent, whose head forth has read: it \
+  hands the body to serde_json, which is the decoder, and passes one that isn't JSON on whole"""
 "crates/bazhen-testkit/src/fake_http.rs::read_request" = """\
   hands a request the Claude Code or Codex a test started sends to bazhen-client's \
   Framing::end_of, split_head, content_length and body, which the client crate's framing target \

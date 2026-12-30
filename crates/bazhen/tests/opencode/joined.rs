@@ -5,6 +5,7 @@
 
 use std::fs;
 use std::io::Write as _;
+use std::path::PathBuf;
 use std::process::Command;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -179,6 +180,78 @@ fn makes_a_session_in_a_folder_there_and_goes_on_with_it_at_another_port() {
     let all = all["data"].as_array().unwrap();
     let folders: Vec<_> = all.iter().map(|it| &it["location"]["directory"]).collect();
     assert_eq!(folders, [&json!(folder), &json!(folder)]);
+}
+
+/// A plain folder below the server's own, a repository below it and a folder beside it.
+fn folders_of(far: &Far) -> Res<[PathBuf; 3]> {
+    let folders = ["project/plain", "project/repository", "beside"].map(|it| far.dir.join(it));
+    for folder in &folders {
+        fs::create_dir_all(folder)?;
+    }
+    let mut git = Command::new("git");
+    if git
+        .args(["init", "-q"])
+        .arg(&folders[1])
+        .status()?
+        .success()
+    {
+        Ok(folders)
+    } else {
+        Err("no repository was made".into())
+    }
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn works_in_the_folder_chosen_and_not_in_the_one_the_server_was_started_in() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let far = server_of("folders-far").unwrap();
+    let way = Way::to(&far).unwrap();
+    let folder_of = |session: &str| {
+        let session = far.get(&format!("/api/session/{session}")).unwrap();
+        session["data"]["location"]["directory"].clone()
+    };
+    for (n, folder) in folders_of(&far).unwrap().iter().enumerate() {
+        let there = format!("ses_there{n}");
+        let session = json!({ "id": there, "title": "there", "location": { "directory": folder } });
+        far.call("POST", "/api/session", &session).unwrap();
+        for given in [None, Some(there.as_str())] {
+            let near = Near::new(&format!("folders-{n}-{}", given.is_some())).unwrap();
+            near.found(&way, "a").unwrap();
+            let chosen = given.is_none().then_some(folder.as_path());
+            let mut screen = near.joins(given, chosen).unwrap();
+            let mark = folder.join(if given.is_some() { "went-on" } else { "began" });
+            let name = mark.file_name().unwrap().to_str().unwrap();
+            screen
+                .ask(&format!("[[fake:bash:touch {name}]]"), || mark.exists())
+                .unwrap();
+            let last = near.last();
+            let session = last["session_id"].as_str().unwrap();
+            assert_eq!(folder_of(session), json!(folder));
+        }
+    }
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn makes_no_session_where_the_way_drops_the_folder_chosen() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let far = server_of("drops-far").unwrap();
+    let near = Near::new("drops").unwrap();
+    let way = Way::to(&far).unwrap();
+    way.drop_folders();
+    near.found(&way, "a").unwrap();
+    let [plain, ..] = folders_of(&far).unwrap();
+    let screen = near.joins(None, Some(&plain)).unwrap();
+    assert!(within(UP, || screen.script.ended().unwrap().is_some()));
+    let own = far.dir.join("project");
+    let why = format!(
+        "opencode there would work in {}, not in {}",
+        own.display(),
+        plain.display()
+    );
+    assert!(screen.drew().contains(&why), "{}", screen.drew());
+    assert_eq!(far.sessions().unwrap(), [""; 0]);
 }
 
 #[test]
@@ -453,10 +526,10 @@ fn looks_at_what_is_there_also_where_there_is_no_session_yet() {
     let (far, near) = (server_of("look-far").unwrap(), Near::new("look").unwrap());
     let way = Way::to(&far).unwrap();
     near.found(&way, "a").unwrap();
-    let empty = json!({
-        "box": "a", "sessions": [], "session": null, "repositories": [], "models": null,
-    });
-    assert_eq!(looks(&near, &[("models", json!(true))]).unwrap(), Ok(empty));
+    let empty = looks(&near, &[("models", json!(true))]).unwrap().unwrap();
+    assert_eq!(empty["sessions"], json!([]));
+    assert_eq!(empty["repositories"], json!([far.dir.join("project")]));
+    assert_eq!(empty["models"][0]["name"], "fake/one", "{empty}");
 
     // The sessions of a repository's folder and of its worktree are in that one repository.
     let repository = far.dir.join("repository");
