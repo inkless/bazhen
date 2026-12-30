@@ -22,9 +22,26 @@ impl Write for Counted<'_> {
     }
 }
 
+/// `tar` with the right checksum in each header, or nearly every change of one ends at that.
+fn summed(tar: &[u8]) -> Vec<u8> {
+    let mut tar = tar.to_vec();
+    let blocks = tar.chunks_exact_mut(512);
+    for header in blocks.filter(|block| block[257..].starts_with(b"ustar")) {
+        header[148..156].fill(b' ');
+        let sum: u32 = header.iter().map(|byte| u32::from(*byte)).sum();
+        header[148..155].copy_from_slice(format!("{sum:06o}\0").as_bytes());
+    }
+    tar
+}
+
 // Any bytes at all, as a tar: no more comes out than went in, each file is opened once, by a plain name,
 // and what is taken for an archive has the six files, no more than it may have, and nothing after them.
 fuzz_target!(|bytes: &[u8]| {
+    unpacked(bytes);
+    unpacked(&summed(bytes));
+});
+
+fn unpacked(bytes: &[u8]) {
     let written = Cell::new(0);
     let mut opened = Vec::new();
     let mut tar = bytes;
@@ -55,4 +72,4 @@ fuzz_target!(|bytes: &[u8]| {
         }
         assert!(tar.is_empty());
     }
-});
+}
