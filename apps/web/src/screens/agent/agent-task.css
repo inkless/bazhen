@@ -36,7 +36,7 @@
 }
 
 /* In a narrow head whose file it is isn't said, and all is closer, so Pin takes no line of its own. */
-@container (width < 760px) {
+@container (width < 840px) {
   .agent-file .reader-place {
     display: none;
   }
