@@ -49,6 +49,7 @@ import { AgentLabel, saidAgent } from "../../subjects/agent-name.tsx";
 import { taskName } from "../../subjects/tasks.ts";
 import { typesText } from "../../shell/keys/match.ts";
 import { alone } from "../row-keys.ts";
+import { SENDS, isSendKey, sendOn } from "../send-key.ts";
 import { AskedText } from "./AskedText.tsx";
 import { PageCard } from "./PageCard.tsx";
 import { Question } from "./Question.tsx";
@@ -120,8 +121,10 @@ const KEYS: Readonly<Record<string, readonly Action[]>> = {
 /** The keys that pick an answer of those a question offers, in their order. */
 const PICKS: readonly string[] = ["1", "2", "3", "4"];
 
-/** The keys that act on the row focus is on or in. */
-export const ROW_KEYS: ReadonlySet<string> = new Set([...Object.keys(KEYS), ...PICKS]);
+const ROW_KEYS: ReadonlySet<string> = new Set([...Object.keys(KEYS), ...PICKS]);
+
+/** Whether a key acts on the row focus is on or in. */
+export const actsOnRow = (event: KeyboardEvent) => ROW_KEYS.has(event.key) || isSendKey(event);
 
 /** An item that says nothing of what it asks: one array, so that nothing is drawn again for it. */
 const NO_ASKS: readonly AskedQuestion[] = [];
@@ -506,7 +509,9 @@ function CopyWords({ text }: { text: string }) {
  * Where a question offers answers, one is picked above that box and sent by Send, with what is
  * written there below it as one text; 1 to 4 pick one and go on to Send. A pick is kept as words
  * are. Several that a harness asks at once have a list and a box each and are sent as one, once
- * each has an answer; 1 to 4 go on to the next that has none.
+ * each has an answer; 1 to 4 go on to the next that has none. Enter with ⌘ or Ctrl does what Send
+ * does, from the row, its answers and its box, and never what another button does. A reason goes by
+ * it from its box alone.
  *
  * A question about a page is answered there: it has what the page asks and the way to it, and a box
  * only once the person wants to answer all of it in their own words.
@@ -697,6 +702,7 @@ export const NeedRowView = memo(function NeedRowView({
         It isn't known whether {denies ? "your denial" : reply.toLowerCase()} reached {whose(row)}.
       </>,
     );
+  const canSend = boxed && !over && !pending && answers.every(isAnswer);
   const cancel = () => {
     setReplying(false);
     drafts.putAway(row.id);
@@ -766,7 +772,8 @@ export const NeedRowView = memo(function NeedRowView({
     if (typesText(target)) return;
     if (key === "Enter" && target === currentTarget && open !== undefined) {
       event.preventDefault();
-      open();
+      // Held on from what sent the answer of the row before, it would go on into the terminal.
+      if (!event.repeat) open();
       return;
     }
     const pick = pickBy(PICKS.indexOf(key), target);
@@ -796,6 +803,10 @@ export const NeedRowView = memo(function NeedRowView({
       onFocus={onFocus}
       onBlur={onBlur}
       onPointerDownCapture={onPointerDown}
+      // From the card itself, a reason's button would be a Deny pressed out of its sight.
+      onKeyDownCapture={(event) =>
+        sendOn(event, canSend && (!denies || isBox(event.target)) ? send : null)
+      }
       onKeyDown={onKeyDown}
     >
       <p className="need-meta">
@@ -896,12 +907,13 @@ export const NeedRowView = memo(function NeedRowView({
           {boxed && !over && (
             <Button
               ref={sender}
+              {...SENDS}
               data-reply=""
               variant={
                 denies || lead === undefined || page !== undefined ? "primary" : variantOf("reply")
               }
               isPending={sending}
-              isDisabled={!sending && (pending || !answers.every(isAnswer))}
+              isDisabled={!sending && !canSend}
               onPress={(event) => {
                 if (inPlace(event)) send();
               }}

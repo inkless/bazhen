@@ -1,6 +1,5 @@
 import type { AppKey } from "@bazhen/protocol/web";
 import { chordLabel } from "@bazhen/web-ui/chord.ts";
-import { canonical } from "@bazhen/web-ui/keys.ts";
 import type { KeyMap } from "../../terminal/keymap.ts";
 import { pressOf } from "./bindings.ts";
 import { browserKeeps } from "./browser.ts";
@@ -52,10 +51,11 @@ function kept(chord: string, apple: boolean, desktop: boolean): string | undefin
 
 /** The app actions that have `chord`, a list's own key, and so take it before the list. */
 function takenBy(chord: string, apple: boolean, bindings: readonly AppKey[]): string[] {
+  const press = pressOf(chord, apple);
   return APP_KEY_TABLE.filter((row) =>
     bindings
       .find((b) => b.action === row.action)
-      ?.chords.some((own) => canonical(own, "app") === chord),
+      ?.chords.some((own) => pressOf(own, apple) === press),
   ).map((row) => `${row.label} has ${chordLabel(chord, apple).shown} too, and takes it first.`);
 }
 
@@ -108,10 +108,14 @@ function withProjectsAsOne(
 
 /** A group's keys that a list handles itself. */
 function listRows(group: KeyGroup, apple: boolean, bindings: readonly AppKey[]): ShortcutRow[] {
-  return LIST_KEY_TABLE.filter((row) => row.group === group).map((row) => ({
-    ...row,
-    unreachable: row.chords.flatMap((chord) => takenBy(chord, apple, bindings)),
-  }));
+  return LIST_KEY_TABLE.filter((row) => row.group === group).map(({ appleChords, ...row }) => {
+    const chords = (apple ? appleChords : undefined) ?? row.chords;
+    return {
+      ...row,
+      chords,
+      unreachable: chords.flatMap((chord) => takenBy(chord, apple, bindings)),
+    };
+  });
 }
 
 /** What a chord sends, never quoted: it is the person's own text, which may be a secret. */

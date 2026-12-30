@@ -1,6 +1,7 @@
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { keepFieldShown } from "@bazhen/web-ui/show-field.ts";
 import {
+  type KeyboardEvent,
   type ReactNode,
   type RefObject,
   createContext,
@@ -36,6 +37,7 @@ export type AnswerSheetProps = {
   hand: Hand | null;
   /** How much of the page's foot the sheet covers now, in px. */
   onCover: (px: number) => void;
+  onKeyDownCapture?: (event: KeyboardEvent) => void;
   /** The decision at hand, which the half sheet shows. */
   middle: ReactNode;
   /** What more the full one shows, and what stays at its foot. */
@@ -59,6 +61,7 @@ export function AnswerSheet({
   isReady,
   hand,
   onCover,
+  onKeyDownCapture,
   middle,
   rest,
   foot,
@@ -115,6 +118,7 @@ export function AnswerSheet({
             // Else it would slide to its place from the top as the page opens.
             display: measured === null ? "none" : undefined,
           }}
+          onKeyDownCapture={onKeyDownCapture}
           onKeyDown={(event) => {
             if (event.key === "Escape") goTo("low");
           }}
