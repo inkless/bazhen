@@ -261,7 +261,8 @@ mod tests {
     #[test]
     fn runs_the_command_of_each_act_for_this_daemon_in_a_session_of_its_own() {
         let dir = TempDir::new("begun");
-        let script = r#"echo "$* on $BAZHEN_SOCKET" >>ran; ps -o sid= -p $$ | grep -qw $$ && echo leads >>ran"#;
+        // An `s` in its state is a session's leader, also on a Mac, whose ps knows no `sid`.
+        let script = r#"echo "$* on $BAZHEN_SOCKET" >>ran; ps -o stat= -p $$ | grep -q s && echo leads >>ran"#;
         let by = by(&dir, script);
         for act in [Act::Restart, Act::Update("0.3.0".to_owned())] {
             let (ended, heard) = told();
