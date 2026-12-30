@@ -11,11 +11,11 @@ export const update = (more: Partial<Update> = {}): Update => ({
   ...more,
 });
 
-/** A Bazhen that the desktop app set up. */
+/** A Bazhen that put itself in place. */
 export const thisBazhen = (more: Partial<ThisBazhen> = {}): ThisBazhen => ({
   version: "0.1.0",
-  folder: "/home/ada/.local/share/bazhen-app/0.1.0",
-  by: "app",
+  folder: "/home/ada/.local/share/bazhen-versions/0.1.0",
+  by: "bazhen",
   checkout: false,
   ...more,
 });

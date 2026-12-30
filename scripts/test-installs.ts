@@ -6,7 +6,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 /** What names the file that makes a folder an install, lays one out, or is the app that brings one. */
-const LAYS_OUT = /install\.json|lay_flat\(|\.AppImage|\.dmg|bazhen-app\/current/;
+const LAYS_OUT = /install\.json|lay_flat\(|\.AppImage|\.dmg|bazhen-versions\/current/;
 /** The proxy, under a comment that says what for, as other things are kept from the network by it too. */
 const KEPT_HOME = /for a newer one\.\n[^;]*HTTPS_PROXY[^;]*http:\/\/127\.0\.0\.1:9\b/;
 
@@ -17,7 +17,8 @@ const START_NONE: Readonly<Record<string, string>> = {
   "crates/bazhen-daemon-bin/tests/api/page/install.rs":
     "starts them on a home of Daemon::installed or installed_at, which name the proxy",
   "tests/desktop/setup.spec.ts":
-    "its programs are stand-ins of its own, but for one that asks the login shell and starts none",
+    "its programs are stand-ins of its own, but for one that asks the login shell, puts itself in place " +
+    "and starts none",
   "tests/packed/try-mac.ts": "starts it as the person of trial.ts, who has the proxy",
   "tests/packed/try.ts": "starts it as the person of trial.ts, who has the proxy",
   "tests/page/owned-by-root.sh": "its tests start the programs by Daemon::installed_at",

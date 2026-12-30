@@ -29,7 +29,7 @@ async function lines(here: This | null) {
 
 describe("the part of Settings on this Bazhen", () => {
   it.each([
-    ["app", "set up by the desktop app"],
+    ["bazhen", "installed by Bazhen itself"],
     ["homebrew", "installed by Homebrew"],
     ["npm", "installed by npm"],
     ["cargo", "installed by Cargo"],
@@ -37,7 +37,7 @@ describe("the part of Settings on this Bazhen", () => {
   ] as const)("says that %s put it there, and where", async (by, said) => {
     expect(await lines(thisBazhen({ by }))).toEqual([
       `Version 0.1.0, ${said}`,
-      "/home/ada/.local/share/bazhen-app/0.1.0",
+      "/home/ada/.local/share/bazhen-versions/0.1.0",
     ]);
   });
 

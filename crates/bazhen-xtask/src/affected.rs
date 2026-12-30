@@ -574,7 +574,7 @@ pub(crate) const TESTED_WITH: [(&str, &str); 8] = [
 /// Pairs the source scan finds that are no edge, each with why: the name is data, and a never
 /// runs or reads b.
 #[cfg(test)]
-const NOT_EDGES: [(&str, &str, &str); 30] = [
+const NOT_EDGES: [(&str, &str, &str); 35] = [
     (
         "bazhen-access",
         "bazhen",
@@ -603,6 +603,15 @@ const NOT_EDGES: [(&str, &str, &str); 30] = [
         "the binary it is built into, which its tests stand in for",
     ),
     ("bazhen-harness", "bazhen", "the client name it gives codex"),
+    ("bazhen-install", "bazhen", INSTALLED_FILES),
+    ("bazhen-install", "bazhen-daemon-bin", INSTALLED_FILES),
+    ("bazhen-install", "bazhen-holder", INSTALLED_FILES),
+    ("bazhen-install", "bazhen-hook", INSTALLED_FILES),
+    (
+        "bazhen",
+        "bazhen-hook",
+        "a file its tests of an install write themselves",
+    ),
     (
         "bazhen-opencode",
         "bazhen",
@@ -675,6 +684,11 @@ const NOT_EDGES: [(&str, &str, &str); 30] = [
         "the name of the prompt that holds Bazhen's text, and of its placeholder",
     ),
 ];
+
+/// Why `bazhen-install` names the programs.
+#[cfg(test)]
+const INSTALLED_FILES: &str =
+    "a file it copies from the folder it is told of, which its tests write themselves";
 
 #[cfg(test)]
 const LAYOUT_PATHS: &str =

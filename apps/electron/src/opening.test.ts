@@ -28,7 +28,6 @@ function setup(here: Partial<Bazhen> = {}, ...comes: Started[]) {
       did.push(isLinked ? "set up with the command" : "set up");
       return Promise.resolve("/put/bazhen");
     },
-    whyNot: String,
     start: ({ bazhen, path }) => {
       did.push(path === null ? `start ${bazhen}` : `start ${bazhen} on ${path}`);
       return Promise.resolve(comes.shift() ?? RUNS);
@@ -312,7 +311,7 @@ describe("a set-up that fails", () => {
     await settled();
     expect(shown.at(-1)).toEqual({
       kind: "not-set-up",
-      why: "Error: full",
+      why: "full",
       command: FREE,
       isLinked: false,
     });

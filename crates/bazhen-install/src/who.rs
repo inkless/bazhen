@@ -2,25 +2,23 @@
 //! for what tells the person of a newer one. Read once, at start. A file that is missing, broken or says
 //! something else never keeps Bazhen from starting: who it was is then not known.
 
-use std::io::{self, Read as _};
-use std::os::unix::fs::OpenOptionsExt as _;
+use std::io;
 use std::path::Path;
 
 use bazhen_client::layout::{INSTALL_FILE, Layout};
 use bazhen_protocol::daemon::{Installed, InstalledBy};
 use bazhen_protocol::views::ThisBazhen;
-use rustix::fs::OFlags;
 use serde::Deserialize as _;
 
-/// Far more than an install file says.
-const INSTALL_MAX: u64 = 64 * 1024;
+use crate::files::{INSTALL_MAX, bytes};
+
 /// Far more than Cargo lists of what it installed.
 const CARGO_MAX: u64 = 4 * 1024 * 1024;
 /// Where Cargo lists what it installed, beside the `bin` it installed it in.
 const CARGO_LIST: &str = ".crates.toml";
 
 /// Who installed the programs of `layout`; none for a checkout. It blocks.
-pub(crate) fn installed(layout: &Layout) -> Option<Installed> {
+pub fn installed(layout: &Layout) -> Option<Installed> {
     layout.is_install().then(|| {
         let folder = layout.folder();
         let (by, problem) = match said(folder) {
@@ -37,7 +35,7 @@ pub(crate) fn installed(layout: &Layout) -> Option<Installed> {
 }
 
 /// The Bazhen of `version` whose program is `program`, in an install or in a checkout. It blocks.
-pub(crate) fn this(program: &Path, version: &str) -> ThisBazhen {
+pub fn this(program: &Path, version: &str) -> ThisBazhen {
     let layout = Layout::of(program);
     let installed = installed(&layout);
     ThisBazhen {
@@ -81,31 +79,13 @@ fn listed_by_cargo(folder: &Path) -> bool {
         .is_some_and(|crates| crates.keys().any(|name| name.starts_with("bazhen ")))
 }
 
-/// What the plain file at `path` holds, `most` bytes at most. Whatever else is there, as a pipe
-/// nobody writes to, holds up nothing.
-fn bytes(path: &Path, most: u64) -> io::Result<Vec<u8>> {
-    let flags = (OFlags::NONBLOCK | OFlags::NOCTTY).bits().cast_signed();
-    let file = std::fs::OpenOptions::new()
-        .read(true)
-        .custom_flags(flags)
-        .open(path)?;
-    if !file.metadata()?.is_file() {
-        return Err(io::Error::other("it isn't a file"));
-    }
-    let mut held = Vec::new();
-    file.take(most.saturating_add(1)).read_to_end(&mut held)?;
-    if u64::try_from(held.len()).is_ok_and(|held| held > most) {
-        return Err(io::Error::other("it is too long"));
-    }
-    Ok(held)
-}
-
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::testing::TempDir;
     use std::fs;
     use std::path::PathBuf;
+
+    use super::*;
+    use crate::testing::TempDir;
 
     /// What is made of the daemon in `folder` of a directory of the test's own, once `lay` has put
     /// there what it puts, with that folder's path taken out of the words.
@@ -129,12 +109,12 @@ mod tests {
 
     #[test]
     fn reads_each_of_those_who_install_bazhen_whatever_else_the_file_says() {
-        let by = ["app", "homebrew", "npm", "cargo", "archive"]
+        let by = ["bazhen", "homebrew", "npm", "cargo", "archive"]
             .map(|by| says(&format!(r#"{{"by": "{by}", "at": [1]}}"#)));
         assert_eq!(
             by,
             [
-                InstalledBy::App,
+                InstalledBy::Bazhen,
                 InstalledBy::Homebrew,
                 InstalledBy::Npm,
                 InstalledBy::Cargo,
@@ -179,7 +159,7 @@ mod tests {
         let folder = read("bazhen", |folder| {
             fs::create_dir(folder.join(INSTALL_FILE)).unwrap();
         });
-        let endless = says(&format!(r#"{{"by": "app"}}{}"#, " ".repeat(64 * 1024)));
+        let endless = says(&format!(r#"{{"by": "bazhen"}}{}"#, " ".repeat(64 * 1024)));
         let cant = |why: &str| (None, format!("<folder>/install.json can't be read: {why}"));
         assert_eq!(
             [pipe.unwrap(), folder.unwrap(), endless],

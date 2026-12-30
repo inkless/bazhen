@@ -1,0 +1,17 @@
+{
+  "$id": "AppInstall",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "folder": {
+      "type": "string"
+    },
+    "version": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "version",
+    "folder"
+  ],
+  "type": "object"
+}

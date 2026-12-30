@@ -89,7 +89,6 @@ function addPrograms(folder: string): void {
   }
   mkdirSync(folder, { recursive: true });
   execFileSync("tar", ["-xzf", join(archives, archive), "-C", folder, "--strip-components=1"]);
-  writeFileSync(join(folder, "install.json"), '{"by": "app"}\n');
   const held = readdirSync(folder).toSorted().join(" ");
   if (held !== FILES.toSorted().join(" ") || !isWhole(folder)) {
     throw new Error(`${archive} holds ${held}, and the app looks for ${FILES.join(" ")}`);

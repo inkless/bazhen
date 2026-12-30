@@ -101,7 +101,7 @@ impl NewerVersion {
             InstalledBy::Homebrew => Some("brew upgrade bazhen"),
             InstalledBy::Npm => Some("npm install -g bazhen@latest"),
             InstalledBy::Cargo => Some("cargo binstall bazhen"),
-            InstalledBy::App | InstalledBy::Archive => None,
+            InstalledBy::Bazhen | InstalledBy::Archive => None,
         });
         Self {
             version: version.to_string(),
@@ -122,7 +122,7 @@ mod tests {
             Some(InstalledBy::Homebrew),
             Some(InstalledBy::Npm),
             Some(InstalledBy::Cargo),
-            Some(InstalledBy::App),
+            Some(InstalledBy::Bazhen),
             Some(InstalledBy::Archive),
             None,
         ]

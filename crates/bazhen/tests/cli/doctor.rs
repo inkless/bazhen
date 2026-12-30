@@ -262,7 +262,7 @@ fn warns_when_codexs_app_server_cant_be_told_for_one() -> Res<()> {
 fn says_who_installed_bazhen_and_where_or_what_is_wrong_with_what_should_say_it() -> Res<()> {
     let s = Scene::new()?;
     for (by, said) in [
-        ("app", "the desktop app"),
+        ("bazhen", "Bazhen itself"),
         ("homebrew", "Homebrew"),
         ("npm", "npm"),
         ("cargo", "Cargo"),

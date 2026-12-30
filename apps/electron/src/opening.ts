@@ -32,10 +32,11 @@ export interface Bazhen {
   find(): Promise<Found>;
   /** How it is with the command the person may want, whose terminals have the `PATH` `path`. */
   command(path: string | null): Command;
-  /** Puts the app's programs here, with that command where `isLinked`, and gives their `bazhen`. */
+  /**
+   * Puts the app's programs here, with that command where `isLinked`, and gives their `bazhen`. It
+   * fails with an error that says why, for the person.
+   */
   setUp(isLinked: boolean): Promise<string>;
-  /** Why that failed, for the person. */
-  whyNot(error: unknown): string;
   start(program: Program, says: (said: string) => void): Promise<Started>;
 }
 
@@ -93,7 +94,7 @@ export function opening(world: World) {
       bazhen = await world.setUp(isLinked);
     } catch (error) {
       isHeld = false;
-      const why = world.whyNot(error);
+      const why = error instanceof Error ? error.message : String(error);
       show({ kind: "not-set-up", why, command: world.command(path), isLinked });
       return;
     }

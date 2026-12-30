@@ -123,7 +123,7 @@ async function appFailures(program: string, resources: string, carried: string):
       ? []
       : [`${bazhen} isn't ${FILES.join(", ")}`]),
     ...FILES.flatMap((name) => sameFile(join(bazhen, name), join(carried, name))),
-    ...(JSON.parse(by).by === "app" ? [] : [`${bazhen} says it is installed by ${by}`]),
+    ...(JSON.parse(by).by === "archive" ? [] : [`${bazhen} says it is installed by ${by}`]),
     ...["default_app.asar", "app"]
       .filter((name) => readdirSync(resources).includes(name))
       .map((name) => `${resources} holds ${name}`),

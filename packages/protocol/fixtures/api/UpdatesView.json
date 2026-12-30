@@ -211,15 +211,15 @@
     }
   },
   {
-    "name": "set up by the desktop app",
+    "name": "installed by Bazhen itself",
     "wire": {
       "fields": {
         "looking": "on",
         "newer": null,
         "this": {
           "version": "0.2.0",
-          "folder": "/home/ada/.local/share/bazhen-app/0.2.0",
-          "by": "app",
+          "folder": "/home/ada/.local/share/bazhen-versions/0.2.0",
+          "by": "bazhen",
           "checkout": false
         }
       },
@@ -231,8 +231,8 @@
         "newer": null,
         "this": {
           "version": "0.2.0",
-          "folder": "/home/ada/.local/share/bazhen-app/0.2.0",
-          "by": "app",
+          "folder": "/home/ada/.local/share/bazhen-versions/0.2.0",
+          "by": "bazhen",
           "checkout": false
         }
       },

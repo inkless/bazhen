@@ -42,6 +42,21 @@ impl Method {
     }
 }
 
+/// What each harness sets for the commands it runs, and Bazhen for its agents. A person's own terminal
+/// has none of them, a shell of Bazhen's neither.
+const AGENT_MARKS: [&str; 5] = [
+    "BAZHEN_AGENT_ID",
+    "CLAUDECODE",
+    "CODEX_THREAD_ID",
+    "OPENCODE_TERMINAL",
+    "AI_AGENT",
+];
+
+/// Whether an environment is an agent's, `is_set` saying of a variable whether it holds anything there.
+pub fn is_an_agents(is_set: impl Fn(&str) -> bool) -> bool {
+    AGENT_MARKS.into_iter().any(is_set)
+}
+
 /// Who a request comes from, as the daemon's rules need it said: the agent the caller runs inside,
 /// with the token that proves it, the paired device whose shell it runs in, and the Codex thread
 /// whose command it is. All advisory but the token.

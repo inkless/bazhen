@@ -22,8 +22,8 @@ use bazhen_protocol::computers::{
     ChangeComputerRequest, ComputersResponse, ConnectComputerRequest, NameComputerRequest,
 };
 use bazhen_protocol::daemon::{
-    AppFind, AppStart, ApplyConfigResponse, DoctorResponse, EnvRefreshRequest, EnvRefreshResponse,
-    ErrorResponse, HealthResponse, ReloadConfigResponse, StopResponse,
+    AppFind, AppInstall, AppStart, ApplyConfigResponse, DoctorResponse, EnvRefreshRequest,
+    EnvRefreshResponse, ErrorResponse, HealthResponse, ReloadConfigResponse, StopResponse,
 };
 use bazhen_protocol::detach_keys::DetachKeys;
 use bazhen_protocol::edge::{EdgeCheck, edge};
@@ -449,6 +449,7 @@ const MESSAGES: &[(&str, RoundTrip)] = &[
     ("EnvRefreshResponse", round_trips::<EnvRefreshResponse>),
     ("AppStart", round_trips::<AppStart>),
     ("AppFind", round_trips::<AppFind>),
+    ("AppInstall", round_trips::<AppInstall>),
     ("ErrorResponse", round_trips::<ErrorResponse>),
     ("EscalateRequest", round_trips::<EscalateRequest>),
     ("EscalateResponse", round_trips::<EscalateResponse>),

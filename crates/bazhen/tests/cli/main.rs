@@ -12,6 +12,7 @@ mod direct;
 mod doctor;
 mod events;
 mod github_links;
+mod install;
 mod instructions;
 mod jira_links;
 mod lifecycle;

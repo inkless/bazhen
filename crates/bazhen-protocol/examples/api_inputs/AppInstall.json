@@ -1,0 +1,19 @@
+[
+  {
+    "name": "example 1",
+    "wire": {
+      "version": "0.2.0",
+      "folder": "/home/ada/.local/share/bazhen-versions/0.2.0"
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "version": "0.2.0",
+      "folder": "/home/ada/.local/share/bazhen-versions/0.2.0",
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  }
+]

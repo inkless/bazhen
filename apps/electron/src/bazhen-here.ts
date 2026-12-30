@@ -1,20 +1,9 @@
 import { readlinkSync, realpathSync } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
 import type { Bazhen } from "./opening.ts";
-import {
-  carriedIn,
-  installedIn,
-  isWhole,
-  link,
-  nameOf,
-  placesIn,
-  put,
-  tidy,
-  turnTo,
-  whyNot,
-} from "./programs.ts";
+import { carriedIn, installedIn, isTaken, isWhole, placesIn } from "./programs.ts";
 import type { Command } from "./setup-page.ts";
-import { found, started, versionOf } from "./starting.ts";
+import { found, putHere, started } from "./starting.ts";
 
 const programIn = (folder: string) => join(folder, "bazhen");
 
@@ -57,24 +46,13 @@ export function bazhenHere(home: string, resources: string): Bazhen {
       return isBroken ? { ...said, bazhen: null } : said;
     },
     command(path): Command {
-      if (nameOf(places) === "taken") return { is: "taken", leads: leadsTo(places.command) };
+      if (isTaken(places)) return { is: "taken", leads: leadsTo(places.command) };
       const folder = dirname(places.command);
       const looks = path?.split(":").map((entry) => resolve(entry.replace(/^~(?=\/|$)/, home)));
       return { is: "ours", isOnPath: looks?.includes(folder) ?? null };
     },
-    async setUp(isLinked) {
-      const version = await versionOf(programIn(carried));
-      const folder = await put(carried, places, version);
-      await turnTo(places, version);
-      if (isLinked) await link(places);
-      return programIn(folder);
-    },
-    whyNot: (error) => whyNot(error, places),
+    setUp: async (isLinked) => programIn(await putHere(programIn(carried), isLinked)),
     start({ bazhen, path }, says) {
-      // What a set-up that was cut short left is of no more use beside one that is whole.
-      tidy(places).catch((error: unknown) => {
-        console.error(`bazhen: what an install left can't be removed: ${String(error)}`);
-      });
       return started(bazhen, says, path === null ? process.env : { ...process.env, PATH: path });
     },
   };

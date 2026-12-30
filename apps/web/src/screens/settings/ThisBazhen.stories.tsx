@@ -17,7 +17,7 @@ const Part = ({ here }: { here: This }) => (
   </ShownOnce>
 );
 
-/** The desktop app set it up. */
+/** It put itself in place. */
 export const App = () => <Part here={thisBazhen()} />;
 
 /** It runs in a checkout, whose folder is long. */

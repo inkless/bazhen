@@ -231,7 +231,7 @@ async function refused(file: string): Promise<void> {
   const code = await until("the end of the AppImage", () => app.ended);
   need(code === 1, `It ended with ${code}`);
   await until("the end of its mount", () => once(mounts().length === 0));
-  need(!existsSync(join(home, ".local/share/bazhen-app")), "It set Bazhen up");
+  need(!existsSync(join(home, ".local/share/bazhen-versions")), "It set Bazhen up");
   ok("it says in a window that this computer needs the .deb, and ends");
 }
 

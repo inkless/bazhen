@@ -119,13 +119,13 @@ pub struct Installed {
     pub problem: Option<String>,
 }
 
-/// Who puts an install of Bazhen in its folder, as its `install.json` names them: Bazhen's desktop
-/// app, a package manager, or a person who unpacked an archive.
+/// Who puts an install of Bazhen in its folder, as its `install.json` names them: `bazhen install`,
+/// whoever ran it, a package manager, or a person who unpacked an archive.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "lowercase")]
 pub enum InstalledBy {
-    App,
+    Bazhen,
     Homebrew,
     Npm,
     Cargo,
@@ -642,6 +642,16 @@ pub struct AppFind {
     pub failed: Option<String>,
 }
 
+/// What `bazhen install --json` prints, in one line: where it put Bazhen.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "AppInstall", rename_all = "camelCase")]
+pub struct AppInstall {
+    pub version: String,
+    /// The folder with that version's programs.
+    pub folder: String,
+}
+
 /// `POST /v1/config/apply`: what became of applying `config.toml` as it is now. A setting is given
 /// by its name, never its value.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -785,6 +795,7 @@ impl schemars::JsonSchema for ErrorCode {
 crate::object::objects!(
     AppStart,
     AppFind,
+    AppInstall,
     RuntimeHealthReport,
     HealthResponse,
     StoreHealth,

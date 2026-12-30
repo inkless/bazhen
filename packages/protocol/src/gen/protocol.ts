@@ -72,6 +72,9 @@ export type AnswerPageResponse = z.infer<typeof AnswerPageResponse>;
 export const AppFind = z.object({ bazhen: z.string().optional(), failed: z.string().optional(), path: z.string().optional(), shell: z.string() });
 export type AppFind = z.infer<typeof AppFind>;
 
+export const AppInstall = z.object({ folder: z.string(), version: z.string() });
+export type AppInstall = z.infer<typeof AppInstall>;
+
 export const AppKey = z.object({ action: z.string().max(64), chords: z.array(z.string().max(64)).max(4) });
 export type AppKey = z.infer<typeof AppKey>;
 
@@ -408,7 +411,7 @@ export type HostPtys = z.infer<typeof HostPtys>;
 export const IdempotencyKey = z.string().min(1, { message: "idempotencyKey is 1 to 200 characters, and doesn't start with layer:" }).max(200, { message: "idempotencyKey is 1 to 200 characters, and doesn't start with layer:" }).regex(new RegExp("^(?!layer:)"), { message: "idempotencyKey is 1 to 200 characters, and doesn't start with layer:" });
 export type IdempotencyKey = z.infer<typeof IdempotencyKey>;
 
-export const InstalledBy = z.enum(["app", "homebrew", "npm", "cargo", "archive"]);
+export const InstalledBy = z.enum(["bazhen", "homebrew", "npm", "cargo", "archive"]);
 export type InstalledBy = z.infer<typeof InstalledBy>;
 
 export const KeyBindingRow = z.object({ chords: z.array(z.string().max(64)).max(4), id: z.string().max(64) });
