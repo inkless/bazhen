@@ -786,7 +786,7 @@ fn dispatch(
             out.err(&not_running(socket, in_thread));
             Exit::NotRunning
         }
-        Err(Failed::Refused(message) | Failed::Unsendable(message)) => {
+        Err(Failed::Refused(message) | Failed::NoRoute(message) | Failed::Unsendable(message)) => {
             out.err(&message);
             Exit::Failed
         }

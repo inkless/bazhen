@@ -219,12 +219,12 @@ fn says_how_to_have_it_run_where_another_version_does_and_nothing_where_it_runs(
     for (running, started, last) in [
         (
             "0.0.9",
-            json!({ "program": here, "settings": {} }),
+            json!({ "program": here, "names": [], "settings": {} }),
             older("bazhen restart"),
         ),
         (
             "0.0.9",
-            json!({ "program": "/opt/bazhen-daemon", "settings": {} }),
+            json!({ "program": "/opt/bazhen-daemon", "names": [], "settings": {} }),
             older(by_hand),
         ),
         ("0.0.9", Value::Null, older(by_hand)),

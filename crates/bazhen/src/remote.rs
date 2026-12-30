@@ -249,7 +249,7 @@ fn greeting(daemon: &Daemon) -> Result<Here, NoGreeting> {
     let refused = |why: String| NoGreeting::Refused(Refusal::new("failed", why));
     let health: Health = daemon.get("/v1/health", CALL).map_err(|e| match e {
         Failed::NotRunning => NoGreeting::Away,
-        Failed::Refused(why) | Failed::Unsendable(why) => refused(why),
+        Failed::Refused(why) | Failed::NoRoute(why) | Failed::Unsendable(why) => refused(why),
         Failed::Rejected(rejection) => {
             let said = rejection.said().unwrap_or_else(|| rejection.to_string());
             if rejection.status == BUSY {

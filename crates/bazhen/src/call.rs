@@ -52,6 +52,8 @@ pub(crate) enum Failed {
     NotRunning,
     /// The daemon answered, but not with what the call expects.
     Refused(String),
+    /// The daemon hasn't the route, so it is of another build, as this says.
+    NoRoute(String),
     /// The daemon refused the call, with this status and body.
     Rejected(Rejection),
     /// The environment holds a value no request can carry.
@@ -329,8 +331,11 @@ fn read<T: DeserializeOwned>(
         Unread::Garbled => Failed::NotRunning,
         // A refusal is read by its caller; a success this build can't read, or a route the
         // daemon doesn't have, came from another.
-        Unread::Refused { status, body } if status < 300 || no_such_route(status, &body) => {
+        Unread::Refused { status, body } if status < 300 => {
             Failed::Refused(format!("{path}: HTTP {status}: {body}\n{another_build}"))
+        }
+        Unread::Refused { status, body } if no_such_route(status, &body) => {
+            Failed::NoRoute(format!("{path}: HTTP {status}: {body}\n{another_build}"))
         }
         Unread::Refused { status, body } => Failed::Rejected(Rejection {
             path: path.to_owned(),

@@ -3,6 +3,7 @@
 //! daemons are the tests' own; a real one is restarted in `crates/bazhen-daemon-bin/tests/api`.
 
 use std::fs;
+use std::os::unix::fs::symlink;
 use std::path::PathBuf;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -11,21 +12,22 @@ use bazhen::bazhen_protocol::daemon;
 use serde_json::{Value, json};
 
 use crate::support::fixtures::{doctor, health};
-use crate::support::{FakeDaemon, Ran, Res, Running, Scene, cli_beside};
+use crate::support::{FakeDaemon, Ran, Res, Running, Scene, cli_beside, hold_lock};
 
 const HEALTH: &str = "GET /v1/health";
 const STARTED: &str = "GET /v1/daemon/started";
 const DOCTOR: &str = "GET /v1/daemon/doctor";
 const STOP: &str = "POST /v1/daemon/stop";
 const PAGE: &str = "http://127.0.0.1:7950";
+const ADA: &str = "/home/ada";
 
 /// It writes down its verb and what of the settings it was given, fails with what `fail-<verb>` holds,
-/// and prints what `<verb>` does. Its start ends once the test has made `up`.
+/// and prints what `<verb>` does. Its start ends once the test has made `up`, or taken the folder away.
 const STAND_IN: &str = r#"#!/bin/sh
 cd "$(dirname "$0")" || exit 9
-echo "$1 port=${BAZHEN_PORT-none} tmp=${TMPDIR-none} mine=${MINE-none} socket=${BAZHEN_SOCKET:+given}" >> calls
+echo "$1 port=${BAZHEN_PORT-none} tmp=${TMPDIR-none} mine=${MINE-none} home=${BAZHEN_HOME-none} user=$HOME socket=${BAZHEN_SOCKET:+given}" >> calls
 [ -f "fail-$1" ] && { cat "fail-$1" >&2; exit 1; }
-[ "$1" = start ] && while [ ! -f up ]; do sleep 0.02; done
+[ "$1" = start ] && while [ ! -f up ] && [ -f fits ]; do sleep 0.02; done
 [ -f "$1" ] && cat "$1"
 exit 0
 "#;
@@ -45,10 +47,11 @@ impl Restart {
         let it = Self { scene, bin, cli };
         it.has("fits", &fits(&json!({})))?;
         it.has("start", "bazhen is running at a page\n")?;
+        it.has("bazhen-holder", "")?;
         answers(&it.scene.daemon, version);
         let terminal = json!({ "terminalId": "term_1", "build": null, "protocol": ["1.2"] });
         let holder = json!({ "binary": null, "build": null, "reason": "x", "holders": [terminal] });
-        it.started(&json!(it.bin.join("bazhen-daemon")))
+        it.started(&json!(it.bin.join("bazhen-daemon")), &json!({}))
             .takes(None)?
             .answer::<daemon::DoctorResponse>(DOCTOR, doctor(json!({ "holder": holder })))?
             .answer::<daemon::StopResponse>(STOP, json!({}))?;
@@ -59,16 +62,24 @@ impl Restart {
         Ok(fs::write(self.bin.join(name), text)?)
     }
 
-    /// Has the daemon say that it was started by `program`, with a port and no TMPDIR.
-    fn started(&self, program: &Value) -> &FakeDaemon {
-        let says = json!({
+    /// Has the daemon say that it was started by `program`, by a user of another home directory, with a
+    /// port and no TMPDIR; and what `over` has in place of that.
+    fn started(&self, program: &Value, over: &Value) -> &FakeDaemon {
+        let mut says = json!({
             "program": program,
-            "settings": { "BAZHEN_HOME": self.scene.home, "BAZHEN_PORT": "7950", "MINE": "no" },
+            "names": ["BAZHEN_HOME", "BAZHEN_PORT", "HOME", "TMPDIR", "LATER"],
+            "settings": {
+                "BAZHEN_HOME": self.scene.home, "BAZHEN_PORT": "7950", "HOME": ADA, "MINE": "no",
+            },
             "later": [1],
         });
+        if let (Some(says), Some(over)) = (says.as_object_mut(), over.as_object()) {
+            says.extend(over.clone());
+        }
         self.scene.daemon.raw(STARTED, 200, &says.to_string())
     }
 
+    /// The terminal's environment: this Bazhen's home by its name, and `more` over that.
     fn env<'a>(&self, more: &[(&'a str, &'a str)]) -> Vec<(String, String)> {
         let path = std::env::var("PATH").unwrap_or_else(|_| "/usr/bin:/bin".into());
         let home = self.scene.home.display().to_string();
@@ -88,7 +99,11 @@ impl Restart {
     }
 
     fn begin(&self) -> Res<Running> {
-        self.scene.start_of(&self.cli, &["restart"], &self.env(&[]))
+        self.begin_with(&["restart"], &self.env(&[]))
+    }
+
+    fn begin_with(&self, args: &[&str], env: &[(String, String)]) -> Res<Running> {
+        self.scene.start_of(&self.cli, args, env)
     }
 
     /// Runs it to its end, for one that starts nothing.
@@ -104,18 +119,30 @@ impl Restart {
     }
 
     /// Waits for the stop, ends the daemon, and has another of `version` answer at the start.
-    fn stops_and_starts(&mut self, version: &str) -> Res<()> {
+    fn stops_and_starts(&mut self, run: &mut Running, version: &str) -> Res<()> {
+        self.is_told_to_stop()?;
+        self.scene.daemon.stop();
+        self.starts(run, version)
+    }
+
+    fn is_told_to_stop(&self) -> Res<()> {
         self.scene
             .daemon
             .until("a stop", |d| !d.calls(STOP).is_empty())?;
-        assert!(!self.calls().iter().any(|call| call.starts_with("start")));
-        self.scene.daemon.stop();
-        self.starts(version)
+        assert!(!self.has_started());
+        Ok(())
     }
 
-    fn starts(&mut self, version: &str) -> Res<()> {
+    fn has_started(&self) -> bool {
+        self.calls().iter().any(|call| call.starts_with("start"))
+    }
+
+    fn starts(&mut self, run: &mut Running, version: &str) -> Res<()> {
         let deadline = Instant::now() + Duration::from_secs(20);
-        while !self.calls().iter().any(|call| call.starts_with("start")) {
+        while !self.has_started() {
+            if !run.still_running()? {
+                return Err(format!("it ended without a start: {:?}", run.ended()?).into());
+            }
             if Instant::now() > deadline {
                 return Err(format!("no start; asked: {:?}", self.calls()).into());
             }
@@ -164,12 +191,13 @@ fn failed(stderr: &str) -> Ran {
 fn starts_it_again_with_the_settings_it_had_and_all_else_from_this_terminal() -> Res<()> {
     let mut it = Restart::of("0.1.0")?;
     let mut run = it.begin()?;
-    it.stops_and_starts("0.1.0")?;
+    it.stops_and_starts(&mut run, "0.1.0")?;
     assert_eq!(
         run.ended()?,
         done("bazhen restarted, at http://127.0.0.1:7950; agents and shells keep running\n")
     );
-    let had = "port=7950 tmp=none mine=yes socket=";
+    let home = it.scene.home.display();
+    let had = format!("port=7950 tmp=none mine=yes home={home} user={ADA} socket=");
     assert_eq!(
         it.calls(),
         ["check", "fits", "start"].map(|verb| format!("{verb} {had}"))
@@ -186,14 +214,30 @@ fn names_both_versions_where_another_is_installed_and_passes_on_what_its_start_s
     )?;
     // As one whose store is gone answers, or a version of another form: a reason to restart.
     it.scene.daemon.raw(DOCTOR, 500, "{}");
+    // One that doesn't know TMPDIR for a setting can't say that it had none.
+    let program = json!(it.bin.join("bazhen-daemon"));
+    it.started(
+        &program,
+        &json!({ "names": ["BAZHEN_HOME", "BAZHEN_PORT"] }),
+    );
     let mut run = it.begin()?;
-    it.stops_and_starts("0.2.0")?;
+    it.stops_and_starts(&mut run, "0.2.0")?;
     assert_eq!(
         run.ended()?,
-        done(
-            "bazhen restarted, 0.2.0 in place of 0.1.0, at http://127.0.0.1:7950; agents and shells \
-             keep running\nport 7950 was taken\n"
-        )
+        Ran {
+            stderr: "The open terminals couldn't be looked at, so whether 0.2.0 can go on with them isn't \
+                     known. bazhen restarts all the same.\n"
+                .to_owned(),
+            ..done(
+                "bazhen restarted, 0.2.0 in place of 0.1.0, at http://127.0.0.1:7950; agents and shells \
+                 keep running\nport 7950 was taken\n"
+            )
+        }
+    );
+    let calls = it.calls();
+    assert!(
+        calls.iter().all(|call| call.contains(" tmp=/tmp ")),
+        "{calls:?}"
     );
     Ok(())
 }
@@ -203,7 +247,7 @@ fn starts_one_that_didnt_run_as_this_terminal_has_it() -> Res<()> {
     let mut it = Restart::of("0.1.0")?;
     it.scene.daemon.stop();
     let mut run = it.begin()?;
-    it.starts("0.2.0")?;
+    it.starts(&mut run, "0.2.0")?;
     assert_eq!(
         run.ended()?,
         done("bazhen wasn't running, and is now, at http://127.0.0.1:7950\n")
@@ -211,8 +255,79 @@ fn starts_one_that_didnt_run_as_this_terminal_has_it() -> Res<()> {
     let calls = it.calls();
     assert_eq!(
         calls.last().map(String::as_str),
-        Some("start port=7999 tmp=/tmp mine=yes socket=")
+        Some(
+            format!(
+                "start port=7999 tmp=/tmp mine=yes home={} user={} socket=",
+                it.scene.home.display(),
+                it.scene.root.display()
+            )
+            .as_str()
+        )
     );
+    Ok(())
+}
+
+#[test]
+fn starts_the_home_it_is_given_where_none_runs_there_and_not_the_usual_one() -> Res<()> {
+    let mut it = Restart::of("0.1.0")?;
+    it.scene.daemon.stop();
+    let home = it.scene.home.display().to_string();
+    let env = it.env(&[("BAZHEN_HOME", "/the/usual/one")]);
+    let mut run = it.begin_with(&["restart", "--home", &home], &env)?;
+    it.starts(&mut run, "0.2.0")?;
+    assert_eq!(
+        run.ended()?,
+        done("bazhen wasn't running, and is now, at http://127.0.0.1:7950\n")
+    );
+    let homes: Vec<_> = it
+        .calls()
+        .iter()
+        .map(|call| call.contains(&format!(" home={home} ")))
+        .collect();
+    assert_eq!(homes, [true; 3], "{:?}", it.calls());
+    Ok(())
+}
+
+#[test]
+fn waits_for_one_that_is_still_stopping_before_it_starts_the_next() -> Res<()> {
+    let mut it = Restart::of("0.1.0")?;
+    it.scene.daemon.stop();
+    let lock = hold_lock(&it.scene.socket)?;
+    let mut run = it.begin()?;
+    thread::sleep(Duration::from_millis(700));
+    assert!(run.still_running()?, "{:?}", run.ended()?);
+    assert_eq!(it.calls(), Vec::<String>::new());
+    drop(lock);
+    it.starts(&mut run, "0.1.0")?;
+    assert_eq!(run.ended()?.code, 0);
+    Ok(())
+}
+
+/// As a busy computer has it: the guard can't tell in time who asks.
+#[test]
+fn starts_the_next_where_the_one_told_to_stop_answers_with_an_error_until_it_ends() -> Res<()> {
+    let mut it = Restart::of("0.1.0")?;
+    let mut run = it.begin()?;
+    it.is_told_to_stop()?;
+    let busy = json!({ "error": "unavailable", "message": "try again" });
+    it.scene.daemon.fail(HEALTH, 503, busy)?;
+    thread::sleep(Duration::from_millis(500));
+    it.scene.daemon.stop();
+    it.starts(&mut run, "0.1.0")?;
+    assert_eq!(run.ended()?.code, 0);
+    Ok(())
+}
+
+#[test]
+fn starts_the_next_however_long_the_one_told_to_stop_goes_on_answering() -> Res<()> {
+    let mut it = Restart::of("0.1.0")?;
+    let mut run = it.begin()?;
+    it.is_told_to_stop()?;
+    // Past the 5 s after which `bazhen stop` gives up.
+    thread::sleep(Duration::from_millis(5500));
+    it.scene.daemon.stop();
+    it.starts(&mut run, "0.1.0")?;
+    assert_eq!(run.ended()?.code, 0);
     Ok(())
 }
 
@@ -239,6 +354,11 @@ fn stops_nothing_where_the_installed_one_couldnt_go_on() -> Res<()> {
             "fits",
             fits(&json!({ "holder": ["2.0"] })),
             "0.2.0 can't go on with these terminals:\n  term_1",
+        ),
+        (
+            "fits",
+            fits(&json!({ "database": "asLater" })),
+            "Bazhen 0.2.0 is installed, and says of the database what this bazhen doesn't know: asLater",
         ),
     ] {
         let it = Restart::of("0.3.0")?;
@@ -274,6 +394,14 @@ fn stops_nothing_where_the_one_that_runs_hangs_or_the_installed_one_is_not_whole
     let said = it.run(&["restart"], &[])?;
     assert_eq!((said.code, said.stdout.as_str()), (1, ""));
     assert!(said.stderr.starts_with("bazhen restart "), "{said:?}");
+    it.has("bazhen-daemon", "")?;
+    fs::remove_file(it.bin.join("bazhen-holder"))?;
+    let said = it.run(&["restart"], &[])?;
+    assert_eq!((said.code, said.stdout.as_str()), (1, ""));
+    assert!(
+        said.stderr.starts_with("bazhen restart needs its holder: "),
+        "{said:?}"
+    );
     assert_eq!((it.calls(), it.scene.daemon.calls(STOP).len()), (vec![], 0));
     Ok(())
 }
@@ -281,7 +409,7 @@ fn stops_nothing_where_the_one_that_runs_hangs_or_the_installed_one_is_not_whole
 #[test]
 fn leaves_a_bazhen_of_another_install_or_one_that_cant_say_alone() -> Res<()> {
     let it = Restart::of("0.1.0")?;
-    it.started(&json!("/opt/other/bazhen-daemon"));
+    it.started(&json!("/opt/other/bazhen-daemon"), &json!({}));
     let here = it.bin.display();
     let by_hand = "bazhen stop, then bazhen start";
     assert_eq!(
@@ -291,31 +419,120 @@ fn leaves_a_bazhen_of_another_install_or_one_that_cant_say_alone() -> Res<()> {
              it: /opt/other/bazhen restart. To change to this one: {by_hand}\n"
         ))
     );
-    it.started(&Value::Null);
+    it.started(&Value::Null, &json!({}));
     let said = it.run(&["restart"], &[])?;
     assert!(
         said.stderr
             .starts_with("The Bazhen that runs can't say where"),
         "{said:?}"
     );
-    it.scene.daemon.fail(
+    assert_eq!((it.calls(), it.scene.daemon.calls(STOP).len()), (vec![], 0));
+    Ok(())
+}
+
+/// With the very words of one built before the route was there: to a person, and to an agent, which its
+/// guard refuses every path it doesn't know.
+#[test]
+fn tells_a_person_and_an_agent_how_to_restart_one_that_is_older_than_the_command() -> Res<()> {
+    let it = Restart::of("0.1.0")?;
+    let older = failed(
+        "This Bazhen is older than bazhen restart. This once: bazhen stop, then bazhen start.\n",
+    );
+    it.scene.daemon.raw(STARTED, 404, "404 Not Found");
+    assert_eq!(it.run(&["restart"], &[])?, older);
+    it.scene.daemon.raw(
         STARTED,
-        404,
-        json!({ "error": "not_found", "message": "no route" }),
-    )?;
-    assert_eq!(
-        it.run(&["restart"], &[])?,
-        failed(&format!(
-            "This Bazhen is older than bazhen restart. This once: {by_hand}.\n"
-        ))
+        403,
+        r#"{"error":"forbidden","message":"an agent can't use GET /v1/daemon/started"}"#,
+    );
+    let agent = "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d";
+    it.scene.daemon.takes(Some(agent))?;
+    assert_eq!(it.run(&["restart"], &[("BAZHEN_AGENT_ID", agent)])?, older);
+    // One it doesn't take for that agent is refused every path, whatever its version.
+    let refused = json!({ "error": "forbidden", "message": "not that agent's process" });
+    it.scene
+        .daemon
+        .fail("GET /v1/caller", 403, refused.clone())?
+        .fail(STARTED, 403, refused)?;
+    let said = it.run(&["restart"], &[("BAZHEN_AGENT_ID", agent)])?;
+    assert!(
+        said.stderr.contains("not that agent's process") && !said.stderr.contains("older"),
+        "{said:?}"
     );
     assert_eq!((it.calls(), it.scene.daemon.calls(STOP).len()), (vec![], 0));
     Ok(())
 }
 
 #[test]
+fn stops_nothing_where_the_terminal_names_another_data_folder() -> Res<()> {
+    let it = Restart::of("0.1.0")?;
+    let program = json!(it.bin.join("bazhen-daemon"));
+    let (root, home) = (it.scene.root.display(), it.scene.home.display());
+    let socket = it.scene.socket.display().to_string();
+    assert_eq!(
+        it.run(
+            &["restart"],
+            &[("BAZHEN_SOCKET", &socket), ("BAZHEN_HOME", "/srv/other")]
+        )?,
+        failed(&format!(
+            "The Bazhen that runs has its data in {home}/data, and BAZHEN_HOME here leads to \
+             /srv/other/data. Nothing was stopped.\n\
+             To restart the one that runs: env -u BAZHEN_HOME bazhen restart\n\
+             To restart the other: BAZHEN_SOCKET= BAZHEN_HOME=/srv/other bazhen restart\n"
+        ))
+    );
+    // Its socket is found by the runtime folder, and its data by the user's home directory.
+    let runtime = it.scene.root.join("rt");
+    fs::create_dir(&runtime)?;
+    symlink(it.scene.home.join("run"), runtime.join("bazhen"))?;
+    let runtime = runtime.display().to_string();
+    it.started(&program, &json!({ "settings": { "HOME": ADA } }));
+    let env: Vec<_> = it
+        .env(&[("XDG_RUNTIME_DIR", &runtime), ("TMPDIR", &runtime)])
+        .into_iter()
+        .filter(|(name, _)| name != "BAZHEN_HOME")
+        .collect();
+    assert_eq!(
+        it.begin_with(&["restart"], &env)?.ended()?,
+        failed(&format!(
+            "The Bazhen that runs has its data in {ADA}/.local/share/bazhen, and HOME here leads to \
+             {root}/.local/share/bazhen. Nothing was stopped.\n\
+             To restart the one that runs: HOME={ADA} bazhen restart\n\
+             To change to the other: bazhen stop, then bazhen start\n"
+        ))
+    );
+    assert_eq!((it.calls(), it.scene.daemon.calls(STOP).len()), (vec![], 0));
+    Ok(())
+}
+
+/// Such a shell has the socket of its Bazhen, and nothing of the home.
+#[test]
+fn restarts_the_bazhen_of_a_shell_whose_home_is_its_own() -> Res<()> {
+    let mut it = Restart::of("0.1.0")?;
+    let user = it.scene.root.display().to_string();
+    let home = it.scene.home.display().to_string();
+    let program = json!(it.bin.join("bazhen-daemon"));
+    let settings = json!({ "BAZHEN_HOME": home, "HOME": user });
+    it.started(&program, &json!({ "settings": settings }));
+    let socket = it.scene.socket.display().to_string();
+    let env: Vec<_> = it
+        .env(&[("BAZHEN_SOCKET", &socket)])
+        .into_iter()
+        .filter(|(name, _)| name != "BAZHEN_HOME")
+        .collect();
+    let mut run = it.begin_with(&["restart"], &env)?;
+    it.stops_and_starts(&mut run, "0.1.0")?;
+    assert_eq!(run.ended()?.code, 0);
+    let calls = it.calls();
+    let its = format!(" home={home} user={user} ");
+    assert!(calls.iter().all(|call| call.contains(&its)), "{calls:?}");
+    Ok(())
+}
+
+#[test]
 fn starts_no_other_bazhen_from_a_shell_whose_own_is_down() -> Res<()> {
     let it = Restart::of("0.1.0")?;
+    it.has("up", "")?;
     let socket = it.scene.root.join("gone.sock").display().to_string();
     assert_eq!(
         it.run(&["restart"], &[("BAZHEN_SOCKET", &socket)])?,
@@ -342,7 +559,7 @@ fn says_that_none_runs_where_it_doesnt_start_again_and_what_to_do() -> Res<()> {
 
     let mut it = Restart::of("0.1.0")?;
     let mut run = it.begin()?;
-    it.stops_and_starts("0.1.0")?;
+    it.stops_and_starts(&mut run, "0.1.0")?;
     it.scene.daemon.stop();
     assert_eq!(
         run.ended()?,
@@ -354,6 +571,7 @@ fn says_that_none_runs_where_it_doesnt_start_again_and_what_to_do() -> Res<()> {
 #[test]
 fn starts_nothing_where_the_stop_is_refused_and_takes_no_port() -> Res<()> {
     let it = Restart::of("0.1.0")?;
+    it.has("up", "")?;
     it.scene
         .daemon
         .fail(STOP, 403, json!({ "error": "forbidden", "message": "no" }))?;

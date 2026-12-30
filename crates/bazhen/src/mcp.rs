@@ -844,7 +844,7 @@ impl Server {
         let daemon = Daemon::as_caller(&self.socket.path, self.caller(named));
         let caller: CallerResponse = daemon.get("/v1/caller", CALL).map_err(|f| match f {
             Failed::NotRunning => daemon_down(&self.socket),
-            Failed::Refused(why) | Failed::Unsendable(why) => why,
+            Failed::Refused(why) | Failed::NoRoute(why) | Failed::Unsendable(why) => why,
             Failed::Rejected(rejection) => rejection.to_string(),
         })?;
         match caller.agent_id {

@@ -186,7 +186,7 @@ fn removal_of(unit: &Unit, socket: &Socket) -> String {
 }
 
 /// `text` as a shell reads one word of it.
-fn shell_word(text: &str) -> String {
+pub(crate) fn shell_word(text: &str) -> String {
     let is_plain = |c: char| c.is_alphanumeric() || "/._-+:,@".contains(c);
     if text.chars().all(is_plain) {
         return text.to_owned();
