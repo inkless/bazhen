@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use bazhen_protocol::events::VISIBILITY_HEARTBEAT_MS;
+use tokio::sync::Notify;
 use tokio::time::Instant;
 
 /// How long a page that said it was in sight counts as in sight with no word since: two
@@ -20,6 +21,8 @@ pub(crate) const SEEN_FOR: Duration = Duration::from_millis(2 * VISIBILITY_HEART
 pub(crate) struct Presence {
     views: Mutex<HashMap<u64, Option<Instant>>>,
     next: AtomicU64,
+    /// Told as a page opens in sight, or comes back into it, and at the daily look for a newer Bazhen.
+    pub(crate) came: Notify,
 }
 
 impl Presence {
@@ -54,9 +57,13 @@ pub(crate) struct View {
 impl View {
     /// The stream's page said, at `now`, whether it is in sight.
     pub(crate) fn report(&self, visible: bool, now: Instant) {
-        self.presence
+        let before = self
+            .presence
             .views()
             .insert(self.id, visible.then_some(now));
+        if visible && before.flatten().is_none() {
+            self.presence.came.notify_one();
+        }
     }
 }
 
@@ -68,6 +75,8 @@ impl Drop for View {
 
 #[cfg(test)]
 mod tests {
+    use futures_util::FutureExt as _;
+
     use super::*;
 
     #[test]
@@ -88,6 +97,17 @@ mod tests {
             [false, true, true, false]
         );
         assert_eq!(SEEN_FOR, Duration::from_secs(60));
+    }
+
+    #[test]
+    fn tells_of_a_page_as_it_comes_in_sight_and_not_of_its_heartbeats() {
+        let presence = Arc::new(Presence::default());
+        let view = presence.view();
+        let said = [false, true, true, false, true].map(|visible| {
+            view.report(visible, Instant::now());
+            presence.came.notified().now_or_never().is_some()
+        });
+        assert_eq!(said, [false, true, false, false, true]);
     }
 
     #[test]

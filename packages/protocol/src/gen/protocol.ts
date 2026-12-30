@@ -693,6 +693,9 @@ export type ResetReason = z.infer<typeof ResetReason>;
 export const RespawnRejectedReason = z.enum(["not_resumable", "no_terminal", "terminal_changed", "harness_refused", "unavailable", "daemon_restart"]);
 export type RespawnRejectedReason = z.infer<typeof RespawnRejectedReason>;
 
+export const RestartResponse = z.object({});
+export type RestartResponse = z.infer<typeof RestartResponse>;
+
 export const Resumes = z.object({ attachmentId: z.string().regex(new RegExp("^att_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), token: z.string().max(64) });
 export type Resumes = z.infer<typeof Resumes>;
 
@@ -929,6 +932,12 @@ export type UndeliverableReason = z.infer<typeof UndeliverableReason>;
 
 export const Update = z.object({ closed: z.boolean(), command: z.string().nullable(), date: z.string(), news: z.array(z.string().max(200)).max(5), page: z.string(), version: z.string() });
 export type Update = z.infer<typeof Update>;
+
+export const UpdateFailure = z.object({ to: z.string().nullable(), wentBack: z.boolean(), why: z.string().nullable() });
+export type UpdateFailure = z.infer<typeof UpdateFailure>;
+
+export const UpdateGoing = z.object({ to: z.string().nullable() });
+export type UpdateGoing = z.infer<typeof UpdateGoing>;
 
 export const UpdatesArgs = z.object({});
 export type UpdatesArgs = z.infer<typeof UpdatesArgs>;
@@ -1566,7 +1575,7 @@ export type TextPart = z.infer<typeof TextPart>;
 export const ThemeView = z.object({ fields: ThemeFields, lists: ThemeLists });
 export type ThemeView = z.infer<typeof ThemeView>;
 
-export const UpdatesFields = z.object({ looking: Looking, newer: Update.nullable(), this: ThisBazhen.nullable() });
+export const UpdatesFields = z.object({ failure: UpdateFailure.nullable(), going: UpdateGoing.nullable(), installed: z.string().nullable(), looking: Looking, newer: Update.nullable(), this: ThisBazhen.nullable() });
 export type UpdatesFields = z.infer<typeof UpdatesFields>;
 
 export const Usage = z.object({ contextUsedPercent: z.number().min(0).max(100).optional(), contextUsedTokens: z.number().int().min(0).max(9007199254740991).optional(), contextWindowTokens: z.number().int().min(1).max(9007199254740991).optional(), effort: Effort.optional(), limits: z.array(UsageLimit).max(20).optional(), model: z.string().max(200).optional() });

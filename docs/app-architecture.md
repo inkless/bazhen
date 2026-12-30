@@ -426,6 +426,25 @@ is missing or differs, its page offers "Set up again", which is `bazhen install 
 app that brings an older version than the damaged one offers no such thing, as the older one may not open
 the database: it gives the address of the newer release, whose app can put it right.
 
+**A restart from the page** (`POST /v1/updates/restart`, for a paired device alone) is `bazhen restart`
+itself, started by the daemon from the path that lasts past an update (`crates/bazhen-install/src/runs.rs`).
+There is no second way to stop and start Bazhen.
+
+- The command stops the daemon that started it, so it leads a session of its own, and what it says goes to
+  `last-update.log` in the state folder, since a pipe would break. One goes on at a time.
+- It isn't taken for an agent's, also where an agent started Bazhen: it has the daemon's environment, and
+  `bazhen start` leaves out of that what a harness sets for its commands and Bazhen for its agents.
+- The `updates` view says what goes on, and how the last one failed. That it goes on is in the daemon's memory
+  and goes with it: a page that saw it begin hears no more until the next daemon answers.
+- After an update that next daemon starts while the command is still at it, and `turned.json` doesn't say yet
+  how it ended. So it waits for the lock on the install, in a thread that keeps nobody from stopping it, and
+  says until then that the update goes on. A command that was ended from outside lets go of the lock too, and
+  the update counts as cut short.
+- The view also names the version that is installed where that is another than runs (`there.rs`), as after a
+  `brew upgrade`. The daemon looks as it starts, as a page comes in sight and at its daily look; for what a
+  package manager installed it asks the `bazhen` there, once for each file it finds there. A look waits five
+  seconds for that answer; one that comes later is found by the next look.
+
 **A Bazhen that somebody else put there** is started in place of a set-up (`opening.ts`). An app that
 carries programs and has no install of its own runs its own `bazhen find --login-env`, where nothing
 answers and it was just opened, or the person pressed Start Bazhen; never by its look every two seconds.

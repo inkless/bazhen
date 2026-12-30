@@ -17,6 +17,8 @@ pub mod places;
 pub mod put;
 pub mod release;
 pub mod runs;
+#[cfg(any(test, feature = "testing"))]
+pub mod stand_in;
 pub mod sums;
 #[cfg(test)]
 mod testing;

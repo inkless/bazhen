@@ -76,7 +76,8 @@ pub use shell_list::{
 };
 pub use theme::{THEME, ThemeArgs, ThemeFields, ThemeLists, ThemeView};
 pub use updates::{
-    ThisBazhen, UPDATES, Update, UpdatesArgs, UpdatesFields, UpdatesLists, UpdatesView,
+    ThisBazhen, UPDATES, Update, UpdateFailure, UpdateGoing, UpdatesArgs, UpdatesFields,
+    UpdatesLists, UpdatesView,
 };
 
 /// The largest frame an app sends on `/v1/views`: an open of [`AGENT_NAMES`] with as many agents as

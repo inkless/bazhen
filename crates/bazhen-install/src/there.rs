@@ -167,6 +167,7 @@ mod tests {
     use bazhen_protocol::daemon::InstalledBy;
 
     use super::*;
+    use crate::stand_in::StandIn;
     use crate::testing::TempDir;
 
     fn this(folder: &Path, by: InstalledBy, checkout: bool) -> ThisBazhen {
@@ -178,17 +179,12 @@ mod tests {
         }
     }
 
-    /// Has the `bazhen` in `folder` be another file, which says `said` and that it was asked.
+    /// Puts a `bazhen` in `folder` that says `said`.
     fn put(folder: &Path, said: &str) {
         fs::create_dir_all(folder).unwrap();
-        let (fresh, asked) = (folder.join("fresh"), folder.join("asked"));
-        let script = format!(
-            "#!/bin/sh\necho \"$1\" >>'{}'\necho '{said}'\n",
-            asked.display()
-        );
-        fs::write(&fresh, script).unwrap();
-        fs::set_permissions(&fresh, fs::Permissions::from_mode(0o755)).unwrap();
-        fs::rename(&fresh, folder.join("bazhen")).unwrap();
+        let bazhen = folder.join("bazhen");
+        fs::write(&bazhen, format!("#!/bin/sh\necho '{said}'\n")).unwrap();
+        fs::set_permissions(&bazhen, fs::Permissions::from_mode(0o755)).unwrap();
     }
 
     #[test]
@@ -217,21 +213,21 @@ mod tests {
     #[test]
     fn asks_a_program_that_another_put_there_once_for_each_that_takes_its_place() {
         let dir = TempDir::new("there-npm");
-        let folder = dir.path().join("node_modules/bazhen");
-        put(&folder, "bazhen 0.2.0");
-        let there = There::of(&this(&folder, InstalledBy::Npm, false)).unwrap();
+        let says = |said: &str| format!("echo \"$1\" >>asked; echo '{said}'");
+        let install = StandIn::that(&says("bazhen 0.2.0"), dir.path()).unwrap();
+        let there = There::of(&install.this()).unwrap();
         let mut said = vec![there.another()];
-        fs::remove_file(folder.join("bazhen")).unwrap();
+        fs::remove_file(install.folder.join("bazhen")).unwrap();
         said.push(there.another());
-        put(&folder, "half of it");
+        install.put(&says("half of it")).unwrap();
         said.push(there.another());
-        put(&folder, "bazhen 0.3.0");
+        install.put(&says("bazhen 0.3.0")).unwrap();
         said.extend([there.another(), there.another()]);
-        put(&folder, "bazhen 0.2.0");
+        install.put(&says("bazhen 0.2.0")).unwrap();
         said.push(there.another());
         let newer = Some("0.3.0".to_owned());
         assert_eq!(said, [None, None, None, newer.clone(), newer, None]);
-        let asked = fs::read_to_string(folder.join("asked")).unwrap();
+        let asked = fs::read_to_string(dir.path().join("asked")).unwrap();
         assert_eq!(asked, "--version\n".repeat(3));
     }
 

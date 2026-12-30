@@ -26,6 +26,6 @@ export const updatesBody = (
   looking: Looking = "on",
   runs: ThisBazhen | null = null,
 ) => ({
-  fields: { looking, newer, this: runs },
+  fields: { looking, newer, this: runs, installed: null, going: null, failure: null },
   lists: {},
 });

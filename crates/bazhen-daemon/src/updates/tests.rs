@@ -1,6 +1,8 @@
 use std::sync::atomic::{AtomicU32, Ordering};
 
+use bazhen_install::stand_in::StandIn as StandInInstall;
 use bazhen_store::Store;
+use futures_util::FutureExt as _;
 
 use super::ask::tests::{StandIn, commands, file};
 use super::*;
@@ -315,4 +317,91 @@ fn tells_of_a_beta_only_who_has_one() {
         newer.map(|(newer, _)| newer.version)
     });
     assert_eq!(told, [None, Some("0.3.0-beta.1".to_owned())]);
+}
+
+#[test]
+fn sees_that_another_version_is_installed_as_a_page_comes_in_sight() {
+    let dir = TempDir::new("updates-watch");
+    let install = StandInInstall::that("echo bazhen 0.2.0", dir.path()).unwrap();
+    let path = dir.path().join("bazhen.db");
+    let (store, thread) = writer::start(Store::open(&path).unwrap(), &path).unwrap();
+    let shared = Shared::new(&"f".repeat(64), Stop::default(), store)
+        .with_updates(Updates::by(Some(install.this())));
+    let stop = CancellationToken::new();
+    runtime().block_on(async {
+        let watching = watch(shared.clone(), stop.clone());
+        let using = async {
+            let nudged = || shared.hooks.approvals.nudge.nudged();
+            install.put("echo bazhen 0.3.0").unwrap();
+            let view = shared.presence.view();
+            view.report(true, tokio::time::Instant::now());
+            nudged().await;
+            let newer = shared.updates.installed();
+            install.put("echo bazhen 0.2.0").unwrap();
+            view.report(false, tokio::time::Instant::now());
+            view.report(true, tokio::time::Instant::now());
+            nudged().await;
+            assert_eq!(
+                [newer.as_deref(), shared.updates.installed().as_deref()],
+                [Some("0.3.0"), None]
+            );
+            stop.cancel();
+        };
+        let both = async { tokio::join!(watching, using) };
+        tokio::time::timeout(Duration::from_secs(5), both)
+            .await
+            .unwrap();
+    });
+    thread.finish();
+}
+
+#[test]
+fn has_what_is_installed_looked_at_too_each_day() {
+    let stand_in = StandIn::answering(200, "", &file("0.3.0"));
+    let daemon = Daemon::asking(&stand_in);
+    let is_told = || {
+        daemon
+            .shared
+            .presence
+            .came
+            .notified()
+            .now_or_never()
+            .is_some()
+    };
+    let told = ["2027-02-15T09:12:00Z", "2027-02-15T19:12:00Z"].map(|now| {
+        daemon.look(now);
+        is_told()
+    });
+    assert_eq!(told, [true, false]);
+}
+
+#[test]
+fn takes_over_what_the_last_update_left_as_it_starts() {
+    let dir = TempDir::new("updates-left");
+    let places = bazhen_install::places::Places::of_home(dir.path());
+    let folder = places.root.join("0.2.0");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::os::unix::fs::symlink("0.2.0", places.root.join("current")).unwrap();
+    let left = r#"{"update":{"from":"0.2.0","to":"0.3.0","ended":"wentBack"}}"#;
+    std::fs::write(places.root.join("turned.json"), left).unwrap();
+    let this = ThisBazhen {
+        version: "0.2.0".to_owned(),
+        folder: folder.to_str().unwrap().to_owned(),
+        by: Some(InstalledBy::Bazhen),
+        checkout: false,
+    };
+    let path = dir.path().join("bazhen.db");
+    let (store, thread) = writer::start(Store::open(&path).unwrap(), &path).unwrap();
+    let shared =
+        Shared::new(&"f".repeat(64), Stop::default(), store).with_updates(Updates::by(Some(this)));
+    let stopped = CancellationToken::new();
+    stopped.cancel();
+    runtime().block_on(watch(shared.clone(), stopped));
+    let failed = UpdateFailure {
+        to: Some("0.3.0".to_owned()),
+        went_back: true,
+        why: None,
+    };
+    assert_eq!(shared.updates.state_of_runs(), (None, Some(failed)));
+    thread.finish();
 }

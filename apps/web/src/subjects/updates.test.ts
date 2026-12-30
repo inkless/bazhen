@@ -34,7 +34,8 @@ const ready = (data: Updates) => ["updates", { status: "ready", stale: false, da
 
 describe("useUpdates", () => {
   it("holds whether Bazhen looks and the newer version", () => {
-    const said = { looking: "on", newer: update(), this: thisBazhen() } as const;
+    const nothing = { installed: null, going: null, failure: null };
+    const said = { looking: "on", newer: update(), this: thisBazhen(), ...nothing } as const;
     expect(read(updatesBody(update(), "on", thisBazhen()))).toEqual(ready(said));
   });
 

@@ -51,6 +51,13 @@ pub struct CloseUpdateRequest {
 #[serde(remote = "CloseUpdateResponse")]
 pub struct CloseUpdateResponse {}
 
+/// `POST /v1/updates/restart`: Bazhen restarts, into the version that is installed. It is answered once the
+/// command that does it runs. For a paired device alone.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "RestartResponse")]
+pub struct RestartResponse {}
+
 /// What doctor says of the look.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -90,6 +97,7 @@ crate::object::objects!(
     SwitchLookResponse,
     CloseUpdateRequest,
     CloseUpdateResponse,
+    RestartResponse,
     Updates,
     NewerVersion,
 );

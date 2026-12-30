@@ -2,6 +2,65 @@
   "$id": "UpdatesFields",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
+    "failure": {
+      "anyOf": [
+        {
+          "properties": {
+            "to": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "wentBack": {
+              "type": "boolean"
+            },
+            "why": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "to",
+            "wentBack",
+            "why"
+          ],
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "going": {
+      "anyOf": [
+        {
+          "properties": {
+            "to": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "to"
+          ],
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "installed": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "looking": {
       "enum": [
         "never",
@@ -96,7 +155,10 @@
   "required": [
     "looking",
     "newer",
-    "this"
+    "this",
+    "installed",
+    "going",
+    "failure"
   ],
   "type": "object"
 }

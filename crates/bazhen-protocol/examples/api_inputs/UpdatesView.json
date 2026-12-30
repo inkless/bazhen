@@ -17,7 +17,10 @@
           "folder": "/opt/homebrew/Cellar/bazhen/0.2.0/bin",
           "by": "homebrew",
           "checkout": false
-        }
+        },
+        "installed": null,
+        "going": null,
+        "failure": null
       },
       "lists": {}
     }
@@ -39,7 +42,10 @@
           "version": "0.2.0",
           "folder": "/opt/bazhen",
           "checkout": false
-        }
+        },
+        "installed": null,
+        "going": null,
+        "failure": null
       },
       "lists": {}
     }
@@ -71,7 +77,10 @@
         },
         "fieldFromANewerDaemon": {
           "any": [1]
-        }
+        },
+        "installed": null,
+        "going": null,
+        "failure": null
       },
       "lists": {
         "fieldFromANewerDaemon": {
@@ -89,7 +98,10 @@
       "fields": {
         "looking": "off",
         "newer": null,
-        "this": null
+        "this": null,
+        "installed": null,
+        "going": null,
+        "failure": null
       },
       "lists": {}
     }
@@ -104,7 +116,10 @@
           "version": "0.1.0-dev+52b92b426",
           "folder": "/home/ada/bazhen/target/release",
           "checkout": true
-        }
+        },
+        "installed": null,
+        "going": null,
+        "failure": null
       },
       "lists": {}
     }
@@ -120,7 +135,10 @@
           "folder": "/home/ada/.local/share/bazhen-versions/0.2.0",
           "by": "bazhen",
           "checkout": false
-        }
+        },
+        "installed": null,
+        "going": null,
+        "failure": null
       },
       "lists": {}
     }
@@ -136,7 +154,10 @@
           "folder": "/usr/lib/node_modules/bazhen/bin",
           "by": "npm",
           "checkout": false
-        }
+        },
+        "installed": null,
+        "going": null,
+        "failure": null
       },
       "lists": {}
     }
@@ -152,7 +173,10 @@
           "folder": "/home/ada/.cargo/bin",
           "by": "cargo",
           "checkout": false
-        }
+        },
+        "installed": null,
+        "going": null,
+        "failure": null
       },
       "lists": {}
     }
@@ -168,6 +192,145 @@
           "folder": "/opt/bazhen",
           "by": "archive",
           "checkout": false
+        },
+        "installed": null,
+        "going": null,
+        "failure": null
+      },
+      "lists": {}
+    }
+  },
+  {
+    "name": "another version is installed than runs",
+    "wire": {
+      "fields": {
+        "looking": "on",
+        "newer": null,
+        "this": {
+          "version": "0.2.0",
+          "folder": "/home/ada/.local/share/bazhen-versions/0.2.0",
+          "by": "bazhen",
+          "checkout": false
+        },
+        "installed": "0.3.0",
+        "going": null,
+        "failure": null
+      },
+      "lists": {}
+    }
+  },
+  {
+    "name": "it restarts",
+    "wire": {
+      "fields": {
+        "looking": "on",
+        "newer": null,
+        "this": {
+          "version": "0.2.0",
+          "folder": "/home/ada/.local/share/bazhen-versions/0.2.0",
+          "by": "bazhen",
+          "checkout": false
+        },
+        "installed": "0.3.0",
+        "going": {
+          "to": null
+        },
+        "failure": null
+      },
+      "lists": {}
+    }
+  },
+  {
+    "name": "it is being updated, with a field no version defines",
+    "wire": {
+      "fields": {
+        "looking": "on",
+        "newer": null,
+        "this": {
+          "version": "0.2.0",
+          "folder": "/home/ada/.local/share/bazhen-versions/0.2.0",
+          "by": "bazhen",
+          "checkout": false
+        },
+        "installed": null,
+        "going": {
+          "to": "0.3.0",
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        "failure": null
+      },
+      "lists": {}
+    }
+  },
+  {
+    "name": "a restart that came to nothing",
+    "wire": {
+      "fields": {
+        "looking": "on",
+        "newer": null,
+        "this": {
+          "version": "0.2.0",
+          "folder": "/home/ada/.local/share/bazhen-versions/0.2.0",
+          "by": "bazhen",
+          "checkout": false
+        },
+        "installed": "0.3.0",
+        "going": null,
+        "failure": {
+          "to": null,
+          "wentBack": false,
+          "why": "The disk is full. Nothing was changed."
+        }
+      },
+      "lists": {}
+    }
+  },
+  {
+    "name": "an update that was cut short",
+    "wire": {
+      "fields": {
+        "looking": "on",
+        "newer": null,
+        "this": {
+          "version": "0.2.0",
+          "folder": "/home/ada/.local/share/bazhen-versions/0.2.0",
+          "by": "bazhen",
+          "checkout": false
+        },
+        "installed": null,
+        "going": null,
+        "failure": {
+          "to": "0.3.0",
+          "wentBack": false,
+          "why": null
+        }
+      },
+      "lists": {}
+    }
+  },
+  {
+    "name": "a version that didn't start, with a field no version defines",
+    "wire": {
+      "fields": {
+        "looking": "on",
+        "newer": null,
+        "this": {
+          "version": "0.2.0",
+          "folder": "/home/ada/.local/share/bazhen-versions/0.2.0",
+          "by": "bazhen",
+          "checkout": false
+        },
+        "installed": null,
+        "going": null,
+        "failure": {
+          "to": "0.3.0",
+          "wentBack": true,
+          "why": null,
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
         }
       },
       "lists": {}

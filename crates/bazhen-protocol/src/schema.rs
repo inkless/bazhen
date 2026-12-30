@@ -58,7 +58,7 @@ use crate::theme::{ChooseColoursRequest, ChooseThemeRequest, PageLookRequest, Th
 use crate::time::TIMESTAMP_PATTERN;
 use crate::told::AgentToldResponse;
 use crate::updates::{
-    CloseUpdateRequest, CloseUpdateResponse, SwitchLookRequest, SwitchLookResponse,
+    CloseUpdateRequest, CloseUpdateResponse, RestartResponse, SwitchLookRequest, SwitchLookResponse,
 };
 use crate::views::{
     AgentArgs, AgentListArgs, AgentListView, AgentNamesArgs, AgentNamesView, AgentPage,
@@ -220,7 +220,7 @@ pub fn add_messages(generator: &mut SchemaGenerator) -> Result<Vec<String>, Stri
 /// Adds the messages of what the human alone decides in Settings: which plugins may run, which
 /// computers are connected to, what this one is called, and whether a newer Bazhen is looked
 /// for.
-fn settings_messages(generator: &mut SchemaGenerator) -> [Schema; 12] {
+fn settings_messages(generator: &mut SchemaGenerator) -> [Schema; 13] {
     [
         generator.subschema_for::<ConnectComputerRequest>(),
         generator.subschema_for::<ChangeComputerRequest>(),
@@ -231,6 +231,7 @@ fn settings_messages(generator: &mut SchemaGenerator) -> [Schema; 12] {
         generator.subschema_for::<SwitchLookResponse>(),
         generator.subschema_for::<CloseUpdateRequest>(),
         generator.subschema_for::<CloseUpdateResponse>(),
+        generator.subschema_for::<RestartResponse>(),
         generator.subschema_for::<ConfirmPluginRequest>(),
         generator.subschema_for::<PluginOffer>(),
         generator.subschema_for::<TryApproverResponse>(),

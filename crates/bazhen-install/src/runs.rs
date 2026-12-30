@@ -165,7 +165,9 @@ fn left(places: &Places, runs: &str) -> Option<Failure> {
     }
 }
 
-/// Waits until nobody changes the install at `places`.
+/// Waits until nobody changes the install at `places`, however long: a command that hangs is one that goes
+/// on. It lets go at once of the lock, which it shares, as another command would find it taken. A process
+/// that ends doesn't wait for the thread this is on.
 fn waited(places: &Places) {
     // Without its lock there is nobody to wait for.
     if let Ok(lock) = File::open(places.root.join(LOCK)) {
@@ -217,25 +219,19 @@ fn words(said: &Path) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use std::fs;
-    use std::os::unix::fs::PermissionsExt as _;
     use std::sync::mpsc::{Receiver, channel};
     use std::time::Duration;
 
     use super::*;
     use crate::put::{Install, Update};
+    use crate::stand_in::StandIn;
     use crate::testing::TempDir;
 
     /// A `bazhen` that does what `script` says.
     fn by(dir: &TempDir, script: &str) -> By {
-        let bazhen = dir.path().join("bazhen");
-        fs::write(
-            &bazhen,
-            format!("#!/bin/sh\ncd '{}'\n{script}\n", dir.path().display()),
-        )
-        .unwrap();
-        fs::set_permissions(&bazhen, fs::Permissions::from_mode(0o755)).unwrap();
+        let install = StandIn::that(script, dir.path()).unwrap();
         By {
-            bazhen,
+            bazhen: install.folder.join("bazhen"),
             socket: "/run/of/this.sock".into(),
             said: dir.path().join("said"),
         }
@@ -281,14 +277,10 @@ mod tests {
     #[test]
     fn has_one_go_on_at_a_time_and_says_which() {
         let dir = TempDir::new("one");
-        assert!(
-            std::process::Command::new("mkfifo")
-                .arg(dir.path().join("go"))
-                .status()
-                .unwrap()
-                .success()
+        let by = by(
+            &dir,
+            "while [ -e said ] && [ ! -e go ]; do sleep 0.02; done",
         );
-        let by = by(&dir, "read -r on <go");
         let runs = Arc::new(Runs::default());
         let (ended, heard) = told();
         runs.begin(Act::Restart, &by, ended).unwrap();
@@ -333,10 +325,8 @@ mod tests {
     #[test]
     fn a_bazhen_that_cant_be_run_leaves_nothing_going_on() {
         let dir = TempDir::new("unrun");
-        let by = By {
-            bazhen: dir.path().join("gone"),
-            ..by(&dir, "")
-        };
+        let by = by(&dir, "");
+        fs::remove_file(&by.bazhen).unwrap();
         let runs = Arc::new(Runs::default());
         let begun = runs.begin(Act::Restart, &by, || ());
         assert!(matches!(begun, Err(NotBegun::NotRun(_))), "{begun:?}");
@@ -433,5 +423,6 @@ mod tests {
             (runs.going(), runs.failure()),
             (None, Some(Failure::WentBack("0.2.0".to_owned())))
         );
+        assert!(Install::begin(&places).is_ok(), "it still holds the lock");
     }
 }
