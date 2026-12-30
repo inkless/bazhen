@@ -898,12 +898,23 @@ On a Linux, Windows or ChromeOS desktop a browser tab keeps Ctrl+W, Ctrl+T, Ctrl
 and Ctrl+Tab: the page never sees them, so nothing it does can pass them to a terminal. An
 installed app's window offers the page every key first, and xterm.js sends Ctrl+W, Ctrl+T, Ctrl+N,
 Ctrl+Tab and Ctrl+Shift+Tab on; it sends no Ctrl+Shift letter, so Ctrl+Shift+W still closes the
-window. So there, and only there, the page links its manifest and app icon
-(`apps/web/src/terminal/install.ts`), and `apps/web/src/terminal/close-guard.ts` asks before a close, in a
-tab or the app's window, while Ctrl is down in a focused terminal. A Mac doesn't lose these keys,
-and a phone or a tablet is touch-first, so they get neither. Playwright's keys skip the browser's
+window. So there the page links its manifest and app icon (`apps/web/src/terminal/install.ts`), and there
+alone `apps/web/src/terminal/close-guard.ts` asks before a close, in a tab or the app's window, while
+Ctrl is down in a focused terminal. A Mac doesn't lose these keys, and an Android phone or tablet is
+touch-first, so they get neither. Playwright's keys skip the browser's
 own shortcuts, so no e2e test presses the real Ctrl+W: check a change here by hand, in a tab and in
 the installed app.
+
+An iPhone and an iPad get the manifest too, for another reason. Bazhen added to their home screen
+opens as an app of its own, and iOS shows Safari's bars there on every page outside the app's scope.
+Without a manifest that is every page but the one it was added at (tried on an iPhone). In that app:
+
+- The page has no Back, no Reload and no address, so a screen brings its own way back, and Reload Page
+  is in Go to.
+- iOS has `Notification` there, and asks the person, but shows only what a service worker notifies of.
+  So the host says it can't notify on an iPhone or iPad.
+- It keeps its data apart from Safari's, its pairing too.
+- An icon keeps the manifest it was added with, or none: one from before must be added again.
 
 F6 typed into a focused terminal goes to the program, untouched: the text a user bound it to, or
 the bytes xterm.js sends. React Aria's landmark manager, there while a landmark such as the

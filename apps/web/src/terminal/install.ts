@@ -1,3 +1,4 @@
+import { isAppleTouch } from "@bazhen/web-ui/keys.ts";
 import { type Device, wantsKeyBar } from "./bar-keys.ts";
 
 /** What the page runs in, as its host says. */
@@ -15,11 +16,11 @@ export interface Platform extends Device, Runs {
 }
 
 /**
- * Whether to offer Bazhen as an installed app, and guard closes in a tab: only on a Linux, Windows
- * or ChromeOS desktop, whose browser tabs keep Ctrl+W, Ctrl+T and Ctrl+N for themselves, which an
- * app window passes on to the terminal. A Mac doesn't lose those keys, and a phone or a tablet is
- * touch-first, so none of them gets a manifest or the close guard. Nor does the desktop app, as
- * Electron keeps the window of a page that asks open, and shows no prompt.
+ * Whether to offer Bazhen as an installed app for its keys, and guard closes in a tab: only on a
+ * Linux, Windows or ChromeOS desktop, whose browser tabs keep Ctrl+W, Ctrl+T and Ctrl+N for
+ * themselves, which an app window passes on to the terminal. A Mac doesn't lose those keys, and a
+ * phone or a tablet is touch-first, so none of them gets the close guard. Nor does the desktop app,
+ * as Electron keeps the window of a page that asks open, and shows no prompt.
  */
 export const offersInstall = (platform: Platform): boolean =>
   platform.host === "browser" &&
@@ -46,7 +47,7 @@ export interface Here {
   readonly secure: boolean;
   /** A Chromium browser, which can install a page; Firefox and Safari's desktop tabs can't. */
   readonly prompts: boolean;
-  /** The manifest is linked, which a page loaded on a touch-first posture lacks until a reload. */
+  /** The manifest is linked, which a page loaded on a touch-first posture may lack until a reload. */
   readonly linked: boolean;
   readonly inApp: boolean;
 }
@@ -72,9 +73,14 @@ export function closeNotice(here: Here): string {
   return suggestsApp(here) ? `${lost} In Bazhen installed as an app, it can.` : lost;
 }
 
-/** Links the web app manifest, where `offersInstall`. */
+/**
+ * Links the web app manifest, where `offersInstall`, and on an iPhone and an iPad: without its scope,
+ * Bazhen opened from their home screen has Safari's bars on every page but the one it was added at.
+ */
 export function linkManifest(page: Document, platform: Platform): void {
-  if (!offersInstall(platform)) return;
+  const { host, userAgent, maxTouchPoints } = platform;
+  const onHomeScreen = host === "browser" && isAppleTouch(userAgent, maxTouchPoints);
+  if (!offersInstall(platform) && !onHomeScreen) return;
   const link = page.createElement("link");
   link.rel = "manifest";
   link.href = "/manifest.webmanifest";

@@ -1,6 +1,13 @@
 /** Whether `userAgent` is an Apple platform's; iPadOS's Safari names itself a Mac. */
 export const isApple = (userAgent: string) => /Macintosh|iPhone|iPad|iPod/.test(userAgent);
 
+/**
+ * Whether it is an iPhone or an iPad, whatever browser is on it: an iPad names itself a Mac, but no
+ * Mac has a touch screen.
+ */
+export const isAppleTouch = (userAgent: string, maxTouchPoints: number) =>
+  isApple(userAgent) && maxTouchPoints > 1;
+
 /** The modifiers a chord names, in the order `canonical` writes them. */
 export const MODIFIERS = ["ctrl", "alt", "shift", "meta"] as const;
 

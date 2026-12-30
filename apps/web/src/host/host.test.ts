@@ -187,6 +187,26 @@ describe("browserHost", () => {
     ]).toEqual([["badge", "copy", "download", "openExternal"], true, "unsupported"]);
   });
 
+  it("can't notify on an iPhone or iPad, which shows no notification a page makes", () => {
+    const allowed = notifications("granted");
+    const win = page(allowed.Notification);
+    vi.spyOn(win.navigator, "userAgent", "get").mockReturnValue(
+      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Safari/605.1.15",
+    );
+    const touches = vi.spyOn(win.navigator, "maxTouchPoints", "get").mockReturnValue(5);
+    const iPad = browserHost(win);
+    iPad.notify("Needs you", "", "/needs-you");
+    touches.mockReturnValue(0);
+    const mac = browserHost(win);
+    expect([
+      [iPad.capabilities.has("notify"), iPad.notifyPermission(), allowed.shown],
+      [mac.capabilities.has("notify"), mac.notifyPermission()],
+    ]).toEqual([
+      [false, "unsupported", []],
+      [true, "granted"],
+    ]);
+  });
+
   it("has the desktop app's computers only where the app gave the page a bridge, or is older", () => {
     const win = page();
     const agent = vi.spyOn(win.navigator, "userAgent", "get").mockReturnValue("Electron/45.8.2");

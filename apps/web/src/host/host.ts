@@ -1,3 +1,4 @@
+import { isAppleTouch } from "@bazhen/web-ui/keys.ts";
 import { type AppComputers, appComputersIn } from "./app-computers.ts";
 import { type DeviceStorage, deviceStorageOf, tabStorageOf } from "./device-storage.ts";
 
@@ -87,8 +88,12 @@ const UNSEEN = "\u200b";
  * counts on the title the page had when the host was made.
  */
 export function browserHost(win: Window & typeof globalThis = window): Host {
-  const notifications: Notifications | undefined = (win as { Notification?: Notifications })
-    .Notification;
+  const { userAgent, maxTouchPoints } = win.navigator;
+  // An app on an iPhone's or iPad's home screen has the constructor, and asks the person, but shows
+  // only what a service worker notifies of. A page in Safari there hasn't even that.
+  const notifications: Notifications | undefined = isAppleTouch(userAgent, maxTouchPoints)
+    ? undefined
+    : (win as { Notification?: Notifications }).Notification;
   const clipboard: Clipboard | undefined = win.navigator.clipboard;
   const title = win.document.title;
   const says = { count: 0, computer: null as string | null };
@@ -120,7 +125,7 @@ export function browserHost(win: Window & typeof globalThis = window): Host {
 
   return {
     platform: {
-      host: isDesktop(win.navigator.userAgent) ? "desktop" : "browser",
+      host: isDesktop(userAgent) ? "desktop" : "browser",
       os: osOf(win.navigator.platform),
     },
     capabilities,
