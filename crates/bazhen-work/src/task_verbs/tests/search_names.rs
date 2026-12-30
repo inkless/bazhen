@@ -174,6 +174,29 @@ fn words_typed_together_find_the_files_folders_and_tasks_that_have_them_apart() 
 }
 
 #[test]
+fn a_word_that_runs_on_from_a_folder_or_a_task_into_a_name_in_it_finds_that_after_all_others() {
+    let f = fixture();
+    let [_, _] = titled(&f, ["Draw the foo", "Another"]);
+    put(&f, "tasks/T-1/bar-1.md", "a", 5);
+    put(&f, "tasks/a/foo/bar-2.md", "a", 3);
+    put(&f, "tasks/a/foo/bar-3/one.md", "a", 1);
+    put(&f, "tasks/a/foo-bar-4.md", "a", 60);
+    put(&f, "tasks/a/foobaz.md", "a", 0);
+    let all = page(&f, &[("find", "foobar")]);
+    assert_eq!(
+        named(&all),
+        ["foo-bar-4.md", "bar-3", "bar-2.md", "bar-1.md", "foobaz.md"]
+    );
+    let mut like = vec![Value::Null; 4];
+    like.push(json!("foobaz"));
+    assert_eq!(each(&all, "like"), like);
+    // A task goes by its number too.
+    for find in ["t1bar", "T-1bar", "drawthefoobar"] {
+        assert_eq!(found(&f, find), ["bar-1.md"], "{find}");
+    }
+}
+
+#[test]
 fn names_like_what_was_typed_still_follow_those_that_have_it_only_across_words() {
     let f = fixture();
     put(&f, "tasks/a/foo-bar-notes.md", "a", 9);
