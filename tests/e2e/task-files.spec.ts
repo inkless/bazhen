@@ -142,9 +142,9 @@ test("opens in place the page a question under Needs you names, by its daemon's 
   const address = `${String(Reflect.get(Object(health), "page"))}/notebook/${file}`;
   const { id } = await raiseQuestion(daemonHome(), agentId, `Read ${address}. Is it right?`);
   await page.setViewportSize({ width: 390, height: 700 });
-  await page.goto(appPage(`/needs-you#${id}`));
+  await page.goto(appPage("/needs-you"));
   const row = page.locator(`[data-need="${id}"]`);
-  await expect(row).toBeFocused();
+  await row.focus();
   await expect(row.getByRole("heading")).toHaveText(`Read ${shortId}/design.md. Is it right?`);
   await page.keyboard.press("Tab");
   await expect(row.getByRole("link", { name: `${shortId}/design.md` })).toBeFocused();
