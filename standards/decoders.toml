@@ -2001,9 +2001,9 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   reached only through unix_listener, which the socket_fdinfo target fuzzes"""
 "crates/bazhen-peer/src/listener.rs::short_at" = """\
   reached only through unix_listener, which the socket_fdinfo target fuzzes"""
-"crates/bazhen-daemon/src/callers.rs::who" = """\
+"crates/bazhen-access/src/identity.rs::called" = """\
   reads the peer through Peers::read and the credentials through Stored; parses no bytes"""
-"crates/bazhen-daemon/src/callers.rs::identified_how" = """\
+"crates/bazhen-access/src/identity.rs::identified_how" = """\
   reads the peer it is handed and the store's rows through Stored, or Held read on the writer's \
   connection, through the store's typed reads; parses no bytes"""
 "crates/bazhen/src/attach/direct.rs::open" = """\

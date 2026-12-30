@@ -118,6 +118,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "base64",
+ "bazhen-answers",
  "bazhen-config",
  "bazhen-core",
  "bazhen-json",
@@ -147,6 +148,16 @@ version = "0.0.0"
 dependencies = [
  "bazhen-access",
  "libfuzzer-sys",
+]
+
+[[package]]
+name = "bazhen-answers"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "bazhen-protocol",
+ "thiserror",
+ "tracing",
 ]
 
 [[package]]

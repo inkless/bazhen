@@ -62,7 +62,6 @@ use tokio_util::task::TaskTracker;
 pub use crate::agent_routes::names_preset;
 use crate::agents::{AgentError, Agents, Given, Refusal};
 pub use crate::attention::{SUMMARY_MAX, printable, printable_lines};
-pub use crate::callers::Caller;
 pub use crate::keep::{Skips, among, fit};
 pub use crate::mail::{CLOSED_CALLER, GONE, MAIL_LIMIT, length};
 use crate::mail::{Framed, Queued, Sending};
@@ -72,11 +71,13 @@ use crate::own_copy::failure;
 pub use crate::plugins::ConfirmedPart;
 use crate::plugins::{PluginError, Plugins};
 use crate::presence::Presence;
-pub use crate::routes::path_id::PathId;
+pub use crate::routes::PathId;
 use crate::routes::{Shared, Stop, http_router_with, socket_router_with};
 pub use crate::routes::{fail, fail_fields, internal};
 pub use crate::views::{VIEW_BUDGET_BYTES, row_text};
 use crate::writer::Writer;
+// The type alone: nothing of `bazhen_access` that makes one may be given to a layer.
+pub use bazhen_access::identity::Caller;
 pub use bazhen_protocol::text::whole;
 pub use bazhen_store::cut_exact;
 
@@ -3195,7 +3196,7 @@ mod tests {
             Launcher::default(),
             Arc::from(Path::new("/config")),
         )
-        .acting_for(&Caller(None));
+        .acting_for(&crate::testing::caller(None));
         let (one, two) = runtime()
             .block_on(core.write(|tx| {
                 Ok::<_, bazhen_store::AppendError>((
@@ -3226,7 +3227,7 @@ mod tests {
             Launcher::default(),
             Arc::from(Path::new("/config")),
         )
-        .acting_for(&Caller(None));
+        .acting_for(&crate::testing::caller(None));
         let id = runtime()
             .block_on(core.write(|tx| tx.append(&kept()).map(|r| r.id)))
             .unwrap()
@@ -3259,7 +3260,7 @@ mod tests {
             Launcher::default(),
             Arc::from(Path::new("/config")),
         )
-        .acting_for(&Caller(None));
+        .acting_for(&crate::testing::caller(None));
         let recorded = runtime()
             .block_on(core.write(|tx| tx.append(&kept())))
             .unwrap()
@@ -4084,7 +4085,7 @@ mod tests {
             Launcher::default(),
             Arc::from(Path::new("/config")),
         )
-        .acting_for(&Caller(None));
+        .acting_for(&crate::testing::caller(None));
         let note = |request: &'static str| {
             let noting = acting.once("k", request, |tx| {
                 tx.execute("INSERT INTO notes (body) VALUES ('a')", ())?;
@@ -4130,7 +4131,10 @@ mod tests {
             Arc::from(Path::new("/config")),
         );
         let agent = AgentId::mint(1, [1; 16]);
-        let status = runtime().block_on(keep(State(core), Extension(Caller(Some(agent.clone())))));
+        let status = runtime().block_on(keep(
+            State(core),
+            Extension(crate::testing::caller(Some(agent.clone()))),
+        ));
         assert_eq!(
             (status, actors(&writer)),
             (StatusCode::CREATED, vec![agent.as_str().to_owned()])
@@ -4497,7 +4501,7 @@ mod tests {
         let own = WorkCore::new(f.store.clone(), owner, LAYER.name, Arc::clone(&agents));
         let config = Arc::from(Path::new("/config"));
         let route = RouteCore::new(f.store.clone(), owner, LAYER.name, agents, config);
-        let person = route.acting_for(&Caller(None));
+        let person = route.acting_for(&crate::testing::caller(None));
         let by = launcher(&f, "k-0", None);
         runtime().block_on(async {
             let mut refused = Vec::new();
@@ -4535,7 +4539,7 @@ mod tests {
             agents,
             Arc::from(Path::new("/config")),
         )
-        .acting_for(&Caller(None));
+        .acting_for(&crate::testing::caller(None));
         runtime()
             .block_on(acting.launch(launch("k-1"), |_, _| Ok::<_, OnceError>(())))
             .unwrap();
@@ -5619,8 +5623,8 @@ mod tests {
             Arc::from(Path::new("/config")),
         );
         let (agent, human) = (
-            route.acting_for(&Caller(Some(caller.clone()))),
-            route.acting_for(&Caller(None)),
+            route.acting_for(&crate::testing::caller(Some(caller.clone()))),
+            route.acting_for(&crate::testing::caller(None)),
         );
         let launched = |acting: &ActingCore, asked: Launch| {
             runtime()
@@ -5695,8 +5699,8 @@ mod tests {
             Arc::from(Path::new("/config")),
         );
         (
-            route.acting_for(&Caller(Some(caller.clone()))),
-            route.acting_for(&Caller(None)),
+            route.acting_for(&crate::testing::caller(Some(caller.clone()))),
+            route.acting_for(&crate::testing::caller(None)),
         )
     }
 
@@ -5985,7 +5989,7 @@ mod tests {
             runtime()
                 .block_on(
                     route
-                        .acting_for(&Caller(Some(by.clone())))
+                        .acting_for(&crate::testing::caller(Some(by.clone())))
                         .launch(launch("k-1"), keeping),
                 )
                 .unwrap()

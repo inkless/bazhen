@@ -172,7 +172,7 @@ impl Reads<'_> {
     /// A session is one of the kind the harness binds by: an agent of `harness` whose ref is of
     /// another kind is on none.
     ///
-    /// The caller guard in the daemon's `callers.rs` takes who a Codex tool call is from this, so
+    /// `bazhen-access`'s `identity.rs` takes who a Codex tool call is from this, so
     /// a change to which rows it admits is a change to that guard.
     ///
     /// # Errors

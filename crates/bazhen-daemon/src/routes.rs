@@ -3,9 +3,8 @@
 //! the pairing gate. Each identifies its caller with one guard: the process at the socket's other
 //! end, or the pass an HTTP request shows.
 
-pub(crate) mod path_id;
-
-pub(crate) use path_id::PathId;
+#[cfg(test)]
+mod path_id;
 
 use std::sync::{Arc, OnceLock};
 
@@ -19,9 +18,11 @@ use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{MethodRouter, any, get, post};
 use axum::{Extension, Router};
+pub use bazhen_answers::{PathId, fail, fail_fields, internal};
+pub(crate) use bazhen_answers::{header, retry_soon};
 use bazhen_protocol::agents::StateSnapshot;
 use bazhen_protocol::daemon::{
-    ErrorCode, ErrorResponse, FieldRefused, HealthResponse, HealthStatus, StopResponse, StoreHealth,
+    ErrorCode, ErrorResponse, HealthResponse, HealthStatus, StopResponse, StoreHealth,
 };
 use bazhen_protocol::events::EVENT_FRAME_MAX_BYTES;
 use bazhen_protocol::remote::REMOTE_VERSION;
@@ -376,18 +377,6 @@ impl Shared {
     }
 }
 
-/// The protocol's error shape, made in this one place.
-pub fn fail(status: StatusCode, error: ErrorCode, message: &str) -> Response {
-    let body = ErrorResponse {
-        error,
-        message: message.to_owned(),
-        busy: None,
-        fields: None,
-        closing: None,
-    };
-    (status, axum::Json(body)).into_response()
-}
-
 /// [`fail`] for a close that stands, as it was recorded before it failed: `stays` finishes it.
 pub(crate) fn fail_closing(
     status: StatusCode,
@@ -403,36 +392,6 @@ pub(crate) fn fail_closing(
         closing: Some(stays.alone()),
     };
     (status, axum::Json(body)).into_response()
-}
-
-/// [`fail`] for each of `fields` that is wrong.
-pub fn fail_fields(status: StatusCode, error: ErrorCode, fields: Vec<FieldRefused>) -> Response {
-    let each: Vec<String> = fields
-        .iter()
-        .map(|FieldRefused { field, message }| format!("{field}: {message}"))
-        .collect();
-    let body = ErrorResponse {
-        error,
-        message: each.join("; "),
-        busy: None,
-        fields: Some(fields),
-        closing: None,
-    };
-    (status, axum::Json(body)).into_response()
-}
-
-/// A 503 that asks the caller to try again in a second, for `reason`: its process changed while it
-/// was read, or wasn't read in time, or its agent's start isn't recorded yet, and soon it may be.
-pub(crate) fn retry_soon(reason: &str) -> Response {
-    let mut response = fail(
-        StatusCode::SERVICE_UNAVAILABLE,
-        ErrorCode::Unavailable,
-        reason,
-    );
-    response
-        .headers_mut()
-        .insert("retry-after", axum::http::HeaderValue::from_static("1"));
-    response
 }
 
 /// This machine's name, as `os.hostname()` gives it.
@@ -495,13 +454,6 @@ async fn keys(State(shared): State<Shared>) -> Response {
 async fn stop(State(shared): State<Shared>) -> axum::Json<StopResponse> {
     shared.stop.now(Reason::Requested);
     axum::Json(StopResponse {})
-}
-
-/// What a failure no route expects answers: the error is logged, and the client told nothing of
-/// it, as Hono answers one.
-pub fn internal(err: &dyn std::fmt::Display) -> Response {
-    tracing::error!("bazhen: {err}");
-    (StatusCode::INTERNAL_SERVER_ERROR, "Internal Server Error").into_response()
 }
 
 /// What a `/v1/state` snapshot is read with, as the daemon stands when it is taken.
@@ -1002,21 +954,6 @@ pub(crate) fn http_router_with(shared: &Shared, allow: Allowlists, layers: Route
         None => router.fallback(unrouted),
     };
     router.layer(middleware::from_fn_with_state(allow, guarded))
-}
-
-/// A header as Node gave it to the TypeScript daemon: every line of it joined with ", ", each
-/// byte read as latin1. A value that isn't ASCII is still there, and a line ahead of a proxy's
-/// doesn't hide it.
-pub(crate) fn header(headers: &HeaderMap, name: &str) -> Option<String> {
-    let mut lines = headers.get_all(name).iter().peekable();
-    lines.peek()?;
-    let latin1 = lines.map(|line| {
-        line.as_bytes()
-            .iter()
-            .map(|&b| char::from(b))
-            .collect::<String>()
-    });
-    Some(latin1.collect::<Vec<_>>().join(", "))
 }
 
 fn is_safe(method: &Method) -> bool {

@@ -201,6 +201,8 @@ feature = ["holders", "packed-page", "sandbox-tripwire", "schema", "testing"]
 bazhen-access = """\
   who connects to the daemon and whether they may: it serves the listeners' connections with hyper \
   and axum under tokio, and finds an agent by its token in the store, as only the daemon does"""
+bazhen-answers = """\
+  answers over HTTP in axum's types, which only the daemon's crates serve with"""
 bazhen-capped = """\
   builds no runtime: it takes bazhen-host-guard without the holders feature, which alone brings \
   tokio, but Cargo.lock, which this reads, lists an optional dependency all the same"""
@@ -360,7 +362,7 @@ OpencodeStarter.why = "a readiness sign, recorded as the adapter gives it"
 "crates/bazhen-config/src/config.rs".names = ["ClaudeCode"]
 "crates/bazhen-config/src/config.rs".why = """\
   the harness the approver is when `[approver]` names none"""
-"crates/bazhen-daemon/src/callers.rs".names = [
+"crates/bazhen-access/src/identity.rs".names = [
   "\"Codex",
   "codex_agent",
   "as_codex",
@@ -368,7 +370,7 @@ OpencodeStarter.why = "a readiness sign, recorded as the adapter gives it"
   "\"bazhen-codex-thread",
   "Codex",
 ]
-"crates/bazhen-daemon/src/callers.rs".why = """\
+"crates/bazhen-access/src/identity.rs".why = """\
   caller identity, a security edge, read from the kernel-vouched process tree and a header; it \
   must not depend on adapter code that parses untrusted reports. Permanent"""
 "crates/bazhen-daemon/src/doctor.rs".names = ["codex", "Codex", "codex_server"]
@@ -405,7 +407,7 @@ OpencodeStarter.why = "a readiness sign, recorded as the adapter gives it"
   "codex_server_session",
 ]
 "crates/bazhen-access/src/peer.rs".why = """\
-  caller identity, as callers.rs: a Codex app-server among the caller's ancestors, the session \
+  caller identity, as identity.rs: a Codex app-server among the caller's ancestors, the session \
   it is in, and whether one runs in the caller's session. Permanent"""
 "crates/bazhen-access/src/testing/agents.rs".names = ["\"claude-code"]
 "crates/bazhen-access/src/testing/agents.rs".why = """\
@@ -472,6 +474,7 @@ bazhen-store = "the daemon's database: its tables, migrations and event log"
 bazhen-protocol = "the daemon's wire: every type its API and events carry"
 bazhen-core = "the daemon's rules over sessions, with no I/O"
 bazhen-access = "the connections to the daemon, and whether they may be made: callers' processes, paired devices, passes and tokens"
+bazhen-answers = "how a request is answered that is refused or fails, and what a route reads of one before it answers"
 bazhen-channel = "the daemon's connection to a harness's own server, whatever is said over it"
 bazhen-config = "what the person has set, and what of it is in force: the daemon's settings"
 bazhen-terminals = "the daemon's terminals and shells: the holder each runs on, its live views and the budget they share"
@@ -556,6 +559,7 @@ bazhen-config.taken_by = [
 bazhen-config.never = "a caller, a database, HTTP, a terminal or an agent: it says what is set, not who asks"
 bazhen-access.deps = [
   "axum",
+  "bazhen-answers",
   "bazhen-config",
   "bazhen-core",
   "bazhen-json",
@@ -571,6 +575,9 @@ bazhen-access.deps = [
 ]
 bazhen-access.taken_by = ["bazhen-daemon"]
 bazhen-access.never = "a route, a terminal or an agent's life: it says who connects and whether they may, not what they ask for"
+bazhen-answers.deps = ["axum", "bazhen-protocol"]
+bazhen-answers.taken_by = ["bazhen-access", "bazhen-daemon"]
+bazhen-answers.never = "a caller, a route or a database: it says how a request is refused, not who asks or why"
 bazhen-channel.deps = ["bazhen-config", "bazhen-harness", "bazhen-json", "bazhen-protocol", "tokio"]
 bazhen-channel.taken_by = ["bazhen-daemon"]
 bazhen-channel.never = "an agent, a task or a terminal: it carries what an adapter says to its harness's server and back, not whose it is or what it means"
@@ -601,7 +608,7 @@ bazhen-secret.never = "a fifth function: random bytes, a token of them, its hash
 # small changes, and falls with each part that leaves. The project's lead decides on a new entry and on
 # a higher number (docs/standards/rust.md § Crates).
 [CRATE_LINES_MAX.bazhen-daemon]
-max = 108_000
+max = 107_000
 why = """\
   it was one crate for all the daemon does, and its subjects leave it one by one; one rustc takes \
   what is left at once, up to the memory cap of the test build"""

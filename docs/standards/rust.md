@@ -160,9 +160,11 @@ The crates this gives, by what builds them:
   the API with axum. `bazhen-config`, what the person has set and what of it is in force:
   `config.toml`, the environment agents and shells are given, the keys and the launchers. It knows
   no caller, no database and no HTTP. `bazhen-access`, the connections to the daemon and whether they
-  may be made: callers' processes, paired devices, passes and agents' tokens. It knows no route, no
-  terminal and no agent's life. `bazhen-secret`, how the daemon makes a token, what it keeps of one
-  and how it compares two, for `bazhen-access`, `bazhen-terminals` and the daemon alike.
+  may be made: who a caller is, callers' processes, paired devices, passes and agents' tokens. It
+  knows no route, no terminal and no agent's life. `bazhen-answers`, how a request is answered that is
+  refused or fails, and the id a route reads from its path, for each crate that serves routes. It knows
+  no caller, no route and no database. `bazhen-secret`, how the daemon makes a token, what it keeps of
+  one and how it compares two, for `bazhen-access`, `bazhen-terminals` and the daemon alike.
   `bazhen-channel`, the connection to a harness's own server, for a harness that runs one. It knows no
   agent, no task and no terminal. `bazhen-terminals`, the terminals and shells: the holder each runs
   on, its live views, and the budget they share. It knows no route, no caller and no agent's life.

@@ -468,7 +468,7 @@ pub(crate) async fn wait(
     };
     let sender = caller
         .as_ref()
-        .and_then(|Extension(Caller(agent))| agent.clone());
+        .and_then(|Extension(caller)| caller.agent().cloned());
     let target = Target::of(&req.condition);
     let judging = |first| judge(&shared, &req, target.as_ref(), sender.as_ref(), first);
     let timeout = Duration::from_millis(req.timeout_ms);

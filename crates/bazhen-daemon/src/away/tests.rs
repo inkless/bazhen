@@ -18,9 +18,8 @@ use tokio::sync::mpsc;
 
 use super::line::{Ended, Side, UNSENT_MAX, serve};
 use super::*;
-use crate::callers::Caller;
+use crate::routes::PathId;
 use crate::routes::Reason;
-use crate::routes::path_id::PathId;
 use crate::testing::{Said, pull};
 
 mod asked;
@@ -314,7 +313,7 @@ async fn send_as(
     let response = crate::mail::send(
         State(f.shared.clone()),
         PathId(to.to_owned()),
-        Some(Extension(Caller(caller))),
+        Some(Extension(crate::testing::caller(caller))),
         Bytes::from(request.to_string()),
     )
     .await;

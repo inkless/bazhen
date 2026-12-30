@@ -52,8 +52,8 @@ pub(crate) enum Waiter {
 impl Waiter {
     /// Who holds a request's wait, from what its listener read of its caller.
     pub(crate) fn of(caller: Option<&Caller>, viewer: Option<&Viewer>) -> Self {
-        match (caller, viewer) {
-            (Some(Caller(Some(agent))), _) => Self::Agent(agent.clone()),
+        match (caller.and_then(Caller::agent), viewer) {
+            (Some(agent), _) => Self::Agent(agent.clone()),
             (_, Some(Viewer { id, .. })) => Self::Device(id.clone()),
             _ => Self::Owner,
         }

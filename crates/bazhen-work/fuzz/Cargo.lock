@@ -130,6 +130,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "base64",
+ "bazhen-answers",
  "bazhen-config",
  "bazhen-core",
  "bazhen-json",
@@ -150,6 +151,16 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tower",
+ "tracing",
+]
+
+[[package]]
+name = "bazhen-answers"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "bazhen-protocol",
+ "thiserror",
  "tracing",
 ]
 
@@ -222,6 +233,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "bazhen-access",
+ "bazhen-answers",
  "bazhen-channel",
  "bazhen-client",
  "bazhen-config",

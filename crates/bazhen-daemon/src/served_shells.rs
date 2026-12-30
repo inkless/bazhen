@@ -40,7 +40,7 @@ mod faked {
             let agent =
                 bazhen_protocol::ids::AgentId::parse("agent_01a2163cb40d7443b57a1c9332a0ea64");
             let caller = |agent: &Option<bazhen_protocol::ids::AgentId>| {
-                Some(axum::Extension(crate::callers::Caller(agent.clone())))
+                Some(axum::Extension(crate::testing::caller(agent.clone())))
             };
             let wait = serde_json::json!({
                 "condition": { "on": "shell", "shellId": lost, "until": "ended" },

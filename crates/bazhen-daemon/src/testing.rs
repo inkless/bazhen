@@ -19,6 +19,7 @@ mod views_read;
 mod views_socket;
 
 pub use bazhen_access::testing::Browser;
+pub use bazhen_access::testing::caller;
 #[cfg(test)]
 pub(crate) use bazhen_config::testing::Echo;
 pub use daemon::{Daemon, HeldCreates, pull, taking};
@@ -28,13 +29,6 @@ pub(crate) use shipped::told;
 pub use stub_harness::StubHarness;
 pub use views_read::ViewRead;
 pub use views_socket::ViewsSocket;
-
-/// The caller the caller guard would find for a request from `agent`, the human for `None`, as a
-/// layer's test calls its routes as: only a test makes one so.
-#[must_use]
-pub const fn caller(agent: Option<bazhen_protocol::ids::AgentId>) -> crate::callers::Caller {
-    crate::callers::Caller(agent)
-}
 
 /// What a start makes of `layers` once its store is open, on a store of their own: their routes,
 /// the kinds of wait they serve, what an agent is told and what words agents' mail, with no

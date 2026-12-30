@@ -18,6 +18,7 @@ packed-page = []
 [dependencies]
 axum = { workspace = true }
 bazhen-access = { workspace = true }
+bazhen-answers = { workspace = true }
 bazhen-channel = { workspace = true }
 bazhen-client = { workspace = true }
 bazhen-config = { workspace = true }

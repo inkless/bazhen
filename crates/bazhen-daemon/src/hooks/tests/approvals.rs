@@ -1537,7 +1537,7 @@ fn refuses_an_answer_from_an_agent_and_to_an_id_that_names_no_item() {
     let f = fixture();
     let (by_agent, malformed, held) = runtime().block_on(async {
         let (hook, id) = asked(&f, event(call("ls", None), "PermissionRequest", None)).await;
-        let agent = Some(Caller(Some(f.agent.clone())));
+        let agent = Some(crate::testing::caller(Some(f.agent.clone())));
         let by_agent = answered_by(&f, id.as_str(), "k", "allow", agent).await.0;
         let malformed = answered(&f, "attn_none", "k2", "allow").await.0;
         let held = f.shared.hooks.approvals.held(&id);

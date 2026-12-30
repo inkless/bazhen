@@ -15,6 +15,8 @@ use bazhen_protocol::ids::DeviceId;
 use bazhen_secret::{hash_token, random_bytes, token_of};
 use graviola::hashing::{Sha256, hmac::Hmac};
 
+use crate::identity::Caller;
+
 /// How long a pass lets its device in.
 pub const PASS_LIFETIME_MS: u32 = 10 * 60 * 1000;
 /// How long a nonce waits for its proof.
@@ -136,6 +138,19 @@ impl Passes {
         let in_force = self.in_force();
         let (held, ends) = in_force.passes.get(&hash_token(pass))?;
         (now < *ends).then(|| held.clone())
+    }
+
+    /// Whose `pass` is, while it is good, and the caller its request has: the human.
+    #[must_use]
+    pub fn lets_in(&self, pass: &str, now: i64) -> Option<(Held, Caller)> {
+        self.held(pass, now).map(|held| (held, Caller(None)))
+    }
+
+    /// The caller of a request for the file at `address` by `ticket`, while the ticket opens it: the
+    /// human.
+    #[must_use]
+    pub fn lets_fetch(&self, ticket: &str, address: &str, now: i64) -> Option<Caller> {
+        self.opens(ticket, address, now).then_some(Caller(None))
     }
 
     /// A ticket to the file at `address`, as a request's path names it.

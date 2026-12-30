@@ -465,7 +465,7 @@ async fn caller(
         thread: None,
         thread_agent: None,
     };
-    match identified(shared, read, presented).await {
+    match identified(&shared.store, &shared.peers, read, presented).await {
         Ok(Identity::Agent(agent)) => Ok((agent, peer)),
         Ok(Identity::Refused {
             reason,
@@ -665,7 +665,7 @@ async fn acked(
         thread: None,
         thread_agent: None,
     };
-    match identified(shared, read, presented).await {
+    match identified(&shared.store, &shared.peers, read, presented).await {
         Ok(Identity::Agent(agent)) => {
             if let Err(err) = shared.hooks.mailbox.ack(shared, &agent, &ack.offered).await {
                 tracing::warn!("bazhen: dropped an ack of agent {agent}'s mail: {err}");

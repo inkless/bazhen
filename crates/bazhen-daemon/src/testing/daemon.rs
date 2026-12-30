@@ -22,12 +22,11 @@ use super::stub_harness::StubHarness;
 use super::{Failed, Store, TempDir, try_paused};
 use crate::agents::{Agents, AgentsDeps, prompts};
 use crate::budget::{Budget, Machine, roomy};
-use crate::callers::Caller;
 use crate::in_force::{InForce, Live};
 use crate::keep::{Rule, When};
 use crate::layer::{ActingCore, Folders, Launcher, RouteCore, WorkCore};
 use crate::mail::{PushTo, Queued};
-use crate::routes::path_id::PathId;
+use crate::routes::PathId;
 use crate::routes::{Shared, Stop};
 use crate::terminals::fake::Fake;
 use crate::tokens::AgentTokens;
@@ -373,7 +372,9 @@ impl Daemon {
         layer: &'static str,
         caller: Option<AgentId>,
     ) -> Result<ActingCore, Failed> {
-        Ok(self.route_core(layer)?.acting_for(&Caller(caller)))
+        Ok(self
+            .route_core(layer)?
+            .acting_for(&crate::testing::caller(caller)))
     }
 
     /// Runs the hooks of `layers` at start, as the daemon does before it takes any command, their
@@ -500,7 +501,7 @@ impl Daemon {
         body: &str,
     ) -> Result<(u16, Value), Failed> {
         let request = json!({ "idempotencyKey": key, "body": body }).to_string();
-        let caller = axum::Extension(Caller(caller.cloned()));
+        let caller = axum::Extension(crate::testing::caller(caller.cloned()));
         let response = self.runtime.block_on(crate::mail::send(
             State(self.shared.clone()),
             PathId(to.to_owned()),
@@ -651,7 +652,7 @@ impl Daemon {
         let response = self.runtime.block_on(crate::waits::condition::wait(
             State(self.shared.clone()),
             axum::Extension(crate::waits::On::Socket),
-            Some(axum::Extension(Caller(caller.cloned()))),
+            Some(axum::Extension(crate::testing::caller(caller.cloned()))),
             None,
             None,
             Bytes::from(request),
