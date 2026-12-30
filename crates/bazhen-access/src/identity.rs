@@ -11,9 +11,10 @@ use rustix::process::Pid;
 
 use crate::peer::{self, PeerRead, PeerSocket, Peers, Reading, Via};
 
-/// Who called, as the guard found it: an agent, or the human as none. Only what tells who a caller is
-/// makes one, [`called`] on the socket and a good pass over HTTP, so who holds one has it from a
-/// request that was let through. Never give it a constructor that a shipped build can call.
+/// Who called, as the guard found it: an agent, or the human as none. A shipped build makes one only
+/// where it is told who calls: in [`called`] on the socket, and in [`Passes`](crate::passes::Passes)
+/// for a good pass or ticket. Only the daemon takes this crate (`CRATE_DEPS` in
+/// `standards/crates.toml`), so a layer has one only from a request that was let through.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Caller(pub(crate) Option<AgentId>);
 

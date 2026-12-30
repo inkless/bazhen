@@ -253,9 +253,10 @@ async fn pair_or_refuse(gated: Gated, mut request: Request, next: Next, upgrade:
         && !upgrade
     {
         let passes = &gated.shared.pairing.passes;
-        if !passes.opens(ticket, address, steady_ms()) {
+        let Some(caller) = passes.lets_fetch(ticket, address, steady_ms()) else {
             return crate::files::run_out();
-        }
+        };
+        request.extensions_mut().insert(caller);
     } else if !is_open(request.method(), &path) {
         return told(ErrorCode::Unpaired, UNPAIRED);
     }

@@ -146,6 +146,13 @@ impl Passes {
         self.held(pass, now).map(|held| (held, Caller(None)))
     }
 
+    /// The caller of a request for the file at `address` by `ticket`, while the ticket opens it: the
+    /// human.
+    #[must_use]
+    pub fn lets_fetch(&self, ticket: &str, address: &str, now: i64) -> Option<Caller> {
+        self.opens(ticket, address, now).then_some(Caller(None))
+    }
+
     /// A ticket to the file at `address`, as a request's path names it.
     ///
     /// # Errors

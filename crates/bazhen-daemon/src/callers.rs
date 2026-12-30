@@ -232,6 +232,12 @@ async fn decide(shared: Shared, mut request: Request, next: Next, upgrade: bool)
         Identity::Human => (Some(None), None),
         Identity::Agent(agent) => (Some(Some(agent)), None),
     };
+    if let Some(named) = named {
+        request.extensions_mut().insert(named);
+    } else if refusal.is_none() {
+        // Never: whoever isn't refused is named.
+        return forbidden("who called can't be told");
+    }
     // An agent's refusal says how its process is the agent's, where its reading says.
     let because = |why: Option<&String>| why.map_or_else(String::new, |why| format!(": {why}"));
     if upgrade {
@@ -280,9 +286,6 @@ async fn decide(shared: Shared, mut request: Request, next: Next, upgrade: bool)
     if caller.is_some() {
         request.extensions_mut().insert(warned);
     }
-    if let Some(named) = named {
-        request.extensions_mut().insert(named);
-    }
     if let Some(process) = process {
         request.extensions_mut().insert(process);
     }
@@ -298,6 +301,10 @@ pub(crate) async fn opened_routes_only(
     request: Request,
     next: Next,
 ) -> Response {
+    #[cfg(test)]
+    if let Some(reached) = request.extensions().get::<tests::Reached>() {
+        return reached.note(&request);
+    }
     let caller = request.extensions().get::<Caller>();
     if caller.and_then(Caller::agent).is_none() {
         return next.run(request).await;
@@ -373,6 +380,8 @@ pub(crate) async fn caller(caller: Option<axum::Extension<Caller>>) -> Response 
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use bazhen_access::testing::caller;
 
     use super::*;
@@ -383,6 +392,22 @@ mod tests {
 
     fn agent(n: char) -> AgentId {
         AgentId::parse(&format!("agent_0190a1b2c3d47abc8def0123456789a{n}")).unwrap()
+    }
+
+    /// The routes a test's requests came to, each with whether one came without its `Caller`. A
+    /// request that carries this goes no further than `opened_routes_only`, the innermost layer on
+    /// every route, so what it notes is what the route's handler would have got.
+    #[derive(Debug, Clone, Default)]
+    pub(super) struct Reached(std::sync::Arc<std::sync::Mutex<BTreeMap<String, bool>>>);
+
+    impl Reached {
+        pub(super) fn note(&self, request: &Request) -> Response {
+            let route = request.extensions().get::<axum::extract::MatchedPath>();
+            let route = route.unwrap().as_str().to_owned();
+            let untold = request.extensions().get::<Caller>().is_none();
+            *self.0.lock().unwrap().entry(route).or_default() |= untold;
+            StatusCode::IM_USED.into_response()
+        }
     }
 
     #[test]
@@ -442,8 +467,7 @@ mod tests {
         use tower::ServiceExt as _;
 
         use super::{HUMANS_ONLY, THREAD, TOKEN, agent};
-        use crate::callers::{Identity, Presented, identified};
-        use crate::peer::{PeerRead, PeerSocket, Peers, READ, UNPROBED};
+        use crate::peer::{PeerSocket, Peers, READ, UNPROBED};
         use crate::routes::{
             Shared, Stop, http_router, http_router_with, socket_router, socket_router_with,
         };
@@ -614,6 +638,95 @@ mod tests {
 
         const UPGRADE: (&str, &str) = ("upgrade", "websocket");
         const CONNECTION: (&str, &str) = ("connection", "upgrade");
+
+        /// Every route either listener serves, a layer's too, is told who called, whoever that is
+        /// and whether or not the request is an upgrade, but for the five named here: three ask for
+        /// a proof in the request itself, and the hooks' two read who called for themselves.
+        #[test]
+        fn tells_every_route_but_five_who_called() {
+            let (_dir, store, thread) = daemon();
+            let layers = || {
+                crate::layer::Routes::default()
+                    .both("/a-layer-s", axum::routing::any(|| async { "its answer" }))
+            };
+            let by = |peer: Peer| {
+                let mut shared =
+                    Shared::new("f".repeat(64).as_str(), Stop::default(), store.clone());
+                shared.peers = reading(Ok(peer));
+                shared
+            };
+            let human = by(peer(5000, &[1], None));
+            let under_agent = by(peer(5000, &[100, 10, 1], None));
+            let ticket = human.pairing.passes.ticket("x", 0).unwrap();
+            let ticket = format!("?ticket={ticket}");
+            let http = |shared: Shared| {
+                let allow = crate::guard::allowlists(7900, &[], &[]);
+                http_router_with(&shared, allow, layers().both)
+            };
+            let unpaired = http(human.clone());
+            let stale = ("bazhen-agent-token", "no-live-agents");
+            let asked = [
+                (socket_router_with(human.clone(), layers()), None, ""),
+                (socket_router_with(human.clone(), layers()), Some(stale), ""),
+                (socket_router_with(under_agent, layers()), None, ""),
+                (unpaired.clone(), None, ""),
+                (unpaired, None, ticket.as_str()),
+                (crate::testing::let_in(human, http), None, ""),
+            ];
+            let mut routes = crate::routes::core_paths();
+            routes.push("/v1/a-layer-s".to_owned());
+            routes.sort();
+
+            let reached = super::Reached::default();
+            let (ours, _theirs) = UnixStream::pair().unwrap();
+            let runtime = runtime();
+            for route in &routes {
+                let parts = route.split('/');
+                let path: Vec<&str> = parts
+                    .map(|part| if part.starts_with('{') { "x" } else { part })
+                    .collect();
+                let path = path.join("/");
+                for (router, shown, query) in &asked {
+                    for (method, upgrade) in [
+                        ("GET", false),
+                        ("POST", false),
+                        ("GET", true),
+                        ("POST", true),
+                    ] {
+                        let mut request = axum::http::Request::builder()
+                            .method(method)
+                            .uri(format!("{path}{query}"))
+                            .header("host", "127.0.0.1:7900")
+                            .header("origin", "http://127.0.0.1:7900")
+                            .extension(PeerSocket::accepted_now(ours.as_fd()))
+                            .extension(reached.clone());
+                        let upgrades = [UPGRADE, CONNECTION].into_iter().filter(|_| upgrade);
+                        for (name, value) in upgrades.chain(*shown) {
+                            request = request.header(name, value);
+                        }
+                        let request = request.body(Body::empty()).unwrap();
+                        runtime.block_on(router.clone().oneshot(request)).unwrap();
+                    }
+                }
+            }
+            let reached = reached.0.lock().unwrap();
+            assert_eq!(
+                reached.keys().collect::<Vec<_>>(),
+                routes.iter().collect::<Vec<_>>()
+            );
+            let untold = reached.iter().filter(|&(_, &untold)| untold);
+            assert_eq!(
+                untold.map(|(route, _)| route).collect::<Vec<_>>(),
+                [
+                    "/v1/hooks",
+                    "/v1/hooks/ack",
+                    "/v1/pairing",
+                    "/v1/pass",
+                    "/v1/pass/challenge"
+                ]
+            );
+            thread.finish();
+        }
 
         /// The store failing as an upgrade's caller is read refuses it with no more than that, as
         /// it may be any caller's, and logs why, as a caller whose process can't be read is.
@@ -1316,18 +1429,16 @@ mod tests {
             let (_dir, store, thread) = daemon();
             let said = crate::testing::Said::default();
             let _logging = said.logging();
-            let presented = Presented {
-                token: Some("wr0ng-token".to_owned()),
-                ..Presented::default()
-            };
-            let read = PeerRead::Read(peer(5000, &[1], None));
-            let identity = runtime()
-                .block_on(identified(&store, &Peers::default(), Some(read), presented))
-                .unwrap();
-            assert!(
-                matches!(&identity, Identity::Refused { retry: false, .. }),
-                "{identity:?}"
+            let peers = reading(Ok(peer(5000, &[1], None)));
+            let (status, _) = ask(
+                router(&store, Some(peers)),
+                "GET",
+                "/v1/keys",
+                &[("bazhen-agent-token", "wr0ng-token")],
+                None,
+                true,
             );
+            assert_eq!(status, 403);
             let logged = said.text();
             assert_eq!(
                 (
