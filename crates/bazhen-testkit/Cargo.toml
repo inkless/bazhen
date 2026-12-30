@@ -16,5 +16,8 @@ rustix = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+bazhen-pid = { workspace = true }
+
 [lints]
 workspace = true

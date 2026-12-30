@@ -18,6 +18,7 @@ use std::time::{Duration, Instant};
 use bazhen_holder_engine::{Engine, HistoryRows, Size};
 use bazhen_host_guard::{Leads, SpawnedGroup};
 use bazhen_testkit::fake_chat::FakeChat;
+use bazhen_testkit::processes;
 use serde_json::json;
 
 const OPENCODE: &str = concat!(
@@ -199,7 +200,7 @@ impl Screen {
     }
 
     /// The servers this screen started that run still.
-    fn servers(&self) -> Vec<u32> {
+    fn servers(&self) -> Res<Vec<u32>> {
         servers(&self.mark)
     }
 }
@@ -213,23 +214,15 @@ fn ready(bytes: &[u8]) -> bool {
     engine.text(0, usize::MAX, &mut shown).is_ok() && shown.contains(READY)
 }
 
-/// The opencode servers that run with `mark` in their environment.
-fn servers(mark: &str) -> Vec<u32> {
+/// The programs that run with `mark` in their environment and each of `words` in their command line.
+fn running(mark: &str, words: &[&str]) -> Res<Vec<u32>> {
     let mark = format!("{MARK}={mark}");
-    let holds = |pid: u32, file: &str, words: &[&str]| {
-        fs::read(format!("/proc/{pid}/{file}")).is_ok_and(|bytes| {
-            let has = |word: &&str| bytes.split(|b| *b == 0).any(|w| w == word.as_bytes());
-            words.iter().all(has)
-        })
-    };
-    fs::read_dir("/proc")
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|entry| entry.file_name().to_str()?.parse().ok())
-        .filter(|pid| holds(*pid, "cmdline", &["serve", "--stdio"]))
-        .filter(|pid| holds(*pid, "environ", &[&mark]))
-        .collect()
+    Ok(processes::running(&[&mark], processes::with(words))?)
+}
+
+/// The opencode servers that run with `mark` in their environment.
+fn servers(mark: &str) -> Res<Vec<u32>> {
+    running(mark, &["serve", "--stdio"])
 }
 
 fn env_file(home: &Home, session: &str) -> PathBuf {
@@ -275,18 +268,18 @@ fn starts_three_at_once_on_a_new_home_each_on_a_server_of_its_own_that_ends_with
         let environment = tell_environment(&home, screen, session).unwrap();
         assert!(environment.contains("PATH="), "{environment}");
         assert!(!environment.contains("PASSWORD"), "{environment}");
-        assert_eq!(screen.servers().len(), 1, "{}", screen.drew());
+        assert_eq!(screen.servers().unwrap().len(), 1, "{}", screen.drew());
     }
 
     let [mut left, killed, stays] = screens;
     left.keys.write_all(&[CTRL_C, CTRL_C]).unwrap();
     assert!(within(GONE, || left.script.ended().unwrap().is_some()));
-    assert!(within(GONE, || left.servers().is_empty()));
+    assert!(within(GONE, || left.servers().unwrap().is_empty()));
 
     let mark = killed.mark.clone();
     drop(killed);
-    assert!(within(GONE, || servers(&mark).is_empty()));
-    assert_eq!(stays.servers().len(), 1);
+    assert!(within(GONE, || servers(&mark).unwrap().is_empty()));
+    assert_eq!(stays.servers().unwrap().len(), 1);
 }
 
 #[test]
