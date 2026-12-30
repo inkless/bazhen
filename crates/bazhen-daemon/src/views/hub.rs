@@ -735,7 +735,7 @@ mod tests {
 
     use super::{Job, Key, Peer, Views};
     use crate::redaction::hides_the_secret;
-    use crate::shells::tests::Said;
+    use crate::testing::Said;
     use crate::views::{BuildError, SOCKET_CAP_BYTES, SOCKET_MAX_BYTES};
 
     fn object(value: Value) -> JsonObject {

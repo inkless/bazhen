@@ -5135,7 +5135,7 @@ mod tests {
     fn keeps_what_the_human_did_to_an_item_and_nothing_of_its_layer_s_hook_where_that_fails() {
         let (d, [_, item]) = hearing();
         ITEM_FAILS.set(d.peer.clone()).unwrap();
-        let said = crate::shells::tests::Said::default();
+        let said = crate::testing::Said::default();
         let hears = said.clone();
         // The hook runs on the store's thread, whose log is its own.
         let on_writer = d
@@ -5383,7 +5383,7 @@ mod tests {
     fn logs_a_failed_start_hook_by_its_layer_s_name_and_never_its_error_s_words() {
         let stub = StubHarness::new(pull());
         let (f, _) = launching(&stub);
-        let said = crate::shells::tests::Said::default();
+        let said = crate::testing::Said::default();
         let logging = said.logging();
         let started = runtime().block_on(at_start(&f.store, &[FAILING_AT_START], None));
         drop(logging);

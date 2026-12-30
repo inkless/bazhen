@@ -194,9 +194,8 @@ mod tests {
     use crate::nudge::Nudge;
     use crate::redaction::hides_the_secret;
     use crate::routes::{Shared, Stop};
-    use crate::shells::tests::Said;
     use crate::testing::stub_harness::{StubHarness, pull};
-    use crate::testing::{TempDir, paused, runtime};
+    use crate::testing::{Said, TempDir, paused, runtime};
     use crate::views::hub::Peer;
     use crate::views::{BuildError, Inputs, Spec, Views};
 

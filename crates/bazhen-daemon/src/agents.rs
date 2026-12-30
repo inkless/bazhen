@@ -2321,7 +2321,7 @@ pub(crate) mod tests {
     use bazhen_protocol::names::AgentName;
 
     use super::*;
-    use crate::budget::tests::{Machine, roomy};
+    use crate::budget::{Machine, roomy};
     use crate::terminals::fake::Fake;
     use crate::testing::stub_harness::{
         STUB_ARGV, STUB_FORKED, STUB_SESSION, StubHarness, codex_through_for_test,
@@ -3976,7 +3976,7 @@ pub(crate) mod tests {
 
     #[test]
     fn logs_a_refused_launch_with_its_agent_and_the_failure_secrets_taken_out() {
-        let said = crate::shells::tests::Said::default();
+        let said = crate::testing::Said::default();
         let _logging = said.logging();
         let stub = StubHarness::refusing(LaunchError::Refused(
             "no such model; api_key = s3cr3t".to_owned(),

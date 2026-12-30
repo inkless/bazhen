@@ -21,8 +21,7 @@ use super::*;
 use crate::callers::Caller;
 use crate::routes::Reason;
 use crate::routes::path_id::PathId;
-use crate::shells::tests::Said;
-use crate::testing::pull;
+use crate::testing::{Said, pull};
 
 mod asked;
 mod dials;

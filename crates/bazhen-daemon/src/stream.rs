@@ -11,4 +11,6 @@ pub(crate) mod route;
 pub mod said;
 pub(crate) mod screen;
 pub(crate) mod seam;
+#[cfg(test)]
+pub(crate) mod testing;
 pub(crate) mod view;

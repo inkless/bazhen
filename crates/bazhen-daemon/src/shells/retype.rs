@@ -240,9 +240,9 @@ mod tests {
 
     use super::*;
     use crate::shells::ShellError;
-    use crate::shells::tests::{Harness, Said, integration, lost_shell, setup_with};
+    use crate::shells::tests::{Harness, integration, lost_shell, setup_with};
     use crate::terminals::TerminalError;
-    use crate::testing::{failing_appends, runtime};
+    use crate::testing::{Said, failing_appends, runtime};
 
     const LINE: &str = r#"echo "$HOME" 'a  b' TOKEN=s3cret"#;
 

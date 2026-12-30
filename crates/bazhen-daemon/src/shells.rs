@@ -15,6 +15,8 @@ pub(crate) mod reconcile;
 pub(crate) mod reports;
 pub(crate) mod retype;
 pub(crate) mod strays;
+#[cfg(test)]
+pub(crate) mod testing;
 mod theme;
 pub(crate) mod with_agent;
 
@@ -1777,91 +1779,21 @@ pub(crate) mod tests {
     use std::sync::Mutex as StdMutex;
     use std::time::{Duration, Instant};
 
-    use bazhen_protocol::shells::{Shell, ShellReport};
-    use bazhen_protocol::theme::{ChooseThemeRequest, Theme};
+    use bazhen_protocol::shells::Shell;
     use bazhen_store::SnapshotView;
 
+    pub(crate) use super::testing::{Harness, beside, choosing, integration, opening};
     use super::*;
-    use crate::budget::tests::{Machine, roomy};
-    use crate::terminals::fake::{Fake, MARK, OnClose};
-    use crate::testing::{TempDir, runtime};
-
-    /// Shells on a fake runtime whose user's shell is zsh, over a store of their own.
-    pub(crate) struct Harness {
-        pub(crate) shells: Arc<Shells>,
-        pub(crate) fake: Fake,
-        pub(crate) store: Writer,
-        pub(crate) home: String,
-        pub(crate) dir: TempDir,
-        thread: Option<crate::writer::Thread>,
-    }
-
-    impl Drop for Harness {
-        fn drop(&mut self) {
-            if let Some(thread) = self.thread.take() {
-                thread.finish();
-            }
-        }
-    }
+    use crate::terminals::fake::{MARK, OnClose};
+    use crate::testing::{Said, TempDir, runtime};
 
     pub(crate) fn setup(max: u64) -> Harness {
         setup_with(max, None)
     }
 
-    /// What new shells report their lines with in a test, where nothing is written to either.
-    pub(crate) fn integration() -> Integration {
-        Integration {
-            hook: "/state/hook/bazhen-hook".to_owned(),
-            dir: "/state/shell-integration".to_owned(),
-        }
-    }
-
     /// The same, with new shells told to report with `integration`.
     pub(crate) fn setup_with(max: u64, integration: Option<Integration>) -> Harness {
-        let dir = TempDir::new("shells");
-        let path = dir.path().join("bazhen.db");
-        let (store, thread) =
-            crate::writer::start(bazhen_store::Store::open(&path).unwrap(), &path).unwrap();
-        let home = dir.path().join("home");
-        std::fs::create_dir(&home).unwrap();
-        let home = home.to_string_lossy().into_owned();
-        let fake = Fake::default();
-        let budget = Budget::new(
-            max,
-            Arc::new(Machine(StdMutex::new(roomy()))),
-            Box::new(|_| {}),
-        );
-        let shells = Shells::new(ShellsDeps {
-            reports_waiting: 16,
-            turns: Arc::default(),
-            store: store.clone(),
-            terminals: Arc::new(fake.clone()),
-            budget: Arc::new(budget),
-            home: home.clone(),
-            shell: "/bin/zsh".to_owned(),
-            socket: "/run/b.sock".to_owned(),
-            tracker: TaskTracker::new(),
-            stop: CancellationToken::new(),
-            integration,
-        });
-        Harness {
-            shells: Arc::new(shells),
-            fake,
-            store,
-            home,
-            dir,
-            thread: Some(thread),
-        }
-    }
-
-    pub(crate) fn opening(key: &str) -> OpenShellRequest {
-        OpenShellRequest {
-            idempotency_key: key.to_owned(),
-            linked_agent_id: None,
-            cwd: None,
-            cols: None,
-            rows: None,
-        }
+        Harness::try_new(max, integration).unwrap()
     }
 
     fn closing(key: &str, generation: u64) -> CloseShellRequest {
@@ -1895,42 +1827,12 @@ pub(crate) mod tests {
     }
 
     impl Harness {
-        /// Other shells over the same store and runtime, as a daemon started again would run, with
-        /// new shells told to report with `integration`.
-        pub(crate) fn again(&self, integration: Option<Integration>) -> Shells {
-            Shells::new(ShellsDeps {
-                reports_waiting: 16,
-                turns: Arc::default(),
-                store: self.store.clone(),
-                terminals: Arc::new(self.fake.clone()),
-                budget: Arc::new(Budget::new(
-                    100,
-                    Arc::new(Machine(StdMutex::new(roomy()))),
-                    Box::new(|_| {}),
-                )),
-                home: self.home.clone(),
-                shell: "/bin/zsh".to_owned(),
-                socket: "/run/b.sock".to_owned(),
-                tracker: TaskTracker::new(),
-                stop: CancellationToken::new(),
-                integration,
-            })
-        }
-
-        /// The token the shell `id` names was told to report with, if any.
         pub(crate) fn token_of(&self, id: &str) -> Option<String> {
-            self.fake.spec_of(id).env.get("BAZHEN_SHELL_TOKEN").cloned()
-        }
-
-        pub(crate) async fn open(&self, key: &str) -> Result<String, ShellError> {
-            self.shells
-                .open(&opening(key), None)
-                .await
-                .map(|opened| opened.terminal_id.as_str().to_owned())
+            self.try_token_of(id).unwrap()
         }
 
         pub(crate) fn shell(&self, id: &str) -> Option<ShellRow> {
-            self.store.reader().unwrap().reads().shell(id).unwrap()
+            self.try_shell(id).unwrap()
         }
 
         pub(crate) fn state_of(&self, id: &str) -> Option<TerminalState> {
@@ -1961,25 +1863,12 @@ pub(crate) mod tests {
             reader.reads().snapshot(&view).unwrap().shells
         }
 
-        /// Has shells opened from now on look as `look`, and none that runs.
         pub(crate) async fn looks(&self, look: TuiTheme) {
-            let looks = self.shells.write(move |w| Ok(w.use_page_look(look)?));
-            looks.await.unwrap();
+            self.try_looks(look).await.unwrap();
         }
 
-        /// A shell opened in `theme` whose holder has gone, as reconciliation records it.
         pub(crate) async fn lost(&self, theme: TuiTheme) -> String {
-            self.looks(theme).await;
-            let id = self.shells.open(&opening("lost"), None).await;
-            let id = id.unwrap().terminal_id;
-            self.fake.set(|state| {
-                state.running.remove(id.as_str());
-            });
-            self.shells
-                .record(&id, Actor::System, TerminalChange::Lost)
-                .await
-                .unwrap();
-            id.as_str().to_owned()
+            self.try_lost(theme).await.unwrap()
         }
 
         /// Records `agent` launched in `cwd`, starting.
@@ -2057,12 +1946,8 @@ pub(crate) mod tests {
             id.as_str().to_owned()
         }
 
-        /// Records `change` of the shell `id` names, as the system would.
         pub(crate) async fn mark(&self, id: &str, change: TerminalChange) {
-            self.shells
-                .record(&terminal(id), Actor::System, change)
-                .await
-                .unwrap();
+            self.try_mark(id, change).await.unwrap();
         }
 
         /// The shell was last seen in `cwd`, as its shell's reports note it.
@@ -2190,46 +2075,14 @@ pub(crate) mod tests {
         });
     }
 
-    pub(crate) fn choosing(key: &str, look: TuiTheme) -> ChooseThemeRequest {
-        ChooseThemeRequest {
-            idempotency_key: key.to_owned(),
-            theme: match look {
-                TuiTheme::Light => Theme::Light,
-                TuiTheme::Dark => Theme::Dark,
-            },
-        }
-    }
-
-    /// A lost shell, opened with the integration on, whose integration reported `line` first.
     pub(crate) async fn lost_shell(h: &Harness, line: Option<&str>) -> (String, String) {
-        let id = h.open("lost").await.unwrap();
-        let token = h.token_of(&id).unwrap();
-        if let Some(line) = line {
-            let report = ShellReport {
-                token: token.clone(),
-                at: 1,
-                command: Some(line.to_owned()),
-            };
-            h.shells.report(&id, report).await.unwrap();
-        }
-        h.fake.set(|state| {
-            state.running.remove(&id);
-        });
-        h.mark(&id, TerminalChange::Lost).await;
-        (id, token)
+        h.try_lost_reporting(line).await.unwrap()
     }
 
     /// The agent `n` names.
     pub(crate) fn agent(n: u8) -> bazhen_protocol::ids::AgentId {
         bazhen_protocol::ids::AgentId::parse(&format!("agent_0190a1b2c3d47abc8def01234567{n:04x}"))
             .unwrap()
-    }
-
-    pub(crate) fn beside(key: &str, agent: &bazhen_protocol::ids::AgentId) -> OpenShellRequest {
-        OpenShellRequest {
-            linked_agent_id: Some(agent.clone()),
-            ..opening(key)
-        }
     }
 
     #[test]
@@ -3218,56 +3071,6 @@ pub(crate) mod tests {
             assert_eq!(events_of(&h), before);
             assert_eq!(said.times("bazhen: shell"), 0);
         });
-    }
-
-    /// What the daemon logs while it is set as the thread's subscriber.
-    #[derive(Debug, Clone, Default)]
-    pub(crate) struct Said(Arc<StdMutex<Vec<u8>>>);
-
-    impl std::io::Write for Said {
-        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-            self.0.lock().unwrap().extend_from_slice(buf);
-            Ok(buf.len())
-        }
-
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
-        }
-    }
-
-    impl Said {
-        /// Captures what this thread logs until the guard drops, and what the threads of a
-        /// `testing` runtime built meanwhile log.
-        pub(crate) fn logging(&self) -> tracing::subscriber::DefaultGuard {
-            let said = self.clone();
-            let subscriber = tracing_subscriber::fmt()
-                .with_ansi(false)
-                .with_writer(move || said.clone())
-                .finish();
-            tracing::subscriber::set_default(subscriber)
-        }
-
-        /// As `logging`, at every level, the most verbose included.
-        pub(crate) fn logging_everything(&self) -> tracing::subscriber::DefaultGuard {
-            let said = self.clone();
-            let subscriber = tracing_subscriber::fmt()
-                .with_ansi(false)
-                .with_max_level(tracing::Level::TRACE)
-                .with_writer(move || said.clone())
-                .finish();
-            tracing::subscriber::set_default(subscriber)
-        }
-
-        /// Everything logged so far.
-        pub(crate) fn text(&self) -> String {
-            String::from_utf8_lossy(&self.0.lock().unwrap()).into_owned()
-        }
-
-        pub(crate) fn times(&self, text: &str) -> usize {
-            String::from_utf8_lossy(&self.0.lock().unwrap())
-                .matches(text)
-                .count()
-        }
     }
 
     impl Harness {

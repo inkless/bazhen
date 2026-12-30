@@ -74,8 +74,7 @@ pub(crate) fn install_hook_client(source: &Path, dir: &Path, uid: u32) -> Instal
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shells::tests::Said;
-    use crate::testing::TempDir;
+    use crate::testing::{Said, TempDir};
     use bazhen_runtime_holder::FRESH;
     use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _, symlink};
     use std::sync::atomic::{AtomicBool, Ordering};

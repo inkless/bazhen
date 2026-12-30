@@ -12,7 +12,7 @@ use tokio_util::task::TaskTracker;
 use super::*;
 use crate::agents::{Agents, AgentsDeps, prompts};
 use crate::budget::Budget;
-use crate::budget::tests::{Machine, roomy};
+use crate::budget::{Machine, roomy};
 use crate::routes::Stop;
 use crate::terminals::fake::Fake;
 use crate::testing::stub_harness::{production_for_test, production_with_cli_for_test};
@@ -741,7 +741,7 @@ fn ingests_a_hook_past_axums_default_body_limit_as_the_typescript_daemon_does() 
 #[test]
 fn logs_a_hook_request_it_cant_read_by_its_field_where_and_its_size_never_a_value_it_held() {
     use tower::ServiceExt as _;
-    let said = crate::shells::tests::Said::default();
+    let said = crate::testing::Said::default();
     let _logging = said.logging();
     let f = fixture();
     let head = format!(
@@ -1602,7 +1602,7 @@ fn ends_a_waiter_once_its_launch_has_failed() {
 
 #[test]
 fn logs_a_prompt_its_tui_gave_that_an_agent_on_no_session_refused_and_none_from_another_session() {
-    let said = crate::shells::tests::Said::default();
+    let said = crate::testing::Said::default();
     let _logging = said.logging();
     let Launching { rt, launch, f, .. } = launching(Duration::from_millis(50));
     let peer = peer_on(&[(ROOT, "claude")]);
@@ -1633,7 +1633,7 @@ fn logs_a_prompt_its_tui_gave_that_an_agent_on_no_session_refused_and_none_from_
 
 #[test]
 fn refuses_a_prompt_from_another_session_that_waited_on_the_start_once_the_agent_is_on_its_own() {
-    let said = crate::shells::tests::Said::default();
+    let said = crate::testing::Said::default();
     let _logging = said.logging();
     let Launching {
         rt,

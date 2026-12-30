@@ -11,9 +11,9 @@ mod faked {
     use bazhen_protocol::shells::TuiTheme::Light;
 
     use crate::agents::tests::{request, stubbed};
-    use crate::shells::tests::{choosing, integration, lost_shell, setup, setup_with};
     use crate::stream::holder::recorded;
     use crate::testing::runtime;
+    use crate::testing::shells::{choosing, integration, lost_shell, setup, setup_with};
     use crate::testing::stub_harness::{StubHarness, pull};
 
     const LINE: &str = r#"echo "$HOME" 'a  b' TOKEN=s3cret"#;

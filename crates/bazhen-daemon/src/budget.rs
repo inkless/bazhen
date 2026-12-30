@@ -302,10 +302,8 @@ pub(crate) fn roomy() -> Ptys {
 }
 
 #[cfg(test)]
-pub(crate) mod tests {
+mod tests {
     use super::*;
-
-    pub(crate) use super::{Machine, roomy};
 
     /// A host with exactly `free` PTYs left after one more opens.
     fn leaving(free: u64, exact: bool) -> Ptys {

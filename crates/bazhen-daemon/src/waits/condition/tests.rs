@@ -658,7 +658,7 @@ fn opens_a_reader_afresh_after_a_layer_s_judge_refuses_a_wait() {
 #[test]
 fn fails_a_wait_whose_layer_s_judge_panics_logging_its_kind_and_none_of_the_panic_s_message() {
     let f = notes_fixture();
-    let said = crate::shells::tests::Said::default();
+    let said = crate::testing::Said::default();
     let _logging = said.logging();
     let answer = crate::testing::runtime().block_on(async {
         let body =
@@ -679,7 +679,7 @@ fn fails_a_wait_whose_layer_s_judge_panics_logging_its_kind_and_none_of_the_pani
 #[test]
 fn names_a_layer_s_judge_in_the_log_once_it_runs_past_its_time_while_it_still_runs() {
     let f = notes_fixture();
-    let said = crate::shells::tests::Said::default();
+    let said = crate::testing::Said::default();
     let _logging = said.logging();
     let warned = "bazhen: layer wait note.stuck's judge has run past 50 ms";
     crate::testing::runtime().block_on(async {

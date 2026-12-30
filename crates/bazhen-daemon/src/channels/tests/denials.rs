@@ -6,7 +6,7 @@ use bazhen_store::AttentionView;
 use super::*;
 use crate::approver::tests::{Setup, prints, put_on};
 use crate::attention::Inbox;
-use crate::shells::tests::Said;
+use crate::testing::Said;
 
 const REASON: &str = "s3cret plan first";
 

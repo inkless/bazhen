@@ -1552,7 +1552,7 @@ mod tests {
         let startup = startup(home.path());
         let socket = PathBuf::from(&startup.paths.socket);
         let (_lock, (store, writer)) = prepare(&startup, QUICK.drain).unwrap();
-        let log = crate::shells::tests::Said::default();
+        let log = crate::testing::Said::default();
         let _logging = log.logging();
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
@@ -1611,7 +1611,7 @@ mod tests {
         let home = TempDir::new("stop-under-way");
         let startup = startup(home.path());
         let (_lock, (_, writer)) = prepare(&startup, QUICK.drain).unwrap();
-        let log = crate::shells::tests::Said::default();
+        let log = crate::testing::Said::default();
         let _logging = log.logging();
         let runtime = tokio::runtime::Runtime::new().unwrap();
         let (begun, begins) = std::sync::mpsc::channel();
@@ -1704,7 +1704,7 @@ mod tests {
         startup.settings.config = crate::config::resolve_config(&file, &|_| None).unwrap();
         let socket = PathBuf::from(&startup.paths.socket);
         let (_lock, (store, writer)) = prepare(&startup, QUICK.drain).unwrap();
-        let log = crate::shells::tests::Said::default();
+        let log = crate::testing::Said::default();
         let _logging = log.logging();
         let answer = runtime().block_on(async {
             let tracker = TaskTracker::new();
@@ -1793,7 +1793,7 @@ mod tests {
     }
 
     fn faked(startup: &Startup) -> Runner {
-        use crate::budget::tests::{Machine, roomy};
+        use crate::budget::{Machine, roomy};
         let captured = crate::env::capture(
             &[],
             &startup.settings.config.env_rules,
@@ -2039,14 +2039,14 @@ mod tests {
 
     #[test]
     fn reconciles_the_shells_kept_from_before_then_says_what_the_budget_makes_of_those_left_open() {
-        use crate::budget::tests::{Machine, roomy};
+        use crate::budget::{Machine, roomy};
         use bazhen_protocol::shells::TerminalState;
         let home = TempDir::new("kept");
         let startup = startup(home.path());
         std::fs::create_dir_all(&startup.home).unwrap();
         let (_lock, (store, writer)) = prepare(&startup, QUICK.drain).unwrap();
         let fake = crate::terminals::fake::Fake::default();
-        let said = crate::shells::tests::Said::default();
+        let said = crate::testing::Said::default();
         let _logging = said.logging();
         let budget = |max| {
             Arc::new(crate::budget::Budget::new(
@@ -2354,9 +2354,10 @@ mod tests {
     #[test]
     fn tells_shells_to_report_only_with_retyping_on_the_hook_built_and_the_snippets_written() {
         use bazhen_protocol::shells::ShellReport;
-        let h = crate::shells::tests::setup_with(100, Some(crate::shells::tests::integration()));
+        let h =
+            crate::testing::shells::setup_with(100, Some(crate::testing::shells::integration()));
         let mut startup = startup(h.dir.path());
-        let said = crate::shells::tests::Said::default();
+        let said = crate::testing::Said::default();
         let _logging = said.logging();
         let built = Ok("/opt/bazhen/bazhen-hook");
         let unbuilt = Err(&NoHook::Unbuilt);
@@ -3189,7 +3190,7 @@ printf '{"is_error":false,"result":"%s %s"}' "${FROM_RC-none}" "${REFRESHED-none
             crate::writer::start(bazhen_store::Store::open(&path).unwrap(), &path).unwrap();
         let fake = crate::terminals::fake::Fake::default();
         let shared = doctored(&startup, &store, &fake);
-        let said = crate::shells::tests::Said::default();
+        let said = crate::testing::Said::default();
         let _logging = said.logging_everything();
         let answers = runtime().block_on(async {
             let mut answers = Vec::new();
@@ -3470,7 +3471,7 @@ printf '{"is_error":false,"result":"%s %s"}' "${FROM_RC-none}" "${REFRESHED-none
     fn tries_again_on_the_next_tick_a_shell_the_start_couldnt_settle() {
         use crate::terminals::fake::{Held, Reach};
         use bazhen_protocol::shells::TerminalState;
-        let h = crate::shells::tests::setup(100);
+        let h = crate::testing::shells::setup(100);
         crate::testing::paused().block_on(async {
             let id = h.opening_unanswered().await;
             h.fake.set(|state| {
@@ -3503,7 +3504,7 @@ printf '{"is_error":false,"result":"%s %s"}' "${FROM_RC-none}" "${REFRESHED-none
     fn stops_at_once_amid_a_tick_trying_again_a_shell_the_start_couldnt_settle() {
         use crate::terminals::fake::{Held, Reach};
         use bazhen_protocol::shells::TerminalState;
-        let h = crate::shells::tests::setup(100);
+        let h = crate::testing::shells::setup(100);
         crate::testing::paused().block_on(async {
             let id = h.opening_unanswered().await;
             h.fake.set(|state| {
@@ -3777,7 +3778,7 @@ printf '{"is_error":false,"result":"%s %s"}' "${FROM_RC-none}" "${REFRESHED-none
         use bazhen_protocol::ids::{AttachmentId, TerminalId};
         use bazhen_protocol::stream::AttachmentMode;
         use bazhen_store::{Actor, NewEvent, TerminalChange};
-        let said = crate::shells::tests::Said::default();
+        let said = crate::testing::Said::default();
         let _logging = said.logging();
         let home = TempDir::new("views-counted");
         let startup = startup(home.path());
@@ -3813,7 +3814,7 @@ printf '{"is_error":false,"result":"%s %s"}' "${FROM_RC-none}" "${REFRESHED-none
             })
             .unwrap();
         drop(before);
-        let said_ended = |said: &crate::shells::tests::Said| {
+        let said_ended = |said: &crate::testing::Said| {
             said.text()
                 .lines()
                 .filter(|line| line.contains("views left open"))
