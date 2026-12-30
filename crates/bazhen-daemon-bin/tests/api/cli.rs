@@ -16,9 +16,9 @@ use bazhen_testkit::fake_anthropic::FakeAnthropic;
 use bazhen_work::ProjectCommandResponse;
 use serde_json::json;
 
-#[cfg(target_os = "linux")]
-use crate::support::terminal;
 use crate::support::{BOUND, Daemon, Ran, Res, UP, wait_until, wait_within};
+#[cfg(target_os = "linux")]
+use crate::support::{but_for_waits, terminal};
 
 /// Past a turn that runs a command, once the human has answered it.
 const TURN: Duration = Duration::from_secs(60);
@@ -424,20 +424,20 @@ fn restarts_from_a_shell_of_its_own_as_it_was_started_and_the_shell_runs_on() {
     let said = daemon.home.join("said");
     let line = daemon.cli_line(&["restart"]);
     let typed = format!(
-        "BAZHEN_PORT=1 BAZHEN_CLAUDE_PERMISSION_MODE=plan {line} >'{}' 2>&1\r",
+        "BAZHEN_PORT=1 BAZHEN_CLAUDE_PERMISSION_MODE=plan {line} >'{0}' 2>&1; echo \"it ended: $?\" >>'{0}'\r",
         said.display()
     );
     daemon.type_on_holder(&shell, &typed).unwrap();
     let mut told = String::new();
     wait_within("the restart to say how it went", RESTART, || {
         told = std::fs::read_to_string(&said).unwrap_or_default();
-        Ok(told.ends_with('\n'))
+        Ok(told.contains("it ended: ") && told.ends_with('\n'))
     })
     .unwrap();
     assert_eq!(
-        told,
+        but_for_waits(&told),
         format!(
-            "bazhen restarted, at {}; agents and shells keep running\n",
+            "bazhen restarted, at {}; agents and shells keep running\nit ended: 0\n",
             daemon.url()
         )
     );
@@ -464,7 +464,8 @@ fn restarts(daemon: &Daemon) -> bool {
 }
 
 /// As where the connection drops that the terminal came over. The terminal's first process ends while
-/// `restart` runs in its group, and the kernel hangs that whole group up.
+/// `restart` runs in its group, and the kernel hangs that whole group up. Nothing it says on stderr
+/// can be written, as on a terminal whose window is gone: that it waits for a slow login shell, too.
 #[cfg(target_os = "linux")]
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
@@ -476,10 +477,16 @@ fn finishes_a_restart_whose_terminal_closes_once_the_stop_has_begun() {
     let before = daemon.daemon_pid().unwrap();
     let shell = daemon.open_shell(json!({})).unwrap();
     wait_until("the shell's terminal", || daemon.terminal_open(&shell)).unwrap();
+    // Slow enough that the start says it waits for it.
+    for file in [".profile", ".zprofile"] {
+        let file = daemon.home.join(file);
+        let lines = std::fs::read_to_string(&file).unwrap();
+        std::fs::write(file, format!("{lines}sleep 2\n")).unwrap();
+    }
     let said = daemon.home.join("said");
     let script = daemon.home.join("closes.sh");
     let lines = format!(
-        "{} >'{}' 2>&1 &\nwhile [ -S '{}' ]; do sleep 0.02; done\n",
+        "{} >'{}' 2>/dev/full &\nwhile [ -S '{}' ]; do sleep 0.02; done\n",
         daemon.cli_line(&["restart"]),
         said.display(),
         daemon.socket().display()
@@ -497,7 +504,8 @@ fn finishes_a_restart_whose_terminal_closes_once_the_stop_has_begun() {
     });
     assert!(
         ended.is_ok() && told.starts_with("bazhen restarted, at "),
-        "{ended:?}: it said {told:?}"
+        "{ended:?}: it said {told:?}, and the daemon:\n{}",
+        std::fs::read_to_string(daemon.home.join("state/daemon.log")).unwrap_or_default()
     );
     assert_ne!(daemon.daemon_pid().unwrap(), before);
     // Its holder keeps how it ended for the next daemon, which then closes it.

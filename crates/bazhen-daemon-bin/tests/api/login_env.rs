@@ -8,7 +8,7 @@ use std::process::Command;
 use bazhen_protocol::daemon::{AppStart, EnvRefreshResponse};
 use serde_json::json;
 
-use crate::support::{Daemon, Ran, Reply, Res, UP, ran, wait_until};
+use crate::support::{Daemon, Ran, Reply, Res, UP, but_for_waits, ran, wait_until};
 
 const MOUNT: &str = "/tmp/.mount_Bazhen";
 const DATA_DIRS: &str = "/opt/persons/share";
@@ -131,11 +131,7 @@ fn starts_from_an_appimage_on_the_home_an_rc_file_names_with_nothing_of_the_apps
         )
     );
     assert_eq!(first.failed, None);
-    // A login shell slower than a second and a half, as on a busy computer, is rightly said to be
-    // waited for.
-    let waited = "bazhen waits for your login shell, which says what environment a new terminal \
-                  has; it gives it 10s\n";
-    assert!(["", waited].contains(&ran.stderr.as_str()), "{ran:?}");
+    assert_eq!(but_for_waits(&ran.stderr), "", "{ran:?}");
     has_nothing_of_the_app(&daemon, &helper)
 }
 
