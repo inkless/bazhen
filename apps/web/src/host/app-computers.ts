@@ -7,10 +7,12 @@ export interface AppComputers extends Pick<
 > {
   /** How they stand; null until the app told. */
   readonly current: () => DesktopComputers | null;
+  /** The app's own version; null until it told, and in one from before it could. */
+  readonly version: () => string | null;
   /** What the person asked for in the app's strip, until a screen takes it to open it. */
   readonly asked: () => DesktopOpening | null;
   readonly take: () => void;
-  /** Calls `listener` at each change of either; answers a function that stops it. */
+  /** Calls `listener` at each change of these; answers a function that stops it. */
   readonly watch: (listener: () => void) => () => void;
 }
 
@@ -18,6 +20,7 @@ export interface AppComputers extends Pick<
 export function appComputers(bridge: DesktopBridge): AppComputers {
   let now: DesktopComputers | null = null;
   let asked: DesktopOpening | null = null;
+  let version: string | null = null;
   const listeners = new Set<() => void>();
   const news = () => {
     for (const listener of listeners) listener();
@@ -32,8 +35,16 @@ export function appComputers(bridge: DesktopBridge): AppComputers {
       news();
     },
   });
+  if (bridge.version >= 2) {
+    const told = (said: string) => {
+      version = said;
+      news();
+    };
+    bridge.appVersion().then(told, () => undefined);
+  }
   return {
     current: () => now,
+    version: () => version,
     asked: () => asked,
     take() {
       asked = null;

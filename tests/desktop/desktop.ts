@@ -26,7 +26,7 @@ import {
 
 /** The version the app speaks, as `apps/electron/src/version.ts` has it. */
 export const VERSION = 1;
-const APP = fileURLToPath(new URL("../../apps/electron", import.meta.url));
+export const APP = fileURLToPath(new URL("../../apps/electron", import.meta.url));
 const PROGRAM = join(APP, "node_modules/electron/dist/electron");
 const STAND_IN_SSH = fileURLToPath(new URL("ssh.mjs", import.meta.url));
 const BESIDE_IT = fileURLToPath(new URL("alone.mjs", import.meta.url));
@@ -218,6 +218,7 @@ const LISTENS = `<script>
 
 /** What the app gives this computer's page, as `apps/electron/src/desktop-bridge.ts` has it. */
 interface Bridge {
+  appVersion(): Promise<string>;
   add(destination: string, name: string | null): Promise<unknown>;
   edit(id: string, name: string, destination: string): Promise<unknown>;
   giveUp(): Promise<void>;

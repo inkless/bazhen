@@ -48,7 +48,11 @@ function bridged({ origin = HOME, url = `${HOME}/` } = {}) {
       move: (...said) => void asked.push(["move", ...said]),
       remove: (...said) => void asked.push(["remove", ...said]),
     },
-    { isOld: () => void asked.push("old"), after: (_ms, run) => void due.push(run) },
+    {
+      appVersion: "0.2.0",
+      isOld: () => void asked.push("old"),
+      after: (_ms, run) => void due.push(run),
+    },
   );
   /** Asks as the page's script does, from `frame`; gives what the app throws. */
   const ask = (channel: string, said: readonly unknown[] = [], frame: unknown = TOP) => {
@@ -61,8 +65,16 @@ function bridged({ origin = HOME, url = `${HOME}/` } = {}) {
       return String(error);
     }
   };
+  /** What the page's script is answered. */
+  const answers = (channel: string): unknown => {
+    const handler = handlers.get(channel);
+    return handler === undefined
+      ? `no ${channel}`
+      : Reflect.apply(handler, null, [{ senderFrame: TOP }]);
+  };
   return {
     bridge,
+    answers,
     sent,
     asked,
     at,
@@ -112,7 +124,24 @@ describe("the bridge", () => {
       ["remove", "box"],
       ["give-up"],
     ]);
-    expect(channels()).toEqual(["listen", "add", "edit", "give-up", "move", "remove"]);
+    expect(channels()).toEqual([
+      "listen",
+      "app-version",
+      "add",
+      "edit",
+      "give-up",
+      "move",
+      "remove",
+    ]);
+  });
+
+  it("says the app's version to Bazhen's page, and to no frame in it", () => {
+    const { answers, ask } = bridged();
+    const said = ask("app-version", [], { url: TOP.url, parent: TOP });
+    expect([answers("app-version"), said]).toEqual([
+      "0.2.0",
+      "Error: only Bazhen's own page may ask this",
+    ]);
   });
 
   it("does nothing for a frame in the page, and tells it nothing", () => {

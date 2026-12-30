@@ -15,6 +15,13 @@ export function useHost(): Host {
 const NEVER = () => () => undefined;
 const NOTHING = () => null;
 
+/** The version of the desktop app this page is in; null in a browser, and until the app told. */
+export function useAppVersion(): string | null {
+  const { computers } = useHost();
+  const app = computers === "older" ? null : computers;
+  return useSyncExternalStore(app?.watch ?? NEVER, app?.version ?? NOTHING);
+}
+
 /** The computers the desktop app shows, drawing again on each change; null where the page has none. */
 export function useAppComputers(): {
   readonly app: AppComputers;

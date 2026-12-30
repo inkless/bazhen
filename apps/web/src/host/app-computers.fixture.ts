@@ -16,6 +16,9 @@ export const desktopComputers = (...others: readonly DesktopComputer[]): Desktop
   others,
 });
 
+/** The version of the app behind a fake bridge. */
+export const APP = "0.2.0";
+
 /**
  * The desktop app's bridge with no app behind it: it records what it is asked, answers each add and
  * edit by `answer`, and moves and removes as the app does.
@@ -39,7 +42,8 @@ export function fakeBridge(
     return Promise.resolve(answer(what));
   };
   const bridge: DesktopBridge = {
-    version: 1,
+    version: 2,
+    appVersion: () => Promise.resolve(APP),
     listen(listener) {
       hears = listener;
       listener.computers(now);

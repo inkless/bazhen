@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { desktopComputer, desktopComputers, fakeBridge } from "./app-computers.fixture.ts";
+import { APP, desktopComputer, desktopComputers, fakeBridge } from "./app-computers.fixture.ts";
 import { appComputers } from "./app-computers.ts";
 
 const NONE = desktopComputers();
@@ -26,5 +26,26 @@ describe("the computers of the desktop app", () => {
     open({ what: "edit", id: "box" });
     computers.take();
     expect(seen).toEqual([{ what: "edit", id: "box" }, null]);
+  });
+});
+
+describe("the version of the desktop app", () => {
+  it("is told to whoever watches once the app said it", async () => {
+    const app = appComputers(fakeBridge(NONE).bridge);
+    const seen = [app.version()];
+    app.watch(() => seen.push(app.version()));
+    await Promise.resolve();
+    expect(seen).toEqual([null, APP]);
+  });
+
+  it("isn't asked of an app from before it could say", async () => {
+    let asks = 0;
+    const appVersion = () => {
+      asks += 1;
+      return Promise.resolve(APP);
+    };
+    const app = appComputers({ ...fakeBridge(NONE).bridge, version: 1, appVersion });
+    await Promise.resolve();
+    expect([asks, app.version()]).toEqual([0, null]);
   });
 });
