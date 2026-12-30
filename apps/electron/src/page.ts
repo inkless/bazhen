@@ -1,5 +1,5 @@
 import { fileURLToPath } from "node:url";
-import { type Session, WebContentsView, shell } from "electron";
+import { type Session, WebContentsView, app, shell } from "electron";
 import { type Asks, type Bridge, bridgeTo } from "./bridge.ts";
 import { type Home, findPage } from "./find.ts";
 import { follow } from "./follow.ts";
@@ -305,6 +305,7 @@ export function openHome(
   );
   const page = view.webContents;
   const bridge = bridgeTo(page, origin, asks, {
+    appVersion: app.getVersion(),
     isOld: () => tells.isOld(),
     after: (ms, run) => CLOCK.after(ms, run),
   });

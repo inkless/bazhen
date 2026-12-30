@@ -45,7 +45,15 @@ export function bridgeTo(
   page: BridgedPage,
   origin: () => string,
   asks: Asks,
-  { isOld, after }: { isOld: () => void; after: (ms: number, run: () => void) => void },
+  {
+    appVersion,
+    isOld,
+    after,
+  }: {
+    appVersion: string;
+    isOld: () => void;
+    after: (ms: number, run: () => void) => void;
+  },
 ) {
   /** Whether the page that is there asked to be told. */
   let isListening = false;
@@ -108,6 +116,7 @@ export function bridgeTo(
     tell();
     open();
   });
+  hear("app-version", () => appVersion);
   hear("add", (destination, name) => {
     if (!isText(destination) || (name !== null && !isText(name))) throw unreadable();
     return asks.add(destination, name);

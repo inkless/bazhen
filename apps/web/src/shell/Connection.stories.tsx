@@ -1,10 +1,12 @@
 import { ShownOnce, type StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
 import { type ReactNode, useState } from "react";
+import { desktopComputers, fakeBridge } from "../host/app-computers.fixture.ts";
+import { appComputers } from "../host/app-computers.ts";
 import { fakeHost } from "../host/host.fixture.ts";
 import { HostContext } from "../host/hooks.ts";
 import { fakeSubjects } from "../subjects/subjects.fixture.ts";
-import type { Update } from "../subjects/updates.ts";
-import { update, updatesBody } from "../subjects/updates.fixture.ts";
+import type { ThisBazhen, Update } from "../subjects/updates.ts";
+import { thisBazhen, update, updatesBody } from "../subjects/updates.fixture.ts";
 import { ConnectionBanner } from "./Connection.tsx";
 import { ToastsProvider } from "./toasts.tsx";
 
@@ -57,11 +59,14 @@ export const TerminalsStopped = () => (
   </Other>
 );
 
-/** The banner over a daemon that knows of `newer`. */
-function Newer({ newer }: { newer: Update }) {
+/** The banner over a daemon that knows of `newer`, in the desktop app where it says what `runs`. */
+function Newer({ newer, runs = null }: { newer: Update | null; runs?: ThisBazhen | null }) {
   const [{ host, Provide }] = useState(() => ({
-    host: fakeHost().host,
-    Provide: fakeSubjects(undefined, () => ({ body: updatesBody(newer) })).Provide,
+    host: {
+      ...fakeHost().host,
+      computers: runs && appComputers(fakeBridge(desktopComputers()).bridge),
+    },
+    Provide: fakeSubjects(undefined, () => ({ body: updatesBody(newer, "on", runs) })).Provide,
   }));
   return (
     <ShownOnce selector="button">
@@ -88,3 +93,6 @@ export const NewVersionAlone = () => <Newer newer={update({ command: null })} />
 export const NewVersionLongest = () => (
   <Newer newer={update({ version: "0.10.12-beta.10", command: "npm install -g bazhen@latest" })} />
 );
+
+/** The desktop app is older than the Bazhen it shows, as after each update of that. */
+export const OlderApp = () => <Newer newer={null} runs={thisBazhen({ version: "0.3.0" })} />;

@@ -3,6 +3,7 @@ import { createServer } from "node:net";
 import { join } from "node:path";
 import type { ElectronApplication, Locator, Page } from "@playwright/test";
 import {
+  APP,
   type Desktop,
   type Launcher,
   type StandIn,
@@ -451,6 +452,14 @@ test("gives no page but this computer's own a way to ask it or to hear of the ot
   expect(went).toEqual([page.url()]);
 });
 
+test("tells this computer's page its own version", async ({ desktop }) => {
+  const { origin } = await serve();
+  const { page } = await desktop.launch(origin);
+  await expect(page.getByRole("heading", { name: "Stand-in" })).toBeVisible();
+  const said = await page.evaluate(() => globalThis.bazhenDesktop?.appVersion());
+  expect(readFileSync(join(APP, "package.json"), "utf8")).toContain(`"version": "${said}"`);
+});
+
 test("answers no page that got hold of its bridge, and changes nothing for it", async ({
   desktop,
 }) => {
@@ -467,6 +476,7 @@ test("answers no page that got hold of its bridge, and changes nothing for it", 
       });
       await window.loadURL(url);
       const said: unknown = await window.webContents.executeJavaScript(`Promise.all([
+        bazhenDesktop.appVersion(),
         bazhenDesktop.add("my-dev-box", null),
         bazhenDesktop.edit("${id}", "mine", "my-dev-box"),
         bazhenDesktop.move("${id}", 0),
@@ -478,7 +488,7 @@ test("answers no page that got hold of its bridge, and changes nothing for it", 
     },
     [there.origin, ID] as const,
   );
-  expect(answers).toEqual(["refused", "refused", "refused", "refused", "undefined"]);
+  expect(answers).toEqual([...Array<string>(5).fill("refused"), "undefined"]);
   expect(readFileSync(keptIn(desktop), "utf8")).toBe(before);
 });
 

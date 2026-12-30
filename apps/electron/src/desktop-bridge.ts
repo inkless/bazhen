@@ -48,8 +48,10 @@ export interface DesktopHears {
 
 /** `window.bazhenDesktop`. The app decides on all of it: the page only asks. */
 export interface DesktopBridge {
-  /** Grows with what the page may ask. */
+  /** Grows with what the page may ask: an app of 1 has no `appVersion`. */
   readonly version: number;
+  /** The app's own version, as 0.1.0. */
+  readonly appVersion: () => Promise<string>;
   /** Has the app tell `hears`, the computers at once. Call it once. */
   readonly listen: (hears: DesktopHears) => void;
   /** Adds the computer at `destination`, called `name` where it has none of its own. */

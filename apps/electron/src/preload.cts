@@ -15,7 +15,8 @@ declare const location: { readonly protocol: string };
 const { contextBridge, ipcRenderer } = require("electron");
 
 const bridge: DesktopBridge = {
-  version: 1,
+  version: 2,
+  appVersion: () => ipcRenderer.invoke("app-version"),
   listen(hears) {
     ipcRenderer.on("computers", (_event, now) => hears.computers(now));
     ipcRenderer.on("open", (_event, what) => hears.open(what));

@@ -342,6 +342,9 @@ list of computers:
   `computers` view by the Bazhen's own id, and the switch for messages is the daemon's, not main's; as
   it removes a computer, main has the daemon here turn them off. A page from before this never listens, and
   then the app asks for a newer Bazhen.
+- Over the same bridge the page learns the app's version (`appVersion`). The app and Bazhen are updated
+  apart, so where a newer Bazhen runs than the app is, the page's banner says so, with the address of
+  that release. Main looks for no newer app itself, and asks nobody.
 - The page runs in Chromium's sandbox, in an isolated context, held to that origin. Links and pages
   elsewhere go to the browser, http(s) only, and a redirect elsewhere is refused. A file of the
   notebook at its own address goes to the browser too, as it would take Bazhen's place. The page may
@@ -1031,7 +1034,9 @@ the daemon started with, and the page's own is in its `bazhen-build` meta, which
 lacks. Where that build speaks another protocol, the daemon refuses the page's terminals, so the banner
 says that they have stopped, and can't be closed. The reload takes what is half written in Needs you over to the new page in the tab's storage.
 With neither to say, the banner says that a newer version of Bazhen is here, until the person closes
-that, which holds for that version on every device (`NewVersion.tsx`).
+that, which holds for that version on every device (`NewVersion.tsx`). Last comes, in the desktop app,
+that there is a newer version of the app (`OlderApp.tsx`); closed, it stays so in that app until a newer
+Bazhen runs.
 A daemon that speaks another protocol, and serves no newer page, gets a toast with Reload and the
 steps to restart it, which closes once the builds match. While Bazhen has no project, live agent or open shell, and nothing needs the
 person, Needs you draws `Welcome` in place of its head and its empty state. No screen uses Suspense
