@@ -911,6 +911,9 @@ Without a manifest that is every page but the one it was added at (tried on an i
 
 - The page has no Back, no Reload and no address, so a screen brings its own way back, and Reload Page
   is in Go to.
+- A link to another site opens in a small browser over the app, which the person closes. One to an address
+  of Bazhen's own opens in the app's place, even in a new tab, and a file opened at its own address has no
+  way back (tried on an iPhone).
 - iOS has `Notification` there, and asks the person, but shows only what a service worker notifies of.
   So the host says it can't notify on an iPhone or iPad.
 - It keeps its data apart from Safari's, its pairing too.
