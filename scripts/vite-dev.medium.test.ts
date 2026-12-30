@@ -235,7 +235,7 @@ describe("make dev with no variables set", () => {
       started: startedApps(),
       trusted: trustedPorts(),
       port: await defaultPort("web"),
-    }).toEqual({ started: ["web"], trusted: [7901], port: 7901 });
+    }).toEqual({ started: ["web"], trusted: [6227], port: 6227 });
   });
 });
 
@@ -412,12 +412,17 @@ const daemonNamed = async (name: string) => {
 };
 
 describe("the proxy with no port named", () => {
+  it("goes to the daemon's usual port where none is kept", () => {
+    const home = join(tmpdir(), "bz-no-such-home");
+    expect(daemonProxy({ BAZHEN_HOME: home })["/v1"]?.target).toBe("http://127.0.0.1:6226");
+  });
+
   it("goes to the port the daemon kept, one it chose after this server started too", async () => {
     const home = mkdtempSync(join(tmpdir(), "bz-kept-port-"));
     const kept = join(home, "state", "port");
     mkdirSync(join(home, "state"));
     const [one, other] = [await daemonNamed("one"), await daemonNamed("other")];
-    // Kept from the start: with none, the proxy goes to 7900, which may be somebody's Bazhen.
+    // Kept from the start: with none, the proxy goes to 6226, which may be somebody's Bazhen.
     writeFileSync(kept, `${one.port}\n`);
     const at = await freePort();
     const { createServer: createDevServer } = await viteOf("web");

@@ -7,7 +7,7 @@ xtask-builds = { max-threads = 4 }
 chaos = { max-threads = 1 }
 make-dev = { max-threads = 1 }
 computers = { max-threads = 1 }
-port-7900 = { max-threads = 1 }
+port-6226 = { max-threads = 1 }
 
 [[profile.default.overrides]]
 filter = "binary_id(bazhen-xtask::wrapper)"
@@ -28,11 +28,11 @@ test-group = "xtask-builds"
 filter = "binary_id(bazhen-stand-in-daemon::chaos)"
 test-group = "chaos"
 
-# Each test in crates/bazhen-daemon-bin/tests/api/port.rs holds port 7900 itself, or has a daemon
+# Each test in crates/bazhen-daemon-bin/tests/api/port.rs holds port 6226 itself, or has a daemon
 # serve on it, so they run one at a time.
 [[profile.default.overrides]]
 filter = "binary_id(bazhen-daemon-bin::api) & test(/^port::/)"
-test-group = "port-7900"
+test-group = "port-6226"
 
 # crates/bazhen-capped/tests/namespace.rs runs capped in PID namespaces of its own, which only CI's
 # Linux runner makes (`make test-capped-namespace`). crates/bazhen-host-guard/tests/containment.rs

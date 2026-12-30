@@ -17,12 +17,12 @@ so the only unencrypted hop never leaves the machine and Bazhen keeps listening 
 alone. A proxy on another host can't do that: it would reach Bazhen over the network, which
 Bazhen refuses to listen on.
 
-Caddy forwards to the daemon, `127.0.0.1:7900`, which serves the built web app and the API on
+Caddy forwards to the daemon, `127.0.0.1:6226`, which serves the built web app and the API on
 one origin. Build the app first (`make build`), and again after you pull: the daemon serves
 whatever was built last, from the next page load on. Caddy passes WebSockets through as they
 are. Every browser pairs once, whichever way its requests come.
 
-Never point Caddy, or any other forwarder, at the web dev server (`make dev`, port 7901). It
+Never point Caddy, or any other forwarder, at the web dev server (`make dev`, port 6227). It
 serves the repository's source, `/@fs/` paths included. It refuses a request with a Host other
 than loopback's, another page's Origin, or a proxy's forwarding header (`X-Forwarded-For`,
 `Forwarded`, `Via`, `X-Real-IP`, `X-Forwarded-Host`, `X-Forwarded-Proto`), but it can't tell a
@@ -69,7 +69,7 @@ abort @outside
 certificate, and with it the hostname. On port 80 Caddy only sends a browser on to HTTPS, and it does that
 for every address, one outside the range too.
 
-On the machine Bazhen runs on, `http://127.0.0.1:7900` works without Caddy. A browser there may use
+On the machine Bazhen runs on, `http://127.0.0.1:6226` works without Caddy. A browser there may use
 Caddy's address too, but each address is paired by itself.
 
 Keep this to a network only you use. The examples use `192.168.1.0/24` for the network,
@@ -122,7 +122,7 @@ domain.
    	}
    	@outside not remote_ip 192.168.1.0/24
    	abort @outside
-   	reverse_proxy 127.0.0.1:7900
+   	reverse_proxy 127.0.0.1:6226
    }
    ```
 
@@ -155,7 +155,7 @@ trusts that authority once.
    	tls internal
    	@outside not remote_ip 192.168.1.0/24
    	abort @outside
-   	reverse_proxy 127.0.0.1:7900
+   	reverse_proxy 127.0.0.1:6226
    }
    ```
 
@@ -198,7 +198,7 @@ https://192.168.1.20:8443 {
 	tls internal
 	@outside not remote_ip 192.168.1.0/24
 	abort @outside
-	reverse_proxy 127.0.0.1:7900
+	reverse_proxy 127.0.0.1:6226
 }
 ```
 

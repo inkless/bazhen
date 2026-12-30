@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_GALLERY_PORT, galleryConfig, galleryPort, sendHome } from "./gallery.ts";
 
 describe("the gallery preview's port", () => {
-  it("is 7902 when BAZHEN_GALLERY_PORT is unset or empty", () => {
-    expect([galleryPort(undefined), galleryPort("")]).toEqual([7902, 7902]);
-    expect(DEFAULT_GALLERY_PORT).toBe(7902);
+  it("is 6228 when BAZHEN_GALLERY_PORT is unset or empty", () => {
+    expect([galleryPort(undefined), galleryPort("")]).toEqual([6228, 6228]);
+    expect(DEFAULT_GALLERY_PORT).toBe(6228);
   });
 
   it("is the one BAZHEN_GALLERY_PORT names", () => {

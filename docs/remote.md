@@ -14,7 +14,7 @@ The daemon has no LAN listener ([docs/other-devices.md](other-devices.md)): it r
 Caddy, is another route and a weaker one ([why](other-devices.md#a-domain-of-your-own)); this page needs
 neither a proxy nor external origins.
 
-`<daemon-host>` below is the machine the daemon runs on, `<user>` your account there, and `7900`
+`<daemon-host>` below is the machine the daemon runs on, `<user>` your account there, and `6226`
 the daemon's port, which `bazhen status` says there. Replace them with yours.
 
 ## Forward the port
@@ -22,19 +22,19 @@ the daemon's port, which `bazhen status` says there. Replace them with yours.
 On the machine you'll browse from:
 
 ```sh
-ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:7900:127.0.0.1:7900 <user>@<daemon-host>
+ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:6226:127.0.0.1:6226 <user>@<daemon-host>
 ```
 
-Then open `http://127.0.0.1:7900` in a browser on that machine. Leave the command running: the
+Then open `http://127.0.0.1:6226` in a browser on that machine. Leave the command running: the
 forward ends when it does.
 
 Each part matters:
 
-- **Any free port on your side.** The first `7900` is the port on your machine. If it is taken (by a
-  Bazhen of your own, say), choose another, as in `127.0.0.1:8000:127.0.0.1:7900`, and open
+- **Any free port on your side.** The first `6226` is the port on your machine. If it is taken (by a
+  Bazhen of your own, say), choose another, as in `127.0.0.1:8000:127.0.0.1:6226`, and open
   `http://127.0.0.1:8000`. A browser keeps what it stores by address, port included, so pair it at
-  the address you will go on using. `http://localhost:7900` is another address than
-  `http://127.0.0.1:7900`, and pairs by itself. `ExitOnForwardFailure=yes` makes `ssh` quit instead of running
+  the address you will go on using. `http://localhost:6226` is another address than
+  `http://127.0.0.1:6226`, and pairs by itself. `ExitOnForwardFailure=yes` makes `ssh` quit instead of running
   without the forward.
 - **`127.0.0.1` in the forward, and in the address bar.** The daemon listens on IPv4 loopback only,
   so name that address as the forward's target rather than `localhost`, which can mean `::1`. The
@@ -43,7 +43,7 @@ Each part matters:
 - **A local bind of `127.0.0.1`, never `-g`.** `ssh -L` binds loopback unless told otherwise.
   `-g`, a `0.0.0.0` or `*` bind address, and `GatewayPorts yes` in your `ssh_config` all make the
   forwarded port answer on every interface of your machine, so any device on its network reaches
-  your daemon. Spelling out `127.0.0.1:7900:` in the option keeps a setting like that from
+  your daemon. Spelling out `127.0.0.1:6226:` in the option keeps a setting like that from
   widening it.
 - **Not `-R`.** A reverse forward from the daemon host, `ssh -R` or `socat`, isn't this route.
   `-L` is the supported one.
@@ -56,7 +56,7 @@ forward. Forward to the port, not to the daemon's socket: nothing pairs there, a
 yours as one typed there.
 
 On the daemon host, run `bazhen devices pair`, and enter the code it prints on the page at
-`http://127.0.0.1:7900`, opened through the forward. The code works once, for 5 minutes, and only at
+`http://127.0.0.1:6226`, opened through the forward. The code works once, for 5 minutes, and only at
 the Bazhen of the computer the command names: a shell may be on another one. If the page doesn't take
 a code, it says why, as the daemon's log does. The browser
 stays paired until it goes 30 days unused, or loses its key.
@@ -259,7 +259,7 @@ Each line the command prints for the app starts with `bazhen-remote `, then one 
 skips any other line, as a shell's startup files may print something first.
 
 ```
-bazhen-remote {"v":1,"greeting":{"daemonId":"host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d","port":7900,"version":"0.1.0","name":"Mac"}}
+bazhen-remote {"v":1,"greeting":{"daemonId":"host_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d","port":6226,"version":"0.1.0","name":"Mac"}}
 bazhen-remote {"v":1,"pass":{"pass":"…","expiresInMs":600000}}
 bazhen-remote {"v":1,"refused":{"code":"revoked","message":"…"}}
 ```

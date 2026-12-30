@@ -557,8 +557,8 @@ nothing.
 
 **The port** stays put, since the address keys the page's storage, pairing and links
 (`crates/bazhen-config/src/port.rs`). It is `BAZHEN_PORT`, else `daemon.port`, else the one kept in the
-state folder, else 7900, and one of those in use refuses the start. Only a first start, one that finds no
-database and so no paired browser, picks another when 7900 is in use: one from 7910 to 7999, which it keeps
+state folder, else 6226, and one of those in use refuses the start. Only a first start, one that finds no
+database and so no paired browser, picks another when 6226 is in use: one from 6229 to 6240, which it keeps
 for every later start, and says so. The port is taken before the database is made, so a first start cut
 short is still one the next time. The app never guesses the port; it asks over the socket.
 

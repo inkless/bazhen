@@ -25,11 +25,11 @@ change to a Codex launcher's `command` or `tool`; its `model`, `effort` and `mod
 
 ## The port
 
-Bazhen's page is at `http://127.0.0.1:7900`, or on the port that `daemon.port` or `BAZHEN_PORT` names. If
+Bazhen's page is at `http://127.0.0.1:6226`, or on the port that `daemon.port` or `BAZHEN_PORT` names. If
 something else uses that port, Bazhen doesn't start, and says so.
 
-A first start with no port named is the exception: if 7900 is in use, Bazhen takes a free port from 7910 to
-7999 and keeps it, also once 7900 is free again, as your browsers are paired at that address.
+A first start with no port named is the exception: if 6226 is in use, Bazhen takes a free port from 6229 to
+6240 and keeps it, also once 6226 is free again, as your browsers are paired at that address.
 `bazhen start` and `bazhen status` say the address. The port is in `~/.local/state/bazhen/port`
 (`$BAZHEN_HOME/state/port`). If something else uses it later, Bazhen doesn't start, and names the port and
 the file: stop the other program, or name another port and pair your browsers there.
@@ -40,7 +40,7 @@ The values here are the defaults, unless the comment says "example".
 
 ```toml
 [daemon]
-port = 7900 # or BAZHEN_PORT; without either, see "The port"
+port = 6226 # or BAZHEN_PORT; without either, see "The port"
 
 [notebook]
 path = "/abs/path" # example, or BAZHEN_NOTEBOOK; see data.md

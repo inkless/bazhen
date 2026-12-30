@@ -4,18 +4,18 @@ Bazhen listens on `127.0.0.1` only, over plain HTTP, and never on your network. 
 phone or a tablet, forward a port to it over SSH. That needs no setting in Bazhen, and it is the way we
 recommend for every device:
 
-1. On the other device, forward its port 7900 to `127.0.0.1`, port 7900, on Bazhen's computer. From a computer:
+1. On the other device, forward its port 6226 to `127.0.0.1`, port 6226, on Bazhen's computer. From a computer:
 
    ```sh
-   ssh -N -L 127.0.0.1:7900:127.0.0.1:7900 <user>@<daemon-host>
+   ssh -N -L 127.0.0.1:6226:127.0.0.1:6226 <user>@<daemon-host>
    ```
 
    On a phone or tablet, an SSH app does it: see [below](#a-phone-or-tablet).
 
-2. Open `http://127.0.0.1:7900` in the browser there.
+2. Open `http://127.0.0.1:6226` in the browser there.
 3. [Pair](#pairing) the browser.
 
-`<daemon-host>` is Bazhen's computer, and `<user>` your account there. 7900 is Bazhen's port unless
+`<daemon-host>` is Bazhen's computer, and `<user>` your account there. 6226 is Bazhen's port unless
 `bazhen status` says another. On another network, reach the computer's SSH port through Tailscale or another
 VPN. [Another computer](remote.md) says more: a port that is taken, what each part of the command is for, and
 the desktop app, which does all this by itself.
@@ -25,7 +25,7 @@ the desktop app, which does all this by itself.
 ## A phone or tablet
 
 Use an SSH app that can forward a local port, with a login on Bazhen's computer. Give it the forward above:
-local port 7900, to `127.0.0.1`, port 7900. Keep it connected, and open `http://127.0.0.1:7900` in the browser.
+local port 6226, to `127.0.0.1`, port 6226. Keep it connected, and open `http://127.0.0.1:6226` in the browser.
 
 This was tried with Termius, on an iPhone and an iPad. On the iPad it once paused while Safari was in front:
 what was typed didn't show until one switched to Termius and back.
@@ -50,8 +50,8 @@ when you clear its data, pairs again. Bazhen's own computer tells you each time 
 To see or remove devices, open Devices in Settings, or run `bazhen devices` and
 `bazhen devices revoke <id>`, which also closes the views that device has open.
 
-A browser keeps its pairing by address, port included, so always open `http://127.0.0.1:7900`.
-`http://localhost:7900` works too, but it is another address, and pairs by itself.
+A browser keeps its pairing by address, port included, so always open `http://127.0.0.1:6226`.
+`http://localhost:6226` works too, but it is another address, and pairs by itself.
 The [desktop app](desktop-app.md) never needs to pair.
 
 **A paired browser's key isn't kept from programs that run as the same user,** your agents included. One
@@ -77,7 +77,7 @@ it. It has to be HTTPS: on plain HTTP anyone on the network could read along, an
 for such a page.
 
 The proxy must run on Bazhen's own computer, as nothing else reaches `127.0.0.1`. Point it at Bazhen, port
-7900 unless `bazhen status` says another, never at the web dev server of `make dev`, port 7901, which serves the repository's source.
+6226 unless `bazhen status` says another, never at the web dev server of `make dev`, port 6227, which serves the repository's source.
 
 ## The local network
 

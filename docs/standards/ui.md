@@ -640,7 +640,7 @@ keyboard. So a key hint names the key to press by the layout's own label for it,
 `/gallery.html` on the app's dev server (`make web-app-dev`) shows every component on its own,
 in stories: those of `apps/web/src` and `packages/web-ui/src`.
 It is not part of the app's build, which is for the daemon to serve. `make gallery-preview` builds
-it alone, to a folder of its own, and serves that on 127.0.0.1, port 7902 unless
+it alone, to a folder of its own, and serves that on 127.0.0.1, port 6228 unless
 `BAZHEN_GALLERY_PORT` says another: a few minified files in place of the dev server's many
 modules, which is what to open through a port forward.
 

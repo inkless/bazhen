@@ -1,7 +1,7 @@
 //! The port the daemon serves on, taken under the start-up lock and before anything else is made:
 //! the one the environment or `config.toml` names, else the one kept in the state folder, else
-//! 7900. A browser's storage and its pairing hang on the address, so only a first start, which finds
-//! no database and so no browser paired, takes another port where 7900 is in use, and keeps it for
+//! 6226. A browser's storage and its pairing hang on the address, so only a first start, which finds
+//! no database and so no browser paired, takes another port where 6226 is in use, and keeps it for
 //! every later start.
 
 use std::io::{ErrorKind, Write as _};
@@ -25,8 +25,8 @@ const KEPT_MAX: u64 = 64;
 
 /// What a first start chooses from. The system gives outgoing connections ports from 32768 up on
 /// Linux and 49152 up on macOS, so a port kept from there would now and then be in use when the
-/// daemon starts. 7901 and 7902 are the dev server's and the gallery's.
-const CHOICES: RangeInclusive<u16> = 7910..=7999;
+/// daemon starts. 6227 and 6228 are the dev server's and the gallery's, and IANA gives 6241 to others.
+const CHOICES: RangeInclusive<u16> = 6229..=6240;
 
 /// How long a port may stay in use before the start believes it. The lock and the port of a daemon
 /// that was killed are let go one after the other, so the next start may have the one before the
@@ -39,6 +39,12 @@ const RETRY: Duration = Duration::from_millis(50);
 pub enum NoPort {
     #[error("bazhen can't listen on http://{LOOPBACK}:{port}: {why}")]
     Untaken { port: u16, why: String },
+    #[error(
+        "bazhen can't listen on http://{LOOPBACK}:{port}: {why}. Bazhen uses this port unless another \
+         is named: stop what uses it, or set daemon.port in config.toml. Each browser pairs again at a \
+         new address."
+    )]
+    UsualUntaken { port: u16, why: String },
     #[error(
         "bazhen can't listen on http://{LOOPBACK}:{port}: {why}. Bazhen keeps this port, in {}, as \
          browsers are paired at its address: stop what uses it, or set daemon.port in config.toml to \
@@ -107,7 +113,7 @@ fn keep(file: &Path, port: u16) -> std::io::Result<()> {
     Ok(())
 }
 
-/// The port a first start chose as 7900 was in use.
+/// The port a first start chose as 6226 was in use.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Chosen(u16);
 
@@ -155,7 +161,7 @@ pub struct Wanted<'a> {
 pub struct Taken {
     pub http: TcpListener,
     pub port: u16,
-    /// The port where none is named: the kept one or 7900.
+    /// The port where none is named: the kept one or 6226.
     pub unnamed: u16,
 }
 
@@ -169,7 +175,7 @@ pub async fn take(wanted: &Wanted<'_>) -> Result<Taken, NoPort> {
     take_from(wanted, DEFAULT_PORT, CHOICES).await
 }
 
-/// [`take`], with `usual` in place of 7900 and `choices` as what a first start chooses from.
+/// [`take`], with `usual` in place of 6226 and `choices` as what a first start chooses from.
 async fn take_from(
     wanted: &Wanted<'_>,
     usual: u16,
@@ -201,6 +207,10 @@ async fn take_from(
             unnamed: port,
         });
     }
+    let usual_untaken = |err: &std::io::Error| NoPort::UsualUntaken {
+        port: usual,
+        why: err.to_string(),
+    };
     let in_use = match listen(usual).await {
         Ok(http) => {
             return Ok(Taken {
@@ -210,7 +220,7 @@ async fn take_from(
             });
         }
         Err(err) if err.kind() == ErrorKind::AddrInUse && is_first(wanted.database) => err,
-        Err(err) => return Err(untaken(usual, &err)),
+        Err(err) => return Err(usual_untaken(&err)),
     };
     for port in choices.filter(|port| Some(*port) != wanted.web) {
         // Taken, not looked at: another home's first start may be choosing too.
@@ -230,7 +240,7 @@ async fn take_from(
             unnamed: port,
         });
     }
-    Err(untaken(usual, &in_use))
+    Err(usual_untaken(&in_use))
 }
 
 /// Whether nothing is at `database`: no Bazhen has served from it, so no browser is paired. One that
