@@ -33,6 +33,7 @@ bazhen-client = { path = "crates/bazhen-client" }
 bazhen-config = { path = "crates/bazhen-config" }
 bazhen-core = { path = "crates/bazhen-core" }
 bazhen-daemon = { path = "crates/bazhen-daemon" }
+bazhen-folders = { path = "crates/bazhen-folders" }
 bazhen-fs-trust = { path = "crates/bazhen-fs-trust" }
 bazhen-harness = { path = "crates/bazhen-harness" }
 bazhen-hook = { path = "crates/bazhen-hook" }

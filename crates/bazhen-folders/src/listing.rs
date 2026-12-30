@@ -20,9 +20,8 @@ use bazhen_protocol::folders::{FolderFile, FolderFiles};
 use rustix::fs::{AtFlags, Dir, FileType, Stat, fstat, statat};
 use rustix::io::Errno;
 
-use crate::keep::{Rule, copied_from, copies_beside};
-use crate::layer::Skips;
-use crate::web::plain_name;
+use crate::keep::{Rule, Skips, copied_from, copies_beside};
+use crate::plain_name;
 
 /// The most of one folder, but for a list that says otherwise.
 const FOLDER: Most = Most {
@@ -296,7 +295,7 @@ fn size_and_time(stat: &Stat) -> (u64, String) {
     let bytes = u64::try_from(stat.st_size).unwrap_or_default();
     (
         bytes.min(MAX_SAFE_INTEGER),
-        crate::paired::iso(stat.st_mtime.clamp(0, LATEST) * 1_000),
+        iso(stat.st_mtime.clamp(0, LATEST) * 1_000),
     )
 }
 
@@ -651,6 +650,10 @@ impl<'a> Listing<'a> {
     }
 }
 
+fn iso(ms: i64) -> String {
+    jiff::Timestamp::from_millisecond(ms).map_or_else(|_| String::new(), |at| format!("{at:.3}"))
+}
+
 /// `below` as `/v1/files/` takes it: each byte escaped but those that mean nothing in an address.
 pub(crate) fn address(below: &Path) -> Option<String> {
     let mut address = String::new();
@@ -875,7 +878,7 @@ mod tests {
         let listed = served.list().files;
         assert_eq!(listed.len(), odd.len());
         for file in listed {
-            let below = crate::files::below(&file.address).unwrap();
+            let below = crate::below(&file.address).unwrap();
             assert_eq!(
                 fs::read_to_string(served.root.join(below)).unwrap(),
                 file.path

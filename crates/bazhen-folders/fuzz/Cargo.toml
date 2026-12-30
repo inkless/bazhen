@@ -1,0 +1,24 @@
+# The fuzz target of the paths the human's browser asks files by. libFuzzer needs nightly, so this crate
+# is a workspace of its own, built only by `cargo +nightly fuzz` (.github/workflows/fuzz.yml).
+[package]
+name = "bazhen-folders-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "MIT OR Apache-2.0"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+bazhen-folders = { path = ".." }
+libfuzzer-sys = "=0.4.13"
+
+[[bin]]
+name = "files_path"
+path = "fuzz_targets/files_path.rs"
+test = false
+doc = false
+bench = false
+
+[workspace]

@@ -201,7 +201,7 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-work/src/fuzzed.rs::checked" = "tasks"
 "crates/bazhen-work/src/fuzzed.rs::asked_of_projects" = "projects"
 "crates/bazhen-work/src/fuzzed.rs::searched" = "search"
-"crates/bazhen-daemon/src/files.rs::below" = "files_path"
+"crates/bazhen-folders/src/address.rs::below" = "files_path"
 "crates/bazhen-access/src/proof.rs::check" = "proof"
 "crates/bazhen-hook/src/shell_report.rs::report_body" = "shell_report"
 "crates/bazhen-hook/src/shell_report.rs::micros" = "shell_report"
@@ -291,7 +291,7 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   compares one reading of those bytes with the next and reads nothing in them but its last"""
 "crates/bazhen-work/src/link_script.rs::check_links" = """\
   reads stdin only to hand it, as text, to checked, fuzzed through fuzzed.rs by the tasks target"""
-"crates/bazhen-daemon/src/reading.rs::FileReader::words" = """\
+"crates/bazhen-folders/src/reading.rs::FileReader::words" = """\
   reads a file whole as text and looks in it for a zero byte alone; what the text says is read by \
   Form::page, fuzzed by the search target"""
 "crates/bazhen-work/src/search.rs::search" = """\
