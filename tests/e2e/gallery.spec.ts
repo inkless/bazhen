@@ -994,6 +994,34 @@ for (const [long, story, where] of [
   });
 }
 
+// A page's own width, one beside the rail of a tablet and of a small window, and a phone's.
+for (const width of [1280, 868, 528, 390]) {
+  test(`a closed row keeps its width and room for each of its parts, whatever their length, ${String(width)} wide`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto("/gallery.html?frame=need-row--closed-at-length&scheme=light");
+    const rows = page.locator("[data-closed]");
+    await expect(rows).toHaveCount(4);
+    const wrong = await rows.evaluateAll((all) =>
+      all.flatMap((row) => {
+        const { right } = row.getBoundingClientRect();
+        const found = [...row.children].flatMap((part) => {
+          const box = part.getBoundingClientRect();
+          return [
+            ...(box.right > right ? [`${part.className} is past the row's end`] : []),
+            ...(box.width < 50 ? [`${part.className} is ${String(box.width)}px wide`] : []),
+          ];
+        });
+        const how = row.querySelector(".need-closed-how")?.getBoundingClientRect().height ?? 0;
+        return how > 0 && how < 30 ? found : [...found, `how it closed is ${String(how)}px high`];
+      }),
+    );
+    expect(wrong).toEqual([]);
+    expect(await read(page, "document.scrollingElement.scrollWidth")).toBeLessThanOrEqual(width);
+  });
+}
+
 for (const size of SIZES) {
   test(`a question's reply is as wide as its card's inside and named for its agent, ${String(size.width)} wide`, async ({
     page,
