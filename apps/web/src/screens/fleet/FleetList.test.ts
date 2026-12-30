@@ -1,19 +1,26 @@
 // @vitest-environment happy-dom
 import { type ComponentProps, act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RailLists } from "../../shell/RailLists.tsx";
 import { NOW, ago, fleetLine } from "./fleet.fixture.ts";
 import { FleetList, type FleetListProps, type Unpinned } from "./FleetList.tsx";
+import { LINE, layOut } from "./kept-place.fixture.ts";
 import type { FleetRow } from "./line.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const roots: Root[] = [];
+beforeEach(() => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }));
 afterEach(() => {
   for (const root of roots.splice(0)) act(() => root.unmount());
   document.body.replaceChildren();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
 });
+
+/** Lets `ms` pass; a list left by the pointer and the keyboard takes the new order after 300. */
+const later = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
 
 const onOpen = () => undefined;
 const onRename = () => Promise.resolve(null);
@@ -101,6 +108,32 @@ function pressedInto(line: HTMLElement | null) {
   vi.spyOn(line, "matches").mockImplementation((what) => what !== ":focus-visible");
   act(() => line.focus());
 }
+
+/** Gives focus to `line` as the keyboard does, with its ring. */
+function keyedInto(line: HTMLElement) {
+  vi.spyOn(line, "matches").mockReturnValue(true);
+  act(() => line.focus());
+}
+
+/** Another window comes in front: what has focus is told it lost it, and is still the page's. */
+const leaveWindow = () =>
+  act(
+    () =>
+      void document.activeElement?.dispatchEvent(
+        new FocusEvent("focusout", { bubbles: true, relatedTarget: null }),
+      ),
+  );
+
+const untold = (event: Event) => event.stopImmediatePropagation();
+
+/** Gives focus to `element` in a window left behind, where no blur is told of. */
+function focusUntold(element: HTMLElement) {
+  window.addEventListener("focusout", untold, { capture: true, once: true });
+  act(() => element.focus());
+}
+
+/** An agent for each letter of `ids`. */
+const lettered = (ids: string) => ids.split("").map((id) => fleetLine(id));
 
 /** The project an agent is under, by its label. */
 const byName = ({ project }: FleetRow) => ({ id: project ?? "", name: project ?? "" });
@@ -414,6 +447,7 @@ describe("FleetList", () => {
     act(() => button?.click());
     const seen = [texts(".agent-line-title"), document.activeElement === marked(container)];
     act(() => marked(container).blur());
+    later(300);
     show({ agents: [c, b] });
     expect([...seen, texts(".agent-line-title")]).toEqual([["@b"], true, ["@c", "@b"]]);
   });
@@ -459,6 +493,7 @@ describe("FleetList", () => {
       show({ agents: [b, a] });
       press(container.querySelector<HTMLElement>(".fleet-list-head button"), by);
       point("pointerout");
+      later(300);
       show({ agents: [a, b] });
       return texts(".agent-line-title");
     });
@@ -468,17 +503,118 @@ describe("FleetList", () => {
     ]);
   });
 
-  it("keeps what it held once the pointer leaves, until the order next changes", () => {
+  it("takes the new order by itself a moment after the pointer has left, and not before", () => {
+    const [a, b, c] = [fleetLine("a"), fleetLine("b"), fleetLine("c")];
+    const { show, texts, point } = draw({ agents: [a, b, c] });
+    const drawn = () => [texts(".agent-line-title"), texts(".fleet-list-head button").length];
+    point("pointerover");
+    show({ agents: [c, b] });
+    later(60_000);
+    const seen = [drawn()];
+    point("pointerout");
+    later(299);
+    seen.push(drawn());
+    later(1);
+    expect([...seen, drawn()]).toEqual([
+      [["@a", "@b", "@c"], 1],
+      [["@a", "@b", "@c"], 1],
+      [["@c", "@b"], 0],
+    ]);
+  });
+
+  it("goes on holding for a pointer back within that moment, which counts anew as it leaves", () => {
     const [a, b] = [fleetLine("a"), fleetLine("b")];
     const { show, texts, point } = draw({ agents: [a, b] });
     point("pointerover");
     show({ agents: [b, a] });
     point("pointerout");
-    const seen = [texts(".agent-line-title"), texts(".fleet-list-head button").length];
-    const c = fleetLine("c");
-    show({ agents: [c, b, a], liveCount: 3 });
-    seen.push(texts(".agent-line-title"), texts(".fleet-list-head button").length);
-    expect(seen).toEqual([["@a", "@b"], 1, ["@c", "@b", "@a"], 0]);
+    later(299);
+    point("pointerover");
+    later(60_000);
+    const seen = [texts(".agent-line-title")];
+    point("pointerout");
+    later(200);
+    point("pointerover");
+    point("pointerout");
+    later(299);
+    seen.push(texts(".agent-line-title"));
+    later(1);
+    expect([...seen, texts(".agent-line-title")]).toEqual([
+      ["@a", "@b"],
+      ["@a", "@b"],
+      ["@b", "@a"],
+    ]);
+  });
+
+  it("takes the new order only once the keyboard has left it as well as the pointer", () => {
+    const [a, b] = [fleetLine("a"), fleetLine("b")];
+    const { container, show, texts, point } = draw({ agents: [a, b] });
+    point("pointerover");
+    keyedInto(marked(container));
+    show({ agents: [b, a] });
+    point("pointerout");
+    later(60_000);
+    const seen = [texts(".agent-line-title")];
+    act(() => marked(container).blur());
+    later(300);
+    expect([...seen, texts(".agent-line-title")]).toEqual([
+      ["@a", "@b"],
+      ["@b", "@a"],
+    ]);
+  });
+
+  it("takes the new order with the window left, focus staying on its line as that moves", () => {
+    const [a, b, c] = [fleetLine("a"), fleetLine("b"), fleetLine("c")];
+    const { container, show, texts } = draw({ agents: [a, b, c] });
+    const line = marked(container);
+    keyedInto(line);
+    show({ agents: [c, b, a] });
+    leaveWindow();
+    later(300);
+    expect([texts(".agent-line-title"), document.activeElement === line]).toEqual([
+      ["@c", "@b", "@a"],
+      true,
+    ]);
+  });
+
+  it("has focus on a line to come back to once its own goes with the window left", () => {
+    const [a, b] = [fleetLine("a"), fleetLine("b")];
+    const { container, show, texts } = draw({ agents: [a, b] });
+    keyedInto(marked(container));
+    leaveWindow();
+    show({ agents: [b] });
+    later(300);
+    const seen = [texts(".agent-line-title"), document.activeElement === marked(container)];
+    // Focus is there, but the keyboard isn't: it holds nothing.
+    show({ agents: [a, b] });
+    later(300);
+    expect([...seen, texts(".agent-line-title")]).toEqual([["@b"], true, ["@a", "@b"]]);
+  });
+
+  it("takes no focus back from what was given it with the window left", () => {
+    const [a, b] = [fleetLine("a"), fleetLine("b")];
+    const { container, show, texts } = draw({ agents: [a, b] });
+    const terminal = document.body.appendChild(document.createElement("textarea"));
+    keyedInto(marked(container));
+    show({ agents: [b] });
+    leaveWindow();
+    focusUntold(terminal);
+    later(300);
+    expect([texts(".agent-line-title"), document.activeElement === terminal]).toEqual([
+      ["@b"],
+      true,
+    ]);
+  });
+
+  it("keeps the lines in sight where they are on the screen as it takes the new order", () => {
+    const { container, show, texts, point } = draw({ agents: lettered("abcdefghijk") });
+    layOut(container);
+    container.scrollTop = 4 * LINE;
+    point("pointerover");
+    show({ agents: lettered("defghijk") });
+    point("pointerout");
+    later(300);
+    expect([texts(".agent-line-title")[0], container.scrollTop]).toEqual(["@d", 1 * LINE]);
   });
 
   it("moves an agent unpinned here to its place at once, though the rail is pointed at", () => {
@@ -520,6 +656,7 @@ describe("FleetList", () => {
     point("pointerover");
     press(pinOf(container, "a"), "mouse");
     point("pointerout");
+    later(300);
     point("pointerover");
     show({ agents: [b, c, fleetLine("a")] });
     expect([asked.mock.calls.length, texts(".agent-line-title")]).toEqual([1, ["@a", "@b", "@c"]]);
