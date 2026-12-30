@@ -220,6 +220,7 @@ dependencies = [
  "bazhen-client",
  "bazhen-config",
  "bazhen-core",
+ "bazhen-folders",
  "bazhen-fs-trust",
  "bazhen-harness",
  "bazhen-holder-proto",
@@ -262,6 +263,18 @@ dependencies = [
  "bazhen-daemon",
  "libfuzzer-sys",
  "serde_json",
+]
+
+[[package]]
+name = "bazhen-folders"
+version = "0.1.0"
+dependencies = [
+ "bazhen-config",
+ "bazhen-fs-trust",
+ "bazhen-protocol",
+ "jiff",
+ "rustix",
+ "tracing",
 ]
 
 [[package]]

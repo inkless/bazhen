@@ -294,6 +294,7 @@ dependencies = [
  "bazhen-config",
  "bazhen-core",
  "bazhen-daemon",
+ "bazhen-folders",
  "bazhen-fs-trust",
  "bazhen-harness",
  "bazhen-holder-proto",
@@ -382,6 +383,19 @@ dependencies = [
  "thiserror",
  "toml",
  "unicode-segmentation",
+]
+
+[[package]]
+name = "bazhen-folders"
+version = "0.1.0"
+dependencies = [
+ "bazhen-config",
+ "bazhen-fs-trust",
+ "bazhen-protocol",
+ "jiff",
+ "proptest",
+ "rustix",
+ "tracing",
 ]
 
 [[package]]

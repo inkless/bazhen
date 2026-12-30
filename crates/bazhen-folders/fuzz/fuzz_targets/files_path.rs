@@ -2,7 +2,7 @@
 
 use std::path::Component;
 
-use bazhen_daemon::files::below;
+use bazhen_folders::below;
 use libfuzzer_sys::fuzz_target;
 
 // Any text at all, as the path past GET /v1/files/ could be sent: reading it never panics, and a

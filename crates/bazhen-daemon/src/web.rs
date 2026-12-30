@@ -22,6 +22,7 @@ use axum::extract::Request;
 use axum::http::{Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use bazhen_client::layout::Layout;
+use bazhen_folders::plain_name;
 use bazhen_fs_trust::{Refused, Untrusted, Writers, ancestry_refusal, untrusted};
 use bazhen_protocol::nullable::Nullable;
 
@@ -365,13 +366,6 @@ fn build_name(body: Vec<u8>) -> Option<String> {
 /// The first segment of a request's path, as it was sent.
 fn first(path: &str) -> &str {
     path.split('/').nth(1).unwrap_or_default()
-}
-
-/// A name that can name only an entry inside the directory it is in, and no hidden one: not
-/// empty, no leading `.` (so neither `.` nor `..`), and no `/`, `\` or NUL. A segment as it was
-/// sent can hold neither of the last two, but one decoded from it can.
-pub(crate) fn plain_name(name: &str) -> bool {
-    !name.is_empty() && !name.starts_with('.') && !name.contains(['/', '\\', '\0'])
 }
 
 /// A path segment, as it was sent, that can name only a file inside the directory it is in: a

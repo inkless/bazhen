@@ -22,6 +22,7 @@ bazhen-channel = { workspace = true }
 bazhen-client = { workspace = true }
 bazhen-config = { workspace = true }
 bazhen-core = { workspace = true }
+bazhen-folders = { workspace = true }
 bazhen-fs-trust = { workspace = true }
 bazhen-harness = { workspace = true }
 bazhen-holder-proto = { workspace = true }

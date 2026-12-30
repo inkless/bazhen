@@ -92,8 +92,8 @@ reaches, so it needs an entry of its own: the daemon's crates go there, and the 
 workspace crate it takes, and each of `HEAVY_CRATES`, with the line it never crosses. `make check`
 holds the manifest to exactly that, so code that needs more goes in a crate above it. An entry may
 also name, in `taken_by`, the only crates that take it, their tests aside: `bazhen-access`,
-`bazhen-channel` and `bazhen-terminals` are the daemon's alone, and `bazhen-config`, which holds the
-person's environment, theirs and the daemon's program's alone.
+`bazhen-channel`, `bazhen-folders` and `bazhen-terminals` are the daemon's alone, and `bazhen-config`,
+which holds the person's environment, theirs and the daemon's program's alone.
 
 **A crate stays small enough for one compiler.** Each crate has at most `CRATE_LINES_DEFAULT` lines of
 Rust in its `src` directory, tests and all, unless `CRATE_LINES_MAX` gives it a number of its own or
@@ -166,6 +166,9 @@ The crates this gives, by what builds them:
   `bazhen-channel`, the connection to a harness's own server, for a harness that runs one. It knows no
   agent, no task and no terminal. `bazhen-terminals`, the terminals and shells: the holder each runs
   on, its live views, and the budget they share. It knows no route, no caller and no agent's life.
+  `bazhen-folders`, the folder whose files the daemon serves: what is in it, listed and read, and the
+  part of it each project's agents may use. It knows no route, no caller, no database and no agent's
+  life.
   `bazhen-core`, what Bazhen decides about agents, mail, tasks and presets,
   without I/O. `bazhen-store`, the home's SQLite database and the thread that writes it. `bazhen-harness`, the harness adapters,
   one crate until their dependencies differ. `bazhen-runtime-holder`, the daemon's side of its

@@ -1,0 +1,21 @@
+[package]
+name = "bazhen-folders"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+bazhen-config = { workspace = true }
+bazhen-fs-trust = { workspace = true }
+bazhen-protocol = { workspace = true }
+jiff = { workspace = true }
+rustix = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+proptest = { workspace = true }
+
+[lints]
+workspace = true
