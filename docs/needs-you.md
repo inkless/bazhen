@@ -41,6 +41,11 @@ A model can answer these for you while you are away: see [The approver](approver
 | opencode                               | In the list the same way, or on its screen, whichever comes first                |
 | An MCP server, through its agent       | In the terminal                                                                  |
 
+Agents are told to ask with `bazhen inbox escalate`, and with their harness's own question tool only while
+you are talking with them. An agent whose own question is open stands still until you answer, and messages
+sent to it with Bazhen wait. One that asked with `escalate` can go on with other work, and your answer
+wakes it.
+
 An agent with several decisions for you can put them on a web page in the notebook and ask about that
 page. The card then lists what the page asks. **Open the page** shows it with your answers beside it:
 pick there, then Send. The card says how many are answered, and closes once all are, whichever agent you

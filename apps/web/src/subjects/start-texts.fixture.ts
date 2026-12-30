@@ -19,6 +19,7 @@ const SHARED: TextPiece[] = [
 /** What agents start with: a built-in preset, and one of the person's own that names a folder. */
 export const START_TEXTS: StartTextsResponse = {
   shared: SHARED,
+  own: "",
   presets: [
     {
       key: "lead",

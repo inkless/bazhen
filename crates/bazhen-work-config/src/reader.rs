@@ -1,4 +1,4 @@
-//! The config folder read: its `presets/` and `prompts/`, read again whenever either folder's listing
+//! The config folder read: its `presets/`, `prompts/` and `AGENTS.md`, read again whenever a listing
 //! or a file's modification time or size changes, so an edit takes effect at the next use with no
 //! restart. A file that stops parsing keeps the copy read before it in this run, or else Bazhen's
 //! own; the problem is reported once for each change. A problem names its file from the config
@@ -15,6 +15,7 @@ use crate::presets::{UserPreset, resolve_presets};
 use bazhen_client::{Unread, errno_name, read_regular};
 use bazhen_core::presets::PresetBook;
 use bazhen_protocol::presets::{PresetDefinition, PresetProblem};
+use bazhen_protocol::text::trim;
 
 use crate::builtin;
 use crate::snapshot::Snapshot;
@@ -26,11 +27,15 @@ const ROLES: &str = "roles";
 const PROMPTS: &str = "prompts";
 /// The prompt beside these that the core reads itself: the approver's rules.
 const APPROVER: &str = "approver";
+/// The user's own words for every agent, a file of the config folder itself.
+const OWN_WORDS: &str = "AGENTS.md";
 
 /// What follows a problem when the file's copy read before stands in its place.
 const KEPT: &str = "; the copy read before stands";
 /// What follows a prompt's problem when Bazhen's own stands in its place.
 const OWN: &str = "; Bazhen's own stands";
+/// What follows a problem of the user's own words when no copy of them stands.
+const UNTOLD: &str = "; agents are told nothing of it";
 
 /// The work layer's configuration, read from a config folder.
 #[derive(Debug)]
@@ -49,6 +54,8 @@ struct State {
     presets: HashMap<String, PresetDefinition>,
     /// The same, of each prompt.
     prompts: HashMap<&'static str, Template>,
+    /// The same, of the user's own words for every agent.
+    own: Option<String>,
 }
 
 /// Its copies are what agents are told: it shows how many files it keeps a copy of.
@@ -58,6 +65,7 @@ impl std::fmt::Debug for State {
             .field("last", &self.last)
             .field("presets", &self.presets.len())
             .field("prompts", &self.prompts.len())
+            .field("own", &self.own.is_some())
             .finish()
     }
 }
@@ -83,13 +91,15 @@ impl Config {
     pub fn current(&self) -> Arc<Snapshot> {
         let presets = self.listing(PRESETS);
         let prompts = self.listing(PROMPTS);
+        let beside = self.listing("");
         let unmoved = self
             .listing(ROLES)
             .is_ok_and(|listing| !listing.files.is_empty());
         let signature = format!(
-            "{}\n\n{}\n\n{unmoved}",
+            "{}\n\n{}\n\n{}\n\n{unmoved}",
             signature(&presets),
-            signature(&prompts)
+            signature(&prompts),
+            signature(&beside)
         );
         let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some((seen, now)) = state.last.as_ref()
@@ -97,7 +107,7 @@ impl Config {
         {
             return Arc::clone(now);
         }
-        let now = Arc::new(self.read(&mut state, &presets, &prompts, unmoved));
+        let now = Arc::new(self.read(&mut state, &presets, &prompts, &beside, unmoved));
         state.last = Some((signature, Arc::clone(&now)));
         now
     }
@@ -113,6 +123,7 @@ impl Config {
         state: &mut State,
         presets: &Result<Listing, String>,
         prompts: &Result<Listing, String>,
+        beside: &Result<Listing, String>,
         unmoved: bool,
     ) -> Snapshot {
         let mut found = Vec::new();
@@ -156,6 +167,7 @@ impl Config {
                 }
             }
         }
+        let own = self.read_own(state, beside, &mut found);
         for Found { file, kind, .. } in &found {
             tracing::warn!(file = %file, kind, "bazhen: a configuration file has a problem");
         }
@@ -175,6 +187,7 @@ impl Config {
             bazhen,
             preset,
             agent_mail,
+            own,
         }
     }
 
@@ -286,6 +299,39 @@ impl Config {
                     kind: why,
                 });
                 template
+            }
+        }
+    }
+
+    /// The user's own words for every agent, trimmed and otherwise as written: the file's, else the
+    /// copy taken before in this run, and none without a file.
+    fn read_own(
+        &self,
+        state: &mut State,
+        listed: &Result<Listing, String>,
+        found: &mut Vec<Found>,
+    ) -> String {
+        let read = match listed {
+            Ok(listing) if !listing.files.iter().any(|file| file == OWN_WORDS) => {
+                return String::new();
+            }
+            Ok(_) => self.read_file("", OWN_WORDS),
+            Err(error) => Err((error.clone(), "folder")),
+        };
+        match read {
+            Ok(bytes) => {
+                let own = trim(&String::from_utf8_lossy(&bytes)).to_owned();
+                state.own = Some(own.clone());
+                own
+            }
+            Err((problem, kind)) => {
+                let then = state.own.as_ref().map_or(UNTOLD, |_| KEPT);
+                found.push(Found {
+                    file: OWN_WORDS.to_owned(),
+                    problem: format!("{problem}{then}"),
+                    kind,
+                });
+                state.own.clone().unwrap_or_default()
             }
         }
     }

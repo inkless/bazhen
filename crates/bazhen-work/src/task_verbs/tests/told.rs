@@ -97,6 +97,37 @@ fn serves_the_very_text_each_agent_was_launched_on_in_its_parts_and_says_when_to
 }
 
 #[test]
+fn an_agent_is_launched_on_the_user_s_own_words_as_written_and_shown_them_as_a_part() {
+    use ToldOf::{Own, Preset, Shared};
+    let f = fixture();
+    let own = "Ask {{name}} in {{folder}}/x first.";
+    write(&f.config().join("AGENTS.md"), own);
+    let served = texts(&f);
+    let words = |text: &str| bazhen_protocol::presets::TextPiece::Words {
+        text: text.to_owned(),
+    };
+    assert_eq!(served.own, own);
+    let last = served.presets[0].parts.last().unwrap();
+    assert_eq!(last.pieces, [words(&format!("\n\n{own}"))]);
+    let of_none = plain(&f, "none", &json!({}));
+    let of_worker = launched_as(&f, "worker", "worker", Some("repo"));
+    for (agent, parts) in [
+        (of_none, vec![Shared, Own]),
+        (of_worker, vec![Shared, Preset, Own]),
+    ] {
+        let (told, today) = text(&f, &agent);
+        assert_eq!((kinds(&told), today), (parts, TodaysText::Same));
+        assert_eq!(told.last().unwrap().text, format!("\n\n{own}"));
+        assert_eq!(Some(joined(&told)), kept(&f, &agent));
+    }
+    let silent = plain(&f, "silent", &json!({ "instructions": "none" }));
+    assert_eq!(
+        told(&f, &silent),
+        AgentToldResponse::Nothing { worktree: None }
+    );
+}
+
+#[test]
 fn serves_what_an_agent_was_told_of_its_worktree_as_a_part_that_makes_its_text_no_other() {
     let (f, _) = in_a_repository();
     let answer = start(&f, &super::made(&f, "c", "b"), "s", &json!({}));

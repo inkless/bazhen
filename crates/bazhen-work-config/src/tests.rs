@@ -453,19 +453,19 @@ fn composes_each_shipped_prompt_byte_for_byte_as_it_is_recorded_here() {
     let recorded = [
         (
             "launch",
-            "10af333075b2034c38e8675284e5f6bd5bb8393ea4105c19a50df871690cadbf",
+            "5c2f7925c2e4c0d86e77a4b7b812edecd6ebc40264c9cceaae212a40b52673d5",
         ),
         (
             "launch lead",
-            "a746e4775a06b11007a9bbdf9605a6d82c426e091c5d9099a16eaafda7e39b58",
+            "9b5707f0359eab94882fa0d15bc35639a5dac7058b4e107ac852154f9b478a17",
         ),
         (
             "launch worker",
-            "486543dfbc838ca42b5e22ed4fee71428bd435b57f0b7ff9e6e3bd9709d2c46d",
+            "1ac16e36915bed596ab5bc3e8a9e70427c74be16ba716f1b815a78be5fae53cb",
         ),
         (
             "launch reviewer",
-            "b04d009d1a9beb29fe59031b97eb841dbe07fdc515b5d93b02ccc0b7383f1844",
+            "dd408752caba2fabb2317df1047498b0e25e305add7807db1ad94082cdff9e53",
         ),
     ]
     .map(|(what, sha)| (what.to_owned(), sha.to_owned()));
@@ -882,5 +882,111 @@ fn says_to_move_the_files_left_in_roles_until_they_are_in_presets_and_reads_them
             ),
             (Some("Dev".to_owned()), Vec::new()),
         ]
+    );
+}
+
+/// The parts of what an agent of `key` starts with, or of no preset, by their names.
+fn told(now: &Snapshot, key: Option<&str>) -> Vec<(&'static str, String)> {
+    let parts = now.launch_parts(key.map(preset).as_ref()).into_iter();
+    parts.map(|(of, text)| (of.name(), text)).collect()
+}
+
+#[test]
+fn tells_every_agent_the_user_s_own_words_last_and_as_they_wrote_them() {
+    let config = TempDir::new("own");
+    config.write("prompts/bazhen.md", "Bazhen's.\n");
+    config.write("prompts/preset.md", "{{bazhen}}\n\n{{prompt}}\n");
+    config.write(
+        "presets/scribe.md",
+        "---\ntitle: Scribe\nnotesFolder: notes\n---\nWrite.\n",
+    );
+    config.write(
+        "AGENTS.md",
+        "\n Say {{folder}}, {{name}} and {{this.\n\nTwice.\n\n",
+    );
+    let now = Config::new(Some(config.path().to_owned())).current();
+    let own = "Say {{folder}}, {{name}} and {{this.\n\nTwice.";
+    let after = ("own", format!("\n\n{own}"));
+    assert_eq!(now.problems(), []);
+    assert_eq!((now.own(), now.shared().as_str()), (own, "Bazhen's."));
+    assert_eq!(
+        told(&now, None),
+        [("shared", "Bazhen's.".to_owned()), after.clone()]
+    );
+    assert_eq!(
+        told(&now, Some("scribe")),
+        [
+            ("shared", "Bazhen's.".to_owned()),
+            ("preset", "\n\nWrite.".to_owned()),
+            ("folder", "\n\nYour own folder: {{folder}}/notes".to_owned()),
+            after,
+        ]
+    );
+}
+
+#[test]
+fn tells_an_agent_the_user_s_own_words_alone_where_bazhen_s_text_is_blank() {
+    let config = TempDir::new("own-alone");
+    for blank in ["prompts/bazhen.md", "prompts/preset.md"] {
+        config.write(blank, " \n");
+    }
+    config.write("AGENTS.md", "Be brief.\n");
+    let now = Config::new(Some(config.path().to_owned())).current();
+    let alone = [("own", "Be brief.".to_owned())];
+    assert_eq!(
+        [None, Some("worker")].map(|key| told(&now, key)),
+        [alone.to_vec(), alone.to_vec()]
+    );
+}
+
+#[test]
+fn reads_the_user_s_own_words_again_once_they_change_and_tells_none_where_there_are_none() {
+    let config = TempDir::new("own-again");
+    let read = Config::new(Some(config.path().to_owned()));
+    let without = told(&read.current(), Some("worker"));
+    let own = |text: &str| {
+        config.write("AGENTS.md", text);
+        read.current().own().to_owned()
+    };
+    assert_eq!(
+        [own("Be brief.\n"), own("Be brief, please.\n"), own(" \n")],
+        ["Be brief.", "Be brief, please.", ""]
+    );
+    assert_eq!(told(&read.current(), Some("worker")), without);
+    own("Be brief.");
+    std::fs::remove_file(config.path().join("AGENTS.md")).unwrap();
+    assert_eq!(told(&read.current(), Some("worker")), without);
+}
+
+#[test]
+fn reports_an_own_file_that_can_t_be_used_and_keeps_the_words_read_before() {
+    let config = TempDir::new("own-unusable");
+    std::fs::create_dir(config.path().join("AGENTS.md")).unwrap();
+    let read = Config::new(Some(config.path().to_owned()));
+    let first = read.current();
+    assert_eq!(first.own(), "");
+    assert_eq!(
+        first.problems(),
+        [problem(
+            "AGENTS.md",
+            "it isn't a regular file; agents are told nothing of it"
+        )]
+    );
+    std::fs::remove_dir(config.path().join("AGENTS.md")).unwrap();
+    config.write("AGENTS.md", "Be brief.");
+    assert_eq!(read.current().problems(), []);
+    config.write("AGENTS.md", &"my secret ".repeat(FILE_MAX / 10 + 1));
+    let (now, log) = logged(|| read.current());
+    assert_eq!(now.own(), "Be brief.");
+    assert_eq!(
+        now.problems(),
+        [problem(
+            "AGENTS.md",
+            "it is over 65536 bytes, longer than a prompt file is; the copy read before stands"
+        )]
+    );
+    assert!(
+        log.contains("file=AGENTS.md") && !log.contains("secret"),
+        "{log}"
     );
 }

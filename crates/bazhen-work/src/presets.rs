@@ -21,7 +21,7 @@ use bazhen_protocol::edge::edge;
 use bazhen_protocol::ids::AgentId;
 use bazhen_protocol::names::Preset;
 use bazhen_protocol::presets::{
-    FilledIn, PresetsResponse, StartText, StartTextsResponse, TextPart, TextPiece, pieces,
+    FilledIn, PartOf, PresetsResponse, StartText, StartTextsResponse, TextPart, TextPiece, pieces,
 };
 use bazhen_work_config::Snapshot;
 
@@ -55,7 +55,8 @@ pub(crate) fn undefined(preset: &str, now: Option<&Preset>) -> String {
 }
 
 /// What an agent launched with no prompt of its own is told, from the config folder `config`:
-/// Bazhen's words, then its preset's, if its labels name one, read again as its files change.
+/// Bazhen's words, then its preset's, if its labels name one, and the user's own last, read again as
+/// its files change.
 /// An agent launched from a preset names one here only to be held to what it was told, or to be
 /// started again if that was before the core kept it.
 pub(crate) fn told(config: &Path) -> Told {
@@ -72,8 +73,9 @@ pub(crate) fn told(config: &Path) -> Told {
 /// The prompt an agent launched from `preset` starts with, in its parts.
 pub(crate) fn prompt_of(now: &Snapshot, preset: Option<&Preset>) -> Prompt {
     let parts = now.launch_parts(preset).into_iter();
-    parts.fold(Prompt::default(), |prompt, (of, text)| {
-        prompt.with(of.name(), &text)
+    parts.fold(Prompt::default(), |prompt, (of, text)| match of {
+        PartOf::Own => prompt.with_as_written(of.name(), &text),
+        PartOf::Shared | PartOf::Preset | PartOf::Folder => prompt.with(of.name(), &text),
     })
 }
 
@@ -99,7 +101,8 @@ pub(crate) async fn texts(State(core): State<RouteCore>) -> Response {
     let read = move || (config.current(), crate::reminders::texts(&folder));
     match core.blocking(read).await {
         Ok((now, reminders)) => axum::Json(StartTextsResponse {
-            shared: pieces(&now.launch_prompt(None), &FilledIn::AT_LAUNCH),
+            shared: pieces(&now.shared(), &FilledIn::AT_LAUNCH),
+            own: now.own().to_owned(),
             presets: now
                 .book()
                 .presets()
@@ -122,9 +125,18 @@ fn text_of(now: &Snapshot, preset: &Preset) -> StartText {
         parts: parts
             .map(|(of, text)| TextPart {
                 of,
-                pieces: pieces(&text, &FilledIn::AT_LAUNCH),
+                pieces: pieces_of(of, &text),
             })
             .collect(),
+    }
+}
+
+/// `text`, a part of what an agent starts with, in its pieces: a launch fills in nothing in the
+/// user's own words.
+fn pieces_of(of: PartOf, text: &str) -> Vec<TextPiece> {
+    match of {
+        PartOf::Own => pieces(text, &[]),
+        PartOf::Shared | PartOf::Preset | PartOf::Folder => pieces(text, &FilledIn::AT_LAUNCH),
     }
 }
 

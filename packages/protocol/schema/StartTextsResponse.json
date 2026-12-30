@@ -2,6 +2,9 @@
   "$id": "StartTextsResponse",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
+    "own": {
+      "type": "string"
+    },
     "presets": {
       "items": {
         "properties": {
@@ -16,7 +19,8 @@
                   "enum": [
                     "shared",
                     "preset",
-                    "folder"
+                    "folder",
+                    "own"
                   ],
                   "type": "string"
                 },
@@ -332,6 +336,7 @@
   },
   "required": [
     "shared",
+    "own",
     "presets",
     "worktree",
     "reminders",

@@ -248,7 +248,7 @@ pub fn pieces(text: &str, filled: &[FilledIn]) -> Vec<TextPiece> {
 }
 
 /// Whose words a part of an agent's text is: those every agent is told, its preset's own with what
-/// the template around it says, or where it keeps notes of its own.
+/// the template around it says, where it keeps notes of its own, or the user's own for every agent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "lowercase")]
@@ -256,6 +256,7 @@ pub enum PartOf {
     Shared,
     Preset,
     Folder,
+    Own,
 }
 
 impl PartOf {
@@ -266,6 +267,7 @@ impl PartOf {
             Self::Shared => "shared",
             Self::Preset => "preset",
             Self::Folder => "folder",
+            Self::Own => "own",
         }
     }
 }
@@ -328,18 +330,35 @@ pub struct Reminders {
 }
 
 /// `GET /v1/presets/texts`: what an agent started now would be told, for the human alone.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "StartTextsResponse")]
 pub struct StartTextsResponse {
-    /// What an agent of no preset starts with.
+    /// Bazhen's own text, which an agent of no preset starts with.
     pub shared: Vec<TextPiece>,
+    /// What the user's own file for every agent says, told after all else and as it is written: empty
+    /// where it says nothing.
+    pub own: String,
     pub presets: Vec<StartText>,
     /// What an agent in a worktree made for it is told after its text, a blank line between.
     pub worktree: Vec<TextPiece>,
     pub reminders: Reminders,
     /// What agents on each harness run without asking.
     pub tools: Vec<HarnessVerbs>,
+}
+
+/// The user's own words are what agents are told: it shows only how long they are.
+impl std::fmt::Debug for StartTextsResponse {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("StartTextsResponse")
+            .field("shared", &self.shared)
+            .field("own", &self.own.len())
+            .field("presets", &self.presets)
+            .field("worktree", &self.worktree)
+            .field("reminders", &self.reminders)
+            .field("tools", &self.tools)
+            .finish()
+    }
 }
 
 crate::object::objects!(

@@ -558,7 +558,7 @@ export type PairRequest = z.infer<typeof PairRequest>;
 export const PairResponse = z.object({ deviceId: z.string().regex(new RegExp("^dev_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), name: z.string() });
 export type PairResponse = z.infer<typeof PairResponse>;
 
-export const PartOf = z.enum(["shared", "preset", "folder"]);
+export const PartOf = z.enum(["shared", "preset", "folder", "own"]);
 export type PartOf = z.infer<typeof PartOf>;
 
 export const PassResponse = z.object({ expiresInMs: z.number().int().min(0).max(4294967295), pass: z.string() });
@@ -900,7 +900,7 @@ export type Timestamp = z.infer<typeof Timestamp>;
 export const TodaysText = z.enum(["same", "different", "unknown", "gone", "noFolder"]);
 export type TodaysText = z.infer<typeof TodaysText>;
 
-export const ToldOf = z.enum(["whole", "shared", "preset", "folder", "worktree"]);
+export const ToldOf = z.enum(["whole", "shared", "preset", "folder", "own", "worktree"]);
 export type ToldOf = z.infer<typeof ToldOf>;
 
 export const Tone = z.enum(["neutral", "accent", "positive", "caution", "attention", "danger"]);
@@ -1689,7 +1689,7 @@ export type ProgramsView = z.infer<typeof ProgramsView>;
 export const ShellPage = z.object({ fields: ShellPageFields, lists: ShellPageLists });
 export type ShellPage = z.infer<typeof ShellPage>;
 
-export const StartTextsResponse = z.object({ presets: z.array(StartText), reminders: Reminders, shared: z.array(TextPiece), tools: z.array(HarnessVerbs), worktree: z.array(TextPiece) });
+export const StartTextsResponse = z.object({ own: z.string(), presets: z.array(StartText), reminders: Reminders, shared: z.array(TextPiece), tools: z.array(HarnessVerbs), worktree: z.array(TextPiece) });
 export type StartTextsResponse = z.infer<typeof StartTextsResponse>;
 
 export const StateSnapshot = z.object({ agents: z.array(Agent), assignments: z.array(Assignment).default([]), attention: z.array(Attention), environments: z.array(Environment), epoch: z.string(), eventId: z.number().int().min(0).max(9007199254740991), messages: z.array(Message), notices: z.array(Notice).default([]), observed: z.array(ObservedMessage).default([]), shells: z.array(Shell).default([]), tasks: z.array(Task).default([]) });

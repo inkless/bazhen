@@ -3,8 +3,9 @@
 use serde::{Deserialize, Serialize};
 
 /// Whose words a part of the text an agent was given is: those every agent is told, its preset's
-/// own with what the template around it says, where it keeps notes of its own, or what there was to
-/// say of the worktree it started in. The whole text is one part where that isn't known.
+/// own with what the template around it says, where it keeps notes of its own, the user's own for
+/// every agent, or what there was to say of the worktree it started in. The whole text is one part
+/// where that isn't known.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "lowercase")]
@@ -13,6 +14,7 @@ pub enum ToldOf {
     Shared,
     Preset,
     Folder,
+    Own,
     Worktree,
 }
 

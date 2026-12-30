@@ -52,7 +52,7 @@ impl Composed {
 
     /// The same, with `name` where it says its agent's.
     pub(crate) fn named(self, name: &str) -> Self {
-        if self.prompt.text().contains(NAME) {
+        if self.prompt.places(NAME) {
             Self::given(self.prompt.filled(NAME, name, |_| 0))
         } else {
             self

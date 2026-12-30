@@ -235,6 +235,10 @@ fn list() -> String {
         let names: Vec<&str> = of_one.iter().map(|(name, _)| *name).collect();
         lines.push(format!("  {}", names.join("  ")));
     }
+    lines.push(
+        "What you write in ~/.config/bazhen/AGENTS.md is told after them. How: bazhen docs presets"
+            .to_owned(),
+    );
     lines.join("\n")
 }
 
