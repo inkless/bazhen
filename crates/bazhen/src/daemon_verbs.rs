@@ -60,8 +60,10 @@ pub(crate) fn start(
             Way::ByHand(said) => said,
         };
         let exit = run_daemon("start", "bazhen start", p, out);
-        if let Some(said) = said.filter(|_| exit.code() == 0) {
-            out.line(&said);
+        match said {
+            Some(said) if exit.code() == 0 => out.line(&said),
+            Some(said) => out.err(&said),
+            None => {}
         }
         return exit;
     }
@@ -230,10 +232,12 @@ fn exits_as(daemon: &mut Command, command: &str, out: &mut Out) -> Exit {
 /// drains and a little more, until the lock frees, or the socket answers and it can be told to stop.
 /// Once told, it is stopped when it no longer answers and has let go of the lock, whether or not
 /// it acknowledged the stop. One that crashed and that its `service` is about to start again is
-/// waited for too, else it would be back a second after it was said not to run.
+/// waited for too, else it would be back a second after it was said not to run. One whose stop would
+/// end agents and shells too is left alone.
 pub(crate) fn stop(
     daemon: &Daemon,
     service: Option<&Service>,
+    inputs: &Inputs,
     out: &mut Out,
 ) -> Result<Exit, Failed> {
     let socket = daemon.socket();
@@ -295,6 +299,10 @@ pub(crate) fn stop(
             }
         }
         doubted = false;
+    }
+    if let Some(why) = service::takes_shells_along(&socket, inputs) {
+        out.err(why);
+        return Ok(Exit::Failed);
     }
     let _: Option<StopResponse> = daemon.post_empty_or_dropped("/v1/daemon/stop", SLOW_CALL)?;
     let begun = Instant::now();

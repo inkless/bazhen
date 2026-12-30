@@ -1099,9 +1099,7 @@ fn start_with_another_port_than_the_services_starts_without_it_and_says_so() -> 
     s.install()?;
     assert_eq!(
         s.run(&["start", "--port", "7999"])?,
-        done(
-            "by hand: start\nThis Bazhen was started without the service, which has another port.\n"
-        )
+        done("by hand: start\nThis start went without the service, which has another port.\n")
     );
     assert_eq!(s.calls(), Vec::<String>::new());
     Ok(())
@@ -1125,11 +1123,27 @@ fn start_names_each_setting_it_was_given_that_the_service_has_otherwise() -> Res
     assert_eq!(
         s.run_with(&["start"], &given)?,
         done(
-            "by hand: start\nThis Bazhen was started without the service, which has another port and \
+            "by hand: start\nThis start went without the service, which has another port and \
              no BAZHEN_EXTERNAL_ORIGINS and another BAZHEN_CLAUDE_PERMISSION_MODE.\n"
         )
     );
     assert_eq!(s.calls(), Vec::<String>::new());
+    Ok(())
+}
+
+/// The daemon's own reason may be the setting it was given, so it isn't left to stand alone.
+#[test]
+fn start_says_what_the_service_has_otherwise_after_one_by_hand_that_failed_too() -> Res<()> {
+    let s = Service::stopped()?;
+    s.install()?;
+    let own = "#!/bin/sh\necho 'port 7999 is taken' >&2\nexit 1\n";
+    fs::write(s.cli.with_file_name("bazhen-daemon"), own)?;
+    assert_eq!(
+        s.run(&["start", "--port", "7999"])?,
+        failed(
+            "port 7999 is taken\nThis start went without the service, which has another port.\n"
+        )
+    );
     Ok(())
 }
 
@@ -1161,7 +1175,7 @@ fn start_starts_by_hand_where_the_user_manager_cant_be_reached() -> Res<()> {
     assert_eq!(
         s.run(&["start"])?,
         done(
-            "by hand: start\nThis Bazhen was started without the service, as systemd can't be \
+            "by hand: start\nThis start went without the service, as systemd can't be \
              reached from here.\n"
         )
     );

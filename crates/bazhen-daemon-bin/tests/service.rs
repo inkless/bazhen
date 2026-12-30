@@ -143,6 +143,15 @@ impl Drop for NoMemoryController {
     }
 }
 
+/// Has the user's manager read its units' files again.
+fn reload() -> Res<()> {
+    let ran = Command::new("systemctl")
+        .args(["--user", "daemon-reload"])
+        .status()?;
+    let failed = || format!("systemctl --user daemon-reload: {ran}").into();
+    ran.success().then_some(()).ok_or_else(failed)
+}
+
 /// An install of the test's own, laid out as `make build` does, with a home and a port of its own.
 /// Its service, its Bazhen and its shells are gone when it drops.
 struct Install {
@@ -307,6 +316,31 @@ fn a_service_comes_back_after_a_crash_and_no_stop_crash_or_removal_ends_a_shell(
 
     install.bazhen(&["service", "remove"]).unwrap();
     assert!(!install.unit.exists());
+    install.bazhen(&["stop"]).unwrap();
+    thread::sleep(RESTARTS_WITHIN);
+    assert_eq!(
+        (install.daemons().unwrap(), install.holders().unwrap()),
+        (vec![], sorted(&shells))
+    );
+
+    // Once its file is deleted by hand, systemd would end the shell in the service's cgroup at the
+    // next stop, so that one is refused until the removal gave the service a file again.
+    install.bazhen(&["service", "install"]).unwrap();
+    let service = install.daemon_after(None).unwrap();
+    std::fs::remove_file(&install.unit).unwrap();
+    reload().unwrap();
+    let refused = install.bazhen(&["stop"]).map_err(|e| e.to_string());
+    assert!(
+        refused
+            .as_ref()
+            .is_err_and(|said| said.contains("Run `bazhen service remove` first")),
+        "{refused:?}"
+    );
+    assert_eq!(
+        (install.daemons().unwrap(), install.holders().unwrap()),
+        (vec![service], sorted(&shells))
+    );
+    install.bazhen(&["service", "remove"]).unwrap();
     install.bazhen(&["stop"]).unwrap();
     thread::sleep(RESTARTS_WITHIN);
     assert_eq!(

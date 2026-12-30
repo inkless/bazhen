@@ -19,7 +19,7 @@ use bazhen_protocol::agents::CallerResponse;
 use bazhen_protocol::daemon::{AppStart, HealthResponse};
 use bazhen_service::hand_over::{CHOSE_PORT, FELL_BACK, LOG, become_daemon};
 use bazhen_service::place::{lasting, leads_to};
-use bazhen_service::systemd::{Error, Shown, State, Systemd, runtime_folder};
+use bazhen_service::systemd::{Error, Shown, State, Systemd, in_service, runtime_folder};
 use bazhen_service::unit::{self, CARRIED, FORM, Found, Unit};
 
 use crate::absent::{Presence, presence, unanswering_text, unbound_text};
@@ -188,13 +188,34 @@ fn shell_word(text: &str) -> String {
     format!("'{}'", text.replace('\'', r"'\''"))
 }
 
+/// The process of the Bazhen that answers on `socket`.
+fn answering(socket: &str) -> Option<u32> {
+    let peer = UnixStream::connect(socket).and_then(|to| bazhen_pid::peer_pid(to.as_fd()));
+    u32::try_from(peer.ok()?.as_raw_pid()).ok()
+}
+
 /// Whether the Bazhen that answers on `socket` is the process `pid`.
 fn answers_as(pid: Option<u32>, socket: &str) -> bool {
-    let peer = UnixStream::connect(socket).and_then(|to| bazhen_pid::peer_pid(to.as_fd()));
-    let peer = peer
-        .ok()
-        .and_then(|peer| u32::try_from(peer.as_raw_pid()).ok());
+    let peer = answering(socket);
     peer.is_some() && peer == pid
+}
+
+/// Why the Bazhen that answers on `socket` mustn't be stopped now: it is the service, and systemd,
+/// whose unit has no file any more, would end what else is in its cgroup with it, a shell without a
+/// scope of its own among them. Systemd is asked only of a Bazhen in that cgroup.
+pub(crate) fn takes_shells_along(socket: &str, inputs: &homes::Inputs) -> Option<&'static str> {
+    let here = Here::of(inputs, std::env::vars_os().collect())?;
+    let pid = answering(socket).filter(|pid| in_service(*pid))?;
+    let has_file = match here.systemd.show() {
+        // One started in a shell of the service's that has no scope: systemd doesn't watch it.
+        Ok(shown) if shown.pid != Some(pid) => true,
+        Ok(shown) => shown.file.is_some_and(|file| file.exists()),
+        Err(_) => here.file.exists() || here.copy.exists(),
+    };
+    (!has_file).then_some(
+        "Bazhen runs as a service whose file is gone, so a stop could end your agents and shells \
+         too. Nothing was stopped. Run `bazhen service remove` first, then `bazhen stop`.",
+    )
 }
 
 /// The service of the Bazhen a command is for.
@@ -295,7 +316,7 @@ impl Service {
                 GONE.to_owned()
             });
         }
-        let without = "This Bazhen was started without the service";
+        let without = "This start went without the service";
         let otherwise = homes.map_or_else(Vec::new, |homes| self.otherwise(port, homes));
         if !otherwise.is_empty() {
             return Some(format!("{without}, which has {}.", otherwise.join(" and ")));
@@ -591,7 +612,7 @@ pub(crate) fn run(
         daemon,
     };
     match install.unit(p, socket, inputs) {
-        Ok(unit) => install.run(unit, out),
+        Ok(unit) => install.run(unit, &inputs.paths, out),
         Err(why) => refused(&why, out),
     }
 }
@@ -698,7 +719,7 @@ impl Install<'_> {
         changes.collect()
     }
 
-    fn run(self, unit: Unit, out: &mut Out) -> Result<Exit, Failed> {
+    fn run(self, unit: Unit, inputs: &homes::Inputs, out: &mut Out) -> Result<Exit, Failed> {
         let Some(program) = daemon_path("bazhen service install", out) else {
             return Ok(Exit::Failed);
         };
@@ -736,7 +757,7 @@ impl Install<'_> {
             unit,
             form: FORM,
         };
-        if (restarts || !runs) && !service.takes_over(self.daemon, runs, out)? {
+        if (restarts || !runs) && !service.takes_over(self.daemon, runs, inputs, out)? {
             return Ok(Exit::Failed);
         }
         linger(&service.here, asker, out);
@@ -824,10 +845,16 @@ impl Install<'_> {
 
 impl Service {
     /// Starts Bazhen as the service, in place of the one that `runs`. Whether that came to be.
-    fn takes_over(&self, daemon: &Daemon, runs: bool, out: &mut Out) -> Result<bool, Failed> {
+    fn takes_over(
+        &self,
+        daemon: &Daemon,
+        runs: bool,
+        inputs: &homes::Inputs,
+        out: &mut Out,
+    ) -> Result<bool, Failed> {
         if runs {
             let mut said = Out::keeping();
-            if daemon_verbs::stop(daemon, None, &mut said)? != Exit::Done {
+            if daemon_verbs::stop(daemon, None, inputs, &mut said)? != Exit::Done {
                 for line in said.kept().unwrap_or_default() {
                     out.err(&line);
                 }

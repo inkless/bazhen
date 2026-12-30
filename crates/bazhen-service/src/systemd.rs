@@ -75,6 +75,18 @@ pub fn runtime_folder(env: &[(OsString, OsString)], uid: u32) -> PathBuf {
         .unwrap_or_else(|| PathBuf::from(format!("/run/user/{uid}")))
 }
 
+/// Whether the process `pid` is in the service's own cgroup: all of it ends with the service where
+/// systemd has no unit that says otherwise.
+pub fn in_service(pid: u32) -> bool {
+    std::fs::read_to_string(format!("/proc/{pid}/cgroup"))
+        .is_ok_and(|cgroup| names_service(&cgroup))
+}
+
+/// `cgroup` is a line for each hierarchy, each ending in a path of units.
+fn names_service(cgroup: &str) -> bool {
+    cgroup.split(['/', '\n']).any(|part| part == NAME)
+}
+
 impl Systemd {
     /// The manager of the user `uid`, asked with `env`.
     pub fn of(mut env: Vec<(OsString, OsString)>, uid: u32) -> Self {
@@ -338,5 +350,25 @@ mod tests {
             shown.contains("API_KEY") && !shown.contains("s3cret"),
             "{shown}"
         );
+    }
+
+    #[test]
+    fn finds_the_services_cgroup_by_its_whole_name() {
+        let user = "/user.slice/user-1000.slice/user@1000.service";
+        for (cgroup, expected) in [
+            (format!("0::{user}/app.slice/bazhen.service\n"), true),
+            (
+                format!("1:name=systemd:{user}/bazhen.service\n0::/init.scope\n"),
+                true,
+            ),
+            (format!("0::{user}/app.slice/not-bazhen.service\n"), false),
+            (
+                format!("0::{user}/bazhen.slice/bazhen-terminal-term_1.scope/holder\n"),
+                false,
+            ),
+            (String::new(), false),
+        ] {
+            assert_eq!(names_service(&cgroup), expected, "{cgroup}");
+        }
     }
 }

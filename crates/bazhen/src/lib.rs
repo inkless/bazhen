@@ -714,8 +714,9 @@ fn dispatch(
         Handler::PluginExample => Ok(plugins::example(v, out)),
         Handler::Stop => {
             let env = std::env::vars_os().collect();
-            let service = service::Service::of(&socket.path, &home().paths, env);
-            daemon_verbs::stop(daemon, service.as_ref(), out)
+            let inputs = home().paths;
+            let service = service::Service::of(&socket.path, &inputs, env);
+            daemon_verbs::stop(daemon, service.as_ref(), &inputs, out)
         }
         Handler::Service => service::run(v, socket, daemon, &home(), out),
         Handler::ServiceRun => Ok(service::hand_over(&home(), out)),

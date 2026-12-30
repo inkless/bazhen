@@ -85,8 +85,9 @@ impl Unit {
         let environment = environment.collect::<Result<String, _>>()?;
         // KillMode: by its default systemd ends all the service ever started. OOMPolicy: by its
         // default, a server of a harness's that ran out of memory would take Bazhen along.
-        // ManagedOOMPreference: systemd-oomd ends a whole cgroup, and may take this one only when
-        // there is no other. Older versions than 248 pass over the line, and up to 251 oomd does.
+        // ManagedOOMPreference: systemd-oomd ends a whole cgroup, and under memory pressure in what
+        // this user's manager holds it takes this one last. When swap runs out it heeds the line
+        // only for root's cgroups. Up to 251 oomd passes over it, and before 248 systemd does.
         // 75 is a daemon that found another one there. RuntimeDirectory would take away the
         // terminals' sockets at each stop, so the unit doesn't name the folder.
         Ok(format!(
