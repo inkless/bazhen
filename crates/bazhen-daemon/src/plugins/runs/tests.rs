@@ -41,8 +41,9 @@ async fn run(
     part: &'static str,
     words: &str,
 ) -> Result<TryProgramResponse, PluginError> {
+    let turn = w.plugins.next_turn(name, part).await;
     w.plugins
-        .run(&w.store, name, part, words.as_bytes(), KEPT)
+        .run_in_turn(&w.store, name, part, words.as_bytes(), KEPT, turn)
         .await
 }
 
@@ -92,6 +93,25 @@ fn one_that_fails_says_what_it_said_and_a_good_one_beside_it_goes_on() {
         "it exited with 3\nno  [31manswer"
     );
     assert_eq!(last(&w, "good", "alerts"), "well");
+}
+
+#[test]
+fn one_run_in_a_turn_got_before_shows_in_settings_how_it_ended() {
+    let w = Fixture::new("plugin-in-turn", &["p"]);
+    confirmed(&w, "p", "true", "true");
+    // Other than it was confirmed, so that it fails before a process starts.
+    w.sql("UPDATE plugin_files SET is_program = 0");
+    let ran = w.rt.block_on(async {
+        let turn = w.plugins.next_turn("p", "alerts").await;
+        w.plugins
+            .run_in_turn(&w.store, "p", "alerts", b"", KEPT, turn)
+            .await
+    });
+    let why = ran.unwrap_err().to_string();
+    assert_eq!(
+        (last(&w, "p", "alerts"), last(&w, "p", "links")),
+        (why, "never".to_owned())
+    );
 }
 
 #[test]
@@ -172,8 +192,11 @@ fn a_run_keeps_no_more_of_what_it_prints_than_it_is_asked_to() {
     bazhen_test_signal::require_sandbox().unwrap();
     let w = Fixture::new("plugin-kept", &["p"]);
     confirmed(&w, "p", "echo 12345678", "true");
-    let ran =
-        w.rt.block_on(w.plugins.run(&w.store, "p", "alerts", b"", 4));
+    let ran = w.rt.block_on(async {
+        let turn = w.plugins.next_turn("p", "alerts").await;
+        let ran = w.plugins.run_in_turn(&w.store, "p", "alerts", b"", 4, turn);
+        ran.await
+    });
     assert_eq!(ran.unwrap().stdout, "1234");
 }
 

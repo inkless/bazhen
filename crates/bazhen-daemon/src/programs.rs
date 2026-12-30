@@ -75,8 +75,6 @@ pub(crate) struct World {
     pub(crate) uid: u32,
     /// The environment captured for agents, of which a program is given few.
     pub(crate) env: Env,
-    /// The first of the outside addresses, which a link a program is given leads to.
-    pub(crate) origin: Option<String>,
     pub(crate) tracker: TaskTracker,
     pub(crate) stop: CancellationToken,
 }
@@ -176,6 +174,16 @@ fn signature(path: &Path) -> String {
             meta.ctime_nsec()
         ),
         Err(err) => format!("error:{}", errno_name(&err)),
+    }
+}
+
+/// What a Try of the program `name` is given: for the one that alerts the human an alert that says it is
+/// a test, and nothing for any other.
+fn sample(name: &str) -> &'static str {
+    if name == "notify" {
+        "Bazhen\nThis is a test alert\n"
+    } else {
+        ""
     }
 }
 
@@ -367,7 +375,7 @@ impl Programs {
             .turn(&name)
             .try_lock_owned()
             .map_err(|_| ProgramError::Running(name.clone()))?;
-        let input = crate::alert::sample(&name, self.world.origin.as_deref());
+        let input = sample(&name);
         let (programs, store) = (Arc::clone(self), store.clone());
         self.world
             .tracker

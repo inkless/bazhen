@@ -11,6 +11,7 @@ use bazhen_protocol::views::{PluginRow, PluginState, PluginsView, ViewResponse};
 use serde::Serialize;
 use serde_json::json;
 
+use crate::programs;
 use crate::support::{Daemon, Reply, Res, UP, wait_within};
 
 const ABOUT: &str = "api = \"0.1\"\ntitle = \"Tickets\"\n[links]\nrun = \"links.sh\"\n\
@@ -91,14 +92,20 @@ fn ask(
     verb: &str,
     body: Option<&impl Serialize>,
 ) -> Res<Reply> {
+    ask_of(daemon, pass, method, &format!("tickets/{verb}"), body)
+}
+
+/// What `/v1/plugins/{path}` answers the browser that shows `pass`.
+fn ask_of(
+    daemon: &Daemon,
+    pass: &str,
+    method: &str,
+    path: &str,
+    body: Option<&impl Serialize>,
+) -> Res<Reply> {
     let url = daemon.url();
     let headers = [("Origin", url.as_str()), ("authorization", pass)];
-    daemon.browser(
-        method,
-        &format!("/v1/plugins/tickets/{verb}"),
-        &headers,
-        body,
-    )
+    daemon.browser(method, &format!("/v1/plugins/{path}"), &headers, body)
 }
 
 /// The status of a Reload that the browser that shows `pass` asks for.
@@ -308,5 +315,58 @@ fn a_task_s_link_shows_what_a_confirmed_plugin_says_and_not_what_its_folder_came
         Ok(!label.is_null())
     })?;
     assert_eq!(label, json!("In progress"));
+    Ok(())
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_confirmed_plugin_gets_the_alert_in_two_lines_notify_doesnt_and_a_reload_alerts_nobody_twice()
+-> Res<()> {
+    bazhen_test_signal::require_sandbox()?;
+    let mut daemon = Daemon::unstarted()?;
+    let keeps = |name: &str| format!("#!/bin/sh\ncat >> \"$HOME/given-{name}\"\n");
+    daemon.write_config(programs::CONFIG)?;
+    programs::write(&daemon, &keeps("notify"))?;
+    // The first by name of all, but it has no `[alerts]`.
+    let links = daemon.home.join("config/plugins/links");
+    plugin(&links, ABOUT)?;
+    fs::write(links.join("links.sh"), keeps("links"))?;
+    for name in ["phone", "tickets"] {
+        write(&daemon, name, &keeps(name))?;
+    }
+    daemon.restart()?;
+    let phone = daemon.pair_browser("Phone", &daemon.url())?;
+    let digest = programs::offer(&daemon, &phone)?.digest;
+    let mut confirmed = vec![programs::confirm(&daemon, &phone, &digest)?];
+    for name in ["tickets", "phone", "links"] {
+        let path = |verb: &str| format!("{name}/{verb}");
+        let offer = ask_of(&daemon, &phone, "GET", &path("offer"), None::<&()>)?;
+        let body = ConfirmPluginRequest {
+            fingerprint: offer.json::<PluginOffer>()?.fingerprint,
+        };
+        let reply = ask_of(&daemon, &phone, "POST", &path("confirm"), Some(&body))?;
+        confirmed.push(reply.status);
+    }
+    assert_eq!(confirmed, [204; 4]);
+
+    daemon.make_work_project("lark")?;
+    let (agent, _terminal) = daemon.program(&["sh", "-c", "exec sleep 600"])?;
+    let raised = daemon.as_agent(&agent, &["inbox", "escalate", "Is s3cret right?"])?;
+    assert_eq!(raised.code, Some(0), "{}", raised.out());
+    let given = || {
+        ["links", "notify", "phone", "tickets"].map(|name| {
+            let file = daemon.home.join(format!("given-{name}"));
+            fs::read_to_string(file).unwrap_or_default()
+        })
+    };
+    wait_within("the alert", programs::ALERTED, || {
+        Ok(given()[2].lines().count() >= 2)
+    })?;
+    let once = ["", "", "lark\nThe agent needs you\n", ""];
+    assert_eq!(given(), once);
+    assert_eq!(reload(&daemon, &phone)?, 200);
+    // Past the seconds one that starts anew would hold it back.
+    std::thread::sleep(Duration::from_secs(12));
+    assert_eq!(given(), once);
     Ok(())
 }

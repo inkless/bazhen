@@ -29,7 +29,7 @@ use bazhen_protocol::names::LabelWord;
 use jiff::Timestamp;
 use jiff::civil::Date;
 
-use crate::attention::AttentionItem;
+use crate::attention::{AttentionItem, Unanswered};
 use crate::cost_reads::AgentCosts;
 use crate::events::Reads;
 
@@ -334,8 +334,9 @@ impl<'c> Gated<'c> {
     }
 }
 
-/// The core's typed reads a layer may make: of an agent, where and how it runs and what it spent, and none
-/// of what proves a caller, answers one, or was said to or by anyone.
+/// The core's typed reads a layer may make: of an agent, where and how it runs and what it spent; of what
+/// waits for the human, that it does, its kind and its project; and none of what proves a caller, answers
+/// one, or was said to or by anyone.
 #[derive(Debug, Clone, Copy)]
 pub struct CoreReads<'c>(Reads<'c>);
 
@@ -347,6 +348,16 @@ impl CoreReads<'_> {
     /// `SQLite`'s.
     pub fn epoch(self) -> rusqlite::Result<String> {
         self.0.epoch()
+    }
+
+    /// As [`Reads::unanswered`]: of each its id, when it opened, its kind and its project, and no word
+    /// of what is asked.
+    ///
+    /// # Errors
+    ///
+    /// The query's, or a column it can't read.
+    pub fn unanswered(self) -> rusqlite::Result<Vec<Unanswered>> {
+        self.0.unanswered()
     }
 
     /// As [`Reads::agent_state`].
@@ -512,9 +523,11 @@ impl std::fmt::Debug for LaunchedWith {
 #[cfg(test)]
 mod tests {
     use bazhen_protocol::agents::StateSnapshot;
+    use bazhen_protocol::mail::{ApprovalDetail, AskedQuestion, AttentionKind};
     use rusqlite::ErrorCode;
 
     use super::*;
+    use crate::attention::Asked;
     use crate::testing::TempDir;
     use crate::{Migration, Reader, Segment, Store};
 
@@ -611,6 +624,81 @@ mod tests {
         assert_eq!(
             (written, epoch, events, read),
             (vec!["ab".to_owned()], true, true, "ab".to_owned())
+        );
+    }
+
+    #[test]
+    fn tells_a_layer_that_a_request_waits_its_kind_and_its_project_and_no_text_of_it() {
+        let dir = TempDir::new("gate-unanswered");
+        let (mut store, owner) = layered(&dir);
+        let agent = AgentId::parse("agent_01900000000070008000000000000001").unwrap();
+        store
+            .db
+            .execute_batch(&format!(
+                "INSERT INTO events (host_id, ts, type, entity_type, entity_id, actor, payload)
+                   SELECT id, '2026-11-20T00:00:00.000Z', 'x', 'x', 'x', 'system', '{{}}' FROM host;
+                 INSERT INTO environments (id, kind, created_event_id) VALUES ('env_local', 'local', 1);
+                 INSERT INTO agent_sessions (id, environment_id, harness, project, cwd, state,
+                   created_event_id, updated_event_id)
+                 VALUES ('{}', 'env_local', 'claude-code', 'proj', '/s3cret', 'running', 1, 1)",
+                agent.as_str()
+            ))
+            .unwrap();
+        let text = || Some("s3cret".to_owned());
+        let asked = Asked {
+            kind: AttentionKind::Question,
+            summary: "s3cret",
+            detail: Some(ApprovalDetail {
+                tool: "s3cret".to_owned(),
+                command: text(),
+                path: text(),
+                cwd: text(),
+                files: None,
+                input: Vec::new(),
+                says: text(),
+                titled: false,
+                cut: Vec::new(),
+            }),
+            asks: vec![AskedQuestion {
+                question: text(),
+                options: Vec::new(),
+                many: false,
+                picks_only: false,
+            }],
+            tool_use_id: text(),
+            main_agent: true,
+        };
+        let id = store
+            .write(|w| w.ask_attention(&agent, asked))
+            .unwrap()
+            .unwrap();
+        let (open, newest) = Reader::open(&dir.db("a.db"))
+            .unwrap()
+            .gated(owner, |gated| {
+                let reads = gated.reads();
+                (
+                    reads.unanswered().unwrap(),
+                    reads.latest_event_id().unwrap(),
+                )
+            })
+            .unwrap();
+        // Every field by name: one more, and this no longer builds.
+        let [
+            Unanswered {
+                id: listed,
+                event,
+                opened_ms: Some(_),
+                kind: AttentionKind::Question,
+                project: Some(project),
+            },
+        ] = open.as_slice()
+        else {
+            panic!("{open:?}");
+        };
+        assert_eq!(
+            (listed, *event, project.as_str()),
+            (&id, newest, "proj"),
+            "and nothing of what is asked"
         );
     }
 

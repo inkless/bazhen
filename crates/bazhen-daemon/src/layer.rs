@@ -59,7 +59,6 @@ use tokio_util::task::TaskTracker;
 
 pub use crate::agent_routes::names_preset;
 use crate::agents::{AgentError, Agents, Given, Refusal};
-use crate::alert::failure;
 pub use crate::attention::{SUMMARY_MAX, printable, printable_lines};
 pub use crate::callers::Caller;
 pub use crate::devices::whole;
@@ -70,8 +69,12 @@ use crate::listing::By;
 pub use crate::listing::{Everything, Extent, Level, LevelKind, LevelRow, Most, Reach};
 pub use crate::mail::{CLOSED_CALLER, GONE, MAIL_LIMIT, length};
 use crate::mail::{Framed, Queued, Sending};
+pub use crate::notify::says;
+pub use crate::own_copy::Turn;
+use crate::own_copy::failure;
 pub use crate::plugins::ConfirmedPart;
 use crate::plugins::{PluginError, Plugins};
+use crate::presence::Presence;
 use crate::programs::{ProgramError, Programs};
 pub use crate::reading::{FileReader, Stamp, Words};
 pub use crate::routes::path_id::PathId;
@@ -195,7 +198,7 @@ pub struct PluginPart {
 }
 
 /// The part that passes on what needs the human.
-const ALERTS: PluginPart = PluginPart {
+pub const ALERTS: PluginPart = PluginPart {
     name: "alerts",
     keys: &[],
     check: |_| Ok(()),
@@ -1434,7 +1437,7 @@ pub struct ActingCore {
 /// The handle of what a layer starts beside the daemon, which writes for the system and runs the
 /// programs the human confirmed.
 #[derive(Debug, Clone)]
-pub struct WorkCore(Handle, Arc<Programs>, Arc<Plugins>);
+pub struct WorkCore(Handle, Arc<Programs>, Arc<Plugins>, Arc<Presence>);
 
 /// What a run of one of the human's programs printed, up to
 /// [`bazhen_host_guard::OUTPUT_MAX`] bytes, and how it failed, if it did.
@@ -1895,6 +1898,7 @@ impl WorkCore {
             },
             programs,
             Arc::default(),
+            Arc::default(),
         )
     }
 
@@ -1904,12 +1908,52 @@ impl WorkCore {
         self
     }
 
+    /// The same, told by `presence` which pages are in sight.
+    pub(crate) fn with_presence(mut self, presence: Arc<Presence>) -> Self {
+        self.3 = presence;
+        self
+    }
+
+    /// Whether some page of the web app is in sight at `now`.
+    #[must_use]
+    pub fn seen(&self, now: tokio::time::Instant) -> bool {
+        self.3.seen(now)
+    }
+
+    /// The turn to run the program `name`, once a run of it under way has ended.
+    pub async fn program_turn(&self, name: &'static str) -> Turn {
+        self.1.next_turn(name).await
+    }
+
+    /// Opens a notice that what the program `name` is run for wasn't done, as it last ended as `how`
+    /// says, unless the human has one of its failures open already.
+    ///
+    /// # Errors
+    ///
+    /// Why none was opened.
+    pub async fn program_failed(&self, name: &'static str, how: String) -> Result<(), HookError> {
+        let opened = self.0.store.run(move |s| s.program_failed(name, &how));
+        opened.await??;
+        Ok(())
+    }
+
     /// Runs the program the human confirmed as `name` once, with `words` on its stdin, after any
     /// run of it under way; none where no program is confirmed by that name. Dropping what this
     /// answers ends the run.
     pub async fn run_program(&self, name: &'static str, words: &str) -> Option<Printed> {
-        let turn = self.1.next_turn(name).await;
-        match self.1.run_in_turn(&self.0.store, name, words, turn).await {
+        let turn = self.program_turn(name).await;
+        self.run_program_in_turn(name, words, turn).await
+    }
+
+    /// The same, for who holds its `turn`.
+    pub async fn run_program_in_turn(
+        &self,
+        name: &'static str,
+        words: &str,
+        turn: Turn,
+    ) -> Option<Printed> {
+        let ran = self.1.run_in_turn(&self.0.store, name, words, turn);
+        match ran.await {
             Ok(ended) => Some(Printed {
                 failure: failure(&ended),
                 stdout: ended.stdout,
@@ -1933,11 +1977,27 @@ impl WorkCore {
         words: &str,
         kept: usize,
     ) -> Option<Printed> {
-        let ran = self
-            .2
-            .run(&self.0.store, name, part, words.as_bytes(), kept)
-            .await;
-        match ran {
+        let turn = self.plugin_turn(name, part).await;
+        self.run_plugin_in_turn(name, part, words, kept, turn).await
+    }
+
+    /// The turn to run `part` of the plugin `name`, once a run of it under way has ended.
+    pub async fn plugin_turn(&self, name: &str, part: &'static str) -> Turn {
+        self.2.next_turn(name, part).await
+    }
+
+    /// The same as [`Self::run_plugin`], for who holds the `turn` of that part.
+    pub async fn run_plugin_in_turn(
+        &self,
+        name: &str,
+        part: &'static str,
+        words: &str,
+        kept: usize,
+        turn: Turn,
+    ) -> Option<Printed> {
+        let (store, words) = (&self.0.store, words.as_bytes());
+        let ran = self.2.run_in_turn(store, name, part, words, kept, turn);
+        match ran.await {
             Ok(ended) => Some(Printed {
                 failure: failure(&ended),
                 stdout: ended.stdout,
@@ -1948,6 +2008,17 @@ impl WorkCore {
                 failure: Some(err.to_string()),
             }),
         }
+    }
+
+    /// Opens a notice that the plugin `name` fails, as [`Self::program_failed`] does of a program.
+    ///
+    /// # Errors
+    ///
+    /// Why none was opened.
+    pub async fn plugin_failed(&self, name: String, how: String) -> Result<(), HookError> {
+        let opened = self.0.store.run(move |s| s.plugin_failed(&name, &how));
+        opened.await??;
+        Ok(())
     }
 
     /// By name, each plugin that is confirmed, runs and has `part`, as it is confirmed now.
@@ -3160,7 +3231,7 @@ pub(crate) fn start(
     layers: &[Layer],
     agents: &Launcher,
     ran: Option<&Arc<Agents>>,
-    (programs, plugins): (&Arc<Programs>, &Arc<Plugins>),
+    (programs, plugins, presence): (&Arc<Programs>, &Arc<Plugins>, &Arc<Presence>),
     token: &CancellationToken,
     tracker: &TaskTracker,
 ) -> Result<(), String> {
@@ -3169,9 +3240,9 @@ pub(crate) fn start(
     }
     for (layer, owner) in owners(store, layers)? {
         let (agents, programs) = (Arc::clone(agents), Arc::clone(programs));
-        let plugins = Arc::clone(plugins);
-        let core =
-            WorkCore::new(store.clone(), owner, layer.name, agents, programs).with_plugins(plugins);
+        let core = WorkCore::new(store.clone(), owner, layer.name, agents, programs)
+            .with_plugins(Arc::clone(plugins))
+            .with_presence(Arc::clone(presence));
         (layer.start)(core, token.clone(), tracker);
     }
     Ok(())
@@ -3652,7 +3723,7 @@ mod tests {
                 &[working],
                 &Launcher::default(),
                 None,
-                (&Arc::default(), &Arc::default()),
+                (&Arc::default(), &Arc::default(), &Arc::default()),
                 &token,
                 &tracker,
             )
@@ -4344,7 +4415,7 @@ mod tests {
                 &[keeping],
                 &Launcher::default(),
                 None,
-                (&Arc::default(), &Arc::default()),
+                (&Arc::default(), &Arc::default(), &Arc::default()),
                 &token,
                 &tracker,
             )
@@ -4354,6 +4425,39 @@ mod tests {
             tracker.wait().await;
         });
         assert_eq!(actors(&writer), ["system"]);
+    }
+
+    static IN_SIGHT: OnceLock<[bool; 2]> = OnceLock::new();
+
+    fn looks_who_is_in_sight(core: WorkCore, _: CancellationToken, _: &TaskTracker) {
+        let now = tokio::time::Instant::now();
+        let gone = now + std::time::Duration::from_secs(120);
+        let seen = move |at| core.seen(at);
+        IN_SIGHT.get_or_init(|| [now, gone].map(seen));
+    }
+
+    #[test]
+    fn tells_what_a_layer_starts_whether_a_page_of_the_daemon_s_is_in_sight() {
+        let dir = TempDir::new("layer-in-sight");
+        let writer = layered_store(&dir);
+        let looking = Layer {
+            start: looks_who_is_in_sight,
+            ..LAYER
+        };
+        let presence = Arc::new(Presence::default());
+        let page = presence.view();
+        page.report(true, tokio::time::Instant::now());
+        start(
+            &writer,
+            &[looking],
+            &Launcher::default(),
+            None,
+            (&Arc::default(), &Arc::default(), &presence),
+            &CancellationToken::new(),
+            &TaskTracker::new(),
+        )
+        .unwrap();
+        assert_eq!(IN_SIGHT.get(), Some(&[true, false]));
     }
 
     #[test]
@@ -6712,13 +6816,13 @@ mod tests {
         let launches = [Some(&f.agents), None].map(|ran| {
             let agents = Launcher::default();
             let (token, tracker) = (CancellationToken::new(), TaskTracker::new());
-            let (programs, plugins) = (Arc::default(), Arc::default());
+            let (programs, plugins, presence) = Default::default();
             start(
                 &f.store,
                 &[LAYER],
                 &agents,
                 ran,
-                (&programs, &plugins),
+                (&programs, &plugins, &presence),
                 &token,
                 &tracker,
             )

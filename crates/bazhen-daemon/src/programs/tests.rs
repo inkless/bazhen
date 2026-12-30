@@ -1,7 +1,6 @@
 use std::os::unix::fs::symlink;
 
 use super::*;
-use crate::alert::Ran;
 use crate::config::NamedPrograms;
 use crate::in_force::InForce;
 use crate::testing::{TempDir, runtime};
@@ -60,7 +59,6 @@ impl Fixture {
                     .iter()
                     .map(|(name, value)| ((*name).into(), (*value).into()))
                     .collect(),
-                origin: Some("https://bazhen.example.com".to_owned()),
                 tracker: TaskTracker::new(),
                 stop: CancellationToken::new(),
             },
@@ -72,6 +70,17 @@ impl Fixture {
             phone,
             rt,
         }
+    }
+
+    /// What a layer reaches the programs through.
+    fn core(&self) -> crate::layer::WorkCore {
+        crate::layer::WorkCore::new(
+            self.store.clone(),
+            self.store.owner(LAYER).unwrap(),
+            LAYER,
+            crate::layer::Launcher::default(),
+            Arc::clone(&self.programs),
+        )
     }
 
     fn plain(name: &str) -> Self {
@@ -218,26 +227,24 @@ fn an_alert_is_the_confirmed_program_given_the_words_and_how_it_ended_without_wh
     let text = "#!/bin/sh\nread -r word\necho s3cret\ncase $word in\n\
                 good) exit 0;;\nslow) exec sleep 60;;\nesac\nexit 7\n";
     let w = Fixture::new("program-alert", text, 1, &[("PATH", "/usr/bin:/bin")]);
-    let script = crate::alert::Script {
-        programs: Arc::clone(&w.programs),
-        store: w.store.clone(),
-    };
+    let core = w.core();
     let tell = |words: &str| {
-        w.rt.block_on(async {
-            let turn = crate::alert::Tell::turn(&script).await;
-            crate::alert::Tell::tell(&script, words, turn).await
-        })
+        let ran = w.rt.block_on(async {
+            let turn = core.program_turn("notify").await;
+            core.run_program_in_turn("notify", words, turn).await
+        });
+        ran.map(|printed| printed.failure)
     };
     let unconfirmed = tell("good\n");
     w.confirm_what_is_shown();
     let ended = [tell("good\n"), tell("bad\n"), tell("slow\n")];
-    assert_eq!(unconfirmed, Ran::Off);
+    assert_eq!(unconfirmed, None);
     assert_eq!(
         ended,
         [
-            Ran::Sent,
-            Ran::Failed("it exited with 7".to_owned()),
-            Ran::Failed("it didn't end within 1 seconds".to_owned()),
+            Some(None),
+            Some(Some("it exited with 7".to_owned())),
+            Some(Some("it didn't end within 1 seconds".to_owned())),
         ]
     );
 }
@@ -248,13 +255,7 @@ fn a_layer_is_answered_what_the_confirmed_program_printed_even_by_a_run_that_fai
     bazhen_test_signal::require_sandbox().unwrap();
     let text = "#!/bin/sh\nread -r word\necho \"said $word\"\n[ \"$word\" = good ]\n";
     let w = Fixture::new("program-layer", text, 10, &[("PATH", "/usr/bin:/bin")]);
-    let core = crate::layer::WorkCore::new(
-        w.store.clone(),
-        w.store.owner(LAYER).unwrap(),
-        LAYER,
-        crate::layer::Launcher::default(),
-        Arc::clone(&w.programs),
-    );
+    let core = w.core();
     let run = |words: &str| {
         let ran = w.rt.block_on(core.run_program("notify", words));
         ran.map(|printed| (printed.stdout, printed.failure))
@@ -431,6 +432,14 @@ fn a_program_is_given_a_few_of_the_users_variables_and_no_input() {
 }
 
 #[test]
+fn the_sample_alert_says_it_is_a_test_and_no_other_program_is_given_one() {
+    assert_eq!(
+        [sample("notify"), sample("backup")],
+        ["Bazhen\nThis is a test alert\n", ""]
+    );
+}
+
+#[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn a_try_gives_the_alert_a_sample_and_another_program_no_input() {
     bazhen_test_signal::require_sandbox().unwrap();
@@ -442,10 +451,7 @@ fn a_try_gives_the_alert_a_sample_and_another_program_no_input() {
     );
     assert_eq!(
         [w.confirm_and_try("notify"), w.confirm_and_try("other")].map(|ran| ran.stdout),
-        [
-            "Bazhen\nThis is a test alert\nhttps://bazhen.example.com/needs-you\n".to_owned(),
-            String::new(),
-        ]
+        ["Bazhen\nThis is a test alert\n".to_owned(), String::new(),]
     );
 }
 

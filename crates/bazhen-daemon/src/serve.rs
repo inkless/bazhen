@@ -861,7 +861,6 @@ async fn run_on(
                 folder: Path::new(&startup.paths.data).join("programs"),
                 uid: startup.uid,
                 env: commands.env(),
-                origin: startup.external_origins.first().cloned(),
                 tracker: tracker.clone(),
                 stop: stop.clone(),
             },
@@ -1159,8 +1158,8 @@ async fn start_layers(
     let (store, layers, ran) = (&shared.store, startup.layers, shared.agents.as_ref());
     Step::Layers.begins();
     layer::at_start(store, layers, ran).await.map_err(refused)?;
-    let programs = (&shared.programs, &shared.plugins);
-    layer::start(store, layers, launcher, ran, programs, token, tracker).map_err(refused)
+    let own = (&shared.programs, &shared.plugins, &shared.presence);
+    layer::start(store, layers, launcher, ran, own, token, tracker).map_err(refused)
 }
 
 /// Lets go of what the daemon before this one held, which went with its sockets, then times each
@@ -1178,16 +1177,6 @@ async fn let_go(
     let store = &shared.store;
     crate::hooks::mailbox::requeue_in_flight(store).await;
     crate::attention::close_abandoned(store).await;
-    tracker.spawn(crate::alert::follow(
-        store.clone(),
-        Arc::clone(&shared.presence),
-        Arc::new(crate::alert::Script {
-            programs: Arc::clone(&shared.programs),
-            store: store.clone(),
-        }),
-        startup.external_origins.first().cloned(),
-        shared.stop.token().clone(),
-    ));
     tracker.spawn(crate::readiness::follow(
         shared.clone(),
         crate::readiness::StoreSource::new(store.clone()),

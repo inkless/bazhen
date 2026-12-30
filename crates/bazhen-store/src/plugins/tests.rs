@@ -205,6 +205,30 @@ fn a_plugin_that_no_longer_runs_is_told_once_for_each_confirmation_and_reason() 
 }
 
 #[test]
+fn a_plugin_that_fails_opens_one_notice_until_it_is_dismissed() {
+    let mut w = Fixture::new("plugins-fail");
+    let fails = |w: &mut Fixture, name: &str, how: &str| w.store.plugin_failed(name, how).unwrap();
+    // One of that name among the programs is another.
+    w.store.program_failed("phone", "it hung").unwrap();
+    let first = fails(&mut w, "phone", "it exited with 7");
+    let again = fails(&mut w, "phone", "it exited with 8");
+    let other = fails(&mut w, "pager", "it hung");
+    w.dismiss_all();
+    let later = fails(&mut w, "phone", "it exited with 9");
+    assert_eq!((first, again, other, later), (true, false, true, true));
+    let told = w.notices().into_iter().filter(|n| n.0 == "plugin_failed");
+    let told: Vec<_> = told.map(|(_, summary)| summary).collect();
+    assert_eq!(
+        told,
+        [
+            "The plugin phone fails: it exited with 7",
+            "The plugin pager fails: it hung",
+            "The plugin phone fails: it exited with 9",
+        ]
+    );
+}
+
+#[test]
 fn a_plugin_shows_how_long_its_texts_are_but_never_a_text() {
     let shown = format!("{:?}", tickets("s3cret"));
     assert!(!shown.contains("text: \"s3cret"), "{shown}");

@@ -4,7 +4,6 @@
 mod agent_cli;
 mod agent_routes;
 mod agents;
-mod alert;
 mod approver;
 mod attention;
 mod away;

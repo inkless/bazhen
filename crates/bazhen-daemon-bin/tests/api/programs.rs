@@ -15,12 +15,12 @@ use serde::Serialize;
 
 use crate::support::{Daemon, Reply, Res, UP, wait_within};
 
-const CONFIG: &str = "[programs.notify]\nfile = \"~/alert.sh\"\n";
+pub(crate) const CONFIG: &str = "[programs.notify]\nfile = \"~/alert.sh\"\n";
 const ONE: &str = "#!/bin/sh\necho one\n";
 const TWO: &str = "#!/bin/sh\necho two\n";
 
 /// Past the seconds a daemon that starts holds its first alert back.
-const ALERTED: Duration = Duration::from_secs(30);
+pub(crate) const ALERTED: Duration = Duration::from_secs(30);
 
 /// A daemon whose `config.toml` is `toml`, its home's `alert.sh` holding [`ONE`], and what
 /// of a phone paired with it.
@@ -42,7 +42,7 @@ fn started_again(daemon: &mut Daemon, toml: &str) -> Res<String> {
     daemon.pair_browser("Phone", &daemon.url())
 }
 
-fn write(daemon: &Daemon, text: &str) -> Res<()> {
+pub(crate) fn write(daemon: &Daemon, text: &str) -> Res<()> {
     Ok(fs::write(daemon.home.join("alert.sh"), text)?)
 }
 
@@ -75,12 +75,12 @@ fn post(daemon: &Daemon, pass: &str, verb: &str) -> Res<Reply> {
     ask(daemon, pass, "POST", verb, None::<&()>)
 }
 
-fn offer(daemon: &Daemon, pass: &str) -> Res<ProgramOffer> {
+pub(crate) fn offer(daemon: &Daemon, pass: &str) -> Res<ProgramOffer> {
     ask(daemon, pass, "GET", "offer", None::<&()>)?.json()
 }
 
 /// The status of confirming what `digest` names.
-fn confirm(daemon: &Daemon, pass: &str, digest: &str) -> Res<u16> {
+pub(crate) fn confirm(daemon: &Daemon, pass: &str, digest: &str) -> Res<u16> {
     let body = ConfirmProgramRequest {
         digest: digest.to_owned(),
     };
@@ -360,11 +360,10 @@ fn a_phone_is_told_of_a_confirmation_alone_and_dismisses_it_but_only_the_owner_o
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn a_request_with_no_page_open_runs_the_confirmed_notify_with_its_project_and_a_link_to_it() {
+fn a_request_with_no_page_open_runs_the_confirmed_notify_with_its_project_and_its_kind() {
     bazhen_test_signal::require_sandbox().unwrap();
     let model = FakeAnthropic::start().unwrap();
-    let toml = format!("[web]\nexternal_origins = [\"https://bazhen.example.com\"]\n{CONFIG}");
-    let daemon = Daemon::configured_with(&[("ANTHROPIC_BASE_URL", model.url())], &toml).unwrap();
+    let daemon = Daemon::configured_with(&[("ANTHROPIC_BASE_URL", model.url())], CONFIG).unwrap();
     let run = || -> Res<_> {
         write(&daemon, "#!/bin/sh\ncat >> \"$HOME/alerted\"\n")?;
         let phone = daemon.pair_browser("Phone", &daemon.url())?;
@@ -384,23 +383,13 @@ fn a_request_with_no_page_open_runs_the_confirmed_notify_with_its_project_and_a_
         })?;
         let item = item.ok_or("no request")?;
         let given = || fs::read_to_string(&alerted).unwrap_or_default();
-        wait_within("the alert", ALERTED, || Ok(given().lines().count() >= 3))?;
+        wait_within("the alert", ALERTED, || Ok(given().lines().count() >= 2))?;
         daemon.answer(&item, "allow", "allow")?;
-        Ok((sample, given(), item.id))
+        Ok((sample, given()))
     };
-    let (sample, given, item) = daemon.explained(run()).unwrap();
-    assert_eq!(
-        sample,
-        "Bazhen\nThis is a test alert\nhttps://bazhen.example.com/needs-you\n"
-    );
-    assert_eq!(
-        given.lines().collect::<Vec<_>>(),
-        [
-            "lark".to_owned(),
-            "A tool call needs your approval".to_owned(),
-            format!("https://bazhen.example.com/needs-you#{item}")
-        ]
-    );
+    let (sample, given) = daemon.explained(run()).unwrap();
+    assert_eq!(sample, "Bazhen\nThis is a test alert\n");
+    assert_eq!(given, "lark\nA tool call needs your approval\n");
 }
 
 #[test]

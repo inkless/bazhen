@@ -10,8 +10,8 @@ use bazhen_store::ConfirmedPlugin;
 
 use super::confirm::{internal, wont_run};
 use super::{Held, PluginError, Plugins};
-use crate::alert::failure;
 use crate::attention::printable_lines;
+use crate::own_copy::{Turn, failure};
 use crate::writer::Writer;
 
 /// How a run that `ended` failed, with what it said of that, if it did.
@@ -21,20 +21,25 @@ fn problem(ended: &TryProgramResponse) -> Option<String> {
 }
 
 impl Plugins {
-    /// Runs `part` of the plugin `name` once with `input` on its stdin, once a run of the same part
-    /// under way has ended, and keeps the first `kept` bytes of what it prints. Dropping what this
+    /// The turn to run `part` of the plugin `name`, once a run of it under way has ended.
+    pub(crate) async fn next_turn(&self, name: &str, part: &'static str) -> Turn {
+        let turn = self.copies.turn(&format!("{name}/{part}"));
+        turn.lock_owned().await
+    }
+
+    /// Runs `part` of the plugin `name` once with `input` on its stdin, for who holds its `_turn`, keeps
+    /// the first `kept` bytes of what it prints, and keeps how it ended for Settings. Dropping what this
     /// answers ends the run.
-    pub(crate) async fn run(
+    pub(crate) async fn run_in_turn(
         self: &Arc<Self>,
         store: &Writer,
         name: &str,
         part: &'static str,
         input: &[u8],
         kept: usize,
+        _turn: Turn,
     ) -> Result<TryProgramResponse, PluginError> {
-        let turn = self.copies.turn(&format!("{name}/{part}"));
-        let _turn = turn.lock_owned().await;
-        let ran = self.run_in_turn(store, name, part, input, kept).await;
+        let ran = self.run_unsaid(store, name, part, input, kept).await;
         let problem = match &ran {
             Ok(ended) => problem(ended),
             // It has no such part to say it of.
@@ -51,7 +56,8 @@ impl Plugins {
         ran
     }
 
-    async fn run_in_turn(
+    /// Runs it without keeping how it ended.
+    async fn run_unsaid(
         self: &Arc<Self>,
         store: &Writer,
         name: &str,

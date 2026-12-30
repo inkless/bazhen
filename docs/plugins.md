@@ -1,7 +1,7 @@
 # Plugins
 
-**Not finished yet: of a plugin you confirmed, Bazhen runs `[links]`, but so far no `[alerts]` and no
-`[page]`.** Until then, a [program](programs.md) passes on alerts.
+**Not finished yet: of a plugin you confirmed, Bazhen runs `[links]` and `[alerts]`, but so far no
+`[page]`.**
 
 A plugin is a folder with a `plugin.toml` and one or more scripts of yours. It can do three things: say how
 the links on tasks stand, pass on an alert when something needs you, or make a page.
@@ -101,7 +101,8 @@ Then come its parts, one or more. Each is a table with these keys:
   below a pull request too. What follows `?` or `#` in a link isn't looked at, so a pattern has neither.
   `every_minutes` says how often it reads them: 1 to 1440, 5 if you leave it out. More is under
   [How links stand](#how-links-stand).
-- **`[alerts]`** and **`[page]`** have no more keys.
+- **`[alerts]`** and **`[page]`** have no more keys. More on the first is under
+  [An alert on your phone](#an-alert-on-your-phone).
 
 A key or a part that Bazhen doesn't know is refused, so a misspelt one doesn't go unnoticed.
 
@@ -156,6 +157,76 @@ JSON Schemas describe a line it gets, [`Link.json`](../packages/protocol/schema/
 echo '{"id":"link_01900000000070008000000000000000","address":"https://…"}' |
   ~/.config/bazhen/plugins/tickets/links.sh | bazhen tasks links check
 ```
+
+## An alert on your phone
+
+A plugin with `[alerts]` is run when a request needs you and no Bazhen page is in sight. Its script hands the
+alert to whatever service you use; Bazhen itself sends nothing.
+
+It gets two lines on its stdin: the project (or `Bazhen`), and what is needed.
+
+```
+web
+A tool call needs your approval
+```
+
+A plugin to begin from, in `~/.config/bazhen/plugins/phone/`. Its `plugin.toml`:
+
+```toml
+api = "0.1"
+title = "Phone"
+
+[alerts]
+run = "send.sh"
+```
+
+And its `send.sh`. Put your service's address in, and name the fields as it does:
+
+```sh
+#!/bin/sh
+read -r project
+read -r what
+curl --fail --silent --show-error --max-time 8 --config "$HOME/.config/phone-key" \
+  --form-string "title=$project" --form-string "message=$what" \
+  https://push.example.com/send
+```
+
+The service's key belongs in no file of the plugin, as Bazhen will show you those. Put it in a file only you
+can read. Make the file first, so that nobody can read it at any moment:
+
+```sh
+mkdir -p ~/.config
+touch ~/.config/phone-key
+chmod 600 ~/.config/phone-key
+```
+
+Then open it in an editor and write one line, with your key and the header your service wants:
+
+```
+header = "Authorization: Bearer your-key"
+```
+
+Mark the script as a program with `chmod +x ~/.config/bazhen/plugins/phone/send.sh`, and test it. This sends a
+real message:
+
+```sh
+printf 'Bazhen\nThis is a test alert\n' | ~/.config/bazhen/plugins/phone/send.sh
+```
+
+Then press **Reload** in Settings, read the plugin there and confirm it. The next alert goes through it.
+
+- **One plugin sends:** the first by name of those you confirmed with `[alerts]`. Where there is none, the
+  [program](programs.md#an-alert-on-your-phone) named `notify` does, if you confirmed one. Confirming or
+  stopping a plugin counts from the next alert on.
+- **What it says** is only the project and the kind of request, never an agent's words, since it passes
+  through a service and shows on a locked phone.
+- **When it runs:** at once if no page is in sight, else as soon as none is, or after the request has
+  waited 5 minutes. Runs start at least a minute apart. What comes meanwhile goes in one alert, with the
+  number of requests. A request answered before then isn't in it.
+- **If it fails,** the request goes with the next run, by whoever sends then. After three failed runs Bazhen
+  gives that request up, and a notice in Needs you names the plugin and says how the last run ended.
+- **After a restart** the daemon alerts again for what opened in the last 10 minutes and is still open. A
+  Reload alerts nobody again.
 
 ## In config.toml
 

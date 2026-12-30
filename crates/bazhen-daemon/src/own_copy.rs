@@ -102,8 +102,8 @@ pub(crate) enum CopyError {
     Folder(#[from] UnsafePrivateDir),
 }
 
-/// What one run at a time holds.
-pub(crate) type Turn = tokio::sync::OwnedMutexGuard<()>;
+/// What one run at a time of one of the human's scripts holds.
+pub type Turn = tokio::sync::OwnedMutexGuard<()>;
 
 /// The copies in one folder, and whose turn it is to run.
 #[derive(Default)]
@@ -318,6 +318,16 @@ fn write(folder: &Path, meant: &Meant<'_>) -> std::io::Result<()> {
         set_mode(&in_folder(folder, below), meant.folder_mode())?;
     }
     Ok(())
+}
+
+/// How the run that `ended` failed, if it did, in words that hold nothing the script printed.
+pub(crate) fn failure(ended: &TryProgramResponse) -> Option<String> {
+    match (ended.exit_code, &ended.problem) {
+        (Some(0), None) => None,
+        (_, Some(problem)) => Some(problem.clone()),
+        (Some(code), None) => Some(format!("it exited with {code}")),
+        (None, None) => Some("how it ended isn't known".to_owned()),
+    }
 }
 
 /// How a run `ran`, given `limit`, ended.
