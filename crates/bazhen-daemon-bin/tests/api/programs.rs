@@ -5,10 +5,9 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::time::Duration;
 
 use bazhen_protocol::agents::{ActivityValue, StateSnapshot};
+use bazhen_protocol::approver::{SwitchApproverRequest, TryApproverResponse};
 use bazhen_protocol::notices::NoticeState;
-use bazhen_protocol::programs::{
-    ConfirmProgramRequest, ProgramOffer, SwitchApproverRequest, TryProgramResponse,
-};
+use bazhen_protocol::programs::{ConfirmProgramRequest, ProgramOffer};
 use bazhen_protocol::views::ViewResponse;
 use bazhen_testkit::fake_anthropic::FakeAnthropic;
 use serde::Serialize;
@@ -93,7 +92,7 @@ fn tried(daemon: &Daemon, pass: &str) -> Res<Result<String, u16>> {
     if reply.status != 200 {
         return Ok(Err(reply.status));
     }
-    Ok(Ok(reply.json::<TryProgramResponse>()?.stdout))
+    Ok(Ok(reply.json::<TryApproverResponse>()?.stdout))
 }
 
 /// The state the `programs` view gives each program, by name.

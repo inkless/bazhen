@@ -4,6 +4,7 @@ use super::*;
 use crate::config::NamedPrograms;
 use crate::in_force::InForce;
 use crate::testing::{TempDir, runtime};
+use bazhen_protocol::plugins::PLUGIN_TEXT_MAX;
 
 /// A daemon's programs over a store of their own, with a phone paired.
 struct Fixture {
@@ -113,12 +114,12 @@ impl Fixture {
         self.confirm(&self.offer().unwrap().digest).unwrap();
     }
 
-    fn try_now(&self) -> Result<TryProgramResponse, ProgramError> {
+    fn try_now(&self) -> Result<TryApproverResponse, ProgramError> {
         self.rt
             .block_on(self.programs.try_now(&self.store, "notify".to_owned()))
     }
 
-    fn confirm_and_try(&self, name: &str) -> TryProgramResponse {
+    fn confirm_and_try(&self, name: &str) -> TryApproverResponse {
         let offer = self
             .rt
             .block_on(self.programs.offer(&self.store, name.to_owned()))
@@ -182,7 +183,7 @@ fn nothing_runs_until_a_device_confirms_it() {
     w.confirm(&offer.digest).unwrap();
     assert_eq!(
         w.try_now().unwrap(),
-        TryProgramResponse {
+        TryApproverResponse {
             exit_code: Some(0),
             problem: None,
             stdout: "one\n".to_owned(),
@@ -422,7 +423,7 @@ fn a_program_is_given_a_few_of_the_users_variables_and_no_input() {
     );
     assert_eq!(
         w.confirm_and_try("other"),
-        TryProgramResponse {
+        TryApproverResponse {
             exit_code: Some(3),
             problem: None,
             stdout: "/home/u C /c unset\n".to_owned(),
@@ -728,9 +729,9 @@ fn only_a_script_a_person_can_read_whole_can_be_confirmed() {
     }
     std::fs::write(w.file(), b"#!/bin/sh\n\xff").unwrap();
     assert_eq!(why(), "it isn't UTF-8 text");
-    w.write(&format!("#!{}", "x".repeat(PROGRAM_TEXT_MAX - 2)));
+    w.write(&format!("#!{}", "x".repeat(PLUGIN_TEXT_MAX - 2)));
     assert!(w.offer().is_ok());
-    w.write(&format!("#!{}", "x".repeat(PROGRAM_TEXT_MAX - 1)));
+    w.write(&format!("#!{}", "x".repeat(PLUGIN_TEXT_MAX - 1)));
     assert_eq!(why(), "it is over 65536 bytes");
     std::fs::remove_file(w.file()).unwrap();
     assert_eq!(why(), "can't read it: ENOENT");

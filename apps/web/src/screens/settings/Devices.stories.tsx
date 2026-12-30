@@ -2,7 +2,7 @@ import { Overlaid, Pressed, ShownOnce, type StoryMeta } from "@bazhen/web-ui/sto
 import type { ReactNode } from "react";
 import { COMPUTER, EXPIRED, devicesAnswer, pairedDevice } from "../../subjects/devices.fixture.ts";
 import { type Device, useDevices } from "../../subjects/devices.ts";
-import { refused } from "../../subjects/programs.fixture.ts";
+import { refused } from "../../subjects/subjects.fixture.ts";
 import { FakeApp } from "../app.fixture.tsx";
 import { Devices } from "./Devices.tsx";
 

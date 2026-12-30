@@ -8,23 +8,23 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use bazhen_client::{Unread, errno_name, read_regular};
-use bazhen_core::text::hidden;
+use bazhen_client::errno_name;
 use bazhen_host_guard::OUTPUT_MAX;
+use bazhen_protocol::approver::TryApproverResponse;
 use bazhen_protocol::ids::DeviceId;
-use bazhen_protocol::programs::{PROGRAM_TEXT_MAX, ProgramOffer, ProgramText, TryProgramResponse};
+use bazhen_protocol::programs::{ProgramOffer, ProgramText};
 use bazhen_store::Confirmation;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
 use crate::approver;
-pub(crate) use crate::config::holds_hidden;
 use crate::config::{NamedProgram, under_home};
 use crate::devices::sha256_hex;
 use crate::env::Env;
 use crate::in_force::Live;
 use crate::own_copy::{Copies, CopyFile, Meant, Turn};
 use crate::paired::NotPaired;
+use crate::plugins::read_shown;
 use crate::writer::Writer;
 
 /// Why a program wasn't offered, confirmed, stopped or run.
@@ -138,26 +138,6 @@ fn read_text(path: &Path) -> Result<String, String> {
         Ok(text)
     } else {
         Err("it doesn't start with #! and what runs it".to_owned())
-    }
-}
-
-/// The text of the file at `path`, or why it can't be confirmed: a person must be able to read all
-/// of it.
-pub(crate) fn read_shown(path: &Path) -> Result<String, String> {
-    let bytes = read_regular(path, PROGRAM_TEXT_MAX as u64).map_err(|unread| match unread {
-        Unread::NotAFile => "it isn't a regular file".to_owned(),
-        Unread::TooLarge { max } => format!("it is over {max} bytes"),
-        Unread::Io(err) => format!("can't read it: {}", errno_name(&err)),
-    })?;
-    let text = String::from_utf8(bytes).map_err(|_| "it isn't UTF-8 text".to_owned())?;
-    let found = (1..)
-        .zip(text.split('\n'))
-        .find_map(|(at, line): (u32, _)| {
-            Some((at, line.chars().find(|&c| hidden(c) && c != '\t')?))
-        });
-    match found {
-        Some((at, c)) => Err(format!("line {at} {}", holds_hidden(c))),
-        None => Ok(text),
     }
 }
 
@@ -369,7 +349,7 @@ impl Programs {
         self: &Arc<Self>,
         store: &Writer,
         name: String,
-    ) -> Result<TryProgramResponse, ProgramError> {
+    ) -> Result<TryApproverResponse, ProgramError> {
         let turn = self
             .copies
             .turn(&name)
@@ -403,7 +383,7 @@ impl Programs {
         name: &str,
         words: &str,
         _turn: Turn,
-    ) -> Result<TryProgramResponse, ProgramError> {
+    ) -> Result<TryApproverResponse, ProgramError> {
         self.run(store, name.to_owned(), words.as_bytes()).await
     }
 
@@ -414,7 +394,7 @@ impl Programs {
         store: &Writer,
         name: String,
         input: &[u8],
-    ) -> Result<TryProgramResponse, ProgramError> {
+    ) -> Result<TryApproverResponse, ProgramError> {
         let confirmed = self
             .in_force(store, name.clone())
             .await?

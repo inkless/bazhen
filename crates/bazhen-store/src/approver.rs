@@ -1,10 +1,11 @@
 //! The automatic approver's switch.
 
 use bazhen_protocol::ids::DeviceId;
+use bazhen_protocol::notices::PROGRAM_FAILED;
 use rusqlite::OptionalExtension as _;
 
 use crate::events::Reads;
-use crate::{ProgramError, Store};
+use crate::{AppendError, Store};
 
 /// The approver as it was switched on: once the switch was touched, on again is another.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -28,6 +29,17 @@ impl std::fmt::Debug for Because {
             .field("rules", &self.rules)
             .finish()
     }
+}
+
+/// Why the approver wasn't switched.
+#[derive(Debug, thiserror::Error)]
+pub enum SwitchError {
+    #[error("device {0} isn't paired")]
+    NotPaired(DeviceId),
+    #[error(transparent)]
+    Append(#[from] AppendError),
+    #[error(transparent)]
+    Sqlite(#[from] rusqlite::Error),
 }
 
 impl Reads<'_> {
@@ -62,15 +74,15 @@ impl Store {
     ///
     /// # Errors
     ///
-    /// [`ProgramError`]; nothing is recorded then.
-    pub fn switch_approver(&mut self, on_from: Option<&DeviceId>) -> Result<(), ProgramError> {
+    /// [`SwitchError`]; nothing is recorded then.
+    pub fn switch_approver(&mut self, on_from: Option<&DeviceId>) -> Result<(), SwitchError> {
         self.write_durable(|w| {
             if w.reads().approver_on()? == on_from.is_some() {
                 return Ok(());
             }
             if let Some(device) = on_from {
                 w.asked_changed(device, "The automatic approver is asked first, set")?
-                    .ok_or_else(|| ProgramError::NotPaired(device.clone()))?;
+                    .ok_or_else(|| SwitchError::NotPaired(device.clone()))?;
             }
             w.connection().execute(
                 "INSERT INTO approver_switch (is_on, at) VALUES (?, ?)",
@@ -78,6 +90,16 @@ impl Store {
             )?;
             Ok(())
         })
+    }
+
+    /// Opens a notice that the automatic approver fails, last as `how` says, so a request came to the
+    /// human, unless one of that is open; whether it opened one.
+    ///
+    /// # Errors
+    ///
+    /// [`AppendError`]; no notice is opened then.
+    pub fn approver_failed(&mut self, how: &str) -> Result<bool, AppendError> {
+        self.fails(PROGRAM_FAILED, "The automatic approver", how)
     }
 }
 
@@ -135,7 +157,7 @@ mod tests {
         store.revoke_device(phone.as_str()).unwrap();
         let revoked = store.switch_approver(Some(&phone));
         assert!(
-            matches!(&revoked, Err(ProgramError::NotPaired(device)) if *device == phone),
+            matches!(&revoked, Err(SwitchError::NotPaired(device)) if *device == phone),
             "{revoked:?}"
         );
         assert_eq!(

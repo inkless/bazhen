@@ -8,11 +8,12 @@ use std::cell::RefCell;
 use bazhen_core::text::hidden;
 use bazhen_harness::one_answer_model;
 use bazhen_protocol::agents::{COMPACT_WINDOW_TOKENS, HarnessId, NOTES_FOLDER_MAX_CHARS};
+use bazhen_protocol::approver::APPROVER;
 use bazhen_protocol::detach_keys::DetachKeys;
 use bazhen_protocol::names::{LAUNCHER_NAME_RULE, LauncherName, MODEL_NAME_RULE, ModelName};
-use bazhen_protocol::programs::{
-    APPROVER, PROGRAM_NAME_MAX, PROGRAM_SECONDS_DEFAULT, PROGRAM_SECONDS_MAX, PROGRAMS_MAX,
-    is_program_name,
+use bazhen_protocol::plugins::{
+    PLUGIN_NAME_MAX, PLUGIN_SECONDS_DEFAULT, PLUGIN_SECONDS_MAX, PLUGINS_WAITING_MAX,
+    is_plugin_name,
 };
 use bazhen_protocol::text::is_origin;
 use toml::de::{DeTable, DeValue};
@@ -517,7 +518,7 @@ fn absolute(value: &DeValue<'_>, path: &str) -> Checked<String> {
 pub(super) const PROGRAMS: &str = "programs";
 
 /// The longest path a program's or a plugin's entry may name, in bytes.
-const PROGRAM_FILE_MAX: usize = 1024;
+const PLUGIN_FOLDER_MAX: usize = 1024;
 
 /// `[programs]`, whatever it holds: an entry that can't be used is kept with why.
 fn programs(value: &DeValue<'_>) -> NamedPrograms {
@@ -529,7 +530,7 @@ fn programs(value: &DeValue<'_>) -> NamedPrograms {
     };
     let mut named: std::collections::BTreeMap<_, _> = entries
         .iter()
-        .filter(|(name, _)| is_program_name(name.get_ref()))
+        .filter(|(name, _)| is_plugin_name(name.get_ref()))
         .map(|(name, entry)| {
             (
                 name.get_ref().to_string(),
@@ -540,9 +541,9 @@ fn programs(value: &DeValue<'_>) -> NamedPrograms {
     let misnamed = entries.len() - named.len();
     let problems: Vec<String> = [
         (misnamed > 0).then(|| misnamed_of(misnamed)),
-        (named.len() > PROGRAMS_MAX).then(|| {
+        (named.len() > PLUGINS_WAITING_MAX).then(|| {
             format!(
-                "it names {} programs, and only the first {PROGRAMS_MAX} by name are read",
+                "it names {} programs, and only the first {PLUGINS_WAITING_MAX} by name are read",
                 named.len()
             )
         }),
@@ -551,7 +552,7 @@ fn programs(value: &DeValue<'_>) -> NamedPrograms {
     .flatten()
     .collect();
     let problem = (!problems.is_empty()).then(|| problems.join("; "));
-    while named.len() > PROGRAMS_MAX {
+    while named.len() > PLUGINS_WAITING_MAX {
         named.pop_last();
     }
     NamedPrograms { named, problem }
@@ -576,12 +577,12 @@ fn program(name: &str, entry: &DeValue<'_>) -> Result<NamedProgram, String> {
     }
     let file = users_path("file", entry.get("file").map(toml::Spanned::get_ref))?;
     let time_limit_seconds = match entry.get("time_limit_seconds").map(toml::Spanned::get_ref) {
-        None => PROGRAM_SECONDS_DEFAULT,
+        None => PLUGIN_SECONDS_DEFAULT,
         Some(value) => number(value)
-            .and_then(|n| bounded(n, 1, Some(i64::from(PROGRAM_SECONDS_MAX))).ok())
+            .and_then(|n| bounded(n, 1, Some(i64::from(PLUGIN_SECONDS_MAX))).ok())
             .and_then(|n| u32::try_from(n).ok())
             .ok_or_else(|| {
-                format!("its time_limit_seconds is a whole number from 1 to {PROGRAM_SECONDS_MAX}")
+                format!("its time_limit_seconds is a whole number from 1 to {PLUGIN_SECONDS_MAX}")
             })?,
     };
     Ok(NamedProgram {
@@ -595,7 +596,7 @@ fn users_path(key: &str, value: Option<&DeValue<'_>>) -> Result<String, String> 
     match value {
         Some(DeValue::String(path))
             if (path.starts_with('/') || path.starts_with("~/"))
-                && path.len() <= PROGRAM_FILE_MAX
+                && path.len() <= PLUGIN_FOLDER_MAX
                 && std::path::Path::new(path.as_ref()).file_name().is_some() =>
         {
             match path.chars().find(|&c| hidden(c)) {
@@ -619,7 +620,7 @@ fn plugins(value: &DeValue<'_>) -> NamedPlugins {
     };
     let named: std::collections::BTreeMap<_, _> = entries
         .iter()
-        .filter(|(name, _)| is_program_name(name.get_ref()))
+        .filter(|(name, _)| is_plugin_name(name.get_ref()))
         .map(|(name, entry)| (name.get_ref().to_string(), plugin(entry.get_ref())))
         .collect();
     let misnamed = entries.len() - named.len();
@@ -675,7 +676,7 @@ fn page_path(page: &DeValue<'_>) -> Result<String, String> {
 /// What is wrong with a table that has `misnamed` names no program or plugin can have.
 fn misnamed_of(misnamed: usize) -> String {
     format!(
-        "{misnamed} of its names can't be used: a name is 1 to {PROGRAM_NAME_MAX} of a-z, 0-9 and -"
+        "{misnamed} of its names can't be used: a name is 1 to {PLUGIN_NAME_MAX} of a-z, 0-9 and -"
     )
 }
 

@@ -3,6 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::PluginConfirmation;
 use crate::ids::DeviceId;
 
 /// The view of the programs.
@@ -97,27 +98,13 @@ pub struct ProgramRow {
     /// The confirmation in force, whose copy runs under this name; none when nothing does.
     #[cfg_attr(
         feature = "schema",
-        schemars(with = "crate::schema::Required<ProgramConfirmation>")
+        schemars(with = "crate::schema::Required<PluginConfirmation>")
     )]
-    pub confirmation: Option<ProgramConfirmation>,
+    pub confirmation: Option<PluginConfirmation>,
     /// Whether the text held as confirmed was changed in the daemon's database: it doesn't run
     /// until the program is confirmed again.
     #[serde(default)]
     pub altered: bool,
-}
-
-/// When a program was confirmed, and on which device.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(remote = "ProgramConfirmation", rename_all = "camelCase")]
-pub struct ProgramConfirmation {
-    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Timestamp"))]
-    pub at: String,
-    pub device_id: DeviceId,
-    /// The device's name then.
-    pub device_name: String,
-    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Timestamp"))]
-    pub device_paired_at: String,
 }
 
 /// A confirmation, or a stop.
@@ -144,6 +131,5 @@ crate::object::objects!(
     ProgramsFields,
     ProgramsLists,
     ProgramRow,
-    ProgramConfirmation,
     ProgramChangeRow,
 );

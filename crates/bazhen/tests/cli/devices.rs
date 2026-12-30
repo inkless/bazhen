@@ -2,7 +2,7 @@
 //! again from this shell, the devices paired with the daemon, paired, listed and revoked,
 //! and the approver switched off.
 
-use bazhen::bazhen_protocol::{daemon, notices, programs};
+use bazhen::bazhen_protocol::{approver, daemon, notices};
 use serde_json::{Value, json};
 
 use crate::support::fixtures::{AGENT, OTHER};
@@ -214,7 +214,7 @@ fn approver_off_switches_it_off_and_there_is_no_verb_to_switch_it_on() -> Res<()
     let s = Scene::new()?;
     let route = "POST /v1/approver";
     s.daemon
-        .answer::<programs::SwitchApproverResponse>(route, json!({}))?;
+        .answer::<approver::SwitchApproverResponse>(route, json!({}))?;
     let on = s.bazhen(&["approver", "on"])?;
     assert_eq!(
         (on.code, on.stderr.as_str(), s.daemon.calls(route).len()),

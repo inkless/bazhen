@@ -17,6 +17,9 @@ use bazhen_protocol::agents::{
     RenameAgentRequest, RespawnAgentRequest, RestartAgentRequest, SignalAgentRequest,
     StateSnapshot, Usage, UsageLimit,
 };
+use bazhen_protocol::approver::{
+    SwitchApproverRequest, SwitchApproverResponse, TryApproverResponse,
+};
 use bazhen_protocol::changes::AgentChangesResponse;
 use bazhen_protocol::computers::{
     ChangeComputerRequest, ComputersResponse, ConnectComputerRequest, NameComputerRequest,
@@ -53,10 +56,7 @@ use bazhen_protocol::notices::{
 };
 use bazhen_protocol::plugins::{ConfirmPluginRequest, PluginOffer};
 use bazhen_protocol::presets::{PresetsResponse, StartTextsResponse};
-use bazhen_protocol::programs::{
-    ConfirmProgramRequest, ProgramOffer, SwitchApproverRequest, SwitchApproverResponse,
-    TryProgramResponse,
-};
+use bazhen_protocol::programs::{ConfirmProgramRequest, ProgramOffer};
 use bazhen_protocol::remote::{ComputerPassRequest, RemoteLine};
 use bazhen_protocol::shells::{
     CloseShellRequest, OpenShellRequest, RenameShellRequest, RestartShellRequest,
@@ -432,7 +432,7 @@ const MESSAGES: &[(&str, RoundTrip)] = &[
     ),
     ("CloseUpdateResponse", round_trips::<CloseUpdateResponse>),
     ("ProgramOffer", round_trips::<ProgramOffer>),
-    ("TryProgramResponse", round_trips::<TryProgramResponse>),
+    ("TryApproverResponse", round_trips::<TryApproverResponse>),
     (
         "DismissNoticeRequest",
         round_trips_at_edge::<DismissNoticeRequest>,

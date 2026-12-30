@@ -3,9 +3,9 @@ import { act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ProgramOffer } from "../../subjects/programs.ts";
-import { fakeSubjects } from "../../subjects/subjects.fixture.ts";
+import { fakeSubjects, refused } from "../../subjects/subjects.fixture.ts";
 import { ProgramSheet } from "./ProgramSheet.tsx";
-import { programOffer, programText, refused } from "../../subjects/programs.fixture.ts";
+import { programOffer, programText } from "../../subjects/programs.fixture.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -50,7 +50,7 @@ const press = async (name: string) => {
   await settle();
 };
 const canConfirm = () => button("Confirm")?.disabled === false;
-const text = () => document.querySelector(".program-text")?.textContent;
+const text = () => document.querySelector(".shown-text")?.textContent;
 const alerts = () => [...document.querySelectorAll("[role=alert]")].map((el) => el.textContent);
 
 type Answers = Readonly<Record<string, () => unknown>>;
@@ -99,7 +99,7 @@ describe("the program sheet", () => {
 
   it("shows what changed first, and the whole file when asked", async () => {
     await open({ offer: () => CHANGED });
-    const lines = [...document.querySelectorAll<HTMLElement>(".program-line")].map(
+    const lines = [...document.querySelectorAll<HTMLElement>(".shown-line")].map(
       (line) => `${line.dataset["kind"]}:${line.lastElementChild?.textContent}`,
     );
     act(() =>
@@ -127,7 +127,7 @@ describe("the program sheet", () => {
 
   it("shows the whole text, and why it can't be compared, when what was confirmed was altered", async () => {
     await open({ offer: () => programOffer({ now: OLD, altered: true }) });
-    const said = document.querySelector(".program-sheet")?.textContent;
+    const said = document.querySelector(".read-sheet")?.textContent;
     expect([text(), button("Confirm") !== undefined]).toEqual([OLD.text, true]);
     expect(said).toContain("there is nothing to compare this with");
   });

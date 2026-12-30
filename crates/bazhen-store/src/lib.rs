@@ -30,6 +30,7 @@ mod mail_events;
 mod mailbox;
 mod migrations;
 mod needs;
+mod notices;
 mod owners;
 mod plugins;
 mod private;
@@ -66,7 +67,7 @@ pub use agent_snapshot::{AgentView, AttentionView, Evidence, Listener, OpenAtten
 pub use agents::{
     AgentLaunch, InFolder, LabelRefused, LiveTerminal, PinError, Rename, RenameError, UsedFolder,
 };
-pub use approver::{Approver, Because};
+pub use approver::{Approver, Because, SwitchError};
 pub use attention::{Asked, AttentionItem, AttentionKindSpec, Unanswered, mint as mint_attention};
 pub use away::{
     AwayChange, AwaySent, ComputerLink, Computers, Connected, Named, NewAway, OtherComputer, Taken,

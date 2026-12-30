@@ -8,7 +8,7 @@ import {
   useReloadConfig,
 } from "../../subjects/config.ts";
 import { DocsLink, FilePath } from "../presets/WhichFile.tsx";
-import { messageOf } from "./program-words.ts";
+import { messageOf } from "./words.ts";
 
 /** What came of the last Reload here: whether the file was applied, or why it wasn't asked. */
 type Reloaded = "pending" | { readonly applied: boolean } | { readonly why: string };

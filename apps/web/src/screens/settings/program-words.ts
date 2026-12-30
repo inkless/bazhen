@@ -1,9 +1,5 @@
-import type { ProgramRow, TryProgramResponse } from "../../subjects/programs.ts";
-
-const WHEN: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
-
-/** `at` in the browser's own language and time zone. */
-export const when = (at: string) => new Intl.DateTimeFormat(undefined, WHEN).format(new Date(at));
+import type { ProgramRow } from "../../subjects/programs.ts";
+import { when } from "./words.ts";
 
 /** What runs a script, by its `#!` line: `env` looks it up when it is a bare name. */
 function interpreterOf(text: string): string {
@@ -73,12 +69,3 @@ export function standing(program: ProgramRow): Standing {
   };
   return { ...words[state], runs };
 }
-
-/** How a try ended. */
-export function tried({ exitCode, problem }: TryProgramResponse): string {
-  if (problem !== null) return `The try failed: ${problem}.`;
-  return exitCode === 0 ? "It ran and ended well." : `It ran and ended with exit code ${exitCode}.`;
-}
-
-export const messageOf = (error: unknown) =>
-  error instanceof Error ? error.message : String(error);

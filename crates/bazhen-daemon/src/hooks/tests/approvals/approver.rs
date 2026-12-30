@@ -4,8 +4,8 @@
 
 use std::path::{Path, PathBuf};
 
+use bazhen_protocol::approver::TryApproverResponse;
 use bazhen_protocol::names::{LauncherName, ModelName};
-use bazhen_protocol::programs::TryProgramResponse;
 use bazhen_store::AttentionView;
 
 use super::*;
@@ -838,7 +838,7 @@ fn tries_claude_code_whether_it_is_on_or_off_and_says_how_it_failed() {
     assert_eq!(failed.exit_code, None);
 }
 
-async fn tried(f: &Fixture) -> TryProgramResponse {
+async fn tried(f: &Fixture) -> TryApproverResponse {
     crate::approver::tried(f.shared.own.as_ref().unwrap(), &f.shared.store).await
 }
 

@@ -2,8 +2,8 @@
 import { act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
-import { programRow, programsBody, refused } from "../../subjects/programs.fixture.ts";
-import { fakeSubjects } from "../../subjects/subjects.fixture.ts";
+import { programRow, programsBody } from "../../subjects/programs.fixture.ts";
+import { fakeSubjects, refused } from "../../subjects/subjects.fixture.ts";
 import { Programs } from "./Programs.tsx";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -74,7 +74,7 @@ const press = () => act(async () => toggle()?.click());
 /** What answers, as the approver's section heads it, and the button that tries it. */
 const around = () => toggle()?.closest("section");
 const headings = () =>
-  [...(around()?.querySelectorAll(".program h3") ?? [])].map((h) => h.textContent);
+  [...(around()?.querySelectorAll(".settings-entry h3") ?? [])].map((h) => h.textContent);
 const tryButton = () =>
   [...(around()?.querySelectorAll("button") ?? [])].find((b) => b.textContent === "Try");
 

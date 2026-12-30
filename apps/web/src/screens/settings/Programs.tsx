@@ -11,10 +11,10 @@ import {
 import { Approver } from "./Approver.tsx";
 import { Latest } from "./LatestChanges.tsx";
 import { ProgramSheet } from "./ProgramSheet.tsx";
-import { Refused, TryOutcome, useTry } from "./ProgramTry.tsx";
+import { Refused, TryOutcome, useTry } from "./Try.tsx";
 import { standing } from "./program-words.ts";
 import { useStop } from "./use-stop.ts";
-import "./programs.css";
+import "./parts.css";
 
 const NONE = {
   problem: null,
@@ -56,7 +56,7 @@ function Listed({ failed, problem, rows, changes }: ListedProps) {
   const isEmpty = rows.length === 0 && changes.length === 0;
   if (failed === null && problem === null && isEmpty) return null;
   return (
-    <section className="programs" aria-labelledby="programs-heading">
+    <section className="settings-part" aria-labelledby="programs-heading">
       <h2 ref={heading} id="programs-heading" tabIndex={-1}>
         Programs
       </h2>
@@ -72,7 +72,7 @@ function Listed({ failed, problem, rows, changes }: ListedProps) {
         </p>
       )}
       {rows.length > 0 && (
-        <ul className="programs-list">
+        <ul className="settings-list">
           {rows.map((program) => (
             <Program key={program.id} program={program} heading={heading} />
           ))}
@@ -105,9 +105,9 @@ function Program({ program, heading }: ProgramProps) {
   );
 
   return (
-    <li className="program" data-waits={waits(program)}>
+    <li className="settings-entry" data-waits={waits(program)}>
       <h3>{name}</h3>
-      <p className="program-said">{said}</p>
+      <p className="settings-said">{said}</p>
       {file !== null && (
         <p>
           <code>{file}</code>

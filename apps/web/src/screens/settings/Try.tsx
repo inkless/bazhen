@@ -1,13 +1,13 @@
 import { useScrollFocus } from "@bazhen/web-ui/scroll-focus.ts";
 import { useState } from "react";
-import type { TryProgramResponse } from "../../subjects/programs.ts";
-import { messageOf, tried } from "./program-words.ts";
+import type { TryApproverResponse } from "../../subjects/needs-you.ts";
+import { messageOf, tried } from "./words.ts";
 
 /** What came of the last Try. */
-type Tried = "pending" | { readonly why: string } | { readonly ran: TryProgramResponse };
+type Tried = "pending" | { readonly why: string } | { readonly ran: TryApproverResponse };
 
 /** Tries by `tryNow`, once a press. */
-export function useTry(tryNow: () => Promise<TryProgramResponse>) {
+export function useTry(tryNow: () => Promise<TryApproverResponse>) {
   const [run, setRun] = useState<Tried | null>(null);
   const start = () => {
     setRun("pending");
@@ -52,8 +52,8 @@ function Output({ label, text }: { readonly label: string; readonly text: string
   const scroll = useScrollFocus();
   if (text === "") return null;
   return (
-    <div className="program-output" role="group" aria-label={label} {...scroll}>
-      <pre className="program-text">{text}</pre>
+    <div className="try-output" role="group" aria-label={label} {...scroll}>
+      <pre className="shown-text">{text}</pre>
     </div>
   );
 }

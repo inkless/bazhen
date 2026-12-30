@@ -6,9 +6,10 @@ import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
 import { useEffect, useRef, useState } from "react";
 import { type ProgramOffer, useProgramActions } from "../../subjects/programs.ts";
 import { refusalOf } from "../../subjects/refusal.ts";
-import { covered, messageOf } from "./program-words.ts";
+import { covered } from "./program-words.ts";
+import { messageOf } from "./words.ts";
 import { Changes, Fact, seconds, useSeen } from "./ReadText.tsx";
-import "./programs.css";
+import "./parts.css";
 
 const VIEWS = [
   { id: "changes", label: "Changes" },
@@ -124,7 +125,7 @@ function Offered({ offer, changed, onChanged, onConfirmed }: OfferedProps) {
     problem ??
     (changed && !seen ? "The file changed while you were reading. Read it again." : null);
   return (
-    <div className="program-sheet">
+    <div className="read-sheet">
       <AboutProgram offer={offer} isNew={isNew} />
       {altered && (
         <p>
@@ -147,11 +148,11 @@ function Offered({ offer, changed, onChanged, onConfirmed }: OfferedProps) {
       {textChanged && view === "changes" ? (
         <Changes before={confirmed.text} after={now.text} />
       ) : (
-        <pre className="program-text">{now.text}</pre>
+        <pre className="shown-text">{now.text}</pre>
       )}
       <div ref={end} />
       {isNew && (
-        <div ref={foot} className="program-foot">
+        <div ref={foot} className="read-foot">
           {said === null ? (
             <p>{seen ? "" : "Read to the end to confirm it."}</p>
           ) : (

@@ -15,6 +15,7 @@ use crate::agents::{
     PinAgentRequest, RelaunchAgentRequest, RemoteSessionsResponse, RenameAgentRequest,
     RespawnAgentRequest, RestartAgentRequest, SignalAgentRequest, StateSnapshot,
 };
+use crate::approver::{SwitchApproverRequest, SwitchApproverResponse, TryApproverResponse};
 use crate::changes::AgentChangesResponse;
 use crate::computers::{
     ChangeComputerRequest, ComputersResponse, ConnectComputerRequest, NameComputerRequest,
@@ -41,10 +42,7 @@ use crate::notices::{
 };
 use crate::plugins::{ConfirmPluginRequest, PluginOffer};
 use crate::presets::{AgentColor, AgentIcon, PresetsResponse, StartTextsResponse};
-use crate::programs::{
-    ConfirmProgramRequest, ProgramOffer, SwitchApproverRequest, SwitchApproverResponse,
-    TryProgramResponse,
-};
+use crate::programs::{ConfirmProgramRequest, ProgramOffer};
 use crate::remote::{ComputerPassRequest, RemoteLine};
 use crate::shells::{
     CloseShellRequest, OpenShellRequest, RenameShellRequest, RestartShellRequest,
@@ -238,7 +236,7 @@ fn settings_messages(generator: &mut SchemaGenerator) -> [Schema; 14] {
         generator.subschema_for::<ProgramOffer>(),
         generator.subschema_for::<ConfirmPluginRequest>(),
         generator.subschema_for::<PluginOffer>(),
-        generator.subschema_for::<TryProgramResponse>(),
+        generator.subschema_for::<TryApproverResponse>(),
     ]
 }
 

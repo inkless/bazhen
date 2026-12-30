@@ -169,7 +169,7 @@ function Standing({ row, name, inApp, calledThere }: StandingProps) {
   return (
     <>
       {(stands !== null || waits !== null) && (
-        <p className="program-said">{[stands, waits].filter((part) => part !== null).join(" ")}</p>
+        <p className="settings-said">{[stands, waits].filter((part) => part !== null).join(" ")}</p>
       )}
       <Help row={row} inApp={inApp} calledThere={calledThere} />
       {row.said !== null && (

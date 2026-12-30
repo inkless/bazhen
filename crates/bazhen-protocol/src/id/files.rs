@@ -1363,6 +1363,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/PluginChanged.json"),
     ),
     (
+        "PluginConfirmation.json",
+        include_str!("../../../../packages/protocol/schema/PluginConfirmation.json"),
+    ),
+    (
         "PluginContents.json",
         include_str!("../../../../packages/protocol/schema/PluginContents.json"),
     ),
@@ -1449,10 +1453,6 @@ pub(super) const FILES: &[(&str, &str)] = &[
     (
         "ProgramChangeRow.json",
         include_str!("../../../../packages/protocol/schema/ProgramChangeRow.json"),
-    ),
-    (
-        "ProgramConfirmation.json",
-        include_str!("../../../../packages/protocol/schema/ProgramConfirmation.json"),
     ),
     (
         "ProgramOffer.json",
@@ -2155,8 +2155,8 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/ToolCalls.json"),
     ),
     (
-        "TryProgramResponse.json",
-        include_str!("../../../../packages/protocol/schema/TryProgramResponse.json"),
+        "TryApproverResponse.json",
+        include_str!("../../../../packages/protocol/schema/TryApproverResponse.json"),
     ),
     (
         "TuiTheme.json",

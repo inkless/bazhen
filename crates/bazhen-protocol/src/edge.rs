@@ -17,6 +17,7 @@ use crate::agents::{
     RenameAgentRequest, RespawnAgentRequest, RestartAgentRequest, SignalAgentRequest,
     is_remote_session,
 };
+use crate::approver::SwitchApproverRequest;
 use crate::away::computer_name;
 use crate::computers::{ChangeComputerRequest, ConnectComputerRequest, NameComputerRequest};
 use crate::daemon::{COMPUTER_NAME_MAX, EnvRefreshRequest};
@@ -31,7 +32,7 @@ use crate::mail_events::ApprovalDecision;
 use crate::names::NameOrNone;
 use crate::notices::{DEVICE_NAME_MAX, DismissNoticeRequest, PAIRING_CODE_TYPED_MAX, PairRequest};
 use crate::plugins::ConfirmPluginRequest;
-use crate::programs::{ConfirmProgramRequest, SwitchApproverRequest, is_digest};
+use crate::programs::ConfirmProgramRequest;
 use crate::remote::{ComputerPassRequest, is_app_id, is_destination};
 use crate::shells::{
     CloseShellRequest, OpenShellRequest, RenameShellRequest, RestartShellRequest,
@@ -264,6 +265,15 @@ pub const LAUNCH_CWD_RULE: &str = "launch.cwd is a path";
 /// The rule an escalation's summary holds to, as a refusal names it. Its handler refuses one that is
 /// too long, as it says how long it is.
 pub const ESCALATION_SUMMARY_RULE: &str = "summary says something once trimmed";
+
+/// Whether `digest` is written as an offer's is: SHA-256 in lowercase hex.
+#[must_use]
+pub fn is_digest(digest: &str) -> bool {
+    digest.len() == 64
+        && digest
+            .bytes()
+            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
 
 /// Whether `key` is an idempotency key: 1 to 200 code points, not starting with
 /// [`LAYER_KEY_PREFIX`].

@@ -2,7 +2,7 @@ import { Button } from "@bazhen/web-ui/Button.tsx";
 import { type ApproverState, useTryApprover } from "../../subjects/needs-you.ts";
 import { harnessName } from "../agent/agent.ts";
 import { ApproverSwitch } from "./ApproverSwitch.tsx";
-import { TryOutcome, useTry } from "./ProgramTry.tsx";
+import { TryOutcome, useTry } from "./Try.tsx";
 
 const BY = { bazhen_rules: "by Bazhen's rules", user_rules: "by your approver.md" };
 
@@ -17,13 +17,13 @@ export function Approver({
 }) {
   const { by } = approver;
   return (
-    <section className="programs" aria-labelledby="approver-heading">
+    <section className="settings-part" aria-labelledby="approver-heading">
       <h2 id="approver-heading">Approver</h2>
       <p>
         Asked about each permission request before you are. Its yes or no is your answer, and
         anything else comes to you.
       </p>
-      <div className="program-setting">
+      <div className="settings-choice">
         <ApproverSwitch approver={approver} />
         {by !== null && <Rules by={by} approver={approver} rules={rules} />}
       </div>
@@ -44,7 +44,7 @@ function Rules({
   const trial = useTry(useTryApprover());
   const name = `${harnessName(harness)}, ${BY[by]}`;
   return (
-    <div className="program">
+    <div className="settings-entry">
       <h3>{name}</h3>
       {problem !== null && (
         <p role="alert" className="settings-problem">

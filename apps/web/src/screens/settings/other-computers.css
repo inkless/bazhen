@@ -31,6 +31,6 @@ ol > .project-order-row > .computer-messages {
 }
 
 /* A list of its own stands apart from the one before. */
-.programs > .project-order ~ h3 {
+.settings-part > .project-order ~ h3 {
   margin-block-start: var(--space-12);
 }

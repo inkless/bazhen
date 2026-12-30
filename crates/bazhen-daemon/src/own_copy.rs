@@ -16,7 +16,8 @@ use std::time::Duration;
 
 use bazhen_client::{errno_name, read_regular};
 use bazhen_host_guard::{Ended, Ran, run_fed};
-use bazhen_protocol::programs::{PROGRAM_TEXT_MAX, TryProgramResponse};
+use bazhen_protocol::approver::TryApproverResponse;
+use bazhen_protocol::plugins::PLUGIN_TEXT_MAX;
 use tokio::process::Command;
 
 use crate::env::Env;
@@ -155,7 +156,7 @@ impl Copies {
         limit: Duration,
         kept: usize,
         ready: impl Fn() -> F,
-    ) -> Result<TryProgramResponse, E> {
+    ) -> Result<TryApproverResponse, E> {
         let start = |program: PathBuf| {
             let mut command = Command::new(program);
             // Not the copy's folder: what a run wrote there would go at the next one's start.
@@ -221,7 +222,7 @@ impl Copies {
             && meant.files.iter().all(|file| {
                 let path = folder.join(file.path);
                 own(&path, Metadata::is_file).is_some_and(|meta| mode(&meta) == file.mode())
-                    && read_regular(&path, PROGRAM_TEXT_MAX as u64)
+                    && read_regular(&path, PLUGIN_TEXT_MAX as u64)
                         .is_ok_and(|bytes| bytes == file.text.as_bytes())
             })
     }
@@ -321,7 +322,7 @@ fn write(folder: &Path, meant: &Meant<'_>) -> std::io::Result<()> {
 }
 
 /// How the run that `ended` failed, if it did, in words that hold nothing the script printed.
-pub(crate) fn failure(ended: &TryProgramResponse) -> Option<String> {
+pub(crate) fn failure(ended: &TryApproverResponse) -> Option<String> {
     match (ended.exit_code, &ended.problem) {
         (Some(0), None) => None,
         (_, Some(problem)) => Some(problem.clone()),
@@ -331,12 +332,12 @@ pub(crate) fn failure(ended: &TryProgramResponse) -> Option<String> {
 }
 
 /// How a run `ran`, given `limit`, ended.
-fn answer(limit: Duration, ran: Result<Ran, bazhen_host_guard::Error>) -> TryProgramResponse {
+fn answer(limit: Duration, ran: Result<Ran, bazhen_host_guard::Error>) -> TryApproverResponse {
     let past = format!("it didn't end within {} seconds", limit.as_secs());
     let ran = match ran {
         Ok(ran) => ran,
         Err(err) => {
-            return TryProgramResponse {
+            return TryApproverResponse {
                 exit_code: None,
                 problem: Some(format!("{past}, and couldn't be ended: {err}")),
                 stdout: String::new(),
@@ -360,7 +361,7 @@ fn answer(limit: Duration, ran: Result<Ran, bazhen_host_guard::Error>) -> TryPro
             Some(format!("it couldn't be waited for: {}", errno_name(&err))),
         ),
     };
-    TryProgramResponse {
+    TryApproverResponse {
         exit_code,
         problem,
         stdout,

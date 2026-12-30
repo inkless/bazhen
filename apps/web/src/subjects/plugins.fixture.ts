@@ -1,5 +1,13 @@
 import type { PluginChangeRow, PluginContents, PluginOffer, PluginRow } from "./plugins.ts";
-import { CONFIRMATION } from "./programs.fixture.ts";
+import { wireId } from "./subjects.fixture.ts";
+
+const DEVICE = {
+  deviceId: wireId("dev", 1),
+  deviceName: "Phone",
+  devicePairedAt: "2026-12-20T10:00:00.000Z",
+};
+
+export const CONFIRMATION = { at: "2026-12-23T10:00:00.000Z", ...DEVICE };
 
 const FOLDER = "/home/me/.config/bazhen/plugins/tickets";
 

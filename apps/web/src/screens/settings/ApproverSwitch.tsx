@@ -2,7 +2,7 @@ import { Switch } from "@bazhen/web-ui/Switch.tsx";
 import { useState } from "react";
 import { type ApproverState, useSwitchApprover } from "../../subjects/needs-you.ts";
 import { refusalOf } from "../../subjects/refusal.ts";
-import { messageOf } from "./program-words.ts";
+import { messageOf } from "./words.ts";
 
 /** A press that failed: what it asked for, and the error it failed with. */
 interface Failure {

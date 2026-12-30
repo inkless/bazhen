@@ -36,7 +36,7 @@ const Over = ({ projects }: { projects: readonly Listed[] }) => (
   <FakeApp answer={refuse} serve={() => ({ body: rowsBody(projects) })}>
     <NewProjectContext value={() => undefined}>
       <Overlaid>
-        <ShownOnce selector=".programs">
+        <ShownOnce selector=".settings-part">
           <div className="settings-body">
             <ProjectOrder />
           </div>

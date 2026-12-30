@@ -11,10 +11,10 @@ use std::time::Duration;
 
 use bazhen_core::text::hidden;
 use bazhen_harness::ToolInput;
+use bazhen_protocol::approver::TryApproverResponse;
 use bazhen_protocol::ids::{AgentId, AttentionId};
 use bazhen_protocol::mail::{ApprovalDetail, ApprovalDetailField, AskedQuestion, AttentionKind};
 use bazhen_protocol::mail_events::ApprovalDecision;
-use bazhen_protocol::programs::TryProgramResponse;
 use bazhen_protocol::views::ApproverBy;
 use bazhen_store::{AppendError, Approver, Asked, Because, Store, Writer as StoreWriter};
 use serde_json::{Value, json};
@@ -92,9 +92,9 @@ pub(crate) fn shown(own: Option<&Arc<Own>>) -> (Option<ApproverBy>, Option<Strin
 }
 
 /// Asks it about the sample, switched on or not: a real call of the model.
-pub(crate) async fn tried(own: &Arc<Own>, store: &Writer) -> TryProgramResponse {
+pub(crate) async fn tried(own: &Arc<Own>, store: &Writer) -> TryApproverResponse {
     match own.ask(store, &sample()).await {
-        Ok(Some(answered)) => TryProgramResponse {
+        Ok(Some(answered)) => TryApproverResponse {
             exit_code: Some(0),
             problem: None,
             stdout: answered.text,
@@ -107,8 +107,8 @@ pub(crate) async fn tried(own: &Arc<Own>, store: &Writer) -> TryProgramResponse 
     }
 }
 
-const fn unanswered(problem: String) -> TryProgramResponse {
-    TryProgramResponse {
+const fn unanswered(problem: String) -> TryApproverResponse {
+    TryApproverResponse {
         exit_code: None,
         problem: Some(problem),
         stdout: String::new(),

@@ -20,8 +20,8 @@ import { EditProject } from "./EditProject.tsx";
 import { FolderLine } from "./FolderLine.tsx";
 import { type Move, orderAfter, toPlace } from "./moves.ts";
 import { OrderList } from "./OrderList.tsx";
-import { messageOf } from "./program-words.ts";
-import "./programs.css";
+import { messageOf } from "./words.ts";
+import "./parts.css";
 
 /** The project whose window is open, or was last; `opening` tells one opening from the next. */
 interface Editing {
@@ -54,7 +54,7 @@ export function ProjectOrder() {
   const isReordering = wantsOrder && hasProject;
   const close = () => setEditing((now) => now && { ...now, isOpen: false });
   return (
-    <section className="programs" aria-labelledby="projects-heading">
+    <section className="settings-part" aria-labelledby="projects-heading">
       <div className="project-order-head">
         <h2 ref={heading} id="projects-heading" tabIndex={-1}>
           Projects

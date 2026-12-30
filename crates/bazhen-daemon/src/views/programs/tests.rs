@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use bazhen_protocol::views::{
-    ProgramConfirmation, ProgramPart, ProgramRow, ProgramState, ProgramsView,
+    PluginConfirmation, ProgramPart, ProgramRow, ProgramState, ProgramsView,
 };
 use bazhen_store::{Confirmation, NewDevice, Store};
 
@@ -122,7 +122,7 @@ fn says_of_each_program_whether_it_waits_to_be_confirmed_and_whether_a_copy_runs
             .changes
             .iter()
             .find(|change| change.name == name)?;
-        Some(ProgramConfirmation {
+        Some(PluginConfirmation {
             at: change.at.clone(),
             device_id: change.device_id.clone(),
             device_name: "Phone".to_owned(),

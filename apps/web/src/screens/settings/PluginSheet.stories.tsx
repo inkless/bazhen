@@ -16,7 +16,7 @@ function Open({ offer }: { offer: PluginOffer }) {
   const [isOpen, setOpen] = useState(true);
   return (
     <FakeApp answer={() => offer}>
-      <ShownOnce selector=".program-sheet[aria-busy=false]">
+      <ShownOnce selector=".read-sheet[aria-busy=false]">
         <Overlaid>
           <PluginSheet
             name={offer.name}

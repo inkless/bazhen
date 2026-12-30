@@ -1,13 +1,5 @@
+import { CONFIRMATION } from "./plugins.fixture.ts";
 import type { ProgramChangeRow, ProgramOffer, ProgramRow } from "./programs.ts";
-import { wireId } from "./subjects.fixture.ts";
-
-const DEVICE = {
-  deviceId: wireId("dev", 1),
-  deviceName: "Phone",
-  devicePairedAt: "2026-12-20T10:00:00.000Z",
-};
-
-export const CONFIRMATION = { at: "2026-12-23T10:00:00.000Z", ...DEVICE };
 
 export const programRow = (more: Partial<ProgramRow> = {}): ProgramRow => ({
   id: "notify",
@@ -54,7 +46,3 @@ export const programsBody = (
   fields: { problem, approverFile: "~/.config/bazhen/prompts/approver.md" },
   lists: { programs: programs.map((row) => ({ ...row })), changes: changes.map((c) => ({ ...c })) },
 });
-
-/** What the client throws when the daemon refuses with `code`. */
-export const refused = (code: string, message: string) =>
-  Object.assign(new Error(message), { problem: { code, message, retryable: false } });

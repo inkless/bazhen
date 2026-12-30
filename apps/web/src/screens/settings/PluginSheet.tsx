@@ -14,10 +14,10 @@ import {
   type ReadFile,
 } from "./plugin-words.ts";
 import { isPastComparing } from "./line-diff.ts";
-import { messageOf } from "./program-words.ts";
+import { messageOf } from "./words.ts";
 import { Changes, Fact, useSeen } from "./ReadText.tsx";
 import "./plugins.css";
-import "./programs.css";
+import "./parts.css";
 
 export interface PluginSheetProps {
   readonly name: string;
@@ -125,7 +125,7 @@ function Offered({ offer, changed, onChanged, onConfirmed }: OfferedProps) {
   const drawn = useDrawn(toRead.length);
   const isDrawn = drawn === toRead.length;
   return (
-    <div ref={top} className="program-sheet" aria-busy={!isDrawn}>
+    <div ref={top} className="read-sheet" aria-busy={!isDrawn}>
       <AboutPlugin offer={offer} isNew={isNew} />
       <p>{filesSaid(toRead, now, confirmed === null || !isNew)}</p>
       {toRead.slice(0, drawn).map((file) => (
@@ -199,7 +199,7 @@ function Confirming(props: ConfirmingProps) {
   return (
     <>
       {isDrawn && <div ref={end} />}
-      <div ref={foot} className="program-foot">
+      <div ref={foot} className="read-foot">
         {said === null ? (
           <p>{seen ? "" : "Read to the end to confirm it."}</p>
         ) : (
@@ -278,7 +278,7 @@ function Compared({ before, after }: { readonly before: string; readonly after: 
   return (
     <>
       <p>Too much changed to show it line by line. This is all it holds now:</p>
-      <pre className="program-text">{after}</pre>
+      <pre className="shown-text">{after}</pre>
     </>
   );
 }
@@ -294,7 +294,7 @@ const FileRead = memo(function FileRead({ file }: { readonly file: ReadFile }) {
       </h3>
       {file.kind === "changed" && <Compared before={file.was.text} after={file.now.text} />}
       {(file.kind === "whole" || file.kind === "new") && (
-        <pre className="program-text">{file.now.text}</pre>
+        <pre className="shown-text">{file.now.text}</pre>
       )}
     </section>
   );

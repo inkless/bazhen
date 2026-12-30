@@ -5,6 +5,7 @@
 use std::cmp::Reverse;
 
 use bazhen_core::text::{fit_inputs, inputs_width};
+use bazhen_protocol::approver::APPROVER;
 use bazhen_protocol::ids::{AgentId, AttentionId};
 use bazhen_protocol::mail::{
     ApprovalDetail, ApprovalDetailField, ApprovalFiles, AttentionAction, AttentionCloseReason,
@@ -15,7 +16,6 @@ use bazhen_protocol::notices::{
     ASKED_CHANGED, NoticeCloseReason, NoticeCloser, PLUGIN_CONFIRMED, PLUGIN_FAILED,
     PLUGIN_STOPPED, PROGRAM_CONFIRMED, PROGRAM_FAILED, PROGRAM_STOPPED,
 };
-use bazhen_protocol::programs::APPROVER;
 use bazhen_protocol::views::{
     AgentPlace, CLOSED_MAX, CLOSED_SUMMARY_MAX_BYTES, DETAIL_COMMAND_MAX_BYTES,
     DETAIL_INPUT_MIN_BYTES, DETAIL_PATH_MAX_BYTES, DETAIL_SAYS_MAX_BYTES, DETAIL_TOOL_MAX_BYTES,

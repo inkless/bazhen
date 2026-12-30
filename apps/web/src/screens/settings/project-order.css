@@ -12,7 +12,7 @@
   gap: var(--space-8);
 }
 
-.programs > .project-order {
+.settings-part > .project-order {
   margin: var(--space-4) 0 0;
   padding: 0;
   border: var(--stroke-hairline) solid var(--color-border);

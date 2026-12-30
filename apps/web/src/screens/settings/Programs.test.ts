@@ -3,15 +3,10 @@ import type { ViewBody } from "@bazhen/protocol/web";
 import { act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
-import { fakeSubjects } from "../../subjects/subjects.fixture.ts";
+import { fakeSubjects, refused } from "../../subjects/subjects.fixture.ts";
 import { Programs } from "./Programs.tsx";
-import {
-  CONFIRMATION,
-  changeRow,
-  programRow,
-  programsBody,
-  refused,
-} from "../../subjects/programs.fixture.ts";
+import { CONFIRMATION } from "../../subjects/plugins.fixture.ts";
+import { changeRow, programRow, programsBody } from "../../subjects/programs.fixture.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -64,7 +59,7 @@ describe("the programs in Settings", () => {
 
   it("stays while a confirmation is on record, though no program is named", async () => {
     await open(programsBody([], [changeRow({ stopped: true })]));
-    expect(document.querySelector(".programs-changes")?.textContent).toContain(
+    expect(document.querySelector(".settings-changes")?.textContent).toContain(
       "notify stopped on Phone",
     );
   });
@@ -164,11 +159,11 @@ describe("the programs in Settings", () => {
     const answers = new Map([["/v1/programs/notify/try", ran]]);
     await open(programsBody([confirmed]), (path) => answers.get(path));
     await press("Try, notify");
-    const shown = document.querySelector(".program-output")?.textContent;
+    const shown = document.querySelector(".try-output")?.textContent;
     await press("Stop, notify");
     expect([
       shown,
-      document.querySelector(".program-output"),
+      document.querySelector(".try-output"),
       document.querySelector('[role="status"]')?.textContent,
     ]).toEqual(["one\n", null, ""]);
   });

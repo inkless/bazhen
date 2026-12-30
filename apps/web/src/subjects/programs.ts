@@ -3,7 +3,7 @@ import {
   ProgramOffer,
   ProgramRow,
   ProgramsFields,
-  TryProgramResponse,
+  TryApproverResponse,
   type ViewBody,
 } from "@bazhen/protocol/web";
 import { useCallback, useMemo } from "react";
@@ -12,7 +12,7 @@ import { useStores, useView } from "../store/hooks.ts";
 import { viewRef } from "../store/views.ts";
 import { fieldsReader, rowReader } from "./rows.ts";
 
-export type { ProgramChangeRow, ProgramOffer, ProgramRow, TryProgramResponse };
+export type { ProgramChangeRow, ProgramOffer, ProgramRow, TryApproverResponse };
 
 /** The programs config.toml names or a device confirmed, as the daemon serves them. */
 export interface Programs {
@@ -60,7 +60,7 @@ export interface ProgramActions {
   readonly confirm: (name: string, digest: string) => Promise<void>;
   readonly stop: (name: string) => Promise<void>;
   /** Runs what is confirmed once, and answers when it has ended. */
-  readonly tryNow: (name: string) => Promise<TryProgramResponse>;
+  readonly tryNow: (name: string) => Promise<TryApproverResponse>;
 }
 
 /** The daemon answers a confirmation or a stop with no body. */
@@ -75,7 +75,7 @@ export function useProgramActions(): ProgramActions {
       confirm: (name, digest) =>
         client.act(path(name, "confirm"), { digest }, client.newKey(), nothing),
       stop: (name) => client.act(path(name, "stop"), {}, client.newKey(), nothing),
-      tryNow: (name) => client.act(path(name, "try"), {}, client.newKey(), TryProgramResponse),
+      tryNow: (name) => client.act(path(name, "try"), {}, client.newKey(), TryApproverResponse),
     };
   }, [client]);
 }

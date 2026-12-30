@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use bazhen_client::errno_name;
-use bazhen_protocol::programs::{PROGRAM_NAME_MAX, PROGRAMS_MAX, is_program_name};
+use bazhen_protocol::plugins::{PLUGIN_NAME_MAX, PLUGINS_WAITING_MAX, is_plugin_name};
 use bazhen_protocol::views::PluginRun;
 use bazhen_store::ConfirmedPlugin;
 use tokio::sync::{Notify, oneshot};
@@ -30,6 +30,7 @@ use crate::nudge::Nudge;
 use crate::own_copy::Copies;
 use crate::writer::Writer;
 pub(crate) use confirm::PluginError;
+pub(crate) use folder::read_shown;
 use folder::{ABOUT, Plugin, fingerprint};
 use toml::{Part, parse};
 
@@ -38,7 +39,7 @@ pub(crate) use crate::config::PLUGINS_FOLDER as FOLDER;
 /// What one reading of every plugin's folder found.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Found {
-    /// By name: the first [`PROGRAMS_MAX`] that were never confirmed, and each that was.
+    /// By name: the first [`PLUGINS_WAITING_MAX`] that were never confirmed, and each that was.
     plugins: BTreeMap<String, Entry>,
     /// How many more there are that were never confirmed.
     more: usize,
@@ -80,7 +81,7 @@ fn names_in(dir: &Path) -> (BTreeSet<String>, Option<String>) {
         if name.starts_with('.') || entry.path().is_file() {
             continue;
         }
-        if is_program_name(&name) {
+        if is_plugin_name(&name) {
             names.insert(name.into_owned());
         } else if entry.path().is_dir() {
             misnamed += 1;
@@ -89,7 +90,7 @@ fn names_in(dir: &Path) -> (BTreeSet<String>, Option<String>) {
     let problem = (misnamed > 0).then(|| {
         format!(
             "{misnamed} of the folders in {FOLDER}/ can't be used for their names: a name is 1 to \
-             {PROGRAM_NAME_MAX} of a-z, 0-9 and -"
+             {PLUGIN_NAME_MAX} of a-z, 0-9 and -"
         )
     });
     (names, problem)
@@ -162,7 +163,7 @@ impl Places<'_> {
             .into_iter()
             .filter(|name| !decided.contains_key(*name))
             .enumerate()
-            .partition(|(at, _)| *at < PROGRAMS_MAX);
+            .partition(|(at, _)| *at < PLUGINS_WAITING_MAX);
         let listed = waiting
             .into_iter()
             .map(|(_, name)| name)
@@ -290,7 +291,7 @@ impl Found {
             }
         }
         if self.more > 0 && self.more != before.more {
-            let first = format!("only the first {PROGRAMS_MAX} plugins that wait are read");
+            let first = format!("only the first {PLUGINS_WAITING_MAX} plugins that wait are read");
             lines.push((true, format!("{first}, and there are {} more", self.more)));
         }
         lines

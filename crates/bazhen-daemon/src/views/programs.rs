@@ -3,7 +3,7 @@
 
 use bazhen_protocol::ids::DeviceId;
 use bazhen_protocol::views::{
-    JsonObject, PROGRAM_CHANGES_SHOWN, ProgramChangeRow, ProgramConfirmation, ProgramPart,
+    JsonObject, PROGRAM_CHANGES_SHOWN, PluginConfirmation, ProgramChangeRow, ProgramPart,
     ProgramRow, ProgramState, ProgramsFields, ProgramsLists, ProgramsView, ViewBody,
 };
 use bazhen_store::{ProgramChange, Reads, ViewerClass};
@@ -125,11 +125,11 @@ fn changed_parts(
 }
 
 /// The confirmation `newest` is, unless it is a stop.
-fn in_force(newest: Option<&ProgramChange>) -> Result<Option<ProgramConfirmation>, BuildError> {
+fn in_force(newest: Option<&ProgramChange>) -> Result<Option<PluginConfirmation>, BuildError> {
     newest
         .filter(|newest| !newest.stopped)
         .map(|confirmed| {
-            Ok(ProgramConfirmation {
+            Ok(PluginConfirmation {
                 at: confirmed.at.clone(),
                 device_id: DeviceId::parse(&confirmed.device_id).ok_or(BuildError::Shape)?,
                 device_name: confirmed.device_name.clone(),

@@ -3,7 +3,7 @@ import type { ReadSpending, Spending } from "../../subjects/spending.ts";
 import { whenOf } from "../spending/SpendingPage.tsx";
 import { headlineOf, notesOf } from "../spending/words.ts";
 import "./preset-list.css";
-import "./programs.css";
+import "./parts.css";
 import "./spending-part.css";
 
 const ESTIMATE = "Claude Code’s own estimate, not your bill";
@@ -26,7 +26,7 @@ function Told({ spending }: { spending: Spending }) {
  */
 export function SpendingPart({ spending, failed }: ReadSpending) {
   return (
-    <section className="programs" aria-labelledby="spending-heading">
+    <section className="settings-part" aria-labelledby="spending-heading">
       <h2 id="spending-heading">Spending</h2>
       <p>What your agents spend, by day, project and agent.</p>
       <ul className="preset-list">

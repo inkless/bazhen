@@ -49,7 +49,7 @@
 }
 
 /* A place that says how something went takes no gap until it does. It stays drawn, to be announced. */
-:is(.settings-item, .program-setting > .program, .programs-list:last-child > :last-child)
+:is(.settings-item, .settings-choice > .settings-entry, .settings-list:last-child > :last-child)
   > [role="status"]:empty {
   margin-block-start: calc(-1 * var(--space-8));
 }

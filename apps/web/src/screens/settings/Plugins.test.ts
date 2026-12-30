@@ -13,7 +13,7 @@ import {
 } from "../../subjects/plugins.fixture.ts";
 import { fakeSubjects } from "../../subjects/subjects.fixture.ts";
 import { Plugins } from "./Plugins.tsx";
-import { when } from "./program-words.ts";
+import { when } from "./words.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -77,7 +77,7 @@ describe("the plugins in Settings", () => {
 
   it("shows one with no title by its name", async () => {
     await open(pluginsBody([confirmedPlugin({ title: null, wontRun: "it is old", parts: [] })]));
-    expect([words("li h3"), words(".program-said")]).toEqual([
+    expect([words("li h3"), words(".settings-said")]).toEqual([
       ["tickets"],
       ["It doesn't run, as it is old."],
     ]);
@@ -204,6 +204,6 @@ describe("the plugins in Settings", () => {
 
   it("shows the latest confirmations and stops, though no plugin is left", async () => {
     await open(pluginsBody([], [pluginChange({ stopped: true })]));
-    expect(words(".programs-changes summary")[0]).toContain("tickets stopped on Phone");
+    expect(words(".settings-changes summary")[0]).toContain("tickets stopped on Phone");
   });
 });

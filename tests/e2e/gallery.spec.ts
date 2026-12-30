@@ -574,7 +574,7 @@ for (const group of GROUPS) {
  * in the order they are drawn: down the lines, and from left to right.
  */
 const DRAWN_ORDER = `[...document.querySelectorAll(
-  ".programs code, .program-sheet :is(p, dd, pre, .program-line > span)")].flatMap((block) => {
+  ".settings-part code, .read-sheet :is(p, dd, pre, .shown-line > span)")].flatMap((block) => {
     if (!/[\\u05d0-\\u05ea]/.test(block.textContent)) return [];
     const drawn = [];
     const texts = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
@@ -607,7 +607,7 @@ for (const [id, blocks] of [
     expect(found.map((block) => block.drawn)).toEqual(found.map((block) => block.held));
     expect(found).toHaveLength(blocks);
     // An element's innerText leaves out the spaces its style folds together.
-    const path = page.locator(".programs code, .program-sheet dd").first();
+    const path = page.locator(".settings-part code, .read-sheet dd").first();
     expect(await path.innerText()).toBe(await path.textContent());
   });
 }

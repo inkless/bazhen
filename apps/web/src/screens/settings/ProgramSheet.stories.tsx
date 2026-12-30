@@ -16,7 +16,7 @@ function Open({ offer }: { offer: ProgramOffer }) {
   const [isOpen, setOpen] = useState(true);
   return (
     <FakeApp answer={() => offer}>
-      <ShownOnce selector=".program-sheet">
+      <ShownOnce selector=".read-sheet">
         <Overlaid>
           <ProgramSheet name={offer.name} isOpen={isOpen} onOpenChange={setOpen} />
         </Overlaid>

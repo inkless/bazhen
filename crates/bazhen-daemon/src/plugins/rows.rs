@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 
 use bazhen_protocol::views::{
-    PluginChanged, PluginPartRow, PluginRow, PluginState, PluginsFields, ProgramConfirmation,
+    PluginChanged, PluginConfirmation, PluginPartRow, PluginRow, PluginState, PluginsFields,
 };
 use bazhen_store::{PluginChange, WholePlugin};
 
@@ -63,7 +63,7 @@ impl Known {
         name: &str,
         known: &[PluginPart],
         changes: &[PluginChange],
-        confirmation: Option<ProgramConfirmation>,
+        confirmation: Option<PluginConfirmation>,
     ) -> PluginRow {
         let newest = changes.iter().find(|newest| newest.name == name);
         let entry = self
@@ -136,7 +136,7 @@ impl Plugins {
     pub(crate) fn rows<E>(
         &self,
         newest: &[PluginChange],
-        confirmed: impl Fn(&PluginChange) -> Result<ProgramConfirmation, E>,
+        confirmed: impl Fn(&PluginChange) -> Result<PluginConfirmation, E>,
     ) -> Result<(PluginsFields, Vec<PluginRow>), E> {
         let known = self.known();
         let found = known.found.as_ref();

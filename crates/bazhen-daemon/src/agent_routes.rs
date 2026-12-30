@@ -17,10 +17,10 @@ use bazhen_protocol::agents::{
     RestartAgentRequest, SignalAgentRequest,
 };
 use bazhen_protocol::daemon::ErrorCode;
+use bazhen_protocol::edge::is_digest;
 use bazhen_protocol::edge::{EdgeCheck, Refused, edge, is_remote_folder};
 use bazhen_protocol::ids::AgentId;
 use bazhen_protocol::names::LauncherName;
-use bazhen_protocol::programs::is_digest;
 use bazhen_store::{OnceError, PinError, Rename, RenameError};
 use serde::de::DeserializeOwned;
 

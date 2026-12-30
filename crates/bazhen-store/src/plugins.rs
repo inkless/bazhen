@@ -10,7 +10,7 @@ use bazhen_protocol::notices::{PLUGIN_CONFIRMED, PLUGIN_FAILED, PLUGIN_STOPPED};
 use rusqlite::{OptionalExtension as _, Row};
 
 use crate::events::Reads;
-use crate::programs::{paired, tell};
+use crate::notices::{paired, tell};
 use crate::{AppendError, NewEvent, Store, Writer};
 
 /// All that a device confirms of a plugin.

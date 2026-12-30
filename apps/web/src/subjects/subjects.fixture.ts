@@ -27,3 +27,7 @@ export function fakeSubjects(
     createElement(StoresContext, { value: fake.stores }, children);
   return { ...fake, Provide };
 }
+
+/** What the client throws when the daemon refuses with `code`. */
+export const refused = (code: string, message: string) =>
+  Object.assign(new Error(message), { problem: { code, message, retryable: false } });

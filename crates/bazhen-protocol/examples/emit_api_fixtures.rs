@@ -26,6 +26,9 @@ use bazhen_protocol::agents::{
     RenameAgentRequest, RespawnAgentRequest, RestartAgentRequest, SignalAgentRequest,
     StateSnapshot,
 };
+use bazhen_protocol::approver::{
+    SwitchApproverRequest, SwitchApproverResponse, TryApproverResponse,
+};
 use bazhen_protocol::changes::AgentChangesResponse;
 use bazhen_protocol::computers::{
     ChangeComputerRequest, ComputersResponse, ConnectComputerRequest, NameComputerRequest,
@@ -61,10 +64,7 @@ use bazhen_protocol::notices::{
 };
 use bazhen_protocol::plugins::{ConfirmPluginRequest, PluginOffer};
 use bazhen_protocol::presets::{PresetsResponse, StartTextsResponse};
-use bazhen_protocol::programs::{
-    ConfirmProgramRequest, ProgramOffer, SwitchApproverRequest, SwitchApproverResponse,
-    TryProgramResponse,
-};
+use bazhen_protocol::programs::{ConfirmProgramRequest, ProgramOffer};
 use bazhen_protocol::remote::{ComputerPassRequest, RemoteLine};
 use bazhen_protocol::shells::{
     CloseShellRequest, OpenShellRequest, RenameShellRequest, RestartShellRequest,
@@ -153,7 +153,7 @@ const MESSAGES: &[Message] = &[
     message("CloseUpdateResponse", read::<CloseUpdateResponse>),
     message("DismissNoticeRequest", at_edge::<DismissNoticeRequest>),
     message("ProgramOffer", read::<ProgramOffer>),
-    message("TryProgramResponse", read::<TryProgramResponse>),
+    message("TryApproverResponse", read::<TryApproverResponse>),
     message("DismissNoticeResponse", read::<DismissNoticeResponse>),
     message("DoctorResponse", read::<DoctorResponse>),
     message("EnvRefreshRequest", at_edge::<EnvRefreshRequest>),

@@ -30,6 +30,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::accept::Held;
 use crate::agent_routes;
+use crate::approver_routes;
 use crate::away::settings as computers;
 use crate::callers;
 use crate::events::{self, Streaming};
@@ -784,7 +785,7 @@ impl Listed {
             .http_only("/plugins/{name}/offer", get(plugin_routes::offer))
             .http_only("/plugins/{name}/confirm", post(plugin_routes::confirm))
             .http_only("/plugins/{name}/stop", post(plugin_routes::stop))
-            .http_only("/approver/try", post(program_routes::try_approver))
+            .http_only("/approver/try", post(approver_routes::try_now))
             // The human turns one on from the paired device that showed what ssh gets, and names this
             // one there.
             .http_only("/computer/name", post(computers::name))
@@ -845,7 +846,7 @@ fn core_routes(on: On) -> Listed {
         .http_only("/pass/challenge", post(paired::challenge))
         .http_only("/pass", post(paired::pass))
         .humans_settings()
-        .both("/approver", post(program_routes::switch_approver))
+        .both("/approver", post(approver_routes::switch))
         .both("/notices/{id}/dismiss", post(paired::dismiss))
         .both("/agents", post(agent_routes::launch))
         .both("/agents/default-name", post(agent_routes::default_name))

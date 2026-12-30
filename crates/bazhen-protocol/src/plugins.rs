@@ -5,6 +5,28 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
+/// The most characters a plugin's name holds.
+pub const PLUGIN_NAME_MAX: usize = 32;
+
+/// The most plugins that wait to be confirmed which are read.
+pub const PLUGINS_WAITING_MAX: usize = 16;
+
+/// The largest file that can be confirmed, in bytes: a person reads all of it.
+pub const PLUGIN_TEXT_MAX: usize = 64 * 1024;
+
+/// How long a part may run when `plugin.toml` doesn't say, and at most, in seconds.
+pub const PLUGIN_SECONDS_DEFAULT: u32 = 10;
+pub const PLUGIN_SECONDS_MAX: u32 = 120;
+
+/// Whether `name` can name a plugin: 1 to [`PLUGIN_NAME_MAX`] of `a-z`, `0-9` and `-`.
+#[must_use]
+pub fn is_plugin_name(name: &str) -> bool {
+    (1..=PLUGIN_NAME_MAX).contains(&name.len())
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
 /// The most names of what isn't part of a plugin that an offer has; it counts the rest.
 pub const PLUGIN_PASSED_OVER_SHOWN: usize = 8;
 
@@ -130,5 +152,15 @@ mod tests {
             passed_over_more: 0,
         };
         hides_the_secret(&offer, &["tickets", "links.sh", "6"]);
+    }
+
+    #[test]
+    fn takes_only_short_plain_names() {
+        for name in ["notify", "a", "find-box-2", &"x".repeat(PLUGIN_NAME_MAX)] {
+            assert!(is_plugin_name(name), "{name}");
+        }
+        for name in ["", "Notify", "a_b", "a/b", "..", "é", &"x".repeat(33)] {
+            assert!(!is_plugin_name(name), "{name}");
+        }
     }
 }

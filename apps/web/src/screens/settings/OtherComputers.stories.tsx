@@ -57,7 +57,7 @@ function Over({ others, body = computersBody([]) }: OverProps) {
     <HostContext value={host}>
       <Provide>
         <Overlaid>
-          <ShownOnce selector=".programs">
+          <ShownOnce selector=".settings-part">
             <div className="settings-body">
               <OtherComputers />
             </div>

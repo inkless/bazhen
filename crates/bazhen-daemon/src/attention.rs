@@ -21,6 +21,7 @@ use axum::response::{IntoResponse, Response};
 use bazhen_core::text::{in_lines, one_line};
 use bazhen_harness::{Answer, Harnesses, Pending, Resolution, Why};
 use bazhen_protocol::agents::AgentState;
+use bazhen_protocol::approver::APPROVER;
 use bazhen_protocol::daemon::ErrorCode;
 use bazhen_protocol::edge::edge;
 use bazhen_protocol::ids::{AgentId, AttentionId};
@@ -30,7 +31,6 @@ use bazhen_protocol::mail::{
     ReplyAttentionRequest, ReplyAttentionResponse, ResendAttentionRequest, ResendAttentionResponse,
 };
 use bazhen_protocol::mail_events::{ApprovalDecision, AttentionClosedReason};
-use bazhen_protocol::programs::APPROVER;
 use bazhen_protocol::text::{literal, quote_note, trim};
 use bazhen_store::{
     AppendError, AttentionItem, AttentionView, Because, Kinds, NewMail, OnceError, OpenAttention,

@@ -10,7 +10,7 @@ import {
   ReplyAttentionResponse,
   ResendAttentionResponse,
   SwitchApproverResponse,
-  TryProgramResponse,
+  TryApproverResponse,
   type ViewBody,
 } from "@bazhen/protocol/web";
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
@@ -19,7 +19,7 @@ import { useStores, useView, useViewAt } from "../store/hooks.ts";
 import { type ViewRef, topics, viewRef } from "../store/views.ts";
 import { type Read, fieldsReader, rowReader } from "./rows.ts";
 
-export type { NeedRow };
+export type { NeedRow, TryApproverResponse };
 export { type Answered, DISMISSED_MS, type Outcome, UNANSWERED } from "../store/drafts.ts";
 
 /** Whether the person's approver is switched on, and the rules it answers by. */
@@ -247,10 +247,10 @@ export function useSwitchApprover(): (on: boolean) => Promise<void> {
 }
 
 /** Asks the approver about a sample request: a real call of the model, on or off. */
-export function useTryApprover(): () => Promise<TryProgramResponse> {
+export function useTryApprover(): () => Promise<TryApproverResponse> {
   const { client } = useStores();
   return useCallback(
-    () => client.act("/v1/approver/try", {}, client.newKey(), TryProgramResponse),
+    () => client.act("/v1/approver/try", {}, client.newKey(), TryApproverResponse),
     [client],
   );
 }

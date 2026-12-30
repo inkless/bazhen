@@ -11,12 +11,12 @@ import {
   useComputers,
 } from "../../subjects/computers.ts";
 import { TURNED_AWAY, nameOf, notCalled } from "./computer-words.ts";
-import { when } from "./program-words.ts";
+import { when } from "./words.ts";
 import { ComputerMessages } from "./ComputerMessages.tsx";
 import { AddComputer, EditComputer, NameComputer } from "./ComputerDialogs.tsx";
 import { OrderList, type OrderedRow } from "./OrderList.tsx";
 import "./other-computers.css";
-import "./programs.css";
+import "./parts.css";
 
 /**
  * This computer and the others, each other with its switch for messages. The page of the computer
@@ -90,7 +90,7 @@ function Served({ messages, isOlder }: { readonly messages: Messages; readonly i
   const here = name ?? host;
   if (failed === null && !isKnown && !isOlder) return null;
   return (
-    <section className="programs" aria-labelledby={HEADING}>
+    <section className="settings-part" aria-labelledby={HEADING}>
       <h2 ref={heading} id={HEADING} tabIndex={-1}>
         Computers
       </h2>
@@ -194,10 +194,10 @@ function TurnedAway({ rows }: { readonly rows: readonly TurnedAwayRow[] }) {
   return (
     <>
       <h3>Not let in</h3>
-      <ul className="programs-list">
+      <ul className="settings-list">
         {rows.map(({ id, name, host, why, at }) => (
-          <li key={id} className="program">
-            <p className="program-said">
+          <li key={id} className="settings-entry">
+            <p className="settings-said">
               {name === null ? host : `${name}, on ${host}`}, {when(at)}
             </p>
             <p>{TURNED_AWAY[why]}</p>
@@ -315,7 +315,7 @@ function Computers({ app, now, asked, messages }: ComputersProps) {
   ];
   const dialog = { app, isOpen, onClose: close };
   return (
-    <section className="programs" aria-labelledby={HEADING}>
+    <section className="settings-part" aria-labelledby={HEADING}>
       <div className="project-order-head">
         <h2 ref={heading} id={HEADING} tabIndex={-1}>
           Computers

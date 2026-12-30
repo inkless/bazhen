@@ -40,7 +40,7 @@ async fn run(
     name: &str,
     part: &'static str,
     words: &str,
-) -> Result<TryProgramResponse, PluginError> {
+) -> Result<TryApproverResponse, PluginError> {
     let turn = w.plugins.next_turn(name, part).await;
     w.plugins
         .run_in_turn(&w.store, name, part, words.as_bytes(), KEPT, turn)

@@ -8,12 +8,12 @@ import {
 } from "../../subjects/plugins.ts";
 import { Latest } from "./LatestChanges.tsx";
 import { PluginSheet } from "./PluginSheet.tsx";
-import { Refused } from "./ProgramTry.tsx";
+import { Refused } from "./Try.tsx";
 import { ended, partSaid, pluginStanding } from "./plugin-words.ts";
-import { when } from "./program-words.ts";
+import { when } from "./words.ts";
 import { useStop } from "./use-stop.ts";
 import "./plugins.css";
-import "./programs.css";
+import "./parts.css";
 
 const NONE = { problems: [], more: 0, plugins: [], changes: [] };
 
@@ -34,7 +34,7 @@ export function Plugins({ isAsked }: { readonly isAsked: boolean }) {
   const { problems, more, plugins, changes } = read.data ?? NONE;
   const failed = read.status === "error" ? read.error.message : null;
   return (
-    <section className="programs plugins" aria-labelledby="plugins-heading">
+    <section className="settings-part plugins" aria-labelledby="plugins-heading">
       <h2 ref={heading} id="plugins-heading" tabIndex={-1}>
         Plugins
       </h2>
@@ -59,7 +59,7 @@ export function Plugins({ isAsked }: { readonly isAsked: boolean }) {
         </p>
       )}
       {plugins.length > 0 && (
-        <ul className="programs-list">
+        <ul className="settings-list">
           {plugins.map((plugin) => (
             <Plugin key={plugin.id} plugin={plugin} heading={heading} />
           ))}
@@ -93,9 +93,9 @@ function Plugin({ plugin, heading }: PluginProps) {
     () => heading.current?.focus(),
   );
   return (
-    <li className="program" data-waits={pluginWaits(plugin)}>
+    <li className="settings-entry" data-waits={pluginWaits(plugin)}>
       <h3>{title ?? name}</h3>
-      <p className="program-said">{said}</p>
+      <p className="settings-said">{said}</p>
       <p>
         <code>{name}</code>
         {folder !== null && (
@@ -203,7 +203,7 @@ function PartRun({ part, runs }: PartProps) {
       <p>
         {said} <span className="plugin-failed">Failed {when(lastRun.at)}:</span>
       </p>
-      <pre className="program-text">{lastRun.problem}</pre>
+      <pre className="shown-text">{lastRun.problem}</pre>
     </>
   );
 }

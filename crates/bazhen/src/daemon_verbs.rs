@@ -10,6 +10,7 @@ use bazhen_client::Caller;
 use bazhen_client::layout::{Layout, Reader, program};
 use bazhen_client::paths::{Inputs, LOCK_WAIT};
 use bazhen_protocol::agents::StateSnapshot;
+use bazhen_protocol::approver::{SwitchApproverRequest, SwitchApproverResponse};
 use bazhen_protocol::daemon::{
     ApplyConfigResponse, DoctorResponse, EnvRefreshRequest, EnvRefreshResponse, HealthResponse,
     StopResponse,
@@ -17,7 +18,6 @@ use bazhen_protocol::daemon::{
 use bazhen_protocol::notices::{
     DeviceKind, DevicesResponse, PairingCodeResponse, RevokeDeviceResponse,
 };
-use bazhen_protocol::programs::{SwitchApproverRequest, SwitchApproverResponse};
 use bazhen_protocol::record::Record;
 
 use crate::absent::{Presence, presence, unanswering_text, unbound_text};
