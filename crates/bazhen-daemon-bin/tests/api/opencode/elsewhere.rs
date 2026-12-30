@@ -67,8 +67,10 @@ impl There {
         let says = json!({ "url": format!("http://{}", way.at), "box": "one" });
         fs::write(&found, says.to_string())?;
         daemon.write_config(&format!(
-            "[launchers.devbox]\ntool = \"opencode\"\nserver = [\"cat\", {:?}]\nremote = true\n\
-             model = \"fake/two\"\n",
+            "[launchers.devbox]\ntool = \"opencode\"\nlook = [\"cat\", {:?}]\n\
+             connect = [\"mv\", {:?}, {:?}]\nremote = true\nmodel = \"fake/two\"\n",
+            found.display().to_string(),
+            daemon.home.join("closed").display().to_string(),
             found.display().to_string()
         ))?;
         daemon.restart()?;
@@ -391,6 +393,46 @@ fn says_the_way_is_gone_and_restarted_meanwhile_joins_its_session_once_it_is_bac
     assert_eq!(restarted, 200);
     let both = ["the first words", "the second words"];
     assert_ne!(asked(&there.far.model, &both), [""; 0]);
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn opens_a_closed_way_for_a_person_alone_and_brings_the_agent_back() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let there = There::new("connect", json!({})).unwrap();
+    let closed = there.daemon.home.join("closed");
+    let connect = "/v1/launchers/devbox/connect";
+    let run = || -> Res<_> {
+        there.far.makes("ses_a")?;
+        let launched = there.goes_on("ses_a")?;
+        let agent = launched.agent_id.as_str();
+        there.daemon.doing_becomes(agent, ActivityValue::Idle, UP)?;
+        fs::rename(there.daemon.home.join("found"), &closed)?;
+        there.way.cut();
+        there
+            .daemon
+            .doing_becomes(agent, ActivityValue::Unknown, UP)?;
+        there.way.lead(&there.far);
+        let digest = there.digest()?;
+        let list = format!("/v1/launchers/devbox/sessions?digest={digest}");
+        let refused = there.daemon.call_within("GET", &list, None::<&()>, UP)?;
+        let refused: Value = refused.json()?;
+        let untouched = closed.exists();
+        there
+            .daemon
+            .call("POST", connect, Some(&json!({ "digest": digest })))?;
+        there.daemon.doing_becomes(agent, ActivityValue::Idle, UP)?;
+        let now: Value = there.daemon.call("GET", connect, None::<&()>)?.json()?;
+        Ok((
+            refused["error"].clone(),
+            untouched,
+            now,
+            there.sessions()?.len(),
+        ))
+    };
+    let (refused, untouched, now, sessions) = shown(&there.daemon, run()).unwrap();
+    assert_eq!((refused, untouched), (json!("not_connected"), true));
+    assert_eq!((now, sessions), (json!({ "state": "connected" }), 1));
 }
 
 #[test]

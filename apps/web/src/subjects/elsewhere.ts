@@ -1,4 +1,8 @@
-import { HarnessModelsResponse, RemoteSessionsResponse } from "@bazhen/protocol/web";
+import {
+  HarnessModelsResponse,
+  LauncherConnection,
+  RemoteSessionsResponse,
+} from "@bazhen/protocol/web";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useStores } from "../store/hooks.ts";
 
@@ -75,3 +79,104 @@ export const useRemoteSessions = (way: Way | null, search: string, settleMs = SE
 /** The models a new session may start on in `folder` there. */
 export const useRemoteModels = (way: Way | null, folder: string, settleMs = SETTLE_MS) =>
   useAnswer(way && pathOf(way, "models", { folder }), HarnessModelsResponse, settleMs);
+
+/** How opening the way to another computer goes, as far as this page follows it. */
+export type Connecting =
+  /** `asking`: whether it is being opened already isn't known yet. */
+  | { readonly state: "asking" | "idle" | "connected" }
+  | { readonly state: "connecting"; readonly forSeconds: number }
+  /** `why` is the daemon's word for it; null once the daemon knows nothing of it any more. */
+  | { readonly state: "failed"; readonly why: string | null }
+  | { readonly state: "refused"; readonly error: unknown };
+
+/** How long lies between two asks how far it is. */
+const PACE_MS = 1000;
+
+const pause = (signal: AbortSignal) =>
+  new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, PACE_MS);
+    signal.addEventListener("abort", () => {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
+
+/**
+ * Opens the way to the computer `way` leads to, once `connect` is called, and follows it to its
+ * end. One that is being opened already, as from another page, is followed from the start.
+ * The daemon goes on when this page follows it no more. `onConnected` is told once it is open, and
+ * `onRefused` where the daemon didn't begin.
+ */
+export function useConnecting(
+  way: Way | null,
+  hears: { readonly onConnected: () => void; readonly onRefused: () => void },
+) {
+  const { client } = useStores();
+  const [now, setNow] = useState<Connecting>({ state: "asking" });
+  const following = useRef(new AbortController());
+  const told = useRef(hears);
+  useEffect(() => {
+    told.current = hears;
+  });
+  const name = way?.name;
+  const path = name === undefined ? null : `/v1/launchers/${encodeURIComponent(name)}/connect`;
+
+  const follow = useCallback(
+    async (at: string, begin: (signal: AbortSignal) => Promise<LauncherConnection>) => {
+      following.current.abort();
+      following.current = new AbortController();
+      const { signal } = following.current;
+      let found = await begin(signal);
+      while (!signal.aborted && found.state === "connecting") {
+        setNow({ state: "connecting", forSeconds: found.forSeconds ?? 0 });
+        await pause(signal);
+        if (signal.aborted) return;
+        // One ask that fails, as while the daemon restarts, says nothing of the connecting.
+        const last = found;
+        found = await client.get(at, LauncherConnection, { signal }).catch(() => last);
+      }
+      if (signal.aborted) return;
+      if (found.state === "connected") {
+        setNow({ state: "connected" });
+        told.current.onConnected();
+      } else {
+        setNow({ state: "failed", why: found.why ?? null });
+      }
+    },
+    [client],
+  );
+
+  useEffect(() => {
+    if (path === null) return undefined;
+    const looking = new AbortController();
+    const { signal } = looking;
+    client.get(path, LauncherConnection, { signal }).then(
+      (found) => {
+        if (signal.aborted) return;
+        if (found.state === "connecting") void follow(path, () => Promise.resolve(found));
+        else setNow({ state: "idle" });
+      },
+      () => {
+        if (!signal.aborted) setNow({ state: "idle" });
+      },
+    );
+    return () => {
+      looking.abort();
+      following.current.abort();
+      setNow({ state: "asking" });
+    };
+  }, [client, path, follow]);
+
+  return {
+    now,
+    connect: () => {
+      if (way === null || path === null) return;
+      setNow({ state: "connecting", forSeconds: 0 });
+      const asked = client.act(path, { digest: way.digest }, client.newKey(), LauncherConnection);
+      follow(path, () => asked).catch((error: unknown) => {
+        setNow({ state: "refused", error });
+        told.current.onRefused();
+      });
+    },
+  };
+}

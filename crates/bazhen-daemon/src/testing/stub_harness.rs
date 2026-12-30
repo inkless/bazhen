@@ -57,6 +57,10 @@ pub struct StubHarness {
     finds: Result<Looked, LaunchError>,
     /// Each look it was asked for, in order.
     pub(crate) looks: Arc<Mutex<Vec<Ask>>>,
+    /// Each command it was asked to open a way with, in order.
+    pub(crate) connects: Arc<Mutex<Vec<Vec<String>>>>,
+    /// How the next way it opens ends, once a test says so; else at once, and well.
+    way: Arc<Mutex<Option<Opens>>>,
     /// What each launch is refused with, if it is.
     refusal: Option<LaunchError>,
     /// What each resume is refused with, if it is.
@@ -76,6 +80,9 @@ pub struct StubHarness {
     /// What the next push waits on before it answers, while a test holds it.
     gate: Arc<Mutex<Option<tokio::sync::oneshot::Receiver<()>>>>,
 }
+
+/// How a way that is being opened ends.
+type Opens = tokio::sync::oneshot::Receiver<Result<(), LaunchError>>;
 
 /// A message handed to the stub to push.
 #[derive(Clone, PartialEq, Eq)]
@@ -125,6 +132,8 @@ impl StubHarness {
             lone_effort: None,
             finds: Err(LaunchError::Unavailable("nobody answers".to_owned())),
             looks: Arc::default(),
+            connects: Arc::default(),
+            way: Arc::default(),
             pasts_asked: Arc::default(),
             refusal: None,
             resume_refusal: None,
@@ -137,6 +146,14 @@ impl StubHarness {
             gate: Arc::default(),
             listens: Arc::default(),
         }
+    }
+
+    /// What ends the next way it opens.
+    #[cfg(test)]
+    pub(crate) fn opening(&self) -> tokio::sync::oneshot::Sender<Result<(), LaunchError>> {
+        let (end, ends) = tokio::sync::oneshot::channel();
+        *self.way.lock().unwrap_or_else(PoisonError::into_inner) = Some(ends);
+        end
     }
 
     /// The same, listing `past` as any folder's past sessions.
@@ -399,6 +416,29 @@ impl Harness for StubHarness {
             .unwrap_or_else(PoisonError::into_inner)
             .push(ask.clone());
         ready(self.finds.clone())
+    }
+
+    fn connect<'a>(
+        &'a self,
+        command: &'a [String],
+        _run: &'a dyn RunPort,
+    ) -> BoxFuture<'a, Result<(), LaunchError>> {
+        self.connects
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(command.to_vec());
+        let way = self
+            .way
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        Box::pin(async move {
+            let Some(way) = way else {
+                return Ok(());
+            };
+            let ended = way.await;
+            ended.unwrap_or_else(|_| Err(LaunchError::Unavailable("the test is over".to_owned())))
+        })
     }
 
     fn past_sessions<'a>(

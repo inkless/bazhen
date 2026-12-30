@@ -276,6 +276,17 @@
     }
   },
   {
+    "name": "error = \"not_connected\"",
+    "wire": {
+      "error": "not_connected",
+      "message": ""
+    },
+    "parsed": {
+      "error": "not_connected",
+      "message": ""
+    }
+  },
+  {
     "name": "example 1, with a field no version defines in each of its objects",
     "wire": {
       "error": "unpaired",

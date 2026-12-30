@@ -857,6 +857,10 @@ fn core_routes(on: On) -> Listed {
         .both("/launchers", get(agent_routes::launchers))
         .both("/launchers/{name}/sessions", get(agent_routes::sessions_at))
         .both("/launchers/{name}/models", get(agent_routes::models_at))
+        .both(
+            "/launchers/{name}/connect",
+            get(agent_routes::connection_at).post(agent_routes::connect_at),
+        )
         .both("/worktrees", get(crate::worktree_routes::list))
         .both("/worktrees/root", get(crate::worktree_routes::root))
         .both(

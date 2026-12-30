@@ -1,0 +1,38 @@
+[
+  {
+    "name": "nobody asked",
+    "wire": {
+      "state": "none"
+    }
+  },
+  {
+    "name": "connecting",
+    "wire": {
+      "state": "connecting",
+      "forSeconds": 80
+    }
+  },
+  {
+    "name": "connected",
+    "wire": {
+      "state": "connected"
+    }
+  },
+  {
+    "name": "failed",
+    "wire": {
+      "state": "failed",
+      "why": "its command said: no box is free"
+    }
+  },
+  {
+    "name": "connecting, with a field no version defines in each of its objects",
+    "wire": {
+      "state": "connecting",
+      "forSeconds": 80,
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  }
+]

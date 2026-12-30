@@ -22,7 +22,7 @@ const WORD_MAX: usize = 1024;
 const MODELS_MAX: usize = 32;
 
 const KEYS: [&str; 5] = ["tool", "command", "models", "model", "effort"];
-const REMOTE_KEYS: [&str; 5] = ["tool", "server", "remote", "model", "effort"];
+const REMOTE_KEYS: [&str; 6] = ["tool", "look", "connect", "remote", "model", "effort"];
 
 /// What `[launchers]` says: each entry, or why it can't be used, by name.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -32,20 +32,23 @@ pub struct NamedLaunchers {
     pub problem: Option<String>,
 }
 
-/// A harness, and the command run in place of its own; or the one that finds the harness's server on
-/// another computer.
+/// A harness, and the command run in place of its own; or the one that says where the harness's
+/// server on another computer is reached.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NamedLauncher {
     pub tool: HarnessId,
     /// The program, by its name or absolute path, then its arguments. No shell reads them.
     pub command: Vec<String>,
+    /// For a server elsewhere, the command that opens the way there, where it isn't always open. It
+    /// may start that computer, so it is run only when a person says so.
+    pub connect: Option<Vec<String>>,
     /// The models offered for it, in the file's order. None for a server elsewhere, which is asked.
     pub models: Vec<ModelName>,
     /// What its new sessions start on where a launch names no model.
     pub model: Option<ModelName>,
     /// The effort they start at, on that model.
     pub effort: Option<Effort>,
-    /// Whether its agents work on another computer: `command` then starts none, and says where
+    /// Whether its agents work on another computer: `command` then starts nothing, and says where
     /// their server is.
     pub remote: bool,
 }
@@ -114,9 +117,16 @@ fn launcher(name: &str, entry: &DeValue<'_>) -> Result<NamedLauncher, String> {
             .all(|key| keys.contains(&key.get_ref().as_ref()))
     };
     if tool == ELSEWHERE {
+        if get("server").is_some() {
+            return Err(
+                "it takes look and connect in place of server: look says where the server is \
+                 and starts nothing, and connect opens the way there, once you say so"
+                    .to_owned(),
+            );
+        }
         if !only(&REMOTE_KEYS) {
             return Err(format!(
-                "for {} it takes tool, server, remote, model and effort alone",
+                "for {} it takes tool, look, connect, remote, model and effort alone",
                 tool.as_str()
             ));
         }
@@ -126,7 +136,8 @@ fn launcher(name: &str, entry: &DeValue<'_>) -> Result<NamedLauncher, String> {
                 tool.as_str()
             ));
         }
-        let command = command("server", get("server"))?;
+        let look = command("look", get("look"))?;
+        let connect = get("connect").map(|words| command("connect", Some(words)));
         let model = get("model").map(model_there).transpose()?;
         let effort = get("effort").map(effort).transpose()?;
         if effort.is_some() && model.is_none() {
@@ -134,7 +145,8 @@ fn launcher(name: &str, entry: &DeValue<'_>) -> Result<NamedLauncher, String> {
         }
         return Ok(NamedLauncher {
             tool,
-            command,
+            command: look,
+            connect: connect.transpose()?,
             models: Vec::new(),
             model,
             effort,
@@ -147,6 +159,7 @@ fn launcher(name: &str, entry: &DeValue<'_>) -> Result<NamedLauncher, String> {
     Ok(NamedLauncher {
         tool,
         command: command("command", get("command"))?,
+        connect: None,
         models: get("models").map_or_else(|| Ok(Vec::new()), models)?,
         model: get("model").map(model).transpose()?,
         effort: get("effort").map(effort).transpose()?,
@@ -280,6 +293,7 @@ mod tests {
         NamedLauncher {
             tool: HarnessId::ALL[0],
             command: vec!["wrapper".to_owned(), "claude".to_owned()],
+            connect: None,
             models: models
                 .iter()
                 .map(|m| ModelName::parse(m).unwrap())
@@ -361,16 +375,24 @@ mod tests {
     fn reads_what_finds_an_opencode_elsewhere_and_the_model_of_its_new_sessions() {
         let elsewhere = |model: Option<&str>, effort: Option<&str>| NamedLauncher {
             tool: HarnessId::Opencode,
-            command: vec!["devbox".to_owned(), "connect".to_owned()],
+            command: vec!["devbox".to_owned(), "where".to_owned()],
             remote: true,
             model: model.and_then(ModelName::parse),
             effort: effort.and_then(Effort::parse),
             ..wrapped(&[])
         };
-        let body = "tool = \"opencode\"\nserver = [\"devbox\", \"connect\"]\nremote = true";
+        let body = "tool = \"opencode\"\nlook = [\"devbox\", \"where\"]\nremote = true";
         assert_eq!(
             read(&one(body)),
             Ok(with(&[("mine", Ok(elsewhere(None, None)))], None))
+        );
+        let connects = NamedLauncher {
+            connect: Some(vec!["devbox".to_owned(), "up".to_owned()]),
+            ..elsewhere(None, None)
+        };
+        assert_eq!(
+            read(&one(&format!("{body}\nconnect = [\"devbox\", \"up\"]"))),
+            Ok(with(&[("mine", Ok(connects))], None))
         );
         assert_eq!(
             read(&one(&format!("{body}\nmodel = \"maker/big\""))),
@@ -391,28 +413,37 @@ mod tests {
 
     #[test]
     fn keeps_an_opencode_it_cant_use_with_why() {
-        let server = "server = [\"devbox\"]";
-        let keys = "for opencode it takes tool, server, remote, model and effort alone";
+        let look = "look = [\"devbox\"]";
+        let keys = "for opencode it takes tool, look, connect, remote, model and effort alone";
         let alone = "its effort is a model's: name its model too";
         let remote = "for opencode it needs remote = true: its server is another computer's";
         let model = "its model is named with its provider, such as \"provider/model\"";
-        let words = "its server is a list of 1 to 32 words, such as [\"wrapper\", \"run\"]";
+        let words = "its look is a list of 1 to 32 words, such as [\"wrapper\", \"run\"]";
         for (body, why) in [
             (format!("{COMMAND}\nremote = true"), keys),
-            (format!("{server}\nremote = true\nmodels = [\"a/b\"]"), keys),
-            (server.to_owned(), remote),
-            (format!("{server}\nremote = false"), remote),
-            (format!("{server}\nremote = \"true\""), remote),
+            (format!("{look}\nremote = true\nmodels = [\"a/b\"]"), keys),
+            (look.to_owned(), remote),
+            (format!("{look}\nremote = false"), remote),
+            (format!("{look}\nremote = \"true\""), remote),
             ("remote = true".to_owned(), words),
-            ("server = \"devbox\"\nremote = true".to_owned(), words),
+            ("look = \"devbox\"\nremote = true".to_owned(), words),
             (
-                "server = [\"~/devbox\"]\nremote = true".to_owned(),
-                "its server starts with a program's name, or its whole path from /",
+                format!("{look}\nconnect = []\nremote = true"),
+                "its connect is a list of 1 to 32 words, such as [\"wrapper\", \"run\"]",
             ),
-            (format!("{server}\nremote = true\nmodel = \"big\""), model),
-            (format!("{server}\nremote = true\nmodel = \"/big\""), model),
-            (format!("{server}\nremote = true\nmodel = [\"a/b\"]"), model),
-            (format!("{server}\nremote = true\neffort = \"high\""), alone),
+            (
+                "server = [\"devbox\"]\nremote = true".to_owned(),
+                "it takes look and connect in place of server: look says where the server is and \
+                 starts nothing, and connect opens the way there, once you say so",
+            ),
+            (
+                "look = [\"~/devbox\"]\nremote = true".to_owned(),
+                "its look starts with a program's name, or its whole path from /",
+            ),
+            (format!("{look}\nremote = true\nmodel = \"big\""), model),
+            (format!("{look}\nremote = true\nmodel = \"/big\""), model),
+            (format!("{look}\nremote = true\nmodel = [\"a/b\"]"), model),
+            (format!("{look}\nremote = true\neffort = \"high\""), alone),
         ] {
             assert_eq!(
                 read(&one(&format!("tool = \"opencode\"\n{body}"))),

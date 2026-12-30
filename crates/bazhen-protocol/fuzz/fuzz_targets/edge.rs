@@ -1,9 +1,9 @@
 #![no_main]
 
 use bazhen_protocol::agents::{
-    CloseAgentRequest, DefaultAgentNameRequest, LaunchAgentRequest, PinAgentRequest,
-    RelaunchAgentRequest, RenameAgentRequest, RespawnAgentRequest, RestartAgentRequest,
-    SignalAgentRequest,
+    CloseAgentRequest, ConnectLauncherRequest, DefaultAgentNameRequest, LaunchAgentRequest,
+    PinAgentRequest, RelaunchAgentRequest, RenameAgentRequest, RespawnAgentRequest,
+    RestartAgentRequest, SignalAgentRequest,
 };
 use bazhen_protocol::away::MailLine;
 use bazhen_protocol::computers::{
@@ -125,6 +125,7 @@ fuzz_target!(|body: &[u8]| {
     settled::<DismissNoticeRequest>(body);
     settled::<ConfirmPluginRequest>(body);
     settled::<ConfirmProgramRequest>(body);
+    settled::<ConnectLauncherRequest>(body);
     settled::<ConnectComputerRequest>(body);
     settled::<ChangeComputerRequest>(body);
     settled::<NameComputerRequest>(body);

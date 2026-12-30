@@ -504,6 +504,10 @@ pub(crate) const HUMANS_ONLY: &[(&str, &str)] = &[
         "read a form's models of another computer",
     ),
     (
+        "/v1/launchers/:name/connect",
+        "connect another computer, as that may start it",
+    ),
+    (
         "/v1/agents/:id/told",
         "read the text an agent was given at its launch",
     ),

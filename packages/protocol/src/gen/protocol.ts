@@ -231,6 +231,12 @@ export type ConfirmProgramRequest = z.infer<typeof ConfirmProgramRequest>;
 export const ConnectComputerRequest = z.object({ name: z.string().min(1).max(64).refine(checks.nameInACommand, checks.nameInACommand.message), ssh: z.string().regex(new RegExp("^(?:ssh:\\/\\/(?:[A-Za-z0-9_\\.][A-Za-z0-9_\\.-]*@)?[A-Za-z0-9_\\.:\\[][A-Za-z0-9_\\.:\\[\\]-]*|(?:[A-Za-z0-9_\\.][A-Za-z0-9_\\.-]*@)?[A-Za-z0-9_\\.:\\[][A-Za-z0-9_\\.:\\[\\]%-]*)$")) });
 export type ConnectComputerRequest = z.infer<typeof ConnectComputerRequest>;
 
+export const ConnectLauncherRequest = z.object({ digest: z.string().regex(new RegExp("^[0-9a-f]{64}$")) });
+export type ConnectLauncherRequest = z.infer<typeof ConnectLauncherRequest>;
+
+export const ConnectState = z.enum(["connecting", "failed", "none", "connected"]);
+export type ConnectState = z.infer<typeof ConnectState>;
+
 export const CreateProjectRequest = z.object({ folder: z.string(), idempotencyKey: z.string().min(1).max(200), name: z.string(), prefix: z.string().regex(new RegExp("^[A-Za-z]{2,4}$")).optional(), worktrees: z.boolean().optional() });
 export type CreateProjectRequest = z.infer<typeof CreateProjectRequest>;
 
@@ -264,7 +270,7 @@ export type EnvSource = z.infer<typeof EnvSource>;
 export const EnvironmentKind = z.enum(["local", "opencode-server"]);
 export type EnvironmentKind = z.infer<typeof EnvironmentKind>;
 
-export const ErrorCode = z.enum(["invalid_request", "unsupported", "launch_failed", "conflict", "stale_generation", "not_resumable", "unavailable", "server_unconfirmed", "needs_restart", "busy", "not_found", "origin_not_allowed", "host_not_allowed", "forbidden", "unpaired", "pass_expired", "pairing_failed", "rate_limited", "terminal_limit", "launcher_changed"]);
+export const ErrorCode = z.enum(["invalid_request", "unsupported", "launch_failed", "conflict", "stale_generation", "not_resumable", "unavailable", "server_unconfirmed", "needs_restart", "busy", "not_found", "origin_not_allowed", "host_not_allowed", "forbidden", "unpaired", "pass_expired", "pairing_failed", "rate_limited", "terminal_limit", "launcher_changed", "not_connected"]);
 export type ErrorCode = z.infer<typeof ErrorCode>;
 
 export const EscalateResponse = z.object({ attentionId: z.string().regex(new RegExp("^attn_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")) });
@@ -1170,10 +1176,13 @@ export type LaunchAgentRequest = z.infer<typeof LaunchAgentRequest>;
 export const LaunchAgentResponse = z.object({ agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), effort: Effort.optional(), eventIds: z.array(EventId), model: ModelName.optional(), terminalId: z.string().regex(new RegExp("^term_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable() });
 export type LaunchAgentResponse = z.infer<typeof LaunchAgentResponse>;
 
+export const LauncherConnection = z.object({ forSeconds: z.number().int().min(0).max(9007199254740991).optional(), state: ConnectState, why: z.string().optional() });
+export type LauncherConnection = z.infer<typeof LauncherConnection>;
+
 export const LinkLabel = z.object({ text: z.string(), tone: Tone });
 export type LinkLabel = z.infer<typeof LinkLabel>;
 
-export const ListedLauncher = z.object({ command: z.array(z.string()), digest: z.string().regex(new RegExp("^[0-9a-f]{64}$")).nullable(), effort: Effort.optional(), harness: HarnessId.nullable(), model: ModelName.optional(), models: z.array(ModelName), name: LauncherName, problem: z.string().nullable(), remote: z.boolean().default(false), started: LauncherStarted });
+export const ListedLauncher = z.object({ command: z.array(z.string()), connect: z.array(z.string()).optional(), digest: z.string().regex(new RegExp("^[0-9a-f]{64}$")).nullable(), effort: Effort.optional(), harness: HarnessId.nullable(), model: ModelName.optional(), models: z.array(ModelName), name: LauncherName, problem: z.string().nullable(), remote: z.boolean().default(false), started: LauncherStarted });
 export type ListedLauncher = z.infer<typeof ListedLauncher>;
 
 export const Message = z.object({ agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), id: z.string().regex(new RegExp("^msg_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), state: MailboxState });

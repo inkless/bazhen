@@ -33,7 +33,7 @@ use crate::state::{EVENTS, State, tell_each};
 use crate::version::joins;
 
 /// How long to wait before the server is looked for again: twice as long each time.
-const AGAIN: [Duration; 2] = [Duration::from_secs(1), Duration::from_secs(30)];
+const AGAIN: [Duration; 2] = [Duration::from_secs(1), Duration::from_secs(10)];
 
 /// How often it is looked whether the server is there again, before the screen is started anew.
 const LOOK: Duration = Duration::from_millis(200);
@@ -64,8 +64,12 @@ pub struct Join {
     pub program: String,
     /// The name of the launcher, for what a person is told.
     pub launcher: String,
-    /// The launcher's command, which says where the server is.
+    /// The launcher's command, which says where the server is and starts nothing.
     pub server: Vec<String>,
+    /// Whether the launcher has another command, which opens the way there. A person runs it, never
+    /// this.
+    #[serde(default)]
+    pub connects: bool,
     /// What named the computer the session is on, when that is known; no other is taken.
     #[serde(rename = "box", default)]
     pub on: Option<String>,
@@ -95,6 +99,7 @@ impl fmt::Debug for Join {
             .field("program", &self.program)
             .field("launcher", &self.launcher)
             .field("server", &self.server.len())
+            .field("connects", &self.connects)
             .field("on", &self.on)
             .field("session", &self.session)
             .field("folder", &self.folder)
@@ -490,6 +495,7 @@ fn first(
 ) -> Result<(Opened, TcpStream), JoinError> {
     let mut pauses = Pauses::new();
     let mut makes = 0;
+    let mut says_how = plan.connects;
     tell(&format!("Connecting to {}…", plan.launcher));
     loop {
         let why = match once(plan, &mut makes, tell) {
@@ -510,6 +516,13 @@ fn first(
             plan.launcher,
             pause.as_secs()
         ));
+        if std::mem::take(&mut says_how) {
+            tell(&format!(
+                "If it isn't connected, a person connects it: in this agent's Details, or with \
+                 bazhen agents connect {}",
+                plan.launcher
+            ));
+        }
         thread::sleep(pause);
     }
 }
@@ -662,10 +675,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn waits_twice_as_long_each_time_up_to_half_a_minute() {
+    fn waits_twice_as_long_each_time_up_to_ten_seconds() {
         let mut pauses = Pauses::new();
         let waits: Vec<u64> = (0..7).map(|_| pauses.next().as_secs()).collect();
-        assert_eq!(waits, [1, 2, 4, 8, 16, 30, 30]);
+        assert_eq!(waits, [1, 2, 4, 8, 10, 10, 10]);
     }
 
     #[test]

@@ -10,11 +10,12 @@ use std::fs;
 use std::path::PathBuf;
 
 use bazhen_protocol::agents::{
-    Activity, AgentCommandResponse, CallerResponse, CloseAgentRequest, DefaultAgentNameRequest,
-    DefaultAgentNameResponse, HarnessId, HarnessModelsResponse, LaunchAgentRequest,
-    LaunchAgentResponse, LaunchersResponse, PastSessionsResponse, PinAgentRequest,
-    RelaunchAgentRequest, RemoteSessionsResponse, RenameAgentRequest, RespawnAgentRequest,
-    RestartAgentRequest, SignalAgentRequest, StateSnapshot, Usage, UsageLimit,
+    Activity, AgentCommandResponse, CallerResponse, CloseAgentRequest, ConnectLauncherRequest,
+    DefaultAgentNameRequest, DefaultAgentNameResponse, HarnessId, HarnessModelsResponse,
+    LaunchAgentRequest, LaunchAgentResponse, LauncherConnection, LaunchersResponse,
+    PastSessionsResponse, PinAgentRequest, RelaunchAgentRequest, RemoteSessionsResponse,
+    RenameAgentRequest, RespawnAgentRequest, RestartAgentRequest, SignalAgentRequest,
+    StateSnapshot, Usage, UsageLimit,
 };
 use bazhen_protocol::changes::AgentChangesResponse;
 use bazhen_protocol::computers::{
@@ -481,6 +482,11 @@ const MESSAGES: &[(&str, RoundTrip)] = &[
         "RemoteSessionsResponse",
         round_trips::<RemoteSessionsResponse>,
     ),
+    (
+        "ConnectLauncherRequest",
+        round_trips_at_edge::<ConnectLauncherRequest>,
+    ),
+    ("LauncherConnection", round_trips::<LauncherConnection>),
     ("ObservedTextResponse", round_trips::<ObservedTextResponse>),
     ("OpenShellRequest", round_trips_at_edge::<OpenShellRequest>),
     ("PairRequest", round_trips_at_edge::<PairRequest>),

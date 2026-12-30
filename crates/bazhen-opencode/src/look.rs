@@ -8,7 +8,7 @@ use serde_json::Value;
 
 use crate::api::{Api, encoded};
 use crate::events::is_id;
-use crate::find::{LINE_MAX, Word};
+use crate::find::{LINE_MAX, Word, said_by_it};
 use crate::joined::{JoinError, check_folder, is_folder, plain_models, seek};
 use crate::models::Offered;
 use crate::plain::one_line;
@@ -61,7 +61,7 @@ pub const REACHED: u8 = 10;
 #[must_use]
 pub fn why_not(error: &JoinError) -> (String, bool) {
     match error {
-        JoinError::Command(words) => (format!("its command said: {words}"), false),
+        JoinError::Command(words) => (said_by_it(words), false),
         JoinError::Away(why) => (why.clone(), false),
         other => (other.to_string(), true),
     }

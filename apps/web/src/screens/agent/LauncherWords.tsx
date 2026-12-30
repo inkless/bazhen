@@ -5,9 +5,9 @@ import "./agent.css";
 const typed = (word: string) =>
   /^[\w%+,\-./:=@]+$/u.test(word) ? word : `'${word.replaceAll("'", `'\\''`)}'`;
 
-/** The command a launcher runs, as it is typed, so no two read the same. */
-export const CommandOf = ({ launcher }: { launcher: ListedLauncher }) => (
-  <code className="launcher-command">{launcher.command.map(typed).join(" ")}</code>
+/** A command, as it is typed, so no two read the same. */
+export const CommandOf = ({ command }: { command: readonly string[] }) => (
+  <code className="launcher-command">{command.map(typed).join(" ")}</code>
 );
 
 /**
@@ -16,19 +16,26 @@ export const CommandOf = ({ launcher }: { launcher: ListedLauncher }) => (
 export const isFirstStart = (launcher: ListedLauncher | null): launcher is ListedLauncher =>
   launcher !== null && launcher.problem === null && launcher.started !== "yes";
 
+interface FirstStartProps {
+  launcher: ListedLauncher;
+  action: string;
+  /** What `action` runs, where that isn't the launcher's own command. */
+  command?: readonly string[];
+}
+
 /** What `action` does beyond the start, where it is the first through `launcher`. */
-export function FirstStart({ launcher, action }: { launcher: ListedLauncher; action: string }) {
+export function FirstStart({ launcher, action, command = launcher.command }: FirstStartProps) {
   if (launcher.started !== "changed") {
     return (
       <>
-        {action} runs <CommandOf launcher={launcher} />.
+        {action} runs <CommandOf command={command} />.
       </>
     );
   }
   return (
     <>
       The launcher {launcher.name} has changed since you last started it. {action} now runs{" "}
-      <CommandOf launcher={launcher} />.
+      <CommandOf command={command} />.
     </>
   );
 }

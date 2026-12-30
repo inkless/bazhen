@@ -12,9 +12,10 @@ use serde::de::DeserializeOwned;
 use serde_json::error::Category;
 
 use crate::agents::{
-    COMPACT_WINDOW_TOKENS, CloseAgentRequest, DefaultAgentNameRequest, LaunchAgentRequest,
-    PinAgentRequest, REMOTE_FOLDER_MAX, RelaunchAgentRequest, RenameAgentRequest,
-    RespawnAgentRequest, RestartAgentRequest, SignalAgentRequest, is_remote_session,
+    COMPACT_WINDOW_TOKENS, CloseAgentRequest, ConnectLauncherRequest, DefaultAgentNameRequest,
+    LaunchAgentRequest, PinAgentRequest, REMOTE_FOLDER_MAX, RelaunchAgentRequest,
+    RenameAgentRequest, RespawnAgentRequest, RestartAgentRequest, SignalAgentRequest,
+    is_remote_session,
 };
 use crate::away::computer_name;
 use crate::computers::{ChangeComputerRequest, ConnectComputerRequest, NameComputerRequest};
@@ -714,6 +715,13 @@ impl EdgeCheck for DismissNoticeRequest {
 }
 
 impl EdgeCheck for ConfirmProgramRequest {
+    fn checked(self) -> Result<Self, Refused> {
+        holds(is_digest(&self.digest), "digest is 64 lowercase hex digits")?;
+        Ok(self)
+    }
+}
+
+impl EdgeCheck for ConnectLauncherRequest {
     fn checked(self) -> Result<Self, Refused> {
         holds(is_digest(&self.digest), "digest is 64 lowercase hex digits")?;
         Ok(self)

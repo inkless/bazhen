@@ -2610,6 +2610,17 @@
             "started": "no",
             "digest": null,
             "problem": "its command is a list of 1 to 32 words"
+          },
+          {
+            "name": "devbox",
+            "harness": "opencode",
+            "command": ["devbox", "where"],
+            "connect": ["devbox", "up"],
+            "models": [],
+            "remote": true,
+            "started": "no",
+            "digest": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            "problem": null
           }
         ],
         "problem": null

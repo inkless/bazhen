@@ -168,24 +168,39 @@ export const ThroughLauncher = () => (
   />
 );
 
-/** One on another computer, which can't be reached. */
-export const Remote = () => (
-  <Panel
-    {...agentDetails({
-      agent: {
-        harness: "opencode",
-        launcher: "devbox",
-        model: "some-provider/some-model",
-        remote: { folder: "/workspace/app" },
-        away: "devbox's command ended: the way to that computer is closed. Bazhen keeps trying.",
-        context: null,
-        tokensHeld: null,
-      },
-      activity: "unknown",
-      isRemote: true,
-    })}
-  />
+const awayWhile = (connection: object) => (
+  <FakeApp answer={() => connection}>
+    <Panel
+      {...agentDetails({
+        agent: {
+          harness: "opencode",
+          launcher: "devbox",
+          model: "some-provider/some-model",
+          remote: { folder: "/workspace/app" },
+          away: "its command said: the computer is off",
+          context: null,
+          tokensHeld: null,
+        },
+        launcher: listedLauncher({
+          name: "devbox",
+          harness: "opencode",
+          command: ["devbox-where"],
+          connect: ["devbox-up"],
+          remote: true,
+          started: "yes",
+        }),
+        activity: "unknown",
+        isRemote: true,
+      })}
+    />
+  </FakeApp>
 );
+
+/** One on another computer, which can't be reached. */
+export const Remote = () => awayWhile({ state: "none" });
+
+/** The same while a person has the way there opened. */
+export const RemoteConnecting = () => awayWhile({ state: "connecting", forSeconds: 80 });
 
 /** One whose terminal can be opened from a terminal window too. */
 export const Attachable = () => (

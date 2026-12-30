@@ -22,6 +22,7 @@ use serde::Serialize;
 
 use crate::args::Parsed;
 use crate::call::{CALL, Daemon, Failed, START, closes_within};
+use crate::connect::{connect, or_connect};
 use crate::fmt::{encode_uri_component, printable};
 use crate::out::Out;
 use crate::target::without_at;
@@ -274,6 +275,9 @@ fn verb(p: &Parsed, daemon: &Daemon, out: &mut Out) -> Step<Said> {
     if name == "sessions" {
         return sessions(p, daemon, out);
     }
+    if name == "connect" {
+        return connect(p, daemon, out).map(Said::Done);
+    }
     let json = p.has("json");
     let given = agent_ref(p.word(1), "the agent")?;
     let command = Command::parse(p, name)?;
@@ -337,7 +341,7 @@ fn said(command: Command, agent: &Agent, r: &AgentCommandResponse, json: bool) -
 }
 
 /// Whether the daemon takes this command's calls to be a person's, not an agent's.
-fn by_person(daemon: &Daemon) -> Step<bool> {
+pub(crate) fn by_person(daemon: &Daemon) -> Step<bool> {
     let caller: CallerResponse = daemon.get("/v1/caller", CALL)?;
     Ok(caller.agent_id.is_none())
 }
@@ -353,10 +357,15 @@ fn listed_as(daemon: &Daemon, name: &LauncherName) -> Option<ListedLauncher> {
 /// runs, and at a terminal leaves them time to stop it: the daemon starts it even if they stop
 /// waiting. One that can't be used runs nothing, which the start itself will say.
 pub(crate) fn show_first(launcher: &ListedLauncher, out: &mut Out) {
+    show_first_of(launcher, &launcher.command, out);
+}
+
+/// The same of `command`, which is one of the launcher's.
+pub(crate) fn show_first_of(launcher: &ListedLauncher, command: &[String], out: &mut Out) {
     if launcher.problem.is_some() {
         return;
     }
-    let runs = printable(&typed(&launcher.command));
+    let runs = printable(&typed(command));
     match launcher.started {
         LauncherStarted::Yes => return,
         LauncherStarted::No => out.err(&format!("This runs {runs}.")),
@@ -535,7 +544,8 @@ fn sessions_through(
         launcher.name,
         query.join("&")
     );
-    let listed: RemoteSessionsResponse = daemon.get(&path, START)?;
+    let listed: Result<RemoteSessionsResponse, _> = daemon.get(&path, START);
+    let listed = listed.map_err(|failed| or_connect(failed, launcher, shown.is_some()))?;
     if p.has("json") {
         return Ok(Said::Done(pretty(&listed)?));
     }
@@ -697,7 +707,12 @@ fn launch(p: &Parsed, daemon: &Daemon, out: &mut Out) -> Step<Said> {
         // answers at once with how far the launch got, or why it failed, and never launches
         // a second agent.
         Err(Failed::NotRunning) => (daemon.post(&route, &request, START)?, true),
-        Err(failed) => return Err(failed.into()),
+        Err(failed) => {
+            return Err(match &launcher {
+                Some(launcher) => or_connect(failed, launcher, shown.is_some()),
+                None => failed.into(),
+            });
+        }
     };
     let label = match name {
         Some(name) => format!("{} ({})", printable(name.as_str()), r.agent_id),

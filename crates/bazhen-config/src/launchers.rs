@@ -114,7 +114,7 @@ struct Ready {
 pub struct Found {
     pub name: LauncherName,
     pub launcher: Launcher,
-    /// Of its name, tool and command: what a person who starts it says yes to.
+    /// Of its name, tool and commands: what a person who starts it says yes to.
     pub digest: String,
     /// Whether its command finds a server on another computer, where its agents' sessions are.
     pub remote: bool,
@@ -138,7 +138,7 @@ impl Found {
 }
 
 /// What a person who starts launcher `name` says yes to, as one digest: its name, its tool and
-/// each word of its command, so that a change to any is another launcher. Its models, and the model
+/// each word of its commands, so that a change to any is another launcher. Its models, and the model
 /// and effort its sessions start on, run nothing else.
 fn digest(name: &LauncherName, of: &NamedLauncher) -> String {
     use std::fmt::Write as _;
@@ -150,6 +150,14 @@ fn digest(name: &LauncherName, of: &NamedLauncher) -> String {
         // No part holds a NUL: config.toml's are refused.
         hash.update(part.as_bytes());
         hash.update([0]);
+    }
+    if let Some(connect) = &of.connect {
+        // No text holds this byte, so no word of one command reads as one of the other.
+        hash.update([0xff]);
+        for word in connect {
+            hash.update(word.as_bytes());
+            hash.update([0]);
+        }
     }
     hash.finalize().iter().fold(String::new(), |mut hex, byte| {
         let _ = write!(hex, "{byte:02x}");
@@ -232,6 +240,7 @@ impl Launchers {
             model: None,
             effort: None,
             remote: false,
+            connect: None,
         };
         let ready = Ready {
             read,
@@ -255,6 +264,16 @@ impl Launchers {
             ready.read.remote = true;
         }
         self.on(model, None)
+    }
+
+    /// The same, the way there opened by `connect`.
+    #[cfg(feature = "testing")]
+    #[must_use]
+    pub fn connecting(mut self, connect: &[&str]) -> Self {
+        for ready in self.named.values_mut().flatten() {
+            ready.read.connect = Some(connect.iter().map(|&word| word.to_owned()).collect());
+        }
+        self
     }
 
     /// The same, a new session on `model` at `effort`.
@@ -333,6 +352,7 @@ impl Launchers {
                 name: name.clone(),
                 harness: read.map(|read| read.tool),
                 command: read.map_or_else(Vec::new, |read| read.command.clone()),
+                connect: read.and_then(|read| read.connect.clone()),
                 models: read.map_or_else(Vec::new, |read| read.models.clone()),
                 model: read.and_then(|read| read.model.clone()),
                 effort: read.and_then(|read| read.effort.clone()),
@@ -387,6 +407,7 @@ impl Launchers {
             launcher: Launcher {
                 name: name.as_str().to_owned(),
                 command: ready.read.command.clone(),
+                connect: ready.read.connect.clone(),
                 files: ready.files.clone(),
             },
             digest: digest(name, &ready.read),
@@ -615,6 +636,7 @@ mod tests {
             model: None,
             effort: None,
             remote: false,
+            connect: None,
         }
     }
 
@@ -846,6 +868,45 @@ mod tests {
         program(&later.join("elsewhere"));
         launchers.look_in(&env(&later));
         assert!(launchers.find(&named("mine"), TOOL).is_ok());
+    }
+
+    #[test]
+    fn a_launchers_digest_changes_with_the_command_that_connects_and_with_which_word_is_whose() {
+        let with = |look: &[&str], connect: Option<&[&str]>| NamedLauncher {
+            connect: connect.map(|words| words.iter().map(|&word| word.to_owned()).collect()),
+            ..entry(OTHER, look)
+        };
+        let digests: BTreeSet<_> = [
+            with(&["way"], None),
+            with(&["way"], Some(&["up"])),
+            with(&["way"], Some(&["up", "now"])),
+            with(&["way", "up"], None),
+            with(&["way", "up"], Some(&["now"])),
+            with(&["way", "", "up"], None),
+        ]
+        .iter()
+        .map(|of| digest(&named("mine"), of))
+        .collect();
+        assert_eq!(digests.len(), 6);
+    }
+
+    #[test]
+    fn lists_the_command_that_connects_and_gives_it_to_a_start() {
+        let connects = NamedLauncher {
+            connect: Some(vec!["up".to_owned(), "now".to_owned()]),
+            ..entry(OTHER, &["wrapper"])
+        };
+        let world = world(&[
+            ("always", Ok(entry(OTHER, &["wrapper"]))),
+            ("mine", Ok(connects)),
+        ]);
+        let launchers = world.launchers();
+        let listed = launchers.listed(&Started::new()).launchers;
+        let listed: Vec<_> = listed.into_iter().map(|one| one.connect).collect();
+        let up = Some(vec!["up".to_owned(), "now".to_owned()]);
+        assert_eq!(listed, [None, up.clone()]);
+        let found = launchers.find(&named("mine"), OTHER).ok().unwrap();
+        assert_eq!(found.launcher.connect, up);
     }
 
     #[test]

@@ -669,3 +669,131 @@ fn lists_nothing_through_a_launcher_whose_agents_work_here() {
                  claude-code lists their past sessions";
     assert_eq!(refused, AgentError::Invalid(words.to_owned()));
 }
+
+const CONNECT: [&str; 2] = ["devbox", "up"];
+
+/// `devbox` with a command that opens the way there, which `stub` runs.
+fn beside_one_that_connects(stub: &StubHarness) -> (Fixture, String) {
+    let launchers = || devbox().connecting(&CONNECT);
+    let digest = launchers().elsewhere(&name()).unwrap().digest;
+    (beside(launchers(), stub), digest)
+}
+
+fn stands(state: ConnectState, for_seconds: Option<u64>, why: Option<&str>) -> LauncherConnection {
+    LauncherConnection {
+        state,
+        for_seconds,
+        why: why.map(str::to_owned),
+    }
+}
+
+/// How the way stands once it is no longer being opened.
+async fn settled(f: &Fixture) -> LauncherConnection {
+    loop {
+        let now = f.agents.connection(&name()).unwrap();
+        if now.state != ConnectState::Connecting {
+            return now;
+        }
+        tokio::task::yield_now().await;
+    }
+}
+
+#[test]
+fn opens_the_way_once_for_two_who_ask_at_once_and_says_how_it_ended() {
+    let stub = StubHarness::new(pull());
+    let (f, digest) = beside_one_that_connects(&stub);
+    let runs = || stub.connects.lock().unwrap().clone();
+    let command = CONNECT.map(str::to_owned).to_vec();
+    runtime().block_on(async {
+        let connecting = || stands(ConnectState::Connecting, Some(0), None);
+        assert_eq!(
+            f.agents.connection(&name()).unwrap(),
+            stands(ConnectState::None, None, None)
+        );
+        let end = stub.opening();
+        for _ in 0..2 {
+            let now = f.agents.connect(&name(), &digest).await;
+            assert_eq!(now.unwrap(), connecting());
+        }
+        end.send(Err(LaunchError::Unavailable(
+            "its command said: no box is free".to_owned(),
+        )))
+        .unwrap();
+        let why = "Its command said: no box is free";
+        assert_eq!(
+            settled(&f).await,
+            stands(ConnectState::Failed, None, Some(why))
+        );
+        assert_eq!(runs().len(), 1);
+        let now = f.agents.connect(&name(), &digest).await;
+        assert_eq!(now.unwrap(), connecting());
+        assert_eq!(
+            settled(&f).await,
+            stands(ConnectState::Connected, None, None)
+        );
+        assert_eq!(runs(), [command.clone(), command]);
+    });
+}
+
+#[test]
+fn opens_no_way_unasked_and_says_who_can_have_it_opened() {
+    let stub = StubHarness::new(pull());
+    let (f, digest) = beside_one_that_connects(&stub);
+    let by = started_in(&f, Some(PermissionMode::Auto));
+    let shown = Some(digest.clone());
+    let launch = LaunchAgentRequest {
+        launcher_digest: shown.clone(),
+        ..through_devbox("k-1")
+    };
+    runtime().block_on(async {
+        let listing = || Listing {
+            search: None,
+            digest: shown.clone(),
+        };
+        let list = async |by| f.agents.remote_sessions(&name(), by, listing()).await.err();
+        let person = "devbox isn't connected. Nobody answers";
+        let agent = "devbox isn't connected. Connecting it may start its computer, so a person does \
+                     that: ask them to press Connect where they start an agent through devbox, or \
+                     to run bazhen agents connect devbox. Nobody answers";
+        let said = |words: &str| Some(AgentError::NotConnected(words.to_owned()));
+        let asked = name();
+        let models = f.agents.remote_models(&asked, "/work/app".to_owned(), shown.as_deref());
+        assert_eq!(
+            [
+                list(None).await,
+                models.await.err(),
+                f.launch(launch).await.err(),
+                list(Some(&by)).await,
+            ],
+            [said(person), said(person), said(person), said(agent)]
+        );
+        assert!(stub.connects.lock().unwrap().is_empty(), "it connected");
+        let _end = stub.opening();
+        f.agents.connect(&name(), &digest).await.unwrap();
+        let connecting =
+            said("devbox is connecting, for 0 s. Try again once it is connected");
+        assert_eq!(
+            [list(None).await, list(Some(&by)).await],
+            [connecting.clone(), connecting]
+        );
+    });
+}
+
+#[test]
+fn opens_no_way_for_one_who_was_shown_another_launcher_or_where_none_is_named() {
+    let stub = StubHarness::new(pull());
+    let (f, _) = beside_one_that_connects(&stub);
+    let before = digest().unwrap();
+    let changed = runtime().block_on(f.agents.connect(&name(), &before));
+    assert!(
+        matches!(changed, Err(AgentError::LauncherChanged(_))),
+        "{changed:?}"
+    );
+    let f = beside_devbox(&stub);
+    let none = runtime().block_on(f.agents.connect(&name(), &before));
+    assert!(
+        matches!(&none, Err(AgentError::Invalid(why)) if why.contains("no connect")),
+        "{none:?}"
+    );
+    assert!(stub.connects.lock().unwrap().is_empty(), "it connected");
+}

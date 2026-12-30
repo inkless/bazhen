@@ -1,5 +1,11 @@
 import { Meter } from "@bazhen/web-ui/Meter.tsx";
-import type { AgentState, AgentToldResponse, HarnessId, RemoteWork } from "@bazhen/protocol/web";
+import type {
+  AgentState,
+  AgentToldResponse,
+  HarnessId,
+  ListedLauncher,
+  RemoteWork,
+} from "@bazhen/protocol/web";
 import type { ReactNode } from "react";
 import { RouteLink } from "../../shell/router.tsx";
 import { taskRoute } from "../../shell/routes.ts";
@@ -10,6 +16,7 @@ import { RemoteTag } from "../../subjects/RemoteTag.tsx";
 import { contextTone, since } from "../fleet/line.ts";
 import { harnessName, presetName } from "./agent.ts";
 import { type ContextUse, contextSaid, noPercentSaid } from "./context.ts";
+import { ConnectLauncher } from "./ConnectLauncher.tsx";
 import { NotesFolder, type NotesFolderProps } from "./NotesFolder.tsx";
 import { type PinProps, RenameAgent, type RenameAgentProps } from "./RenameAgent.tsx";
 import "../tasks/task-page.css";
@@ -56,6 +63,10 @@ export type AgentFactsProps = {
     /** Opens its terminal in the person's own terminal window; null when it can't be attached to. */
     attachCommand: string | null;
   };
+  /** Its launcher, as `config.toml` has it now; null for none, or one unread. */
+  launcher: ListedLauncher | null;
+  /** Has its launcher read again, as one that changed is refused until it is shown again. */
+  onReadLauncher: () => void;
   /** The clock how long it has run is counted to. */
   now: number;
   /** Left out for an agent that can't be renamed, as one that has ended. */
@@ -117,7 +128,8 @@ function StartedAs({ id, preset, told }: StartedAsProps) {
 }
 
 /** What there is to know of an agent, a line each. What it hasn't reported has no line. */
-export function AgentFacts({ agent, now, onRename, onSetNotes, onPin }: AgentFactsProps) {
+export function AgentFacts(props: AgentFactsProps) {
+  const { agent, now, onRename, onSetNotes, onPin, launcher, onReadLauncher } = props;
   const { startedBy, context, lastStartedAt, notes } = agent;
   const harness = [agent.launcher, harnessName(agent.harness), agent.model];
   return (
@@ -142,7 +154,18 @@ export function AgentFacts({ agent, now, onRename, onSetNotes, onPin }: AgentFac
           />
         )}
       </Fact>
-      {agent.away !== null && <Fact name="No connection">{agent.away}</Fact>}
+      {agent.away !== null && (
+        <Fact name="No connection">
+          {agent.away}
+          {launcher?.connect !== undefined && (
+            <ConnectLauncher
+              launcher={launcher}
+              after="Connected. The agent joins its session again within seconds."
+              onAskAgain={onReadLauncher}
+            />
+          )}
+        </Fact>
+      )}
       {agent.waitsOn !== null && <Fact name="Needs you">{agent.waitsOn}</Fact>}
       {agent.tasks.map((task) => (
         <Fact key={task.taskId} name="Task">

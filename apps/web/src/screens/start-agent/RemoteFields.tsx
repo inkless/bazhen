@@ -3,6 +3,7 @@ import { Button } from "@bazhen/web-ui/Button.tsx";
 import { SegmentedControl } from "@bazhen/web-ui/SegmentedControl.tsx";
 import { type KeyboardEvent, useId } from "react";
 import type { Asking } from "../../subjects/elsewhere.ts";
+import { ConnectLauncher } from "../agent/ConnectLauncher.tsx";
 import { FirstStart } from "../agent/LauncherWords.tsx";
 import { since } from "../fleet/line.ts";
 import { failureOf } from "../needs-you/NeedRowView.tsx";
@@ -32,15 +33,30 @@ export function RemoteFields(props: RemoteFieldsProps) {
     return (
       <div className="start-agent-field start-agent-group start-agent-connect">
         <p className="start-agent-hint">
-          <FirstStart launcher={launcher} action="Connect" /> It finds the opencode server on
-          another computer, to list what is there.
+          <FirstStart launcher={launcher} action="Look" /> That command is from your config.toml: it
+          finds the opencode server on another computer, and starts nothing there.
         </p>
         <Button
+          size="sm"
           isDisabled={isDisabled}
           onPress={() => choice.change({ connected: launcher.digest })}
         >
-          Connect
+          Look
         </Button>
+      </div>
+    );
+  }
+  const { away } = choice;
+  if (away?.read.status === "failed" && launcher.connect !== undefined) {
+    return (
+      <div className="start-agent-group">
+        <ConnectLauncher
+          launcher={launcher}
+          why={failureOf(away.read.error)}
+          isDisabled={isDisabled}
+          onConnected={choice.askAgain}
+          onAskAgain={props.onAskAgain}
+        />
       </div>
     );
   }

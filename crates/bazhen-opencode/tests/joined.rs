@@ -357,6 +357,7 @@ impl Scene {
             program: self.0.join("opencode").display().to_string(),
             launcher: "devbox".to_owned(),
             server: self.server(),
+            connects: false,
             on: None,
             session: session.map(str::to_owned),
             folder: session.is_none().then(|| "/work/app".to_owned()),
@@ -1088,6 +1089,24 @@ fn opens_two_at_once_whether_the_command_lets_them_join_or_refuses_the_second() 
             "{said}"
         );
     }
+    Ok(())
+}
+
+/// The starter never opens the way itself: that may start a computer, which is a person's to say.
+#[test]
+fn says_once_how_a_person_opens_the_way_where_the_launcher_has_a_command_for_it() -> Res<()> {
+    let how = "bazhen agents connect devbox";
+    let mut counted = Vec::new();
+    for connects in [true, false] {
+        let scene = Scene::new(&format!("connects-{connects}"))?;
+        let screen = scene.open(Join {
+            connects,
+            ..scene.plan(Some("ses_one"))
+        })?;
+        wait_for("second try", || screen.said().contains("again in 2 s"))?;
+        counted.push(screen.said().matches(how).count());
+    }
+    assert_eq!(counted, [1, 0]);
     Ok(())
 }
 

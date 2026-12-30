@@ -228,6 +228,7 @@ mod tests {
                 model: None,
                 effort: None,
                 remote: false,
+                connect: None,
             };
             (LauncherName::parse(name).unwrap(), Ok(launcher))
         };

@@ -1,0 +1,22 @@
+/* What opens the way to another computer: in the form for a start, and in an agent's Details. */
+.connect-launcher {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: var(--space-6);
+}
+
+.connect-launcher > p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.connect-launcher > p[role="alert"] {
+  color: var(--color-tone-danger-fg);
+}
+
+.connect-launcher > .connect-launcher-hint {
+  color: var(--color-text-muted);
+  font: var(--typography-caption);
+  letter-spacing: var(--typography-caption-letter-spacing);
+}

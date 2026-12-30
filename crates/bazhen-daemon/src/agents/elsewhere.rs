@@ -1,10 +1,12 @@
 //! Agents whose session is on another computer's opencode, which a launcher's own command finds:
 //! what is there to start on, and what a start there settles before anything is recorded.
 
+use std::sync::Arc;
+
 use bazhen_harness::{Ask, ELSEWHERE, LaunchError, Looked, Offered, Seen, ServerId};
 use bazhen_protocol::agents::{
-    HarnessModel, LaunchAgentRequest, PermissionMode, RemoteSession, RemoteSessionsResponse,
-    RemoteWork,
+    ConnectState, HarnessModel, LaunchAgentRequest, LauncherConnection, PermissionMode,
+    RemoteSession, RemoteSessionsResponse, RemoteWork,
 };
 use bazhen_protocol::ids::AgentId;
 use bazhen_protocol::names::{Effort, LauncherName, ModelName, NameOrNone};
@@ -127,6 +129,31 @@ pub(super) fn held_here(by: &AgentId, own: Option<PermissionMode>) -> AgentError
     ))
 }
 
+/// Why nothing was found on the computer of the launcher `name`, whose way a person can have opened,
+/// which stands at `connection`: for one who can, or for an agent, which can't.
+fn not_connected(
+    name: &LauncherName,
+    connection: &LauncherConnection,
+    why: &str,
+    to_person: bool,
+) -> AgentError {
+    let ask = format!(
+        " Connecting it may start its computer, so a person does that: ask them to press Connect \
+         where they start an agent through {name}, or to run bazhen agents connect {name}."
+    );
+    AgentError::NotConnected(match connection.state {
+        ConnectState::Connecting => format!(
+            "{name} is connecting, for {}. Try again once it is connected",
+            connection.lasting()
+        ),
+        _ if to_person => format!("{name} isn't connected. {}", sentence(&failure_detail(why))),
+        _ => format!(
+            "{name} isn't connected.{ask} {}",
+            sentence(&failure_detail(why))
+        ),
+    })
+}
+
 /// `words` with a capital first, to stand after a full stop.
 fn sentence(words: &str) -> String {
     let mut rest = words.chars();
@@ -199,6 +226,10 @@ impl Agents {
         let looked = harness.look(ask, self.deps.run.as_ref()).await;
         looked.map_err(|err| {
             let name = &found.name;
+            if let (LaunchError::Unavailable(why), Some(_)) = (&err, &found.launcher.connect) {
+                let connection = self.connects.of(&found.digest);
+                return not_connected(name, &connection, why, by.is_none());
+            }
             AgentError::Unavailable(match err {
                 LaunchError::Refused(why) => {
                     format!("reached {name}, but {}", failure_detail(&why))
@@ -209,6 +240,47 @@ impl Agents {
                 }
             })
         })
+    }
+
+    /// Has the way to the computer of the launcher `name` opened, for a person who was `shown` the
+    /// launcher, or joins them to one who does so already. It may start that computer, so nothing
+    /// else leads here: neither a look nor a start.
+    pub(crate) async fn connect(
+        &self,
+        name: &LauncherName,
+        shown: &str,
+    ) -> Result<LauncherConnection, AgentError> {
+        let found = self.in_force().launchers.elsewhere(name);
+        let found = found.map_err(AgentError::Invalid)?;
+        self.may_run(&found, None, Some(shown)).await?;
+        let command = found.launcher.connect.ok_or_else(|| {
+            AgentError::Invalid(format!(
+                "config.toml gives the launcher {name} no connect, the command that would open \
+                 the way to its computer"
+            ))
+        })?;
+        let server = ServerId::of(ELSEWHERE, Some(found.name));
+        self.harness_at(&server)?;
+        let (harnesses, run) = (Arc::clone(&self.deps.harnesses), Arc::clone(&self.deps.run));
+        self.connects.begin(&found.digest, async move {
+            let gone = || "its harness isn't served".to_owned();
+            let harness = harnesses.at(&server).ok_or_else(gone)?;
+            let connected = harness.connect(&command, run.as_ref()).await;
+            connected.map_err(|err| match err {
+                LaunchError::Missing(fact) => kept_program::missing(&fact, reader(true)),
+                LaunchError::Refused(why)
+                | LaunchError::Unavailable(why)
+                | LaunchError::Unloading(why) => sentence(&failure_detail(&why)),
+            })
+        });
+        Ok(self.connects.of(&found.digest))
+    }
+
+    /// How the way to the computer of the launcher `name` goes that a person last had opened.
+    pub(crate) fn connection(&self, name: &LauncherName) -> Result<LauncherConnection, AgentError> {
+        let found = self.in_force().launchers.elsewhere(name);
+        let found = found.map_err(AgentError::Invalid)?;
+        Ok(self.connects.of(&found.digest))
     }
 
     /// The sessions on the computer of the launcher `name`, each with the agent on it, if one is.

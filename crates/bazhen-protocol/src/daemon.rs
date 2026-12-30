@@ -739,11 +739,14 @@ pub enum ErrorCode {
     TerminalLimit,
     /// A person's start through a launcher that isn't, or may not be, as they were shown it.
     LauncherChanged,
+    /// The computer of a launcher can't be reached, and the launcher has a `connect` that a person
+    /// may ask for; or that runs now.
+    NotConnected,
 }
 
 impl ErrorCode {
     /// Every code, in the order the protocol lists them.
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 21] = [
         Self::InvalidRequest,
         Self::Unsupported,
         Self::LaunchFailed,
@@ -764,6 +767,7 @@ impl ErrorCode {
         Self::RateLimited,
         Self::TerminalLimit,
         Self::LauncherChanged,
+        Self::NotConnected,
     ];
 }
 
