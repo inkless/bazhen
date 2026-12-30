@@ -31,7 +31,7 @@ async fn stands(f: &Fixture, id: &MessageId, until: &str, timeout_ms: u64) -> Va
     let asked = crate::waits::messages(
         State(f.shared.clone()),
         Extension(On::Socket),
-        None,
+        axum::Extension(crate::testing::caller(None)),
         None,
         None,
         Bytes::from(request.to_string()),
@@ -51,7 +51,7 @@ async fn replied(f: &Fixture, id: &MessageId, timeout_ms: u64) -> WaitResponse {
     let asked = crate::waits::condition::wait(
         State(f.shared.clone()),
         Extension(On::Socket),
-        Some(Extension(crate::testing::caller(Some(f.peer.clone())))),
+        Extension(crate::testing::caller(Some(f.peer.clone()))),
         None,
         None,
         Bytes::from(request.to_string()),
@@ -119,7 +119,7 @@ fn tells_an_agent_and_not_the_human_which_computer_has_the_agent_nobody_here_is(
         let sent = crate::mail::send(
             State(f.shared.clone()),
             PathId(to.to_owned()),
-            Some(Extension(crate::testing::caller(caller.cloned()))),
+            Extension(crate::testing::caller(caller.cloned())),
             Bytes::from(json!({ "idempotencyKey": "k", "body": "hi" }).to_string()),
         );
         let (status, body) = body_of(sent.await).await;

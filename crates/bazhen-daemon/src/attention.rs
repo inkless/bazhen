@@ -207,7 +207,7 @@ fn may_answer(caller: Option<&AgentId>) -> Result<&'static str, Refusal> {
 pub(crate) async fn answer(
     State(shared): State<Shared>,
     PathId(id): PathId,
-    caller: Option<Extension<Caller>>,
+    caller: Extension<Caller>,
     body: Bytes,
 ) -> Response {
     let caller = caller_of(caller);
@@ -643,7 +643,7 @@ async fn built(
 pub(crate) async fn reply(
     State(shared): State<Shared>,
     PathId(id): PathId,
-    caller: Option<Extension<Caller>>,
+    caller: Extension<Caller>,
     body: Bytes,
 ) -> Response {
     let caller = caller_of(caller);

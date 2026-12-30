@@ -125,7 +125,7 @@ fn hands_over_human_and_agent_mail_even_if_the_sender_leaves_before_commit() {
         let route = send(
             State(f.shared.clone()),
             PathId(f.to.to_string()),
-            Some(axum::Extension(crate::testing::caller(caller))),
+            axum::Extension(crate::testing::caller(caller)),
             Bytes::from(body.to_string()),
         );
         let answered = left_before_it_committed(&f, route);
@@ -143,7 +143,7 @@ fn hands_human_and_agent_mail_over_only_once_its_write_commits() {
         let status = f.status(send(
             State(f.shared.clone()),
             PathId(f.to.to_string()),
-            Some(axum::Extension(crate::testing::caller(caller))),
+            axum::Extension(crate::testing::caller(caller)),
             Bytes::from(body.to_string()),
         ));
         (status, f.hand_over().len())

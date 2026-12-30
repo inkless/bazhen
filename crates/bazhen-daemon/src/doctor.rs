@@ -639,7 +639,7 @@ async fn codex(shared: &Shared, agent: bool) -> Option<Codex> {
 /// that quote none of it.
 pub(crate) async fn refresh_env(
     State(shared): State<Shared>,
-    caller: Option<axum::Extension<Caller>>,
+    caller: axum::Extension<Caller>,
     body: Bytes,
 ) -> Response {
     let Ok(req) = edge::<EnvRefreshRequest>(&body) else {
@@ -716,7 +716,7 @@ async fn replaced(shared: &Shared, refresh: Result<Refresh, String>) -> Response
 /// What doctor shows now: the runtime and its holders read as it is asked.
 pub(crate) async fn doctor(
     State(shared): State<Shared>,
-    caller: Option<axum::Extension<Caller>>,
+    caller: axum::Extension<Caller>,
 ) -> Response {
     let (Some(shells), Some(settled)) = (&shared.shells, &shared.doctor) else {
         return internal(&"doctor asked of a daemon that runs no terminals");

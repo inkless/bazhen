@@ -693,7 +693,7 @@ async fn decide(f: &Fixture, id: &str, key: &str, decision: &str) -> u16 {
     let response = crate::attention::answer(
         State(f.shared.clone()),
         PathId(id.to_owned()),
-        None,
+        axum::Extension(crate::testing::caller(None)),
         Bytes::from(body),
     )
     .await;
@@ -702,7 +702,7 @@ async fn decide(f: &Fixture, id: &str, key: &str, decision: &str) -> u16 {
 
 /// The status and body of the reply `text` to the item `id`, from `caller`, or the human.
 async fn reply(f: &Fixture, id: &str, caller: Option<&AgentId>, text: &str) -> (u16, Value) {
-    let caller = caller.map(|agent| axum::Extension(crate::testing::caller(Some(agent.clone()))));
+    let caller = axum::Extension(crate::testing::caller(caller.cloned()));
     let body = json!({ "idempotencyKey": "reply-1", "body": text }).to_string();
     let response = crate::attention::reply(
         State(f.shared.clone()),
@@ -1345,7 +1345,11 @@ fn closes_an_approval_its_server_settled_for_the_reason_it_gives() {
 
 /// What `/v1/state` offers for each open item, oldest first.
 async fn actions(f: &Fixture) -> Vec<Value> {
-    let response = crate::routes::state(State(f.shared.clone()), None).await;
+    let response = crate::routes::state(
+        State(f.shared.clone()),
+        axum::Extension(crate::testing::caller(None)),
+    )
+    .await;
     let bytes = axum::body::to_bytes(response.into_body(), 1 << 20)
         .await
         .unwrap();

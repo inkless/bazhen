@@ -371,7 +371,7 @@ pub(crate) fn attention_for(caller: Option<&AgentId>, item: &mut bazhen_protocol
 }
 
 /// `GET /v1/caller`: who the daemon takes the request for.
-pub(crate) async fn caller(caller: Option<axum::Extension<Caller>>) -> Response {
+pub(crate) async fn caller(caller: axum::Extension<Caller>) -> Response {
     axum::Json(bazhen_protocol::agents::CallerResponse {
         agent_id: caller_of(caller),
     })
@@ -408,6 +408,24 @@ mod tests {
             *self.0.lock().unwrap().entry(route).or_default() |= untold;
             StatusCode::IM_USED.into_response()
         }
+    }
+
+    /// A route that reads who called answers for a caller it is given, and fails without one.
+    #[test]
+    fn fails_a_request_that_reaches_a_route_with_no_caller() {
+        use tower::ServiceExt as _;
+        let router = axum::Router::new().route("/caller", axum::routing::get(super::caller));
+        let asked = |by: Option<Caller>| {
+            let mut request = Request::builder().uri("/caller");
+            if let Some(by) = by {
+                request = request.extension(by);
+            }
+            let request = request.body(axum::body::Body::empty()).unwrap();
+            let answer = crate::testing::runtime().block_on(router.clone().oneshot(request));
+            answer.unwrap().status().as_u16()
+        };
+        let by = [Some(caller(None)), Some(caller(Some(agent('1')))), None];
+        assert_eq!(by.map(asked), [200, 200, 500]);
     }
 
     #[test]
