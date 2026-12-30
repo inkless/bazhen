@@ -5,7 +5,7 @@
 use super::launch::{Starts, app_server_address, control_socket, resume_params, server_install};
 use super::policy::{self, Admission};
 use super::signals::{busy, result_activity, result_model, result_not_loaded};
-use super::started::{EXPECTED, Started, home_of, read_started};
+use super::started::{EXPECTED, Started, home_of, read_refused, read_started};
 use super::threads::{matching, read_thread_list, title_prefix};
 use super::wire::{field, string};
 use super::{AUTO_CONTINUED, INTERRUPTED, Threads, background, lock, on};
@@ -351,6 +351,10 @@ impl Session for CodexSession {
         }
         self.starts.home.is_at(home);
         Ok(())
+    }
+
+    fn refused(&self, stderr: &str) -> Option<String> {
+        read_refused(stderr)
     }
 
     fn kept(&mut self, address: &str) {

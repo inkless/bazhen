@@ -223,6 +223,41 @@ fn tells_an_agent_to_ask_the_person_where_the_login_shell_gave_no_environment() 
     Ok(())
 }
 
+/// What doctor says of a Codex whose server isn't connected: the line, and what is under it.
+#[test]
+fn says_why_codexs_server_is_down_or_that_it_is_starting() -> Res<()> {
+    let s = Scene::new()?;
+    let refused = "Codex's server can't start: no package\u{1b}[2J";
+    let of = |daemon: Value, cli: Value, down: Value| -> Res<Vec<String>> {
+        let codex = json!({ "daemon": daemon, "cli": cli, "serverDown": down });
+        let out = doctored(&s, json!({ "codex": codex }))?.stdout;
+        let lines = out.lines().skip_while(|line| !line.starts_with("codex:"));
+        let own = lines.take_while(|l| l.starts_with("codex:") || l.contains("warning: Codex"));
+        Ok(own.map(str::to_owned).collect())
+    };
+    let down = |starting: bool, why: &str| json!({ "starting": starting, "why": why });
+    let version = || json!("0.180.0");
+    let warned = "  warning: Codex's server can't start: no package?[2J";
+    assert_eq!(
+        [
+            of(Value::Null, version(), down(false, refused))?,
+            of(version(), Value::Null, down(false, refused))?,
+            of(Value::Null, version(), down(true, "installing it"))?,
+            of(Value::Null, Value::Null, Value::Null)?,
+        ],
+        [
+            vec!["codex: app-server not connected, cli 0.180.0", warned],
+            vec![
+                "codex: app-server 0.180.0 (as last connected), cli not found",
+                warned
+            ],
+            vec!["codex: app-server not connected yet (installing it), cli 0.180.0"],
+            vec!["codex: app-server not connected yet, cli not found"],
+        ]
+    );
+    Ok(())
+}
+
 /// Whether a Codex agent's commands could pass as the human's turns on whether the peer reader
 /// can tell Codex's app-server from another caller.
 #[test]

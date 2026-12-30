@@ -11,6 +11,37 @@ const SOCKET: &str = "/app-server-control/app-server-control.sock";
 pub(super) const EXPECTED: &str = "its output isn't the one line of JSON with Codex's \
      `socketPath` that `codex app-server daemon start` prints";
 
+/// What Codex says of a start by the `codex` program alone, as its releases have it too, without the
+/// package around it that the server is installed from.
+const ALONE: &str = "no complete local package";
+
+/// Why Codex's server can't start, from what its failed start printed on `stderr`, in one line: its
+/// error and what caused it, without the log of the start before it. None where it names no error.
+pub(super) fn read_refused(stderr: &str) -> Option<String> {
+    let mut lines = stderr
+        .lines()
+        .skip_while(|line| !line.starts_with("Error: "));
+    let error = lines.next()?.strip_prefix("Error: ")?;
+    let causes = lines
+        .map(str::trim)
+        .take_while(|line| *line != "Stack backtrace:")
+        .filter(|line| !line.is_empty() && *line != "Caused by:")
+        .map(|line| match line.split_once(": ") {
+            // Several causes are numbered.
+            Some((n, cause)) if n.bytes().all(|b| b.is_ascii_digit()) => cause,
+            _ => line,
+        });
+    let why = std::iter::once(error).chain(causes).collect::<Vec<_>>();
+    let why = why.join(": ");
+    let advice = if why.contains(ALONE) {
+        ". This is the `codex` program alone: install Codex with npm, Homebrew or its own installer \
+         in its place"
+    } else {
+        ""
+    };
+    Some(format!("Codex's server can't start: {why}{advice}"))
+}
+
 /// What a start's output says of the server.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct Started {
@@ -72,6 +103,39 @@ mod tests {
         ];
         let read: Vec<_> = outputs.iter().filter_map(|out| read_started(out)).collect();
         assert_eq!(read, vec![]);
+    }
+
+    #[test]
+    fn says_in_one_line_why_the_server_cant_start_leaving_out_the_starts_own_log() {
+        let log = "Installing daemon from CLI version 0.180.0 into /h/packages...\n\
+                   {\"stage\":\"process_spawn\",\"outcome\":\"succeeded\",\"failure\":null}\n";
+        let plain = "Error: no room on the disk\n";
+        let caused =
+            "Error: failed to start\n\nCaused by:\n    0: can't write it\n    1: no room\n";
+        let read = [plain.to_owned(), format!("{log}{plain}"), caused.to_owned()]
+            .map(|stderr| read_refused(&stderr));
+        let of = |why: &str| Some(format!("Codex's server can't start: {why}"));
+        assert_eq!(
+            read,
+            [
+                of("no room on the disk"),
+                of("no room on the disk"),
+                of("failed to start: can't write it: no room"),
+            ]
+        );
+        assert_eq!(read_refused("killed\n"), None);
+    }
+
+    #[test]
+    fn says_which_installs_have_the_package_a_codex_alone_lacks() {
+        let stderr = "Error: this CLI has no complete local package; install a packaged Codex CLI \
+                      or use the standalone installer\n";
+        assert_eq!(
+            read_refused(stderr).unwrap(),
+            "Codex's server can't start: this CLI has no complete local package; install a \
+             packaged Codex CLI or use the standalone installer. This is the `codex` program \
+             alone: install Codex with npm, Homebrew or its own installer in its place"
+        );
     }
 
     #[test]

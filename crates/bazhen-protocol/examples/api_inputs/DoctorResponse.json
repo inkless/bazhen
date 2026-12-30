@@ -36,7 +36,11 @@
         "daemon": "0.160.0",
         "cli": "0.166.0",
         "toolCalls": "unmarked",
-        "commandSocket": "passes"
+        "commandSocket": "passes",
+        "serverDown": {
+          "starting": true,
+          "why": "x"
+        }
       },
       "web": {
         "externalOrigins": ["https://box.ts.net"],
@@ -204,7 +208,8 @@
         "daemon": null,
         "cli": null,
         "toolCalls": null,
-        "commandSocket": null
+        "commandSocket": null,
+        "serverDown": null
       },
       "web": {
         "externalOrigins": [],
@@ -905,7 +910,11 @@
         "daemon": "0.160.0",
         "cli": "0.166.0",
         "toolCalls": "marked",
-        "commandSocket": "unread"
+        "commandSocket": "unread",
+        "serverDown": {
+          "starting": false,
+          "why": "x"
+        }
       },
       "web": {
         "externalOrigins": ["https://box.ts.net"],
@@ -1940,6 +1949,13 @@
         "daemon": "0.160.0",
         "cli": "0.166.0",
         "toolCalls": "unmarked",
+        "serverDown": {
+          "starting": false,
+          "why": "x",
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
         "fieldFromANewerDaemon": {
           "any": [1]
         }

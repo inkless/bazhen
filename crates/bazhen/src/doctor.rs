@@ -5,8 +5,8 @@ use bazhen_protocol::agents::{LaunchersResponse, typed};
 use bazhen_protocol::daemon::{
     AgentCli, AgentShell, AskedShell, CapturedEnv, CommandSocket, Containment, DoctorResponse,
     EnvSource, Holder, HookClient, Installed, InstalledBy, MemoryCap, Notifications, OriginsFrom,
-    Refusing, RunningHolder, RuntimeHealthReport, RuntimeReportState, SocketConnections,
-    StartedInside, StoreHealth, Terminals, ToolCalls, Web,
+    Refusing, RunningHolder, RuntimeHealthReport, RuntimeReportState, ServerDown,
+    SocketConnections, StartedInside, StoreHealth, Terminals, ToolCalls, Web,
 };
 use bazhen_protocol::id;
 use bazhen_protocol::nullable::Nullable;
@@ -116,12 +116,10 @@ pub(crate) fn lines(d: &DoctorResponse, macos: bool, to_agent: bool) -> Vec<Stri
     out.extend(settings_lines(d));
     out.extend(d.launchers.iter().flat_map(launcher_lines));
     if let Some(codex) = &d.codex {
-        let server = codex.daemon.as_ref().map_or_else(
-            || "not connected yet".to_owned(),
-            |v| format!("{v} (as last connected)"),
-        );
+        let (server, warning) = server_words(codex.daemon.as_deref(), codex.server_down.value());
         let cli = codex.cli.as_deref().unwrap_or("not found");
         out.push(format!("codex: app-server {server}, cli {cli}"));
+        out.extend(warning);
         match codex.tool_calls.value() {
             Some(ToolCalls::Unmarked) => out.push(
                 "  warning: the peer reader doesn't know this app-server for Codex's, so a live \
@@ -233,6 +231,22 @@ fn environment_lines(env: &CapturedEnv, to_agent: bool) -> Vec<String> {
     };
     out.push(format!("  removed: {removed}"));
     out
+}
+
+/// A harness's server in doctor's words, by the version last connected and why it is down, and a
+/// warning where it failed.
+fn server_words(version: Option<&str>, down: Option<&ServerDown>) -> (String, Option<String>) {
+    let server = match (version, down) {
+        (Some(version), _) => format!("{version} (as last connected)"),
+        (None, Some(down)) if down.starting => {
+            format!("not connected yet ({})", printable(&down.why))
+        }
+        (None, Some(_)) => "not connected".to_owned(),
+        (None, None) => "not connected yet".to_owned(),
+    };
+    let failed = down.filter(|down| !down.starting);
+    let warning = failed.map(|down| format!("  warning: {}", printable(&down.why)));
+    (server, warning)
 }
 
 /// What doctor says of a Codex agent's commands keeping `BAZHEN_SOCKET`, as Codex's config is

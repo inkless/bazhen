@@ -723,6 +723,9 @@ export type SearchPart = z.infer<typeof SearchPart>;
 export const SearchStands = z.enum(["held", "available", "put_off", "done", "cancelled"]);
 export type SearchStands = z.infer<typeof SearchStands>;
 
+export const ServerDown = z.object({ starting: z.boolean(), why: z.string() });
+export type ServerDown = z.infer<typeof ServerDown>;
+
 export const SetAgentNotesFolderRequest = z.object({ folder: z.string().min(1).max(200).nullable(), idempotencyKey: z.string().min(1).max(200) });
 export type SetAgentNotesFolderRequest = z.infer<typeof SetAgentNotesFolderRequest>;
 
@@ -1029,7 +1032,7 @@ export type CloseAgentRequest = z.infer<typeof CloseAgentRequest>;
 export const CloseShellRequest = z.object({ confirmBusy: z.boolean().optional(), confirmedProgram: z.string().max(200).optional(), force: z.boolean().optional(), generation: z.number().int().min(0).max(9007199254740991), idempotencyKey: IdempotencyKey });
 export type CloseShellRequest = z.infer<typeof CloseShellRequest>;
 
-export const Codex = z.object({ cli: z.string().nullable(), commandSocket: CommandSocket.nullable().optional(), daemon: z.string().nullable(), toolCalls: ToolCalls.nullable().optional() });
+export const Codex = z.object({ cli: z.string().nullable(), commandSocket: CommandSocket.nullable().optional(), daemon: z.string().nullable(), serverDown: ServerDown.nullable().optional(), toolCalls: ToolCalls.nullable().optional() });
 export type Codex = z.infer<typeof Codex>;
 
 export const ComputerAgent = z.object({ id: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), name: AgentName.optional() });

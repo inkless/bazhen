@@ -205,6 +205,16 @@ impl Daemon {
         Self::prepared(&[])?.started_on(model, toml)
     }
 
+    /// As `codex_on_new_home`, on a PATH whose `codex` is the program alone, copied out of its package,
+    /// which its server can't be installed from.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn codex_alone_on_new_home(model: &FakeResponses) -> Res<Self> {
+        let daemon = Self::prepared(&[])?;
+        let alone = daemon.home.join("codex-alone");
+        fs::copy(server_package()?.join("bin/codex"), &alone)?;
+        daemon.started_with(&alone, model, "")
+    }
+
     /// Whether the package this home's app-server runs from is one Codex installed in the home:
     /// `current` names one of its `releases`, which an install cut short leaves without a `current`.
     #[cfg(target_os = "linux")]
@@ -218,10 +228,15 @@ impl Daemon {
     }
 
     /// This daemon, not yet started, started with Codex on its PATH and on `model`.
-    fn started_on(mut self, model: &FakeResponses, toml: &str) -> Res<Self> {
+    fn started_on(self, model: &FakeResponses, toml: &str) -> Res<Self> {
+        self.started_with(Path::new(CODEX), model, toml)
+    }
+
+    /// The same, `program` the `codex` on its PATH.
+    fn started_with(mut self, program: &Path, model: &FakeResponses, toml: &str) -> Res<Self> {
         // Codex, as a user's PATH would have it, for the daemon to run. Only here: doctor runs
         // the `codex` it finds, which would slow every other daemon's doctor.
-        std::os::unix::fs::symlink(CODEX, self.home.join("cli/codex"))?;
+        std::os::unix::fs::symlink(program, self.home.join("cli/codex"))?;
         // The CLI beside the daemon, as an install has it, for each thread's `bazhen mcp` to run.
         // Only here: every other daemon's doctor would then report it.
         self.link_cli_beside()?;

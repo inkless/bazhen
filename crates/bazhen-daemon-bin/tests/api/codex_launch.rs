@@ -3,8 +3,10 @@
 
 use std::time::Duration;
 
+use bazhen_harness::CODEX_TAKES;
 use bazhen_holder_proto::body::Theme;
 use bazhen_protocol::agents::{ExternalRefKind, HarnessId, LaunchAgentResponse};
+use bazhen_protocol::daemon::ErrorCode;
 use bazhen_protocol::shells::TuiTheme;
 use bazhen_testkit::fake_responses::FakeResponses;
 use serde_json::{Value, json};
@@ -128,4 +130,36 @@ fn starts_full_screen_or_inline_and_colours_code_as_the_users_codex_config_says(
         "given the terminal's colours of code but where the config names a theme; on the \
          alternate screen by default, on the normal one where the config says never"
     );
+}
+
+/// Codex's releases have its program alone too. Codex's own words stand in what is said, so a Codex
+/// that words it otherwise, for which the advice would go missing, fails this.
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn refuses_to_start_codex_from_its_program_alone_saying_what_to_install_as_doctor_does() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeResponses::start().unwrap();
+    let daemon = Daemon::codex_alone_on_new_home(&model).unwrap();
+    let run = || -> Res<_> {
+        let before = daemon.bazhen(&["doctor"])?.stdout;
+        let asked = json!({ "idempotencyKey": "alone", "harness": "codex", "cwd": daemon.work() });
+        let refused = daemon.call("POST", "/v1/agents", Some(&asked))?;
+        let error = refused.error()?;
+        Ok((before, refused.status, error.error, error.message))
+    };
+    let (doctor, status, error, message) = daemon.explained(run()).unwrap();
+    let why = "Codex's server can't start: this CLI has no complete local package; install a \
+               packaged Codex CLI or use the standalone installer. This is the `codex` program \
+               alone: install Codex with npm, Homebrew or its own installer in its place";
+    assert_eq!(
+        (status, error, message.as_str()),
+        (502, ErrorCode::LaunchFailed, why)
+    );
+    let own: Vec<_> = doctor
+        .lines()
+        .skip_while(|line| !line.starts_with("codex:"))
+        .take_while(|line| line.starts_with("codex:") || line.contains("odex"))
+        .collect();
+    let line = format!("codex: app-server not connected, cli {}", CODEX_TAKES.codex);
+    assert_eq!(own, [line, format!("  warning: {why}")]);
 }

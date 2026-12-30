@@ -1,0 +1,17 @@
+{
+  "$id": "ServerDown",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "starting": {
+      "type": "boolean"
+    },
+    "why": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "starting",
+    "why"
+  ],
+  "type": "object"
+}
