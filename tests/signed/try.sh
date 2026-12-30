@@ -63,7 +63,8 @@ before=$(keychains)
 
 # What a log may not have: the name, its parts, the team, and the name or the .p12 as base64.
 names_in() {
-  LC_ALL=C grep -aiE -e "Zo.{1,3} |Quarrystone|$team|$(printf '%s' "$name" | base64)|$(head -c 40 "$work/good")" "$1"
+  LC_ALL=C grep -aiF -e Quarrystone -e "$team" -e "$(printf '%s' "$name" | base64)" \
+    -e "$(head -c 40 "$work/good")" "$1" || LC_ALL=C grep -aiE 'zo.{1,3} ' "$1"
 }
 
 # `runs <exit> <what it says> [VAR=value]...`: the script, with the good secrets but for those given. It
