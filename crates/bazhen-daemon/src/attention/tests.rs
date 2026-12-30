@@ -5,17 +5,18 @@ use bazhen_protocol::ids::{AgentId, AttentionId};
 use serde_json::{Value, json};
 
 use super::*;
+use crate::agents_shared::AgentsShared;
 use crate::mail::tests::{Fixture, fixture, fixture_on, left_before_it_committed, pull, push};
 
 /// Calls `route` on the item `id` with `body`, and waits for any push it starts.
 fn call<F: Future<Output = Response>>(
     f: &Fixture,
-    route: impl FnOnce(State<Shared>, PathId, Bytes) -> F,
+    route: impl FnOnce(State<AgentsShared>, PathId, Bytes) -> F,
     id: &str,
     body: &Value,
 ) -> (u16, Value) {
     let response = f.runtime.block_on(route(
-        State(f.shared.clone()),
+        State(f.shared.for_agents.clone()),
         PathId(id.to_owned()),
         Bytes::from(body.to_string()),
     ));
@@ -32,7 +33,7 @@ fn call<F: Future<Output = Response>>(
 }
 
 /// The human's answer, which no guard read a caller of.
-async fn by_human(state: State<Shared>, id: PathId, body: Bytes) -> Response {
+async fn by_human(state: State<AgentsShared>, id: PathId, body: Bytes) -> Response {
     answer(
         state,
         id,
@@ -43,7 +44,7 @@ async fn by_human(state: State<Shared>, id: PathId, body: Bytes) -> Response {
 }
 
 /// `reply` from the human, as the socket's guard reads its caller.
-async fn reply_by_human(state: State<Shared>, id: PathId, body: Bytes) -> Response {
+async fn reply_by_human(state: State<AgentsShared>, id: PathId, body: Bytes) -> Response {
     reply(
         state,
         id,
@@ -323,7 +324,7 @@ fn hands_over_a_reply_even_if_the_caller_leaves_before_commit() {
     let f = fixture(pull());
     let id = failed(&f, &f.to);
     let route = reply_by_human(
-        State(f.shared.clone()),
+        State(f.shared.for_agents.clone()),
         PathId(id),
         Bytes::from_static(br#"{"idempotencyKey":"k","body":"go on"}"#),
     );
@@ -342,7 +343,7 @@ fn hands_over_a_resend_even_if_the_caller_leaves_before_commit() {
     f.send(None, &f.to, "k", "hello");
     let (id, _) = open(&f, &f.to).pop().unwrap();
     let route = resend(
-        State(f.shared.clone()),
+        State(f.shared.for_agents.clone()),
         PathId(id),
         Bytes::from_static(br#"{"idempotencyKey":"r"}"#),
     );
@@ -356,7 +357,7 @@ fn hands_a_reply_over_only_once_its_write_commits() {
     let id = failed(&f, &f.to);
     f.fail_the_last_step();
     let status = f.status(reply_by_human(
-        State(f.shared.clone()),
+        State(f.shared.for_agents.clone()),
         PathId(id),
         Bytes::from_static(br#"{"idempotencyKey":"k","body":"go on"}"#),
     ));
@@ -375,7 +376,7 @@ fn hands_a_resend_over_only_once_its_write_commits() {
     let (id, _) = open(&f, &f.to).pop().unwrap();
     f.fail_the_last_step();
     let status = f.status(resend(
-        State(f.shared.clone()),
+        State(f.shared.for_agents.clone()),
         PathId(id),
         Bytes::from_static(br#"{"idempotencyKey":"r"}"#),
     ));

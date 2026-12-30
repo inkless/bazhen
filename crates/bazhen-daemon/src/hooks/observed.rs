@@ -13,8 +13,9 @@ use bazhen_store::{ObservedSend, ObservedText};
 use unicode_segmentation::UnicodeSegmentation as _;
 
 use super::write;
+use crate::agents_shared::AgentsShared;
 use crate::mail::{MAIL_LIMIT, length};
-use crate::routes::{PathId, Shared, fail, internal};
+use bazhen_answers::{PathId, fail, internal};
 
 /// The most grapheme clusters of a message a list shows; its text is asked for by its id.
 const SUMMARY_MAX: usize = 120;
@@ -29,7 +30,7 @@ pub(super) const USE_ID_MAX: usize = 128;
 
 /// Records `from`'s send by the tool call `use_id`, where it names exactly one other agent.
 pub(super) async fn observe(
-    shared: &Shared,
+    shared: &AgentsShared,
     from: &AgentId,
     use_id: &str,
     sent: &SentMessage,
@@ -67,7 +68,7 @@ pub(super) async fn observe(
 
 /// `GET /v1/observed-messages/:id`: what one observed message said, whole. Only the human's, as an
 /// agent's mailbox is.
-pub(crate) async fn text(State(shared): State<Shared>, PathId(id): PathId) -> Response {
+pub(crate) async fn text(State(shared): State<AgentsShared>, PathId(id): PathId) -> Response {
     let store = shared.store.clone();
     let asked = id.clone();
     let read =

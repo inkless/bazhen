@@ -54,6 +54,7 @@ use self::lines::Lines;
 use self::mailbox::{Deadlines, Mailbox};
 use self::waiters::{Waiters, Waiting};
 use crate::accept::{Arrived, Held as Place, Holdable};
+use crate::agents_shared::AgentsShared;
 use crate::approver::Card;
 use crate::callers::{Identity, Presented, identified, presented_by};
 use crate::channels::follow::shows_untracked;
@@ -63,8 +64,8 @@ use crate::peer::{PeerRead, PeerSocket, root_of};
 use crate::promised::MemoryMoment;
 use crate::readiness::{Reports, Sign, Signs, StatusLine};
 use crate::reminders::{self, Filled, Over};
-use crate::routes::{Shared, retry_soon};
 use crate::writer::Writer;
+use bazhen_answers::retry_soon;
 
 /// How long a hook that asks for the agent's owner, from a session the agent isn't on, waits for
 /// the agent's start to be recorded: the TUI can start its session, and take a prompt in it,
@@ -313,7 +314,7 @@ fn dropped(event: &str, said: &str, why: &str) {
 }
 
 /// The socket's peer, read, where the request came over the socket.
-async fn peer_of(shared: &Shared, socket: Option<Extension<PeerSocket>>) -> Option<PeerRead> {
+async fn peer_of(shared: &AgentsShared, socket: Option<Extension<PeerSocket>>) -> Option<PeerRead> {
     match socket {
         Some(Extension(socket)) => Some(shared.peers.read(&socket).await),
         None => None,
@@ -322,7 +323,7 @@ async fn peer_of(shared: &Shared, socket: Option<Extension<PeerSocket>>) -> Opti
 
 /// `POST /v1/hooks`: a hook a harness ran, from the hook client.
 pub(crate) async fn hook(
-    State(shared): State<Shared>,
+    State(shared): State<AgentsShared>,
     socket: Option<Extension<PeerSocket>>,
     holdable: Option<Extension<Holdable>>,
     place: Option<Extension<Place>>,
@@ -383,7 +384,7 @@ struct Line {
 /// and of those given meanwhile only the newest after it, so a slow store can't pile them up. Each
 /// is numbered before its caller is read, so one read after a later report is dropped.
 async fn status_line(
-    shared: &Shared,
+    shared: &AgentsShared,
     hook: HookRequest,
     token: Option<String>,
     reading: impl Future<Output = Option<PeerRead>> + Send + 'static,
@@ -440,7 +441,7 @@ impl Unidentified {
 /// The agent `hook` comes from, as its caller is identified, and the process it was read as; or,
 /// for a hook that is dropped, how it is answered.
 async fn caller(
-    shared: &Shared,
+    shared: &AgentsShared,
     hook: &HookRequest,
     token: Option<String>,
     read: Option<PeerRead>,
@@ -496,7 +497,7 @@ async fn caller(
 /// The process `agent`'s terminal runs, where the host shows it. One that can't be looked up is
 /// logged and left unknown: its request is held all the same.
 async fn its_process(
-    shared: &Shared,
+    shared: &AgentsShared,
     agent: &AgentId,
 ) -> Option<Box<dyn crate::terminals::Process>> {
     match shared.agents.as_ref()?.terminal_process(agent).await {
@@ -509,7 +510,7 @@ async fn its_process(
 }
 
 async fn taken(
-    shared: &Shared,
+    shared: &AgentsShared,
     hook: HookRequest,
     token: Option<String>,
     read: Option<PeerRead>,
@@ -555,7 +556,7 @@ async fn taken(
 /// holds the hook for nothing that would answer it: it registers no waiter and holds no approval,
 /// and an answer it made before the client went is dropped, read or not.
 async fn ingested(
-    shared: &Shared,
+    shared: &AgentsShared,
     agent: &AgentId,
     hook: HookRequest,
     peer: Option<Peer>,
@@ -613,7 +614,7 @@ impl Approving {
 /// or its client gone: Claude Code's own dialog decides it, and the waiter beside it takes mail.
 #[derive(Debug)]
 struct Unanswered {
-    shared: Shared,
+    shared: AgentsShared,
     agent: Option<AgentId>,
 }
 
@@ -635,7 +636,7 @@ impl Drop for Unanswered {
 /// read, or names no agent, is answered all the same: the client has nothing to do with the
 /// answer but wait for it.
 pub(crate) async fn ack(
-    State(shared): State<Shared>,
+    State(shared): State<AgentsShared>,
     socket: Option<Extension<PeerSocket>>,
     headers: HeaderMap,
     body: Bytes,
@@ -654,7 +655,7 @@ fn answered() -> Response {
 
 /// Confirms the offers `ack` names, once it identifies the agent acking them.
 async fn acked(
-    shared: &Shared,
+    shared: &AgentsShared,
     ack: &HookAck,
     token: Option<String>,
     read: Option<PeerRead>,
@@ -829,7 +830,7 @@ pub(crate) fn count_spent(
 
 /// Takes in that a hook on `session` said how many tokens `agent`'s context holds, and of what
 /// window of its model's, and reminds the agent when that calls for it.
-async fn filled_by(shared: &Shared, agent: &AgentId, session: Option<&str>, fact: &Observed) {
+async fn filled_by(shared: &AgentsShared, agent: &AgentId, session: Option<&str>, fact: &Observed) {
     if let (Some(session), Some(filled)) = (session, Filled::told(fact)) {
         let due = reminders::reading(shared, agent, session, filled).await;
         reminders::answer(shared, agent, due, Over::Mail).await;
@@ -839,7 +840,7 @@ async fn filled_by(shared: &Shared, agent: &AgentId, session: Option<&str>, fact
 /// Records that `agent`'s memory was shortened, and reminds the agent if a `hook` reported it: one
 /// a server told of is answered on its connection (`channels`).
 async fn compacted_by(
-    shared: &Shared,
+    shared: &AgentsShared,
     agent: &AgentId,
     sign: CompactedSign,
     hook: Option<CompactedHook>,
@@ -890,7 +891,7 @@ impl Hooks {
     /// takes.
     async fn ingest(
         &self,
-        shared: &Shared,
+        shared: &AgentsShared,
         agent: &AgentId,
         hook: &HookRequest,
         peer: Option<&Peer>,
@@ -905,7 +906,7 @@ impl Hooks {
     /// approval it asks opens with no hold on the hook, left to the TUI.
     async fn ingest_since(
         &self,
-        shared: &Shared,
+        shared: &AgentsShared,
         agent: &AgentId,
         hook: &HookRequest,
         peer: Option<&Peer>,
@@ -1024,7 +1025,7 @@ impl Hooks {
     /// has moved the agent to it.
     async fn passes(
         &self,
-        shared: &Shared,
+        shared: &AgentsShared,
         agent: &AgentId,
         origin: &Origin,
         peer: Option<&Peer>,
@@ -1049,7 +1050,7 @@ impl Hooks {
     /// opens, or asks again, takes `held`, the report's request; answers its hook's holding.
     async fn apply(
         &self,
-        shared: &Shared,
+        shared: &AgentsShared,
         agent: &AgentId,
         source: Source<'_>,
         origin: &Origin,
@@ -1199,7 +1200,7 @@ impl Hooks {
     /// of a turn that did, or a message its harness has.
     async fn mail_read(
         &self,
-        shared: &Shared,
+        shared: &AgentsShared,
         agent: &AgentId,
         fact: &Observed,
     ) -> Result<(), String> {
@@ -1220,7 +1221,12 @@ impl Hooks {
 
     /// Records what the agent is now doing: as its harness's word, `limited` where its account's
     /// limit stopped it, or as the mark a restart left.
-    async fn doing(&self, shared: &Shared, agent: &AgentId, doing: Doing) -> Result<(), String> {
+    async fn doing(
+        &self,
+        shared: &AgentsShared,
+        agent: &AgentId,
+        doing: Doing,
+    ) -> Result<(), String> {
         let now = jiff::Timestamp::now();
         let (activity, limit) = match doing {
             Doing::Said(said) => {
@@ -1252,7 +1258,7 @@ impl Hooks {
     /// settled; else the holding of the hook its item holds, where it opened one taking `held`.
     async fn requests(
         &self,
-        shared: &Shared,
+        shared: &AgentsShared,
         agent: &AgentId,
         (fact, session, served): (&Observed, Option<&str>, Option<&ServerId>),
         held: &mut Option<Hold>,
@@ -1359,7 +1365,7 @@ impl Hooks {
     /// Has `agent`'s open items be the requests `asked` that its screen alone takes an answer to.
     async fn asked_on_screen(
         &self,
-        shared: &Shared,
+        shared: &AgentsShared,
         agent: &AgentId,
         (asked, session, served): (&[(ToolKey, String)], Option<&str>, Option<&ServerId>),
     ) -> Result<(), String> {
@@ -1394,7 +1400,7 @@ impl Hooks {
     /// open yet. Answers the item, and its hook's holding where it holds one.
     async fn ask(
         &self,
-        shared: &Shared,
+        shared: &AgentsShared,
         agent: &AgentId,
         asking: Asking<'_>,
     ) -> Result<Option<(AttentionId, Option<Holding>)>, String> {
@@ -1495,7 +1501,7 @@ impl Hooks {
     /// Closes `agent`'s open items that `settles` picks, for `reason`.
     async fn settle(
         &self,
-        shared: &Shared,
+        shared: &AgentsShared,
         agent: &AgentId,
         settles: impl Fn(&Entry) -> bool,
         reason: AttentionClosedReason,
@@ -1507,7 +1513,11 @@ impl Hooks {
     /// Registers `agent`'s waiter, where the report holds one, but for an agent that has closed,
     /// whose waiter is answered at once. A newer waiter answers the one it replaces, as does a
     /// session that started over, whose start only a waiter reports.
-    async fn waits(&self, shared: &Shared, agent: &AgentId) -> Result<Option<Waiting>, String> {
+    async fn waits(
+        &self,
+        shared: &AgentsShared,
+        agent: &AgentId,
+    ) -> Result<Option<Waiting>, String> {
         let closed = binding_of(&shared.store, agent)
             .await?
             .is_none_or(|binding| binding.state == "closed");
@@ -1524,7 +1534,7 @@ impl Hooks {
     /// until `by`, and an approval waits on the `holding` of the hook its item holds.
     async fn reply(
         &self,
-        shared: &Shared,
+        shared: &AgentsShared,
         agent: &AgentId,
         reply: &Reply,
         holding: Option<Holding>,
@@ -1660,7 +1670,7 @@ impl Hooks {
     /// was doing says anything of the new one, its waiter is answered and its mail in flight
     /// queued again, as a new session's start does, and the requests it asked can't be answered
     /// there now. Taken in its turn, as `closed` is.
-    async fn replaced(&self, shared: &Shared, agent: &AgentId) {
+    async fn replaced(&self, shared: &AgentsShared, agent: &AgentId) {
         let _turn = self.turn(agent).await;
         self.tracker().replaced(agent);
         self.waiters.release(agent);
@@ -1765,7 +1775,7 @@ impl Hooks {
     /// the sign counts whichever comes first.
     async fn ready(
         &self,
-        shared: &Shared,
+        shared: &AgentsShared,
         agent: &AgentId,
         sign: ReadySign,
         passes: Passes,
@@ -1807,7 +1817,7 @@ impl Hooks {
     /// for it, come either wholly before it or after it.
     async fn usage(
         &self,
-        shared: &Shared,
+        shared: &AgentsShared,
         agent: &AgentId,
         origin: &Origin,
         usage: &Usage,
@@ -1960,7 +1970,7 @@ async fn rebind(
 /// `agent`'s last process is gone for good, as a respawn or relaunch replaces it: see
 /// [`Hooks::replaced`].
 pub(crate) fn replaced(
-    shared: &Shared,
+    shared: &AgentsShared,
     agent: &AgentId,
 ) -> impl std::future::Future<Output = ()> + Send + 'static {
     let (shared, agent) = (shared.clone(), agent.clone());

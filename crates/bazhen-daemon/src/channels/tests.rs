@@ -36,7 +36,7 @@ use crate::channel::rpc::{REQUEST_TIMEOUT, RequestId};
 use crate::config::RemindAt;
 use crate::hooks::Hooks;
 use crate::hooks::approvals::Responder;
-use crate::routes::{PathId, Stop};
+use crate::routes::{PathId, Shared, Stop};
 use crate::terminals::fake::Fake;
 use crate::testing::fake::Acts as _;
 use crate::testing::stub_harness::{STUB_SESSION, StubHarness, pull};
@@ -691,7 +691,7 @@ fn decided(id: u64, decision: &str) -> Value {
 async fn decide(f: &Fixture, id: &str, key: &str, decision: &str) -> u16 {
     let body = json!({ "idempotencyKey": key, "decision": decision }).to_string();
     let response = crate::attention::answer(
-        State(f.shared.clone()),
+        State(f.shared.for_agents.clone()),
         PathId(id.to_owned()),
         axum::Extension(crate::testing::caller(None)),
         Bytes::from(body),
@@ -705,7 +705,7 @@ async fn reply(f: &Fixture, id: &str, caller: Option<&AgentId>, text: &str) -> (
     let caller = axum::Extension(crate::testing::caller(caller.cloned()));
     let body = json!({ "idempotencyKey": "reply-1", "body": text }).to_string();
     let response = crate::attention::reply(
-        State(f.shared.clone()),
+        State(f.shared.for_agents.clone()),
         PathId(id.to_owned()),
         caller,
         Bytes::from(body),
@@ -3467,8 +3467,10 @@ fn reads_at_start_the_title_of_each_running_agent_whose_tui_titles_its_terminal(
     let f = fixture();
     let asked = runtime().block_on(async {
         let (mut server, terminal, _generation) = up_on_thread(&f).await;
-        f.tracker
-            .spawn(crate::titles::follow(f.shared.clone(), f.stop.clone()));
+        f.tracker.spawn(crate::titles::follow(
+            f.shared.for_agents.clone(),
+            f.stop.clone(),
+        ));
         // Moved while the daemon was down: told to no one.
         f.fake.title_unseen(terminal.as_str(), OTHER);
         let agents = f.shared.agents.as_ref().unwrap();
@@ -3495,13 +3497,15 @@ async fn starting_titled(f: &Fixture, title: &str) -> (Server, TerminalId) {
     f.fake.title_unseen(terminal.as_str(), title);
     let source = crate::readiness::StoreSource::new(f.shared.store.clone());
     f.tracker.spawn(crate::readiness::follow(
-        f.shared.clone(),
+        f.shared.for_agents.clone(),
         source,
         NEVER,
         f.stop.clone(),
     ));
-    f.tracker
-        .spawn(crate::titles::follow(f.shared.clone(), f.stop.clone()));
+    f.tracker.spawn(crate::titles::follow(
+        f.shared.for_agents.clone(),
+        f.stop.clone(),
+    ));
     (server, terminal)
 }
 
@@ -3643,7 +3647,7 @@ fn waits_with_a_move_told_before_the_channels_start_holding_its_mail_and_moves_o
         // Its follow clock runs before the channels are handed to the agents, as at the daemon's
         // start.
         f.tracker.spawn(super::follow::drive(
-            f.shared.clone(),
+            f.shared.for_agents.clone(),
             ServerId::own(HarnessId::Codex),
             f.stop.clone(),
         ));
@@ -3954,7 +3958,7 @@ async fn releasing_up(f: &Fixture) -> Server {
 fn events_followed(f: &Fixture) {
     let source = crate::readiness::StoreSource::new(f.shared.store.clone());
     f.tracker.spawn(crate::readiness::follow(
-        f.shared.clone(),
+        f.shared.for_agents.clone(),
         source,
         NEVER,
         f.stop.clone(),

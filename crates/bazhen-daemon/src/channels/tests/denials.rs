@@ -22,7 +22,7 @@ fn asking(id: u64, call: &str) -> Value {
 
 /// The human's answer `body` to the item `id`, apart from the test: its status and body.
 fn answering(f: &Fixture, id: &str, body: &Value) -> JoinHandle<(u16, Value)> {
-    let (shared, id, body) = (f.shared.clone(), id.to_owned(), body.to_string());
+    let (shared, id, body) = (f.shared.for_agents.clone(), id.to_owned(), body.to_string());
     TaskTracker::new().spawn(async move {
         let response = crate::attention::answer(
             State(shared),

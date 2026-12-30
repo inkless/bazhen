@@ -25,7 +25,7 @@ use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 use crate::agents::Preparing;
-use crate::routes::Shared;
+use crate::agents_shared::AgentsShared;
 
 /// The most events one read takes.
 const PAGE: u32 = 256;
@@ -219,7 +219,7 @@ struct Armed {
 
 /// The follower's state: where it has read to, and the starts it times.
 struct Follower<S> {
-    shared: Shared,
+    shared: AgentsShared,
     source: S,
     deadline: Duration,
     cursor: u64,
@@ -229,7 +229,7 @@ struct Follower<S> {
 /// Follows the committed events until `stop`, or until the store closes, timing each start that
 /// waits on its harness for `deadline`, from those waiting at boot on.
 pub(crate) async fn follow(
-    shared: Shared,
+    shared: AgentsShared,
     source: impl Source,
     deadline: Duration,
     stop: CancellationToken,
@@ -565,7 +565,7 @@ const fn confirmed(start_id: u64, due: Instant) -> Armed {
 
 /// Watches the terminal `agent` starts in, if its harness's TUI says in its title what it
 /// shows.
-async fn watch_title(shared: &Shared, agent: &AgentId) {
+async fn watch_title(shared: &AgentsShared, agent: &AgentId) {
     let Some(agents) = shared.agents.clone() else {
         return;
     };
@@ -620,7 +620,7 @@ fn unanswered(deadline: Duration) -> String {
 
 /// What the item says: the deadline, what an agent's launcher must do, where it has one, and the
 /// harness's hint, where it has one.
-async fn summary(shared: &Shared, deadline: Duration, agent: &AgentId) -> String {
+async fn summary(shared: &AgentsShared, deadline: Duration, agent: &AgentId) -> String {
     let seconds = deadline.as_secs_f64().round();
     let said = format!(
         "Its harness hasn't shown it is up after {seconds} s. Look in its terminal for a \

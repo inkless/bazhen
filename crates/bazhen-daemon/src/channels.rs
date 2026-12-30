@@ -19,13 +19,13 @@ use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
+use crate::agents_shared::AgentsShared;
 use crate::channel::reconnect::{Channel, Event, FIRST_RETRY, Options};
 use crate::channel::rpc::{Inbound, Rpc};
 use crate::commands::Commands;
 use crate::hooks::approvals::{Hold, ServerHold};
 use crate::hooks::channel::{served_on_each, served_with_session};
 use crate::reminders::{self, Filled};
-use crate::routes::Shared;
 use crate::writer::Writer;
 use reload::Clocks;
 
@@ -53,7 +53,7 @@ impl Channels {
 /// the daemon serves an agent on one of its sessions; `run` runs the harness's command that starts
 /// its server where none listens.
 pub(crate) fn start(
-    shared: &Shared,
+    shared: &AgentsShared,
     run: &Arc<Commands>,
     tracker: &TaskTracker,
     stop: &CancellationToken,
@@ -64,7 +64,7 @@ pub(crate) fn start(
 
 /// [`start`], each channel first waiting `first_retry` to connect again once a connection ends.
 fn start_retrying(
-    shared: &Shared,
+    shared: &AgentsShared,
     run: &Arc<dyn RunPort>,
     tracker: &TaskTracker,
     stop: &CancellationToken,
@@ -176,7 +176,7 @@ async fn read_bound_of(store: &Writer, agent: &AgentId) -> Result<Option<Bound>,
 
 /// Hands each event a server's channel tells to the hooks, one at a time, until the channel
 /// ends, and picks up each session the server unloads on `clocks`.
-async fn hear(shared: Shared, clocks: Arc<Clocks>, mut told: mpsc::Receiver<Event>) {
+async fn hear(shared: AgentsShared, clocks: Arc<Clocks>, mut told: mpsc::Receiver<Event>) {
     while let Some(event) = told.recv().await {
         if let Err(why) = heard(&shared, &clocks, event).await {
             tracing::warn!(
@@ -187,7 +187,7 @@ async fn hear(shared: Shared, clocks: Arc<Clocks>, mut told: mpsc::Receiver<Even
     }
 }
 
-async fn heard(shared: &Shared, clocks: &Arc<Clocks>, event: Event) -> Result<(), String> {
+async fn heard(shared: &AgentsShared, clocks: &Arc<Clocks>, event: Event) -> Result<(), String> {
     let server = clocks.server();
     match event {
         Event::Inbound { message, on } => inbound(shared, clocks, message, on).await,
@@ -257,7 +257,11 @@ async fn heard(shared: &Shared, clocks: &Arc<Clocks>, event: Event) -> Result<()
 
 /// Records the version `harness`'s server answered a handshake on, when it isn't the last one
 /// recorded: no more than its first [`VERSION_CAP`] bytes, as the server names what it likes.
-async fn recorded(shared: &Shared, harness: HarnessId, mut version: String) -> Result<(), String> {
+async fn recorded(
+    shared: &AgentsShared,
+    harness: HarnessId,
+    mut version: String,
+) -> Result<(), String> {
     let mut cap = VERSION_CAP.min(version.len());
     while !version.is_char_boundary(cap) {
         cap -= 1;
@@ -279,7 +283,7 @@ async fn recorded(shared: &Shared, harness: HarnessId, mut version: String) -> R
 /// of too, may answer it first. A request asked again replaces the one held, which came on a
 /// connection gone, or which the server no longer waits on.
 async fn inbound(
-    shared: &Shared,
+    shared: &AgentsShared,
     clocks: &Arc<Clocks>,
     message: Inbound,
     on: Rpc,
@@ -381,7 +385,7 @@ async fn inbound(
 /// Has `clocks` pick up again each of `unloaded`, told of on `on`, for the agent on it: `routed`'s
 /// is the one found already.
 async fn picked_up_again(
-    shared: &Shared,
+    shared: &AgentsShared,
     clocks: &Arc<Clocks>,
     unloaded: Vec<SessionKey>,
     routed: Option<(&SessionKey, Option<&AgentId>)>,

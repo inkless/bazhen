@@ -899,7 +899,11 @@ async fn run_on(
     shared.push = Some(crate::mail::PushTo(
         Arc::clone(&commands) as Arc<dyn bazhen_harness::RunPort>
     ));
-    tracker.spawn(crate::mail::hand_over(shared.clone(), handed, stop.clone()));
+    tracker.spawn(crate::mail::hand_over(
+        shared.for_agents.clone(),
+        handed,
+        stop.clone(),
+    ));
     Ok((shared, watched, commands))
 }
 
@@ -1187,13 +1191,13 @@ async fn let_go(
     crate::hooks::mailbox::requeue_in_flight(store).await;
     crate::attention::close_abandoned(store).await;
     tracker.spawn(crate::readiness::follow(
-        shared.clone(),
+        shared.for_agents.clone(),
         crate::readiness::StoreSource::new(store.clone()),
         Duration::from_millis(startup.settings.config.start_deadline_ms),
         shared.stop.token().clone(),
     ));
     tracker.spawn(crate::titles::follow(
-        shared.clone(),
+        shared.for_agents.clone(),
         shared.stop.token().clone(),
     ));
     if let Some(commands) = commands {

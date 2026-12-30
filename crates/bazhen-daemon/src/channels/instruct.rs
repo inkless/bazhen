@@ -7,13 +7,13 @@
 use bazhen_harness::{ChannelErrorKind, ServerId};
 use bazhen_protocol::ids::AgentId;
 
+use crate::agents_shared::AgentsShared;
 use crate::channel::rpc::Rpc;
-use crate::routes::Shared;
 
 /// Gives `agent` its instructions on `session`, over `on`. Where they can't be, it is logged and
 /// the next compaction gives them.
 pub(super) async fn give(
-    shared: &Shared,
+    shared: &AgentsShared,
     server: &ServerId,
     agent: &AgentId,
     session: &str,
@@ -30,7 +30,7 @@ pub(super) async fn give(
 /// Why they weren't given is in fixed words: an error's own may quote the request, which holds the
 /// prompt.
 async fn given(
-    shared: &Shared,
+    shared: &AgentsShared,
     server: &ServerId,
     agent: &AgentId,
     session: &str,

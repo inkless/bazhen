@@ -20,11 +20,11 @@ use bazhen_protocol::agents::ExternalRef;
 use bazhen_protocol::ids::AgentId;
 use bazhen_store::AgentLaunch;
 
+use crate::agents_shared::AgentsShared;
 use crate::channel::rpc::Rpc;
 use crate::config::RemindAt;
 use crate::in_force::Live;
 use crate::promised::{MemoryMoment, Reminder, Reminds};
-use crate::routes::Shared;
 
 /// When agents are reminded, and of what.
 #[derive(Debug)]
@@ -210,7 +210,7 @@ impl Reminders {
 
 /// Takes in that `agent`'s context is `filled` on `session`, and says what that calls for: nothing while its launch can't be read, which the next reading tries again.
 pub(crate) async fn reading(
-    shared: &Shared,
+    shared: &AgentsShared,
     agent: &AgentId,
     session: &str,
     filled: Filled,
@@ -238,7 +238,10 @@ pub(crate) async fn reading(
 }
 
 /// `agent`'s launch, as the store has it.
-async fn launch(shared: &Shared, agent: &AgentId) -> Result<Option<AgentLaunch>, &'static str> {
+async fn launch(
+    shared: &AgentsShared,
+    agent: &AgentId,
+) -> Result<Option<AgentLaunch>, &'static str> {
     let id = agent.as_str().to_owned();
     shared
         .store
@@ -248,7 +251,7 @@ async fn launch(shared: &Shared, agent: &AgentId) -> Result<Option<AgentLaunch>,
         .map_err(|_| "its launch couldn't be read")
 }
 
-async fn told_words(shared: &Shared, agent: &AgentId) -> Result<bool, &'static str> {
+async fn told_words(shared: &AgentsShared, agent: &AgentId) -> Result<bool, &'static str> {
     let id = agent.as_str().to_owned();
     shared
         .store
@@ -282,7 +285,7 @@ impl Over<'_> {
 }
 
 /// Does what is `due`, by a reading of `agent`'s memory.
-pub(crate) async fn answer(shared: &Shared, agent: &AgentId, due: Due, over: Over<'_>) {
+pub(crate) async fn answer(shared: &AgentsShared, agent: &AgentId, due: Due, over: Over<'_>) {
     match due {
         Due::Nothing => {}
         Due::NearlyFull => remind(shared, agent, MemoryMoment::NearlyFull, over).await,
@@ -303,7 +306,12 @@ pub(crate) async fn answer(shared: &Shared, agent: &AgentId, due: Due, over: Ove
 
 /// Sends `agent` its reminder at `moment`, if it has one, and logs that it did or couldn't, by the
 /// reminder's name and never its text.
-pub(crate) async fn remind(shared: &Shared, agent: &AgentId, moment: MemoryMoment, over: Over<'_>) {
+pub(crate) async fn remind(
+    shared: &AgentsShared,
+    agent: &AgentId,
+    moment: MemoryMoment,
+    over: Over<'_>,
+) {
     let what = match moment {
         MemoryMoment::NearlyFull => "is nearly full",
         MemoryMoment::Shortened => "was shortened",
@@ -335,7 +343,7 @@ pub(crate) async fn remind(shared: &Shared, agent: &AgentId, moment: MemoryMomen
 
 /// `agent`'s reminder in force at `moment`, none for an agent with none or one `over` doesn't reach.
 async fn reminder(
-    shared: &Shared,
+    shared: &AgentsShared,
     agent: &AgentId,
     moment: MemoryMoment,
     over: &Over<'_>,
@@ -355,7 +363,7 @@ async fn reminder(
 }
 
 /// Queues `text` as mail of Bazhen's to `agent`, and hands it over.
-async fn mailed(shared: &Shared, agent: &AgentId, text: String) -> Result<(), String> {
+async fn mailed(shared: &AgentsShared, agent: &AgentId, text: String) -> Result<(), String> {
     let agents = shared.agents.clone().ok_or("this daemon runs no agents")?;
     let id = agent.clone();
     let fresh = shared
@@ -379,7 +387,7 @@ async fn mailed(shared: &Shared, agent: &AgentId, text: String) -> Result<(), St
 
 /// Puts `text` on `session`. Why it couldn't be is in fixed words: an error's own may quote it.
 async fn placed(
-    shared: &Shared,
+    shared: &AgentsShared,
     server: &ServerId,
     session: &str,
     on: &Rpc,

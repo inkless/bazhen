@@ -533,7 +533,7 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   splits the last bytes of a file into lines at each newline, up to a fixed limit, and hands each \
   as lossy UTF-8 to the harness's context::read, whose Js::parse is listed; a proptest holds the \
   lines it hands on to a whole split of the same bytes, for any chunk size and limit"""
-"crates/bazhen-daemon/src/mail.rs::send" = """\
+"crates/bazhen-daemon/src/mail_routes.rs::send" = """\
   hands its body to edge::edge for SendMessageRequest, which the protocol's edge target fuzzes; \
   reads the path only as the agent's id or live name, for the store to resolve"""
 "crates/bazhen-daemon/src/doctor.rs::refresh_env" = """\

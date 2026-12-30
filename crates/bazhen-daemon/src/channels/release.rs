@@ -23,9 +23,9 @@ use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 use super::reload::Clocks;
+use crate::agents_shared::AgentsShared;
 use crate::channel::reconnect::{Locked, Pickup};
 use crate::channel::rpc::Rpc;
-use crate::routes::Shared;
 
 /// The wait before a session that couldn't be let go yet is tried again.
 const AGAIN: Duration = Duration::from_secs(60);
@@ -272,7 +272,7 @@ impl Releases {
 
 /// Lets go of each session of the server of `clocks` its agents are off, one at a time, until
 /// `stop`.
-pub(super) async fn drive(shared: Shared, clocks: Arc<Clocks>, stop: CancellationToken) {
+pub(super) async fn drive(shared: AgentsShared, clocks: Arc<Clocks>, stop: CancellationToken) {
     let releases = Arc::clone(&shared.hooks.releases);
     let mut waiting: Vec<Waiting> = Vec::new();
     loop {
@@ -328,7 +328,11 @@ pub(super) async fn drive(shared: Shared, clocks: Arc<Clocks>, stop: Cancellatio
 }
 
 /// One try at what is `asked`, which names its session from the first read of it on.
-async fn settle(shared: &Shared, clocks: &Arc<Clocks>, asked: &mut Asked) -> Result<(), Later> {
+async fn settle(
+    shared: &AgentsShared,
+    clocks: &Arc<Clocks>,
+    asked: &mut Asked,
+) -> Result<(), Later> {
     if let Asked::Of {
         agent,
         untold,
@@ -359,7 +363,7 @@ async fn settle(shared: &Shared, clocks: &Arc<Clocks>, asked: &mut Asked) -> Res
 
 /// The session of `server`'s that `agent` is bound to, if it is to one.
 async fn bound_to(
-    shared: &Shared,
+    shared: &AgentsShared,
     server: &ServerId,
     agent: &AgentId,
 ) -> Result<Option<SessionKey>, String> {
@@ -384,7 +388,7 @@ async fn bound_to(
 /// doesn't wait for the lock: so who is on it is read again after, and one that is has the session
 /// picked up again. It does wait while what runs there is ended ([`Releases::settled`]), so its own
 /// turn never is.
-async fn let_go(shared: &Shared, clocks: &Arc<Clocks>, left: &mut Left) -> Result<(), Later> {
+async fn let_go(shared: &AgentsShared, clocks: &Arc<Clocks>, left: &mut Left) -> Result<(), Later> {
     let server = clocks.server();
     let again = shared.hooks.releases.again;
     let failed = |wait| {
@@ -474,7 +478,7 @@ async fn let_go(shared: &Shared, clocks: &Arc<Clocks>, left: &mut Left) -> Resul
 /// Ends what runs in `left`, then in the sessions of its subagents, which go on without it. One
 /// that an agent is on is that agent's. The first of what failed is told, once the rest was asked.
 async fn stop(
-    shared: &Shared,
+    shared: &AgentsShared,
     server: &ServerId,
     session: &mut dyn Session,
     pickup: &Pickup<'_>,
@@ -505,7 +509,7 @@ async fn stop(
 /// Has the server tell the daemon of `left` again, for `agent` on it: now, or on its clock where
 /// the server can't yet.
 async fn pick_up(
-    shared: &Shared,
+    shared: &AgentsShared,
     clocks: &Arc<Clocks>,
     locked: &mut Locked<'_>,
     on: Rpc,
@@ -533,7 +537,7 @@ async fn pick_up(
 
 /// An agent `server` serves, starting or running on `session`, the first where several are.
 async fn on_it(
-    shared: &Shared,
+    shared: &AgentsShared,
     server: &ServerId,
     session: &SessionKey,
 ) -> Result<Option<AgentId>, String> {
@@ -549,7 +553,7 @@ async fn on_it(
 
 /// Whether `agent` is up, with mail no turn has taken: some its server holds, or is
 /// being handed now, perhaps for the session it moved off.
-async fn holds_mail(shared: &Shared, agent: &AgentId) -> Result<bool, String> {
+async fn holds_mail(shared: &AgentsShared, agent: &AgentId) -> Result<bool, String> {
     let id = agent.as_str().to_owned();
     shared
         .store

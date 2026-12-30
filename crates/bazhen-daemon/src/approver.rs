@@ -21,9 +21,9 @@ use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
 use crate::agents::Agents;
+use crate::agents_shared::AgentsShared;
 use crate::deny_after::Clock;
 use crate::failure::failure_detail;
-use crate::routes::Shared;
 use crate::writer::Writer;
 use bazhen_protocol::text::whole;
 
@@ -64,7 +64,7 @@ impl Card {
 }
 
 /// The approver a request that comes now is asked of. Where that can't be read, the human is asked.
-pub(crate) fn in_force(shared: &Shared, store: &Store) -> Option<Approver> {
+pub(crate) fn in_force(shared: &AgentsShared, store: &Store) -> Option<Approver> {
     shared.own.as_ref()?;
     store.reads().approver().unwrap_or_else(|err| {
         tracing::warn!("bazhen: whether the approver is on couldn't be read: {err}");
@@ -138,7 +138,7 @@ enum Said {
 }
 
 impl Asking {
-    pub(crate) async fn run(self, shared: Shared, agents: Arc<Agents>) {
+    pub(crate) async fn run(self, shared: AgentsShared, agents: Arc<Agents>) {
         let said = tokio::select! {
             biased;
             () = shared.stop.token().cancelled() => return,
@@ -169,7 +169,7 @@ impl Asking {
     }
 
     /// What it says of the request.
-    async fn asked(&self, shared: &Shared) -> Said {
+    async fn asked(&self, shared: &AgentsShared) -> Said {
         let detail = self.card.detail.as_ref();
         let can_judge = detail.is_some_and(|detail| is_whole(detail, self.input.as_ref()));
         let Some(own) = shared.own.as_ref().filter(|_| can_judge) else {
@@ -205,7 +205,7 @@ impl Asking {
     }
 
     /// Opens the item for the human, whose time starts now, if the request still waits.
-    async fn left_to_the_human(self, shared: &Shared, agents: &Arc<Agents>) {
+    async fn left_to_the_human(self, shared: &AgentsShared, agents: &Arc<Agents>) {
         let (clock, running) = self.time.map(Clock::start).unzip();
         let approvals = Arc::clone(&shared.hooks.approvals);
         let (id, card) = (self.id.clone(), self.card);

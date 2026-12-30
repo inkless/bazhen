@@ -28,7 +28,7 @@ use tokio::task::AbortHandle;
 use super::waiters::Waiters;
 use super::{quiet, write};
 use crate::agents::Agents;
-use crate::routes::Shared;
+use crate::agents_shared::AgentsShared;
 
 /// How long the hook client has to write what it was handed and ack it. A fold's model request
 /// carries it or not whenever its ack comes, so the fold's ack counts as long as its turn is under
@@ -238,7 +238,7 @@ impl Mailbox {
     /// the waiter has been held as long as the harness asks, with all that is queued by then.
     pub(crate) async fn offer(
         self: &Arc<Self>,
-        shared: &Shared,
+        shared: &AgentsShared,
         agent: &AgentId,
     ) -> Result<(), String> {
         let (mailbox, on, agent) = (Arc::clone(self), shared.clone(), agent.clone());
@@ -249,7 +249,7 @@ impl Mailbox {
     /// `by`: see [`Self::fold_step`].
     pub(crate) async fn fold(
         self: &Arc<Self>,
-        shared: &Shared,
+        shared: &AgentsShared,
         agent: &AgentId,
         prompt: &str,
         by: Option<Instant>,
@@ -269,7 +269,7 @@ impl Mailbox {
     /// Confirms the offers `offered` names: see [`Self::ack_step`].
     pub(crate) async fn ack(
         self: &Arc<Self>,
-        shared: &Shared,
+        shared: &AgentsShared,
         agent: &AgentId,
         offered: &[OfferToken],
     ) -> Result<(), String> {
@@ -288,7 +288,7 @@ impl Mailbox {
     /// A prompt started a turn: see [`Self::prompt_started_step`].
     pub(crate) async fn prompt_started(
         self: &Arc<Self>,
-        shared: &Shared,
+        shared: &AgentsShared,
         agent: &AgentId,
         prompt: Option<&str>,
         carries: &[String],
@@ -306,7 +306,7 @@ impl Mailbox {
     /// A hook of `agent` says its harness has `message`: see [`Self::taken_step`].
     pub(crate) async fn taken(
         self: &Arc<Self>,
-        shared: &Shared,
+        shared: &AgentsShared,
         agent: &AgentId,
         message: &str,
     ) -> Result<(), String> {
@@ -321,7 +321,7 @@ impl Mailbox {
     /// A turn ended: see [`Self::turn_ended_step`].
     pub(crate) async fn turn_ended(
         self: &Arc<Self>,
-        shared: &Shared,
+        shared: &AgentsShared,
         agent: &AgentId,
         prompt: Option<&str>,
         failed: bool,
@@ -339,7 +339,7 @@ impl Mailbox {
     /// `agent`'s session started over: see [`Self::session_started_step`].
     pub(crate) async fn session_started(
         self: &Arc<Self>,
-        shared: &Shared,
+        shared: &AgentsShared,
         agent: &AgentId,
         compacted: bool,
     ) -> Result<(), String> {
@@ -350,7 +350,7 @@ impl Mailbox {
         .await
     }
 
-    async fn offer_step(&self, shared: &Shared, agent: &AgentId) -> Result<(), String> {
+    async fn offer_step(&self, shared: &AgentsShared, agent: &AgentId) -> Result<(), String> {
         let Some(mut mail) = self.held(agent).await else {
             return Ok(());
         };
@@ -359,7 +359,7 @@ impl Mailbox {
 
     async fn offer_held(
         &self,
-        shared: &Shared,
+        shared: &AgentsShared,
         agent: &AgentId,
         mail: &mut AgentMail,
     ) -> Result<(), String> {
@@ -413,7 +413,7 @@ impl Mailbox {
     /// client has stopped waiting and would write none of it.
     async fn fold_step(
         &self,
-        shared: &Shared,
+        shared: &AgentsShared,
         agent: &AgentId,
         prompt: &str,
         by: Option<Instant>,
@@ -441,7 +441,7 @@ impl Mailbox {
     /// after which the hook's client takes no reply.
     async fn hand(
         &self,
-        shared: &Shared,
+        shared: &AgentsShared,
         agent: &AgentId,
         mail: &mut AgentMail,
         fold: Option<&str>,
@@ -541,7 +541,7 @@ impl Mailbox {
     /// confirmed: an ack for an offer since taken back and made again confirms nothing.
     async fn ack_step(
         &self,
-        shared: &Shared,
+        shared: &AgentsShared,
         agent: &AgentId,
         offered: &[OfferToken],
     ) -> Result<(), String> {
@@ -580,7 +580,7 @@ impl Mailbox {
     /// turn ended with no Stop, as Esc ends one, or its TUI died: what it took goes back.
     async fn prompt_started_step(
         &self,
-        shared: &Shared,
+        shared: &AgentsShared,
         agent: &AgentId,
         prompt: Option<&str>,
         carries: &[String],
@@ -637,7 +637,7 @@ impl Mailbox {
     /// since is offered to nobody again.
     async fn taken_step(
         &self,
-        shared: &Shared,
+        shared: &AgentsShared,
         agent: &AgentId,
         message: String,
     ) -> Result<(), String> {
@@ -668,7 +668,7 @@ impl Mailbox {
     /// The turn `prompt` ended: stopped, what it took is delivered; failed, it goes back.
     async fn turn_ended_step(
         &self,
-        shared: &Shared,
+        shared: &AgentsShared,
         agent: &AgentId,
         prompt: Option<&str>,
         failed: bool,
@@ -721,7 +721,7 @@ impl Mailbox {
     /// acked goes back.
     async fn requeue_unwritten_folds(
         &self,
-        shared: &Shared,
+        shared: &AgentsShared,
         agent: &AgentId,
         mail: &mut AgentMail,
         prompt: Option<&str>,
@@ -746,7 +746,7 @@ impl Mailbox {
     /// turn ends: one still unseen when a second turn has ended never reached the agent.
     async fn turn_boundary(
         &self,
-        shared: &Shared,
+        shared: &AgentsShared,
         agent: &AgentId,
         mail: &mut AgentMail,
     ) -> Result<(), String> {
@@ -773,7 +773,7 @@ impl Mailbox {
     /// read.
     async fn session_started_step(
         &self,
-        shared: &Shared,
+        shared: &AgentsShared,
         agent: &AgentId,
         compacted: bool,
     ) -> Result<(), String> {
@@ -840,7 +840,7 @@ impl Mailbox {
     /// side has failed it `MAX_FAILURES` times. One no longer in flight is left where it is.
     async fn requeue(
         &self,
-        shared: &Shared,
+        shared: &AgentsShared,
         agent: &AgentId,
         mail: &mut AgentMail,
         message: &str,
@@ -877,7 +877,7 @@ impl Mailbox {
     /// Watches a written wake, which goes back to the queue unless it is seen by the deadline.
     fn watch_unseen(
         &self,
-        shared: &Shared,
+        shared: &AgentsShared,
         agent: &AgentId,
         mail: &mut AgentMail,
         message: &str,
@@ -890,7 +890,7 @@ impl Mailbox {
     }
 
     /// Offers `agent`'s queued mail `wait` from now: see [`Self::settled`].
-    fn offer_after(&self, shared: &Shared, agent: &AgentId, wait: Duration) -> Deadline {
+    fn offer_after(&self, shared: &AgentsShared, agent: &AgentId, wait: Duration) -> Deadline {
         let agent = agent.clone();
         self.timed(shared, wait, move |on, id| async move {
             let done = on.hooks.mailbox.settled(&on, &agent, id).await;
@@ -900,7 +900,7 @@ impl Mailbox {
 
     /// The waiter `agent` held at the offer that set the timer `id` has been held long enough:
     /// offers what is queued by now, unless another offer has come first.
-    async fn settled(&self, shared: &Shared, agent: &AgentId, id: u64) -> Result<(), String> {
+    async fn settled(&self, shared: &AgentsShared, agent: &AgentId, id: u64) -> Result<(), String> {
         let Some(mut mail) = self.held(agent).await else {
             return Ok(());
         };
@@ -915,7 +915,7 @@ impl Mailbox {
     /// start, should this one end first.
     fn after(
         &self,
-        shared: &Shared,
+        shared: &AgentsShared,
         agent: &AgentId,
         message: &str,
         due: Due,
@@ -932,9 +932,9 @@ impl Mailbox {
     /// the daemon.
     fn timed<F>(
         &self,
-        shared: &Shared,
+        shared: &AgentsShared,
         wait: Duration,
-        then: impl FnOnce(Shared, u64) -> F + Send + 'static,
+        then: impl FnOnce(AgentsShared, u64) -> F + Send + 'static,
     ) -> Deadline
     where
         F: Future<Output = Result<(), String>> + Send,
@@ -966,7 +966,7 @@ impl Mailbox {
     /// The deadline `id` for `message` came due, if it is still that message's own.
     async fn due(
         &self,
-        shared: &Shared,
+        shared: &AgentsShared,
         agent: &AgentId,
         message: &str,
         id: u64,
@@ -1021,7 +1021,7 @@ impl Mailbox {
 /// caller that goes, as a hook client killed or a request out of time does, can't split the step:
 /// what its store write committed still gets what holds it, an ack's deadline or a call-off.
 async fn whole<T: Send + 'static>(
-    shared: &Shared,
+    shared: &AgentsShared,
     step: impl Future<Output = Result<T, String>> + Send + 'static,
 ) -> Result<T, String> {
     whole_on(shared.agents.as_deref(), step).await
@@ -1065,7 +1065,7 @@ pub(crate) async fn requeue_in_flight(store: &crate::writer::Writer) {
 
 /// The ids of `agent`'s messages a prompt may carry as a wake handed them over: offered before,
 /// and not yet seen.
-pub(crate) async fn offered(shared: &Shared, agent: &AgentId) -> Result<Vec<String>, String> {
+pub(crate) async fn offered(shared: &AgentsShared, agent: &AgentId) -> Result<Vec<String>, String> {
     let states = [
         MailboxState::Queued,
         MailboxState::Offered,
@@ -1080,7 +1080,11 @@ pub(crate) async fn offered(shared: &Shared, agent: &AgentId) -> Result<Vec<Stri
 }
 
 /// What `agent`'s turn `prompt` took: seen in its prompt, or folded into it.
-async fn took_in(shared: &Shared, agent: &AgentId, prompt: &str) -> Result<Vec<String>, String> {
+async fn took_in(
+    shared: &AgentsShared,
+    agent: &AgentId,
+    prompt: &str,
+) -> Result<Vec<String>, String> {
     let held = mail_of(shared, agent, &[MailboxState::Seen, MailboxState::Emitted]).await?;
     Ok(held
         .into_iter()
@@ -1090,7 +1094,7 @@ async fn took_in(shared: &Shared, agent: &AgentId, prompt: &str) -> Result<Vec<S
 }
 
 async fn mail_of(
-    shared: &Shared,
+    shared: &AgentsShared,
     agent: &AgentId,
     states: &[MailboxState],
 ) -> Result<Vec<bazhen_store::Mail>, String> {

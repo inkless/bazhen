@@ -13,7 +13,7 @@ use super::*;
 use crate::agents::{Agents, AgentsDeps, prompts};
 use crate::budget::Budget;
 use crate::budget::{Machine, roomy};
-use crate::routes::Stop;
+use crate::routes::{Shared, Stop};
 use crate::terminals::fake::Fake;
 use crate::testing::fake::Acts as _;
 use crate::testing::stub_harness::{production_for_test, production_with_cli_for_test};
@@ -1891,7 +1891,10 @@ fn answers_what_an_observed_message_said_by_its_id_and_knows_no_other() {
         .query_row("SELECT id FROM observed_messages", (), |row| row.get(0))
         .unwrap();
     let ask = |id: &str| {
-        let (shared, id) = (f.shared.clone(), crate::routes::PathId(id.to_owned()));
+        let (shared, id) = (
+            f.shared.for_agents.clone(),
+            crate::routes::PathId(id.to_owned()),
+        );
         runtime().block_on(async {
             let response = super::observed::text(axum::extract::State(shared), id).await;
             let status = response.status().as_u16();

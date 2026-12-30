@@ -10,7 +10,7 @@ use tokio::time::Instant;
 use tokio_util::sync::{CancellationToken, DropGuard};
 
 use crate::agents::Agents;
-use crate::routes::Shared;
+use crate::agents_shared::AgentsShared;
 
 /// How long after a no that couldn't be given it is tried again.
 const RETRY: Duration = Duration::from_secs(5);
@@ -71,7 +71,7 @@ impl Clock {
 impl Running {
     /// Answers no for the item `id` once its time is up, unless it ends first. While the no can't
     /// reach what asked, or another answer is under way, it is tried again.
-    pub(crate) async fn run(self, shared: Shared, agents: Arc<Agents>, id: AttentionId) {
+    pub(crate) async fn run(self, shared: AgentsShared, agents: Arc<Agents>, id: AttentionId) {
         let stop = shared.stop.token().clone();
         let mut next = self.due;
         loop {

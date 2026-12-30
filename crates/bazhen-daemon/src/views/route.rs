@@ -74,7 +74,7 @@ pub(crate) async fn socket(
     let how = Streaming {
         stop: shared.stop.token().clone(),
         device: device.as_ref().map(|hold| hold.cut().clone()),
-        store: shared.store,
+        store: shared.store.clone(),
         heartbeat: shared.heartbeat,
         presence: shared.presence,
     };

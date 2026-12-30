@@ -8,6 +8,7 @@ use bazhen_protocol::agents::RespawnAgentRequest;
 use super::*;
 use crate::agents::restart::tests::exited;
 use crate::agents::tests::Fixture as Agented;
+use crate::routes::Shared;
 use crate::terminals::TerminalError;
 use crate::terminals::fake::{FIRST_CHILD_PID, HOLDER_PID, Held};
 use crate::testing::stub_harness::{STUB_SESSION, StubHarness, pull};

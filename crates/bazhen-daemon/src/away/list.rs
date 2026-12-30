@@ -10,6 +10,7 @@ use bazhen_protocol::ids::HostId;
 use bazhen_protocol::names::{AgentRef, ComputerName};
 
 use super::Connected;
+use crate::mail::Elsewhere;
 use crate::routes::{Shared, internal};
 
 /// `GET /v1/computers`: the other computers, by name, with the ids and names of the agents open on
@@ -51,26 +52,6 @@ async fn all(shared: &Shared) -> Result<Vec<(ComputerName, HostId)>, String> {
         .await
         .map_err(|err| crate::joined::said(&err))?
         .map_err(|err: rusqlite::Error| err.to_string())
-}
-
-/// An agent nobody on this computer goes by, and the connected computers with one that does.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Elsewhere {
-    to: AgentRef,
-    on: Vec<ComputerName>,
-}
-
-impl std::fmt::Display for Elsewhere {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let to = &self.to;
-        let on: Vec<&str> = self.on.iter().map(ComputerName::as_str).collect();
-        write!(
-            f,
-            "no agent {to} here. There is one on {}: add --on {}",
-            on.join(" and "),
-            on.join(" or --on ")
-        )
-    }
 }
 
 /// Where `reference`, which names no agent here, names one that is open; none where it names none on

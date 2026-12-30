@@ -116,7 +116,7 @@ fn lists_each_computer_with_who_is_open_there_only_while_it_is_connected_and_not
 fn tells_an_agent_and_not_the_human_which_computer_has_the_agent_nobody_here_is() {
     let f = dialler();
     let send = async |caller: Option<&AgentId>, to: &str| {
-        let sent = crate::mail::send(
+        let sent = crate::mail_routes::send(
             State(f.shared.clone()),
             PathId(to.to_owned()),
             Extension(crate::testing::caller(caller.cloned())),

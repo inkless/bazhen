@@ -690,6 +690,18 @@ fn renaming(renamed: Result<AgentCommandResponse, Renaming>) -> Response {
     }
 }
 
+/// `GET /v1/agents/:id/told`.
+pub(crate) async fn told(State(shared): State<Shared>, PathId(id): PathId) -> Response {
+    let answer = match agents_of(&shared) {
+        Ok(agents) => agents.told_at_launch(id).await,
+        Err(err) => Err(err),
+    };
+    match answer {
+        Ok(told) => axum::Json(told).into_response(),
+        Err(err) => refusal(&err),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

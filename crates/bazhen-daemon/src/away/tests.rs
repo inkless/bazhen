@@ -310,7 +310,7 @@ async fn send_as(
     body: &str,
 ) -> (u16, Value) {
     let request = json!({ "idempotencyKey": key, "body": body, "on": on });
-    let response = crate::mail::send(
+    let response = crate::mail_routes::send(
         State(f.shared.clone()),
         PathId(to.to_owned()),
         Extension(crate::testing::caller(caller)),

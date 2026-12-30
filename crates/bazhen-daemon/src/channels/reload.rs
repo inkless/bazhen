@@ -12,11 +12,11 @@ use bazhen_protocol::ids::AgentId;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
+use crate::agents_shared::AgentsShared;
 use crate::channel::rpc::Rpc;
 use crate::hooks::channel::served_on;
 use crate::promised::MemoryMoment;
 use crate::reminders::{self, Due, Over};
-use crate::routes::Shared;
 
 /// The wait before a clock's first try.
 const FIRST: Duration = Duration::from_secs(1);
@@ -73,7 +73,7 @@ impl Clocks {
     /// it. One running for another session, or for an older connection, is replaced.
     pub(super) fn unloaded(
         self: &Arc<Self>,
-        shared: &Shared,
+        shared: &AgentsShared,
         agent: AgentId,
         session: SessionKey,
         on: Rpc,
@@ -109,7 +109,13 @@ impl Clocks {
 
     /// `agent`'s session, `session`, was compacted, as `on` told: it is given its instructions
     /// again there, and then what it is to be reminded of.
-    pub(super) fn instruct(&self, shared: &Shared, agent: AgentId, session: SessionKey, on: Rpc) {
+    pub(super) fn instruct(
+        &self,
+        shared: &AgentsShared,
+        agent: AgentId,
+        session: SessionKey,
+        on: Rpc,
+    ) {
         let (shared, server) = (shared.clone(), self.server.clone());
         self.tracker.spawn(async move {
             super::instruct::give(&shared, &server, &agent, &session.0, &on).await;
@@ -125,7 +131,7 @@ impl Clocks {
     /// Does what is `due`, by a reading of `agent`'s memory on `session` as `on` told it.
     pub(super) fn filled(
         &self,
-        shared: &Shared,
+        shared: &AgentsShared,
         agent: AgentId,
         session: SessionKey,
         on: Rpc,
@@ -149,7 +155,7 @@ impl Clocks {
 /// One agent's clock.
 struct Clock {
     clocks: Arc<Clocks>,
-    shared: Shared,
+    shared: AgentsShared,
     agent: AgentId,
     session: SessionKey,
     on: Rpc,
