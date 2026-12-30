@@ -14,7 +14,7 @@ export function PresetList({ read }: Pick<ReturnType<typeof usePresets>, "read">
     <section className="programs" aria-labelledby="presets-heading">
       <h2 id="presets-heading">What agents are told</h2>
       <p>
-        By the preset each is started as. Open one to read it, and to see which file changes it.{" "}
+        Open one to read it, and to see which file changes it.{" "}
         <DocsLink page="presets.md">More in the docs</DocsLink>
       </p>
       {read.status === "failed" ? (

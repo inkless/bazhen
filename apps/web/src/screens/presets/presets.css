@@ -201,6 +201,11 @@
   margin-block-start: 0;
 }
 
+.starts-part > .starts-file {
+  margin-block-end: var(--space-10);
+  color: var(--color-text-muted);
+}
+
 .starts-opening {
   margin-block-start: var(--space-24);
 }

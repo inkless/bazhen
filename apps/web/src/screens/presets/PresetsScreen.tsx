@@ -97,7 +97,7 @@ const Marked = () => (
 /** What heads each part of a preset's text, and says whose it is. */
 const PARTS: Readonly<Record<PartOf, (preset: PresetDefinition | undefined) => [string, string]>> =
   {
-    shared: () => ["Shared by every preset", "How to work with Bazhen"],
+    shared: () => ["Bazhen's text", "How to work with Bazhen"],
     preset: (preset) => [
       preset?.title ?? "The preset",
       preset?.source === "user" ? "Your own preset" : "From Bazhen",
@@ -244,7 +244,7 @@ function Body({ show, texts, presets, missing }: BodyProps) {
           How to work with Bazhen, for every agent but a Plain one. <Marked />
         </Says>
         <WhichFile name="prompts/bazhen.md">
-          What you write in <code>AGENTS.md</code> is added after it instead.{" "}
+          What you write in <code>AGENTS.md</code> is added after it.{" "}
           <DocsLink page="presets.md">How to write one</DocsLink>
         </WhichFile>
         <div className="starts-told starts-part">

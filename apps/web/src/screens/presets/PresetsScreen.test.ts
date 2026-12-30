@@ -62,7 +62,7 @@ describe("what agents start with", () => {
   it("shows a person's own preset in its parts, saying whose each is and what is filled in", async () => {
     await open({ show: preset("release-writer") });
     expect(folds()).toEqual([
-      ["Shared by every preset How to work with Bazhen the project's folder", false],
+      ["Bazhen's text How to work with Bazhen the project's folder", false],
       ["Release writer Your own preset", true],
       ["Its own folder As the preset names one the project's folder and the agent's name", true],
       ["Its worktree Only for an agent given one the folder and the branch", false],
@@ -99,7 +99,7 @@ describe("what agents start with", () => {
       [`${shipped("presets/lead.md")} How to write one`],
       [`Your file: ${at("presets/release-writer.md")}. How to write one`],
       [
-        `${shipped("prompts/bazhen.md")} What you write in AGENTS.md is added after it instead. How to write one`,
+        `${shipped("prompts/bazhen.md")} What you write in AGENTS.md is added after it. How to write one`,
       ],
       [`Your file: ${at("AGENTS.md")}. More in the docs`],
       [shipped("reminders/nearly-full.md"), `Your file: ${at("reminders/shortened.md")}.`],

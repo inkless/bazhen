@@ -58,7 +58,7 @@ describe("the text an agent got", () => {
   it("is shown in its parts, with a note where today's is another, beside the list", async () => {
     await open(TOLD.changed);
     expect(folds()).toEqual([
-      ["Shared by every preset How to work with Bazhen", false],
+      ["Bazhen's text How to work with Bazhen", false],
       ["Release writer Your own preset", true],
       ["Its own folder As the preset names one", true],
       ["All agents Your own words, in AGENTS.md", true],
@@ -92,7 +92,7 @@ describe("the text an agent got", () => {
     await open(TOLD.plain, null);
     const plain = folds();
     await toToday();
-    expect(plain).toEqual([["Shared by every preset How to work with Bazhen", true]]);
+    expect(plain).toEqual([["Bazhen's text How to work with Bazhen", true]]);
     expect([
       ofPreset[1],
       ofPreset.length,
