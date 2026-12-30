@@ -42,6 +42,11 @@ while read -r link; do
     https://github.com/*/*/pull/[0-9]*) ;;
     *) continue ;;
   esac
+  # Merged is final, so GitHub isn't asked again. A closed one can be opened again, so it is.
+  if printf '%s\n' "$link" | jq -e 'any(.labels[]?; .text == "merged")' >/dev/null; then
+    printf '%s\n' "$link"
+    continue
+  fi
   pull=$(gh pr view "$address" </dev/null \
     --json number,state,isDraft,mergeStateStatus,reviewDecision,statusCheckRollup) || {
     failed=1

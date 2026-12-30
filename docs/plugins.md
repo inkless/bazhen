@@ -261,12 +261,17 @@ and so on. It needs `jq`, and `gh`, signed in.
    [plugin.toml](examples/plugins/github-links/plugin.toml) and
    [links.sh](examples/plugins/github-links/links.sh).
 
-2. **See that `gh` is signed in:** `gh auth status`. The script asks GitHub as you, once for each link.
+2. **See that `gh` is signed in:** `gh auth status`. The script asks GitHub as you, once for each link
+   that isn't labelled "merged".
 3. **Press Reload in Settings,** then read the plugin there and confirm it.
 
 It replaces only labels of its own and leaves any other. A link without a name gets the number, as `#431`. If
 `gh` can't read one pull request, as when it was in a repository that is gone, the run counts as failed:
 Settings says so, the others get their labels, and that one is tried again every 5 minutes.
+
+A merged pull request isn't asked about again, as that is final. If one is labelled "merged" and isn't, take
+that label off and it is asked about at the next run: `bazhen tasks link <task> <address> --labels none`, or
+with the labels to keep in place of `none`.
 
 ## An example: how Jira tickets stand
 
