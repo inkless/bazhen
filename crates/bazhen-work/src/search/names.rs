@@ -1,7 +1,8 @@
 //! What is called so: each task, each folder at any depth and each file, by the list of them alone, so
 //! no file is read. What is called exactly so comes first, then what has words that start so, then what
-//! has it in the middle of one, and last what its name and its place have together. In each the newest
-//! comes first, and old versions after all others.
+//! has it in the middle of one, then what its name and its place have together, and last what has it
+//! only across its words, as `foo-bar` has "foobar". In each the newest comes first, and old versions
+//! after all others.
 
 use std::cell::Cell;
 use std::cmp::Reverse;
@@ -19,7 +20,7 @@ use crate::notebook_file::Projects;
 /// How many of one name each have a row; more of them share one.
 const MOST_ALIKE: u64 = 3;
 
-/// The fewest letters that are looked for in the middle of a word.
+/// The fewest letters that are looked for in the middle of a word, or across several.
 const WITHIN_MIN: usize = 3;
 
 /// How well a name has what was typed, the best first.
@@ -36,10 +37,14 @@ pub(crate) enum Class {
     Placed,
     /// The name starts so, and the place has the rest.
     PlacedBegun,
+    /// Some of it runs on from one of its words into the next, or is part of one that was typed as two.
+    Run,
     /// The whole name is like it, a typing mistake set aside.
     Like,
     /// Some of its words are.
     LikeIn,
+    /// Some of its words are once they are taken together.
+    LikeRun,
 }
 
 /// Where a name is in the order. The next page goes on by it.
@@ -87,6 +92,18 @@ pub(super) struct Row {
     pub shown: SearchName,
 }
 
+impl Row {
+    /// Whether it has what was typed only across its words.
+    pub(super) fn is_run(&self) -> bool {
+        self.rank.class == Class::Run
+    }
+
+    /// What tells its task, folder or file from every other.
+    pub(super) fn key(&self) -> &str {
+        &self.rank.key
+    }
+}
+
 /// `name` in lower case, each run of anything but letters and digits as one space, so that a dash is as
 /// good as a space.
 fn spaced(name: &str) -> String {
@@ -112,6 +129,40 @@ fn letters(name: &str) -> impl Iterator<Item = char> + '_ {
         .flat_map(char::to_lowercase)
 }
 
+/// Whether `name` has the letters and digits `typed` from the start of one of its words on, whatever
+/// stands between its words. "plans" is more than one plan, and not the start of `plan-scroll`.
+fn runs(name: &str, typed: &str) -> bool {
+    let mut is_within = false;
+    name.char_indices().any(|(at, letter)| {
+        let is_start = letter.is_alphanumeric() && !is_within;
+        is_within = letter.is_alphanumeric();
+        is_start && name.get(at..).is_some_and(|rest| starts_with(rest, typed))
+    })
+}
+
+fn starts_with(rest: &str, typed: &str) -> bool {
+    let own = rest.char_indices().filter(|(_, it)| it.is_alphanumeric());
+    let mut own = own.flat_map(|(at, letter)| letter.to_lowercase().map(move |low| (at, low)));
+    let mut last = 0;
+    for letter in typed.chars() {
+        let Some((at, _)) = own.next().filter(|(_, own)| *own == letter) else {
+            return false;
+        };
+        last = at;
+    }
+    let is_letter = |it: Option<char>| it.is_some_and(char::is_alphanumeric);
+    let (before, from) = rest.split_at_checked(last).unwrap_or((rest, ""));
+    let is_plural =
+        typed.ends_with('s') && !is_letter(before.chars().last()) && is_letter(from.chars().nth(1));
+    !is_plural
+}
+
+/// The letters and digits of `typed`, folded, should they be enough to be looked for across words.
+fn run_of(typed: &str) -> Option<String> {
+    let run: String = typed.chars().filter(|it| it.is_alphanumeric()).collect();
+    (run.chars().count() >= WITHIN_MIN).then_some(run)
+}
+
 /// `name` without the ending that says what kind of file it is.
 fn stem(name: &str) -> &str {
     name.rsplit_once('.').map_or(name, |(stem, _)| stem)
@@ -123,12 +174,23 @@ struct Piece {
     /// Whether it has other marks than those between a name's words, as `#12` has: then it is looked
     /// for as it was typed.
     is_marked: bool,
+    /// Its letters and digits, where it may be found across a name's words.
+    run: Option<String>,
 }
 
 /// What was typed, as names are asked for it.
 pub(super) struct Typed {
     letters: String,
     pieces: Vec<Piece>,
+    /// The letters and digits of all of them, where several may be found as one word.
+    run: Option<String>,
+}
+
+/// The names on the way to what is in a folder.
+struct Before {
+    texts: Texts,
+    /// Whether one of them has each `Piece` across its words. None runs on from one name into the next.
+    has_run: Vec<bool>,
 }
 
 /// A name, or its place, as `Piece`s are looked for in it.
@@ -150,22 +212,28 @@ impl Texts {
 
 impl Typed {
     pub(super) fn of(asked: &Asked) -> Self {
-        let pieces = asked.words.iter().map(|word| {
+        let pieces: Vec<Piece> = (asked.words.iter().map(|word| {
             let is_between = |c: char| matches!(c, '-' | '_' | '.' | '/') || c.is_whitespace();
             let text = spaced(&word.text);
             let is_marked = text.is_empty()
                 || (word.text.chars()).any(|c| !c.is_alphanumeric() && !is_between(c));
+            let is_plain = !is_marked && !word.is_quoted;
             Piece {
+                run: is_plain.then(|| run_of(&text)).flatten(),
                 word: Word {
                     text: if is_marked { word.text.clone() } else { text },
                     is_quoted: word.is_quoted,
                 },
                 is_marked,
             }
-        });
+        }))
+        .collect();
+        let is_plain = |piece: &Piece| !piece.is_marked && !piece.word.is_quoted;
+        let is_one = pieces.len() > 1 && pieces.iter().all(is_plain);
         Self {
             letters: letters(&asked.together).collect(),
-            pieces: pieces.collect(),
+            run: is_one.then(|| run_of(&asked.together)).flatten(),
+            pieces,
         }
     }
 
@@ -181,6 +249,16 @@ impl Typed {
         }
     }
 
+    /// What it needs of the `names` on the way to a file, which are `together` as they are searched for.
+    fn before(&self, together: &str, names: &[&str]) -> Before {
+        let has = |run: &str| names.iter().any(|name| runs(name, run));
+        let runs = self.pieces.iter().map(|piece| piece.run.as_deref());
+        Before {
+            texts: self.texts(together),
+            has_run: runs.map(|run| run.is_some_and(has)).collect(),
+        }
+    }
+
     /// Whether a name can have some of it and its place the rest.
     fn has_parts(&self) -> bool {
         self.pieces.len() > 1
@@ -190,8 +268,11 @@ impl Typed {
                 .any(|it| it.word.text.contains([' ', '/']))
     }
 
-    /// How well a name has it that is one of `wholes` and is searched for as `text`, in `place`.
-    fn class(&self, text: &str, wholes: &[&str], place: Option<&Texts>) -> Option<Class> {
+    /// How well a name has it, in `place`.
+    fn class(&self, asking: &Asking<'_>, place: Option<&Before>) -> Option<Class> {
+        let Asking {
+            name, text, wholes, ..
+        } = *asking;
         let is_whole =
             |name: &&str| !self.letters.is_empty() && letters(name).eq(self.letters.chars());
         if wholes.iter().any(is_whole) {
@@ -214,18 +295,43 @@ impl Typed {
         {
             return Some(Class::Within);
         }
-        self.placed(wholes, &own, place?)
+        let has = |run: &Option<String>| run.as_deref().is_some_and(|run| runs(name, run));
+        if let Some(placed) = place.and_then(|place| self.placed(wholes, &own, place, &has)) {
+            return Some(placed);
+        }
+        let is_own = |piece: &Piece| begins(piece) || is_within(piece) || has(&piece.run);
+        (has(&self.run) || self.pieces.iter().all(is_own)).then_some(Class::Run)
     }
 
-    /// How well a name that is one of `wholes`, as `own` has it, has it together with `place`.
-    fn placed(&self, wholes: &[&str], own: &Texts, before: &Texts) -> Option<Class> {
+    /// How well a name that is one of `wholes`, as `own` has it, has it together with what is `before`
+    /// it; `has` says whether it has some letters across its words.
+    fn placed(
+        &self,
+        wholes: &[&str],
+        own: &Texts,
+        Before {
+            texts: before,
+            has_run,
+        }: &Before,
+        has: &dyn Fn(&Option<String>) -> bool,
+    ) -> Option<Class> {
         let all = Texts {
             spaced: format!("{} {}", before.spaced, own.spaced),
             marked: format!("{} {}", before.marked, own.marked),
         };
         let mut of_name = String::new();
-        for piece in &self.pieces {
-            piece.word.start(all.for_piece(piece))?;
+        let mut is_run = false;
+        for (piece, is_before) in self.pieces.iter().zip(has_run) {
+            if piece.word.start(all.for_piece(piece)).is_none() {
+                let run = piece.run.as_deref()?;
+                is_run = true;
+                if has(&piece.run) {
+                    of_name.push_str(run);
+                } else if !is_before {
+                    return None;
+                }
+                continue;
+            }
             let from = before.for_piece(piece).len();
             let mut starts = piece.word.starts(all.for_piece(piece));
             if starts.any(|at| at + piece.word.text.len() > from + 1) {
@@ -234,6 +340,9 @@ impl Typed {
         }
         if of_name.is_empty() {
             return None;
+        }
+        if is_run {
+            return Some(Class::Run);
         }
         let is_end = |name: &&str| of_name.ends_with(&letters(name).collect::<String>());
         Some(if wholes.iter().any(is_end) {
@@ -255,14 +364,21 @@ impl Typed {
         let name = spaced(name);
         let words: Vec<&str> = name.split(' ').collect();
         let typed = self.pieces.iter().flat_map(|it| it.word.text.split(' '));
+        let mut is_run = false;
         let like = typed.map(|typed| {
             if words.iter().any(|word| word.starts_with(typed)) {
                 return Some(typed);
             }
-            words.iter().copied().find(|word| is_like(typed, word))
+            let like = words.iter().copied().find(|word| is_like(typed, word));
+            like.or_else(|| {
+                is_run = true;
+                run_like(typed, &name)
+            })
         });
         let like: Vec<&str> = like.collect::<Option<_>>()?;
-        let class = if like.len() == words.len() {
+        let class = if is_run {
+            Class::LikeRun
+        } else if like.len() == words.len() {
             Class::Like
         } else {
             Class::LikeIn
@@ -270,6 +386,28 @@ impl Typed {
         Some((class, like.join(" ")))
     }
 }
+
+/// The words of `name`, as `spaced` has it, that are like `typed` once they are taken together.
+fn run_like<'a>(typed: &str, name: &'a str) -> Option<&'a str> {
+    let most = typed.len() + MISTAKES_MAX;
+    let starts = std::iter::once(0).chain(name.match_indices(' ').map(|(at, _)| at + 1));
+    let mut starts = starts.filter(|&at| {
+        let first = name.get(at..).and_then(|rest| rest.chars().next());
+        first == typed.chars().next()
+    });
+    starts.find_map(|from| {
+        let rest = name.get(from..)?;
+        let ends = rest.match_indices(' ').map(|(at, _)| at);
+        let ends = ends.chain([rest.len()]).skip(1);
+        let mut runs = ends.filter_map(|end| rest.get(..end));
+        runs.by_ref()
+            .take_while(|run| run.len() - run.matches(' ').count() <= most)
+            .find(|run| is_like(typed, &run.replace(' ', "")))
+    })
+}
+
+/// The most mistakes a word may have.
+const MISTAKES_MAX: usize = 2;
 
 /// Whether `word` is `typed` with a mistake in it, two in a long one. The first letter is hardly ever
 /// the wrong one, and another number is another thing.
@@ -282,7 +420,7 @@ fn is_like(typed: &str, word: &str) -> bool {
     let most = match typed.len() {
         0..=3 => return false,
         4..=7 => 1,
-        _ => 2,
+        _ => MISTAKES_MAX,
     };
     typed.iter().all(|letter| letter.is_alphabetic())
         && typed.len().abs_diff(word.len()) <= most
@@ -335,6 +473,8 @@ struct Look<'a> {
 
 /// A name as it is asked about.
 struct Asking<'a> {
+    /// What it is shown as.
+    name: &'a str,
     /// What it is searched for as.
     text: &'a str,
     /// What it is called, each of which may be all that was typed; the first without a file's ending.
@@ -360,7 +500,7 @@ impl Look<'_> {
         !self.is_cut.get()
     }
 
-    fn at(&self, asking: &Asking<'_>, place: Option<&Texts>) -> Option<Answer> {
+    fn at(&self, asking: &Asking<'_>, place: Option<&Before>) -> Option<Answer> {
         if self.is_like {
             let (class, like) = self.typed.like(asking.wholes.first()?)?;
             return Some((class, 0, Some(like)));
@@ -368,7 +508,7 @@ impl Look<'_> {
         if let Some(fit) = asking.fit {
             return Some((Class::Whole, fit as u8, None));
         }
-        let class = self.typed.class(asking.text, asking.wholes, place)?;
+        let class = self.typed.class(asking, place)?;
         Some((class, 0, None))
     }
 
@@ -400,6 +540,7 @@ impl Look<'_> {
         };
         let is_it = thing.is_numbered(&wanted.words.together) || is_there();
         let asking = Asking {
+            name: &task.title,
             text: &thing.name(),
             wholes: &[&task.title],
             fit: is_it.then_some(Fit::Whole),
@@ -436,6 +577,7 @@ impl Look<'_> {
             return None;
         }
         let asking = Asking {
+            name,
             text: name,
             wholes: &[stem(name), name],
             fit: within.fit(name),
@@ -466,6 +608,7 @@ impl Look<'_> {
             return None;
         }
         let asking = Asking {
+            name,
             text: name,
             wholes: &[name, own],
             fit: within.fit(own),
@@ -500,7 +643,7 @@ struct Within<'a> {
     /// What of the place that was typed leads to it.
     ways: Option<Below<'a>>,
     /// The names on the way to it, where a name can have some of what was typed and these the rest.
-    place: Option<Texts>,
+    place: Option<Before>,
 }
 
 impl<'a> Within<'a> {
@@ -532,8 +675,11 @@ impl<'a> Within<'a> {
         };
         let place = || {
             let project = project.as_deref().unwrap_or_default();
-            let task = task.map_or_else(String::new, |(thing, _)| thing.name());
-            look.typed.texts(&format!("{project} {task} {below}"))
+            let named = task.map_or_else(String::new, |(thing, _)| thing.name());
+            let title = task.and_then(|(thing, _)| Some(thing.task.as_ref()?.title.as_str()));
+            let names = [project].into_iter().chain(title).chain(below.split('/'));
+            let names: Vec<&str> = names.collect();
+            (look.typed).before(&format!("{project} {named} {below}"), &names)
         };
         Self {
             place: (look.typed.has_parts() && !look.is_like).then(place),
@@ -775,6 +921,41 @@ mod tests {
             ("log.md", "safe", None),
             ("c#12.md", "#12", Some(Class::Begun)),
             ("c12.md", "#12", None),
+        ] {
+            assert_eq!(class(name, find), fits, "{name} for {find}");
+        }
+    }
+
+    #[test]
+    fn a_word_typed_is_in_a_name_that_has_its_letters_from_a_word_s_start_on() {
+        let run = Some(Class::Run);
+        for (name, find, fits) in [
+            ("foo-bar-notes.md", "foobar", run),
+            ("foo-bar-notes.md", "foob", run),
+            ("foo-bar-notes.md", "barnotes", run),
+            ("foo-bar-notes.md", "Notes_FooBar", None),
+            ("foo-bar-notes.md", "notes foobar", run),
+            ("the foo.bar.md", "foobar", run),
+            ("foobar-notes.md", "foo-bar", run),
+            ("foobar.md", "foo-bar", Some(Class::Whole)),
+            ("foo-bar-notes.md", "foobarn", run),
+            ("step2-notes.md", "step 2", run),
+            ("step-2-notes.md", "step2", run),
+            ("notes-v1.3.md", "v13", run),
+            ("don't-foo.md", "dont", run),
+            ("house-warden-keys.md", "ewar", None),
+            ("foo-bar-notes.md", "oobar", None),
+            ("foo-bar-notes.md", "foonotes", None),
+            ("a-b-notes.md", "ab", None),
+            ("foo-bar-notes.md", "\"foobar\"", None),
+            ("foo-bar-notes.md", "\"foobar\" bar", None),
+            ("plan-scroll.md", "plans", None),
+            ("plan-scroll.md", "plansc", run),
+            ("app-s-look.md", "apps", run),
+            ("foo-bar-notes.md", "safe foobar", run),
+            ("foo-bar-notes.md", "safefoo", None),
+            ("notes.md", "sa-fe notes", run),
+            ("notes.md", "sa-fe", None),
         ] {
             assert_eq!(class(name, find), fits, "{name} for {find}");
         }

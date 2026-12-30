@@ -109,6 +109,30 @@ describe("goToResults", () => {
     ]);
   });
 
+  it("finds words typed together in what the app knows itself, below what has them as they stand", () => {
+    const sources = goToSources({
+      agents: [goToAgent("fern", { headline: null }), goToAgent("foo-bar-2", { headline: null })],
+      projects: [goToProject("web-foo-bar", 0)],
+      shells: [goToShell("term_a", { label: "foo bar · tests" })],
+      tasks: [
+        goToTask(1, { title: "Draw foo-bar" }),
+        goToTask(2, { title: "Read a foobar" }),
+        goToTask(3, { title: "Draw a fool's bar" }),
+      ],
+      ...answered([namedFile("foo-bar-notes.md", [9, "Draw"])]),
+    });
+    expect(shown(goToResults(sources, "foobar", undefined))).toEqual([
+      ["projects", ["web-foo-bar"]],
+      ["agents", ["@foo-bar-2"]],
+      ["tasks", ["LK-2", "LK-1"]],
+      ["shells", ["foo bar · tests"]],
+      ["actions", []],
+      ["names", ["foo-bar-notes.md", "All results for “foobar”"]],
+    ]);
+    const actions = goToResults(sources, "details orhide", scope("actions"));
+    expect(shown(actions)).toEqual([["actions", ["Show or hide Details"]]]);
+  });
+
   it("lists a task once, where the app has it as an open one", () => {
     const names = [namedTask(3, "Sort the mail"), namedTask(4, "Send the mail")];
     const sources = goToSources({
