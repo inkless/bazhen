@@ -39,6 +39,7 @@ the file: stop the other program, or name another port and pair your browsers th
 ## Start with the computer
 
 On Linux, `bazhen service install` has Bazhen start with the computer: see [the service](service.md).
+`bazhen service status` says how it stands, and `bazhen service remove` takes it away again.
 
 ## Every setting
 
@@ -53,6 +54,7 @@ path = "/abs/path" # example, or BAZHEN_NOTEBOOK; see data.md
 
 [agents]
 shell = "direct" # or "login"; see "The environment agents get"
+start_deadline_seconds = 60 # after this long, Needs you says that an agent is still starting
 
 [agents.env]
 deny = ["MY_SESSION_*"] # example: never give agents these: names, or prefixes ending in *

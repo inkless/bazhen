@@ -134,6 +134,25 @@ it, not an agent.
 starting whether or not the command waits: it then exits 5. Asked again after an answer was lost, a launch
 never starts a second agent.
 
+## An agent or a shell that stopped or hangs
+
+`bazhen agents` and `bazhen shells` list what is open, an agent with how it is. Then:
+
+- **`exited`**: its program ended, because you quit it or it crashed. `bazhen agents respawn ada` starts it
+  again, and it goes on in its conversation.
+- **`lost`**: its terminal is gone, as after the computer restarted. `bazhen agents relaunch ada` does the
+  same in a new terminal. If the old conversation can't be resumed, `--fresh` begins a new one.
+- **It runs but hangs**: nothing moves in `bazhen terminals screen ada`, and it takes no key and no message.
+  `bazhen agents signal ada TERM` ends its program, then respawn it. Try `KILL` only where `TERM` did
+  nothing.
+- **It runs, and should start anew**, as to take up a new version of Claude Code:
+  `bazhen agents restart ada`. Text typed in its prompt and not sent is lost.
+
+`bazhen agents rename ada grace` gives one another name, as when a new agent should have the old one.
+
+`bazhen shells open ada` opens a shell beside an agent, and `bazhen shells open --dir ~/src/web` one by
+itself. `bazhen shells close <shell>` closes it; while a program runs in it, only with `--confirm-busy`.
+
 ## What only you can do
 
 An agent may launch, close, respawn, restart, relaunch and signal other agents, list shells, and make

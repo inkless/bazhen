@@ -89,6 +89,16 @@ const WEB_READ_BY: [(&str, &str); 4] = [
     (VITE_CONFIG_IMPORTS, "bazhen-xtask::bin/bazhen-xtask"),
 ];
 
+/// `(path, crate)`: a page of `docs/` the crate's tests hold to its code, but those of `READERS`.
+const DOCS_READ_BY: [(&str, &str); 4] = [
+    // `src/config/documented.rs`: the examples of config.toml.
+    ("docs/configuration.md", "bazhen-config"),
+    ("docs/keys.md", "bazhen-config"),
+    ("docs/opencode-elsewhere.md", "bazhen-config"),
+    // `the_docs_name_each_prompt_file_and_what_it_can_use`, in src/tests.rs.
+    ("docs/presets.md", "bazhen-work-config"),
+];
+
 /// Whether `path` is of what `make dev`, which `make test-make-dev` runs, starts vite with: its
 /// config, its package and the rest outside `src/`, and the module of `src/` the config imports.
 fn starts_dev_server(path: &str) -> bool {
@@ -952,7 +962,7 @@ fn unmembered(graph: &Graph) -> Option<&'static str> {
         .chain(&GALLERY_ROOTS)
         .chain(RUNS.iter().chain(&TESTED_WITH).flat_map(|(a, b)| [a, b]))
         .chain(READERS.iter().map(|r| &r.binary))
-        .chain(WEB_READ_BY.iter().map(|(_, c)| c))
+        .chain(WEB_READ_BY.iter().chain(&DOCS_READ_BY).map(|(_, c)| c))
         .chain(SCRIPTS.iter().flat_map(|(_, r)| r.crates))
         .map(|name| name.split("::").next().unwrap_or(name))
         .find(|name| !graph.contains_key(*name))
@@ -1032,6 +1042,7 @@ pub(crate) fn select(
     rust.extend(
         WEB_READ_BY
             .iter()
+            .chain(&DOCS_READ_BY)
             .filter(|(read, _)| changed.iter().any(|p| p == read || p.starts_with(read)))
             .map(|(_, krate)| (*krate).to_owned()),
     );
@@ -1320,7 +1331,7 @@ mod tests {
             .chain(&GALLERY_ROOTS)
             .chain(RUNS.iter().chain(&TESTED_WITH).flat_map(|(a, b)| [a, b]))
             .chain(READERS.iter().map(|r| &r.binary))
-            .chain(WEB_READ_BY.iter().map(|(_, c)| c))
+            .chain(WEB_READ_BY.iter().chain(&DOCS_READ_BY).map(|(_, c)| c))
             .chain(SCRIPTS.iter().flat_map(|(_, r)| r.crates))
             .map(|n| n.split("::").next().unwrap());
         let mut graph: Graph = named.map(|n| member(n, &[], &[])).collect();
@@ -1456,6 +1467,34 @@ mod tests {
         ] {
             assert!(!runs(path), "{path}");
         }
+    }
+
+    #[test]
+    fn runs_the_tests_of_the_crate_a_page_is_held_to_for_that_page_alone() {
+        let run = |path: &str| match on_pr(&[path]).rust {
+            Rust::All => panic!("{path} narrows"),
+            Rust::Only(items) => ["bazhen-config", "bazhen-work-config"]
+                .into_iter()
+                .filter(|krate| items.contains(*krate))
+                .collect::<Vec<_>>(),
+        };
+        let pages = [
+            "configuration",
+            "keys",
+            "opencode-elsewhere",
+            "presets",
+            "a",
+        ];
+        assert_eq!(
+            pages.map(|page| run(&format!("docs/{page}.md"))),
+            [
+                vec!["bazhen-config"],
+                vec!["bazhen-config"],
+                vec!["bazhen-config"],
+                vec!["bazhen-work-config"],
+                vec![]
+            ]
+        );
     }
 
     #[test]

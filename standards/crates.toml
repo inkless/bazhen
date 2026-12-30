@@ -445,6 +445,8 @@ OpencodeStarter.why = "a readiness sign, recorded as the adapter gives it"
 ]
 "crates/bazhen-xtask/src/gate.rs".why = """\
   the gate that runs the tests of the real opencode, a program only it installs, and its nextest profile"""
+"crates/bazhen-xtask/src/affected.rs".names = ["\"opencode-elsewhere"]
+"crates/bazhen-xtask/src/affected.rs".why = "the name of a page of docs/, by its file"
 "crates/bazhen-xtask/src/cli.rs".names = ["\"test-opencode"]
 "crates/bazhen-xtask/src/cli.rs".why = "the usage text, which lists the gates"
 "crates/bazhen-soak/src/driver.rs".names = ["ClaudeCode"]

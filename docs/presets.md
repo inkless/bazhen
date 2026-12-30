@@ -83,15 +83,19 @@ are too. `bazhen presets` says if the file can't be used.
 **To change Bazhen's text,** write these in `~/.config/bazhen/prompts/`. `bazhen.md` replaces Bazhen's text;
 `AGENTS.md` is added after it.
 
-| File        | Says                               | Can use                                 |
-| ----------- | ---------------------------------- | --------------------------------------- |
-| `bazhen.md` | what every agent but Plain is told | `{{folder}}`, its project's folder      |
-| `preset.md` | how an agent with a preset starts  | `{{bazhen}}`, `{{title}}`, `{{prompt}}` |
-| `plain.md`  | what a Plain agent is told         | nothing                                 |
+| File            | Says                                   | Can use                                 |
+| --------------- | -------------------------------------- | --------------------------------------- |
+| `bazhen.md`     | what every agent but Plain is told     | `{{folder}}`, its project's folder      |
+| `preset.md`     | how an agent with a preset starts      | `{{bazhen}}`, `{{title}}`, `{{prompt}}` |
+| `plain.md`      | what a Plain agent is told             | nothing                                 |
+| `agent-mail.md` | how another agent's message reaches it | `{{sender}}`, `{{from}}`, `{{message}}` |
 
 Each replaces Bazhen's own at its next use. `bazhen docs prompts/bazhen.md` prints Bazhen's, to begin from.
 A text can't hold any other `{{`: such a file is skipped, and `bazhen presets` says why. A blank file has
 agents start with no instructions of Bazhen's, only with your `AGENTS.md`.
+
+`agent-mail.md` counts for every agent, a Plain one too, and has to hold `{{sender}}` and `{{message}}`:
+without them, or blank, it is skipped. `{{from}}` is whom to answer, as `bazhen agents send` takes it.
 
 Agents can ask for presets too, so a problem names the file, the line and the kind of mistake, never what
 the file says.

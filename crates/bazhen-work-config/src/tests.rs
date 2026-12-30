@@ -6,7 +6,7 @@ use bazhen_protocol::names::{AgentName, ComputerName, Preset};
 use bazhen_protocol::presets::PresetProblem;
 
 use crate::test_log::logged;
-use crate::{AgentMail, Config, MailPlace, Snapshot};
+use crate::{AgentMail, Config, Kind, MailPlace, Snapshot};
 
 /// A folder of the test's own, removed when the test ends, whether or not it passed.
 struct TempDir(PathBuf);
@@ -1048,5 +1048,40 @@ fn reports_an_own_file_that_can_t_be_used_and_keeps_the_words_read_before() {
     assert!(
         log.contains("file=AGENTS.md") && !log.contains("secret"),
         "{log}"
+    );
+}
+
+/// Each file of `prompts/` that docs/presets.md has a row for, with the placeholders it says the file
+/// can use.
+fn documented_prompts() -> Vec<(String, Vec<String>)> {
+    let page = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/presets.md");
+    let page = std::fs::read_to_string(page).unwrap();
+    let rows = page.split("\n| File ").nth(1).unwrap();
+    let rows = rows
+        .lines()
+        .skip(2)
+        .take_while(|line| line.starts_with('|'));
+    rows.map(|row| {
+        let cells: Vec<&str> = row.split('|').collect();
+        let names = cells[3].split("{{").skip(1);
+        let names = names.filter_map(|name| Some(name.split_once("}}")?.0.to_owned()));
+        (
+            cells[1].trim().trim_matches('`').to_owned(),
+            names.collect(),
+        )
+    })
+    .collect()
+}
+
+#[test]
+fn the_docs_name_each_prompt_file_and_what_it_can_use() {
+    let prompts = Kind::ALL.map(|kind| {
+        let names = kind.names().iter().map(|name| (*name).to_owned());
+        (format!("{}.md", kind.name()), names.collect::<Vec<_>>())
+    });
+    assert_eq!(
+        documented_prompts(),
+        prompts,
+        "the table of files in docs/presets.md, then the code"
     );
 }

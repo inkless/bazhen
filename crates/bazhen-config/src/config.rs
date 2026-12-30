@@ -12,6 +12,8 @@ mod schema;
 mod sizes;
 
 #[cfg(test)]
+mod documented;
+#[cfg(test)]
 mod fixture;
 
 use std::collections::BTreeMap;

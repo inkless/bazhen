@@ -535,6 +535,9 @@ fn users_path(key: &str, value: Option<&DeValue<'_>>) -> Result<String, String> 
 
 pub(super) const PLUGINS: &str = super::PLUGINS_FOLDER;
 
+/// What a plugin's entry takes.
+pub(super) const PLUGIN_KEYS: [&str; 2] = ["folder", "pages"];
+
 /// `[plugins]`, whatever it holds: an entry that can't be used is kept with why.
 fn plugins(value: &DeValue<'_>) -> NamedPlugins {
     let DeValue::Table(entries) = value else {
@@ -563,7 +566,7 @@ fn plugin(entry: &DeValue<'_>) -> Result<NamedPlugin, String> {
     };
     if entry
         .keys()
-        .any(|key| !["folder", "pages"].contains(&key.get_ref().as_ref()))
+        .any(|key| !PLUGIN_KEYS.contains(&key.get_ref().as_ref()))
     {
         return Err("it takes folder and pages alone".to_owned());
     }
@@ -663,6 +666,8 @@ impl<'a, 'i> Table<'a, 'i> {
 
     /// Refuses the keys not in `known`, all at once, in the order JavaScript lists them.
     fn strict(&self, known: &[&str]) {
+        #[cfg(test)]
+        super::documented::takes(&self.path, known);
         let mut unknown: Vec<_> = self
             .entries
             .keys()
