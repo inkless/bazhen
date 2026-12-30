@@ -721,7 +721,7 @@ fn dispatch(
         Handler::Service => service::run(v, socket, daemon, &home(), out),
         Handler::ServiceRun => Ok(service::hand_over(&home(), out)),
         Handler::Status => daemon_verbs::status(daemon, out),
-        Handler::Doctor => daemon_verbs::doctor(daemon, out),
+        Handler::Doctor => daemon_verbs::doctor(daemon, socket, &home().paths, out),
         Handler::Pair => daemon_verbs::pair(daemon, out),
         Handler::Devices => daemon_verbs::devices(v, daemon, now_ms, out),
         Handler::Remote => Ok(remote::run(daemon, out)),

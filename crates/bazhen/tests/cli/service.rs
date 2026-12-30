@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use bazhen::bazhen_protocol::{agents, daemon};
 use serde_json::json;
 
-use crate::support::fixtures::{AGENT, health};
+use crate::support::fixtures::{AGENT, doctor, health};
 use crate::support::{FakeDaemon, Ran, Res, Running, Scene, cli_beside, hold_lock};
 
 const HEALTH: &str = "GET /v1/health";
@@ -106,6 +106,22 @@ impl Service {
     /// The unit's copy for a Bazhen that runs on without it.
     fn copy(&self) -> PathBuf {
         self.scene.root.join("runtime/systemd/user/bazhen.service")
+    }
+
+    /// Has a systemd listen for this user, as far as a look at its folder tells.
+    fn has_manager(&self) -> Res<()> {
+        let folder = self.scene.root.join("runtime/systemd");
+        fs::create_dir_all(&folder)?;
+        Ok(fs::write(folder.join("private"), "")?)
+    }
+
+    /// What doctor says after its first line, that no Bazhen runs, with `more` in its environment.
+    fn doctor_says(&self, more: &[(&str, &str)]) -> Res<String> {
+        let ran = self.run_with(&["doctor"], more)?;
+        let (first, rest) = ran.stdout.split_once('\n').ok_or("doctor said nothing")?;
+        assert!(first.starts_with("daemon: not running"), "{first}");
+        assert_eq!((ran.code, ran.stderr.as_str()), (1, ""));
+        Ok(rest.to_owned())
     }
 
     /// The environment but for `names`, with `more`.
@@ -967,6 +983,97 @@ fn status_without_a_service_says_how_to_have_one_and_whether_bazhen_runs() -> Re
              service install`\nruns: yes, but not as the service\n"
         )
     );
+    Ok(())
+}
+
+#[test]
+fn doctor_says_how_the_service_stands_while_no_bazhen_runs_too() -> Res<()> {
+    let s = Service::stopped()?;
+    s.has_manager()?;
+    let none = "service: none. After a restart of this computer, run `bazhen start`, or once \
+                `bazhen service install`\n";
+    assert_eq!(s.doctor_says(&[])?, none);
+    s.install()?;
+    let on = "service: on. Bazhen starts with this computer\n";
+    assert_eq!(s.doctor_says(&[])?, on);
+    for (state, runs) in [
+        (
+            GAVE_UP,
+            "  runs: no. It crashed four times in a minute, so it stays down. To try again: bazhen \
+             start\n",
+        ),
+        (
+            REFUSED,
+            "  runs: no. It refused to start; `bazhen start` says why\n",
+        ),
+    ] {
+        s.shows(state)?;
+        assert_eq!(s.doctor_says(&[])?, format!("{on}{runs}"));
+    }
+    s.shows(STOPPED)?;
+    s.has("linger", "no\n")?;
+    assert_eq!(
+        s.doctor_says(&[])?,
+        "service: on, but only once you log in. To start it before: `loginctl enable-linger`\n"
+    );
+    assert_eq!(
+        s.doctor_says(&[("BAZHEN_AGENT_ID", AGENT)])?,
+        "service: on, but only once the person logs in. Only they can change that: ask them to run \
+         `loginctl enable-linger`\n"
+    );
+    Ok(())
+}
+
+#[test]
+fn doctor_says_it_of_a_bazhen_that_runs_and_of_a_service_that_isnt_its_own() -> Res<()> {
+    let s = Service::stopped()?;
+    s.has_manager()?;
+    s.install()?;
+    let gone = s
+        .unit_text()?
+        .replace("tools/bazhen/bazhen", "elsewhere/bazhen");
+    fs::write(s.unit(), gone)?;
+    let daemon = Answering::on(&s.scene.socket)?;
+    daemon
+        .0
+        .answer::<daemon::DoctorResponse>("GET /v1/daemon/doctor", doctor(json!({})))?;
+    let said = s.run(&["doctor"])?.stdout;
+    assert!(
+        said.ends_with(
+            "\nservice: on. Bazhen starts with this computer\n  The service starts a Bazhen that \
+             isn't there any more. Run bazhen service install.\n"
+        ),
+        "{said}"
+    );
+    drop(daemon);
+    let other = s.scene.root.join("other").display().to_string();
+    let ran = s.run(&["doctor", "--home", &other])?;
+    assert!(
+        ran.stdout.contains(
+            "\nservice: none for this Bazhen. The one here starts another, which keeps its data in "
+        ),
+        "{}",
+        ran.stdout
+    );
+    fs::write(s.unit(), "[Service]\nExecStart=/usr/bin/true\n")?;
+    assert_eq!(
+        s.doctor_says(&[])?,
+        "service: none of Bazhen's. ~/.config/systemd/user/bazhen.service is there and Bazhen \
+         didn't write it.\n"
+    );
+    Ok(())
+}
+
+#[test]
+fn doctor_says_nothing_of_a_service_where_no_systemd_runs_any_for_this_user() -> Res<()> {
+    let s = Service::stopped()?;
+    s.install()?;
+    assert_eq!(s.doctor_says(&[])?, "");
+    s.has_manager()?;
+    let env = s.env_but(&["XDG_RUNTIME_DIR"], &[]);
+    let ran = s.scene.start_of(&s.cli, &["doctor"], &env)?.ended()?;
+    assert!(!ran.stdout.contains("service:"), "{}", ran.stdout);
+    assert!(!s.bin.join("calls").exists());
     Ok(())
 }
 

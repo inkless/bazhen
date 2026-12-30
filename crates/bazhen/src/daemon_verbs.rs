@@ -26,6 +26,7 @@ use crate::args::Parsed;
 use crate::call::{CALL, Daemon, Failed};
 use crate::fmt::{encode_uri_component, local, printable};
 use crate::out::Out;
+use crate::paths::Socket;
 use crate::service::{self, Service, Way};
 use crate::{Exit, doctor};
 
@@ -425,7 +426,12 @@ pub(crate) fn status(daemon: &Daemon, out: &mut Out) -> Result<Exit, Failed> {
 
 /// What the daemon runs with, for diagnosing it. Fails when the daemon or its runtime can't be
 /// reached, or its store can't be opened, which it says first; a missing hook binary is a warning.
-pub(crate) fn doctor(daemon: &Daemon, out: &mut Out) -> Result<Exit, Failed> {
+pub(crate) fn doctor(
+    daemon: &Daemon,
+    at: &Socket,
+    inputs: &Inputs,
+    out: &mut Out,
+) -> Result<Exit, Failed> {
     if !daemon.answers()? {
         let socket = daemon.socket();
         out.line(&match presence(Path::new(&socket)) {
@@ -438,6 +444,9 @@ pub(crate) fn doctor(daemon: &Daemon, out: &mut Out) -> Result<Exit, Failed> {
                 format!("daemon: not answering on {socket}; it may be stuck or busy ({why})")
             }
         });
+        for line in service::doctor_lines(at, inputs, daemon, false) {
+            out.line(&line);
+        }
         return Ok(Exit::Failed);
     }
     let health: HealthResponse = daemon.get("/v1/health", CALL)?;
@@ -446,8 +455,10 @@ pub(crate) fn doctor(daemon: &Daemon, out: &mut Out) -> Result<Exit, Failed> {
     }
     let d: DoctorResponse = daemon.get("/v1/daemon/doctor", CALL)?;
     let to_agent = daemon.may_be_for_an_agent();
-    for line in doctor::lines(&d, std::env::consts::OS == "macos", to_agent) {
-        out.line(&line);
+    let of_service = service::doctor_lines(at, inputs, daemon, true);
+    let lines = doctor::lines(&d, std::env::consts::OS == "macos", to_agent);
+    for line in lines.iter().chain(&of_service) {
+        out.line(line);
     }
     Ok(
         if health.store.is_some() || doctor::any_unreachable(&d.runtimes) {

@@ -78,13 +78,26 @@ pub fn runtime_folder(env: &[(OsString, OsString)], uid: u32) -> PathBuf {
 /// Whether the process `pid` is in the service's own cgroup: all of it ends with the service where
 /// systemd has no unit that says otherwise.
 pub fn in_service(pid: u32) -> bool {
-    std::fs::read_to_string(format!("/proc/{pid}/cgroup"))
-        .is_ok_and(|cgroup| names_service(&cgroup))
+    names_service(&cgroup_of(pid))
 }
 
-/// `cgroup` is a line for each hierarchy, each ending in a path of units.
+/// The cgroup of the process `pid`, as the kernel writes it: a line for each hierarchy, each ending
+/// in a path of units. Empty where it doesn't say.
+fn cgroup_of(pid: u32) -> String {
+    std::fs::read_to_string(format!("/proc/{pid}/cgroup")).unwrap_or_default()
+}
+
+fn units(cgroup: &str) -> impl Iterator<Item = &str> {
+    cgroup.split(['/', '\n'])
+}
+
 fn names_service(cgroup: &str) -> bool {
-    cgroup.split(['/', '\n']).any(|part| part == NAME)
+    units(cgroup).any(|unit| unit == NAME)
+}
+
+/// The login session whose scope `cgroup` is in.
+fn session_of(cgroup: &str) -> Option<&str> {
+    units(cgroup).find_map(|unit| unit.strip_prefix("session-")?.strip_suffix(".scope"))
 }
 
 impl Systemd {
@@ -201,6 +214,17 @@ impl Systemd {
             "no" => Some(false),
             _ => None,
         }
+    }
+
+    /// Whether the process `pid` belongs to a login over the network, and so ends with it where the
+    /// system ends what a login leaves behind.
+    pub fn is_of_remote_login(&self, pid: u32) -> bool {
+        let cgroup = cgroup_of(pid);
+        session_of(&cgroup).is_some_and(|session| {
+            let words = ["show-session", session, "--property=Remote", "--value"];
+            self.ask("loginctl", &words)
+                .is_ok_and(|remote| remote.trim() == "yes")
+        })
     }
 
     /// Turns lingering on for the user `uid`, the one who asks, without a password: only ever after
@@ -350,6 +374,21 @@ mod tests {
             shown.contains("API_KEY") && !shown.contains("s3cret"),
             "{shown}"
         );
+    }
+
+    #[test]
+    fn finds_the_login_session_a_process_is_of() {
+        for (cgroup, expected) in [
+            (
+                "0::/user.slice/user-1000.slice/session-14.scope\n",
+                Some("14"),
+            ),
+            ("0::/user.slice/session-c2.scope/part\n", Some("c2")),
+            ("0::/user@1000.service/session.slice/app.service\n", None),
+            ("", None),
+        ] {
+            assert_eq!(session_of(cgroup), expected, "{cgroup}");
+        }
     }
 
     #[test]

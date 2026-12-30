@@ -1556,8 +1556,8 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   a line; parses nothing"""
 "crates/bazhen/src/service.rs::tail" = """\
   shows the last lines of the daemon's log, as lossy UTF-8; parses nothing"""
-"crates/bazhen-service/src/systemd.rs::in_service" = """\
-  reads a cgroup's path from the kernel, and compares its parts whole with the unit's name"""
+"crates/bazhen-service/src/systemd.rs::cgroup_of" = """\
+  reads a cgroup's path from the kernel, whose parts are compared with names of units"""
 "crates/bazhen-service/src/unit.rs::copy" = "copies the unit's file whole; parses nothing"
 "crates/bazhen-service/src/unit.rs::found" = """\
   hands the unit's file, which Bazhen wrote in the person's own home, to Unit::read, whose proptests \

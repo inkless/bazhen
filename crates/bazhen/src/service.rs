@@ -53,6 +53,12 @@ const ON_A_MAC: &str = "On a Mac, Bazhen can't start with the computer yet.";
 const NO_SYSTEMD: &str = "This needs systemd running services for your account, and it isn't here.";
 const UNCHANGED: &str = "Nothing was changed.";
 const LATER: &str = "The service takes over at the next `bazhen stop` and `bazhen start`.";
+const NONE: &str = "service: none. After a restart of this computer, run `bazhen start`, or once \
+                    `bazhen service install`";
+const NONE_OVER_SSH: &str = "service: none, and Bazhen was started from an ssh login. `bazhen \
+                             service install` makes it independent of that";
+/// What a user's systemd listens on, in their runtime folder.
+const MANAGER: &str = "systemd/private";
 const GONE: &str =
     "The service starts a Bazhen that isn't there any more. Run bazhen service install.";
 const LINGERS_NOT: &str =
@@ -1040,11 +1046,9 @@ fn says(
     let answers = matches!(daemon.answers(), Ok(true));
     let Found::Ours(unit, _) = found else {
         out.line(&if *found == Found::Theirs {
-            format!("service: none of Bazhen's. {}", here.not_ours())
+            theirs(here)
         } else {
-            "service: none. After a restart of this computer, run `bazhen start`, or once `bazhen \
-             service install`"
-                .to_owned()
+            NONE.to_owned()
         });
         out.line(if answers {
             "runs: yes, but not as the service"
@@ -1054,21 +1058,8 @@ fn says(
         return Exit::Done;
     };
     let shown = here.systemd.show();
-    out.line(&match &shown {
-        Err(_) => "service: installed, but systemd can't be reached from here".to_owned(),
-        Ok(shown) if !shown.enabled => "service: off. Its file is there, but it doesn't start by \
-                                        itself: `bazhen service install` switches it on"
-            .to_owned(),
-        Ok(_) => match here.systemd.lingering(here.uid) {
-            Some(true) => {
-                "service: on. Bazhen starts with this computer, before you log in".to_owned()
-            }
-            Some(false) => "service: on, but only once you log in. To start it before: `loginctl \
-                            enable-linger`"
-                .to_owned(),
-            None => "service: on. Bazhen starts with this computer".to_owned(),
-        },
-    });
+    let to_agent = daemon.may_be_for_an_agent();
+    out.line(&switched(here, &shown, to_agent, ", before you log in"));
     let anothers = here.anothers(unit, whose.0, whose.1);
     out.line(&match shown {
         Ok(shown) if shown.state == State::Running => format!("runs: yes, as the service{}", {
@@ -1090,6 +1081,76 @@ fn says(
         out.line(GONE);
     }
     Exit::Done
+}
+
+/// Whether the service, whose unit is there, starts by itself. `early` is said besides of one that
+/// starts before a login.
+fn switched(here: &Here, shown: &Result<Shown, Error>, to_agent: bool, early: &str) -> String {
+    match shown {
+        Err(_) => "service: installed, but systemd can't be reached from here".to_owned(),
+        Ok(shown) if !shown.enabled => "service: off. Its file is there, but it doesn't start by \
+                                        itself: `bazhen service install` switches it on"
+            .to_owned(),
+        Ok(_) => match here.systemd.lingering(here.uid) {
+            Some(true) => format!("service: on. Bazhen starts with this computer{early}"),
+            Some(false) if to_agent => "service: on, but only once the person logs in. Only they \
+                                        can change that: ask them to run `loginctl enable-linger`"
+                .to_owned(),
+            Some(false) => "service: on, but only once you log in. To start it before: `loginctl \
+                            enable-linger`"
+                .to_owned(),
+            None => "service: on. Bazhen starts with this computer".to_owned(),
+        },
+    }
+}
+
+fn theirs(here: &Here) -> String {
+    format!("service: none of Bazhen's. {}", here.not_ours())
+}
+
+/// What `bazhen doctor` says of the service for the Bazhen on `socket`, which `answers` or doesn't.
+/// Nothing where the environment names no folder with a systemd that runs services for this user:
+/// there can be none then.
+pub(crate) fn doctor_lines(
+    socket: &Socket,
+    inputs: &homes::Inputs,
+    daemon: &Daemon,
+    answers: bool,
+) -> Vec<String> {
+    let here = Here::of(inputs, std::env::vars_os().collect());
+    let named = given("XDG_RUNTIME_DIR").is_some_and(|folder| Path::new(&folder).is_absolute());
+    let has_manager = |here: &Here| named && here.runtime.join(MANAGER).exists();
+    let Some(here) = here.filter(has_manager) else {
+        return Vec::new();
+    };
+    let unit = match unit::found(&here.file) {
+        Ok(Found::Ours(unit, _)) => unit,
+        Ok(Found::Theirs) => return vec![theirs(&here)],
+        Ok(Found::Nothing) => {
+            let pid = answering(&socket.path).filter(|_| answers);
+            let remote = pid.is_some_and(|pid| here.systemd.is_of_remote_login(pid));
+            return vec![if remote { NONE_OVER_SSH } else { NONE }.to_owned()];
+        }
+        Err(why) => {
+            let file = here.short(&here.file);
+            return vec![format!("service: {file} can't be read: {why}")];
+        }
+    };
+    if let Some(its) = here.anothers(&unit, socket, inputs) {
+        let data = here.short(Path::new(&its.data));
+        return vec![format!(
+            "service: none for this Bazhen. The one here starts another, which keeps its data in {data}"
+        )];
+    }
+    let shown = here.systemd.show();
+    let mut lines = vec![switched(&here, &shown, daemon.may_be_for_an_agent(), "")];
+    if let Ok(state @ (State::GaveUp | State::Refused)) = shown.map(|shown| shown.state) {
+        lines.push(format!("  runs: {}", down(state)));
+    }
+    if !Path::new(&unit.program).exists() {
+        lines.push(format!("  {GONE}"));
+    }
+    lines
 }
 
 /// Since when, with the day where that isn't today.
