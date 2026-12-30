@@ -309,6 +309,37 @@ describe("AgentPanel", () => {
     ]);
   });
 
+  it("unpins the open file by a button, and pins it again by the same one, which says whether it is", async () => {
+    const page = await withFiles(pinning(EIGHT, ["status.html"]));
+    await page.follow("status.html");
+    const button = () => page.element.querySelector('[aria-label="Pin status.html"]');
+    const seen = [button()?.getAttribute("aria-pressed")];
+    for (const _ of ["unpinned", "pinned"]) {
+      act(() => void button()?.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+      await settle();
+      seen.push(button()?.getAttribute("aria-pressed"));
+    }
+    const { address } = fileAt("status.html");
+    const acts = actsOf(page.fake).filter(([path]) => path === "/v1/notebook-pins");
+    expect([seen, acts]).toEqual([
+      ["true", "false", "true"],
+      [
+        ["/v1/notebook-pins", { address, pinned: false }],
+        ["/v1/notebook-pins", { address, pinned: true }],
+      ],
+    ]);
+  });
+
+  it("leaves a web page's text to the notebook, for the room its button took", async () => {
+    const page = await withFiles(holding(EIGHT, { "b.html": "<p>Fine</p>" }));
+    await page.follow("b.html");
+    await vi.waitFor(async () => {
+      await settle();
+      expect(page.element.querySelector("iframe")).not.toBeNull();
+    });
+    expect(page.texts(".reader-head > button").filter((name) => name !== "")).toEqual([]);
+  });
+
   it("says why a file couldn't be unpinned, and lists it as it was", async () => {
     const { texts } = await withFiles(pinning(EIGHT, ["status.html"], "The store is shut."));
     await pressPin("status.html");

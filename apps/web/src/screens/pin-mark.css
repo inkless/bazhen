@@ -6,7 +6,8 @@
 
 /* Filled is pinned, wherever a pin is drawn. */
 .pin-mark .icon,
-.pin-mark-unpin .icon {
+.pin-mark-unpin .icon,
+.pin-file > [aria-pressed="true"] .icon {
   fill: currentColor;
 }
 

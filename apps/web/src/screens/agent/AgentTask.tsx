@@ -86,7 +86,12 @@ export function AgentTask({
     fleet.status === "loading"
       ? undefined
       : fleet.data && new Map(fleet.data.agents.map((agent) => [agent.id, agent]));
-  const folder = { folder: { of: "task", id }, name: taskName({ shortId, title }), files } as const;
+  const folder = {
+    folder: { of: "task", id },
+    name: taskName({ shortId, title }),
+    files,
+    readAgain,
+  } as const;
   return (
     <FilesInPlace
       agentId={agentId}

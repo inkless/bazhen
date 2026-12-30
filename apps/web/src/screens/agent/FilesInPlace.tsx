@@ -1,7 +1,10 @@
+import { IconButton } from "@bazhen/web-ui/Button.tsx";
 import { EmptyState } from "@bazhen/web-ui/EmptyState.tsx";
 import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
 import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
+import { Tooltip } from "@bazhen/web-ui/Tooltip.tsx";
 import { type ReactNode, useLayoutEffect, useMemo, useRef } from "react";
+import { usePinFile } from "../../shell/pin-file.ts";
 import {
   dropFile,
   type Going,
@@ -38,6 +41,8 @@ export type ShownFolder = {
   readonly folder: Folder;
   readonly name: string;
   readonly files: Read<FolderFiles>;
+  /** Reads it again, as once a file of it was pinned. */
+  readonly readAgain: () => void;
 };
 
 export type FilesInPlaceProps = {
@@ -121,6 +126,15 @@ export function FilesInPlace({ agentId, folders, size, now, children }: FilesInP
                   )
                 }
                 aside={<InNotebook path={path}>Open in the notebook</InNotebook>}
+                tools={
+                  found.isPinned !== undefined && (
+                    <PinFile
+                      file={found.file}
+                      isPinned={found.isPinned}
+                      readAgain={found.readAgain}
+                    />
+                  )
+                }
               />
             )}
           </div>
@@ -128,6 +142,26 @@ export function FilesInPlace({ agentId, folders, size, now, children }: FilesInP
         <div hidden={path !== undefined}>{children}</div>
       </LinksTaken>
     </div>
+  );
+}
+
+type PinFileProps = { file: FolderFile; isPinned: boolean; readAgain: () => void };
+
+/** Pins the open file, or unpins it: its icon alone, for the room, filled where it is pinned. */
+function PinFile({ file, isPinned, readAgain }: PinFileProps) {
+  const pin = usePinFile(readAgain);
+  return (
+    <span className="pin-file">
+      <Tooltip text={isPinned ? "Unpin" : "Pin"} placement="bottom">
+        <IconButton
+          icon="pin"
+          variant="secondary"
+          aria-label={`Pin ${fileName(file.path)}`}
+          aria-pressed={isPinned}
+          onPress={() => pin(file, !isPinned)}
+        />
+      </Tooltip>
+    </span>
   );
 }
 
@@ -208,8 +242,10 @@ function useFileAt(path: string | undefined, folders: readonly ShownFolder[]) {
   }, [answer, list]);
   const inList = list && listed && { file: listed, list };
   const at = inList ?? asked;
+  /** Undefined where no list names the file, as the list is what says so. */
+  const isPinned = inList && (inList.list.pinned ?? []).includes(inList.file.address);
   return {
-    found: shown && at && { ...shown, ...at },
+    found: shown && at && { ...shown, ...at, isPinned },
     isLookedFor: isAsked && read.status === "reading",
     isGone: isAsked && read.status === "failed" && isMissing(read.code ?? null),
   };

@@ -393,23 +393,29 @@ test("keeps a pinned file in an agent's Details over newer ones, also once it is
   page,
 }) => {
   const status = { "status.html": "<h1>Where it stands</h1>" };
-  const { taskId, agentId, title, folder, finish } = await taskWith(page, status);
+  const { agentId, title, folder, finish } = await taskWith(page, status);
   const statusFile = join(folder, "status.html");
   const longAgo = Date.now() / 1000 - 3600;
   utimesSync(statusFile, longAgo, longAgo);
-  const listing: unknown = await (await get(page, `/v1/tasks/${taskId}/files`)).json();
-  const { address } = Object(Reflect.get(Object(listing), "files"))[0];
-  await actOf(page)("/v1/notebook-pins", { address, pinned: true });
-  const newer = ["a.md", "b.md", "c.md", "d.md", "e.md"];
-  write(folder, Object.fromEntries(newer.map((name) => [name, name])));
-  const newest = newer.toReversed();
-
   await page.goto(appPage(`/agents/${agentId}`));
   const details = page.getByRole("complementary", { name: "Details" });
   const listed = details
     .getByRole("region", { name: title })
     .getByRole("region", { name: "Files" });
   const files = listed.getByRole("link", { name: /\.(md|html)$/ });
+  await files.click();
+  const pin = details.getByRole("button", { name: "Pin status.html" });
+  await expect(pin).toHaveAttribute("aria-pressed", "false");
+  await expect(pin.locator(".icon")).toHaveCSS("fill", "none");
+  await pin.click();
+  await expect(pin).toHaveAttribute("aria-pressed", "true");
+  await expect(pin.locator(".icon")).not.toHaveCSS("fill", "none");
+  await details.getByRole("link", { name: "Back" }).click();
+
+  const newer = ["a.md", "b.md", "c.md", "d.md", "e.md"];
+  write(folder, Object.fromEntries(newer.map((name) => [name, name])));
+  const newest = newer.toReversed();
+  await page.reload();
   await expect(files).toHaveText(["status.html", ...newest]);
   rmSync(statusFile);
   await page.reload();

@@ -4,7 +4,7 @@ import { act, createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { SizeClass } from "../../shell/Shell.tsx";
 import { wireId } from "../../subjects/subjects.fixture.ts";
-import { type FolderFile, useFolderFiles } from "../../subjects/task-files.ts";
+import { type FolderFile, useFolder } from "../../subjects/task-files.ts";
 import { mounted } from "../needs-you/needs.fixture.ts";
 import { eitherOf, fileAt, shelving } from "../task-files/task-files.fixture.ts";
 import { settle } from "../tasks/forms.fixture.ts";
@@ -30,13 +30,13 @@ const addressOf = (place: string) => `/agents/${ID}/files/${place}`;
 
 /** Details with nothing but the files of a task and of the agent itself. */
 function Details({ size }: { size: SizeClass }) {
-  const task = useFolderFiles({ of: "task", id: "LK-214" });
-  const own = useFolderFiles({ of: "agent", id: ID });
+  const task = useFolder({ of: "task", id: "LK-214" });
+  const own = useFolder({ of: "agent", id: ID });
   const props: FilesInPlaceProps = {
     agentId: ID,
     folders: [
-      { folder: { of: "task", id: "LK-214" }, name: "Keep the cart", files: task },
-      { folder: { of: "agent", id: ID }, name: "@lark", files: own },
+      { folder: { of: "task", id: "LK-214" }, name: "Keep the cart", ...task },
+      { folder: { of: "agent", id: ID }, name: "@lark", ...own },
     ],
     size,
     now: NOW,
@@ -203,6 +203,18 @@ describe("FilesInPlace", () => {
     expect(filesAsked(page)).toEqual(["/v1/notebook/tasks/LK-214/b.txt"]);
     await press(page.button());
     expect(rows()).toEqual(["img", "a.txt", "*b.txt"]);
+  });
+
+  it("offers to pin a file that the list names, and none past its end, which it couldn't say is pinned", async () => {
+    const page = await opened(
+      "tasks/LK-214/a.txt",
+      cutShort(({ path }) => path === "b.txt"),
+    );
+    const pins = () =>
+      [...page.element.querySelectorAll("[aria-pressed]")].map((e) => e.getAttribute("aria-label"));
+    const seen = [pins()];
+    await press(rowOf("b.txt"));
+    expect([...seen, pins()]).toEqual([["Pin a.txt"], []]);
   });
 
   it("says that a file is gone where it isn't there, though the list has an end", async () => {

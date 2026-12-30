@@ -28,11 +28,12 @@ export const holding =
   };
 
 /**
- * Answers as `holding`, those of `files` at `paths` pinned until one is unpinned, which none is then;
- * that is refused where `whyNot` says so.
+ * Answers as `holding`, those of `files` at `paths` pinned until one is unpinned, which none is then until
+ * one is pinned again; either is refused where `whyNot` says so.
  */
 export function pinning(files: readonly FolderFile[], paths: readonly string[], whyNot?: string) {
-  let pinned = paths.map((path) => fileAt(path).address);
+  const those = paths.map((path) => fileAt(path).address);
+  let pinned = those;
   return (path: string) => {
     if (path.endsWith("/files")) return { files, more: false, pinned };
     if (path !== "/v1/notebook-pins") return holding(files)(path);
@@ -40,8 +41,8 @@ export function pinning(files: readonly FolderFile[], paths: readonly string[], 
       const problem = { code: "internal", message: whyNot };
       return Promise.reject(Object.assign(new Error(whyNot), { problem }));
     }
-    pinned = [];
-    return { pinned: false };
+    pinned = pinned.length === 0 ? those : [];
+    return { pinned: pinned.length > 0 };
   };
 }
 
