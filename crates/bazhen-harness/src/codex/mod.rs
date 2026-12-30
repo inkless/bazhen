@@ -770,18 +770,26 @@ impl Harness for Codex {
     ) -> BoxFuture<'a, Option<HarnessDoctor>> {
         Box::pin(async move {
             let argv = ["codex", "--version"].map(str::to_owned);
-            let cli = match run.run(&argv, CLI_TIMEOUT).await {
+            let ran = run.run(&argv, CLI_TIMEOUT).await;
+            let there = ran.is_ok();
+            let cli = match ran {
                 Ok(output) if output.code == Some(0) => session::cli_version(&output.stdout),
                 Ok(_) | Err(_) => None,
             };
-            let command_socket = match channel {
-                Some(channel) => Some(policy::read(channel, None).await.0.socket()),
-                None => None,
-            };
+            let mut down = channel.and_then(ChannelPort::down);
+            let mut command_socket = None;
+            // A server being installed isn't waited for. One that is down is tried again, so what is
+            // said of it holds now.
+            if let Some(channel) = channel.filter(|_| !down.as_ref().is_some_and(|d| d.starting)) {
+                let read = policy::read(channel, None).await.0.socket();
+                down = channel.down();
+                command_socket = down.is_none().then_some(read);
+            }
             Some(HarnessDoctor {
                 server: self.threads().version.clone(),
                 cli,
                 command_socket,
+                server_down: down.filter(|_| there),
             })
         })
     }

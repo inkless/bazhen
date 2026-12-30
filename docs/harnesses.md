@@ -15,7 +15,21 @@ minute it is in Needs you too. Codex keeps your answer for the repository and al
 
 ## Codex
 
-Messages to a Codex agent need Codex 0.178.0 or later. Codex starts full screen, as it does outside Bazhen. It keeps its place when the page reloads, and the
+Bazhen needs Codex 0.178.0 or later, installed whole, in one of these ways:
+
+- npm: `npm install -g @openai/codex`
+- Homebrew: `brew install --cask codex`
+- Codex's own installer: `curl -fsSL https://chatgpt.com/codex/install.sh | sh`
+- the `codex-package-…` archive of a [Codex release](https://github.com/openai/codex/releases), unpacked,
+  with `codex` a link to its `bin/codex`
+
+The `codex` program alone isn't enough, as in the smaller `codex-…` archive of a release, or copied out
+of its package: Codex can't start its server from it, which agents need. Bazhen then refuses to start a
+Codex agent and says why, and so does `bazhen doctor`. Install Codex in one of these ways and take the
+lone program away; Codex's own installer replaces one at `~/.local/bin/codex`. If the new one is in a
+folder that wasn't on your `PATH`, restart Bazhen in a new terminal: `bazhen restart`.
+
+Codex starts full screen, as it does outside Bazhen. It keeps its place when the page reloads, and the
 prompt it is answering stays in view. In exchange:
 
 - its conversation isn't in the terminal's history, and is gone from the terminal once Codex exits

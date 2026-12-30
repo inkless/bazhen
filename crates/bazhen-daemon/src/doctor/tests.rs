@@ -238,6 +238,7 @@ fn says_in_its_codex_block_which_app_server_shook_hands_and_which_cli_the_agents
                 cli: Some("0.166.1".to_owned()),
                 tool_calls: Nullable::Null,
                 command_socket: Nullable::Null,
+                server_down: Nullable::Null,
             }),
             vec![version()]
         )

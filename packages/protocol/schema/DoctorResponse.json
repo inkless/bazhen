@@ -104,6 +104,28 @@
             "null"
           ]
         },
+        "serverDown": {
+          "anyOf": [
+            {
+              "properties": {
+                "starting": {
+                  "type": "boolean"
+                },
+                "why": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "starting",
+                "why"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "toolCalls": {
           "anyOf": [
             {

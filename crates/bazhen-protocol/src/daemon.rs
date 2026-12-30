@@ -202,6 +202,26 @@ pub struct Codex {
         deserialize_with = "Nullable::present"
     )]
     pub command_socket: Nullable<CommandSocket>,
+    /// Why Codex's app-server isn't connected; null while it is, and where no `codex` is found, and
+    /// absent from an older daemon.
+    #[serde(
+        rename = "serverDown",
+        default,
+        skip_serializing_if = "Nullable::is_absent",
+        deserialize_with = "Nullable::present"
+    )]
+    pub server_down: Nullable<ServerDown>,
+}
+
+/// Why a harness's server isn't connected.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "ServerDown")]
+pub struct ServerDown {
+    /// Whether it is being installed or started now, rather than failed to.
+    pub starting: bool,
+    /// What is done meanwhile, as it follows "while", or why the last try failed.
+    pub why: String,
 }
 
 /// Whether a Codex agent's commands keep the `BAZHEN_SOCKET` their thread sets, which an
@@ -870,6 +890,7 @@ crate::object::objects!(
     ConfigFile,
     AgentsSettings,
     Codex,
+    ServerDown,
     Web,
     Notifications,
     HostPtys,

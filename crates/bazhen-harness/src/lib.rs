@@ -50,7 +50,7 @@ pub use report::{
 };
 
 use bazhen_protocol::agents::{ActivityValue, ExternalRef, StartPhase};
-use bazhen_protocol::daemon::CommandSocket;
+use bazhen_protocol::daemon::{CommandSocket, ServerDown};
 use bazhen_protocol::shells::TuiTheme;
 use bazhen_protocol::tools::UnaskedVerb;
 use serde_json::Value;
@@ -380,6 +380,10 @@ pub trait ChannelPort: Send + Sync {
         method: &'a str,
         params: Value,
     ) -> BoxFuture<'a, Result<(), ChannelError>>;
+    /// Why no connection to the server is up, as far as the channel can say.
+    fn down(&self) -> Option<ServerDown> {
+        None
+    }
 }
 
 /// A request over a channel that failed: the server's JSON-RPC error, or the channel's.
@@ -511,6 +515,11 @@ pub trait Session: Send {
     /// In words that quote none of `stdout`, why no address could be read from it.
     fn started(&mut self, _stdout: &str) -> Result<(), String> {
         Ok(())
+    }
+    /// The command [`Endpoint::start`] names failed and printed `stderr`: in one line why the server
+    /// can't start, and what to do about it where that is known; none where `stderr` says it best.
+    fn refused(&self, _stderr: &str) -> Option<String> {
+        None
     }
     /// `address` is where the server listened when the daemon last reached it, for one whose
     /// address only its start says.
@@ -764,6 +773,8 @@ pub struct HarnessDoctor {
     pub cli: Option<String>,
     /// Whether an agent's commands keep the daemon's socket, where the harness's server can say.
     pub command_socket: Option<CommandSocket>,
+    /// Why the harness's server isn't connected, where its CLI is there to start it.
+    pub server_down: Option<ServerDown>,
 }
 
 /// The harnesses the daemon runs agents in, by the server each talks to: what one server said is

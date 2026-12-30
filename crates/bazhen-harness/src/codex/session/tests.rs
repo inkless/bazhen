@@ -11,7 +11,7 @@ use crate::{
     Pending, Report, Resolution, RunError, RunPort, SessionRef,
 };
 use bazhen_protocol::agents::{PermissionMode, StartPhase};
-use bazhen_protocol::daemon::CommandSocket;
+use bazhen_protocol::daemon::{CommandSocket, ServerDown};
 use bazhen_protocol::ids::EnvironmentId;
 use std::time::Duration;
 
@@ -519,6 +519,69 @@ fn doctor_says_whose_include_only_keeps_bazhen_socket_from_a_codex_agents_comman
     assert_eq!(socket(&refusing), Some(CommandSocket::Unread));
 }
 
+/// A server that no connection is up to, which fails every request.
+struct Down(ServerDown);
+
+impl ChannelPort for Down {
+    fn request<'a>(
+        &'a self,
+        method: &'a str,
+        _: Value,
+    ) -> BoxFuture<'a, Result<Value, ChannelError>> {
+        assert!(!self.0.starting, "{method} would wait for the start");
+        Box::pin(std::future::ready(Err(refused(&self.0.why))))
+    }
+
+    fn request_within<'a>(
+        &'a self,
+        method: &'a str,
+        params: Value,
+        _: Duration,
+    ) -> BoxFuture<'a, Result<Value, ChannelError>> {
+        self.request(method, params)
+    }
+
+    fn notify<'a>(&'a self, _: &'a str, _: Value) -> BoxFuture<'a, Result<(), ChannelError>> {
+        Box::pin(std::future::ready(Ok(())))
+    }
+
+    fn down(&self) -> Option<ServerDown> {
+        Some(self.0.clone())
+    }
+}
+
+#[test]
+fn doctor_says_why_the_server_is_down_and_nothing_of_a_policy_it_couldnt_be_asked_for() {
+    let codex = served(&[]);
+    let cli = version(Ok(printed(Some(0), "codex-cli 0.180.0\n")));
+    let broken = version(Ok(printed(Some(1), "")));
+    for starting in [false, true] {
+        let why = "it says why".to_owned();
+        let down = Down(ServerDown { starting, why });
+        for run in [&cli, &broken] {
+            let said = ready(codex.doctor(Some(&down), run)).unwrap();
+            assert_eq!(
+                (said.server_down, said.command_socket),
+                (Some(down.0.clone()), None)
+            );
+        }
+    }
+}
+
+#[test]
+fn doctor_says_nothing_of_the_server_where_there_is_no_codex_to_start_it() {
+    let codex = served(&[]);
+    let missing = version(Err(RunError {
+        message: "no codex".to_owned(),
+    }));
+    let down = Down(ServerDown {
+        starting: false,
+        why: "it couldn't start: no such file".to_owned(),
+    });
+    let said = ready(codex.doctor(Some(&down), &missing)).unwrap();
+    assert_eq!((said.server_down, said.command_socket), (None, None));
+}
+
 /// A server whose policy for every work directory is the user's `include_only` of PATH, while
 /// `reads` is true, and that refuses to say once it is false.
 fn policy_wire(reads: bool) -> Wire {
@@ -618,6 +681,7 @@ fn doctor_names_the_version_the_server_last_named_and_the_clis() {
             server: server.map(str::to_owned),
             cli: cli.map(str::to_owned),
             command_socket: None,
+            server_down: None,
         })
     };
     assert_eq!(doctor(&cli), reads(None, Some("0.167.1")));

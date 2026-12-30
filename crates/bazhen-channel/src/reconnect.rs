@@ -22,6 +22,7 @@ use bazhen_harness::{
     RunPort, Session,
 };
 use bazhen_protocol::agents::StartDetail;
+use bazhen_protocol::daemon::ServerDown;
 use futures_util::FutureExt as _;
 use serde_json::Value;
 use tokio::sync::{Mutex, MutexGuard, Notify, mpsc, watch};
@@ -589,6 +590,23 @@ impl ChannelPort for Channel {
     ) -> BoxFuture<'a, Result<(), ChannelError>> {
         Box::pin(Self::notify(self, method, params))
     }
+
+    fn down(&self) -> Option<ServerDown> {
+        if self.connection().is_some() {
+            return None;
+        }
+        if let Some(StartDetail { doing: why, .. }) = self.installing() {
+            return Some(ServerDown {
+                starting: true,
+                why,
+            });
+        }
+        let failed = self.shared.link.borrow().failed.clone()?;
+        Some(ServerDown {
+            starting: false,
+            why: failed.message,
+        })
+    }
 }
 
 /// The channel's task.
@@ -804,6 +822,16 @@ impl Driver {
             .run(&endpoint.start, limit)
             .await
             .map_err(|error| failed(&error.message))?;
+        // What a launcher's command prints is never told, not even in the harness's words.
+        if output.code != Some(0) && endpoint.through.is_none() {
+            let session = self.shared.session.lock().await;
+            if let Some(message) = session.refused(&output.stderr) {
+                return Err(ChannelError {
+                    kind: ChannelErrorKind::Failed,
+                    message,
+                });
+            }
+        }
         let why = match (output.code, output.stderr.trim()) {
             (Some(0), _) => {
                 let mut session = self.shared.session.lock().await;
@@ -1059,6 +1087,11 @@ mod tests {
                 return Err("it printed no path".to_owned());
             }
             Ok(())
+        }
+
+        fn refused(&self, stderr: &str) -> Option<String> {
+            let why = stderr.strip_prefix("known: ")?;
+            Some(format!("it can't start: {why}"))
         }
 
         fn kept(&mut self, address: &str) {
@@ -1979,6 +2012,59 @@ mod tests {
                     "exit {code}"
                 );
             }
+        }));
+    }
+
+    #[test]
+    fn says_in_the_harness_s_words_why_a_start_failed_and_that_the_server_is_down_for_it() {
+        let dir = TempDir::new("channel-refused");
+        paused().block_on(within(LIMIT, async {
+            let then = || Box::new(|| Ok(exited(Some(1), "known: no package")));
+            let (rig, asked) = installing(&dir, then()).await;
+            let during = ChannelPort::down(&rig.channel);
+            rig.starts.ends.add_permits(1);
+            assert!(!asked.await.unwrap(), "no server listens");
+            let after = ChannelPort::down(&rig.channel);
+            let down = |starting, why: &str| {
+                Some(ServerDown {
+                    starting,
+                    why: why.to_owned(),
+                })
+            };
+            assert_eq!(
+                (during, after),
+                (
+                    down(true, "unpacking it"),
+                    down(false, "it can't start: no package")
+                )
+            );
+            // What a launcher's command printed is never told, whatever the harness makes of it.
+            let launched = rig_launched(vec![], then(), &Memory::default());
+            let failed = launched.channel.connect_to_launch().await.unwrap_err();
+            assert!(!failed.message.contains("no package"), "{failed}");
+        }));
+    }
+
+    #[test]
+    fn says_it_is_down_no_longer_once_it_is_connected() {
+        let dir = TempDir::new("channel-down-up");
+        paused().block_on(within(LIMIT, async {
+            let rig = rig(&dir, vec![], never_started());
+            assert_eq!(ChannelPort::down(&rig.channel), None, "not tried yet");
+            rig.channel.request("work", json!({})).await.unwrap_err();
+            let before = ChannelPort::down(&rig.channel).map(|down| down.starting);
+            let listener = UnixListener::bind(socket(&dir)).unwrap();
+            let serve = async {
+                let mut server = accepted(&listener).await;
+                handshake(&mut server, None).await;
+                answer(&mut server, "work", json!({})).await;
+                server
+            };
+            let params = json!({});
+            let (worked, _server) = tokio::join!(rig.channel.request("work", params), serve);
+            worked.unwrap();
+            let after = ChannelPort::down(&rig.channel);
+            assert_eq!((before, after), (Some(false), None));
         }));
     }
 

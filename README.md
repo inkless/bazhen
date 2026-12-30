@@ -21,8 +21,8 @@ Homepage: <https://bazhen.dev/>
 ## What you need
 
 - macOS or Linux
-- At least one of these, installed and signed in: Claude Code, Codex (0.178 or later), opencode (2.6 or
-  a later 2)
+- At least one of these, installed and signed in: Claude Code, Codex (0.178 or later, by npm, Homebrew
+  or [its own installer](docs/harnesses.md#codex)), opencode (2.6 or a later 2)
 - To build Bazhen: git, make, a C compiler, [Node.js](https://nodejs.org) 26 or newer, pnpm 12
   (`npm install -g pnpm@12`), and Rust through [rustup](https://rustup.rs)
 
