@@ -293,8 +293,27 @@ mod tests {
             assert!(seen.join().unwrap(), "what came was taken for its end");
         });
         end.write_all(b"data: {}\n").unwrap();
-        drop(end);
-        assert!(!is_open(&stream));
+        // A Mac brings an end over a moment after it was made, but before a connection made after it.
+        let (server, at) = server();
+        let ends = |stream: &TcpStream, end: TcpStream| {
+            drop(end);
+            let made = proven(stream, || TcpStream::connect(at)).unwrap();
+            server.accept().unwrap();
+            made.is_none()
+        };
+        let behind = ends(&stream, end);
+        let missed: Vec<u32> = (0..500)
+            .filter(|_| {
+                let (stream, end) = held();
+                !ends(&stream, end)
+            })
+            .collect();
+        assert!(
+            behind && missed.is_empty(),
+            "ends not seen: {} of 500, first {:?}; seen behind what came: {behind}",
+            missed.len(),
+            missed.first()
+        );
     }
 
     #[test]
