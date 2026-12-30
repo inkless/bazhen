@@ -4,14 +4,18 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { currentOver, closeOver, isAnyOver } from "../../../shell/router.tsx";
 import { Chart } from "./Chart.tsx";
-import { ChartsContext, MeansContext, useCharts } from "./charts.ts";
+import { ChartsContext, MeansContext, type Seen, useAllDrawn, useCharts } from "./charts.ts";
 import { type Does, drawing, meansOf } from "./charts.fixture.ts";
+import type { Means } from "./closed.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 /** The room every element has, and what tells of a change to it. */
 let room = 700;
-let onResize = () => {};
+const watching = new Set<() => void>();
+const onResize = () => {
+  for (const told of watching) told();
+};
 const urls = { made: 0, freed: 0 };
 let unmount = () => {};
 
@@ -25,11 +29,16 @@ beforeEach(() => {
   vi.stubGlobal(
     "ResizeObserver",
     class {
+      readonly told: () => void;
       constructor(told: () => void) {
-        onResize = told;
+        this.told = told;
       }
-      observe() {}
-      disconnect() {}
+      observe() {
+        watching.add(this.told);
+      }
+      disconnect() {
+        watching.delete(this.told);
+      }
     },
   );
 });
@@ -203,6 +212,28 @@ describe("a page's charts", () => {
     expect([urls.freed, seen.closed]).toEqual([3, 1]);
   });
 
+  it("are drawn while less than 3 MB of them are held, and none is begun after that", async () => {
+    const size = vi.spyOn(Blob.prototype, "size", "get");
+    for (const bytes of [1_400_000, 1_700_000, 10]) size.mockReturnValueOnce(bytes);
+    const { element, pictures, seen } = await drawn(["a", "b", "c"]);
+    expect([pictures().length, urls.made, seen.asked.length]).toEqual([1, 1, 2]);
+    const why = "The page has more charts than are drawn, so this is its text.";
+    expect([...element.querySelectorAll("p")].map((p) => p.textContent)).toEqual([why, why]);
+  });
+
+  it("are held one at a time each, so that one drawn for another room has the share of the last", async () => {
+    vi.spyOn(Blob.prototype, "size", "get").mockReturnValue(1_600_000);
+    const { pictures } = await drawn(["a", "b"]);
+    const widths = [pictures().map(([, width]) => width)];
+    for (const width of [380, 900, 380]) {
+      room = width;
+      onResize();
+      await settle();
+      widths.push(pictures().map(([, wide]) => wide));
+    }
+    expect([widths, urls]).toEqual([[[1_024], [324], [1_024], [324]], { made: 4, freed: 3 }]);
+  });
+
   it("have a place anew for each page, and show no chart of the one before", async () => {
     const { seen, show, element, pictures } = await drawn(["a"]);
     await show(["b"]);
@@ -236,5 +267,120 @@ describe("a chart pressed", () => {
     await back;
     await settle();
     expect([large(), isAnyOver()]).toEqual([[], false]);
+  });
+});
+
+/** What the hook gives for `texts`, at each drawing of a page that has them. */
+async function seenOf(texts: readonly string[], does: Does = drawing) {
+  const { means, seen } = meansOf(does);
+  const root = createRoot(document.createElement("div"));
+  const given: (readonly Seen[] | undefined)[] = [];
+  const Page = ({ of }: { of: readonly string[] }) => {
+    given.push(useAllDrawn(of, () => room));
+    return null;
+  };
+  const show = async (of: readonly string[]) => {
+    const page = createElement(Page, { of });
+    act(() => root.render(createElement(MeansContext, { value: means }, page)));
+    await settle();
+    return given.at(-1)?.map(({ is }) => is);
+  };
+  unmount = () => act(() => root.unmount());
+  return { first: await show(texts), given, show, seen };
+}
+
+/** A web page with the charts `of`. */
+function AllDrawn({ of }: { of: readonly string[] }) {
+  useAllDrawn(of, () => room);
+  return null;
+}
+
+/** Means that begin a chart and never end with it. */
+function unanswered() {
+  const { means, seen } = meansOf(() => null);
+  const open: Means["open"] = (heard) => means.open((said) => said !== null && heard(said));
+  return { means: { ...means, open }, seen };
+}
+
+const after: Means["after"] = (ms, go) => {
+  const timer = setTimeout(go, ms);
+  return () => clearTimeout(timer);
+};
+
+/** Does `run` as in a browser: `act` leaves no time between an effect of the layout and an ordinary one. */
+async function asInABrowser(run: () => Promise<void>) {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: false });
+  await run().finally(() => Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true }));
+}
+
+/** Lets the app do all it has begun. */
+async function turns() {
+  for (let i = 0; i < 20; i += 1) await new Promise((done) => requestAnimationFrame(done));
+}
+
+describe("the charts of a web page", () => {
+  it("are seen all at once, and drawn once while they say the same, in another width too", async () => {
+    const { first, given, show, seen } = await seenOf(["a", "b"]);
+    expect([given[0], first]).toEqual([undefined, ["drawn", "drawn"]]);
+    room = 300;
+    onResize();
+    expect(await show(["a", "b"])).toEqual(["drawn", "drawn"]);
+    expect([seen.asked.length, urls]).toEqual([2, { made: 2, freed: 0 }]);
+    const before = given.length;
+    expect(await show(["c"])).toEqual(["drawn"]);
+    // Never those of the texts before.
+    expect(given[before]).toBeUndefined();
+    expect([seen.asked.length, urls]).toEqual([3, { made: 3, freed: 2 }]);
+    unmount();
+    expect(urls.freed).toBe(3);
+  });
+
+  it("leave no place open where the page changes while they are drawn", async () => {
+    const { means, seen } = unanswered();
+    const root = createRoot(document.createElement("div"));
+    const show = (of: readonly string[]) =>
+      root.render(createElement(MeansContext, { value: means }, createElement(AllDrawn, { of })));
+    await asInABrowser(async () => {
+      show(["a", "b"]);
+      await vi.waitFor(() => expect(seen.asked).not.toEqual([]), { interval: 0 });
+      show(["e"]);
+      await turns();
+      root.unmount();
+      await turns();
+    });
+    expect(seen.closed).toBe(seen.opened);
+  });
+
+  it.each([0, 5_000])(
+    "open no place where the page is gone before the library came, after %i ms",
+    async (ms) => {
+      const { means: all, seen } = meansOf();
+      const waits: ((library: string) => void)[] = [];
+      const library = () => new Promise<string>((done) => void waits.push(done));
+      const root = createRoot(document.createElement("div"));
+      const page = createElement(AllDrawn, { of: ["a"] });
+      await act(async () => {
+        root.render(createElement(MeansContext, { value: { ...all, after, library } }, page));
+      });
+      await act(async () => vi.advanceTimersByTime(ms));
+      act(() => root.unmount());
+      await act(async () => waits[0]?.("library"));
+      // Nor is it fetched again, for a chart that nobody waits for.
+      expect([waits.length, seen.opened]).toEqual([1, 0]);
+    },
+  );
+
+  it("are none in a page without any, at once and with nothing opened", async () => {
+    const { given, seen } = await seenOf([]);
+    expect([given[0], seen.opened]).toEqual([[], 0]);
+  });
+
+  it("are drawn while the page holds less than 3 MB of them, and the rest are their text", async () => {
+    vi.spyOn(Blob.prototype, "size", "get").mockReturnValue(1_400_000);
+    const { first, show } = await seenOf(["a", "b", "c"]);
+    expect([first, urls]).toEqual([["drawn", "drawn", "too-many"], { made: 2, freed: 0 }]);
+    // Another page has its own share.
+    expect(await show(["d", "e"])).toEqual(["drawn", "drawn"]);
+    expect(urls).toEqual({ made: 4, freed: 2 });
   });
 });

@@ -5,6 +5,7 @@ import { array, assert, constantFrom, property, tuple } from "fast-check";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   closeOver,
+  dropChartOver,
   currentOver,
   isAnyOver,
   LinksTaken,
@@ -294,6 +295,19 @@ describe("a chart over the page", () => {
     closeOver();
     await back;
     expect([isAnyOver(), window.location.pathname]).toEqual([false, "/tasks"]);
+  });
+
+  it("is forgotten in place, with what is behind the page kept", () => {
+    navigate({ name: "tasks" });
+    const before: unknown = window.history.state;
+    openChartOver("2 77");
+    const steps = window.history.length;
+    dropChartOver();
+    expect([isAnyOver(), window.history.length]).toEqual([false, steps]);
+    expect(window.history.state).toEqual(before);
+    openOver("tasks/a.png");
+    dropChartOver();
+    expect(currentOver()).toBe("tasks/a.png");
   });
 });
 

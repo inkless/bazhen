@@ -146,6 +146,9 @@ describe("offTokenLines in scripts and markup", () => {
   it("leaves prose, identifiers and comments alone", () => {
     expect(script("const red = true;")).toBe(0);
     expect(script('<p>{"Mark the red line as done"}</p>')).toBe(0);
+    // An element goes by such a name too.
+    expect(script('const line = page.createElement("mark");')).toBe(0);
+    expect(script('page.createElement("p").style.color = "mark";')).toBe(1);
     expect(script("// #fff is white")).toBe(0);
   });
 });

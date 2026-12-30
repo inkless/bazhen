@@ -7,8 +7,16 @@ import {
   useRef,
   useState,
 } from "react";
-import { currentOver, useGoTo, useOver } from "../../shell/router.tsx";
+import {
+  dropChartOver,
+  isAnyOver,
+  openChartOver,
+  useChartOver,
+  useGoTo,
+  useIsAnyOver,
+} from "../../shell/router.tsx";
 import { type Route, pathOf } from "../../shell/routes.ts";
+import { LargeChart } from "./charts/Chart.tsx";
 import { isPicture } from "./files.ts";
 import { startingAt } from "./framed.ts";
 import { type Left, leavingFrom } from "./leaving.ts";
@@ -17,6 +25,7 @@ import {
   type InPage,
   type InPages,
   type Marked,
+  addressOf,
   dataOf,
   filled,
   useLessMotion,
@@ -77,41 +86,58 @@ export function Frame({
   const goTo = useGoTo();
   /** How often the browser emptied the frame. */
   const [emptied, setEmptied] = useState(0);
-  /** The address of the picture it was emptied for, which it is drawn again at. */
+  /**
+   * The address of the picture it was emptied for, or the name of the chart, whose address is another
+   * each time the page is named anew. It is drawn again at that.
+   */
   const [start, setStart] = useState<string | null>(null);
-  const over = useOver();
-  /** It was drawn again while a picture stood over it, or is about to. */
+  const isOver = useIsAnyOver();
+  /** It was drawn again while a picture or a chart stood over it, or is about to. */
   const [isUnder, setIsUnder] = useState(false);
   const follow = useCallback(
     (to: Route, left: Left) => {
       // One more click may come through before the picture stands over the page.
-      if (currentOver() === undefined) goTo(to, "into");
-      const isOver = to.name === "notebook-file" && isPicture(to.path);
+      if (!isAnyOver()) goTo(to, "into");
+      const isLarge = to.name === "notebook-file" && isPicture(to.path);
       // A page that stays under a picture is drawn again only where the browser didn't bring it back.
       // Else it is for a link to the page itself. Another frame in place of one that still holds the
       // page has Safari's Back leave the app after a jump in it.
-      if (left === "whole" || (isOver && left === "back")) return;
-      setStart(isOver ? new URL(pathOf(to), window.location.origin).href : null);
-      setIsUnder(isOver);
+      if (left === "whole" || (isLarge && left === "back")) return;
+      setStart(isLarge ? new URL(pathOf(to), window.location.origin).href : null);
+      setIsUnder(isLarge);
       setEmptied((n) => n + 1);
     },
     [goTo],
   );
+  const enlarge = useCallback((name: string, left: Left) => {
+    if (!isAnyOver()) openChartOver(name);
+    if (left !== "empty") return;
+    setStart(name);
+    setIsUnder(true);
+    setEmptied((n) => n + 1);
+  }, []);
+  const over = useChartOver();
+  const large = [...page.charts.values()].find(({ name }) => name === over);
+  /** The page was made anew without the chart that was open over it. */
+  const hasGone = over !== undefined && large === undefined && pictures !== undefined;
+  useEffect(() => {
+    if (hasGone) dropChartOver();
+  }, [hasGone]);
   const drawAgain = useCallback(() => setEmptied((n) => n + 1), []);
-  if (isUnder && over === undefined) {
+  if (isUnder && !isOver) {
     setIsUnder(false);
-    // The step that closed the picture led to one from before this frame, which knows none of the
+    // The step that closed it led to one from before this frame, which knows none of the
     // frames of its marks: a step back after a press on one would fill nothing.
     if (drawn?.page.marks.ours.links.some((link) => link.frame !== null)) drawAgain();
   }
   const frame = useRef<HTMLIFrameElement>(null);
-  const wasOver = useRef(over);
+  const wasOver = useRef(isOver);
   useEffect(() => {
-    const isClosed = wasOver.current !== undefined && over === undefined;
-    wasOver.current = over;
+    const isClosed = wasOver.current && !isOver;
+    wasOver.current = isOver;
     // What was clicked in it had the focus, which nothing outside can give back to that alone.
     if (isClosed) frame.current?.focus({ preventScroll: true });
-  }, [over]);
+  }, [isOver]);
   useEffect(() => {
     if (pictures === undefined) return undefined;
     let isGone = false;
@@ -129,6 +155,11 @@ export function Frame({
           areListed &&= isListed(one);
         }
       }
+      for (const [address, { shown: chart }] of page.charts) {
+        const written = await addressOf(chart.blob);
+        if (isGone) return;
+        if (written !== undefined) data.set(address, written);
+      }
       setDrawn({ path, page, html: filled(page, data), without: missing(without, areListed) });
     };
     void run();
@@ -136,15 +167,19 @@ export function Frame({
       isGone = true;
     };
   }, [page, path, pictures, isListed, isStill]);
-  const hasNone = page.wanted.size === 0;
+  const hasNone = page.wanted.size === 0 && page.texts.length === 0;
   const ready =
     drawn?.path === path ? drawn : hasNone ? { page, html: page.html, without: null } : undefined;
   // What is answered goes by the page as it is now: one that still stands in its place shows no more.
   const isNow = ready?.page === page;
   const [last, setLast] = useState(shown);
   if (isNow && last !== shown) setLast(shown);
-  if (ready === undefined) return <p className="reader-said reader-waits">Reading its pictures…</p>;
+  if (ready === undefined) {
+    const waits = page.texts.length > 0 ? "Drawing its charts…" : "Reading its pictures…";
+    return <p className="reader-said reader-waits">{waits}</p>;
+  }
   const { html, without } = ready;
+  const startsAt = [...ready.page.charts].find(([, { name }]) => name === start)?.[0] ?? start;
   return (
     <>
       {without !== null && <p className="reader-said reader-waits">{without}</p>}
@@ -153,17 +188,20 @@ export function Frame({
         <Closed
           key={html}
           frame={frame}
-          html={start === null ? html : startingAt(html, start)}
+          html={startsAt === null ? html : startingAt(html, startsAt)}
           title={`${path}, as a page`}
           links={ready.page.links}
           marks={ready.page.marks}
+          charts={ready.page.charts}
           shown={isNow ? shown : last}
           onFollow={follow}
           onPress={onPress}
+          onChart={enlarge}
           onStuck={onStuck}
           onEmptied={drawAgain}
         />
       </Fragment>
+      {large !== undefined && <LargeChart shown={large.shown} />}
     </>
   );
 }
@@ -174,9 +212,11 @@ type ClosedProps = {
   title: string;
   links: ReadonlyMap<string, Route>;
   marks: Marks;
+  charts: Marked["charts"];
   shown: Shown;
   onFollow: (to: Route, left: Left) => void;
   onPress: (press: Press) => void;
+  onChart: (name: string, left: Left) => void;
   onStuck: () => void;
   /** The browser emptied the frame for no click that is known of. */
   onEmptied: () => void;
@@ -191,9 +231,9 @@ const SANDBOX = "allow-popups allow-popups-to-escape-sandbox";
 /**
  * A page in a frame that may do nothing but open a site. A click on a link to a file has the frame go
  * to an address of the app's, which `index.html`'s `frame-src 'none'` blocks: the browser tells the
- * app so, and `onFollow` takes the person there. A press on a mark of the app's is told the same way, or
- * where the browser would empty the page for it, by a frame of the mark's own. Only an address the app
- * gave a link of this page counts.
+ * app so, and `onFollow` takes the person there, or `onChart` shows them a chart large. A press on a mark
+ * of the app's is told the same way, or where the browser would empty the page for it, by a frame of the
+ * mark's own. Only an address the app gave a link of this page counts.
  */
 function Closed({
   frame,
@@ -201,9 +241,11 @@ function Closed({
   title,
   links,
   marks,
+  charts,
   shown,
   onFollow,
   onPress,
+  onChart,
   onStuck,
   onEmptied,
 }: ClosedProps) {
@@ -211,22 +253,25 @@ function Closed({
     leavingFrom({ history: window.history, doesEmpty: doesEmpty(), onEmptied }),
   );
   // The page may be drawn again while a click is on its way, which goes on all the same.
-  const latest = useRef({ onFollow, onPress, onStuck, onEmptied });
+  const latest = useRef({ onFollow, onPress, onChart, onStuck, onEmptied });
   useEffect(() => {
-    latest.current = { onFollow, onPress, onStuck, onEmptied };
-  }, [onFollow, onPress, onStuck, onEmptied]);
+    latest.current = { onFollow, onPress, onChart, onStuck, onEmptied };
+  }, [onFollow, onPress, onChart, onStuck, onEmptied]);
   useEffect(() => leaving.stop, [leaving]);
   useEffect(() => {
     const isEmpty = () => (frame.current?.contentWindow?.length ?? 0) === 0;
     const onBlocked = ({ blockedURI }: SecurityPolicyViolationEvent) => {
       const to = links.get(blockedURI);
       const press = marks.presses.get(blockedURI);
+      const chart = charts.get(blockedURI);
       if (to !== undefined) leaving.leave((left) => latest.current.onFollow(to, left), isEmpty);
       else if (press !== undefined) {
         leaving.leave((left) => {
           latest.current.onPress(press);
           if (left === "empty") latest.current.onEmptied();
         }, isEmpty);
+      } else if (chart !== undefined) {
+        leaving.leave((left) => latest.current.onChart(chart.name, left), isEmpty);
       }
     };
     document.addEventListener("securitypolicyviolation", onBlocked);
@@ -235,7 +280,7 @@ function Closed({
       document.removeEventListener("securitypolicyviolation", onBlocked);
       window.removeEventListener("popstate", leaving.onMove);
     };
-  }, [frame, links, marks, leaving]);
+  }, [frame, links, marks, charts, leaving]);
   usePresses(frame, marks, latest);
   const showAgain = useShown(frame, marks, shown);
   /** The last frame in the page it shows, which another page has another one of. */

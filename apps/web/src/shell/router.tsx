@@ -116,6 +116,13 @@ export const useChartOver = (): string | undefined => useSyncExternalStore(subsc
 /** Opens a chart of the page over it, as `openOver` does a picture; the page finds it by `name`. */
 export const openChartOver = (name: string): void => openOne({ chart: name });
 
+/** Forgets the chart that is open over the page, once that has it no more, and stays where it is. */
+export function dropChartOver(): void {
+  if (currentChart() === undefined) return;
+  window.history.replaceState(entryOf(currentBehind()), "", window.location.href);
+  tell();
+}
+
 function openOne(one: { readonly over: string } | { readonly chart: string }): void {
   const kept = entryOf(currentBehind());
   window.history.pushState({ ...kept, ...one }, "", window.location.href);

@@ -28,7 +28,7 @@ export function startingAt(html: string, address: string): string {
 }
 
 /** What could load or open an address in spite of the policy and the sandbox, or name one later. */
-const GONE = "script, link, base, template, iframe, frame, object, embed, set, animate";
+export const GONE = "script, link, base, template, iframe, frame, object, embed, set, animate";
 
 /** The elements whose `href` is a picture to draw, not somewhere to go. */
 const PICTURES: ReadonlySet<string> = new Set(["image", "feImage"]);
@@ -58,19 +58,17 @@ export interface OwnLink {
   readonly frame: string | null;
 }
 
-/** What the app writes into a page. */
+/** What the app writes into a page of one kind, such as its marks. */
 export interface Ours {
   /** Its style, which stands ahead of all the page's: the first layer wins with what is important. */
   readonly style: string;
   readonly links: readonly OwnLink[];
   /**
-   * Finds its places in `page` while that has all it came with. What it answers writes into them once
-   * the page is closed off, and tells whether there was any.
+   * Finds its places in `page` while that has all it came with, and nothing of the app's. What it
+   * answers writes into them once the page is closed off, and tells whether there was any.
    */
   readonly into: (page: Document) => () => boolean;
 }
-
-const NOTHING: Ours = { style: "", links: [], into: () => () => false };
 
 /** What an empty frame of the app's holds, so that it is told from one the browser emptied. */
 const HELD = "<iframe></iframe>";
@@ -242,8 +240,8 @@ function endIn(page: Document, names: readonly string[]): readonly Element[] | n
  * that in a tab of its own. One to a place in the page goes there; opened in
  * a tab of its own, it shows nothing of the file.
  *
- * `srcOf` may give a picture another address, by the one it has. `ours` is written in once nothing of
- * the page is left to take, and read again with it.
+ * `srcOf` may give a picture another address, by the one it has. Each of `ours` is written in, in
+ * their order, once nothing of the page is left to take, and read again with it.
  *
  * What is handed out is the very string that was read and found to have nothing to take: the same
  * text after another start, or written out again, may be read as other elements.
@@ -262,12 +260,13 @@ function read(
   srcOf: (src: string) => string | undefined = () => undefined,
   hrefOf: HrefOf = () => undefined,
   siteOf: HrefOf = () => undefined,
-  ours: Ours = NOTHING,
+  ...ours: readonly Ours[]
 ): string | undefined {
   const until = performance.now() + MOST_MS;
   const given = new Map<string, Manner>();
-  const front = FRONT + ours.style;
-  const names = ours.links.flatMap(({ frame }) => frame ?? []);
+  const styles = ours.flatMap(({ style }) => (style === "" ? [] : style));
+  const front = FRONT + styles.join("");
+  const names = ours.flatMap(({ links }) => links.flatMap(({ frame }) => frame ?? []));
   const end = names
     .map((name) => `<iframe hidden name="${name}" srcdoc="${HELD}"></iframe>`)
     .join("");
@@ -283,15 +282,21 @@ function read(
       page = new DOMParser().parseFromString(own, "text/html");
     }
     // The first of each, as nothing of the file's can come before them.
-    const first = ["meta", "base", ...(ours.style === "" ? [] : ["style"])];
-    const kept = [...first.map((one) => firstIn(page, one)), ...(endIn(page, names) ?? [])];
-    const write = round === 0 ? ours.into(page) : null;
+    const kept = [
+      firstIn(page, "meta"),
+      firstIn(page, "base"),
+      ...allIn(page, "style").slice(0, styles.length),
+      ...(endIn(page, names) ?? []),
+    ];
+    const writes = round === 0 ? ours.map(({ links, into }) => ({ links, write: into(page) })) : [];
     const hadPicture = placed(page, srcOf);
     const hadLink = linked(page, hrefOf, siteOf, given);
     const wasClosed = !closed(page, kept, given);
-    const hasNew = write?.() === true;
-    if (hasNew) {
-      for (const { href, frame } of ours.links) given.set(href, { ...TELLS, target: frame });
+    let hasNew = false;
+    for (const { links, write } of writes) {
+      if (!write()) continue;
+      hasNew = true;
+      for (const { href, frame } of links) given.set(href, { ...TELLS, target: frame });
     }
     if (wasClosed && !hadPicture && !hadLink && !isOpen && !hasNew) return html;
     for (const element of kept) element?.remove();

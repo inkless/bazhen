@@ -13,6 +13,9 @@ import { type FolderFile, useAskingAgain, useReadFile } from "../../subjects/tas
 import type { Destination } from "../../shell/addresses.ts";
 import { type Route, pathOf } from "../../shell/routes.ts";
 import { LONGEST_LINK, pathFrom } from "./files.ts";
+import type { Seen, Shown } from "./charts/charts.ts";
+import { type ChartInPage, chartsIn } from "./charts/in-page.ts";
+import { nameOf, whyOf, wordsOf } from "./charts/said.ts";
 import { framed } from "./framed.ts";
 import { type Marks, marksOf } from "./marks.ts";
 import { type Page, withCharacters } from "./page.ts";
@@ -250,7 +253,14 @@ export interface Marked {
   readonly links: ReadonlyMap<string, Route>;
   /** The app's own marks beside what it asks the person to decide. */
   readonly marks: Marks;
+  /** What each chart in it is written as, in its order. */
+  readonly texts: readonly string[];
+  /** Those of them that are drawn, each by the address its picture leads to. */
+  readonly charts: ReadonlyMap<string, ChartOf>;
 }
+
+/** A chart that is drawn, and its name in the page's history entry. */
+export type ChartOf = { readonly name: string; readonly shown: Shown };
 
 /** A word for the marks of one text, which none of its own are taken for. A UUID needs https. */
 export function toMark(): string {
@@ -262,8 +272,9 @@ export function toMark(): string {
  * `framed` of `text`, the file at `path`, with a mark for each picture that `mayBe` a file, and with
  * its links to the files `routeTo` has a route for, and to where `destinationOf` says a whole address
  * leads: a page of the app or a site. Each of `asked` is marked, to be answered in the page; `inFrames`
- * is as `marksOf` has it. All of it is named by `unguessed`: the same text drawn again with the same
- * one is the same page.
+ * is as `marksOf` has it. Each chart in it is what `seen` has for it, in their order, or its text while
+ * that is none. All of it is named by `unguessed`: the same text drawn again with the same one is the
+ * same page.
  */
 export function marked(
   text: string,
@@ -274,6 +285,7 @@ export function marked(
   asked: readonly PageDecision[] = [],
   unguessed: string = toMark(),
   inFrames = false,
+  seen: readonly Seen[] = [],
 ): Marked | undefined {
   const mark = `data:image/${unguessed}.`;
   const paths: string[] = [];
@@ -302,8 +314,29 @@ export function marked(
     return to !== null && "outside" in to ? to.outside : undefined;
   };
   const marks = marksOf(asked, unguessed, inFrames);
-  const html = framed(text, srcOf, hrefOf, siteOf, marks.ours);
-  return html === undefined ? undefined : { html, mark, paths, wanted, links, marks };
+  // Of the app's own origin too, so that the browser reports it whole. None is ever gone to.
+  const chartAt = (number: number) =>
+    new URL(`/chart/${unguessed}/${number}`, window.location.origin).href;
+  const texts: string[] = [];
+  const charts = new Map<string, ChartOf>();
+  const chartOf = (written: string): ChartInPage | undefined => {
+    const number = texts.push(written);
+    const shown = seen[number - 1];
+    if (shown === undefined) return undefined;
+    if (shown.is !== "drawn") {
+      return { why: whyOf(shown), line: shown.is === "mistake" ? shown.line : null };
+    }
+    const href = chartAt(number);
+    charts.set(href, { name: nameOf(written, number), shown });
+    const src = `${mark}${paths.push(href) - 1}.`;
+    const { width, height } = shown;
+    return { src, width, height, says: wordsOf(shown).says, href };
+  };
+  const toCharts = seen.map((_, n) => ({ href: chartAt(n + 1), frame: null }));
+  // The marks first: they go by what heads a decision in the page's own words.
+  const html = framed(text, srcOf, hrefOf, siteOf, marks.ours, chartsIn(toCharts, chartOf));
+  if (html === undefined) return undefined;
+  return { html, mark, paths, wanted, links, marks, texts, charts };
 }
 
 /**
@@ -335,9 +368,14 @@ export async function dataOf({ image, blob }: InPage & { is: "shown" }, isStill:
       return undefined;
     }
   }
+  return addressOf(shown);
+}
+
+/** `blob` written as an address of its own, or undefined where the browser can't read it. */
+export async function addressOf(blob: Blob): Promise<string | undefined> {
   const reader = new FileReader();
   const read = new Promise((done) => reader.addEventListener("loadend", done));
-  reader.readAsDataURL(shown);
+  reader.readAsDataURL(blob);
   await read;
   return typeof reader.result === "string" ? reader.result : undefined;
 }

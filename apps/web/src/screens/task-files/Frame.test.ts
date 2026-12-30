@@ -2,7 +2,8 @@
 import { act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
-import { LinksTaken } from "../../shell/router.tsx";
+import { LinksTaken, isAnyOver } from "../../shell/router.tsx";
+import type { Decision } from "./answering.ts";
 import { fileRoute } from "./folder.ts";
 import { Frame } from "./Frame.tsx";
 import type { Press } from "./marks.ts";
@@ -87,6 +88,35 @@ const draw = async (made: typeof TWO, pictures: InPages | undefined, path = "x.h
   await act(() => new Promise((done) => setTimeout(done, 50)));
 };
 const frame = () => element.querySelector("iframe");
+/** A page with one chart, drawn or not yet. */
+const charted = (
+  isDrawn: boolean,
+  written = "pie",
+  word = "word",
+  asked: readonly Decision[] = [],
+) => {
+  const blob = new Blob(["S"], { type: "image/svg+xml" });
+  const chart = { is: "drawn", kind: "pie", words: "", written: 9, url: "blob:1", blob } as const;
+  const seen = isDrawn ? [{ ...chart, width: 9, height: 9, free: () => {} }] : [];
+  const decisions = asked.map(({ question }) => `<h2 data-decision="${question}">${question}</h2>`);
+  const text = `${decisions.join("")}<pre class="mermaid">${written}</pre>`;
+  const inFrames = asked.length > 0;
+  const made = marked(
+    text,
+    "x.html",
+    () => false,
+    undefined,
+    undefined,
+    asked,
+    word,
+    inFrames,
+    seen,
+  );
+  if (made === undefined) throw new Error("it isn't drawn");
+  return made;
+};
+const CHART_AT = `${window.location.origin}/chart/word/1`;
+const large = () => document.querySelectorAll('[role="dialog"]').length;
 
 describe("Frame", () => {
   it("draws a page once its pictures are written into it, and at once where it has none", async () => {
@@ -143,6 +173,47 @@ describe("Frame", () => {
     expect(frame()?.getAttribute("srcdoc")).toContain(
       '<img src="data:image/jpeg;base64,QQ=="><img src="data:,">',
     );
+  });
+
+  it("waits for a page's charts, writes them into it, and has one pressed large over it", async () => {
+    await draw(charted(false), undefined);
+    expect([element.textContent, frame()]).toEqual(["Drawing its charts…", null]);
+    await draw(charted(true), new Map());
+    expect(frame()?.getAttribute("srcdoc")).toContain('src="data:image/svg+xml;base64,Uw=="');
+    await block(`${CHART_AT}0`);
+    expect(large()).toBe(0);
+    const steps = window.history.length;
+    expect(await block(CHART_AT)).toBe("/");
+    expect([large(), window.history.length]).toEqual([1, steps + 1]);
+    // One more click may come through before it stands over the page.
+    await block(CHART_AT);
+    expect([large(), window.history.length]).toEqual([1, steps + 1]);
+  });
+
+  it("goes by the charts and links of the page that stands, while the next is made", async () => {
+    await draw(charted(true), new Map());
+    await draw(charted(false, "pie new"), undefined);
+    await block(CHART_AT);
+    expect(isAnyOver()).toBe(true);
+    await draw(charted(true, "pie new"), new Map());
+    expect([large(), isAnyOver()]).toEqual([0, false]);
+    await draw(LINKED, new Map());
+    await draw(charted(false), undefined);
+    expect(await block(TWO_AT)).toBe("/notebook/tasks/b/two.html");
+  });
+
+  it("lets a chart that is large go once the page has it no more, and opens another", async () => {
+    await draw(charted(true), new Map());
+    await block(CHART_AT);
+    // It may still come back while the page's charts are drawn.
+    await draw(charted(false), undefined);
+    expect([large(), isAnyOver()]).toEqual([0, true]);
+    await draw(charted(true), new Map());
+    expect([large(), isAnyOver()]).toEqual([1, true]);
+    await draw(charted(true, "pie new"), new Map());
+    expect([large(), isAnyOver()]).toEqual([0, false]);
+    await block(CHART_AT);
+    expect([large(), isAnyOver()]).toEqual([1, true]);
   });
 
   it("says how many pictures the page is without", async () => {
@@ -325,6 +396,50 @@ describe("Frame", () => {
       await click(CART_AT, 0);
       expect(frame()).not.toBe(before);
       expect(frame()?.getAttribute("srcdoc")).toContain("scroll-initial-target");
+    });
+
+    it("draws its page anew at a chart that was pressed, where the browser didn't bring it back", async () => {
+      await act(async () =>
+        root.render(
+          createElement(Frame, { page: charted(true), path: "x.html", pictures: new Map() }),
+        ),
+      );
+      await act(() => new Promise((done) => setTimeout(done, 50)));
+      load(1);
+      const before = frame();
+      await click(CHART_AT, 1);
+      expect([frame() === before, large()]).toEqual([true, 1]);
+      act(() => window.history.replaceState(null, ""));
+      await click(CHART_AT, 0);
+      expect(frame()).not.toBe(before);
+      expect(frame()?.getAttribute("srcdoc")).toContain("scroll-initial-target");
+    });
+
+    it("draws a page that asks anew once the chart it was emptied for is closed, and then only", async () => {
+      const asked = [{ number: 1, question: "Go?", shown: "1", options: [] }];
+      const drawnAnew = async (of: ReturnType<typeof charted>) => {
+        await draw(of, new Map());
+        load(1);
+        await click(CHART_AT, 0);
+        const under = frame();
+        act(() => {
+          window.history.replaceState(null, "");
+          window.dispatchEvent(new PopStateEvent("popstate"));
+        });
+        return [large(), frame() !== under];
+      };
+      expect(await drawnAnew(charted(true, "pie", "word", asked))).toEqual([0, true]);
+      expect(await drawnAnew(charted(true))).toEqual([0, false]);
+    });
+
+    it("stands at the chart that was pressed when its page is named anew after that", async () => {
+      await draw(charted(true), new Map());
+      load(1);
+      await click(CHART_AT, 0);
+      await draw(charted(true, "pie", "other"), new Map());
+      const html = frame()?.getAttribute("srcdoc");
+      const startsAt = CSS.escape(CHART_AT.replace("word", "other"));
+      expect(html).toContain(`[href="${startsAt}"]::before`);
     });
 
     it("goes on from a click though it is drawn again meanwhile", async () => {

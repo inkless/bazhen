@@ -163,6 +163,37 @@ on("payment.settled", () => cart.clear());
 <details><summary>Left out</summary>Coupons</details>
 `;
 
+/** A web page with charts, which has a dark side of its own. */
+export const CHARTS_IN_HTML = `<!doctype html><meta name="viewport" content="width=device-width">
+<style>
+  :root { color-scheme: light dark }
+  body { font: 16px/1.5 system-ui; margin: 0 auto; padding: 24px; max-width: 760px;
+    color: light-dark(#222, #ddd); background: light-dark(#fff, #181a1d) }
+  img { border: 9px solid red } a { color: red; float: right }
+</style>
+<h1>How a payment goes</h1>
+<p>A card is either taken or refused.</p>
+<pre class="mermaid">
+flowchart LR
+  A[Pay] --> B{Taken?}
+  B -->|yes| C[Clear<br>the cart]
+  B -->|no| D[Keep the cart]
+</pre>
+<h2>Why cards are refused</h2>
+<pre class="mermaid">
+pie
+  "No funds" : 52
+  "Expired" : 31
+  "Not known" : 17
+</pre>
+<h2>With a mistake</h2>
+<pre class="mermaid">
+flowchart LR
+  A[Pay] --> B{Taken?}
+  B --> [Keep the cart
+</pre>
+<p>That is all.</p>`;
+
 /** A page with a chart of each kind that is drawn its own way, and of each that isn't drawn. */
 export const CHARTS = `# How a payment goes
 
