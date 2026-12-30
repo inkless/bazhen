@@ -77,7 +77,7 @@ import { scrollPaneIn } from "./ScrollPane.tsx";
 import { useSizeClass } from "./size.ts";
 import { useSettingsProblemsToast } from "./settings-problems.ts";
 import { StartFormContext } from "./start-form.ts";
-import { focusNotebookSearch, focusOpened, terminalAt } from "./terminal-focus.ts";
+import { focusOpened, focusSearchOf, terminalAt } from "./terminal-focus.ts";
 import { ToastsProvider } from "./toasts.tsx";
 
 export type { SizeClass };
@@ -723,10 +723,13 @@ function Frame({
     if (isHidden) detailsRef.current?.focus();
   };
   useAppKey("needs-you", () => navigate(HOME));
-  useAppKey("tasks", () => navigate({ name: "tasks" }));
+  useAppKey("tasks", () => {
+    navigate({ name: "tasks" });
+    focusSearchOf("tasks");
+  });
   useAppKey("notebook", () => {
     navigate({ name: "notebook" });
-    focusNotebookSearch();
+    focusSearchOf("notebook");
   });
   useAppKey("settings", () => navigate({ name: "settings" }));
   useAppKey("spending", () => navigate({ name: "spending" }));

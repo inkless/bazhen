@@ -595,8 +595,9 @@ and a card given focus as another left doesn't take it for that half second eith
 Outside a terminal the page has a key of its own (`apps/web/src/shell/keys/page-keys.ts`): Escape
 goes back to the terminal, the page's or, while it is live, the one last shown. It acts in the
 window's bubble phase, so a widget that takes Escape keeps it, and it stands down in a text field
-and while a modal is open, even one that ignores the key. The fleet's drawer alone also goes to the
-terminal as its Escape closes it.
+and while a modal is open, even one that ignores the key. The search fields of Tasks and the Notebook,
+where their keys put the cursor, keep Escape only while something is typed in them: it clears that, and
+the next goes back. The fleet's drawer alone also goes to the terminal as its Escape closes it.
 
 The shortcut list shows the page's own key and a screen's list's after the app keys of their group,
 from a table of their own, `LIST_KEY_TABLE` in `apps/web/src/shell/keys/table.ts`: config.toml

@@ -95,8 +95,9 @@ export function GoTo(props: GoToProps) {
           navigate({ name: "notebook" });
         }
         // By hand, as the cursor in its field would bring up a keyboard over the page.
-        else if (target?.action === "notebook" && isTouch()) navigate({ name: "notebook" });
-        else if (target !== undefined) handlers?.handler(target.action)?.();
+        else if ((target?.action === "notebook" || target?.action === "tasks") && isTouch()) {
+          navigate({ name: target.action });
+        } else if (target !== undefined) handlers?.handler(target.action)?.();
       }}
       {...(apple !== undefined && { apple })}
     />

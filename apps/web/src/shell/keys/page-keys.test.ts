@@ -10,7 +10,19 @@ interface Held {
   readonly isComposing?: boolean;
 }
 
-const field: Focused = { matches: () => true };
+const field: Focused = document.createElement("input");
+
+/** The search field of a list page called `name`, or of one without a name, with `value` typed. */
+function searchOf(name: string | null, value: string) {
+  const page = document.createElement("section");
+  page.className = "list-page";
+  if (name !== null) page.dataset["page"] = name;
+  const input = document.createElement("input");
+  input.className = "search-input";
+  input.value = value;
+  page.append(input);
+  return input;
+}
 
 const stops: (() => void)[] = [];
 afterEach(() => {
@@ -68,6 +80,20 @@ describe("listenForPageKeys", () => {
     press("Escape");
     expect(done).toEqual(["terminal"]);
   });
+
+  it.each(["tasks", "notebook"])(
+    "goes back from the search field of %s once it is empty, and from no other field",
+    (name) => {
+      const { done, state, press } = open();
+      const taken = [searchOf(name, "a word"), searchOf(name, ""), searchOf(null, ""), field].map(
+        (focused) => {
+          state.focused = focused;
+          return press("Escape");
+        },
+      );
+      expect([done, taken]).toEqual([["terminal"], [false, true, false, false]]);
+    },
+  );
 
   it("leaves every key to an open modal, even one that does nothing with it", () => {
     const { done, state, press } = open();

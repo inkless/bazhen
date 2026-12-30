@@ -1966,6 +1966,48 @@ describe("the shell's keys", () => {
     expect([window.location.pathname, pickedText()]).toEqual(["/notebook", "notebook"]);
   });
 
+  it("puts the cursor in Tasks' search field on Mod+O alone, from another page and on Tasks already", async () => {
+    resize(1280, 800);
+    const { container } = openShell("/needs-you", SEARCHED);
+    act(() => container.querySelector<HTMLElement>(".bz-shell-top a[href='/tasks']")?.click());
+    await act(async () => {});
+    const seen = [[window.location.pathname, pickedText()]];
+    chord("KeyO", "O");
+    await act(async () => {});
+    seen.push([window.location.pathname, pickedText()]);
+    act(() => navigate({ name: "needs-you" }));
+    chord("KeyO", "O");
+    await act(async () => {});
+    seen.push([window.location.pathname, pickedText()]);
+    expect(seen).toEqual([
+      ["/tasks", undefined],
+      ["/tasks", "tasks"],
+      ["/tasks", "tasks"],
+    ]);
+  });
+
+  it("opens Tasks from Go to with the cursor in its field, but not by hand", async () => {
+    let pointer = "(pointer: coarse)";
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query === pointer,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    openShell("/needs-you", SEARCHED);
+    const seen: unknown[] = [];
+    for (pointer of ["(pointer: coarse)", "(pointer: fine)"]) {
+      act(() => navigate({ name: "needs-you" }));
+      chord("KeyK", "K");
+      pick("Tasks");
+      await act(async () => {});
+      seen.push([window.location.pathname, pickedText()]);
+    }
+    expect(seen).toEqual([
+      ["/tasks", undefined],
+      ["/tasks", "tasks"],
+    ]);
+  });
+
   it.each([
     ["with a mouse, with the cursor in its field", "(pointer: fine)", "notebook"],
     ["by hand, without it, which would bring up a keyboard", "(pointer: coarse)", undefined],

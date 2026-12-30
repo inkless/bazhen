@@ -675,6 +675,36 @@ test("Escape goes back to the terminal, from another screen and from the fleet's
   await expect(terminal).toBeFocused();
 });
 
+for (const { name, key, box } of [
+  { name: "tasks", key: "Control+Shift+O", box: "Search tasks and their pages" },
+  { name: "notebook", key: "Control+Shift+P", box: "Search everything written" },
+]) {
+  test(`the key of ${name} takes what is typed from a terminal to its search, and Escape clears it, then goes back`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const { agentId } = await launchProbe(page);
+    await page.goto(appPage(`/agents/${agentId}`));
+    const terminal = page.getByRole("main").locator(".terminal-host .xterm-helper-textarea");
+    await terminal.focus();
+    const search = page.getByRole("searchbox", { name: box });
+    await page.keyboard.press(key);
+    await page.keyboard.type("larkspur");
+    await expect(page).toHaveURL(new RegExp(`/${name}$`));
+    await expect(search).toHaveValue("larkspur");
+    // Pressed again, the key picks what is typed, for the next to take its place.
+    await page.keyboard.press(key);
+    await page.keyboard.type("wren");
+    await expect(search).toHaveValue("wren");
+    await page.keyboard.press("Escape");
+    await expect(search).toHaveValue("");
+    await expect(search).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(page).toHaveURL(new RegExp(`/agents/${agentId}$`));
+    await expect(terminal).toBeFocused();
+  });
+}
+
 const DOCK = "Shells for this agent";
 const dockDrawn = (page: Page) =>
   expect(page.getByRole("complementary", { name: DOCK })).toBeVisible();
