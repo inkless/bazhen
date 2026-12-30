@@ -1,6 +1,6 @@
 //! The questions of agents about a page of the notebook, but those that were answered there or taken
-//! back, and of others that are closed only the last. The core knows which are open. That one was answered in part is
-//! no event of its own: the message that carries the answers is.
+//! back, and of others that are closed only the last. The core knows which are open. That one was
+//! answered in part is no event of its own: the message that carries the answers is.
 
 use bazhen_daemon::layer::{AttentionId, LayerTx, ViewReads};
 use bazhen_protocol::ids::AgentId;
