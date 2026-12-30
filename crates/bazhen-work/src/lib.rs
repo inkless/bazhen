@@ -22,6 +22,7 @@ mod notebook;
 mod notebook_file;
 mod notebook_level;
 mod notebook_opened;
+mod notebook_pins;
 mod notes_folder;
 mod page_answers;
 mod page_decisions;
@@ -54,6 +55,7 @@ pub use notebook_opened::{
     NOTEBOOK_ADDRESS_MAX_CHARS, NotebookOpened, OpenNotebookRequest, OpenNotebookResponse,
     OpenedFile,
 };
+pub use notebook_pins::{PinNotebookRequest, PinNotebookResponse};
 pub use notes_folder::{AgentNotesFolder, SetAgentNotesFolderRequest};
 pub use page_answers::{AnswerPageRequest, AnswerPageResponse, PageAnswer};
 pub use page_decisions::{PageDecision, PageDecisions, PageMistake, PageOption, PageQuestion};

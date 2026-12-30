@@ -30,7 +30,7 @@ pub(crate) async fn files(State(core): State<RouteCore>, PathId(id): PathId) -> 
     let folders = core.folders();
     let listed = core.blocking(move || folders.files_at(&own, Reach::Whole, &TOLD));
     match listed.await {
-        Ok(Ok(files)) => axum::Json(files).into_response(),
+        Ok(Ok(files)) => crate::notebook_pins::listed(&core, files).await,
         Ok(Err(err)) => internal(&err),
         Err(err) => internal(&err),
     }

@@ -14,6 +14,10 @@ pub struct FolderFiles {
     /// Whether it may hold more than is listed: only so many files are, only so many entries and
     /// folders within folders are looked at, and a part of it may be closed to the daemon.
     pub more: bool,
+    /// The address of each of `files` that the human pinned, in the order they were pinned; left out
+    /// where none is.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pinned: Vec<String>,
 }
 
 /// One file in such a folder.

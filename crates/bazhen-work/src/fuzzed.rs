@@ -85,6 +85,13 @@ pub fn opening(body: &[u8]) -> Option<(String, String)> {
     Some((asked.idempotency_key, asked.address))
 }
 
+/// The idempotency key and the address that `body` pins a file with, or unpins it, read as
+/// `POST /v1/notebook-pins` reads it: `None` for a body the route refuses.
+pub fn pinning(body: &[u8]) -> Option<(String, String)> {
+    let asked = bazhen_protocol::edge::edge::<crate::PinNotebookRequest>(body).ok()?;
+    Some((asked.idempotency_key, asked.address))
+}
+
 /// The answers `body` sends about a page, read as `POST /v1/notebook-answers` reads it: `None` for a
 /// body the route refuses.
 pub fn answering(body: &[u8]) -> Option<crate::AnswerPageRequest> {

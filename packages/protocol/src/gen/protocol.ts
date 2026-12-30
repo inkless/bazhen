@@ -567,6 +567,12 @@ export type PastSessionId = z.infer<typeof PastSessionId>;
 export const PermissionMode = z.enum(["ask", "acceptEdits", "plan", "auto", "readOnly"]);
 export type PermissionMode = z.infer<typeof PermissionMode>;
 
+export const PinNotebookRequest = z.object({ address: z.string().min(1).max(12288), idempotencyKey: z.string().min(1).max(200), pinned: z.boolean() });
+export type PinNotebookRequest = z.infer<typeof PinNotebookRequest>;
+
+export const PinNotebookResponse = z.object({ pinned: z.boolean() });
+export type PinNotebookResponse = z.infer<typeof PinNotebookResponse>;
+
 export const PluginChanged = z.enum(["files", "folder", "leads_to", "pages"]);
 export type PluginChanged = z.infer<typeof PluginChanged>;
 
@@ -1458,7 +1464,7 @@ export type DevicesResponse = z.infer<typeof DevicesResponse>;
 export const EventEnvelopeFrame = z.discriminatedUnion("type", [z.object({ event: EventEnvelope, type: z.literal("event") }), z.object({ reason: ResetReason, type: z.literal("reset") })]);
 export type EventEnvelopeFrame = z.infer<typeof EventEnvelopeFrame>;
 
-export const FolderFiles = z.object({ files: z.array(FolderFile), more: z.boolean() });
+export const FolderFiles = z.object({ files: z.array(FolderFile), more: z.boolean(), pinned: z.array(z.string()).optional() });
 export type FolderFiles = z.infer<typeof FolderFiles>;
 
 export const HarnessModelsResponse = z.object({ models: z.array(HarnessModel) });

@@ -98,15 +98,20 @@ fn text_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
 
 impl EdgeCheck for OpenNotebookRequest {
     fn checked(self) -> Result<Self, Refused> {
-        if !is_key(&self.idempotency_key) {
-            return Err(Refused(KEY_RULE.to_owned()));
-        }
-        let length = self.address.chars().count();
-        if !(1..=NOTEBOOK_ADDRESS_MAX_CHARS).contains(&length) {
-            return Err(Refused(ADDRESS_RULE.to_owned()));
-        }
+        names_a_page(&self.idempotency_key, &self.address)?;
         Ok(self)
     }
+}
+
+/// Refuses a request about one page of the notebook by its `key` or by the page's `address`.
+pub(crate) fn names_a_page(key: &str, address: &str) -> Result<(), Refused> {
+    if !is_key(key) {
+        return Err(Refused(KEY_RULE.to_owned()));
+    }
+    if !(1..=NOTEBOOK_ADDRESS_MAX_CHARS).contains(&address.chars().count()) {
+        return Err(Refused(ADDRESS_RULE.to_owned()));
+    }
+    Ok(())
 }
 
 const ADDRESS_RULE: &str = "address must be a file's in the notebook, of up to 12288 characters";

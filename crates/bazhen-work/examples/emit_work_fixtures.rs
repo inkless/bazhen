@@ -18,10 +18,11 @@ use bazhen_work::{
     AssignmentsArgs, AssignmentsView, ChangeProjectFolderRequest, ChooseProjectPrefixRequest,
     CreateProjectRequest, ForgetProjectRequest, LinkTaskRequest, LinksScriptAnswer,
     MoveProjectRequest, Notebook, NotebookFile, NotebookFolder, NotebookLevel, NotebookOpened,
-    OpenNotebookRequest, OpenNotebookResponse, PageDecisions, PrefixArgs, PrefixView,
-    ProjectCommandResponse, ProjectsArgs, ProjectsView, ReopenTaskRequest, ReopenTaskResponse,
-    Search, SetAgentNotesFolderRequest, SetProjectRequest, SetProjectWorktreesRequest,
-    SetTaskRequest, Spending, StartTaskRequest, TaskArgs, TaskList, TaskPage, TasksArgs, TasksView,
+    OpenNotebookRequest, OpenNotebookResponse, PageDecisions, PinNotebookRequest,
+    PinNotebookResponse, PrefixArgs, PrefixView, ProjectCommandResponse, ProjectsArgs,
+    ProjectsView, ReopenTaskRequest, ReopenTaskResponse, Search, SetAgentNotesFolderRequest,
+    SetProjectRequest, SetProjectWorktreesRequest, SetTaskRequest, Spending, StartTaskRequest,
+    TaskArgs, TaskList, TaskPage, TasksArgs, TasksView,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -169,6 +170,14 @@ const MESSAGES: &[Message] = &[
     Message {
         name: "OpenNotebookResponse",
         read: read::<OpenNotebookResponse>,
+    },
+    Message {
+        name: "PinNotebookRequest",
+        read: read::<PinNotebookRequest>,
+    },
+    Message {
+        name: "PinNotebookResponse",
+        read: read::<PinNotebookResponse>,
     },
     Message {
         name: "AgentNotesFolder",

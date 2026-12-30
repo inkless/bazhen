@@ -1327,6 +1327,14 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/PinAgentRequest.json"),
     ),
     (
+        "PinNotebookRequest.json",
+        include_str!("../../../../packages/protocol/schema/PinNotebookRequest.json"),
+    ),
+    (
+        "PinNotebookResponse.json",
+        include_str!("../../../../packages/protocol/schema/PinNotebookResponse.json"),
+    ),
+    (
         "PluginChangeRow.json",
         include_str!("../../../../packages/protocol/schema/PluginChangeRow.json"),
     ),

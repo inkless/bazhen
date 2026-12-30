@@ -58,5 +58,21 @@
       "files": [],
       "more": false
     }
+  },
+  {
+    "name": "example 3",
+    "wire": {
+      "files": [
+        {
+          "path": "status.html",
+          "address": "projects/lark/leads/lark-lead/status.html",
+          "bytes": 2048,
+          "modifiedAt": "2026-12-29T10:00:00.000Z",
+          "kept": false
+        }
+      ],
+      "more": false,
+      "pinned": ["projects/lark/leads/lark-lead/status.html"]
+    }
   }
 ]

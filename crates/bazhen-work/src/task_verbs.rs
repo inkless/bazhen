@@ -159,6 +159,10 @@ fn notebook_routes(core: &RouteCore, asking: Asking) -> Routes {
             post(crate::notebook_opened::clear).with_state(core.clone()),
         )
         .both(
+            "/notebook-pins",
+            post(crate::notebook_pins::pin).with_state(core.clone()),
+        )
+        .both(
             "/notebook-decisions/{*path}",
             get(crate::page_decisions::show).with_state(asking.clone()),
         )
@@ -336,7 +340,7 @@ pub(crate) async fn files(State(core): State<RouteCore>, PathId(id): PathId) -> 
         })
         .await;
     match listed {
-        Ok(Ok(files)) => axum::Json(files).into_response(),
+        Ok(Ok(files)) => crate::notebook_pins::listed(&core, files).await,
         Ok(Err(err)) => internal(&err),
         Err(err) => internal(&err),
     }

@@ -41,6 +41,7 @@ pub(crate) const OWNS: &[&str] = &[
     "task_waits",
     "task_links",
     "notebook_opened",
+    "notebook_pinned",
     "agent_notes_folders",
     "asked_pages",
     "tasks_open",

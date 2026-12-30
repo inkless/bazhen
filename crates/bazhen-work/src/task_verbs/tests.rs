@@ -24,6 +24,7 @@ mod link_script;
 mod notebook_file;
 mod notebook_level;
 mod notebook_opened;
+mod notebook_pins;
 mod notes_folder;
 mod page_answers;
 mod projects;

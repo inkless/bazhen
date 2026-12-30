@@ -1,0 +1,13 @@
+{
+  "$id": "PinNotebookResponse",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "pinned": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "pinned"
+  ],
+  "type": "object"
+}
