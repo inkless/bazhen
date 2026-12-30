@@ -76,10 +76,26 @@ const BUSY = readTask({
         { text: "changes requested", tone: "caution" },
       ],
     }),
+    linkRow(432, {
+      name: pullName(432),
+      labels: [
+        { text: "CI failing: replay on two windows", tone: "danger" },
+        { text: "changes requested by two people", tone: "caution" },
+        { text: "waits for the freeze to end on Friday", tone: "attention" },
+        { text: "touches the sync tables and their data", tone: "neutral" },
+        { text: "4 comments not answered since Monday", tone: "accent" },
+        { text: "docs for the merge step are missing", tone: "neutral" },
+        { text: "planned for the release after the next", tone: "neutral" },
+        { text: "on staging, not in production yet", tone: "positive" },
+        { text: "tried on two phones, one tablet is left", tone: "neutral" },
+        { text: "larger than most: 1,212 lines", tone: "neutral" },
+      ],
+    }),
     ...[430, 428, 427].map((n) =>
       linkRow(n, { name: pullName(n), labels: [{ text: "merged", tone: "positive" }] }),
     ),
   ],
+  linkCount: 24,
   holders: [holderRow(2)],
   subtasks: [
     subtaskRow(2, { shortId: "LK-215", title: "Merge step by step", state: "done", stands: null }),

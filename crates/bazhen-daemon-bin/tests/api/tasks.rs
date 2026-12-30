@@ -685,7 +685,7 @@ fn links_a_task_as_its_agent_and_the_human_say_and_shows_it_in_the_page_and_the_
             (200, Some(1)),
             true,
             serde_json::json!([{ "name": "#431",
-                "label": { "text": "CI failing", "tone": "danger" } }])
+                "labels": [{ "text": "CI failing", "tone": "danger" }], "labelCount": 1 }])
         ),
         "named by the worker, renamed by another agent, labelled by the human, shown, and on the row"
     );

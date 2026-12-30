@@ -288,7 +288,7 @@ function Links({ task: { links, linkCount }, to, now }: PartProps & { now: numbe
       <ul className="task-rows">
         {links.slice(0, MOST.links).map((row) => (
           <li key={row.id}>
-            <OutsideLink row={row} now={now} />
+            <OutsideLink row={row} now={now} folds />
           </li>
         ))}
       </ul>

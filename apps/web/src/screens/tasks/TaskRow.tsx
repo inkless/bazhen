@@ -4,6 +4,7 @@ import { taskRoute } from "../../shell/routes.ts";
 import { taskName } from "../../subjects/tasks.ts";
 import { ago, since } from "../fleet/line.ts";
 import type { BoardRow } from "./sections.ts";
+import type { LinkChip } from "@bazhen/protocol/web";
 
 export type TaskRowProps = {
   row: BoardRow;
@@ -49,19 +50,41 @@ export function TaskRow({ row, now, project, partOf, isLined }: TaskRowProps) {
   );
 }
 
-/** The first of a task's links, each with the first of its labels, and how many more there are. */
+/** The first of a task's links, and how many more there are. */
 function LinkChips({ row: { links, linkCount } }: { row: BoardRow }) {
   const more = linkCount - links.length;
   return (
     <>
-      {links.map(({ name, label }, i) => (
-        <StatusChip
-          key={i}
-          tone={label?.tone ?? "neutral"}
-          label={label === null ? name : `${name} · ${label.text}`}
-        />
+      {links.map((link, i) => (
+        <LinkOnRow key={i} link={link} />
       ))}
       {more > 0 && <span>{`and ${more} more ${more === 1 ? "link" : "links"}`}</span>}
     </>
+  );
+}
+
+/** A link with the first of its labels, of which a phone has room for one, and how many more it has. */
+function LinkOnRow({ link: { name, labels, labelCount } }: { link: LinkChip }) {
+  if (labels.length === 0) {
+    return (
+      <span className="task-row-link">
+        <StatusChip tone="neutral" label={name} />
+      </span>
+    );
+  }
+  const more = labelCount - labels.length;
+  return (
+    <span className="task-row-link">
+      <span className="task-row-link-name">{name}</span>
+      {labels.map(({ text, tone }, i) => (
+        <StatusChip key={i} tone={tone} label={text} />
+      ))}
+      {more > 0 && <span className="task-row-more">{`+${more}`}</span>}
+      {labelCount > 1 && (
+        <span className="task-row-more" data-phone="">
+          {`+${labelCount - 1}`}
+        </span>
+      )}
+    </span>
   );
 }

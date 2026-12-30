@@ -109,11 +109,16 @@ export const linked = <T extends object>(row: T, links: readonly LinkChip[], mor
 /** What a pull request is called: its number, as the example links script writes it. */
 export const pullName = (number: number) => `#${number}`;
 
-/** A row's chip for the pull request `number`, saying `text`. */
-export const pullChip = (number: number, text: string, tone: Tone): LinkChip => ({
-  name: pullName(number),
-  label: { text, tone },
+/** A link on a row called `name`, with `labels` and `more` besides that it doesn't show. */
+export const linkChip = (name: string, labels: LinkChip["labels"] = [], more = 0): LinkChip => ({
+  name,
+  labels: [...labels],
+  labelCount: labels.length + more,
 });
+
+/** A row's link to the pull request `number`, saying `text`. */
+export const pullChip = (number: number, text: string, tone: Tone): LinkChip =>
+  linkChip(pullName(number), [{ text, tone }]);
 
 /** An open task that is available, with a brief of two lines, or what `over` makes of it. */
 export function readTask(

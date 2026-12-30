@@ -349,7 +349,7 @@ fn fills_each_list(f: &Fixture, long: bool) -> [usize; 4] {
                         &task,
                         format!("https://code.example/{link}"),
                         &words,
-                        json!([{ "text": words, "tone": "attention" }]).to_string(),
+                        json!(vec![json!({ "text": words, "tone": "attention" }); 4]).to_string(),
                     ),
                 )?;
             }
@@ -538,7 +538,7 @@ fn names_the_first_three_open_tasks_one_waits_for_and_how_each_stands_and_counts
 }
 
 #[test]
-fn shows_the_first_five_links_of_each_task_by_name_and_first_label_and_counts_them_all() {
+fn shows_the_first_five_links_of_each_task_by_name_with_three_labels_and_counts_all_of_both() {
     let f = fixture();
     let [held, free, off, done] = ["a", "b", "c", "d"].map(|key| made(&f, key, "b"));
     given(&f, &held, "h", &f.to, "worker");
@@ -550,7 +550,8 @@ fn shows_the_first_five_links_of_each_task_by_name_and_first_label_and_counts_th
         (
             &held,
             json!({ "address": "https://code.example/2", "name": "#2",
-                "labels": [{ "text": "CI failing", "tone": "danger" }, { "text": "p1" }] }),
+                "labels": [{ "text": "CI failing", "tone": "danger" }, { "text": "p1" },
+                    { "text": "p2" }, { "text": "p3" }, { "text": "p4" }] }),
         ),
         (
             &held,
@@ -577,17 +578,25 @@ fn shows_the_first_five_links_of_each_task_by_name_and_first_label_and_counts_th
         let row = &view["lists"][list][0];
         (row["links"].clone(), row["linkCount"].clone())
     };
-    let bare = |name: &str| (json!([{ "name": name, "label": null }]), json!(1));
+    let bare = |name: &str| {
+        let link = json!({ "name": name, "labels": [], "labelCount": 0 });
+        (json!([link]), json!(1))
+    };
     assert_eq!(
         LISTS.map(row),
         [
             (
                 json!([
-                    { "name": "fourth", "label": null },
-                    { "name": "code.example/3", "label": { "text": "draft", "tone": "neutral" } },
-                    { "name": "#2", "label": { "text": "CI failing", "tone": "danger" } },
-                    { "name": "code.example/lark/t…/a/long/way/down/431", "label": null },
-                    { "name": "code.example/1", "label": null },
+                    { "name": "fourth", "labels": [], "labelCount": 0 },
+                    { "name": "code.example/3", "labelCount": 1,
+                        "labels": [{ "text": "draft", "tone": "neutral" }] },
+                    { "name": "#2", "labelCount": 5,
+                        "labels": [{ "text": "CI failing", "tone": "danger" },
+                            { "text": "p1", "tone": "neutral" },
+                            { "text": "p2", "tone": "neutral" }] },
+                    { "name": "code.example/lark/t…/a/long/way/down/431", "labels": [],
+                        "labelCount": 0 },
+                    { "name": "code.example/1", "labels": [], "labelCount": 0 },
                 ]),
                 json!(6)
             ),

@@ -20,11 +20,14 @@ use crate::store::task_reads::{LAST_CHANGED_FIRST, LINK};
 /// The most of a task's links its row shows.
 pub const LINKS_SHOWN: usize = 5;
 
-/// What the links on a row may take together, as JSON writes them, so long names leave room for
-/// other tasks: `link_count` has those left out.
-const CHIPS_MAX_BYTES: usize = 700;
+/// The most of a link's labels its task's row shows.
+pub const LINK_LABELS_SHOWN: usize = 3;
 
-/// How long a chip's name and its label may be, in bytes as JSON writes them: whole in a script of
+/// What the links on a task's row may take together, as JSON writes them, so long ones leave
+/// room for other tasks: `link_count` has those left out.
+const CHIPS_MAX_BYTES: usize = 900;
+
+/// How long a chip's name and each of its labels may be, in bytes as JSON writes them: whole in a script of
 /// up to two bytes a character, and cut in a longer one, so a list shows as many tasks as it can.
 const CHIP_WORDS_MAX_BYTES: usize = 2 * LINK_WORDS_MAX_CHARS;
 
@@ -34,13 +37,16 @@ const SHORT_CHARS: usize = 40;
 /// A link on a task's row.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
 pub struct LinkChip {
     /// What it is called; without a name, its address less the scheme, its middle cut from a long
     /// one.
     pub name: String,
-    /// The first of its labels; null for a link with none.
-    #[cfg_attr(feature = "schema", schemars(schema_with = "chip_label_schema"))]
-    pub label: Option<LinkLabel>,
+    /// The first of its labels.
+    #[cfg_attr(feature = "schema", schemars(schema_with = "chip_labels_schema"))]
+    pub labels: Vec<LinkLabel>,
+    /// How many it has.
+    pub label_count: u64,
 }
 
 /// The name is what an agent wrote, or part of an address: this shows only how long it is.
@@ -48,7 +54,8 @@ impl std::fmt::Debug for LinkChip {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("LinkChip")
             .field("name", &self.name.len())
-            .field("label", &self.label)
+            .field("labels", &self.labels)
+            .field("label_count", &self.label_count)
             .finish()
     }
 }
@@ -107,8 +114,12 @@ fn labels_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema 
 }
 
 #[cfg(feature = "schema")]
-fn chip_label_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
-    schemars::json_schema!({ "anyOf": [label_schema(generator), { "type": "null" }] })
+fn chip_labels_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+    schemars::json_schema!({
+        "type": "array",
+        "items": label_schema(generator),
+        "maxItems": LINK_LABELS_SHOWN,
+    })
 }
 
 #[cfg(feature = "schema")]
@@ -144,24 +155,27 @@ pub(super) fn links_of(
     Ok(links)
 }
 
-/// What a row shows of `links`: the first few, and how many there are.
+/// What a row shows of `links`: the first few, as many as [`CHIPS_MAX_BYTES`] hold, and how many there are.
 pub(super) fn chips(links: Option<Vec<Link>>) -> rusqlite::Result<(Vec<LinkChip>, u64)> {
     let links = links.unwrap_or_default();
-    let count = u64::try_from(links.len()).unwrap_or(u64::MAX);
+    let many = |count: usize| u64::try_from(count).unwrap_or(u64::MAX);
+    let count = many(links.len());
     let cut = |words: &str| row_text(words, CHIP_WORDS_MAX_BYTES);
     let chips = links
         .into_iter()
         .take(LINKS_SHOWN)
         .map(|link| LinkChip {
             name: cut(&link.name.unwrap_or_else(|| short(&link.address))),
-            label: link
+            label_count: many(link.labels.len()),
+            labels: link
                 .labels
                 .into_iter()
-                .next()
+                .take(LINK_LABELS_SHOWN)
                 .map(|LinkLabel { text, tone }| LinkLabel {
                     text: cut(&text),
                     tone,
-                }),
+                })
+                .collect(),
         })
         .collect();
     let chips = fitting(chips, CHIPS_MAX_BYTES)

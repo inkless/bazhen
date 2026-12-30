@@ -19,6 +19,7 @@ import { taskName } from "../../subjects/tasks.ts";
 import { ago, lampOf, since } from "../fleet/line.ts";
 import { Fold } from "./Fold.tsx";
 import { type Known, agentOf, endOf } from "./known.ts";
+import { FoldedLabels } from "./LinkLabels.tsx";
 import { PageSection, Rows } from "./PageSection.tsx";
 import { STANDS, Word, chipOf } from "./stands.tsx";
 import type { ReadTask } from "./TaskPage.tsx";
@@ -160,7 +161,16 @@ const PULL = /\/(?:pull|pulls|pull-requests|merge_requests)\/\d+/;
  * An address outside Bazhen: the row opens it in a new tab. One the person's script no longer
  * answers for says when it last did, as what it shows may be old.
  */
-export function OutsideLink({ row, now }: { row: TaskLinkRow; now: number }) {
+export function OutsideLink({
+  row,
+  now,
+  folds = false,
+}: {
+  row: TaskLinkRow;
+  now: number;
+  /** Whether it shows but the first lines of its labels, and the rest at a press. */
+  folds?: boolean;
+}) {
   const { address, name, labels, notReadSince } = row;
   const short = address.replace(/^https:\/\//, "");
   return (
@@ -170,9 +180,11 @@ export function OutsideLink({ row, now }: { row: TaskLinkRow; now: number }) {
         <a href={address} target="_blank" rel="noopener noreferrer" className="task-row-title">
           {name ?? short}
         </a>
-        {labels.map(({ text, tone }, i) => (
-          <StatusChip key={i} tone={tone} label={text} />
-        ))}
+        {folds ? (
+          <FoldedLabels labels={labels} name={name ?? short} />
+        ) : (
+          labels.map(({ text, tone }, i) => <StatusChip key={i} tone={tone} label={text} />)
+        )}
         {notReadSince !== null && (
           <span className="task-outside-read">{`Last read ${ago(notReadSince, now)}`}</span>
         )}

@@ -20,24 +20,33 @@
             "linkCount": 4,
             "links": [
               {
-                "label": {
-                  "text": "CI failing",
-                  "tone": "danger"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "CI failing",
+                    "tone": "danger"
+                  }
+                ],
                 "name": "#431"
               },
               {
-                "label": {
-                  "text": "changes asked for",
-                  "tone": "caution"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "changes asked for",
+                    "tone": "caution"
+                  }
+                ],
                 "name": "#432"
               },
               {
-                "label": {
-                  "text": "ready to merge",
-                  "tone": "attention"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "ready to merge",
+                    "tone": "attention"
+                  }
+                ],
                 "name": "#433"
               }
             ],
@@ -62,21 +71,28 @@
             "linkCount": 3,
             "links": [
               {
-                "label": {
-                  "text": "CI running",
-                  "tone": "accent"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "CI running",
+                    "tone": "accent"
+                  }
+                ],
                 "name": "#434"
               },
               {
-                "label": {
-                  "text": "merged",
-                  "tone": "positive"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "merged",
+                    "tone": "positive"
+                  }
+                ],
                 "name": "#435"
               },
               {
-                "label": null,
+                "labelCount": 0,
+                "labels": [],
                 "name": "github.com/lark/lark/pull/436"
               }
             ],
@@ -96,24 +112,33 @@
             "linkCount": 4,
             "links": [
               {
-                "label": {
-                  "text": "CI failing",
-                  "tone": "danger"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "CI failing",
+                    "tone": "danger"
+                  }
+                ],
                 "name": "#431"
               },
               {
-                "label": {
-                  "text": "changes asked for",
-                  "tone": "caution"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "changes asked for",
+                    "tone": "caution"
+                  }
+                ],
                 "name": "#432"
               },
               {
-                "label": {
-                  "text": "ready to merge",
-                  "tone": "attention"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "ready to merge",
+                    "tone": "attention"
+                  }
+                ],
                 "name": "#433"
               }
             ],
@@ -133,21 +158,28 @@
             "linkCount": 3,
             "links": [
               {
-                "label": {
-                  "text": "CI running",
-                  "tone": "accent"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "CI running",
+                    "tone": "accent"
+                  }
+                ],
                 "name": "#434"
               },
               {
-                "label": {
-                  "text": "merged",
-                  "tone": "positive"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "merged",
+                    "tone": "positive"
+                  }
+                ],
                 "name": "#435"
               },
               {
-                "label": null,
+                "labelCount": 0,
+                "labels": [],
                 "name": "github.com/lark/lark/pull/436"
               }
             ],
@@ -188,24 +220,33 @@
             "linkCount": 4,
             "links": [
               {
-                "label": {
-                  "text": "CI failing",
-                  "tone": "danger"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "CI failing",
+                    "tone": "danger"
+                  }
+                ],
                 "name": "#431"
               },
               {
-                "label": {
-                  "text": "changes asked for",
-                  "tone": "caution"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "changes asked for",
+                    "tone": "caution"
+                  }
+                ],
                 "name": "#432"
               },
               {
-                "label": {
-                  "text": "ready to merge",
-                  "tone": "attention"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "ready to merge",
+                    "tone": "attention"
+                  }
+                ],
                 "name": "#433"
               }
             ],
@@ -225,21 +266,28 @@
             "linkCount": 3,
             "links": [
               {
-                "label": {
-                  "text": "CI running",
-                  "tone": "accent"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "CI running",
+                    "tone": "accent"
+                  }
+                ],
                 "name": "#434"
               },
               {
-                "label": {
-                  "text": "merged",
-                  "tone": "positive"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "merged",
+                    "tone": "positive"
+                  }
+                ],
                 "name": "#435"
               },
               {
-                "label": null,
+                "labelCount": 0,
+                "labels": [],
                 "name": "github.com/lark/lark/pull/436"
               }
             ],
@@ -279,24 +327,33 @@
             "linkCount": 4,
             "links": [
               {
-                "label": {
-                  "text": "CI failing",
-                  "tone": "danger"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "CI failing",
+                    "tone": "danger"
+                  }
+                ],
                 "name": "#431"
               },
               {
-                "label": {
-                  "text": "changes asked for",
-                  "tone": "caution"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "changes asked for",
+                    "tone": "caution"
+                  }
+                ],
                 "name": "#432"
               },
               {
-                "label": {
-                  "text": "ready to merge",
-                  "tone": "attention"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "ready to merge",
+                    "tone": "attention"
+                  }
+                ],
                 "name": "#433"
               }
             ],
@@ -314,21 +371,28 @@
             "linkCount": 3,
             "links": [
               {
-                "label": {
-                  "text": "CI running",
-                  "tone": "accent"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "CI running",
+                    "tone": "accent"
+                  }
+                ],
                 "name": "#434"
               },
               {
-                "label": {
-                  "text": "merged",
-                  "tone": "positive"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "merged",
+                    "tone": "positive"
+                  }
+                ],
                 "name": "#435"
               },
               {
-                "label": null,
+                "labelCount": 0,
+                "labels": [],
                 "name": "github.com/lark/lark/pull/436"
               }
             ],
@@ -348,21 +412,28 @@
             "linkCount": 3,
             "links": [
               {
-                "label": {
-                  "text": "CI running",
-                  "tone": "accent"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "CI running",
+                    "tone": "accent"
+                  }
+                ],
                 "name": "#434"
               },
               {
-                "label": {
-                  "text": "merged",
-                  "tone": "positive"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "merged",
+                    "tone": "positive"
+                  }
+                ],
                 "name": "#435"
               },
               {
-                "label": null,
+                "labelCount": 0,
+                "labels": [],
                 "name": "github.com/lark/lark/pull/436"
               }
             ],
@@ -394,24 +465,33 @@
             "linkCount": 4,
             "links": [
               {
-                "label": {
-                  "text": "CI failing",
-                  "tone": "danger"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "CI failing",
+                    "tone": "danger"
+                  }
+                ],
                 "name": "#431"
               },
               {
-                "label": {
-                  "text": "changes asked for",
-                  "tone": "caution"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "changes asked for",
+                    "tone": "caution"
+                  }
+                ],
                 "name": "#432"
               },
               {
-                "label": {
-                  "text": "ready to merge",
-                  "tone": "attention"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "ready to merge",
+                    "tone": "attention"
+                  }
+                ],
                 "name": "#433"
               }
             ],
@@ -436,21 +516,28 @@
             "linkCount": 3,
             "links": [
               {
-                "label": {
-                  "text": "CI running",
-                  "tone": "accent"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "CI running",
+                    "tone": "accent"
+                  }
+                ],
                 "name": "#434"
               },
               {
-                "label": {
-                  "text": "merged",
-                  "tone": "positive"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "merged",
+                    "tone": "positive"
+                  }
+                ],
                 "name": "#435"
               },
               {
-                "label": null,
+                "labelCount": 0,
+                "labels": [],
                 "name": "github.com/lark/lark/pull/436"
               }
             ],
@@ -470,24 +557,33 @@
             "linkCount": 4,
             "links": [
               {
-                "label": {
-                  "text": "CI failing",
-                  "tone": "danger"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "CI failing",
+                    "tone": "danger"
+                  }
+                ],
                 "name": "#431"
               },
               {
-                "label": {
-                  "text": "changes asked for",
-                  "tone": "caution"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "changes asked for",
+                    "tone": "caution"
+                  }
+                ],
                 "name": "#432"
               },
               {
-                "label": {
-                  "text": "ready to merge",
-                  "tone": "attention"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "ready to merge",
+                    "tone": "attention"
+                  }
+                ],
                 "name": "#433"
               }
             ],
@@ -507,21 +603,28 @@
             "linkCount": 3,
             "links": [
               {
-                "label": {
-                  "text": "CI running",
-                  "tone": "accent"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "CI running",
+                    "tone": "accent"
+                  }
+                ],
                 "name": "#434"
               },
               {
-                "label": {
-                  "text": "merged",
-                  "tone": "positive"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "merged",
+                    "tone": "positive"
+                  }
+                ],
                 "name": "#435"
               },
               {
-                "label": null,
+                "labelCount": 0,
+                "labels": [],
                 "name": "github.com/lark/lark/pull/436"
               }
             ],
@@ -562,24 +665,33 @@
             "linkCount": 4,
             "links": [
               {
-                "label": {
-                  "text": "CI failing",
-                  "tone": "danger"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "CI failing",
+                    "tone": "danger"
+                  }
+                ],
                 "name": "#431"
               },
               {
-                "label": {
-                  "text": "changes asked for",
-                  "tone": "caution"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "changes asked for",
+                    "tone": "caution"
+                  }
+                ],
                 "name": "#432"
               },
               {
-                "label": {
-                  "text": "ready to merge",
-                  "tone": "attention"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "ready to merge",
+                    "tone": "attention"
+                  }
+                ],
                 "name": "#433"
               }
             ],
@@ -599,21 +711,28 @@
             "linkCount": 3,
             "links": [
               {
-                "label": {
-                  "text": "CI running",
-                  "tone": "accent"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "CI running",
+                    "tone": "accent"
+                  }
+                ],
                 "name": "#434"
               },
               {
-                "label": {
-                  "text": "merged",
-                  "tone": "positive"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "merged",
+                    "tone": "positive"
+                  }
+                ],
                 "name": "#435"
               },
               {
-                "label": null,
+                "labelCount": 0,
+                "labels": [],
                 "name": "github.com/lark/lark/pull/436"
               }
             ],
@@ -653,24 +772,33 @@
             "linkCount": 4,
             "links": [
               {
-                "label": {
-                  "text": "CI failing",
-                  "tone": "danger"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "CI failing",
+                    "tone": "danger"
+                  }
+                ],
                 "name": "#431"
               },
               {
-                "label": {
-                  "text": "changes asked for",
-                  "tone": "caution"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "changes asked for",
+                    "tone": "caution"
+                  }
+                ],
                 "name": "#432"
               },
               {
-                "label": {
-                  "text": "ready to merge",
-                  "tone": "attention"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "ready to merge",
+                    "tone": "attention"
+                  }
+                ],
                 "name": "#433"
               }
             ],
@@ -688,21 +816,28 @@
             "linkCount": 3,
             "links": [
               {
-                "label": {
-                  "text": "CI running",
-                  "tone": "accent"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "CI running",
+                    "tone": "accent"
+                  }
+                ],
                 "name": "#434"
               },
               {
-                "label": {
-                  "text": "merged",
-                  "tone": "positive"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "merged",
+                    "tone": "positive"
+                  }
+                ],
                 "name": "#435"
               },
               {
-                "label": null,
+                "labelCount": 0,
+                "labels": [],
                 "name": "github.com/lark/lark/pull/436"
               }
             ],
@@ -722,21 +857,28 @@
             "linkCount": 3,
             "links": [
               {
-                "label": {
-                  "text": "CI running",
-                  "tone": "accent"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "CI running",
+                    "tone": "accent"
+                  }
+                ],
                 "name": "#434"
               },
               {
-                "label": {
-                  "text": "merged",
-                  "tone": "positive"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "merged",
+                    "tone": "positive"
+                  }
+                ],
                 "name": "#435"
               },
               {
-                "label": null,
+                "labelCount": 0,
+                "labels": [],
                 "name": "github.com/lark/lark/pull/436"
               }
             ],
@@ -765,24 +907,33 @@
             "linkCount": 4,
             "links": [
               {
-                "label": {
-                  "text": "CI failing",
-                  "tone": "danger"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "CI failing",
+                    "tone": "danger"
+                  }
+                ],
                 "name": "#431"
               },
               {
-                "label": {
-                  "text": "changes asked for",
-                  "tone": "caution"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "changes asked for",
+                    "tone": "caution"
+                  }
+                ],
                 "name": "#432"
               },
               {
-                "label": {
-                  "text": "ready to merge",
-                  "tone": "attention"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "ready to merge",
+                    "tone": "attention"
+                  }
+                ],
                 "name": "#433"
               }
             ],
@@ -802,21 +953,28 @@
             "linkCount": 3,
             "links": [
               {
-                "label": {
-                  "text": "CI running",
-                  "tone": "accent"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "CI running",
+                    "tone": "accent"
+                  }
+                ],
                 "name": "#434"
               },
               {
-                "label": {
-                  "text": "merged",
-                  "tone": "positive"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "merged",
+                    "tone": "positive"
+                  }
+                ],
                 "name": "#435"
               },
               {
-                "label": null,
+                "labelCount": 0,
+                "labels": [],
                 "name": "github.com/lark/lark/pull/436"
               }
             ],
@@ -863,24 +1021,33 @@
             "linkCount": 4,
             "links": [
               {
-                "label": {
-                  "text": "CI failing",
-                  "tone": "danger"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "CI failing",
+                    "tone": "danger"
+                  }
+                ],
                 "name": "#431"
               },
               {
-                "label": {
-                  "text": "changes asked for",
-                  "tone": "caution"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "changes asked for",
+                    "tone": "caution"
+                  }
+                ],
                 "name": "#432"
               },
               {
-                "label": {
-                  "text": "ready to merge",
-                  "tone": "attention"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "ready to merge",
+                    "tone": "attention"
+                  }
+                ],
                 "name": "#433"
               }
             ],
@@ -900,21 +1067,28 @@
             "linkCount": 3,
             "links": [
               {
-                "label": {
-                  "text": "CI running",
-                  "tone": "accent"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "CI running",
+                    "tone": "accent"
+                  }
+                ],
                 "name": "#434"
               },
               {
-                "label": {
-                  "text": "merged",
-                  "tone": "positive"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "merged",
+                    "tone": "positive"
+                  }
+                ],
                 "name": "#435"
               },
               {
-                "label": null,
+                "labelCount": 0,
+                "labels": [],
                 "name": "github.com/lark/lark/pull/436"
               }
             ],
@@ -964,24 +1138,33 @@
             "linkCount": 4,
             "links": [
               {
-                "label": {
-                  "text": "CI failing",
-                  "tone": "danger"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "CI failing",
+                    "tone": "danger"
+                  }
+                ],
                 "name": "#431"
               },
               {
-                "label": {
-                  "text": "changes asked for",
-                  "tone": "caution"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "changes asked for",
+                    "tone": "caution"
+                  }
+                ],
                 "name": "#432"
               },
               {
-                "label": {
-                  "text": "ready to merge",
-                  "tone": "attention"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "ready to merge",
+                    "tone": "attention"
+                  }
+                ],
                 "name": "#433"
               }
             ],
@@ -1001,21 +1184,28 @@
             "linkCount": 3,
             "links": [
               {
-                "label": {
-                  "text": "CI running",
-                  "tone": "accent"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "CI running",
+                    "tone": "accent"
+                  }
+                ],
                 "name": "#434"
               },
               {
-                "label": {
-                  "text": "merged",
-                  "tone": "positive"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "merged",
+                    "tone": "positive"
+                  }
+                ],
                 "name": "#435"
               },
               {
-                "label": null,
+                "labelCount": 0,
+                "labels": [],
                 "name": "github.com/lark/lark/pull/436"
               }
             ],
@@ -1062,24 +1252,33 @@
             "linkCount": 4,
             "links": [
               {
-                "label": {
-                  "text": "CI failing",
-                  "tone": "danger"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "CI failing",
+                    "tone": "danger"
+                  }
+                ],
                 "name": "#431"
               },
               {
-                "label": {
-                  "text": "changes asked for",
-                  "tone": "caution"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "changes asked for",
+                    "tone": "caution"
+                  }
+                ],
                 "name": "#432"
               },
               {
-                "label": {
-                  "text": "ready to merge",
-                  "tone": "attention"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "ready to merge",
+                    "tone": "attention"
+                  }
+                ],
                 "name": "#433"
               }
             ],
@@ -1099,21 +1298,28 @@
             "linkCount": 3,
             "links": [
               {
-                "label": {
-                  "text": "CI running",
-                  "tone": "accent"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "CI running",
+                    "tone": "accent"
+                  }
+                ],
                 "name": "#434"
               },
               {
-                "label": {
-                  "text": "merged",
-                  "tone": "positive"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "merged",
+                    "tone": "positive"
+                  }
+                ],
                 "name": "#435"
               },
               {
-                "label": null,
+                "labelCount": 0,
+                "labels": [],
                 "name": "github.com/lark/lark/pull/436"
               }
             ],
@@ -1162,24 +1368,33 @@
             "linkCount": 4,
             "links": [
               {
-                "label": {
-                  "text": "CI failing",
-                  "tone": "danger"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "CI failing",
+                    "tone": "danger"
+                  }
+                ],
                 "name": "#431"
               },
               {
-                "label": {
-                  "text": "changes asked for",
-                  "tone": "caution"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "changes asked for",
+                    "tone": "caution"
+                  }
+                ],
                 "name": "#432"
               },
               {
-                "label": {
-                  "text": "ready to merge",
-                  "tone": "attention"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "ready to merge",
+                    "tone": "attention"
+                  }
+                ],
                 "name": "#433"
               }
             ],
@@ -1197,21 +1412,28 @@
             "linkCount": 3,
             "links": [
               {
-                "label": {
-                  "text": "CI running",
-                  "tone": "accent"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "CI running",
+                    "tone": "accent"
+                  }
+                ],
                 "name": "#434"
               },
               {
-                "label": {
-                  "text": "merged",
-                  "tone": "positive"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "merged",
+                    "tone": "positive"
+                  }
+                ],
                 "name": "#435"
               },
               {
-                "label": null,
+                "labelCount": 0,
+                "labels": [],
                 "name": "github.com/lark/lark/pull/436"
               }
             ],
@@ -1231,21 +1453,28 @@
             "linkCount": 3,
             "links": [
               {
-                "label": {
-                  "text": "CI running",
-                  "tone": "accent"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "CI running",
+                    "tone": "accent"
+                  }
+                ],
                 "name": "#434"
               },
               {
-                "label": {
-                  "text": "merged",
-                  "tone": "positive"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "merged",
+                    "tone": "positive"
+                  }
+                ],
                 "name": "#435"
               },
               {
-                "label": null,
+                "labelCount": 0,
+                "labels": [],
                 "name": "github.com/lark/lark/pull/436"
               }
             ],
@@ -1270,24 +1499,33 @@
             "linkCount": 4,
             "links": [
               {
-                "label": {
-                  "text": "CI failing",
-                  "tone": "danger"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "CI failing",
+                    "tone": "danger"
+                  }
+                ],
                 "name": "#431"
               },
               {
-                "label": {
-                  "text": "changes asked for",
-                  "tone": "caution"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "changes asked for",
+                    "tone": "caution"
+                  }
+                ],
                 "name": "#432"
               },
               {
-                "label": {
-                  "text": "ready to merge",
-                  "tone": "attention"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "ready to merge",
+                    "tone": "attention"
+                  }
+                ],
                 "name": "#433"
               }
             ],
@@ -1305,21 +1543,28 @@
             "linkCount": 3,
             "links": [
               {
-                "label": {
-                  "text": "CI running",
-                  "tone": "accent"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "CI running",
+                    "tone": "accent"
+                  }
+                ],
                 "name": "#434"
               },
               {
-                "label": {
-                  "text": "merged",
-                  "tone": "positive"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "merged",
+                    "tone": "positive"
+                  }
+                ],
                 "name": "#435"
               },
               {
-                "label": null,
+                "labelCount": 0,
+                "labels": [],
                 "name": "github.com/lark/lark/pull/436"
               }
             ],
@@ -1339,21 +1584,28 @@
             "linkCount": 3,
             "links": [
               {
-                "label": {
-                  "text": "CI running",
-                  "tone": "accent"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "CI running",
+                    "tone": "accent"
+                  }
+                ],
                 "name": "#434"
               },
               {
-                "label": {
-                  "text": "merged",
-                  "tone": "positive"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "merged",
+                    "tone": "positive"
+                  }
+                ],
                 "name": "#435"
               },
               {
-                "label": null,
+                "labelCount": 0,
+                "labels": [],
                 "name": "github.com/lark/lark/pull/436"
               }
             ],
@@ -1401,24 +1653,33 @@
             "linkCount": 4,
             "links": [
               {
-                "label": {
-                  "text": "CI failing",
-                  "tone": "danger"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "CI failing",
+                    "tone": "danger"
+                  }
+                ],
                 "name": "#431"
               },
               {
-                "label": {
-                  "text": "changes asked for",
-                  "tone": "caution"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "changes asked for",
+                    "tone": "caution"
+                  }
+                ],
                 "name": "#432"
               },
               {
-                "label": {
-                  "text": "draft",
-                  "tone": "neutral"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "draft",
+                    "tone": "neutral"
+                  }
+                ],
                 "name": "#437"
               }
             ],
@@ -1437,24 +1698,33 @@
             "linkCount": 4,
             "links": [
               {
-                "label": {
-                  "text": "CI failing",
-                  "tone": "danger"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "CI failing",
+                    "tone": "danger"
+                  }
+                ],
                 "name": "#431"
               },
               {
-                "label": {
-                  "text": "changes asked for",
-                  "tone": "caution"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "changes asked for",
+                    "tone": "caution"
+                  }
+                ],
                 "name": "#432"
               },
               {
-                "label": {
-                  "text": "draft",
-                  "tone": "neutral"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "draft",
+                    "tone": "neutral"
+                  }
+                ],
                 "name": "#437"
               }
             ],
@@ -1474,21 +1744,28 @@
             "linkCount": 3,
             "links": [
               {
-                "label": {
-                  "text": "CI running",
-                  "tone": "accent"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "CI running",
+                    "tone": "accent"
+                  }
+                ],
                 "name": "#434"
               },
               {
-                "label": {
-                  "text": "merged",
-                  "tone": "positive"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "merged",
+                    "tone": "positive"
+                  }
+                ],
                 "name": "#435"
               },
               {
-                "label": null,
+                "labelCount": 0,
+                "labels": [],
                 "name": "github.com/lark/lark/pull/436"
               }
             ],
@@ -1529,24 +1806,33 @@
             "linkCount": 4,
             "links": [
               {
-                "label": {
-                  "text": "CI failing",
-                  "tone": "danger"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "CI failing",
+                    "tone": "danger"
+                  }
+                ],
                 "name": "#431"
               },
               {
-                "label": {
-                  "text": "changes asked for",
-                  "tone": "caution"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "changes asked for",
+                    "tone": "caution"
+                  }
+                ],
                 "name": "#432"
               },
               {
-                "label": {
-                  "text": "draft",
-                  "tone": "neutral"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "draft",
+                    "tone": "neutral"
+                  }
+                ],
                 "name": "#437"
               }
             ],
@@ -1566,21 +1852,28 @@
             "linkCount": 3,
             "links": [
               {
-                "label": {
-                  "text": "CI running",
-                  "tone": "accent"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "CI running",
+                    "tone": "accent"
+                  }
+                ],
                 "name": "#434"
               },
               {
-                "label": {
-                  "text": "merged",
-                  "tone": "positive"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "merged",
+                    "tone": "positive"
+                  }
+                ],
                 "name": "#435"
               },
               {
-                "label": null,
+                "labelCount": 0,
+                "labels": [],
                 "name": "github.com/lark/lark/pull/436"
               }
             ],
@@ -1620,24 +1913,33 @@
             "linkCount": 4,
             "links": [
               {
-                "label": {
-                  "text": "CI failing",
-                  "tone": "danger"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "CI failing",
+                    "tone": "danger"
+                  }
+                ],
                 "name": "#431"
               },
               {
-                "label": {
-                  "text": "changes asked for",
-                  "tone": "caution"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "changes asked for",
+                    "tone": "caution"
+                  }
+                ],
                 "name": "#432"
               },
               {
-                "label": {
-                  "text": "draft",
-                  "tone": "neutral"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "draft",
+                    "tone": "neutral"
+                  }
+                ],
                 "name": "#437"
               }
             ],
@@ -1655,21 +1957,28 @@
             "linkCount": 3,
             "links": [
               {
-                "label": {
-                  "text": "CI running",
-                  "tone": "accent"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "CI running",
+                    "tone": "accent"
+                  }
+                ],
                 "name": "#434"
               },
               {
-                "label": {
-                  "text": "merged",
-                  "tone": "positive"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "merged",
+                    "tone": "positive"
+                  }
+                ],
                 "name": "#435"
               },
               {
-                "label": null,
+                "labelCount": 0,
+                "labels": [],
                 "name": "github.com/lark/lark/pull/436"
               }
             ],
@@ -1689,21 +1998,28 @@
             "linkCount": 3,
             "links": [
               {
-                "label": {
-                  "text": "CI running",
-                  "tone": "accent"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "CI running",
+                    "tone": "accent"
+                  }
+                ],
                 "name": "#434"
               },
               {
-                "label": {
-                  "text": "merged",
-                  "tone": "positive"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "text": "merged",
+                    "tone": "positive"
+                  }
+                ],
                 "name": "#435"
               },
               {
-                "label": null,
+                "labelCount": 0,
+                "labels": [],
                 "name": "github.com/lark/lark/pull/436"
               }
             ],
@@ -1760,15 +2076,18 @@
                     1
                   ]
                 },
-                "label": {
-                  "fieldFromANewerDaemon": {
-                    "any": [
-                      1
-                    ]
-                  },
-                  "text": "CI failing",
-                  "tone": "danger"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "fieldFromANewerDaemon": {
+                      "any": [
+                        1
+                      ]
+                    },
+                    "text": "CI failing",
+                    "tone": "danger"
+                  }
+                ],
                 "name": "#431"
               },
               {
@@ -1777,15 +2096,18 @@
                     1
                   ]
                 },
-                "label": {
-                  "fieldFromANewerDaemon": {
-                    "any": [
-                      1
-                    ]
-                  },
-                  "text": "changes asked for",
-                  "tone": "caution"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "fieldFromANewerDaemon": {
+                      "any": [
+                        1
+                      ]
+                    },
+                    "text": "changes asked for",
+                    "tone": "caution"
+                  }
+                ],
                 "name": "#432"
               },
               {
@@ -1794,15 +2116,18 @@
                     1
                   ]
                 },
-                "label": {
-                  "fieldFromANewerDaemon": {
-                    "any": [
-                      1
-                    ]
-                  },
-                  "text": "draft",
-                  "tone": "neutral"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "fieldFromANewerDaemon": {
+                      "any": [
+                        1
+                      ]
+                    },
+                    "text": "draft",
+                    "tone": "neutral"
+                  }
+                ],
                 "name": "#437"
               }
             ],
@@ -1836,15 +2161,18 @@
                     1
                   ]
                 },
-                "label": {
-                  "fieldFromANewerDaemon": {
-                    "any": [
-                      1
-                    ]
-                  },
-                  "text": "CI failing",
-                  "tone": "danger"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "fieldFromANewerDaemon": {
+                      "any": [
+                        1
+                      ]
+                    },
+                    "text": "CI failing",
+                    "tone": "danger"
+                  }
+                ],
                 "name": "#431"
               },
               {
@@ -1853,15 +2181,18 @@
                     1
                   ]
                 },
-                "label": {
-                  "fieldFromANewerDaemon": {
-                    "any": [
-                      1
-                    ]
-                  },
-                  "text": "changes asked for",
-                  "tone": "caution"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "fieldFromANewerDaemon": {
+                      "any": [
+                        1
+                      ]
+                    },
+                    "text": "changes asked for",
+                    "tone": "caution"
+                  }
+                ],
                 "name": "#432"
               },
               {
@@ -1870,15 +2201,18 @@
                     1
                   ]
                 },
-                "label": {
-                  "fieldFromANewerDaemon": {
-                    "any": [
-                      1
-                    ]
-                  },
-                  "text": "draft",
-                  "tone": "neutral"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "fieldFromANewerDaemon": {
+                      "any": [
+                        1
+                      ]
+                    },
+                    "text": "draft",
+                    "tone": "neutral"
+                  }
+                ],
                 "name": "#437"
               }
             ],
@@ -1913,15 +2247,18 @@
                     1
                   ]
                 },
-                "label": {
-                  "fieldFromANewerDaemon": {
-                    "any": [
-                      1
-                    ]
-                  },
-                  "text": "CI running",
-                  "tone": "accent"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "fieldFromANewerDaemon": {
+                      "any": [
+                        1
+                      ]
+                    },
+                    "text": "CI running",
+                    "tone": "accent"
+                  }
+                ],
                 "name": "#434"
               },
               {
@@ -1930,15 +2267,18 @@
                     1
                   ]
                 },
-                "label": {
-                  "fieldFromANewerDaemon": {
-                    "any": [
-                      1
-                    ]
-                  },
-                  "text": "merged",
-                  "tone": "positive"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "fieldFromANewerDaemon": {
+                      "any": [
+                        1
+                      ]
+                    },
+                    "text": "merged",
+                    "tone": "positive"
+                  }
+                ],
                 "name": "#435"
               },
               {
@@ -1947,7 +2287,8 @@
                     1
                   ]
                 },
-                "label": null,
+                "labelCount": 0,
+                "labels": [],
                 "name": "github.com/lark/lark/pull/436"
               }
             ],
@@ -2018,15 +2359,18 @@
                     1
                   ]
                 },
-                "label": {
-                  "fieldFromANewerDaemon": {
-                    "any": [
-                      1
-                    ]
-                  },
-                  "text": "CI failing",
-                  "tone": "danger"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "fieldFromANewerDaemon": {
+                      "any": [
+                        1
+                      ]
+                    },
+                    "text": "CI failing",
+                    "tone": "danger"
+                  }
+                ],
                 "name": "#431"
               },
               {
@@ -2035,15 +2379,18 @@
                     1
                   ]
                 },
-                "label": {
-                  "fieldFromANewerDaemon": {
-                    "any": [
-                      1
-                    ]
-                  },
-                  "text": "changes asked for",
-                  "tone": "caution"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "fieldFromANewerDaemon": {
+                      "any": [
+                        1
+                      ]
+                    },
+                    "text": "changes asked for",
+                    "tone": "caution"
+                  }
+                ],
                 "name": "#432"
               },
               {
@@ -2052,15 +2399,18 @@
                     1
                   ]
                 },
-                "label": {
-                  "fieldFromANewerDaemon": {
-                    "any": [
-                      1
-                    ]
-                  },
-                  "text": "draft",
-                  "tone": "neutral"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "fieldFromANewerDaemon": {
+                      "any": [
+                        1
+                      ]
+                    },
+                    "text": "draft",
+                    "tone": "neutral"
+                  }
+                ],
                 "name": "#437"
               }
             ],
@@ -2095,15 +2445,18 @@
                     1
                   ]
                 },
-                "label": {
-                  "fieldFromANewerDaemon": {
-                    "any": [
-                      1
-                    ]
-                  },
-                  "text": "CI running",
-                  "tone": "accent"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "fieldFromANewerDaemon": {
+                      "any": [
+                        1
+                      ]
+                    },
+                    "text": "CI running",
+                    "tone": "accent"
+                  }
+                ],
                 "name": "#434"
               },
               {
@@ -2112,15 +2465,18 @@
                     1
                   ]
                 },
-                "label": {
-                  "fieldFromANewerDaemon": {
-                    "any": [
-                      1
-                    ]
-                  },
-                  "text": "merged",
-                  "tone": "positive"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "fieldFromANewerDaemon": {
+                      "any": [
+                        1
+                      ]
+                    },
+                    "text": "merged",
+                    "tone": "positive"
+                  }
+                ],
                 "name": "#435"
               },
               {
@@ -2129,7 +2485,8 @@
                     1
                   ]
                 },
-                "label": null,
+                "labelCount": 0,
+                "labels": [],
                 "name": "github.com/lark/lark/pull/436"
               }
             ],
@@ -2199,15 +2556,18 @@
                     1
                   ]
                 },
-                "label": {
-                  "fieldFromANewerDaemon": {
-                    "any": [
-                      1
-                    ]
-                  },
-                  "text": "CI failing",
-                  "tone": "danger"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "fieldFromANewerDaemon": {
+                      "any": [
+                        1
+                      ]
+                    },
+                    "text": "CI failing",
+                    "tone": "danger"
+                  }
+                ],
                 "name": "#431"
               },
               {
@@ -2216,15 +2576,18 @@
                     1
                   ]
                 },
-                "label": {
-                  "fieldFromANewerDaemon": {
-                    "any": [
-                      1
-                    ]
-                  },
-                  "text": "changes asked for",
-                  "tone": "caution"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "fieldFromANewerDaemon": {
+                      "any": [
+                        1
+                      ]
+                    },
+                    "text": "changes asked for",
+                    "tone": "caution"
+                  }
+                ],
                 "name": "#432"
               },
               {
@@ -2233,15 +2596,18 @@
                     1
                   ]
                 },
-                "label": {
-                  "fieldFromANewerDaemon": {
-                    "any": [
-                      1
-                    ]
-                  },
-                  "text": "draft",
-                  "tone": "neutral"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "fieldFromANewerDaemon": {
+                      "any": [
+                        1
+                      ]
+                    },
+                    "text": "draft",
+                    "tone": "neutral"
+                  }
+                ],
                 "name": "#437"
               }
             ],
@@ -2274,15 +2640,18 @@
                     1
                   ]
                 },
-                "label": {
-                  "fieldFromANewerDaemon": {
-                    "any": [
-                      1
-                    ]
-                  },
-                  "text": "CI running",
-                  "tone": "accent"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "fieldFromANewerDaemon": {
+                      "any": [
+                        1
+                      ]
+                    },
+                    "text": "CI running",
+                    "tone": "accent"
+                  }
+                ],
                 "name": "#434"
               },
               {
@@ -2291,15 +2660,18 @@
                     1
                   ]
                 },
-                "label": {
-                  "fieldFromANewerDaemon": {
-                    "any": [
-                      1
-                    ]
-                  },
-                  "text": "merged",
-                  "tone": "positive"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "fieldFromANewerDaemon": {
+                      "any": [
+                        1
+                      ]
+                    },
+                    "text": "merged",
+                    "tone": "positive"
+                  }
+                ],
                 "name": "#435"
               },
               {
@@ -2308,7 +2680,8 @@
                     1
                   ]
                 },
-                "label": null,
+                "labelCount": 0,
+                "labels": [],
                 "name": "github.com/lark/lark/pull/436"
               }
             ],
@@ -2343,15 +2716,18 @@
                     1
                   ]
                 },
-                "label": {
-                  "fieldFromANewerDaemon": {
-                    "any": [
-                      1
-                    ]
-                  },
-                  "text": "CI running",
-                  "tone": "accent"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "fieldFromANewerDaemon": {
+                      "any": [
+                        1
+                      ]
+                    },
+                    "text": "CI running",
+                    "tone": "accent"
+                  }
+                ],
                 "name": "#434"
               },
               {
@@ -2360,15 +2736,18 @@
                     1
                   ]
                 },
-                "label": {
-                  "fieldFromANewerDaemon": {
-                    "any": [
-                      1
-                    ]
-                  },
-                  "text": "merged",
-                  "tone": "positive"
-                },
+                "labelCount": 1,
+                "labels": [
+                  {
+                    "fieldFromANewerDaemon": {
+                      "any": [
+                        1
+                      ]
+                    },
+                    "text": "merged",
+                    "tone": "positive"
+                  }
+                ],
                 "name": "#435"
               },
               {
@@ -2377,7 +2756,8 @@
                     1
                   ]
                 },
-                "label": null,
+                "labelCount": 0,
+                "labels": [],
                 "name": "github.com/lark/lark/pull/436"
               }
             ],
