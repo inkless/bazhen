@@ -76,6 +76,18 @@ pub(crate) fn wait_within(
     Ok(())
 }
 
+/// `said` without the lines in which a start says that it takes long, as on a busy computer.
+#[cfg(target_os = "linux")]
+pub(crate) fn but_for_waits(said: &str) -> String {
+    let waits = [
+        "bazhen waits for your login shell, ",
+        "bazhen is still starting after ",
+    ];
+    said.split_inclusive('\n')
+        .filter(|line| !waits.iter().any(|wait| line.starts_with(wait)))
+        .collect()
+}
+
 /// Every process's command line, as `ps` shows it on Linux and macOS.
 pub(crate) fn command_lines() -> Res<Vec<String>> {
     let ps = Command::new("ps")
