@@ -342,6 +342,7 @@ dependencies = [
  "bazhen-client",
  "bazhen-json",
  "bazhen-protocol",
+ "flate2",
  "rustix",
  "serde",
  "serde_json",
