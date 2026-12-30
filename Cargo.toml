@@ -27,6 +27,7 @@ axum = { version = "=0.8.9", default-features = false, features = [
 ] }
 base64 = { version = "=0.22.1", default-features = false, features = ["std"] }
 bazhen-access = { path = "crates/bazhen-access" }
+bazhen-answers = { path = "crates/bazhen-answers" }
 bazhen-cgroup = { path = "crates/bazhen-cgroup" }
 bazhen-channel = { path = "crates/bazhen-channel" }
 bazhen-client = { path = "crates/bazhen-client" }

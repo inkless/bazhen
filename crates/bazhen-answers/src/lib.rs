@@ -1,5 +1,8 @@
 //! How a request is answered that is refused or fails: the protocol's error body. And what a route reads
 //! of a request before it answers: a header, and the id in its path.
+//!
+//! It never knows who calls or what is asked: no caller, no route and no database. `CRATE_DEPS` in
+//! `standards/crates.toml` holds it to that.
 
 use axum::extract::rejection::RawPathParamsRejection;
 use axum::extract::{FromRequestParts, RawPathParams};
@@ -103,7 +106,7 @@ impl<S: Send + Sync> FromRequestParts<S> for PathId {
     }
 }
 
-/// Why a request has no [`PairedDevice`].
+/// Why a request that only a paired device may make is refused: it came from none.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 #[error("only a paired device can do this: pair this browser first")]
 pub struct NotPaired;
