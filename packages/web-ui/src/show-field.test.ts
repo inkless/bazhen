@@ -21,7 +21,10 @@ function listed(top: number) {
   const told = new Map<Element, () => void>();
   const disconnect = vi.fn<() => void>();
   class Observer {
-    constructor(private readonly tell: () => void) {}
+    readonly tell: () => void;
+    constructor(tell: () => void) {
+      this.tell = tell;
+    }
     observe(part: Element) {
       told.set(part, this.tell);
     }

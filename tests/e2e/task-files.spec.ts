@@ -2134,7 +2134,7 @@ test("a soft keyboard covers neither the answer being written nor what sends it"
   expect(await topOf(count)).toBeGreaterThanOrEqual(0);
   expect(await topOf(note)).toBeGreaterThan(await bottomOf(count));
   const lines = "(it) => (it.clientHeight - 20) / parseFloat(getComputedStyle(it).lineHeight)";
-  expect(await note.evaluate<number>(lines)).toBeGreaterThanOrEqual(3);
+  expect(Number(await note.evaluate(lines))).toBeGreaterThanOrEqual(3);
   await page.evaluate("bazhenKeyboard(0)");
   await expect(bar).toBeVisible();
   await expect.poll(() => sheet.boundingBox()).toEqual(before);
