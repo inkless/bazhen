@@ -1438,7 +1438,8 @@ pub struct ActingCore {
 #[derive(Debug, Clone)]
 pub struct WorkCore(Handle, Arc<Plugins>, Arc<Presence>);
 
-/// What a run of one of the human's plugins printed, as much of it as was asked for, and how it failed, if it did.
+/// What a run of one of the human's plugins printed, as much of it as was asked for, and how it
+/// failed, if it did.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Printed {
     pub stdout: String,

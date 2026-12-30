@@ -39,7 +39,10 @@ const needsBody = ({ on, by = "bazhen_rules", harness, problem }: Approver) => (
   lists: { open: [], closed: [] },
 });
 
-/** The approver's part of Settings over a daemon whose approver is as `is` says, which answers an action with `answer`. */
+/**
+ * The approver's part of Settings over a daemon whose approver is as `is` says, which answers an
+ * action with `answer`.
+ */
 async function open(is: Approver, { answer = (): unknown => ({}) } = {}) {
   const fake = fakeSubjects(answer, () => ({ body: needsBody(is) }));
   const root = createRoot(document.body.appendChild(document.createElement("div")));

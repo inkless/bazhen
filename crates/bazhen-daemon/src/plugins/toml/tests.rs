@@ -1,7 +1,7 @@
 use super::*;
 
-/// The parts of these tests: the core's own `alerts`, and `links` with two keys of its own: `good`, which must be
-/// `true`, and `wants`, of which two that are the same want the same.
+/// The parts of these tests: the core's own `alerts`, and `links` with two keys of its own: `good`,
+/// which must be `true`, and `wants`, of which two that are the same want the same.
 pub(in crate::plugins) const KNOWN: [PluginPart; 2] = [
     crate::layer::ALERTS,
     PluginPart {

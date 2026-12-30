@@ -24,7 +24,8 @@ pub const PROGRAM_STOPPED: &str = "program_stopped";
 pub const PROGRAM_FAILED: &str = "program_failed";
 /// A paired device changed who is asked.
 pub const ASKED_CHANGED: &str = "asked_changed";
-/// A paired device confirmed a plugin, or stopped one; and one that was confirmed doesn't run any more, or fails at what it is for.
+/// A paired device confirmed a plugin, or stopped one; and one that was confirmed doesn't run any
+/// more, or fails at what it is for.
 pub const PLUGIN_CONFIRMED: &str = "plugin_confirmed";
 pub const PLUGIN_STOPPED: &str = "plugin_stopped";
 pub const PLUGIN_FAILED: &str = "plugin_failed";
