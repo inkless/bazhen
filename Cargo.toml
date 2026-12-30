@@ -14,7 +14,7 @@ license = "MIT OR Apache-2.0"
 # Every third-party crate is pinned here, exactly, and members take it with `{ workspace = true }`
 # (docs/standards/rust.md § Dependencies).
 [workspace.dependencies]
-graviola = { version = "=0.4.1", default-features = false }
+graviola = { version = "=0.4.6", default-features = false }
 alacritty_terminal = { version = "=0.26.0", default-features = false }
 axum = { version = "=0.8.9", default-features = false, features = [
   "http1",
@@ -67,8 +67,8 @@ clap = { version = "=4.6.10", default-features = false, features = [
 flate2 = { version = "=1.1.11", default-features = false, features = ["rust_backend"] }
 futures-util = { version = "=0.3.34", default-features = false, features = ["alloc", "sink"] }
 html5ever = { version = "=0.40.1", default-features = false }
-hyper = { version = "=1.13.0", default-features = false, features = ["http1", "server"] }
-hyper-util = { version = "=0.1.21", default-features = false, features = [
+hyper = { version = "=1.13.1", default-features = false, features = ["http1", "server"] }
+hyper-util = { version = "=0.1.22", default-features = false, features = [
   "http1",
   "server-graceful",
   "tokio",
@@ -78,13 +78,13 @@ jiff = { version = "=0.2.46", default-features = false, features = [
   "tz-system",
   "tzdb-zoneinfo",
 ] }
-libc = { version = "=0.2.191", default-features = false, features = ["std"] }
+libc = { version = "=0.2.192", default-features = false, features = ["std"] }
 proptest = { version = "=1.12.0", default-features = false, features = ["std"] }
 proc-macro2 = { version = "=1.0.107", default-features = false, features = ["span-locations"] }
 quote = { version = "=1.0.47", default-features = false }
 regex-automata = { version = "=0.4.19", default-features = false, features = ["std", "meta"] }
 rusqlite = { version = "=0.43.0", default-features = false, features = ["bundled", "hooks"] }
-rustix = { version = "=1.1.6", default-features = false, features = [
+rustix = { version = "=1.1.7", default-features = false, features = [
   "std",
   "event",
   "fs",
@@ -131,8 +131,8 @@ tokio-tungstenite = { version = "=0.29.0", default-features = false, features = 
 tokio-util = { version = "=0.7.20", default-features = false, features = ["io", "rt"] }
 toml = { version = "=1.2.3", default-features = false, features = ["parse", "serde", "std"] }
 tower = { version = "=0.5.3", default-features = false, features = ["util"] }
-tracing = { version = "=0.1.44", default-features = false, features = ["std"] }
-tracing-subscriber = { version = "=0.3.23", default-features = false, features = ["fmt", "std"] }
+tracing = { version = "=0.1.45", default-features = false, features = ["std"] }
+tracing-subscriber = { version = "=0.3.24", default-features = false, features = ["fmt", "std"] }
 tungstenite = { version = "=0.29.0", default-features = false, features = ["handshake"] }
 unicode-segmentation = { version = "=1.13.3", default-features = false }
 unicode-width = { version = "=0.2.3", default-features = false }
