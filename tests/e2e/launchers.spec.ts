@@ -1,4 +1,4 @@
-import { writeFileSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
@@ -94,7 +94,7 @@ const FAR: Readonly<Record<string, unknown>> = {
   },
 };
 
-test("a launcher of another computer is asked for nothing before Connect, then shows what is there", async ({
+test("a launcher of another computer runs nothing before Look, connects only by Connect, then shows what is there", async ({
   page,
 }) => {
   test.setTimeout(120_000);
@@ -109,10 +109,15 @@ test("a launcher of another computer is asked for nothing before Connect, then s
   await new Promise<void>((resolve) => far.listen(0, "127.0.0.1", resolve));
   const at = far.address();
   if (typeof at !== "object" || at === null) throw new Error("no port");
-  const found = join(workDir(), "found.json");
-  writeFileSync(found, JSON.stringify({ url: `http://127.0.0.1:${at.port}` }));
+  // The way there is closed while its file isn't where `look` reads it.
+  const [found, closed] = [join(workDir(), "found.json"), join(workDir(), "closed.json")];
+  writeFileSync(closed, JSON.stringify({ url: `http://127.0.0.1:${at.port}` }));
   const daemon = restartableDaemon();
-  const config = `[launchers.devbox]\ntool = "opencode"\nserver = ${JSON.stringify(["cat", found])}\nremote = true\n`;
+  const [look, connect] = [
+    ["cat", found],
+    ["mv", closed, found],
+  ].map((command) => JSON.stringify(command));
+  const config = `[launchers.devbox]\ntool = "opencode"\nlook = ${look}\nconnect = ${connect}\nremote = true\n`;
   try {
     startDaemon({ ...daemon, config });
     await thenStopped(daemon, async () => {
@@ -122,8 +127,15 @@ test("a launcher of another computer is asked for nothing before Connect, then s
       const dialog = page.getByRole("dialog", { name: "Start an agent" });
       await dialog.getByRole("button", { name: "Start with" }).click();
       await page.getByRole("option", { name: "devbox remote" }).click();
-      await expect(dialog).toContainText(`Connect runs cat ${found}.`);
-      expect(asked).toEqual([]);
+      await expect(dialog).toContainText(
+        `Look runs cat ${found}. Connect, when you press it, runs mv ${closed} ${found}.`,
+      );
+      await expect(dialog.getByRole("button", { name: "Connect" })).toHaveCount(0);
+
+      await dialog.getByRole("button", { name: "Look" }).click();
+      await expect(dialog).toContainText("devbox isn't connected.", { timeout: 30_000 });
+      await expect(dialog).toContainText(`Connect runs mv ${closed} ${found}.`);
+      expect([existsSync(closed), asked]).toEqual([true, []]);
 
       await dialog.getByRole("button", { name: "Connect" }).click();
       const repository = dialog.getByRole("textbox", { name: "Repository on devbox" });
