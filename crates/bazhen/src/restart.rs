@@ -235,7 +235,11 @@ fn fits(own: &Path, settings: &Settings) -> Result<Fits, String> {
 /// All that is read of doctor's answer, which may be another version's.
 #[derive(Deserialize)]
 struct Doctor {
-    #[serde(default)]
+    holder: Option<Holders>,
+}
+
+#[derive(Deserialize)]
+struct Holders {
     holders: Vec<Holder>,
 }
 
@@ -254,8 +258,8 @@ fn goes_on_with_its_terminals(fits: &Fits, daemon: &Daemon) -> Result<(), Halt> 
     };
     let major = |version: &String| version.split_once('.').map(|(major, _)| major.to_owned());
     let own: Vec<_> = fits.holder.iter().filter_map(major).collect();
-    let left: Vec<_> = doctor
-        .holders
+    let holders = doctor.holder.map_or_else(Vec::new, |holder| holder.holders);
+    let left: Vec<_> = holders
         .iter()
         .filter(|holder| {
             !holder

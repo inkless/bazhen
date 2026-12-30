@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use bazhen::bazhen_protocol::daemon;
 use serde_json::{Value, json};
 
-use crate::support::fixtures::health;
+use crate::support::fixtures::{doctor, health};
 use crate::support::{FakeDaemon, Ran, Res, Running, Scene, cli_beside};
 
 const HEALTH: &str = "GET /v1/health";
@@ -46,13 +46,11 @@ impl Restart {
         it.has("fits", &fits(&json!({})))?;
         it.has("start", "bazhen is running at a page\n")?;
         answers(&it.scene.daemon, version);
+        let terminal = json!({ "terminalId": "term_1", "build": null, "protocol": ["1.2"] });
+        let holder = json!({ "binary": null, "build": null, "reason": "x", "holders": [terminal] });
         it.started(&json!(it.bin.join("bazhen-daemon")))
             .takes(None)?
-            .raw(
-                DOCTOR,
-                200,
-                r#"{"holders":[{"terminalId":"term_1","protocol":["1.2"]}]}"#,
-            )
+            .answer::<daemon::DoctorResponse>(DOCTOR, doctor(json!({ "holder": holder })))?
             .answer::<daemon::StopResponse>(STOP, json!({}))?;
         Ok(it)
     }
