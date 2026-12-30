@@ -111,9 +111,9 @@ class Programs {
     chmodSync(file, 0o755);
   }
 
-  /** The stand-in for `bazhen`, run by `interpreter`. */
-  readonly script = (interpreter = "/bin/sh") => `#!${interpreter}
-[ "$1" = --version ] && { echo "bazhen ${V}"; exit 0; }
+  /** The stand-in for `bazhen`, run by `interpreter`, which does the lines `first` before all else. */
+  readonly script = (interpreter = "/bin/sh", first = "") => `#!${interpreter}
+${first}[ "$1" = --version ] && { echo "bazhen ${V}"; exit 0; }
 [ "$1" = find ] && exec "${FINDS}" "$@"
 cd "${this.#plan}"
 echo "$0 $*" >> ran
@@ -454,10 +454,7 @@ test("starts one by the name it is found by, with the PATH of the person's termi
   // program goes by the name it was called by.
   programs.puts("node/its-node", '#!/bin/sh\nexec /bin/sh "$@"\n');
   const goesByItsName = '[ "${0##*/}" = bazhen ] || exit 1\n';
-  programs.puts(
-    "node/shim",
-    programs.script("/usr/bin/env its-node").replace("\n", `\n${goesByItsName}`),
-  );
+  programs.puts("node/shim", programs.script("/usr/bin/env its-node", goesByItsName));
   symlinkSync("shim", join(desktop.home, "node/bazhen"));
   programs.logsIn(`export PATH="${desktop.home}/node:$PATH"`);
   programs.come({ waits: true });
