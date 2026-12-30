@@ -25,17 +25,24 @@ interface FirstStartProps {
 
 /** What `action` does beyond the start, where it is the first through `launcher`. */
 export function FirstStart({ launcher, action, command = launcher.command }: FirstStartProps) {
+  // A start allows the launcher as it is, and with it what connecting runs.
+  const connects = launcher.connect !== undefined && command === launcher.command && (
+    <>
+      {" "}
+      Connect, when you press it, runs <CommandOf command={launcher.connect} />.
+    </>
+  );
   if (launcher.started !== "changed") {
     return (
       <>
-        {action} runs <CommandOf command={command} />.
+        {action} runs <CommandOf command={command} />.{connects}
       </>
     );
   }
   return (
     <>
       The launcher {launcher.name} has changed since you last started it. {action} now runs{" "}
-      <CommandOf command={command} />.
+      <CommandOf command={command} />.{connects}
     </>
   );
 }

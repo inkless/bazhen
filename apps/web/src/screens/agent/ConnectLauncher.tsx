@@ -30,7 +30,7 @@ function failureOfTry(now: Connecting, name: string): string | null {
   if (now.state === "refused") return failureOf(now.error);
   if (now.state !== "failed") return null;
   return now.why === null
-    ? "Bazhen no longer knows of it, as it was restarted. Connect again."
+    ? "Bazhen no longer knows of it: its launcher changed or Bazhen was restarted. Connect again."
     : `${name} isn't connected. ${now.why}`;
 }
 

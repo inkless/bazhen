@@ -786,7 +786,8 @@ fn opens_no_way_for_one_who_was_shown_another_launcher_or_where_none_is_named() 
     let before = digest().unwrap();
     let changed = runtime().block_on(f.agents.connect(&name(), &before));
     assert!(
-        matches!(changed, Err(AgentError::LauncherChanged(_))),
+        matches!(&changed, Err(AgentError::LauncherChanged(why))
+            if why.contains("` now, and `devbox up` to connect, which")),
         "{changed:?}"
     );
     let f = beside_devbox(&stub);

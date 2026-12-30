@@ -33,7 +33,8 @@ export function RemoteFields(props: RemoteFieldsProps) {
     return (
       <div className="start-agent-field start-agent-group start-agent-connect">
         <p className="start-agent-hint">
-          <FirstStart launcher={launcher} action="Look" /> That command is from your config.toml: it
+          <FirstStart launcher={launcher} action="Look" />{" "}
+          {launcher.connect === undefined ? "It is" : "Both are"} from your config.toml. Look only
           finds the opencode server on another computer, and starts nothing there.
         </p>
         <Button

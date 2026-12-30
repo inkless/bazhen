@@ -29,10 +29,13 @@ must:
   lines Bazhen shows
 
 Bazhen runs `connect` only when you press "Connect" or run `bazhen agents connect devbox`, never by
-itself and never for an agent, as it may start a computer. It has ten minutes. It must:
+itself and never for an agent, as it may start a computer. It is ended after ten
+minutes, and when Bazhen stops. It must:
 
 - open the way to the server, such as a forwarded port, starting the computer first where it is off,
   and end with 0 once `look` finds it
+- where the way is open already, end with 0 and change nothing: each agent there has a Connect
+- stand being run again while an earlier run still works, as after a restart of Bazhen
 - leave the way open when it ends, in a session of its own, as `ssh -f` or `setsid` make
 - end with an exit code other than 0 when it can't, with the reason on stderr
 
@@ -53,8 +56,8 @@ It takes opencode 2 from 2.5.1 on there, and the `opencode` on your `PATH` here 
 
 In the app, press "+ Agent" and choose the launcher under "Start with". "New session" asks for a
 repository there, a model and an effort, and "Existing session" lists those that are there. The
-first time, and again when its entry has changed, the form shows `look`'s command, and runs it only
-once you press "Look".
+first time, and again when its entry has changed, the form shows both commands, and runs `look`
+only once you press "Look".
 
 Where there is no way now, the form says that devbox isn't connected, and "Connect" opens the way. A
 computer that is off can take minutes to start: the form says for how long it has been connecting,

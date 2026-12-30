@@ -882,7 +882,11 @@ fn lists_the_sessions_on_a_launchers_own_computer_having_shown_what_that_runs() 
     );
     assert_eq!(
         (ran.code, ran.stdout, ran.stderr.as_str()),
-        (0, printed, "This runs devbox where.\n")
+        (
+            0,
+            printed,
+            "This runs devbox where. Connecting would run devbox up.\n"
+        )
     );
     let json = s.bazhen(&["agents", "sessions", "devbox", "--json"])?;
     assert_eq!(serde_json::from_str::<Value>(&json.stdout)?, listed);

@@ -357,20 +357,31 @@ fn listed_as(daemon: &Daemon, name: &LauncherName) -> Option<ListedLauncher> {
 /// runs, and at a terminal leaves them time to stop it: the daemon starts it even if they stop
 /// waiting. One that can't be used runs nothing, which the start itself will say.
 pub(crate) fn show_first(launcher: &ListedLauncher, out: &mut Out) {
-    show_first_of(launcher, &launcher.command, out);
+    let connects = launcher
+        .connect
+        .as_ref()
+        .map_or_else(String::new, |connect| {
+            format!(" Connecting would run {}.", printable(&typed(connect)))
+        });
+    show_first_of(launcher, &launcher.command, &connects, out);
 }
 
-/// The same of `command`, which is one of the launcher's.
-pub(crate) fn show_first_of(launcher: &ListedLauncher, command: &[String], out: &mut Out) {
+/// The same of `command`, which is one of the launcher's, and then `more`.
+pub(crate) fn show_first_of(
+    launcher: &ListedLauncher,
+    command: &[String],
+    more: &str,
+    out: &mut Out,
+) {
     if launcher.problem.is_some() {
         return;
     }
     let runs = printable(&typed(command));
     match launcher.started {
         LauncherStarted::Yes => return,
-        LauncherStarted::No => out.err(&format!("This runs {runs}.")),
+        LauncherStarted::No => out.err(&format!("This runs {runs}.{more}")),
         LauncherStarted::Changed => out.err(&format!(
-            "The launcher {} has changed since you last started it. It now runs {runs}.",
+            "The launcher {} has changed since you last started it. It now runs {runs}.{more}",
             launcher.name
         )),
     }

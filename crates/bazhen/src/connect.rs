@@ -44,7 +44,7 @@ pub(crate) fn connect(p: &Parsed, daemon: &Daemon, out: &mut Out) -> Step<String
              Connect where they start an agent through {name}, or to run bazhen agents connect {name}"
         )));
     }
-    show_first_of(&launcher, command, out);
+    show_first_of(&launcher, command, "", out);
     let path = format!("/v1/launchers/{name}/connect");
     let mut now: LauncherConnection =
         daemon.post(&path, &ConnectLauncherRequest { digest }, CALL)?;

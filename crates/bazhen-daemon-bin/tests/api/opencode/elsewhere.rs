@@ -416,7 +416,8 @@ fn opens_a_closed_way_for_a_person_alone_and_brings_the_agent_back() {
         let digest = there.digest()?;
         let list = format!("/v1/launchers/devbox/sessions?digest={digest}");
         let refused = there.daemon.call_within("GET", &list, None::<&()>, UP)?;
-        let refused: Value = refused.json()?;
+        // Its status is a refusal's, which `json` takes for a failure.
+        let refused: Value = serde_json::from_slice(&refused.body)?;
         let untouched = closed.exists();
         there
             .daemon

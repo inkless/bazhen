@@ -206,11 +206,11 @@ const COMMON = {
 describe("RemoteFields", () => {
   it("runs nothing of a launcher not started yet before Look, having shown its command", async () => {
     const { asked } = await pick({ launcher: devbox({ started: "no" }) });
-    const words = document.querySelector(".start-agent-connect")?.textContent;
+    const words = document.querySelector(".start-agent-connect p")?.textContent;
     const before = [asked().length, button("Start")?.disabled];
     await press("Look");
     expect([words, before, query(asked()[0])]).toEqual([
-      expect.stringContaining("Look runs devbox-where."),
+      "Look runs devbox-where. Connect, when you press it, runs devbox-up --wait. Both are from your config.toml. Look only finds the opencode server on another computer, and starts nothing there.",
       [0, true],
       ["/v1/launchers/devbox/sessions", { digest: DIGEST }],
     ]);

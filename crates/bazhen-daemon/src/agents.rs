@@ -624,8 +624,14 @@ fn check_launcher_shown(
     if read {
         return Ok(());
     }
+    let connects = through
+        .connect
+        .as_ref()
+        .map_or_else(String::new, |connect| {
+            format!(", and `{}` to connect", typed(connect))
+        });
     Err(AgentError::LauncherChanged(format!(
-        "nothing was started: the launcher {} runs `{}` now, which isn't what you were shown. \
+        "nothing was started: the launcher {} runs `{}` now{connects}, which isn't what you were shown. \
          Start it again if that should run",
         through.name,
         typed(&through.command)
@@ -636,6 +642,8 @@ fn check_launcher_shown(
 struct Through {
     name: LauncherName,
     command: Vec<String>,
+    /// What opens the way to its computer, once a person says so.
+    connect: Option<Vec<String>>,
     digest: String,
     /// The digest the start was asked with: what a person asking was shown.
     shown: Option<String>,
@@ -646,6 +654,7 @@ impl Through {
         Self {
             name: found.name.clone(),
             command: found.launcher.command.clone(),
+            connect: found.launcher.connect.clone(),
             digest: found.digest.clone(),
             shown: shown.map(str::to_owned),
         }

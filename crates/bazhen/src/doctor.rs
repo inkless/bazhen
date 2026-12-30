@@ -436,7 +436,7 @@ fn settings_lines(d: &DoctorResponse) -> Vec<String> {
     ]
 }
 
-/// Each launcher `config.toml` names with the command it runs, and why any can't be used.
+/// Each launcher `config.toml` names with the commands it runs, and why any can't be used.
 fn launcher_lines(listed: &LaunchersResponse) -> Vec<String> {
     let mut out = Vec::new();
     if let Some(problem) = &listed.problem {
@@ -445,7 +445,13 @@ fn launcher_lines(listed: &LaunchersResponse) -> Vec<String> {
     for launcher in &listed.launchers {
         let runs = launcher.harness.map_or_else(String::new, |harness| {
             let runs = printable(&typed(&launcher.command));
-            format!(" starts {} as {runs}", harness.as_str())
+            let connects = launcher
+                .connect
+                .as_ref()
+                .map_or_else(String::new, |connect| {
+                    format!(", connects as {}", printable(&typed(connect)))
+                });
+            format!(" starts {} as {runs}{connects}", harness.as_str())
         });
         out.push(format!("launcher {}:{runs}", launcher.name));
         if let Some(problem) = &launcher.problem {
