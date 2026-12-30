@@ -134,6 +134,7 @@ async function passesAxe(page: Page): Promise<void> {
 const FRAMED: ReadonlyMap<string, string> = new Map([
   ["file-in-the-notebook--html", "No script ran."],
   ["file-in-the-notebook--html-pictures", "As the page is now."],
+  ["file-in-the-notebook--html-charts", "That is all."],
   ["file-in-the-notebook--decisions", "A refused card empties the cart today."],
   ["file-in-the-notebook--decisions-for-anyone", "A refused card empties the cart today."],
   ["file-in-the-notebook--decisions-asked-about", "A refused card empties the cart today."],
@@ -198,7 +199,8 @@ function holds(id: string, scheme: Scheme, size: Size): void {
       }
       const words = FRAMED.get(id);
       if (words !== undefined) {
-        const framed = page.frameLocator("iframe");
+        // What draws a page's charts is a frame of the app's own beside it, which nobody sees.
+        const framed = page.frameLocator("iframe:not([hidden])");
         await expect(framed.getByText(words)).toBeVisible();
         await expect.soft(framed.locator("script"), "the frame's scripts").toHaveCount(0);
         // One for each of the app's marks, which holds a frame and nothing else, then the empty one.

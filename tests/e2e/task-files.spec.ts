@@ -1661,6 +1661,9 @@ const WAYS_TO_CLICK: readonly NonNullable<Parameters<Locator["click"]>[0]>[] = [
   { button: "middle" },
 ];
 
+/** The frame of a page with charts: what draws them is another, beside it, which nobody sees. */
+const FRAME = "iframe:not([hidden])";
+
 /** Pages that would load, run or open something of `url`, each with a `#go` to click. */
 const hostile = (url: string): Readonly<Record<string, string>> => ({
   "loads.html":
@@ -1717,7 +1720,7 @@ test("draws an HTML file that can run nothing, load nothing and take no one anyw
   context.on("page", (other) => opened.push(other));
   for (const path of Object.keys(files)) {
     await page.goto(appPage(`/tasks/${shortId}/files/${path}`));
-    const drawn = page.frameLocator("iframe");
+    const drawn = page.frameLocator(FRAME);
     await expect(drawn.locator("body")).toContainText("Drawn");
     await expect(page).toHaveURL(pageOf(shortId, path));
     const address = page.url();
@@ -1756,7 +1759,7 @@ test("draws the charts of an HTML file, and shows one that is pressed large, whi
       `<pre class="mermaid">flowchart LR\n A --> [B</pre>${TALL}`,
   });
   await page.goto(appPage(`/tasks/${shortId}/files/page.html`));
-  const drawn = page.frameLocator("iframe");
+  const drawn = page.frameLocator(FRAME);
   const chart = drawn.getByRole("link", { name: /^Show it large: Pie chart/ });
   await expect(drawn.locator("mark")).toHaveText("A --> [B");
   await chart.scrollIntoViewIfNeeded();
