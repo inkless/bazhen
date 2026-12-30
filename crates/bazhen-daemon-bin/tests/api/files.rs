@@ -443,7 +443,7 @@ fn keeps_a_file_pinned_over_a_restart_and_by_the_human_s_word_alone() {
     daemon.restart().unwrap();
     assert!(page.ends_with("/status.html"), "{page}");
     assert_eq!((by_human, by_agent.unwrap().status), (200, 403));
-    assert_eq!(list(&daemon).pinned, [page.clone()]);
+    assert_eq!(list(&daemon).pinned, std::slice::from_ref(&page));
 }
 
 #[test]
