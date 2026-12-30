@@ -103,7 +103,7 @@ const PARTS: Readonly<Record<PartOf, (preset: PresetDefinition | undefined) => [
       preset?.source === "user" ? "Your own preset" : "From Bazhen",
     ],
     folder: () => ["Its own folder", "As the preset names one"],
-    own: () => ["All agents", "Your own words, in AGENTS.md"],
+    own: () => ["All agents", "What you tell them, in AGENTS.md"],
   };
 
 /** What heads the part `of` a text, and says whose it is. */
@@ -154,8 +154,8 @@ function OwnPage({ own }: { readonly own: string }) {
   return (
     <>
       <Says>
-        Your own words for every agent but a Plain one, told after Bazhen&apos;s text and the
-        preset. Agents already running aren&apos;t told.
+        What you tell every agent but a Plain one, after Bazhen&apos;s text and the preset. Agents
+        already running aren&apos;t told.
       </Says>
       {isThere ? (
         <WhichFile name={name}>
@@ -164,7 +164,7 @@ function OwnPage({ own }: { readonly own: string }) {
         </WhichFile>
       ) : (
         <p className="starts-file">
-          There are none yet. Write them in <FilePath name={name} />, or ask an agent to.{" "}
+          Nothing yet. Write it in <FilePath name={name} />, or ask an agent to.{" "}
           <DocsLink page="presets.md">More in the docs</DocsLink>
         </p>
       )}

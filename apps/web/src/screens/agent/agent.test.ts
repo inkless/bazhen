@@ -20,9 +20,9 @@ describe("subtitleOf", () => {
     );
   });
 
-  it("gives an agent in no project by its directory, and one with no role as that", () => {
+  it("gives an agent in no project by its directory, and leaves a role out where it has none", () => {
     expect(subtitleOf(agentSummary({ preset: null, project: null, harness: "codex" }))).toBe(
-      "No preset · No project · /home/ada/src/lark · Codex",
+      "No project · /home/ada/src/lark · Codex",
     );
   });
 });

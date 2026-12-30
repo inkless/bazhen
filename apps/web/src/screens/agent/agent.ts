@@ -45,13 +45,14 @@ export function presetName(preset: string | null, told?: AgentToldResponse): str
   return told?.kind === "nothing" ? "Plain" : "No preset";
 }
 
-/** The head's second part: preset, project (or that there is none, and the directory), and harness
- * or launcher. */
-export function subtitleOf(agent: AgentSummary): string {
-  const place = agent.project === null ? ["No project", agent.cwd] : [agent.project];
-  return [presetName(agent.preset), ...place, agent.launcher ?? harnessName(agent.harness)].join(
-    " · ",
-  );
+/**
+ * The head's second part: its preset, as the list has it only where there is one, its project (or that
+ * there is none, and the directory), and its harness or launcher.
+ */
+export function subtitleOf({ preset, project, cwd, harness, launcher }: AgentSummary): string {
+  const as = preset === null ? [] : [presetName(preset)];
+  const place = project === null ? ["No project", cwd] : [project];
+  return [...as, ...place, launcher ?? harnessName(harness)].join(" · ");
 }
 
 /** Why an agent has no terminal to show, and what comes next. */

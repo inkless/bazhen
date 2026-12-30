@@ -124,7 +124,7 @@ describe("what agents start with", () => {
       [own],
       [
         [
-          "There are none yet. Write them in /home/ada/.config/bazhen/AGENTS.md, or ask an agent to. More in the docs",
+          "Nothing yet. Write it in /home/ada/.config/bazhen/AGENTS.md, or ask an agent to. More in the docs",
         ],
         [],
       ],

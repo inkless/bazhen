@@ -51,7 +51,7 @@ export function PresetList({ read }: Pick<ReturnType<typeof usePresets>, "read">
                 {read.files.includes("AGENTS.md") && <StatusChip tone="accent" label="Your file" />}
               </span>
               <span className="preset-list-description">
-                Your own words for every agent but a Plain one.
+                What you tell every agent but a Plain one.
               </span>
             </span>
             <PageLink to={{ name: "presets", show: { of: "own" } }} label="Read All agents">
