@@ -173,3 +173,51 @@ fn asks_of_pull_requests_alone_and_one_it_cant_read_fails_the_run_but_not_the_ot
     assert_eq!(github.asked()?, asked);
     Ok(())
 }
+
+#[test]
+fn a_merged_one_is_answered_as_it_was_given_and_isnt_asked_about() -> Res<()> {
+    let github = GitHub::new()?;
+    github.has(7, &json!({}))?;
+    let mut link = pull(7);
+    link["name"] = json!("the fix");
+    link["labels"] = json!([
+        {"text": "p1", "tone": "neutral"}, {"text": "merged", "tone": "positive"},
+    ]);
+    let ran = github.run(std::slice::from_ref(&link))?;
+    assert_eq!((ran.code, ran.stdout), (0, format!("{link}\n")));
+    assert_eq!(github.asked()?, [""; 0]);
+    Ok(())
+}
+
+#[test]
+fn a_closed_one_is_asked_about_and_labelled_anew_once_it_is_open_again() -> Res<()> {
+    let github = GitHub::new()?;
+    github.has(7, &json!({}))?;
+    let mut link = pull(7);
+    link["labels"] = json!([{"text": "closed", "tone": "neutral"}]);
+    let ran = github.run(&[link])?;
+    let labels = json!([{"text": "ready to merge", "tone": "attention"}]);
+    assert_eq!(
+        lines(&ran)?,
+        [json!({"id": "7", "name": "#7", "labels": labels})]
+    );
+    Ok(())
+}
+
+#[test]
+fn one_merged_since_it_was_labelled_is_asked_about_once() -> Res<()> {
+    let github = GitHub::new()?;
+    github.has(7, &json!({"state": "MERGED"}))?;
+    let mut link = pull(7);
+    link["labels"] = json!([{"text": "ready to merge", "tone": "attention"}]);
+    let merged = json!([{"text": "merged", "tone": "positive"}]);
+    for _ in 0..2 {
+        let ran = github.run(std::slice::from_ref(&link))?;
+        let said = lines(&ran)?;
+        let labels: Vec<_> = said.iter().map(|line| &line["labels"]).collect();
+        assert_eq!(labels, [&merged]);
+        link["labels"] = merged.clone();
+    }
+    assert_eq!(github.asked()?, [format!("{PULLS}/7")]);
+    Ok(())
+}
