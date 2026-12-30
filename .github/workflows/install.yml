@@ -47,17 +47,6 @@ jobs:
           - os: macos-26
             versions: two
     steps:
-      - name: A curl from snap, in a plain folder and in a hidden one (for one run)
-        if: matrix.os == 'ubuntu-24.04'
-        run: |
-          sudo snap install curl
-          for name in bazhen-try .bazhen-try; do
-            mkdir "$HOME/$name"
-            code=0
-            /snap/bin/curl -q --fail --silent --show-error --location \
-              --url https://github.com/robots.txt >"$HOME/$name/got" || code=$?
-            echo "$name: exit $code, $(wc -c <"$HOME/$name/got") bytes"
-          done
       - uses: actions/checkout@v7
         with:
           # The releases' tags, which the holder's protocol is held against.

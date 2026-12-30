@@ -161,8 +161,7 @@ main() {
   [ -n "$sum" ] ||
     fail "The release of Bazhen $version doesn't say what $folder.tar.gz has to be. Nothing was changed."
 
-  # In the home folder, as some systems run nothing from /tmp, or keep it small. Not a hidden one, which a curl
-  # installed by snap can't write to.
+  # In the home folder, as some systems run nothing from /tmp, or keep it small.
   work=
   trap '[ -z "$work" ] || rm -rf "$work"' EXIT
   trap 'exit 1' HUP INT PIPE TERM

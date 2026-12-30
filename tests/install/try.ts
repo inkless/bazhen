@@ -270,9 +270,13 @@ exec /usr/bin/curl -q --noproxy '*' --cacert '${cert}' ${to.join(" ")} "$@"`,
       });
     }
     if (typing === undefined) child.stdin.end(input);
+    let late: NodeJS.Timeout | undefined;
     const code = await new Promise<number | null>((resolve, reject) => {
       child.on("error", reject).on("close", resolve);
+      const tooLong = () => reject(new Error(`${argv.join(" ")} doesn't end. It said:\n${said}`));
+      late = setTimeout(tooLong, 180_000);
     });
+    clearTimeout(late);
     return { code, said: said.replaceAll("\r", "") };
   }
 
@@ -292,9 +296,15 @@ exec /usr/bin/curl -q --noproxy '*' --cacert '${cert}' ${to.join(" ")} "$@"`,
     const piped = join(this.at, "install.sh");
     writeFileSync(piped, script);
     const line = `cat '${piped}' | ${shell.join(" ")}`;
-    // Not `script`, which on a Mac refuses the socket that a child of Node's has for its stdin.
-    const terminal =
-      "import os, pty, sys; sys.exit(os.waitstatus_to_exitcode(pty.spawn(sys.argv[1:])) and 1)";
+    // Not `script`, which on a Mac refuses the socket that a child of Node's has for its stdin. A Mac's
+    // Python (3.9) sees the end only where reading fails, as it does on Linux; there it reads nothing.
+    const terminal = `
+import os, pty, sys
+def read(terminal):
+    data = os.read(terminal, 1024)
+    if not data: raise OSError
+    return data
+sys.exit(os.waitstatus_to_exitcode(pty.spawn(sys.argv[1:], read)) and 1)`;
     const argv = ["python3", "-c", terminal, "/bin/sh", "-c", line];
     const { code, said } = await this.runs(argv, "", { after, text });
     console.log(`$ install.sh, in a terminal   [${code}]\n${said.trimEnd()}`);
