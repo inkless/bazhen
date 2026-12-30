@@ -137,8 +137,8 @@ never starts a second agent.
 ## What only you can do
 
 An agent may launch, close, respawn, restart, relaunch and signal other agents, list shells, and make and
-change projects and worktrees. It may not open or close shells, run `bazhen install`, use `--force` or `--confirm-busy` when
-closing, follow events, or see with `bazhen spending` what agents spend. [How Bazhen tells an agent from you](who-is-calling.md).
+change projects and worktrees. It may not open or close shells, run `bazhen install`, use `--force` or
+`--confirm-busy` when closing, follow events, or see with `bazhen spending` what agents spend. [How Bazhen tells an agent from you](who-is-calling.md).
 
 ## Which Bazhen a command reaches
 
@@ -173,15 +173,6 @@ meanwhile, it says so and exits 0. Where [the service](service.md) is about to
 start a crashed Bazhen again, it waits up to 20 s for that one and stops it. It exits 1 and stops nothing
 where the service's file was deleted by hand, as agents and shells would end too.
 
-## Restarting
-
-`bazhen restart` stops the Bazhen that runs and starts it again, with the home, the port and the settings of
-its own that it was started with, whatever the terminal has. Agents and shells run on. Before it stops
-anything, it looks whether the installed version can start: with your config.toml, with the database, and
-with the terminals that are open. If it can't, it says why, stops nothing and exits 1. It refuses where
-another copy of Bazhen runs than the one you typed. Once the stop has begun it finishes by itself, also if
-the terminal closes. If no Bazhen runs, it starts one.
-
 **If Bazhen's files are deleted while it runs,** as by a cleanup of an old home under `/tmp`, `status` and
 `doctor` say `store: can't be read` and exit 1. `stop` still works, and the daemon still tells agents from
 you. What the store held is gone: the next start makes a new, empty one, which knows none of the terminals
@@ -189,3 +180,25 @@ still running. The same is said when another database was put in its place, and 
 one. A restart opens whatever is there, so put the right one back first. If it is an older copy, revoke
 again each device you revoked since. A store so damaged that the daemon can't tell you from an agent has
 it refuse every call, `stop` too, until its process is ended.
+
+## Restarting
+
+`bazhen restart` stops the Bazhen that runs and starts it again, with the home, the port and the settings of
+its own that it was started with, `HOME` among them, whatever the terminal has. Agents and shells run on. If
+no Bazhen runs, it starts one.
+
+It stops nothing, says why and exits 1 where
+
+- there is a mistake in your config.toml, or a file of the installed version is missing,
+- the installed version can't open the database, or go on with a terminal that is open,
+- another copy of Bazhen runs than the one you typed,
+- the terminal names another home than the one that runs, by `--home`, `BAZHEN_HOME` or a `HOME` of its own,
+  so that another data folder would be meant. It names both folders and says how to restart either.
+
+A Bazhen built before the command was there can't be restarted by it: it says so. That once, run
+`bazhen stop`, then `bazhen start`.
+
+Once the stop has begun it finishes by itself, also if the terminal closes or the ssh connection drops. Only
+where the system ends all that a login started, as systemd does with `KillUserProcesses=yes`, it may end in
+between: `bazhen start` then starts Bazhen. A Bazhen that takes over a minute to stop isn't followed by a new
+one, and `restart` says what to type.

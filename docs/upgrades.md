@@ -10,9 +10,9 @@ make build
 bazhen restart
 ```
 
-It first looks whether the new build can start with your settings and your database, and stops nothing if it
-can't. Agents and shells run on. A Bazhen page left open says that Bazhen was updated: press Reload there. If you
-use the desktop app, run `make desktop-app` again, close it and open it anew. Terminals already open keep
+It first looks whether your settings hold and the new build can open your database, and
+[stops nothing](command-line.md#restarting) if not. Agents and shells run on. A Bazhen page left open says
+that Bazhen was updated: press Reload there. If you use the desktop app, run `make desktop-app` again, close it and open it anew. Terminals already open keep
 the build they started on until they close.
 
 Where Bazhen is [a service](service.md), these commands go through it, and it
