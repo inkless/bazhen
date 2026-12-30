@@ -104,19 +104,17 @@ impl Restart {
         .collect()
     }
 
-    /// A runtime folder by which the socket is found where no `BAZHEN_HOME` is set, and the data by the
+    /// The environment of a terminal that names no home but the user's own, with `more`: the socket is
+    /// found by the runtime folder, which is `XDG_RUNTIME_DIR`, or a Mac's `TMPDIR`, and the data by the
     /// user's home directory.
-    fn runtime(&self) -> Res<String> {
+    fn env_of_the_user(&self, more: &[(&str, &str)]) -> Res<Vec<(String, String)>> {
         let runtime = self.scene.root.join("rt");
         fs::create_dir(&runtime)?;
         symlink(self.scene.home.join("run"), runtime.join("bazhen"))?;
-        Ok(runtime.display().to_string())
-    }
-
-    /// The environment of a terminal that names no home but the user's own, with `more`.
-    fn env_of_the_user(&self, more: &[(&str, &str)]) -> Vec<(String, String)> {
-        let env = self.env(more).into_iter();
-        env.filter(|(name, _)| name != "BAZHEN_HOME").collect()
+        let runtime = runtime.display().to_string();
+        let found = [("XDG_RUNTIME_DIR", runtime.as_str()), ("TMPDIR", &runtime)];
+        let env = self.env(&[&found[..], more].concat()).into_iter();
+        Ok(env.filter(|(name, _)| name != "BAZHEN_HOME").collect())
     }
 
     fn begin(&self) -> Res<Running> {
@@ -515,13 +513,8 @@ fn stops_nothing_where_the_terminal_names_another_data_folder() -> Res<()> {
              To restart the other: BAZHEN_SOCKET= BAZHEN_HOME=/srv/other bazhen restart\n"
         ))
     );
-    let runtime = it.runtime()?;
     it.started(&program, &json!({ "settings": { "HOME": ADA } }));
-    let env: Vec<_> = it
-        .env(&[("XDG_RUNTIME_DIR", &runtime), ("TMPDIR", &runtime)])
-        .into_iter()
-        .filter(|(name, _)| name != "BAZHEN_HOME")
-        .collect();
+    let env = it.env_of_the_user(&[])?;
     assert_eq!(
         it.begin_with(&["restart"], &env)?.ended()?,
         failed(&format!(
@@ -557,15 +550,10 @@ fn doesnt_take_a_home_directory_spelled_otherwise_for_another() -> Res<()> {
     let user = it.scene.root.display().to_string();
     let says = json!({ "names": ["HOME", "XDG_DATA_HOME"], "settings": { "HOME": user } });
     it.started(&program, &says);
-    let runtime = it.runtime()?;
     let link = it.scene.root.join("me");
     symlink(&it.scene.root, &link)?;
     let link = link.display().to_string();
-    let env = it.env_of_the_user(&[
-        ("HOME", &link),
-        ("XDG_RUNTIME_DIR", &runtime),
-        ("XDG_DATA_HOME", "/srv/other"),
-    ]);
+    let env = it.env_of_the_user(&[("HOME", &link), ("XDG_DATA_HOME", "/srv/other")])?;
     let mut run = it.begin_with(&["restart"], &env)?;
     it.stops_and_starts(&mut run, "0.1.0")?;
     assert_eq!(run.ended()?.code, 0);
@@ -599,8 +587,7 @@ fn beside_a_service(it: &Restart, data: Option<&str>) -> Res<(Vec<(String, Strin
     fs::write(&systemctl, "#!/bin/sh\necho ActiveState=inactive\n")?;
     fs::set_permissions(&systemctl, fs::Permissions::from_mode(0o755))?;
     let path = format!("{user}/bin:/usr/bin:/bin");
-    let runtime = it.runtime()?;
-    let mut env = it.env_of_the_user(&[("PATH", &path), ("XDG_RUNTIME_DIR", &runtime)]);
+    let mut env = it.env_of_the_user(&[("PATH", &path)])?;
     env.retain(|(name, _)| name != "BAZHEN_PORT");
     Ok((env, unit))
 }
