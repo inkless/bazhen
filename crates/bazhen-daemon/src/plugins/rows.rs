@@ -8,8 +8,8 @@ use bazhen_protocol::views::{
 use bazhen_store::{PluginChange, WholePlugin};
 
 use super::{Entry, Held, Known, Plugins};
-use crate::attention::printable;
 use crate::layer::PluginPart;
+use bazhen_core::text::printable;
 
 /// What of `now` isn't as in `confirmed`.
 fn changed(now: &WholePlugin, confirmed: &WholePlugin) -> Vec<PluginChanged> {

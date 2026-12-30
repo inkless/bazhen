@@ -58,12 +58,12 @@ use crate::approver::Card;
 use crate::callers::{Identity, Presented, identified, presented_by};
 use crate::channels::follow::shows_untracked;
 use crate::deny_after::Clock;
+use crate::idle::was_idle;
 use crate::layer::MemoryMoment;
 use crate::peer::{PeerRead, PeerSocket, root_of};
 use crate::readiness::{Reports, Sign, Signs, StatusLine};
 use crate::reminders::{self, Filled, Over};
 use crate::routes::{Shared, retry_soon};
-use crate::waits::judges::was_idle;
 use crate::writer::Writer;
 
 /// How long a hook that asks for the agent's owner, from a session the agent isn't on, waits for

@@ -6,7 +6,7 @@
 #[cfg(test)]
 mod path_id;
 
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 use axum::extract::DefaultBodyLimit;
 use axum::extract::rejection::QueryRejection;
@@ -27,7 +27,6 @@ use bazhen_protocol::daemon::{
 use bazhen_protocol::events::EVENT_FRAME_MAX_BYTES;
 use bazhen_protocol::remote::REMOTE_VERSION;
 use bazhen_store::{LayerReads, Reader, SnapshotError, SnapshotView};
-use tokio_util::sync::CancellationToken;
 
 use crate::accept::Held;
 use crate::agent_routes;
@@ -46,50 +45,10 @@ use crate::plugin_routes;
 use crate::shell_routes;
 use crate::shells::Shells;
 use crate::stays::Stays;
+pub(crate) use crate::stop::{Reason, Stop};
 use crate::terminal_routes;
 use crate::waits::On;
 use crate::writer::Writer;
-
-/// Why the daemon stopped, as its last line says.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Reason {
-    Sigterm,
-    Sigint,
-    Requested,
-}
-
-impl Reason {
-    pub(crate) fn as_str(self) -> &'static str {
-        match self {
-            Self::Sigterm => "SIGTERM",
-            Self::Sigint => "SIGINT",
-            Self::Requested => "requested",
-        }
-    }
-}
-
-/// A stop, from whichever asks first: a signal or `POST /v1/daemon/stop`.
-#[derive(Debug, Clone, Default)]
-pub(crate) struct Stop {
-    token: CancellationToken,
-    reason: Arc<OnceLock<Reason>>,
-}
-
-impl Stop {
-    pub(crate) fn now(&self, reason: Reason) {
-        // A later stop keeps the first one's reason.
-        let _ = self.reason.set(reason);
-        self.token.cancel();
-    }
-
-    pub(crate) fn token(&self) -> &CancellationToken {
-        &self.token
-    }
-
-    pub(crate) fn reason(&self) -> Option<Reason> {
-        self.reason.get().copied()
-    }
-}
 
 /// What every route shares.
 #[derive(Debug, Clone)]

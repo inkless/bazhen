@@ -13,10 +13,10 @@ use bazhen_store::{ConfirmedPlugin, WholePlugin};
 use super::folder::Plugin;
 use super::toml::Part;
 use super::{Held, Plugins, WontRun, aside};
-use crate::attention::printable;
 use crate::own_copy::{CopyFile, Meant, Ready};
 use crate::paired::NotPaired;
 use crate::writer::Writer;
+use bazhen_core::text::printable;
 
 /// Why a plugin wasn't offered, confirmed, stopped or run.
 #[derive(Debug, thiserror::Error)]

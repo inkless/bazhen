@@ -1,7 +1,6 @@
 //! The agents' git worktrees, listed and taken away (`/v1/worktrees`).
 
 use std::collections::HashMap;
-use std::path::Path;
 use std::sync::Arc;
 
 use axum::body::Bytes;
@@ -13,16 +12,14 @@ use bazhen_protocol::ids::AgentId;
 use bazhen_protocol::worktrees::{
     ListedWorktree, RemoveWorktreeRequest, RemoveWorktreeResponse, WorktreesResponse, WorktreesRoot,
 };
-use bazhen_store::InFolder;
-use bazhen_worktrees::{Error, Git, Main, Owner, Place, by_hand};
+use bazhen_worktrees::{Git, Main, Owner, Place, by_hand};
 use futures_util::{StreamExt as _, stream};
 
 use crate::agent_routes::{agents_of, refusal};
 use crate::agents::AgentError;
 use crate::callers::{Caller, caller_of};
-use crate::layer::OnCloses;
 use crate::routes::{PathId, Shared};
-use crate::worktrees::Worktrees;
+use crate::worktrees::{Worktrees, all, gone, held_by, owner_of, who_is_in};
 use crate::writer::Writer;
 
 /// How many worktrees the list has git look at at once.
@@ -160,83 +157,6 @@ async fn removed(
     Ok(answer)
 }
 
-/// Takes the worktree at `place` away, where no one is in it, answering what is gone.
-async fn gone(
-    store: &Writer,
-    worktrees: &Worktrees,
-    place: &Place,
-    forced: bool,
-) -> Result<String, Error> {
-    let owner = owner_of(place).await?;
-    let free = async {
-        let there = who_is_in(store, place).await;
-        let held = held_by(&there.map_err(|err| err.to_string())?);
-        if !held.is_empty() {
-            return Err(held.join("; "));
-        }
-        let unknown = worktrees.git().unknown_setting(&owner).await;
-        match unknown.map_err(|err| err.to_string())? {
-            Some(setting) => Err(by_hand(place, &owner, &setting)),
-            None => Ok(()),
-        }
-    };
-    worktrees.git().remove(place, &owner, forced, free).await
-}
-
-/// Takes each worktree away that the closed `agent` worked in, where what it was made for is
-/// finished and nothing would be lost. One that stays is for the list to tell of.
-pub(crate) async fn go_with(store: Writer, worktrees: Worktrees, closes: OnCloses, agent: AgentId) {
-    let places = all(worktrees.root()).await;
-    if places.is_empty() {
-        return;
-    }
-    let reads = store.clone();
-    let its = tokio::task::spawn_blocking(move || its_finished(&reads, &closes, &agent, places));
-    let places = match its.await {
-        Ok(Ok(places)) => places,
-        Ok(Err(err)) => {
-            return tracing::warn!("bazhen: a closed agent's worktrees aren't looked at: {err}");
-        }
-        Err(err) => {
-            let ended = crate::joined::ended(&err);
-            return tracing::warn!("bazhen: the look at a closed agent's worktrees {ended}");
-        }
-    };
-    for place in places {
-        match gone(&store, &worktrees, &place, false).await {
-            Ok(said) => tracing::info!("bazhen: {said}"),
-            Err(why) => tracing::info!("bazhen: {why}"),
-        }
-    }
-}
-
-/// Whether the worktree at `place` is one of those of the agent `name` launched in `cwd`.
-pub(crate) fn is_its(place: &Place, cwd: &str, name: Option<&str>) -> bool {
-    name == Some(&place.name) || Path::new(cwd).starts_with(place.all_of_its_name())
-}
-
-/// Those of `places` made for something finished that `agent` was named for or launched in one of.
-fn its_finished(
-    store: &Writer,
-    closes: &OnCloses,
-    agent: &AgentId,
-    mut places: Vec<Place>,
-) -> rusqlite::Result<Vec<Place>> {
-    let Some((cwd, name)) = store.reader()?.reads().agent_place(agent.as_str())? else {
-        return Ok(Vec::new());
-    };
-    places.retain(|place| is_its(place, &cwd, name.as_deref()));
-    let mut finished = HashMap::new();
-    for place in &places {
-        if !finished.contains_key(&place.name) {
-            let done = closes.finished(store, &place.name)?;
-            finished.insert(place.name.clone(), done);
-        }
-    }
-    places.retain(|place| finished.get(&place.name) == Some(&true));
-    Ok(places)
-}
-
 /// A worktree's repository with its main branch, or why git can't be asked of it.
 type Whose = Result<(Owner, Main), String>;
 
@@ -293,54 +213,17 @@ async fn looked_at(git: &Git, asked: Vec<(Place, Vec<String>, Whose)>) -> Vec<Li
     stream::iter(looks).buffered(AT_ONCE).collect().await
 }
 
-/// Every worktree there is.
-pub(crate) async fn all(root: String) -> Vec<Place> {
-    let read = tokio::task::spawn_blocking(move || Place::all(&root)).await;
-    read.unwrap_or_default()
-}
-
-async fn owner_of(place: &Place) -> Result<Owner, Error> {
-    let checkout = place.checkout();
-    let folder = checkout.clone();
-    let read = tokio::task::spawn_blocking(move || Owner::of(folder.as_ref())).await;
-    let read = read.unwrap_or_else(|err| Err(std::io::Error::other(err)));
-    read.map_err(|source| Error::Folder {
-        folder: checkout,
-        source,
-    })
-}
-
-/// Who is in any of the worktrees made for what `place` was, as an agent works in all of them
-/// wherever it was started.
-async fn who_is_in(store: &Writer, place: &Place) -> Result<InFolder, AgentError> {
-    let (folder, name) = (place.all_of_its_name(), place.name.clone());
-    Ok(store
-        .run(move |store| store.reads().who_is_in(&folder, &name))
-        .await??)
-}
-
-/// Who keeps a worktree from going, each to show.
-fn held_by(there: &InFolder) -> Vec<String> {
-    let agents = there
-        .agents
-        .iter()
-        .map(|name| format!("agent {name} isn't closed"));
-    let shells = there
-        .shells
-        .iter()
-        .map(|name| format!("shell {name} is open in it"));
-    agents.chain(shells).collect()
-}
-
 #[cfg(test)]
 pub(crate) mod tests {
     use bazhen_worktrees::real;
 
     use super::*;
     use crate::agents::tests::{Fixture, Setup, launched_in_worktree, request, setup_with};
-    use crate::layer::Layer;
+    use crate::layer::{Layer, OnCloses};
     use crate::testing::runtime;
+    use crate::worktrees::go_with;
     use crate::worktrees::held::{Slow, git, repository};
+    use std::path::Path;
 
     /// A daemon with an agent the human launched in the worktree LK-1 of `~/repo`.
     pub(crate) struct There {

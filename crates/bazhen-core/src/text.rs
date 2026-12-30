@@ -2,7 +2,7 @@
 //! request asks is made to fit.
 
 use bazhen_protocol::mail::ApprovalInput;
-use bazhen_protocol::text::trim;
+use bazhen_protocol::text::{trim, whole};
 
 /// `\p{Cc}` and `\p{Cf}` (as of Unicode 16): control characters, and those that only shape the
 /// text around them.
@@ -56,6 +56,34 @@ pub fn in_lines(text: &str) -> String {
         clean.push('\n');
     }
     trim(&clean).to_owned()
+}
+
+/// The most UTF-16 units an item for the human sums its news in.
+pub const SUMMARY_MAX: usize = 500;
+
+/// `text` as one line the inbox can show: each run of control and format characters, and of the
+/// line and paragraph separators, a space, trimmed, and cut short with an ellipsis past
+/// [`SUMMARY_MAX`]. TypeScript's `printable` kept the separators.
+#[must_use]
+pub fn printable(text: &str) -> String {
+    cut_short(&one_line(text))
+}
+
+/// `text` as [`printable`] has it, but in its lines, as the inbox shows what an agent asks: the end
+/// of each blank, and one of several empty ones kept.
+#[must_use]
+pub fn printable_lines(text: &str) -> String {
+    cut_short(&in_lines(text))
+}
+
+/// `clean` trimmed, and cut short with an ellipsis past [`SUMMARY_MAX`].
+fn cut_short(clean: &str) -> String {
+    let clean = trim(clean);
+    if clean.encode_utf16().count() > SUMMARY_MAX {
+        format!("{}…", whole(clean, SUMMARY_MAX - 1))
+    } else {
+        clean.to_owned()
+    }
 }
 
 /// `text` with each run of what [`one_line`] doesn't show a space.
@@ -199,5 +227,43 @@ mod tests {
     #[test]
     fn never_cuts_an_input_inside_a_character() {
         assert_eq!(fitted(&[&"é".repeat(40)], 33), (vec![(32, true)], true));
+    }
+
+    #[test]
+    fn sums_an_item_for_the_inbox_on_one_line_cut_short_whole() {
+        let long = format!("{}\u{1f600}z", "x".repeat(498));
+        assert_eq!(
+            [
+                printable("\u{ad}\u{200b} a\u{0}\u{7f}\u{2066}b \u{feff}"),
+                printable(&long),
+                printable(&"y".repeat(500)),
+                printable("one\u{2028}two\u{2029}three"),
+            ],
+            [
+                "a b".to_owned(),
+                format!("{}…", "x".repeat(498)),
+                "y".repeat(500),
+                "one two three".to_owned(),
+            ]
+        );
+    }
+
+    #[test]
+    fn keeps_the_lines_of_what_an_agent_asks_and_cuts_it_short_whole() {
+        let face = "\u{1f600}";
+        assert_eq!(
+            [
+                printable_lines("\n Ship it? \r\n\n\t\n\n- a\u{7}b\u{2028}c\n- \u{202e}d\n"),
+                printable_lines("\u{ad}\n\u{200b}"),
+                printable_lines(&format!("Ship?\n{}{face}z", "\u{8239}".repeat(492))),
+                printable_lines(&"y".repeat(500)),
+            ],
+            [
+                "Ship it?\n\n- a b c\n-  d".to_owned(),
+                String::new(),
+                format!("Ship?\n{}…", "\u{8239}".repeat(492)),
+                "y".repeat(500),
+            ]
+        );
     }
 }

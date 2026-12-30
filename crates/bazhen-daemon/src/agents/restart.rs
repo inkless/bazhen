@@ -46,7 +46,7 @@ use crate::launchers::Unfound;
 use crate::shells::RUNTIME;
 use crate::terminals::{Kind, NewTerminal, Recorded, Restart, TerminalError};
 use crate::tokens::Minted;
-use crate::waits::{Judged, Watching};
+use crate::watching::{Judged, Watching};
 
 /// What stopped a start once it was recorded requested.
 pub(super) enum Failed {

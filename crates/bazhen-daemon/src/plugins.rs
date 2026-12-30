@@ -21,7 +21,6 @@ use bazhen_store::ConfirmedPlugin;
 use tokio::sync::{Notify, oneshot};
 use tokio_util::sync::CancellationToken;
 
-use crate::attention::printable;
 use crate::config::{NamedPlugins, PROGRAMS_DO_NOTHING, under_home};
 use crate::env::Env;
 use crate::in_force::Live;
@@ -29,6 +28,7 @@ use crate::layer::PluginPart;
 use crate::nudge::Nudge;
 use crate::own_copy::Copies;
 use crate::writer::Writer;
+use bazhen_core::text::printable;
 pub(crate) use confirm::PluginError;
 use folder::{ABOUT, Plugin, fingerprint};
 use toml::{Part, parse};
