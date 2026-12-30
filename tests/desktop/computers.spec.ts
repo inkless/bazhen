@@ -5,6 +5,7 @@ import type { ElectronApplication, Locator, Page } from "@playwright/test";
 import {
   type Desktop,
   type Launcher,
+  ONCE,
   type StandIn,
   VERSION,
   boxes,
@@ -364,40 +365,42 @@ test("takes no link of the app's own from this computer's page either", async ({
   expect([page.url(), await openings(running), await running.opened()]).toEqual([at, [], []]);
 });
 
-test("opens it once Bazhen on this computer runs, and not after the person went on", async ({
-  desktop,
-}) => {
-  const { here, running } = await beside(desktop);
-  await add(running);
-  await otherPage(running);
-  await quit(running.app);
-  await desktop.stopDaemon();
+test(
+  "opens it once Bazhen on this computer runs, and not after the person went on",
+  ONCE,
+  async ({ desktop }) => {
+    const { here, running } = await beside(desktop);
+    await add(running);
+    await otherPage(running);
+    await quit(running.app);
+    await desktop.stopDaemon();
 
-  const second = await desktop.launch();
-  const tiles = await strip(second.app);
-  // By its host's name, as no Bazhen says another.
-  const [thisOne = ""] = await texts(tiles, "nav a span");
-  await press(tiles, thisOne);
-  const notice = await noticeOf(second.app, "Bazhen isn't running on this computer.");
-  const WAITS = "Computers are added and edited in its Settings.";
-  expect(await texts(notice, "p")).not.toContain(WAITS);
-  await press(tiles, "Add a computer");
-  // The notice is loaded anew to say so.
-  await expect.poll(() => texts(notice, "p").catch(() => [])).toContain(WAITS);
-  await press(tiles, "dev box");
-  await press(tiles, thisOne);
-  await desktop.daemon(here.origin);
-  await expect.poll(() => openings(second)).toEqual([]);
-  await second.page.waitForTimeout(300);
-  expect(await openings(second)).toEqual([]);
+    const second = await desktop.launch();
+    const tiles = await strip(second.app);
+    // By its host's name, as no Bazhen says another.
+    const [thisOne = ""] = await texts(tiles, "nav a span");
+    await press(tiles, thisOne);
+    const notice = await noticeOf(second.app, "Bazhen isn't running on this computer.");
+    const WAITS = "Computers are added and edited in its Settings.";
+    expect(await texts(notice, "p")).not.toContain(WAITS);
+    await press(tiles, "Add a computer");
+    // The notice is loaded anew to say so.
+    await expect.poll(() => texts(notice, "p").catch(() => [])).toContain(WAITS);
+    await press(tiles, "dev box");
+    await press(tiles, thisOne);
+    await desktop.daemon(here.origin);
+    await expect.poll(() => openings(second)).toEqual([]);
+    await second.page.waitForTimeout(300);
+    expect(await openings(second)).toEqual([]);
 
-  await desktop.stopDaemon();
-  // The page that was open stays for ten seconds.
-  await noticeOf(second.app, "Bazhen isn't running on this computer.", 20_000);
-  await press(tiles, "Add a computer");
-  await desktop.daemon(here.origin);
-  await expect.poll(() => openings(second)).toEqual([{ what: "add" }]);
-});
+    await desktop.stopDaemon();
+    // The page that was open stays for ten seconds.
+    await noticeOf(second.app, "Bazhen isn't running on this computer.", 20_000);
+    await press(tiles, "Add a computer");
+    await desktop.daemon(here.origin);
+    await expect.poll(() => openings(second)).toEqual([{ what: "add" }]);
+  },
+);
 
 test("says that Bazhen here is older where its page opens no dialog", async ({ desktop }) => {
   const { here, running } = await beside(desktop);
@@ -1135,36 +1138,38 @@ test("lets another computer's page start a worker of its own making, and none fr
   expect(refused).toEqual(["worker-src /shared.js", "worker-src /worker.js", true]);
 });
 
-test("ends the workers of another computer's page with the page, one it shares too", async ({
-  desktop,
-}) => {
-  const { running } = await beside(desktop);
-  await add(running);
-  const other = await otherPage(running);
-  const ticks = () =>
-    other.evaluate(
-      () =>
-        new Promise<number>((done) => {
-          let count = 0;
-          const channel = new BroadcastChannel("ticks");
-          channel.addEventListener("message", () => (count += 1));
-          setTimeout(() => {
-            channel.close();
-            done(count);
-          }, 2_000);
-        }),
-    );
-  await other.evaluate(() => {
-    const code = `const to = new BroadcastChannel("ticks"); setInterval(() => to.postMessage(1), 50);`;
-    const address = URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
-    // It asks to go on without its page, which Chromium allows and the app doesn't.
-    const options: object = { extendedLifetime: true };
-    return new SharedWorker(address, options).port.start();
-  });
-  expect(await ticks()).toBeGreaterThan(0);
-  await other.reload();
-  await expect.poll(ticks, { timeout: 15_000 }).toBe(0);
-});
+test(
+  "ends the workers of another computer's page with the page, one it shares too",
+  ONCE,
+  async ({ desktop }) => {
+    const { running } = await beside(desktop);
+    await add(running);
+    const other = await otherPage(running);
+    const ticks = () =>
+      other.evaluate(
+        () =>
+          new Promise<number>((done) => {
+            let count = 0;
+            const channel = new BroadcastChannel("ticks");
+            channel.addEventListener("message", () => (count += 1));
+            setTimeout(() => {
+              channel.close();
+              done(count);
+            }, 2_000);
+          }),
+      );
+    await other.evaluate(() => {
+      const code = `const to = new BroadcastChannel("ticks"); setInterval(() => to.postMessage(1), 50);`;
+      const address = URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
+      // It asks to go on without its page, which Chromium allows and the app doesn't.
+      const options: object = { extendedLifetime: true };
+      return new SharedWorker(address, options).port.start();
+    });
+    expect(await ticks()).toBeGreaterThan(0);
+    await other.reload();
+    await expect.poll(ticks, { timeout: 15_000 }).toBe(0);
+  },
+);
 
 test("tells two computers of one name apart in the strip", async ({ desktop }) => {
   const { running } = await beside(desktop, { name: "PC" });
@@ -1774,76 +1779,80 @@ test("loads an older page anew itself, and says what that page can't do", async 
     ]);
 });
 
-test("says that a page in an endless loop doesn't answer, and has it back once opened again", async ({
-  desktop,
-}) => {
-  const { here, there, running } = await beside(desktop);
-  const { app } = running;
-  await add(running);
-  const said = await boxes(app);
-  const stuck = async (page: Page, name: string, server: StandIn) => {
-    await expect.poll(() => isSeen(running, page)).toBe(true);
-    await page.evaluate(() => {
-      setTimeout(() => {
-        for (;;);
+test(
+  "says that a page in an endless loop doesn't answer, and has it back once opened again",
+  ONCE,
+  async ({ desktop }) => {
+    const { here, there, running } = await beside(desktop);
+    const { app } = running;
+    await add(running);
+    const said = await boxes(app);
+    const stuck = async (page: Page, name: string, server: StandIn) => {
+      await expect.poll(() => isSeen(running, page)).toBe(true);
+      await page.evaluate(() => {
+        setTimeout(() => {
+          for (;;);
+        });
       });
+      const before = loads(server);
+      const saidBefore = (await said()).length;
+      await pick(app, "config.reload");
+      await expect
+        .poll(async () => (await said()).slice(saidBefore), { timeout: 10_000 })
+        .toEqual([
+          `The page of ${name} doesn't answer. config.toml wasn't reloaded. If it stays so, quit Bazhen and open it again. Agents and terminals run on.`,
+        ]);
+      // The app asks for the page anew, which a page that is only slow comes back by. The loop stays.
+      await pick(app, "page.reload");
+      await expect.poll(() => loads(server), { timeout: 10_000 }).toBe(before + 1);
+    };
+    await stuck(await otherPage(running), "dev box", there);
+    await press(await strip(app), "PC");
+    await stuck(running.page, "PC", here);
+
+    const closed = app.waitForEvent("close");
+    await app.evaluate(({ BaseWindow }) => {
+      setTimeout(() => BaseWindow.getAllWindows()[0]?.close());
     });
-    const before = loads(server);
-    const saidBefore = (await said()).length;
+    await closed;
+    // Not by its address: the first view of an app that knows two computers may be the strip.
+    const second = await desktop.launch();
+    await press(await strip(second.app), "PC");
+    const back = await homePage(second);
+    await expect.poll(() => isSeen(second, back)).toBe(true);
+    expect(await texts(back, "h1")).toEqual(["Stand-in"]);
+  },
+);
+
+test(
+  "tries again what a notice says, and reloads no config.toml behind it",
+  ONCE,
+  async ({ desktop }) => {
+    const here = await serve();
+    const { app, page } = await desktop.launch();
+    await noticeOf(app, "Bazhen isn't running on this computer.");
+    const said = await boxes(app);
+    await pick(app, "settings");
     await pick(app, "config.reload");
     await expect
-      .poll(async () => (await said()).slice(saidBefore), { timeout: 10_000 })
-      .toEqual([
-        `The page of ${name} doesn't answer. config.toml wasn't reloaded. If it stays so, quit Bazhen and open it again. Agents and terminals run on.`,
-      ]);
-    // The app asks for the page anew, which a page that is only slow comes back by. The loop stays.
-    await pick(app, "page.reload");
-    await expect.poll(() => loads(server), { timeout: 10_000 }).toBe(before + 1);
-  };
-  await stuck(await otherPage(running), "dev box", there);
-  await press(await strip(app), "PC");
-  await stuck(running.page, "PC", here);
+      .poll(said)
+      .toEqual(["Bazhen isn't running on this computer. config.toml wasn't reloaded."]);
 
-  const closed = app.waitForEvent("close");
-  await app.evaluate(({ BaseWindow }) => {
-    setTimeout(() => BaseWindow.getAllWindows()[0]?.close());
-  });
-  await closed;
-  // Not by its address: the first view of an app that knows two computers may be the strip.
-  const second = await desktop.launch();
-  await press(await strip(second.app), "PC");
-  const back = await homePage(second);
-  await expect.poll(() => isSeen(second, back)).toBe(true);
-  expect(await texts(back, "h1")).toEqual(["Stand-in"]);
-});
-
-test("tries again what a notice says, and reloads no config.toml behind it", async ({
-  desktop,
-}) => {
-  const here = await serve();
-  const { app, page } = await desktop.launch();
-  await noticeOf(app, "Bazhen isn't running on this computer.");
-  const said = await boxes(app);
-  await pick(app, "settings");
-  await pick(app, "config.reload");
-  await expect
-    .poll(said)
-    .toEqual(["Bazhen isn't running on this computer. config.toml wasn't reloaded."]);
-
-  // Without the look it takes every two seconds, only the menu has it look.
-  await app.evaluate(() => {
-    const { setTimeout: later } = globalThis;
-    Object.assign(globalThis, {
-      setTimeout: (run: () => void, ms?: number) => (ms === 2_000 ? null : later(run, ms)),
+    // Without the look it takes every two seconds, only the menu has it look.
+    await app.evaluate(() => {
+      const { setTimeout: later } = globalThis;
+      Object.assign(globalThis, {
+        setTimeout: (run: () => void, ms?: number) => (ms === 2_000 ? null : later(run, ms)),
+      });
     });
-  });
-  await page.waitForTimeout(2_500);
-  await desktop.daemon(here.origin);
-  await page.waitForTimeout(2_500);
-  expect(loads(here)).toBe(0);
-  await pick(app, "page.reload");
-  await expect.poll(() => loads(here)).toBe(1);
-});
+    await page.waitForTimeout(2_500);
+    await desktop.daemon(here.origin);
+    await page.waitForTimeout(2_500);
+    expect(loads(here)).toBe(0);
+    await pick(app, "page.reload");
+    await expect.poll(() => loads(here)).toBe(1);
+  },
+);
 
 test("opens Bazhen's own Settings at config.toml from the menu, and loads its page anew", async ({
   desktop,

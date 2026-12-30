@@ -1,7 +1,16 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Locator } from "@playwright/test";
-import { type Desktop, type StandIn, VERSION, expect, quit, standIn, test } from "./desktop.ts";
+import {
+  type Desktop,
+  ONCE,
+  type StandIn,
+  VERSION,
+  expect,
+  quit,
+  standIn,
+  test,
+} from "./desktop.ts";
 
 const servers: StandIn[] = [];
 const serve = async (options?: Parameters<typeof standIn>[0]) => {
@@ -546,7 +555,7 @@ test("opens whole on the screen there is when its own is gone or was larger", as
   }
 });
 
-test("opens as it first did when what it kept can't be read", async ({ desktop }) => {
+test("opens as it first did when what it kept can't be read", ONCE, async ({ desktop }) => {
   for (const damaged of ["{ not JSON", '{"windowStates":{"bazhen":{"left":"far"}}}']) {
     const first = await desktop.launch();
     await place(first);
@@ -629,15 +638,19 @@ test("says when Bazhen isn't running, and opens it once it is", async ({ desktop
   expect(await page.evaluate(() => history.length)).toBe(1);
 });
 
-test("opens nothing that answers on Bazhen's usual port but isn't it", async ({ desktop }) => {
-  const other = await serve({ port: 6226 });
-  const { page } = await desktop.launch();
-  await expect(page.getByRole("heading", { name: ABSENT })).toBeVisible();
-  // Time for the app to look twice more.
-  await page.waitForTimeout(5_000);
-  await expect(page.getByRole("heading", { name: ABSENT })).toBeVisible();
-  expect(other.asked).toEqual([]);
-});
+test(
+  "opens nothing that answers on Bazhen's usual port but isn't it",
+  ONCE,
+  async ({ desktop }) => {
+    const other = await serve({ port: 6226 });
+    const { page } = await desktop.launch();
+    await expect(page.getByRole("heading", { name: ABSENT })).toBeVisible();
+    // Time for the app to look twice more.
+    await page.waitForTimeout(5_000);
+    await expect(page.getByRole("heading", { name: ABSENT })).toBeVisible();
+    expect(other.asked).toEqual([]);
+  },
+);
 
 test("goes along when Bazhen comes back on another port, to where it was", async ({ desktop }) => {
   const [before, after] = [await serve(), await serve()];
@@ -649,7 +662,7 @@ test("goes along when Bazhen comes back on another port, to where it was", async
   await expect(page).toHaveURL(`${after.origin}/tasks?of=me`);
 });
 
-test("takes the page away once Bazhen stays gone", async ({ desktop }) => {
+test("takes the page away once Bazhen stays gone", ONCE, async ({ desktop }) => {
   const { origin } = await serve();
   const { page } = await desktop.launch(origin);
   await expect(page.getByRole("heading", { name: "Stand-in" })).toBeVisible();
@@ -682,56 +695,58 @@ test("opens a Bazhen one version newer, and says that the app is older once one 
   await expect(page.getByRole("heading", standing)).toBeVisible();
 });
 
-test("opens a page again that stopped, and lets the notice stand when it stops again", async ({
-  desktop,
-}) => {
-  const { origin } = await serve();
-  const { app, page } = await desktop.launch(origin);
-  await expect(page.getByRole("heading", { name: "Stand-in" })).toBeVisible();
-  // Told by main, as a page whose process is ending answers only once it has ended.
-  await app.evaluate(({ webContents }) => {
-    globalThis.went = [];
-    globalThis.ended = 0;
-    const shown = webContents.fromId(1);
-    shown?.on("did-navigate", (_event, url) => {
-      globalThis.went.push(decodeURIComponent(url));
+test(
+  "opens a page again that stopped, and lets the notice stand when it stops again",
+  ONCE,
+  async ({ desktop }) => {
+    const { origin } = await serve();
+    const { app, page } = await desktop.launch(origin);
+    await expect(page.getByRole("heading", { name: "Stand-in" })).toBeVisible();
+    // Told by main, as a page whose process is ending answers only once it has ended.
+    await app.evaluate(({ webContents }) => {
+      globalThis.went = [];
+      globalThis.ended = 0;
+      const shown = webContents.fromId(1);
+      shown?.on("did-navigate", (_event, url) => {
+        globalThis.went.push(decodeURIComponent(url));
+      });
+      shown?.on("render-process-gone", () => {
+        globalThis.ended += 1;
+      });
     });
-    shown?.on("render-process-gone", () => {
-      globalThis.ended += 1;
-    });
-  });
-  /** Where the window went last: a notice by its heading, a page by its address. */
-  const last = async () => {
-    const shown = (await app.evaluate(() => globalThis.went)).at(-1) ?? "nowhere";
-    return /<h1>(.*)<\/h1>/.exec(shown)?.[1] ?? shown;
-  };
-  const ended = () => app.evaluate(() => globalThis.ended);
-  // Chromium's own page for this: the process exits. A crash waits on the system's crash handler.
-  const kill = () =>
-    app.evaluate(({ webContents }) => {
-      webContents
-        .getAllWebContents()[0]
-        ?.loadURL("chrome://kill")
-        .catch(() => undefined);
-    });
-  // Again if the process didn't end: one sent just as the page came once never reached its process,
-  // on GitHub, and why isn't known. One sent as another load takes the page's place gets lost too.
-  // Not soon, or one that was only slow would be followed by one for the page opened again.
-  const stop = async () => {
-    const before = await ended();
-    await expect(async () => {
-      await kill();
-      await expect.poll(ended, { timeout: 5_000 }).toBeGreaterThan(before);
-    }).toPass({ timeout: 20_000 });
-  };
-  await stop();
-  await expect.poll(last).toBe(`${origin}/`);
-  await stop();
-  await expect.poll(last).toBe("Bazhen's page keeps stopping.");
-  // Time for the app to look twice more.
-  await new Promise((resolve) => setTimeout(resolve, 5_000));
-  expect(await last()).toBe("Bazhen's page keeps stopping.");
-});
+    /** Where the window went last: a notice by its heading, a page by its address. */
+    const last = async () => {
+      const shown = (await app.evaluate(() => globalThis.went)).at(-1) ?? "nowhere";
+      return /<h1>(.*)<\/h1>/.exec(shown)?.[1] ?? shown;
+    };
+    const ended = () => app.evaluate(() => globalThis.ended);
+    // Chromium's own page for this: the process exits. A crash waits on the system's crash handler.
+    const kill = () =>
+      app.evaluate(({ webContents }) => {
+        webContents
+          .getAllWebContents()[0]
+          ?.loadURL("chrome://kill")
+          .catch(() => undefined);
+      });
+    // Again if the process didn't end: one sent just as the page came once never reached its process,
+    // on GitHub, and why isn't known. One sent as another load takes the page's place gets lost too.
+    // Not soon, or one that was only slow would be followed by one for the page opened again.
+    const stop = async () => {
+      const before = await ended();
+      await expect(async () => {
+        await kill();
+        await expect.poll(ended, { timeout: 5_000 }).toBeGreaterThan(before);
+      }).toPass({ timeout: 20_000 });
+    };
+    await stop();
+    await expect.poll(last).toBe(`${origin}/`);
+    await stop();
+    await expect.poll(last).toBe("Bazhen's page keeps stopping.");
+    // Time for the app to look twice more.
+    await new Promise((resolve) => setTimeout(resolve, 5_000));
+    expect(await last()).toBe("Bazhen's page keeps stopping.");
+  },
+);
 
 test("brings the running window up when it is started again", async ({ desktop }) => {
   const { origin } = await serve();

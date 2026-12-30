@@ -46,6 +46,12 @@ export interface DesktopOptions {
   session: "x11" | "wayland";
 }
 
+/**
+ * For a test of what the app does with its pages and with Bazhen, whatever draws its window: it takes
+ * its time, and runs on X11 alone.
+ */
+export const ONCE = { tag: "@once" };
+
 /** Which daemon this computer's is. */
 export const HOME_ID = `host_${"0".repeat(32)}`;
 
