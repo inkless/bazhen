@@ -137,9 +137,9 @@ never starts a second agent.
 ## What only you can do
 
 An agent may launch, close, respawn, restart, relaunch and signal other agents, list shells, and make
-and change projects and worktrees. It may not open or close shells, run `bazhen install`, use `--force`
-or `--confirm-busy` when closing, follow events, or see with `bazhen spending` what agents spend. [How
-Bazhen tells an agent from you](who-is-calling.md).
+and change projects and worktrees. It may not open or close shells, run `bazhen install` or
+`bazhen update`, use `--force` or `--confirm-busy` when closing, follow events, or see with `bazhen spending`
+what agents spend. [How Bazhen tells an agent from you](who-is-calling.md).
 
 ## Which Bazhen a command reaches
 
@@ -181,6 +181,35 @@ still running. The same is said when another database was put in its place, and 
 one. A restart opens whatever is there, so put the right one back first. If it is an older copy, revoke
 again each device you revoked since. A store so damaged that the daemon can't tell you from an agent has
 it refuse every call, `stop` too, until its process is ended.
+
+## Updating
+
+`bazhen update` looks for a newer Bazhen, gets it, and asks before it restarts Bazhen. Agents and shells run
+on. `--yes` answers the question. Only a person can run it, not an agent.
+
+What it does goes by who installed Bazhen:
+
+| Installed by                                             | `bazhen update`                                                                                                                   |
+| -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `bazhen install`, or the desktop app                     | downloads the release from GitHub with `curl`, checks it against the release's checksums, and puts it beside the version you have |
+| Homebrew, npm or Cargo                                   | shows their command and runs it, then restarts Bazhen                                                                             |
+| nobody, as in a build from source or an unpacked archive | says what to do instead                                                                                                           |
+
+Before anything stops, the new version's own program is asked whether it can start with your settings, open
+the database, and go on with each open terminal. If not, it says so and nothing changes. Where terminals
+would be lost it asks once more, and `--yes` doesn't answer that. If the new version changes the database, it
+says so, and how big that is: it makes a copy first.
+
+**If the new version doesn't start, the old one runs again.** If the new one had changed the database
+already, the copy from before is put back, and the changed one stays beside it. `update` names that file.
+It never ends a process by force: a new version that neither answers nor ends is waited for. After two
+minutes `update` says so and leaves the rest to itself, and `bazhen status` says how it ended.
+
+As with a restart, it finishes by itself once the stop has begun, also if the terminal closes. If Bazhen
+doesn't run, the new version is put in place and nothing is started. If you have several homes with one
+install, only the Bazhen of this terminal is restarted; the others take the new version up at their own next
+restart. If another version is installed than runs, as after `brew upgrade` by hand, `update` offers the
+restart into that first.
 
 ## Restarting
 

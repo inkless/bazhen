@@ -2,7 +2,13 @@
 
 ## Update
 
-In the folder you built Bazhen in:
+`bazhen update` [gets the newest Bazhen, asks, and restarts into it](command-line.md#updating). Agents and
+shells run on. If the new version doesn't start, the one you had runs again, with its database. Where a
+service keeps starting a new version that ends each time, that takes up to two minutes. While it restarts,
+leave Bazhen alone: a `bazhen stop` or `bazhen restart` from elsewhere in the new version's first seconds
+counts as if it had crashed, and the update goes back.
+
+If you built Bazhen from its source, do this in that folder instead:
 
 ```sh
 git pull
@@ -25,6 +31,19 @@ If the new build changes the database, it first saves a copy beside it,
 nothing and refuses to start, saying why. An upgrade that fails is undone whole. With a big database
 `bazhen restart` may stop waiting after two minutes; `bazhen status` says when the daemon answers.
 
+Where `bazhen update` had to go back from a version that had changed the database, that version's database
+stays beside the one in use, as `bazhen-set-aside-<UTC time>.db`. Bazhen never deletes it. Delete it once you
+miss nothing.
+
+If the way back can't be finished, as on a full disk, it says why, and Bazhen stays stopped. If the computer
+went off in the middle of it, `bazhen start` may refuse to open the database. Either way nothing is lost:
+put right what it names and run `bazhen start`, or [go back by hand](#go-back-to-an-older-build).
+
+`bazhen update` holds off only the Bazhen it installed. Two homes (`BAZHEN_HOME`) on one install change
+version together, at the next start of each, and going back looks after the database of the one you updated.
+Another install on the same data folder, such as one built from source, isn't held off: don't start it
+during an update.
+
 It keeps the last three copies, each about as big as the database, and an upgrade needs room for one more
 and for its own changes. A copy also holds what was since erased from the database, so if something must be
 gone, delete the copies too, and `bazhen-before-upgrade.partial` if it is there.
@@ -44,6 +63,9 @@ and [what to do then](#then) holds here too.
 
 ## Go back to an older build
 
+`bazhen update` does this by itself where the new version doesn't start. By hand it is needed where that
+version ran and you want the older one all the same, or where the way back was cut short.
+
 An older build may refuse to open a database that a newer one changed. You then put the copy from before
 the upgrade in place, and **lose everything Bazhen recorded since.**
 
@@ -55,7 +77,16 @@ the pid that `bazhen doctor` prints: the older build may be unable to say it.
    behind.
 3. Copy the copy to `bazhen.db`. The older build names the newest one it can open when it refuses to start.
    One too old to name any needs the newest from before the upgrade.
-4. Start the older build.
+4. Have the older build be the one that is installed. Where `bazhen install`, `bazhen update` or the desktop
+   app put it there, turn the link, here to 0.1.0; a start of any version there runs the one it leads to:
+
+   ```sh
+   ln -sfn 0.1.0 ~/.local/share/bazhen-versions/current
+   ```
+
+   If you built it from source, build the older one; if a package manager installed it, have that install it.
+
+5. Start it: `bazhen start`.
 
 ### Then
 
@@ -121,3 +152,22 @@ so the names are always these, here for 0.3.0:
   in the install too.
 - A folder in it, a link or any other name has the older Bazhen refuse the whole archive, and so has
   anything after its one gzip stream.
+
+## What one version asks of another
+
+An update has two versions work together, and either may be the older one. So from 0.1.0 on this stays as it
+is, and what is new comes beside it:
+
+- Each version's folder in `~/.local/share/bazhen-versions` has the daemon's program as `bazhen-daemon`, and
+  the link `current` leads to the folder of the one in use.
+- **A start gives way to the installed version.** Once a daemon in such a folder has its locks, and before it
+  opens the database, it looks where the link leads. If that is another version, it becomes that one's
+  `bazhen-daemon`, as the same process, with the same arguments and `--instead` after them. One that was
+  started with `--instead` never does so again.
+- What it hands over: the arguments, `--session` among them, and its environment, with the record of the start
+  in `BAZHEN_CAPTURE`.
+- `bazhen-daemon fits` prints a line of JSON: its `version`, the `holder` protocols it speaks, and what the
+  `database` is to it: `new`, `opens`, `changes` or `tooNew`.
+- `bazhen-daemon put-back [<copy>]` puts that copy in the database's place if it can't open the database. It
+  prints a line of JSON with `aside`, where the other is then, or `null` where nothing had to move. It ends
+  with 75 where another Bazhen has the locks.
