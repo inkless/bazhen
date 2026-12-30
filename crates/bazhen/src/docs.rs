@@ -158,7 +158,7 @@ const GROUPS: [(&str, &[Page]); 5] = [
 ];
 
 /// What Bazhen tells agents, by the path that a file taking its place has in the config folder.
-const TOLD: [(&str, &str); 8] = [
+const TOLD: [(&str, &str); 9] = [
     (
         "presets/lead.md",
         include_str!("../../bazhen-work-config/config/presets/lead.md"),
@@ -178,6 +178,10 @@ const TOLD: [(&str, &str); 8] = [
     (
         "prompts/preset.md",
         include_str!("../../bazhen-work-config/config/prompts/preset.md"),
+    ),
+    (
+        "prompts/plain.md",
+        include_str!("../../bazhen-work-config/config/prompts/plain.md"),
     ),
     (
         "prompts/approver.md",

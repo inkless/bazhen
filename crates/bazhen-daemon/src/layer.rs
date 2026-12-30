@@ -985,7 +985,13 @@ fn made(of: FolderOf, served: &Path, project: &str, below: &Path) -> std::io::Re
 /// restart, given its labels, which the core reads nothing of: so one the layer labelled with a
 /// preset is told that preset's words again, as it was at its launch.
 #[derive(Clone)]
-pub struct Told(Arc<ToldWords>);
+pub struct Told {
+    words: Arc<ToldWords>,
+    plain: Arc<PlainWords>,
+}
+
+/// The words of a Plain agent.
+type PlainWords = dyn Fn() -> Prompt + Send + Sync;
 
 /// The words, given an agent's labels.
 type ToldWords = dyn Fn(&BTreeMap<LabelWord, LabelWord>) -> ToldNow + Send + Sync;
@@ -1012,7 +1018,19 @@ impl Told {
     pub fn new<N: Into<ToldNow>>(
         now: impl Fn(&BTreeMap<LabelWord, LabelWord>) -> N + Send + Sync + 'static,
     ) -> Self {
-        Self(Arc::new(move |labels| now(labels).into()))
+        Self {
+            words: Arc::new(move |labels| now(labels).into()),
+            plain: Arc::new(Prompt::default),
+        }
+    }
+
+    /// The same, a Plain agent told `now`'s words in place of nothing.
+    #[must_use]
+    pub fn and_plain(self, now: impl Fn() -> Prompt + Send + Sync + 'static) -> Self {
+        Self {
+            plain: Arc::new(now),
+            ..self
+        }
     }
 
     /// Nothing, for a daemon no layer words it for.
@@ -1023,7 +1041,13 @@ impl Told {
     /// The words in force now, for an agent labelled `labels`.
     #[must_use]
     pub fn now(&self, labels: &BTreeMap<LabelWord, LabelWord>) -> ToldNow {
-        (self.0)(labels)
+        (self.words)(labels)
+    }
+
+    /// What a Plain agent launched now is told.
+    #[must_use]
+    pub fn plain_now(&self) -> Prompt {
+        (self.plain)()
     }
 }
 

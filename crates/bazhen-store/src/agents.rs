@@ -476,7 +476,8 @@ impl Reads<'_> {
         )
     }
 
-    /// Whether `agent_id` was told Bazhen's words: all but one launched with none of them.
+    /// Whether `agent_id` was told Bazhen's words for agents at work: all but a Plain one, which is
+    /// told a few others at most, and one on another computer.
     ///
     /// # Errors
     ///
@@ -783,12 +784,13 @@ impl Writer<'_> {
         Ok(())
     }
 
-    /// Records that `agent_id`, its prompt kept, was told none of Bazhen's words at its launch.
+    /// Records that `agent_id`, its prompt kept, was told none of Bazhen's words for agents at work
+    /// at its launch.
     ///
     /// # Errors
     ///
     /// `SQLite`'s.
-    pub fn told_nothing(&self, agent_id: &str) -> rusqlite::Result<()> {
+    pub fn told_no_words(&self, agent_id: &str) -> rusqlite::Result<()> {
         self.connection().execute(
             "UPDATE agent_prompts SET told = 0 WHERE agent_id = ?",
             [agent_id],

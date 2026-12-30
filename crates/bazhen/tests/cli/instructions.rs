@@ -64,13 +64,14 @@ fn word(text: &str) -> (&str, &str) {
     text.split_at(end)
 }
 
-/// The arguments of the command line `text` begins with, up to where its sentence goes on.
+/// The arguments of the command line `text` begins with, up to where its sentence goes on, or to
+/// the backtick that closes it.
 fn arguments(text: &str) -> Vec<String> {
     let mut args = Vec::new();
     let mut rest = text;
     loop {
         let (raw, after) = word(rest.trim_start());
-        let bare = raw.trim_end_matches(['.', ',', ':', ';', ')']);
+        let bare = raw.trim_end_matches(['.', ',', ':', ';', ')', '`']);
         let given = args.len() < 2
             || bare.starts_with(['<', '"'])
             || bare.starts_with("--")

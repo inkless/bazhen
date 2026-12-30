@@ -8,6 +8,7 @@
         "shared",
         "preset",
         "folder",
+        "plain",
         "own",
         "worktree"
       ],

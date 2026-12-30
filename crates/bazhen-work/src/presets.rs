@@ -61,12 +61,22 @@ pub(crate) fn undefined(preset: &str, now: Option<&Preset>) -> String {
 /// started again if that was before the core kept it.
 pub(crate) fn told(config: &Path) -> Told {
     let config = crate::config::at(config);
+    let of_plain = config.clone();
     Told::new(move |labels| {
         let (now, preset) = (config.current(), preset_of(labels));
         ToldNow {
             prompt: prompt_of(&now, preset.as_ref()),
             gone: preset.is_some_and(|preset| now.book().held(&preset).is_none()),
         }
+    })
+    .and_plain(move || plain_prompt(&of_plain.current()))
+}
+
+/// The prompt a Plain agent starts with, in its parts, none of which a launch fills in.
+fn plain_prompt(now: &Snapshot) -> Prompt {
+    let parts = now.plain_parts().into_iter();
+    parts.fold(Prompt::default(), |prompt, (of, text)| {
+        prompt.with_as_written(of.name(), &text)
     })
 }
 
@@ -102,9 +112,10 @@ pub(crate) async fn presets(State(core): State<RouteCore>) -> Response {
 }
 
 /// The files beside presets that change what agents are told and that a page of the app shows.
-const FILES: [&str; 4] = [
+const FILES: [&str; 5] = [
     "AGENTS.md",
     "prompts/bazhen.md",
+    "prompts/plain.md",
     crate::reminders::NEARLY_FULL,
     crate::reminders::SHORTENED,
 ];
@@ -123,6 +134,7 @@ pub(crate) async fn texts(State(core): State<RouteCore>) -> Response {
     match core.blocking(read).await {
         Ok((now, reminders)) => axum::Json(StartTextsResponse {
             shared: pieces(&now.shared(), &FilledIn::AT_LAUNCH),
+            plain: now.plain(),
             own: now.own().to_owned(),
             presets: now
                 .book()

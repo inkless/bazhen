@@ -18,9 +18,10 @@ const PRESETS: [(&str, &str); 3] = [
 /// then holds the preset it became.
 const RENAMES: [(&str, &str); 1] = [("coordinator", "lead")];
 
-const PROMPTS: [(Kind, &str); 3] = [
+const PROMPTS: [(Kind, &str); 4] = [
     (Kind::Bazhen, include_str!("../config/prompts/bazhen.md")),
     (Kind::Preset, include_str!("../config/prompts/preset.md")),
+    (Kind::Plain, include_str!("../config/prompts/plain.md")),
     (
         Kind::AgentMail,
         include_str!("../config/prompts/agent-mail.md"),

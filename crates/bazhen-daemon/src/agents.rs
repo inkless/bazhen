@@ -934,6 +934,21 @@ impl Agents {
             })
     }
 
+    /// What a Plain agent launched now is told, taken as `told` takes it.
+    pub(crate) async fn told_plain(&self) -> Result<Prompt, AgentError> {
+        let told = self.deps.told.clone();
+        self.deps
+            .tracker
+            .spawn_blocking(move || told.plain_now())
+            .await
+            .map_err(|err| {
+                AgentError::Internal(format!(
+                    "what a Plain agent is told {}",
+                    crate::joined::ended(&err)
+                ))
+            })
+    }
+
     /// The project of an agent `by` starts in `cwd`, having `asked` for one, taken off the routes'
     /// threads.
     async fn project(
@@ -1344,7 +1359,7 @@ impl Agents {
         let folder = self.folder_beyond(&project).await?;
         let prompt = match (given, req.instructions) {
             (Some(given), _) => Composed::naming(&given.prompt, folder.as_deref()),
-            (None, Some(LaunchInstructions::None)) => Composed::given(""),
+            (None, Some(LaunchInstructions::None)) => Composed::given(self.told_plain().await?),
             (None, None) => {
                 Composed::naming(&self.told(BTreeMap::new()).await?.prompt, folder.as_deref())
             }
@@ -1848,7 +1863,7 @@ impl Agents {
             move |w: &StoreWriter<'_>| -> Result<Result<(Recorded, T), Replayed>, Refusal<E>> {
                 let agent = launch.agent.clone();
                 let labels = launch.labels.clone();
-                let untold =
+                let wordless =
                     asked.instructions == Some(LaunchInstructions::None) || launch.remote.is_some();
                 let (recorded, also) =
                     match record(w, &key, asked, launch, &budget, &prompts, naming)? {
@@ -1857,8 +1872,8 @@ impl Agents {
                     };
                 w.give_prompt(agent.as_str(), recorded.prompt.prompt.clone())
                     .map_err(AgentError::from)?;
-                if untold {
-                    w.told_nothing(agent.as_str()).map_err(AgentError::from)?;
+                if wordless {
+                    w.told_no_words(agent.as_str()).map_err(AgentError::from)?;
                 }
                 w.label_launched(agent.as_str(), &labels)
                     .map_err(|err| match err {
@@ -3741,6 +3756,25 @@ pub(crate) mod tests {
         assert_eq!(
             started,
             [(None, false), (Some("the default".to_owned()), true)]
+        );
+    }
+
+    #[test]
+    fn starts_a_plain_agent_on_the_words_for_one_and_keeps_that_it_was_told_none_of_the_others() {
+        let stub = StubHarness::new(pull());
+        let told = crate::layer::Told::new(|_| "the default".to_owned());
+        let f = setup_with(Setup {
+            harnesses: stub.served_as(HarnessId::ClaudeCode),
+            told: told.and_plain(|| "a few words".to_owned().into()),
+            ..Setup::default()
+        });
+        let agent = runtime().block_on(f.launch(uninstructed("k-1"))).unwrap();
+        let started = stub.launches.lock().unwrap()[0].instructions.clone();
+        let reads = f.store.reader().unwrap();
+        let told_words = reads.reads().told_words(agent.agent_id.as_str()).unwrap();
+        assert_eq!(
+            (started, told_words),
+            (Some("a few words".to_owned()), false)
         );
     }
 

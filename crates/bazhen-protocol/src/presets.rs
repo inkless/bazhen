@@ -252,8 +252,9 @@ pub fn pieces(text: &str, filled: &[FilledIn]) -> Vec<TextPiece> {
     found
 }
 
-/// Whose words a part of an agent's text is: those every agent is told, its preset's own with what
-/// the template around it says, where it keeps notes of its own, or the user's own for every agent.
+/// Whose words a part of an agent's text is: Bazhen's for every agent but a Plain one, its preset's
+/// own with what the template around it says, where it keeps notes of its own, or the user's own for
+/// every agent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "lowercase")]
@@ -341,6 +342,9 @@ pub struct Reminders {
 pub struct StartTextsResponse {
     /// Bazhen's own text, which an agent of no preset starts with.
     pub shared: Vec<TextPiece>,
+    /// Bazhen's few words for a Plain agent, or the user's in their place: empty where they say
+    /// nothing.
+    pub plain: String,
     /// What the user's own file for every agent says, told after all else and as it is written: empty
     /// where it says nothing.
     pub own: String,
@@ -352,11 +356,12 @@ pub struct StartTextsResponse {
     pub tools: Vec<HarnessVerbs>,
 }
 
-/// The user's own words are what agents are told: it shows only how long they are.
+/// Its words are what agents are told: it shows only how long they are.
 impl std::fmt::Debug for StartTextsResponse {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("StartTextsResponse")
             .field("shared", &self.shared)
+            .field("plain", &self.plain.len())
             .field("own", &self.own.len())
             .field("presets", &self.presets)
             .field("worktree", &self.worktree)

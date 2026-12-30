@@ -25,7 +25,8 @@
           "text": "\n\nThe folder /home/me/trees/LK-214 is a git worktree."
         }
       ],
-      "today": "different"
+      "today": "different",
+      "plain": false
     }
   },
   {
@@ -38,7 +39,8 @@
           "text": "Words."
         }
       ],
-      "today": "unknown"
+      "today": "unknown",
+      "plain": false
     }
   },
   {
@@ -46,7 +48,8 @@
     "wire": {
       "kind": "told",
       "parts": [],
-      "today": "same"
+      "today": "same",
+      "plain": false
     }
   },
   {
@@ -54,7 +57,8 @@
     "wire": {
       "kind": "told",
       "parts": [],
-      "today": "gone"
+      "today": "gone",
+      "plain": false
     }
   },
   {
@@ -62,7 +66,8 @@
     "wire": {
       "kind": "told",
       "parts": [],
-      "today": "noFolder"
+      "today": "noFolder",
+      "plain": false
     }
   },
   {
@@ -82,6 +87,24 @@
     "name": "example 8",
     "wire": {
       "kind": "nothing"
+    }
+  },
+  {
+    "name": "example 9",
+    "wire": {
+      "kind": "told",
+      "parts": [
+        {
+          "of": "plain",
+          "text": "A few words."
+        },
+        {
+          "of": "own",
+          "text": "\n\nBe brief."
+        }
+      ],
+      "today": "same",
+      "plain": true
     }
   },
   {
@@ -119,6 +142,7 @@
         }
       ],
       "today": "different",
+      "plain": false,
       "fieldFromANewerDaemon": {
         "any": [1]
       }
@@ -138,6 +162,7 @@
         }
       ],
       "today": "unknown",
+      "plain": false,
       "fieldFromANewerDaemon": {
         "any": [1]
       }
@@ -149,6 +174,7 @@
       "kind": "told",
       "parts": [],
       "today": "same",
+      "plain": false,
       "fieldFromANewerDaemon": {
         "any": [1]
       }
@@ -160,6 +186,7 @@
       "kind": "told",
       "parts": [],
       "today": "gone",
+      "plain": false,
       "fieldFromANewerDaemon": {
         "any": [1]
       }
@@ -171,6 +198,7 @@
       "kind": "told",
       "parts": [],
       "today": "noFolder",
+      "plain": false,
       "fieldFromANewerDaemon": {
         "any": [1]
       }

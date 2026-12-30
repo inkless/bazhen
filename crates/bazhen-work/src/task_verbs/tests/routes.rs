@@ -385,12 +385,20 @@ fn names_the_config_folder_and_the_user_s_files_in_it_that_change_what_agents_ar
         body["files"].clone()
     };
     let before = answered();
-    for file in ["reminders/shortened.md", "prompts/preset.md", "AGENTS.md"] {
+    for file in [
+        "reminders/shortened.md",
+        "prompts/preset.md",
+        "prompts/plain.md",
+        "AGENTS.md",
+    ] {
         super::texts::write(&f.config().join(file), "{{");
     }
     assert_eq!(
         [before, answered()],
-        [json!([]), json!(["AGENTS.md", "reminders/shortened.md"])]
+        [
+            json!([]),
+            json!(["AGENTS.md", "prompts/plain.md", "reminders/shortened.md"])
+        ]
     );
 }
 
