@@ -1,5 +1,5 @@
 import { once } from "node:events";
-import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { dirname, join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
@@ -388,6 +388,42 @@ for (const { on, viewport } of [
     await other.finish();
   });
 }
+
+test("keeps a pinned file in an agent's Details over newer ones, also once it is written again, until its pin is clicked", async ({
+  page,
+}) => {
+  const status = { "status.html": "<h1>Where it stands</h1>" };
+  const { taskId, agentId, title, folder, finish } = await taskWith(page, status);
+  const statusFile = join(folder, "status.html");
+  const longAgo = Date.now() / 1000 - 3600;
+  utimesSync(statusFile, longAgo, longAgo);
+  const listing: unknown = await (await get(page, `/v1/tasks/${taskId}/files`)).json();
+  const { address } = Object(Reflect.get(Object(listing), "files"))[0];
+  await actOf(page)("/v1/notebook-pins", { address, pinned: true });
+  const newer = ["a.md", "b.md", "c.md", "d.md", "e.md"];
+  write(folder, Object.fromEntries(newer.map((name) => [name, name])));
+  const newest = newer.toReversed();
+
+  await page.goto(appPage(`/agents/${agentId}`));
+  const details = page.getByRole("complementary", { name: "Details" });
+  const listed = details
+    .getByRole("region", { name: title })
+    .getByRole("region", { name: "Files" });
+  const files = listed.getByRole("link", { name: /\.(md|html)$/ });
+  await expect(files).toHaveText(["status.html", ...newest]);
+  rmSync(statusFile);
+  await page.reload();
+  await expect(files).toHaveText(newest);
+  write(folder, status);
+  utimesSync(statusFile, longAgo, longAgo);
+  await page.reload();
+  await expect(files).toHaveText(["status.html", ...newest]);
+
+  await listed.getByRole("button", { name: "Unpin status.html" }).click();
+  await expect(files).toHaveText(newest);
+  await expect(page).toHaveURL(agentPage(agentId));
+  await finish();
+});
 
 test("reads what an agent without a task wrote in its own folder, beside its terminal", async ({
   page,
