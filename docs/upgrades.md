@@ -119,4 +119,5 @@ so the names are always these, here for 0.3.0:
 - It may have more, 32 in all and 1 GB unpacked. Each is a plain file beside the six, its name in small
   letters, digits, `.`, `-` and `_`, beginning with a letter or a digit. One marked as to be run can be run
   in the install too.
-- A folder in it, a link or any other name has the older Bazhen refuse the whole archive.
+- A folder in it, a link or any other name has the older Bazhen refuse the whole archive, and so has
+  anything after its one gzip stream.
