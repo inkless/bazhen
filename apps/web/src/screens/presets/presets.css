@@ -84,6 +84,22 @@
   letter-spacing: var(--typography-body-sm-letter-spacing);
 }
 
+.starts-file {
+  margin: 0 0 var(--space-12);
+  font: var(--typography-body-sm);
+  letter-spacing: var(--typography-body-sm-letter-spacing);
+  overflow-wrap: anywhere;
+}
+
+.starts-file code {
+  font: var(--typography-code);
+  letter-spacing: var(--typography-code-letter-spacing);
+}
+
+.starts-docs {
+  color: var(--color-link);
+}
+
 .starts-note {
   margin: 0 0 var(--space-12);
   padding: var(--space-10) var(--space-14);
@@ -183,6 +199,11 @@
 
 .starts-part > p {
   margin-block-start: 0;
+}
+
+.starts-part > .starts-file {
+  margin-block-end: var(--space-10);
+  color: var(--color-text-muted);
 }
 
 .starts-opening {

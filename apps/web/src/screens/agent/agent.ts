@@ -1,6 +1,7 @@
 import type {
   Activity,
   AgentState,
+  AgentToldResponse,
   HarnessId,
   StartDetail,
   StartPhase,
@@ -35,17 +36,23 @@ const HARNESSES: Readonly<Record<string, string>> = {
 /** A harness by its product's name, or by its id where it has none here. */
 export const harnessName = (harness: HarnessId): string => HARNESSES[harness] ?? harness;
 
-/** Every preset by name: Plain for an agent launched with none. */
-export const presetName = (preset: string | null): string =>
-  preset === null ? "Plain" : preset.charAt(0).toUpperCase() + preset.slice(1);
+/**
+ * What an agent was started as: its preset by name, or without one Plain where Bazhen is known to have
+ * told it nothing, as of the start form's Plain. One started by command is told Bazhen's text.
+ */
+export function presetName(preset: string | null, told?: AgentToldResponse): string {
+  if (preset !== null) return preset.charAt(0).toUpperCase() + preset.slice(1);
+  return told?.kind === "nothing" ? "Plain" : "No preset";
+}
 
-/** The head's second part: preset, project (or that there is none, and the directory), and harness
- * or launcher. */
-export function subtitleOf(agent: AgentSummary): string {
-  const place = agent.project === null ? ["No project", agent.cwd] : [agent.project];
-  return [presetName(agent.preset), ...place, agent.launcher ?? harnessName(agent.harness)].join(
-    " · ",
-  );
+/**
+ * The head's second part: its preset, as the list has it only where there is one, its project (or that
+ * there is none, and the directory), and its harness or launcher.
+ */
+export function subtitleOf({ preset, project, cwd, harness, launcher }: AgentSummary): string {
+  const as = preset === null ? [] : [presetName(preset)];
+  const place = project === null ? ["No project", cwd] : [project];
+  return [...as, ...place, launcher ?? harnessName(harness)].join(" · ");
 }
 
 /** Why an agent has no terminal to show, and what comes next. */

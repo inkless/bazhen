@@ -9,8 +9,8 @@ use bazhen_daemon::layer::{MemoryMoment, Reminder, Reminds};
 use bazhen_protocol::presets::{ReminderText, Reminders};
 use bazhen_work_config::reminders;
 
-const NEARLY_FULL: &str = "reminders/nearly-full.md";
-const SHORTENED: &str = "reminders/shortened.md";
+pub(crate) const NEARLY_FULL: &str = "reminders/nearly-full.md";
+pub(crate) const SHORTENED: &str = "reminders/shortened.md";
 
 /// The longest a reminder may be, in characters as JavaScript counts them: a harness takes 9,000
 /// of those of mail into a running turn, with what frames it.

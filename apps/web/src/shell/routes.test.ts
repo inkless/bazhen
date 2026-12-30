@@ -42,6 +42,7 @@ const anyRoute: Arbitrary<Route> = oneof(
     .map((id): Route => ({ name: "task", id, at: "files" })),
   constant<Route>({ name: "presets" }),
   constant<Route>({ name: "presets", show: { of: "text" } }),
+  constant<Route>({ name: "presets", show: { of: "own" } }),
   constant<Route>({ name: "presets", show: { of: "reminders" } }),
   string({ minLength: 1 })
     .filter(isName)
@@ -63,6 +64,7 @@ describe("the routes", () => {
       "",
       "/all",
       "/all/text",
+      "/all/own",
       "/all/reminders",
       "/tools/codex",
       "/all/other",
@@ -74,6 +76,7 @@ describe("the routes", () => {
       { name: "presets" },
       { name: "presets", show: { of: "preset", key: "all" } },
       { name: "presets", show: { of: "text" } },
+      { name: "presets", show: { of: "own" } },
       { name: "presets", show: { of: "reminders" } },
       { name: "presets", show: { of: "tools", harness: "codex" } },
       undefined,

@@ -4,7 +4,16 @@ import type { Client } from "../client/client.ts";
 /** The presets the daemon has, or why they can't be read. */
 export type Presets =
   | { readonly status: "loading" }
-  | { readonly status: "ready"; readonly presets: readonly PresetDefinition[] }
+  | {
+      readonly status: "ready";
+      readonly presets: readonly PresetDefinition[];
+      /** The files that can't be used, and why. */
+      readonly problems: PresetsResponse["problems"];
+      /** The config folder. */
+      readonly folder: string;
+      /** The files there, beside presets, that change what agents are told. */
+      readonly files: readonly string[];
+    }
   | { readonly status: "failed"; readonly error: unknown };
 
 /** The one read of the presets the page has, for all that draws them. */
@@ -48,8 +57,9 @@ export function createPresets(client: Client, first: Presets = LOADING): Presets
       reading = asking;
       if (state.status === "failed") set(LOADING);
       client.get("/v1/presets", PresetsResponse, { signal: asking.signal }).then(
-        ({ presets }) => {
-          if (!asking.signal.aborted) set({ status: "ready", presets });
+        ({ presets, problems, folder, files }) => {
+          if (asking.signal.aborted) return;
+          set({ status: "ready", presets, problems, folder, files });
         },
         (error: unknown) => {
           if (!asking.signal.aborted && state.status !== "ready") set({ status: "failed", error });

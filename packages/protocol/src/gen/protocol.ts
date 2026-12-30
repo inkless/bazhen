@@ -1530,7 +1530,7 @@ export type PluginOffer = z.infer<typeof PluginOffer>;
 export const PluginPartRow = z.object({ behind: z.array(z.string()), lastRun: PluginRun.nullable(), name: z.string(), run: z.string(), timeLimitSeconds: z.number().int().min(0).max(4294967295) });
 export type PluginPartRow = z.infer<typeof PluginPartRow>;
 
-export const PresetsResponse = z.object({ notices: z.array(PresetProblem), presets: z.array(PresetDefinition), problems: z.array(PresetProblem) });
+export const PresetsResponse = z.object({ files: z.array(z.string()), folder: z.string(), notices: z.array(PresetProblem), presets: z.array(PresetDefinition), problems: z.array(PresetProblem) });
 export type PresetsResponse = z.infer<typeof PresetsResponse>;
 
 export const ProgramRow = z.object({ altered: z.boolean().default(false), changed: z.array(ProgramPart).default([]), confirmation: ProgramConfirmation.nullable(), file: z.string().nullable(), id: z.string(), problem: z.string().nullable(), state: ProgramState, timeLimitSeconds: z.number().int().min(0).max(4294967295).nullable() });

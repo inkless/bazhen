@@ -29,6 +29,8 @@ export type Route =
 export type StartsPage =
   | { readonly of: "preset"; readonly key: string }
   | { readonly of: "text" }
+  /** The person's own words for every agent. */
+  | { readonly of: "own" }
   | { readonly of: "reminders" }
   | { readonly of: "tools"; readonly harness: string }
   /** The text one agent was given at its launch. */
@@ -130,7 +132,7 @@ export function parseRoute(path: string): Route | undefined {
 /** The page below `/presets` that isn't a preset's own: two segments, so no preset's key is one. */
 function startsPage(group: string, [page = "", ...rest]: readonly string[]): Route | undefined {
   if (rest.length > 0) return undefined;
-  if (group === "all" && (page === "text" || page === "reminders")) {
+  if (group === "all" && (page === "text" || page === "own" || page === "reminders")) {
     return { name: "presets", show: { of: page } };
   }
   const harness = decoded(page);

@@ -23,7 +23,7 @@ export default { title: "Settings", component: SettingsScreen } satisfies StoryM
 const THIS = pairedDevice(1);
 const DEVICES = devicesAnswer([THIS, pairedDevice(9, { name: "iPad" })], THIS.id);
 
-const PRESETS = presetsAnswer([LEAD, presetDefinition("writer", { source: "user" })]);
+const PRESETS = [LEAD, presetDefinition("writer", { source: "user" })];
 
 const shells = (count: number) => Array.from({ length: count }, (_, n) => wireId("term", n + 1));
 
@@ -33,20 +33,22 @@ interface OverProps {
   /** What the views hold that aren't empty. */
   readonly bodies?: Parameters<typeof serveSettings>[0];
   readonly bridge?: DesktopBridge;
+  /** The person's own files that change what agents are told. */
+  readonly files?: string[];
 }
 
 /**
  * The screen over a device of the story's own, so it never changes this one's settings; `kept`
  * shells don't answer a change of the theme.
  */
-function Over({ stored, kept = 0, bodies, ...app }: OverProps) {
+function Over({ stored, kept = 0, bodies, files = [], ...app }: OverProps) {
   const [{ store }] = useState(() => fakeDevice(stored));
   return (
     <FakeApp
       answer={(path) => {
         if (path === "/v1/devices") return DEVICES;
         if (path.startsWith("/v1/spending")) return WEEK;
-        return path === "/v1/presets" ? PRESETS : { kept: shells(kept) };
+        return path === "/v1/presets" ? presetsAnswer(PRESETS, { files }) : { kept: shells(kept) };
       }}
       serve={serveSettings(bodies)}
       {...app}
@@ -61,6 +63,9 @@ function Over({ stored, kept = 0, bodies, ...app }: OverProps) {
 }
 
 export const Defaults = () => <Over />;
+
+/** With words of the person's own for all agents. */
+export const OwnWords = () => <Over files={["AGENTS.md"]} />;
 
 /** A text size chosen, at the end of its range. */
 export const LargestText = () => <Over stored={{ "bazhen.fontSize": "20" }} />;

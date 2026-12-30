@@ -154,6 +154,11 @@ pub struct PresetsResponse {
     pub problems: Vec<PresetProblem>,
     /// Each file taken as written that a human may not have meant to write so.
     pub notices: Vec<PresetProblem>,
+    /// The config folder, which every file here is named from.
+    pub folder: String,
+    /// The files there that the user has beside presets, of those that change what agents are told,
+    /// whether or not they can be used.
+    pub files: Vec<String>,
 }
 
 /// Where an agent's text says the folder it may use beyond its own, which only its launch knows.

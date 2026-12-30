@@ -22,6 +22,7 @@ import { createDrafts } from "./drafts.ts";
 import type { Stores } from "./hooks.ts";
 import { createNotebookView } from "./notebook-view.ts";
 import { createPanels } from "./panels.ts";
+import { presetsAnswer } from "./presets.fixture.ts";
 import { createPresets } from "./presets.ts";
 import { createSends } from "./sends.ts";
 import { createShellTries } from "./shell-tries.ts";
@@ -200,7 +201,10 @@ export function fakeStores(
     client,
     views,
     connection,
-    presets: createPresets(client, presets === null ? undefined : { status: "ready", presets }),
+    presets: createPresets(
+      client,
+      presets === null ? undefined : { status: "ready", ...presetsAnswer(presets) },
+    ),
     closeTimes: createCloseTimes(),
     shellTries: createShellTries(),
     dock: createDock(),

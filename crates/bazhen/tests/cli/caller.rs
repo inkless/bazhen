@@ -129,7 +129,7 @@ const VERBS: &[(&[&str], Set)] = &[
     (&["presets"], |d| {
         d.answer::<presets::PresetsResponse>(
             "GET /v1/presets",
-            json!({ "presets": [], "problems": [], "notices": [] }),
+            json!({ "presets": [], "problems": [], "notices": [], "folder": "/c", "files": [] }),
         )?;
         Ok(())
     }),

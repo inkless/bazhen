@@ -133,6 +133,7 @@ describe("AgentFacts", () => {
       [TOLD.gone, "worker"],
       [TOLD.plain, null],
       [TOLD.unkept, "worker"],
+      [TOLD.unkept, null],
       [TOLD.worktreeOnly, null],
       [TOLD.nothing, null],
     ] as const;
@@ -149,8 +150,9 @@ describe("AgentFacts", () => {
       ["Worker changed since", "Worker", to],
       ["Worker", "Worker", to],
       ["Worker", "Worker", to],
-      ["Plain", "Plain", to],
+      ["No preset", "No preset", to],
       ["Worker", "Worker", to],
+      ["No preset", "No preset", to],
       ["Plain", "Plain", to],
       ["Plain Bazhen told it nothing", undefined, undefined],
     ]);

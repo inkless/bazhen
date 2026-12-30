@@ -1,4 +1,4 @@
-import { AgentColor, type PresetDefinition } from "@bazhen/protocol/web";
+import { AgentColor, type PresetDefinition, type PresetsResponse } from "@bazhen/protocol/web";
 
 /** The preset of `key`, titled by it and listed by nothing, or what `over` makes of it. */
 export const presetDefinition = (
@@ -24,9 +24,15 @@ export const LEAD = presetDefinition("lead", {
   color: AgentColor.enum.purple,
 });
 
-/** What the daemon answers the read of `presets` with. */
-export const presetsAnswer = (presets: readonly PresetDefinition[]) => ({
+/** What the daemon answers the read of `presets` with, over a folder with none of the person's files. */
+export const presetsAnswer = (
+  presets: readonly PresetDefinition[],
+  over: Partial<PresetsResponse> = {},
+) => ({
   presets,
   problems: [],
   notices: [],
+  folder: "/home/ada/.config/bazhen",
+  files: [],
+  ...over,
 });

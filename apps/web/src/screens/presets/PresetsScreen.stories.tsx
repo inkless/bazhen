@@ -12,15 +12,22 @@ const PRESETS = [
   presetDefinition("release-writer", { title: "Release writer", source: "user" }),
 ];
 
+const OWN = "- Write to me in Spanish. Commits stay in English.\n- Never push on a Friday.";
+
 interface OverProps {
   readonly show?: TodaysPage;
   readonly size?: SizeClass;
+  /** The files of the person's own beside the presets. */
+  readonly files?: string[];
 }
 
-const Over = ({ show, size = "large" }: OverProps) => (
+const Over = ({ show, size = "large", files = [] }: OverProps) => (
   <FakeApp
     presets={PRESETS}
-    answer={(path) => (path === "/v1/presets/texts" ? START_TEXTS : presetsAnswer(PRESETS))}
+    answer={(path) => {
+      if (path !== "/v1/presets/texts") return presetsAnswer(PRESETS, { files });
+      return { ...START_TEXTS, own: files.includes("AGENTS.md") ? OWN : "" };
+    }}
   >
     <PresetsScreen show={show} size={size} />
   </FakeApp>
@@ -31,7 +38,16 @@ export const OwnPreset = () => <Over show={{ of: "preset", key: "release-writer"
 
 export const SharedText = () => <Over show={{ of: "text" }} />;
 
-export const Reminders = () => <Over show={{ of: "reminders" }} />;
+/** The person's own words for all agents. */
+export const OwnWords = () => <Over show={{ of: "own" }} files={["AGENTS.md"]} />;
+
+/** The same before they wrote any. */
+export const NoOwnWords = () => <Over show={{ of: "own" }} />;
+
+/** One of them in a file of the person's. */
+export const Reminders = () => (
+  <Over show={{ of: "reminders" }} files={["reminders/shortened.md"]} />
+);
 
 /** The tools of the harness that offers fewer where an agent only reads. */
 export const Tools = () => <Over show={{ of: "tools", harness: "codex" }} />;

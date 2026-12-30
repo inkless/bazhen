@@ -23,6 +23,7 @@ import { harnessName } from "../agent/agent.ts";
 import { failureOf } from "../needs-you/NeedRowView.tsx";
 import { FromLink } from "../FromLink.tsx";
 import { Fold, Mark, Told } from "./Told.tsx";
+import { DocsLink, FilePath, useOwnFile, WhichFile } from "./WhichFile.tsx";
 import { grouped } from "./verbs.ts";
 import "./presets.css";
 
@@ -37,7 +38,8 @@ type Titled = Pick<PresetDefinition, "key" | "title">;
 
 /** What the page `show` is called. */
 function titleOf(show: TodaysPage, presets: readonly Titled[]): string {
-  if (show.of === "text") return "Shared text";
+  if (show.of === "text") return "Bazhen's text";
+  if (show.of === "own") return "All agents";
   if (show.of === "reminders") return "Reminders";
   if (show.of === "preset") {
     return presets.find(({ key }) => key === show.key)?.title ?? show.key;
@@ -58,7 +60,7 @@ function List({ at, presets, tools }: ListProps) {
   const id = useId();
   const groups: readonly [string, readonly TodaysPage[]][] = [
     ["Presets", presets.map(({ key }) => ({ of: "preset", key }))],
-    ["For every preset", [{ of: "text" }, { of: "reminders" }]],
+    ["For every preset", [{ of: "own" }, { of: "text" }, { of: "reminders" }]],
     ["Bazhen's tools", tools.map(({ harness }) => ({ of: "tools", harness }))],
   ];
   const listed = groups.filter(([, pages]) => pages.length > 0);
@@ -95,13 +97,13 @@ const Marked = () => (
 /** What heads each part of a preset's text, and says whose it is. */
 const PARTS: Readonly<Record<PartOf, (preset: PresetDefinition | undefined) => [string, string]>> =
   {
-    shared: () => ["Shared by every preset", "How to work with Bazhen"],
+    shared: () => ["Bazhen's text", "How to work with Bazhen"],
     preset: (preset) => [
       preset?.title ?? "The preset",
       preset?.source === "user" ? "Your own preset" : "From Bazhen",
     ],
     folder: () => ["Its own folder", "As the preset names one"],
-    own: () => ["All agents", "Your own words, in AGENTS.md"],
+    own: () => ["All agents", "What you tell them, in AGENTS.md"],
   };
 
 /** What heads the part `of` a text, and says whose it is. */
@@ -119,6 +121,9 @@ function PresetPage({ text, preset, worktree }: PresetPageProps) {
       <Says>
         The same for every agent started as {preset?.title ?? text.key}. <Marked />
       </Says>
+      <WhichFile name={`presets/${text.key}.md`} isOwn={preset?.source === "user"}>
+        <DocsLink page="presets.md">How to write one</DocsLink>
+      </WhichFile>
       <div className="starts-told">
         {text.parts.map(({ of, pieces }, i) => {
           const [title, says] = PARTS[of](preset);
@@ -142,10 +147,47 @@ function PresetPage({ text, preset, worktree }: PresetPageProps) {
   );
 }
 
-function ReminderPart({ title, reminder }: { title: string; reminder: ReminderText }) {
+/** The person's own words for every agent, or where to write them. */
+function OwnPage({ own }: { readonly own: string }) {
+  const name = "AGENTS.md";
+  const { isThere } = useOwnFile(name);
+  return (
+    <>
+      <Says>
+        What you tell every agent but a Plain one, after Bazhen&apos;s text and the preset. Agents
+        already running aren&apos;t told.
+      </Says>
+      {isThere === false ? (
+        <p className="starts-file">
+          Nothing yet. Write it in <FilePath name={name} />, or ask an agent to.{" "}
+          <DocsLink page="presets.md">More in the docs</DocsLink>
+        </p>
+      ) : (
+        <WhichFile name={name}>
+          {isThere === true && own === "" && "It says nothing. "}
+          <DocsLink page="presets.md">More in the docs</DocsLink>
+        </WhichFile>
+      )}
+      {own !== "" && (
+        <div className="starts-told starts-part">
+          <Told pieces={[{ kind: "words", text: own }]} />
+        </div>
+      )}
+    </>
+  );
+}
+
+interface ReminderPartProps {
+  readonly title: string;
+  readonly name: string;
+  readonly reminder: ReminderText;
+}
+
+function ReminderPart({ title, name, reminder }: ReminderPartProps) {
   return (
     <section className="starts-part">
       <h3>{title}</h3>
+      <WhichFile name={name} />
       {reminder.kind === "sent" && <Told pieces={[{ kind: "words", text: reminder.text }]} />}
       {reminder.kind === "off" && <p>Off: your file for it is blank.</p>}
       {reminder.kind === "unusable" && <p>Not sent, as your file can't be used: {reminder.why}.</p>}
@@ -199,21 +241,37 @@ function Body({ show, texts, presets, missing }: BodyProps) {
     return (
       <>
         <Says>
-          How to work with Bazhen, for every preset. <Marked />
+          How to work with Bazhen, for every agent but a Plain one. <Marked />
         </Says>
+        <WhichFile name="prompts/bazhen.md">
+          What you write in <code>AGENTS.md</code> is added after it.{" "}
+          <DocsLink page="presets.md">How to write one</DocsLink>
+        </WhichFile>
         <div className="starts-told starts-part">
           <Told pieces={texts.shared} />
         </div>
       </>
     );
   }
+  if (show.of === "own") return <OwnPage own={texts.own} />;
   if (show.of === "reminders") {
     return (
       <>
-        <Says>What Bazhen sends an agent as its memory fills up.</Says>
+        <Says>
+          What Bazhen sends an agent as its memory fills up.{" "}
+          <DocsLink page="presets.md">More in the docs</DocsLink>
+        </Says>
         <div className="starts-told">
-          <ReminderPart title="Nearly full" reminder={texts.reminders.nearlyFull} />
-          <ReminderPart title="Once it was shortened" reminder={texts.reminders.shortened} />
+          <ReminderPart
+            title="Nearly full"
+            name="reminders/nearly-full.md"
+            reminder={texts.reminders.nearlyFull}
+          />
+          <ReminderPart
+            title="Once it was shortened"
+            name="reminders/shortened.md"
+            reminder={texts.reminders.shortened}
+          />
         </div>
       </>
     );

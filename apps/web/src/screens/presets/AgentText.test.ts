@@ -27,10 +27,11 @@ async function open(
   told: AgentToldResponse | (() => unknown),
   preset: string | null = "release-writer",
   size: SizeClass = "large",
+  texts = START_TEXTS,
 ) {
   const answers: Record<string, () => unknown> = {
     [`/v1/agents/${ID}/told`]: typeof told === "function" ? told : () => told,
-    "/v1/presets/texts": () => START_TEXTS,
+    "/v1/presets/texts": () => texts,
   };
   const page = mount((path) => answers[path]?.() ?? PRESETS, null);
   page.render(createElement(AgentText, { id: ID, size }));
@@ -57,10 +58,10 @@ describe("the text an agent got", () => {
   it("is shown in its parts, with a note where today's is another, beside the list", async () => {
     await open(TOLD.changed);
     expect(folds()).toEqual([
-      ["Shared by every preset How to work with Bazhen", false],
+      ["Bazhen's text How to work with Bazhen", false],
       ["Release writer Your own preset", true],
       ["Its own folder As the preset names one", true],
-      ["All agents Your own words, in AGENTS.md", true],
+      ["All agents What you tell them, in AGENTS.md", true],
       ["Its worktree Where it works, and on which branch", false],
     ]);
     expect([words("[role=tab]"), words(".starts-note"), words("[aria-current]")]).toEqual([
@@ -91,13 +92,30 @@ describe("the text an agent got", () => {
     await open(TOLD.plain, null);
     const plain = folds();
     await toToday();
-    expect(plain).toEqual([["Shared by every preset How to work with Bazhen", true]]);
+    expect(plain).toEqual([["Bazhen's text How to work with Bazhen", true]]);
     expect([
       ofPreset[1],
       ofPreset.length,
       words("h2.starts-title"),
       words("mark").length > 0,
-    ]).toEqual(["Release writer Your own preset", 4, ["Plain"], true]);
+    ]).toEqual(["Release writer Your own preset", 4, ["No preset"], true]);
+  });
+
+  it("has the person's own words for all below the shared text of today, for no preset", async () => {
+    const own = "Never push to a main branch.";
+    await open(TOLD.plain, null, "large", { ...START_TEXTS, own });
+    await toToday();
+    expect(words("[role=tabpanel] .starts-opening .starts-told")).toEqual([own]);
+  });
+
+  it("is named by what an agent without a preset was told: Plain for nothing", async () => {
+    const names = [];
+    for (const told of [TOLD.plain, TOLD.unkept, TOLD.nothing]) {
+      await open(told, null);
+      names.push(words("h2.starts-title"));
+      unmount();
+    }
+    expect(names).toEqual([["No preset"], ["No preset"], ["Plain"]]);
   });
 
   it("says so plainly where today's can't be shown or compared", async () => {
