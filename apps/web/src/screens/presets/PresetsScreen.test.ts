@@ -207,7 +207,7 @@ describe("what agents start with", () => {
     expect([words("nav section"), words("nav [aria-current]"), words("h2.starts-title")]).toEqual([
       [
         "PresetsLeadRelease writerPlain",
-        "For every presetAll agentsBazhen's textReminders",
+        "SharedAll agentsBazhen's textReminders",
         "Bazhen's toolsFor Claude CodeFor Codex",
       ],
       ["Lead"],

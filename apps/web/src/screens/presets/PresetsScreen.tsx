@@ -65,7 +65,7 @@ function List({ at, presets, tools }: ListProps) {
       // Beside them, as in the start form.
       [...presets.map(({ key }) => ({ of: "preset", key }) as const), { of: "plain" }],
     ],
-    ["For every preset", [{ of: "own" }, { of: "text" }, { of: "reminders" }]],
+    ["Shared", [{ of: "own" }, { of: "text" }, { of: "reminders" }]],
     ["Bazhen's tools", tools.map(({ harness }) => ({ of: "tools", harness }))],
   ];
   const listed = groups.filter(([, pages]) => pages.length > 0);
