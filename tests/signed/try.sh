@@ -238,10 +238,19 @@ script -q "$work/typed" "$sign" "$dmg" "$sum" "$folder" </dev/null >"$work/log" 
 grep -q "only where there is no terminal" "$work/typed" || fail "it runs in a terminal"
 ok "it doesn't run in a terminal"
 
-# That the look for the name finds one: the tools' words let into the log.
+# That the look for the name finds one: each way to write it, and a tool's words let into the log.
+for one in "$name" "by zoë q" "QUARRYSTONE" "($team)" "$(printf '%s' "$name" | base64)" "$(head -c 60 "$work/good")"; do
+  echo "x $one x" >"$work/log"
+  names_in "$work/log" >/dev/null || fail "this isn't found in a log: $one"
+done
 breaks_line <<'END'
 exec 3>&1 </dev/null >"$work/said" 2>&1
 exec 3>&1
+END
+cp "$sign" "$work/whole"
+breaks_line <<'END'
+doing="packing the app"
+codesign -d -vvv "$app"
 END
 env CSC_LINK="$(cat "$work/good")" CSC_KEY_PASSWORD="$password" APPLE_API_KEY_P8=k APPLE_API_KEY_ID=i \
   APPLE_API_ISSUER=i "$sign" "$dmg" "$sum" "$folder" >"$work/log" 2>&1 || true
