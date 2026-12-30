@@ -51,6 +51,12 @@ export function wordedBy(typed: string): (name: string) => boolean {
   };
 }
 
+/** Those of `items` that `first` holds for, then those the next one does, and so on, each once. */
+export const inTurn = <T>(
+  items: readonly T[],
+  ...first: readonly ((item: T) => boolean)[]
+): T[] => [...new Set(first.flatMap((isIt) => items.filter(isIt)))];
+
 /** How well a name fits what was typed, the best first: it is all of it; it begins so; or it has it further in. */
 export type NameFit = 0 | 1 | 2;
 

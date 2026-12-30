@@ -10,7 +10,7 @@ import {
 } from "../keys/table.ts";
 import { saidAgent } from "../../subjects/agent-name.tsx";
 import type { NamesFound, NamesSought } from "../../subjects/names.ts";
-import { bare, foundByName, wordedBy } from "../../subjects/place.ts";
+import { bare, foundByName, inTurn, wordedBy } from "../../subjects/place.ts";
 import { placeOfName, type SearchName } from "../../subjects/search.ts";
 import { placeOf } from "../../subjects/task-files.ts";
 import { type NamedTask, taskName } from "../../subjects/tasks.ts";
@@ -104,11 +104,6 @@ const holds = (query: string) => {
   return (...texts: readonly (string | null | undefined)[]) =>
     texts.some((text) => text?.toLowerCase().includes(wanted) === true);
 };
-
-/** Those of `items` that `first` holds for, then those the next one does, and so on, each once. */
-const inTurn = <T>(items: readonly T[], ...first: readonly ((item: T) => boolean)[]): T[] => [
-  ...new Set(first.flatMap((isIt) => items.filter(isIt))),
-];
 
 /** Those `isFirst` holds for before the rest, each in the order they came. */
 const firstOf = <T>(items: readonly T[], isFirst: (item: T) => boolean): T[] => [

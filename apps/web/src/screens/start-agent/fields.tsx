@@ -2,6 +2,7 @@ import { Button } from "@bazhen/web-ui/Button.tsx";
 import { Select, type SelectChoice } from "@bazhen/web-ui/Select.tsx";
 import { type Ref, useId } from "react";
 import { useRecentFolders } from "../../subjects/folders.ts";
+import { inTurn, wordedBy } from "../../subjects/place.ts";
 import "./start-agent.css";
 
 /** The most folders offered. */
@@ -92,10 +93,15 @@ const DEFAULT: SelectChoice = { id: "", label: "Default" };
 /** A list with more than these is narrowed by typing. */
 const MOST_LOOKED_THROUGH = 8;
 
-/** Those whose name or id has what is typed, in the order given. */
+/** Those whose name or id has what is typed as it stands, then those that have only its words. */
 const findModels = (choices: readonly SelectChoice[], typed: string) => {
   const wanted = typed.trim().toLowerCase();
-  return choices.filter(({ id, label }) => `${label}\n${id}`.toLowerCase().includes(wanted));
+  const isWorded = wordedBy(typed);
+  return inTurn(
+    choices,
+    ({ id, label }) => `${label}\n${id}`.toLowerCase().includes(wanted),
+    ({ id, label }) => isWorded(label) || isWorded(id),
+  );
 };
 
 const MODEL_FILTER = { label: "Filter models", find: findModels, none: "No model matches." };
