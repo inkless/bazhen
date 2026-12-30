@@ -3,6 +3,7 @@
 //! second process does the work (`second`), as with `bazhen restart`, and goes back to the old version
 //! where the new one doesn't start. What a package manager installed, that one updates.
 
+pub(crate) mod rollback;
 mod second;
 
 use std::io::{self, IsTerminal as _};
@@ -430,7 +431,7 @@ impl Step<'_> {
         let Self { from, to, .. } = self;
         out.line(&format!("Bazhen {to} is here. You have {from}."));
         say_news(latest, out);
-        let last = last_update(self.places).filter(|last| last.to == *to);
+        let last = last_update(self.places).filter(|last| last.to == *to && !last.asked);
         match last.map(|last| (last.ended, last.answered)) {
             None | Some((Ended::Updated, _)) => {}
             Some((Ended::Begun, _)) => out.line("The last time it was cut short."),
@@ -481,6 +482,28 @@ impl Step<'_> {
     /// `settings`. `on` says that the old one runs on.
     fn fits(&self, settings: &Settings, on: &str) -> Result<restart::Fits, Halt> {
         let to = &self.to;
+        let fits = self.says(settings, on)?;
+        let halt = |why: String| Halt::Said(format!("{why} Nothing was changed{on}."));
+        match &fits.database {
+            Read::Known(DatabaseFit::New | DatabaseFit::Opens) => Ok(fits),
+            Read::Known(DatabaseFit::Changes) => match self.short_of_room(settings) {
+                Some(why) => Err(halt(why)),
+                None => Ok(fits),
+            },
+            Read::Known(DatabaseFit::TooNew) => Err(halt(format!(
+                "{to} can't open the database: a newer Bazhen changed it."
+            ))),
+            Read::Unknown(said) => Err(halt(format!(
+                "{to} says of the database what {} doesn't know: {}.",
+                self.from,
+                printable(said)
+            ))),
+        }
+    }
+
+    /// The same, whatever it says of the database.
+    fn says(&self, settings: &Settings, on: &str) -> Result<restart::Fits, Halt> {
+        let to = &self.to;
         let own = self.places.root.join(to).join(DAEMON_BIN);
         let halt = |why: String| Halt::Said(format!("{} Nothing was changed{on}.", why.trim_end()));
         settings_hold(&own, |check| settings.give(check))
@@ -497,21 +520,7 @@ impl Step<'_> {
                 "What came as {to} says that it is {version}."
             )));
         }
-        match &fits.database {
-            Read::Known(DatabaseFit::New | DatabaseFit::Opens) => Ok(fits),
-            Read::Known(DatabaseFit::Changes) => match self.short_of_room(settings) {
-                Some(why) => Err(halt(why)),
-                None => Ok(fits),
-            },
-            Read::Known(DatabaseFit::TooNew) => Err(halt(format!(
-                "{to} can't open the database: a newer Bazhen changed it."
-            ))),
-            Read::Unknown(said) => Err(halt(format!(
-                "{to} says of the database what {} doesn't know: {}.",
-                self.from,
-                printable(said)
-            ))),
-        }
+        Ok(fits)
     }
 
     /// Why there is no room for the new version to change the database with `settings`: it copies it first,
@@ -585,9 +594,8 @@ impl Step<'_> {
                     left.join("\n")
                 ));
                 if first.yes {
-                    return Err(Halt::Said(format!(
-                        "--yes doesn't answer that. Not restarted; {from} runs on."
-                    )));
+                    let why = format!("--yes doesn't answer that. Not restarted; {from} runs on.");
+                    return Err(Halt::As(Exit::WouldLose, why));
                 }
                 if !out.is_yes_in_words("Restart all the same? [y/N] ") {
                     return Ok(false);
@@ -721,9 +729,13 @@ fn cut_short(places: &Places, inputs: &homes::Inputs) -> Option<Update> {
     if places.version_in_use().as_deref() != Some(&last.from) {
         return None;
     }
-    let fits = restart::fits(&places.in_use(DAEMON_BIN), &Settings::here(inputs));
-    let opens = fits.is_ok_and(|fits| !matches!(fits.database, Read::Known(DatabaseFit::TooNew)));
-    (!opens).then_some(last)
+    (!opens(&places.in_use(DAEMON_BIN), inputs)).then_some(last)
+}
+
+/// Whether the daemon's program `own` says that it can open the database that is there.
+fn opens(own: &Path, inputs: &homes::Inputs) -> bool {
+    let fits = restart::fits(own, &Settings::here(inputs));
+    fits.is_ok_and(|fits| !matches!(fits.database, Read::Known(DatabaseFit::TooNew)))
 }
 
 /// What to say where no Bazhen runs and the way back of an update was cut short.
@@ -731,6 +743,8 @@ pub(crate) fn to_finish(daemon: &Daemon, inputs: &homes::Inputs) -> Option<Strin
     let last = cut_short(&own_places()?, inputs)?;
     let how = if daemon.may_be_for_an_agent() {
         "Only the person can finish it: ask them."
+    } else if last.asked {
+        "To finish it: bazhen rollback"
     } else {
         "To finish it: bazhen update"
     };
@@ -785,7 +799,16 @@ pub(crate) fn lines(daemon: &Daemon, version: &str, running: &str) -> Vec<String
         ));
     }
     let last = places.as_ref().and_then(last_update);
-    if let Some(last) = last.filter(|last| last.ended != Ended::Updated && last.from == running) {
+    let last = last.filter(|last| last.ended != Ended::Updated && last.from == running);
+    if let Some(last) = last.as_ref().filter(|last| last.asked) {
+        let how = if daemon.may_be_for_an_agent() {
+            "Only the person can have it again: ask them."
+        } else {
+            "To have it again: bazhen update"
+        };
+        lines.push(format!("went back from: {}. {how}", last.to));
+    }
+    if let Some(last) = last.filter(|last| !last.asked) {
         lines.push(match last.ended {
             Ended::Begun => {
                 format!(

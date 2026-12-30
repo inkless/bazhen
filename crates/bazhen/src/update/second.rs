@@ -19,9 +19,11 @@ use crate::daemon_verbs::DAEMON_BIN;
 use crate::fmt::printable;
 use crate::install::UNCHANGED;
 use crate::out::Out;
+use crate::restart::Settings;
 use crate::restart::{self, Down, POLL, STAYS, UNSTOPPED};
 use crate::service::{self, Service};
-use crate::update::{cut_short, held_by};
+use crate::update::rollback::{Agreed, Opened, Since, told};
+use crate::update::{cut_short, held_by, opens};
 
 /// How long the lock on the install is waited for. The first process has let go of it, but a program that
 /// was being started just then may hold its file for a moment longer.
@@ -114,12 +116,216 @@ pub(super) fn finish(
         return Exit::Failed;
     };
     let data = PathBuf::from(homes.data);
+    let turn = Turn::of(install, places, (last.from, to), data, daemon, inputs);
     let turn = Turn {
         finishes: true,
-        ..Turn::of(install, places, (last.from, to), data, daemon, inputs)
+        asked: last.asked,
+        untouched: last.untouched.map(PathBuf::from),
+        ..turn
+    };
+    let how = if last.asked {
+        left(to)
+    } else {
+        failed(to, last.answered)
     };
     let copy = last.copy.map(PathBuf::from);
-    turn.has_its_database(copy, &failed(to, last.answered), last.answered, out)
+    let turn = Turn {
+        copy: copy.clone().filter(|_| last.asked),
+        ..turn
+    };
+    turn.has_its_database(copy, &how, last.answered, out)
+}
+
+/// Leaves the version in use for the one before it, `older`, as a person wishes. Where that can't open the
+/// database, it has the copy they `agreed` to, once what was opened since is closed.
+pub(super) fn leave(
+    places: &Places,
+    older: &str,
+    agreed: Option<Agreed<'_>>,
+    daemon: &Daemon,
+    inputs: &homes::Inputs,
+    out: &mut Out,
+) -> Result<Exit, Failed> {
+    let refused = |why: &dyn std::fmt::Display, out: &mut Out| {
+        out.err(&format!("{why}\n{UNCHANGED}"));
+        Ok(Exit::Failed)
+    };
+    let install = match held(places, HELD_WITHIN) {
+        Ok(install) => install,
+        Err(why) => return refused(&why, out),
+    };
+    let newer = places.version_in_use().unwrap_or_default();
+    if before(places).as_deref() != Some(older) || !install.is_whole(older) {
+        return refused(&"What is installed was changed meanwhile.", out);
+    }
+    let homes = match homes::resolve(inputs) {
+        Ok(homes) => homes,
+        Err(why) => return refused(&why, out),
+    };
+    let runs = match daemon.version() {
+        Ok(_) => true,
+        Err(Failed::NotRunning) => false,
+        Err(failed) => return Err(failed),
+    };
+    if let Some(why) = no_longer_holds(places, older, agreed.as_ref(), runs, inputs) {
+        return refused(&why, out);
+    }
+    let own = places.root.join(&newer).join(DAEMON_BIN);
+    let settings = Settings::here(inputs);
+    let data = PathBuf::from(homes.data);
+    let turn = Turn::of(
+        install,
+        places,
+        (older.to_owned(), &newer),
+        data,
+        daemon,
+        inputs,
+    );
+    let mut turn = Turn {
+        before: None,
+        asked: true,
+        ran: runs,
+        ..turn
+    };
+    let looks = |copy: &Path| Since::of(&own, copy, &settings);
+    let seen = match agreed.as_ref().map(|it| looks(&it.copy)).transpose() {
+        Ok(seen) => seen,
+        Err(why) => return refused(&why, out),
+    };
+    let last = last_update(places);
+    // The turn needs the same file, and would fail after the closing.
+    if let Err(why) = turn.note(Ended::Begun, None, true) {
+        return refused(&why, out);
+    }
+    if let (Some(agreed), Some(seen), true) = (&agreed, &seen, runs)
+        && let Err(why) = closes(
+            places,
+            &own,
+            agreed,
+            seen.opened(),
+            &settings,
+            &mut turn.closed,
+        )
+    {
+        let _ = turn.install.note(last.as_ref());
+        out.err(&format!(
+            "{why}\n{}{} changed; {newer} runs on.",
+            turn.closed_already(),
+            turn.nothing()
+        ));
+        return Ok(Exit::Failed);
+    }
+    if runs {
+        out.line("From here on it finishes by itself.");
+        let stays = restart::stays_up(daemon, inputs, out);
+        if !matches!(stays, Ok(None)) {
+            let _ = turn.install.note(last.as_ref());
+            say(&turn.closed_already(), out);
+        }
+        if let Some(exit) = stays? {
+            return Ok(exit);
+        }
+    }
+    if let (Some(Agreed { copy, .. }), Some(seen)) = (agreed, seen) {
+        // Nothing is added any more. Agents worked until the stop, and one may have started another.
+        let carried = looks(&copy).and_then(|now| {
+            if let Some(other) = now.opened().first().filter(|_| runs) {
+                return Err(format!("Meanwhile {} was opened.", other.called()));
+            }
+            Ok((now.made_after(&seen), untouched(&own, &copy, &settings)?))
+        });
+        match carried {
+            Ok((made, untouched)) => {
+                turn.made = made;
+                turn.untouched = Some(untouched);
+            }
+            Err(why) => {
+                let _ = turn.install.note(last.as_ref());
+                say(&why, out);
+                return Ok(turn.runs_on(out));
+            }
+        }
+        turn.copy = Some(copy);
+    }
+    Ok(turn.back(&left(&newer), true, out))
+}
+
+/// Why a person's yes to `older` no longer holds, with what they `agreed` to: whether a Bazhen `runs`, or that
+/// the database is one it opens.
+fn no_longer_holds(
+    places: &Places,
+    older: &str,
+    agreed: Option<&Agreed<'_>>,
+    runs: bool,
+    inputs: &homes::Inputs,
+) -> Option<String> {
+    match agreed {
+        Some(agreed) if agreed.closed.is_some() != runs => {
+            Some("Bazhen was started or ended meanwhile.".to_owned())
+        }
+        None if !opens(&places.root.join(older).join(DAEMON_BIN), inputs) => {
+            Some(format!("{older} can't open the database as it is now."))
+        }
+        _ => None,
+    }
+}
+
+/// Closes what a person `agreed` to, by the program that is in use, once nothing else is `open`. Those it
+/// closed are `done`, also where it comes no further.
+fn closes(
+    places: &Places,
+    own: &Path,
+    agreed: &Agreed<'_>,
+    open: &[Opened],
+    settings: &Settings,
+    done: &mut Vec<String>,
+) -> Result<(), String> {
+    let looks = || Since::of(own, &agreed.copy, settings);
+    let another = |opened: &[Opened]| {
+        let closed = agreed.closed.as_deref().unwrap_or_default();
+        let other = opened.iter().find(|it| !closed.contains(&&*it.id))?;
+        Some(format!("Meanwhile {} was opened.", other.called()))
+    };
+    if let Some(why) = another(open) {
+        return Err(why);
+    }
+    for it in open {
+        let (noun, id) = match &it.agent {
+            Some(agent) => ("agents", agent),
+            None => ("shells", &it.id),
+        };
+        let mut close = Command::new(places.in_use("bazhen"));
+        close.args([noun, "close", id, "--confirm-busy"]);
+        let ran = close.stdin(Stdio::null()).output();
+        let ran = ran.map_err(|why| why.to_string())?;
+        // An agent takes its shells with it, one of these perhaps.
+        if !ran.status.success() && looks()?.opened().contains(it) {
+            let why = String::from_utf8_lossy(&ran.stderr).trim_end().to_owned();
+            return Err(format!("{} couldn't be closed: {why}", it.called()));
+        }
+        done.push(it.called());
+    }
+    match looks()?.opened() {
+        [] => Ok(()),
+        [left, ..] => Err(another(std::slice::from_ref(left))
+            .unwrap_or_else(|| format!("{} is still open.", left.called()))),
+    }
+}
+
+/// Has the program `own` carry what was taken away since into `copy`, and gives where the untouched one is.
+fn untouched(own: &Path, copy: &Path, settings: &Settings) -> Result<PathBuf, String> {
+    #[derive(Deserialize)]
+    struct Carried {
+        untouched: PathBuf,
+    }
+    serde_json::from_slice::<Carried>(&told(own, "carry", copy, settings)?)
+        .map(|carried| carried.untouched)
+        .map_err(|why| why.to_string())
+}
+
+/// How it is said that a person left the version `to`.
+fn left(to: &str) -> String {
+    format!("{to} was left")
 }
 
 /// How the version `to` failed.
@@ -193,6 +399,17 @@ struct Turn<'a> {
     service: Option<Service>,
     /// Whether it only finishes a way back that was cut short, which then is no failure.
     finishes: bool,
+    /// Whether a person wishes to have `from` again, which is no failure either.
+    asked: bool,
+    /// Whether `to` ran before.
+    ran: bool,
+    /// What was closed for it.
+    closed: Vec<String>,
+    /// The tasks made between the last look and the stop.
+    made: Vec<String>,
+    /// The copy that they agreed to, and where the untouched one is.
+    copy: Option<PathBuf>,
+    untouched: Option<PathBuf>,
 }
 
 impl<'a> Turn<'a> {
@@ -217,6 +434,12 @@ impl<'a> Turn<'a> {
             service: Service::of(&socket, inputs, std::env::vars_os().collect()),
             socket,
             finishes: false,
+            asked: false,
+            ran: true,
+            closed: Vec::new(),
+            copy: None,
+            untouched: None,
+            made: Vec::new(),
         }
     }
 
@@ -276,7 +499,7 @@ impl<'a> Turn<'a> {
         let _ = self.note(Ended::GoesBack, copy.as_deref(), answered);
         if let Err(why) = self.install.turn_back(&self.from, self.before.as_deref()) {
             say(&why.to_string(), out);
-            return self.stays_down(how, answered, out);
+            return self.comes_to_nothing(how, answered, out);
         }
         self.has_its_database(copy, how, answered, out)
     }
@@ -294,7 +517,8 @@ impl<'a> Turn<'a> {
             // A new one that began before the link was turned, or an old one that somebody started since.
             Err(NotPut::Held(_)) => {
                 if let Ok(up) = self.settles(Down::unsaid()) {
-                    return self.follows(&up, how, "Nothing was lost.", answered, out);
+                    let lost = format!("{} lost.", self.nothing());
+                    return self.follows(&up, how, &lost, answered, out);
                 }
                 // It may have changed the database only now.
                 let copy = copy.or_else(|| self.new_copy());
@@ -312,9 +536,10 @@ impl<'a> Turn<'a> {
                 let service = || self.service.as_ref().and_then(Service::process);
                 let held = held_by(Path::new(&self.socket), service).unwrap_or(why);
                 out.err(&format!(
-                    "{how}, and whether {} can run again isn't known: {} bazhen status says what runs.",
+                    "{how}, and whether {} can run again isn't known: {} {}bazhen status says what runs.",
                     self.from,
-                    held.trim_end()
+                    held.trim_end(),
+                    self.closed_already()
                 ));
                 Exit::Failed
             }
@@ -322,8 +547,35 @@ impl<'a> Turn<'a> {
                 say(&why, out);
                 // Its database is still there, and no other version can open it.
                 self.leads_to_the_new(out);
-                self.stays_down(how, answered, out)
+                self.comes_to_nothing(how, answered, out)
             }
+        }
+    }
+
+    /// Ends where the old version can't have its database, or the link. A new one that a person only wished
+    /// to leave is sound, and starts again if the link leads to it.
+    fn comes_to_nothing(self, how: &str, answered: bool, out: &mut Out) -> Exit {
+        if self.asked && self.places.version_in_use().as_deref() == Some(self.to) {
+            let _ = self.note(Ended::Updated, None, false);
+            return self.runs_on(out);
+        }
+        self.stays_down(how, answered, out)
+    }
+
+    /// Names what was closed for a way back that came to nothing.
+    fn closed_already(&self) -> String {
+        if self.closed.is_empty() {
+            return String::new();
+        }
+        format!("Closed already: {}. ", self.closed.join(", "))
+    }
+
+    /// How it is said that nothing was lost or changed, beyond what was closed.
+    fn nothing(&self) -> &'static str {
+        if self.closed.is_empty() {
+            "Nothing was"
+        } else {
+            "Nothing else was"
         }
     }
 
@@ -337,9 +589,11 @@ impl<'a> Turn<'a> {
     fn stays_down(&self, how: &str, answered: bool, out: &mut Out) -> Exit {
         let _ = self.note(Ended::Down, None, answered);
         out.err(&format!(
-            "{how}, and the way back to {} failed. Nothing was lost. Bazhen isn't running; agents and \
-             shells run on. Once that is put right: bazhen start\nTo go back by hand: bazhen docs upgrades",
-            self.from
+            "{how}, and the way back to {} failed. {}{} lost. Bazhen isn't running; agents and shells run \
+             on. Once that is put right: bazhen start\nTo go back then: bazhen rollback",
+            self.from,
+            self.closed_already(),
+            self.nothing()
         ));
         Exit::Failed
     }
@@ -347,7 +601,8 @@ impl<'a> Turn<'a> {
     /// What became of what was recorded, the new version's database being `aside` where it was changed.
     fn lost(&self, aside: Option<&str>, answered: bool) -> String {
         match aside.map(printable) {
-            None => "Nothing was lost.".to_owned(),
+            None => format!("{} lost.", self.nothing()),
+            Some(aside) if self.asked => format!("The newer database is {aside}"),
             Some(aside) if answered => format!(
                 "It has the database from before; what was recorded in those seconds is in {aside}"
             ),
@@ -359,8 +614,11 @@ impl<'a> Turn<'a> {
     }
 
     /// The copy of the database that the new version made: the first, as a later one is of what it had
-    /// changed already.
+    /// changed already. Or the one that a person agreed to.
     fn new_copy(&self) -> Option<PathBuf> {
+        if self.copy.is_some() {
+            return self.copy.clone();
+        }
         let made = copies(&self.data).into_iter();
         made.filter(|copy| !self.copies.contains(copy)).min()
     }
@@ -394,21 +652,89 @@ impl<'a> Turn<'a> {
             Err(down) => {
                 let _ = self.note(Ended::Down, None, answered);
                 say(&down.said, out);
+                let either = if self.asked { "" } else { " either" };
                 out.err(&format!(
-                    "{how}, and {} didn't start either. {lost}\nBazhen isn't running. Agents and shells \
-                     run on. bazhen start tries again.",
-                    self.from
+                    "{how}, and {} didn't start{either}. {lost}\n{}Bazhen isn't running. Agents and \
+                     shells run on. bazhen start tries again.",
+                    self.from,
+                    self.closed_already()
                 ));
+                if self.asked {
+                    out.err(&self.has_it_again());
+                }
+                self.names_the_untouched_copy(out);
                 Exit::Failed
             }
         }
     }
 
+    /// Names the tasks that a person wasn't told of as they agreed.
+    fn names_what_was_made(&self, out: &mut Out) {
+        if !self.made.is_empty() {
+            out.line(&format!(
+                "Made meanwhile, so lost too, and still in the newer database: {}",
+                self.made.join(", ")
+            ));
+        }
+    }
+
+    /// How a person has the version again that they left, and what it recorded.
+    fn has_it_again(&self) -> String {
+        let to = self.to;
+        if self.copy.is_none() {
+            return format!("To have {to} again: bazhen update");
+        }
+        format!(
+            "To have {to} again, without what was recorded since: bazhen update\nWith that: bazhen docs \
+             upgrades"
+        )
+    }
+
+    fn names_the_untouched_copy(&self, out: &mut Out) {
+        if let Some(untouched) = &self.untouched {
+            out.err(&format!(
+                "The copy as it was is {}. A device you revoked since still gets in with that.",
+                printable(&untouched.to_string_lossy())
+            ));
+        }
+    }
+
+    /// Starts the version in use again, if it ran, as it can't be left. It has its own database.
+    fn runs_on(self, out: &mut Out) -> Exit {
+        if !self.ran {
+            out.err(UNCHANGED);
+            return Exit::Failed;
+        }
+        let up = self.comes_up();
+        let lost = format!("{}{} lost", self.closed_already(), self.nothing());
+        match up {
+            Ok(up) => {
+                needs_no_carried_copy(&self.data);
+                out.err(&format!("{lost}; {} runs again.", printable(&up.version)));
+            }
+            Err(down) => {
+                say(&down.said, out);
+                out.err(&format!(
+                    "{lost}, but {} didn't start again. Agents and shells run on. bazhen start tries again.",
+                    self.to
+                ));
+            }
+        }
+        Exit::Failed
+    }
+
     /// Says which one is `up` on the way back, and has the link lead to the new version if it is that.
     fn follows(self, up: &Up, how: &str, lost: &str, answered: bool, out: &mut Out) -> Exit {
-        let from = &self.from;
+        let (from, to) = (&self.from, self.to);
         if up.version == *from {
+            needs_no_carried_copy(&self.data);
             let _ = self.note(Ended::WentBack, None, answered);
+            if self.asked {
+                out.line(&format!("Bazhen {from} runs{}. {lost}", self.at()));
+                self.names_what_was_made(out);
+                out.line(&self.has_it_again());
+                return Exit::Done;
+            }
             if self.finishes {
                 out.line(&format!("Bazhen {from} runs again{}. {lost}", self.at()));
                 return Exit::Done;
@@ -416,14 +742,25 @@ impl<'a> Turn<'a> {
             out.err(&format!("{how}, so {from} runs again. {lost}"));
             return Exit::Failed;
         }
-        if up.version == self.to {
+        if up.version == to {
             self.leads_to_the_new(out);
+            if self.asked {
+                needs_no_carried_copy(&self.data);
+                let _ = self.note(Ended::Updated, None, false);
+                out.err(&format!(
+                    "Something else started {to} meanwhile.\n{}{} lost; {to} runs.",
+                    self.closed_already(),
+                    self.nothing()
+                ));
+                return Exit::Failed;
+            }
             return self.up(up, out);
         }
         out.err(&format!(
-            "{how}. {from} is installed again, but Bazhen {} runs: something else started it. {lost} To \
+            "{how}. {from} is installed again, but Bazhen {} runs: something else started it. {}{lost} To \
              restart into {from}: bazhen restart",
-            printable(&up.version)
+            printable(&up.version),
+            self.closed_already()
         ));
         Exit::Failed
     }
@@ -441,11 +778,16 @@ impl<'a> Turn<'a> {
             return Exit::Failed;
         }
         let _ = self.note(Ended::Updated, None, false);
+        let mut back = String::new();
         // Else the folder of the one that runs would go.
         if self.places.version_in_use().as_deref() == Some(to) {
             self.install.clear();
+            needs_no_carried_copy(&self.data);
+            if let Some(before) = before(self.places) {
+                back = format!(". To go back to {before}: bazhen rollback");
+            }
         }
-        out.line(&format!("Bazhen {to} runs{}", self.at()));
+        out.line(&format!("Bazhen {to} runs{}{back}", self.at()));
         for line in up.said.lines().skip(1) {
             out.line(line);
         }
@@ -471,7 +813,27 @@ impl<'a> Turn<'a> {
             ended,
             copy: copy.map(|copy| copy.to_string_lossy().into_owned()),
             answered,
+            asked: self.asked,
+            untouched: self
+                .untouched
+                .as_ref()
+                .filter(|untouched| untouched.exists())
+                .map(|untouched| untouched.to_string_lossy().into_owned()),
         }))
+    }
+}
+
+/// Removes from the folder `data` what ways back left of carrying, each as big as the database: the untouched
+/// copy, and what those that were cut short tried. A Bazhen runs that needs none of it, and the try of another
+/// that is under way is overtaken by that.
+pub(super) fn needs_no_carried_copy(data: &Path) {
+    let kinds = ["bazhen-untouched-", "bazhen-tried-", "bazhen-carrying."];
+    for entry in std::fs::read_dir(data).into_iter().flatten().flatten() {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if kinds.iter().any(|kind| name.starts_with(kind)) {
+            let _ = std::fs::remove_file(entry.path());
+        }
     }
 }
 

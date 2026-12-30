@@ -1,4 +1,4 @@
-// `bazhen update` as a person runs it, from one release to another built from different code
+// `bazhen update` and `bazhen rollback` as a person runs them, between two releases built from different code
 // (tests/update/two-versions.sh), over a shell that goes on. `node tests/update/try.ts <folder>
 // [service | full <small disk>]`, with the folder those archives are in: as a service of the person's, or
 // where the disk is full at first. A server on this computer stands in for GitHub: the
@@ -22,6 +22,7 @@ import {
 import { createServer } from "node:https";
 import { homedir, userInfo } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { type TarFile, tarred } from "../../scripts/tar.ts";
 
@@ -64,7 +65,11 @@ interface Ran {
 
 /** Runs `program` to its end, with what it says on both streams. This process answers meanwhile. */
 async function ran(program: string, ...args: string[]): Promise<Ran> {
-  const child = spawn(program, args, { env, cwd: home, stdio: ["ignore", "pipe", "pipe"] });
+  const child = spawn(program, args, {
+    env,
+    cwd: home,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
   let said = "";
   for (const stream of [child.stdout, child.stderr]) {
     stream.setEncoding("utf8").on("data", (text: string) => (said += text));
@@ -149,7 +154,12 @@ const RELEASES = "/inkless/bazhen/releases";
 function release(version: string, archive: Buffer, summed: Buffer = archive): void {
   const sum = createHash("sha256").update(summed).digest("hex");
   const name = archiveOf(version);
-  const latest = { version, date: "2027-02-14", news: ["Tried here."], holder: "1.0" };
+  const latest = {
+    version,
+    date: "2027-02-14",
+    news: ["Tried here."],
+    holder: "1.0",
+  };
   files.set(`${RELEASES}/latest/download/latest.json`, Buffer.from(JSON.stringify(latest)));
   files.set(`${RELEASES}/download/v${version}/SHA256SUMS`, Buffer.from(`${sum}  ${name}\n`));
   files.set(`${RELEASES}/download/v${version}/${name}`, archive);
@@ -332,18 +342,23 @@ async function updatedAsTheTerminalCloses(): Promise<void> {
   need(await isChanged(), "0.2.0 has a table more, and the database hasn't");
 }
 
+/** Puts a copy of the database at `path` in its place, by hand, and what was there in the new folder `moved`. */
+function putInPlace(path: string, moved: string): void {
+  const database = join(data, "bazhen.db");
+  mkdirSync(join(home, moved));
+  for (const end of ["", "-wal", "-shm"]) {
+    if (existsSync(database + end)) renameSync(database + end, join(home, moved, `db${end}`));
+  }
+  copyFileSync(path, database);
+}
+
 /** Goes back to 0.1.0 as docs/upgrades.md has a person do it. */
 async function backByHand(): Promise<void> {
   await done("stop");
   leadTo("0.1.0");
-  const database = join(data, "bazhen.db");
-  mkdirSync(join(home, "moved"));
-  for (const end of ["", "-wal", "-shm"]) {
-    if (existsSync(database + end)) renameSync(database + end, join(home, "moved", `db${end}`));
-  }
   const [copy] = readdirSync(data).filter((name) => name.startsWith("bazhen-before-upgrade-"));
   need(copy !== undefined, "there is no copy to go back to");
-  copyFileSync(join(data, copy), database);
+  putInPlace(join(data, copy), "moved");
   await done("start");
   await runs("0.1.0");
   ok("goes back by the steps in the docs");
@@ -369,7 +384,9 @@ async function overtaken(): Promise<void> {
   await done("stop");
   leadTo("0.1.0");
   const lock = join(run, "bazhen/bazhen.sock.lock");
-  const holder = spawn("flock", [lock, "cat"], { stdio: ["pipe", "ignore", "inherit"] });
+  const holder = spawn("flock", [lock, "cat"], {
+    stdio: ["pipe", "ignore", "inherit"],
+  });
   await until("the lock is held", async () => (await ran("flock", "-n", lock, "true")).code !== 0);
   const shown = async (name: string) =>
     (await ran("systemctl", "--user", "show", "--value", `--property=${name}`, "bazhen")).said;
@@ -386,8 +403,118 @@ async function overtaken(): Promise<void> {
   ok("a start of 0.1.0 that waited while 0.2.0 was put in use became that");
 }
 
+/** Runs the program given in a terminal, and answers there once it has said the words before it. */
+const ANSWERED = `
+import os, pty, sys
+words, program = sys.argv[1].encode(), sys.argv[2:]
+pid, terminal = pty.fork()
+if pid == 0:
+    os.execv(program[0], program)
+said, is_answered = b"", False
+while True:
+    try:
+        more = os.read(terminal, 4096)
+    except OSError:
+        break
+    if not more:
+        break
+    said += more
+    if not is_answered and words in said:
+        os.write(terminal, b"y\\n")
+        is_answered = True
+print(said.decode())
+_, status = os.waitpid(pid, 0)
+sys.exit(os.waitstatus_to_exitcode(status))
+`;
+/** Goes back from 0.2.0, with a yes to `question`, and gives what it said. */
+async function wentBack(question: string): Promise<string> {
+  const rollback = [join(versions, "current/bazhen"), "rollback"];
+  const { code, said } = await ran("python3", "-c", ANSWERED, question, ...rollback);
+  need(code === 0 && said.includes("Bazhen 0.1.0 runs"), "it didn't go back");
+  await runs("0.1.0");
+  need(!(await isChanged()), "the database isn't the one from before");
+  const left = readdirSync(data).filter((name) => /^bazhen-(untouched|tried|carrying)/.test(name));
+  need(left.length === 0, `it left ${left.join(", ")}`);
+  return said;
+}
+
+/** A device paired before every update. Its key is nobody's: this looks at what Bazhen says of it alone. */
+const DEVICE = "dev_019000000000700080000000000000d1";
+function paired(): void {
+  const database = new DatabaseSync(join(data, "bazhen.db"));
+  database.exec("PRAGMA busy_timeout = 5000");
+  database
+    .prepare(
+      `INSERT INTO devices (id, name, kind, public_key, paired_at, last_seen_at)
+       VALUES (?, 'phone', 'browser', ?, ?, ?)`,
+    )
+    .run(DEVICE, Buffer.alloc(65, 4), new Date().toISOString(), new Date().toISOString());
+  database.close();
+}
+const isLetIn = async () => (await done("devices")).includes(DEVICE);
+
+async function made(): Promise<string> {
+  const said = await done("tasks", "create", "--title", "Tried here", "--brief", "Nothing");
+  return /created (\S+) in/.exec(said)?.[1] ?? "none";
+}
+/** A task that 0.2.0 recorded, and what was said as it was left. */
+interface Left {
+  task: string;
+  said: string;
+}
+
+/** Back over a changed database, where the `terminals` from before the update go on. */
+async function wentBackByWish(terminals: string): Promise<Left> {
+  const task = await made();
+  await done("shells", "open");
+  need(await isLetIn(), "the device wasn't paired");
+  await done("devices", "revoke", DEVICE);
+  const said = await wentBack("Close these and go back? [y/N]");
+  need(said.includes(`1 task: ${task} "Tried here"`), "it doesn't name the task that is lost");
+  need((await holders()) === terminals, "the terminals are others, or one opened since goes on");
+  need(!(await isLetIn()), "a device revoked since is let in again");
+  need((await made()) !== task, "the number of a lost task was given again");
+  ok("goes back over a changed database, and what was revoked since stays so");
+  return { task, said };
+}
+
+const programOf = async (pid: string) => ran("ps", "-p", pid, "-o", "args=");
+/** The same where 0.2.0 doesn't run: 0.1.0 ends an agent opened since as it starts, and no shell. */
+async function wentBackWithNothingRunning(): Promise<Left> {
+  await updated();
+  const task = await made();
+  await done("shells", "open");
+  await done("agents", "launch", "claude-code", "--dir", home);
+  await done("stop");
+  const said = await wentBack("Go back all the same? [y/N]");
+  const [agent, shell] = [
+    /^ {2}(?:@|the agent ).*\(pid (\d+)\)/m,
+    /^ {2}the shell .*\(pid (\d+)\)/m,
+  ].map((line) => line.exec(said)?.[1]);
+  need(agent !== undefined && shell !== undefined, "it doesn't say the pids");
+  await until("0.1.0 ended the agent", async () => (await programOf(agent)).code !== 0);
+  need((await programOf(shell)).said.includes("bazhen-holder"), "the shell didn't run on");
+  ok("goes back where nothing runs: the agent opened since is ended, and the shell runs on");
+  return { task, said };
+}
+
+/** Has 0.2.0's database again that was left, as docs/upgrades.md has a person do it. */
+async function hadTheNewerAgain({ task, said }: Left): Promise<void> {
+  const aside = /The newer database is (\S+)/.exec(said)?.[1];
+  need(aside !== undefined, "it doesn't name the newer database");
+  need((await bazhen("tasks", "show", task)).code !== 0, "0.1.0 has the task that is lost");
+  await updated();
+  await done("stop");
+  putInPlace(aside, "moved-again");
+  await done("start");
+  await runs("0.2.0");
+  need((await done("tasks", "show", task)).includes("Tried here"), "the task isn't there again");
+  ok("has the newer database again by the steps in the docs, and what was recorded in it");
+}
+
 async function tried(): Promise<void> {
   await begun();
+  paired();
   if (how === "full") {
     // Bazhen keeps a copy of its own program, which it makes once it answers.
     const own = join(home, ".local/state/bazhen/daemon/bazhen-daemon");
@@ -427,6 +554,9 @@ async function tried(): Promise<void> {
     need((await holders()) === terminals, "the terminals are others after a start that waited");
   }
   ok("from 0.1.0 to 0.2.0, whose database is another one, and the shell and the agent run on");
+  let left = await wentBackByWish(terminals);
+  if (how === undefined) left = await wentBackWithNothingRunning();
+  await hadTheNewerAgain(left);
 }
 
 mkdirSync(bin, { recursive: true });

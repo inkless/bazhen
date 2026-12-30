@@ -45,6 +45,13 @@ pub struct Update {
     /// Whether the new version answered before it ended.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub answered: bool,
+    /// Whether it is a person's wish to have the version `from` again, which was in use before `to`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub asked: bool,
+    /// The copy as it was before what was taken away since was carried into it, by its path. It goes once
+    /// `from` runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub untouched: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -255,6 +262,13 @@ pub fn last_update(places: &Places) -> Option<Update> {
     let update = turned(places).remove(UPDATE)?;
     let update = serde_json::from_value::<Update>(update).ok()?;
     (is_version(&update.from) && is_version(&update.to)).then_some(update)
+}
+
+/// The version that a person went back from, at `places`, also as the older one is only starting. They know
+/// of it, so only a newer one is news.
+pub fn left(places: &Places) -> Option<String> {
+    let last = last_update(places).filter(|last| last.asked)?;
+    (places.version_in_use().as_deref() == Some(&last.from)).then_some(last.to)
 }
 
 /// `path` with `end` after its name.
@@ -474,12 +488,25 @@ mod tests {
             ended: Ended::GoesBack,
             copy: Some("/data/copy.db".to_owned()),
             answered: true,
+            asked: false,
+            untouched: None,
         };
         install.note(Some(&update)).unwrap();
         assert_eq!(
             (last_update(&places), now()),
-            (Some(update), two("0.2.0", "0.1.0"))
+            (Some(update.clone()), two("0.2.0", "0.1.0"))
         );
+        assert_eq!(left(&places), None, "it didn't start");
+        let asked = |from: &str, to: &str| Update {
+            from: from.to_owned(),
+            to: to.to_owned(),
+            asked: true,
+            ..update.clone()
+        };
+        install.note(Some(&asked("0.2.0", "0.3.0"))).unwrap();
+        assert_eq!(left(&places).as_deref(), Some("0.3.0"));
+        install.note(Some(&asked("0.1.0", "0.2.0"))).unwrap();
+        assert_eq!(left(&places), None, "it was never left");
         install.note(None).unwrap();
         assert_eq!(
             (last_update(&places), now().1),

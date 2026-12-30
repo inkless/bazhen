@@ -21,6 +21,8 @@ use crate::service::{GAVE_UP, RESTARTING, RUNNING, STAND_IN as SYSTEMD};
 use crate::support::fixtures::{AGENT, doctor, health, snapshot};
 use crate::support::{CLI, Ran, Res, Running, Scene, hold_lock};
 
+mod rollback;
+
 const HEALTH: &str = "GET /v1/health";
 const STARTED: &str = "GET /v1/daemon/started";
 const DOCTOR: &str = "GET /v1/daemon/doctor";
@@ -30,6 +32,7 @@ const HERE: &str = "Bazhen 0.2.0 is here. You have 0.1.0.\n  One press less.\nGe
 const MOMENT: &str =
     "Bazhen will stop and start again, which takes a moment. Agents and shells run on.\n";
 const ITSELF: &str = "From here on it finishes by itself.\n";
+const GO_BACK: &str = "To go back to 0.1.0: bazhen rollback\n";
 
 /// The Bazhen 0.1.0 of the scene's home, which runs, and 0.2.0 there beside it, not in use.
 struct Updating {
@@ -310,7 +313,7 @@ fn restarts_into_the_newest_once_its_own_program_says_that_it_can() -> Res<()> {
     assert_eq!(
         run.ended()?,
         done(&format!(
-            "{HERE}{MOMENT}{database}{ITSELF}Bazhen 0.2.0 runs, at {PAGE}\n"
+            "{HERE}{MOMENT}{database}{ITSELF}Bazhen 0.2.0 runs, at {PAGE}. {GO_BACK}"
         ))
     );
     assert_eq!(it.stands(), stand("0.2.0", "0.1.0", Some(Ended::Updated)));
@@ -481,7 +484,7 @@ fn waits_for_a_new_one_that_is_slow_and_holds_its_lock() -> Res<()> {
     assert_eq!(
         ran,
         done(&format!(
-            "{HERE}{MOMENT}{ITSELF}Bazhen 0.2.0 runs, at {PAGE}\n"
+            "{HERE}{MOMENT}{ITSELF}Bazhen 0.2.0 runs, at {PAGE}. {GO_BACK}"
         ))
     );
     assert_eq!(it.stands(), stand("0.2.0", "0.1.0", Some(Ended::Updated)));
@@ -537,7 +540,7 @@ fn takes_a_new_one_that_crashed_and_that_its_service_then_kept_up() -> Res<()> {
     assert_eq!(
         run.ended()?,
         done(&format!(
-            "{HERE}{MOMENT}{ITSELF}Bazhen 0.2.0 runs, at {PAGE}\n"
+            "{HERE}{MOMENT}{ITSELF}Bazhen 0.2.0 runs, at {PAGE}. {GO_BACK}"
         ))
     );
     assert_eq!(it.stands(), stand("0.2.0", "0.1.0", Some(Ended::Updated)));
@@ -618,7 +621,7 @@ fn follows_the_one_that_runs_where_a_bazhen_was_started_on_the_way_back() -> Res
     assert_eq!((ran.code, ran.stderr.as_str()), (0, "it broke\n"));
     assert!(
         ran.stdout
-            .ends_with("Bazhen 0.2.0 runs, at http://127.0.0.1:7950\n")
+            .ends_with(&format!("Bazhen 0.2.0 runs, at {PAGE}. {GO_BACK}"))
     );
     assert_eq!(it.stands(), stand("0.2.0", "0.1.0", Some(Ended::Updated)));
     Ok(())
@@ -658,8 +661,8 @@ fn tries_the_way_back_once_more_and_then_says_who_is_in_its_way() -> Res<()> {
 }
 
 const STAYS_DOWN: &str = "0.2.0 didn't start, and the way back to 0.1.0 failed. Nothing was lost. Bazhen isn't \
-     running; agents and shells run on. Once that is put right: bazhen start\nTo go back by hand: bazhen docs \
-     upgrades\n";
+     running; agents and shells run on. Once that is put right: bazhen start\nTo go back then: bazhen \
+     rollback\n";
 
 #[test]
 fn leaves_the_new_one_in_use_where_the_old_one_cant_have_its_database_back() -> Res<()> {
@@ -761,6 +764,8 @@ fn says_of_one_that_was_cut_short_before_it_was_tried_no_more_than_that() -> Res
         ended: Ended::Begun,
         copy: None,
         answered: false,
+        asked: false,
+        untouched: None,
     };
     Install::begin(&it.places)?.note(Some(&begun))?;
     let status = it.run(&["status"])?.stdout;
@@ -789,6 +794,8 @@ fn cut_short_on_the_way_back(answered: bool) -> Res<(Updating, String)> {
         ended: Ended::GoesBack,
         copy: Some(copy.clone()),
         answered,
+        asked: false,
+        untouched: None,
     };
     Install::begin(&it.places)?.note(Some(&last))?;
     let too_new = json!({ "version": "0.1.0", "database": "tooNew" });
@@ -1081,12 +1088,26 @@ fn stops_nothing_where_the_new_one_couldnt_go_on_with_what_is_here() -> Res<()> 
         "",
         "0.2.0 says of the database what 0.1.0 doesn't know: sideways. Nothing was changed; 0.1.0 runs \
          on.\n",
-    )?;
-    fitting(json!({ "holder": ["2.0"] }))?;
-    stays(
-        "0.2.0 can't go on with these terminals, and what runs in them would be lost:\n  term_1\n",
-        "--yes doesn't answer that. Not restarted; 0.1.0 runs on.\n",
     )
+}
+
+#[test]
+fn says_by_its_exit_code_that_the_new_one_would_lose_an_open_terminal() -> Res<()> {
+    let it = Updating::new()?;
+    it.has("0.2.0", "fits", &fits(&json!({ "holder": ["2.0"] })))?;
+    assert_eq!(
+        it.run(&["update", "--yes"])?,
+        Ran {
+            code: 6,
+            stdout: format!(
+                "{HERE}0.2.0 can't go on with these terminals, and what runs in them would be lost:\n  \
+                 term_1\n"
+            ),
+            stderr: "--yes doesn't answer that. Not restarted; 0.1.0 runs on.\n".to_owned(),
+        }
+    );
+    assert_eq!(it.scene.daemon.calls(STOP).len(), 0);
+    Ok(())
 }
 
 #[test]

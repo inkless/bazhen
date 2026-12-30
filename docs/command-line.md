@@ -21,6 +21,7 @@ does. This page is for what a script has to know beside that.
 | 3    | No daemon answers                                        |
 | 4    | A message bounced                                        |
 | 5    | Time ran out: a wait, or an agent that is still starting |
+| 6    | `update --yes`: an open terminal would be lost           |
 
 `--json` prints the answer as JSON: `{ agentId, eventIds }` for a command on an agent, with `terminalId` for
 a launch, and `{ terminalId, eventIds }` for one on a shell. Four commands that only read print
@@ -216,10 +217,10 @@ What it does goes by who installed Bazhen:
 
 Before anything stops, the new version's own program is asked whether it can start with your settings, open
 the database, and go on with each open terminal. If not, it says so and nothing changes. Where terminals
-would be lost it asks once more, and `--yes` doesn't answer that. If the new version changes the database, it
-says so, and how big that is: it makes a copy first. That needs twice as much free room on the disk, and
-without it nothing is stopped. After your yes it looks again, and asks once more if something changed while the
-question waited.
+would be lost it names them and asks once more. `--yes` doesn't answer that: it then changes nothing and
+exits 6. If the new version changes the database, it says so, and how big that is: it makes a copy first.
+That needs twice as much free room on the disk, and without it nothing is stopped. After your yes it looks
+again, and asks once more if something changed while the question waited.
 
 **If the new version doesn't start, the old one runs again.** If the new one had changed the database
 already, the copy from before is put back, and the changed one stays beside it. `update` names that file.
@@ -232,6 +233,49 @@ doesn't run, the new version is put in place and nothing is started. If you have
 install, only the Bazhen of this terminal is restarted; the others take the new version up at their own next
 restart. If another version is installed than runs, as after `brew upgrade` by hand, `update` offers the
 restart into that first.
+
+## Going back
+
+`bazhen rollback` starts the version you had before the last update. Agents and shells run on. It is for a
+Bazhen that `bazhen install`, `bazhen update` or the desktop app put there; for any other it says what to do.
+Only a person can run it, not an agent. There is one version to go back to: after it, `bazhen update` gets
+you the newer one again.
+
+If the older version can open the database, nothing is lost, and it asks only whether to restart. `--yes`
+answers that.
+
+**If the newer version changed the database, the copy from before the update takes its place, and what
+Bazhen recorded since is lost.** It first says what that is, and `--yes` doesn't answer the question:
+
+- tasks made since, by name, and how many agents, messages and paired devices. Your notebook stays as it is,
+  and no new task gets the number of a lost one.
+- agents and shells opened or restarted since. It closes them before it goes back, with what runs in them. An
+  agent takes the shells beside it along, also older ones, which are named under it. Run it in another
+  terminal than one of these.
+
+It looks again after your yes, and asks once more if there are more tasks, devices or terminals by then. Agents
+work until Bazhen is stopped, so it looks a last time after that. If one more terminal was opened, it starts the
+newer version again and names it; run `bazhen rollback` again. A task made in those seconds is lost too, and
+named at the end.
+
+What you took away since stays so: a device you revoked, a plugin you stopped, the approver or the daily look
+you switched off, a project's worktrees, a computer you turned messages off for. What you allowed since is
+gone; allow it again. A plugin you confirmed anew since with other files is stopped, as neither its old nor
+its new files hold.
+
+If Bazhen doesn't run, nothing can be closed. The older version then ends each agent opened since as it
+starts, and leaves shells alone, which run on where it can't see them. It names all of them with their pids
+before it asks. Run `bazhen start` first if the newer version still starts.
+
+The newer database stays beside the one in use, and it names the file. If the older version doesn't start, it
+says so. `bazhen update` then brings the newer version back, but not what it had recorded: how to have that
+too is in [upgrades.md](upgrades.md#have-the-newer-database-again). If the older one can't have its database,
+the newer one is started again. If it was cut short, as by a power cut, run `bazhen rollback` again: it
+finishes, or begins anew.
+
+Two homes (`BAZHEN_HOME`) on one install go back together, each at its next start, but only the one you ran it
+for gets its copy of the database. If the newer version changed the other's too, that one then can't start until
+`bazhen update` brings the newer version again, for both.
 
 ## Restarting
 

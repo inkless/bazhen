@@ -50,6 +50,8 @@ pub(crate) fn is_second(word: &str) -> bool {
 /// Why nothing was stopped.
 pub(crate) enum Halt {
     Said(String),
+    /// The same, with an exit code of its own.
+    As(Exit, String),
     Failed(Failed),
 }
 
@@ -66,6 +68,10 @@ impl Halt {
             Self::Said(why) => {
                 out.err(&why);
                 Ok(Exit::Failed)
+            }
+            Self::As(exit, why) => {
+                out.err(&why);
+                Ok(exit)
             }
             Self::Failed(failed) => Err(failed),
         }
@@ -444,9 +450,10 @@ pub(crate) struct Fits {
     pub(crate) version: String,
     holder: Vec<String>,
     pub(crate) database: Read,
+    pub(crate) copy: Option<String>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, PartialEq, Eq)]
 #[serde(untagged)]
 pub(crate) enum Read {
     Known(DatabaseFit),
