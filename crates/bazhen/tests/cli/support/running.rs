@@ -68,6 +68,8 @@ pub(crate) struct Running {
     /// Set to leave what the CLI prints on stdout where it is, with stdout open.
     stuck: Arc<AtomicBool>,
     readers: Vec<JoinHandle<()>>,
+    /// The test's end of the CLI's terminal, to type on.
+    typed: Option<File>,
     /// The test's end of a terminal the CLI reads: closed, it would end the CLI's.
     _terminal: Option<File>,
     /// The scene's calls, and how many there were as it started, for a wait that runs out to say
@@ -83,7 +85,20 @@ impl Running {
         cwd: &Path,
         calls: &Calls,
     ) -> Res<Self> {
-        Self::spawn(args, env, cwd, calls, (false, None))
+        Self::spawn(Path::new(CLI), args, env, cwd, calls, (false, &[]))
+    }
+
+    /// As `start`, of the CLI at `binary`, with one terminal as each stream of `at_terminal`.
+    #[cfg(target_os = "linux")]
+    pub(super) fn start_of(
+        binary: &Path,
+        args: &[&str],
+        env: &[(String, String)],
+        cwd: &Path,
+        calls: &Calls,
+        at_terminal: &[Terminal],
+    ) -> Res<Self> {
+        Self::spawn(binary, args, env, cwd, calls, (false, at_terminal))
     }
 
     /// As `start`, with a terminal as the stream `which` is.
@@ -94,7 +109,7 @@ impl Running {
         cwd: &Path,
         calls: &Calls,
     ) -> Res<Self> {
-        Self::spawn(args, env, cwd, calls, (false, Some(which)))
+        Self::spawn(Path::new(CLI), args, env, cwd, calls, (false, &[which]))
     }
 
     /// As `start`, with a stdin the test writes to with `feed` and closes with `close_input`.
@@ -104,31 +119,38 @@ impl Running {
         cwd: &Path,
         calls: &Calls,
     ) -> Res<Self> {
-        Self::spawn(args, env, cwd, calls, (true, None))
+        Self::spawn(Path::new(CLI), args, env, cwd, calls, (true, &[]))
     }
 
     fn spawn(
+        binary: &Path,
         args: &[&str],
         env: &[(String, String)],
         cwd: &Path,
         calls: &Calls,
-        (fed, at_terminal): (bool, Option<Terminal>),
+        (fed, at_terminal): (bool, &[Terminal]),
     ) -> Res<Self> {
         let from = calls.len();
         let mut stdin = if fed { Stdio::piped() } else { Stdio::null() };
         let (mut stdout, mut stderr) = (Stdio::piped(), Stdio::piped());
         // The end the test reads, open until the CLI's is.
         let mut ours = None;
-        if let Some(which) = at_terminal {
+        // The one the test types on, where the CLI reads that terminal too.
+        let mut typed = None;
+        if !at_terminal.is_empty() {
             let (reads, its) = terminal()?;
+            typed = Some(reads.try_clone()?);
             ours = Some(reads);
-            match which {
-                Terminal::Stdin => stdin = its.into(),
-                Terminal::Stdout => stdout = its.into(),
-                Terminal::Stderr => stderr = its.into(),
+            for which in at_terminal {
+                let its = its.try_clone()?;
+                match which {
+                    Terminal::Stdin => stdin = its.into(),
+                    Terminal::Stdout => stdout = its.into(),
+                    Terminal::Stderr => stderr = its.into(),
+                }
             }
         }
-        let mut child = Command::new(CLI)
+        let mut child = Command::new(binary)
             .args(args)
             .env_clear()
             .envs(env.iter().map(|(k, v)| (k, v)))
@@ -176,15 +198,20 @@ impl Running {
             stop,
             stuck,
             readers,
+            typed,
             _terminal: ours,
             calls: calls.clone(),
             from,
         })
     }
 
-    /// Writes `text` to the CLI's stdin.
+    /// Writes `text` to the CLI's stdin, or types it on its terminal.
     pub(crate) fn feed(&mut self, text: &str) -> Res<()> {
-        let input = self.input.as_mut().ok_or("the CLI's stdin isn't open")?;
+        let input: &mut dyn Write = match (&mut self.input, &mut self.typed) {
+            (Some(input), _) => input,
+            (None, Some(terminal)) => terminal,
+            (None, None) => return Err("the CLI's stdin isn't open".into()),
+        };
         input.write_all(text.as_bytes())?;
         Ok(input.flush()?)
     }

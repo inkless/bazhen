@@ -55,6 +55,23 @@ bazhen stop
 bazhen start
 ```
 
+### On a computer without a screen
+
+```sh
+bazhen service install
+```
+
+Bazhen then starts with the computer, also when nobody logs in (Linux with systemd). It asks before it
+changes a setting of your account. Open it from your own computer with the desktop app, or over ssh:
+[Bazhen on another computer](docs/remote.md).
+
+The service keeps the port, the folders and the other settings that `BAZHEN_…` variables give it at the
+install. To change one, run the install again with the new value: it says what it changes, and checks
+your settings before it restarts Bazhen.
+
+After a restart of the computer, relaunch the agents that show as lost: each goes on in its
+conversation.
+
 ## Your first agent
 
 On the page, press **Start an agent**, choose a folder and Claude Code, Codex or opencode, and press

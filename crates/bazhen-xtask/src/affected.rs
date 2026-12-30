@@ -562,7 +562,7 @@ pub(crate) const TESTED_WITH: [(&str, &str); 9] = [
 /// Pairs the source scan finds that are no edge, each with why: the name is data, and a never
 /// runs or reads b.
 #[cfg(test)]
-const NOT_EDGES: [(&str, &str, &str); 27] = [
+const NOT_EDGES: [(&str, &str, &str); 28] = [
     (
         "bazhen-access",
         "bazhen",
@@ -631,6 +631,11 @@ const NOT_EDGES: [(&str, &str, &str); 27] = [
         "bazhen-holder",
         "a package the test gates select for cargo, so its features are on, and test-containment \
          has cargo build",
+    ),
+    (
+        "bazhen-xtask",
+        "bazhen-hook",
+        "a package test-containment has cargo build",
     ),
     (
         "bazhen-xtask",

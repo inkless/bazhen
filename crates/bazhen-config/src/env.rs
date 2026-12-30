@@ -1181,4 +1181,36 @@ mod tests {
             ["/usr/bin/fish", "/bin/sh", "/bin/sh"]
         );
     }
+
+    /// What the service's unit runs leaves the daemon the record by the crate the command line has,
+    /// which can't build this one.
+    #[test]
+    fn takes_the_services_record_as_one_of_a_start_that_was_over_no_login_and_removed_nothing() {
+        let record = OsString::from(bazhen_service::hand_over::record(at()));
+        assert_eq!(bazhen_service::hand_over::RECORD, HANDOFF);
+        let Handoff {
+            at: when,
+            removed,
+            whence,
+            failed,
+        } = handoff(Some(&record)).unwrap();
+        assert_eq!(
+            (when, removed.entries().len(), whence, failed),
+            (format!("{:.3}", at()), 0, Whence::default(), None)
+        );
+    }
+
+    #[test]
+    fn logs_a_login_shell_that_gave_nothing_as_a_start_of_the_service_looks_for_it() {
+        let fallback = Fallback {
+            why: Failed::TimedOut,
+            inside: None,
+        };
+        assert_eq!(
+            fallback
+                .logged()
+                .strip_prefix(bazhen_service::hand_over::FELL_BACK),
+            Some(fallback.text().as_str())
+        );
+    }
 }

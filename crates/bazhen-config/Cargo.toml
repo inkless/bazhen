@@ -33,6 +33,7 @@ tracing = { workspace = true }
 
 [dev-dependencies]
 bazhen-config = { workspace = true, features = ["testing"] }
+bazhen-service = { workspace = true }
 bazhen-test-signal = { workspace = true }
 proptest = { workspace = true }
 tokio = { workspace = true, features = ["macros", "test-util"] }

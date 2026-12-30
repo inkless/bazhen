@@ -144,6 +144,7 @@ dependencies = [
  "bazhen-panic",
  "bazhen-pid",
  "bazhen-protocol",
+ "bazhen-service",
  "bazhen-test-signal",
  "bazhen-testkit",
  "bazhen-worktrees",
@@ -253,6 +254,7 @@ dependencies = [
  "bazhen-holder-proto",
  "bazhen-host-guard",
  "bazhen-protocol",
+ "bazhen-service",
  "bazhen-test-signal",
  "futures-util",
  "jiff",
@@ -606,6 +608,18 @@ dependencies = [
  "base64",
  "sha2",
  "subtle",
+]
+
+[[package]]
+name = "bazhen-service"
+version = "0.1.0"
+dependencies = [
+ "bazhen-client",
+ "jiff",
+ "proptest",
+ "rustix",
+ "serde_json",
+ "thiserror",
 ]
 
 [[package]]

@@ -145,6 +145,10 @@ The crates this gives, by what builds them:
   it. `bazhen-protocol`, the API's messages as serde types, with no I/O. `bazhen-pid`, what the
   kernel says a process's session, group or socket peer is. `bazhen-json`, JSON read into a
   `serde_json::Value` whose keys are only keys, which the holder shares with the daemon and the CLI.
+  `bazhen-service`, Bazhen as a systemd service of the person's account: the unit, what systemd is
+  asked, and what the unit runs. It is a crate, as every program that stops and starts Bazhen goes by
+  it, and since the CLI can't build `bazhen-config`, whose tests hold its record of a start to what
+  the daemon reads.
 - **What runs in an opencode agent's terminal.** `bazhen-opencode`, which `bazhen opencode` runs: a
   server of the agent's own, and opencode's screen on it. It is a crate, not a module of the CLI,
   so the rule that names a harness only in its adapters' crates holds for it. It builds no async
@@ -405,13 +409,14 @@ every other source of rustflags), and overrides any configured compiler or wrapp
 `crates/bazhen-capped/tests/namespace.rs`, the tests every other profile leaves out
 (`.config/nextest.toml`): they run capped in PID namespaces of their own, which only CI's Linux
 runner makes. Like `test-all`, it refuses to run off a sandbox. `test-containment` is `test-all` in
-nextest's `containment` profile, which runs only `crates/bazhen-host-guard/tests/containment.rs`
-and `crates/bazhen-capped/tests/scope.rs`, also left out of every other profile: their tests start
-holders in scopes of a systemd user manager, which only CI's containment job gives, and are
-ignored as signalling processes, as every test that starts a holder is. It builds the holder
-binary those tests start, with its `sandbox-tripwire` on, then only those two test binaries
-(`-p bazhen-host-guard -p bazhen-capped -p bazhen-holder --test containment --test scope`, the
-holder selected so its `sandbox-tripwire` is on). It refuses to run off a sandbox too. `test-make-dev` is
+nextest's `containment` profile, which runs only `crates/bazhen-host-guard/tests/containment.rs`,
+`crates/bazhen-capped/tests/scope.rs` and `crates/bazhen-daemon-bin/tests/service.rs`, also left out
+of every other profile: their tests start holders in scopes of a systemd user manager and Bazhen as
+its service, which only CI's containment job gives, and are ignored as signalling processes, as
+every test that starts a holder is. It builds the programs those tests start, the holder with its
+`sandbox-tripwire` on, then only those three test binaries (`-p bazhen-host-guard -p bazhen-capped
+-p bazhen-daemon-bin -p bazhen-holder --test containment --test scope --test service`, the holder
+selected so its `sandbox-tripwire` is on). It refuses to run off a sandbox too. `test-make-dev` is
 `test-all` in nextest's `make-dev` profile, which runs only the daemon's `make_dev` test binary,
 left out of every other profile, and builds only that binary (`-p bazhen-daemon-bin -p
 bazhen-holder --test make_dev`, the holder selected so its `sandbox-tripwire` is on), not the

@@ -51,6 +51,7 @@ bazhen-protocol = { path = "crates/bazhen-protocol" }
 bazhen-rails = { path = "crates/bazhen-rails" }
 bazhen-runtime-holder = { path = "crates/bazhen-runtime-holder" }
 bazhen-secret = { path = "crates/bazhen-secret" }
+bazhen-service = { path = "crates/bazhen-service" }
 bazhen-store = { path = "crates/bazhen-store" }
 bazhen-test-signal = { path = "crates/bazhen-test-signal" }
 bazhen-testkit = { path = "crates/bazhen-testkit" }

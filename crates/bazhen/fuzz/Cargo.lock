@@ -32,6 +32,7 @@ dependencies = [
  "bazhen-panic",
  "bazhen-pid",
  "bazhen-protocol",
+ "bazhen-service",
  "bazhen-worktrees",
  "clap",
  "jiff",
@@ -143,6 +144,17 @@ dependencies = [
  "serde_json",
  "serde_path_to_error",
  "sha2",
+]
+
+[[package]]
+name = "bazhen-service"
+version = "0.1.0"
+dependencies = [
+ "bazhen-client",
+ "jiff",
+ "rustix",
+ "serde_json",
+ "thiserror",
 ]
 
 [[package]]
