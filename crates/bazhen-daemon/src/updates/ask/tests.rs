@@ -2,6 +2,8 @@ use std::io::{Read as _, Write as _};
 use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
 
+use bazhen_protocol::latest::{LATEST_MAX_BYTES, Unusable};
+
 use super::*;
 use crate::testing::{TempDir, runtime};
 
@@ -42,18 +44,14 @@ impl StandIn {
         Self::with(move |_, connection| send(connection, &answer))
     }
 
-    pub(crate) fn address(&self) -> String {
-        format!("http://127.0.0.1:{}/latest.json", self.port)
+    /// Where a daemon asks this server.
+    pub(crate) fn source(&self) -> Source {
+        Source::here(self.port, Duration::from_secs(1))
     }
 
-    /// Where a daemon asks this server, which may send it on to itself alone.
-    pub(crate) fn source(&self) -> Source {
-        Source {
-            address: self.address(),
-            protocol: "=http",
-            may_follow: |to| to.starts_with("http://127.0.0.1:"),
-            within: Duration::from_secs(1),
-        }
+    /// The same, waiting far longer for its answer.
+    pub(crate) fn patient(&self) -> Source {
+        Source::here(self.port, Duration::from_mins(5))
     }
 
     pub(crate) fn got(&self) -> Vec<String> {
@@ -78,14 +76,6 @@ pub(crate) fn file(version: &str) -> String {
     format!(r#"{{"version":"{version}","date":"2027-02-14","news":["One press."],"holder":"1.0"}}"#)
 }
 
-impl Source {
-    /// The same, waiting far longer for its answer.
-    pub(crate) fn patient(self) -> Self {
-        let within = Duration::from_mins(5);
-        Self { within, ..self }
-    }
-}
-
 /// What runs the curl of this computer.
 pub(crate) fn commands() -> Commands {
     given(&[("PATH", "/usr/bin:/bin")])
@@ -96,12 +86,12 @@ fn given(env: &[(&str, &str)]) -> Commands {
     Commands::new(env.collect())
 }
 
-fn ask(source: &Source, commands: &Commands) -> Result<Latest, Failed> {
-    runtime().block_on(source.ask(commands))
+fn ask(source: &Source, commands: &Commands) -> Result<Latest, Unheard> {
+    runtime().block_on(super::ask(source, commands))
 }
 
 /// What becomes of a look that `stand_in` answers.
-fn asked(stand_in: &StandIn) -> Result<String, Failed> {
+fn asked(stand_in: &StandIn) -> Result<String, Unheard> {
     ask(&stand_in.source(), &commands()).map(|latest| latest.version)
 }
 
@@ -125,7 +115,7 @@ fn asks_with_the_address_its_host_and_a_plain_agent_and_nothing_else() {
     assert_eq!(read, Ok("0.3.0".to_owned()));
     let port = stand_in.port;
     let request = format!(
-        "GET /latest.json HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nUser-Agent: Bazhen\r\n\r\n"
+        "GET /latest/download/latest.json HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nUser-Agent: Bazhen\r\n\r\n"
     );
     assert_eq!(stand_in.got(), [request]);
 }
@@ -145,7 +135,7 @@ fn gives_curl_the_persons_environment_but_what_has_it_write_a_file() {
     ]);
     assert_eq!(
         ask(&Source::github(), &commands),
-        Err(Failed::NotReached(6))
+        Err(Unheard::NotReached(6))
     );
     let given = std::fs::read_to_string(home.path().join("given")).unwrap();
     let named = |name: &str| given.lines().any(|line| line.starts_with(name));
@@ -221,7 +211,7 @@ fn stops_reading_an_answer_that_never_ends() {
     assert!(
         matches!(
             said,
-            Err(Failed::Unusable(Unusable::TooBig) | Failed::TooSlow)
+            Err(Unheard::Unusable(Unusable::TooBig) | Unheard::TooSlow)
         ),
         "{said:?}"
     );
@@ -231,7 +221,7 @@ fn stops_reading_an_answer_that_never_ends() {
 fn says_that_there_is_no_curl() {
     let empty = TempDir::new("ask-no-curl");
     let commands = given(&[("PATH", empty.path().to_str().unwrap())]);
-    assert_eq!(ask(&Source::github(), &commands), Err(Failed::NoCurl));
+    assert_eq!(ask(&Source::github(), &commands), Err(Unheard::NoCurl));
 }
 
 /// A server that sends each request on `times` times, then gives the file.
@@ -256,63 +246,7 @@ fn is_sent_on_three_times_and_no_more() {
     let [three, four] = [3, 4].map(sending_on);
     assert_eq!(
         [asked(&three), asked(&four)],
-        [Ok("0.3.0".to_owned()), Err(Failed::SentOnTooOften)]
+        [Ok("0.3.0".to_owned()), Err(Unheard::SentOnTooOften)]
     );
     assert_eq!([three.got().len(), four.got().len()], [4, 4]);
-}
-
-#[test]
-fn asks_nothing_of_an_address_it_may_not_be_sent_on_to() {
-    let elsewhere = StandIn::answering(200, "", &file("9.0.0"));
-    let to = format!(
-        "Location: http://localhost:{}/latest.json\r\n",
-        elsewhere.port
-    );
-    let stand_in = StandIn::answering(302, &to, "");
-    assert_eq!(asked(&stand_in), Err(Failed::SentAway));
-    assert_eq!(elsewhere.got(), Vec::<String>::new());
-}
-
-#[test]
-fn a_daemon_asks_over_https_alone() {
-    let plain = StandIn::answering(200, "", &file("9.0.0"));
-    let source = Source {
-        address: plain.address(),
-        ..Source::github()
-    };
-    assert_eq!(ask(&source, &commands()), Err(Failed::NotReached(1)));
-    assert_eq!(plain.got(), Vec::<String>::new());
-}
-
-#[test]
-fn a_daemon_is_sent_on_to_githubs_own_addresses_alone() {
-    let may = Source::github().may_follow;
-    let own = [
-        LATEST,
-        "https://github.com/inkless/bazhen/releases/download/v0.3.0/latest.json",
-        "https://release-assets.githubusercontent.com/github-production/1?sp=r&sig=a%2Fb",
-        "https://objects.githubusercontent.com/x",
-    ];
-    assert_eq!(own.map(may), [true; 4]);
-    for other in [
-        "http://github.com/x",
-        "https://github.com",
-        "https://github.com.evil.example/x",
-        "https://evil.example/github.com/x",
-        "https://github.com@evil.example/x",
-        "https://github.com:8443/x",
-        "https://github.com?.evil.example/x",
-        "https://gist.github.com/x",
-        "https://githubusercontent.com/x",
-        "https://.githubusercontent.com/x",
-        "https://a.b.githubusercontent.com/x",
-        "https://evil.example#.githubusercontent.com/x",
-        "https://evilgithubusercontent.com/x",
-        "https://github.com/a b",
-        "https://github.com/a\nb",
-        "file:///etc/passwd",
-        "",
-    ] {
-        assert!(!may(other), "{other:?}");
-    }
 }

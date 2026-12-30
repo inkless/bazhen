@@ -64,6 +64,7 @@ bazhen-access = { workspace = true, features = ["testing"] }
 bazhen-channel = { workspace = true, features = ["testing"] }
 bazhen-config = { workspace = true, features = ["testing"] }
 bazhen-daemon = { workspace = true, features = ["testing"] }
+bazhen-install = { workspace = true, features = ["testing"] }
 bazhen-store = { workspace = true, features = ["testing"] }
 bazhen-terminals = { workspace = true, features = ["testing"] }
 tokio = { workspace = true, features = ["test-util"] }

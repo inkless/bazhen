@@ -234,7 +234,7 @@ fn gives_up_a_look_under_way_at_the_stop() {
     });
     let mut daemon = Daemon::asking(&stand_in);
     // Longer than the test may take.
-    daemon.install.source = daemon.install.source.clone().patient();
+    daemon.install.source = stand_in.patient();
     let updates = Updates::of(Some(daemon.install.clone()));
     daemon.shared = daemon.shared.clone().with_updates(updates);
     let stop = CancellationToken::new();
@@ -300,4 +300,19 @@ fn tells_doctor_of_the_last_look_and_of_a_newer_version_and_nothing_where_it_nev
         })
     );
     assert_eq!(looks(None, None).doctor(&kept), None);
+}
+
+#[test]
+fn tells_of_a_beta_only_who_has_one() {
+    let latest = Latest::read(file("0.3.0-beta.1").as_bytes()).unwrap();
+    let kept = Kept {
+        heard: Some((latest.checked().unwrap(), latest)),
+        look: true,
+        ..Kept::default()
+    };
+    let told = ["0.2.0", "0.2.0-beta.1"].map(|own| {
+        let (_, newer) = looks(Some(own), None).state(&kept);
+        newer.map(|(newer, _)| newer.version)
+    });
+    assert_eq!(told, [None, Some("0.3.0-beta.1".to_owned())]);
 }
