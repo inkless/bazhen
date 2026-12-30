@@ -355,7 +355,7 @@ impl Typed {
     /// Whether some of it runs on into `name` from what is `before` it, and the rest is in either;
     /// `is_own` says what the name has by itself.
     fn runs_on(&self, name: &str, before: &Before, is_own: &dyn Fn(&Piece) -> bool) -> bool {
-        let mut is_on = false;
+        let mut has_crossed = false;
         for (piece, (has_run, left)) in
             (self.pieces.iter()).zip(before.has_run.iter().zip(&before.left))
         {
@@ -363,12 +363,12 @@ impl Typed {
                 continue;
             }
             if left.iter().any(|left| starts_with(name, left)) {
-                is_on = true;
+                has_crossed = true;
             } else if !has_run && piece.word.start(before.texts.for_piece(piece)).is_none() {
                 return false;
             }
         }
-        is_on
+        has_crossed
     }
 
     /// How well a name that is one of `wholes`, as `own` has it, has it together with what is `before`
@@ -755,8 +755,8 @@ impl<'a> Within<'a> {
             let short = task.and_then(|task| Some(task.short_id.as_ref()?.to_string()));
             let mut ways = vec![Way::of(way(title))];
             ways.extend(short.as_deref().map(|short| Way::of(way(Some(short)))));
-            let names: Vec<&str> = way(title).collect();
-            (look.typed).before(&format!("{project} {named} {below}"), &names, &ways)
+            let on_way: Vec<&str> = way(title).collect();
+            (look.typed).before(&format!("{project} {named} {below}"), &on_way, &ways)
         };
         Self {
             place: (look.typed.has_way() && !look.is_like).then(place),
