@@ -44,4 +44,5 @@ version: `bazhen docs` lists them.
 - [How Bazhen tells an agent from you](who-is-calling.md): and what gets past it
 - [The terminal holder](holder.md): what keeps a terminal alive
 - [The app's architecture](app-architecture.md)
+- [Making a release](releasing.md)
 - [Contributing](CONTRIBUTING.md) and [the standards](standards/)

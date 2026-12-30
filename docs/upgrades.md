@@ -117,7 +117,7 @@ marked as a pre-release has it among its files, under the name `latest.json`:
 | Field     | What it says                                  | Its form                                                                                                    |
 | --------- | --------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
 | `version` | the version of the release                    | `0.3.0` or `0.3.0-beta.2`: no `v` before it, no zero before a number, five digits a number at most          |
-| `date`    | the day it was released                       | a day of the calendar, as `2027-02-14`                                                                      |
+| `date`    | the day its files were made                   | a day of the calendar, as `2027-02-14`                                                                      |
 | `news`    | what is new, for people who use Bazhen        | none to five lines of plain text, 1 to 200 characters each, with no space at an end and no hidden character |
 | `holder`  | the oldest holder protocol the version speaks | two numbers, as `1.0`                                                                                       |
 
@@ -127,8 +127,9 @@ The file is UTF-8, 16 KB at most.
 reads this file, the oldest too. What is new goes in a field of its own, which older ones pass over.
 
 **One field that isn't of its form makes the whole file count for nothing.** People then hear of no new
-version, and only `bazhen doctor` says why. So check the file before it is published, with the code that
-reads it: `Latest::read` in `crates/bazhen-protocol/src/latest.rs`.
+version, and only `bazhen doctor` says why. So [a release's run](releasing.md) reads the file with the code
+that every Bazhen reads it with, `Latest::read` in `crates/bazhen-protocol/src/latest.rs`, before there is a
+draft.
 
 A beta comes before its release: 0.3.0-beta.2 is older than 0.3.0. GitHub passes over what is marked as a
 pre-release, so nobody hears of a beta that is marked so.
@@ -141,8 +142,10 @@ so the names are always these, here for 0.3.0:
 - The tag is `v0.3.0`; a beta's is `v0.3.0-beta.2`.
 - `bazhen-0.3.0-<system>.tar.gz` for each system, as `make release-archive` makes it: 200 MB at most. The
   systems are `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu` and `aarch64-apple-darwin`.
-- `SHA256SUMS`, as `sha256sum bazhen-*.tar.gz` prints it: a line for each archive with its hash, two spaces
-  and its name, 16 KB at most.
+- `SHA256SUMS`, as `sha256sum` prints it: a line for each file with its hash, two spaces and its name, 16 KB
+  at most.
+
+A release also has the desktop app's files, which no installed Bazhen gets by itself.
 
 **What an archive holds is read by an older Bazhen,** so this stays as it is:
 

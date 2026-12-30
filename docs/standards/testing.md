@@ -106,7 +106,8 @@ CI's api job runs it last, as it leaves that daemon where the other suites' rele
 22.04 and Fedora that hold the archive alone, as root and as a plain user, with no network.
 `tests/archive/try.sh` unpacks it and uses it: the version, the page, a shell, a stand-in agent that
 reports through its hook, `bazhen doctor`, the stop, and that nothing is left running. It runs by itself
-on a disposable Mac. CI does both in `archive.yml`, only for a change to the packaging.
+on a disposable Mac. CI does both in `release.yml`, only for a change to the packaging and for a
+release.
 
 `make test-desktop-files ARGS="<trial> <file>"`, the trial being `image`, `deb` or `refused`, tries
 what `make desktop-files` built, on a host that exists to be thrown away: it installs the .deb as
@@ -114,8 +115,7 @@ root. `tests/packed/try.ts` opens the app as a desktop does, looks at its proces
 sandbox, presses "Set up" through Chromium's own debugging port, and uses the Bazhen it set up. It
 then quits the app, or removes the package, and sees that Bazhen runs on with nothing of the app's.
 `refused` is for a system that keeps the sandbox from an AppImage. `tests/packed/desktop.sh` gives a
-bare Ubuntu what it needs. CI does all three in `desktop-files.yml`, only for a change to the
-packaging: the first two on Ubuntu 22.04, where it builds, and the last two on 24.04, for which
+bare Ubuntu what it needs. CI does all three in `release.yml` too: the first two on Ubuntu 22.04, where it builds, and the last two on 24.04, for which
 `make desktop-files-on-jammy` builds in a container.
 
 On a Mac `node tests/packed/try-mac.ts <.dmg>` does the same with the app out of the .dmg: copied to
