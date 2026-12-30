@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use std::path::Path;
 
 use crate::notebook_file::{here, missing};
-use crate::notebook_opened::{NOTEBOOK_ADDRESS_MAX_CHARS, names_a_page};
+use crate::notebook_opened::names_a_page;
 use crate::store::pins;
 use crate::store::task_reads::TaskReadError;
 
@@ -30,7 +30,7 @@ pub struct PinNotebookRequest {
     /// Its [`bazhen_protocol::folders::FolderFile::address`].
     #[cfg_attr(
         feature = "schema",
-        schemars(length(min = 1, max = NOTEBOOK_ADDRESS_MAX_CHARS))
+        schemars(length(min = 1, max = crate::NOTEBOOK_ADDRESS_MAX_CHARS))
     )]
     pub address: String,
     pub pinned: bool,
