@@ -93,6 +93,14 @@ or take them for what Bazhen says.
 "on GitHub" isn't in the program: its address is printed instead. An agent can read them too, so you can
 ask one to change a setting or a preset for you.
 
+## Putting Bazhen in place
+
+`bazhen install`, run from wherever a Bazhen was unpacked, copies it into `~/.local/share/bazhen-versions`
+and links `~/.local/bin/bazhen` to it, so that your terminals find the command. `--no-command` leaves the link
+out, and a `bazhen` of another kind that is there already stays. The version from before is kept beside the
+new one. It needs no password, downloads nothing and stops nothing: its last line says how to start the new
+one. Run it again to mend an install whose files are missing or were changed.
+
 ## A plugin to begin from
 
 `bazhen plugins example` writes an example [plugin](plugins.md) into your plugins, or into those of the Bazhen
@@ -129,7 +137,7 @@ never starts a second agent.
 ## What only you can do
 
 An agent may launch, close, respawn, restart, relaunch and signal other agents, list shells, and make and
-change projects and worktrees. It may not open or close shells, use `--force` or `--confirm-busy` when
+change projects and worktrees. It may not open or close shells, run `bazhen install`, use `--force` or `--confirm-busy` when
 closing, follow events, or see with `bazhen spending` what agents spend. [How Bazhen tells an agent from you](who-is-calling.md).
 
 ## Which Bazhen a command reaches
