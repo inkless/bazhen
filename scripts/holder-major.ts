@@ -10,14 +10,15 @@ import { isMain } from "./is-main.ts";
 export const PROTOCOL_FILE = "crates/bazhen-holder-proto/src/version.rs";
 
 /** A release's tag, `v0.1.0`, or a beta's, `v0.1.0-beta.1`, which people run as well. */
-const RELEASE = /^v(\d+)\.(\d+)\.(\d+)(?:-beta\.(\d+))?$/;
+export const RELEASE_TAG = /^v(\d+)\.(\d+)\.(\d+)(?:-beta\.(\d+))?$/;
 
 /** The numbers releases are in order by: a beta comes before what it is a beta of. */
 const numbersOf = (tag: string): number[] =>
-  (RELEASE.exec(tag) ?? []).slice(1).map((part) => Number(part ?? Infinity));
+  (RELEASE_TAG.exec(tag) ?? []).slice(1).map((part) => Number(part ?? Infinity));
 
-/** Whether the release with the numbers `a` came after the one with `b`. */
-function isNewer(a: readonly number[], b: readonly number[]): boolean {
+/** Whether the release `tag` comes after `other`. */
+export function isNewer(tag: string, other: string): boolean {
+  const [a, b] = [numbersOf(tag), numbersOf(other)];
   const at = a.findIndex((part, i) => part !== b[i]);
   return at >= 0 && (a[at] ?? 0) > (b[at] ?? 0);
 }
@@ -25,9 +26,9 @@ function isNewer(a: readonly number[], b: readonly number[]): boolean {
 /** The newest of `tags` that names a release, a beta too. */
 export const lastRelease = (tags: readonly string[]): string | undefined =>
   tags
-    .filter((tag) => RELEASE.test(tag))
+    .filter((tag) => RELEASE_TAG.test(tag))
     .reduce<string | undefined>(
-      (last, tag) => (last === undefined || isNewer(numbersOf(tag), numbersOf(last)) ? tag : last),
+      (last, tag) => (last === undefined || isNewer(tag, last) ? tag : last),
       undefined,
     );
 
