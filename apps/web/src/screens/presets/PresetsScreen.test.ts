@@ -80,6 +80,7 @@ describe("what agents start with", () => {
       preset("lead"),
       preset("release-writer"),
       { of: "text" },
+      { of: "plain" },
       { of: "own" },
       { of: "reminders" },
     ];
@@ -100,6 +101,9 @@ describe("what agents start with", () => {
       [`Your file: ${at("presets/release-writer.md")}. How to write one`],
       [
         `${shipped("prompts/bazhen.md")} What you write in AGENTS.md is added after it. How to write one`,
+      ],
+      [
+        `${shipped("prompts/plain.md")} What you write in AGENTS.md is added after it. How to write one`,
       ],
       [`Your file: ${at("AGENTS.md")}. More in the docs`],
       [shipped("reminders/nearly-full.md"), `Your file: ${at("reminders/shortened.md")}.`],
@@ -148,6 +152,27 @@ describe("what agents start with", () => {
     ]);
   });
 
+  it("shows the few words a Plain agent starts with, or that the person's file says nothing", async () => {
+    await open({ show: { of: "plain" } });
+    const shipped = [words("h2.starts-title"), words(".starts-told")];
+    unmount();
+    await open({
+      show: { of: "plain" },
+      presets: presetsAnswer([LEAD], { files: ["prompts/plain.md"] }),
+      texts: () => ({ ...START_TEXTS, plain: "" }),
+    });
+    expect([shipped, words(".starts-file"), words(".starts-told")]).toEqual([
+      [
+        ["Plain"],
+        ["You run in Bazhen, beside other agents. bazhen --help says how to reach them."],
+      ],
+      [
+        `Your file: ${at("prompts/plain.md")}. It says nothing. What you write in AGENTS.md is added after it. How to write one`,
+      ],
+      [],
+    ]);
+  });
+
   it("draws a text as the Markdown it is, with each part filled in marked where it goes", async () => {
     await open({ show: preset("release-writer") });
     const folder = ".starts-fold:nth-child(3) .starts-fold-body";
@@ -181,7 +206,7 @@ describe("what agents start with", () => {
     await open();
     expect([words("nav section"), words("nav [aria-current]"), words("h2.starts-title")]).toEqual([
       [
-        "PresetsLeadRelease writer",
+        "PresetsLeadRelease writerPlain",
         "For every presetAll agentsBazhen's textReminders",
         "Bazhen's toolsFor Claude CodeFor Codex",
       ],

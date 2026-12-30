@@ -89,7 +89,7 @@ describe("the text an agent got", () => {
     await toToday();
     const ofPreset = folds().map(([title]) => title);
     unmount();
-    await open(TOLD.plain, null);
+    await open(TOLD.noPreset, null);
     const plain = folds();
     await toToday();
     expect(plain).toEqual([["Bazhen's text How to work with Bazhen", true]]);
@@ -103,19 +103,33 @@ describe("the text an agent got", () => {
 
   it("has the person's own words for all below the shared text of today, for no preset", async () => {
     const own = "Never push to a main branch.";
-    await open(TOLD.plain, null, "large", { ...START_TEXTS, own });
+    await open(TOLD.noPreset, null, "large", { ...START_TEXTS, own });
     await toToday();
     expect(words("[role=tabpanel] .starts-opening .starts-told")).toEqual([own]);
   });
 
   it("is named by what an agent without a preset was told: Plain for nothing", async () => {
     const names = [];
-    for (const told of [TOLD.plain, TOLD.unkept, TOLD.nothing]) {
+    for (const told of [TOLD.noPreset, TOLD.unkept, TOLD.nothing, TOLD.plain]) {
       await open(told, null);
       names.push(words("h2.starts-title"));
       unmount();
     }
-    expect(names).toEqual([["No preset"], ["No preset"], ["Plain"]]);
+    expect(names).toEqual([["No preset"], ["No preset"], ["Plain"], ["Plain"]]);
+  });
+
+  it("has a Plain agent's few words and the person's own, and today's of both a press away", async () => {
+    const own = "Never push on a Friday.";
+    await open(TOLD.plain, null, "large", { ...START_TEXTS, plain: "Other words.", own });
+    const got = folds();
+    await toToday();
+    expect([got, words("[role=tabpanel] .starts-told")]).toEqual([
+      [
+        ["Plain A few words about Bazhen", true],
+        ["All agents What you tell them, in AGENTS.md", true],
+      ],
+      ["Other words.", own],
+    ]);
   });
 
   it("says so plainly where today's can't be shown or compared", async () => {

@@ -29,6 +29,8 @@ export type Route =
 export type StartsPage =
   | { readonly of: "preset"; readonly key: string }
   | { readonly of: "text" }
+  /** What a Plain agent, one of no preset, gets in place of them all. */
+  | { readonly of: "plain" }
   /** The person's own words for every agent. */
   | { readonly of: "own" }
   | { readonly of: "reminders" }
@@ -129,11 +131,15 @@ export function parseRoute(path: string): Route | undefined {
   return BY_ID[first](id);
 }
 
+/** The pages below `/presets/all`. */
+const FOR_ALL = ["text", "plain", "own", "reminders"] as const;
+
 /** The page below `/presets` that isn't a preset's own: two segments, so no preset's key is one. */
 function startsPage(group: string, [page = "", ...rest]: readonly string[]): Route | undefined {
   if (rest.length > 0) return undefined;
-  if (group === "all" && (page === "text" || page === "own" || page === "reminders")) {
-    return { name: "presets", show: { of: page } };
+  const forAll = FOR_ALL.find((of) => of === page);
+  if (group === "all" && forAll !== undefined) {
+    return { name: "presets", show: { of: forAll } };
   }
   const harness = decoded(page);
   if (group !== "tools" || harness === undefined || NOT_IDS.has(harness)) return undefined;

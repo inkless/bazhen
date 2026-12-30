@@ -43,6 +43,9 @@ function Part({ part: { of, text }, isAll, name, preset }: PartProps) {
       </div>
     );
   }
+  if (of === "plain") {
+    return <Fold title="Plain" says="A few words about Bazhen" pieces={pieces(text)} isOpen />;
+  }
   const [title, says] =
     of === "preset" && preset === undefined ? [name, "Its preset's words"] : headOf(of, preset);
   return <Fold title={title} says={says} pieces={pieces(text)} isOpen={isAll || of !== "shared"} />;
@@ -168,6 +171,7 @@ export function AgentText({ id, size }: AgentTextProps) {
               <Today
                 texts={texts}
                 of={key}
+                isPlain={told.kind === "told" && told.plain}
                 isGone={told.kind === "told" && told.today === "gone"}
                 presets={presets}
               />
@@ -184,18 +188,20 @@ export function AgentText({ id, size }: AgentTextProps) {
 interface TodayProps {
   readonly texts: ReturnType<typeof useStartTexts>;
   readonly of: string | null;
+  readonly isPlain: boolean;
   readonly isGone: boolean;
   readonly presets: readonly PresetDefinition[];
 }
 
-function Today({ texts, of: key, isGone, presets }: TodayProps) {
+function Today({ texts, of: key, isPlain, isGone, presets }: TodayProps) {
   if (isGone) return <p>Its preset is no longer there, so it has no text today.</p>;
+  const ofNone = { of: isPlain ? "plain" : "text" } as const;
   const own = key === null && texts.read.status === "ready" && texts.read.answer.own !== "";
   return (
     <>
       <TodaysText
         texts={texts}
-        show={key === null ? { of: "text" } : { of: "preset", key }}
+        show={key === null ? ofNone : { of: "preset", key }}
         presets={presets}
         missing="Its preset has another name now. Pick it in the list to see its text."
       />

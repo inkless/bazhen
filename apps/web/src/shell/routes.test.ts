@@ -42,6 +42,7 @@ const anyRoute: Arbitrary<Route> = oneof(
     .map((id): Route => ({ name: "task", id, at: "files" })),
   constant<Route>({ name: "presets" }),
   constant<Route>({ name: "presets", show: { of: "text" } }),
+  constant<Route>({ name: "presets", show: { of: "plain" } }),
   constant<Route>({ name: "presets", show: { of: "own" } }),
   constant<Route>({ name: "presets", show: { of: "reminders" } }),
   string({ minLength: 1 })

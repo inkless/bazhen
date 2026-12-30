@@ -39,6 +39,7 @@ type Titled = Pick<PresetDefinition, "key" | "title">;
 /** What the page `show` is called. */
 function titleOf(show: TodaysPage, presets: readonly Titled[]): string {
   if (show.of === "text") return "Bazhen's text";
+  if (show.of === "plain") return "Plain";
   if (show.of === "own") return "All agents";
   if (show.of === "reminders") return "Reminders";
   if (show.of === "preset") {
@@ -59,7 +60,11 @@ interface ListProps {
 function List({ at, presets, tools }: ListProps) {
   const id = useId();
   const groups: readonly [string, readonly TodaysPage[]][] = [
-    ["Presets", presets.map(({ key }) => ({ of: "preset", key }))],
+    [
+      "Presets",
+      // Beside them, as in the start form.
+      [...presets.map(({ key }) => ({ of: "preset", key }) as const), { of: "plain" }],
+    ],
     ["For every preset", [{ of: "own" }, { of: "text" }, { of: "reminders" }]],
     ["Bazhen's tools", tools.map(({ harness }) => ({ of: "tools", harness }))],
   ];
@@ -154,8 +159,8 @@ function OwnPage({ own }: { readonly own: string }) {
   return (
     <>
       <Says>
-        What you tell every agent but a Plain one, after Bazhen&apos;s text and the preset. Agents
-        already running aren&apos;t told.
+        What you tell every agent, after Bazhen&apos;s text and the preset. Agents already running
+        aren&apos;t told.
       </Says>
       {isThere === false ? (
         <p className="starts-file">
@@ -171,6 +176,30 @@ function OwnPage({ own }: { readonly own: string }) {
       {own !== "" && (
         <div className="starts-told starts-part">
           <Told pieces={[{ kind: "words", text: own }]} />
+        </div>
+      )}
+    </>
+  );
+}
+
+/** The few words on Bazhen that a Plain agent starts with. */
+function PlainPage({ plain }: { readonly plain: string }) {
+  const name = "prompts/plain.md";
+  const { isThere } = useOwnFile(name);
+  return (
+    <>
+      <Says>
+        For an agent started as Plain: no preset, and only a few words about Bazhen. It gets no
+        reminders.
+      </Says>
+      <WhichFile name={name}>
+        {isThere === true && plain === "" && "It says nothing. "}
+        What you write in <code>AGENTS.md</code> is added after it.{" "}
+        <DocsLink page="presets.md">How to write one</DocsLink>
+      </WhichFile>
+      {plain !== "" && (
+        <div className="starts-told starts-part">
+          <Told pieces={[{ kind: "words", text: plain }]} />
         </div>
       )}
     </>
@@ -253,6 +282,7 @@ function Body({ show, texts, presets, missing }: BodyProps) {
       </>
     );
   }
+  if (show.of === "plain") return <PlainPage plain={texts.plain} />;
   if (show.of === "own") return <OwnPage own={texts.own} />;
   if (show.of === "reminders") {
     return (

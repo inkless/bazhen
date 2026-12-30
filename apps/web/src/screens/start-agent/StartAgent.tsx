@@ -173,7 +173,8 @@ function useStart({ onStarted, onGone, onLauncherChanged, onNotConnected }: Star
 const PLAIN: Pick<PresetDefinition, "key" | "title" | "description" | "icon" | "color"> = {
   key: "",
   title: "Plain",
-  description: "No preset, and no instructions from Bazhen. For a quick question or another repo.",
+  description:
+    "No preset, and only a few words about Bazhen. For a quick question or another repo.",
   icon: null,
   color: null,
 };

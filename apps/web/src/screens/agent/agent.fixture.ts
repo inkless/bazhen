@@ -75,7 +75,7 @@ export function agentDetails(
       launcher: null,
       model: "opus",
       preset: "worker",
-      told: { status: "ready", answer: { kind: "told", parts: [], today: "same" } },
+      told: { status: "ready", answer: { kind: "told", parts: [], today: "same", plain: false } },
       startedBy: { id: "agent_lead", label: "@lark-lead" },
       waitsOn: null,
       tasks: [],
