@@ -13,8 +13,8 @@ use bazhen_protocol::ids::DeviceId;
 use bazhen_protocol::views::ReopenNeedRequest;
 use bazhen_store::{OnceError, ReopenError, Reopening};
 
-use crate::layer::AttentionTurn;
 use crate::paired::Viewer;
+use crate::promised::AttentionTurn;
 use crate::routes::{PathId, Shared, fail, header, internal};
 
 pub(crate) async fn reopen(

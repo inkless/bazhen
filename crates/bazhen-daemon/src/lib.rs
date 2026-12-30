@@ -38,6 +38,7 @@ mod paired;
 mod plugin_routes;
 mod presence;
 mod probe;
+mod promised;
 mod readiness;
 #[cfg(test)]
 mod redaction;

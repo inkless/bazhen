@@ -94,9 +94,9 @@ fn unlaunched(
         socket: "/run/b.sock".to_owned(),
         tracker: TaskTracker::new(),
         told: crate::testing::told(),
-        folders: crate::layer::Folders::default(),
-        also_told: crate::layer::AlsoTold::default(),
-        places: crate::layer::Places::default(),
+        folders: bazhen_folders::Folders::default(),
+        also_told: crate::promised::AlsoTold::default(),
+        places: crate::promised::Places::default(),
         harnesses: Arc::new(production_with_cli_for_test()),
         run: Arc::new(crate::commands::Commands::new(crate::env::Env::default())),
         worktrees: worktrees
@@ -112,7 +112,7 @@ fn unlaunched(
         login_shell: None,
         hooks: Arc::clone(&hooks),
         handing: tokio::sync::mpsc::unbounded_channel().0,
-        on_close: crate::layer::OnCloses::default(),
+        on_close: crate::promised::OnCloses::default(),
     }));
     let shared = Shared::new(&"f".repeat(64), Stop::default(), store)
         .with_hooks(hooks)

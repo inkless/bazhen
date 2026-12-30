@@ -40,7 +40,7 @@ use crate::channel::reconnect::Channel;
 use crate::channel::rpc::Rpc;
 use crate::channels::follow::Follows;
 use crate::hooks;
-use crate::layer::{MailWording, PeerMail, PeerPlace, WordMail};
+use crate::promised::{MailWording, PeerMail, PeerPlace, WordMail};
 use crate::routes::{PathId, Shared, fail, internal};
 
 /// A message's limit in the mailbox, once composed, in UTF-16 code units as `body.length` counts

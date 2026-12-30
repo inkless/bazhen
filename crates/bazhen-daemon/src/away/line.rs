@@ -33,8 +33,8 @@ use tokio::time::{Instant, MissedTickBehavior};
 
 use super::{Over, Place, SILENT_FOR, told};
 use crate::agents::Agents;
-use crate::layer::{MailWording, PeerMail, PeerPlace};
 use crate::mail::{Queued, Sending, queue_written};
+use crate::promised::{MailWording, PeerMail, PeerPlace};
 use crate::routes::Shared;
 
 /// The most messages said and not yet answered. More would only wait on the way, where a cut

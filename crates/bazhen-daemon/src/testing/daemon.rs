@@ -186,10 +186,10 @@ impl Daemon {
         let path = dir.path().join("bazhen.db");
         let opened = bazhen_store::Store::open_layered(&path, segments)?;
         let (store, thread) = crate::writer::start(opened, &path)?;
-        let on_close = crate::layer::OnCloses::of(&store, layers).map_err(Failed::from)?;
-        let places = crate::layer::Places::of(&store, layers).map_err(Failed::from)?;
-        let also_told = crate::layer::AlsoTold::of(&store, layers).map_err(Failed::from)?;
-        let on_items = crate::layer::OnItems::of(&store, layers).map_err(Failed::from)?;
+        let on_close = crate::layer::on_closes(&store, layers).map_err(Failed::from)?;
+        let places = crate::layer::places(&store, layers).map_err(Failed::from)?;
+        let also_told = crate::layer::also_told(&store, layers).map_err(Failed::from)?;
+        let on_items = crate::layer::on_items(&store, layers).map_err(Failed::from)?;
         let waits = crate::layer::wait_kinds(&store, layers).map_err(Failed::from)?;
         let told = crate::layer::told(layers, &dir.path().join("config"))
             .map_err(Failed::from)?

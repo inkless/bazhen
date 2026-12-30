@@ -591,9 +591,9 @@ async fn shells(
         socket: startup.paths.socket.clone(),
         tracker: tracker.clone(),
         told: shared.told.clone(),
-        also_told: layer::AlsoTold::of(store, startup.layers).map_err(Refused::Said)?,
+        also_told: layer::also_told(store, startup.layers).map_err(Refused::Said)?,
         folders: shared.folders.clone(),
-        places: layer::Places::of(store, startup.layers).map_err(Refused::Said)?,
+        places: layer::places(store, startup.layers).map_err(Refused::Said)?,
         harnesses: Arc::new(runner.harnesses),
         run: Arc::clone(&runner.commands),
         worktrees: Worktrees::new(&runner.commands.env(), &startup.paths),
@@ -605,7 +605,7 @@ async fn shells(
         turns: Arc::clone(&turns),
         hooks: Arc::clone(&shared.hooks),
         handing,
-        on_close: crate::layer::OnCloses::of(store, startup.layers).map_err(Refused::Said)?,
+        on_close: crate::layer::on_closes(store, startup.layers).map_err(Refused::Said)?,
     }));
     let shells = Shells::new(ShellsDeps {
         reports_waiting: accept::SOCKET_MAX,
@@ -932,9 +932,9 @@ pub(crate) fn brought(
     let reminds = layer::reminds(layers, config)
         .map_err(refused)?
         .unwrap_or_else(layer::Reminds::nothing);
-    layer::Places::of(store, layers).map_err(refused)?;
+    layer::places(store, layers).map_err(refused)?;
     layer::plugin_parts(layers).map_err(refused)?;
-    layer::AlsoTold::of(store, layers).map_err(refused)?;
+    layer::also_told(store, layers).map_err(refused)?;
     let folders = layer::folders(
         layers,
         served,
@@ -1016,7 +1016,7 @@ async fn listen(
     let hurry = CancellationToken::new();
     let hearing = TaskTracker::new();
     hear_signals(&hearing, &stop, &hurry)?;
-    let on_items = layer::OnItems::of(&store, startup.layers).map_err(Refused::Said)?;
+    let on_items = layer::on_items(&store, startup.layers).map_err(Refused::Said)?;
     let live = runner
         .as_ref()
         .map_or_else(|| without_terminals(startup), |runner| runner.live.clone());

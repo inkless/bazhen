@@ -235,7 +235,7 @@ mod tests {
         let told = Arc::new(std::sync::Mutex::new("fleet".to_owned()));
         let now = Arc::clone(&told);
         let f = setup_with(Setup {
-            told: crate::layer::Told::new(move |_| now.lock().unwrap().clone()),
+            told: crate::promised::Told::new(move |_| now.lock().unwrap().clone()),
             ..Setup::default()
         });
         let nothing = |_: &bazhen_store::Writer<'_>, _: &AgentId| Ok::<(), Infallible>(());
@@ -246,7 +246,7 @@ mod tests {
                     prompt: "Keep the notes short.".into(),
                     labels: std::collections::BTreeMap::new(),
                     by_person: true,
-                    worktree: crate::layer::Worktree::Folder,
+                    worktree: crate::promised::Worktree::Folder,
                 },
                 None,
                 crate::agents::unnamed(nothing),

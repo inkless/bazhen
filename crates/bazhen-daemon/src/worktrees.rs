@@ -14,7 +14,7 @@ use bazhen_worktrees::{Error, Git, Owner, Place, Source, Wanted, by_hand, real};
 use crate::agents::AgentError;
 use crate::commands::Commands;
 use crate::env::Env;
-use crate::layer::{OnCloses, Worktree};
+use crate::promised::{OnCloses, Worktree};
 use crate::writer::Writer;
 
 /// The way round whatever keeps a worktree from being made.

@@ -103,9 +103,9 @@ fn agents_over(
         socket: "/run/b.sock".to_owned(),
         tracker: TaskTracker::new(),
         told: crate::testing::told(),
-        folders: crate::layer::Folders::default(),
-        also_told: crate::layer::AlsoTold::default(),
-        places: crate::layer::Places::default(),
+        folders: bazhen_folders::Folders::default(),
+        also_told: crate::promised::AlsoTold::default(),
+        places: crate::promised::Places::default(),
         harnesses: Arc::new(harnesses),
         run: Arc::new(crate::commands::Commands::new(crate::env::Env::default())),
         worktrees: crate::worktrees::Worktrees::for_test(
@@ -119,7 +119,7 @@ fn agents_over(
         login_shell: None,
         hooks: Arc::clone(hooks),
         handing: tokio::sync::mpsc::unbounded_channel().0,
-        on_close: crate::layer::OnCloses::default(),
+        on_close: crate::promised::OnCloses::default(),
     })
 }
 

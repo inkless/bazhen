@@ -14,7 +14,7 @@ use tokio_util::task::TaskTracker;
 
 use crate::channel::rpc::Rpc;
 use crate::hooks::channel::served_on;
-use crate::layer::MemoryMoment;
+use crate::promised::MemoryMoment;
 use crate::reminders::{self, Due, Over};
 use crate::routes::Shared;
 
