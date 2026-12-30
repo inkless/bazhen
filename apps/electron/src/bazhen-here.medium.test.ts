@@ -56,7 +56,7 @@ echo "$0" >> "${home}/ran"
 echo '{"socket": "/run/bazhen.sock"}'
 `,
   );
-  return bazhenHere(home, resources);
+  return bazhenHere(home, resources, version);
 }
 
 describe("Bazhen on this computer", () => {
@@ -64,7 +64,7 @@ describe("Bazhen on this computer", () => {
     const first = app("0.1.0");
     const before = [first.installed(), first.carries()];
     const bazhen = await first.setUp(false);
-    const later = bazhenHere(home, join(home, "nowhere"));
+    const later = bazhenHere(home, join(home, "nowhere"), "0.1.0");
     expect(before).toEqual([null, true]);
     expect([bazhen, later.installed(), later.carries()]).toEqual([
       join(root(), "0.1.0/bazhen"),
@@ -95,6 +95,24 @@ describe("Bazhen on this computer", () => {
   it("isn't put there where its own program can't, which says why", async () => {
     writeFileSync(join(home, "full"), "");
     await expect(app("0.1.0").setUp(true)).rejects.toThrow(/^the disk is full$/);
+  });
+});
+
+describe("an install of the app's own that is damaged", () => {
+  it("is named with its version, and as newer only where the app is older than it", async () => {
+    const before = await app("0.2.0").damaged();
+    // The stand-in writes down nothing of the files it puts there, so what it puts there counts as damaged.
+    await app("0.2.0").setUp(false);
+    const said = await Promise.all(["0.1.0", "0.2.0", "0.3.0"].map((v) => app(v).damaged()));
+    rmSync(join(root(), "0.2.0"), { recursive: true });
+    said.push(await app("0.1.0").damaged());
+    expect([before, ...said]).toEqual([
+      null,
+      { version: "0.2.0", isNewer: true },
+      { version: "0.2.0", isNewer: false },
+      { version: "0.2.0", isNewer: false },
+      { version: "0.2.0", isNewer: true },
+    ]);
   });
 });
 

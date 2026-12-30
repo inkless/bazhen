@@ -1,4 +1,4 @@
-import { type Command, type Press, type Stage, pressOn } from "./setup-page.ts";
+import { type Command, type Damage, type Press, type Stage, pressOn } from "./setup-page.ts";
 import type { Found, Started } from "./starting.ts";
 
 /** How long the look for a Bazhen may take before the person is told of it. */
@@ -28,6 +28,8 @@ export interface Bazhen {
   installed(): string | null;
   /** Whether the app brings programs along that it could put here. */
   carries(): boolean;
+  /** What is wrong with the version in use of the app's own install; null where nothing is, or none is. */
+  damaged(): Promise<Damage | null>;
   /** Asks the login shell for one that somebody else put here. */
   find(): Promise<Found>;
   /** How it is with the command the person may want, whose terminals have the `PATH` `path`. */
@@ -62,6 +64,9 @@ export function opening(world: World) {
     world.show(next);
   };
 
+  /** What is wrong with the app's own install, for an app that brings programs to mend it by. */
+  const damage = async () => (world.carries() ? await world.damaged().catch(() => null) : null);
+
   /** Starts Bazhen by `program`, and once more where that fails, as another start may only be ahead. */
   const start = async (program: Program) => {
     const attempt = (before: string | null) => {
@@ -71,10 +76,20 @@ export function opening(world: World) {
     const first = await attempt(null);
     const came = first.kind === "failed" ? await attempt(first.why) : first;
     if (came.kind === "failed") {
+      const { why } = came;
+      const hurt = program.path === null ? await damage() : null;
       isHeld = false;
+      if (hurt !== null) {
+        show(
+          hurt.isNewer
+            ? { kind: "damaged-newer", why, version: hurt.version }
+            : { kind: "damaged", why },
+        );
+        return;
+      }
       show({
         kind: "failed",
-        why: came.why,
+        why,
         found: program.path === null ? null : program.bazhen,
       });
       return;
@@ -111,9 +126,15 @@ export function opening(world: World) {
       if (looking === mine) show({ kind: "looking" });
     });
     const found = await world.find().catch(() => UNASKED);
+    // With a file missing it isn't even started, and an older one in its place may not open what it kept.
+    const hurt = found.bazhen === null ? await damage() : null;
     if (looking !== mine) return;
     looking = null;
     path = found.path;
+    if (hurt?.isNewer === true) {
+      show({ kind: "damaged-newer", why: "", version: hurt.version });
+      return;
+    }
     if (found.bazhen === null) {
       const { isSilent } = found;
       show({ kind: "nothing", command: world.command(path), isLinked: true, isSilent });

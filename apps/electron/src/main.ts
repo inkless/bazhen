@@ -41,7 +41,7 @@ function start(): void {
   const { uid } = userInfo();
   const runtimeDir = process.env["XDG_RUNTIME_DIR"];
   const socket = socketPath({ platform: process.platform, runtimeDir, tmp: tmpdir(), uid });
-  const bazhen = bazhenHere(homedir(), process.resourcesPath);
+  const bazhen = bazhenHere(homedir(), process.resourcesPath, app.getVersion());
   const { window, pick } = openWindow({ socket, uid, spellcheck, bazhen });
   if (hidesOnClose) hideOnClose(window);
   app.on("second-instance", () => raise(window));

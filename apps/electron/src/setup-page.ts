@@ -8,6 +8,13 @@ export type Command =
   /** Something else has it: a link that leads to `leads`, or none. */
   | { readonly is: "taken"; readonly leads: string | null };
 
+/** An install of the app's own that a file is missing of, or was changed in. */
+export interface Damage {
+  readonly version: string;
+  /** Whether the app brings an older one, which may not open what this one kept. */
+  readonly isNewer: boolean;
+}
+
 /** Where Bazhen stands on this computer while its page can't be shown for want of one that answers. */
 export type Stage =
   /** Nothing here, and nothing the app could put here. */
@@ -33,6 +40,10 @@ export type Stage =
   | { readonly kind: "starting"; readonly said: string; readonly before: string | null }
   /** `found` is the `bazhen` that failed, where it isn't the app's own. */
   | { readonly kind: "failed"; readonly why: string; readonly found: string | null }
+  /** The app's own install is damaged, and `why` its start says that it failed, where one was tried. */
+  | { readonly kind: "damaged"; readonly why: string }
+  /** The same where the app brings an older one than that `version`. */
+  | { readonly kind: "damaged-newer"; readonly why: string; readonly version: string }
   /** It runs, and the person has to know something of it first. */
   | { readonly kind: "warned"; readonly warning: string }
   /** It is no longer there, or can't be reached, and the app can start one. */
@@ -50,6 +61,8 @@ const OFFERS: Readonly<Record<Stage["kind"], readonly Press[]>> = {
   "not-set-up": ["set-up", "set-up-linked"],
   starting: [],
   failed: ["start"],
+  damaged: ["set-up"],
+  "damaged-newer": [],
   warned: ["open"],
   gone: ["start"],
 };
@@ -58,6 +71,7 @@ const OFFERS: Readonly<Record<Stage["kind"], readonly Press[]>> = {
 export const pressOn = ({ kind }: Stage, what: string): Press | null =>
   OFFERS[kind].find((press) => press === what) ?? null;
 
+const DAMAGED = "Bazhen on this computer is damaged.";
 const SAYS: Readonly<Record<Stage["kind"], string>> = {
   none: noticeSays("absent"),
   looking: "Bazhen is looked for on this computer.",
@@ -66,6 +80,8 @@ const SAYS: Readonly<Record<Stage["kind"], string>> = {
   "not-set-up": "Bazhen couldn't be set up.",
   starting: "Bazhen is starting.",
   failed: "Bazhen didn't start.",
+  damaged: DAMAGED,
+  "damaged-newer": DAMAGED,
   warned: "Bazhen runs, but your login shell gave no answer.",
   gone: noticeSays("absent"),
 };
@@ -86,6 +102,9 @@ input { margin: 0 8px 0 0; vertical-align: -2px; accent-color: currentColor; }
 #where { margin-left: 21px; }
 .looks { margin-top: 16px; font: var(--caption); }
 #linked:checked ~ nav .bare, #linked:not(:checked) ~ nav .linked { display: none; }`;
+
+/** Where a release's files are, by its version. */
+const RELEASES = "https://github.com/inkless/bazhen/releases/tag/v";
 
 /** What a program said, as it said it, which the keyboard can scroll. */
 const said = (text: string) =>
@@ -156,6 +175,22 @@ ${said(stage.said)}`
         how: `${said(stage.why)}
 ${stage.found === null ? "" : `<p>The app tried to start <code>${escaped(stage.found)}</code>.</p>\n`}${link("start", "Try again")}`,
       };
+    case "damaged":
+      return {
+        says: stageSays(stage),
+        how: `<p>One of its files is missing or was changed. This app can put it right.
+Your projects, tasks and settings stay as they are.</p>
+${said(stage.why)}<nav>${button("set-up", "Set up again", ["primary"])}</nav>`,
+      };
+    case "damaged-newer": {
+      const version = escaped(stage.version);
+      return {
+        says: stageSays(stage),
+        how: `<p>One of its files is missing or was changed. This app is older than ${version}, so it can't
+put it right. Version ${version} of the app can.</p>
+${said(stage.why)}<nav><a class="button primary" href="${RELEASES}${version}">Get ${version}</a></nav>`,
+      };
+    }
     case "warned":
       return {
         says: stageSays(stage),

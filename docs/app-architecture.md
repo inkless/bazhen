@@ -417,6 +417,12 @@ the app, a script or a person who unpacked an archive alike:
 - An agent is refused: by what its harness sets in its environment, and by the Bazhen that runs, if one
   does. It stops nothing, and what runs goes on from the files it was started from.
 
+**An install of the app's own that is damaged** is put right by the app (`opening.ts`). Where its start
+failed twice, the app holds each file against the SHA-256 in `install.json` (`isDamaged`), and where one
+is missing or differs, its page offers "Set up again", which is `bazhen install --json --no-command`. An
+app that brings an older version than the damaged one offers no such thing, as the older one may not open
+the database: it gives the address of the newer release, whose app can put it right.
+
 **A Bazhen that somebody else put there** is started in place of a set-up (`opening.ts`). An app that
 carries programs and has no install of its own runs its own `bazhen find --login-env`, where nothing
 answers and it was just opened, or the person pressed Start Bazhen; never by its look every two seconds.

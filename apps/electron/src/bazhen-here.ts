@@ -1,7 +1,16 @@
 import { readlinkSync, realpathSync } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
 import type { Bazhen } from "./opening.ts";
-import { carriedIn, installedIn, isTaken, isWhole, placesIn } from "./programs.ts";
+import {
+  carriedIn,
+  installedIn,
+  isDamaged,
+  isTaken,
+  isWhole,
+  placesIn,
+  versionIn,
+} from "./programs.ts";
+import { isOlder } from "./releases.ts";
 import type { Command } from "./setup-page.ts";
 import { found, putHere, started } from "./starting.ts";
 
@@ -27,10 +36,10 @@ function leadsTo(path: string): string | null {
 
 /**
  * Bazhen on this computer: the app's own install in the home folder `home`, and the programs the app
- * brings along in `resources`, its own folder of what isn't its code. An app without those can start
- * what it installed before, and set up nothing.
+ * brings along in `resources`, its own folder of what isn't its code, which are of its own `version`. An
+ * app without those can start what it installed before, and set up nothing.
  */
-export function bazhenHere(home: string, resources: string): Bazhen {
+export function bazhenHere(home: string, resources: string, version: string): Bazhen {
   const places = placesIn(home);
   const carried = carriedIn(resources);
   return {
@@ -39,6 +48,11 @@ export function bazhenHere(home: string, resources: string): Bazhen {
       return folder === null ? null : programIn(folder);
     },
     carries: () => isWhole(carried),
+    async damaged() {
+      const inUse = versionIn(places);
+      if (inUse === null || !(await isDamaged(join(places.root, inUse)))) return null;
+      return { version: inUse, isNewer: isOlder(version, inUse) };
+    },
     async find() {
       const said = await found(programIn(carried));
       // One in the app's own folder that `installed` didn't take is broken, and a set-up mends it.
