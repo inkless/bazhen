@@ -1586,8 +1586,8 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   read them"""
 "crates/bazhen/src/attach/direct.rs::write_whole" = """\
   writes a request this build encoded; reads nothing"""
-"crates/bazhen/src/out.rs::Out::is_yes" = """\
-  reads one line of the person's answer and compares it whole with the words for yes"""
+"crates/bazhen/src/out.rs::Out::answer" = """\
+  reads one line of the person's answer, which its callers compare whole with the words for yes"""
 "crates/bazhen/src/service.rs::added" = """\
   reads what a start added to the daemon's log, as lossy UTF-8, to look for two fixed beginnings of \
   a line; parses nothing"""

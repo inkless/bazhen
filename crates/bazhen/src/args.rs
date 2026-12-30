@@ -49,7 +49,7 @@ const VALUED: &[&str] = &[
 const REPEATED: [&str; 1] = ["option"];
 
 /// The options that are on or off.
-const SWITCHES: [&str; 19] = [
+const SWITCHES: [&str; 20] = [
     "help",
     "all",
     "cascade",
@@ -69,6 +69,7 @@ const SWITCHES: [&str; 19] = [
     "none",
     "login-env",
     "no-command",
+    "yes",
 ];
 
 /// What the command line said.

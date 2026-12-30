@@ -1,9 +1,9 @@
 //! `bazhen <namespace> <verb>`: the daemon's command-line client. It holds no logic of the
 //! daemon's: every verb is a call to the daemon's API over its Unix socket, except `start` and
 //! `config check`, which run the daemon's own program, `service`, which has systemd start it,
-//! `install`, which copies this build, `plugins example`, which writes files, `docs`, which prints
+//! `install`, which copies this build, `update`, which gets a newer one, `plugins example`, which writes files, `docs`, which prints
 //! pages this program holds, and `terminals attach`, which holds a terminal's stream open over that
-//! socket. Only the verbs whose object is Bazhen itself (`install`, `start`, `stop`, `restart`,
+//! socket. Only the verbs whose object is Bazhen itself (`install`, `update`, `start`, `stop`, `restart`,
 //! `status`, `doctor`) have no namespace.
 //!
 //! Its decoders are public so the fuzz targets in `fuzz/` can reach them.
@@ -42,6 +42,7 @@ mod target;
 mod tasks;
 #[cfg(test)]
 mod testing;
+mod update;
 mod waits;
 mod worktrees;
 
@@ -386,6 +387,7 @@ pub(crate) fn usage() -> String {
         HELP_USAGE,
         DAEMON_USAGE,
         install::INSTALL_USAGE,
+        update::UPDATE_USAGE,
         service::SERVICE_USAGE,
         CONFIG_USAGE,
         DEVICES_USAGE,
@@ -438,6 +440,7 @@ fn help(p: &args::Parsed) -> Option<String> {
         None => return Some(usage()),
         Some("start" | "stop" | "restart" | "status" | "doctor") => DAEMON_USAGE,
         Some("install") => install::INSTALL_USAGE,
+        Some("update") => update::UPDATE_USAGE,
         Some("find") => FIND_USAGE,
         Some("mcp") => mcp::MCP_USAGE,
         Some("opencode") => opencode::OPENCODE_USAGE,
@@ -464,6 +467,7 @@ enum Handler {
     Find,
     Stop,
     Restart,
+    Update,
     Status,
     Doctor,
     Install,
@@ -494,7 +498,7 @@ fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
         ApproverOff, Attach, ConfigApply, ConfigCheck, Devices, Docs, Doctor, EnvRefresh, Find,
         Fleet, Follow, Install, Lifecycle, Links, Mcp, Opencode, Pair, PluginExample, Projects,
         Remote, RemoteMail, Restart, Screen, Service, ServiceRun, Shells, Spending, Start, Status,
-        Stop, Wait, Worktrees,
+        Stop, Update, Wait, Worktrees,
     };
     Some(match (p.word(0)?, p.word(1)) {
         ("mcp", _) => (Mcp, 0),
@@ -506,6 +510,7 @@ fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
         ("status", _) => (Status, 0),
         ("doctor", _) => (Doctor, 0),
         ("install", _) => (Install, 0),
+        ("update", _) => (Update, 0),
         ("service", Some("install" | "remove" | "status")) => (Service, 0),
         ("service", Some("run")) => (ServiceRun, 0),
         ("agents", None | Some("list")) => (Fleet(AGENTS_USAGE), 0),
@@ -561,7 +566,7 @@ fn most_words(handler: Handler, p: &args::Parsed) -> Option<(usize, &'static str
     use Handler::{
         ApproverOff, ConfigApply, ConfigCheck, Devices, Docs, Doctor, EnvRefresh, Find, Install,
         Links, Mcp, Opencode, Pair, PluginExample, Remote, RemoteMail, Restart, Service,
-        ServiceRun, Start, Status, Stop,
+        ServiceRun, Start, Status, Stop, Update,
     };
     match handler {
         Mcp => Some((1, mcp::MCP_USAGE)),
@@ -573,6 +578,10 @@ fn most_words(handler: Handler, p: &args::Parsed) -> Option<(usize, &'static str
         )),
         Find => Some((1, FIND_USAGE)),
         Install => Some((1, install::INSTALL_USAGE)),
+        Update => Some((
+            1 + 2 * usize::from(p.word(1) == Some(update::ON)),
+            update::UPDATE_USAGE,
+        )),
         Service | ServiceRun => Some((2, service::SERVICE_USAGE)),
         EnvRefresh => Some((2, DAEMON_USAGE)),
         ApproverOff => Some((2, APPROVER_USAGE)),
@@ -766,10 +775,11 @@ fn dispatch(
         }
         Handler::Restart => restart::run(v, socket, daemon, &home().paths, out),
         Handler::Install => install::run(v, version, Path::new(&home().paths.home), daemon, out),
+        Handler::Update => update::run(v, version, socket, daemon, &home().paths, out),
         Handler::Service => service::run(v, socket, daemon, &home(), out),
         Handler::ServiceRun => Ok(service::hand_over(&home(), out)),
-        Handler::Status => daemon_verbs::status(daemon, out),
-        Handler::Doctor => daemon_verbs::doctor(daemon, socket, &home().paths, out),
+        Handler::Status => daemon_verbs::status(daemon, version, out),
+        Handler::Doctor => daemon_verbs::doctor(daemon, version, socket, &home().paths, out),
         Handler::Pair => daemon_verbs::pair(daemon, out),
         Handler::Devices => daemon_verbs::devices(v, daemon, now_ms, out),
         Handler::Remote => Ok(remote::run(daemon, out)),

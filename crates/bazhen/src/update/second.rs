@@ -1,0 +1,477 @@
+//! The second process of `bazhen update`: the stop, the turn to the new version, its start, and the way
+//! back where it doesn't start. It leads a session of its own, so it goes on where the terminal is closed.
+//! It sends no signal: a new version that neither answers nor ends is waited for.
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::thread::sleep;
+use std::time::{Duration, Instant};
+
+use bazhen_client::paths as homes;
+use bazhen_install::places::Places;
+use bazhen_install::put::{Ended, Install, Update, before, last_update};
+use serde::Deserialize;
+
+use crate::Exit;
+use crate::absent::{Presence, presence};
+use crate::call::{Daemon, Failed};
+use crate::daemon_verbs::DAEMON_BIN;
+use crate::fmt::printable;
+use crate::out::Out;
+use crate::restart::{self, Down, POLL, STAYS, UNSTOPPED};
+use crate::service::{self, Service};
+use crate::update::held_by;
+
+/// How long the lock on the install is waited for. The first process has let go of it, but a program that
+/// was being started just then may hold its file for a moment longer.
+const HELD_WITHIN: Duration = Duration::from_secs(5);
+/// How long a service may start a new version again that keeps ending. systemd gives up by itself only on
+/// one that ends soon after each start.
+const COMES_WITHIN: Duration = Duration::from_mins(2);
+/// How the copies of the database begin and end that a start makes before it changes it.
+const COPY: (&str, &str) = ("bazhen-before-upgrade-", ".db");
+
+/// Restarts the Bazhen on the daemon's socket, of the install at `places`, into its version `to`.
+pub(super) fn run(
+    places: &Places,
+    to: &str,
+    daemon: &Daemon,
+    inputs: &homes::Inputs,
+    out: &mut Out,
+) -> Result<Exit, Failed> {
+    let install = match held(places, HELD_WITHIN) {
+        Ok(install) => install,
+        Err(why) => {
+            out.err(&format!("{why}\n{UNSTOPPED}"));
+            return Ok(Exit::Failed);
+        }
+    };
+    let from = places.version_in_use().unwrap_or_default();
+    if from == to || !install.is_whole(to) {
+        out.err(&format!(
+            "What is installed was changed meanwhile. {UNSTOPPED} Once more: bazhen update"
+        ));
+        return Ok(Exit::Failed);
+    }
+    let homes = match homes::resolve(inputs) {
+        Ok(homes) => homes,
+        Err(why) => {
+            out.err(&format!("{why}\n{UNSTOPPED}"));
+            return Ok(Exit::Failed);
+        }
+    };
+    let runs = match daemon.version() {
+        Ok(_) => true,
+        Err(Failed::NotRunning) => false,
+        Err(failed) => return Err(failed),
+    };
+    let socket = daemon.socket();
+    let service = Service::of(&socket, inputs, std::env::vars_os().collect());
+    let data = PathBuf::from(homes.data);
+    let turn = Turn {
+        before: before(places),
+        copies: copies(&data),
+        install,
+        places,
+        from,
+        to,
+        data,
+        daemon,
+        socket,
+        service,
+    };
+    if runs {
+        let last = last_update(places);
+        // The turn needs the same file, and would fail after the stop.
+        if let Err(why) = turn.note(Ended::Begun, None) {
+            let from = &turn.from;
+            out.err(&format!("{why}\nNothing was changed; {from} runs on."));
+            return Ok(Exit::Failed);
+        }
+        let stays = restart::stays_up(daemon, inputs, out);
+        if !matches!(stays, Ok(None)) {
+            let _ = turn.install.note(last.as_ref());
+        }
+        if let Some(exit) = stays? {
+            return Ok(exit);
+        }
+    }
+    Ok(turn.done(out))
+}
+
+/// The install, once nobody else changes it, for at most `limit`.
+fn held(places: &Places, limit: Duration) -> Result<Install<'_>, bazhen_install::Failed> {
+    let begun = Instant::now();
+    loop {
+        match Install::begin(places) {
+            Err(bazhen_install::Failed::Busy) if begun.elapsed() < limit => sleep(POLL),
+            install => return install,
+        }
+    }
+}
+
+/// The copies of the database in the folder `data`, the oldest first.
+fn copies(data: &Path) -> Vec<PathBuf> {
+    let is_copy = |path: &PathBuf| {
+        let name = path.file_name().and_then(|name| name.to_str());
+        name.is_some_and(|name| name.starts_with(COPY.0) && name.ends_with(COPY.1))
+    };
+    let entries = std::fs::read_dir(data).into_iter().flatten().flatten();
+    let mut copies: Vec<_> = entries.map(|entry| entry.path()).filter(is_copy).collect();
+    copies.sort();
+    copies
+}
+
+/// How `bazhen-daemon put-back` exits where a Bazhen kept its locks.
+const HELD: i32 = 75;
+
+/// What `bazhen-daemon put-back` prints.
+#[derive(Deserialize)]
+struct PutBack {
+    /// Where the new version's database is from then on, if the old one couldn't open it.
+    aside: Option<String>,
+}
+
+/// Why the old version didn't look after its database.
+enum NotPut {
+    /// Somebody's Bazhen has the locks, of either version.
+    Held(String),
+    Failed(String),
+}
+
+/// A Bazhen that runs: which it says it is, and what its start said.
+struct Up {
+    version: String,
+    said: String,
+}
+
+/// The turn from one version to another, while no Bazhen runs.
+struct Turn<'a> {
+    install: Install<'a>,
+    places: &'a Places,
+    from: String,
+    to: &'a str,
+    /// The version before `from`, which it is again where this comes to nothing.
+    before: Option<String>,
+    data: PathBuf,
+    /// The copies of the database that were there before the stop.
+    copies: Vec<PathBuf>,
+    daemon: &'a Daemon,
+    socket: String,
+    service: Option<Service>,
+}
+
+impl Turn<'_> {
+    /// From here on every way leads to a start, or says what is left to do.
+    fn done(self, out: &mut Out) -> Exit {
+        let to = self.to;
+        if let Err(why) = self.install.turn(to) {
+            say(&why.to_string(), out);
+            return self.back(&format!("{to} wasn't started"), false, out);
+        }
+        match self.comes_up() {
+            Ok(up) => self.up(&up, out),
+            Err(down) => {
+                say(&down.said, out);
+                let how = if down.answered {
+                    format!("{to} ended right after its start")
+                } else {
+                    format!("{to} didn't start")
+                };
+                self.back(&how, down.answered, out)
+            }
+        }
+    }
+
+    /// Starts the version that the link leads to, and gives the one that runs once it stays.
+    fn comes_up(&self) -> Result<Up, Down> {
+        let down = match restart::starts(&self.places.in_use("bazhen"), &self.socket) {
+            Ok(said) => match self.daemon.version() {
+                Ok(version) => return Ok(Up { version, said }),
+                Err(_) => Down::after_it_answered(),
+            },
+            Err(down) => down,
+        };
+        self.settles(down)
+    }
+
+    /// Waits for the Bazhen that is `down` so far as long as it holds the daemon's lock, as while it
+    /// changes a big database, or its service starts it again: each such start opens the database. Gives
+    /// the one that runs once it stays.
+    fn settles(&self, mut down: Down) -> Result<Up, Down> {
+        let is_held = || presence(Path::new(&self.socket)) != Presence::Absent;
+        let comes_back = || self.service.as_ref().is_some_and(Service::comes_back);
+        let stays = || {
+            if !self.daemon.answers().unwrap_or(false) {
+                return None;
+            }
+            down.answered = true;
+            let version = restart::stayed(&self.socket, STAYS).then(|| self.daemon.version());
+            let said = String::new();
+            Some(Up {
+                version: version?.ok()?,
+                said,
+            })
+        };
+        settled(is_held, comes_back, stays, COMES_WITHIN).ok_or(down)
+    }
+
+    /// Goes back to the old version: the link first, so that whoever starts Bazhen from then on starts that
+    /// one, which leaves a database alone that it can't open. Then it puts back the one it can.
+    fn back(self, how: &str, answered: bool, out: &mut Out) -> Exit {
+        let copy = self.new_copy();
+        let _ = self.note(Ended::GoesBack, copy.as_deref());
+        if let Err(why) = self.install.turn_back(&self.from, self.before.as_deref()) {
+            say(&why.to_string(), out);
+            return self.stays_down(how, out);
+        }
+        let put = match self.put_back(copy.as_deref()) {
+            // A new one that began before the link was turned, or an old one that somebody started since.
+            Err(NotPut::Held(_)) => {
+                if let Ok(up) = self.settles(Down::unsaid()) {
+                    return self.follows(&up, how, "Nothing was lost.", out);
+                }
+                // It may have changed the database only now.
+                let copy = self.new_copy();
+                let _ = self.note(Ended::GoesBack, copy.as_deref());
+                self.put_back(copy.as_deref())
+            }
+            put => put,
+        };
+        match put {
+            Ok(aside) => {
+                let lost = self.lost(aside.as_deref(), answered);
+                self.old_again(how, &lost, out)
+            }
+            Err(NotPut::Held(why)) => {
+                let service = || self.service.as_ref().and_then(Service::process);
+                let held = held_by(Path::new(&self.socket), service).unwrap_or(why);
+                out.err(&format!(
+                    "{how}, and whether {} can run again isn't known: {} bazhen status says what runs.",
+                    self.from,
+                    held.trim_end()
+                ));
+                Exit::Failed
+            }
+            Err(NotPut::Failed(why)) => {
+                say(&why, out);
+                // Its database is still there, and no other version can open it.
+                self.leads_to_the_new(out);
+                self.stays_down(how, out)
+            }
+        }
+    }
+
+    /// Has the link lead to the new version again: the link first, as a full disk has room for that alone.
+    fn leads_to_the_new(&self, out: &mut Out) {
+        if let Err(why) = self.install.turn_back(self.to, Some(&self.from)) {
+            say(&why.to_string(), out);
+        }
+    }
+
+    fn stays_down(&self, how: &str, out: &mut Out) -> Exit {
+        let _ = self.note(Ended::Down, None);
+        out.err(&format!(
+            "{how}, and the way back to {} failed. Nothing was lost. Bazhen isn't running; agents and \
+             shells run on. Once that is put right: bazhen start\nTo go back by hand: bazhen docs upgrades",
+            self.from
+        ));
+        Exit::Failed
+    }
+
+    /// What became of what was recorded, the new version's database being `aside` where it was changed.
+    fn lost(&self, aside: Option<&str>, answered: bool) -> String {
+        match aside.map(printable) {
+            None => "Nothing was lost.".to_owned(),
+            Some(aside) if answered => format!(
+                "It has the database from before; what was recorded in those seconds is in {aside}"
+            ),
+            Some(aside) => format!(
+                "It has the database from before, and nothing was lost. The one that {} changed is {aside}",
+                self.to
+            ),
+        }
+    }
+
+    /// The copy of the database that the new version made: the first, as a later one is of what it had
+    /// changed already.
+    fn new_copy(&self) -> Option<PathBuf> {
+        let made = copies(&self.data).into_iter();
+        made.filter(|copy| !self.copies.contains(copy)).min()
+    }
+
+    /// Has the old version's program look whether it can open the database, and put the `copy` in its place
+    /// where it can't. Gives where the new one's is from then on.
+    fn put_back(&self, copy: Option<&Path>) -> Result<Option<String>, NotPut> {
+        let old = self.places.root.join(&self.from).join(DAEMON_BIN);
+        let mut put = Command::new(&old);
+        put.arg("put-back").args(copy).stdin(Stdio::null());
+        let ran = put
+            .output()
+            .map_err(|why| NotPut::Failed(why.to_string()))?;
+        if !ran.status.success() {
+            let why = String::from_utf8_lossy(&ran.stderr).into_owned();
+            return Err(if ran.status.code() == Some(HELD) {
+                NotPut::Held(why)
+            } else {
+                NotPut::Failed(why)
+            });
+        }
+        serde_json::from_slice::<PutBack>(&ran.stdout)
+            .map(|put| put.aside)
+            .map_err(|_| NotPut::Failed(format!("{} didn't say what it did.", old.display())))
+    }
+
+    /// Starts the old version, in use again; `how` the new one failed, and what is `lost`.
+    fn old_again(self, how: &str, lost: &str, out: &mut Out) -> Exit {
+        match self.comes_up() {
+            Ok(up) => self.follows(&up, how, lost, out),
+            Err(down) => {
+                let _ = self.note(Ended::Down, None);
+                say(&down.said, out);
+                out.err(&format!(
+                    "{how}, and {} didn't start either. {lost}\nBazhen isn't running. Agents and shells \
+                     run on. bazhen start tries again.",
+                    self.from
+                ));
+                Exit::Failed
+            }
+        }
+    }
+
+    /// Says which one is `up` on the way back, and has the link lead to the new version if it is that.
+    fn follows(self, up: &Up, how: &str, lost: &str, out: &mut Out) -> Exit {
+        let from = &self.from;
+        if up.version == *from {
+            let _ = self.note(Ended::WentBack, None);
+            out.err(&format!("{how}, so {from} runs again. {lost}"));
+            return Exit::Failed;
+        }
+        if up.version == self.to {
+            self.leads_to_the_new(out);
+            return self.up(up, out);
+        }
+        out.err(&format!(
+            "{how}. {from} is installed again, but Bazhen {} runs: something else started it. {lost} To \
+             restart into {from}: bazhen restart",
+            printable(&up.version)
+        ));
+        Exit::Failed
+    }
+
+    /// Says that the new version is `up`, and what its start said after its first line, which says no
+    /// more; or which other runs in its place.
+    fn up(self, up: &Up, out: &mut Out) -> Exit {
+        let to = self.to;
+        if up.version != to {
+            out.err(&format!(
+                "Bazhen {} runs, not {to}, which is installed: something else started it. To restart into \
+                 {to}: bazhen restart",
+                printable(&up.version)
+            ));
+            return Exit::Failed;
+        }
+        let _ = self.note(Ended::Updated, None);
+        // Else the folder of the one that runs would go.
+        if self.places.version_in_use().as_deref() == Some(to) {
+            self.install.clear();
+        }
+        let page = service::page(self.daemon);
+        let at = page.map_or_else(String::new, |page| format!(", at {page}"));
+        out.line(&format!("Bazhen {to} runs{at}"));
+        for line in up.said.lines().skip(1) {
+            out.line(line);
+        }
+        Exit::Done
+    }
+
+    /// Keeps how far it came for `bazhen status`, and for whoever finishes it. Once Bazhen is stopped, it
+    /// goes on without room for that.
+    fn note(&self, ended: Ended, copy: Option<&Path>) -> Result<(), bazhen_install::Failed> {
+        self.install.note(Some(&Update {
+            from: self.from.clone(),
+            to: self.to.to_owned(),
+            ended,
+            copy: copy.map(|copy| copy.to_string_lossy().into_owned()),
+        }))
+    }
+}
+
+/// Gives the Bazhen that `stays`. One that holds the lock is waited for however long, and one that `comes_back`
+/// for `limit` from when nobody was first seen to hold it. It gives up only while nobody does.
+fn settled(
+    is_held: impl Fn() -> bool,
+    comes_back: impl Fn() -> bool,
+    mut stays: impl FnMut() -> Option<Up>,
+    limit: Duration,
+) -> Option<Up> {
+    let mut down = None;
+    loop {
+        if !is_held() {
+            let since = *down.get_or_insert_with(Instant::now);
+            // The service last: once it is at rest, nothing starts another.
+            if since.elapsed() >= limit || !comes_back() {
+                return None;
+            }
+        }
+        if let Some(up) = stays() {
+            return Some(up);
+        }
+        sleep(POLL);
+    }
+}
+
+fn say(why: &str, out: &mut Out) {
+    let why = why.trim_end();
+    if !why.is_empty() {
+        out.err(why);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+
+    use super::*;
+    use crate::testing::Dir;
+
+    #[test]
+    fn gives_up_on_a_service_that_keeps_trying_but_never_on_one_that_holds_the_lock() {
+        const LIMIT: Duration = Duration::from_millis(400);
+        let begun = Instant::now();
+        assert!(settled(|| false, || true, || None, LIMIT).is_none());
+        assert!((LIMIT..LIMIT * 10).contains(&begun.elapsed()));
+
+        // Down at first, and from then on it holds the lock, four times as long as the limit.
+        let looks = Cell::new(0);
+        let is_held = || looks.replace(looks.get() + 1) > 0;
+        let begun = Instant::now();
+        let up = || {
+            (begun.elapsed() > LIMIT * 4).then(|| Up {
+                version: "0.2.0".to_owned(),
+                said: String::new(),
+            })
+        };
+        assert!(settled(is_held, || true, up, LIMIT).is_some());
+        assert!(settled(|| false, || false, || None, LIMIT * 100).is_none());
+    }
+
+    #[test]
+    fn waits_for_the_install_while_another_holds_it_and_not_for_ever() {
+        let dir = Dir::new("update-held");
+        let places = Places::of_home(&dir.0);
+        let first = Install::begin(&places).unwrap();
+        let busy = held(&places, Duration::from_millis(50));
+        assert!(
+            matches!(busy, Err(bazhen_install::Failed::Busy)),
+            "{busy:?}"
+        );
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                sleep(Duration::from_millis(300));
+                drop(first);
+            });
+            held(&places, Duration::from_secs(9)).unwrap();
+        });
+    }
+}

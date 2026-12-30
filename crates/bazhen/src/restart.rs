@@ -157,7 +157,7 @@ pub(crate) fn restarted(
     let on = if ran { ON } else { ON_NONE };
     let second = second(&["restart", on], &settings, socket);
     match second.and_then(|mut second| second.status()) {
-        Ok(status) => Ok(ended(status, out)),
+        Ok(status) => Ok(ended(status, "restart", out)),
         Err(why) => {
             out.err(&format!("bazhen can't run itself: {why}. {UNSTOPPED}"));
             Ok(Exit::Failed)
@@ -180,13 +180,13 @@ pub(crate) fn second(
 }
 
 /// Ends as the second process did, which has said how it went unless it was ended from outside.
-fn ended(status: ExitStatus, out: &mut Out) -> Exit {
+pub(crate) fn ended(status: ExitStatus, verb: &str, out: &mut Out) -> Exit {
     if let Some(code) = status.code() {
         return u8::try_from(code).map_or(Exit::Failed, Exit::Code);
     }
-    out.err(
-        "bazhen restart was ended before it was through. To see whether Bazhen runs: bazhen status",
-    );
+    out.err(&format!(
+        "bazhen {verb} was ended before it was through. To see whether Bazhen runs: bazhen status"
+    ));
     Exit::Failed
 }
 
@@ -613,6 +613,21 @@ pub(crate) struct Down {
 }
 
 impl Down {
+    /// One that nothing is known of.
+    pub(crate) fn unsaid() -> Self {
+        Self {
+            said: String::new(),
+            answered: false,
+        }
+    }
+
+    pub(crate) fn after_it_answered() -> Self {
+        Self {
+            said: "It answered, then ended.".to_owned(),
+            answered: true,
+        }
+    }
+
     fn unrun(why: &std::io::Error) -> Self {
         Self {
             said: format!("bazhen can't run itself: {why}"),
@@ -640,10 +655,7 @@ pub(crate) fn starts(bazhen: &Path, socket: &str) -> Result<String, Down> {
     if stayed(socket, STAYS) {
         return Ok(said);
     }
-    Err(Down {
-        said: "It answered, then ended.".to_owned(),
-        answered: true,
-    })
+    Err(Down::after_it_answered())
 }
 
 /// Waits, for at most `limit`, until the process `told` to stop is gone, whatever it answers until then:
@@ -724,8 +736,14 @@ mod tests {
     #[test]
     fn ends_as_the_second_process_and_says_what_to_do_where_that_was_cut_short() {
         let mut out = Out::keeping();
-        assert_eq!(ended(ExitStatus::from_raw(3 << 8), &mut out), Exit::Code(3));
-        assert_eq!(ended(ExitStatus::from_raw(9), &mut out), Exit::Failed);
+        assert_eq!(
+            ended(ExitStatus::from_raw(3 << 8), "restart", &mut out),
+            Exit::Code(3)
+        );
+        assert_eq!(
+            ended(ExitStatus::from_raw(9), "restart", &mut out),
+            Exit::Failed
+        );
         let said = out.kept().unwrap_or_default();
         assert_eq!(
             said,
