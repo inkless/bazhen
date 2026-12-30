@@ -15,8 +15,18 @@ bazhen tasks wait LK-214 done  # waits until it is done
 bazhen tasks reopen LK-214 --note "Also run it on macOS."
 ```
 
-`--launch` takes `claude-code`, `codex`, `opencode` or the name of a [launcher](configuration.md#launchers)
-of yours.
+`create` without `--launch` only writes the task down: `bazhen tasks start LK-214 --launch claude-code`
+starts an agent on it later. `--launch` takes `claude-code`, `codex`, `opencode` or the name of a
+[launcher](configuration.md#launchers) of yours.
+
+While it is open:
+
+```sh
+bazhen tasks set LK-214 --waits-on LK-213  # what it waits for, for you to see: it holds nothing back
+bazhen tasks set LK-214 --later            # put off, until --now or an agent is started on it
+bazhen tasks note LK-214 "Waits for CI."   # one line on how it stands, shown beside its agent
+bazhen tasks cancel LK-214                 # not wanted any more; reopen brings it back
+```
 
 A script reads them with `bazhen tasks list --all --json` and `bazhen tasks show LK-214 --json`:
 [what each prints](command-line.md#what-a-script-can-read).
@@ -35,6 +45,14 @@ other leads on parts of its task, and those keep to their own.
 - Without `--as`, the agent starts from no [preset](presets.md).
 
 ## Projects and ids
+
+A project is a name and the folder its agents start in:
+
+```sh
+bazhen projects add larkspur ~/src/larkspur
+bazhen projects folder larkspur ~/work/larkspur  # after you moved it
+bazhen projects forget larkspur                  # off the list; its agents and its files stay
+```
 
 A task belongs to a project, or to none. `create` takes the one `--project` names, else the one of its
 `--parent`, else the one whose folder the command runs in or `--launch` starts its agent in. It prints

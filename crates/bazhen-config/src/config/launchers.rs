@@ -21,8 +21,8 @@ const WORD_MAX: usize = 1024;
 /// The most models a launcher offers.
 const MODELS_MAX: usize = 32;
 
-const KEYS: [&str; 5] = ["tool", "command", "models", "model", "effort"];
-const REMOTE_KEYS: [&str; 6] = ["tool", "look", "connect", "remote", "model", "effort"];
+pub(super) const KEYS: [&str; 5] = ["tool", "command", "models", "model", "effort"];
+pub(super) const REMOTE_KEYS: [&str; 6] = ["tool", "look", "connect", "remote", "model", "effort"];
 
 /// What `[launchers]` says: each entry, or why it can't be used, by name.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]

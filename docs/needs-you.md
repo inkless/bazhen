@@ -44,7 +44,8 @@ A model can answer these for you while you are away: see [The approver](approver
 Agents are told to ask with `bazhen inbox escalate`, and with their harness's own question tool only while
 you are talking with them. An agent whose own question is open stands still until you answer, and messages
 sent to it with Bazhen wait. One that asked with `escalate` can go on with other work, and your answer
-wakes it.
+wakes it. If it no longer needs one, it takes its question back with `bazhen inbox withdraw` and the id
+that `escalate` printed.
 
 An agent with several decisions for you can put them on a web page in the notebook and ask about that
 page. The card then lists what the page asks. **Open the page** shows it with your answers beside it:
