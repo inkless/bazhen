@@ -425,7 +425,7 @@ fn says_who_the_web_serves_where_the_app_is_and_that_every_browser_pairs() -> Re
             }),
             &[
                 "external origins: https://box.tail.ts.net, http://localhost:7901 (from config)",
-                "  note: pairing is the only lock behind a proxy; SSH is recommended (docs/other-devices.md)",
+                "  note: pairing is the only lock behind a proxy; SSH is recommended (bazhen docs other-devices)",
                 "web app: served from /repo/apps/web/dist",
                 "pairing: every browser pairs once; `bazhen devices pair`",
             ],

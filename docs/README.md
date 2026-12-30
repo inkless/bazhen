@@ -1,6 +1,7 @@
 # Bazhen's docs
 
-New here? Start with the [README](../README.md).
+New here? Start with the [README](../README.md). Bazhen has the pages for its users in it, at its own
+version: `bazhen docs` lists them.
 
 **Using it**
 

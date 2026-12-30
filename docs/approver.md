@@ -50,9 +50,9 @@ With one in the system's keyring, every request comes to you.
 
 ## Rules of your own
 
-Bazhen ships [its rules](../crates/bazhen-daemon/config/prompts/approver.md). To replace them whole, write
-yours to `~/.config/bazhen/prompts/approver.md`, as plain text of at most 64 KiB. Start from Bazhen's, and
-keep how they end: an answer is two lines, `yes`, `no` or `pass`, then why.
+`bazhen docs prompts/approver.md` prints the rules Bazhen ships. To replace them whole, write yours to
+`~/.config/bazhen/prompts/approver.md`, as plain text of at most 64 KiB. Start from Bazhen's, and keep how
+they end: an answer is two lines, `yes`, `no` or `pass`, then why.
 
 **They count from the next request on, and nothing asks you to confirm them.** Any program that runs as
 you can write that file, an agent too. While the file is there but can't be used, as when it is empty,

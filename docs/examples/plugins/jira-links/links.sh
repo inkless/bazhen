@@ -1,5 +1,5 @@
 #!/bin/sh
-# Labels each link to a Jira ticket with the ticket's status, for a plugin (docs/plugins.md). Needs
+# Labels each link to a Jira ticket with the ticket's status, for a plugin (bazhen docs plugins). Needs
 # curl and jq. A link to anything else gets no answer, so it stays as it is.
 
 # Put your site's address here, and in plugin.toml. The key goes to it alone, wherever a link leads.

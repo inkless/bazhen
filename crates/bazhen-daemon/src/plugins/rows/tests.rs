@@ -239,7 +239,7 @@ fn one_for_another_api_doesnt_run_and_a_notice_says_why_once_for_each_confirmati
     let old = w.confirm_of_old_api("old");
     w.read();
     w.read();
-    let why = "its plugin.toml is for api 0.0 and this Bazhen takes 0.1: see docs/plugins.md";
+    let why = "its plugin.toml is for api 0.0 and this Bazhen takes 0.1: see bazhen docs plugins";
     let told = format!("The plugin old no longer runs: {why}");
     assert_eq!(w.told(), [told.as_str()]);
     let row = w.row("old");

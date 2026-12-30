@@ -792,7 +792,7 @@ pub fn reading<E>(
 
 /// Why sshd itself is refused on the socket, which has no way to pair whoever it forwards for.
 const FORWARDED_SOCKET: &str = "sshd itself calls: Bazhen's socket takes no forward. Forward a \
-     port to the daemon's web port instead (docs/remote.md)";
+     port to the daemon's web port instead (bazhen docs remote)";
 
 #[cfg(test)]
 mod tests {

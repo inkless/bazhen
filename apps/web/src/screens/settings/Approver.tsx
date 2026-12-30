@@ -53,8 +53,8 @@ function Rules({
       )}
       {by === "bazhen_rules" && (
         <p>
-          To use rules of your own, write <code>{rules}</code>. docs/approver.md in Bazhen&apos;s
-          repository says how.
+          To use rules of your own, write <code>{rules}</code>. <code>bazhen docs approver</code>{" "}
+          says how.
         </p>
       )}
       {problem === null && (

@@ -15,6 +15,7 @@ instructions from Bazhen at all. To read a preset's text, press **Read** beside 
 ## Write your own
 
 Put a file in `~/.config/bazhen/presets/`. `tester.md` adds a preset; `worker.md` replaces Bazhen's whole.
+`bazhen docs presets/worker.md` prints Bazhen's, to begin from.
 
 ```markdown
 ---
@@ -74,8 +75,9 @@ change it, write these in `~/.config/bazhen/prompts/`:
 | `fleet.md`  | what every agent is told          | `{{folder}}`, its project's folder     |
 | `preset.md` | how an agent with a preset starts | `{{fleet}}`, `{{title}}`, `{{prompt}}` |
 
-Each replaces Bazhen's own at its next use. A text can't hold any other `{{`: such a file is skipped, and
-`bazhen presets` says why. A blank file has agents start with no instructions of Bazhen's.
+Each replaces Bazhen's own at its next use. `bazhen docs prompts/fleet.md` prints Bazhen's, to begin from.
+A text can't hold any other `{{`: such a file is skipped, and `bazhen presets` says why. A blank file has
+agents start with no instructions of Bazhen's.
 
 Agents can ask for presets too, so a problem names the file, the line and the kind of mistake, never what
 the file says.

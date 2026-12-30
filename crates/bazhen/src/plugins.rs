@@ -43,7 +43,7 @@ const EXAMPLES: [Example; 2] = [
             ),
         ],
         next: "Next, see that jq and gh are installed and that gh is signed in (gh auth status), then \
-               press Reload in Settings and confirm the plugin there; docs/plugins.md says more.",
+               press Reload in Settings and confirm the plugin there; bazhen docs plugins says more.",
     },
     Example {
         name: "jira-links",
@@ -60,7 +60,7 @@ const EXAMPLES: [Example; 2] = [
             ),
         ],
         next: "Next, put in your Jira site's address and your token. The comments in its two files, \
-           plugin.toml and links.sh, say what goes where; docs/plugins.md says more.",
+           plugin.toml and links.sh, say what goes where; bazhen docs plugins says more.",
     },
 ];
 

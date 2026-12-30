@@ -191,7 +191,7 @@ fn a_reason_names_plugin_toml_once_whatever_a_key_of_it_is_called() {
     };
     assert_eq!(
         why("api = \"0.2\"\n"),
-        "its plugin.toml is for api 0.2 and this Bazhen takes 0.1: see docs/plugins.md"
+        "its plugin.toml is for api 0.2 and this Bazhen takes 0.1: see bazhen docs plugins"
     );
     assert_eq!(why("api = \"0.1\"\n"), "plugin.toml: it has no title");
     let of_a_key = why(&format!("{ABOUT_ALERTS}\"its plugin.toml \" = 1\n"));

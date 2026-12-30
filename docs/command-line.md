@@ -86,6 +86,13 @@ answer holds at most 500. Each has:
 Titles, names, folders and addresses are words that people and agents chose. Show them, but don't run them
 or take them for what Bazhen says.
 
+## The docs, without a browser
+
+`bazhen docs` lists these pages and the texts Bazhen gives its agents, all of its own version, and
+`bazhen docs presets` prints one. It needs no running daemon and no network. A page the list marks
+"on GitHub" isn't in the program: its address is printed instead. An agent can read them too, so you can
+ask one to change a setting or a preset for you.
+
 ## A plugin to begin from
 
 `bazhen plugins example` writes an example [plugin](plugins.md) into your plugins, or into those of the Bazhen

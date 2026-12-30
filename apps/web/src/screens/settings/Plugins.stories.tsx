@@ -128,7 +128,7 @@ export const Stopped = () => (
   />
 );
 
-const OLD_API = "its plugin.toml is for api 0.1 and this Bazhen takes 0.2: see docs/plugins.md";
+const OLD_API = "its plugin.toml is for api 0.1 and this Bazhen takes 0.2: see bazhen docs plugins";
 
 /** Confirmed, and not run: for an `api` no longer taken, and changed in the database. */
 export const WontRun = () => (
@@ -162,7 +162,7 @@ export const LastRuns = () => (
             lastRun: {
               at: RAN.at,
               problem:
-                "it ended with exit code 1\nlinks.sh: /home/me/.config/jira-links is missing.\nWrite your email and token in it, as docs/plugins.md says.",
+                "it ended with exit code 1\nlinks.sh: /home/me/.config/jira-links is missing.\nWrite your email and token in it, as bazhen docs plugins says.",
             },
           }),
         ],

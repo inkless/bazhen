@@ -55,7 +55,7 @@ fn plugins_example_writes_the_folder_the_docs_show_and_says_where_and_what_comes
     writes_as_shown(
         "jira-links",
         "put in your Jira site's address and your token. The comments in its two files, plugin.toml \
-         and links.sh, say what goes where; docs/plugins.md says more.",
+         and links.sh, say what goes where; bazhen docs plugins says more.",
     )
 }
 
@@ -64,7 +64,7 @@ fn plugins_example_writes_github_links_as_the_docs_show_it_too() -> Res<()> {
     writes_as_shown(
         "github-links",
         "see that jq and gh are installed and that gh is signed in (gh auth status), then press \
-         Reload in Settings and confirm the plugin there; docs/plugins.md says more.",
+         Reload in Settings and confirm the plugin there; bazhen docs plugins says more.",
     )
 }
 
