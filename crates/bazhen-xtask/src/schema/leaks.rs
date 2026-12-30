@@ -38,6 +38,7 @@ pub(crate) const TESTING: Guard = Guard {
         "bazhen-config",
         "bazhen-daemon",
         "bazhen-install",
+        "bazhen-plugins",
         "bazhen-store",
         "bazhen-terminals",
     ],
@@ -348,6 +349,7 @@ mod tests {
             "bazhen-access",
             "bazhen-channel",
             "bazhen-install",
+            "bazhen-plugins",
             "bazhen-store",
             "bazhen-terminals",
         ] {

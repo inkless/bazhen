@@ -33,6 +33,7 @@ bazhen-json = { workspace = true }
 bazhen-panic = { workspace = true }
 bazhen-peer = { workspace = true }
 bazhen-pid = { workspace = true }
+bazhen-plugins = { workspace = true }
 bazhen-protocol = { workspace = true }
 bazhen-runtime-holder = { workspace = true }
 bazhen-secret = { workspace = true }
@@ -51,7 +52,6 @@ sha2 = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true }
 tokio-util = { workspace = true }
-toml = { workspace = true }
 tower = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
@@ -67,6 +67,7 @@ bazhen-channel = { workspace = true, features = ["testing"] }
 bazhen-config = { workspace = true, features = ["testing"] }
 bazhen-daemon = { workspace = true, features = ["testing"] }
 bazhen-install = { workspace = true, features = ["testing"] }
+bazhen-plugins = { workspace = true, features = ["testing"] }
 bazhen-store = { workspace = true, features = ["testing"] }
 bazhen-terminals = { workspace = true, features = ["testing"] }
 tokio = { workspace = true, features = ["test-util"] }

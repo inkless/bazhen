@@ -24,7 +24,8 @@ pub fn token_of(random: [u8; 32]) -> String {
     base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(random)
 }
 
-/// What is kept of a token: its SHA-256, in lowercase hex.
+/// What is kept of a token: its SHA-256, in lowercase hex. It takes any text, so what a person
+/// confirmed of a plugin is told from a change of it by the same.
 pub fn hash_token(token: &str) -> String {
     Sha256::digest(token.as_bytes())
         .iter()

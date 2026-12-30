@@ -317,6 +317,7 @@ dependencies = [
  "bazhen-panic",
  "bazhen-peer",
  "bazhen-pid",
+ "bazhen-plugins",
  "bazhen-protocol",
  "bazhen-runtime-holder",
  "bazhen-secret",
@@ -337,7 +338,6 @@ dependencies = [
  "thiserror",
  "tokio",
  "tokio-util",
- "toml",
  "tower",
  "tracing",
  "tracing-subscriber",
@@ -596,6 +596,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "bazhen-plugins"
+version = "0.1.0"
+dependencies = [
+ "bazhen-answers",
+ "bazhen-client",
+ "bazhen-config",
+ "bazhen-core",
+ "bazhen-host-guard",
+ "bazhen-plugins",
+ "bazhen-protocol",
+ "bazhen-secret",
+ "bazhen-store",
+ "bazhen-test-signal",
+ "jiff",
+ "rusqlite",
+ "rustix",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "tokio-util",
+ "toml",
+ "tracing",
+]
+
+[[package]]
 name = "bazhen-protocol"
 version = "0.1.0"
 dependencies = [
@@ -848,6 +873,7 @@ dependencies = [
  "bazhen-harness",
  "bazhen-json",
  "bazhen-page-marks",
+ "bazhen-plugins",
  "bazhen-protocol",
  "bazhen-store",
  "bazhen-terminals",

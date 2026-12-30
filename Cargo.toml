@@ -50,6 +50,7 @@ bazhen-page-marks = { path = "crates/bazhen-page-marks" }
 bazhen-panic = { path = "crates/bazhen-panic" }
 bazhen-peer = { path = "crates/bazhen-peer" }
 bazhen-pid = { path = "crates/bazhen-pid" }
+bazhen-plugins = { path = "crates/bazhen-plugins" }
 bazhen-protocol = { path = "crates/bazhen-protocol" }
 bazhen-rails = { path = "crates/bazhen-rails" }
 bazhen-runtime-holder = { path = "crates/bazhen-runtime-holder" }

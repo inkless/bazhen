@@ -9,10 +9,10 @@ const ABOUT_ALERTS: &str = "api = \"0.1\"\ntitle = \"T\"\n[alerts]\nrun = \"send
 const SEND: &str = "#!/bin/sh\n";
 
 /// A folder that is a plugin of two files, and what reads it.
-pub(in crate::plugins) struct Folder(TempDir);
+pub(crate) struct Folder(TempDir);
 
 impl Folder {
-    pub(in crate::plugins) fn new(name: &str) -> Self {
+    pub(crate) fn new(name: &str) -> Self {
         let dir = Self(TempDir::new(name));
         fill(&dir.at("p"));
         dir
@@ -40,7 +40,7 @@ impl Folder {
 }
 
 /// Makes `folder` a plugin of two files.
-pub(in crate::plugins) fn fill(folder: &Path) {
+pub(crate) fn fill(folder: &Path) {
     fs::create_dir_all(folder).unwrap();
     fs::write(folder.join(ABOUT), ABOUT_ALERTS).unwrap();
     fs::write(folder.join("send.sh"), SEND).unwrap();
@@ -279,6 +279,33 @@ fn the_fingerprint_changes_with_each_thing_a_person_confirms() {
     seen.push(of("p", "link", &[]));
     let different: std::collections::BTreeSet<_> = seen.iter().collect();
     assert_eq!(different.len(), seen.len(), "{seen:#?}");
+}
+
+/// The digest was worked out apart from this code. One that comes out otherwise would stop every
+/// plugin a person confirmed, until they confirm it again, and leave its copy behind under the old
+/// name.
+#[test]
+fn the_fingerprint_of_a_plugin_stays_what_it_was_when_it_was_confirmed() {
+    let file = |text: &str, is_program| PluginFile {
+        text: text.to_owned(),
+        is_program,
+    };
+    let about = "api = \"0.1\"\ntitle = \"Tickets\"\n[alerts]\nrun = \"send.sh\"\n";
+    let plugin = WholePlugin {
+        name: "tickets".to_owned(),
+        folder: "/home/ann/plugins/tickets".to_owned(),
+        leads_to: Some("/home/ann/work/tickets".to_owned()),
+        files: [
+            ("send.sh".to_owned(), file("#!/bin/sh\necho é\n", true)),
+            (ABOUT.to_owned(), file(about, false)),
+        ]
+        .into(),
+        pages: vec!["notes".to_owned(), "work".to_owned()],
+    };
+    assert_eq!(
+        fingerprint(&plugin),
+        "dcb5b70d60a5f94ecc5caa33d047ceb03a3eddceeacc96aa46f9e4651a8f727c"
+    );
 }
 
 /// One file whose text holds what the other plugin's second file would add to the input.

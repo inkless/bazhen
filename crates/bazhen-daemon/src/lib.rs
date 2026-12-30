@@ -34,10 +34,8 @@ mod needs;
 mod no_hook;
 mod notifier;
 mod notify;
-mod own_copy;
 mod paired;
 mod plugin_routes;
-pub mod plugins;
 mod presence;
 mod probe;
 mod readiness;
@@ -74,14 +72,14 @@ pub(crate) use bazhen_access::{
 };
 pub(crate) use bazhen_channel as channel;
 pub use bazhen_client::layout::version;
-pub use bazhen_config::config;
 pub(crate) use bazhen_config::{
-    commands, env, in_force, keep, keys, launchers, port, private_dir, search, starting,
+    commands, config, env, in_force, keep, keys, launchers, port, private_dir, search, starting,
 };
-pub(crate) use bazhen_store::writer;
+pub(crate) use bazhen_plugins as plugins;
+pub(crate) use bazhen_store::{nudge, writer};
 pub(crate) use bazhen_terminals::{
-    budget, doing, exits, failure, holder, joined, kept_program, nudge, shells, stays, stream,
-    terminals, turns, unanswered,
+    budget, doing, exits, failure, holder, joined, kept_program, shells, stays, stream, terminals,
+    turns, unanswered,
 };
 pub use run::run;
 pub use serve::{Locks, hold_as_a_start};

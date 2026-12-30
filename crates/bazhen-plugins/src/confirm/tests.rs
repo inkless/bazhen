@@ -16,17 +16,14 @@ use crate::in_force::{InForce, Live};
 use crate::own_copy::clear;
 use crate::testing::{TempDir, runtime};
 
-/// A layer the store is opened with.
-pub(in crate::plugins) const LAYER: &str = "asking";
-
 /// A daemon's plugins over a store of their own, with a phone paired.
-pub(in crate::plugins) struct Fixture {
-    pub(in crate::plugins) plugins: Arc<Plugins>,
-    pub(in crate::plugins) store: Writer,
-    pub(in crate::plugins) rt: crate::testing::Runtime,
+pub(crate) struct Fixture {
+    pub(crate) plugins: Arc<Plugins>,
+    pub(crate) store: Writer,
+    pub(crate) rt: crate::testing::Runtime,
     phone: DeviceId,
     /// The home, which on a Mac is behind a link that would count as where a plugin leads.
-    pub(in crate::plugins) home: PathBuf,
+    pub(crate) home: PathBuf,
     _dir: TempDir,
 }
 
@@ -39,12 +36,11 @@ impl Drop for Fixture {
 
 impl Fixture {
     /// One whose folder of plugins has each of `names`, each a plugin with `[alerts]`.
-    pub(in crate::plugins) fn new(test: &str, names: &[&str]) -> Self {
+    pub(crate) fn new(test: &str, names: &[&str]) -> Self {
         let dir = TempDir::new(test);
         let home = dir.path().canonicalize().unwrap();
         let path = home.join("a.db");
-        let layers = [crate::layer::Layer::named(LAYER).segment()];
-        let opened = Store::open_layered(&path, &layers).unwrap();
+        let opened = Store::open(&path).unwrap();
         let (store, _thread) = crate::writer::start(opened, &path).unwrap();
         let rt = runtime();
         let device = NewDevice {
@@ -80,7 +76,7 @@ impl Fixture {
     }
 
     /// Has `config.toml` say `[plugins.p]` with `folder` and `pages`.
-    pub(in crate::plugins) fn name_p(&self, folder: Option<&str>, pages: &[&str]) {
+    pub(crate) fn name_p(&self, folder: Option<&str>, pages: &[&str]) {
         let plugin = NamedPlugin {
             folder: folder.map(str::to_owned),
             pages: pages.iter().map(|&page| page.to_owned()).collect(),
@@ -94,11 +90,11 @@ impl Fixture {
         });
     }
 
-    pub(in crate::plugins) fn folder(&self, name: &str) -> PathBuf {
+    pub(crate) fn folder(&self, name: &str) -> PathBuf {
         self.home.join(FOLDER).join(name)
     }
 
-    pub(in crate::plugins) fn offer(&self, name: &str) -> Result<PluginOffer, PluginError> {
+    pub(crate) fn offer(&self, name: &str) -> Result<PluginOffer, PluginError> {
         self.rt
             .block_on(self.plugins.offer(&self.store, name.to_owned()))
     }
@@ -112,13 +108,13 @@ impl Fixture {
         ))
     }
 
-    pub(in crate::plugins) fn confirm_what_is_shown(&self, name: &str) {
+    pub(crate) fn confirm_what_is_shown(&self, name: &str) {
         self.confirm(name, &self.offer(name).unwrap().fingerprint)
             .unwrap();
     }
 
     /// The same, within a future.
-    pub(in crate::plugins) async fn confirm_now(&self, name: &str) {
+    pub(crate) async fn confirm_now(&self, name: &str) {
         let offer = self.plugins.offer(&self.store, name.to_owned()).await;
         let (shown, phone) = (offer.unwrap().fingerprint, self.phone.clone());
         let confirmed = self
@@ -127,22 +123,22 @@ impl Fixture {
         confirmed.await.unwrap();
     }
 
-    pub(in crate::plugins) fn stop(&self, name: &str) -> Result<(), PluginError> {
+    pub(crate) fn stop(&self, name: &str) -> Result<(), PluginError> {
         self.rt.block_on(self.stop_now(name))
     }
 
-    pub(in crate::plugins) async fn stop_now(&self, name: &str) -> Result<(), PluginError> {
+    pub(crate) async fn stop_now(&self, name: &str) -> Result<(), PluginError> {
         let phone = self.phone.clone();
         self.plugins.stop(&self.store, name.to_owned(), phone).await
     }
 
     /// The plugin `name` as its folder has it, with nothing of it kept.
-    pub(in crate::plugins) fn offer_whole(&self, name: &str) -> WholePlugin {
+    pub(crate) fn offer_whole(&self, name: &str) -> WholePlugin {
         self.plugins.now(&self.store, name).unwrap().0.whole
     }
 
     /// Records `confirmed` as it is, whether or not this Bazhen takes it.
-    pub(in crate::plugins) fn confirm_whole(&self, confirmed: &ConfirmedPlugin) {
+    pub(crate) fn confirm_whole(&self, confirmed: &ConfirmedPlugin) {
         let (confirmed, phone) = (confirmed.clone(), self.phone.clone());
         let done = self
             .store
@@ -151,20 +147,20 @@ impl Fixture {
     }
 
     /// Reads every plugin, as a start and a Reload do, and tells of those that no longer run.
-    pub(in crate::plugins) fn read(&self) {
+    pub(crate) fn read(&self) {
         let stored = self.plugins.stored(&self.store).unwrap();
         self.keep(stored.held);
         self.plugins.keep_found(self.plugins.find(&stored.decided));
     }
 
     /// Keeps what a reading had of what is confirmed, and tells of what no longer runs.
-    pub(in crate::plugins) fn keep(&self, held: Vec<Held>) {
+    pub(crate) fn keep(&self, held: Vec<Held>) {
         let unfit = self.plugins.keep_held(held);
         self.rt.block_on(Plugins::tell(&self.store, unfit));
     }
 
     /// Confirms `name` as one is that was confirmed before an update raised the number.
-    pub(in crate::plugins) fn confirm_of_old_api(&self, name: &str) -> ConfirmedPlugin {
+    pub(crate) fn confirm_of_old_api(&self, name: &str) -> ConfirmedPlugin {
         let mut plugin = self.offer_whole(name);
         let about = plugin.files.get_mut("plugin.toml").unwrap();
         about.text = about.text.replace("0.1", "0.0");
@@ -178,7 +174,7 @@ impl Fixture {
 
     /// Follows the plugins as a daemon does, their folders read by `find`, until `done` holds or
     /// five seconds have gone; whether it held.
-    pub(in crate::plugins) fn follows_until(
+    pub(crate) fn follows_until(
         &self,
         find: impl Fn(&Plugins, &Decided) -> Found + Send + Sync + 'static,
         done: impl Fn() -> bool,
@@ -205,31 +201,31 @@ impl Fixture {
         })
     }
 
-    pub(in crate::plugins) fn sql(&self, sql: &'static str) {
+    pub(crate) fn sql(&self, sql: &'static str) {
         let ran = self
             .store
             .run(move |store| store.write(|w| w.connection().execute_batch(sql)));
         self.rt.block_on(ran).unwrap().unwrap();
     }
 
-    pub(in crate::plugins) fn view(&self) -> PluginsView {
+    pub(crate) fn view(&self) -> PluginsView {
         let reader = self.store.reader().unwrap();
-        crate::views::plugins::view(reader.reads(), &self.plugins).unwrap()
+        crate::view(reader.reads(), &self.plugins).unwrap()
     }
 
-    pub(in crate::plugins) fn row(&self, name: &str) -> PluginRow {
+    pub(crate) fn row(&self, name: &str) -> PluginRow {
         let rows = self.view().lists.plugins;
         rows.into_iter().find(|row| row.id == name).unwrap()
     }
 
     /// Each plugin that is listed, and how it stands.
-    pub(in crate::plugins) fn states(&self) -> Vec<(String, PluginState)> {
+    pub(crate) fn states(&self) -> Vec<(String, PluginState)> {
         let rows = self.view().lists.plugins.into_iter();
         rows.map(|row| (row.id, row.state)).collect()
     }
 
     /// What the notices say of plugins that don't run any more, oldest first.
-    pub(in crate::plugins) fn told(&self) -> Vec<String> {
+    pub(crate) fn told(&self) -> Vec<String> {
         let reader = self.store.reader().unwrap();
         let events = reader.reads().events(0, 500).unwrap().into_iter();
         events

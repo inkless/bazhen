@@ -9,15 +9,6 @@ use super::*;
 use crate::config::NamedPlugin;
 use crate::testing::{TempDir, runtime};
 
-impl Plugins {
-    /// Whether they were asked to be read again since this was last asked.
-    pub(crate) async fn were_asked_for(&self) -> bool {
-        tokio::time::timeout(Duration::ZERO, self.again.notified())
-            .await
-            .is_ok()
-    }
-}
-
 /// A home whose `plugins` holds a plugin for each of `names`.
 fn home(name: &str, names: &[&str]) -> TempDir {
     let home = TempDir::new(name);

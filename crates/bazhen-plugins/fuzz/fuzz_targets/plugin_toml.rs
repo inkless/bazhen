@@ -1,7 +1,7 @@
 #![no_main]
 
-use bazhen_daemon::layer::PluginPart;
-use bazhen_daemon::plugins::toml::parse;
+use bazhen_plugins::PluginPart;
+use bazhen_plugins::toml::parse;
 use libfuzzer_sys::fuzz_target;
 
 const KNOWN: [PluginPart; 2] = [
