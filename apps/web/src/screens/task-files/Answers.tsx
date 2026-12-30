@@ -1,13 +1,22 @@
 import { Button, IconButton } from "@bazhen/web-ui/Button.tsx";
 import { Select } from "@bazhen/web-ui/Select.tsx";
 import type { PageDecisions } from "@bazhen/protocol/web";
-import { type RefObject, use, useEffect, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  type RefObject,
+  use,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 import { PanelCorner } from "../../shell/PanelCorner.tsx";
 import { AgentLabel } from "../../subjects/agent-name.tsx";
 import { useAgentsOn, useFleet } from "../../subjects/fleet.ts";
 import { type AnswerSend, usePageAnswers } from "../../subjects/page-answers.ts";
 import type { NotebookFolder } from "../../subjects/task-files.ts";
+import { SENDS, sendOn } from "../send-key.ts";
 import { AnswerSheet, HeightContext } from "./AnswerSheet.tsx";
 import {
   type Decision,
@@ -143,6 +152,9 @@ export function Answers(props: AnswersProps) {
     if (asked.length > 0) onOther();
   };
 
+  const sendNow = useRef<SendNow>(null);
+  const onKeyDownCapture = (event: KeyboardEvent) => sendOn(event, sendNow.current);
+
   if (stands === "away") return null;
   const isOver = stands === "over";
   const line = (decision: Decision) => (
@@ -266,6 +278,7 @@ export function Answers(props: AnswersProps) {
         <Fates asked={asked} closing={closing} to={to?.id ?? null} labelOf={labelOf} />
       )}
       <SendButton
+        now={sendNow}
         to={to?.label ?? null}
         isDisabled={to === null || sending.length === 0}
         isPending={isSending}
@@ -284,6 +297,7 @@ export function Answers(props: AnswersProps) {
       <aside
         className="answers"
         aria-label="Your answers"
+        onKeyDownCapture={onKeyDownCapture}
         style={width === null ? undefined : { inlineSize: width.width }}
       >
         {width?.edge}
@@ -312,6 +326,7 @@ export function Answers(props: AnswersProps) {
       room={room}
       hand={hand}
       onCover={onCover}
+      onKeyDownCapture={onKeyDownCapture}
       count={hasDecisions ? count : "What this page asks can't be answered here"}
       opens={!hasDecisions ? "See why" : isAnswered ? "Your answers" : "Answer"}
       isReady={isAnswered && sending.length > 0}
@@ -340,6 +355,9 @@ export function Answers(props: AnswersProps) {
   );
 }
 
+/** Sends the answers, or null while they can't be sent. */
+type SendNow = (() => void) | null;
+
 /** How long after the sheet came to a height it takes a press on what sends, in milliseconds. */
 const CALM_MS = 1000;
 
@@ -348,11 +366,14 @@ const CALM_MS = 1000;
  * tap would send a draft unread: there it waits until the sheet has been still for a moment.
  */
 function SendButton({
+  now,
   to,
   isDisabled,
   isPending,
   onSend,
 }: {
+  /** Is given what a press on it does, for the key that sends, or null while it takes none. */
+  now: RefObject<SendNow>;
   /** The label of the agent they go to, or null for none yet. */
   to: string | null;
   isDisabled: boolean;
@@ -369,8 +390,12 @@ function SendButton({
       setCalm(false);
     };
   }, [height]);
+  const isShown = height === null || height === "full";
+  const canSend = isShown && isCalm && !isDisabled && !isPending;
+  useImperativeHandle<SendNow, SendNow>(now, () => (canSend ? onSend : null));
   return (
     <Button
+      {...SENDS}
       variant="primary"
       isDisabled={isDisabled || !isCalm}
       isPending={isPending}

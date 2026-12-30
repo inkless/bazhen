@@ -15,7 +15,7 @@ import { useAgentTasks } from "../../subjects/fleet.ts";
 import { CLOSED_STEP, type NeedsYou, useNeedsYou } from "../../subjects/needs-you.ts";
 import { useClock, useShown } from "../live.ts";
 import { stepRows } from "../row-keys.ts";
-import { ClosedRowView, NeedRowView, ROW_KEYS } from "./NeedRowView.tsx";
+import { ClosedRowView, NeedRowView, actsOnRow } from "./NeedRowView.tsx";
 import { useDrawnRows } from "./drawn-rows.ts";
 import { useKeptFocus } from "./kept-focus.ts";
 import { useLinkedRow } from "./linked-row.ts";
@@ -70,7 +70,7 @@ export function NeedsYouScreen({ now, link }: { now?: number; link?: string }) {
   const pages = useAskedPages();
   const clock = useClock(TICK_MS, now);
   const drawn = useDrawnRows(shown);
-  const kept = useKeptFocus(drawn, tasks, ROW_KEYS);
+  const kept = useKeptFocus(drawn, tasks, actsOnRow);
   const isMissing = useLinkedRow(drawn, link);
   const { isEmpty } = useBeginning();
   const isClear = shown?.openCount === 0 && drawn?.length === 0;

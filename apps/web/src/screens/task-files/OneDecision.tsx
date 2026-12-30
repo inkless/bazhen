@@ -5,6 +5,7 @@ import { flushSync } from "react-dom";
 import { AgentLabel } from "../../subjects/agent-name.tsx";
 import { NO_ANSWER, type PageAnswer, type SentAnswer } from "../../subjects/page-answers.ts";
 import { Choices } from "../needs-you/Choices.tsx";
+import { SENDS } from "../send-key.ts";
 import { type AnsweredBy, type Decision, answerTo, isOutdated, wasSent } from "./answering.ts";
 
 /** The most characters a message has, which one answer may fill. */
@@ -79,6 +80,7 @@ export function OneDecision(props: OneDecisionProps) {
       <div className="answers-head">
         <button
           ref={title}
+          {...SENDS}
           type="button"
           className="answers-title"
           aria-description="Shows it in the page."

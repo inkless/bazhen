@@ -207,6 +207,18 @@ describe("shortcutGroups", () => {
       ["Deny", ["d"]],
       ["Reply, or ask for changes", ["r"]],
       ["Pick answer 1 to 4", ["1"]],
+      ["Send your answer, beside a page too", ["ctrl+enter"]],
+    ]);
+  });
+
+  it("lists what sends an answer with ⌘ on Apple's keyboards, and what takes it first there", () => {
+    const rows = groupsOf("", true, [{ action: "goto", chords: ["mod+enter"] }]).flatMap(
+      (g) => g.rows,
+    );
+    const row = rows.find(({ id }) => id === "need.send");
+    expect([row?.chords, row?.unreachable]).toEqual([
+      ["meta+enter"],
+      ["Go to has ⌘↵ too, and takes it first."],
     ]);
   });
 

@@ -50,6 +50,11 @@ a page is open in an agent's Details, **Answer in the notebook** under its name 
 When one of the three asks several questions at once, they are one item: answer each, then Send. Where
 a question takes only the answers it offers, there is no box for your own words.
 
+⌘Enter on a Mac, iPad or iPhone, and Ctrl+Enter elsewhere, does what **Send** does, from the item, its
+answers and its box, and beside a page too. Enter alone starts a new line. In the box for a denial's
+reason it denies with what you wrote. It never presses **Allow**, **Dismiss** or a **Deny** without a
+reason.
+
 Some questions of theirs are answered in the terminal only. The list links to it, and shows the
 answers offered where it can read them:
 

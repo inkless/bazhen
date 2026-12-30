@@ -589,6 +589,10 @@ command, and the next row may have focus by the second. For the same reason a ro
 another left takes none of these keys for half a second, so a double tap can't answer the next one.
 1 to 4 only pick an answer a question offers, and put focus on Send, so Enter is what answers.
 
+Enter with ⌘, or Ctrl off Apple's platforms, does what Send does there and beside a page
+(`apps/web/src/screens/send-key.ts`). It is taken before a button sees it, so it presses no other,
+and a card given focus as another left doesn't take it for that half second either.
+
 Outside a terminal the page has a key of its own (`apps/web/src/shell/keys/page-keys.ts`): Escape
 goes back to the terminal, the page's or, while it is live, the one last shown. It acts in the
 window's bubble phase, so a widget that takes Escape keeps it, and it stands down in a text field
