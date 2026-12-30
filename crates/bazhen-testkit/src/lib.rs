@@ -4,6 +4,8 @@
 //! starts no process but it; the Rust suites call the library.
 
 pub mod daemon;
+#[cfg(target_os = "linux")]
+pub mod environ;
 pub mod fake_anthropic;
 pub mod fake_chat;
 mod fake_http;
