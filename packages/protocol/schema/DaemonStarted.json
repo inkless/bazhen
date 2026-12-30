@@ -1,0 +1,19 @@
+{
+  "$id": "DaemonStarted",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "program": {
+      "type": "string"
+    },
+    "settings": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "type": "object"
+    }
+  },
+  "required": [
+    "settings"
+  ],
+  "type": "object"
+}

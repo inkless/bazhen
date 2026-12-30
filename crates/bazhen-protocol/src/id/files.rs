@@ -563,6 +563,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/DaemonHolderStats.json"),
     ),
     (
+        "DaemonStarted.json",
+        include_str!("../../../../packages/protocol/schema/DaemonStarted.json"),
+    ),
+    (
         "DefaultAgentNameRequest.json",
         include_str!("../../../../packages/protocol/schema/DefaultAgentNameRequest.json"),
     ),

@@ -116,6 +116,8 @@ pub(crate) struct Startup {
     pub(crate) layers: &'static [Layer],
     /// Which Bazhen it is; none where it can't tell where it runs.
     pub(crate) this: Option<bazhen_protocol::views::ThisBazhen>,
+    /// What `bazhen restart` starts it again with.
+    pub(crate) started: bazhen_protocol::daemon::DaemonStarted,
 }
 
 impl Startup {
@@ -967,6 +969,7 @@ fn shared(
     ))
     .with_live(live)
     .with_updates(crate::updates::Updates::by(startup.this.clone()))
+    .with_started(startup.started.clone())
     .with_waits(serving.socket.connections, serving.http.connections)
     .with_layer_waits(waits)
     .with_views(views)
@@ -1419,6 +1422,7 @@ mod tests {
             external_origins_from: None,
             layers: &[],
             this: None,
+            started: crate::started::started(None, |_| None),
         }
     }
 

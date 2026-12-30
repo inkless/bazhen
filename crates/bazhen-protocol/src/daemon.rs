@@ -676,6 +676,22 @@ pub struct ReloadConfigResponse {
     pub applied: bool,
 }
 
+/// `GET /v1/daemon/started`: what `bazhen restart` starts this Bazhen again with. Read across builds, as
+/// it is asked of the one that is to go.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "DaemonStarted", rename_all = "camelCase")]
+pub struct DaemonStarted {
+    /// The daemon's program, by the path that leads to it past an update; absent where it couldn't
+    /// tell.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "String"))]
+    pub program: Option<String>,
+    /// Those of the variables that say where its home is and how it is set that it has, and no other
+    /// of its environment.
+    pub settings: Record<String>,
+}
+
 /// `POST /v1/daemon/stop`.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -822,6 +838,7 @@ crate::object::objects!(
     EnvRefreshResponse,
     ApplyConfigResponse,
     ReloadConfigResponse,
+    DaemonStarted,
     StopResponse,
     FieldRefused,
     ErrorResponse,

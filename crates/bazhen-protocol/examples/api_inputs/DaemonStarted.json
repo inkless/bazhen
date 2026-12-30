@@ -1,0 +1,40 @@
+[
+  {
+    "name": "example 1",
+    "wire": {
+      "program": "/home/ada/.local/share/bazhen-versions/current/bazhen-daemon",
+      "settings": {
+        "BAZHEN_HOME": "/srv/bazhen",
+        "BAZHEN_PORT": "7950"
+      }
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "program": "/home/ada/.local/share/bazhen-versions/current/bazhen-daemon",
+      "settings": {
+        "BAZHEN_HOME": "/srv/bazhen",
+        "BAZHEN_PORT": "7950"
+      },
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "example 2",
+    "wire": {
+      "settings": {}
+    }
+  },
+  {
+    "name": "example 2, with a field no version defines in each of its objects",
+    "wire": {
+      "settings": {},
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  }
+]

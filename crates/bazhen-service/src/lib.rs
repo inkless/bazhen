@@ -7,7 +7,6 @@
 //! it started, live on.
 
 pub mod hand_over;
-pub mod place;
 pub mod systemd;
 pub mod unit;
 

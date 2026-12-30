@@ -243,6 +243,9 @@ export type CreateProjectRequest = z.infer<typeof CreateProjectRequest>;
 export const DaemonHolderStats = z.object({ engineBytes: z.number().int().min(0).max(9007199254740991), engineResets: z.number().int().min(0).max(9007199254740991).optional(), historyLines: z.number().int().min(0).max(9007199254740991), ringBytes: z.number().int().min(0).max(9007199254740991), rss: z.number().int().min(0).max(9007199254740991).nullable() });
 export type DaemonHolderStats = z.infer<typeof DaemonHolderStats>;
 
+export const DaemonStarted = z.object({ program: z.string().optional(), settings: z.record(z.string(), z.string()) });
+export type DaemonStarted = z.infer<typeof DaemonStarted>;
+
 export const DefaultAgentNameResponse = z.object({ name: z.string(), project: z.string() });
 export type DefaultAgentNameResponse = z.infer<typeof DefaultAgentNameResponse>;
 
