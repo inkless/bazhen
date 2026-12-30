@@ -27,6 +27,7 @@ dependencies = [
  "bazhen-client",
  "bazhen-fs-trust",
  "bazhen-holder-proto",
+ "bazhen-install",
  "bazhen-json",
  "bazhen-opencode",
  "bazhen-panic",
@@ -96,6 +97,20 @@ dependencies = [
  "serde_json",
  "serde_path_to_error",
  "thiserror",
+]
+
+[[package]]
+name = "bazhen-install"
+version = "0.1.0"
+dependencies = [
+ "bazhen-client",
+ "bazhen-json",
+ "bazhen-protocol",
+ "rustix",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "toml",
 ]
 
 [[package]]

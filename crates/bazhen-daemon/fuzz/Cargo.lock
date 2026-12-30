@@ -224,6 +224,7 @@ dependencies = [
  "bazhen-harness",
  "bazhen-holder-proto",
  "bazhen-host-guard",
+ "bazhen-install",
  "bazhen-json",
  "bazhen-malloc",
  "bazhen-panic",
@@ -335,6 +336,20 @@ dependencies = [
  "serde_json",
  "thiserror",
  "tokio",
+]
+
+[[package]]
+name = "bazhen-install"
+version = "0.1.0"
+dependencies = [
+ "bazhen-client",
+ "bazhen-json",
+ "bazhen-protocol",
+ "rustix",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "toml",
 ]
 
 [[package]]
