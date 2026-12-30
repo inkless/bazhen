@@ -2925,8 +2925,8 @@ mod tests {
         let why = "Nothing changed: the login shell can't be asked, as /state/daemon/bazhen-daemon \
                    isn't there, which it is to run.";
         let ends = [
-            "Restart Bazhen, with `bazhen restart`, or install it again where \
-             that doesn't help. Agents and shells keep running.",
+            "Run `bazhen restart`, or install Bazhen again where that doesn't help. Agents and shells \
+             keep running.",
             "Bazhen has to be restarted, or installed again where that doesn't help. Only the person \
              can do that: ask them.",
         ];

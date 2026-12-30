@@ -4137,7 +4137,7 @@ pub(crate) mod tests {
     /// a person.
     pub(crate) const MISSING: &str = "/state/cli/bazhen isn't there";
     pub(crate) const START_IT: &str =
-        "or install it again where that doesn't help. Agents and shells keep running.";
+        "or install Bazhen again where that doesn't help. Agents and shells keep running.";
 
     #[test]
     fn tells_an_agent_whose_start_lacks_a_program_of_bazhens_to_ask_the_person_and_keeps_that() {
