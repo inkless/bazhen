@@ -66,6 +66,22 @@ fn asks_nothing_and_finds_no_mistake_in_a_page_without_marks() {
 }
 
 #[test]
+fn counts_the_answers_that_stand_before_the_first_question() {
+    let html = format!(
+        "<p data-option=a><p data-option=b>{}",
+        asking("Right?", &["a", "b"])
+    );
+    let says: Vec<String> = mistakes(&html).into_iter().map(|(.., says)| says).collect();
+    assert_eq!(
+        says,
+        [
+            "2 data-option stand before the first data-decision: put each after the question it \
+             answers"
+        ]
+    );
+}
+
+#[test]
 fn names_each_mistake_with_its_decision_and_keeps_the_decisions_that_are_right() {
     let long = "x".repeat(121);
     let html = [
@@ -92,8 +108,8 @@ fn names_each_mistake_with_its_decision_and_keeps_the_decisions_that_are_right()
             (
                 None,
                 None,
-                "1 data-option stand before the first data-decision: put each after the question \
-                 it answers"
+                "1 data-option stands before the first data-decision: put each after the \
+                 question it answers"
                     .to_owned()
             ),
             of(
