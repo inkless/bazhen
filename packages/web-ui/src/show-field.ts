@@ -12,7 +12,8 @@ export function keepFieldShown(content: Element): () => void {
     const scroller = scrollerOf(field, content);
     if (scroller !== null) scroller.scrollTop += pastEdge(field, scroller);
   });
-  observer.observe(content);
+  // What stays beside the scroller takes from its room too, as a line that comes does.
+  for (const part of [content, ...content.children]) observer.observe(part);
   return () => observer.disconnect();
 }
 

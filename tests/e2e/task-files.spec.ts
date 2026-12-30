@@ -2107,5 +2107,36 @@ test("a soft keyboard covers neither the answer being written nor what sends it"
   await page.evaluate("bazhenKeyboard(0)");
   await expect.poll(() => bottomOf(send)).toBeGreaterThan(844 - 336);
   await expect(words).toHaveValue("Not yet");
+
+  // All answered on a small phone, where what stays under the answers is at its highest.
+  await page.setViewportSize({ width: 375, height: 667 });
+  for (const number of [1, 2, 4]) {
+    await sheet.getByRole("button", { name: "Close" }).click();
+    await page
+      .frameLocator("iframe")
+      .getByRole("link", { name: "Pick Yes" })
+      .nth(number - 1)
+      .click();
+  }
+  await sheet.getByRole("button", { name: "Review and send" }).click();
+  const count = sheet.getByRole("status");
+  await expect(count).toHaveText("4 of 4 answered");
+  await sheet.getByRole("button", { name: "Add a note" }).click();
+  const note = sheet.getByRole("textbox", { name: /: Fourth\?$/ });
+  await expect(note).toBeFocused();
+  const bar = page.getByRole("tab", { name: "Notebook" });
+  await expect(bar).toBeVisible();
+  const before = await sheet.boundingBox();
+  await page.evaluate("bazhenKeyboard(336)");
+  await expect(bar).toBeHidden();
+  await expect.poll(() => bottomOf(send)).toBeLessThanOrEqual(667 - 336);
+  await expect.poll(async () => (await topOf(send)) - (await bottomOf(note))).toBeGreaterThan(0);
+  expect(await topOf(count)).toBeGreaterThanOrEqual(0);
+  expect(await topOf(note)).toBeGreaterThan(await bottomOf(count));
+  const lines = "(it) => (it.clientHeight - 20) / parseFloat(getComputedStyle(it).lineHeight)";
+  expect(await note.evaluate<number>(lines)).toBeGreaterThanOrEqual(3);
+  await page.evaluate("bazhenKeyboard(0)");
+  await expect(bar).toBeVisible();
+  await expect.poll(() => sheet.boundingBox()).toEqual(before);
   await finish();
 });

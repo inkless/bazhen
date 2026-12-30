@@ -210,11 +210,15 @@
   color: var(--color-tone-caution-fg);
 }
 
-.answers-foot {
+.answers-foot,
+.answers-foot-part {
   display: flex;
   flex: none;
   flex-direction: column;
   gap: var(--space-8);
+}
+
+.answers-foot {
   padding: var(--space-10) var(--space-16);
   border-block-start: var(--stroke-hairline) solid var(--color-border);
   background: var(--color-surface);
@@ -330,4 +334,19 @@
   flex-direction: column;
   gap: var(--space-4);
   padding: 0 var(--space-8) var(--space-12);
+}
+
+/* Typing in the full sheet with the soft keyboard up, what is left of a compact window is for the
+   words and what sends them, which says to whom. The rest is back as the keyboard goes. */
+:root[data-keyboard]
+  .bz-shell[data-size="compact"]:has(.answers-sheet[data-at="full"])
+  :is(.tab-list, .reader-head, .answers-folds) {
+  display: none;
+}
+
+:root[data-keyboard]
+  .bz-shell[data-size="compact"]
+  .answers-sheet[data-at="full"]
+  .text-area-input {
+  min-block-size: calc(3lh + 2 * var(--space-10) + 2 * var(--stroke-hairline));
 }

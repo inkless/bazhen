@@ -78,7 +78,8 @@ export function AnswerSheet({
     const measure = () => setStops(stopsIn(around.clientHeight, inside.offsetHeight));
     measure();
     const observer = new ResizeObserver(measure);
-    observer.observe(around);
+    // What the sheet covers is the room's padding: its content may be 0 high and stay so.
+    observer.observe(around, { box: "border-box" });
     observer.observe(inside);
     return () => observer.disconnect();
   }, [room]);

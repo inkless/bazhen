@@ -428,3 +428,8 @@ ul.need-choices {
     max-width: none;
   }
 }
+
+/* A box typed in stands clear of the soft keyboard with the buttons under it. */
+:root[data-keyboard] .needs-you > .bz-scroll-pane {
+  scroll-padding-block-end: calc(var(--size-hit-min) + 2 * var(--space-10));
+}
