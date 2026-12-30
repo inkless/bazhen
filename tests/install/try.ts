@@ -120,10 +120,10 @@ async function github(): Promise<{ port: number; close: () => void }> {
     { stdio: "ignore" },
   );
   const server = createServer({ key: readFileSync(key), cert: readFileSync(cert) }, (it, reply) => {
-    const path = it.url ?? "";
-    const answer = answers.get(path);
+    // The address it is sent on to is the table's own, never what was asked for.
+    const [path, answer] = [...answers].find(([known]) => known === it.url) ?? [];
     if (it.headers.host === "github.com") {
-      asked.push(path);
+      asked.push(it.url ?? "");
       need(it.headers["user-agent"] === "Bazhen", `it says of itself ${it.headers["user-agent"]}`);
       if (answer === undefined) reply.writeHead(404).end("Not Found");
       else {
@@ -137,7 +137,10 @@ async function github(): Promise<{ port: number; close: () => void }> {
       return;
     }
     const { is, data } = answer;
-    reply.writeHead(200, { "content-length": data.length });
+    reply.writeHead(200, {
+      "content-type": "application/octet-stream",
+      "content-length": data.length,
+    });
     if (is === "file") reply.end(data);
     else {
       reply.write(data.subarray(0, data.length / 2), () => {
