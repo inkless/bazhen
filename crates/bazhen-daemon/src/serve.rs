@@ -118,6 +118,8 @@ pub(crate) struct Startup {
     pub(crate) this: Option<bazhen_protocol::views::ThisBazhen>,
     /// What `bazhen restart` starts it again with.
     pub(crate) started: bazhen_protocol::daemon::DaemonStarted,
+    /// Which version of an install it is; none where it is in none.
+    pub(crate) installed: Option<crate::installed::Installed>,
 }
 
 impl Startup {
@@ -206,7 +208,12 @@ pub(crate) fn serve(startup: &Startup) -> ExitCode {
         .map(say_how_sigchld_was_kept)
         .map_err(|e| Refused::Said(format!("bazhen can't keep its exited children: {e}")))
         .and_then(|()| hold(&startup.paths, startup.uid, LOCK_WAIT))
-        .and_then(|locks| under(locks, || run(startup, serving)));
+        .and_then(|locks| {
+            if let Some(installed) = &startup.installed {
+                installed.give_way().map_err(Refused::Said)?;
+            }
+            under(locks, || run(startup, serving))
+        });
     match served {
         Ok(reason) => {
             tracing::info!("bazhen daemon stopped ({})", reason.as_str());
@@ -422,7 +429,8 @@ fn unopened(err: &OpenError, path: &Path, segments: &[bazhen_store::Segment]) ->
                 None => format!("{newer}: no copy this build can open is beside the database"),
                 Some(copy) => format!(
                     "{newer}, or go back to the copy made before that upgrade, losing \
-                     everything since: {}, and start this build again. {REVOKE_AGAIN}",
+                     everything since: {}, and start this build again. {REVOKE_AGAIN}. Step by step: \
+                     `bazhen docs upgrades`",
                     put_back(path, &copy)
                 ),
             }
@@ -1431,6 +1439,7 @@ mod tests {
             layers: &[],
             this: None,
             started: crate::started::started(None, |_| None),
+            installed: None,
         }
     }
 

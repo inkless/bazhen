@@ -391,3 +391,58 @@ fn waits_for_another_that_has_the_database_for_itself_before_it_looks_at_it() {
     });
     assert_eq!(fit_of(&home).unwrap(), "opens");
 }
+
+/// An install in `home` whose link leads to 0.2.0, the daemon's program there one that prints what it was
+/// given, and this daemon's program as 0.1.0. The home's database can't be read, so that a daemon that
+/// went on would fail rather than serve.
+fn another_installed(home: &Home) -> Res<PathBuf> {
+    let run = home.0.join("run");
+    std::fs::remove_file(&run)?;
+    std::fs::create_dir(&run)?;
+    std::fs::set_permissions(&run, std::os::unix::fs::PermissionsExt::from_mode(0o700))?;
+    std::fs::create_dir(home.0.join("data"))?;
+    std::fs::write(home.0.join("data/bazhen.db"), "no database")?;
+    let versions = home.0.join("share/bazhen-versions");
+    for version in ["0.1.0", "0.2.0"] {
+        std::fs::create_dir_all(versions.join(version))?;
+    }
+    let own = versions.join("0.1.0/bazhen-daemon");
+    std::fs::copy(env!("CARGO_BIN_EXE_bazhen-daemon"), &own)?;
+    let other = versions.join("0.2.0/bazhen-daemon");
+    std::fs::write(&other, "#!/bin/sh\necho \"0.2.0 with $*\"\n")?;
+    std::fs::set_permissions(&other, std::os::unix::fs::PermissionsExt::from_mode(0o755))?;
+    std::os::unix::fs::symlink("0.2.0", versions.join("current"))?;
+    Ok(own)
+}
+
+#[test]
+fn becomes_the_version_that_is_installed_once_it_has_the_locks_and_only_once() {
+    let home = Home::new("instead").unwrap();
+    let own = another_installed(&home).unwrap();
+    let run = |args: &[&str]| {
+        Command::new(&own)
+            .args(args)
+            .env_clear()
+            .envs([("HOME", &home.0), ("BAZHEN_HOME", &home.0)])
+            .env("BAZHEN_PORT", "7999")
+            .stdin(Stdio::null())
+            .output()
+            .unwrap()
+    };
+    let became = run(&[]);
+    assert_eq!(became.status.code(), Some(0));
+    assert_eq!(
+        String::from_utf8_lossy(&became.stdout),
+        "0.2.0 with --instead\n"
+    );
+    let (_, log) = said(&became);
+    assert!(
+        log.contains("this daemon of 0.1.0 becomes that one"),
+        "{log}"
+    );
+    // Another version became this one, and by now a third is installed.
+    let again = run(&["--instead"]);
+    let (code, stderr) = said(&again);
+    assert_eq!((code, again.stdout.as_slice()), (Some(1), b"".as_slice()));
+    assert!(stderr.contains("by now 0.2.0 is installed"), "{stderr}");
+}

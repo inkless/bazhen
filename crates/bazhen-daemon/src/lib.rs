@@ -24,6 +24,7 @@ mod heartbeat;
 mod hook_link;
 mod hooks;
 mod in_force_routes;
+mod installed;
 pub mod layer;
 mod lock;
 mod log;
