@@ -27,6 +27,7 @@ version = "0.1.0"
 dependencies = [
  "bazhen-client",
  "bazhen-json",
+ "bazhen-pid",
  "bazhen-protocol",
  "flate2",
  "rustix",
@@ -50,6 +51,15 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "bazhen-pid"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "rustix",
+ "thiserror",
 ]
 
 [[package]]

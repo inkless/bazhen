@@ -519,6 +519,7 @@ version = "0.1.0"
 dependencies = [
  "bazhen-client",
  "bazhen-json",
+ "bazhen-pid",
  "bazhen-protocol",
  "flate2",
  "rustix",
