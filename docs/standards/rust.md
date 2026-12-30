@@ -95,13 +95,14 @@ also name, in `taken_by`, the only crates that take it, their tests aside: `bazh
 `bazhen-channel` and `bazhen-terminals` are the daemon's alone, and `bazhen-config`, which holds the
 person's environment, theirs and the daemon's program's alone.
 
-**A crate stays small enough for one compiler.** `CRATE_LINES_MAX` in `standards/crates.toml` gives
-the daemon the most lines of Rust it may have in its `src` directory, tests and all. `make check` counts them,
-since a count is the same on every machine and fails the change that adds the lines, where the
-memory they cost shakes with the load and stops whoever builds next. Code past the limit goes in the
-crate whose subject it is, or in a new one. The number falls with each part that leaves the daemon,
-to what is left and room for small changes. The project's lead decides whether it is ever raised,
-not the change that needs it.
+**A crate stays small enough for one compiler.** Each crate has at most `CRATE_LINES_DEFAULT` lines of
+Rust in its `src` directory, tests and all, unless `CRATE_LINES_MAX` gives it a number of its own or
+none, with why; both are in `standards/crates.toml`. `make check` counts them, since a count is the
+same on every machine and fails the change that adds the lines, where the memory they cost shakes
+with the load and stops whoever builds next. Code past the limit goes in the crate whose subject it
+is, or in a new one. A crate's own number falls with each part that leaves it, to what is left and
+room for small changes. Where more can't be helped, the project's lead decides on a higher number or
+an exception, not the change that needs it.
 
 **The core knows no AI workflow.** The core serves terminals and harness sessions. Tasks, presets,
 projects, delegation, prompts, pull requests and the notebook belong to the work layer, a crate

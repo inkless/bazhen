@@ -105,6 +105,7 @@ pub fn check(
     out.extend(fn_length::failures(tree, &sources));
     out.extend(crate_lines::failures(
         &sources,
+        lists.crates.crate_lines_default,
         &lists.crates.crate_lines_max,
     ));
     out.extend(socket_flags::failures(&sources));

@@ -72,6 +72,30 @@ pub struct CrateDeps {
     pub taken_by: Option<Vec<String>>,
 }
 
+/// A line limit of a crate's own, in place of the default.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LinesMax {
+    pub max: Max,
+    pub why: String,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(
+    untagged,
+    expecting = "`max` is a number of lines, or \"none\" for no limit"
+)]
+pub enum Max {
+    Lines(usize),
+    Unlimited(Unlimited),
+}
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+pub enum Unlimited {
+    #[serde(rename = "none")]
+    None,
+}
+
 #[derive(Debug, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Renamed {
@@ -143,8 +167,10 @@ pub struct Crates {
     pub outside_core: Reasons,
     #[serde(rename = "CRATE_DEPS")]
     pub crate_deps: BTreeMap<String, CrateDeps>,
+    #[serde(rename = "CRATE_LINES_DEFAULT")]
+    pub crate_lines_default: usize,
     #[serde(rename = "CRATE_LINES_MAX")]
-    pub crate_lines_max: BTreeMap<String, usize>,
+    pub crate_lines_max: BTreeMap<String, LinesMax>,
     #[serde(rename = "WORKFLOW_WORDS")]
     pub workflow_words: Reasons,
     #[serde(rename = "WORKFLOW_NAMED")]
@@ -241,6 +267,7 @@ read = { c = { version = "1.0.0", checksum = "ab" } }
 "#;
     const CRATES: &str = r#"
 HEAVY_CRATES = ["tokio"]
+CRATE_LINES_DEFAULT = 9
 [UNSAFE_MODULES]
 [CFG_ALLOWED]
 [CFG_VALUES]
@@ -257,7 +284,12 @@ claude = { free = false, why = "why" }
 "crates/h/src/lib.rs" = { names = ["claude"], why = "why" }
 [CORE_CRATES]
 [CRATE_DEPS]
-[CRATE_LINES_MAX]
+[CRATE_LINES_MAX.a]
+max = 12
+why = "why"
+[CRATE_LINES_MAX.b]
+max = "none"
+why = "why"
 [OUTSIDE_CORE]
 [WORKFLOW_WORDS]
 [WORKFLOW_NAMED]
@@ -356,6 +388,17 @@ COUNTED_KILLS_TARGETS = ["test-falsify"]
             ),
             ("standards/signals.toml", "count = 2", "count = 2, near = 1"),
             ("standards/crates.toml", "free = false", "free = \"no\""),
+            ("standards/crates.toml", "max = 12", "max = \"some\""),
+            (
+                "standards/crates.toml",
+                "max = 12\nwhy = \"why\"",
+                "max = 12",
+            ),
+            (
+                "standards/crates.toml",
+                "max = \"none\"\nwhy = \"why\"",
+                "max = \"none\"",
+            ),
             (
                 "standards/crates.toml",
                 "\"scripts/xtask.sh\" = \"why\"",

@@ -21,6 +21,10 @@ HEAVY_CRATES = [
   "tower",
 ]
 
+# The most lines of Rust a crate may have under src/, tests and all, unless CRATE_LINES_MAX says
+# otherwise. A new crate needs no entry (docs/standards/rust.md § Crates).
+CRATE_LINES_DEFAULT = 40_000
+
 # The modules that may hold `unsafe` code, each with why it must (docs/standards/rust.md § Unsafe).
 # Each may set `#![expect(unsafe_code, reason = "...")]`, and nothing else in crates/ may.
 [UNSAFE_MODULES]
@@ -587,11 +591,20 @@ bazhen-secret.deps = []
 bazhen-secret.taken_by = ["bazhen-access", "bazhen-daemon", "bazhen-terminals"]
 bazhen-secret.never = "a fifth function: random bytes, a token of them, its hash and the comparison of two. It says nothing of whose a secret is, where it is kept or what it opens"
 
-# The most lines of Rust a crate may have under src/, tests and all: one rustc takes them at once, and
-# its memory grows with them, for the daemon up to the cap of the test build. The number falls with each
-# part that leaves it: what is left, with room for small changes (docs/standards/rust.md § Crates).
-[CRATE_LINES_MAX]
-bazhen-daemon = 112_000
+# The crates with a line limit of their own, higher or lower than CRATE_LINES_DEFAULT: `max` is the
+# number, or "none" for no limit, and `why` is required. A number is what the crate has, with room for
+# small changes, and falls with each part that leaves. The project's lead decides on a new entry and on
+# a higher number (docs/standards/rust.md § Crates).
+[CRATE_LINES_MAX.bazhen-daemon]
+max = 112_000
+why = """\
+  it was one crate for all the daemon does, and its subjects leave it one by one; one rustc takes \
+  what is left at once, up to the memory cap of the test build"""
+[CRATE_LINES_MAX.bazhen-work]
+max = 43_000
+why = """\
+  it was past the default when every crate got a limit, and this leaves room for small changes: its \
+  next subject gets a crate of its own"""
 
 # The words a name holding AI workflow has, each with why: what the core never knows.
 # A name holds one when, lower case and without `_`, it contains it, so a word here is written

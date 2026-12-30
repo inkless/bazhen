@@ -332,6 +332,7 @@ mod tests {
             core_crates: Reasons::new(),
             outside_core: Reasons::new(),
             crate_deps: BTreeMap::new(),
+            crate_lines_default: usize::MAX,
             crate_lines_max: BTreeMap::new(),
             workflow_words: Reasons::new(),
             workflow_named: BTreeMap::new(),
