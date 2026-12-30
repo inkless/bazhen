@@ -7,7 +7,8 @@ import type { Readable } from "node:stream";
 const COMMANDS = {
   start: ["start", "--login-env"],
   find: ["find", "--login-env"],
-  version: ["--version"],
+  install: ["install", "--json"],
+  installAlone: ["install", "--json", "--no-command"],
 } as const;
 
 /** The most that is kept of what it says, in characters: the last of it, where the reason is. */
@@ -157,13 +158,19 @@ export async function found(bazhen: string, env: NodeJS.ProcessEnv = process.env
   };
 }
 
-/** The version `bazhen` says it is. */
-export async function versionOf(
+/**
+ * Has `bazhen` put itself, and what is beside it, where the person's own Bazhen is kept, with the
+ * command in their terminals where `isLinked` (`AppInstall`). Gives the folder it is in then, and fails
+ * with its own words.
+ */
+export async function putHere(
   bazhen: string,
+  isLinked: boolean,
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<string> {
-  const { answer, said } = await run(bazhen, "version", () => undefined, env);
-  const [, version] = /^bazhen (\S+)\n$/.exec(answer) ?? [];
-  if (version === undefined) throw new Error(said.trim() || `${bazhen} says no version`);
-  return version;
+  const command = isLinked ? "install" : "installAlone";
+  const { code, answer, said } = await run(bazhen, command, () => undefined, env);
+  const folder = code === 0 ? fieldsIn(answer)?.["folder"] : undefined;
+  if (typeof folder === "string" && isAbsolute(folder)) return folder;
+  throw new Error(said.trim() || "It didn't say where it put Bazhen.");
 }

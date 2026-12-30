@@ -46,6 +46,8 @@ const CALLS_MAX: usize = 16;
 /// The protocol versions this server speaks.
 const VERSIONS: [&str; 3] = ["2024-11-05", "2025-03-26", NEWEST];
 const NEWEST: &str = "2025-06-18";
+/// This server's own, as `initialize` says it.
+const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// One message a client sent.
 #[derive(Clone, PartialEq)]
@@ -881,6 +883,7 @@ impl Server {
         let daemon = Daemon::as_caller(&self.socket.path, self.caller(thread));
         let mut out = Out::keeping();
         let exit = dispatch(
+            VERSION,
             handler,
             &parsed.skip(namespace),
             &self.socket,
@@ -904,7 +907,7 @@ fn initialized(params: &Value) -> Value {
     json!({
         "protocolVersion": version,
         "capabilities": { "tools": { "listChanged": false } },
-        "serverInfo": { "name": "bazhen", "version": env!("CARGO_PKG_VERSION") },
+        "serverInfo": { "name": "bazhen", "version": VERSION },
     })
 }
 

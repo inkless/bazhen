@@ -1,9 +1,10 @@
 //! `bazhen <namespace> <verb>`: the daemon's command-line client. It holds no logic of the
 //! daemon's: every verb is a call to the daemon's API over its Unix socket, except `start` and
 //! `config check`, which run the daemon's own program, `service`, which has systemd start it,
-//! `plugins example`, which writes files, `docs`, which prints pages this program holds, and
-//! `terminals attach`, which holds a terminal's stream open over that socket. Only the verbs whose
-//! object is Bazhen itself (`start`, `stop`, `status`, `doctor`) have no namespace.
+//! `install`, which copies this build, `plugins example`, which writes files, `docs`, which prints
+//! pages this program holds, and `terminals attach`, which holds a terminal's stream open over that
+//! socket. Only the verbs whose object is Bazhen itself (`install`, `start`, `stop`, `status`,
+//! `doctor`) have no namespace.
 //!
 //! Its decoders are public so the fuzz targets in `fuzz/` can reach them.
 
@@ -18,6 +19,7 @@ mod docs;
 mod doctor;
 mod events;
 mod fmt;
+mod install;
 mod lifecycle;
 pub mod mcp;
 mod opencode;
@@ -374,6 +376,7 @@ pub(crate) fn usage() -> String {
     [
         HELP_USAGE,
         DAEMON_USAGE,
+        install::INSTALL_USAGE,
         service::SERVICE_USAGE,
         CONFIG_USAGE,
         DEVICES_USAGE,
@@ -425,6 +428,7 @@ fn help(p: &args::Parsed) -> Option<String> {
     let text = match p.word(0) {
         None => return Some(usage()),
         Some("start" | "stop" | "status" | "doctor") => DAEMON_USAGE,
+        Some("install") => install::INSTALL_USAGE,
         Some("find") => FIND_USAGE,
         Some("mcp") => mcp::MCP_USAGE,
         Some("opencode") => opencode::OPENCODE_USAGE,
@@ -452,6 +456,7 @@ enum Handler {
     Stop,
     Status,
     Doctor,
+    Install,
     Service,
     /// What the service's unit runs.
     ServiceRun,
@@ -477,9 +482,9 @@ enum Handler {
 fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
     use Handler::{
         ApproverOff, Attach, ConfigApply, ConfigCheck, Devices, Docs, Doctor, EnvRefresh, Find,
-        Fleet, Follow, Lifecycle, Links, Mcp, Opencode, Pair, PluginExample, Projects, Remote,
-        RemoteMail, Screen, Service, ServiceRun, Shells, Spending, Start, Status, Stop, Wait,
-        Worktrees,
+        Fleet, Follow, Install, Lifecycle, Links, Mcp, Opencode, Pair, PluginExample, Projects,
+        Remote, RemoteMail, Screen, Service, ServiceRun, Shells, Spending, Start, Status, Stop,
+        Wait, Worktrees,
     };
     Some(match (p.word(0)?, p.word(1)) {
         ("mcp", _) => (Mcp, 0),
@@ -489,6 +494,7 @@ fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
         ("stop", _) => (Stop, 0),
         ("status", _) => (Status, 0),
         ("doctor", _) => (Doctor, 0),
+        ("install", _) => (Install, 0),
         ("service", Some("install" | "remove" | "status")) => (Service, 0),
         ("service", Some("run")) => (ServiceRun, 0),
         ("agents", None | Some("list")) => (Fleet(AGENTS_USAGE), 0),
@@ -539,15 +545,16 @@ fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
 /// for the handlers that don't count their own.
 fn most_words(handler: Handler, p: &args::Parsed) -> Option<(usize, &'static str)> {
     use Handler::{
-        ApproverOff, ConfigApply, ConfigCheck, Devices, Docs, Doctor, EnvRefresh, Find, Links, Mcp,
-        Opencode, Pair, PluginExample, Remote, RemoteMail, Service, ServiceRun, Start, Status,
-        Stop,
+        ApproverOff, ConfigApply, ConfigCheck, Devices, Docs, Doctor, EnvRefresh, Find, Install,
+        Links, Mcp, Opencode, Pair, PluginExample, Remote, RemoteMail, Service, ServiceRun, Start,
+        Status, Stop,
     };
     match handler {
         Mcp => Some((1, mcp::MCP_USAGE)),
         Opencode => Some((opencode::most_words(p), opencode::OPENCODE_USAGE)),
         Start | Stop | Status | Doctor => Some((1, DAEMON_USAGE)),
         Find => Some((1, FIND_USAGE)),
+        Install => Some((1, install::INSTALL_USAGE)),
         Service | ServiceRun => Some((2, service::SERVICE_USAGE)),
         EnvRefresh => Some((2, DAEMON_USAGE)),
         ApproverOff => Some((2, APPROVER_USAGE)),
@@ -623,10 +630,10 @@ pub fn main(version: &str) -> ExitCode {
         out.line(&format!("bazhen {version}"));
         return ExitCode::SUCCESS;
     }
-    ExitCode::from(run(args, &mut out).code())
+    ExitCode::from(run(version, args, &mut out).code())
 }
 
-fn run(args: Vec<OsString>, out: &mut Out) -> Exit {
+fn run(version: &str, args: Vec<OsString>, out: &mut Out) -> Exit {
     let p = match args::parse(args) {
         Ok(p) => p,
         Err(args::BadLine(message)) => {
@@ -681,6 +688,7 @@ fn run(args: Vec<OsString>, out: &mut Out) -> Exit {
     let daemon = Daemon::at(&socket.path);
     let in_thread = std::env::var_os("CODEX_THREAD_ID").is_some_and(|t| !t.is_empty());
     dispatch(
+        version,
         handler,
         &p.skip(namespace),
         &socket,
@@ -692,8 +700,9 @@ fn run(args: Vec<OsString>, out: &mut Out) -> Exit {
 
 /// Runs the verb `handler` names on the command line `v`, its namespace's words gone, against
 /// `daemon` on `socket`, and says how it went. `in_thread` is whether the caller is a Codex
-/// thread's command.
+/// thread's command, and `version` this build's.
 fn dispatch(
+    version: &str,
     handler: Handler,
     v: &args::Parsed,
     socket: &paths::Socket,
@@ -737,6 +746,7 @@ fn dispatch(
             let service = service::Service::of(&socket.path, &inputs, env);
             daemon_verbs::stop(daemon, service.as_ref(), &inputs, out)
         }
+        Handler::Install => install::run(v, version, Path::new(&home().paths.home), daemon, out),
         Handler::Service => service::run(v, socket, daemon, &home(), out),
         Handler::ServiceRun => Ok(service::hand_over(&home(), out)),
         Handler::Status => daemon_verbs::status(daemon, out),

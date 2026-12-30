@@ -107,7 +107,7 @@ class Person {
       copyFileSync(join(ROOT, built), join(folder, name));
       chmodSync(join(folder, name), 0o755);
     }
-    writeFileSync(join(folder, "install.json"), '{"by":"app"}\n');
+    writeFileSync(join(folder, "install.json"), '{"by":"archive"}\n');
     writeFileSync(join(folder, "licences.txt"), "Licences\n");
   }
 

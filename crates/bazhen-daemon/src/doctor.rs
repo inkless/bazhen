@@ -16,6 +16,7 @@ use bazhen_client::layout::{Layout, Reader};
 use bazhen_harness::{BoxFuture, ChannelPort, Harness, Output, RunError, RunPort, ServerId};
 use bazhen_host_guard::scope::under_user_manager;
 use bazhen_host_guard::{Ended, run_kept};
+use bazhen_install::who::installed;
 use bazhen_protocol::agents::{HarnessId, UnansweredShell};
 use bazhen_protocol::daemon::{
     AgentShell, AgentsSettings, AskedShell, CapturedEnv, Codex, ConfigFile, DoctorResponse,
@@ -36,7 +37,6 @@ use crate::env::{Answered, Asks, Capture, Env, EnvRules, LoginShell, Refreshed, 
 use crate::holder::{Install, holder_doctor};
 use crate::hook_link::InstalledHook;
 use crate::in_force::Live;
-use crate::installed::installed;
 use crate::kept_program;
 use crate::launchers::Started;
 use crate::paired::{NotPaired, PairedDevice};

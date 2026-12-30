@@ -158,7 +158,7 @@ fn startup(
     let port = settings.port();
     // One that can't tell where it runs doesn't look for a newer one.
     let program = layout::program().ok();
-    let this = program.map(|program| crate::installed::this(&program, version));
+    let this = program.map(|program| bazhen_install::who::this(&program, version));
     Startup {
         paths: settings.paths.clone(),
         settings,

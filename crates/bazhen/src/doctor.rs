@@ -266,7 +266,7 @@ fn command_socket_lines(socket: Option<CommandSocket>) -> Vec<String> {
 /// Who installed this Bazhen, and where, with what is wrong with the file that should say who.
 fn installed_lines(installed: &Installed, reader: Reader) -> Vec<String> {
     let by = match installed.by {
-        Some(InstalledBy::App) => "the desktop app",
+        Some(InstalledBy::Bazhen) => "Bazhen itself",
         Some(InstalledBy::Homebrew) => "Homebrew",
         Some(InstalledBy::Npm) => "npm",
         Some(InstalledBy::Cargo) => "Cargo",

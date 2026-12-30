@@ -1,5 +1,6 @@
 import {
   chmodSync,
+  copyFileSync,
   existsSync,
   mkdirSync,
   readFileSync,
@@ -9,6 +10,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { dirname, join } from "node:path";
@@ -39,8 +41,11 @@ const FILES = [
   "licences.txt",
 ];
 
-/** What asks the login shell in the stand-in's place: the real one, which `make test-desktop` builds. */
-const FINDS = fileURLToPath(new URL("../../target/release/bazhen", import.meta.url));
+/**
+ * What asks the login shell and puts Bazhen here in the stand-in's place: the real one, which
+ * `make test-desktop` builds.
+ */
+const REAL = fileURLToPath(new URL("../../target/release/bazhen", import.meta.url));
 
 /** What a start of the stand-in for `bazhen` comes to. */
 interface Come {
@@ -58,10 +63,12 @@ class Programs {
   readonly command: string;
   readonly #desktop: Launcher;
   readonly #plan: string;
+  /** The version that a set-up puts here: the real one's own. */
+  readonly version = execFileSync(REAL, ["--version"], { encoding: "utf8" }).trim().split(" ")[1];
 
   constructor(desktop: Launcher) {
     this.#desktop = desktop;
-    this.root = join(desktop.home, ".local/share/bazhen-app");
+    this.root = join(desktop.home, ".local/share/bazhen-versions");
     this.command = join(desktop.home, ".local/bin/bazhen");
     this.#plan = join(desktop.home, "plan");
     mkdirSync(this.#plan);
@@ -114,7 +121,12 @@ class Programs {
   /** The stand-in for `bazhen`, run by `interpreter`, which does the lines `first` before all else. */
   readonly script = (interpreter = "/bin/sh", first = "") => `#!${interpreter}
 ${first}[ "$1" = --version ] && { echo "bazhen ${V}"; exit 0; }
-[ "$1" = find ] && exec "${FINDS}" "$@"
+[ "$1" = find ] && exec "${REAL}" "$@"
+[ "$1" = install ] && {
+  "${this.#plan}/unpacked/bazhen" "$@" || exit
+  cp "$0" "${this.root}/current/bazhen"
+  exit
+}
 cd "${this.#plan}"
 echo "$0 $*" >> ran
 n=$(wc -l < ran)
@@ -142,8 +154,14 @@ exit "$(cat "$n.code")"
     symlinkSync(V, join(this.root, "current"));
   }
 
-  /** Installs an app that brings programs along, and gives its program. */
+  /**
+   * Installs an app that brings programs along, and gives its program. Its `bazhen install` is the real
+   * one's, which puts the folder it is in here, and then the stand-in in its own place.
+   */
   carried(): string {
+    const unpacked = join(this.#plan, "unpacked");
+    this.#put(unpacked);
+    copyFileSync(REAL, join(unpacked, "bazhen"));
     const app = join(this.#desktop.installer("install"), "bazhen-desktop");
     this.#put(join(app, "resources/bazhen"));
     return join(app, "bazhen-desktop");
@@ -188,9 +206,10 @@ test("sets Bazhen up where there is none, with its command, and opens its page",
   await desktop.daemon(server.origin);
   programs.go(1);
   await says(page, "Stand-in");
-  expect(programs.ran()).toEqual([`${programs.root}/${V}/bazhen start --login-env`]);
-  expect(readdirSync(programs.root).toSorted()).toEqual([V, "current"]);
-  expect(readdirSync(join(programs.root, V)).toSorted()).toEqual(FILES);
+  const { root, version } = programs;
+  expect(programs.ran()).toEqual([`${root}/${version}/bazhen start --login-env`]);
+  expect(readdirSync(root).toSorted()).toEqual([".lock", version, "current"]);
+  expect(readdirSync(join(root, String(version))).toSorted()).toEqual(FILES);
   expect(readlinkSync(programs.command)).toBe(`${programs.root}/current/bazhen`);
 });
 
@@ -224,7 +243,7 @@ test("says why it couldn't be set up, and does so once that is mended", async ({
   await press(page, "Set up");
   await says(page, "Bazhen couldn't be set up.");
   await expect(page.getByRole("group", { name: "What it said" })).toContainText(
-    ".local/share/bazhen-app can't be written: a file is where a folder has to be.",
+    ".local/share/bazhen-versions can't be written: a file is where a folder has to be.",
   );
   await expect(box(page)).toBeChecked();
   expect(programs.ran()).toEqual([]);

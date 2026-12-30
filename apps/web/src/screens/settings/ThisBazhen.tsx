@@ -2,7 +2,7 @@ import { type ThisBazhen as This, useUpdates } from "../../subjects/updates.ts";
 
 /** What is said of each who installs Bazhen. */
 const INSTALLED = {
-  app: "set up by the desktop app",
+  bazhen: "installed by Bazhen itself",
   homebrew: "installed by Homebrew",
   npm: "installed by npm",
   cargo: "installed by Cargo",

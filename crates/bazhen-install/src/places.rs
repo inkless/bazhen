@@ -1,0 +1,104 @@
+//! Where an install of Bazhen's own is, and what it is made of.
+
+use std::path::{Path, PathBuf};
+
+/// What of an install is run.
+pub const PROGRAMS: [&str; 4] = ["bazhen", "bazhen-daemon", "bazhen-holder", "bazhen-hook"];
+/// The licences of what is in the programs.
+const LICENCES: &str = "licences.txt";
+/// What is copied into an install. Beside it there is only `install.json`, which is written
+/// anew each time.
+pub(crate) const COPIED: [&str; 5] = [
+    "bazhen",
+    "bazhen-daemon",
+    "bazhen-holder",
+    "bazhen-hook",
+    LICENCES,
+];
+
+/// The link beside the versions that leads to the one in use. bazhen-service goes by this name too.
+pub(crate) const CURRENT: &str = "current";
+/// What a step makes before it counts, and what it takes the place of until it is gone.
+pub(crate) const FRESH: &str = ".new";
+pub(crate) const OLD: &str = ".old";
+
+/// Where a person's install is, and the command their terminals may find.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Places {
+    pub root: PathBuf,
+    pub command: PathBuf,
+}
+
+impl Places {
+    /// The places in the home folder `home`. Always these, whatever `XDG_DATA_HOME` says: the desktop
+    /// app may not know where the person's login files put their data.
+    pub fn of_home(home: &Path) -> Self {
+        let local = home.join(".local");
+        Self {
+            root: local.join("share/bazhen-versions"),
+            command: local.join("bin/bazhen"),
+        }
+    }
+
+    /// The path of `name` in the version in use, which lasts past an update.
+    pub fn in_use(&self, name: &str) -> PathBuf {
+        self.root.join(CURRENT).join(name)
+    }
+
+    /// The version the link leads to; none where there is no link, or it leads elsewhere.
+    pub fn version_in_use(&self) -> Option<String> {
+        let to = std::fs::read_link(self.root.join(CURRENT)).ok()?;
+        to.to_str().filter(|to| is_version(to)).map(str::to_owned)
+    }
+}
+
+/// Whether `text` is a version, as a program says its own, and so may name a folder.
+pub fn is_version(text: &str) -> bool {
+    let mut parts = text.splitn(3, '.');
+    let number = |part: Option<&str>| {
+        part.is_some_and(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
+    };
+    let (major, minor) = (number(parts.next()), number(parts.next()));
+    let rest = parts.next().unwrap_or_default();
+    major
+        && minor
+        && rest.starts_with(|c: char| c.is_ascii_digit())
+        && rest
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"_.+-".contains(&b))
+}
+
+/// Whether a step of an install's makes `name`, and takes it away by its end.
+pub(crate) fn is_passing(name: &str) -> bool {
+    [FRESH, OLD]
+        .iter()
+        .find_map(|end| name.strip_suffix(end))
+        .is_some_and(|of| of == CURRENT || of == INSTALL_BEFORE || is_version(of))
+}
+
+/// Which version was in use before this one, beside the link.
+pub(crate) const INSTALL_BEFORE: &str = "turned.json";
+
+#[cfg(test)]
+mod tests {
+    use bazhen_client::layout::INSTALL_FILE;
+
+    use super::*;
+
+    #[test]
+    fn takes_for_a_version_what_a_program_says_of_itself_and_nothing_that_leads_elsewhere() {
+        let versions = ["0.1.0", "0.1.0-beta.2", "10.20.30-dev+52b92b426-dirty"];
+        assert_eq!(versions.map(is_version), [true; 3]);
+        let others = [
+            "", "0.1", "0.1.", "0..1", "a.b.c", "0.1.x", "../0.1.0", "0.1.0/..", "0.1.0 ",
+            "current",
+        ];
+        assert_eq!(others.map(is_version), [false; 10]);
+    }
+
+    #[test]
+    fn copies_every_program_and_no_install_file() {
+        assert!(PROGRAMS.iter().all(|name| COPIED.contains(name)));
+        assert!(!COPIED.contains(&INSTALL_FILE));
+    }
+}

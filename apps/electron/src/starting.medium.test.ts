@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { found, heardOut, started, startedBy, versionOf } from "./starting.ts";
+import { found, heardOut, putHere, started, startedBy } from "./starting.ts";
 
 let dir = "";
 beforeEach(() => {
@@ -150,13 +150,20 @@ describe("the app lives on", () => {
   });
 });
 
-describe("the version", () => {
-  it("is what the program says", async () => {
-    const says = `[ "$1" = --version ] && echo "bazhen 0.1.0-dev+52b92b426"`;
-    expect(await versionOf(bazhen(says))).toBe("0.1.0-dev+52b92b426");
+describe("putting Bazhen here", () => {
+  const FOLDER = "/home/ada/.local/share/bazhen-versions/0.1.0";
+  const told = `echo '{"version":"0.1.0","folder":"${FOLDER}"}'`;
+
+  it("gives the folder the program put itself in, with the command where that is wanted", async () => {
+    const linked = bazhen(`[ "$*" = "install --json" ] && ${told}`);
+    expect(await putHere(linked, true)).toBe(FOLDER);
+    const alone = bazhen(`[ "$*" = "install --json --no-command" ] && ${told}`);
+    expect(await putHere(alone, false)).toBe(FOLDER);
   });
 
-  it("isn't made up where it says none", async () => {
-    expect(await versionOf(bazhen("echo hello")).catch(String)).toMatch(/ says no version$/);
+  it("fails in the program's own words, whatever it answered", async () => {
+    const failing = bazhen(`${told}; echo "the disk is full" >&2; exit 1`);
+    await expect(putHere(failing, true)).rejects.toThrow(/^the disk is full$/);
+    await expect(putHere(bazhen("echo hello"), true)).rejects.toThrow(/^It didn't say where/);
   });
 });

@@ -149,7 +149,9 @@ The crates this gives, by what builds them:
   `bazhen-service`, Bazhen as a systemd service of the person's account: the unit, what systemd is
   asked, and what the unit runs. It is a crate, as every program that stops and starts Bazhen goes by
   it, and since the CLI can't build `bazhen-config`, whose tests hold its record of a start to what
-  the daemon reads.
+  the daemon reads. `bazhen-install`, Bazhen's own install: where it is, how `bazhen install` puts a
+  version there, and who installed the Bazhen that runs. It is a crate, as the CLI changes what the
+  daemon reads.
 - **What runs in an opencode agent's terminal.** `bazhen-opencode`, which `bazhen opencode` runs: a
   server of the agent's own, and opencode's screen on it. It is a crate, not a module of the CLI,
   so the rule that names a harness only in its adapters' crates holds for it. It builds no async

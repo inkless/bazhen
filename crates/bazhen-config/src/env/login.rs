@@ -83,20 +83,11 @@ pub struct Whence {
     pub(crate) ssh: bool,
 }
 
-/// What each harness sets for the commands it runs.
-const AGENT_MARKS: [&str; 5] = [
-    "BAZHEN_AGENT_ID",
-    "CLAUDECODE",
-    "CODEX_THREAD_ID",
-    "OPENCODE_TERMINAL",
-    "AI_AGENT",
-];
-
 impl Whence {
     /// Read from an environment before anything is removed from it.
     pub fn of(source: &Env) -> Self {
         let set = |name: &str| source.get(OsStr::new(name)).is_some_and(|v| !v.is_empty());
-        let inside = if AGENT_MARKS.into_iter().any(set) {
+        let inside = if bazhen_client::is_an_agents(set) {
             Some(StartedInside::Agent)
         } else if set("BAZHEN_TERMINAL_ID") {
             Some(StartedInside::Shell)

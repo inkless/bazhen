@@ -22,7 +22,7 @@ removed in the same place:
 An app that brings Bazhen's programs along starts the Bazhen this computer has, or offers to set one up. One
 you built with `make desktop-app` brings none: start Bazhen in a terminal, with `bazhen start`.
 
-- **Set up** puts the programs in `~/.local/share/bazhen-app`, a folder for each version, and starts
+- **Set up** puts the programs in `~/.local/share/bazhen-versions`, a folder for each version, and starts
   Bazhen. It needs no password. With its box ticked you also have `bazhen` in your terminals, as
   `~/.local/bin/bazhen`. Another program or link of that name there stays as it is. From then on Bazhen
   [looks for updates](configuration.md#updates) once a day, until you turn that off in Settings.
@@ -52,7 +52,7 @@ ones too; the Mac's is for macOS 13 and later.
   only a terminal says so. It adds no entry to the launcher. Where the system refuses its sandbox, as
   Ubuntu 24.04 does, a window says that this computer needs the .deb.
 - **Removing the package** takes away the app, its entry and its profile. What is yours stays, and Bazhen
-  runs on: the programs in `~/.local/share/bazhen-app`, the link `~/.local/bin/bazhen`, Bazhen's own data,
+  runs on: the programs in `~/.local/share/bazhen-versions`, the link `~/.local/bin/bazhen`, Bazhen's own data,
   and the app's in `~/.config/Bazhen`.
 - **The .dmg** opens a window with Bazhen and a link to Applications, to drag it to. The .zip holds the
   same app. Neither is signed by us yet, so a Mac that downloaded one refuses to open it. Deleting the app

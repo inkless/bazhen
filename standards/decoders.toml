@@ -1083,9 +1083,11 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-store/src/views.rs::Reads::as_of" = """\
   runs its caller's reads in one transaction, given the latest event's id as SQLite's integer; \
   parses no bytes"""
-"crates/bazhen-daemon/src/installed.rs::bytes" = """\
-  returns the bytes of an install file or of Cargo's list, at most so many, which bazhen_json's \
-  and toml's parsers decode"""
+"crates/bazhen-install/src/files.rs::hashed" = """\
+  hands each piece of a file to SHA-256 and to the copy of it; parses nothing"""
+"crates/bazhen-install/src/files.rs::bytes" = """\
+  returns the bytes of an install file, of the record beside it or of Cargo's list, at most so many, \
+  which bazhen_json's and toml's parsers decode"""
 "crates/bazhen-config/src/config.rs::config_bytes" = """\
   reads config.toml only to hand its bytes to parse_config and to check.rs's read, whose steps the \
   config target fuzzes; parses nothing itself"""

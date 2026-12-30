@@ -1055,7 +1055,7 @@
       },
       "installed": {
         "folder": "/opt/bazhen",
-        "by": "app"
+        "by": "bazhen"
       },
       "agentCli": {
         "expected": "/r/target/release/bazhen",
@@ -1173,7 +1173,7 @@
       },
       "installed": {
         "folder": "/opt/bazhen",
-        "by": "app"
+        "by": "bazhen"
       },
       "agentCli": {
         "expected": "/r/target/release/bazhen",

@@ -324,12 +324,15 @@ OpencodeStarter.why = "a readiness sign, recorded as the adapter gives it"
   "\"codex_thread",
   "codex_thread",
   "in_codex_thread",
+  "\"CLAUDECODE",
   "\"CODEX_THREAD_ID",
+  "\"OPENCODE_TERMINAL",
   "\"Bazhen-Codex-Thread",
 ]
 "crates/bazhen-client/src/lib.rs".why = """\
   the Codex thread header a call presents, read from the agent's environment, or given by the MCP \
-  server that serves a Codex thread"""
+  server that serves a Codex thread; and what each harness sets for the commands it runs, by which a \
+  start inside an agent is told, and an install by one refused"""
 "crates/bazhen-service/src/unit.rs".names = ["\"BAZHEN_CLAUDE_PERMISSION_MODE"]
 "crates/bazhen-service/src/unit.rs".why = """\
   a service starts with the settings of Bazhen's own that its install was given, this one among them"""
@@ -392,13 +395,6 @@ OpencodeStarter.why = "a readiness sign, recorded as the adapter gives it"
 ]
 "crates/bazhen-config/src/env.rs".why = """\
   each harness's session variables, which no terminal inherits, whatever runs in it"""
-"crates/bazhen-config/src/env/login.rs".names = [
-  "\"CLAUDECODE",
-  "\"CODEX_THREAD_ID",
-  "\"OPENCODE_TERMINAL",
-]
-"crates/bazhen-config/src/env/login.rs".why = """\
-  what each harness sets for the commands it runs, by which a start inside an agent is told"""
 "crates/bazhen-access/src/peer.rs".names = [
   "Codex",
   "codex_server",
@@ -483,6 +479,7 @@ bazhen-hook = "the hook client a harness runs, which reports to the daemon"
 bazhen-peer = "caller identity from the process tree, which the daemon trusts"
 bazhen-host-guard = "the daemon's signal chokepoint and its bounded runs"
 bazhen-service = "how systemd starts the daemon: the unit, and what it runs, which becomes the daemon"
+bazhen-install = "Bazhen's own install: how it is put in place, and who installed the daemon that runs, which it tells"
 bazhen-runtime-holder = "the daemon's side of holder terminals"
 bazhen-holder = "the terminal runtime: one process per terminal"
 bazhen-holder-engine = "the holder's screen engine"

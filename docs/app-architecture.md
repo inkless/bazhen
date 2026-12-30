@@ -395,17 +395,27 @@ programs: `bazhen-daemon`, `bazhen-holder`, `bazhen` and `bazhen-hook` (`make de
 nothing to download yet, and an app built by `make desktop-app` carries none, and so offers no
 set-up). It looks for them in `bazhen/` in its
 resources, with `install.json` and `licences.txt`, and Bazhen never runs from there: an AppImage's
-mount goes as the app ends. Once the person asks for it (`programs.ts`):
+mount goes as the app ends. Once the person asks for it, the app runs its own `bazhen install --json`.
 
-- They are copied to `~/.local/share/bazhen-app/<version>.new`, compared, and renamed to `<version>`, so a
-  version is there whole or not at all. The place is the same whatever `XDG_DATA_HOME` says, which the
-  app may not know. The same version with other files in it gives way to the new one.
-- `current` beside the versions is a link to the one in use, turned in one step. A start goes by the
+**`bazhen install`** (`crates/bazhen-install`) puts the folder its own program is in on the computer, for
+the app, a script or a person who unpacked an archive alike:
+
+- The files are copied to `~/.local/share/bazhen-versions/<version>.new`, read back and compared, and
+  renamed to `<version>`, so a version is there whole or not at all. The place is the same whatever
+  `XDG_DATA_HOME` says, which the app may not know. Where the version is there with other files, the two
+  folders change places in one step. Its `install.json` keeps the SHA-256 of each file, so a file that was
+  damaged since is noticed, and the next install puts it right.
+- A lock in that folder lets one change it at a time.
+- `current` beside the versions is a link to the one in use, turned in one step. The version before it
+  stays, named in `turned.json`, and older ones go. A released version never takes the place of a newer
+  one that is whole. A start of the app's goes by the
   version's own folder, never by that link: the daemon finds its holder and hook beside the program that
   was started, and the link may lead elsewhere by then.
-- `~/.local/bin/bazhen` leads through `current`, unless the person unticks its box. Anything else of
-  that name stays. `bazhen-hook` stays off PATH, since the daemon hands hooks its own copy.
-- What a set-up that was cut short leaves is mended by the next, and cleared away at the next start.
+- `~/.local/bin/bazhen` leads through `current`, unless the person unticks its box (`--no-command`).
+  Anything else of that name stays. `bazhen-hook` stays off PATH, since the daemon hands hooks its own copy.
+- What an install that was cut short leaves is cleared away by the next, which mends it.
+- An agent is refused: by what its harness sets in its environment, and by the Bazhen that runs, if one
+  does. It stops nothing, and what runs goes on from the files it was started from.
 
 **A Bazhen that somebody else put there** is started in place of a set-up (`opening.ts`). An app that
 carries programs and has no install of its own runs its own `bazhen find --login-env`, where nothing
@@ -488,7 +498,7 @@ link on the `PATH` leads there too:
 A checkout is told to build what isn't there. An install is told which file isn't there and to install
 again. It never looks at a folder for its page: a daemon that carries none says it is broken.
 
-`install.json` says who put it there: `{"by": "app"}`, or `homebrew`, `npm`, `cargo` or `archive`. The
+`install.json` says who put it there: `{"by": "bazhen"}` for `bazhen install`, or `homebrew`, `npm`, `cargo` or `archive`. The
 daemon reads it once, at its start, and `bazhen doctor` and Settings show it. A file that is missing, broken or says
 something else never keeps Bazhen from starting: who installed it is then not known. Cargo's own `bin`,
 which holds other programs too, has no such file; there Cargo's list of what it installed

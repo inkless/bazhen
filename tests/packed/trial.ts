@@ -329,7 +329,7 @@ env > "$HOME/agent-env.new" && mv "$HOME/agent-env.new" "$HOME/agent-env"
 session= prev=
 for arg; do [ "$prev" = --session-id ] && session=$arg; prev=$arg; done
 printf '{"session_id":"%s","prompt":"","prompt_id":"p-0"}' "$session" |
-  "$HOME/.local/share/bazhen-app/current/bazhen-hook" UserPromptSubmit
+  "$HOME/.local/share/bazhen-versions/current/bazhen-hook" UserPromptSubmit
 exec sleep 600
 `,
   );

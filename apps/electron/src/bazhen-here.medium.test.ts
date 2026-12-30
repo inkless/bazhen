@@ -4,7 +4,6 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
-  readdirSync,
   realpathSync,
   rmSync,
   symlinkSync,
@@ -12,7 +11,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { bazhenHere } from "./bazhen-here.ts";
 import { FILES } from "./programs.ts";
 
@@ -24,11 +23,14 @@ afterEach(() => {
   rmSync(home, { recursive: true, force: true });
 });
 
-const root = () => join(home, ".local/share/bazhen-app");
+const root = () => join(home, ".local/share/bazhen-versions");
 const command = () => join(home, ".local/bin/bazhen");
 const none = () => undefined;
 
-/** An app whose `bazhen` says it is `version`, and writes down by which path it was started. */
+/**
+ * An app whose `bazhen` is of `version`, and writes down by which path it was started. It stands in for
+ * the real one's `install` too, which `crates/bazhen/tests/cli/install.rs` tests.
+ */
 function app(version: string) {
   const resources = join(home, `app-${version}`);
   mkdirSync(join(resources, "bazhen"), { recursive: true });
@@ -39,7 +41,16 @@ function app(version: string) {
   writeFileSync(
     join(resources, "bazhen", "bazhen"),
     `#!/bin/sh
-[ "$1" = --version ] && { echo "bazhen ${version}"; exit 0; }
+[ "$1" = install ] && {
+  echo "$*" >> "${home}/asked"
+  [ -e "${home}/full" ] && { echo "the disk is full" >&2; exit 1; }
+  mkdir -p "${root()}/${version}" "${home}/.local/bin"
+  cp "$(dirname "$0")"/* "${root()}/${version}/"
+  ln -sfn ${version} "${root()}/current"
+  [ "$3" = --no-command ] || ln -sfn "${root()}/current/bazhen" "${command()}"
+  echo '{"version": "${version}", "folder": "${root()}/${version}"}'
+  exit 0
+}
 [ "$1" = find ] && { cat "${home}/found"; exit 0; }
 echo "$0" >> "${home}/ran"
 echo '{"socket": "/run/bazhen.sock"}'
@@ -65,8 +76,11 @@ describe("Bazhen on this computer", () => {
 
   it("has its command where that is wanted", async () => {
     await app("0.1.0").setUp(true);
-    expect(existsSync(command())).toBe(true);
-    expect(readFileSync(command(), "utf8")).toContain("bazhen 0.1.0");
+    expect(realpathSync(command())).toBe(join(root(), "0.1.0/bazhen"));
+    await app("0.1.0-beta.1").setUp(false);
+    expect(readFileSync(join(home, "asked"), "utf8")).toBe(
+      "install --json\ninstall --json --no-command\n",
+    );
   });
 
   it("is started from its version's own folder, never by the link to the one in use", async () => {
@@ -78,12 +92,9 @@ describe("Bazhen on this computer", () => {
     expect(readFileSync(join(home, "ran"), "utf8")).toBe(`${root()}/0.2.0/bazhen\n`);
   });
 
-  it("is rid of what a set-up left behind as it is started", async () => {
-    const here = app("0.1.0");
-    const bazhen = await here.setUp(false);
-    mkdirSync(join(root(), "0.1.0.old"));
-    await here.start({ bazhen, path: null }, none);
-    await vi.waitFor(() => expect(readdirSync(root()).toSorted()).toEqual(["0.1.0", "current"]));
+  it("isn't put there where its own program can't, which says why", async () => {
+    writeFileSync(join(home, "full"), "");
+    await expect(app("0.1.0").setUp(true)).rejects.toThrow(/^the disk is full$/);
   });
 });
 

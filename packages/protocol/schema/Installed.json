@@ -4,7 +4,7 @@
   "properties": {
     "by": {
       "enum": [
-        "app",
+        "bazhen",
         "homebrew",
         "npm",
         "cargo",

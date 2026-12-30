@@ -158,7 +158,7 @@ fn never_looks_from_a_checkout_nor_as_a_build_that_isnt_a_release() {
         folder.join("bazhen-daemon")
     });
     let looks = |program: &std::path::Path, version| {
-        Install::of(&crate::installed::this(program, version)).is_some()
+        Install::of(&bazhen_install::who::this(program, version)).is_some()
     };
     assert_eq!(
         [
