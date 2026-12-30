@@ -23,6 +23,7 @@ const READ: ReadLaunchers = {
     listedLauncher({ name: "gateway", harness: "codex" }),
     listedLauncher({ name: "old", problem: WHY }),
   ],
+  harnesses: [],
   problem: null,
 };
 
@@ -61,7 +62,7 @@ function draw(at = 0, read = READ) {
 
 describe("StartWithField", () => {
   it("says what will start while closed, also with no launcher", async () => {
-    draw(0, { status: "ready", launchers: [], problem: null });
+    draw(0, { status: "ready", launchers: [], harnesses: [], problem: null });
     const closed = [selectButton(LABEL)?.textContent, choices().length];
     await openSelect(LABEL);
     expect([closed, lines()]).toEqual([

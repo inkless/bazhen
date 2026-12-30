@@ -15,7 +15,7 @@ use bazhen_daemon::layer::{
     Caller, Folders, LabelWord, Launch, LaunchError, LaunchedNamed, LayerTx, Naming, PathId,
     RouteCore, Undelivered, Worktree,
 };
-use bazhen_protocol::agents::{AgentState, HarnessId};
+use bazhen_protocol::agents::{AgentState, EFFORT_UNCHECKED, HarnessId};
 use bazhen_protocol::edge::{EdgeCheck, KEY_RULE, Refused, edge, is_key, task_launch};
 use bazhen_protocol::ids::{AgentId, TaskId, kind};
 use bazhen_protocol::names::{AgentName, Effort, LauncherName, ModelName, NameOrNone, Preset};
@@ -375,7 +375,8 @@ impl Starting {
                 wrote: Some(response),
                 folder,
             }) => {
-                let said: Vec<String> = moved.into_iter().chain(folder).collect();
+                let effort = answer.effort_unchecked.then(|| EFFORT_UNCHECKED.to_owned());
+                let said: Vec<String> = moved.into_iter().chain(folder).chain(effort).collect();
                 Ok(CreateTaskResponse {
                     notice: (!said.is_empty()).then(|| said.join("\n")),
                     model: answer.model,

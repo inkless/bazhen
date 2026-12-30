@@ -190,8 +190,8 @@ fn effort(value: &DeValue<'_>) -> Result<Effort, String> {
     named.ok_or_else(|| format!("its effort: {EFFORT_RULE}"))
 }
 
-/// The model of an opencode's new sessions, which names its provider too.
-fn model_there(value: &DeValue<'_>) -> Result<ModelName, String> {
+/// The model of opencode's new sessions, which names its provider too.
+pub(super) fn model_there(value: &DeValue<'_>) -> Result<ModelName, String> {
     let named = match value {
         DeValue::String(name) => ModelName::parse(name),
         _ => None,

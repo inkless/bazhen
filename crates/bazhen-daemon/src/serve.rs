@@ -2715,6 +2715,7 @@ mod tests {
                     "digest": crate::agents::tests::gateway_digest(&["bazhen", "claude"]),
                     "problem": problem,
                 }],
+                "harnesses": [],
                 "problem": null,
             })
         };

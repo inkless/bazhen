@@ -162,6 +162,16 @@ impl StubHarness {
         Self { past, ..self }
     }
 
+    /// The same, unable to say what its models are.
+    #[must_use]
+    pub fn signed_out(self) -> Self {
+        let why = LaunchError::Unavailable("it is signed out".to_owned());
+        Self {
+            offers: Some(Err(why)),
+            ..self
+        }
+    }
+
     /// The same, answering `offers` when asked for its models.
     #[cfg(test)]
     pub(crate) fn offering(self, offers: Result<Vec<Model>, LaunchError>) -> Self {

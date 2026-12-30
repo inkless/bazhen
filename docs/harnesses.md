@@ -69,8 +69,9 @@ questions on its own screen only, until you respawn it.
 
 **Bazhen's own commands don't ask,** except one with a `>` in it, as when its output goes to a file.
 
-**Name a model** with `--model`, or in opencode's settings, before the first message you type: until
-opencode has read its settings it can pick one of its own.
+**Name a model** with `--model`, [in `config.toml`](configuration.md#the-model-new-agents-start-on) or in
+opencode's settings, before the first message you type: until opencode has read its settings it can pick
+one of its own.
 
 **Don't open an agent's conversation in a second opencode** while the agent runs: each runs turns
 without knowing of the other's, and Bazhen sees only the agent's.

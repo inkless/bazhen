@@ -125,16 +125,27 @@ pub struct Found {
 
 impl Found {
     /// What a new session starts on: the `model` and `effort` its launch names, else the launcher's
-    /// own. Its effort was chosen for its model, so a launch that names another goes without.
+    /// own, as [`starts_on`] says.
     pub fn starts_on(
         &self,
         model: Option<&ModelName>,
         effort: Option<&Effort>,
     ) -> (Option<ModelName>, Option<Effort>) {
-        let own = model.is_none_or(|model| self.model.as_ref() == Some(model));
-        let effort = effort.or_else(|| self.effort.as_ref().filter(|_| own));
-        (model.or(self.model.as_ref()).cloned(), effort.cloned())
+        starts_on((self.model.as_ref(), self.effort.as_ref()), model, effort)
     }
+}
+
+/// What a new session starts on: the `model` and `effort` its launch names, else those of `own`,
+/// which `config.toml` names for what it goes through. That effort was chosen for that model, so a
+/// launch that names another goes without.
+pub(crate) fn starts_on(
+    own: (Option<&ModelName>, Option<&Effort>),
+    model: Option<&ModelName>,
+    effort: Option<&Effort>,
+) -> (Option<ModelName>, Option<Effort>) {
+    let is_own = model.is_none_or(|model| own.0 == Some(model));
+    let effort = effort.or(own.1.filter(|_| is_own));
+    (model.or(own.0).cloned(), effort.cloned())
 }
 
 /// What a person who starts launcher `name` says yes to, as one digest: its name, its tool and
@@ -364,6 +375,7 @@ impl Launchers {
         });
         LaunchersResponse {
             launchers: launchers.collect(),
+            harnesses: Vec::new(),
             problem: self.problem.clone(),
             none_found: None,
         }

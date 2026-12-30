@@ -8,6 +8,7 @@ use axum::response::Response;
 use super::folders::notebook;
 use super::subtasks::{kept, led, part_given, subtask, tasks};
 use bazhen_daemon::testing::HeldCreates;
+use bazhen_protocol::agents::EFFORT_UNCHECKED;
 
 use super::*;
 
@@ -682,6 +683,26 @@ fn launches_the_humans_agent_anywhere_recorded_as_asked() {
         recorded,
         ["/".to_owned(), format!("{}/linked-repo", home.display())]
     );
+}
+
+#[test]
+fn says_that_the_effort_config_names_for_a_tasks_agent_wasnt_checked() {
+    let f = fixture_with(pull().signed_out());
+    f.name_defaults("big[1m]", "high");
+    let answer = start_as(
+        &f,
+        None,
+        &made(&f, "c1", "b"),
+        "s1",
+        &json!({ "cwd": "~/repo" }),
+    );
+    let said = &answer.1;
+    assert_eq!(
+        (&said["model"], &said["effort"]),
+        (&json!("big[1m]"), &json!("high"))
+    );
+    let notice = said["notice"].as_str().unwrap_or_default();
+    assert!(notice.ends_with(EFFORT_UNCHECKED), "{said}");
 }
 
 #[test]

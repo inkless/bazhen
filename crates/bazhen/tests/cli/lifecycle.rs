@@ -859,6 +859,57 @@ fn launch_says_the_model_and_effort_it_started_on_and_that_a_session_keeps_its_o
 }
 
 #[test]
+fn launch_says_that_a_session_keeps_its_own_model_and_that_an_effort_wasnt_checked() -> Res<()> {
+    let s = Scene::new()?;
+    s.daemon.takes(None)?;
+    s.daemon.answer::<agents::LaunchersResponse>(
+        "GET /v1/launchers",
+        json!({ "launchers": [], "problem": null, "harnesses": [
+            { "harness": "claude-code", "model": "maker-big-5[1m]", "effort": "high", "models": [] },
+            { "harness": "codex", "models": ["small"] },
+        ] }),
+    )?;
+    let started = json!({ "agentId": AGENT, "terminalId": TERM, "eventIds": [1, 2] });
+    s.daemon
+        .answer::<agents::LaunchAgentResponse>("POST /v1/agents", started)?;
+    let session = "019a8f3c-5b7e-7d21-9f4a-0c1e2d3b4a52";
+    assert_eq!(
+        s.bazhen(&["agents", "launch", "claude-code", "--session", session])?,
+        ok(format!(
+            "launched {AGENT} on the session's own model: the model and effort config.toml names \
+             for claude-code are for new sessions\n"
+        ))
+    );
+    assert_eq!(
+        s.bazhen(&["agents", "launch", "codex", "--session", session])?,
+        ok(format!("launched {AGENT}\n"))
+    );
+    s.daemon.answer::<agents::LaunchAgentResponse>(
+        "POST /v1/agents",
+        json!({ "agentId": AGENT, "terminalId": TERM, "eventIds": [1, 2],
+            "model": "maker-big-5[1m]", "effort": "high", "effortUnchecked": true }),
+    )?;
+    let asks = [
+        "agents",
+        "launch",
+        "claude-code",
+        "--model",
+        "maker-big-5[1m]",
+    ];
+    assert_eq!(
+        s.bazhen(&asks)?,
+        ok(format!(
+            "launched {AGENT} on maker-big-5[1m] at high effort\n\
+             The effort from config.toml wasn't checked: the harness didn't say which ones the \
+             model takes.\n"
+        ))
+    );
+    let sent = posted(&s).pop().map(|(_, sent)| sent["model"].clone());
+    assert_eq!(sent, Some(json!("maker-big-5[1m]")));
+    Ok(())
+}
+
+#[test]
 fn lists_the_sessions_on_a_launchers_own_computer_having_shown_what_that_runs() -> Res<()> {
     let s = Scene::new()?;
     launchers(&s, &devbox("no"))?;

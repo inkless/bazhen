@@ -1,5 +1,10 @@
 // @vitest-environment happy-dom
-import type { HarnessId, HarnessModel, ListedLauncher } from "@bazhen/protocol/web";
+import type {
+  HarnessId,
+  HarnessModel,
+  LaunchersResponse,
+  ListedLauncher,
+} from "@bazhen/protocol/web";
 import { act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
@@ -55,10 +60,19 @@ const failed: OfferedModels = {
 };
 const BY_DEFAULT = "Default is the model that Claude Code's own settings pick.";
 
+/** What config.toml says, as it was read. */
+const read = (says: Partial<LaunchersResponse>) => ({
+  status: "ready" as const,
+  launchers: [],
+  harnesses: [],
+  problem: null,
+  ...says,
+});
+
 /** Draws the field for a launcher whose entry names `models`, over a harness that has Opus. */
 const through = (models: string[], isContinued = false, own: Partial<ListedLauncher> = {}) => {
   const launchers = [listedLauncher({ models, ...own })];
-  const [startWith] = startsWith({ status: "ready", launchers, problem: null }).slice(-1);
+  const [startWith] = startsWith(read({ launchers })).slice(-1);
   return draw(null, listing(OPUS), isContinued, startWith);
 };
 
@@ -87,12 +101,31 @@ describe("ModelField", () => {
 
   it("speaks of a launcher's effort under Default alone, as another model goes without it", async () => {
     const launchers = [listedLauncher({ models: ["big", "small"], model: "big", effort: "high" })];
-    const [startWith] = startsWith({ status: "ready", launchers, problem: null }).slice(-1);
+    const [startWith] = startsWith(read({ launchers })).slice(-1);
     const small = { id: "small", name: "small", description: null };
     expect([
       (await draw(null, listing(), false, startWith)).says,
       (await draw(small, listing(), false, startWith)).says,
     ]).toEqual(["Default is big at high effort, as config.toml says for claude-gateway.", ""]);
+  });
+
+  it("names the model and effort config.toml gives a harness as Default, and offers its models after the harness's", async () => {
+    const own = { model: "big[1m]", effort: "high", models: ["opus", "big[1m]"] };
+    const [claude, codex] = startsWith(read({ harnesses: [{ harness: "claude-code", ...own }] }));
+    expect([
+      await draw(null, listing(OPUS), false, claude),
+      (await draw(null, listing(OPUS), true, claude)).says,
+      (await draw(null, listing(OPUS), false, codex)).says,
+    ]).toEqual([
+      {
+        offered: ["Default", "Opus", "big[1m]"],
+        chosen: "Default",
+        says: "Default is big[1m] at high effort, as config.toml says for Claude Code.",
+        asked: ["claude-code"],
+      },
+      "Default leaves the model to Claude Code, which may keep the conversation's own.",
+      "Default is the model that Codex's own settings pick.",
+    ]);
   });
 
   it("offers a launcher's own models, asking no harness, and leaves Default to the launcher", async () => {

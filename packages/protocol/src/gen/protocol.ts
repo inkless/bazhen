@@ -1101,6 +1101,9 @@ export type FolderFile = z.infer<typeof FolderFile>;
 export const Foreground = z.object({ command: z.string(), since: Timestamp });
 export type Foreground = z.infer<typeof Foreground>;
 
+export const HarnessDefaults = z.object({ effort: Effort.optional(), harness: HarnessId, model: ModelName.optional(), models: z.array(ModelName) });
+export type HarnessDefaults = z.infer<typeof HarnessDefaults>;
+
 export const HarnessModel = z.object({ description: z.string().nullable(), efforts: z.array(Effort).optional(), id: ModelName, name: z.string() });
 export type HarnessModel = z.infer<typeof HarnessModel>;
 
@@ -1170,7 +1173,7 @@ export type Launch = z.infer<typeof Launch>;
 export const LaunchAgentRequest = z.object({ cols: z.number().int().min(2).max(1000).optional(), compactWindowTokens: CompactWindowTokens.optional(), cwd: z.string().min(1), effort: Effort.optional(), harness: HarnessId, idempotencyKey: IdempotencyKey, instructions: LaunchInstructions.optional(), launcher: LauncherName.optional(), launcherDigest: z.string().regex(new RegExp("^[0-9a-f]{64}$")).optional(), model: ModelName.optional(), name: AgentName.optional(), permissionMode: PermissionMode.optional(), project: NameOrNone.optional(), remote: RemoteStart.optional(), rows: z.number().int().min(2).max(1000).optional(), session: PastSessionId.optional() }).refine(checks.permissionModeFitsHarness, checks.permissionModeFitsHarness.message);
 export type LaunchAgentRequest = z.infer<typeof LaunchAgentRequest>;
 
-export const LaunchAgentResponse = z.object({ agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), effort: Effort.optional(), eventIds: z.array(EventId), model: ModelName.optional(), terminalId: z.string().regex(new RegExp("^term_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable() });
+export const LaunchAgentResponse = z.object({ agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), effort: Effort.optional(), effortUnchecked: z.boolean().optional(), eventIds: z.array(EventId), model: ModelName.optional(), terminalId: z.string().regex(new RegExp("^term_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable() });
 export type LaunchAgentResponse = z.infer<typeof LaunchAgentResponse>;
 
 export const LauncherConnection = z.object({ forSeconds: z.number().int().min(0).max(9007199254740991).optional(), state: ConnectState, why: z.string().optional() });
@@ -1488,7 +1491,7 @@ export type HolderHelloReply = z.infer<typeof HolderHelloReply>;
 export const KeysView = z.object({ fields: KeysFields, lists: KeysLists });
 export type KeysView = z.infer<typeof KeysView>;
 
-export const LaunchersResponse = z.object({ launchers: z.array(ListedLauncher), noneFound: NoneFound.optional(), problem: z.string().nullable() });
+export const LaunchersResponse = z.object({ harnesses: z.array(HarnessDefaults).default([]), launchers: z.array(ListedLauncher), noneFound: NoneFound.optional(), problem: z.string().nullable() });
 export type LaunchersResponse = z.infer<typeof LaunchersResponse>;
 
 export const Link = z.object({ address: z.string(), id: z.string().regex(new RegExp("^link_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), labels: z.array(LinkLabel), name: z.string().nullable(), notReadSince: Timestamp.optional() });

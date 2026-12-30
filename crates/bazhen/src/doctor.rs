@@ -14,6 +14,7 @@ use bazhen_protocol::updates::{Looking, Updates};
 
 use crate::call::ANOTHER_BUILD;
 use crate::fmt::{gib, local, mib, printable};
+use crate::lifecycle::on_model;
 
 fn state(s: RuntimeReportState) -> &'static str {
     match s {
@@ -114,6 +115,7 @@ pub(crate) fn lines(d: &DoctorResponse, macos: bool, to_agent: bool) -> Vec<Stri
         });
     }
     out.extend(settings_lines(d));
+    out.extend(d.launchers.iter().flat_map(harness_lines));
     out.extend(d.launchers.iter().flat_map(launcher_lines));
     if let Some(codex) = &d.codex {
         let (server, warning) = server_words(codex.daemon.as_deref(), codex.server_down.value());
@@ -448,6 +450,16 @@ fn settings_lines(d: &DoctorResponse) -> Vec<String> {
         format!("config: {}{found}", d.config.path),
         format!("agents.shell: {shell}{login}"),
     ]
+}
+
+/// What `config.toml` says of each harness by itself.
+fn harness_lines(listed: &LaunchersResponse) -> Vec<String> {
+    let own = listed.harnesses.iter().filter_map(|own| {
+        let on = on_model(own.model.as_ref(), own.effort.as_ref());
+        let starts = format!("harness {}: new sessions start{on}", own.harness.as_str());
+        (!on.is_empty()).then_some(starts)
+    });
+    own.collect()
 }
 
 /// Each launcher `config.toml` names with the commands it runs, and why any can't be used.

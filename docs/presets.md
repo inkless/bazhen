@@ -14,6 +14,9 @@ has **No preset**: it gets only [what every agent is told](#what-every-agent-is-
 it. An agent's Details say which it is. To read a text, press **Read** beside it in Settings: its page
 says which file changes it.
 
+No preset names a model: `--model` does at the start, or
+[`config.toml` for every start](configuration.md#the-model-new-agents-start-on).
+
 ## Write your own
 
 Put a file in `~/.config/bazhen/presets/`. `tester.md` adds a preset; `worker.md` replaces Bazhen's whole.

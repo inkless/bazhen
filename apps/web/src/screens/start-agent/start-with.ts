@@ -1,4 +1,4 @@
-import type { HarnessId, ListedLauncher } from "@bazhen/protocol/web";
+import type { HarnessDefaults, HarnessId, ListedLauncher } from "@bazhen/protocol/web";
 import type { ReadLaunchers } from "../../subjects/launchers.ts";
 import type { ModelLists, OfferedModels } from "../../subjects/models.ts";
 import { harnessName } from "../agent/agent.ts";
@@ -10,6 +10,8 @@ export interface StartWith {
   readonly name: string;
   readonly harness: HarnessId;
   readonly launcher: ListedLauncher | null;
+  /** What config.toml says of it: the launcher's own entry, or the harness's; null when nothing. */
+  readonly own: Pick<HarnessDefaults, "model" | "effort" | "models"> | null;
   /** Why it can't be used; null when it can. */
   readonly problem: string | null;
 }
@@ -19,6 +21,7 @@ const alone = (harness: HarnessId): StartWith => ({
   name: harnessName(harness),
   harness,
   launcher: null,
+  own: null,
   problem: null,
 });
 
@@ -27,7 +30,7 @@ export const CLAUDE_CODE = alone("claude-code");
 
 export const HARNESSES: readonly StartWith[] = [CLAUDE_CODE, alone("codex"), alone("opencode")];
 
-/** The harnesses, then each launcher read, those that can't be used among them. */
+/** The harnesses with what config.toml says of each, then each launcher read, those that can't be used among them. */
 export function startsWith(read: ReadLaunchers): readonly StartWith[] {
   if (read.status !== "ready") return HARNESSES;
   const launchers = read.launchers.map((launcher) => ({
@@ -36,9 +39,14 @@ export function startsWith(read: ReadLaunchers): readonly StartWith[] {
     // One whose entry can't be read says none, and can't be picked either.
     harness: launcher.harness ?? CLAUDE_CODE.harness,
     launcher,
+    own: launcher,
     problem: launcher.problem,
   }));
-  return [...HARNESSES, ...launchers];
+  const harnesses = HARNESSES.map((one) => ({
+    ...one,
+    own: read.harnesses.find(({ harness }) => harness === one.harness) ?? null,
+  }));
+  return [...harnesses, ...launchers];
 }
 
 /**
@@ -55,20 +63,24 @@ export const currentOf = (picked: StartWith, read: ReadLaunchers): StartWith =>
   };
 
 /**
- * What config.toml says a new session through a launcher starts on, with the effort unless another is
+ * What config.toml says a new session starts on, through a launcher or by a harness itself, with the effort unless another is
  * picked; null where it says nothing.
  */
-export function ownDefault({ name, launcher }: StartWith, isEffortPicked = false): string | null {
-  if (launcher?.model === undefined && launcher?.effort === undefined) return null;
-  const { model = `the model that ${name} picks`, effort } = launcher;
+export function ownDefault({ name, own }: StartWith, isEffortPicked = false): string | null {
+  if (own?.model === undefined && own?.effort === undefined) return null;
+  const { model = `the model that ${name} picks`, effort } = own;
   return effort === undefined || isEffortPicked ? model : `${model} at ${effort} effort`;
 }
 
-/** The models `one` offers: a launcher's are those its entry names, and a harness is asked. */
-export const modelsOf = ({ harness, launcher }: StartWith, lists: ModelLists): OfferedModels =>
-  launcher === null
-    ? lists.of(harness)
-    : {
-        status: "ready",
-        models: launcher.models.map((id) => ({ id, name: id, description: null })),
-      };
+/**
+ * The models `one` offers: a launcher's are those its entry names, and a harness is asked, those
+ * config.toml names for it after its own.
+ */
+export function modelsOf({ harness, launcher, own }: StartWith, lists: ModelLists): OfferedModels {
+  const named = (own?.models ?? []).map((id) => ({ id, name: id, description: null }));
+  if (launcher !== null) return { status: "ready", models: named };
+  const found = lists.of(harness);
+  if (found.status !== "ready") return found;
+  const more = named.filter(({ id }) => !found.models.some((one) => one.id === id));
+  return { ...found, models: [...found.models, ...more] };
+}

@@ -224,6 +224,24 @@ const LAUNCHERS = {
   problem: null,
 };
 
+const DEFAULTS = {
+  launchers: [],
+  harnesses: [
+    { harness: "claude-code", model: "claude-opus-5-6[1m]", effort: "high", models: ["fable"] },
+  ],
+  problem: null,
+};
+
+/** Where config.toml names what new sessions of Claude Code start on. */
+export const HarnessDefault = () => (
+  <Pressed selectors=".start-agent-more > button">
+    <Opened
+      serve={serveFolders}
+      answer={(path) => (path === "/v1/launchers" ? DEFAULTS : answer(path))}
+    />
+  </Pressed>
+);
+
 /** With the list of what to start with open: the harnesses, then launchers, one of which can't be. */
 export const StartsWith = () => (
   <Pressed selectors=".start-agent-with button">

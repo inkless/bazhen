@@ -6,16 +6,20 @@
 use std::cell::RefCell;
 
 use bazhen_core::text::hidden;
-use bazhen_harness::one_answer_model;
-use bazhen_protocol::agents::{COMPACT_WINDOW_TOKENS, HarnessId, NOTES_FOLDER_MAX_CHARS};
+use bazhen_harness::{names_provider, one_answer_model};
+use bazhen_protocol::agents::{
+    COMPACT_WINDOW_TOKENS, HarnessDefaults, HarnessId, NOTES_FOLDER_MAX_CHARS,
+};
 use bazhen_protocol::detach_keys::DetachKeys;
-use bazhen_protocol::names::{LAUNCHER_NAME_RULE, LauncherName, MODEL_NAME_RULE, ModelName};
+use bazhen_protocol::names::{
+    EFFORT_RULE, Effort, LAUNCHER_NAME_RULE, LauncherName, MODEL_NAME_RULE, ModelName,
+};
 use bazhen_protocol::plugins::{PLUGIN_NAME_MAX, is_plugin_name};
 use bazhen_protocol::text::is_origin;
 use toml::de::{DeTable, DeValue};
 use toml::value::Datetime;
 
-use super::launchers::launchers;
+use super::launchers::{launchers, model_there};
 use super::{
     DENY_AFTER_MINUTES_MAX, EVERY_BROWSER_PAIRS, FileConfig, HOLDER_MAX_HISTORY_LINES, HTTPS_ONLY,
     LOOPBACK_ONLY, Listen, NOT_A_RUNTIME, NamedPlugin, NamedPlugins, RemindAt, Shell, sizes,
@@ -760,6 +764,44 @@ fn approver_table(approver: &Table<'_, '_>, out: &mut FileConfig) {
     approver.strict(&["harness", "model", "launcher"]);
 }
 
+/// Reads the `[harnesses]` table into `out`, by the rules a launcher's model and effort have.
+fn harnesses_table(harnesses: &Table<'_, '_>, out: &mut FileConfig) {
+    for harness in HarnessId::ALL {
+        let Some(own) = harnesses.table(harness.as_str()) else {
+            continue;
+        };
+        let by_provider = names_provider(harness);
+        let named_model = |v: &DeValue<'_>, p: &str| {
+            if by_provider {
+                return model_there(v).or_else(|why| issue(p, why));
+            }
+            named(v, p, ModelName::parse, MODEL_NAME_RULE)
+        };
+        let model = own.field("model", named_model);
+        let effort = own.field("effort", |v, p| named(v, p, Effort::parse, EFFORT_RULE));
+        let offered = own.field("models", |v, p| list(v, p, named_model));
+        let mut models = Vec::new();
+        for model in offered.unwrap_or_default() {
+            if !models.contains(&model) {
+                models.push(model);
+            }
+        }
+        own.strict(&["model", "effort", "models"]);
+        if by_provider && !own.entries.contains_key("model") {
+            let id = harness.as_str();
+            let why = format!("{id} takes an effort only with a model: name its model too");
+            own.refuse("effort", &why);
+        }
+        out.harnesses.push(HarnessDefaults {
+            harness,
+            model,
+            effort,
+            models,
+        });
+    }
+    harnesses.strict(&HarnessId::ALL.map(HarnessId::as_str));
+}
+
 /// Reads the `[web]` table into `out`.
 fn web_table(web: &Table<'_, '_>, out: &mut FileConfig) {
     out.external_origins = web.field("external_origins", origins);
@@ -863,6 +905,9 @@ fn read(top: &Table<'_, '_>) -> FileConfig {
     if let Some(approver) = top.table("approver") {
         approver_table(&approver, &mut out);
     }
+    if let Some(harnesses) = top.table("harnesses") {
+        harnesses_table(&harnesses, &mut out);
+    }
     if let Some(permissions) = top.table("permissions") {
         permissions_table(&permissions, &mut out);
     }
@@ -881,6 +926,7 @@ fn read(top: &Table<'_, '_>) -> FileConfig {
         "runtime",
         "web",
         "approver",
+        "harnesses",
         "permissions",
         PROGRAMS,
         PLUGINS,

@@ -59,5 +59,16 @@
         "any": [1]
       }
     }
+  },
+  {
+    "name": "on an effort that wasn't checked",
+    "wire": {
+      "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "eventIds": [1, 2],
+      "model": "big[1m]",
+      "effort": "high",
+      "effortUnchecked": true
+    }
   }
 ]

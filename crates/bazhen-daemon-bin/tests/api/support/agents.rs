@@ -254,6 +254,7 @@ impl Daemon {
             event_ids: Vec::new(),
             model: None,
             effort: None,
+            effort_unchecked: false,
         };
         let up = if harness == "codex" {
             CODEX_READY

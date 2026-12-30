@@ -6,10 +6,11 @@ use bazhen_holder_proto::body::Signal;
 use bazhen_protocol::agents::{
     ActivityValue, AgentState, LaunchAgentResponse, PastSessionsResponse,
 };
+use bazhen_protocol::ids::AgentId;
 use bazhen_testkit::fake_anthropic::FakeAnthropic;
 use serde_json::{Value, json};
 
-use crate::support::{Daemon, Res, UP, wait_within};
+use crate::support::{Daemon, Res, UP, printed_after, wait_within};
 
 /// A daemon whose Claude Code agents take turns from `model`.
 fn daemon(model: &FakeAnthropic) -> Res<Daemon> {
@@ -349,4 +350,42 @@ fn carries_on_a_past_conversation_from_a_copy_leaving_the_original_and_a_new_lau
          turn, bound to a session of its own; the original transcript is left as it was; and a \
          launch naming no session sends none of it"
     );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn claude_code_runs_on_the_model_and_effort_config_names_also_when_an_agent_starts_it() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeAnthropic::start().unwrap();
+    let daemon = daemon(&model).unwrap();
+    let run = || -> Res<_> {
+        daemon.write_config("[harnesses.claude-code]\nmodel = \"opus[1m]\"\neffort = \"low\"\n")?;
+        let applied = daemon.bazhen(&["config", "apply"])?.out();
+        let launch = ["agents", "launch", "claude-code", "--dir", &daemon.work()];
+        let first = daemon.bazhen(&launch)?.out();
+        let by = printed_after(&first, "launched ")?;
+        daemon.agent_running(&by)?;
+        let second = daemon.as_agent(&by, &launch)?.out();
+        let agent = printed_after(&second, "launched ")?;
+        daemon.agent_running(&agent)?;
+        let launched = LaunchAgentResponse {
+            terminal_id: daemon.shown_agent(&agent)?.terminal_id,
+            agent_id: AgentId::parse(&agent).ok_or("no agent's id")?,
+            event_ids: Vec::new(),
+            model: None,
+            effort: None,
+            effort_unchecked: false,
+        };
+        let sent = turn(&daemon, &model, &launched, "Say one.")?;
+        let sent = sent.last().ok_or("nothing was sent")?;
+        Ok((applied, [first, second], (model_of(sent), effort_of(sent))))
+    };
+    let (applied, told, (asked, effort)) = daemon.explained(run()).unwrap();
+    assert_eq!(applied, "counts now: harnesses.claude-code\n");
+    for told in told {
+        assert!(told.ends_with(" on opus[1m] at low effort\n"), "{told}");
+    }
+    let asked = asked.unwrap_or_default();
+    assert!(asked.contains("opus"), "it asked for {asked}");
+    assert_eq!(effort.as_deref(), Some("low"));
 }

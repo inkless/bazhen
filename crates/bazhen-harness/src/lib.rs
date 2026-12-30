@@ -884,6 +884,13 @@ pub const fn takes_launcher(harness: HarnessId) -> bool {
     }
 }
 
+/// Whether a model of `harness` is named with its provider, as `provider/model`. Such a harness takes
+/// an effort only beside a model, as its [`Harness::lone_effort`] says of a launch.
+#[must_use]
+pub const fn names_provider(harness: HarnessId) -> bool {
+    matches!(harness, HarnessId::Opencode)
+}
+
 /// The harnesses this build serves, each on its own server.
 pub fn production(deps: HarnessDeps) -> Harnesses {
     let mut deps = deps;
