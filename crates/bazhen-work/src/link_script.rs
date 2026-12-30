@@ -521,13 +521,13 @@ mod tests {
     #[test]
     fn leaves_out_each_line_it_cant_use_by_its_number_and_reads_the_others() {
         let long = "x".repeat(41);
-        let six = [r#"{"text": "a"}"#; 6].join(", ");
+        let too_many = [r#"{"text": "a"}"#; crate::LINK_LABELS_MAX + 1].join(", ");
         let printed = [
             "CI failing\n".to_owned(),
             line(3, ""),
             line(1, &format!(r#", "name": "{long}""#)),
             line(1, r#", "labels": [{"text": "a", "tone": "red"}]"#),
-            line(1, &format!(r#", "labels": [{six}]"#)),
+            line(1, &format!(r#", "labels": [{too_many}]"#)),
             line(2, r#", "labels": [{"text": "merged"}]"#),
             line(1, r#", "labels": [{"text": "cut sho"#).replace("}\n", ""),
         ];
