@@ -8,7 +8,14 @@ import { fakeSight } from "../list/list-end.fixture.ts";
 import { readLists, type Stood } from "./board.fixture.ts";
 import { useBoardChoices } from "./choices.tsx";
 import { TaskBoard, type TaskBoardProps } from "./TaskBoard.tsx";
-import { availableTask, finishedTask, heldTask, linked, taskAgent } from "./tasks.fixture.ts";
+import {
+  availableTask,
+  finishedTask,
+  heldTask,
+  linkChip,
+  linked,
+  taskAgent,
+} from "./tasks.fixture.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -149,35 +156,45 @@ describe("TaskBoard", () => {
     ]);
   });
 
-  it("shows each task's links by name with a label in its tone, and counts those it leaves out", () => {
+  it("shows each task's links by name with their labels, and counts the links and labels it leaves out", () => {
     const { element } = board({
       tasks: {
         held: [
           linked(
             heldTask("lark", ["lark-1"]),
             [
-              { name: "#1", label: { text: "CI failing", tone: "danger" } },
-              { name: "#2", label: { text: "ready", tone: "attention" } },
-              { name: "code.example/3", label: null },
+              linkChip(
+                "#1",
+                [
+                  { text: "CI failing", tone: "danger" },
+                  { text: "draft", tone: "neutral" },
+                  { text: "p1", tone: "caution" },
+                ],
+                2,
+              ),
+              linkChip("#2", [{ text: "ready", tone: "attention" }]),
+              linkChip("code.example/3"),
             ],
             2,
           ),
-          linked(heldTask("gone", ["ended"]), [{ name: "gone", label: null }], 1),
+          linked(heldTask("gone", ["ended"]), [linkChip("gone")], 1),
         ],
-        available: [linked(availableTask("free"), [{ name: "draft", label: null }])],
+        available: [linked(availableTask("free"), [linkChip("draft")])],
         finished: [
-          linked(finishedTask("over"), [
-            { name: "#4", label: { text: "merged", tone: "positive" } },
-          ]),
+          linked(finishedTask("over"), [linkChip("#4", [{ text: "merged", tone: "positive" }])]),
         ],
       },
       agents: [taskAgent("lark-1")],
     });
     const says = [...element.querySelectorAll(".task-row")].map((row) => [
       row.getAttribute("data-task"),
-      [...row.querySelectorAll(".status-chip")].map((chip) => [
-        chip.getAttribute("data-tone"),
-        chip.textContent,
+      [...row.querySelectorAll(".task-row-link")].map((link) => [
+        link.querySelector(".task-row-link-name")?.textContent,
+        ...[...link.querySelectorAll(".status-chip")].map(
+          (chip) => `${chip.textContent} ${chip.getAttribute("data-tone")}`,
+        ),
+        link.querySelector(".task-row-more:not([data-phone])")?.textContent,
+        link.querySelector(".task-row-more[data-phone]")?.textContent,
       ]),
       row.textContent?.match(/and \d+ more links?/)?.[0],
     ]);
@@ -185,15 +202,15 @@ describe("TaskBoard", () => {
       [
         "lark",
         [
-          ["danger", "#1 · CI failing"],
-          ["attention", "#2 · ready"],
-          ["neutral", "code.example/3"],
+          ["#1", "CI failing danger", "draft neutral", "p1 caution", "+2", "+4"],
+          ["#2", "ready attention", undefined, undefined],
+          [undefined, "code.example/3 neutral", undefined, undefined],
         ],
         "and 2 more links",
       ],
-      ["gone", [["neutral", "gone"]], "and 1 more link"],
-      ["free", [["neutral", "draft"]], undefined],
-      ["over", [["positive", "#4 · merged"]], undefined],
+      ["gone", [[undefined, "gone neutral", undefined, undefined]], "and 1 more link"],
+      ["free", [[undefined, "draft neutral", undefined, undefined]], undefined],
+      ["over", [["#4", "merged positive", undefined, undefined]], undefined],
     ]);
   });
 

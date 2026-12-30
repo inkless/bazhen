@@ -35,3 +35,15 @@ export function sized(text: (of: Element) => number, box: (of: Element) => numbe
       for (const seen of watching) seen();
     });
 }
+
+/**
+ * Lays each element that fits `selector` on a line of its own, 200 wide, under the one before it,
+ * and all else as a box 300 wide, until the test's mocks are put back.
+ */
+export function stacked(selector: string) {
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    if (!this.matches(selector)) return new DOMRect(0, 0, 300, 500);
+    const at = [...(this.parentElement?.children ?? [])].indexOf(this);
+    return new DOMRect(0, at * 24, 200, 20);
+  });
+}

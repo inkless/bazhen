@@ -269,10 +269,49 @@
 }
 
 /* What a link's chip says may be longer than a narrow screen, and is read whole. */
-.task-outside-says > .status-chip {
+.task-outside-says .status-chip {
   min-inline-size: 0;
   white-space: normal;
   overflow-wrap: anywhere;
+}
+
+/* The labels are laid out beside the link's name, as those that don't fold are. */
+.task-outside-labels {
+  display: contents;
+}
+
+.task-outside-label:not([hidden]) {
+  display: flex;
+  min-inline-size: 0;
+}
+
+/* Over the link, whose click area is the whole row. */
+.task-outside-more {
+  position: relative;
+  min-block-size: 0;
+  min-inline-size: 0;
+  padding: 0 var(--space-6);
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: none;
+  color: var(--color-link);
+  font: var(--typography-caption-bold);
+  letter-spacing: var(--typography-caption-bold-letter-spacing);
+  cursor: pointer;
+}
+
+.task-outside-more:hover {
+  text-decoration: underline;
+}
+
+/* As large as a finger needs, with the row no taller. */
+.task-outside-more::after {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  inline-size: max(100%, var(--size-hit-min));
+  block-size: max(100%, var(--size-hit-min));
+  translate: -50% -50%;
+  content: "";
 }
 
 .task-outside-read,

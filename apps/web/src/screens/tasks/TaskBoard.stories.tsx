@@ -17,6 +17,7 @@ import {
   finishedTask,
   heldTask,
   linked,
+  linkChip,
   pullChip,
   taskAgent,
 } from "./tasks.fixture.ts";
@@ -249,7 +250,7 @@ export const RestFailed = () => {
   );
 };
 
-/** Tasks with links: more than a row shows, a long label, and one shown by its address. */
+/** Tasks with links: more than a row shows, more and longer labels than it does, and none. */
 export const Links = () => (
   <Board
     tasks={{
@@ -257,22 +258,32 @@ export const Links = () => (
         linked(
           titled("Move the sync tables to the new schema", heldTask("1", ["lark-3"])),
           [
-            pullChip(431, "CI failing", "danger"),
+            linkChip(
+              "#431",
+              [
+                { text: "CI failing", tone: "danger" },
+                { text: "changes requested", tone: "caution" },
+                { text: "touches the sync tables and their data", tone: "neutral" },
+              ],
+              7,
+            ),
             pullChip(432, "approved, waits for the freeze to end", "attention"),
             pullChip(433, "CI running", "accent"),
           ],
           2,
         ),
         linked(titled("Sync conflicts resolve without a reload", heldTask("2", ["lark-3"])), [
-          pullChip(440, "needs a rebase", "caution"),
+          linkChip("#440", [
+            { text: "needs a rebase", tone: "caution" },
+            { text: "2 comments", tone: "accent" },
+          ]),
+          linkChip("LK-91", [{ text: "In review", tone: "accent" }]),
         ]),
       ],
       available: [
-        linked(titled("Import: drop a whole folder", availableTask("6")), [
-          { name: "Icons", label: null },
-        ]),
+        linked(titled("Import: drop a whole folder", availableTask("6")), [linkChip("Icons")]),
         linked(titled("Document the sync protocol", availableTask("7")), [
-          { name: "code.example/lark/t…/a/long/way/down/431", label: null },
+          linkChip("code.example/lark/t…/a/long/way/down/431"),
         ]),
       ],
       finished: [

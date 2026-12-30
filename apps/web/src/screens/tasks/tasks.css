@@ -162,12 +162,71 @@ a.task-row-title::after {
   letter-spacing: var(--typography-caption-letter-spacing);
 }
 
-/* What a link's chip says may be longer than a narrow screen, and is read whole. */
-.task-row-under .status-chip {
+/* Links stand further apart than a link from its labels. */
+.task-row-under:has(> .task-row-link) {
+  column-gap: var(--space-12);
+}
+
+.task-row-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.task-row-link-name {
+  flex: none;
+  max-inline-size: 18rem;
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  font: var(--typography-caption-bold);
+  letter-spacing: var(--typography-caption-bold-letter-spacing);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* On one line, so a long label makes no row taller: the task's page has it whole. */
+.task-row-link > .status-chip {
+  display: block;
   flex: 0 1 auto;
-  min-width: 0;
+  min-inline-size: 0;
+  max-inline-size: 13rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Whole, as the end of an address tells one link from the next. */
+.task-row-link > .status-chip:only-child {
+  max-inline-size: 100%;
   white-space: normal;
   overflow-wrap: anywhere;
+}
+
+.task-row-more {
+  flex: none;
+  color: var(--color-text-muted);
+  font: var(--typography-caption-bold);
+  letter-spacing: var(--typography-caption-bold-letter-spacing);
+}
+
+.task-row-more[data-phone] {
+  display: none;
+}
+
+@media (width < 600px) {
+  .task-row-link-name {
+    max-inline-size: 7rem;
+  }
+
+  .task-row-link > .status-chip ~ :is(.status-chip, .task-row-more:not([data-phone])) {
+    display: none;
+  }
+
+  .task-row-more[data-phone] {
+    display: inline;
+  }
 }
 
 .task-row-who {

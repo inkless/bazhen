@@ -10,7 +10,7 @@ import { NOW, ago, fleetBody, wireAgent } from "../fleet/fleet.fixture.ts";
 import { mounted } from "../needs-you/needs.fixture.ts";
 import { fileAt, holding, pinning } from "../task-files/task-files.fixture.ts";
 import { settle } from "../tasks/forms.fixture.ts";
-import { sized } from "../tasks/sizes.fixture.ts";
+import { sized, stacked } from "../tasks/sizes.fixture.ts";
 import {
   endedAgent,
   holderRow,
@@ -149,6 +149,38 @@ describe("AgentTask", () => {
       "All 24 links",
       ["All 6 subtasks", PAGE],
       ["All 3 notes", PAGE],
+    ]);
+  });
+
+  it("shows three lines of a link's labels, and the rest in place at a press until the next", async () => {
+    stacked(".task-outside-label");
+    const labels = Array.from({ length: 10 }, (_, n) => ({
+      text: `p${n}`,
+      tone: "neutral" as const,
+    }));
+    const few = linkRow(2, { name: "#2", labels: labels.slice(0, 3) });
+    const { element } = await inShort({ links: [linkRow(1, { name: "#1", labels }), few] });
+    const shown = () => ({
+      labels: [...element.querySelectorAll(".task-outside")].map(
+        (row) => row.querySelectorAll(".task-outside-label:not([hidden])").length,
+      ),
+      says: [...element.querySelectorAll(".task-outside button")].map((button) => [
+        button.textContent,
+        button.getAttribute("aria-expanded"),
+      ]),
+    });
+    const press = () =>
+      act(() => element.querySelector<HTMLElement>(".task-outside button")?.click());
+    const folded = { labels: [3, 3], says: [["+7 more labels of #1", "false"]] };
+    const seen = [shown()];
+    press();
+    seen.push(shown());
+    press();
+    seen.push(shown());
+    expect(seen).toEqual([
+      folded,
+      { labels: [10, 3], says: [["Show less of #1", "true"]] },
+      folded,
     ]);
   });
 
