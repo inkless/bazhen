@@ -4,6 +4,12 @@
   color: var(--color-text-muted);
 }
 
+/* Filled is pinned, wherever a pin is drawn. */
+.pin-mark .icon,
+.pin-mark-unpin .icon {
+  fill: currentColor;
+}
+
 /* With a mouse the pin is a button, over what opens its line. It is larger than its picture
    but takes no more room, so the line is as it is without it. */
 .pin-mark:has(+ .pin-mark-unpin) {
