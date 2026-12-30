@@ -8,8 +8,8 @@ use bazhen_worktrees::{Changed, How};
 use crate::agent_routes::{agents_of, refusal};
 use crate::agents::AgentError;
 use crate::routes::{PathId, Shared};
-use crate::worktree_routes::{all, is_its};
 use crate::worktrees::Worktrees;
+use crate::worktrees::{all, is_its};
 
 /// `GET /v1/agents/:id/changes`.
 pub(crate) async fn changes(State(shared): State<Shared>, PathId(id): PathId) -> Response {

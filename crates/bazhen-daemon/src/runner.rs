@@ -38,7 +38,7 @@ pub(crate) struct Runner {
     /// What hooks are given to run, or none when no hook client is built.
     pub(crate) hook: Option<String>,
     /// Why there is none, where there is none.
-    pub(crate) no_hook: Option<hook_link::NoHook>,
+    pub(crate) no_hook: Option<crate::no_hook::NoHook>,
     /// The harnesses agents run in, over that hook client, or over where its link would be.
     pub(crate) harnesses: bazhen_harness::Harnesses,
     /// The settings that count at once, those the daemon started with.

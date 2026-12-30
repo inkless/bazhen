@@ -61,7 +61,6 @@ use tokio_util::task::TaskTracker;
 
 pub use crate::agent_routes::names_preset;
 use crate::agents::{AgentError, Agents, Given, Refusal};
-pub use crate::attention::{SUMMARY_MAX, printable, printable_lines};
 pub use crate::keep::{Skips, among, fit};
 pub use crate::mail::{CLOSED_CALLER, GONE, MAIL_LIMIT, length};
 use crate::mail::{Framed, Queued, Sending};
@@ -76,6 +75,7 @@ use crate::routes::{Shared, Stop, http_router_with, socket_router_with};
 pub use crate::routes::{fail, fail_fields, internal};
 pub use crate::views::{VIEW_BUDGET_BYTES, row_text};
 use crate::writer::Writer;
+pub use bazhen_core::text::{SUMMARY_MAX, printable, printable_lines};
 // The type alone: nothing of `bazhen_access` that makes one may be given to a layer.
 pub use bazhen_access::identity::Caller;
 pub use bazhen_protocol::text::whole;

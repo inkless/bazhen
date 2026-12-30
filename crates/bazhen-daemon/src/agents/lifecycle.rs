@@ -460,7 +460,7 @@ impl Agents {
             tracing::warn!("bazhen: agent {agent}'s mail isn't forgotten as it closed: {why}");
         }
         // Beside the close, as it asks the repository's origin first.
-        drop(self.spawn(crate::worktree_routes::go_with(
+        drop(self.spawn(crate::worktrees::go_with(
             self.deps.store.clone(),
             self.deps.worktrees.clone(),
             self.deps.on_close.clone(),

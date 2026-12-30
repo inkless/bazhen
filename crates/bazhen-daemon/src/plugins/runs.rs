@@ -9,9 +9,9 @@ use bazhen_store::ConfirmedPlugin;
 
 use super::confirm::{internal, wont_run};
 use super::{Held, PluginError, Plugins};
-use crate::attention::printable_lines;
 use crate::own_copy::{Outcome, Turn, failure};
 use crate::writer::Writer;
+use bazhen_core::text::printable_lines;
 
 /// How a run that `ended` failed, with what it said of that, if it did.
 fn problem(ended: &Outcome) -> Option<String> {

@@ -18,7 +18,6 @@ use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use bazhen_core::text::{in_lines, one_line};
 use bazhen_harness::{Answer, Harnesses, Pending, Resolution, Why};
 use bazhen_protocol::agents::AgentState;
 use bazhen_protocol::approver::APPROVER;
@@ -31,7 +30,7 @@ use bazhen_protocol::mail::{
     ReplyAttentionRequest, ReplyAttentionResponse, ResendAttentionRequest, ResendAttentionResponse,
 };
 use bazhen_protocol::mail_events::{ApprovalDecision, AttentionClosedReason};
-use bazhen_protocol::text::{literal, quote_note, trim};
+use bazhen_protocol::text::{literal, quote_note};
 use bazhen_store::{
     AppendError, AttentionItem, AttentionView, Because, Kinds, NewMail, OnceError, OpenAttention,
     Writer as StoreWriter,
@@ -44,9 +43,8 @@ use crate::approver::Asking;
 use crate::callers::{Caller, caller_of};
 use crate::channel::rpc::Rpc;
 use crate::hooks::approvals::{Approvals, Begun, Entry, Responder, ServerHold};
-use crate::mail::{Queued, Sending, length, queue_written, refusal};
+use crate::mail::{Queued, Sending, queue_written, refusal};
 use crate::routes::{PathId, Shared, fail, internal};
-use bazhen_protocol::text::whole;
 
 mod given;
 
@@ -958,32 +956,6 @@ fn respond<T: serde::Serialize>(answer: Result<T, Refusal>) -> Response {
             "this daemon runs no terminals",
         ),
         Err(Refusal::Internal(err)) => internal(&err),
-    }
-}
-
-/// The most UTF-16 units an item for the human sums its news in.
-pub const SUMMARY_MAX: usize = 500;
-
-/// `text` as one line the inbox can show: each run of control and format characters, and of the
-/// line and paragraph separators, a space, trimmed, and cut short with an ellipsis past
-/// [`SUMMARY_MAX`]. TypeScript's `printable` kept the separators.
-pub fn printable(text: &str) -> String {
-    cut_short(&one_line(text))
-}
-
-/// `text` as [`printable`] has it, but in its lines, as the inbox shows what an agent asks: the end
-/// of each blank, and one of several empty ones kept.
-pub fn printable_lines(text: &str) -> String {
-    cut_short(&in_lines(text))
-}
-
-/// `clean` trimmed, and cut short with an ellipsis past [`SUMMARY_MAX`].
-fn cut_short(clean: &str) -> String {
-    let clean = trim(clean);
-    if length(clean) > SUMMARY_MAX {
-        format!("{}…", whole(clean, SUMMARY_MAX - 1))
-    } else {
-        clean.to_owned()
     }
 }
 
