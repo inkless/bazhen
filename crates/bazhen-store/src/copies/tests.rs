@@ -492,6 +492,54 @@ fn puts_a_copy_back_and_keeps_all_the_newer_database_held_its_log_included() {
 }
 
 #[test]
+fn puts_a_copy_back_where_the_file_system_has_no_second_name_for_a_file() {
+    let dir = TempDir::new("back-exchanged");
+    let [path, copy, aside] = ["a.db", "copy.db", "aside.db"].map(|name| dir.db(name));
+    std::fs::write(&path, "newer").unwrap();
+    std::fs::write(&copy, "older").unwrap();
+    let none = |_: &Path, _: &Path| Err(ErrorKind::Unsupported.into());
+    in_its_place(&path, &copy, &aside, none, || Ok(())).unwrap();
+    assert_eq!(files(&dir), all(&["a.db", "aside.db"]));
+    let says = |path: &Path| std::fs::read_to_string(path).unwrap();
+    assert_eq!([says(&path), says(&aside)], ["older", "newer"]);
+
+    // Nor a copy to change names with: all stays as it is, and the first reason is given.
+    let why = in_its_place(&path, &copy, &dir.db("other.db"), none, || Ok(())).unwrap_err();
+    assert_eq!(why.kind(), ErrorKind::Unsupported);
+    assert_eq!([says(&path), says(&aside)], ["older", "newer"]);
+}
+
+#[test]
+fn puts_no_copy_back_before_the_newer_databases_second_name_is_on_the_disk() {
+    let dir = TempDir::new("back-unflushed");
+    let [path, copy, aside] = ["a.db", "copy.db", "aside.db"].map(|name| dir.db(name));
+    let put_back = |flushes: [Result<(), Errno>; 2]| {
+        std::fs::write(&path, "newer").unwrap();
+        std::fs::write(&copy, "older").unwrap();
+        let nth = std::cell::Cell::new(0);
+        let flush = || Ok(flushes[nth.replace(nth.get() + 1)]?);
+        let link = |path: &Path, aside: &Path| std::fs::hard_link(path, aside);
+        let put = in_its_place(&path, &copy, &aside, link, flush);
+        let put = put.map_err(|why| Errno::from_io_error(&why).unwrap());
+        let left = files(&dir);
+        let _ = std::fs::remove_file(&aside);
+        (put, left)
+    };
+    let back = || (Ok(()), all(&["a.db", "aside.db"]));
+    let failed = (Err(Errno::IO), all(&["a.db", "copy.db"]));
+    assert_eq!(put_back([Err(Errno::IO), Ok(())]), failed);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "newer");
+    for cant in [Errno::INVAL, Errno::NOTSUP, Errno::OPNOTSUPP, Errno::NOSYS] {
+        assert_eq!(put_back([Err(cant); 2]), back(), "{cant}");
+    }
+    assert_eq!(
+        put_back([Ok(()), Err(Errno::IO)]),
+        back(),
+        "it is in its place"
+    );
+}
+
+#[test]
 fn a_database_whose_log_was_emptied_is_whole_where_the_putting_back_was_cut_short() {
     let dir = TempDir::new("back-cut");
     let (path, copy) = crashed(&dir);

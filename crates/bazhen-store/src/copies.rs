@@ -9,6 +9,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use rusqlite::{Connection, ErrorCode, OpenFlags, ffi};
+use rustix::fs::{CWD, RenameFlags, renameat_with};
+use rustix::io::Errno;
 
 use crate::{MIGRATIONS, OpenError, Segment};
 
@@ -338,26 +340,54 @@ pub fn put_back(path: &Path, copy: &Path, layers: &[Segment]) -> Result<PathBuf,
     })?;
     emptied_log(path)?;
     let aside = copies.set_aside();
-    std::fs::hard_link(path, &aside).map_err(kept)?;
-    // Flushed before the copy takes the name, or a power cut could keep that alone.
-    flushed(copies.folder)
-        .and_then(|()| std::fs::rename(copy, path))
-        .map_err(|why| {
-            let _ = std::fs::remove_file(&aside);
-            kept(why)
+    let link = |path: &Path, aside: &Path| std::fs::hard_link(path, aside);
+    in_its_place(path, copy, &aside, link, || flushed(copies.folder)).map_err(kept)?;
+    Ok(aside)
+}
+
+/// Has `copy` take the name `path`, and what is there the name `aside`: there is one or the other at `path`
+/// at every moment. What is there gets its second name by `link`. Where the file system has none for a
+/// file, the two change names in one step, and what is there is whole under the copy's name until it has
+/// its own. `flush` has the names in their folder reach the disk.
+fn in_its_place(
+    path: &Path,
+    copy: &Path,
+    aside: &Path,
+    link: impl FnOnce(&Path, &Path) -> std::io::Result<()>,
+    flush: impl Fn() -> std::io::Result<()>,
+) -> std::io::Result<()> {
+    if let Err(why) = link(path, aside) {
+        renameat_with(CWD, copy, CWD, path, RenameFlags::EXCHANGE).map_err(|_| why)?;
+        std::fs::rename(copy, aside).inspect_err(|_| {
+            let _ = renameat_with(CWD, copy, CWD, path, RenameFlags::EXCHANGE);
         })?;
-    if let Err(err) = flushed(copies.folder) {
+    } else {
+        // Before the copy takes the name, or a power cut could keep that alone.
+        flush()
+            .or_else(|err| if flushes_none(&err) { Ok(()) } else { Err(err) })
+            .and_then(|()| std::fs::rename(copy, path))
+            .inspect_err(|_| {
+                let _ = std::fs::remove_file(aside);
+            })?;
+    }
+    if let Err(err) = flush() {
         tracing::warn!(
-            "bazhen: {} can't be flushed to disk, so a power cut soon may bring the newer database \
-             back: {err}",
-            copies.folder.display()
+            "bazhen: {} was put back, but its folder can't be flushed to disk, so a power cut soon may bring \
+             the newer database back: {err}",
+            path.display()
         );
     }
-    Ok(aside)
+    Ok(())
 }
 
 fn flushed(folder: &Path) -> std::io::Result<()> {
     File::open(folder)?.sync_all()
+}
+
+/// Whether `err` says that the file system can't flush a folder at all, not that it failed to.
+fn flushes_none(err: &std::io::Error) -> bool {
+    let cant = [Errno::INVAL, Errno::NOTSUP, Errno::OPNOTSUPP, Errno::NOSYS];
+    Errno::from_io_error(err).is_some_and(|err| cant.contains(&err))
 }
 
 /// Whether `copy` is a copy of the database at `path` that this build opens, as it was made: one
