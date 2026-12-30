@@ -498,11 +498,11 @@ link on the `PATH` leads there too:
 A checkout is told to build what isn't there. An install is told which file isn't there and to install
 again. It never looks at a folder for its page: a daemon that carries none says it is broken.
 
-`install.json` says who put it there: `{"by": "bazhen"}` for `bazhen install`, or `homebrew`, `npm`, `cargo` or `archive`. The
-daemon reads it once, at its start, and `bazhen doctor` and Settings show it. A file that is missing, broken or says
-something else never keeps Bazhen from starting: who installed it is then not known. Cargo's own `bin`,
-which holds other programs too, has no such file; there Cargo's list of what it installed
-(`.crates.toml`) says it.
+`install.json` says who put it there: `{"by": "bazhen"}` for `bazhen install`, or `homebrew`, `npm`,
+`cargo` or `archive`. The daemon reads it once, at its start, and `bazhen doctor` and Settings show
+it. A file that is missing, broken or says something else never keeps Bazhen from starting: who
+installed it is then not known. Cargo's own `bin`, which holds other programs too, has no such file;
+there Cargo's list of what it installed (`.crates.toml`) says it.
 
 All that agents, terminals and the daemon itself run of Bazhen are copies in the state folder, made at
 each start under the hash of what was copied: the holder, the hook, `bazhen` for opencode agents and

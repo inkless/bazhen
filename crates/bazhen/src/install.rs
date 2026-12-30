@@ -11,8 +11,9 @@ use bazhen_install::places::Places;
 use bazhen_install::put::{Install, Put};
 use bazhen_install::who;
 use bazhen_protocol::agents::CallerResponse;
-use bazhen_protocol::daemon::{AppInstall, HealthResponse, InstalledBy};
+use bazhen_protocol::daemon::{AppInstall, InstalledBy};
 use bazhen_protocol::latest::Released;
+use serde::Deserialize;
 
 use crate::Exit;
 use crate::args::Parsed;
@@ -157,6 +158,13 @@ fn printable_lines(text: &str) -> String {
     lines.join("\n")
 }
 
+/// All an install reads of `/v1/health`, so a daemon of another version answers it too.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Running {
+    app_version: String,
+}
+
 /// What a person is told of an install that went well.
 struct Told<'a> {
     places: &'a Places,
@@ -197,8 +205,8 @@ impl Told<'_> {
                     )),
                     Reached::Nothing => {
                         lines.push(format!(
-                            "{folder} isn't on your PATH. This puts it there, in your shell's own \
-                             startup file:"
+                            "{folder} isn't on your PATH. To put it there, add this line to your \
+                             shell's startup file:"
                         ));
                         lines.push(format!("  {}", path_line()));
                     }
@@ -212,11 +220,11 @@ impl Told<'_> {
 
     /// How to have this version run, by the name `command`; nothing where it does.
     fn next(&self, command: &str, daemon: &Daemon) -> Option<String> {
-        match daemon.get::<HealthResponse>("/v1/health", CALL) {
-            Ok(health) if health.app_version == self.version => None,
-            Ok(health) => Some(format!(
+        match daemon.get::<Running>("/v1/health", CALL) {
+            Ok(running) if running.app_version == self.version => None,
+            Ok(running) => Some(format!(
                 "{} still runs. To start {} in its place: {command} stop, then {command} start",
-                health.app_version, self.version
+                running.app_version, self.version
             )),
             Err(Failed::NotRunning) => Some(format!("To start it: {command} start")),
             Err(_) => None,

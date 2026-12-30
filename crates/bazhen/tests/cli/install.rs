@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use bazhen::bazhen_protocol::{agents, daemon};
 use serde_json::{Value, json};
 
-use crate::support::fixtures::{AGENT, health};
+use crate::support::fixtures::AGENT;
 use crate::support::{Ran, Res, Scene, cli_beside};
 
 const ONLY_THE_PERSON: &str = "Only the person can do that: ask them.\n";
@@ -177,8 +177,8 @@ fn says_how_the_command_gets_on_the_path_in_the_persons_own_shell_and_which_come
     let u = Unpacked::new()?;
     let lines =
         |ran: Ran| -> Vec<String> { ran.stdout.lines().skip(1).map(str::to_owned).collect() };
-    let not_on =
-        "~/.local/bin isn't on your PATH. This puts it there, in your shell's own startup file:";
+    let not_on = "~/.local/bin isn't on your PATH. To put it there, add this line to your shell's \
+                  startup file:";
     let start = "To start it: ~/.local/share/bazhen-versions/current/bazhen start";
     for (shell, line) in [
         ("/usr/bin/fish", "  fish_add_path ~/.local/bin"),
@@ -218,10 +218,9 @@ fn says_how_to_have_it_run_where_another_version_does_and_nothing_where_it_runs(
         (version.as_str(), None),
     ] {
         u.s.daemon_back(|d| {
-            d.takes(None)?.answer::<daemon::HealthResponse>(
-                "GET /v1/health",
-                health(json!({ "appVersion": running })),
-            )?;
+            // All that every version says: the rest may be of another form in the one that runs.
+            let says = json!({ "status": "ok", "appVersion": running });
+            d.takes(None)?.raw("GET /v1/health", 200, &says.to_string());
             Ok(())
         })?;
         let said = u.install(&[])?.stdout;
