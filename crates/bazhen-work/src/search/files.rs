@@ -2,7 +2,7 @@
 //! order.
 
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -143,12 +143,12 @@ pub(super) fn found(
         (ranked(&things, wanted, looked.sights), left_out)
     };
     // Out of time, it isn't known that nothing has the words.
-    let is_like = names.is_empty() && found.is_empty() && !out_of_time;
+    let is_like = !likes.is_empty() && found.is_empty() && !out_of_time;
     found.sort_unstable_by(|a, b| a.place.cmp(&b.place));
     // What is only like the words is no reason to look in another project for them.
     let elsewhere = elsewhere(&things, wanted, &names, &found);
     if is_like {
-        names = likes;
+        names.extend(likes);
     }
     names.retain(|row| wanted.is_in(row.shown.project.as_deref()));
     found.retain(|found| {
@@ -196,7 +196,7 @@ pub(super) fn found(
 #[derive(Default)]
 struct Called {
     names: Vec<names::Row>,
-    /// What is called much like it, where nothing is called so.
+    /// What is called much like it, where nothing is called so but across its words.
     likes: Vec<names::Row>,
     /// Whether it was told to stop before it had asked of every name.
     is_cut: bool,
@@ -213,14 +213,16 @@ fn called(
         return Called::default();
     }
     let (names, is_cut) = names::rows(things, projects, wanted, false, goes_on);
-    if is_cut || !names.is_empty() {
+    if is_cut || !names.iter().all(names::Row::is_run) {
         return Called {
             names,
             is_cut,
             ..Called::default()
         };
     }
-    let (likes, is_cut) = names::rows(things, projects, wanted, true, goes_on);
+    let (mut likes, is_cut) = names::rows(things, projects, wanted, true, goes_on);
+    let had: HashSet<&str> = names.iter().map(names::Row::key).collect();
+    likes.retain(|like| !had.contains(like.key()));
     Called {
         names,
         likes,
