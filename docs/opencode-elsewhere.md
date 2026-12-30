@@ -41,7 +41,10 @@ minutes, and when Bazhen stops. It must:
 - end with an exit code other than 0 when it can't, with the reason on stderr
 
 What `connect` leaves running serves one computer for its whole life. It may close each connection
-after one answer.
+after one answer. It must pass on the folder that a request names, in its query or its body: behind a
+connection that doesn't, opencode makes each new session in the folder its server was started in.
+Bazhen compares the two, and where they differ no agent starts, and it says which folder opencode
+would work in: start the agent in that one, or have the connection pass the folder on.
 
 `url` is plain HTTP at this computer's own loopback address, `127.0.0.1` or `[::1]`, with a port. It
 must answer requests that carry no login, as Bazhen knows none: what `connect` leaves running adds
@@ -56,8 +59,9 @@ It takes opencode 2 from 2.5.1 on there, and the `opencode` on your `PATH` here 
 ## Its sessions
 
 In the app, press "+ Agent" and choose the launcher under "Start with". "New session" asks for a
-repository there, a model and an effort, and "Existing session" lists those that are there. The
-first time, and again when its entry has changed, the form shows both commands, and runs `look`
+repository there, a model and an effort, and "Existing session" lists those that are there. It begins
+with the repository of the newest session, or, where no session is in one, with the folder the
+server was started in, which a start by command without `--dir` then takes too. The first time, and again when its entry has changed, the form shows both commands, and runs `look`
 only once you press "Look".
 
 Where there is no way now, the form says that devbox isn't connected, and "Connect" opens the way. A

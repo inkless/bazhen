@@ -87,7 +87,6 @@ const FAR: Readonly<Record<string, unknown>> = {
     ],
   },
   "/api/project": [{ id: "p1", canonical: "/work/lark" }],
-  "/api/location": { data: {} },
   "/api/plugin": { data: [{ id: "one" }] },
   "/api/model": {
     data: [{ providerID: "maker", id: "big", variants: [{ id: "low" }, { id: "high" }] }],
@@ -99,10 +98,14 @@ test("a launcher of another computer runs nothing before Look, connects only by 
 }) => {
   test.setTimeout(120_000);
   const asked: string[] = [];
+  let passesFolderOn = true;
   const far = createServer((request, response) => {
-    const { pathname } = new URL(request.url ?? "/", "http://far");
+    const { pathname, searchParams } = new URL(request.url ?? "/", "http://far");
     asked.push(pathname);
-    const body = FAR[pathname];
+    // As opencode does: the folder the request names, else the one its server was started in.
+    const named = passesFolderOn ? searchParams.get("location[directory]") : null;
+    const body =
+      pathname === "/api/location" ? { directory: named ?? "/work/lark" } : FAR[pathname];
     response.writeHead(body === undefined ? 404 : 200, { "content-type": "application/json" });
     response.end(JSON.stringify(body ?? {}));
   });
@@ -146,6 +149,13 @@ test("a launcher of another computer runs nothing before Look, connects only by 
       await dialog.getByRole("button", { name: /^Effort:/ }).click();
       await expect(page.getByRole("option")).toHaveText(["Default", "low", "high"]);
       await page.keyboard.press("Escape");
+
+      passesFolderOn = false;
+      await repository.fill("/work/fernhill");
+      await expect(dialog.getByRole("alert")).toHaveText(
+        "Reached devbox, but opencode there would work in /work/lark, not in /work/fernhill. " +
+          "Start it in /work/lark, or have the connection there pass the folder on",
+      );
 
       await dialog.getByRole("tab", { name: "Existing session" }).click();
       const session = dialog.getByRole("button", { name: "Fix the login page" });

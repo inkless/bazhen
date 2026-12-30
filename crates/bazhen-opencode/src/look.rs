@@ -78,7 +78,8 @@ pub struct Looked {
     pub sessions: Vec<Seen>,
     /// The one looked up, where it is there.
     pub session: Option<Seen>,
-    /// The repositories of the sessions listed, that of the newest first.
+    /// The repositories of the sessions listed, that of the newest first. Where no session is in one,
+    /// the folder the server was started in.
     pub repositories: Vec<String>,
     /// The models, where they were asked for and it is clear in which folder.
     pub models: Option<Vec<Offered>>,
@@ -162,7 +163,11 @@ pub fn look(ask: &Ask, tell: &mut dyn FnMut(&str)) -> Result<Looked, JoinError> 
         },
         _ => None,
     };
-    let repositories = repositories(&api, &roots)?;
+    let mut repositories = repositories(&api, &roots)?;
+    // A search that finds nothing says nothing of what is there.
+    if repositories.is_empty() && ask.search.is_none() {
+        repositories.extend(own_folder(&api)?);
+    }
     let folder = match (&ask.folder, repositories.as_slice()) {
         (Some(folder), _) => Some(folder),
         (None, [one]) => Some(one),
@@ -203,6 +208,14 @@ fn folder_of(folder: &str) -> String {
         return folder.to_owned();
     }
     format!("…{}", one_line(folder, LINE_MAX))
+}
+
+/// The folder the server was started in, where it can be named: the only one opencode works in behind
+/// a connection that passes no folder on.
+fn own_folder(api: &Api) -> Result<Option<String>, JoinError> {
+    let said = api.get("/api/location")?;
+    let own = said.get("directory").and_then(Value::as_str);
+    Ok(own.filter(|own| is_folder(own)).map(str::to_owned))
 }
 
 /// The repositories that `sessions` are in, each once: a session in a worktree or a folder of one is

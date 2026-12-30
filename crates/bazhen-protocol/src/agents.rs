@@ -1406,7 +1406,8 @@ pub struct RemoteSessionsResponse {
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
     pub on: Option<String>,
     pub sessions: Vec<RemoteSession>,
-    /// The repositories those sessions are in, that of the newest first.
+    /// The repositories those sessions are in, that of the newest first. Where none is in one, the
+    /// folder the server there was started in.
     pub repositories: Vec<String>,
 }
 

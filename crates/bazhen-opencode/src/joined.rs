@@ -123,6 +123,13 @@ pub enum JoinError {
     Folder,
     /// The folder isn't there.
     NoFolder(String),
+    /// The server took the folder `asked` for, and names another or none: before a session is made,
+    /// or as the one `made` is in.
+    OtherFolder {
+        asked: String,
+        named: Option<String>,
+        made: bool,
+    },
     /// The server doesn't offer the model; with those it does.
     NoModel { model: Model, offered: Vec<String> },
     /// The model doesn't take the effort; with those it does.
@@ -158,6 +165,35 @@ impl fmt::Display for JoinError {
             ),
             Self::Folder => f.write_str("a new session needs a folder there, from / on"),
             Self::NoFolder(folder) => write!(f, "there is no folder {folder} there"),
+            Self::OtherFolder { asked, named, made } => match (named, made) {
+                (Some(named), false) => {
+                    write!(
+                        f,
+                        "opencode there would work in {named}, not in {asked}. Start it in \
+                         {named}, or have the connection there pass the folder on"
+                    )
+                }
+                (None, false) => {
+                    write!(
+                        f,
+                        "opencode there doesn't say that it would work in {asked}"
+                    )
+                }
+                (Some(named), true) => {
+                    write!(
+                        f,
+                        "the session made there is in {named}, not in {asked}, and stays there, \
+                         empty. Start it in {named}, or have the connection there pass the folder on"
+                    )
+                }
+                (None, true) => {
+                    write!(
+                        f,
+                        "the session made there doesn't say that it is in {asked}, and stays \
+                         there, empty"
+                    )
+                }
+            },
             Self::NoModel { model, offered } => {
                 write!(
                     f,
@@ -296,7 +332,9 @@ fn session_of(api: &Api, id: &str, is_known: bool) -> Result<Value, JoinError> {
     }
 }
 
-/// Refuses a folder that isn't there: opencode makes a session in any, and says nothing.
+/// Refuses a folder that isn't there: opencode makes a session in any, and says nothing. Refuses one
+/// that the server names another for, too: what leads there may drop the folder a request names, and
+/// opencode then takes the one it was started in.
 pub(crate) fn check_folder(api: &Api, folder: &str) -> Result<(), JoinError> {
     if !is_folder(folder) {
         return Err(JoinError::Folder);
@@ -305,7 +343,7 @@ pub(crate) fn check_folder(api: &Api, folder: &str) -> Result<(), JoinError> {
         "/api/location?location[directory]={}",
         encoded(folder)
     )) {
-        Ok(_) => Ok(()),
+        Ok(said) => check_named(folder, said.get("directory"), false),
         Err(ApiError::Status { status: 404, .. }) => Err(JoinError::NoFolder(folder.to_owned())),
         // As it does for a file. Another try wouldn't change that.
         Err(ApiError::Status { status, .. }) => Err(JoinError::NotMade(format!(
@@ -313,6 +351,37 @@ pub(crate) fn check_folder(api: &Api, folder: &str) -> Result<(), JoinError> {
         ))),
         Err(error) => Err(error.into()),
     }
+}
+
+/// Refuses what the server `named` where the folder `asked` for was meant: of a session it `made`, or
+/// of one it would make.
+fn check_named(asked: &str, named: Option<&Value>, made: bool) -> Result<(), JoinError> {
+    let named = named.and_then(Value::as_str);
+    if named.is_some_and(|named| is_same_folder(asked, named)) {
+        return Ok(());
+    }
+    Err(JoinError::OtherFolder {
+        asked: asked.to_owned(),
+        named: named.map(|named| one_line(named, LINE_MAX)),
+        made,
+    })
+}
+
+/// Whether two whole paths are one: opencode gives a path back without what changes nothing in it,
+/// such as a slash at its end. It follows no link.
+fn is_same_folder(one: &str, other: &str) -> bool {
+    let parts = |path: &str| {
+        let mut parts: Vec<String> = Vec::new();
+        for part in path.split('/') {
+            match part {
+                "" | "." => {}
+                ".." => drop(parts.pop()),
+                part => parts.push(part.to_owned()),
+            }
+        }
+        parts
+    };
+    other.starts_with('/') && parts(one) == parts(other)
 }
 
 /// Whether `folder` is a whole path, which can stand among a command's words and in a line.
@@ -536,6 +605,9 @@ fn once(plan: &Join, makes: &mut u32, tell: &mut dyn FnMut(&str)) -> Result<Open
         seen => seen?,
     };
     let folder = seen.session.pointer("/location/directory");
+    if let (None, Some(asked)) = (&plan.session, &plan.folder) {
+        check_named(asked, folder, true)?;
+    }
     let folder = folder.and_then(Value::as_str).filter(|it| is_folder(it));
     Ok(Opened {
         at: seen.there.at,
@@ -672,6 +744,22 @@ mod tests {
         };
         assert_eq!(refused(2), "there is no model a/b there; it has m/0, m/1");
         assert!(refused(25).ends_with("m/19 and 5 more"), "{}", refused(25));
+    }
+
+    #[test]
+    fn takes_a_folder_for_the_one_asked_however_its_path_is_written_and_no_other() {
+        for same in [
+            "/work/app",
+            "/work/app/",
+            "//work//app",
+            "/work/./app",
+            "/work/x/../app",
+        ] {
+            assert!(is_same_folder(same, "/work/app"), "{same}");
+        }
+        for other in ["/work", "/work/app/in", "/work/App", "work/app", "/", ""] {
+            assert!(!is_same_folder("/work/app", other), "{other}");
+        }
     }
 
     #[test]

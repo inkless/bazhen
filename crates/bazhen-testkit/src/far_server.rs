@@ -153,6 +153,8 @@ struct Leading {
     /// Whether what the server is waits, once its events are asked for.
     slow: bool,
     begun: bool,
+    /// Whether the folder that a request names is dropped.
+    drops_folders: bool,
     links: Vec<TcpStream>,
 }
 
@@ -212,6 +214,11 @@ impl Way {
     /// screen is started.
     pub fn slow(&self) {
         self.leads().slow = true;
+    }
+
+    /// Drops the folder that a request names, so the server takes its own.
+    pub fn drop_folders(&self) {
+        self.leads().drops_folders = true;
     }
 
     /// Whether nothing is said any more, on connections that stay open.
@@ -298,6 +305,9 @@ impl Way {
         }
         let mut body = vec![0; length];
         from.read_exact(&mut body)?;
+        if self.leads().drops_folders {
+            (head, body) = without_folder(&head, body)?;
+        }
         far.write_all(format!("{head}{connection}{LOGIN}\r\n\r\n").as_bytes())?;
         far.write_all(&body)?;
         if socket {
@@ -308,6 +318,29 @@ impl Way {
         }
         Ok(())
     }
+}
+
+/// A request without the folder it names, from its `head`, whose every line has its end, and `body`.
+fn without_folder(head: &str, body: Vec<u8>) -> Res<(String, Vec<u8>)> {
+    let (first, rest) = head.split_once("\r\n").ok_or("no first line")?;
+    let first = match first.split_once("?location") {
+        Some((path, _)) => format!("{path} HTTP/1.1"),
+        None => first.to_owned(),
+    };
+    let mut asked: Value = serde_json::from_slice(&body).unwrap_or_default();
+    let named = asked.as_object_mut().and_then(|it| it.remove("location"));
+    if named.is_none() {
+        return Ok((format!("{first}\r\n{rest}"), body));
+    }
+    let body = asked.to_string().into_bytes();
+    let is_length = |line: &&str| line.to_ascii_lowercase().starts_with("content-length:");
+    let others = rest.split_inclusive("\r\n").filter(|line| !is_length(line));
+    let others: String = others.collect();
+    let length = body.len();
+    Ok((
+        format!("{first}\r\n{others}Content-Length: {length}\r\n"),
+        body,
+    ))
 }
 
 impl Drop for Far {
