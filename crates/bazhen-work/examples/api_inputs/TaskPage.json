@@ -8,7 +8,8 @@
         "subtaskCount": 5,
         "openBelowCount": 2,
         "noteCount": 2,
-        "waitsOnCount": 4
+        "waitsOnCount": 4,
+        "linkCount": 4
       },
       "lists": {
         "task": [
@@ -243,7 +244,8 @@
         "subtaskCount": 0,
         "openBelowCount": 0,
         "noteCount": 0,
-        "waitsOnCount": 0
+        "waitsOnCount": 0,
+        "linkCount": 0
       },
       "lists": {
         "task": [
@@ -287,7 +289,8 @@
         "subtaskCount": 0,
         "openBelowCount": 0,
         "noteCount": 0,
-        "waitsOnCount": 0
+        "waitsOnCount": 0,
+        "linkCount": 0
       },
       "lists": {
         "task": [
@@ -331,7 +334,8 @@
         "subtaskCount": 0,
         "openBelowCount": 0,
         "noteCount": 0,
-        "waitsOnCount": 0
+        "waitsOnCount": 0,
+        "linkCount": 0
       },
       "lists": {
         "task": [
@@ -375,7 +379,8 @@
         "subtaskCount": 0,
         "openBelowCount": 0,
         "noteCount": 0,
-        "waitsOnCount": 0
+        "waitsOnCount": 0,
+        "linkCount": 0
       },
       "lists": {
         "task": [
@@ -420,6 +425,7 @@
         "openBelowCount": 2,
         "noteCount": 2,
         "waitsOnCount": 4,
+        "linkCount": 4,
         "fieldFromANewerDaemon": {
           "any": [1]
         }
@@ -752,6 +758,7 @@
         "openBelowCount": 0,
         "noteCount": 0,
         "waitsOnCount": 0,
+        "linkCount": 0,
         "fieldFromANewerDaemon": {
           "any": [1]
         }

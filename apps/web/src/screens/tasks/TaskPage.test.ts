@@ -612,6 +612,14 @@ describe("TaskPage", () => {
     ]);
   });
 
+  it("says how many links there are where the page has no room for them all", () => {
+    const links = [linkRow(3), linkRow(2)];
+    const said = [2, 50].map(
+      (linkCount) => page(readTask({ links, linkCount })).section("Links").says,
+    );
+    expect(said).toEqual([[], ["Only the first 2 of 50 links are shown."]]);
+  });
+
   it("says when a link was last read once the script no longer answers for it", () => {
     const { texts } = page(readTask({ links: [linkRow(1, { notReadSince: ago(20 * 60) })] }));
     expect(texts(".task-outside-read")).toEqual(["Last read 20m ago"]);

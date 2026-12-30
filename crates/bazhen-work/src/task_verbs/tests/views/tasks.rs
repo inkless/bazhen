@@ -425,6 +425,10 @@ fn shows_fewer_tasks_when_their_rows_are_long_some_of_each_list_within_a_layer_v
             &view["fields"],
             held["holders"].as_array().unwrap().len(),
             &held["holderCount"],
+            (
+                (1..LINKS_SHOWN).contains(&held["links"].as_array().unwrap().len()),
+                &held["linkCount"],
+            ),
             waits.as_array().unwrap().len(),
             // As JSON writes it, less the quotes around it.
             [&held["title"], &waits[0]["title"]].map(|title| title.to_string().len() - 2),
@@ -434,6 +438,7 @@ fn shows_fewer_tasks_when_their_rows_are_long_some_of_each_list_within_a_layer_v
             &counted(made),
             HOLDERS_SHOWN,
             &json!(HOLDERS_SHOWN + 1),
+            (true, &json!(LINKS_SHOWN + 1)),
             WAITS_SHOWN,
             [TITLE_MAX_BYTES; 2],
         )
@@ -533,12 +538,14 @@ fn names_the_first_three_open_tasks_one_waits_for_and_how_each_stands_and_counts
 }
 
 #[test]
-fn shows_the_first_three_links_of_each_task_by_name_and_first_label_and_counts_them_all() {
+fn shows_the_first_five_links_of_each_task_by_name_and_first_label_and_counts_them_all() {
     let f = fixture();
     let [held, free, off, done] = ["a", "b", "c", "d"].map(|key| made(&f, key, "b"));
     given(&f, &held, "h", &f.to, "worker");
     let long = "https://code.example/lark/tree/main/a/long/way/down/431";
     for (n, (task, body)) in [
+        (&held, json!({ "address": "https://code.example/0" })),
+        (&held, json!({ "address": "https://code.example/1" })),
         (&held, json!({ "address": long })),
         (
             &held,
@@ -576,11 +583,13 @@ fn shows_the_first_three_links_of_each_task_by_name_and_first_label_and_counts_t
         [
             (
                 json!([
-                    { "name": "code.example/lark/t…/a/long/way/down/431", "label": null },
-                    { "name": "#2", "label": { "text": "CI failing", "tone": "danger" } },
+                    { "name": "fourth", "label": null },
                     { "name": "code.example/3", "label": { "text": "draft", "tone": "neutral" } },
+                    { "name": "#2", "label": { "text": "CI failing", "tone": "danger" } },
+                    { "name": "code.example/lark/t…/a/long/way/down/431", "label": null },
+                    { "name": "code.example/1", "label": null },
                 ]),
-                json!(4)
+                json!(6)
             ),
             bare("code.example/lark"),
             bare("code.example/5"),

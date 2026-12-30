@@ -153,6 +153,7 @@ export function readTask(
       ...card,
     },
     links,
+    linkCount: links.length,
     holders,
     past,
     subtasks,

@@ -34,8 +34,9 @@ export type {
 export interface TaskInFull {
   /** Null when this build can't read it. */
   readonly card: TaskCard | null;
-  /** Its links, all of them, as they were added. */
+  /** Its links, the last added or changed first, of `linkCount`. */
   readonly links: readonly TaskLinkRow[];
+  readonly linkCount: number | null;
   /** The agents on it, as they were put on it, of `holderCount`. */
   readonly holders: readonly TaskHolderRow[];
   readonly holderCount: number | null;
@@ -86,6 +87,7 @@ export function useTask(id: string): Async<TaskInFull> {
       return {
         card: task.map(cardReader(stores))[0] ?? null,
         links: links.flatMap((raw) => linkReader(stores)(raw) ?? []),
+        linkCount: counts?.linkCount ?? null,
         holders: holders.flatMap((raw) => holderReader(stores)(raw) ?? []),
         holderCount: counts?.holderCount ?? null,
         past: past.flatMap((raw) => pastReader(stores)(raw) ?? []),

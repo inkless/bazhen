@@ -112,6 +112,7 @@ const COUNTS = {
   openBelowCount: 1,
   noteCount: 2,
   waitsOnCount: 4,
+  linkCount: 12,
 };
 const BODY = {
   fields: COUNTS,
@@ -172,6 +173,7 @@ describe("useTask", () => {
       pastCount: null,
       subtaskCount: null,
       openBelowCount: null,
+      linkCount: null,
       noteCount: null,
       waitsOnCount: null,
     });

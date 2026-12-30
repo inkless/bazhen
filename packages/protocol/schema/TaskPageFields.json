@@ -8,6 +8,12 @@
       "minimum": 0,
       "type": "integer"
     },
+    "linkCount": {
+      "format": "uint64",
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "type": "integer"
+    },
     "noteCount": {
       "format": "uint64",
       "maximum": 9007199254740991,
@@ -45,7 +51,8 @@
     "subtaskCount",
     "openBelowCount",
     "noteCount",
-    "waitsOnCount"
+    "waitsOnCount",
+    "linkCount"
   ],
   "type": "object"
 }

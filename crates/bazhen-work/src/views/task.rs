@@ -2,7 +2,7 @@
 //! its subtasks and its notes.
 
 use bazhen_daemon::layer::{
-    JsonObject, LayerView, ViewError, ViewReads, cut_exact, row_text, view_args,
+    JsonObject, LayerView, VIEW_BUDGET_BYTES, ViewError, ViewReads, cut_exact, row_text, view_args,
 };
 use bazhen_protocol::ids::{AgentId, AssignmentId, TaskId, kind};
 use bazhen_protocol::short_ids::{Named, ShortId};
@@ -14,7 +14,7 @@ use super::links::{TaskLinkRow, link_row, links_of};
 use super::tasks::{
     HELD, TaskStands, TaskWait, limit, minted_at, project_at, unreadable, waits_of,
 };
-use super::{TITLE_MAX_BYTES, id_at, short_id_at};
+use super::{TITLE_MAX_BYTES, fitting, id_at, short_id_at};
 use crate::store::short_ids::BY_SHORT_ID;
 use crate::store::task_reads::LAST_ON;
 
@@ -77,6 +77,7 @@ pub struct TaskPageFields {
     pub note_count: u64,
     /// How many open tasks it waits for.
     pub waits_on_count: u64,
+    pub link_count: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -86,7 +87,8 @@ pub struct TaskPageLists {
     /// The task: one row, which stays once it has finished.
     #[cfg_attr(feature = "schema", schemars(length(max = 1)))]
     pub task: Vec<TaskCard>,
-    /// Its links, all of them, in the order they were added.
+    /// Its links, the last added or changed first: all of them, or as many as the rest of the page
+    /// leaves room for.
     #[cfg_attr(feature = "schema", schemars(length(max = crate::LINKS_MAX)))]
     pub links: Vec<TaskLinkRow>,
     /// Its assignments in force, as they were given.
@@ -632,7 +634,10 @@ fn task(
         .remove(&id)
         .unwrap_or_default();
     let assigned = "SELECT count(*) FROM assignments WHERE task_id = ? AND state =";
-    let view = TaskPage {
+    let links = links_of(gated, "?", [id.as_str()])?
+        .remove(&id)
+        .unwrap_or_default();
+    let mut view = TaskPage {
         fields: TaskPageFields {
             holder_count: count(gated, &format!("{assigned} 'active'"), &id)?,
             past_count: count(gated, &format!("{assigned} 'ended'"), &id)?,
@@ -655,15 +660,11 @@ fn task(
                 &id,
             )?,
             waits_on_count,
+            link_count: u64::try_from(links.len()).unwrap_or(u64::MAX),
         },
         lists: TaskPageLists {
             task: vec![card],
-            links: links_of(gated, "?", [id.as_str()])?
-                .remove(&id)
-                .unwrap_or_default()
-                .into_iter()
-                .map(link_row)
-                .collect(),
+            links: Vec::new(),
             holders: holders(gated, &id)?,
             past: past(gated, &id)?,
             subtasks: subtasks(gated, &id)?,
@@ -672,6 +673,8 @@ fn task(
             waits_on,
         },
     };
+    let room = VIEW_BUDGET_BYTES.saturating_sub(serde_json::to_string(&view)?.len());
+    view.lists.links = fitting(links.into_iter().map(link_row).collect(), room)?;
     Ok(Some(serde_json::to_value(view)?))
 }
 

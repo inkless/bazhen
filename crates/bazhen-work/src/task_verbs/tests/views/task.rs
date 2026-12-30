@@ -76,7 +76,7 @@ fn shows_an_open_task_with_its_brief_as_written() {
         json!({
             "fields": {
                 "holderCount": 0, "pastCount": 0, "subtaskCount": 0, "openBelowCount": 0,
-                "noteCount": 0, "waitsOnCount": 0,
+                "noteCount": 0, "waitsOnCount": 0, "linkCount": 0,
             },
             "lists": {
                 "task": [{
@@ -161,7 +161,7 @@ fn names_the_first_three_open_tasks_it_waits_for_and_counts_them_all() {
 }
 
 #[test]
-fn lists_all_a_tasks_links_whole_in_the_order_they_were_added() {
+fn lists_all_a_tasks_links_whole_the_newest_first() {
     let f = fixture();
     let [task, other] = ["a", "b"].map(|key| made(&f, key, "b"));
     let long = format!("https://code.example/lark/pull/431?{}", "q".repeat(60));
@@ -201,14 +201,14 @@ fn lists_all_a_tasks_links_whole_in_the_order_they_were_added() {
     assert_eq!(
         page(&f, &task)["lists"]["links"],
         json!([
-            { "id": ids[0].id, "address": "https://code.example/lark/pull/430", "name": null,
-                "labels": [], "notReadSince": null },
-            { "id": ids[1].id, "address": long, "name": null,
-                "labels": [{ "text": "merged", "tone": "positive" }], "notReadSince": null },
-            { "id": ids[2].id, "address": "https://code.example/lark/pull/432", "name": "#432",
+            { "id": ids[0].id, "address": "https://code.example/lark/pull/432", "name": "#432",
                 "labels": [{ "text": "CI failing", "tone": "danger" },
                     { "text": "p1", "tone": "neutral" }],
                 "notReadSince": "2026-07-04T10:00:00.000Z" },
+            { "id": ids[1].id, "address": long, "name": null,
+                "labels": [{ "text": "merged", "tone": "positive" }], "notReadSince": null },
+            { "id": ids[2].id, "address": "https://code.example/lark/pull/430", "name": null,
+                "labels": [], "notReadSince": null },
         ])
     );
 }
@@ -441,7 +441,7 @@ fn fill(db: &rusqlite::Connection, task: &str, rows: usize) -> rusqlite::Result<
         db.execute(
             "INSERT INTO task_links (id, task_id, address, name, labels,
                created_event_id, updated_event_id, not_read_since)
-             VALUES (?, ?, ?, ?, ?, 1, 1, '2026-07-04T10:00:00.000Z')",
+             VALUES (?, ?, ?, ?, ?, 1, ?, '2026-07-04T10:00:00.000Z')",
             (
                 format!("link_{}", body(n)),
                 task,
@@ -452,6 +452,7 @@ fn fill(db: &rusqlite::Connection, task: &str, rows: usize) -> rusqlite::Result<
                     LINK_LABELS_MAX
                 ])
                 .to_string(),
+                i64::try_from(n).unwrap(),
             ),
         )?;
     }
@@ -557,7 +558,7 @@ fn keeps_its_largest_body_within_a_layer_views_budget_saying_what_it_cut_and_cou
             &json!({
                 "holderCount": past, "pastCount": past, "subtaskCount": past,
                 "openBelowCount": past, "noteCount": past,
-                "waitsOnCount": WAITS_SHOWN + 1,
+                "waitsOnCount": WAITS_SHOWN + 1, "linkCount": LINKS_MAX,
             }),
             [
                 TASK_TITLE_MAX_BYTES,
@@ -571,8 +572,32 @@ fn keeps_its_largest_body_within_a_layer_views_budget_saying_what_it_cut_and_cou
             &json!(true),
         )
     );
-    assert_eq!(view["lists"]["links"].as_array().unwrap().len(), LINKS_MAX);
+    // The newest of links that are each as long as it may be: about as many as before the rest.
+    let links = each(&view, "links", "id");
+    assert!((6..LINKS_MAX).contains(&links.len()), "{}", links.len());
+    assert_eq!(links[0], format!("link_{}", body(LINKS_MAX - 1)));
     assert!(bytes <= VIEW_BUDGET_BYTES, "{bytes} bytes");
+}
+
+#[test]
+fn shows_every_link_of_a_task_with_as_many_labels_as_one_can_have_beside_an_ordinary_brief() {
+    let f = fixture();
+    let task = made_titled(&f, "a", "Ship the release", &"Ship it. ".repeat(1_000));
+    let labels = vec![json!({ "text": "changes requested", "tone": "attention" }); LINK_LABELS_MAX];
+    for n in 0..LINKS_MAX {
+        let address = format!("https://code.example/a-longer-name/lark/pull/{n}");
+        let link = json!({ "address": address, "name": format!("#{n}"), "labels": labels });
+        assert_eq!(link_as(&f, None, &task, &format!("k{n}"), &link).0, 200);
+    }
+    let view = page(&f, &task);
+    let names: Vec<_> = (0..LINKS_MAX)
+        .rev()
+        .map(|n| json!(format!("#{n}")))
+        .collect();
+    assert_eq!(
+        (each(&view, "links", "name"), &view["fields"]["linkCount"]),
+        (names, &json!(LINKS_MAX))
+    );
 }
 
 #[test]

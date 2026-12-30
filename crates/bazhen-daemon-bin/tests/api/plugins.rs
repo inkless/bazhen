@@ -285,7 +285,11 @@ fn a_task_s_link_shows_what_a_confirmed_plugin_says_and_not_what_its_folder_came
     let mut daemon = Daemon::unstarted()?;
     let folder = daemon.home.join("config/plugins/tickets");
     let labels = |label: &str| {
-        format!("#!/bin/sh\nsed 's/\"labels\":\\[\\]/\"labels\":[{{\"text\":\"{label}\"}}]/'\n")
+        // Its answer comes after 100 KB of blanks, as that of many links would.
+        format!(
+            "#!/bin/sh\nprintf '%100000s\\n' ''\n\
+             sed 's/\"labels\":\\[\\]/\"labels\":[{{\"text\":\"{label}\"}}]/'\n"
+        )
     };
     plugin(&folder, ABOUT)?;
     fs::write(folder.join("links.sh"), labels("In progress"))?;

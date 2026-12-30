@@ -11,7 +11,7 @@ use std::io::{Read as _, Write as _};
 use std::process::ExitCode;
 use std::time::Duration;
 
-use bazhen_daemon::layer::{HookError, LayerTx, OUTPUT_MAX, Printed, WorkCore};
+use bazhen_daemon::layer::{HookError, LayerTx, Printed, WorkCore};
 use bazhen_protocol::edge::Refused;
 use bazhen_protocol::ids::{LinkId, TaskId};
 use bazhen_protocol::nullable::Nullable;
@@ -27,7 +27,7 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
 use crate::plugin_parts::{LINKS, Links};
-use crate::store::task_reads::LINK;
+use crate::store::task_reads::{LAST_CHANGED_FIRST, LINK};
 use crate::store::task_verbs::link_task;
 use crate::task_verbs::Granting;
 use crate::task_verbs::link::{GivenLabel, as_said, said};
@@ -46,9 +46,12 @@ const LOOK: Duration = Duration::from_mins(1);
 /// be trusted.
 const STALE: u32 = 3;
 
-/// The most links one run is given, so what it prints of them fits what a run may print, but for the
-/// longest of names and labels.
-const ASKED_MAX: usize = 100;
+/// The most links one run is given.
+pub(crate) const ASKED_MAX: usize = 100;
+
+/// How much of what a run prints is kept: a line for each of [`ASKED_MAX`] links with as many labels
+/// as one can have, its name and they as long as they may be in any script.
+pub(crate) const ANSWERS_MAX_BYTES: usize = 256 << 10;
 
 /// What answers for the links.
 pub(crate) trait Script: Sync {
@@ -74,7 +77,7 @@ impl Script for WorkCore {
     }
 
     fn run_plugin(&self, name: &str, words: &str) -> impl Future<Output = Option<Printed>> + Send {
-        self.run_plugin(name, LINKS, words, OUTPUT_MAX)
+        self.run_plugin(name, LINKS, words, ANSWERS_MAX_BYTES)
     }
 }
 
@@ -141,7 +144,7 @@ async fn there_is(
     Ok((shown_links(core).await?, script.plugins().await?))
 }
 
-/// The links of the tasks the Tasks screen shows, the newest first.
+/// The links of the tasks the Tasks screen shows, the last changed first.
 pub(crate) async fn shown_links(core: &WorkCore) -> Result<Vec<Asked>, HookError> {
     let read = core.read(|gated| {
         gated.query_map(
@@ -150,7 +153,7 @@ pub(crate) async fn shown_links(core: &WorkCore) -> Result<Vec<Asked>, HookError
                    FROM task_links
                   WHERE task_id IN
                     (SELECT id FROM tasks WHERE state = 'open' OR finished_at > ?)
-                  ORDER BY created_event_id DESC"
+                  ORDER BY {LAST_CHANGED_FIRST}"
             ),
             [finished_since()],
             |row| {
@@ -236,7 +239,8 @@ async fn record(
     stale: Duration,
 ) {
     let now = jiff::Timestamp::now().as_millisecond();
-    for asked in links {
+    // The last first, so those that change keep their order: each is put before those written so far.
+    for asked in links.into_iter().rev() {
         let (link, read) = match said.remove(&asked.link.id) {
             Some(Said { name, labels }) => {
                 let mut link = as_said(&asked.link, name, labels);
@@ -286,8 +290,9 @@ fn unread(asked: &Asked, now: i64, stale: Duration) -> Option<Link> {
 fn settle(tx: &LayerTx<'_>, asked: &Asked, link: Link, read: Option<i64>) -> Result<(), Granting> {
     let id = asked.link.id.as_str();
     let as_asked: bool = tx.query_row(
-        "SELECT EXISTS (SELECT 1 FROM task_links WHERE id = ? AND updated_event_id = ?)",
-        (id, asked.said_at),
+        "SELECT EXISTS (SELECT 1 FROM task_links
+            WHERE id = ? AND updated_event_id = ? AND not_read_since IS ?)",
+        (id, asked.said_at, asked.link.not_read_since.as_deref()),
         |row| row.get(0),
     )?;
     if !as_asked {
@@ -516,13 +521,13 @@ mod tests {
     #[test]
     fn leaves_out_each_line_it_cant_use_by_its_number_and_reads_the_others() {
         let long = "x".repeat(41);
-        let six = [r#"{"text": "a"}"#; 6].join(", ");
+        let too_many = [r#"{"text": "a"}"#; crate::LINK_LABELS_MAX + 1].join(", ");
         let printed = [
             "CI failing\n".to_owned(),
             line(3, ""),
             line(1, &format!(r#", "name": "{long}""#)),
             line(1, r#", "labels": [{"text": "a", "tone": "red"}]"#),
-            line(1, &format!(r#", "labels": [{six}]"#)),
+            line(1, &format!(r#", "labels": [{too_many}]"#)),
             line(2, r#", "labels": [{"text": "merged"}]"#),
             line(1, r#", "labels": [{"text": "cut sho"#).replace("}\n", ""),
         ];

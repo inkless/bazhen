@@ -160,6 +160,26 @@ fn a_pull_request_keeps_its_name_and_each_label_that_isnt_the_scripts() -> Res<(
 }
 
 #[test]
+fn one_with_as_many_labels_as_a_link_can_have_loses_the_last_for_how_it_stands() -> Res<()> {
+    let github = GitHub::new()?;
+    github.has(7, &json!({"state": "MERGED"}))?;
+    let mut link = pull(7);
+    link["labels"] = (1..=10)
+        .map(|n| json!({"text": format!("p{n}"), "tone": "neutral"}))
+        .collect();
+    let read = lines(&github.run(&[link])?)?;
+    let labels = read.first().and_then(|line| line["labels"].as_array());
+    let texts: Vec<_> = labels.into_iter().flatten().map(|l| &l["text"]).collect();
+    assert_eq!(
+        texts,
+        [
+            "merged", "p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8", "p9"
+        ]
+    );
+    Ok(())
+}
+
+#[test]
 fn asks_of_pull_requests_alone_and_one_it_cant_read_fails_the_run_but_not_the_others() -> Res<()> {
     let github = GitHub::new()?;
     github.has(8, &json!({}))?;

@@ -41,6 +41,9 @@ pub(crate) const LAST_ON: &str = "SELECT a.agent_session_id AS agent,
     ORDER BY standing, CASE standing WHEN 0 THEN a.created_event_id END, a.updated_event_id DESC
     LIMIT 1";
 
+/// The order of links everywhere: the one last added, or given another name or other labels, first.
+pub(crate) const LAST_CHANGED_FIRST: &str = "updated_event_id DESC, created_event_id DESC, id";
+
 /// A row of `task_links` as the protocol's [`Link`], in JSON.
 pub(crate) const LINK: &str = "json_patch(
     json_object('id', id, 'address', address, 'name', name, 'labels', json(labels)),
@@ -359,10 +362,10 @@ fn finisher(by: &str) -> serde_json::Result<Finisher> {
     })
 }
 
-/// The links on the task `id`, in the order they were added.
+/// The links on the task `id`, as [`LAST_CHANGED_FIRST`] has them.
 fn links(db: &Gated<'_>, id: &str) -> Result<Vec<Link>, TaskReadError> {
     let read: Vec<String> = db.query_map(
-        &format!("SELECT {LINK} FROM task_links WHERE task_id = ? ORDER BY created_event_id"),
+        &format!("SELECT {LINK} FROM task_links WHERE task_id = ? ORDER BY {LAST_CHANGED_FIRST}"),
         [id],
         |row| row.get(0),
     )?;

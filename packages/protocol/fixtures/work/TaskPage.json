@@ -4,6 +4,7 @@
     "parsed": {
       "fields": {
         "holderCount": 1,
+        "linkCount": 4,
         "noteCount": 2,
         "openBelowCount": 2,
         "pastCount": 6,
@@ -236,6 +237,7 @@
     "wire": {
       "fields": {
         "holderCount": 1,
+        "linkCount": 4,
         "noteCount": 2,
         "openBelowCount": 2,
         "pastCount": 6,
@@ -471,6 +473,7 @@
     "parsed": {
       "fields": {
         "holderCount": 0,
+        "linkCount": 0,
         "noteCount": 0,
         "openBelowCount": 0,
         "pastCount": 0,
@@ -514,6 +517,7 @@
     "wire": {
       "fields": {
         "holderCount": 0,
+        "linkCount": 0,
         "noteCount": 0,
         "openBelowCount": 0,
         "pastCount": 0,
@@ -560,6 +564,7 @@
     "parsed": {
       "fields": {
         "holderCount": 0,
+        "linkCount": 0,
         "noteCount": 0,
         "openBelowCount": 0,
         "pastCount": 0,
@@ -601,6 +606,7 @@
     "wire": {
       "fields": {
         "holderCount": 0,
+        "linkCount": 0,
         "noteCount": 0,
         "openBelowCount": 0,
         "pastCount": 0,
@@ -645,6 +651,7 @@
     "parsed": {
       "fields": {
         "holderCount": 0,
+        "linkCount": 0,
         "noteCount": 0,
         "openBelowCount": 0,
         "pastCount": 0,
@@ -686,6 +693,7 @@
     "wire": {
       "fields": {
         "holderCount": 0,
+        "linkCount": 0,
         "noteCount": 0,
         "openBelowCount": 0,
         "pastCount": 0,
@@ -730,6 +738,7 @@
     "parsed": {
       "fields": {
         "holderCount": 0,
+        "linkCount": 0,
         "noteCount": 0,
         "openBelowCount": 0,
         "pastCount": 0,
@@ -773,6 +782,7 @@
     "wire": {
       "fields": {
         "holderCount": 0,
+        "linkCount": 0,
         "noteCount": 0,
         "openBelowCount": 0,
         "pastCount": 0,
@@ -819,6 +829,7 @@
     "parsed": {
       "fields": {
         "holderCount": 1,
+        "linkCount": 4,
         "noteCount": 2,
         "openBelowCount": 2,
         "pastCount": 6,
@@ -1056,6 +1067,7 @@
           ]
         },
         "holderCount": 1,
+        "linkCount": 4,
         "noteCount": 2,
         "openBelowCount": 2,
         "pastCount": 6,
@@ -1446,6 +1458,7 @@
     "parsed": {
       "fields": {
         "holderCount": 0,
+        "linkCount": 0,
         "noteCount": 0,
         "openBelowCount": 0,
         "pastCount": 0,
@@ -1499,6 +1512,7 @@
           ]
         },
         "holderCount": 0,
+        "linkCount": 0,
         "noteCount": 0,
         "openBelowCount": 0,
         "pastCount": 0,

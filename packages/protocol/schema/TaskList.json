@@ -115,7 +115,7 @@
                       ],
                       "type": "object"
                     },
-                    "maxItems": 3,
+                    "maxItems": 5,
                     "type": "array"
                   },
                   "parentShortId": {
@@ -251,7 +251,7 @@
                       ],
                       "type": "object"
                     },
-                    "maxItems": 3,
+                    "maxItems": 5,
                     "type": "array"
                   },
                   "parentShortId": {
@@ -427,7 +427,7 @@
                       ],
                       "type": "object"
                     },
-                    "maxItems": 3,
+                    "maxItems": 5,
                     "type": "array"
                   },
                   "parentShortId": {
@@ -599,7 +599,7 @@
                       ],
                       "type": "object"
                     },
-                    "maxItems": 3,
+                    "maxItems": 5,
                     "type": "array"
                   },
                   "outcome": {

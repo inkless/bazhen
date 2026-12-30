@@ -76,7 +76,7 @@ fn changes_only_what_is_given_of_a_link_under_one_id_and_takes_it_off() {
         not_read_since: None,
     };
     let plain = Link {
-        id: seen[1][1].id.clone(),
+        id: seen[1][0].id.clone(),
         address: OTHER.to_owned(),
         name: None,
         labels: Vec::new(),
@@ -99,12 +99,39 @@ fn changes_only_what_is_given_of_a_link_under_one_id_and_takes_it_off() {
         seen,
         [
             vec![failing.clone()],
-            vec![failing, plain.clone()],
+            vec![plain.clone(), failing],
             vec![merged, plain.clone()],
             vec![named, plain.clone()],
             vec![bare, plain.clone()],
             vec![plain],
         ]
+    );
+}
+
+/// The address of each of `task`'s links, in order.
+fn addresses(f: &Fixture, task: &str) -> Vec<String> {
+    let links = f.detail(task).links.into_iter();
+    links.map(|link| link.address).collect()
+}
+
+#[test]
+fn has_the_link_last_added_or_changed_first_and_moves_none_that_is_said_the_same_of() {
+    let f = fixture();
+    let task = made(&f, "a", "b");
+    says(&f, &task, "1", PULL, "CI running");
+    says(&f, &task, "2", OTHER, "draft");
+    let added = addresses(&f, &task);
+    says(&f, &task, "3", PULL, "CI running");
+    let repeated = addresses(&f, &task);
+    says(&f, &task, "4", PULL, "CI failing");
+    let labelled = addresses(&f, &task);
+    let body = json!({ "address": OTHER, "name": "#432" });
+    assert_eq!(link_as(&f, None, &task, "5", &body).0, 200);
+    let newest = [OTHER, PULL].map(str::to_owned);
+    let oldest = [PULL, OTHER].map(str::to_owned);
+    assert_eq!(
+        [added, repeated, labelled, addresses(&f, &task)],
+        [newest.clone(), newest.clone(), oldest, newest]
     );
 }
 
@@ -193,7 +220,7 @@ fn refuses_a_link_a_task_cant_have_and_records_nothing() {
         (answers, events(&f)),
         (
             vec![
-                (409, "a task has 10 links at most".to_owned()),
+                (409, "a task has 50 links at most".to_owned()),
                 (409, none),
                 (404, format!("no task {unknown}")),
                 (
@@ -245,7 +272,7 @@ fn takes_a_link_as_long_as_it_may_be_and_refuses_what_could_disguise_its_line() 
         asked(&|r| r.address = address(LINK_ADDRESS_MAX_CHARS)),
         asked(&|r| r.address = "http://localhost:8080".to_owned()),
         asked(&|r| r.name = Some("é".repeat(40))),
-        asked(&|r| r.labels = labels(5, &"é".repeat(40))),
+        asked(&|r| r.labels = labels(10, &"é".repeat(40))),
         asked(&|r| r.remove = Some(true)),
     ];
     let refused = [
@@ -261,7 +288,7 @@ fn takes_a_link_as_long_as_it_may_be_and_refuses_what_could_disguise_its_line() 
         asked(&|r| r.name = Some("a\nb".to_owned())),
         asked(&|r| r.labels = labels(1, &"é".repeat(41))),
         asked(&|r| r.labels = labels(1, "a\u{202e}b")),
-        asked(&|r| r.labels = labels(6, "a")),
+        asked(&|r| r.labels = labels(11, "a")),
         asked(&|r| r.idempotency_key = String::new()),
         asked(&|r| {
             r.remove = Some(true);

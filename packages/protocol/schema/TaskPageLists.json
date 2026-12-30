@@ -97,7 +97,7 @@
         ],
         "type": "object"
       },
-      "maxItems": 10,
+      "maxItems": 50,
       "type": "array"
     },
     "notes": {

@@ -31,7 +31,7 @@ says=$(
     else "ready to merge" end) as $text
   | [$link.labels[]? | select(.text | in($tones) | not)] as $others
   | { id: $link.id, name: ($link.name // "#\(.number)"),
-      labels: ([{ $text, tone: $tones[$text] }] + $others)[:5] }
+      labels: ([{ $text, tone: $tones[$text] }] + $others)[:10] }
 END
 )
 
