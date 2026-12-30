@@ -7,7 +7,7 @@ xtask-builds = { max-threads = 4 }
 chaos = { max-threads = 1 }
 make-dev = { max-threads = 1 }
 computers = { max-threads = 1 }
-port-7900 = { max-threads = 1 }
+port-6226 = { max-threads = 1 }
 
 [[profile.default.overrides]]
 filter = "binary_id(bazhen-xtask::wrapper)"
@@ -28,17 +28,18 @@ test-group = "xtask-builds"
 filter = "binary_id(bazhen-stand-in-daemon::chaos)"
 test-group = "chaos"
 
-# Each test in crates/bazhen-daemon-bin/tests/api/port.rs holds port 7900 itself, or has a daemon
+# Each test in crates/bazhen-daemon-bin/tests/api/port.rs holds port 6226 itself, or has a daemon
 # serve on it, so they run one at a time.
 [[profile.default.overrides]]
 filter = "binary_id(bazhen-daemon-bin::api) & test(/^port::/)"
-test-group = "port-7900"
+test-group = "port-6226"
 
 # crates/bazhen-capped/tests/namespace.rs runs capped in PID namespaces of its own, which only CI's
 # Linux runner makes (`make test-capped-namespace`). crates/bazhen-host-guard/tests/containment.rs
 # starts holders in scopes of a systemd user manager that lingering keeps running, which only CI's
 # containment job gives (`make test-containment`), as does crates/bazhen-capped/tests/scope.rs, which
-# runs capped in scopes of its own there. crates/bazhen-daemon-bin/tests/make_dev.rs runs the
+# runs capped in scopes of its own there, and crates/bazhen-daemon-bin/tests/service.rs, which has that
+# manager start Bazhen. crates/bazhen-daemon-bin/tests/make_dev.rs runs the
 # release daemon, which only `make test-make-dev` builds before it runs them.
 # crates/bazhen/tests/opencode and crates/bazhen-daemon-bin/tests/api/opencode.rs run the real
 # opencode, which only `make test-opencode` installs.
@@ -48,7 +49,7 @@ test-group = "port-7900"
 # crates/bazhen-daemon-bin/tests/api/page.rs runs a daemon that carries its page, which only
 # tests/page/owned-by-root.sh builds. Every other run leaves these out, and each one's profile runs it alone.
 [profile.default]
-default-filter = "not (binary_id(bazhen-capped::namespace) | binary_id(bazhen-capped::scope) | binary_id(bazhen-host-guard::containment) | binary_id(bazhen-daemon-bin::make_dev) | binary_id(bazhen::opencode) | (binary_id(bazhen-daemon-bin::api) & test(/^(computers|fleet|opencode|page)::/)))"
+default-filter = "not (binary_id(bazhen-capped::namespace) | binary_id(bazhen-capped::scope) | binary_id(bazhen-host-guard::containment) | binary_id(bazhen-daemon-bin::make_dev) | binary_id(bazhen-daemon-bin::service) | binary_id(bazhen::opencode) | (binary_id(bazhen-daemon-bin::api) & test(/^(computers|fleet|opencode|page)::/)))"
 
 # Each test's time, which CI keeps from every leg, to read what a slice's tests took.
 [profile.default.junit]
@@ -58,7 +59,13 @@ path = "junit.xml"
 default-filter = "binary_id(bazhen-capped::namespace)"
 
 [profile.containment]
-default-filter = "binary_id(bazhen-host-guard::containment) | binary_id(bazhen-capped::scope)"
+default-filter = "binary_id(bazhen-host-guard::containment) | binary_id(bazhen-capped::scope) | binary_id(bazhen-daemon-bin::service)"
+
+# The service's test takes the memory controller from every terminal's slice for a while, on the one
+# user manager all of these share: a terminal another test starts then has no cap. So it runs alone.
+[[profile.containment.overrides]]
+filter = "binary_id(bazhen-daemon-bin::service)"
+threads-required = "num-test-threads"
 
 # Each make_dev test runs make dev, which builds the daemon, CLI and holder into the one target
 # and starts a vite: three at once wait on one another's builds, so they run one at a time. A

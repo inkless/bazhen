@@ -46,6 +46,24 @@ impl Out {
         }
     }
 
+    /// Asks `question` on stdout and waits for a line on stdin: whether it is a yes, as an empty one
+    /// is. An input that ends, and any other word, is a no.
+    pub(crate) fn is_yes(&mut self, question: &str) -> bool {
+        let mut stdout = io::stdout().lock();
+        if write!(stdout, "{question}")
+            .and_then(|()| stdout.flush())
+            .is_err()
+        {
+            self.closed = true;
+            return false;
+        }
+        drop(stdout);
+        let mut answer = String::new();
+        let read = io::stdin().read_line(&mut answer);
+        read.is_ok_and(|read| read > 0)
+            && matches!(answer.trim().to_lowercase().as_str(), "" | "y" | "yes")
+    }
+
     /// Whether stdout was found closed: no one reads what is printed now.
     pub(crate) fn closed(&self) -> bool {
         self.closed

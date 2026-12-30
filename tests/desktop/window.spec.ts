@@ -630,7 +630,7 @@ test("says when Bazhen isn't running, and opens it once it is", async ({ desktop
 });
 
 test("opens nothing that answers on Bazhen's usual port but isn't it", async ({ desktop }) => {
-  const other = await serve({ port: 7900 });
+  const other = await serve({ port: 6226 });
   const { page } = await desktop.launch();
   await expect(page.getByRole("heading", { name: ABSENT })).toBeVisible();
   // Time for the app to look twice more.

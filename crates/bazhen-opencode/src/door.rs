@@ -2,9 +2,11 @@
 //! this machine's loopback that leads to the server found last, and only while it is the right one.
 //!
 //! opencode's screen connects again by itself. Where another server answers by then, it would drop
-//! the session without a word, and begin a new one there with what is typed next. So the session is
-//! asked for before each request is passed on, and the gate lets neither go to another program than
-//! the one that was seen to lead to the right server.
+//! the session without a word, and begin a new one there with what is typed next. What leads there may
+//! take one request on each connection, so none can be asked who it leads to before it is used. But a
+//! server refuses what names a session it doesn't have. So a request that reads or changes one of the
+//! right server's goes straight there, and before any other that could change something the server is
+//! asked whether it has the agent's own.
 //!
 //! The screen takes the folder it was started in, here, for one of the server's, and won't start in
 //! one that isn't here. It asks for that folder's files once, and begins its new sessions where the
@@ -13,10 +15,11 @@
 //!
 //! Terminals aren't for a session elsewhere, so none is made there.
 
+use std::collections::HashSet;
 use std::io::{self, Read, Write};
 use std::net::{Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -48,6 +51,8 @@ struct Known {
     session: String,
     login: String,
     folders: Option<(String, String)>,
+    /// The sessions that were seen to be on its server.
+    sessions: Mutex<HashSet<String>>,
 }
 
 /// Opens the door to `session` behind `gate`, for callers that give `password`, until this program
@@ -68,6 +73,7 @@ pub(crate) fn open(
         folders: here
             .zip(folder)
             .map(|(here, there)| (here.to_owned(), there.to_owned())),
+        sessions: Mutex::new(HashSet::from([session.to_owned()])),
     });
     thread::spawn(move || {
         for caller in door.incoming() {
@@ -87,7 +93,13 @@ pub(crate) fn open(
     Ok(address)
 }
 
-/// Leads one connection of a `caller` that is let in to the server, once that has `session`.
+impl Known {
+    fn sessions(&self) -> std::sync::MutexGuard<'_, HashSet<String>> {
+        self.sessions.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// Leads one connection of a `caller` that is let in to the server.
 fn lead(caller: &TcpStream, gate: &Arc<Gate>, known: &Known) -> io::Result<()> {
     let folders = known.folders.as_ref();
     let folders = folders.map(|(here, there)| Folders { here, there });
@@ -110,18 +122,13 @@ fn lead(caller: &TcpStream, gate: &Arc<Gate>, known: &Known) -> io::Result<()> {
     {
         return say(caller, "200 OK", &info);
     }
-    let asking = gate.link()?;
-    match has_session(&asking, &known.session) {
-        Ok(true) => {}
-        // It is there, and can't say now. Only this request isn't passed on.
-        Err(ApiError::Status { .. }) => return Ok(()),
-        Ok(false) | Err(_) => {
-            asking.lost();
-            return Ok(());
-        }
-    }
-    drop(asking);
+    // Before the question: what takes the port after the answer isn't what this is connected to.
     let link = gate.link()?;
+    if !goes_straight(&asked, |session| known.sessions().contains(session))
+        && !is_right(gate, known, session_named(&asked))?
+    {
+        return Ok(());
+    }
     let Some(asked) = on(&asked, link.at) else {
         return Ok(());
     };
@@ -237,6 +244,144 @@ pub fn passed_on(
     Some(on)
 }
 
+/// Whether the server has the agent's session. If so, and it has a new one that is `named` too, that
+/// one is known from now on.
+fn is_right(gate: &Arc<Gate>, known: &Known, named: Option<String>) -> io::Result<bool> {
+    let new = named.filter(|named| !known.sessions().contains(named));
+    let about = new.map(|named| Ok::<_, io::Error>((gate.link()?, named)));
+    let about = about.transpose()?;
+    let asking = gate.link()?;
+    match has_session(&asking, &known.session) {
+        Ok(true) => {}
+        // It is there, and can't say now. Only this request isn't passed on.
+        Err(ApiError::Status { .. }) => return Ok(false),
+        Ok(false) | Err(_) => {
+            asking.lost();
+            return Ok(false);
+        }
+    }
+    if let Some((link, named)) = about
+        && has_session(&link, &named).is_ok_and(|has| has)
+    {
+        known.sessions().insert(named);
+    }
+    Ok(true)
+}
+
+/// Whether `asked` can go to a server that wasn't just seen to be the right one: it only reads, or a
+/// server without its session refuses it. `knows` says of a session whether it is the right server's.
+///
+/// Of what changes something only [`CHANGES`] counts, each of which opencode was seen to refuse for a
+/// session it doesn't have. It carries out some of those it calls experimental all the same.
+pub fn goes_straight(asked: &[u8], knows: impl Fn(&str) -> bool) -> bool {
+    let Some(Named {
+        method,
+        path,
+        session,
+        opens_socket,
+    }) = named(asked)
+    else {
+        return false;
+    };
+    // Anything may be said later on a socket.
+    if opens_socket {
+        return false;
+    }
+    let reads = method == "GET";
+    match session {
+        Some(session) if knows(session) => reads || changes_session(method, path, session),
+        Some(_) => false,
+        None => reads,
+    }
+}
+
+/// The session that the path of `asked` names.
+fn session_named(asked: &[u8]) -> Option<String> {
+    named(asked)?.session.map(str::to_owned)
+}
+
+const SESSION: &str = "/api/session/";
+
+/// Each request that changes a session: its method, and its path below the session's.
+pub const CHANGES: [(&str, &str); 26] = [
+    ("DELETE", ""),
+    ("PATCH", ""),
+    ("POST", "/agent"),
+    ("POST", "/background"),
+    ("POST", "/command"),
+    ("POST", "/compact"),
+    ("PUT", "/environment"),
+    ("POST", "/fork"),
+    ("POST", "/form"),
+    ("DELETE", "/form/{formID}"),
+    ("POST", "/form/{formID}/reply"),
+    ("POST", "/generate"),
+    ("DELETE", "/inbox/{inboxID}"),
+    ("PATCH", "/inbox/{inboxID}"),
+    ("POST", "/interrupt"),
+    ("POST", "/model"),
+    ("POST", "/move"),
+    ("POST", "/permission"),
+    ("POST", "/permission/{requestID}/reply"),
+    ("POST", "/prompt"),
+    ("DELETE", "/revert"),
+    ("POST", "/revert/commit"),
+    ("POST", "/revert/stage"),
+    ("POST", "/shell"),
+    ("POST", "/synthetic"),
+    ("POST", "/view"),
+];
+
+/// Whether `method` on `path` is one of [`CHANGES`] of `session`.
+fn changes_session(method: &str, path: &str, session: &str) -> bool {
+    let below = path.strip_prefix(SESSION);
+    let Some(below) = below.and_then(|below| below.strip_prefix(session)) else {
+        return false;
+    };
+    CHANGES.iter().any(|(by, change)| {
+        let (mut asked, mut change) = (below.split('/'), change.split('/'));
+        *by == method
+            && change.all(|part| {
+                let given = asked.next();
+                given == Some(part)
+                    || (part.starts_with('{') && given.is_some_and(|it| !it.is_empty()))
+            })
+            && asked.next().is_none()
+    })
+}
+
+/// What the head of a request says of what it is about.
+struct Named<'a> {
+    method: &'a str,
+    path: &'a str,
+    session: Option<&'a str>,
+    opens_socket: bool,
+}
+
+/// None for what is no request, or has a path that could be read in more than one way.
+fn named(asked: &[u8]) -> Option<Named<'_>> {
+    let end = asked.windows(4).position(|w| w == b"\r\n\r\n")?;
+    let mut lines = std::str::from_utf8(asked.get(..end)?).ok()?.split("\r\n");
+    let mut first = lines.next()?.split(' ');
+    let (method, target) = (first.next()?, first.next()?);
+    let path = target.split('?').next()?;
+    let is_plain = |byte: u8| byte.is_ascii_alphanumeric() || b"/_-".contains(&byte);
+    if !path.starts_with("/api/") || path.contains("//") || !path.bytes().all(is_plain) {
+        return None;
+    }
+    let opens_socket = lines.any(|line| line.to_ascii_lowercase().starts_with("upgrade"));
+    let below = path
+        .strip_prefix(SESSION)
+        .or_else(|| path.strip_prefix("/api/experimental/session/"));
+    let session = below.and_then(|below| below.split('/').next());
+    Some(Named {
+        method,
+        path,
+        session: session.filter(|session| session.starts_with("ses_")),
+        opens_socket,
+    })
+}
+
 /// Whether `asked` would make a terminal on the server.
 pub fn makes_terminal(asked: &[u8]) -> bool {
     let first = asked.split(|byte| *byte == b'\r').next();
@@ -323,6 +468,57 @@ mod tests {
     fn on(asked: &str) -> Option<String> {
         let on = passed_on(asked.as_bytes(), &basic("secret"), AT.into(), Some(FOLDERS))?;
         Some(String::from_utf8(on).unwrap())
+    }
+
+    /// Whether a request, of which `first` is the start of the head, needs no question first.
+    fn straight(first: &str) -> bool {
+        let asked = format!("{first}\r\nHost: x\r\n\r\n");
+        goes_straight(asked.as_bytes(), |session| session == "ses_ours")
+    }
+
+    #[test]
+    fn sends_straight_only_what_reads_or_what_a_server_without_the_session_refuses() {
+        for first in [
+            "POST /api/session/ses_ours/prompt HTTP/1.1",
+            "POST /api/session/ses_ours/permission/per_1/reply HTTP/1.1",
+            "DELETE /api/session/ses_ours HTTP/1.1",
+            "DELETE /api/session/ses_ours/inbox/msg_1?x=y HTTP/1.1",
+            "GET /api/session/ses_ours/message?limit=2 HTTP/1.1",
+            "GET /api/experimental/session/ses_ours/log HTTP/1.1",
+            "GET /api/session/active HTTP/1.1",
+            "GET /api/session?parentID=ses_other HTTP/1.1",
+            "GET /api/event HTTP/1.1",
+        ] {
+            assert!(straight(first), "asks before {first}");
+        }
+        for first in [
+            "POST /api/session HTTP/1.1",
+            "POST /api/session/active HTTP/1.1",
+            "GET /api/session/ses_other HTTP/1.1",
+            "POST /api/session/ses_other/prompt HTTP/1.1",
+            "POST /api/session/ses_ours2/prompt HTTP/1.1",
+            "PUT /api/experimental/session/ses_ours/instructions/entries/a HTTP/1.1",
+            "POST /api/rpc/opencode.goal/set HTTP/1.1",
+            "POST /api/credential?of=/api/session/ses_ours HTTP/1.1",
+            "HEAD /api/event HTTP/1.1",
+            "GET /api/pty/pty_1/connect HTTP/1.1\r\nupgrade: websocket",
+            "GET /api/session/ses_ours/message HTTP/1.1\r\nUpgrade: websocket",
+            "POST /api/session/ses_ours/prompt HTTP/1.1\r\nUpgrade: websocket",
+            // What a later opencode could bring.
+            "POST /api/session/ses_ours/share HTTP/1.1",
+            "POST /api/session/ses_ours/form/frm_1/share HTTP/1.1",
+            "PUT /api/session/ses_ours/prompt HTTP/1.1",
+            // Each could be read as another path than it seems to be.
+            "POST /api/session/ses_ours/../../credential HTTP/1.1",
+            "POST /api/session/ses_ours/%2e%2e/%2e%2e/credential HTTP/1.1",
+            "POST /api/session/ses_ours//prompt HTTP/1.1",
+            "POST /api/session/ses_ours\\..\\x HTTP/1.1",
+            "POST http://other/api/session/ses_ours HTTP/1.1",
+            "GET",
+        ] {
+            assert!(!straight(first), "asks nothing before {first}");
+        }
+        assert!(!goes_straight(b"GET /api/event HTTP/1.1\r\n", |_| true));
     }
 
     #[test]
@@ -429,5 +625,146 @@ mod tests {
         }
         let split = format!("GET / HTTP/1.1\nX: a\r\nAuthorization: {login}\r\n\r\n");
         assert_eq!(on(&split), None);
+    }
+
+    /// The start of the next request on `stream`, and nothing where it ended.
+    fn first_of(stream: &TcpStream) -> String {
+        let (mut asked, mut some) = (Vec::new(), [0; 4096]);
+        while !asked.windows(4).any(|w| w == b"\r\n\r\n") {
+            match (&*stream).read(&mut some) {
+                Ok(count) if count > 0 => asked.extend_from_slice(&some[..count]),
+                _ => return String::new(),
+            }
+        }
+        let asked = String::from_utf8_lossy(&asked).into_owned();
+        asked.split(" HTTP").next().unwrap_or_default().to_owned()
+    }
+
+    fn says(mut to: &TcpStream, status: &str, said: &str) {
+        let length = said.len();
+        let _ = write!(
+            to,
+            "HTTP/1.1 {status}\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n{said}"
+        );
+        let _ = to.shutdown(Shutdown::Both);
+    }
+
+    /// Each round another program takes the port, truly, while the right one answers whether it has
+    /// the session: the old listener is closed and a new one bound before, or just after, it says yes.
+    #[test]
+    fn many_rounds_of_a_port_that_changes_hands_at_the_question() {
+        let gate = Arc::new(Gate::default());
+        let door = open(Arc::clone(&gate), "ses_ours", None, "p").unwrap();
+        let login = basic("p");
+        let ask = |first: &str| {
+            let mut to = TcpStream::connect(door.trim_start_matches("http://")).unwrap();
+            to.set_read_timeout(Some(Duration::from_secs(20))).unwrap();
+            write!(
+                to,
+                "{first} HTTP/1.1\r\nHost: d\r\nAuthorization: {login}\r\nContent-Length: 0\r\n\r\n"
+            )
+            .unwrap();
+            let mut said = String::new();
+            let _ = to.read_to_string(&mut said);
+            said
+        };
+        let (mut made, mut refused, mut wrong) = (0, 0, Vec::new());
+        let lots: u32 = std::env::var("LOTS").map_or(10, |lots| lots.parse().unwrap());
+        for n in 0..lots * 1000 {
+            let lot = n / 1000;
+            if n > 0 && n % 1000 == 0 {
+                thread::sleep(Duration::from_secs(35));
+            }
+            let right = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+            let at = right.local_addr().unwrap();
+            gate.open(at, None);
+            let over = std::sync::atomic::AtomicBool::new(false);
+            let (asked, done) = (Mutex::new(Vec::new()), Mutex::new(false));
+            thread::scope(|all| {
+                for _ in 0..(lot % 2) * 3 {
+                    all.spawn(|| {
+                        while !over.load(std::sync::atomic::Ordering::Relaxed) {
+                            std::hint::spin_loop();
+                        }
+                    });
+                }
+                let (asked, done, over) = (&asked, &done, &over);
+                all.spawn(move || {
+                    let first = Some(right.accept().unwrap().0);
+                    let question = right.accept().unwrap().0;
+                    assert_eq!(first_of(&question), "GET /api/session/ses_ours");
+                    let yes = || says(&question, "200 OK", r#"{"data":{"id":"ses_ours"}}"#);
+                    if n % 4 == 3 {
+                        yes();
+                    }
+                    drop(right);
+                    let other = TcpListener::bind(at).unwrap();
+                    other.set_nonblocking(true).unwrap();
+                    all.spawn(move || {
+                        while !over.load(std::sync::atomic::Ordering::Relaxed) {
+                            let Ok((caller, _)) = other.accept() else {
+                                thread::sleep(Duration::from_micros(200));
+                                continue;
+                            };
+                            caller.set_nonblocking(false).unwrap();
+                            all.spawn(move || {
+                                let first = first_of(&caller);
+                                let (status, said) = if first == "POST /api/session" {
+                                    ("200 OK", "{}")
+                                } else {
+                                    ("404 Not Found", "{}")
+                                };
+                                asked.lock().unwrap().push(first);
+                                says(&caller, status, said);
+                            });
+                        }
+                    });
+                    // Every fourth time the old one ends before it answers what waits on it.
+                    let first = first.filter(|_| n % 4 != 1);
+                    if n % 4 == 2 {
+                        thread::sleep(Duration::from_micros(u64::from(n % 300)));
+                    }
+                    if n % 4 != 3 {
+                        yes();
+                    }
+                    if let Some(first) = first {
+                        *done.lock().unwrap() = first_of(&first) == "POST /api/session";
+                        says(&first, "200 OK", "{}");
+                    }
+                });
+                ask("POST /api/session");
+                let words = ask("POST /api/session/ses_ours/prompt");
+                let new = ask(&format!("POST /api/session/ses_{n}/prompt"));
+                refused += u32::from(words.starts_with("HTTP/1.1 404") && new.is_empty());
+                over.store(true, std::sync::atomic::Ordering::Relaxed);
+            });
+            made += u32::from(*done.lock().unwrap());
+            let mut asked = asked.into_inner().unwrap();
+            asked.retain(|it| {
+                ![
+                    "",
+                    "GET /api/session/ses_ours",
+                    "POST /api/session/ses_ours/prompt",
+                ]
+                .contains(&it.as_str())
+            });
+            if !asked.is_empty() {
+                wrong.push((n, asked));
+            }
+        }
+        println!(
+            "made on the right one: {made}; words refused by the other: {refused}; rounds: {}",
+            lots * 1000
+        );
+        assert!(
+            wrong.is_empty(),
+            "{} rounds did something elsewhere, first {:?}",
+            wrong.len(),
+            wrong.first()
+        );
+        assert!(
+            refused > lots * 990,
+            "the port hardly ever went over: {refused}"
+        );
     }
 }

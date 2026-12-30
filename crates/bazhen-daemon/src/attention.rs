@@ -43,10 +43,10 @@ use crate::agents::Agents;
 use crate::approver::Asking;
 use crate::callers::{Caller, caller_of};
 use crate::channel::rpc::Rpc;
-use crate::devices::whole;
 use crate::hooks::approvals::{Approvals, Begun, Entry, Responder, ServerHold};
 use crate::mail::{Queued, Sending, length, queue_written, refusal};
 use crate::routes::{PathId, Shared, fail, internal};
+use bazhen_protocol::text::whole;
 
 mod given;
 

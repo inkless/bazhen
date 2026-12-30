@@ -3,8 +3,8 @@ use std::net::TcpListener as Held;
 use super::*;
 use crate::testing::{TempDir, runtime};
 
-/// A home whose usual port and choices are free ones of this test's own, in place of 7900 and those
-/// from 7910 on.
+/// A home whose usual port and choices are free ones of this test's own, in place of 6226 and those
+/// from 6229 on.
 struct Home {
     dir: TempDir,
     usual: u16,
@@ -79,11 +79,18 @@ fn hold(port: u16) -> Held {
     Held::bind((LOOPBACK, port)).unwrap()
 }
 
+fn why_in_use() -> String {
+    std::io::Error::from(rustix::io::Errno::ADDRINUSE).to_string()
+}
+
 fn in_use(port: u16) -> NoPort {
-    NoPort::Untaken {
-        port,
-        why: std::io::Error::from(rustix::io::Errno::ADDRINUSE).to_string(),
-    }
+    let why = why_in_use();
+    NoPort::Untaken { port, why }
+}
+
+fn usual_in_use(port: u16) -> NoPort {
+    let why = why_in_use();
+    NoPort::UsualUntaken { port, why }
 }
 
 #[test]
@@ -113,7 +120,7 @@ fn a_first_start_with_every_choice_in_use_refuses_for_the_usual_port_and_keeps_n
     let home = Home::new("port-none-free");
     let _held: Vec<_> = home.choices.clone().map(hold).collect();
     let _usual = hold(home.usual);
-    assert_eq!(home.take(), Err(in_use(home.usual)));
+    assert_eq!(home.take(), Err(usual_in_use(home.usual)));
     assert_eq!(home.kept(), None);
 }
 
@@ -129,7 +136,7 @@ fn a_bazhen_that_served_before_and_kept_no_port_refuses_while_the_usual_one_is_i
     let home = Home::new("port-old");
     home.served();
     let held = hold(home.usual);
-    assert_eq!(home.take(), Err(in_use(home.usual)));
+    assert_eq!(home.take(), Err(usual_in_use(home.usual)));
     assert_eq!(home.kept(), None);
     drop(held);
     assert_eq!(home.take(), Ok(home.usual));
@@ -159,6 +166,22 @@ fn a_kept_port_in_use_refuses_naming_it_and_where_it_is_kept() {
     assert!(said.starts_with(&begins), "{said}");
     assert!(said.contains(&*home.file().to_string_lossy()), "{said}");
     assert_eq!(home.kept(), Some(format!("{port}\n")));
+}
+
+#[test]
+fn the_usual_port_in_use_refuses_saying_how_to_name_another_and_what_that_costs() {
+    let home = Home::new("port-usual-held");
+    home.served();
+    let port = home.usual;
+    let _held = hold(port);
+    let said = home.take().unwrap_err().to_string();
+    let says = format!(
+        "bazhen can't listen on http://127.0.0.1:{port}: {}. Bazhen uses this port unless another is \
+         named: stop what uses it, or set daemon.port in config.toml. Each browser pairs again at a \
+         new address.",
+        why_in_use()
+    );
+    assert_eq!(said, says);
 }
 
 #[test]
@@ -239,8 +262,9 @@ fn two_first_starts_at_once_on_homes_of_their_own_get_a_port_each() {
 
 #[test]
 fn reads_a_choice_from_no_line_but_one_the_daemon_could_have_written() {
-    let chosen = Chosen(7910);
-    let outside = Chosen(7900);
+    let chosen = Chosen(6229);
+    // The gallery's.
+    let outside = Chosen(6228);
     let log = |last: &str| format!("bazhen: starting: x\n{last}\nbazhen: starting: y\n");
     assert_eq!(
         [
@@ -251,5 +275,16 @@ fn reads_a_choice_from_no_line_but_one_the_daemon_could_have_written() {
         ]
         .map(|line| Chosen::last_in(&log(&line))),
         [Some(chosen), None, None, None]
+    );
+}
+
+#[test]
+fn logs_the_port_it_chose_as_a_start_of_the_service_looks_for_it() {
+    let chosen = Chosen(7901);
+    assert_eq!(
+        chosen
+            .logged()
+            .strip_prefix(bazhen_service::hand_over::CHOSE_PORT),
+        Some(chosen.text().as_str())
     );
 }

@@ -418,6 +418,7 @@ fn owned(done: Result<bool, ShellError>) -> Response {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::shells::Asked as _;
 
     #[test]
     fn takes_a_name_trimmed_and_refuses_one_a_client_couldnt_show() {
@@ -676,7 +677,7 @@ mod tests {
 
     #[test]
     fn takes_a_shell_s_reports_over_the_socket_by_its_own_token_held_to_their_bounds() {
-        use crate::shells::tests::{integration, setup_with};
+        use crate::testing::shells::{integration, setup_with};
         let h = setup_with(100, Some(integration()));
         let runtime = crate::testing::runtime();
         let id = runtime.block_on(h.open("o")).unwrap();
@@ -771,7 +772,7 @@ mod tests {
 
     #[test]
     fn refuses_a_field_past_its_bound_on_each_report() {
-        use crate::shells::tests::{integration, setup_with};
+        use crate::testing::shells::{integration, setup_with};
         let h = setup_with(100, Some(integration()));
         let runtime = crate::testing::runtime();
         let id = runtime.block_on(h.open("o")).unwrap();
@@ -866,7 +867,7 @@ mod tests {
     fn takes_a_report_at_its_bounds_with_every_character_escaped() {
         use std::fmt::Write as _;
 
-        use crate::shells::tests::{integration, setup_with};
+        use crate::testing::shells::{integration, setup_with};
         let h = setup_with(100, Some(integration()));
         let runtime = crate::testing::runtime();
         let id = runtime.block_on(h.open("o")).unwrap();
@@ -912,7 +913,7 @@ mod tests {
     /// identifies the caller in `spawn_blocking`, so a single poll of the router can't be known to
     /// have reached the keeper.
     fn hung_up_on<F, Fut>(
-        h: &crate::shells::tests::Harness,
+        h: &crate::testing::shells::Harness,
         route: F,
         body: impl FnOnce(&str) -> serde_json::Value,
     ) -> (String, String, String)
@@ -920,8 +921,7 @@ mod tests {
         F: FnOnce(State<Shared>, PathId, Result<Bytes, BytesRejection>) -> Fut,
         Fut: Future<Output = Response>,
     {
-        use crate::shells::reports::tests::waits;
-        use crate::shells::tests::Said;
+        use crate::testing::{Said, waits};
         let said = Said::default();
         let _logging = said.logging();
         let (id, token) = crate::testing::runtime().block_on(async {
@@ -971,7 +971,7 @@ mod tests {
 
     #[test]
     fn keeps_a_line_whose_hook_hung_up_while_the_store_was_held_and_says_so_once() {
-        use crate::shells::tests::{integration, setup_with};
+        use crate::testing::shells::{integration, setup_with};
         let h = setup_with(100, Some(integration()));
         let line = "cargo build --release";
         let (id, token, text) = hung_up_on(
@@ -993,7 +993,7 @@ mod tests {
 
     #[test]
     fn ends_a_prompt_whose_hook_hung_up_while_the_store_was_held_and_says_so_once() {
-        use crate::shells::tests::{integration, setup_with};
+        use crate::testing::shells::{integration, setup_with};
         let h = setup_with(100, Some(integration()));
         let (id, token, text) =
             hung_up_on(&h, prompt, |token| serde_json::json!({ "token": token }));
@@ -1010,7 +1010,7 @@ mod tests {
 
     #[test]
     fn ends_a_decline_whose_hook_hung_up_while_the_store_was_held_and_says_so_once() {
-        use crate::shells::tests::{integration, setup_with};
+        use crate::testing::shells::{integration, setup_with};
         let h = setup_with(100, Some(integration()));
         let (id, token, text) =
             hung_up_on(&h, decline, |token| serde_json::json!({ "token": token }));

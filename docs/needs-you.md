@@ -44,10 +44,16 @@ A model can answer these for you while you are away: see [The approver](approver
 An agent with several decisions for you can put them on a web page in the notebook and ask about that
 page. The card then lists what the page asks. **Open the page** shows it with your answers beside it:
 pick there, then Send. The card says how many are answered, and closes once all are, whichever agent you
-send them to. **Reply** answers all of it in your own words instead, and closes the card too.
+send them to. **Reply** answers all of it in your own words instead, and closes the card too. Where such
+a page is open in an agent's Details, **Answer in the notebook** under its name leads there as well.
 
 When one of the three asks several questions at once, they are one item: answer each, then Send. Where
 a question takes only the answers it offers, there is no box for your own words.
+
+⌘Enter on a Mac, iPad or iPhone, and Ctrl+Enter elsewhere, does what **Send** does, from the item, its
+answers and its box, and beside a page too. Enter alone starts a new line. In the box for a denial's
+reason it denies with what you wrote. It never presses **Allow**, **Dismiss** or a **Deny** without a
+reason.
 
 Some questions of theirs are answered in the terminal only. The list links to it, and shows the
 answers offered where it can read them:

@@ -137,6 +137,29 @@ impl Scene {
         Running::start_fed(args, &all, &self.dir, &self.calls)
     }
 
+    /// Starts `binary <args>` in `dir` with `env` alone, leaving it running.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn start_of(
+        &self,
+        binary: &Path,
+        args: &[&str],
+        env: &[(String, String)],
+    ) -> Res<Running> {
+        Running::start_of(binary, args, env, &self.dir, &self.calls, &[])
+    }
+
+    /// As `start_of`, with one terminal as the CLI's stdin and stdout.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn start_of_at_terminal(
+        &self,
+        binary: &Path,
+        args: &[&str],
+        env: &[(String, String)],
+    ) -> Res<Running> {
+        let both = [Terminal::Stdin, Terminal::Stdout];
+        Running::start_of(binary, args, env, &self.dir, &self.calls, &both)
+    }
+
     /// A daemon listening on the scene's socket again, after the first stopped, answering as
     /// `set` says from its first call.
     pub(crate) fn daemon_back(&mut self, set: impl FnOnce(&FakeDaemon) -> Res<()>) -> Res<()> {

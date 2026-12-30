@@ -328,16 +328,19 @@ export interface ListKeyRow {
     | "need.allow"
     | "need.deny"
     | "need.reply"
-    | "need.pick";
+    | "need.pick"
+    | "need.send";
   readonly label: string;
   readonly group: KeyGroup;
   readonly chords: readonly string[];
+  /** Its keys on Apple's platforms, in place of `chords`. */
+  readonly appleChords?: readonly string[];
 }
 
 /**
  * The page's own key outside a terminal (`page-keys.ts`), and the keys of Needs you's and Tasks'
- * lists (`screens/row-keys.ts`) and of a card in Needs you (`screens/needs-you/NeedRowView.tsx`),
- * which config.toml doesn't move. The fleet's list (`screens/fleet/line-keys.ts`) has keys too, for
+ * lists (`screens/row-keys.ts`), of a card in Needs you (`screens/needs-you/NeedRowView.tsx`) and
+ * what sends an answer there or beside a page (`screens/send-key.ts`), which config.toml doesn't move. The fleet's list (`screens/fleet/line-keys.ts`) has keys too, for
  * someone without a mouse, which the shortcut list leaves out.
  */
 export const LIST_KEY_TABLE: readonly ListKeyRow[] = [
@@ -353,6 +356,13 @@ export const LIST_KEY_TABLE: readonly ListKeyRow[] = [
   { id: "need.deny", label: "Deny", group: "In Needs you", chords: ["d"] },
   { id: "need.reply", label: "Reply, or ask for changes", group: "In Needs you", chords: ["r"] },
   { id: "need.pick", label: "Pick answer 1 to 4", group: "In Needs you", chords: ["1"] },
+  {
+    id: "need.send",
+    label: "Send your answer, beside a page too",
+    group: "In Needs you",
+    chords: ["ctrl+enter"],
+    appleChords: ["meta+enter"],
+  },
 ];
 
 export const isProjectAction = (action: string): action is ProjectAction =>

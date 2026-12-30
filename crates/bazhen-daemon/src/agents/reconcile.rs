@@ -20,9 +20,10 @@ use bazhen_protocol::ids::{AgentId, TerminalId};
 use bazhen_protocol::shells::TerminalState;
 use bazhen_store::{Actor, AgentChange, AgentTerminal, Writer as StoreWriter};
 
-use super::lifecycle::{ClosedMail, Closing, append, ended, exited_at, record_closed, recorded};
+use super::lifecycle::{ClosedMail, Closing, append, ended, record_closed, recorded};
 use super::watch::{adopt, kept_runtime_ref, losable, runtime_ref};
 use super::{AgentError, Agents};
+use crate::exits::exited_at;
 use crate::shells::{RUNTIME, another_launch, generation_of, locator_of};
 use crate::terminals::{AgentsFound, FoundAgent, Recorded, Unanswering};
 use crate::tokens::unheld;
@@ -888,11 +889,12 @@ mod tests {
     use super::*;
     use crate::agents::restart::tests::{exited, exited_on, lost};
     use crate::agents::tests::{Fixture, request, setup_with, stubbed};
-    use crate::shells::tests::Said;
-    use crate::terminals::fake::{HOLDER_PID, Held, MARK, recorded_at};
+    use crate::terminals::fake::{HOLDER_PID, Held, MARK};
     use crate::terminals::{Event, TerminalError};
-    use crate::testing::runtime;
+    use crate::testing::fake::Acts as _;
+    use crate::testing::fake::recorded_at;
     use crate::testing::stub_harness::{STUB_SESSION, StubHarness, pull};
+    use crate::testing::{Said, runtime};
     use crate::unanswered::UNANSWERED_FOR;
 
     /// A terminal no agent was made for.
@@ -1750,7 +1752,7 @@ mod tests {
     #[test]
     fn marks_an_agent_on_a_runtime_this_daemon_doesnt_run_lost_once_and_leaves_the_rest() {
         let f = setup_with(crate::agents::tests::Setup::default());
-        let said = crate::shells::tests::Said::default();
+        let said = crate::testing::Said::default();
         let _logging = said.logging();
         let (on_tmux, terminal) = launched(&f, "k-1");
         let (ours, _) = launched(&f, "k-2");
@@ -1789,7 +1791,7 @@ mod tests {
     fn settles_each_state_an_agent_on_another_runtime_was_left_in_once_asking_the_runtime_nothing()
     {
         let f = setup_with(crate::agents::tests::Setup::default());
-        let said = crate::shells::tests::Said::default();
+        let said = crate::testing::Said::default();
         let _logging = said.logging();
         let mut cases = Vec::new();
         for (key, agent_state, terminal_state, settled) in [
@@ -2387,7 +2389,7 @@ mod tests {
         launched(&f, "k-1");
         f.fake()
             .set(|state| state.reach = crate::terminals::fake::Reach::Unreachable);
-        let said = crate::shells::tests::Said::default();
+        let said = crate::testing::Said::default();
         let _logging = said.logging();
         let mut read_at = Vec::new();
         for tick in 1..=200 {
@@ -2417,7 +2419,7 @@ mod tests {
         f.fake().set(|state| {
             state.unproven.insert(terminal.clone());
         });
-        let said = crate::shells::tests::Said::default();
+        let said = crate::testing::Said::default();
         let _logging = said.logging();
         for _ in 0..3 {
             ticked(&f);

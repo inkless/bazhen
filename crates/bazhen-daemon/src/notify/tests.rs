@@ -9,8 +9,7 @@ use tokio::sync::Semaphore;
 
 use super::*;
 use crate::in_force::InForce;
-use crate::shells::tests::Said;
-use crate::testing::{TempDir, runtime};
+use crate::testing::{Said, TempDir, runtime};
 
 /// How long a test waits for what it waits on before it fails: well inside the time a test is
 /// given, so a notification never shown fails the test here, with what was shown.

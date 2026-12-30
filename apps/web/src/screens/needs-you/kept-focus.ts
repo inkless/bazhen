@@ -13,6 +13,8 @@ import type { DrawnRow } from "./drawn-rows.ts";
 /** How long a row ignores an answer nobody can have meant for it: as long as a double click may take. */
 export const SETTLE_MS = 500;
 
+const MODIFIERS: ReadonlySet<string> = new Set(["Control", "Meta", "Alt", "Shift"]);
+
 const idOf = (element: Element) =>
   element.closest("[data-need]")?.getAttribute("data-need") ?? undefined;
 
@@ -55,9 +57,10 @@ function refocus(
  * `screen` goes on the screen's element. `rows` is undefined until the list has loaded; `tasks`
  * has the task of each agent, by the agent's id.
  *
- * A key of `acting` pressed twice could so act on a row the person hasn't read, if the first press
+ * A key that `acts` pressed twice could so act on a row the person hasn't read, if the first press
  * closed the row before it. So the row given focus gets none of them until `SETTLE_MS` have passed
- * since it was, or since the last one it didn't get, or until another key is pressed.
+ * since it was, or since the last one it didn't get, or until another key is pressed, but for a
+ * modifier, which may be the first half of the same press.
  *
  * A second click could likewise land on a row that has just moved under the pointer, as the list
  * or a task's title changed, or its pane scrolled with it. `early` says whether a click or tap on
@@ -67,7 +70,7 @@ function refocus(
 export function useKeptFocus(
   rows: readonly DrawnRow[] | undefined,
   tasks: ReadonlyMap<string, NamedTask>,
-  acting: ReadonlySet<string>,
+  acts: (event: KeyboardEvent) => boolean,
 ) {
   const screen = useRef<HTMLElement>(null);
   const held = useRef<string>(undefined);
@@ -133,8 +136,8 @@ export function useKeptFocus(
       },
       onKeyDownCapture: (event: KeyboardEvent) => {
         const since = settling.current;
-        if (since === undefined) return;
-        const tooSoon = acting.has(event.key) && event.timeStamp - since < SETTLE_MS;
+        if (since === undefined || MODIFIERS.has(event.key)) return;
+        const tooSoon = acts(event) && event.timeStamp - since < SETTLE_MS;
         settling.current = tooSoon ? event.timeStamp : undefined;
         if (tooSoon) event.stopPropagation();
       },

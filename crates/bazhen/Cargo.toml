@@ -15,6 +15,7 @@ bazhen-opencode = { workspace = true }
 bazhen-panic = { workspace = true }
 bazhen-pid = { workspace = true }
 bazhen-protocol = { workspace = true }
+bazhen-service = { workspace = true }
 bazhen-worktrees = { workspace = true }
 clap = { workspace = true }
 jiff = { workspace = true }

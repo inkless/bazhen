@@ -241,30 +241,42 @@ const NAMESPACE_PROFILE: [&str; 2] = ["--profile", "namespace"];
 /// containment tests, which are ignored as signalling processes, as every test that starts a
 /// holder is.
 const CONTAINMENT_PROFILE: [&str; 2] = ["--profile", "containment"];
-/// What `test-containment` builds in place of `test-all`'s whole workspace: the two binaries its
+/// What `test-containment` builds in place of `test-all`'s whole workspace: the three binaries its
 /// profile runs. bazhen-holder is selected too, for its `sandbox-tripwire`, as in `MAKE_DEV_SCOPE`.
-const CONTAINMENT_SCOPE: [&str; 10] = [
+const CONTAINMENT_SCOPE: [&str; 14] = [
     "-p",
     "bazhen-host-guard",
     "-p",
     "bazhen-capped",
+    "-p",
+    "bazhen-daemon-bin",
     "-p",
     "bazhen-holder",
     "--test",
     "containment",
     "--test",
     "scope",
+    "--test",
+    "service",
 ];
-/// The holder binary the containment tests start, which they find in the target directory: with
-/// `--all-features`, its `sandbox-tripwire` is on. `CONTAINMENT_SCOPE` builds none of the holder's
-/// own tests, which would build it.
-const CONTAINMENT_HOLDER: [&str; 6] = [
+/// The programs the containment tests start, which they find in the target directory: the holder,
+/// whose `sandbox-tripwire` is on with `--all-features`, and what the service's test installs beside
+/// the daemon. `CONTAINMENT_SCOPE` builds none of these packages' own tests, which would build them.
+const CONTAINMENT_PROGRAMS: [&str; 14] = [
     "cargo",
     "build",
     "-p",
     "bazhen-holder",
+    "-p",
+    "bazhen",
+    "-p",
+    "bazhen-hook",
     "--bin",
     "bazhen-holder",
+    "--bin",
+    "bazhen",
+    "--bin",
+    "bazhen-hook",
 ];
 /// What `test-make-dev` adds to `test-all`: the profile `.config/nextest.toml` gives `make dev`'s
 /// tests, which are ignored as signalling processes, as every test that starts a daemon is.
@@ -409,7 +421,7 @@ impl Gate {
     fn prerequisites(self) -> Vec<Vec<&'static str>> {
         match self {
             Self::TestContainment => vec![
-                CONTAINMENT_HOLDER
+                CONTAINMENT_PROGRAMS
                     .into_iter()
                     .chain(bazhen_rails::TEST_BUILD)
                     .collect(),
@@ -1627,7 +1639,7 @@ mod tests {
     }
 
     #[test]
-    fn runs_test_containment_as_test_all_built_for_its_two_binaries_in_its_profile() {
+    fn runs_test_containment_as_test_all_built_for_its_three_binaries_in_its_profile() {
         assert_eq!(
             Gate::TestContainment.commands(),
             [test_all_for(
@@ -1637,11 +1649,15 @@ mod tests {
                     "-p",
                     "bazhen-capped",
                     "-p",
+                    "bazhen-daemon-bin",
+                    "-p",
                     "bazhen-holder",
                     "--test",
                     "containment",
                     "--test",
                     "scope",
+                    "--test",
+                    "service",
                 ],
                 &["--profile", "containment"]
             )]
@@ -1649,15 +1665,23 @@ mod tests {
     }
 
     #[test]
-    fn builds_the_holder_test_containment_starts_with_its_tripwire_before_its_tests() {
+    fn builds_the_programs_test_containment_starts_with_the_tripwire_before_its_tests() {
         let runs = runs_with_ci(Some("true"), "test-containment", &["a_test"]);
         let want: Vec<&str> = [
             "cargo",
             "build",
             "-p",
             "bazhen-holder",
+            "-p",
+            "bazhen",
+            "-p",
+            "bazhen-hook",
             "--bin",
             "bazhen-holder",
+            "--bin",
+            "bazhen",
+            "--bin",
+            "bazhen-hook",
         ]
         .into_iter()
         .chain(bazhen_rails::TEST_BUILD)

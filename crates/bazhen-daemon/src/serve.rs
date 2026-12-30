@@ -591,6 +591,7 @@ async fn shells(
         on_close: crate::layer::OnCloses::of(store, startup.layers).map_err(Refused::Said)?,
     }));
     let shells = Shells::new(ShellsDeps {
+        reports_waiting: accept::SOCKET_MAX,
         turns,
         store: store.clone(),
         terminals: runner.terminals,
@@ -886,7 +887,8 @@ async fn run_on(
              one without following a link: {err}"
         ),
     }
-    shared.streams = crate::stream::on_holders(store, streaming, &watched.shells, tracker, stop);
+    shared.streams =
+        crate::stream_route::Streams::on_holders(store, streaming, &watched.shells, tracker, stop);
     // A harness that takes mail by push runs a command of its own to hand it over.
     shared.push = Some(crate::mail::PushTo(
         Arc::clone(&commands) as Arc<dyn bazhen_harness::RunPort>
@@ -1212,7 +1214,7 @@ async fn let_go(
 /// watches of them and its connections, each for no longer than `deadline` leaves it. Holders run on.
 /// A hurry cuts short only the wait for the hub's work: every stream is closed all the same.
 async fn end_terminals(
-    streams: Option<crate::stream::route::Streams>,
+    streams: Option<crate::stream_route::Streams>,
     shells: Option<Arc<Shells>>,
     deadline: &Deadline,
     hurry: &CancellationToken,
@@ -1306,6 +1308,8 @@ mod tests {
     use tokio::net::UnixStream;
 
     use super::*;
+    use crate::testing::fake::Acts as _;
+    use crate::testing::shells::Asked as _;
     use crate::testing::{TempDir, runtime};
 
     /// The locks and the store a start has once it has its port.
@@ -1550,7 +1554,7 @@ mod tests {
         let startup = startup(home.path());
         let socket = PathBuf::from(&startup.paths.socket);
         let (_lock, (store, writer)) = prepare(&startup, QUICK.drain).unwrap();
-        let log = crate::shells::tests::Said::default();
+        let log = crate::testing::Said::default();
         let _logging = log.logging();
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
@@ -1609,7 +1613,7 @@ mod tests {
         let home = TempDir::new("stop-under-way");
         let startup = startup(home.path());
         let (_lock, (_, writer)) = prepare(&startup, QUICK.drain).unwrap();
-        let log = crate::shells::tests::Said::default();
+        let log = crate::testing::Said::default();
         let _logging = log.logging();
         let runtime = tokio::runtime::Runtime::new().unwrap();
         let (begun, begins) = std::sync::mpsc::channel();
@@ -1702,7 +1706,7 @@ mod tests {
         startup.settings.config = crate::config::resolve_config(&file, &|_| None).unwrap();
         let socket = PathBuf::from(&startup.paths.socket);
         let (_lock, (store, writer)) = prepare(&startup, QUICK.drain).unwrap();
-        let log = crate::shells::tests::Said::default();
+        let log = crate::testing::Said::default();
         let _logging = log.logging();
         let answer = runtime().block_on(async {
             let tracker = TaskTracker::new();
@@ -1791,7 +1795,7 @@ mod tests {
     }
 
     fn faked(startup: &Startup) -> Runner {
-        use crate::budget::tests::{Machine, roomy};
+        use crate::budget::{Machine, roomy};
         let captured = crate::env::capture(
             &[],
             &startup.settings.config.env_rules,
@@ -2037,14 +2041,14 @@ mod tests {
 
     #[test]
     fn reconciles_the_shells_kept_from_before_then_says_what_the_budget_makes_of_those_left_open() {
-        use crate::budget::tests::{Machine, roomy};
+        use crate::budget::{Machine, roomy};
         use bazhen_protocol::shells::TerminalState;
         let home = TempDir::new("kept");
         let startup = startup(home.path());
         std::fs::create_dir_all(&startup.home).unwrap();
         let (_lock, (store, writer)) = prepare(&startup, QUICK.drain).unwrap();
         let fake = crate::terminals::fake::Fake::default();
-        let said = crate::shells::tests::Said::default();
+        let said = crate::testing::Said::default();
         let _logging = said.logging();
         let budget = |max| {
             Arc::new(crate::budget::Budget::new(
@@ -2055,6 +2059,7 @@ mod tests {
         };
         let (kept, gone) = runtime().block_on(async {
             let before = Shells::new(ShellsDeps {
+                reports_waiting: accept::SOCKET_MAX,
                 turns: Arc::default(),
                 store: store.clone(),
                 terminals: Arc::new(fake.clone()),
@@ -2240,7 +2245,7 @@ mod tests {
                  '{locator}', 'holder', 1, 1 FROM host;
              UPDATE agent_sessions SET terminal_id = '{KEPT_TERMINAL}' WHERE id = '{KEPT}';
              {more}",
-            locator = crate::terminals::fake::recorded_at(KEPT_TERMINAL, 0).locator,
+            locator = crate::testing::fake::recorded_at(KEPT_TERMINAL, 0).locator,
         );
         let read = |store: &Writer| {
             let store = store.clone();
@@ -2351,9 +2356,10 @@ mod tests {
     #[test]
     fn tells_shells_to_report_only_with_retyping_on_the_hook_built_and_the_snippets_written() {
         use bazhen_protocol::shells::ShellReport;
-        let h = crate::shells::tests::setup_with(100, Some(crate::shells::tests::integration()));
+        let h =
+            crate::testing::shells::setup_with(100, Some(crate::testing::shells::integration()));
         let mut startup = startup(h.dir.path());
-        let said = crate::shells::tests::Said::default();
+        let said = crate::testing::Said::default();
         let _logging = said.logging();
         let built = Ok("/opt/bazhen/bazhen-hook");
         let unbuilt = Err(&NoHook::Unbuilt);
@@ -2431,6 +2437,7 @@ mod tests {
                 ..faked(&startup)
             };
             let before = Shells::new(ShellsDeps {
+                reports_waiting: accept::SOCKET_MAX,
                 turns: Arc::default(),
                 store: store.clone(),
                 terminals: Arc::clone(&runner.terminals),
@@ -2497,6 +2504,7 @@ mod tests {
             ..faked(startup)
         };
         let shells = Shells::new(crate::shells::ShellsDeps {
+            reports_waiting: accept::SOCKET_MAX,
             turns: Arc::default(),
             store: store.clone(),
             terminals: runner.terminals,
@@ -3184,7 +3192,7 @@ printf '{"is_error":false,"result":"%s %s"}' "${FROM_RC-none}" "${REFRESHED-none
             crate::writer::start(bazhen_store::Store::open(&path).unwrap(), &path).unwrap();
         let fake = crate::terminals::fake::Fake::default();
         let shared = doctored(&startup, &store, &fake);
-        let said = crate::shells::tests::Said::default();
+        let said = crate::testing::Said::default();
         let _logging = said.logging_everything();
         let answers = runtime().block_on(async {
             let mut answers = Vec::new();
@@ -3236,6 +3244,7 @@ printf '{"is_error":false,"result":"%s %s"}' "${FROM_RC-none}" "${REFRESHED-none
             ..faked(&startup)
         };
         let shells = Shells::new(crate::shells::ShellsDeps {
+            reports_waiting: accept::SOCKET_MAX,
             turns: Arc::default(),
             store: store.clone(),
             terminals: runner.terminals,
@@ -3308,6 +3317,7 @@ printf '{"is_error":false,"result":"%s %s"}' "${FROM_RC-none}" "${REFRESHED-none
             ..faked(&startup)
         };
         let shells = Shells::new(crate::shells::ShellsDeps {
+            reports_waiting: accept::SOCKET_MAX,
             turns: Arc::default(),
             store: f.store.clone(),
             terminals: runner.terminals,
@@ -3463,7 +3473,7 @@ printf '{"is_error":false,"result":"%s %s"}' "${FROM_RC-none}" "${REFRESHED-none
     fn tries_again_on_the_next_tick_a_shell_the_start_couldnt_settle() {
         use crate::terminals::fake::{Held, Reach};
         use bazhen_protocol::shells::TerminalState;
-        let h = crate::shells::tests::setup(100);
+        let h = crate::testing::shells::setup(100);
         crate::testing::paused().block_on(async {
             let id = h.opening_unanswered().await;
             h.fake.set(|state| {
@@ -3496,7 +3506,7 @@ printf '{"is_error":false,"result":"%s %s"}' "${FROM_RC-none}" "${REFRESHED-none
     fn stops_at_once_amid_a_tick_trying_again_a_shell_the_start_couldnt_settle() {
         use crate::terminals::fake::{Held, Reach};
         use bazhen_protocol::shells::TerminalState;
-        let h = crate::shells::tests::setup(100);
+        let h = crate::testing::shells::setup(100);
         crate::testing::paused().block_on(async {
             let id = h.opening_unanswered().await;
             h.fake.set(|state| {
@@ -3770,7 +3780,7 @@ printf '{"is_error":false,"result":"%s %s"}' "${FROM_RC-none}" "${REFRESHED-none
         use bazhen_protocol::ids::{AttachmentId, TerminalId};
         use bazhen_protocol::stream::AttachmentMode;
         use bazhen_store::{Actor, NewEvent, TerminalChange};
-        let said = crate::shells::tests::Said::default();
+        let said = crate::testing::Said::default();
         let _logging = said.logging();
         let home = TempDir::new("views-counted");
         let startup = startup(home.path());
@@ -3806,7 +3816,7 @@ printf '{"is_error":false,"result":"%s %s"}' "${FROM_RC-none}" "${REFRESHED-none
             })
             .unwrap();
         drop(before);
-        let said_ended = |said: &crate::shells::tests::Said| {
+        let said_ended = |said: &crate::testing::Said| {
             said.text()
                 .lines()
                 .filter(|line| line.contains("views left open"))
@@ -4135,7 +4145,7 @@ printf '{"is_error":false,"result":"%s %s"}' "${FROM_RC-none}" "${REFRESHED-none
     #[derive(Default)]
     struct Closed(std::sync::atomic::AtomicBool);
 
-    impl crate::stream::route::Views for Closed {
+    impl crate::stream_route::Views for Closed {
         fn join(
             &self,
             _: bazhen_protocol::ids::TerminalId,
@@ -4190,8 +4200,8 @@ printf '{"is_error":false,"result":"%s %s"}' "${FROM_RC-none}" "${REFRESHED-none
         bazhen_test_signal::require_sandbox().unwrap();
         runtime().block_on(async {
             let views = Arc::new(Closed::default());
-            let streams = crate::stream::route::Streams {
-                views: Arc::clone(&views) as Arc<dyn crate::stream::route::Views>,
+            let streams = crate::stream_route::Streams {
+                views: Arc::clone(&views) as Arc<dyn crate::stream_route::Views>,
                 running: Arc::new(|_| Box::pin(std::future::ready(Ok(true)))),
                 protocol_id: Arc::from("build"),
                 closing: crate::stream::closing::ClosingBudget::new(

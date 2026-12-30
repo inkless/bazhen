@@ -31,13 +31,14 @@ use tokio_util::task::TaskTracker;
 use super::*;
 use crate::agents::{AgentError, Agents, AgentsDeps, NO_CHANNEL, prompts};
 use crate::budget::Budget;
-use crate::budget::tests::{Machine, roomy};
+use crate::budget::{Machine, roomy};
 use crate::channel::rpc::{REQUEST_TIMEOUT, RequestId};
 use crate::config::RemindAt;
 use crate::hooks::Hooks;
 use crate::hooks::approvals::Responder;
 use crate::routes::{PathId, Stop};
 use crate::terminals::fake::Fake;
+use crate::testing::fake::Acts as _;
 use crate::testing::stub_harness::{STUB_SESSION, StubHarness, pull};
 use crate::testing::{Server, TempDir, accepted, bounded, left_nothing, runtime, say, within};
 use crate::tokens::AgentTokens;
@@ -803,7 +804,7 @@ fn tells_what_its_server_runs_in_the_background_as_so_now_until_it_ends() {
 #[test]
 fn logs_whose_tools_its_server_couldnt_start_and_goes_on_with_what_comes_after() {
     let f = fixture();
-    let said = crate::shells::tests::Said::default();
+    let said = crate::testing::Said::default();
     let _logging = said.logging();
     runtime().block_on(async {
         let (mut server, _) = f.picked_up().await;
@@ -2567,7 +2568,7 @@ fn reminds_an_agent_at_a_share_of_the_size_its_launch_has_it_shortened_at() {
 fn reminds_an_agent_at_a_share_set_since_of_the_size_its_launch_has_it_shortened_at() {
     let live = crate::testing::reminding(RemindAt::Tokens(2000));
     let f = reminded_by(live.clone());
-    let said = crate::shells::tests::Said::default();
+    let said = crate::testing::Said::default();
     let _logging = said.logging();
     f.set("compact_window = 200");
     let (early, nearly) = runtime().block_on(async {
@@ -2591,7 +2592,7 @@ fn reminds_an_agent_at_a_share_set_since_of_the_size_its_launch_has_it_shortened
 #[test]
 fn reminds_the_agent_on_its_thread_as_it_fills_up_and_after_its_instructions_once_compacted() {
     let f = reminded_fixture();
-    let said = crate::shells::tests::Said::default();
+    let said = crate::testing::Said::default();
     let logging = said.logging();
     let on = |words: &str| (json!(STUB_SESSION), words.to_owned());
     let (given, quiet) = runtime().block_on(async {
@@ -2660,7 +2661,7 @@ fn reminds_no_agent_on_a_thread_it_left_while_it_was_given_its_instructions_ther
 #[test]
 fn logs_that_an_agent_wasnt_reminded_and_never_the_words_or_the_servers() {
     let f = reminded_fixture();
-    let said = crate::shells::tests::Said::default();
+    let said = crate::testing::Said::default();
     let logging = said.logging();
     runtime().block_on(async {
         let (mut server, _) = f.picked_up().await;
@@ -2691,7 +2692,7 @@ fn logs_that_an_agent_wasnt_reminded_and_never_the_words_or_the_servers() {
 #[test]
 fn logs_once_that_an_agents_window_ends_before_the_size_it_would_be_reminded_at() {
     let f = reminded_fixture();
-    let said = crate::shells::tests::Said::default();
+    let said = crate::testing::Said::default();
     let logging = said.logging();
     let quiet = runtime().block_on(async {
         let (mut server, _) = f.picked_up().await;
@@ -2739,7 +2740,7 @@ fn gives_an_agent_launched_with_no_instructions_none_when_its_thread_is_compacte
 #[test]
 fn logs_that_an_agent_was_not_given_its_instructions_and_never_the_servers_words() {
     let f = fixture();
-    let said = crate::shells::tests::Said::default();
+    let said = crate::testing::Said::default();
     let logging = said.logging();
     runtime().block_on(async {
         let (mut server, _) = f.picked_up().await;
@@ -3670,7 +3671,7 @@ fn waits_with_a_move_told_before_the_channels_start_holding_its_mail_and_moves_o
 
 #[test]
 fn says_once_in_its_log_what_a_move_still_waits_on_once_it_has_waited_a_while() {
-    let said = crate::shells::tests::Said::default();
+    let said = crate::testing::Said::default();
     let _logging = said.logging();
     let follows = super::follow::Follows::timed(Duration::from_millis(100), NEVER)
         .still(Duration::from_millis(250));
@@ -4124,7 +4125,7 @@ fn keeps_the_thread_an_agent_moved_off_until_the_mail_its_server_holds_there_is_
 
 #[test]
 fn logs_what_its_server_answered_as_it_let_go_of_a_thread() {
-    let said = crate::shells::tests::Said::default();
+    let said = crate::testing::Said::default();
     let _logging = said.logging();
     let f = releasing();
     runtime().block_on(async {
@@ -4140,7 +4141,7 @@ fn logs_what_its_server_answered_as_it_let_go_of_a_thread() {
 
 #[test]
 fn logs_which_agent_a_thread_is_kept_for() {
-    let said = crate::shells::tests::Said::default();
+    let said = crate::testing::Said::default();
     let _logging = said.logging();
     let f = releasing();
     let bob = f.launched("k-2", "bob");
@@ -4155,7 +4156,7 @@ fn logs_which_agent_a_thread_is_kept_for() {
 
 #[test]
 fn logs_that_a_thread_is_kept_while_no_connection_to_its_server_is_up() {
-    let said = crate::shells::tests::Said::default();
+    let said = crate::testing::Said::default();
     let _logging = said.logging();
     let f = releasing();
     let line = format!(
@@ -4178,7 +4179,7 @@ fn logs_that_a_thread_is_kept_while_no_connection_to_its_server_is_up() {
 /// It is looked at again every little while, for as long as the mail waits.
 #[test]
 fn logs_once_that_a_thread_is_kept_for_the_mail_that_may_wait_there() {
-    let said = crate::shells::tests::Said::default();
+    let said = crate::testing::Said::default();
     let _logging = said.logging();
     let f = releasing();
     f.queued(&f.agent, false);

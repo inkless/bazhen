@@ -1204,7 +1204,7 @@ mod tests {
 
     #[test]
     fn logs_why_a_browser_was_not_paired_once_a_minute_and_never_what_it_sent() {
-        let said = crate::shells::tests::Said::default();
+        let said = crate::testing::Said::default();
         let _logging = said.logging();
         let daemon = over_a_store();
         let page = daemon.here();

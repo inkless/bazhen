@@ -61,7 +61,6 @@ pub use crate::agent_routes::names_preset;
 use crate::agents::{AgentError, Agents, Given, Refusal};
 pub use crate::attention::{SUMMARY_MAX, printable, printable_lines};
 pub use crate::callers::Caller;
-pub use crate::devices::whole;
 use crate::keep::{Rule, copied_from};
 pub use crate::keep::{Skips, among, fit};
 use crate::listing;
@@ -82,6 +81,7 @@ use crate::routes::{Shared, Stop, http_router_with, socket_router_with};
 pub use crate::routes::{fail, fail_fields, internal};
 pub use crate::views::{VIEW_BUDGET_BYTES, row_text};
 use crate::writer::Writer;
+pub use bazhen_protocol::text::whole;
 pub use bazhen_store::cut_exact;
 
 /// What a layer brings to the daemon.
@@ -5135,7 +5135,7 @@ mod tests {
     fn keeps_what_the_human_did_to_an_item_and_nothing_of_its_layer_s_hook_where_that_fails() {
         let (d, [_, item]) = hearing();
         ITEM_FAILS.set(d.peer.clone()).unwrap();
-        let said = crate::shells::tests::Said::default();
+        let said = crate::testing::Said::default();
         let hears = said.clone();
         // The hook runs on the store's thread, whose log is its own.
         let on_writer = d
@@ -5383,7 +5383,7 @@ mod tests {
     fn logs_a_failed_start_hook_by_its_layer_s_name_and_never_its_error_s_words() {
         let stub = StubHarness::new(pull());
         let (f, _) = launching(&stub);
-        let said = crate::shells::tests::Said::default();
+        let said = crate::testing::Said::default();
         let logging = said.logging();
         let started = runtime().block_on(at_start(&f.store, &[FAILING_AT_START], None));
         drop(logging);

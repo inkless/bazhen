@@ -9,6 +9,7 @@ use std::process::Command;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use bazhen_opencode::CHANGES;
 use bazhen_testkit::far_server::{Far, Way};
 use rustix::process::Signal;
 use serde_json::{Value, json};
@@ -220,6 +221,128 @@ fn gives_no_word_and_no_session_to_another_server_behind_the_same_port() {
         })
         .unwrap();
     assert_eq!(far.sessions().unwrap(), ["ses_ours"]);
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn has_no_word_done_and_no_session_made_elsewhere_though_no_connection_was_seen_to_end() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let (far, near) = (server_of("still-far").unwrap(), Near::new("still").unwrap());
+    let other = server_of("still-other").unwrap();
+    let way = Way::to(&far).unwrap();
+    near.found(&way, "a").unwrap();
+    far.makes("ses_ours").unwrap();
+    let mut screen = near.joins(Some("ses_ours"), None).unwrap();
+    screen
+        .ask("the first words", || asked(&far, &["the first words"]))
+        .unwrap();
+
+    near.found(&way, "b").unwrap();
+    // What is open already stays with the right server, its events too.
+    way.lead(&other);
+    for typed in ["lost words", "/new", "more lost words"] {
+        screen.keys.write_all(typed.as_bytes()).unwrap();
+        thread::sleep(Duration::from_secs(1));
+        screen.keys.write_all(b"\r").unwrap();
+        thread::sleep(Duration::from_secs(3));
+    }
+    assert_eq!(other.sessions().unwrap(), [""; 0]);
+    assert_eq!(other.model.requests(), [""; 0]);
+    assert!(within(NOTICED, || near.is(true)), "{}", near.last());
+    assert_eq!(far.sessions().unwrap(), ["ses_ours"]);
+}
+
+/// Every request below `/api/session/` that changes something, without `{sessionID}/`, and what it takes.
+fn changes() -> Vec<(&'static str, &'static str, Value)> {
+    let none = Value::Null;
+    vec![
+        ("DELETE", "", none.clone()),
+        ("PATCH", "", json!({ "title": "x" })),
+        ("POST", "/agent", json!({ "agent": "build" })),
+        ("POST", "/background", none.clone()),
+        ("POST", "/command", json!({ "name": "x", "text": "x" })),
+        ("POST", "/compact", json!({})),
+        ("PUT", "/environment", json!({ "variables": {} })),
+        ("POST", "/fork", json!({})),
+        (
+            "POST",
+            "/form",
+            json!({ "title": "x", "fields": [{ "key": "x", "type": "string" }] }),
+        ),
+        ("DELETE", "/form/{formID}", none.clone()),
+        ("POST", "/form/{formID}/reply", json!({ "answer": {} })),
+        ("POST", "/generate", json!({ "prompt": "x" })),
+        ("DELETE", "/inbox/{inboxID}", none.clone()),
+        ("PATCH", "/inbox/{inboxID}", json!({ "delivery": "steer" })),
+        ("POST", "/interrupt", none.clone()),
+        (
+            "POST",
+            "/model",
+            json!({ "model": { "providerID": "fake", "id": "one" } }),
+        ),
+        ("POST", "/move", json!({ "directory": "/tmp" })),
+        (
+            "POST",
+            "/permission",
+            json!({ "action": "x", "resources": [] }),
+        ),
+        (
+            "POST",
+            "/permission/{requestID}/reply",
+            json!({ "decision": "once" }),
+        ),
+        ("POST", "/prompt", json!({ "text": "x" })),
+        ("DELETE", "/revert", none.clone()),
+        ("POST", "/revert/commit", none),
+        (
+            "POST",
+            "/revert/stage",
+            json!({ "messageID": "msg_0123456789abcdefghijklmnop" }),
+        ),
+        ("POST", "/shell", json!({ "command": "true" })),
+        ("POST", "/synthetic", json!({ "text": "x" })),
+        ("POST", "/view", json!({ "idle": 1 })),
+    ]
+}
+
+/// What the door sends without a question rests on this. One that a newer opencode brings is asked
+/// about first until it was tried here and added to the door's list.
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_server_refuses_every_change_to_a_session_it_does_not_have() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let far = server_of("lacks-far").unwrap();
+    far.makes("ses_theirs").unwrap();
+    let before = far.get("/api/session").unwrap();
+    let schema = far.get("/openapi.json").unwrap();
+    let mut known: Vec<String> = Vec::new();
+    for (path, methods) in schema["paths"].as_object().unwrap() {
+        if let Some(below) = path.strip_prefix("/api/session/{sessionID}") {
+            let methods = methods.as_object().unwrap().keys();
+            let methods = methods.map(|method| method.to_ascii_uppercase());
+            let changes =
+                methods.filter(|it| ["POST", "PUT", "PATCH", "DELETE"].contains(&it.as_str()));
+            known.extend(changes.map(|method| format!("{method} {below}")));
+        }
+    }
+    known.sort_unstable();
+    let mut listed: Vec<String> = Vec::new();
+    for (method, below, body) in changes() {
+        listed.push(format!("{method} {below}"));
+        let below = below
+            .replace("{inboxID}", "msg_0123456789abcdefghijklmnop")
+            .replace("{formID}", "frm_0123456789abcdefghijklmnop")
+            .replace("{requestID}", "per_0123456789abcdefghijklmnop");
+        let refused = far.call(method, &format!("/api/session/ses_ours{below}"), &body);
+        let why = refused.map_or_else(|error| error.to_string(), |said| format!("done: {said}"));
+        assert!(why.contains("404"), "{method} {below}: {why}");
+    }
+    listed.sort_unstable();
+    assert_eq!(listed, known);
+    let mut straight = CHANGES.map(|(method, below)| format!("{method} {below}"));
+    straight.sort_unstable();
+    assert_eq!(listed, straight);
+    assert_eq!(far.get("/api/session").unwrap(), before);
 }
 
 #[test]

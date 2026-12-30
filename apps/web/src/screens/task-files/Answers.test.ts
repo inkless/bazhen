@@ -163,6 +163,14 @@ const pressOption = (label: string) =>
     input?.dispatchEvent(new Event("pointerdown", { bubbles: true }));
     input?.click();
   });
+/** Presses Enter with Ctrl where focus is. */
+const sendByKey = () =>
+  act(async () => {
+    const init = { key: "Enter", ctrlKey: true, bubbles: true, cancelable: true };
+    document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", init));
+    // A button is pressed as the key comes up.
+    document.activeElement?.dispatchEvent(new KeyboardEvent("keyup", init));
+  });
 const soon = () => act(() => new Promise((done) => setTimeout(done, 600)));
 
 describe("Answers", () => {
@@ -328,6 +336,44 @@ describe("Answers", () => {
     await press("Review and send");
     expect(named("Send to")?.disabled).toBe(true);
     await vi.waitFor(() => expect(named("Send to")?.disabled).toBe(false), { timeout: 3000 });
+  });
+
+  it("sends by Enter with Ctrl what Send would, from the words and the title, and nothing before", async () => {
+    const { sent } = await drawn();
+    act(() => element.querySelector<HTMLElement>(".answers-title")?.focus());
+    await sendByKey();
+    const before = sent().length;
+    await write("Once it is paid, please.");
+    act(() => element.querySelector("textarea")?.focus());
+    await sendByKey();
+    await sendByKey();
+    expect([before, sent().length, count()]).toEqual([0, 1, "1 of 3 answered"]);
+  });
+
+  it("sends by no key from a button that does something else", async () => {
+    const { sent } = await drawn();
+    await pick("After a day");
+    act(() => named("Accept")?.focus());
+    await sendByKey();
+    expect([sent().length, count()]).toEqual([0, "1 of 3 answered"]);
+  });
+
+  it("sends by a key from the sheet only once it shows all of the answers, and is still", async () => {
+    const { draw, sent } = await drawn();
+    await pick("After a day");
+    await draw({ stands: "over" });
+    await press("Answer");
+    act(() => element.querySelector<HTMLElement>(".answers-title")?.focus());
+    await soon();
+    await soon();
+    await sendByKey();
+    const half = sent().length;
+    await act(async () => element.querySelector<HTMLElement>(".answers-handle")?.click());
+    await sendByKey();
+    const early = sent().length;
+    await vi.waitFor(() => expect(named("Send to")?.disabled).toBe(false), { timeout: 3000 });
+    await sendByKey();
+    expect([half, early, sent().length]).toEqual([0, 0, 1]);
   });
 
   it("goes to the agent that asked, and says that its question closes with the last answer", async () => {

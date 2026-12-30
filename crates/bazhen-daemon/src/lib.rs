@@ -7,7 +7,6 @@ mod agents;
 mod approver;
 mod attention;
 mod away;
-mod budget;
 mod callers;
 mod change_routes;
 mod channels;
@@ -17,18 +16,14 @@ mod descriptors;
 mod detach;
 mod doctor;
 mod events;
-pub mod failure;
 pub mod files;
 mod former_folder;
 mod harnesses;
 mod heartbeat;
-mod holder;
 mod hook_link;
 mod hooks;
 mod in_force_routes;
 mod installed;
-mod joined;
-mod kept_program;
 pub mod layer;
 mod listing;
 mod lock;
@@ -50,25 +45,21 @@ mod reading;
 #[cfg(test)]
 mod redaction;
 mod reminders;
-mod restarts;
 mod retention;
 mod routes;
 mod run;
 mod runner;
 mod serve;
+#[cfg(test)]
+mod served_shells;
 mod session;
 mod shell_routes;
-mod shells;
-mod stays;
 mod stopping;
-mod stream;
+mod stream_route;
 mod terminal_routes;
-mod terminals;
 #[cfg(feature = "testing")]
 pub mod testing;
 mod titles;
-mod turns;
-mod unanswered;
 mod updates;
 mod views;
 mod waits;
@@ -86,5 +77,8 @@ pub(crate) use bazhen_config::{
     commands, env, in_force, keep, keys, launchers, port, private_dir, search, starting,
 };
 pub(crate) use bazhen_store::writer;
+pub(crate) use bazhen_terminals::{
+    budget, doing, exits, failure, holder, joined, kept_program, nudge, shells, stays, stream,
+    terminals, turns, unanswered,
+};
 pub use run::run;
-pub use stream::said;

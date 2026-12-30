@@ -12,10 +12,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use bazhen_protocol::ids::DeviceId;
+use bazhen_secret::{hash_token, random_bytes, token_of};
 use graviola::hashing::{Sha256, hmac::Hmac};
-
-use crate::devices::{hash_token, token_of};
-use crate::pairing::random_bytes;
 
 /// How long a pass lets its device in.
 pub const PASS_LIFETIME_MS: u32 = 10 * 60 * 1000;

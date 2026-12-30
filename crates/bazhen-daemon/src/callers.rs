@@ -1846,7 +1846,7 @@ mod tests {
                 .unwrap()
                 .execute_batch("ALTER TABLE terminals RENAME TO terminals_gone")
                 .unwrap();
-            let said = crate::shells::tests::Said::default();
+            let said = crate::testing::Said::default();
             let _logging = said.logging();
             let peers = reading(Ok(peer(5000, &[1], None)));
             assert_eq!(
@@ -2076,7 +2076,7 @@ mod tests {
         fn places_each_caller_as_before_once_a_new_store_is_made_at_its_path() {
             const FELL_BACK: &str = "identified through the store's writing connection";
             let (dir, store, thread) = daemon();
-            let said = crate::shells::tests::Said::default();
+            let said = crate::testing::Said::default();
             let _logging = said.logging();
             let before = placed(&store);
             let fell_back_before = said.times(FELL_BACK);
@@ -2520,7 +2520,7 @@ mod tests {
         #[test]
         fn logs_an_agent_refused_a_route_with_why_and_its_pid() {
             let (_dir, store, thread) = daemon();
-            let said = crate::shells::tests::Said::default();
+            let said = crate::testing::Said::default();
             let _logging = said.logging();
             let agents = || Some(reading(Ok(peer(5000, &[100, 10, 1], None))));
             for (method, path) in [("GET", "/v1/keys"), ("GET", "/v1/unknown")] {
@@ -2536,7 +2536,7 @@ mod tests {
         #[test]
         fn logs_a_caller_refused_for_its_credentials_naming_no_token() {
             let (_dir, store, thread) = daemon();
-            let said = crate::shells::tests::Said::default();
+            let said = crate::testing::Said::default();
             let _logging = said.logging();
             let presented = super::presents(Some("wr0ng-token"), None, None);
             let read = PeerRead::Read(peer(5000, &[1], None));

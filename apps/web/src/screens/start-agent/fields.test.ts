@@ -47,6 +47,13 @@ const draw = (count: number, chosen: string | null, isReading = false) => {
   return picked;
 };
 const filter = () => document.querySelector(".select-filter");
+const type = (text: string) =>
+  act(() => {
+    const input = document.querySelector<HTMLInputElement>("input");
+    // Past React's own setter on the element, which would hide the change from it.
+    Reflect.set(HTMLInputElement.prototype, "value", text, input);
+    input?.dispatchEvent(new Event("input", { bubbles: true }));
+  });
 
 describe("OrDefault", () => {
   it("offers Default first, which names none", async () => {
@@ -74,6 +81,18 @@ describe("OrDefault", () => {
       unmount();
     }
     expect(has).toEqual([false, true, true]);
+  });
+});
+
+describe("the filter of OrDefault", () => {
+  it("finds a model by its words typed together, and by its id", async () => {
+    draw(11, null);
+    await openSelect("Model");
+    const found = ["model1", "makerm2", "odel1"].map((typed) => {
+      type(typed);
+      return choiceWords();
+    });
+    expect(found).toEqual([[["Model 1"], ["Model 10"]], [["Model 2"]], []]);
   });
 });
 

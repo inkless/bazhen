@@ -2,6 +2,7 @@
 //! the names they had before it did, each failing as a panic.
 
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 pub(crate) use bazhen_channel::testing::Server;
@@ -300,4 +301,228 @@ pub(crate) fn reminders(live: crate::in_force::Live) -> crate::reminders::Remind
         Some(Reminder { text, name })
     };
     crate::reminders::Reminders::new(live, Reminds::new(words))
+}
+
+/// What the daemon logs while it is set as the thread's subscriber.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Said(Arc<Mutex<Vec<u8>>>);
+
+impl std::io::Write for Said {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(buf);
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+impl Said {
+    /// Captures what this thread logs until the guard drops, and what the threads of a
+    /// `testing` runtime built meanwhile log.
+    pub(crate) fn logging(&self) -> tracing::subscriber::DefaultGuard {
+        let said = self.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .with_ansi(false)
+            .with_writer(move || said.clone())
+            .finish();
+        tracing::subscriber::set_default(subscriber)
+    }
+
+    /// As `logging`, at every level, the most verbose included.
+    pub(crate) fn logging_everything(&self) -> tracing::subscriber::DefaultGuard {
+        let said = self.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .with_ansi(false)
+            .with_max_level(tracing::Level::TRACE)
+            .with_writer(move || said.clone())
+            .finish();
+        tracing::subscriber::set_default(subscriber)
+    }
+
+    /// Everything logged so far.
+    pub(crate) fn text(&self) -> String {
+        String::from_utf8_lossy(&self.0.lock().unwrap()).into_owned()
+    }
+
+    pub(crate) fn times(&self, text: &str) -> usize {
+        String::from_utf8_lossy(&self.0.lock().unwrap())
+            .matches(text)
+            .count()
+    }
+}
+
+/// Whether `future` is still waiting after one poll.
+pub(crate) async fn waits<F: Future + Unpin>(future: &mut F) -> bool {
+    tokio::select! {
+        biased;
+        _ = future => false,
+        () = std::future::ready(()) => true,
+    }
+}
+
+/// The shells of the tests of what serves them, each failure a panic.
+pub(crate) mod shells {
+    use bazhen_protocol::shells::{TerminalState, TuiTheme};
+    pub(crate) use bazhen_terminals::shells::testing::{
+        Harness, beside, choosing, integration, opening,
+    };
+
+    use crate::shells::integration::Integration;
+
+    pub(crate) fn setup(max: u64) -> Harness {
+        setup_with(max, None)
+    }
+
+    /// The same, with new shells told to report with `integration`.
+    pub(crate) fn setup_with(max: u64, integration: Option<Integration>) -> Harness {
+        Harness::try_new(max, integration).unwrap()
+    }
+
+    pub(crate) async fn lost_shell(h: &Harness, line: Option<&str>) -> (String, String) {
+        h.try_lost_reporting(line).await.unwrap()
+    }
+
+    /// What a test asks of the shells it drives, or panics.
+    pub(crate) trait Asked {
+        fn token_of(&self, id: &str) -> Option<String>;
+        fn state_of(&self, id: &str) -> Option<TerminalState>;
+        fn last_command(&self, id: &str) -> Option<String>;
+        async fn lost(&self, theme: TuiTheme) -> String;
+        async fn opening_unanswered(&self) -> String;
+    }
+
+    impl Asked for Harness {
+        fn token_of(&self, id: &str) -> Option<String> {
+            self.try_token_of(id).unwrap()
+        }
+
+        fn state_of(&self, id: &str) -> Option<TerminalState> {
+            self.try_shell(id).unwrap().map(|found| found.state)
+        }
+
+        fn last_command(&self, id: &str) -> Option<String> {
+            self.try_last_command(id).unwrap()
+        }
+
+        async fn lost(&self, theme: TuiTheme) -> String {
+            self.try_lost(theme).await.unwrap()
+        }
+
+        async fn opening_unanswered(&self) -> String {
+            self.try_opening_unanswered().await.unwrap()
+        }
+    }
+}
+
+/// The fake terminals of the daemon's tests, each mistake of a test's a panic.
+pub(crate) mod fake {
+    use bazhen_protocol::ids::AgentId;
+    use bazhen_terminals::terminals::fake::{Fake, try_recorded_at};
+
+    use crate::terminals::{Kind, NewTerminal, Recorded};
+
+    /// The incarnation of `terminal_id` at `generation`, as the store records it.
+    pub(crate) fn recorded_at(terminal_id: &str, generation: u64) -> Recorded {
+        marked_recorded_at(terminal_id, generation, None)
+    }
+
+    /// The same, with its holder's `mark` where it has one.
+    pub(crate) fn marked_recorded_at(
+        terminal_id: &str,
+        generation: u64,
+        mark: Option<u64>,
+    ) -> Recorded {
+        try_recorded_at(terminal_id, generation, mark).unwrap()
+    }
+
+    /// What a test has the fake's terminals do, or panics where it runs none of that name.
+    pub(crate) trait Acts {
+        fn spec_of(&self, terminal_id: &str) -> NewTerminal;
+        fn run_in_foreground(&self, terminal_id: &str, program: &str);
+        /// Its process ends, and the exit is told to every listener.
+        fn exit(&self, terminal_id: &str);
+        /// Its process ends, told to no one, as one that ended before anything watched it.
+        fn exit_unseen(&self, terminal_id: &str);
+        /// What ran it ends, told to no one, as a holder that died: its process is gone with it.
+        fn gone(&self, terminal_id: &str);
+        /// Its process sets its title to `title`, which is told to every listener.
+        fn title(&self, terminal_id: &str, title: &str);
+        /// The same, told to no one, as one set while events were missed.
+        fn title_unseen(&self, terminal_id: &str, title: &str);
+        /// A holder runs agent `agent_id` at `terminal_id`, at `generation`, told to no one, as
+        /// one a create the daemon never saw answer started.
+        fn start_unseen(&self, terminal_id: &str, agent_id: &AgentId, generation: u64);
+        /// Its holder is tagged with the harness session `session` its process was started on.
+        fn tag_session(&self, terminal_id: &str, session: &str);
+        /// A process started outside the daemon runs in it, at the next generation, told to no
+        /// one, as one started while the daemon was down.
+        fn respawn_unseen(&self, terminal_id: &str) -> u64;
+    }
+
+    impl Acts for Fake {
+        fn spec_of(&self, terminal_id: &str) -> NewTerminal {
+            self.try_spec_of(terminal_id).unwrap()
+        }
+
+        fn run_in_foreground(&self, terminal_id: &str, program: &str) {
+            self.try_change(terminal_id, |running| {
+                running.foreground = Some(program.to_owned());
+            })
+            .unwrap();
+        }
+
+        fn exit(&self, terminal_id: &str) {
+            self.try_exit(terminal_id).unwrap();
+        }
+
+        fn exit_unseen(&self, terminal_id: &str) {
+            self.try_change(terminal_id, |running| running.exited = true)
+                .unwrap();
+        }
+
+        fn gone(&self, terminal_id: &str) {
+            self.try_change(terminal_id, |running| running.gone = true)
+                .unwrap();
+        }
+
+        fn title(&self, terminal_id: &str, title: &str) {
+            self.try_title(terminal_id, title).unwrap();
+        }
+
+        fn title_unseen(&self, terminal_id: &str, title: &str) {
+            self.try_change(terminal_id, |running| running.title = title.to_owned())
+                .unwrap();
+        }
+
+        fn start_unseen(&self, terminal_id: &str, agent_id: &AgentId, generation: u64) {
+            self.try_start_unseen(terminal_id, agent_id, generation)
+                .unwrap();
+        }
+
+        fn tag_session(&self, terminal_id: &str, session: &str) {
+            self.try_change(terminal_id, |running| {
+                if let Kind::Agent {
+                    harness_session, ..
+                } = &mut running.spec.kind
+                {
+                    *harness_session = Some(session.to_owned());
+                }
+            })
+            .unwrap();
+        }
+
+        fn respawn_unseen(&self, terminal_id: &str) -> u64 {
+            let mut generation = 0;
+            self.try_change(terminal_id, |running| {
+                running.exited = false;
+                running.generation += 1;
+                running.title.clear();
+                generation = running.generation;
+            })
+            .unwrap();
+            generation
+        }
+    }
 }

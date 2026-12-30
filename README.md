@@ -42,7 +42,7 @@ bazhen start
 The first build takes a few minutes. `~/.local/bin` has to be on your `PATH`. Link to the program,
 as above, and don't copy it: it finds the rest of Bazhen from where it is.
 
-Then open the address it prints, <http://127.0.0.1:7900> as a rule, and enter the code that `bazhen devices pair` prints: each browser
+Then open the address it prints, <http://127.0.0.1:6226> as a rule, and enter the code that `bazhen devices pair` prints: each browser
 asks for one once. Or run `make desktop-app` for [a window of its own](docs/desktop-app.md), which
 never asks. If something looks wrong, `bazhen doctor` says what.
 
@@ -54,6 +54,23 @@ make build
 bazhen stop
 bazhen start
 ```
+
+### On a computer without a screen
+
+```sh
+bazhen service install
+```
+
+Bazhen then starts with the computer, also when nobody logs in (Linux with systemd). It asks before it
+changes a setting of your account. Open it from your own computer with the desktop app, or over ssh:
+[Bazhen on another computer](docs/remote.md).
+
+The service keeps the port, the folders and the other settings that `BAZHEN_…` variables give it at the
+install. To change one, run the install again with the new value: it says what it changes, and checks
+your settings before it restarts Bazhen.
+
+After a restart of the computer, relaunch the agents that show as lost: each goes on in its
+conversation.
 
 ## Your first agent
 

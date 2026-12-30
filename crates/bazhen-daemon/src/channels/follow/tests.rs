@@ -24,7 +24,7 @@ fn takes_the_bare_untracked_detail_and_the_one_naming_a_holder_and_no_other() {
 
 #[test]
 fn nudges_the_views_as_a_booting_agents_mail_is_held_and_as_it_is_let_go_once() {
-    let nudge = crate::views::Nudge::default();
+    let nudge = crate::nudge::Nudge::default();
     let follows = Follows::default().nudging(nudge.clone());
     let agent = AgentId::parse("agent_0190a1b2c3d47abc8def0123456789ab").unwrap();
     let mut seen = vec![nudge.was_nudged()];
@@ -39,7 +39,7 @@ fn nudges_the_views_as_a_booting_agents_mail_is_held_and_as_it_is_let_go_once() 
 
 #[test]
 fn nudges_the_views_as_a_move_holds_the_mail_lets_it_go_or_the_agent_is_forgotten() {
-    let nudge = crate::views::Nudge::default();
+    let nudge = crate::nudge::Nudge::default();
     let follows = Follows::default().nudging(nudge.clone());
     let agent = AgentId::parse("agent_0190a1b2c3d47abc8def0123456789ab").unwrap();
     let terminal = TerminalId::parse("term_0190a1b2c3d47abc8def0123456789ab").unwrap();

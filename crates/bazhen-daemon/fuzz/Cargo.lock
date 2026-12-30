@@ -130,6 +130,7 @@ dependencies = [
  "bazhen-peer",
  "bazhen-pid",
  "bazhen-protocol",
+ "bazhen-secret",
  "bazhen-store",
  "futures-util",
  "graviola",
@@ -139,8 +140,6 @@ dependencies = [
  "rustix",
  "serde",
  "serde_json",
- "sha2",
- "subtle",
  "thiserror",
  "tokio",
  "tokio-util",
@@ -223,7 +222,6 @@ dependencies = [
  "bazhen-core",
  "bazhen-fs-trust",
  "bazhen-harness",
- "bazhen-holder-engine",
  "bazhen-holder-proto",
  "bazhen-host-guard",
  "bazhen-json",
@@ -233,13 +231,14 @@ dependencies = [
  "bazhen-pid",
  "bazhen-protocol",
  "bazhen-runtime-holder",
+ "bazhen-secret",
  "bazhen-store",
+ "bazhen-terminals",
  "bazhen-worktrees",
  "flate2",
  "futures-util",
  "hyper",
  "jiff",
- "regex-automata",
  "rusqlite",
  "rustix",
  "serde",
@@ -262,7 +261,6 @@ dependencies = [
  "bazhen-daemon",
  "libfuzzer-sys",
  "serde_json",
- "unicode-segmentation",
 ]
 
 [[package]]
@@ -362,7 +360,6 @@ dependencies = [
  "bazhen-client",
  "bazhen-json",
  "bazhen-protocol",
- "rustix",
  "serde",
  "serde_json",
 ]
@@ -429,6 +426,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "bazhen-secret"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "sha2",
+ "subtle",
+]
+
+[[package]]
 name = "bazhen-store"
 version = "0.1.0"
 dependencies = [
@@ -445,6 +451,33 @@ dependencies = [
  "sha2",
  "thiserror",
  "tokio",
+ "tracing",
+ "unicode-segmentation",
+]
+
+[[package]]
+name = "bazhen-terminals"
+version = "0.1.0"
+dependencies = [
+ "bazhen-client",
+ "bazhen-config",
+ "bazhen-holder-engine",
+ "bazhen-holder-proto",
+ "bazhen-host-guard",
+ "bazhen-protocol",
+ "bazhen-runtime-holder",
+ "bazhen-secret",
+ "bazhen-store",
+ "futures-util",
+ "jiff",
+ "regex-automata",
+ "rusqlite",
+ "rustix",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "tokio-util",
  "tracing",
  "unicode-segmentation",
 ]

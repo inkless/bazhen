@@ -11,12 +11,9 @@ use std::path::{Path, PathBuf};
 
 use bazhen_config::private_dir::{UnsafePrivateDir, ensure_private_dir};
 use bazhen_protocol::ids::AgentId;
+use bazhen_secret::{hash_token, random_bytes, token_of};
 use bazhen_store::Reads;
 use bazhen_store::writer::Writer;
-use sha2::{Digest as _, Sha256};
-
-use crate::devices::token_of;
-use crate::pairing::random_bytes;
 
 /// A token as the daemon mints it: 32 bytes, base64url. Anything else is never one.
 fn is_token(text: &str) -> bool {
@@ -28,13 +25,7 @@ fn is_token(text: &str) -> bool {
 
 /// The hash the store keeps of `token`: its SHA-256, in lowercase hex.
 pub fn hash_of(token: &str) -> String {
-    Sha256::digest(token.as_bytes())
-        .iter()
-        .fold(String::with_capacity(64), |mut hex, b| {
-            hex.push(char::from_digit(u32::from(b >> 4), 16).unwrap_or('0'));
-            hex.push(char::from_digit(u32::from(b & 0xf), 16).unwrap_or('0'));
-            hex
-        })
+    hash_token(token)
 }
 
 /// The hash of a token no one holds: an agent's, once it is given one, takes the place of the

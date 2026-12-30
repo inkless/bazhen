@@ -2025,6 +2025,112 @@ describe("the answers a question offers", () => {
   });
 });
 
+/** A reply of `words` alone, as it is posted. */
+const body = (words: string) => ({ body: words });
+
+describe("Enter with Ctrl", () => {
+  const CTRL = { ctrlKey: true };
+  const sendBy = (held: KeyboardEventInit = {}) =>
+    act(async () => void pressKey("Enter", { ...CTRL, ...held }));
+
+  it("sends what is written, from its box, and Enter alone doesn't", async () => {
+    const { fake, row } = choosing([question("a")]);
+    typeInto(row("a"), "Go on.");
+    act(() => fieldOf(row("a")).focus());
+    await act(async () => void pressKey("Enter"));
+    const before = posted(fake.sent);
+    await sendBy();
+    expect([before, posted(fake.sent)]).toEqual([[], [["/v1/attention/a/reply", body("Go on.")]]]);
+  });
+
+  it("sends an answer picked, from the answer, from the card and from Send", async () => {
+    const ids = ["a", "b", "c"];
+    const offers = { asks: [ask(null, ["Yes", "No"])] };
+    const { fake, row, inputs, sends } = choosing(ids.map((id) => question(id, offers)));
+    for (const id of ids) await act(async () => inputs(id)[0]?.click());
+    for (const from of [inputs("a")[0], row("b"), sends("c")]) {
+      act(() => from?.focus());
+      await sendBy();
+    }
+    expect(posted(fake.sent)).toEqual(ids.map((id) => [`/v1/attention/${id}/reply`, body("Yes")]));
+  });
+
+  it("does nothing until each of several questions has an answer", async () => {
+    const asks = [ask("Tabs?", ["Yes", "No"]), ask("Now?", ["Now", "Later"])];
+    const { fake, inputs } = choosing([asked("a", asks)]);
+    await act(async () => inputs("a")[0]?.click());
+    act(() => inputs("a")[0]?.focus());
+    await sendBy();
+    const early = posted(fake.sent).length;
+    await act(async () => inputs("a")[2]?.click());
+    await sendBy();
+    expect([early, posted(fake.sent).length]).toEqual([0, 1]);
+  });
+
+  it("presses no Allow, Deny or Dismiss, from the card or from the button itself", async () => {
+    const { fake, row } = choosing([approval("a"), question("b")]);
+    typeInto(row("b"), "Go on.");
+    const from = [
+      row("a"),
+      buttonIn(row("a"), "Allow"),
+      buttonIn(row("a"), "Deny"),
+      buttonIn(row("b"), "Dismiss"),
+    ];
+    for (const one of from) {
+      act(() => one.focus());
+      await sendBy();
+      const up = new KeyboardEvent("keyup", { key: "Enter", bubbles: true, ...CTRL });
+      await act(async () => void document.activeElement?.dispatchEvent(up));
+    }
+    expect(posted(fake.sent)).toEqual([]);
+  });
+
+  it("sends once by two quick presses, also where the next card has words of its own", async () => {
+    const rows = [question("a"), question("b")];
+    const { fake, sub, row } = choosing(rows);
+    typeInto(row("b"), "Not yet read.");
+    typeInto(row("a"), "Go on.");
+    act(() => row("a").focus());
+    await sendBy();
+    await sendBy();
+    act(() => fake.view(sub(1), needsBody(rows.slice(1))));
+    await act(async () => void pressKey("Control", CTRL));
+    await sendBy();
+    expect([document.activeElement === row("b"), posted(fake.sent)]).toEqual([
+      true,
+      [["/v1/attention/a/reply", body("Go on.")]],
+    ]);
+  });
+
+  it("opens no terminal as Enter is held on after it, with the next card in focus", async () => {
+    const { focus } = choosing([question("a")]);
+    focus("a");
+    const before = window.location.pathname;
+    pressKey("Enter", { repeat: true });
+    const held = window.location.pathname;
+    pressKey("Enter");
+    expect([held === before, window.location.pathname === before]).toEqual([true, false]);
+  });
+
+  it("denies with the reason written from its box alone, and not without one", async () => {
+    const { fake, row } = await reasoning("");
+    act(() => fieldOf(row("a")).focus());
+    await sendBy();
+    typeInto(row("a"), "Not on main.");
+    for (const from of [row("a"), buttonIn(row("a"), "Deny")]) {
+      act(() => from.focus());
+      await sendBy();
+    }
+    const before = posted(fake.sent);
+    act(() => fieldOf(row("a")).focus());
+    await sendBy();
+    expect([before, posted(fake.sent)]).toEqual([
+      [],
+      [["/v1/attention/a/answer", { decision: "deny", reason: "Not on main." }]],
+    ]);
+  });
+});
+
 describe("a denial's reason", () => {
   it("has a box of its own beside Deny, which stays one press", async () => {
     const { fake, sub, row, press } = screen();

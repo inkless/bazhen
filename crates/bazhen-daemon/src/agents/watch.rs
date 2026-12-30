@@ -13,8 +13,9 @@ use bazhen_protocol::shells::TerminalState;
 use bazhen_store::{Actor, AgentChange, AgentTerminal, Writer as StoreWriter};
 use tokio_util::task::TaskTracker;
 
-use super::lifecycle::{append, exited_at, record_closed, recorded};
+use super::lifecycle::{append, record_closed, recorded};
 use super::{AgentError, Agents};
+use crate::exits::exited_at;
 use crate::shells::{RUNTIME, generation_of, later_generation, locator_of, with_recorded_mark};
 use crate::terminals::{Event, Exit, Process, Recorded};
 
@@ -254,7 +255,9 @@ mod tests {
 
     use super::*;
     use crate::agents::tests::{Fixture, request, setup_with};
-    use crate::terminals::fake::{MARK, marked_recorded_at, recorded_at};
+    use crate::terminals::fake::MARK;
+    use crate::testing::fake::Acts as _;
+    use crate::testing::fake::{marked_recorded_at, recorded_at};
     use crate::testing::runtime;
 
     /// A launched agent: the fixture, its terminal, and the generation its terminal runs.

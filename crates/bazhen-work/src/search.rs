@@ -79,12 +79,13 @@ pub const SEARCH_CALLED_MAX_CHARS: usize = 255;
 #[serde(rename_all = "camelCase")]
 pub struct Search {
     /// What is called so, the best first: exactly so, then with words that start so, then with it in
-    /// the middle of a word, then with the rest of it in its place; in each the newest first. Where
-    /// nothing has the words, neither a name nor a text, what is called much like them. None on a page
-    /// that goes on with the results.
+    /// the middle of a word, then with the rest of it in its place, then with it only across words, as
+    /// `foo-bar` has "foobar", then with it only from a name on its way on, as `foo/bar` has; in each the
+    /// newest first. Where no text has the words, and no name but so, what is called much like them
+    /// comes last. None on a page that goes on with the results.
     #[cfg_attr(feature = "schema", schemars(length(max = SEARCH_PAGE)))]
     pub names: Vec<SearchName>,
-    /// How many are called so, on this page or not, those that share a row too.
+    /// How many `names` there are, on this page or not, those that share a row too.
     pub name_count: u64,
     /// What `after` takes for more names; null at the end.
     #[cfg_attr(feature = "schema", schemars(schema_with = "text_schema"))]

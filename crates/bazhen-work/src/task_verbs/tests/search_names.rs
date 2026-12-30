@@ -127,7 +127,7 @@ fn a_typing_mistake_is_forgiven_only_where_no_name_and_no_text_has_the_words() {
     let f = fixture();
     let [_, _] = titled(&f, ["Charts by mermaid", "Another"]);
     put(&f, "tasks/T-2/mermaid.html", "a", 9);
-    put(&f, "tasks/T-2/brief-mermaid.md", "a", 0);
+    put(&f, "tasks/T-2/brief-mermaid.md", "a", 1);
     let all = page(&f, &[("find", "mermiad")]);
     assert_eq!(named(&all), ["mermaid.html", "T-1", "brief-mermaid.md"]);
     assert_eq!(each(&all, "like"), ["mermaid"; 3]);
@@ -147,6 +147,76 @@ fn a_typing_mistake_is_forgiven_only_where_no_name_and_no_text_has_the_words() {
         (named(&called), each(&called, "like")),
         (names(&["mermiad.txt"]), vec![Value::Null])
     );
+}
+
+#[test]
+fn words_typed_together_find_the_files_folders_and_tasks_that_have_them_apart() {
+    let f = fixture();
+    let [_, _] = titled(&f, ["Draw the foo bar anew", "Another"]);
+    put(&f, "tasks/a/foo-bar-notes.md", "a", 9);
+    put(&f, "tasks/b/the-foo-bar/one.md", "a", 5);
+    put(&f, "tasks/b/foobar-2.md", "a", 50);
+    put(&f, "tasks/b/afoobar.md", "a", 60);
+    // As the Notebook's search asks, and as Go to does.
+    for of in [&[][..], &[("of", "names")]] {
+        let all = page(&f, &[&[("find", "foobar")], of].concat());
+        let mut last = named(&all).split_off(2);
+        last.sort();
+        assert_eq!(named(&all)[..2], ["foobar-2.md", "afoobar.md"]);
+        assert_eq!(last, ["T-1", "foo-bar-notes.md", "the-foo-bar"]);
+        assert_eq!(
+            (&all["nameCount"], each(&all, "like")),
+            (&json!(5), vec![Value::Null; 5])
+        );
+    }
+    // What a task's own number starts isn't its title's to go on with.
+    assert_eq!(found(&f, "1draw"), Vec::<String>::new());
+}
+
+#[test]
+fn a_word_that_runs_on_from_a_folder_or_a_task_into_a_name_in_it_finds_that_after_all_others() {
+    let f = fixture();
+    let [_, _] = titled(&f, ["Draw the foo", "Another"]);
+    put(&f, "tasks/T-1/bar-1.md", "a", 5);
+    put(&f, "tasks/a/foo/bar-2.md", "a", 3);
+    put(&f, "tasks/a/foo/bar-3/one.md", "a", 1);
+    put(&f, "tasks/a/foo-bar-4.md", "a", 60);
+    put(&f, "tasks/a/foobaz.md", "a", 0);
+    let all = page(&f, &[("find", "foobar")]);
+    assert_eq!(
+        named(&all),
+        ["foo-bar-4.md", "bar-3", "bar-2.md", "bar-1.md", "foobaz.md"]
+    );
+    let mut like = vec![Value::Null; 4];
+    like.push(json!("foobaz"));
+    assert_eq!(each(&all, "like"), like);
+    // A task goes by its number too.
+    for find in ["t1bar", "T-1bar", "drawthefoobar"] {
+        assert_eq!(found(&f, find), ["bar-1.md"], "{find}");
+    }
+}
+
+#[test]
+fn names_like_what_was_typed_still_follow_those_that_have_it_only_across_words() {
+    let f = fixture();
+    put(&f, "tasks/a/foo-bar-notes.md", "a", 9);
+    put(&f, "tasks/a/foobaz.md", "a", 0);
+    // With a mistake too, after one in a word by itself.
+    let mistaken = page(&f, &[("find", "fooabr")]);
+    assert_eq!(named(&mistaken), ["foo-bar-notes.md"]);
+    assert_eq!(each(&mistaken, "like"), ["foo bar"]);
+    let all = page(&f, &[("find", "foobar")]);
+    assert_eq!(named(&all), ["foo-bar-notes.md", "foobaz.md"]);
+    assert_eq!(each(&all, "like"), [Value::Null, json!("foobaz")]);
+    assert_eq!(all["nameCount"], json!(2));
+    put(&f, "tasks/b/said.md", "A foobar.", 0);
+    let said = page(&f, &[("find", "foobar")]);
+    assert_eq!(
+        (named(&said), listed(&said)),
+        (names(&["foo-bar-notes.md"]), names(&["b"]))
+    );
+    put(&f, "tasks/b/foobar.txt", "a", 0);
+    assert_eq!(found(&f, "foobar"), ["foobar.txt", "foo-bar-notes.md"]);
 }
 
 #[test]

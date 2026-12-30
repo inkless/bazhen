@@ -107,6 +107,18 @@ pub fn trim(text: &str) -> &str {
     text.trim_matches(is_js_space)
 }
 
+/// At most `max` UTF-16 units of `text`, never half a surrogate pair.
+pub fn whole(text: &str, max: usize) -> &str {
+    let mut units = 0;
+    for (at, c) in text.char_indices() {
+        units += c.len_utf16();
+        if units > max {
+            return text.get(..at).unwrap_or(text);
+        }
+    }
+    text
+}
+
 /// Whether JavaScript takes `c` for white space, in `trim` and in a regex's `\s`: Unicode's
 /// white space with the byte-order mark and without U+0085.
 #[must_use]

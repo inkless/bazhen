@@ -139,6 +139,8 @@ pub(crate) async fn screen(
 
 #[cfg(test)]
 mod tests {
+    use crate::testing::fake::Acts as _;
+    use crate::testing::shells::Asked as _;
     use std::sync::Arc;
 
     use bazhen_protocol::terminals::SCREEN_HISTORY_MAX;
@@ -149,8 +151,8 @@ mod tests {
     use super::history;
 
     use crate::routes::{Stop, http_router, socket_router};
-    use crate::shells::tests::{Harness, setup};
     use crate::terminals::TerminalError;
+    use crate::testing::shells::{Harness, setup};
 
     const UNKNOWN: &str = "term_0190a1b2c3d47abc8def0123456789ad";
 
@@ -306,7 +308,7 @@ mod tests {
         let shells = f.shells();
         let runtime = crate::testing::runtime();
         let shell = runtime
-            .block_on(shells.open(&crate::shells::tests::beside("s-1", &other), None))
+            .block_on(shells.open(&crate::testing::shells::beside("s-1", &other), None))
             .unwrap()
             .terminal_id
             .to_string();

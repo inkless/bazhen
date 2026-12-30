@@ -117,7 +117,7 @@ pub(crate) struct Shared {
     /// The folder whose files the human reads on `/v1/files`, where the daemon serves one.
     pub(crate) files: Option<Arc<crate::files::Tree>>,
     /// The terminals' live views, where this daemon runs terminals.
-    pub(crate) streams: Option<crate::stream::route::Streams>,
+    pub(crate) streams: Option<crate::stream_route::Streams>,
     /// What an agent is told at a launch that gives it no prompt of its own.
     pub(crate) told: crate::layer::Told,
     /// The folder each agent may use beyond its own.
@@ -826,7 +826,7 @@ fn core_routes(on: On) -> Listed {
         .both("/views", get(crate::views::socket))
         .both("/views/{name}", get(crate::views::one))
         .both("/files/{*path}", crate::files::route())
-        .both("/terminals/{id}/stream", get(crate::stream::route::stream))
+        .both("/terminals/{id}/stream", get(crate::stream_route::stream))
         // A new device takes a code made at this machine: over HTTP, a paired one could let in
         // another.
         .socket_only("/pairing/codes", post(paired::issue))
@@ -1066,6 +1066,8 @@ mod edge;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::fake::Acts as _;
+    use crate::testing::shells::Asked as _;
 
     use axum::body::Body;
     use bazhen_protocol::ids::AgentId;
@@ -1211,7 +1213,7 @@ mod tests {
 
     #[test]
     fn offers_a_shell_in_the_state_the_commands_its_state_takes() {
-        let h = crate::shells::tests::setup(100);
+        let h = crate::testing::shells::setup(100);
         let runtime = crate::testing::runtime();
         let running = runtime.block_on(h.open("k-running")).unwrap();
         let lost = runtime.block_on(h.lost(bazhen_protocol::shells::TuiTheme::Dark));
@@ -1242,7 +1244,7 @@ mod tests {
     /// of the shells: the state is refused, not read from it as though none ran.
     #[test]
     fn refuses_the_state_once_a_new_store_is_made_at_the_stores_path() {
-        let h = crate::shells::tests::setup(100);
+        let h = crate::testing::shells::setup(100);
         let running = crate::testing::runtime()
             .block_on(h.open("k-running"))
             .unwrap();
@@ -1443,7 +1445,7 @@ mod tests {
 
     #[test]
     fn closes_an_agent_with_its_linked_shells_keeping_those_it_names_standalone() {
-        use crate::shells::tests::beside;
+        use crate::testing::shells::beside;
         use crate::testing::stub_harness::{StubHarness, pull};
         use bazhen_protocol::shells::TerminalState;
         let f = crate::agents::tests::stubbed(&StubHarness::new(pull()));
@@ -1604,6 +1606,39 @@ mod tests {
         )
     }
 
+    #[test]
+    fn answers_a_close_as_busy_naming_what_runs_in_the_agents_shells_until_it_is_confirmed() {
+        use crate::testing::stub_harness::{StubHarness, pull};
+        let f = crate::agents::tests::stubbed(&StubHarness::new(pull()));
+        let agent = f.launched_by(None, "k-1");
+        let shell = crate::testing::runtime()
+            .block_on(
+                f.shells()
+                    .open(&crate::testing::shells::beside("s-1", &agent), None),
+            )
+            .unwrap()
+            .terminal_id;
+        f.fake().run_in_foreground(shell.as_str(), "vim");
+        let [unconfirmed, confirmed] = [false, true].map(|confirmed| {
+            let extra = json!({ "confirmBusy": confirmed });
+            commanded(&f, None, &agent, "close", &extra)
+        });
+        assert_eq!(
+            (
+                unconfirmed.0,
+                &unconfirmed.1["error"],
+                &unconfirmed.1["busy"],
+                confirmed.0,
+            ),
+            (
+                409,
+                &json!("busy"),
+                &json!([{ "terminalId": shell, "program": "vim" }]),
+                200,
+            )
+        );
+    }
+
     /// Who closed each agent closed, as its `kind` events record it, oldest first.
     fn closers(f: &crate::agents::tests::Fixture, kind: &str) -> Vec<(String, String)> {
         let reader = f.store.reader().unwrap();
@@ -1739,7 +1774,7 @@ mod tests {
         let agent = f.launched_by(Some(&launcher), "k-2");
         let shells = f.shells();
         let shell = crate::testing::runtime()
-            .block_on(shells.open(&crate::shells::tests::beside("s-1", &agent), None))
+            .block_on(shells.open(&crate::testing::shells::beside("s-1", &agent), None))
             .unwrap()
             .terminal_id;
         f.fake().run_in_foreground(shell.as_str(), "vim");
@@ -1781,7 +1816,7 @@ mod tests {
         crate::testing::runtime()
             .block_on(
                 f.shells()
-                    .open(&crate::shells::tests::beside("s-1", beside_lost), None),
+                    .open(&crate::testing::shells::beside("s-1", beside_lost), None),
             )
             .unwrap();
         f.fake().set(|state| {
@@ -1854,7 +1889,7 @@ mod tests {
     #[test]
     fn says_a_shells_close_it_couldnt_finish_stands_and_a_later_tick_finishes_it() {
         use bazhen_protocol::shells::TerminalState;
-        let h = crate::shells::tests::setup(100);
+        let h = crate::testing::shells::setup(100);
         let id = crate::testing::runtime().block_on(h.open("o")).unwrap();
         let mut shared = Shared::new("f".repeat(64).as_str(), Stop::default(), h.store.clone());
         shared.shells = Some(Arc::clone(&h.shells));

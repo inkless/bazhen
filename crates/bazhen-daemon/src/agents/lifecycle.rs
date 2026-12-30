@@ -6,21 +6,20 @@ use std::sync::Arc;
 
 use bazhen_core::agent::agent_commands;
 use bazhen_harness::Harnesses;
-use bazhen_holder_proto::body::{ExitStatus, Exited};
-use bazhen_protocol::agent_events::{AgentExited, AgentSignalled};
+use bazhen_protocol::agent_events::AgentSignalled;
 use bazhen_protocol::agents::{
     AgentCommand, AgentCommandResponse, AgentState, CloseAgentRequest, SignalAgentRequest,
 };
-use bazhen_protocol::ids::{AgentId, TerminalId};
+use bazhen_protocol::ids::AgentId;
 use bazhen_protocol::mail_events::{MailUndeliverable, UndeliverableReason};
 use bazhen_protocol::record::Record;
 use bazhen_store::{
-    Actor, AgentChange, AgentTerminal, AppendError, MailChange, NewEvent, Writer as StoreWriter,
-    start_unsettled, takes_exit,
+    Actor, AgentChange, AgentTerminal, MailChange, NewEvent, Writer as StoreWriter, start_unsettled,
 };
 use serde::Serialize;
 
 use super::{AgentError, Agents, Preparing};
+use crate::doing::{Doing, Subject, unconfirmed_words, unservable_words};
 use crate::layer::OnCloses;
 use crate::mail::{Handing, Queued};
 use crate::stays::Stays;
@@ -90,42 +89,6 @@ fn still_running(found: &AgentTerminal) -> String {
         "its holder (pid {}) may still be running it",
         field("holderPid")
     )
-}
-
-/// The agent's process exited, as its terminal's stream told before any view hears of it
-/// (`told`): recorded then, ahead of the runtime's next report, so whoever acts on the exit finds
-/// the agent exited. Only the exit of the generation recorded is taken, by a terminal whose
-/// state takes one; any other is the runtime's report to read. A terminal no agent runs in now
-/// is no agent's.
-pub(crate) fn told(
-    w: &StoreWriter<'_>,
-    terminal: &TerminalId,
-    exit: &Exited,
-) -> Result<(), AppendError> {
-    exited_at(w, terminal, exit.generation.get(), &exit.status)
-}
-
-/// `told`, of the process of `generation` that ended as `status` says, however the daemon heard.
-pub(crate) fn exited_at(
-    w: &StoreWriter<'_>,
-    terminal: &TerminalId,
-    generation: u64,
-    status: &ExitStatus,
-) -> Result<(), AppendError> {
-    let Some(found) = w.reads().agent_of_terminal(terminal.as_str())? else {
-        return Ok(());
-    };
-    if found.generation != Some(generation) || !found.terminal_state.is_some_and(takes_exit) {
-        return Ok(());
-    }
-    w.append(&NewEvent::Agent {
-        agent: found.agent_id,
-        actor: Actor::System.as_str().to_owned(),
-        change: AgentChange::Exited(AgentExited {
-            exit: crate::stream::hub::exit_status(status),
-        }),
-    })?;
-    Ok(())
 }
 
 /// Who a command `by` an agent came from, as its events say it: the human for none.
@@ -246,102 +209,6 @@ pub(crate) fn ended(
             queued,
         },
     })
-}
-
-/// What a command was doing to an agent, or to a shell, when its runtime failed, for the words
-/// its answer uses.
-#[derive(Debug, Clone, Copy)]
-pub(crate) enum Doing {
-    /// Asking whether a shell may be closed, before its close is recorded.
-    Close,
-    /// Finishing a close already recorded, which stands however this goes.
-    Closing,
-    Signal,
-    /// A respawn or a relaunch.
-    Start,
-    /// Taking a shell's agent off its terminal.
-    Unlink,
-}
-
-/// What a command acts on, for the nouns and next steps its answer words.
-#[derive(Debug, Clone, Copy)]
-pub(crate) enum Subject {
-    Agent,
-    Shell,
-}
-
-impl Subject {
-    const fn noun(self) -> &'static str {
-        match self {
-            Self::Agent => "agent",
-            Self::Shell => "shell",
-        }
-    }
-}
-
-impl Doing {
-    /// The agent, as the command would have left it: "closed".
-    const fn done(self) -> &'static str {
-        match self {
-            Self::Close | Self::Closing => "closed",
-            Self::Signal => "signalled",
-            Self::Start => "started again",
-            Self::Unlink => "unlinked",
-        }
-    }
-
-    /// What may be done once its holder's process has ended, or nothing for a close, which is
-    /// finished then without being asked. A shell is restarted where an agent is relaunched.
-    const fn after(self, subject: Subject) -> Option<&'static str> {
-        match (subject, self) {
-            (_, Self::Closing) => None,
-            (Subject::Agent, _) => Some("relaunch it"),
-            (Subject::Shell, Self::Close) => Some("close it again, or restart it"),
-            (Subject::Shell, _) => Some("restart it, or close it"),
-        }
-    }
-}
-
-/// Why `noun` `id`'s command can't be done: its terminal runs on a holder this version of Bazhen
-/// can't serve.
-pub(crate) fn unservable_words(
-    subject: Subject,
-    id: &str,
-    doing: Doing,
-    protocol: &[String],
-    holder_pid: Option<u64>,
-) -> String {
-    let holder = holder_pid.map_or_else(
-        || "its holder".to_owned(),
-        |pid| format!("its holder, pid {pid},"),
-    );
-    let then = doing
-        .after(subject)
-        .map_or_else(String::new, |then| format!(". Once it has, {then}."));
-    format!(
-        "{} {id}'s terminal runs on a holder that speaks only {}, which this version of Bazhen doesn't, so it can't be {} from here: {holder} keeps running until its process is ended{then}",
-        subject.noun(),
-        protocol.join(", "),
-        doing.done(),
-    )
-}
-
-/// Why `noun` `id`'s command can't be done: its terminal is no longer where it ran, which may
-/// still be running it.
-pub(crate) fn unconfirmed_words(subject: Subject, id: &str, doing: Doing) -> String {
-    let noun = subject.noun();
-    match doing {
-        Doing::Close => format!(
-            "{noun} {id}'s terminal is no longer where it ran, but what ran it may still be running it; close it with force to record it closed anyway"
-        ),
-        Doing::Closing => format!(
-            "{noun} {id}'s terminal is no longer where it ran, but what ran it may still be running it"
-        ),
-        Doing::Signal | Doing::Start | Doing::Unlink => format!(
-            "{noun} {id}'s terminal is no longer where it ran, but what ran it may still be running it, so it can't be {}; close it, and if its close is refused the same way, close it with force to record it closed",
-            doing.done()
-        ),
-    }
 }
 
 /// The runtime's failure as a command on agent `id`'s: typed where the caller can act on it, else
@@ -728,6 +595,7 @@ mod tests {
         Fixture, Setup, launched_in_worktree, making_a_worktree, request, setup_with,
     };
     use crate::terminals::TerminalError;
+    use crate::testing::fake::Acts as _;
     use crate::testing::runtime;
 
     fn launched() -> (Fixture, AgentId, u64) {
@@ -885,7 +753,7 @@ mod tests {
             }),
         );
         f.fake().gone(&terminal);
-        let at = crate::terminals::fake::recorded_at(&terminal, generation);
+        let at = crate::testing::fake::recorded_at(&terminal, generation);
         runtime()
             .block_on(f.agents.observed(crate::terminals::Event::Lost(at)))
             .unwrap();

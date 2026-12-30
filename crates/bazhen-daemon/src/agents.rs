@@ -46,12 +46,13 @@ use tokio::time::Instant;
 use tokio_util::task::TaskTracker;
 
 use self::elsewhere::may_go;
-use self::lifecycle::{Doing, from_runtime};
+use self::lifecycle::from_runtime;
 use self::prompts::{Composed, Prompts};
 use self::restart::Failed;
 use crate::budget::{Budget, Counts, TerminalLimit};
 use crate::channel::reconnect::Channel;
 use crate::channels::Channels;
+use crate::doing::Doing;
 use crate::failure::failure_detail;
 use crate::hook_link::NoHook;
 use crate::hooks::limits;
@@ -59,7 +60,6 @@ use crate::in_force::{InForce, Live};
 use crate::kept_program;
 use crate::launchers::{Found, Unfound};
 use crate::layer::{Naming, PlaceAsked, ToldNow, Worktree};
-use crate::pairing::random_bytes;
 use crate::shells::{RUNTIME, ShellError, resolve_directory};
 use crate::stays::Stays;
 use crate::terminals::{Kind, NewTerminal, TerminalError, Terminals};
@@ -67,6 +67,7 @@ use crate::tokens::AgentTokens;
 use crate::turns::Turns;
 use crate::worktrees::{Site, Step, Worktrees};
 use crate::writer::Writer;
+use bazhen_secret::random_bytes;
 
 /// Why a command on an agent did nothing, in the kinds its answer tells apart.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -2336,8 +2337,9 @@ pub(crate) mod tests {
     use bazhen_protocol::names::AgentName;
 
     use super::*;
-    use crate::budget::tests::{Machine, roomy};
+    use crate::budget::{Machine, roomy};
     use crate::terminals::fake::Fake;
+    use crate::testing::fake::Acts as _;
     use crate::testing::stub_harness::{
         STUB_ARGV, STUB_FORKED, STUB_SESSION, StubHarness, codex_through_for_test,
         production_for_test, pull, stub_models,
@@ -2600,6 +2602,7 @@ pub(crate) mod tests {
         /// Shells on the agents' own runtime, store, budget and turns, as serve.rs builds them.
         pub(crate) fn shells(&self) -> Arc<crate::shells::Shells> {
             Arc::new(crate::shells::Shells::new(crate::shells::ShellsDeps {
+                reports_waiting: crate::accept::SOCKET_MAX,
                 turns: Arc::clone(&self.agents.deps.turns),
                 store: self.store.clone(),
                 terminals: Arc::new(self.fake.clone()),
@@ -3990,7 +3993,7 @@ pub(crate) mod tests {
 
     #[test]
     fn logs_a_refused_launch_with_its_agent_and_the_failure_secrets_taken_out() {
-        let said = crate::shells::tests::Said::default();
+        let said = crate::testing::Said::default();
         let _logging = said.logging();
         let stub = StubHarness::refusing(LaunchError::Refused(
             "no such model; api_key = s3cr3t".to_owned(),

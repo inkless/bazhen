@@ -92,10 +92,6 @@ impl Link {
         }
     }
 
-    pub(crate) fn into_stream(self) -> TcpStream {
-        self.stream
-    }
-
     /// Shuts the gate this came through: what answers here isn't the server it was.
     pub(crate) fn lost(&self) {
         if let Some(pass) = &self.pass {

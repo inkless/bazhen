@@ -15,7 +15,10 @@ agent, or open [the file itself](data.md#the-notebooks-files) in an editor.
 - **Search** looks for every word in two places, each a list of its own. _Names_ has the tasks, folders and
   files that are called so, at any depth and of any kind: exactly so first, then the newest. _In the text_
   has what notes (`.md`), web pages and `.txt` files say. `"In quotes"`, words are found only as they stand.
-  Where nothing has the words, names that are like them stand there, so `mermiad` finds `mermaid.html`.
+  The dashes and spaces of a name don't count: `foobar` finds `foo-bar-notes.md` too, after the names that
+  have it as it is typed, and after those `foo/bar-notes.md`, where it runs on from a folder's name into
+  the file's. Where nothing has the words, names that are like them stand there, so `mermiad` finds
+  `mermaid.html`. Go to finds names in the same way.
   A search reads the files each time, for 3 seconds at most, and says how many it didn't look in, as too
   large or for want of time.
 - **Narrow it** to a project, a kind of file or a time.

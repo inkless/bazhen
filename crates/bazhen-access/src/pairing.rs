@@ -6,7 +6,8 @@
 //! the person who types the right one from pairing.
 
 use std::collections::VecDeque;
-use std::io::Read as _;
+
+use bazhen_secret::{hash_token, random_bytes, same};
 
 /// How long a code works.
 pub const CODE_LIFETIME_MS: i64 = 5 * 60 * 1000;
@@ -80,14 +81,7 @@ pub struct PairingCodes {
 }
 
 fn digest(code: &str) -> String {
-    crate::devices::hash_token(code)
-}
-
-/// Equal in time whatever the text, for two hashes of one length: `subtle` compares every byte
-/// behind an optimization barrier, so the comparison says nothing of where they differ.
-pub fn same(a: &str, b: &str) -> bool {
-    use subtle::ConstantTimeEq as _;
-    bool::from(a.as_bytes().ct_eq(b.as_bytes()))
+    hash_token(code)
 }
 
 /// What a person might type for a code: any case, with spaces or dashes between the groups, and the
@@ -122,17 +116,6 @@ fn code_from(random: [u8; CODE_LENGTH]) -> String {
         .iter()
         .filter_map(|&b| ALPHABET.get(usize::from(b & 31)).copied().map(char::from))
         .collect()
-}
-
-/// `N` random bytes, from the system.
-///
-/// # Errors
-///
-/// The system's, when it gives none.
-pub fn random_bytes<const N: usize>() -> std::io::Result<[u8; N]> {
-    let mut bytes = [0u8; N];
-    std::fs::File::open("/dev/urandom")?.read_exact(&mut bytes)?;
-    Ok(bytes)
 }
 
 impl PairingCodes {
@@ -336,20 +319,5 @@ mod tests {
             .concat()
         );
         assert_eq!(codes.take(&last, late), Ok(()));
-    }
-
-    #[test]
-    fn hashes_compare_equal_only_when_every_byte_does() {
-        let a = digest("A");
-        let mut b = a.clone();
-        b.replace_range(63.., if a.ends_with('0') { "1" } else { "0" });
-        assert_eq!(
-            (
-                same(&a, &a),
-                same(&a, &b),
-                same(&a, a.get(1..).unwrap_or_default())
-            ),
-            (true, false, false)
-        );
     }
 }

@@ -13,7 +13,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const ACTING = new Set(["a", "d"]);
+const acts = ({ key }: KeyboardEvent) => ["a", "d"].includes(key);
 const NO_TASKS = new Map<string, NamedTask>();
 
 type ScreenProps = {
@@ -28,7 +28,7 @@ const rowsOf = (open: readonly NeedRow[]) => open.map((row) => ({ row, ended: fa
 function Screen({ open = NONE, onKeyDown, hook, ...rest }: ScreenProps & { loading?: boolean }) {
   const [drawn, setDrawn] = useState({ open, rows: rowsOf(open) });
   if (drawn.open !== open) setDrawn({ open, rows: rowsOf(open) });
-  const kept = useKeptFocus(rest.loading === true ? undefined : drawn.rows, NO_TASKS, ACTING);
+  const kept = useKeptFocus(rest.loading === true ? undefined : drawn.rows, NO_TASKS, acts);
   hook?.(kept.early);
   const rows = open.map(({ id }) =>
     createElement(
@@ -103,6 +103,16 @@ describe("useKeptFocus", () => {
     focus("d");
     press("d", performance.now());
     expect(got).toEqual(["j", "a", "d"]);
+  });
+
+  it("keeps them from it still as a modifier goes down, the first half of the same press", () => {
+    const { show, got } = screen();
+    show("a", "b");
+    focus("a");
+    show("b");
+    press("Control", performance.now());
+    press("a", performance.now());
+    expect(got).toEqual(["Control"]);
   });
 
   it("leaves focus that had gone from a row before it left", () => {

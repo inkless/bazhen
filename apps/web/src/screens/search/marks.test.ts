@@ -21,6 +21,9 @@ describe("markedName", () => {
     expect(drawnName("housewarden.md", "warden")).toBe("house[warden].md");
     expect(drawnName("warden-housewarden", "warden")).toBe("[warden]-housewarden");
     expect(drawnName("说明-山水.md", "山水")).toBe("说明-[山水].md");
+    expect(drawnName("the-foo-bar.md", "foob")).toBe("the-[foo-b]ar.md");
+    expect(drawnName("foo-bar-notes.md", "notes foobar")).toBe("[foo-bar]-[notes].md");
+    expect(drawnName("step2-notes.md", "step 2")).toBe("[step2]-notes.md");
   });
 
   it("marks each word by itself where they stand apart, and those of a path", () => {

@@ -23,6 +23,9 @@ mod remote;
 mod remote_mail;
 mod screen;
 mod send;
+// Linux alone has systemd: on a Mac each verb says so, which crates/bazhen/src/service.rs tests.
+#[cfg(target_os = "linux")]
+mod service;
 mod shells;
 mod spending;
 mod status;

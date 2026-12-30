@@ -10,7 +10,7 @@ import {
 } from "../keys/table.ts";
 import { saidAgent } from "../../subjects/agent-name.tsx";
 import type { NamesFound, NamesSought } from "../../subjects/names.ts";
-import { bare, foundByName } from "../../subjects/place.ts";
+import { bare, foundByName, inTurn, wordedBy } from "../../subjects/place.ts";
 import { placeOfName, type SearchName } from "../../subjects/search.ts";
 import { placeOf } from "../../subjects/task-files.ts";
 import { type NamedTask, taskName } from "../../subjects/tasks.ts";
@@ -134,18 +134,20 @@ const isTypedId = (query: string) => {
 
 /**
  * The tasks found, the one whose short id is all that was typed first: Enter opens the first. Those
- * found only by a short id typed without its dash are last.
+ * found only by the start of a short id typed without its dash come after those that have what is typed
+ * as it stands, and those that have only its words come last.
  */
 function taskItems(sources: GoToSources, query: string): PaletteItem[] {
   const hit = holds(query);
   const typed = isTypedId(query);
+  const isWorded = wordedBy(query);
   const start = bare(query);
-  const named = sources.tasks.filter((task) => hit(taskName(task)));
-  const others = sources.tasks.filter(
-    (task) =>
-      task.shortId !== null && bare(task.shortId).startsWith(start) && !named.includes(task),
+  const found = inTurn(
+    sources.tasks,
+    (task) => hit(taskName(task)),
+    ({ shortId }) => shortId !== null && bare(shortId).startsWith(start),
+    (task) => isWorded(taskName(task)),
   );
-  const found = [...named, ...others];
   return firstOf(found, ({ shortId }) => typed(shortId)).map(({ id, shortId, title }) => ({
     id: `task:${shortId ?? id}`,
     label: shortId ?? title,
@@ -259,7 +261,8 @@ function projectItems(sources: GoToSources, query: string): PaletteItem[] {
 
 function actionItems(sources: GoToSources, query: string): PaletteItem[] {
   const hit = holds(query);
-  return APP_KEY_TABLE.filter(
+  const isWorded = wordedBy(query);
+  const offered = APP_KEY_TABLE.filter(
     (row) =>
       row.action !== "goto" &&
       // It closes the shell focus is in, and Go to has taken focus.
@@ -267,8 +270,12 @@ function actionItems(sources: GoToSources, query: string): PaletteItem[] {
       // The projects are listed as such, and so are all of them.
       row.action !== ALL_ACTION &&
       !isProjectAction(row.action) &&
-      sources.actions.has(row.action) &&
-      hit(row.label),
+      sources.actions.has(row.action),
+  );
+  return inTurn(
+    offered,
+    ({ label }) => hit(label),
+    ({ label }) => isWorded(label),
   ).map((row) => {
     const chord = chordFor(row.action, sources.bindings);
     return { id: `action:${row.action}`, label: row.label, ...(chord !== undefined && { chord }) };

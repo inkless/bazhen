@@ -37,7 +37,7 @@ use std::sync::Arc;
 
 pub use answers::TAKES_ANSWERS;
 pub use api::{ApiError, answer};
-pub use door::{Folders, makes_terminal, passed_on};
+pub use door::{CHANGES, Folders, goes_straight, makes_terminal, passed_on};
 pub use events::session_in;
 pub use find::{Found, connect, found_in};
 pub use joined::{Join, JoinError, join};

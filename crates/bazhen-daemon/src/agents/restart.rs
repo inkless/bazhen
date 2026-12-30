@@ -31,13 +31,14 @@ use bazhen_protocol::shells::TuiTheme;
 use bazhen_store::{AgentChange, AgentLaunch, AgentTerminal, Drawn, Writer as StoreWriter};
 
 use super::elsewhere::{held_here, may_go};
-use super::lifecycle::{Begun, Doing, append_as, asked, asker, from_runtime, offers, recorded};
+use super::lifecycle::{Begun, append_as, asked, asker, from_runtime, offers, recorded};
 use super::prompts::Composed;
 use super::{
     AgentError, Agents, Through, check_launcher_shown, minted, reach_through, reader, session_tag,
 };
 use crate::budget::Counts;
 use crate::channel::reconnect::Channel;
+use crate::doing::Doing;
 use crate::failure::failure_detail;
 use crate::hooks::limits;
 use crate::kept_program;
@@ -1224,6 +1225,7 @@ pub(crate) mod tests {
         gateway_digest, no_claude, request, stubbed, through_gateway,
     };
     use crate::launchers::Launchers;
+    use crate::testing::fake::Acts as _;
     use crate::testing::runtime;
     use crate::testing::stub_harness::{STUB_RESUME_ARGV, STUB_SESSION, StubHarness, pull};
 
@@ -2117,7 +2119,7 @@ pub(crate) mod tests {
         let (f, agent, generation) = exited(&stub);
         let terminal = f.terminal_of(agent.as_str());
         f.fake().gone(&terminal);
-        let at = crate::terminals::fake::recorded_at(&terminal, generation);
+        let at = crate::testing::fake::recorded_at(&terminal, generation);
         runtime()
             .block_on(f.agents.observed(crate::terminals::Event::Lost(at)))
             .unwrap();
@@ -3455,7 +3457,7 @@ pub(crate) mod tests {
         .unwrap();
         for (agent, preset) in [(KEPT, "worker"), (UNKEPT, "lead")] {
             let terminal = agent.replace("agent_", "term_");
-            let locator = crate::terminals::fake::recorded_at(&terminal, 0).locator;
+            let locator = crate::testing::fake::recorded_at(&terminal, 0).locator;
             db.execute(
                 "INSERT INTO terminals (id, host_id, state, generation, locator, kind,
                    created_event_id, updated_event_id)

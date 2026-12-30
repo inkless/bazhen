@@ -33,14 +33,14 @@ on. The ones you need daily:
 
 | Command                         | Does                                                                                                 |
 | ------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `make dev`                      | Bazhen at `http://127.0.0.1:7900`, and the web dev server at `http://127.0.0.1:7901`                 |
+| `make dev`                      | Bazhen at `http://127.0.0.1:6226`, and the web dev server at `http://127.0.0.1:6227`                 |
 | `make build`                    | Everything `bazhen start` runs                                                                       |
 | `make check-pr`                 | What CI would run for your change, less what needs a container. Before a pull request                |
 | `make check`                    | Every check CI runs on a workstation                                                                 |
 | `make test-real ARGS='<suite>'` | The tests that need a container: `api`, `e2e`, `holder`, `rust`. Never run those on your own machine |
 | `make test-falsify`             | Proves that the branch's new tests can fail, in a container only. CI runs it on pull requests        |
 
-`BAZHEN_WEB_PORT` names the web dev server's port, whose pages may then act. `make dev` sets it to 7901.
+`BAZHEN_WEB_PORT` names the web dev server's port, whose pages may then act. `make dev` sets it to 6227.
 
 ## Find your way
 

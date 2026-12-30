@@ -86,6 +86,8 @@ export type ReaderProps = {
   problem?: string | null;
   /** Said beside `name`. */
   aside?: ReactNode;
+  /** Said in place of `aside` where the page asks to decide something. */
+  toAnswer?: ReactNode;
   /** What can be done with the file, at the end of its line. */
   tools?: ReactNode;
   /** The files to choose from: beside the page, null where they never are, and in the list its name opens. */
@@ -108,7 +110,7 @@ const AROUND_A_PAGE = 48;
  */
 export function Reader(props: ReaderProps) {
   const { back, name, list, file, read, now, problem = null, next = null } = props;
-  const { size, aside, tools, beside, answersOf } = props;
+  const { size, aside, toAnswer = aside, tools, beside, answersOf } = props;
   const { path, bytes, modifiedAt } = file;
   const held = next === null && "data" in read ? read.data : undefined;
   const text = held?.is === "text" ? held.text : undefined;
@@ -322,7 +324,7 @@ export function Reader(props: ReaderProps) {
                 {sizeOf(bytes)}
                 {written !== "" && ` · written ${written}`}
               </span>
-              {aside}
+              {mayAskIt ? toAnswer : aside}
             </p>
           ) : (
             <p>Loading</p>

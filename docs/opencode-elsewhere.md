@@ -36,11 +36,12 @@ minutes, and when Bazhen stops. It must:
   and end with 0 once `look` finds it
 - where the way is open already, end with 0 and change nothing: each agent there has a Connect
 - stand being run again while an earlier run still works, as after a restart of Bazhen
-- leave the way open when it ends, in a session of its own, as `ssh -f` or `setsid` make
+- leave the way open when it ends, in a session of its own, as `ssh -f` or `setsid` make, with its
+  output sent elsewhere, as in `setsid devbox-way >/dev/null 2>&1 &`: nobody reads it any more
 - end with an exit code other than 0 when it can't, with the reason on stderr
 
-What `connect` leaves running serves one computer for its whole life, and its connections end before
-its port is free. It may close each connection after one answer.
+What `connect` leaves running serves one computer for its whole life. It may close each connection
+after one answer.
 
 `url` is plain HTTP at this computer's own loopback address, `127.0.0.1` or `[::1]`, with a port. It
 must answer requests that carry no login, as Bazhen knows none: what `connect` leaves running adds
