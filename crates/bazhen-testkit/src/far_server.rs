@@ -1,6 +1,6 @@
 //! A stand-in for another computer's opencode, and for what brings a person there: the real server on
-//! a home of its own, and a port here that adds the server's login to each request, and can be cut,
-//! led elsewhere or fall silent.
+//! a home of its own, and a port here that adds the server's login to each request, closes the
+//! connection after its answer, and can be cut, led elsewhere or fall silent.
 
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
@@ -156,7 +156,8 @@ struct Leading {
     links: Vec<TcpStream>,
 }
 
-/// The way to a server: a port here that adds the login to each request.
+/// The way to a server: a port here that adds the login to each request, and takes one request on
+/// each connection, which ends with its answer.
 #[derive(Debug, Clone)]
 pub struct Way {
     pub at: SocketAddr,
@@ -260,42 +261,52 @@ impl Way {
         }
     }
 
-    /// Passes each request on with the login in its head.
+    /// Passes one request on with the login in its head, and nothing after it, but for one that
+    /// becomes a socket.
     fn forth(&self, caller: &TcpStream, mut far: &TcpStream) -> Res<()> {
         let mut from = BufReader::new(caller);
+        let (mut head, mut length) = (String::new(), 0);
+        let (mut connection, mut socket) = (String::new(), false);
         loop {
-            let (mut head, mut length, mut socket) = (String::new(), 0, false);
-            loop {
-                let mut line = String::new();
-                if from.read_line(&mut line)? == 0 {
-                    return Ok(());
-                }
-                if line == "\r\n" {
-                    break;
-                }
-                let lower = line.trim_end().to_ascii_lowercase();
-                if let Some(value) = lower.strip_prefix("content-length:") {
-                    length = value.trim().parse()?;
-                }
-                socket |= lower.starts_with("upgrade:");
-                head.push_str(&line);
-            }
-            self.hold();
-            if head.starts_with("GET /api/event") {
-                self.leads().begun = true;
-            }
-            if head.starts_with("GET /api/info ") && self.is_slow() {
-                thread::sleep(SLOW);
-            }
-            let mut body = vec![0; length];
-            from.read_exact(&mut body)?;
-            far.write_all(format!("{head}{LOGIN}\r\n\r\n").as_bytes())?;
-            far.write_all(&body)?;
-            if socket {
-                std::io::copy(&mut from, &mut far)?;
+            let mut line = String::new();
+            if from.read_line(&mut line)? == 0 {
                 return Ok(());
             }
+            if line == "\r\n" {
+                break;
+            }
+            let lower = line.trim_end().to_ascii_lowercase();
+            if let Some(value) = lower.strip_prefix("content-length:") {
+                length = value.trim().parse()?;
+            }
+            if lower.starts_with("connection:") {
+                connection = line;
+                continue;
+            }
+            socket |= lower.starts_with("upgrade:");
+            head.push_str(&line);
         }
+        if !socket {
+            "Connection: close\r\n".clone_into(&mut connection);
+        }
+        self.hold();
+        if head.starts_with("GET /api/event") {
+            self.leads().begun = true;
+        }
+        if head.starts_with("GET /api/info ") && self.is_slow() {
+            thread::sleep(SLOW);
+        }
+        let mut body = vec![0; length];
+        from.read_exact(&mut body)?;
+        far.write_all(format!("{head}{connection}{LOGIN}\r\n\r\n").as_bytes())?;
+        far.write_all(&body)?;
+        if socket {
+            std::io::copy(&mut from, &mut far)?;
+        } else {
+            // Until the answer has ended the connection, which the caller may do sooner.
+            std::io::copy(&mut from, &mut std::io::sink())?;
+        }
+        Ok(())
     }
 }
 

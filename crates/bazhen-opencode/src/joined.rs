@@ -6,7 +6,7 @@
 
 use std::fmt;
 use std::io;
-use std::net::SocketAddr;
+use std::net::{SocketAddr, TcpStream};
 use std::process::{Command, ExitStatus};
 use std::sync::Arc;
 use std::sync::mpsc::{Sender, channel};
@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::StartError;
-use crate::api::{Api, ApiError, encoded, info};
+use crate::api::{Api, ApiError, encoded};
 use crate::children;
 use crate::door;
 use crate::events::{Followed, watch};
@@ -43,6 +43,9 @@ const READ_AGAIN: [Duration; 2] = [Duration::from_millis(500), Duration::from_se
 
 /// How long the events may be silent: the server sends something every 15 seconds.
 const SILENCE: Duration = Duration::from_secs(20);
+
+/// Events that hardly ever come, for the stream that is held to know the server by.
+const HELD: &str = "/api/event?types=session.deleted";
 
 /// How often a session is made before the start is given up. Each may leave an empty one.
 const MAKES: u32 = 5;
@@ -201,18 +204,23 @@ impl From<StartError> for JoinError {
 pub(crate) struct There {
     pub(crate) at: SocketAddr,
     pub(crate) on: Option<String>,
-    /// The session asked for, as the server gives it.
-    session: Value,
     /// What the server says of itself.
     info: String,
 }
 
-/// Runs `server` and looks at what is there: the computer named `on`, where that is known, with
-/// `session`, where one is asked for.
+/// A session that was just seen to be there.
+struct Seen {
+    there: There,
+    /// As the server gives it.
+    session: Value,
+    /// A stream from the server that was open before the session was asked for.
+    held: TcpStream,
+}
+
+/// Runs `server` and looks at what is there: the computer named `on`, where that is known.
 pub(crate) fn seek(
     server: &[String],
     on: Option<&str>,
-    session: Option<&str>,
     apart: bool,
     tell: &mut dyn FnMut(Word<'_>),
 ) -> Result<There, JoinError> {
@@ -226,27 +234,41 @@ pub(crate) fn seek(
         ));
     }
     let api = Api::open_at(found.at);
-    let info = info(found.at)?;
+    let info = api.get("/api/info")?;
     let version = info.get("version").and_then(Value::as_str);
     if !version.is_some_and(joins) {
         let version =
             version.map_or_else(|| "of no version it names".to_owned(), |v| one_line(v, 40));
         return Err(JoinError::Version(version));
     }
-    let session = match session {
-        Some(id) => held(&api, id, on.is_some())?,
-        None => Value::Null,
-    };
     Ok(There {
         at: found.at,
         on: found.on,
-        session,
         info: info.to_string(),
     })
 }
 
+/// As [`seek`], with the session `id` there.
+fn seek_session(
+    server: &[String],
+    on: Option<&str>,
+    id: &str,
+    apart: bool,
+    tell: &mut dyn FnMut(Word<'_>),
+) -> Result<Seen, JoinError> {
+    let there = seek(server, on, apart, tell)?;
+    let api = Api::open_at(there.at);
+    let held = api.stream(HELD)?.into_stream();
+    let session = session_of(&api, id, on.is_some())?;
+    Ok(Seen {
+        there,
+        session,
+        held,
+    })
+}
+
 /// The session `id` there. One that isn't was deleted, if the box `is_known` to be the right one.
-fn held(api: &Api, id: &str, is_known: bool) -> Result<Value, JoinError> {
+fn session_of(api: &Api, id: &str, is_known: bool) -> Result<Value, JoinError> {
     match api.get(&format!("/api/session/{id}")) {
         Ok(mut said) => {
             let session = said.get_mut("data").map_or(Value::Null, Value::take);
@@ -396,14 +418,14 @@ pub fn join(plan: &Join, tell: &mut dyn FnMut(&str)) -> Result<ExitStatus, JoinE
     let report = known.map_or_else(Report::default, |id| {
         Report::begin(hook, State::away(id, plan.on.as_deref(), "connecting"))
     });
-    let opened = first(plan, &report, tell)?;
+    let (opened, held) = first(plan, &report, tell)?;
     let report = if known.is_some() {
         report
     } else {
         Report::begin(hook, State::idle(&opened.session))
     };
     let gate = Arc::new(Gate::default());
-    let turn = gate.open(opened.at, Some(opened.info.clone()));
+    let turn = gate.open(opened.at, Some(opened.info.clone()), held);
     let folder = opened.folder.as_deref();
     let address =
         door::open(Arc::clone(&gate), &opened.session, folder, &word).map_err(JoinError::Door)?;
@@ -447,7 +469,11 @@ pub fn join(plan: &Join, tell: &mut dyn FnMut(&str)) -> Result<ExitStatus, JoinE
 }
 
 /// Looks for the server until the session is open there.
-fn first(plan: &Join, report: &Report, tell: &mut dyn FnMut(&str)) -> Result<Opened, JoinError> {
+fn first(
+    plan: &Join,
+    report: &Report,
+    tell: &mut dyn FnMut(&str),
+) -> Result<(Opened, TcpStream), JoinError> {
     let mut pauses = Pauses::new();
     let mut makes = 0;
     tell(&format!("Connecting to {}…", plan.launcher));
@@ -474,8 +500,12 @@ fn first(plan: &Join, report: &Report, tell: &mut dyn FnMut(&str)) -> Result<Ope
     }
 }
 
-/// One try to open the session.
-fn once(plan: &Join, makes: &mut u32, tell: &mut dyn FnMut(&str)) -> Result<Opened, JoinError> {
+/// One try to open the session, with a stream that shows who answers there.
+fn once(
+    plan: &Join,
+    makes: &mut u32,
+    tell: &mut dyn FnMut(&str),
+) -> Result<(Opened, TcpStream), JoinError> {
     let mut said = |word: Word<'_>| match word {
         Word::Said(line) => tell(line),
         Word::Late => tell(&format!("{}'s command is still running…", plan.launcher)),
@@ -484,34 +514,29 @@ fn once(plan: &Join, makes: &mut u32, tell: &mut dyn FnMut(&str)) -> Result<Open
     let (session, on) = if let Some(session) = &plan.session {
         (session.clone(), plan.on.clone())
     } else {
-        let there = seek(&plan.server, on, None, false, &mut said)?;
+        let there = seek(&plan.server, on, false, &mut said)?;
         let session = make(plan, &Api::open_at(there.at), makes)?;
         (session, there.on)
     };
     // The way may have changed since it was made, which then is on another server.
-    let there = match seek(
-        &plan.server,
-        on.as_deref(),
-        Some(&session),
-        false,
-        &mut said,
-    ) {
+    let seen = match seek_session(&plan.server, on.as_deref(), &session, false, &mut said) {
         Err(JoinError::Gone(_)) if plan.session.is_none() => {
             return Err(JoinError::Away(
                 "the session made there is not there any more".to_owned(),
             ));
         }
-        there => there?,
+        seen => seen?,
     };
-    let folder = there.session.pointer("/location/directory");
+    let folder = seen.session.pointer("/location/directory");
     let folder = folder.and_then(Value::as_str).filter(|it| is_folder(it));
-    Ok(Opened {
-        at: there.at,
-        on: there.on,
+    let opened = Opened {
+        at: seen.there.at,
+        on: seen.there.on,
         session,
         folder: folder.map(str::to_owned),
-        info: there.info,
-    })
+        info: seen.there.info,
+    };
+    Ok((opened, seen.held))
 }
 
 /// Makes the plan's session under an id no try before had, so one left on another server is never
@@ -596,15 +621,15 @@ fn keep(server: &[String], gate: &Arc<Gate>, turn: u64, opened: &Opened, report:
         // The server is asked who it is before anything goes there again.
         gate.lost(turn);
         report.away(session, on.as_deref(), "the connection ended");
-        let there = loop {
+        let seen = loop {
             thread::sleep(pauses.next());
             let mut late = |word: Word<'_>| {
                 if matches!(word, Word::Late) {
                     report.away(session, on.as_deref(), "its command is still running");
                 }
             };
-            match seek(server, on.as_deref(), Some(session), true, &mut late) {
-                Ok(there) => break there,
+            match seek_session(server, on.as_deref(), session, true, &mut late) {
+                Ok(seen) => break seen,
                 Err(error) => {
                     report.away(session, on.as_deref(), &error.to_string());
                     if matches!(error, JoinError::Gone(_)) {
@@ -613,8 +638,8 @@ fn keep(server: &[String], gate: &Arc<Gate>, turn: u64, opened: &Opened, report:
                 }
             }
         };
-        on = there.on;
-        turn = gate.open(there.at, Some(there.info));
+        on = seen.there.on;
+        turn = gate.open(seen.there.at, Some(seen.there.info), seen.held);
     }
 }
 

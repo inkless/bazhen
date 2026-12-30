@@ -52,6 +52,11 @@ struct Held {
     closes: bool,
     /// Whether a session it makes is lost at once, as one made on another server is.
     forgets: bool,
+    /// The server that has this one's port once it was next asked for `ses_one`, all else it was
+    /// connected to being cut: what it says of the session is true, and too old.
+    yields_to: Option<Server>,
+    /// The server that has its port now.
+    yielded: Option<Server>,
 }
 
 /// A server that others use too.
@@ -77,8 +82,8 @@ impl Server {
                     continue;
                 }
                 held.links.extend(stream.try_clone());
+                let serving = held.yielded.clone().unwrap_or_else(|| serving.clone());
                 drop(held);
-                let serving = serving.clone();
                 thread::spawn(move || {
                     let _ = serving.serve(&stream);
                     let _ = stream.shutdown(Shutdown::Both);
@@ -164,6 +169,9 @@ impl Server {
                 return self.events(stream);
             }
             let (status, said) = self.answer(method, path, &body)?;
+            if path == "/api/session/ses_one" {
+                self.yields(stream)?;
+            }
             let said = said.to_string();
             let length = said.len();
             let mut to = stream;
@@ -175,6 +183,24 @@ impl Server {
                 return Ok(());
             }
         }
+    }
+
+    /// Gives its port up, if it is to, with only `last` still to be answered. Each other connection
+    /// is sent much before it ends, so its end isn't seen before that is read.
+    fn yields(&self, last: &TcpStream) -> Res<()> {
+        let mut held = self.held();
+        let Some(next) = held.yields_to.take() else {
+            return Ok(());
+        };
+        let last = last.peer_addr()?;
+        for mut link in held.links.drain(..) {
+            if link.peer_addr().is_ok_and(|of| of != last) {
+                let _ = link.write_all(&b":\n".repeat(4096));
+                let _ = link.shutdown(Shutdown::Both);
+            }
+        }
+        held.yielded = Some(next);
+        Ok(())
     }
 
     fn events(&self, mut to: &TcpStream) -> Res<()> {
@@ -558,28 +584,55 @@ fn leaves_the_screen_its_connections_while_the_server_can_not_say_what_goes_on()
     Ok(())
 }
 
+/// Waits until what `server` was asked as the agent's state was first read is over: from there on,
+/// until an event comes, only the door asks for `ses_one`.
+fn is_quiet(server: &Server) -> Res<()> {
+    let read = |asked: &&String| asked.starts_with("GET /api/session/active ");
+    wait_for("second read", || {
+        server.asked().iter().filter(read).count() == 2
+    })
+}
+
 #[test]
-fn says_that_connections_are_closed_before_a_session_is_made_or_a_screen_shown() -> Res<()> {
+fn joins_a_server_whose_every_connection_is_closed_after_one_answer() -> Res<()> {
     let (scene, server) = (Scene::new("closes")?, Server::start()?);
     server.holds("ses_one", None);
     server.held().closes = true;
     scene.leads_to(&server, None)?;
-    let why = "closes each connection after one answer";
-    let known = scene.open(scene.plan(Some("ses_one")))?;
-    wait_for("words or a screen", || {
-        known.said().contains(why) || !scene.read("shown").is_empty()
-    })?;
-    assert_eq!(scene.read("shown"), "");
-    scene.is_away(why)?;
-    let new = scene.open(scene.plan(None))?;
-    for screen in [&known, &new] {
-        wait_for("words", || screen.said().contains(why))?;
-    }
-    assert_eq!(scene.read("shown"), "");
-    assert!(server.asked().iter().all(|asked| asked.starts_with("GET ")));
-    // It goes on once they stay open.
-    server.held().closes = false;
-    scene.shown()?;
+    let _screen = scene.open(scene.plan(Some("ses_one")))?;
+    let [door, _, password] = scene.shown()?;
+    scene.is_there()?;
+    let prompt = "POST /api/session/ses_one/prompt";
+    let answer = ask(&door, Some(&password), prompt, "{}")?;
+    assert!(answer.starts_with("HTTP/1.1 200 "), "{answer}");
+    let asked = server.asked();
+    assert!(asked.iter().any(|it| it.starts_with(prompt)), "{asked:?}");
+    server.works(&["ses_one"]);
+    wait_for("work told", || scene.last()["active"] == json!(["ses_one"]))
+}
+
+#[test]
+fn sends_nothing_to_another_box_that_takes_the_port_once_the_session_was_seen() -> Res<()> {
+    let (scene, right, twin) = (Scene::new("yields")?, Server::start()?, Server::start()?);
+    right.holds("ses_one", None);
+    twin.holds("ses_one", None);
+    right.held().closes = true;
+    scene.leads_to(&right, Some("a"))?;
+    let _screen = scene.open(scene.plan(Some("ses_one")))?;
+    let [door, _, password] = scene.shown()?;
+    scene.is_there()?;
+    is_quiet(&right)?;
+    scene.leads_to(&twin, Some("b"))?;
+    right.held().yields_to = Some(twin.clone());
+    // It names no session, so the twin would do it.
+    let makes = "POST /api/session";
+    assert_eq!(
+        ask(&door, Some(&password), makes, r#"{"id":"ses_new"}"#)?,
+        ""
+    );
+    assert!(right.held().yielded.is_some(), "the port never went over");
+    scene.is_away("another box")?;
+    assert_eq!(twin.asked(), [""; 0]);
     Ok(())
 }
 
@@ -874,12 +927,8 @@ fn passes_no_words_on_to_a_server_without_the_session_and_looks_for_the_right_on
     let _screen = scene.open(scene.plan(Some("ses_one")))?;
     let [door, _, password] = scene.shown()?;
     scene.is_there()?;
-    // Once more a moment after the events began, and then no more until one comes: from there on only
-    // the door can find out that another server answers at the same address.
-    let read = |asked: &String| asked.starts_with("GET /api/session/active ");
-    wait_for("second read", || {
-        server.asked().iter().filter(|asked| read(asked)).count() == 2
-    })?;
+    // Only the door can find out that another server answers at the same address.
+    is_quiet(&server)?;
     let sessions = std::mem::take(&mut server.held().sessions);
     let answer = ask(
         &door,

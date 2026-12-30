@@ -1,11 +1,23 @@
 //! Whether a server elsewhere is there and is the right one. Every connection to it goes through
 //! here: none is made while that isn't known, and all are cut at once when it no longer is.
+//!
+//! What leads there may close each connection after one answer, so none can be asked who it leads to
+//! before it is used. So one stream, on which the server was seen to be the right one, is held open.
+//! Another server gets the port only once the program that had it has ended, and that stream with
+//! it. A connection made before the stream is seen to be open still was taken by the same program.
 
-use std::io;
+use std::io::{self, Read as _};
 use std::net::{Shutdown, SocketAddr, TcpStream};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use rustix::net::{RecvFlags, recv};
 
 use crate::api::{Link, connected};
+
+/// How long what came on the held stream may take to be read, before its end can be seen.
+const READ: Duration = Duration::from_secs(1);
 
 #[derive(Default)]
 struct Way {
@@ -13,6 +25,8 @@ struct Way {
     found: Option<SocketAddr>,
     /// How often it was found, so what fails on an older way doesn't shut a newer one.
     turn: u64,
+    /// The stream that shows who answers there, while the server is found.
+    held: Option<Arc<TcpStream>>,
     /// The connections made on this way.
     links: Vec<(u64, TcpStream)>,
     /// The number the next connection gets.
@@ -50,15 +64,39 @@ impl Gate {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Lets connections through to `at`, which was just seen to be the right server and said `info`
-    /// of itself. Gives back what [`Self::lost`] takes.
-    pub(crate) fn open(&self, at: SocketAddr, info: Option<String>) -> u64 {
+    /// Lets connections through to `at`, which said `info` of itself, for as long as `held` is
+    /// open: a stream from there, on which it was seen to be the right server. Gives back what
+    /// [`Self::lost`] takes.
+    pub(crate) fn open(
+        self: &Arc<Self>,
+        at: SocketAddr,
+        info: Option<String>,
+        held: TcpStream,
+    ) -> u64 {
+        let held = Arc::new(held);
         let mut way = self.way();
         way.cut();
         way.found = Some(at);
+        way.held = Some(Arc::clone(&held));
         way.info = info;
         way.turn += 1;
-        way.turn
+        let turn = way.turn;
+        drop(way);
+        let gate = Arc::clone(self);
+        thread::spawn(move || {
+            // What it says is read elsewhere. Unread, it would hide the end.
+            let mut some = [0; 4096];
+            loop {
+                match (&*held).read(&mut some) {
+                    Ok(0) => break,
+                    Ok(_) => {}
+                    Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+                    Err(_) => break,
+                }
+            }
+            gate.lost(turn);
+        });
+        turn
     }
 
     /// Lets nothing through any more and cuts what is open, unless the server was found anew since
@@ -96,12 +134,18 @@ impl Gate {
     /// A new connection. One that can't be made shuts the gate.
     pub(crate) fn link(self: &Arc<Self>) -> io::Result<Link> {
         let away = || io::Error::new(io::ErrorKind::NotConnected, "the server is not found");
-        let (at, turn) = {
+        let (at, turn, held) = {
             let way = self.way();
-            (way.found.ok_or_else(away)?, way.turn)
+            let held = way.held.clone().ok_or_else(away)?;
+            (way.found.ok_or_else(away)?, way.turn, held)
         };
         let made = connected(&at).and_then(|stream| Ok((stream.try_clone()?, stream)));
         let (cut, stream) = made.inspect_err(|_| self.lost(turn))?;
+        // Only now: before the connection was made it would say nothing of who took that.
+        if !is_open(&held) {
+            self.lost(turn);
+            return Err(away());
+        }
         let mut way = self.way();
         // It may have been lost while this was made.
         if way.turn != turn || way.found.is_none() {
@@ -122,16 +166,33 @@ impl Gate {
 
 impl Way {
     fn cut(&mut self) {
+        // One that its other end closed is as good as cut.
+        if let Some(held) = self.held.take() {
+            let _ = held.shutdown(Shutdown::Both);
+        }
         for (_, stream) in self.links.drain(..) {
-            // One that its other end closed is as good as cut.
             let _ = stream.shutdown(Shutdown::Both);
+        }
+    }
+}
+
+/// Whether the other end of `held` has it open still. An end can't be seen behind what came before
+/// it, so that is left to whoever reads it first.
+fn is_open(held: &TcpStream) -> bool {
+    let by = Instant::now() + READ;
+    loop {
+        match recv(held, &mut [0; 1], RecvFlags::PEEK | RecvFlags::DONTWAIT) {
+            Err(rustix::io::Errno::AGAIN) => return true,
+            Err(rustix::io::Errno::INTR) => {}
+            Ok((_, 1..)) if Instant::now() < by => thread::sleep(Duration::from_millis(1)),
+            Ok(_) | Err(_) => return false,
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::io::Read as _;
+    use std::io::Write as _;
     use std::net::TcpListener;
 
     use super::*;
@@ -140,6 +201,19 @@ mod tests {
         let server = TcpListener::bind("127.0.0.1:0").unwrap();
         let at = server.local_addr().unwrap();
         (server, at)
+    }
+
+    /// A stream the gate holds, and its other end.
+    fn held() -> (TcpStream, TcpStream) {
+        let (server, at) = server();
+        let held = TcpStream::connect(at).unwrap();
+        (held, server.accept().unwrap().0)
+    }
+
+    /// Opens `gate` to `at`, for as long as what this gives back is kept.
+    fn opened(gate: &Arc<Gate>, at: SocketAddr, info: Option<&str>) -> (u64, TcpStream) {
+        let (held, end) = held();
+        (gate.open(at, info.map(str::to_owned), held), end)
     }
 
     /// Whether `link` was cut, seen by its own reader.
@@ -155,7 +229,7 @@ mod tests {
         server.set_nonblocking(true).unwrap();
         let gate = Arc::new(Gate::default());
         assert!(gate.link().is_err());
-        let turn = gate.open(at, None);
+        let (turn, _end) = opened(&gate, at, None);
         assert!(gate.link().is_ok());
         assert!(server.accept().is_ok());
         gate.lost(turn);
@@ -167,7 +241,7 @@ mod tests {
     fn cuts_every_connection_when_one_shows_that_the_server_is_lost() {
         let (_server, at) = server();
         let gate = Arc::new(Gate::default());
-        gate.open(at, None);
+        let _end = opened(&gate, at, None);
         let (one, other) = (gate.link().unwrap(), gate.link().unwrap());
         assert!(!is_cut(&other));
         one.lost();
@@ -179,9 +253,9 @@ mod tests {
     fn keeps_a_newer_way_open_when_a_connection_of_an_older_one_fails() {
         let (_server, at) = server();
         let gate = Arc::new(Gate::default());
-        gate.open(at, None);
+        let _end = opened(&gate, at, None);
         let old = gate.link().unwrap();
-        gate.open(at, None);
+        let _end = opened(&gate, at, None);
         assert!(is_cut(&old), "the way before it is cut");
         let new = gate.link().unwrap();
         old.lost();
@@ -193,7 +267,7 @@ mod tests {
     fn shuts_when_a_connection_can_not_be_made() {
         let (server, at) = server();
         let gate = Arc::new(Gate::default());
-        gate.open(at, None);
+        let _end = opened(&gate, at, None);
         let open = gate.link().unwrap();
         // One that was never taken would be reset with its listener, which isn't the gate's doing.
         let _taken = server.accept().unwrap();
@@ -203,19 +277,53 @@ mod tests {
     }
 
     #[test]
+    fn sees_a_held_stream_open_until_it_ends_also_behind_what_nobody_read() {
+        let (stream, mut end) = held();
+        assert!(is_open(&stream));
+        end.write_all(b"data: {}\n").unwrap();
+        thread::scope(|both| {
+            let seen = both.spawn(|| is_open(&stream));
+            thread::sleep(Duration::from_millis(50));
+            (&stream).read_exact(&mut [0; 9]).unwrap();
+            assert!(seen.join().unwrap(), "what came was taken for its end");
+        });
+        end.write_all(b"data: {}\n").unwrap();
+        drop(end);
+        assert!(!is_open(&stream));
+    }
+
+    /// The gate's own reader finds the end as well, and mostly sooner than a connection is made. The
+    /// one that is made sooner is what this is about, so it is tried often.
+    #[test]
+    fn makes_no_connection_once_the_stream_it_holds_has_ended() {
+        let (server, at) = server();
+        server.set_nonblocking(true).unwrap();
+        for n in 0..500 {
+            let gate = Arc::new(Gate::default());
+            let (_, mut end) = opened(&gate, at, None);
+            end.write_all(&b":\n".repeat(n % 5 * 1024)).unwrap();
+            drop(end);
+            assert!(gate.link().is_err(), "it connected at try {n}");
+            // Those that wait to be taken would soon be too many.
+            while server.accept().is_ok() {}
+        }
+    }
+
+    #[test]
     fn says_what_the_server_that_is_there_said_until_the_screen_is_there() {
         let (_server, at) = server();
-        let gate = Gate::default();
-        let turn = gate.open(at, Some("old".to_owned()));
+        let gate = Arc::new(Gate::default());
+        let (turn, _end) = opened(&gate, at, Some("old"));
         assert_eq!(gate.info(), Some("old".to_owned()));
         assert_eq!(gate.turn(), Some(turn));
         gate.lost(turn);
         assert_eq!((gate.info(), gate.turn()), (None, None));
-        assert_ne!(gate.open(at, Some("new".to_owned())), turn);
+        let (newer, _end) = opened(&gate, at, Some("new"));
+        assert_ne!(newer, turn);
         assert_eq!(gate.info(), Some("new".to_owned()));
         gate.shown();
         assert_eq!(gate.info(), None);
-        gate.open(at, Some("newer".to_owned()));
+        let _end = opened(&gate, at, Some("newer"));
         assert_eq!(gate.info(), None);
     }
 
@@ -223,7 +331,7 @@ mod tests {
     fn forgets_a_connection_that_is_over() {
         let (_server, at) = server();
         let gate = Arc::new(Gate::default());
-        gate.open(at, None);
+        let _end = opened(&gate, at, None);
         let kept = gate.link().unwrap();
         drop(gate.link().unwrap());
         assert_eq!(gate.way().links.len(), 1);

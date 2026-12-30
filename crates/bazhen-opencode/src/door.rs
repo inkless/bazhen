@@ -2,8 +2,9 @@
 //! this machine's loopback that leads to the server found last, and only while it is the right one.
 //!
 //! opencode's screen connects again by itself. Where another server answers by then, it would drop
-//! the session without a word, and begin a new one there with what is typed next. So each connection
-//! first asks for the session on the very connection that is then passed on.
+//! the session without a word, and begin a new one there with what is typed next. So the session is
+//! asked for before each request is passed on, and the gate lets neither go to another program than
+//! the one that was seen to lead to the right server.
 //!
 //! The screen takes the folder it was started in, here, for one of the server's, and won't start in
 //! one that isn't here. It asks for that folder's files once, and begins its new sessions where the
@@ -109,16 +110,18 @@ fn lead(caller: &TcpStream, gate: &Arc<Gate>, known: &Known) -> io::Result<()> {
     {
         return say(caller, "200 OK", &info);
     }
-    let link = gate.link()?;
-    match has_session(&link, &known.session) {
+    let asking = gate.link()?;
+    match has_session(&asking, &known.session) {
         Ok(true) => {}
         // It is there, and can't say now. Only this request isn't passed on.
         Err(ApiError::Status { .. }) => return Ok(()),
         Ok(false) | Err(_) => {
-            link.lost();
+            asking.lost();
             return Ok(());
         }
     }
+    drop(asking);
+    let link = gate.link()?;
     let Some(asked) = on(&asked, link.at) else {
         return Ok(());
     };

@@ -134,7 +134,7 @@ pub fn look(ask: &Ask, tell: &mut dyn FnMut(&str)) -> Result<Looked, JoinError> 
             tell(line);
         }
     };
-    let there = seek(&ask.server, None, None, false, &mut said)?;
+    let there = seek(&ask.server, None, false, &mut said)?;
     let api = Api::open_at(there.at);
     if let Some(folder) = &ask.folder {
         check_folder(&api, folder)?;
