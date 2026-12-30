@@ -561,8 +561,9 @@ programs, so the same commit gives the same archive wherever the same Rust, C co
 build it. Between two computers nobody checks that.
 
 `make test-archive ARGS=<archive>` tries one as a person would (docs/standards/testing.md).
-`.github/workflows/archive.yml` builds and tries one on Linux, x86-64 and Arm, and on a Mac, for a
-change to the packaging and when started by hand. It keeps and uploads nothing.
+`.github/workflows/release.yml` builds and tries one on Linux, x86-64 and Arm, and on a Mac: for a change
+to the packaging and when started by hand, where it keeps only a list of the files, and for
+[a release](releasing.md).
 
 **Proving the daemon** _(planned; today `/v1/health` names the page's address but
 carries no instance id)_. The app asks the daemon over its owner-only Unix socket for
@@ -630,8 +631,7 @@ nothing of the builder's name, computer and folders in any of them (`scripts/bui
 On a Mac it also looks at the signature, at the macOS each program asks for, and that both files hold the
 same app.
 
-`.github/workflows/desktop-files.yml` builds the files and tries them, for a change to the packaging and
-when started by hand. It keeps and uploads nothing.
+`.github/workflows/release.yml` builds the files and tries them, beside the archives.
 
 _(Planned)_ On the Mac, every bundled program signed by us and notarized. electron-updater ships
 with the first build anyone else installs, since the app shows the daemon's pages and keystrokes in
