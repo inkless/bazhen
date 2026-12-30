@@ -289,6 +289,16 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   NUL and none refused"""
 "crates/bazhen-testkit/src/environ.rs::settled" = """\
   compares one reading of those bytes with the next and reads nothing in them but its last"""
+"crates/bazhen-testkit/src/processes.rs::has" = """\
+  compares the NUL-ended entries of a command line or environment, as the kernel gives it, with a \
+  word, for the suites alone: any bytes are split at NUL and none refused"""
+"crates/bazhen-testkit/src/processes.rs::is_one" = """\
+  hands the first word of a command line, as a path, to the test's own question"""
+"crates/bazhen-testkit/src/processes.rs::read" = """\
+  reads a file of a process in /proc and hands it on whole, unparsed"""
+"crates/bazhen-testkit/src/processes.rs::running" = """\
+  splits a command line at NUL for the test's own question, any bytes and none refused, and hands \
+  the environment to has"""
 "crates/bazhen-work/src/link_script.rs::check_links" = """\
   reads stdin only to hand it, as text, to checked, fuzzed through fuzzed.rs by the tasks target"""
 "crates/bazhen-daemon/src/reading.rs::FileReader::words" = """\
