@@ -477,7 +477,7 @@ for (const { on, use } of [
       page,
     }) => {
       const path = "notes/what-was-found-in-the-second-replay-of-two-windows.md";
-      const { agentId, shortId, title, finish } = await taskWith(page, {
+      const { agentId, shortId, finish } = await taskWith(page, {
         "plan.md": "# The plan\n",
         [path]: "# The notes\n",
       });
@@ -503,10 +503,10 @@ for (const { on, use } of [
         await expect(list).toHaveCount(0);
       };
 
-      // The rest of the title: the task's name, under the file's.
+      // The rest of the title: what is said of the file, under its name.
       const heading = file.locator(".reader-title");
       const whole = await heading.boundingBox();
-      const said = await file.getByText(title).boundingBox();
+      const said = await file.getByText(/ · written /).boundingBox();
       await heading.click({
         position: {
           x: (said?.x ?? 0) - (whole?.x ?? 0) + 4,
