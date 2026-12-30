@@ -702,7 +702,7 @@ async fn decide(f: &Fixture, id: &str, key: &str, decision: &str) -> u16 {
 
 /// The status and body of the reply `text` to the item `id`, from `caller`, or the human.
 async fn reply(f: &Fixture, id: &str, caller: Option<&AgentId>, text: &str) -> (u16, Value) {
-    let caller = caller.map(|agent| axum::Extension(crate::callers::Caller(Some(agent.clone()))));
+    let caller = caller.map(|agent| axum::Extension(crate::testing::caller(Some(agent.clone()))));
     let body = json!({ "idempotencyKey": "reply-1", "body": text }).to_string();
     let response = crate::attention::reply(
         State(f.shared.clone()),

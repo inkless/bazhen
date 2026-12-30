@@ -15,3 +15,10 @@ pub use peers::{by_ancestry, peer_of, probes, reading_of, terminals};
 
 /// Why a part couldn't be built.
 pub type Failed = Box<dyn std::error::Error + Send + Sync>;
+
+/// The caller the guard would find for a request from `agent`, the human for `None`: only a test makes
+/// one so.
+#[must_use]
+pub const fn caller(agent: Option<bazhen_protocol::ids::AgentId>) -> crate::identity::Caller {
+    crate::identity::Caller(agent)
+}

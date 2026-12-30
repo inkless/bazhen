@@ -1,44 +1,4 @@
-//! A route's id from its path, and the protocol's error body when the path's bytes aren't text.
-
-use axum::extract::rejection::RawPathParamsRejection;
-use axum::extract::{FromRequestParts, RawPathParams};
-use axum::http::StatusCode;
-use axum::http::request::Parts;
-use axum::response::Response;
-use bazhen_protocol::daemon::ErrorCode;
-
-use super::{fail, internal};
-
-/// The one path parameter of a route, decoded. A route reads its id through this and never
-/// through axum's `Path`, whose rejection of a path that isn't UTF-8 (`%FF`) is a plain-text 400
-/// where every other bad request is the protocol's JSON error.
-#[derive(Debug)]
-pub struct PathId(pub String);
-
-impl<S: Send + Sync> FromRequestParts<S> for PathId {
-    type Rejection = Response;
-
-    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
-        let params = match RawPathParams::from_request_parts(parts, state).await {
-            Ok(params) => params,
-            Err(RawPathParamsRejection::InvalidUtf8InPathParam(_)) => {
-                return Err(fail(
-                    StatusCode::BAD_REQUEST,
-                    ErrorCode::InvalidRequest,
-                    "the id in the path isn't valid UTF-8",
-                ));
-            }
-            Err(other) => return Err(internal(&other)),
-        };
-        let mut params = params.iter();
-        match (params.next(), params.next()) {
-            (Some((_, id)), None) => Ok(Self(id.to_owned())),
-            _ => Err(internal(
-                &"a route took PathId without exactly one path parameter",
-            )),
-        }
-    }
-}
+//! That each route which takes an id reads it by [`super::PathId`].
 
 #[cfg(test)]
 mod tests {

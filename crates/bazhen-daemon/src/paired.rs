@@ -12,6 +12,7 @@ use axum::http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, Uri, he
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
+pub(crate) use bazhen_access::answers::NotPaired;
 use bazhen_protocol::daemon::ErrorCode;
 use bazhen_protocol::edge::{EdgeCheck, Refused, edge, object};
 use bazhen_protocol::ids::DeviceId;
@@ -98,21 +99,6 @@ pub(crate) struct Viewer {
 /// may decide: a program that runs as them can call the socket, but is given no device's pass there.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct PairedDevice(pub(crate) DeviceId);
-
-/// Why a request has no [`PairedDevice`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("only a paired device can do this: pair this browser first")]
-pub(crate) struct NotPaired;
-
-impl IntoResponse for NotPaired {
-    fn into_response(self) -> Response {
-        fail(
-            StatusCode::FORBIDDEN,
-            ErrorCode::Forbidden,
-            &self.to_string(),
-        )
-    }
-}
 
 impl<S: Sync> FromRequestParts<S> for PairedDevice {
     type Rejection = NotPaired;
@@ -256,8 +242,9 @@ async fn pair_or_refuse(gated: Gated, mut request: Request, next: Next, upgrade:
     };
     if let Some(pass) = pass_of(request.headers()) {
         match by_pass(&gated, &pass, request.headers()).await {
-            Ok(viewer) => {
+            Ok((viewer, caller)) => {
                 request.extensions_mut().insert(viewer);
+                request.extensions_mut().insert(caller);
             }
             Err(NoWay::Told(code, why)) => return told(code, why),
             Err(NoWay::Failed(response)) => return *response,
@@ -272,7 +259,6 @@ async fn pair_or_refuse(gated: Gated, mut request: Request, next: Next, upgrade:
     } else if !is_open(request.method(), &path) {
         return told(ErrorCode::Unpaired, UNPAIRED);
     }
-    request.extensions_mut().insert(Caller(None));
     next.run(request).await
 }
 
@@ -283,15 +269,19 @@ enum NoWay {
     Failed(Box<Response>),
 }
 
-/// The device `pass` lets in with a request of `headers`.
-async fn by_pass(gated: &Gated, pass: &str, headers: &HeaderMap) -> Result<Viewer, NoWay> {
+/// The device `pass` lets in with a request of `headers`, and the caller that makes it.
+async fn by_pass(
+    gated: &Gated,
+    pass: &str,
+    headers: &HeaderMap,
+) -> Result<(Viewer, Caller), NoWay> {
     let (host, origin) = (header(headers, "host"), header(headers, "origin"));
-    let held = gated
+    let (held, caller) = gated
         .shared
         .pairing
         .passes
-        .held(pass, steady_ms())
-        .filter(|held| {
+        .lets_in(pass, steady_ms())
+        .filter(|(held, _)| {
             held.origin.as_deref().is_none_or(|bound| {
                 guard::counts_at(&gated.allow, bound, host.as_deref(), origin.as_deref())
             })
@@ -304,10 +294,11 @@ async fn by_pass(gated: &Gated, pass: &str, headers: &HeaderMap) -> Result<Viewe
         .await
         .map_err(NoWay::Failed)?
         .ok_or(NoWay::Told(ErrorCode::Unpaired, UNPAIRED))?;
-    Ok(Viewer {
+    let viewer = Viewer {
         id: device.id,
         name: device.name,
-    })
+    };
+    Ok((viewer, caller))
 }
 
 /// Why a request proves no key, in words that hold nothing of what it sent.

@@ -16,7 +16,7 @@ async fn wait(shared: Shared, caller: Option<AgentId>, body: Value) -> (u16, Val
     let response = super::wait(
         State(shared),
         Extension(On::Socket),
-        Some(Extension(Caller(caller))),
+        Some(Extension(crate::testing::caller(caller))),
         None,
         None,
         Bytes::from(body.to_string()),

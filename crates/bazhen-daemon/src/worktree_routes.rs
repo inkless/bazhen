@@ -458,7 +458,7 @@ pub(crate) mod tests {
             answered(remove(
                 State(self.shared.clone()),
                 PathId(name.to_owned()),
-                Some(axum::Extension(Caller(by.cloned()))),
+                Some(axum::Extension(crate::testing::caller(by.cloned()))),
                 Bytes::from_static(body.as_bytes()),
             ))
         }

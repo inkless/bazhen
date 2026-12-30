@@ -360,7 +360,7 @@ OpencodeStarter.why = "a readiness sign, recorded as the adapter gives it"
 "crates/bazhen-config/src/config.rs".names = ["ClaudeCode"]
 "crates/bazhen-config/src/config.rs".why = """\
   the harness the approver is when `[approver]` names none"""
-"crates/bazhen-daemon/src/callers.rs".names = [
+"crates/bazhen-access/src/identity.rs".names = [
   "\"Codex",
   "codex_agent",
   "as_codex",
@@ -368,7 +368,7 @@ OpencodeStarter.why = "a readiness sign, recorded as the adapter gives it"
   "\"bazhen-codex-thread",
   "Codex",
 ]
-"crates/bazhen-daemon/src/callers.rs".why = """\
+"crates/bazhen-access/src/identity.rs".why = """\
   caller identity, a security edge, read from the kernel-vouched process tree and a header; it \
   must not depend on adapter code that parses untrusted reports. Permanent"""
 "crates/bazhen-daemon/src/doctor.rs".names = ["codex", "Codex", "codex_server"]
@@ -405,7 +405,7 @@ OpencodeStarter.why = "a readiness sign, recorded as the adapter gives it"
   "codex_server_session",
 ]
 "crates/bazhen-access/src/peer.rs".why = """\
-  caller identity, as callers.rs: a Codex app-server among the caller's ancestors, the session \
+  caller identity, as identity.rs: a Codex app-server among the caller's ancestors, the session \
   it is in, and whether one runs in the caller's session. Permanent"""
 "crates/bazhen-access/src/testing/agents.rs".names = ["\"claude-code"]
 "crates/bazhen-access/src/testing/agents.rs".why = """\
@@ -601,7 +601,7 @@ bazhen-secret.never = "a fifth function: random bytes, a token of them, its hash
 # small changes, and falls with each part that leaves. The project's lead decides on a new entry and on
 # a higher number (docs/standards/rust.md § Crates).
 [CRATE_LINES_MAX.bazhen-daemon]
-max = 108_000
+max = 107_000
 why = """\
   it was one crate for all the daemon does, and its subjects leave it one by one; one rustc takes \
   what is left at once, up to the memory cap of the test build"""

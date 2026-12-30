@@ -2671,7 +2671,7 @@ mod tests {
         let sent = serde_json::json!({ "env": { "PATH": bin.to_string_lossy() } }).to_string();
         let agent = bazhen_protocol::ids::AgentId::parse("agent_01a2163cb40d7443b57a1c9332a0ea64");
         let ask = |caller| {
-            let caller = axum::Extension(crate::callers::Caller(caller));
+            let caller = axum::Extension(crate::testing::caller(caller));
             answered(crate::doctor::doctor(
                 axum::extract::State(shared.clone()),
                 Some(caller),
@@ -2916,7 +2916,7 @@ mod tests {
         shared.doctor = Some(asking(&startup, &captured, Arc::new(here)));
         let agent = bazhen_protocol::ids::AgentId::parse("agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d");
         let answers = [None, agent].map(|by| {
-            let caller = Some(axum::Extension(crate::callers::Caller(by)));
+            let caller = Some(axum::Extension(crate::testing::caller(by)));
             let body = r#"{"env":{}}"#.to_owned().into();
             let state = axum::extract::State(shared.clone());
             runtime().block_on(answered(crate::doctor::refresh_env(state, caller, body)))
@@ -3330,7 +3330,7 @@ printf '{"is_error":false,"result":"%s %s"}' "${FROM_RC-none}" "${REFRESHED-none
             ));
         let agent = bazhen_protocol::ids::AgentId::parse("agent_01a2163cb40d7443b57a1c9332a0ea64");
         let ask = |caller: Option<bazhen_protocol::ids::AgentId>| {
-            let caller = axum::Extension(crate::callers::Caller(caller));
+            let caller = axum::Extension(crate::testing::caller(caller));
             crate::doctor::doctor(axum::extract::State(shared.clone()), Some(caller))
         };
         let ran = || *runs.0.lock().unwrap();
