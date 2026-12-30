@@ -284,6 +284,11 @@ struct Scene(PathBuf);
 
 impl Drop for Scene {
     fn drop(&mut self) {
+        // What programs here wait on goes first. A report written meanwhile may keep the folder, but
+        // nothing makes these anew.
+        for held in ["there", "stays", "holds"] {
+            let _ = self.remove(held);
+        }
         let _ = fs::remove_dir_all(&self.0);
     }
 }
@@ -305,6 +310,7 @@ impl Scene {
         };
         // Links, so no test writes a program: one still open for writing can't be started.
         symlink(SCREEN, dir.join("opencode"))?;
+        fs::write(dir.join("there"), "")?;
         Ok(Self(dir))
     }
 
@@ -347,7 +353,7 @@ impl Scene {
 
     /// One that goes on with `session`, or makes one in `/work/app`.
     fn plan(&self, session: Option<&str>) -> Join {
-        let told = self.0.join("told").display().to_string();
+        let [told, there] = ["told", "there"].map(|it| self.0.join(it).display().to_string());
         Join {
             program: self.0.join("opencode").display().to_string(),
             launcher: "devbox".to_owned(),
@@ -361,7 +367,7 @@ impl Scene {
             effort: None,
             // It keeps each report as a line and answers it, but for the wait, which it holds.
             hook: Some(format!(
-                "f() {{ if [ \"$1\" = wait ]; then while [ -e '{told}' ]; do sleep 0.05; done; else echo \"$1 $(cat)\" >>'{told}'; echo ok; fi; }}; f"
+                "f() {{ if [ \"$1\" = wait ]; then n=0; while [ -e '{there}' ] && [ $n -lt 1200 ]; do n=$((n+1)); sleep 0.05; done; else echo \"$1 $(cat)\" >>'{told}'; echo ok; fi; }}; f"
             )),
         }
     }
@@ -1211,8 +1217,13 @@ fn opens_two_at_once_whether_the_command_lets_them_join_or_refuses_the_second() 
             server: scene.server(),
             ..other.plan(Some("ses_two"))
         })?;
-        assert_eq!(scene.shown()?[1], "ses_one");
-        assert_eq!(other.shown()?[1], "ses_two");
+        for (shows, session) in [(&scene, "ses_one"), (&other, "ses_two")] {
+            let shown = shows.shown().map_err(|error| {
+                let said = [one.said(), two.said()];
+                format!("{error} of {session}, refuses: {refuses}, said: {said:?}")
+            })?;
+            assert_eq!(shown[1], session);
+        }
         let said = format!("{}\n{}", one.said(), two.said());
         assert_eq!(
             said.contains("another one is connecting"),
