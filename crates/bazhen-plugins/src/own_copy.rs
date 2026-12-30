@@ -101,13 +101,13 @@ pub(crate) enum CopyError {
 
 /// How one run ended.
 #[derive(Clone, PartialEq, Eq)]
-pub(crate) struct Outcome {
+pub struct Outcome {
     /// None where it didn't exit by itself, which `problem` then explains.
-    pub(crate) exit_code: Option<i32>,
-    pub(crate) problem: Option<String>,
+    pub exit_code: Option<i32>,
+    pub problem: Option<String>,
     /// The start of what it printed, as `stderr` is.
-    pub(crate) stdout: String,
-    pub(crate) stderr: String,
+    pub stdout: String,
+    pub stderr: String,
 }
 
 /// What was printed may be anything: it shows only how long that is.
@@ -341,7 +341,7 @@ fn write(folder: &Path, meant: &Meant<'_>) -> std::io::Result<()> {
 }
 
 /// How the run that `ended` failed, if it did, in words that hold nothing the script printed.
-pub(crate) fn failure(ended: &Outcome) -> Option<String> {
+pub fn failure(ended: &Outcome) -> Option<String> {
     match (ended.exit_code, &ended.problem) {
         (Some(0), None) => None,
         (_, Some(problem)) => Some(problem.clone()),

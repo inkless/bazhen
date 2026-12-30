@@ -269,4 +269,4 @@ pub fn called_filled(dir: &Path) -> bool {
 }
 
 #[cfg(test)]
-pub(in crate::plugins) mod tests;
+pub(crate) mod tests;

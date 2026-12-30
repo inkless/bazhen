@@ -249,6 +249,7 @@ dependencies = [
  "bazhen-panic",
  "bazhen-peer",
  "bazhen-pid",
+ "bazhen-plugins",
  "bazhen-protocol",
  "bazhen-runtime-holder",
  "bazhen-secret",
@@ -435,6 +436,27 @@ dependencies = [
  "libc",
  "rustix",
  "thiserror",
+]
+
+[[package]]
+name = "bazhen-plugins"
+version = "0.1.0"
+dependencies = [
+ "bazhen-answers",
+ "bazhen-client",
+ "bazhen-config",
+ "bazhen-core",
+ "bazhen-host-guard",
+ "bazhen-protocol",
+ "bazhen-secret",
+ "bazhen-store",
+ "jiff",
+ "rusqlite",
+ "thiserror",
+ "tokio",
+ "tokio-util",
+ "toml",
+ "tracing",
 ]
 
 [[package]]

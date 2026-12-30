@@ -1,7 +1,7 @@
-# The daemon's fuzz targets. libFuzzer needs nightly, so this crate is a workspace of its own, built
+# The plugins' fuzz targets. libFuzzer needs nightly, so this crate is a workspace of its own, built
 # only by `cargo +nightly fuzz` (.github/workflows/fuzz.yml).
 [package]
-name = "bazhen-daemon-fuzz"
+name = "bazhen-plugins-fuzz"
 version = "0.0.0"
 edition = "2024"
 publish = false
@@ -11,7 +11,7 @@ license = "MIT OR Apache-2.0"
 cargo-fuzz = true
 
 [dependencies]
-bazhen-daemon = { path = ".." }
+bazhen-plugins = { path = ".." }
 libfuzzer-sys = "=0.4.13"
 serde_json = "=1.0.157"
 

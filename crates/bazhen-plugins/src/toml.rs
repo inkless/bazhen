@@ -152,4 +152,4 @@ fn part_of(part: &PluginPart, value: &Value) -> Result<Part, String> {
 }
 
 #[cfg(test)]
-pub(in crate::plugins) mod tests;
+pub(crate) mod tests;

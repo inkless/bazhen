@@ -103,8 +103,8 @@ CRATE_LINES_DEFAULT = 40_000
 test = "nextest and clippy's --all-targets build the test configuration"
 feature = """\
   bazhen-holder's sandbox-tripwire, the schema of the protocol crates and of bazhen-work's views, \
-  and the testing of bazhen-access, bazhen-channel, bazhen-config, bazhen-daemon, bazhen-store \
-  and bazhen-terminals (the \
+  and the testing of bazhen-access, bazhen-channel, bazhen-config, bazhen-daemon, \
+  bazhen-plugins, bazhen-store and bazhen-terminals (the \
   parts their tests, and those of the crates above, build them from, src/testing.rs), are each on in every test \
   build, by the crate's dev-dependency on itself (those the daemon's tests need by bazhen-work's \
   too), which the workspace's clippy and nextest build; and off in the crate as it ships, which \
@@ -225,6 +225,9 @@ bazhen-folders = """\
 bazhen-host-guard = """\
   the daemon's signal chokepoint: its bounded runs wait on a child under tokio, as only the daemon \
   does"""
+bazhen-plugins = """\
+  the plugins a person confirmed: they are kept in the store and run under tokio, through the host \
+  guard's bounded runs, as only the daemon does"""
 bazhen-runtime-holder = """\
   the daemon's holder runtime: its client talks to each holder's socket under tokio, as only the \
   daemon does"""
@@ -482,6 +485,7 @@ bazhen-config = "what the person has set, and what of it is in force: the daemon
 bazhen-terminals = "the daemon's terminals and shells: the holder each runs on, its live views and the budget they share"
 bazhen-secret = "how the daemon makes a token, what it keeps of one and how it compares two"
 bazhen-folders = "the folder whose files the daemon serves: what is in it, and the part of it each project's agents may use"
+bazhen-plugins = "the plugins a person confirmed: how their folders are read, and the daemon's own copies that run"
 bazhen-harness = "the harness adapters: how each harness is launched and read"
 bazhen-opencode = "what runs in an opencode agent's terminal, and the plan its adapter gives it"
 bazhen-hook = "the hook client a harness runs, which reports to the daemon"
@@ -556,6 +560,7 @@ bazhen-config.taken_by = [
   "bazhen-daemon",
   "bazhen-daemon-bin",
   "bazhen-folders",
+  "bazhen-plugins",
   "bazhen-terminals",
 ]
 bazhen-config.never = "a caller, a database, HTTP, a terminal or an agent: it says what is set, not who asks"
@@ -578,7 +583,7 @@ bazhen-access.deps = [
 bazhen-access.taken_by = ["bazhen-daemon"]
 bazhen-access.never = "a route, a terminal or an agent's life: it says who connects and whether they may, not what they ask for"
 bazhen-answers.deps = ["axum", "bazhen-protocol"]
-bazhen-answers.taken_by = ["bazhen-access", "bazhen-daemon"]
+bazhen-answers.taken_by = ["bazhen-access", "bazhen-daemon", "bazhen-plugins"]
 bazhen-answers.never = "a caller, a route or a database: it says how a request is refused, not who asks or why"
 bazhen-channel.deps = ["bazhen-config", "bazhen-harness", "bazhen-json", "bazhen-protocol", "tokio"]
 bazhen-channel.taken_by = ["bazhen-daemon"]
@@ -601,8 +606,22 @@ bazhen-terminals.never = "a route, a caller or an agent's life, its hooks and ma
 bazhen-folders.deps = ["bazhen-config", "bazhen-fs-trust", "bazhen-protocol"]
 bazhen-folders.taken_by = ["bazhen-daemon"]
 bazhen-folders.never = "a caller, a route, a database or an agent's life: it finds, lists and reads what is in one folder, not who asks or what a file is for"
+bazhen-plugins.deps = [
+  "bazhen-answers",
+  "bazhen-client",
+  "bazhen-config",
+  "bazhen-core",
+  "bazhen-host-guard",
+  "bazhen-protocol",
+  "bazhen-secret",
+  "bazhen-store",
+  "rusqlite",
+  "tokio",
+]
+bazhen-plugins.taken_by = ["bazhen-daemon"]
+bazhen-plugins.never = "a caller, a route, a terminal or an agent: it reads what a person keeps as plugins and runs what they confirmed, not who asks or what for"
 bazhen-secret.deps = []
-bazhen-secret.taken_by = ["bazhen-access", "bazhen-daemon", "bazhen-terminals"]
+bazhen-secret.taken_by = ["bazhen-access", "bazhen-daemon", "bazhen-plugins", "bazhen-terminals"]
 bazhen-secret.never = "a fifth function: random bytes, a token of them, its hash and the comparison of two. It says nothing of whose a secret is, where it is kept or what it opens"
 
 # The crates with a line limit of their own, higher or lower than CRATE_LINES_DEFAULT: `max` is the
@@ -610,7 +629,7 @@ bazhen-secret.never = "a fifth function: random bytes, a token of them, its hash
 # small changes, and falls with each part that leaves. The project's lead decides on a new entry and on
 # a higher number (docs/standards/rust.md § Crates).
 [CRATE_LINES_MAX.bazhen-daemon]
-max = 107_000
+max = 102_500
 why = """\
   it was one crate for all the daemon does, and its subjects leave it one by one; one rustc takes \
   what is left at once, up to the memory cap of the test build"""

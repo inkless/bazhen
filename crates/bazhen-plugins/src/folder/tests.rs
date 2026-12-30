@@ -9,10 +9,10 @@ const ABOUT_ALERTS: &str = "api = \"0.1\"\ntitle = \"T\"\n[alerts]\nrun = \"send
 const SEND: &str = "#!/bin/sh\n";
 
 /// A folder that is a plugin of two files, and what reads it.
-pub(in crate::plugins) struct Folder(TempDir);
+pub(crate) struct Folder(TempDir);
 
 impl Folder {
-    pub(in crate::plugins) fn new(name: &str) -> Self {
+    pub(crate) fn new(name: &str) -> Self {
         let dir = Self(TempDir::new(name));
         fill(&dir.at("p"));
         dir
@@ -40,7 +40,7 @@ impl Folder {
 }
 
 /// Makes `folder` a plugin of two files.
-pub(in crate::plugins) fn fill(folder: &Path) {
+pub(crate) fn fill(folder: &Path) {
     fs::create_dir_all(folder).unwrap();
     fs::write(folder.join(ABOUT), ABOUT_ALERTS).unwrap();
     fs::write(folder.join("send.sh"), SEND).unwrap();

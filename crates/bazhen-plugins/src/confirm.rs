@@ -14,13 +14,13 @@ use super::folder::Plugin;
 use super::toml::Part;
 use super::{Held, Plugins, WontRun, aside};
 use crate::own_copy::{CopyFile, Meant, Ready};
-use crate::paired::NotPaired;
 use crate::writer::Writer;
+use bazhen_answers::NotPaired;
 use bazhen_core::text::printable;
 
 /// Why a plugin wasn't offered, confirmed, stopped or run.
 #[derive(Debug, thiserror::Error)]
-pub(crate) enum PluginError {
+pub enum PluginError {
     #[error("there is no plugin {0}")]
     Unknown(String),
     #[error("{name} can't be confirmed: {why}")]
@@ -149,7 +149,11 @@ impl Plugins {
     }
 
     /// What confirming `name` now would confirm, beside what runs until then.
-    pub(crate) async fn offer(
+    ///
+    /// # Errors
+    ///
+    /// Why it can't be confirmed, or that there is none.
+    pub async fn offer(
         self: &Arc<Self>,
         store: &Writer,
         name: String,
@@ -164,7 +168,11 @@ impl Plugins {
 
     /// Confirms `name` from `device`, if it is still what the offer of `shown` showed. The bytes held
     /// to it are the ones copied and recorded: the folder is read once.
-    pub(crate) async fn confirm(
+    ///
+    /// # Errors
+    ///
+    /// Why it can't be confirmed, that it has changed since, or that the device is paired no more.
+    pub async fn confirm(
         self: &Arc<Self>,
         store: &Writer,
         name: String,
@@ -201,7 +209,11 @@ impl Plugins {
     }
 
     /// Starts `name` no more until it is confirmed again. A run under way ends within its limit.
-    pub(crate) async fn stop(
+    ///
+    /// # Errors
+    ///
+    /// That it isn't confirmed, or that the device is paired no more.
+    pub async fn stop(
         self: &Arc<Self>,
         store: &Writer,
         name: String,
@@ -237,4 +249,4 @@ impl Plugins {
 }
 
 #[cfg(test)]
-pub(in crate::plugins) mod tests;
+pub(crate) mod tests;

@@ -11,7 +11,7 @@ use super::Plugins;
 
 /// Why the view couldn't be built: never a row's content.
 #[derive(Debug, thiserror::Error)]
-pub(crate) enum Unshown {
+pub enum Unshown {
     #[error(transparent)]
     Store(#[from] rusqlite::Error),
     #[error("a change's device has no id of one")]
@@ -19,7 +19,11 @@ pub(crate) enum Unshown {
 }
 
 /// The view, as of what `reads` sees.
-pub(crate) fn view(reads: Reads<'_>, plugins: &Plugins) -> Result<PluginsView, Unshown> {
+///
+/// # Errors
+///
+/// The store's, or that a change it has names no device.
+pub fn view(reads: Reads<'_>, plugins: &Plugins) -> Result<PluginsView, Unshown> {
     let (fields, rows) = plugins.rows(&reads.newest_plugin_changes()?, confirmation)?;
     let changes = reads.latest_plugin_changes(PLUGIN_CHANGES_SHOWN)?;
     Ok(PluginsView {

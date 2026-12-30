@@ -2,8 +2,8 @@ use super::*;
 
 /// The parts of these tests: the core's own `alerts`, and `links` with two keys of its own: `good`,
 /// which must be `true`, and `wants`, of which two that are the same want the same.
-pub(in crate::plugins) const KNOWN: [PluginPart; 2] = [
-    crate::plugins::ALERTS,
+pub(crate) const KNOWN: [PluginPart; 2] = [
+    crate::ALERTS,
     PluginPart {
         name: "links",
         keys: &["good", "wants"],

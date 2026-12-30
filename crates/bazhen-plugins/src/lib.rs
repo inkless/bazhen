@@ -6,9 +6,12 @@
 
 mod confirm;
 mod folder;
+mod own_copy;
 mod part;
 mod rows;
 mod runs;
+#[cfg(test)]
+mod testing;
 pub mod toml;
 mod view;
 
@@ -30,18 +33,23 @@ use crate::nudge::Nudge;
 use crate::own_copy::Copies;
 use crate::writer::Writer;
 use bazhen_core::text::printable;
-pub(crate) use confirm::PluginError;
+pub use confirm::PluginError;
 pub use folder::called_filled;
 use folder::{ABOUT, Plugin, fingerprint};
 pub use part::{ALERTS, PluginPart};
 use toml::{Part, parse};
-pub(crate) use view::{Unshown, view};
+pub use view::{Unshown, view};
 
-pub(crate) use crate::config::PLUGINS_FOLDER as FOLDER;
+pub use own_copy::{Outcome, Turn, failure};
+
+pub(crate) use bazhen_config::{config, env, in_force, private_dir};
+pub(crate) use bazhen_store::{nudge, writer};
+
+pub use crate::config::PLUGINS_FOLDER as FOLDER;
 
 /// What one reading of every plugin's folder found.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub(crate) struct Found {
+pub struct Found {
     /// By name: the first [`PLUGINS_WAITING_MAX`] that were never confirmed, and each that was.
     plugins: BTreeMap<String, Entry>,
     /// How many more there are that were never confirmed.
@@ -264,7 +272,7 @@ pub struct ConfirmedPart {
 
 /// What the store has of all plugins.
 #[derive(Debug, Default)]
-pub(crate) struct Stored {
+pub struct Stored {
     decided: Decided,
     /// Each that is confirmed.
     held: Vec<Held>,
@@ -272,7 +280,7 @@ pub(crate) struct Stored {
 
 /// A confirmed plugin that this Bazhen doesn't take.
 #[derive(Debug)]
-pub(crate) struct Unfit {
+pub struct Unfit {
     name: String,
     fingerprint: String,
     why: String,
@@ -335,22 +343,31 @@ fn say(lines: Vec<Line>) {
 
 /// Where the daemon keeps and runs plugins.
 #[derive(Default)]
-pub(crate) struct World {
+pub struct World {
     /// The config directory's folder of plugins.
-    pub(crate) dir: PathBuf,
+    pub dir: PathBuf,
     /// The user's home, which `~/` in a plugin's folder is.
-    pub(crate) home: PathBuf,
-    pub(crate) live: Live,
-    pub(crate) parts: Vec<PluginPart>,
+    pub home: PathBuf,
+    pub live: Live,
+    pub parts: Vec<PluginPart>,
     /// The folder the copies are kept in.
-    pub(crate) folder: PathBuf,
-    pub(crate) uid: u32,
+    pub folder: PathBuf,
+    pub uid: u32,
     /// The environment captured for agents, of which a plugin is given few.
-    pub(crate) env: Env,
+    pub env: Env,
     /// The daemon's own socket, which every run is given.
-    pub(crate) socket: String,
+    pub socket: String,
     /// What has the open views built again, as no event says what was read or how a run ended.
-    pub(crate) nudge: Nudge,
+    pub nudge: Nudge,
+}
+
+/// The environment is the user's: this shows only where the plugins are.
+impl std::fmt::Debug for World {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("World")
+            .field("dir", &self.dir)
+            .finish_non_exhaustive()
+    }
 }
 
 /// What the daemon knows of the plugins now.
@@ -367,7 +384,7 @@ struct Known {
 /// The plugins: what was last read of them, what is confirmed, and what asks for them to be read
 /// again.
 #[derive(Default)]
-pub(crate) struct Plugins {
+pub struct Plugins {
     world: World,
     copies: Copies,
     known: Mutex<Known>,
@@ -386,7 +403,7 @@ impl std::fmt::Debug for Plugins {
 }
 
 impl Plugins {
-    pub(crate) fn new(mut world: World) -> Self {
+    pub fn new(mut world: World) -> Self {
         let env = std::mem::take(&mut world.env);
         let copies =
             Copies::new(world.folder.clone(), world.uid, env).given("BAZHEN_SOCKET", &world.socket);
@@ -402,8 +419,16 @@ impl Plugins {
     }
 
     /// Has the folders read again. Asked twice while they are read, they are read once more.
-    pub(crate) fn read_again(&self) {
+    pub fn read_again(&self) {
         self.again.notify_one();
+    }
+
+    /// Whether they were asked to be read again since this was last asked.
+    #[cfg(feature = "testing")]
+    pub async fn were_asked_for(&self) -> bool {
+        tokio::time::timeout(std::time::Duration::ZERO, self.again.notified())
+            .await
+            .is_ok()
     }
 
     /// Reads what a device decided of each plugin, and what is confirmed.
@@ -411,7 +436,7 @@ impl Plugins {
     /// # Errors
     ///
     /// Why the store wasn't read.
-    pub(crate) fn stored(&self, store: &Writer) -> rusqlite::Result<Stored> {
+    pub fn stored(&self, store: &Writer) -> rusqlite::Result<Stored> {
         let reader = store.reader()?;
         let mut decided = Decided::new();
         let mut held = Vec::new();
@@ -431,7 +456,7 @@ impl Plugins {
     /// # Errors
     ///
     /// Why the store wasn't read.
-    pub(crate) async fn with_part(
+    pub async fn with_part(
         self: &Arc<Self>,
         store: &Writer,
         part: &'static str,
@@ -446,7 +471,7 @@ impl Plugins {
 
     /// Reads the folder of every plugin that is listed, which on a disk that doesn't answer never
     /// ends.
-    pub(crate) fn find(&self, decided: &Decided) -> Found {
+    pub fn find(&self, decided: &Decided) -> Found {
         self.in_places(|places| places.find(decided))
     }
 
@@ -508,7 +533,7 @@ impl Plugins {
     }
 
     /// Tells the human of each confirmed plugin that no longer runs, once for each reason.
-    pub(crate) async fn tell(store: &Writer, unfit: Vec<Unfit>) {
+    pub async fn tell(store: &Writer, unfit: Vec<Unfit>) {
         for of in unfit {
             let why = printable(&of.why);
             let told = store
@@ -545,7 +570,7 @@ async fn aside<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> 
 /// Reads the plugins now, and again each time `plugins` is asked to, until `stop`: first what the
 /// store has, by `stored`, of which `tell` is given each confirmed one that this Bazhen doesn't take;
 /// then their folders, by `find`. One that doesn't answer holds up later readings, but no notice.
-pub(crate) async fn follow<E: std::fmt::Display + Send + 'static>(
+pub async fn follow<E: std::fmt::Display + Send + 'static>(
     plugins: Arc<Plugins>,
     stored: impl Fn() -> Result<Stored, E> + Send + Sync + 'static,
     find: impl Fn(&Decided) -> Found + Send + Sync + 'static,

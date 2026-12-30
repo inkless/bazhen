@@ -21,7 +21,7 @@ fn problem(ended: &Outcome) -> Option<String> {
 
 impl Plugins {
     /// The turn to run `part` of the plugin `name`, once a run of it under way has ended.
-    pub(crate) async fn next_turn(&self, name: &str, part: &'static str) -> Turn {
+    pub async fn next_turn(&self, name: &str, part: &'static str) -> Turn {
         let turn = self.copies.turn(&format!("{name}/{part}"));
         turn.lock_owned().await
     }
@@ -29,7 +29,11 @@ impl Plugins {
     /// Runs `part` of the plugin `name` once with `input` on its stdin, for who holds its `_turn`, keeps
     /// the first `kept` bytes of what it prints, and keeps how it ended for Settings. Dropping what this
     /// answers ends the run.
-    pub(crate) async fn run_in_turn(
+    ///
+    /// # Errors
+    ///
+    /// Why nothing was started: a run that failed is an [`Outcome`].
+    pub async fn run_in_turn(
         self: &Arc<Self>,
         store: &Writer,
         name: &str,
