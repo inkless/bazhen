@@ -85,12 +85,13 @@ describe("the line that the app is older than the Bazhen it shows", () => {
       thisBazhen({ version: "0.1.0" }),
       thisBazhen({ version: "0.3.0", checkout: true }),
       null,
+      NEWER,
     ]) {
       await open(runs);
       seen.push(line());
       unmount();
     }
-    expect(seen).toEqual(["", "", ""]);
+    expect(seen).toEqual(["", "", "", SAID]);
   });
 
   it("comes after the line that a newer Bazhen is here", async () => {
