@@ -762,12 +762,8 @@ impl Daemon {
         let home = format!("BAZHEN_HOME={}", self.home.display());
         let binary = self.home.join("target/release/bazhen-daemon");
         for pid in processes::all()? {
-            let proc = PathBuf::from(format!("/proc/{pid}"));
-            if processes::runs(pid, |exe| exe == binary)?
-                && fs::read(proc.join("environ"))
-                    .is_ok_and(|held| held.split(|b| *b == 0).any(|var| var == home.as_bytes()))
-            {
-                return Ok(proc);
+            if processes::runs(pid, |exe| exe == binary)? && processes::holds(pid, &[&home])? {
+                return Ok(PathBuf::from(format!("/proc/{pid}")));
             }
         }
         Err(format!("no daemon for {}", self.home.display()).into())
