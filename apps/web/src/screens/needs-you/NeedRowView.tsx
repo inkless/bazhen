@@ -11,7 +11,6 @@ import { StatusChip } from "@bazhen/web-ui/StatusChip.tsx";
 import {
   type FocusEvent,
   Fragment,
-  type KeyboardEvent,
   type ReactNode,
   memo,
   useCallback,
@@ -47,22 +46,12 @@ import { placeOf } from "../../subjects/task-files.ts";
 import { RemoteTag } from "../../subjects/RemoteTag.tsx";
 import { AgentLabel, saidAgent } from "../../subjects/agent-name.tsx";
 import { taskName } from "../../subjects/tasks.ts";
-import { typesText } from "../../shell/keys/match.ts";
-import { alone } from "../row-keys.ts";
-import { SENDS, isSendKey, sendOn } from "../send-key.ts";
+import { SENDS, sendOn } from "../send-key.ts";
 import { AskedText } from "./AskedText.tsx";
 import { PageCard } from "./PageCard.tsx";
 import { Question } from "./Question.tsx";
-import {
-  firstLineOf,
-  isAnswer,
-  leftOpen,
-  nextOpen,
-  partsOf,
-  pickedAfter,
-  questionFor,
-  replyOf,
-} from "./asked-text.ts";
+import { firstLineOf, isAnswer, leftOpen, partsOf, questionFor, replyOf } from "./asked-text.ts";
+import { type Action, isBox, pressOnCard } from "./card-keys.ts";
 import { ago, becomesNo, waited } from "./waited.ts";
 import "../tasks/task-page.css";
 
@@ -88,8 +77,6 @@ function wordsMax(
   return Math.max(REPLY_MAX - replyOf(asks, most).length, 0);
 }
 
-type Action = NeedRow["actions"][number];
-
 /** The order a row's actions are drawn in; the first it offers is its primary one. */
 const DRAWN: readonly Action[] = ["allow", "deny", "reply", "resend", "dismiss"];
 
@@ -111,26 +98,8 @@ const OF_PLUGINS: ReadonlySet<string> = new Set([
 /** The kinds whose main answer is words, so their reply's box shows from the start. */
 const ASKS: ReadonlySet<string> = new Set(["question", "escalation"]);
 
-/** The action each key takes on the row focus is on or in: the first of its own the row offers. */
-const KEYS: Readonly<Record<string, readonly Action[]>> = {
-  a: ["allow"],
-  d: ["deny", "dismiss"],
-  r: ["reply"],
-};
-
-/** The keys that pick an answer of those a question offers, in their order. */
-const PICKS: readonly string[] = ["1", "2", "3", "4"];
-
-const ROW_KEYS: ReadonlySet<string> = new Set([...Object.keys(KEYS), ...PICKS]);
-
-/** Whether a key acts on the row focus is on or in. */
-export const actsOnRow = (event: KeyboardEvent) => ROW_KEYS.has(event.key) || isSendKey(event);
-
 /** An item that says nothing of what it asks: one array, so that nothing is drawn again for it. */
 const NO_ASKS: readonly AskedQuestion[] = [];
-
-/** Whether `element` is a box for the person's words: a card has no other text fields. */
-const isBox = (element: EventTarget | null) => element instanceof HTMLTextAreaElement;
 
 /** The presses that land where a pointer is; a key's or a screen reader's goes where focus is. */
 const POINTED: ReadonlySet<string> = new Set(["mouse", "touch", "pen"]);
@@ -496,9 +465,9 @@ function CopyWords({ text }: { text: string }) {
  * pressed stays pending until the view shows its row changed; a refusal shows in a toast, with a
  * try again that can't do it twice, and the row offers its actions again. The row itself takes
  * focus from the list's keys, and Enter on it opens its agent's terminal, as its button does. A, D
- * and R press its buttons while focus is on it or in it, but for its reply's own; a held key's
- * repeats press nothing, as the next row may have focus by then. A click or tap presses nothing
- * while `early` says the row has only just moved.
+ * and R press its buttons while focus is on it or in it, but on its reply's own, where R alone does;
+ * a held key's repeats press nothing, as the next row may have focus by then. A click or tap presses
+ * nothing while `early` says the row has only just moved.
  *
  * A question's reply has its box from the start, which takes no focus until the person gives it;
  * R goes into it and Escape back to the row. Its words are kept as drafts are. A row that has
@@ -631,16 +600,16 @@ export const NeedRowView = memo(function NeedRowView({
       (first !== undefined && within?.querySelector(first)) || within?.querySelector(any);
     if (control instanceof HTMLElement) control.focus();
   };
-  const write = () => {
+  const write = (at: number) => {
     // Drawn at once, so the press that asked for the box can focus it: a phone's keyboard opens
     // only then.
     flushSync(() => setReplying(true));
-    focusOn(questionFor(answers, null), "textarea");
+    focusOn(at, "textarea");
   };
   const press: Readonly<Record<Action, () => void>> = {
     allow: () => act(NAMES.allow, decide("allow")),
     deny: () => act(NAMES.deny, decide("deny")),
-    reply: write,
+    reply: () => write(questionFor(answers, null)),
     resend: () => act(NAMES.resend, (key) => actions.resend(row.id, key)),
     dismiss: () => {
       // A press that moves no focus, as a screen reader's, would leave it in the box.
@@ -740,55 +709,6 @@ export const NeedRowView = memo(function NeedRowView({
       document.addEventListener(last, end, heard);
     }
   };
-  /** Picks the answer the key at `key` of `PICKS` stands for, if there is one to pick now. */
-  const pickBy = (key: number, from: HTMLElement): (() => void) | undefined => {
-    const focused = from.closest<HTMLElement>("[data-question]")?.dataset["question"];
-    const at = questionFor(answers, focused === undefined ? null : Number(focused));
-    const ask = questions[at];
-    const choice = ask?.options[key];
-    if (!takesWords || ask === undefined || choice === undefined) return undefined;
-    return () => {
-      const next = answers.map((one, place) =>
-        place === at ? { ...one, picks: pickedAfter(ask, one.picks, choice.label) } : one,
-      );
-      // Drawn at once, as Send takes no focus while there is nothing to send.
-      flushSync(() => drafts.pick(row, next[at]?.picks ?? [], at));
-      const following = nextOpen(next, at);
-      const goesOn = next[at]?.picks.length !== 0 && !(several && ask.many);
-      if (several && !goesOn) focusOn(at);
-      else if (following === null) sender.current?.focus();
-      else if (several) focusOn(following);
-      else card.current?.focus();
-    };
-  };
-  const onKeyDown = (event: KeyboardEvent) => {
-    const { key, target, currentTarget } = event;
-    if (!alone(event) || !(target instanceof HTMLElement)) return;
-    if (key === "Escape" && isBox(target)) {
-      event.preventDefault();
-      card.current?.focus();
-      return;
-    }
-    if (typesText(target)) return;
-    if (key === "Enter" && target === currentTarget && open !== undefined) {
-      event.preventDefault();
-      // Held on from what sent the answer of the row before, it would go on into the terminal.
-      if (!event.repeat) open();
-      return;
-    }
-    const pick = pickBy(PICKS.indexOf(key), target);
-    if (pick !== undefined) {
-      if (event.repeat || pending) return;
-      event.preventDefault();
-      pick();
-      return;
-    }
-    const action = Object.hasOwn(KEYS, key) ? KEYS[key]?.find(offers) : undefined;
-    if (action === undefined || event.repeat || pending || reasoning) return;
-    if (target.closest("[data-reply]") !== null) return;
-    event.preventDefault();
-    press[action]();
-  };
 
   return (
     <li
@@ -807,7 +727,24 @@ export const NeedRowView = memo(function NeedRowView({
       onKeyDownCapture={(event) =>
         sendOn(event, canSend && (!denies || isBox(event.target)) ? send : null)
       }
-      onKeyDown={onKeyDown}
+      onKeyDown={(event) =>
+        pressOnCard(event, {
+          questions,
+          answers,
+          takesWords,
+          isPending: pending,
+          isReasoning: reasoning,
+          offers,
+          press,
+          write,
+          open,
+          // Drawn at once, as Send takes no focus while there is nothing to send.
+          pick: (next, at) => flushSync(() => drafts.pick(row, next, at)),
+          focusCard: () => card.current?.focus(),
+          focusSend: () => sender.current?.focus(),
+          focusQuestion: focusOn,
+        })
+      }
     >
       <p className="need-meta">
         <StatusChip tone={row.tone} label={row.label} />
@@ -893,7 +830,7 @@ export const NeedRowView = memo(function NeedRowView({
               variant="quiet"
               isDisabled={pending}
               onPress={(event) => {
-                if (inPlace(event)) write();
+                if (inPlace(event)) write(0);
               }}
             >
               Deny with a reason
