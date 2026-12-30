@@ -108,6 +108,13 @@ CI's api job runs it last, as it leaves that daemon where the other suites' rele
 reports through its hook, `bazhen doctor`, the stop, and that nothing is left running. It runs by itself
 on a disposable Mac. CI does both in `archive.yml`, only for a change to the packaging.
 
+The install script (`install/install.sh`) is tried by `node tests/install/try.ts <folder> [<small disk>]`
+on a host that exists to be thrown away, with the archives that `tests/update/two-versions.sh <folder>`
+builds: with nothing there, over each kind of Bazhen, cut off after each of its bytes, with a release that
+is damaged or missing, and on a full disk. A `curl` first on the PATH sends what is for GitHub to a server
+of the test's own. `tests/install/other-linux.sh` runs it in containers of two systems that no release is
+for. CI does both in `install.yml`, on five systems, only for a change to the script or to `bazhen install`.
+
 `make test-desktop-files ARGS="<trial> <file>"`, the trial being `image`, `deb` or `refused`, tries
 what `make desktop-files` built, on a host that exists to be thrown away: it installs the .deb as
 root. `tests/packed/try.ts` opens the app as a desktop does, looks at its processes for Chromium's

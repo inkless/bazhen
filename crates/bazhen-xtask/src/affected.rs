@@ -2544,7 +2544,12 @@ mod tests {
 
     /// Includes that leave their crate: `(file, included, why)`, a folder ending in `/` for each
     /// file in it.
-    const INCLUDES_OUT: [(&str, &str, &str); 8] = [
+    const INCLUDES_OUT: [(&str, &str, &str); 9] = [
+        (
+            "crates/bazhen-client/src/lib.rs",
+            "install/install.sh",
+            "placed nowhere, so its change runs everything",
+        ),
         (
             "crates/bazhen-protocol/src/id/files.rs",
             "packages/protocol/schema/",

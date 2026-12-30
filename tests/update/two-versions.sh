@@ -2,9 +2,9 @@
 # Builds two releases from this checkout's last commit, for tests/update/try.ts: 0.1.0, and 0.2.0,
 # whose database has a table more and whose daemon crashes once a file `crash` is beside it, or ends
 # with an error right after it changed the database where a file `fails` is.
-# `tests/update/two-versions.sh <folder>` puts their archives there. They are built from a copy of the
-# checkout, in target/two-versions/, so nothing here changes. They are optimized as `release` is, not
-# as what ships, which takes far longer.
+# `tests/update/two-versions.sh <folder> [one]` puts their archives there, with `one` 0.1.0's alone.
+# They are built from a copy of the checkout, in target/two-versions/, so nothing here changes. They are
+# optimized as `release` is, not as what ships, which takes far longer.
 set -eu
 mkdir -p "$1"
 to=$(cd "$1" && pwd)
@@ -38,6 +38,7 @@ build() {
 }
 
 build 0.1.0
+[ "${2-}" != one ] || exit 0
 node - crates/bazhen-store/src/migrations.rs crates/bazhen-daemon-bin/src/main.rs \
   crates/bazhen-store/src/lib.rs <<'JS'
 const { readFileSync, writeFileSync } = require("node:fs");

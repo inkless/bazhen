@@ -12,6 +12,7 @@
     "tests/support/*.ts",
     "tests/computers/*.ts",
     "tests/packed/*.ts",
+    "tests/install/*.ts",
     "tests/update/*.ts",
     "tests/e2e/support/*.ts",
     "apps/electron/src/**/*.test.ts",

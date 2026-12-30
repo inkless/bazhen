@@ -44,7 +44,11 @@ const READS_SHADOW: [&str; 1] = ["packages/protocol/src/gen-protocol.medium.test
 /// Files whose paths into a target/ are data, not binaries they run or a shadow they read: the
 /// folders the desktop app's files are packed from and into, the patterns falsify reads paths into
 /// `target/` with, and those that name a `target` in a comment's prose or a test's fixture.
-const MENTIONS_TARGET: [&str; 2] = ["scripts/desktop-files.ts", "scripts/falsify-read.ts"];
+const MENTIONS_TARGET: [&str; 3] = [
+    "scripts/desktop-files.ts",
+    "scripts/falsify-read.ts",
+    "tests/install/try.ts",
+];
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
