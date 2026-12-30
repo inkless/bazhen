@@ -128,6 +128,13 @@ fn unreadable(value: &toml::Spanned<DeValue<'_>>) -> Option<(usize, &'static str
     }
 }
 
+/// The first such value of `root`, a parsed file, outside the tables where nothing stops the daemon.
+pub(super) fn first_unreadable(root: &DeTable<'_>) -> Option<(usize, &'static str)> {
+    root.iter()
+        .filter(|(key, _)| ![PROGRAMS, PLUGINS, LAUNCHERS, KEYS].contains(&key.get_ref().as_ref()))
+        .find_map(|(_, value)| unreadable(value))
+}
+
 /// Whether `err`, from parsing `text`, is only a day past its month's end, such as 2023-02-30,
 /// which JavaScript's `Date`, and so the TOML parser the TypeScript daemon used, reads as a day of
 /// the next month. Its value is read as a datetime all the same, refused wherever it stands.
@@ -712,18 +719,6 @@ pub(super) const LAUNCHERS: &str = "launchers";
 /// What `root`, a parsed file, says, and everything wrong with it. A value refused is left out, so
 /// what it says holds only when nothing is wrong.
 pub(super) fn file_config(root: &DeTable<'_>) -> (FileConfig, Vec<Issue>) {
-    let mut strict = root
-        .iter()
-        .filter(|(key, _)| ![PROGRAMS, PLUGINS, LAUNCHERS, KEYS].contains(&key.get_ref().as_ref()));
-    // The parser refused the whole file for one, so nothing else was said of it.
-    if let Some((at, why)) = strict.find_map(|(_, value)| unreadable(value)) {
-        let issue = Issue {
-            at: Some(at),
-            setting: None,
-            message: format!("Invalid TOML document: {why}"),
-        };
-        return (FileConfig::default(), vec![issue]);
-    }
     let issues = RefCell::default();
     let mut config = read(&Table {
         entries: root,

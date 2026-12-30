@@ -318,12 +318,17 @@ pub const NOT_A_RUNTIME: &str = "tmux is not a runtime of this daemon; its termi
 ///
 /// # Errors
 ///
-/// [`InvalidConfig`] naming `file`: for TOML that doesn't parse, an integer JavaScript can't hold,
-/// a leap second, a key the file doesn't take, or a value its key doesn't, with the first such key.
+/// [`InvalidConfig`] naming `file`: with its line for TOML that doesn't parse, an integer
+/// JavaScript can't hold or a leap second; for a key the file doesn't take, or a value its key
+/// doesn't, with the first such key.
 pub fn parse_config(file: &str, bytes: &[u8]) -> Result<FileConfig, InvalidConfig> {
     let text = String::from_utf8_lossy(bytes);
-    let table = document(&text)
-        .map_err(|err| InvalidConfig(format!("{file}: Invalid TOML document: {err}")))?;
+    let table = document(&text).map_err(|Mistake { line, message, .. }| {
+        InvalidConfig(match line {
+            Some(line) => format!("{file}:{line}: {message}"),
+            None => format!("{file}: {message}"),
+        })
+    })?;
     let (config, issues) = schema::file_config(&table);
     match issues.into_iter().next() {
         None => Ok(config),
@@ -331,13 +336,24 @@ pub fn parse_config(file: &str, bytes: &[u8]) -> Result<FileConfig, InvalidConfi
     }
 }
 
-/// `text` as TOML, or the first thing that keeps it from being any.
-fn document(text: &str) -> Result<DeTable<'_>, toml::de::Error> {
+/// `text` as TOML, or the first thing that keeps it from being any: what doesn't parse, or else an
+/// integer JavaScript can't hold or a leap second. It is said by the parser's message alone, with
+/// the line's number.
+fn document(text: &str) -> Result<DeTable<'_>, Mistake> {
+    let mistake = |at: Option<usize>, why: &str| Mistake {
+        line: at.map(|at| line(text, at)),
+        setting: None,
+        message: format!("Invalid TOML document: {why}"),
+    };
     let (table, errors) = DeTable::parse_recoverable(text);
     let broken = |err: &toml::de::Error| !schema::rolls_over(text, err);
-    match errors.into_iter().find(broken) {
-        None => Ok(table.into_inner()),
-        Some(err) => Err(err),
+    if let Some(err) = errors.into_iter().find(broken) {
+        return Err(mistake(err.span().map(|span| span.start), err.message()));
+    }
+    let table = table.into_inner();
+    match schema::first_unreadable(&table) {
+        None => Ok(table),
+        Some((at, why)) => Err(mistake(Some(at), why)),
     }
 }
 
@@ -653,7 +669,7 @@ mod tests {
 
     use super::{
         ApproverSettings, FileConfig, HarnessId, InvalidConfig, LauncherName, ModelName,
-        NamedPlugin, RemindAt, load_settings, parse_config, resolve_config,
+        NamedPlugin, RemindAt, check, load_settings, parse_config, resolve_config,
     };
 
     /// A directory of the test's own, removed when the test ends, whether or not it passed.
@@ -1187,6 +1203,72 @@ mod tests {
             ))
         );
         assert!(resolve_config(&FileConfig::default(), NO_ENV).is_ok());
+    }
+
+    #[test]
+    fn a_start_on_a_file_that_isnt_toml_says_what_a_check_of_it_says() {
+        let home = TempDir::new("not-toml");
+        let file = home.config_file();
+        for wrong in [
+            "command = [\"hunter2\n",
+            "command = hunter2\n",
+            "command = +hunter2\n",
+            "command = 0xhunter2\n",
+            "command = 2023-hunter2\n",
+            "command = [\"x\" \"hunter2\"]\n",
+            "command = \"x\" hunter2\n",
+            "command = \"hunter2\\q\"\n",
+            "command = \"hunter2\u{1}\"\n",
+            "command = { KEY = \"hunter2\"\n",
+            // In a key.
+            "hunter2\n",
+            "hunter2 =\n",
+            "hunter2 hunter2 = 1\n",
+            "\"hunter2 = 1\n",
+            "hunter2 = 1\nhunter2 = 2\n",
+            "hunter2 = 1\nhunter2.hunter2 = 2\n",
+            "command = { hunter2 = 1, hunter2 = 2 }\n",
+            "[hunter2\n",
+            "[launchers.mine.hunter2]\n[launchers.mine.hunter2]\n",
+            // In a string that isn't closed.
+            "command = \"hunter2\n",
+            "command = 'hunter2\n",
+            "command = \"\"\"hunter2\n",
+            "command = '''hunter2\n",
+            // In the second line of a string.
+            "command = \"\"\"x\nhunter2\n",
+            "command = \"\"\"x\nhunter2\\q\"\"\"\n",
+            "command = \"\"\"x\nhunter2\u{1}\"\"\"\n",
+            "command = \"\"\"x\nhunter2\"\"\" hunter2\n",
+            "command = '''x\nhunter2\n",
+            "command = '''x\nhunter2''' hunter2\n",
+            // TOML, but not to what read the file first.
+            "[agents]\nhunter2 = 99999999999999999999\n",
+            "[agents]\nhunter2 = 1979-05-27T23:59:60Z\n",
+        ] {
+            let text = format!("[daemon]\nport = 7901\n[launchers.mine]\n{wrong}");
+            std::fs::write(&file, text).unwrap();
+            let said = load_settings(&home.inputs(), NO_ENV).unwrap_err().0;
+            let checked = check::check(&home.inputs(), NO_ENV).unwrap();
+            assert_eq!(format!("{said}\n"), checked.to_string(), "{wrong}");
+            let (line, message) = said
+                .strip_prefix(&format!("{}:", file.display()))
+                .and_then(|rest| rest.split_once(": Invalid TOML document: "))
+                .unwrap_or_else(|| panic!("{wrong}: {said}"));
+            assert!(line.parse::<usize>().unwrap() >= 4, "{wrong}: {said}");
+            assert!(!message.contains("hunter2"), "{wrong}: {said}");
+        }
+    }
+
+    #[test]
+    fn a_start_on_a_file_whose_error_has_no_place_still_names_the_file() {
+        let key = ["a"; 81].join(".");
+        assert_eq!(
+            parse_config("/c/config.toml", format!("{key} = 1\n").as_bytes()),
+            Err(InvalidConfig(
+                "/c/config.toml: Invalid TOML document: recursion limit".to_owned()
+            ))
+        );
     }
 
     #[test]

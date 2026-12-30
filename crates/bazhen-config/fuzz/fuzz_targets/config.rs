@@ -12,7 +12,7 @@ const FILE: &str = "/home/u/.config/bazhen/config.toml";
 fuzz_target!(|bytes: &[u8]| {
     let refused = match parse_config(FILE, bytes) {
         Err(refused) => {
-            assert!(refused.0.starts_with(&format!("{FILE}: ")), "{refused}");
+            assert!(refused.0.starts_with(&format!("{FILE}:")), "{refused}");
             true
         }
         Ok(file) => match resolve_config(&file, &|_| None) {
