@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 
 use rustix::fs::{CWD, FlockOperation, RenameFlags, flock, renameat_with};
 use rustix::io::Errno;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::Failed;
@@ -19,6 +20,8 @@ use crate::places::{COPIED, CURRENT, FRESH, INSTALL_BEFORE, OLD, Places, is_pass
 const LOCK: &str = ".lock";
 /// What [`INSTALL_BEFORE`] calls the version before.
 const BEFORE: &str = "before";
+/// What it calls the last update.
+const UPDATE: &str = "update";
 
 /// What became of putting a version there.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -28,6 +31,32 @@ pub enum Put {
     /// The same version was there, and a file of it was missing or changed.
     Mended,
     New,
+}
+
+/// An update that was begun, and how it ended.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Update {
+    pub from: String,
+    pub to: String,
+    pub ended: Ended,
+    /// The copy of the database that a way back begun puts in its place, by its path.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub copy: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Ended {
+    /// It hasn't, or was cut short: the old version was about to be stopped.
+    Begun,
+    /// It hasn't, or was cut short: the old version was about to be put in use again.
+    GoesBack,
+    /// The new version runs.
+    Updated,
+    /// It didn't start, and the one it came from runs again.
+    WentBack,
+    /// Neither started.
+    Down,
 }
 
 /// An install, held against every other that would change it.
@@ -121,21 +150,56 @@ impl<'a> Install<'a> {
         if let Some(before) = self.places.version_in_use()
             && before != version
         {
-            self.keep_in_mind(&before)?;
+            self.keep(BEFORE, Some(before.into()))?;
         }
-        let link = root.join(CURRENT);
-        relinked(Path::new(version), &link, &beside(&link, FRESH)).map_err(Failed::at(&link))?;
+        self.lead_to(version)?;
         settled(root)
     }
 
-    /// Writes down that `before` was in use. What else a later version wrote there stays.
-    fn keep_in_mind(&self, before: &str) -> Result<(), Failed> {
+    /// Takes back a turn away from `version`, which then is in use again, with `before` as the one before
+    /// it, as it was: else the one that was just left would be.
+    ///
+    /// # Errors
+    ///
+    /// Why the link couldn't be turned. What was before is written down after it, and may be missing: a
+    /// full disk has room for a link, but not always for that.
+    pub fn turn_back(&self, version: &str, before: Option<&str>) -> Result<(), Failed> {
+        self.lead_to(version)?;
+        let _ = self.keep(BEFORE, before.map(Into::into));
+        settled(&self.places.root)
+    }
+
+    /// Writes down how far an update came, or that there was none.
+    ///
+    /// # Errors
+    ///
+    /// Why it couldn't be written; what was there is then as it was.
+    pub fn note(&self, update: Option<&Update>) -> Result<(), Failed> {
+        let update = update.and_then(|update| serde_json::to_value(update).ok());
+        self.keep(UPDATE, update)
+    }
+
+    fn lead_to(&self, version: &str) -> Result<(), Failed> {
+        let link = self.places.root.join(CURRENT);
+        relinked(Path::new(version), &link, &beside(&link, FRESH)).map_err(Failed::at(&link))
+    }
+
+    /// Writes `value` down as `name`, or that there is none. What else a later version wrote there stays.
+    fn keep(&self, name: &str, value: Option<Value>) -> Result<(), Failed> {
         let path = self.places.root.join(INSTALL_BEFORE);
         let mut kept = turned(self.places);
-        kept.insert(BEFORE.to_owned(), before.into());
+        match value {
+            Some(value) => kept.insert(name.to_owned(), value),
+            None => kept.remove(name),
+        };
         let fresh = beside(&path, FRESH);
-        written(&fresh, &format!("{}\n", Value::Object(kept)))?;
-        fs::rename(&fresh, &path).map_err(Failed::at(path))
+        let kept = written(&fresh, &format!("{}\n", Value::Object(kept)))
+            .and_then(|()| fs::rename(&fresh, &path).map_err(Failed::at(&path)));
+        if kept.is_err() {
+            // What is left of it would be in the way of the next.
+            let _ = fs::remove_file(&fresh);
+        }
+        kept
     }
 
     /// Clears away every version but the one in use and the one before it. One that can't be cleared
@@ -174,11 +238,20 @@ fn turned(places: &Places) -> Map<String, Value> {
     }
 }
 
-/// The version that was in use before this one, if any was.
+/// The version that was in use before this one, if any was. One is never before itself, as a turn that was
+/// cut short or taken back may have it.
 pub fn before(places: &Places) -> Option<String> {
     let kept = turned(places);
     let before = kept.get(BEFORE)?.as_str()?;
-    is_version(before).then(|| before.to_owned())
+    let is_another = places.version_in_use().as_deref() != Some(before);
+    (is_another && is_version(before)).then(|| before.to_owned())
+}
+
+/// The last update and how it ended, if any was made and this build can read it.
+pub fn last_update(places: &Places) -> Option<Update> {
+    let update = turned(places).remove(UPDATE)?;
+    let update = serde_json::from_value::<Update>(update).ok()?;
+    (is_version(&update.from) && is_version(&update.to)).then_some(update)
 }
 
 /// `path` with `end` after its name.
@@ -371,6 +444,64 @@ mod tests {
             names(&places.root),
             [LOCK, "0.2.0", "0.3.0", CURRENT, INSTALL_BEFORE]
         );
+    }
+
+    #[test]
+    fn a_turn_taken_back_leaves_no_trace_but_how_the_update_ended() {
+        let dir = TempDir::new("taken-back");
+        let places = places(&dir);
+        let install = Install::begin(&places).unwrap();
+        let from = dir.unpacked("a");
+        for version in ["0.1.0", "0.2.0", "0.3.0"] {
+            install.put(&from, version).unwrap();
+        }
+        install.turn("0.1.0").unwrap();
+        install.turn("0.2.0").unwrap();
+        let had = before(&places);
+        install.turn("0.3.0").unwrap();
+        assert_eq!(before(&places).as_deref(), Some("0.2.0"));
+        install.turn_back("0.2.0", had.as_deref()).unwrap();
+        let now = || (places.version_in_use(), before(&places));
+        let two = |one: &str, other: &str| (Some(one.to_owned()), Some(other.to_owned()));
+        assert_eq!(now(), two("0.2.0", "0.1.0"));
+        assert_eq!(last_update(&places), None);
+        let update = Update {
+            from: "0.2.0".to_owned(),
+            to: "0.3.0".to_owned(),
+            ended: Ended::GoesBack,
+            copy: Some("/data/copy.db".to_owned()),
+        };
+        install.note(Some(&update)).unwrap();
+        assert_eq!(
+            (last_update(&places), now()),
+            (Some(update), two("0.2.0", "0.1.0"))
+        );
+        install.note(None).unwrap();
+        assert_eq!(
+            (last_update(&places), now().1),
+            (None, Some("0.1.0".to_owned()))
+        );
+        // The first of all had none before it, and a note that couldn't be written names itself.
+        install.turn("0.1.0").unwrap();
+        install.turn_back("0.2.0", None).unwrap();
+        assert_eq!(now(), (Some("0.2.0".to_owned()), None));
+        install.keep(BEFORE, Some("0.2.0".into())).unwrap();
+        assert_eq!(now(), (Some("0.2.0".to_owned()), None));
+    }
+
+    #[test]
+    fn a_note_that_couldnt_be_written_leaves_nothing_in_the_way_of_the_next() {
+        let dir = TempDir::new("noted");
+        let places = places(&dir);
+        let install = Install::begin(&places).unwrap();
+        let notes = places.root.join(INSTALL_BEFORE);
+        fs::create_dir(&notes).unwrap();
+        let keeps = || install.keep(BEFORE, Some("0.1.0".into()));
+        assert!(keeps().is_err());
+        assert!(!beside(&notes, FRESH).exists());
+        fs::remove_dir(&notes).unwrap();
+        keeps().unwrap();
+        assert_eq!(before(&places).as_deref(), Some("0.1.0"));
     }
 
     #[test]
