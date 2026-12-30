@@ -7,6 +7,7 @@ use std::path::Path;
 
 use bazhen_harness::one_answer_model;
 use bazhen_protocol::detach_keys::DetachKeys;
+use bazhen_protocol::names::ModelName;
 use toml::{Table, Value};
 
 use super::launchers::{KEYS as LAUNCHER_KEYS, REMOTE_KEYS};
@@ -157,7 +158,7 @@ fn defaults(config: &Config) -> Vec<(&'static str, String)> {
         // The environment's alone.
         web_port: _,
     } = config;
-    let model = approver.model.as_ref().map(|model| model.as_str());
+    let model = approver.model.as_ref().map(ModelName::as_str);
     let model = model.or(one_answer_model(approver.harness()));
     vec![
         ("daemon.port", port.unwrap_or(DEFAULT_PORT).to_string()),
