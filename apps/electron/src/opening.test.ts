@@ -19,6 +19,7 @@ function setup(here: Partial<Bazhen> = {}, ...comes: Started[]) {
   const opener = opening({
     installed: () => null,
     carries: () => false,
+    damaged: () => Promise.resolve(null),
     find: () => {
       did.push("find");
       return Promise.resolve(NONE);
@@ -254,6 +255,75 @@ describe("a start that fails", () => {
     opener.absent();
     await settled();
     expect(shown.at(-1)).toEqual({ kind: "starting", said: "it waits", before: null });
+  });
+});
+
+const findsBrews = () => Promise.resolve({ ...NONE, bazhen: "/brew/bazhen" });
+/** What `damaged` says of an install, and how often it was asked. */
+function hurt(isNewer: boolean) {
+  const asked = { times: 0 };
+  const damaged = () => {
+    asked.times += 1;
+    return Promise.resolve({ version: "0.3.0", isNewer });
+  };
+  return { damaged, asked };
+}
+
+describe("an install of the app's own that is damaged", () => {
+  it("is said to be once its start failed twice, and set up again as the person presses", async () => {
+    const { damaged } = hurt(false);
+    const here = { ...INSTALLED, ...CARRIES, damaged };
+    const { opener, did, shown, ran } = setup(here, failed("one"), failed("two"));
+    opener.absent();
+    await settled();
+    expect(shown.at(-1)).toEqual({ kind: "damaged", why: "two" });
+    expect(opener.isHeld()).toBe(false);
+    opener.pressed("set-up");
+    await settled();
+    expect(did.slice(2)).toEqual(["set up", "start /put/bazhen"]);
+    expect(ran).toEqual([SOCKET]);
+  });
+
+  it("is not looked for while it starts, nor in one that somebody else put here", async () => {
+    const { damaged, asked } = hurt(false);
+    const own = setup({ ...INSTALLED, ...CARRIES, damaged }, failed("one"), RUNS);
+    own.opener.absent();
+    const brews = setup({ ...CARRIES, find: findsBrews, damaged }, failed("one"), failed("two"));
+    brews.opener.absent();
+    await settled();
+    expect([asked.times, own.ran, brews.kinds().at(-1)]).toEqual([0, [SOCKET], "failed"]);
+  });
+
+  it("is left alone by an app that brings no programs, or brings older ones", async () => {
+    const bare = setup(
+      { ...INSTALLED, damaged: hurt(false).damaged },
+      failed("one"),
+      failed("two"),
+    );
+    bare.opener.absent();
+    const older = setup(
+      { ...INSTALLED, ...CARRIES, damaged: hurt(true).damaged },
+      failed("one"),
+      failed("two"),
+    );
+    older.opener.absent();
+    await settled();
+    expect([bare.kinds().at(-1), older.kinds().at(-1)]).toEqual(["failed", "damaged-newer"]);
+    older.opener.pressed("set-up");
+    await settled();
+    expect(older.did).toEqual(["start /own/bazhen", "start /own/bazhen"]);
+  });
+
+  it("isn't replaced by an older one where so much is missing that it can't be started", async () => {
+    const older = setup({ ...CARRIES, damaged: hurt(true).damaged });
+    older.opener.absent();
+    const newer = setup({ ...CARRIES, damaged: hurt(false).damaged });
+    newer.opener.absent();
+    await settled();
+    expect([older.shown, newer.kinds()]).toEqual([
+      [{ kind: "damaged-newer", why: "", version: "0.3.0" }],
+      ["nothing"],
+    ]);
   });
 });
 

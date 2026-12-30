@@ -362,6 +362,26 @@ test("says why it didn't start, word for word, and tries again as the person pre
   await says(page, "Stand-in");
 });
 
+test("sets its own install up again where that is damaged, and opens its page", async ({
+  desktop,
+  programs,
+  server,
+}) => {
+  programs.installed();
+  // An empty program ends without a word, and the app then holds each file against what was put there.
+  writeFileSync(join(programs.root, V, "bazhen"), "");
+  programs.come({ waits: true });
+  const { page } = await desktop.launch(undefined, programs.carried());
+  await says(page, "Bazhen on this computer is damaged.");
+  await press(page, "Set up again");
+  await says(page, "Starting Bazhen…");
+  await desktop.daemon(server.origin);
+  programs.go(1);
+  await says(page, "Stand-in");
+  const { root, version } = programs;
+  expect(programs.ran()).toEqual([`${root}/${version}/bazhen start --login-env`]);
+});
+
 test("opens a Bazhen that answers after its start was given up", async ({
   desktop,
   programs,

@@ -7,10 +7,19 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
+import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { FILES, type Places, installedIn, isTaken, isWhole, placesIn } from "./programs.ts";
+import {
+  FILES,
+  type Places,
+  installedIn,
+  isDamaged,
+  isTaken,
+  isWhole,
+  placesIn,
+} from "./programs.ts";
 
 let dir = "";
 let places: Places = { root: "", command: "" };
@@ -61,6 +70,31 @@ describe("the version in use", () => {
     const before = isWhole(folder);
     chmodSync(join(folder, "bazhen-hook"), 0o644);
     expect([before, isWhole(folder)]).toEqual([true, false]);
+  });
+});
+
+/** As `put`, with what `bazhen install` writes down of the files. */
+function putDown(version: string): string {
+  const folder = put(version);
+  const files = Object.fromEntries(
+    FILES.filter((name) => name !== "install.json").map((name) => [
+      name,
+      createHash("sha256").update(name).digest("hex"),
+    ]),
+  );
+  writeFileSync(join(folder, "install.json"), JSON.stringify({ by: "bazhen", files }));
+  return folder;
+}
+
+describe("a damaged install", () => {
+  it("is one of which a file was changed, is missing or can't be run, or that says nothing of them", async () => {
+    const folders = ["0.1.0", "0.2.0", "0.3.0", "0.4.0", "0.5.0"].map(putDown);
+    const [, changed = "", missing = "", still = "", silent = ""] = folders;
+    writeFileSync(join(changed, "bazhen-daemon"), "");
+    rmSync(join(missing, "licences.txt"));
+    chmodSync(join(still, "bazhen-hook"), 0o644);
+    writeFileSync(join(silent, "install.json"), "");
+    expect(await Promise.all(folders.map(isDamaged))).toEqual([false, true, true, true, true]);
   });
 });
 

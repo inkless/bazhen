@@ -13,6 +13,8 @@ const STAGES: readonly Stage[] = [
   { kind: "not-set-up", why: "it is full", command: FREE, isLinked: false },
   { kind: "starting", said: "", before: null },
   { kind: "failed", why: "it is broken", found: null },
+  { kind: "damaged", why: "it is broken" },
+  { kind: "damaged-newer", why: "it is broken", version: "0.3.0" },
   { kind: "warned", warning: "no answer" },
   { kind: "gone" },
 ];
@@ -31,7 +33,7 @@ describe("the pages before Bazhen's own", () => {
     const all = ["set-up", "set-up-linked", "start", "open"];
     const taken = STAGES.map((stage) => all.filter((what) => pressOn(stage, what) !== null));
     expect(STAGES.map(asksOf)).toEqual(taken);
-    expect(taken.flat()).toHaveLength(7);
+    expect(taken.flat()).toHaveLength(8);
   });
 
   it("fill the button that goes on, and none that tries again", () => {
@@ -42,6 +44,8 @@ describe("the pages before Bazhen's own", () => {
     expect(filled.map(([, , says]) => says)).toEqual([
       "Set up",
       "Set up",
+      "Set up again",
+      "Get 0.3.0",
       "Open Bazhen",
       "Start Bazhen",
     ]);
@@ -136,6 +140,16 @@ describe("a Bazhen that somebody else put here", () => {
   });
 });
 
+describe("a damaged install that is newer than what the app brings", () => {
+  it("has the address of that version, and nothing to press that would put the older one there", () => {
+    const stage = { kind: "damaged-newer", why: "", version: "0.3.0" } as const;
+    const html = htmlOf(stagePage(stage));
+    expect([...html.matchAll(/href="([^"]+)"/g)].map(([, to]) => to)).toEqual([
+      "https://github.com/inkless/bazhen/releases/tag/v0.3.0",
+    ]);
+  });
+});
+
 describe("what the menu says", () => {
   it("is a sentence that is true of each stage", () => {
     expect(STAGES.map(stageSays)).toEqual([
@@ -146,6 +160,8 @@ describe("what the menu says", () => {
       "Bazhen couldn't be set up.",
       "Bazhen is starting.",
       "Bazhen didn't start.",
+      "Bazhen on this computer is damaged.",
+      "Bazhen on this computer is damaged.",
       "Bazhen runs, but your login shell gave no answer.",
       "Bazhen isn't running on this computer.",
     ]);

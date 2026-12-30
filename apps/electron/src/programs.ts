@@ -1,13 +1,17 @@
+import { createHash } from "node:crypto";
 import {
   accessSync,
   constants,
+  createReadStream,
   lstatSync,
   readlinkSync,
   realpathSync,
   statSync,
   type Stats,
 } from "node:fs";
-import { dirname, join, resolve, sep } from "node:path";
+import { readFile } from "node:fs/promises";
+import { basename, dirname, join, resolve, sep } from "node:path";
+import { pipeline } from "node:stream/promises";
 
 /**
  * Bazhen's programs, as the app carries them and finds them on this computer: a folder for each
@@ -63,6 +67,37 @@ export function installedIn({ root }: Places): string | null {
     return isWhole(folder) ? folder : null;
   } catch {
     return null;
+  }
+}
+
+/** The version in use under `root`, by the name of its folder, which may be gone; null where none is. */
+export function versionIn({ root }: Places): string | null {
+  try {
+    return basename(readlinkSync(join(root, "current")));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Whether a file of the install in `folder` is missing, or isn't what `bazhen install` put there: by
+ * the SHA-256 of each, which `install.json` keeps. It reads all of them.
+ */
+export async function isDamaged(folder: string): Promise<boolean> {
+  try {
+    const { files }: { files: Record<string, unknown> } = JSON.parse(
+      await readFile(join(folder, "install.json"), "utf8"),
+    );
+    if (!isWhole(folder)) return true;
+    for (const name of FILES) {
+      if (name === "install.json") continue;
+      const hash = createHash("sha256");
+      await pipeline(createReadStream(join(folder, name)), hash);
+      if (hash.digest("hex") !== files[name]) return true;
+    }
+    return false;
+  } catch {
+    return true;
   }
 }
 
