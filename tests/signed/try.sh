@@ -149,29 +149,6 @@ grep -q "^The Mac's certificate ends on " "$work/summary" || fail "the summary d
 tests/signed/look.sh "$folder/${dmg##*/}"
 ok "signed whole"
 
-# What it is to catch, each broken on a copy of the app.
-mkdir "$work/broken"
-hdiutil attach -quiet "$folder/${dmg##*/}" -readonly -nobrowse -mountpoint "$work/broken"
-breaks() {
-  what=$1 says=$2
-  shift 2
-  rm -rf "$work/volume"
-  ditto "$work/broken" "$work/volume"
-  holder=$work/volume/Bazhen.app/Contents/Resources/bazhen/bazhen-holder
-  "$@"
-  hdiutil create -quiet -volname Bazhen -fs APFS -srcfolder "$work/volume" -ov "$work/broken.dmg"
-  if tests/signed/look.sh "$work/broken.dmg" >"$work/looked" 2>&1; then fail "$what: nobody noticed"; fi
-  grep -qF -e "$says" "$work/looked" || fail "$what: $(cat "$work/looked")"
-  if names_in "$work/looked" >/dev/null; then fail "$what: the name is in what look.sh says"; fi
-  ok "$what: $(cat "$work/looked")"
-}
-unsigns() { codesign --remove-signature "$holder"; }
-changes() { printf 'x' | dd of="$holder" bs=1 seek=20000 conv=notrunc 2>/dev/null; }
-breaks "a .dmg without a signature" "the .dmg's signature doesn't hold" true
-breaks "a program without a signature" "doesn't hold" unsigns
-breaks "a program changed after signing" "doesn't hold" changes
-hdiutil detach -quiet "$work/broken"
-
 # `breaks_line`: puts the second line of its input for the first in the script.
 cp "$sign" "$work/whole"
 breaks_line() {
@@ -181,6 +158,61 @@ breaks_line() {
   if cmp -s "$sign" "$work/whole"; then fail "nothing was broken: $from"; fi
   anew
 }
+
+# What look.sh is to catch, first in a copy of the app that is packed again.
+looks() {
+  what=$1 says=$2
+  if tests/signed/look.sh "$3" >"$work/looked" 2>&1; then fail "$what: nobody noticed"; fi
+  grep -qF -e "$says" "$work/looked" || fail "$what: $(cat "$work/looked")"
+  if names_in "$work/looked" >/dev/null; then fail "$what: the name is in what look.sh says"; fi
+  ok "$what: $(tail -n 1 "$work/looked")"
+}
+mkdir "$work/whole.dmg"
+hdiutil attach -quiet "$folder/${dmg##*/}" -readonly -nobrowse -mountpoint "$work/whole.dmg"
+ditto "$work/whole.dmg" "$work/volume"
+hdiutil detach -quiet "$work/whole.dmg"
+packs() {
+  hdiutil create -quiet -volname Bazhen -fs APFS -srcfolder "$work/volume" -ov "$work/broken.dmg"
+}
+holder=$work/volume/Bazhen.app/Contents/Resources/bazhen/bazhen-holder
+packs
+looks "a .dmg without a signature" "the .dmg's signature doesn't hold" "$work/broken.dmg"
+cp "$holder" "$work/holder"
+printf 'x' | dd of="$holder" bs=1 seek=20000 conv=notrunc 2>/dev/null
+packs
+codesign --sign - "$work/broken.dmg"
+looks "a program changed after signing" "the app's signature doesn't hold" "$work/broken.dmg"
+cp "$work/holder" "$holder"
+codesign --remove-signature "$holder"
+packs
+codesign --sign - "$work/broken.dmg"
+looks "a program whose signature is gone" "the app's signature doesn't hold" "$work/broken.dmg"
+
+# Then by a script that signs one kind of them otherwise.
+breaks_line <<'END'
+    signs "$1/Contents/Resources/bazhen/$program" --options runtime
+    :
+END
+runs 0 "with 4 signatures"
+looks "programs left as they were" "isn't signed by the certificate" "$folder/${dmg##*/}"
+breaks_line <<'END'
+    signs "$1/Contents/Resources/bazhen/$program" --options runtime
+    signs "$1/Contents/Resources/bazhen/$program"
+END
+runs 0 "Signed, and checked"
+looks "programs without the hardened runtime" "has no hardened runtime" "$folder/${dmg##*/}"
+breaks_line <<'END'
+    signs "$1/Contents/Resources/bazhen/$program" --options runtime
+    signs "$1/Contents/Resources/bazhen/$program" --options runtime --timestamp=none
+END
+runs 0 "Signed, and checked"
+looks "programs without a timestamp" "has no timestamp" "$folder/${dmg##*/}"
+breaks_line <<'END'
+    signs "$1/Contents/Resources/bazhen/$program" --options runtime
+    signs "$1/Contents/Resources/bazhen/$program" --options runtime --entitlements "$jit"
+END
+runs 0 "Signed, and checked"
+looks "programs that may do too much" "is entitled to com.apple.security.cs.allow-jit, not to nothing" "$folder/${dmg##*/}"
 
 # Ends nobody planned for, each with the name in what is said of it.
 breaks_line <<'END'

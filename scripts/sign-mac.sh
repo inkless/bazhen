@@ -24,7 +24,7 @@ work=$(mktemp -d "${RUNNER_TEMP:-/tmp}/sign-mac.XXXXXX")
 keychain=$work/release.keychain-db
 exec 3>&1 </dev/null >"$work/said" 2>&1
 
-name='' doing="starting" is_said='' signed=0
+name='' team='' doing="starting" is_said='' is_done='' signed=0
 
 # A sentence of this script's own.
 say() {
@@ -57,6 +57,8 @@ closes_keychain() {
 }
 finish() {
   code=$?
+  # After a fault of the shell's own a Mac's sh comes here with 0.
+  if [ "$code" -eq 0 ] && [ -z "$is_done" ]; then code=1; fi
   trap - EXIT
   set +e
   closes_keychain
@@ -184,7 +186,7 @@ answer() {
   plutil -extract "$1" raw -o - "$work/answer"
 }
 
-# `asks <file> <app or dmg> <what is signed in it>`: has Apple check the file, and waits for an hour.
+# `asks <file> <app or .dmg> <what is signed in it>`: has Apple check the file, and waits for an hour.
 asks() {
   doing="sending the $2 to Apple"
   if ! notary submit "$1" >"$work/answer"; then
@@ -256,8 +258,9 @@ makes_dmg || { sleep 10 && makes_dmg; }
 opens_keychain
 signs "$dmg"
 closes_keychain
-asks "$dmg" dmg "$dmg"
+asks "$dmg" .dmg "$dmg"
 staples "$dmg"
 mkdir -p "$folder"
 mv "$dmg" "$folder/"
 say "Signed, and checked by Apple: ${dmg##*/}, $(shasum -a 256 "$folder/${dmg##*/}" | cut -d ' ' -f 1)"
+is_done=yes
