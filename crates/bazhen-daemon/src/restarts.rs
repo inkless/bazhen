@@ -23,13 +23,13 @@ const MAX_SAFE_INTEGER: u64 = (1 << 53) - 1;
 #[derive(Debug, Default)]
 pub(crate) struct Restarts {
     holders: Mutex<HashMap<String, u64>>,
-    nudge: crate::views::Nudge,
+    nudge: crate::nudge::Nudge,
 }
 
 impl Restarts {
     /// Restarts nudging `nudge` as a read proves a holder to end, or proves one no more, which
     /// changes what a shell's `needsRestart` shows.
-    pub(crate) fn nudging(nudge: crate::views::Nudge) -> Self {
+    pub(crate) fn nudging(nudge: crate::nudge::Nudge) -> Self {
         Self {
             holders: Mutex::default(),
             nudge,
@@ -156,7 +156,7 @@ mod tests {
     #[test]
     fn nudges_the_views_as_a_read_proves_a_holder_to_end_or_proves_it_no_more_and_not_for_the_same()
     {
-        let nudge = crate::views::Nudge::default();
+        let nudge = crate::nudge::Nudge::default();
         let restarts = Restarts::nudging(nudge.clone());
         let proved = HashMap::from([("term_1".to_owned(), 41)]);
         let mut seen = vec![nudge.was_nudged()];

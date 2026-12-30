@@ -20,6 +20,7 @@ bazhen-json = { workspace = true }
 bazhen-peer = { workspace = true }
 bazhen-pid = { workspace = true }
 bazhen-protocol = { workspace = true }
+bazhen-secret = { workspace = true }
 bazhen-store = { workspace = true }
 futures-util = { workspace = true }
 graviola = { workspace = true }
@@ -29,8 +30,6 @@ rusqlite = { workspace = true }
 rustix = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-sha2 = { workspace = true }
-subtle = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true }
 tokio-util = { workspace = true }

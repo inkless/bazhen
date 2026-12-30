@@ -9,7 +9,7 @@ use bazhen_harness::{HarnessDeps, Harnesses, Listed, ServerId, production, throu
 use crate::agents::transcript::TranscriptReader;
 use crate::config::NamedLaunchers;
 use crate::env::Env;
-use crate::pairing::random_bytes;
+use bazhen_secret::random_bytes;
 
 /// One shell word, whatever the string holds.
 pub(crate) fn word(text: &str) -> String {

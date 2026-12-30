@@ -461,7 +461,7 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-daemon/src/doctor.rs::server_marked" = """\
   connects to a server and hands the connection to Peers::read, which asks the kernel for the \
   peer; reads no bytes"""
-"crates/bazhen-access/src/devices.rs::token_of" = """\
+"crates/bazhen-secret/src/lib.rs::token_of" = """\
   encodes random bytes the daemon read itself as base64url; parses nothing"""
 "crates/bazhen-daemon/src/failure.rs::replace" = """\
   matches failure_detail's patterns over the byte-per-UTF-16-unit copy of a &str it is handed, and \
@@ -471,7 +471,7 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   anything else whole"""
 "crates/bazhen-access/src/pairing.rs::code_from" = """\
   maps random bytes the daemon read itself to the code's letters; parses nothing"""
-"crates/bazhen-access/src/pairing.rs::random_bytes" = """\
+"crates/bazhen-secret/src/lib.rs::random_bytes" = """\
   reads a fixed count of bytes from /dev/urandom and hands them back; parses nothing"""
 "crates/bazhen-access/src/pairing.rs::PairingCodes::issue_from" = """\
   hands random bytes the daemon read itself to code_from; parses nothing"""
@@ -927,7 +927,7 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   nothing of its own"""
 "crates/bazhen-daemon/src/serve.rs::run_on" = """\
   hands the runner, holder runtime and all, to shells, and starts the mail drain; reads no bytes"""
-"crates/bazhen-daemon/src/stream.rs::on_holders" = """\
+"crates/bazhen-daemon/src/stream/route.rs::Streams::on_holders" = """\
   builds the hub over the holder runtime it is given; reads no bytes"""
 "crates/bazhen-daemon/src/stream/holder.rs::HolderStreams::new" = """\
   keeps the store and the HolderRuntime it is given; reads no bytes"""

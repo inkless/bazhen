@@ -22,7 +22,7 @@ use bazhen_store::{Actor, ShellRow, TerminalChange};
 use super::{
     RUNTIME, ShellError, Shells, Unended, adopted, adopts, gone_from, incarnation, recorded,
 };
-use crate::agents::lifecycle::Doing;
+use crate::doing::Doing;
 use crate::terminals::{FoundShell, ShellsFound, TerminalError};
 
 /// The shells a start read and couldn't settle yet, those a close since left closing, and what the

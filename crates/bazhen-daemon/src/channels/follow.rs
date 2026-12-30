@@ -112,7 +112,7 @@ pub(crate) struct Follows {
     give_up: Duration,
     /// How long a move waits before what it waits on is logged: [`STILL`].
     still: Duration,
-    nudge: crate::views::Nudge,
+    nudge: crate::nudge::Nudge,
 }
 
 impl Default for Follows {
@@ -131,13 +131,13 @@ impl Follows {
             first,
             give_up,
             still: STILL,
-            nudge: crate::views::Nudge::default(),
+            nudge: crate::nudge::Nudge::default(),
         }
     }
 
     /// The same follows, nudging `nudge` as an agent's mail is held or let go, which changes
     /// whether it is listening.
-    pub(crate) fn nudging(self, nudge: crate::views::Nudge) -> Self {
+    pub(crate) fn nudging(self, nudge: crate::nudge::Nudge) -> Self {
         Self { nudge, ..self }
     }
 

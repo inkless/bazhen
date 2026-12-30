@@ -31,13 +31,14 @@ use bazhen_protocol::shells::TuiTheme;
 use bazhen_store::{AgentChange, AgentLaunch, AgentTerminal, Drawn, Writer as StoreWriter};
 
 use super::elsewhere::{held_here, may_go};
-use super::lifecycle::{Begun, Doing, append_as, asked, asker, from_runtime, offers, recorded};
+use super::lifecycle::{Begun, append_as, asked, asker, from_runtime, offers, recorded};
 use super::prompts::Composed;
 use super::{
     AgentError, Agents, Through, check_launcher_shown, minted, reach_through, reader, session_tag,
 };
 use crate::budget::Counts;
 use crate::channel::reconnect::Channel;
+use crate::doing::Doing;
 use crate::failure::failure_detail;
 use crate::hooks::limits;
 use crate::kept_program;

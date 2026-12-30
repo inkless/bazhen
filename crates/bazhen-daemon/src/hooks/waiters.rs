@@ -19,7 +19,7 @@ pub(crate) struct Waiters {
     held: StdMutex<HashMap<AgentId, Entry>>,
     epochs: AtomicU64,
     /// Nudged as a waiter is held or let go, which changes whether its agent is listening.
-    pub(crate) nudge: crate::views::Nudge,
+    pub(crate) nudge: crate::nudge::Nudge,
 }
 
 #[derive(Debug)]
@@ -41,7 +41,7 @@ pub(crate) struct Waiting {
 
 impl Waiters {
     /// No waiters, nudging `nudge` as one is held or let go.
-    pub(crate) fn nudging(nudge: crate::views::Nudge) -> Self {
+    pub(crate) fn nudging(nudge: crate::nudge::Nudge) -> Self {
         Self {
             nudge,
             ..Self::default()
@@ -140,7 +140,7 @@ mod tests {
 
     #[test]
     fn nudges_the_views_as_a_waiter_is_held_answered_or_let_go_and_not_for_none_held() {
-        let nudge = crate::views::Nudge::default();
+        let nudge = crate::nudge::Nudge::default();
         let waiters = Arc::new(Waiters::nudging(nudge.clone()));
         let agent = AgentId::parse("agent_0190a1b2c3d47abc8def0123456789ab").unwrap();
         let mut seen = Vec::new();

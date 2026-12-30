@@ -48,8 +48,8 @@ use tokio_util::task::TaskTracker;
 use self::integration::Integration;
 use self::reports::new_shell_token;
 use self::retype::{PendingRetypes, Typing};
-use crate::agents::lifecycle::{Doing, Subject, unconfirmed_words, unservable_words};
 use crate::budget::{Budget, Counts, TerminalLimit};
+use crate::doing::{Doing, Subject, unconfirmed_words, unservable_words};
 use crate::stays::Stays;
 use crate::terminals::{
     Event, Exit, Kind, NewTerminal, Recorded, ShellsFound, TerminalError, Terminals,
@@ -275,6 +275,13 @@ pub(crate) struct ShellsDeps {
     /// With `shells.retype_last_command` on, what each new shell reports its lines with; without
     /// it, shells report nothing.
     pub(crate) integration: Option<Integration>,
+    /// How many of the shells' reports wait to be handled at most: as many as the socket serves
+    /// connections. The report routes are served there alone, and a connection has one request at a
+    /// time, so it is every report that can be waiting while its hook waits too. A hook that hangs up
+    /// frees its connection for another while its report still waits, so more can come behind a slow
+    /// store: those wait for room, and no more work than this is held. Nothing caps the rate on a
+    /// connection, so this is the bound.
+    pub(crate) reports_waiting: usize,
     /// Commands on shells and agents, one at a time by what each acts on, shared with the
     /// agents.
     pub(crate) turns: Arc<Turns>,
@@ -318,7 +325,7 @@ pub(crate) struct Shells {
     /// Which terminals need a restart, as last read.
     restarts: crate::restarts::Restarts,
     /// What has the views show a new theme, which no event tells of.
-    nudge: crate::views::Nudge,
+    nudge: crate::nudge::Nudge,
     /// The terminals of agents a command held as the theme changed, each to be drawn after it.
     undrawn: Mutex<HashSet<String>>,
     /// The lines restarts are to type back, each until its new shell's first prompt.
@@ -582,7 +589,7 @@ impl Shells {
             unended: Mutex::new(HashSet::new()),
             foreground_fault: Mutex::new(None),
             restarts: crate::restarts::Restarts::default(),
-            nudge: crate::views::Nudge::default(),
+            nudge: crate::nudge::Nudge::default(),
             undrawn: Mutex::new(HashSet::new()),
             keeper: self::reports::Keeper::default(),
             unreconciled: Mutex::new(reconcile::Unreconciled::default()),
@@ -647,7 +654,7 @@ impl Shells {
 
     /// The same shells, nudging `nudge` as the theme changes, and as a read proves a holder to end
     /// or proves one no more.
-    pub(crate) fn nudging(self, nudge: crate::views::Nudge) -> Self {
+    pub(crate) fn nudging(self, nudge: crate::nudge::Nudge) -> Self {
         Self {
             restarts: crate::restarts::Restarts::nudging(nudge.clone()),
             nudge,
@@ -1770,7 +1777,8 @@ pub(crate) mod tests {
     use std::sync::Mutex as StdMutex;
     use std::time::{Duration, Instant};
 
-    use bazhen_protocol::shells::Shell;
+    use bazhen_protocol::shells::{Shell, ShellReport};
+    use bazhen_protocol::theme::{ChooseThemeRequest, Theme};
     use bazhen_store::SnapshotView;
 
     use super::*;
@@ -1824,6 +1832,7 @@ pub(crate) mod tests {
             Box::new(|_| {}),
         );
         let shells = Shells::new(ShellsDeps {
+            reports_waiting: 16,
             turns: Arc::default(),
             store: store.clone(),
             terminals: Arc::new(fake.clone()),
@@ -1890,6 +1899,7 @@ pub(crate) mod tests {
         /// new shells told to report with `integration`.
         pub(crate) fn again(&self, integration: Option<Integration>) -> Shells {
             Shells::new(ShellsDeps {
+                reports_waiting: 16,
                 turns: Arc::default(),
                 store: self.store.clone(),
                 terminals: Arc::new(self.fake.clone()),
@@ -2178,6 +2188,35 @@ pub(crate) mod tests {
             );
             assert_eq!(h.state_of(id.as_str()), Some(TerminalState::Running));
         });
+    }
+
+    pub(crate) fn choosing(key: &str, look: TuiTheme) -> ChooseThemeRequest {
+        ChooseThemeRequest {
+            idempotency_key: key.to_owned(),
+            theme: match look {
+                TuiTheme::Light => Theme::Light,
+                TuiTheme::Dark => Theme::Dark,
+            },
+        }
+    }
+
+    /// A lost shell, opened with the integration on, whose integration reported `line` first.
+    pub(crate) async fn lost_shell(h: &Harness, line: Option<&str>) -> (String, String) {
+        let id = h.open("lost").await.unwrap();
+        let token = h.token_of(&id).unwrap();
+        if let Some(line) = line {
+            let report = ShellReport {
+                token: token.clone(),
+                at: 1,
+                command: Some(line.to_owned()),
+            };
+            h.shells.report(&id, report).await.unwrap();
+        }
+        h.fake.set(|state| {
+            state.running.remove(&id);
+        });
+        h.mark(&id, TerminalChange::Lost).await;
+        (id, token)
     }
 
     /// The agent `n` names.

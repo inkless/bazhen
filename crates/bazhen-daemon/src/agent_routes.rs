@@ -389,7 +389,11 @@ pub(crate) async fn close(
             }
             let close = agents.close(&id, &req, by.as_ref());
             let closed = match shells {
-                Some(shells) => shells.close_agent(&id, &req, process, close).await,
+                Some(shells) => {
+                    shells
+                        .close_agent(&id, &req, process, close, AgentError::Shells)
+                        .await
+                }
                 None => close.await,
             };
             match by {

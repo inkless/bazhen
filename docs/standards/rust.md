@@ -154,8 +154,10 @@ The crates this gives, by what builds them:
   `config.toml`, the environment agents and shells are given, the keys and the launchers. It knows
   no caller, no database and no HTTP. `bazhen-access`, the connections to the daemon and whether they
   may be made: callers' processes, paired devices, passes and agents' tokens. It knows no route, no
-  terminal and no agent's life. `bazhen-channel`, the connection to a harness's own server, for a
-  harness that runs one. It knows no agent, no task and no terminal. `bazhen-core`, what Bazhen decides about agents, mail, tasks and presets,
+  terminal and no agent's life. `bazhen-secret`, how the daemon makes a token, what it keeps of one
+  and how it compares two, for `bazhen-access` and the daemon alike. `bazhen-channel`, the connection
+  to a harness's own server, for a harness that runs one. It knows no agent, no task and no terminal.
+  `bazhen-core`, what Bazhen decides about agents, mail, tasks and presets,
   without I/O. `bazhen-store`, the home's SQLite database and the thread that writes it. `bazhen-harness`, the harness adapters,
   one crate until their dependencies differ. `bazhen-runtime-holder`, the daemon's side of its
   holder terminals. `bazhen-host-guard`, its signals and process identity (§ Signals).

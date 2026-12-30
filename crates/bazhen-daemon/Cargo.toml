@@ -33,6 +33,7 @@ bazhen-peer = { workspace = true }
 bazhen-pid = { workspace = true }
 bazhen-protocol = { workspace = true }
 bazhen-runtime-holder = { workspace = true }
+bazhen-secret = { workspace = true }
 bazhen-store = { workspace = true }
 bazhen-worktrees = { workspace = true }
 flate2 = { workspace = true }

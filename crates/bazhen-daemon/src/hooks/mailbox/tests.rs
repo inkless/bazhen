@@ -1430,7 +1430,7 @@ fn hands_a_fold_nothing_once_its_client_has_stopped_waiting_and_leaves_the_mail_
 
 #[test]
 fn nudges_the_views_as_a_turn_starts_or_ends_and_not_for_one_already_so() {
-    let nudge = crate::views::Nudge::default();
+    let nudge = crate::nudge::Nudge::default();
     let mailbox = Mailbox::new(
         Arc::new(Waiters::nudging(nudge.clone())),
         Deadlines::default(),

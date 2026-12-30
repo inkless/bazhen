@@ -21,14 +21,17 @@ use bazhen_protocol::ids::{AttachmentId, TerminalId};
 use bazhen_protocol::stream::{
     AttachmentMode, Resumes, STREAM_FRAME_MAX_BYTES, StreamErrorCode, StreamServerFrame,
 };
+use bazhen_runtime_holder::HolderRuntime;
 use futures_util::{Sink, SinkExt, Stream, StreamExt};
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::{Instant, MissedTickBehavior};
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
-use super::closing::{ClosingBudget, Place};
+use super::closing::{ClosingBudget, MAX_CLOSING_BYTES, Place};
+use super::holder;
 use super::hub::{self, Attachment, AttachmentLog, Hub, JoinError, LeaveReason, Runtime, Viewer};
+use super::log::StoreLog;
 use super::said::{Said, read};
 use super::view::{self, Inbox, MOST_UNSENT, Outbox, Unsent, ViewSocket, write_one};
 use crate::accept::Held;
@@ -37,7 +40,9 @@ use crate::failure::failure_detail;
 use crate::heartbeat::{Beat, Heartbeat, Pulse};
 use crate::paired;
 use crate::routes::{PathId, Shared, not_found};
+use crate::shells::Shells;
 use crate::terminals::Answer;
+use crate::writer::Writer;
 
 /// The most frames, and bytes of them, read from a view's socket once a send to it has failed, and
 /// how long that may take.
@@ -140,6 +145,43 @@ pub(crate) struct Streams {
 }
 
 impl Streams {
+    /// The views of terminals on `runtime`, if there is one, recorded in `store`, each socket served
+    /// on `tracker`; what they do ends at `stop`.
+    pub(crate) fn on_holders(
+        store: &Writer,
+        runtime: Option<Arc<HolderRuntime>>,
+        shells: &Arc<Shells>,
+        tracker: &TaskTracker,
+        stop: &CancellationToken,
+    ) -> Option<Self> {
+        let log = StoreLog::new(
+            store.clone(),
+            Arc::clone(shells),
+            tracker.clone(),
+            stop.clone(),
+        );
+        let streams = holder::HolderStreams::new(store.clone(), runtime?);
+        // The hub's own work, which outlasts the sockets it serves until it is closed.
+        let hub = TaskTracker::new();
+        let views = Hub::new(streams, log, hub::HubOptions::default(), hub.clone());
+        let reads = store.clone();
+        Some(Self {
+            views: Arc::new(views),
+            running: Arc::new(move |terminal| {
+                let store = reads.clone();
+                Box::pin(async move {
+                    holder::recorded(&store, &terminal)
+                        .await
+                        .map(|found| found.is_some())
+                })
+            }),
+            protocol_id: Arc::from(bazhen_protocol::id::protocol_id()),
+            closing: ClosingBudget::new(MAX_CLOSING_BYTES),
+            tasks: tracker.clone(),
+            hub,
+        })
+    }
+
     /// Closes every stream, a parked one without waiting out its linger.
     pub(crate) fn close(&self) {
         self.views.close();

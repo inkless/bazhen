@@ -124,6 +124,7 @@ dependencies = [
  "bazhen-peer",
  "bazhen-pid",
  "bazhen-protocol",
+ "bazhen-secret",
  "bazhen-store",
  "futures-util",
  "graviola",
@@ -133,8 +134,6 @@ dependencies = [
  "rustix",
  "serde",
  "serde_json",
- "sha2",
- "subtle",
  "thiserror",
  "tokio",
  "tokio-util",
@@ -334,6 +333,15 @@ dependencies = [
  "serde_json",
  "serde_path_to_error",
  "sha2",
+]
+
+[[package]]
+name = "bazhen-secret"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "sha2",
+ "subtle",
 ]
 
 [[package]]

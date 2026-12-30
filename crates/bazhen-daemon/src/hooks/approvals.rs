@@ -200,7 +200,7 @@ pub(crate) struct Approvals {
     answering: StdMutex<HashMap<AttentionId, (String, CancellationToken)>>,
     /// Nudged as an item opens, is held or let go, or goes: what the human can do about it
     /// changes with no event of its own.
-    pub(crate) nudge: crate::views::Nudge,
+    pub(crate) nudge: crate::nudge::Nudge,
 }
 
 impl Approvals {

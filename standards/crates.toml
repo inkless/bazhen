@@ -462,6 +462,7 @@ bazhen-core = "the daemon's rules over sessions, with no I/O"
 bazhen-access = "the connections to the daemon, and whether they may be made: callers' processes, paired devices, passes and tokens"
 bazhen-channel = "the daemon's connection to a harness's own server, whatever is said over it"
 bazhen-config = "what the person has set, and what of it is in force: the daemon's settings"
+bazhen-secret = "how the daemon makes a token, what it keeps of one and how it compares two"
 bazhen-harness = "the harness adapters: how each harness is launched and read"
 bazhen-opencode = "what runs in an opencode agent's terminal, and the plan its adapter gives it"
 bazhen-hook = "the hook client a harness runs, which reports to the daemon"
@@ -538,6 +539,7 @@ bazhen-access.deps = [
   "bazhen-peer",
   "bazhen-pid",
   "bazhen-protocol",
+  "bazhen-secret",
   "bazhen-store",
   "hyper",
   "rusqlite",
@@ -549,6 +551,9 @@ bazhen-access.never = "a route, a terminal or an agent's life: it says who conne
 bazhen-channel.deps = ["bazhen-config", "bazhen-harness", "bazhen-json", "bazhen-protocol", "tokio"]
 bazhen-channel.taken_by = ["bazhen-daemon"]
 bazhen-channel.never = "an agent, a task or a terminal: it carries what an adapter says to its harness's server and back, not whose it is or what it means"
+bazhen-secret.deps = []
+bazhen-secret.taken_by = ["bazhen-access", "bazhen-daemon"]
+bazhen-secret.never = "a fifth function: random bytes, a token of them, its hash and the comparison of two. It says nothing of whose a secret is, where it is kept or what it opens"
 
 # The most lines of Rust a crate may have under src/, tests and all: one rustc takes them at once, and
 # its memory grows with them, for the daemon up to the cap of the test build. The number falls with each

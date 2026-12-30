@@ -24,7 +24,7 @@ use regex_automata::util::syntax;
 use regex_automata::{Input, Span};
 use unicode_segmentation::UnicodeSegmentation as _;
 
-use crate::devices::whole;
+use bazhen_protocol::text::whole;
 
 /// The most of a failure's text an answer carries.
 pub const DETAIL_MAX: usize = 500;

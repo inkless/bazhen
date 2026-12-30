@@ -152,12 +152,12 @@ impl AttachmentLog for StoreLog {
         }
     }
 
-    /// An agent's exit is its lifecycle's to record (`told`); a shell hears its own from the
+    /// An agent's exit is recorded here (`exits::told`); a shell hears its own from the
     /// runtime's events.
     async fn exited(&self, terminal: &TerminalId, exit: &Exited) -> Result<(), LogError> {
         let (terminal, exit) = (terminal.clone(), exit.clone());
         self.store
-            .run(move |store| store.write(|w| crate::agents::lifecycle::told(w, &terminal, &exit)))
+            .run(move |store| store.write(|w| crate::exits::told(w, &terminal, &exit)))
             .await??;
         Ok(())
     }

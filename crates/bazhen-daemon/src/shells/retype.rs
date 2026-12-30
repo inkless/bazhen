@@ -237,11 +237,10 @@ mod tests {
     use bazhen_protocol::shells::{
         RestartShellRequest, ShellDecline, ShellPrompt, ShellReport, TerminalState,
     };
-    use bazhen_store::TerminalChange;
 
     use super::*;
     use crate::shells::ShellError;
-    use crate::shells::tests::{Harness, Said, integration, setup_with};
+    use crate::shells::tests::{Harness, Said, integration, lost_shell, setup_with};
     use crate::terminals::TerminalError;
     use crate::testing::{failing_appends, runtime};
 
@@ -259,25 +258,6 @@ mod tests {
     async fn pass(by: Duration) {
         tokio::time::sleep(by).await;
         settle().await;
-    }
-
-    /// A lost shell, opened with the integration on, whose integration reported `line` first.
-    async fn lost_shell(h: &Harness, line: Option<&str>) -> (String, String) {
-        let id = h.open("lost").await.unwrap();
-        let token = h.token_of(&id).unwrap();
-        if let Some(line) = line {
-            let report = ShellReport {
-                token: token.clone(),
-                at: 1,
-                command: Some(line.to_owned()),
-            };
-            h.shells.report(&id, report).await.unwrap();
-        }
-        h.fake.set(|state| {
-            state.running.remove(&id);
-        });
-        h.mark(&id, TerminalChange::Lost).await;
-        (id, token)
     }
 
     fn restarting(key: &str, retype: bool) -> RestartShellRequest {
@@ -382,65 +362,6 @@ mod tests {
                     Some("make".to_owned()),
                     Some(false)
                 )
-            );
-        });
-    }
-
-    /// What `response` answered, as JSON.
-    async fn answered(response: axum::response::Response) -> serde_json::Value {
-        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
-            .await
-            .unwrap();
-        serde_json::from_slice(&body).unwrap()
-    }
-
-    #[test]
-    fn shows_a_lost_shell_s_line_to_the_human_and_never_to_an_agent_by_the_state_or_a_wait() {
-        let h = setup_with(100, Some(integration()));
-        runtime().block_on(async {
-            let (lost, _) = lost_shell(&h, Some(LINE)).await;
-            let mut shared = crate::routes::Shared::new(
-                &"f".repeat(64),
-                crate::routes::Stop::default(),
-                h.store.clone(),
-            );
-            shared.shells = Some(Arc::clone(&h.shells));
-            let agent =
-                bazhen_protocol::ids::AgentId::parse("agent_01a2163cb40d7443b57a1c9332a0ea64");
-            let caller = |agent: &Option<bazhen_protocol::ids::AgentId>| {
-                Some(axum::Extension(crate::callers::Caller(agent.clone())))
-            };
-            let wait = serde_json::json!({
-                "condition": { "on": "shell", "shellId": lost, "until": "ended" },
-                "timeoutMs": 0,
-            })
-            .to_string();
-            let mut seen = Vec::new();
-            for asking in [None, agent] {
-                let state =
-                    crate::routes::state(axum::extract::State(shared.clone()), caller(&asking))
-                        .await;
-                seen.push(answered(state).await["shells"][0]["lastCommand"].clone());
-                let waited = crate::waits::condition::wait(
-                    axum::extract::State(shared.clone()),
-                    axum::Extension(crate::waits::On::Socket),
-                    caller(&asking),
-                    None,
-                    None,
-                    axum::body::Bytes::from(wait.clone()),
-                )
-                .await;
-                seen.push(answered(waited).await["shell"]["lastCommand"].clone());
-            }
-            let null = serde_json::Value::Null;
-            assert_eq!(
-                seen,
-                [
-                    serde_json::json!(LINE),
-                    serde_json::json!(LINE),
-                    null.clone(),
-                    null
-                ]
             );
         });
     }

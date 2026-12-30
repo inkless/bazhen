@@ -61,7 +61,6 @@ pub use crate::agent_routes::names_preset;
 use crate::agents::{AgentError, Agents, Given, Refusal};
 pub use crate::attention::{SUMMARY_MAX, printable, printable_lines};
 pub use crate::callers::Caller;
-pub use crate::devices::whole;
 use crate::keep::{Rule, copied_from};
 pub use crate::keep::{Skips, among, fit};
 use crate::listing;
@@ -82,6 +81,7 @@ use crate::routes::{Shared, Stop, http_router_with, socket_router_with};
 pub use crate::routes::{fail, fail_fields, internal};
 pub use crate::views::{VIEW_BUDGET_BYTES, row_text};
 use crate::writer::Writer;
+pub use bazhen_protocol::text::whole;
 pub use bazhen_store::cut_exact;
 
 /// What a layer brings to the daemon.

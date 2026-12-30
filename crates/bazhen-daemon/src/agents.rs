@@ -45,12 +45,13 @@ use tokio::time::Instant;
 use tokio_util::task::TaskTracker;
 
 use self::elsewhere::may_go;
-use self::lifecycle::{Doing, from_runtime};
+use self::lifecycle::from_runtime;
 use self::prompts::{Composed, Prompts};
 use self::restart::Failed;
 use crate::budget::{Budget, Counts, TerminalLimit};
 use crate::channel::reconnect::Channel;
 use crate::channels::Channels;
+use crate::doing::Doing;
 use crate::failure::failure_detail;
 use crate::hook_link::NoHook;
 use crate::hooks::limits;
@@ -58,7 +59,6 @@ use crate::in_force::{InForce, Live};
 use crate::kept_program;
 use crate::launchers::{Found, Unfound};
 use crate::layer::{Naming, PlaceAsked, ToldNow, Worktree};
-use crate::pairing::random_bytes;
 use crate::shells::{RUNTIME, ShellError, resolve_directory};
 use crate::stays::Stays;
 use crate::terminals::{Kind, NewTerminal, TerminalError, Terminals};
@@ -66,6 +66,7 @@ use crate::tokens::AgentTokens;
 use crate::turns::Turns;
 use crate::worktrees::{Site, Step, Worktrees};
 use crate::writer::Writer;
+use bazhen_secret::random_bytes;
 
 /// Why a command on an agent did nothing, in the kinds its answer tells apart.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -2584,6 +2585,7 @@ pub(crate) mod tests {
         /// Shells on the agents' own runtime, store, budget and turns, as serve.rs builds them.
         pub(crate) fn shells(&self) -> Arc<crate::shells::Shells> {
             Arc::new(crate::shells::Shells::new(crate::shells::ShellsDeps {
+                reports_waiting: crate::accept::SOCKET_MAX,
                 turns: Arc::clone(&self.agents.deps.turns),
                 store: self.store.clone(),
                 terminals: Arc::new(self.fake.clone()),

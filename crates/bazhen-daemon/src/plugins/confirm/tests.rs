@@ -58,7 +58,7 @@ impl Fixture {
             uid: rustix::process::getuid().as_raw(),
             env: [("PATH".into(), "/usr/bin:/bin".into())].into(),
             socket: "/run/this.sock".to_owned(),
-            nudge: crate::views::Nudge::default(),
+            nudge: crate::nudge::Nudge::default(),
         });
         let made = Self {
             plugins: Arc::new(plugins),

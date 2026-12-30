@@ -205,21 +205,10 @@ mod tests {
     use bazhen_protocol::theme::{Colours, Theme};
 
     use super::*;
-    use crate::agents::tests::{Fixture, request, stubbed};
-    use crate::shells::tests::{Harness, opening, setup};
+    use crate::shells::tests::{Harness, agent, choosing, opening, setup};
     use crate::terminals::TerminalError;
     use crate::terminals::fake::Held;
-    use crate::testing::{pull, runtime};
-
-    fn choosing(key: &str, look: TuiTheme) -> ChooseThemeRequest {
-        ChooseThemeRequest {
-            idempotency_key: key.to_owned(),
-            theme: match look {
-                Light => Theme::Light,
-                Dark => Theme::Dark,
-            },
-        }
-    }
+    use crate::testing::runtime;
 
     fn using(key: &str, look: TuiTheme) -> PageLookRequest {
         PageLookRequest {
@@ -431,14 +420,22 @@ mod tests {
         });
     }
 
-    /// An agent that runs in the dark, and the shells beside it.
-    fn beside_an_agent() -> (Fixture, Arc<Shells>, [String; 2]) {
-        let f = stubbed(&pull());
-        let launched = runtime().block_on(f.launch(request("k"))).unwrap();
-        let terminal = launched.terminal_id.unwrap();
-        let ids = [launched.agent_id.as_str(), terminal.as_str()].map(str::to_owned);
-        let shells = f.shells();
-        (f, shells, ids)
+    /// Shells, and beside them an agent that runs in the dark: its id and its terminal's.
+    async fn beside_an_agent() -> (Harness, [String; 2]) {
+        let h = setup(100);
+        let live = agent(1);
+        h.launched(&live, "/repo/live").await;
+        let terminal = h.open("a").await.unwrap();
+        let ids = [live.as_str(), &terminal].map(str::to_owned);
+        let its_own = move |w: &StoreWriter<'_>| {
+            w.connection().execute(
+                "UPDATE terminals SET kind = 'agent', agent_session_id = ? WHERE id = ?",
+                (live.as_str(), &terminal),
+            )?;
+            Ok(())
+        };
+        h.shells.write(its_own).await.unwrap();
+        (h, ids)
     }
 
     async fn promptly<T>(work: impl Future<Output = T>) -> T {
@@ -454,19 +451,20 @@ mod tests {
 
     #[test]
     fn answers_while_a_command_holds_an_agent_which_is_drawn_once_after_it_in_the_last_look() {
-        let (f, shells, [agent, terminal]) = beside_an_agent();
         runtime().block_on(async {
+            let (h, [agent, terminal]) = beside_an_agent().await;
+            let shells = &h.shells;
             let turn = shells.deps.turns.take(&agent).await;
             let choices = async {
                 shells.choose_theme(&choosing("t1", Light)).await.unwrap();
                 shells.choose_theme(&choosing("t2", Dark)).await.unwrap()
             };
             assert_eq!(promptly(choices).await.kept, vec![]);
-            assert_eq!(f.fake().state.lock().unwrap().themes_set, vec![]);
+            assert_eq!(h.fake.state.lock().unwrap().themes_set, vec![]);
             drop(turn);
             drained(&shells.deps.tracker).await;
             assert_eq!(
-                f.fake().state.lock().unwrap().themes_set,
+                h.fake.state.lock().unwrap().themes_set,
                 [(terminal, Some(Dark))]
             );
         });
@@ -474,8 +472,9 @@ mod tests {
 
     #[test]
     fn has_an_agent_started_in_no_theme_take_the_colours_and_stay_in_none() {
-        let (f, shells, [_, terminal]) = beside_an_agent();
         runtime().block_on(async {
+            let (h, [_, terminal]) = beside_an_agent().await;
+            let shells = &h.shells;
             let started_in_none = |w: &StoreWriter<'_>| {
                 w.connection()
                     .execute("UPDATE terminals SET theme = NULL", ())?;
@@ -485,7 +484,7 @@ mod tests {
             let gruvbox = colouring("c", Colours::Gruvbox);
             let done = shells.choose_colours(&gruvbox).await.unwrap();
             assert_eq!(done.kept, vec![]);
-            let spec = f.fake().spec_of(&terminal);
+            let spec = h.fake.spec_of(&terminal);
             assert_eq!((spec.theme, spec.colours), (None, Colours::Gruvbox));
             let row = shells.deps.store.run({
                 let terminal = terminal.clone();
@@ -497,14 +496,15 @@ mod tests {
 
     #[test]
     fn stops_waiting_for_an_agent_a_command_holds_as_the_daemon_stops() {
-        let (f, shells, [agent, _]) = beside_an_agent();
         runtime().block_on(async {
+            let (h, [agent, _]) = beside_an_agent().await;
+            let shells = &h.shells;
             let _turn = shells.deps.turns.take(&agent).await;
             let light = choosing("t", Light);
             promptly(shells.choose_theme(&light)).await.unwrap();
             shells.deps.stop.cancel();
             drained(&shells.deps.tracker).await;
-            assert_eq!(f.fake().state.lock().unwrap().themes_set, vec![]);
+            assert_eq!(h.fake.state.lock().unwrap().themes_set, vec![]);
         });
     }
 
@@ -525,24 +525,6 @@ mod tests {
             let id = opened.unwrap().terminal_id;
             assert_eq!(h.drawn(id.as_str()), (Some(Light), Some(Light)));
             assert_eq!(chosen.unwrap().kept.len(), 0);
-        });
-    }
-
-    #[test]
-    fn has_the_views_show_the_theme_chosen_with_no_shell_to_draw() {
-        let nudge = crate::views::Nudge::default();
-        let h = setup(100);
-        let shells = Arc::new(h.again(None).nudging(nudge.clone()));
-        runtime().block_on(async {
-            shells.choose_theme(&choosing("t", Light)).await.unwrap();
-            let reader = h.store.reader().unwrap();
-            let inputs = crate::views::Inputs::bare(h.store.kinds());
-            let shown = crate::views::built(&reader, "theme", &inputs, &serde_json::json!({}));
-            let expected = serde_json::json!({
-                "fields": { "theme": "light", "look": "light", "colours": "bazhen" }, "lists": {}
-            });
-            assert_eq!(serde_json::to_value(shown.unwrap()).unwrap(), expected);
-            assert!(nudge.was_nudged());
         });
     }
 }

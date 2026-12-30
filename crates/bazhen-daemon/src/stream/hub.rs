@@ -648,7 +648,7 @@ impl<R: Runtime, L: AttachmentLog> Shared<R, L> {
         resumes: Option<Resumes>,
     ) -> Result<Attachment, JoinError> {
         let id = AttachmentId::mint(now_ms(), random()?);
-        let resume_token = crate::devices::token_of(random()?);
+        let resume_token = bazhen_secret::token_of(random()?);
         let mode = viewer.mode;
         let (watched, from, exited, replacing) = loop {
             let watched = self.watch(terminal).await?;
@@ -683,7 +683,7 @@ impl<R: Runtime, L: AttachmentLog> Shared<R, L> {
                 seen_on: viewer.seen_on,
                 shown: true,
                 outbox: viewer.outbox,
-                resume_digest: crate::devices::hash_token(&resume_token),
+                resume_digest: bazhen_secret::hash_token(&resume_token),
                 size,
                 declared: None,
                 queue: Some(exited.iter().cloned().map(Held::Exited).collect()),
@@ -1555,8 +1555,8 @@ impl State {
     /// The attachment a view comes back for, if it is open here and the token is its own.
     fn resumed(&self, resumes: Resumes) -> Option<AttachmentId> {
         let view = self.view(&resumes.attachment_id)?;
-        let digest = crate::devices::hash_token(&resumes.token);
-        crate::pairing::same(&digest, &view.resume_digest).then_some(resumes.attachment_id)
+        let digest = bazhen_secret::hash_token(&resumes.token);
+        bazhen_secret::same(&digest, &view.resume_digest).then_some(resumes.attachment_id)
     }
 }
 
@@ -1638,7 +1638,7 @@ fn now_ms() -> u64 {
 }
 
 fn random<const N: usize>() -> Result<[u8; N], JoinError> {
-    crate::pairing::random_bytes()
+    bazhen_secret::random_bytes()
         .map_err(|err| JoinError::Open(format!("bazhen can't make the view's id: {err}")))
 }
 
