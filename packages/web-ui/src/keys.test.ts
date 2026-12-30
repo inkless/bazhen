@@ -1,6 +1,6 @@
 import { chordCases } from "@bazhen/protocol/web";
 import { describe, expect, it } from "vitest";
-import { canonical, chordKeys, isApple } from "./keys.ts";
+import { canonical, chordKeys, isApple, isAppleTouch } from "./keys.ts";
 
 describe("isApple", () => {
   it("knows an iPad by its Mac user agent, and Windows as not Apple's", () => {
@@ -8,6 +8,21 @@ describe("isApple", () => {
       "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Safari/605.1.15";
     const windows = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/140.0";
     expect([isApple(iPad), isApple(windows)]).toEqual([true, false]);
+  });
+});
+
+describe("isAppleTouch", () => {
+  it("tells an iPad from a Mac by its touch screen, and either from a touch-screen laptop", () => {
+    const mac =
+      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Safari/605.1.15";
+    const phone = "Mozilla/5.0 (iPhone; CPU iPhone OS 26_2 like Mac OS X) AppleWebKit/605.1.15";
+    const windows = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/140.0";
+    expect([
+      isAppleTouch(phone, 5),
+      isAppleTouch(mac, 5),
+      isAppleTouch(mac, 0),
+      isAppleTouch(windows, 10),
+    ]).toEqual([true, true, false, false]);
   });
 });
 

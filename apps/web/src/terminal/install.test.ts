@@ -25,6 +25,8 @@ const linux: Platform = {
   mobile: false,
 };
 const mac: Platform = { ...linux, os: "mac", userAgent: SAFARI };
+const PHONE =
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 26_2 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1";
 const touch = { coarse: true, maxTouchPoints: 5, mobile: true };
 
 describe("offering Bazhen as an installed app", () => {
@@ -74,8 +76,19 @@ describe("linking the manifest", () => {
   });
 
   it("links none where the app isn't offered", () => {
-    linkManifest(document, mac);
+    const android: Platform = { ...linux, ...touch, userAgent: ANDROID };
+    for (const platform of [mac, android, { ...mac, host: "desktop" as const }])
+      linkManifest(document, platform);
     expect(linked()).toBeUndefined();
+  });
+
+  it.each([
+    ["an iPhone", { ...mac, ...touch, userAgent: PHONE }],
+    ["an iPad, which names itself a Mac", { ...mac, ...touch }],
+    ["an iPad with a trackpad", { ...mac, ...touch, coarse: false }],
+  ])("links it on %s, whose home screen then opens every page without Safari's bars", (_, on) => {
+    linkManifest(document, on);
+    expect(linked()).toBe("/manifest.webmanifest");
   });
 });
 

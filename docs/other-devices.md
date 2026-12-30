@@ -30,6 +30,11 @@ local port 7900, to `127.0.0.1`, port 7900. Keep it connected, and open `http://
 This was tried with Termius, on an iPhone and an iPad. On the iPad it once paused while Safari was in front:
 what was typed didn't show until one switched to Termius and back.
 
+On an iPhone or iPad, Add to Home Screen in Safari's Share menu gives Bazhen an icon, which opens it without
+Safari's bars. It keeps its own pairing, so it asks for a code even where Safari is paired. If an icon still
+shows the bars, delete it and add it again. If a page opens there without a way back, close Bazhen and open it
+again.
+
 ## Pairing
 
 Every browser pairs once, on Bazhen's own computer too. There, run:

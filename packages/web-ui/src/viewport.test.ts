@@ -159,6 +159,20 @@ describe("the app's viewport", () => {
     expect(applied.slice(1)).toEqual([{ top: 120, height: 450, keyboard: true, typing: false }]);
   });
 
+  it("knows the keyboard however far iOS moved the page up, which it takes off the window's height", () => {
+    const { window, move, applied } = follow(812);
+    // The first as an iPhone reported it, of 812 in all.
+    for (const offsetTop of [214, 330]) {
+      Object.assign(window, { innerHeight: 812 - offsetTop });
+      move({ height: 416, offsetTop });
+      vi.advanceTimersByTime(SETTLE_MS);
+    }
+    expect(applied.slice(1)).toEqual([
+      { top: 214, height: 416, keyboard: true, typing: false },
+      { top: 330, height: 416, keyboard: true, typing: false },
+    ]);
+  });
+
   it("is not a keyboard when a toolbar folds away", () => {
     const { move, applied } = follow(800);
     move({ height: 750 });
@@ -168,7 +182,7 @@ describe("the app's viewport", () => {
 
   it("stays as it was while the user pinches to zoom", () => {
     const { move, applied } = follow(800);
-    move({ height: 400, scale: 2 });
+    move({ height: 400, offsetTop: 300, scale: 2 });
     vi.advanceTimersByTime(SETTLE_MS);
     expect(applied).toHaveLength(1);
   });

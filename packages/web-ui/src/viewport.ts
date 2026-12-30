@@ -40,7 +40,9 @@ export function appViewport(
   inTerminal: boolean,
 ): AppViewport | null {
   if (viewport.scale !== 1) return null;
-  const keyboard = innerHeight - viewport.height >= KEYBOARD_PX;
+  // iOS moves the page up to a field near the bottom, and takes as much off the window's height.
+  const covered = innerHeight + viewport.offsetTop - viewport.height;
+  const keyboard = covered >= KEYBOARD_PX;
   return {
     top: viewport.offsetTop,
     height: viewport.height,
