@@ -302,15 +302,39 @@ mod tests {
             made.is_none()
         };
         let behind = ends(&stream, end);
-        let missed: Vec<u32> = (0..500)
-            .filter(|_| {
-                let (stream, end) = held();
-                !ends(&stream, end)
+        // Ten lots of 1,000, every other one beside busy threads. A round takes about three ports, and
+        // a Mac gives each out again half a minute after its end, so the lots stand apart.
+        let missed: Vec<(u32, u32)> = (0..10)
+            .flat_map(|lot| {
+                if lot > 0 {
+                    thread::sleep(Duration::from_secs(35));
+                }
+                let over = std::sync::atomic::AtomicBool::new(false);
+                thread::scope(|all| {
+                    for _ in 0..(lot % 2) * 6 {
+                        all.spawn(|| {
+                            while !over.load(std::sync::atomic::Ordering::Relaxed) {
+                                std::hint::spin_loop();
+                            }
+                        });
+                    }
+                    let missed: Vec<(u32, u32)> = (0..1000)
+                        .filter(|_| {
+                            let (stream, end) = held();
+                            !ends(&stream, end)
+                        })
+                        .map(|n| (lot, n))
+                        .collect();
+                    over.store(true, std::sync::atomic::Ordering::Relaxed);
+                    missed
+                })
             })
             .collect();
+        let busy = missed.iter().filter(|(lot, _)| lot % 2 == 1).count();
         assert!(
             behind && missed.is_empty(),
-            "ends not seen: {} of 500, first {:?}; seen behind what came: {behind}",
+            "ends not seen: {} of 10000, {busy} of them beside busy threads, first {:?}; \
+             seen behind what came: {behind}",
             missed.len(),
             missed.first()
         );
