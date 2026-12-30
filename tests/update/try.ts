@@ -391,8 +391,9 @@ async function tried(): Promise<void> {
 }
 
 mkdirSync(bin, { recursive: true });
-// Where agents get their PATH from.
-for (const file of [".profile", ".zprofile"]) {
+// Where agents get their PATH from. A service asks the shell of the account, and bash reads no .profile where
+// it has a .bash_profile, as on GitHub's runners.
+for (const file of [".profile", ".bash_profile", ".zprofile"]) {
   writeFileSync(join(home, file), `export PATH='${env.PATH}'\n`);
 }
 if (how !== "service") mkdirSync(run, { mode: 0o700 });
