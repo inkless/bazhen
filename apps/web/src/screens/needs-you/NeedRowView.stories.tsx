@@ -806,3 +806,53 @@ export const Closed = () => (
     </ul>
   </FakeApp>
 );
+
+const REASON =
+  "The build only takes the sources as they are and writes what it makes into its own folder, which is emptied before each run. It changes no file that is kept, asks for no password and publishes nothing, so the worst that can come of it is a few minutes lost and a folder that can be thrown away again.";
+
+/**
+ * Closed rows whose parts are longer than their line: the approver's whole reason, one with nowhere
+ * to break, and an agent's name as long as one may be, each beside a request too long for its line;
+ * then one with little to say.
+ */
+export const ClosedAtLength = () => (
+  <FakeApp answer={answered}>
+    <ul className="needs-list">
+      {[
+        needRow("allowed", {
+          ...agentOf("lark-6", "lark"),
+          tone: "neutral",
+          summary: "pnpm build --filter web --out-dir build/web --report build/sizes.json --clean",
+          closeText: `the approver said yes: ${REASON}`,
+          closedAt: "2026-12-20T04:05:00Z",
+        }),
+        needRow("refused", {
+          ...agentOf("n".repeat(64), "lark"),
+          tone: "neutral",
+          summary:
+            "curl -X DELETE https://registry.example/lark/web/packages/release-2.4 --retry 3",
+          closeText: `the approver said no: ${"0123456789".repeat(30)}`,
+          closedAt: "2026-12-20T03:05:00Z",
+        }),
+        needRow("undone", {
+          ...agentOf("n".repeat(64), "lark"),
+          kind: "escalation",
+          label: "Question",
+          tone: "neutral",
+          summary: "Should the migration wait for the release, or go out with the fix on Monday?",
+          closeText: "dismissed on a paired device",
+          closedAt: "2026-12-20T02:05:00Z",
+          reopenable: true,
+        }),
+        needRow("short", {
+          tone: "neutral",
+          summary: "Edit README.md",
+          closeText: "answered here",
+          closedAt: "2026-12-20T01:05:00Z",
+        }),
+      ].map((row) => (
+        <ClosedRowView key={row.id} row={row} now={NOW} />
+      ))}
+    </ul>
+  </FakeApp>
+);

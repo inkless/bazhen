@@ -59,6 +59,7 @@
 }
 
 .needs-list {
+  container: needs-list / inline-size;
   display: flex;
   flex-direction: column;
   gap: var(--space-12);
@@ -368,8 +369,14 @@ ul.need-choices {
   border-radius: var(--radius-l);
 }
 
+/* On one line, however long the approver's reason in it: that has its first words, and more only of
+   what room the line's other parts leave. */
 .need-closed-how {
-  flex: none;
+  flex: 1000 0 min(12.5rem, 40%);
+  max-width: max-content;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   color: var(--color-tone-positive-fg);
   font: var(--typography-label);
   letter-spacing: var(--typography-label-letter-spacing);
@@ -381,6 +388,7 @@ ul.need-choices {
 }
 
 .need-closed-where {
+  flex: none;
   max-width: 40%;
   overflow-wrap: anywhere;
 }
@@ -390,7 +398,7 @@ ul.need-choices {
 }
 
 .need-closed-what {
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
@@ -403,11 +411,12 @@ ul.need-choices {
   overflow-wrap: anywhere;
 }
 
-/* What happened, then whose it was and when, with the undo at the end of that line. */
-@media (width < 600px) {
+/* What happened, then whose it was and when, with the undo at the end of that line. By the list's own
+   width, as the rail leaves it little of a window that isn't compact. */
+@container needs-list (width < 600px) {
   .need-closed {
     display: grid;
-    grid-template-columns: fit-content(70%) minmax(0, 1fr) auto;
+    grid-template-columns: fit-content(min(12.5rem, 70%)) minmax(0, 1fr) auto;
   }
 
   .need-closed-what {
