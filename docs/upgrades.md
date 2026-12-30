@@ -7,23 +7,23 @@ In the folder you built Bazhen in:
 ```sh
 git pull
 make build
-bazhen stop
-bazhen start
+bazhen restart
 ```
 
-Agents and shells run on. A Bazhen page left open says that Bazhen was updated: press Reload there. If you
+It first looks whether the new build can start with your settings and your database, and stops nothing if it
+can't. Agents and shells run on. A Bazhen page left open says that Bazhen was updated: press Reload there. If you
 use the desktop app, run `make desktop-app` again, close it and open it anew. Terminals already open keep
 the build they started on until they close.
 
 Where Bazhen is [a service](service.md), these commands go through it, and it
 starts the new build from the same folder. If a newer Bazhen needs another file for the service, its first
-`bazhen start` writes it and says so. If the program is gone from where the service starts it, as after a
+start writes it and says so. If the program is gone from where the service starts it, as after a
 change of Node versions, `bazhen doctor` says so: run `bazhen service install` again.
 
 If the new build changes the database, it first saves a copy beside it,
 `bazhen-before-upgrade-<UTC time>.db`, readable by you alone. If it can't, as on a full disk, it changes
 nothing and refuses to start, saying why. An upgrade that fails is undone whole. With a big database
-`bazhen start` may stop waiting after two minutes; `bazhen status` says when the daemon answers.
+`bazhen restart` may stop waiting after two minutes; `bazhen status` says when the daemon answers.
 
 It keeps the last three copies, each about as big as the database, and an upgrade needs room for one more
 and for its own changes. A copy also holds what was since erased from the database, so if something must be

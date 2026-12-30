@@ -52,7 +52,7 @@ const LOG_TAIL_LINES: usize = 20;
 const ON_A_MAC: &str = "On a Mac, Bazhen can't start with the computer yet.";
 const NO_SYSTEMD: &str = "This needs systemd running services for your account, and it isn't here.";
 const UNCHANGED: &str = "Nothing was changed.";
-const LATER: &str = "The service takes over at the next `bazhen stop` and `bazhen start`.";
+const LATER: &str = "The service takes over at the next `bazhen restart`.";
 const NONE: &str = "service: none. After a restart of this computer, run `bazhen start`, or once \
                     `bazhen service install`";
 const NONE_OVER_SSH: &str = "service: none, and Bazhen was started from an ssh login. `bazhen \

@@ -173,6 +173,15 @@ meanwhile, it says so and exits 0. Where [the service](service.md) is about to
 start a crashed Bazhen again, it waits up to 20 s for that one and stops it. It exits 1 and stops nothing
 where the service's file was deleted by hand, as agents and shells would end too.
 
+## Restarting
+
+`bazhen restart` stops the Bazhen that runs and starts it again, with the home, the port and the settings of
+its own that it was started with, whatever the terminal has. Agents and shells run on. Before it stops
+anything, it looks whether the installed version can start: with your config.toml, with the database, and
+with the terminals that are open. If it can't, it says why, stops nothing and exits 1. It refuses where
+another copy of Bazhen runs than the one you typed. Once the stop has begun it finishes by itself, also if
+the terminal closes. If no Bazhen runs, it starts one.
+
 **If Bazhen's files are deleted while it runs,** as by a cleanup of an old home under `/tmp`, `status` and
 `doctor` say `store: can't be read` and exit 1. `stop` still works, and the daemon still tells agents from
 you. What the store held is gone: the next start makes a new, empty one, which knows none of the terminals

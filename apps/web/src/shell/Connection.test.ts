@@ -248,8 +248,8 @@ describe("the line that Bazhen was updated", () => {
 
 describe("the another-build toast", () => {
   const SAID =
-    "This page and Bazhen are different builds. Reload. If this comes back, run bazhen stop, then " +
-    "bazhen start, on Bazhen's computer. Agents keep running.";
+    "This page and Bazhen are different builds. Reload. If this comes back, run bazhen restart " +
+    "on Bazhen's computer. Agents keep running.";
 
   it("says once to reload, then restart, however often the page draws, and reloads from it", () => {
     let reloads = 0;

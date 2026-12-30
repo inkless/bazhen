@@ -99,8 +99,8 @@ fn status_says_a_store_the_daemon_cant_open_and_fails_without_asking_for_its_age
                 code: 1,
                 stdout: format!(
                     "bazhen 0.1.0 (protocol {ours}), running\nstore: can't be read (unable to \
-                     open database file: /h/bazhen.db); restart the daemon with `bazhen stop`, \
-                     then `bazhen start`\nholder: healthy holder/1.2\n"
+                     open database file: /h/bazhen.db); restart the daemon with \
+                     `bazhen restart`\nholder: healthy holder/1.2\n"
                 ),
                 stderr: String::new(),
             },

@@ -47,7 +47,7 @@ const LOG_TAIL_LINES: usize = 20;
 
 /// Said of a daemon of another build, which this one can't speak to.
 pub(crate) const ANOTHER_BUILD: &str =
-    "the daemon runs another build of Bazhen: restart it with `bazhen stop`, then `bazhen start`";
+    "the daemon runs another build of Bazhen: restart it with `bazhen restart`";
 
 /// What starting needs.
 pub(crate) struct Detach<'a> {

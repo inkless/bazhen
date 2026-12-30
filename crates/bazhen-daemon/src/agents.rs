@@ -4051,7 +4051,8 @@ pub(crate) mod tests {
     /// How the words begin that a start gets when its program can't be found.
     pub(crate) const UNFOUND: &str = "Bazhen can't find Claude Code: ";
     /// How they end for a person, and for an agent.
-    pub(crate) const RESTART_IT: &str = "`bazhen start`. Agents and shells keep running.";
+    pub(crate) const RESTART_IT: &str =
+        "restart Bazhen there: `bazhen restart`. Agents and shells keep running.";
     pub(crate) const ASK_THEM: &str = "Only the person can do that: ask them.";
 
     /// A `PATH` of one folder, which holds a `wrapper` that runs, and no `claude`.

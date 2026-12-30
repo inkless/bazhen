@@ -270,8 +270,8 @@ impl Fallback {
                 "Once it answers, Bazhen has to be restarted. Only the person can do that: ask them."
             }
             Some(StartedInside::Shell) | None => {
-                "Once it answers, restart Bazhen in a new terminal of yours: `bazhen stop`, then \
-                 `bazhen start`. Agents and shells keep running."
+                "Once it answers, restart Bazhen in a new terminal of yours: `bazhen restart`. \
+                 Agents and shells keep running."
             }
         }
     }

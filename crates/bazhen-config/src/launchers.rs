@@ -39,8 +39,8 @@ impl Unfound {
     /// What a person is told, with how it is found once it is there.
     pub(crate) fn to_person(self) -> String {
         format!(
-            "{} Once `{}` runs in a new terminal of yours, restart Bazhen there: `bazhen stop`, \
-             then `bazhen start`. Agents and shells keep running.",
+            "{} Once `{}` runs in a new terminal of yours, restart Bazhen there: `bazhen restart`. \
+             Agents and shells keep running.",
             self.what(),
             self.0.program
         )
@@ -800,7 +800,7 @@ mod tests {
             Some([
                 format!(
                     "{what} Once `{program}` runs in a new terminal of yours, restart Bazhen \
-                     there: `bazhen stop`, then `bazhen start`. Agents and shells keep running."
+                     there: `bazhen restart`. Agents and shells keep running."
                 ),
                 format!(
                     "{what} Bazhen has to be restarted before it finds `{program}`. Only the \

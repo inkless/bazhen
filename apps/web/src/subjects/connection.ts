@@ -11,8 +11,7 @@ export type Unpaired = Connection["unpairedAs"];
  * reload mends an old page, but gets an old daemon's page as new as this one.
  */
 export const ANOTHER_BUILD_STEPS =
-  "Reload. If this comes back, run bazhen stop, then bazhen start, on Bazhen's computer. " +
-  "Agents keep running.";
+  "Reload. If this comes back, run bazhen restart on Bazhen's computer. Agents keep running.";
 
 /** How the page stands with the daemon, rendering again each time that changes. */
 export function useConnection(): Connection {

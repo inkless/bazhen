@@ -17,7 +17,7 @@ use crate::private_dir::ensure_private_dir;
 pub fn missing(fact: &str, reader: Reader) -> String {
     let mend = match reader {
         Reader::Person => {
-            "Restart Bazhen, with `bazhen stop` and then `bazhen start`, or install it again where that \
+            "Restart Bazhen, with `bazhen restart`, or install it again where that \
              doesn't help. Agents and shells keep running."
         }
         Reader::Agent => {

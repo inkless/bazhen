@@ -36,7 +36,7 @@ const STOPPED_WITHIN: Duration = Duration::from_secs(5);
 const SLOW_CALL: Duration = Duration::from_secs(30);
 
 /// The daemon's binary, built beside this one.
-const DAEMON_BIN: &str = "bazhen-daemon";
+pub(crate) const DAEMON_BIN: &str = "bazhen-daemon";
 /// The option the desktop app starts Bazhen with.
 const LOGIN_ENV: &str = "login-env";
 
@@ -146,9 +146,7 @@ pub(crate) fn config_apply(daemon: &Daemon, out: &mut Out) -> Result<Exit, Faile
     }
     if !answer.after_restart.is_empty() {
         let names = answer.after_restart.join(", ");
-        out.line(&format!(
-            "counts after `bazhen stop`, then `bazhen start`: {names}"
-        ));
+        out.line(&format!("counts after `bazhen restart`: {names}"));
     }
     let any = |names: &[String], table: &str| names.iter().any(|name| name.starts_with(table));
     if any(&answer.applied, "launchers.") {

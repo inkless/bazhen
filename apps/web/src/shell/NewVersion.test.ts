@@ -119,7 +119,7 @@ describe("what's new", () => {
       ["<b>Bold</b> & new."],
       "https://github.com/inkless/bazhen/releases/tag/v0.3.0",
       "noopener noreferrer",
-      "On Bazhen's computer, runbrew upgrade bazhenCopyThen restart Bazhen: bazhen stop, then bazhen start. Agents keep running.",
+      "On Bazhen's computer, runbrew upgrade bazhenCopyThen restart it: bazhen restart. Agents keep running.",
     ]);
   });
 

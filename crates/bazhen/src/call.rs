@@ -32,7 +32,7 @@ pub(crate) const WAIT_MARGIN: Duration = Duration::from_secs(5);
 
 /// What a reply this build can't read means, when the daemon gave it as a success.
 pub(crate) const ANOTHER_BUILD: &str =
-    "the daemon runs another build of Bazhen: restart it with `bazhen stop`, then `bazhen start`";
+    "the daemon runs another build of Bazhen: restart it with `bazhen restart`";
 
 /// Said to an agent whose tools are another build's than the daemon: Bazhen was updated since the
 /// agent started, so the agent is what has to start again.
