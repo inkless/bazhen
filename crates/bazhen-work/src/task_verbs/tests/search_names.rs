@@ -354,6 +354,49 @@ fn a_page_of_names_goes_on_from_the_last_and_reads_no_text() {
 }
 
 #[test]
+fn asked_for_names_alone_reads_no_text_and_has_those_of_tasks_or_of_files_by_themselves() {
+    let f = fixture();
+    titled(&f, ["Reload one"]);
+    put(&f, "tasks/a/reload/reload.md", "To reload.", 1);
+    let of = |of| page(&f, &[("find", "reload"), ("of", of)]);
+    for (all, want) in [
+        ("names", &["reload", "reload.md", "T-1"][..]),
+        ("taskNames", &["T-1"]),
+        ("fileNames", &["reload", "reload.md"]),
+    ] {
+        let all = of(all);
+        let mut found = named(&all);
+        found.sort_by_key(|name| name.to_lowercase());
+        assert_eq!((found, listed(&all)), (names(want), vec![]));
+        assert_eq!(all["nameCount"], json!(want.len()));
+    }
+    assert_eq!(listed(&page(&f, &[("find", "reload")])), ["a"]);
+}
+
+#[test]
+fn asked_for_the_names_of_files_and_nothing_typed_has_the_newest_files_each_by_itself() {
+    let f = fixture();
+    titled(&f, ["One"]);
+    for (n, folder) in ["a", "b", "c", "d"].iter().enumerate() {
+        let hours = u64::try_from(n).unwrap();
+        put(&f, &format!("tasks/{folder}/plan.md"), "a", hours);
+    }
+    let all = page(&f, &[("of", "fileNames")]);
+    assert_eq!(each(&all, "path"), [""; 4]);
+    let files: Vec<_> = each(&all, "file")
+        .iter()
+        .map(|it| it["address"].clone())
+        .collect();
+    assert_eq!(
+        files,
+        ["a", "b", "c", "d"].map(|it| format!("tasks/{it}/plan.md"))
+    );
+    for of in ["names", "taskNames"] {
+        assert_eq!(page(&f, &[("of", of)])["names"], json!([]), "{of}");
+    }
+}
+
+#[test]
 fn asked_for_nothing_has_no_names() {
     let f = fixture();
     titled(&f, ["One"]);

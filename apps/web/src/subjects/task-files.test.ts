@@ -14,7 +14,6 @@ import {
   useFilesElsewhere,
   useFolderFile,
   useFolderFiles,
-  useNotebook,
   useNotebookFile,
 } from "./task-files.ts";
 
@@ -65,29 +64,6 @@ const refused = () => {
   failure.catch(() => undefined);
   return failure;
 };
-
-describe("the notebook", () => {
-  it("is read once it is wanted and as the person comes back to the page, and not every so often", async () => {
-    const all = { folders: [], more: false };
-    const { draw, last, asked } = probe(
-      ({ isWanted }: { isWanted: boolean }) => useNotebook(isWanted),
-      all,
-      all,
-    );
-    await draw({ isWanted: false });
-    expect(asked()).toEqual([]);
-    await draw({ isWanted: true });
-    expect(last()).toEqual({
-      from: "/v1/notebook",
-      read: { status: "ready", data: all },
-      at: Date.now(),
-    });
-    await pass(120_000);
-    expect(asked()).toEqual(["/v1/notebook"]);
-    await act(async () => document.dispatchEvent(new Event("visibilitychange")));
-    expect(asked()).toEqual(["/v1/notebook", "/v1/notebook"]);
-  });
-});
 
 describe("a task's files", () => {
   it("are listed again every 15 s, and drawn again only once the list says something else", async () => {

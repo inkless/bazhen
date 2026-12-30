@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { PaletteGroup } from "@bazhen/web-ui/CommandPalette.tsx";
 import type { PaletteScope } from "@bazhen/web-ui/palette-scope.ts";
-import { folderOf, NOW, taskFolder } from "../../subjects/notebook.fixture.ts";
-import { byAge } from "../../subjects/notebook.ts";
+import { namedFile, namedFolder, namedTask } from "../../subjects/search.fixture.ts";
+import type { SearchName } from "../../subjects/search.ts";
 import { goToAgent, goToProject, goToShell, goToSources, goToTask } from "./go-to.fixture.ts";
 import { APP_KEY_TABLE } from "../keys/table.ts";
-import { GO_TO_SCOPES, goToResults, targetOf } from "./sources.ts";
+import { GO_TO_SCOPES, goToResults, namesSought, targetOf } from "./sources.ts";
 
-const scope = (key: string): PaletteScope | undefined => GO_TO_SCOPES.find((s) => s.key === key);
+const scope = (key: string | undefined): PaletteScope | undefined =>
+  GO_TO_SCOPES.find((s) => s.key === key);
 
 /** Each group's id and its rows' labels. */
 const shown = (groups: readonly PaletteGroup[]) =>
@@ -17,23 +18,11 @@ const shown = (groups: readonly PaletteGroup[]) =>
 const details = (groups: readonly PaletteGroup[]) =>
   groups.flatMap((g) => g.items.map((item) => [item.label, item.detail]));
 
-/** Two tasks with pictures of the same names, the second's older. */
-const FILED = [
-  taskFolder("larkspur", "LK-207", "Which device", { "pictures/index.html": 5, "plan.md": 1 }),
-  taskFolder("larkspur", "LK-214", "Keep both", {
-    "pictures/index.html": 60,
-    "pictures/one.png": 30,
-    "plan.md": 90,
-  }),
-];
-
-/** What Go to shows for `query` over the two tasks' files. */
-const placed = (query: string) =>
-  goToResults(goToSources({ files: byAge(FILED, NOW) }), query, undefined);
-const filesFor = (query: string) =>
-  placed(query)
-    .find(({ id }) => id === "files")
-    ?.items.map(({ id }) => id.slice("file:".length));
+/** What the daemon found by its name for the words typed. */
+const answered = (names: readonly SearchName[], hasFailed = false) => ({
+  names: { path: "/v1/search", names, hasFailed },
+});
+const ALL = "All results for “mail”";
 
 describe("goToResults", () => {
   it("offers the first actions, then the agents, while nothing is typed", () => {
@@ -73,145 +62,85 @@ describe("goToResults", () => {
       ["agents", ["@lark-lead", "@lark-worker"]],
       ["tasks", []],
       ["shells", ["lark · pnpm test"]],
-      ["files", []],
       ["actions", []],
+      ["names", []],
     ]);
   });
 
-  it("finds a file by a part of its name, five among other finds and thirty in its own scope", () => {
-    const files = Array.from({ length: 40 }, (_, n) => ({
-      place: `projects/lark/plans/Plan ${n}.md`,
-      path: `Plan ${n}.md`,
-      folder: "plans · lark",
-      task: null,
-    }));
+  it("puts below all else what the notebook has by its name, and last the way to all of it", () => {
+    const names = [
+      namedTask(3, "Sort the mail"),
+      namedFolder("mail", "tasks/LK-9/pictures"),
+      namedFile("mail.html", [9, "Draw the mailbox"], { alike: 1234 }),
+    ];
+    const sources = goToSources({ ...answered(names), agents: [goToAgent("mail-lead")] });
+    const groups = goToResults(sources, " mail ", undefined);
+    expect([groups[1]?.items[0]?.label, groups.map(({ isLate }) => isLate === true)]).toEqual([
+      "@mail-lead",
+      [false, false, false, false, false, true],
+    ]);
+    expect(groups.at(-1)?.items.map(({ kind, label, detail }) => [kind, label, detail])).toEqual([
+      ["Task", "LK-3", "Sort the mail"],
+      ["Folder", "mail", "larkspur › tasks › LK-9 › pictures"],
+      ["File", "mail.html", "larkspur › LK-9 · Draw the mailbox · 1,234 more are called so"],
+      ["Search", ALL, "In the Notebook, with what is written in files"],
+    ]);
+  });
+
+  it("goes to each name's own page, and to the Notebook's search with the words typed", () => {
+    const names = [
+      namedTask(3, "Sort the mail"),
+      namedFolder("a: b", "tasks/LK-9"),
+      namedFile("a: b.md", [9, "Draw"]),
+    ];
+    const sources = goToSources(answered(names));
+    const last = goToResults(sources, " a: b ", undefined).at(-1);
+    expect(last?.items.map(({ id }) => targetOf(id, sources))).toEqual([
+      { kind: "route", route: { name: "task", id: "LK-3" } },
+      {
+        kind: "route",
+        route: { name: "notebook-folder", path: "projects/larkspur/tasks/LK-9/a: b" },
+      },
+      {
+        kind: "route",
+        route: { name: "notebook-file", path: "projects/larkspur/tasks/LK-9/a: b.md" },
+      },
+      { kind: "search", find: "a: b" },
+    ]);
+  });
+
+  it("lists a task once, where the app has it as an open one", () => {
+    const names = [namedTask(3, "Sort the mail"), namedTask(4, "Send the mail")];
     const sources = goToSources({
-      files: [{ place: "x/a.md", path: "a.md", folder: "plan", task: null }, ...files],
+      ...answered(names),
+      tasks: [goToTask(3, { title: "Sort the mail" })],
     });
-    const only = GO_TO_SCOPES.find(({ char }) => char === "/");
-    const among = goToResults(sources, "PLAN", undefined).find(({ id }) => id === "files")?.items;
-    const [scoped] = goToResults(sources, "plan", only);
-    const [last] = goToResults(sources, "plan 39", only);
-    expect([among?.length, among?.[0]?.label, scoped?.items.length, last?.items]).toEqual([
-      5,
-      "Plan 0.md",
-      30,
-      [{ id: "file:projects/lark/plans/Plan 39.md", label: "Plan 39.md", detail: "plans · lark" }],
+    expect(shown(goToResults(sources, "mail", scope("tasks")))).toEqual([
+      ["tasks", ["LK-3"]],
+      ["names", ["LK-4"]],
     ]);
-    expect(targetOf("file:projects/lark/a: b.md", sources)).toEqual({
-      kind: "route",
-      route: { name: "notebook-file", path: "projects/lark/a: b.md" },
-    });
+    expect(shown(goToResults(sources, "mail", undefined)).at(-1)).toEqual(["names", ["LK-4", ALL]]);
   });
 
-  it("finds a file by its place first, however much of the way there is typed", () => {
-    const own = "projects/larkspur/tasks/LK-214/pictures/index.html";
-    const typed = [
-      "LK-214/pictures/index.html",
-      "lk-214/Pictures/index.html",
-      "tasks/LK-214/pictures/index.html",
-      own,
-      `~/.local/share/bazhen/notebook/${own}`,
-      `/srv/notebook/${own}`,
-      "LK-214 pictures/index.html",
-      "index.html LK-214",
-    ];
-    for (const query of typed) {
-      expect([query, filesFor(query)?.[0], placed(query)[0]?.id]).toEqual([query, own, "files"]);
-    }
+  it("lists eight names among other finds and thirty in a scope", () => {
+    const names = Array.from({ length: 40 }, (_, n) => namedFile(`mail-${n}.md`, [9, "Draw"]));
+    const sources = goToSources(answered(names));
+    const counts = [undefined, scope("files")].map(
+      (only) => goToResults(sources, "mail", only).at(-1)?.items.length,
+    );
+    expect(counts).toEqual([9, 31]);
   });
 
-  it("finds the files of a folder by its place or its task's number and a part of their names", () => {
-    const pictures = ["one.png", "index.html"].map(
-      (name) => `projects/larkspur/tasks/LK-214/pictures/${name}`,
-    );
-    expect(["LK-214/pictures", "LK-214/pic", "lk-214 pictures"].map(filesFor)).toEqual([
-      pictures,
-      pictures,
-      pictures,
-    ]);
-    expect(filesFor("larkspur one.png")).toEqual([pictures[0]]);
-    // The folder alone is its task's page to go to, and a part of a name isn't what is meant above all.
-    expect([filesFor("LK-214"), filesFor("tasks/LK-214")]).toEqual([[], []]);
-    expect(placed("lk-214 pictures")[0]?.id).toBe("projects");
+  it("has the newest files in their scope with nothing typed, and no search for nothing", () => {
+    const sources = goToSources(answered([namedFile("plan.md", [9, "Draw"])]));
+    expect(shown(goToResults(sources, " ", scope("files")))).toEqual([["names", ["plan.md"]]]);
+    expect(goToResults(sources, " ", undefined).map(({ id }) => id)).toEqual(["actions", "agents"]);
   });
 
-  it("finds a file by the starts of its folders' and its own names, dashes and case aside", () => {
-    const own = "projects/larkspur/tasks/LK-214/pictures/index.html";
-    const typed = [
-      "LK214/pic/index.html",
-      "lk214/pic/ind",
-      "tasks/lk_214/pictures/index",
-      "lark/ta/LK214/p/indexhtml",
-      "LK214 pictures/index.html",
-    ];
-    expect(typed.map((query) => filesFor(query)?.[0])).toEqual(typed.map(() => own));
-    expect(["pic/ind", "/index_html"].map(filesFor)).toEqual(
-      Array.from({ length: 2 }, () => ["projects/larkspur/tasks/LK-207/pictures/index.html", own]),
-    );
-    expect(placed("pictures/index")[0]?.id).toBe("files");
-    // None is left out in the middle, and no letters are looked for within a name.
-    expect(["LK214/index.html", "K214/pic/ind", "LK214/tures/ind"].map(filesFor)).toEqual([
-      [],
-      [],
-      [],
-    ]);
-  });
-
-  it("puts a place typed whole before one still typed, and that before shortened ones", () => {
-    const files = byAge(
-      [
-        taskFolder("larkspur", "LK-1291", "Any", { "pic/a.png": 1, "pictures/a.png": 2 }),
-        taskFolder("larkspur", "LK-129", "Any", {
-          "pic/a.png": 9,
-          "pic/a.png.txt": 8,
-          "pictures/a.png": 7,
-        }),
-        taskFolder("larkspur", "LK-1290", "Any", { "pic/a.png": 3 }),
-      ],
-      NOW,
-    );
-    const found = goToResults(goToSources({ files }), "LK129/pic/a.png", scope("files"));
-    const places = found[0]?.items.map(({ id }) => id.split("/tasks/")[1]);
-    expect(places).toEqual([
-      "LK-129/pic/a.png",
-      "LK-129/pic/a.png.txt",
-      "LK-129/pictures/a.png",
-      "LK-1291/pic/a.png",
-      "LK-1291/pictures/a.png",
-      "LK-1290/pic/a.png",
-    ]);
-  });
-
-  it("keeps the files found by their own path in their order, before those found by their place", () => {
-    expect([filesFor("pictures/index.html"), filesFor("/index.html")]).toEqual(
-      Array.from({ length: 2 }, () => [
-        "projects/larkspur/tasks/LK-207/pictures/index.html",
-        "projects/larkspur/tasks/LK-214/pictures/index.html",
-      ]),
-    );
-    const files = byAge(
-      [
-        folderOf("larkspur", "plans", { "a.md": 1 }),
-        folderOf("larkspur", "", { "old/plans/a.md": 9 }),
-      ],
-      NOW,
-    );
-    const both = goToResults(goToSources({ files }), "plans/a", scope("files"));
-    expect(details(both)).toEqual([
-      ["old/plans/a.md", "larkspur"],
-      ["a.md", "plans · larkspur"],
-    ]);
-  });
-
-  it("finds a file on the disk in its project alone, where one outside has the same place below it", () => {
-    const files = byAge(
-      [folderOf(null, "notes", { "a.md": 1 }), folderOf("larkspur", "tasks/notes", { "a.md": 2 })],
-      NOW,
-    );
-    const query = "/srv/notebook/projects/larkspur/tasks/notes/a.md";
-    expect(details(goToResults(goToSources({ files }), query, scope("files")))).toEqual([
-      ["a.md", "tasks/notes · larkspur"],
+  it("still leads to the Notebook's search where the names can't be read, and says so", () => {
+    const last = goToResults(goToSources(answered([], true)), "mail", undefined).at(-1);
+    expect(last?.items.map(({ label, detail }) => [label, detail])).toEqual([
+      [ALL, "In the Notebook, as its names can't be read now"],
     ]);
   });
 
@@ -220,7 +149,7 @@ describe("goToResults", () => {
     expect([
       shown(goToResults(sources, "fern", undefined))[1],
       shown(goToResults(sources, "second round", undefined))[1],
-      shown(goToResults(sources, "details", undefined)).at(-1),
+      shown(goToResults(sources, "details", undefined)).at(-2),
     ]).toEqual([
       ["agents", ["@fern-reviewer"]],
       ["agents", ["@lark-lead"]],
@@ -441,6 +370,25 @@ describe("goToResults", () => {
     expect(actions?.items).toEqual([
       { id: "action:shortcuts", label: "Keyboard shortcuts", chord: "mod+/" },
     ]);
+  });
+});
+
+describe("namesSought", () => {
+  it("is of every name, or of the scope's alone, and of none where a scope has none", () => {
+    const asked = [undefined, "tasks", "files", "agents"].map((key) =>
+      namesSought("mail", scope(key)),
+    );
+    expect(asked).toEqual([
+      { find: "mail", of: "names" },
+      { find: "mail", of: "taskNames" },
+      { find: "mail", of: "fileNames" },
+      null,
+    ]);
+  });
+
+  it("is of the newest files alone while nothing is typed", () => {
+    const asked = [undefined, "tasks", "files"].map((key) => namesSought(" ", scope(key)));
+    expect(asked).toEqual([null, null, { find: " ", of: "fileNames" }]);
   });
 });
 

@@ -3,7 +3,7 @@ import { Icon } from "@bazhen/web-ui/Icon.tsx";
 import type { Ref } from "react";
 import { RouteLink } from "../../shell/router.tsx";
 import { type Route, taskRoute } from "../../shell/routes.ts";
-import { type Called, nameKeyOf, type SearchName } from "../../subjects/search.ts";
+import { type Called, nameKeyOf, placeOfName, type SearchName } from "../../subjects/search.ts";
 import { since } from "../fleet/line.ts";
 import { isPicture, kindOf } from "../task-files/files.ts";
 import { fileRoute } from "../task-files/folder.ts";
@@ -102,11 +102,13 @@ function kindWords(path: string): string {
 
 /** What it is, where, and what else there is to say of it. */
 function saidOf(name: SearchName, isNamed: boolean): readonly [string, string, string] {
-  const { of, task, file, below, fileCount } = name;
-  const project = name.project ?? "No project";
-  if (of === "task") return ["Task", isNamed ? project : "", (task && standsOf(task.stands)) ?? ""];
-  const folders = below === "" ? [] : below.split("/");
-  const place = [project, task && (task.shortId ?? task.title), ...folders].filter(Boolean);
+  const { of, task, file, fileCount } = name;
+  if (of === "task")
+    return [
+      "Task",
+      isNamed ? (name.project ?? "No project") : "",
+      (task && standsOf(task.stands)) ?? "",
+    ];
   const files = fileCount === 1 ? "1 file" : `${fileCount.toLocaleString("en")} files`;
   const facts = [
     task?.shortId && task.title,
@@ -114,5 +116,5 @@ function saidOf(name: SearchName, isNamed: boolean): readonly [string, string, s
     file?.kept && "an old version",
   ];
   const kind = file === null ? "Folder" : kindWords(file.path);
-  return [kind, place.join(" › "), facts.filter(Boolean).join(" · ")];
+  return [kind, placeOfName(name), facts.filter(Boolean).join(" · ")];
 }

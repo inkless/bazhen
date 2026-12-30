@@ -218,14 +218,6 @@ export const isDrawable = (read: Read<unknown>): boolean =>
 /** The files in the folder, as they are now. */
 export const useFolderFiles = (folder: Folder): Read<FolderFiles> => useFolder(folder).files;
 
-/**
- * Every folder of the notebook with its files, and when they were read: each time they come to be
- * wanted, and each time the person comes back to the page meanwhile. The answer is large, so it isn't
- * read every so often.
- */
-export const useNotebook = (isWanted = true): { read: Read<Notebook>; at: number } =>
-  useKept("/v1/notebook", Notebook, { isWanted, pace: "on return" });
-
 /** The path in the notebook of the file at `address`. */
 export const placeOf = ({ address }: Pick<FolderFile, "address">): string =>
   address.split("/").map(unescaped).join("/");

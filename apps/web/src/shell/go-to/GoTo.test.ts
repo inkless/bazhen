@@ -27,9 +27,10 @@ function actionsOn(route: Route) {
   for (const action of ["shell.new", "shell.standalone"]) handlers.register(action, nothing);
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   roots.push(root);
-  const lists = { agents: [], tasks: [], shells: [], files: [], projects: [] };
+  const lists = { agents: [], tasks: [], shells: [], names: null, projects: [] };
+  const asks = { onNames: nothing, onSeek: nothing };
   const does = { onOpenChange: nothing, close: nothing, onProject: nothing, onShell: nothing };
-  const goTo = createElement(GoTo, { isOpen: true, ...lists, ...does });
+  const goTo = createElement(GoTo, { isOpen: true, ...lists, ...asks, ...does });
   act(() => root.render(createElement(AppKeysProvider, { handlers }, goTo)));
   const labels = [...document.querySelectorAll("[role=menuitem] .command-palette-label")];
   act(() => root.render(null));

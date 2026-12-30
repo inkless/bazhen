@@ -30,7 +30,8 @@ product and `apps/electron` for the folder.
   the right for its keys to reach the program (§7).
 - **Rail, centre, Details, dock:** the shell's regions: the list down the side, the main pane, the
   panel of the selected item's details, and the strip of an agent's terminals.
-- **Go to:** the command palette, which finds agents, tasks, shells and actions by name.
+- **Go to:** the command palette, which finds agents, tasks, shells, actions, and the notebook's
+  folders and files, by name. The Notebook's own search finds what is written in them too.
 - **`Problem`:** the app's error value (`apps/web/src/client/problem.ts`): what failed, in plain
   words, from the daemon's error, and whether Retry can help.
 - **zod:** the schema library that parses every frame and response at the network boundary.

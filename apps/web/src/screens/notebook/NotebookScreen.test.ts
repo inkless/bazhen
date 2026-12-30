@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
-import { act, createElement } from "react";
+import { act, createElement, use } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SeekContext } from "../../shell/go-to/seek.ts";
 import { ProjectsProvider } from "../../shell/project.tsx";
 import { scrollPaneIn } from "../../shell/ScrollPane.tsx";
 import { type Groups, type Listed, projectsBody, rowsBody } from "../../shell/projects.fixture.ts";
@@ -72,6 +73,13 @@ type Given = {
   opened?: readonly OpenedFile[] | ((path: string) => unknown);
 };
 
+/** What Go to has the page search for, from beside it. */
+let seek: (find: string) => void;
+function GoesTo() {
+  seek = use(SeekContext);
+  return null;
+}
+
 /** The page over what is `written`, with the person in the first project that has an agent. */
 async function open({
   written = WRITTEN,
@@ -102,6 +110,7 @@ async function open({
         createElement(
           NotebookChoicesProvider,
           null,
+          createElement(GoesTo),
           isShown ? createElement(NotebookScreen, { now: NOW, size }) : null,
         ),
       ),
@@ -268,6 +277,22 @@ describe("NotebookScreen", () => {
     await press("1 of any kind and time");
     await searching();
     expect(texts(".task-row-title")).toEqual(["Found"]);
+    expect(texts(".list-page-choices button")).toEqual(["Kind: Everything", "Time: Any time"]);
+  });
+
+  it("searches in every project, kind and time for what Go to was asked for", async () => {
+    const asked: unknown[] = [];
+    const searched = (query: unknown) => {
+      asked.push(query);
+      return answerOf([foundTask(1, "The mail")]);
+    };
+    const { show, texts } = await open({ searched });
+    await choose("Kind: Everything", "Pictures");
+    show(false);
+    act(() => seek("the mail"));
+    show(true);
+    await searching();
+    expect([typedNow(), asked]).toEqual(["the mail", [{ find: "the mail" }]]);
     expect(texts(".list-page-choices button")).toEqual(["Kind: Everything", "Time: Any time"]);
   });
 

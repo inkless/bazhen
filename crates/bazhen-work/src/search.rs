@@ -363,6 +363,11 @@ pub(crate) struct Asked {
 #[serde(rename_all = "camelCase")]
 enum Of {
     Tasks,
+    /// What is called so alone, for which no file is read.
+    Names,
+    TaskNames,
+    /// Of files and folders; the newest files where nothing is typed.
+    FileNames,
 }
 
 /// What a file is, to a person choosing among them.
@@ -382,6 +387,9 @@ struct Wanted {
     project: Option<String>,
     /// Whether only tasks are, each by the time its row in a list shows.
     tasks: bool,
+    /// Whether only names are, and whether only those of files and folders.
+    names: bool,
+    files: bool,
     state: Option<SearchStands>,
     kind: Option<FileKind>,
     since: Option<String>,
@@ -419,7 +427,9 @@ impl Wanted {
             words: words::Asked::of(&asked.find),
             written: place::Written::of(asked.find.trim()),
             project: asked.project,
-            tasks: asked.of.is_some(),
+            tasks: matches!(asked.of, Some(Of::Tasks | Of::TaskNames)),
+            names: asked.of.is_some_and(|of| of != Of::Tasks),
+            files: asked.of == Some(Of::FileNames),
             state: asked.state,
             kind: asked.kind,
             since: time(asked.since).ok()?,
@@ -431,7 +441,11 @@ impl Wanted {
 
     /// Whether only names are, for which no file is read.
     const fn is_of_names(&self) -> bool {
-        self.called.is_some() || matches!(self.after, Some(After::Name(_)))
+        self.names || self.called.is_some() || matches!(self.after, Some(After::Name(_)))
+    }
+
+    const fn is_empty(&self) -> bool {
+        self.words.words.is_empty()
     }
 
     /// Whether what is in `project`, or in none, is of the one asked for.
@@ -456,7 +470,7 @@ impl Wanted {
 }
 
 const REFUSED: &str = "a search is asked for by find, of up to 200 characters, project, of, which is \
-    tasks, state, which is held, available, put_off, done or cancelled, kind, which is web, text or \
+    tasks, names, taskNames or fileNames, state, which is held, available, put_off, done or cancelled, kind, which is web, text or \
     picture, since and before, which are times, after, and called, of up to 255 characters, each at \
     most once";
 

@@ -9,8 +9,10 @@ import {
   isProjectAction,
 } from "../keys/table.ts";
 import { saidAgent } from "../../subjects/agent-name.tsx";
-import type { NamedFile } from "../../subjects/notebook.ts";
-import { bare, type Fit, foundByName, placedBy } from "../../subjects/place.ts";
+import type { NamesFound, NamesSought } from "../../subjects/names.ts";
+import { bare, foundByName } from "../../subjects/place.ts";
+import { placeOfName, type SearchName } from "../../subjects/search.ts";
+import { placeOf } from "../../subjects/task-files.ts";
 import { type NamedTask, taskName } from "../../subjects/tasks.ts";
 import { type Route, taskRoute } from "../routes.ts";
 
@@ -51,8 +53,8 @@ export interface GoToSources {
   readonly agents: readonly GoToAgent[];
   readonly tasks: readonly GoToTask[];
   readonly shells: readonly GoToShell[];
-  /** The newest first. */
-  readonly files: readonly NamedFile[];
+  /** What the daemon found by its name last; null for nothing asked yet. */
+  readonly names: NamesFound | null;
   /** Those the project switcher offers, in its order. */
   readonly projects: readonly GoToProject[];
   /** The actions the app can do now, as their keys would: the others aren't listed. */
@@ -70,11 +72,17 @@ export const GO_TO_SCOPES: readonly PaletteScope[] = [
     char: "#",
     word: "task",
     name: "Tasks",
-    what: "Open tasks, and any finished in the last 24 hours",
+    what: "Every task, the open ones first",
   },
   { key: "projects", char: "!", word: "project", name: "Projects", what: "Projects" },
   { key: "shells", char: "$", word: "shell", name: "Shells", what: "Shells, yours and agents'" },
-  { key: "files", char: "/", word: "file", name: "Files", what: "Files in the notebook" },
+  {
+    key: "files",
+    char: "/",
+    word: "file",
+    name: "Files",
+    what: "Files and folders in the notebook",
+  },
 ];
 
 /** How many actions show before the agents while nothing is typed. */
@@ -84,9 +92,9 @@ const FIRST_ACTIONS = 6;
 const TASKS_AMONG = 5;
 const TASKS_SCOPED = 30;
 
-/** How many files show among other finds, and in their own scope. */
-const FILES_AMONG = 5;
-const FILES_SCOPED = 30;
+/** How many of the names the daemon found show below other finds, and in a scope. */
+const NAMES_AMONG = 8;
+const NAMES_SCOPED = 30;
 
 /** Shells that can't be gone to: lost with their holder, or closed. */
 const GONE: ReadonlySet<string> = new Set(["lost", "closed"]);
@@ -145,31 +153,74 @@ function taskItems(sources: GoToSources, query: string): PaletteItem[] {
   }));
 }
 
-/** The files found, and whether what is typed is where they are, not words they have. */
-type FoundFiles = { readonly items: readonly PaletteItem[]; readonly isPlace: boolean };
+/** What a name of the notebook is called in a row's first column. */
+const KIND = { task: "Task", folder: "Folder", file: "File" } as const;
+
+/** The row of what is called so, and under which name of it `targetOf` goes there. */
+function nameItem(name: SearchName): PaletteItem {
+  const { of, task, file, alike } = name;
+  const kind = KIND[of];
+  if (of === "task" && task !== null) {
+    const { id, shortId, title } = task;
+    return {
+      id: `task:${shortId ?? id}`,
+      kind,
+      label: shortId ?? title,
+      ...(shortId !== null && { detail: title }),
+    };
+  }
+  const details = [
+    placeOfName(name),
+    task?.shortId && task.title,
+    alike > 0 && `${alike.toLocaleString("en")} more are called so`,
+  ];
+  return {
+    id: file === null ? `folder:${name.path}` : `file:${placeOf(file)}`,
+    kind,
+    label: name.name,
+    detail: details.filter(Boolean).join(" · "),
+  };
+}
+
+/** What the daemon is asked for by its name for `query` in `scope`; null for nothing. */
+export function namesSought(query: string, scope: PaletteScope | undefined): NamesSought | null {
+  // The newest files are listed before anything is typed.
+  if (scope?.key === "files") return { find: query, of: "fileNames" };
+  if (query.trim() === "") return null;
+  if (scope === undefined) return { find: query, of: "names" };
+  return scope.key === "tasks" ? { find: query, of: "taskNames" } : null;
+}
 
 /**
- * The files found by their path in their folder, and then those found by whose folder it is as well,
- * the best fit first. The one whose place is typed whole is the first of all.
+ * What the daemon found by its name, less the tasks `shown` above, and the way on to all that the
+ * Notebook finds, the text of its files too.
  */
-function filesFound(sources: GoToSources, query: string): FoundFiles {
-  const hit = holds(query);
-  const fits = placedBy(query);
-  const own: NamedFile[] = [];
-  const placed: Readonly<Record<Fit, NamedFile[]>> = { 0: [], 1: [], 2: [], 3: [] };
-  for (const file of sources.files) {
-    const fit = fits(file);
-    if (fit !== 0 && hit(file.path)) own.push(file);
-    else if (fit !== undefined) placed[fit].push(file);
-  }
-  const found = [...placed[0], ...own, ...placed[1], ...placed[2], ...placed[3]];
+function namesFound(
+  { names: found }: GoToSources,
+  query: string,
+  scope: PaletteScope | undefined,
+  shown: readonly PaletteItem[],
+): PaletteGroup {
+  const late = { id: "names", label: "In the notebook", isLate: true };
+  if (found === null || namesSought(query, scope) === null) return { ...late, items: [] };
+  const above = new Set(shown.map(({ id }) => id));
+  const items = found.names.map(nameItem).filter(({ id }) => !above.has(id));
+  const words = query.trim();
+  const all = {
+    id: `search:${words}`,
+    kind: "Search",
+    label: `All results for “${words}”`,
+    detail: found.hasFailed
+      ? "In the Notebook, as its names can't be read now"
+      : "In the Notebook, with what is written in files",
+  };
+  const isOffered = words !== "" && scope?.key !== "tasks";
   return {
-    items: found.map(({ place, path, folder }) => ({
-      id: `file:${place}`,
-      label: path,
-      detail: folder,
-    })),
-    isPlace: placed[0].length > 0 || (query.includes("/") && found.length > 0),
+    ...late,
+    items: [
+      ...items.slice(0, scope === undefined ? NAMES_AMONG : NAMES_SCOPED),
+      ...(isOffered ? [all] : []),
+    ],
   };
 }
 
@@ -232,8 +283,9 @@ const group = (id: string, label: string, items: readonly PaletteItem[]): Palett
 
 /**
  * What Go to shows for `query` in `scope`. With nothing typed and no scope, the first few actions
- * and then the agents; projects, tasks, shells and files only once something is typed, or in their scope.
- * A task whose short id is all that was typed comes before everything else, as does a file whose place is.
+ * and then the agents; projects, tasks and shells only once something is typed, or in their scope.
+ * A task whose short id is all that was typed comes before everything else. What the daemon finds by
+ * its name comes later, and so below all that.
  */
 export function goToResults(
   sources: GoToSources,
@@ -248,31 +300,27 @@ export function goToResults(
     "Task",
     found.slice(0, scope === undefined ? TASKS_AMONG : TASKS_SCOPED),
   );
-  const { items: named, isPlace } = filesFound(sources, query);
-  const files = group(
-    "files",
-    "File",
-    named.slice(0, scope === undefined ? FILES_AMONG : FILES_SCOPED),
-  );
   const shells = group("shells", "Shell", shellItems(sources, query));
   const actions = group("actions", "Action", actionItems(sources, query));
+  const names = (shown: readonly PaletteItem[]) => namesFound(sources, query, scope, shown);
+  if (scope?.key === "files") return [names([])];
+  if (scope?.key === "tasks") return [tasks, names(tasks.items)];
   if (scope !== undefined)
-    return [projects, agents, tasks, shells, files, actions].filter((g) => g.id === scope.key);
+    return [projects, agents, shells, actions].filter((g) => g.id === scope.key);
   if (query.trim() === "") {
     return [group("actions", "Action", actions.items.slice(0, FIRST_ACTIONS)), agents];
   }
   const typed = isTypedId(query);
   const isTask = sources.tasks.some(({ shortId }) => typed(shortId));
-  return firstOf(
-    [projects, agents, tasks, shells, files, actions],
-    (g) => (isTask && g === tasks) || (isPlace && g === files),
-  );
+  const own = [projects, agents, tasks, shells, actions];
+  return [...firstOf(own, (g) => isTask && g === tasks), names(tasks.items)];
 }
 
 /** What picking an item does: an action, as its key does it, a move, a switch, or an agent's shell. */
 export type GoToTarget =
   | { readonly kind: "action"; readonly action: AppAction }
   | { readonly kind: "route"; readonly route: Route }
+  | { readonly kind: "search"; readonly find: string }
   | { readonly kind: "project"; readonly project: GoToProject }
   | { readonly kind: "shell"; readonly id: string; readonly agentId: string };
 
@@ -280,7 +328,7 @@ const isAction = (name: string): name is AppAction =>
   APP_KEY_TABLE.some((row) => row.action === name);
 
 /**
- * Where the item `id` goes: an agent, a task or a file to its page, a standalone shell to its own, and an
+ * Where the item `id` goes: an agent, a task, a folder or a file to its page, a standalone shell to its own, and an
  * agent's shell to that agent's room, a project to itself; undefined for an id Go to didn't make, or
  * a shell or project no longer there.
  */
@@ -291,6 +339,8 @@ export function targetOf(id: string, sources: GoToSources): GoToTarget | undefin
   if (kind === "agent") return { kind: "route", route: { name: "agent", id: name } };
   if (kind === "task") return { kind: "route", route: taskRoute(name, null) };
   if (kind === "file") return { kind: "route", route: { name: "notebook-file", path: name } };
+  if (kind === "folder") return { kind: "route", route: { name: "notebook-folder", path: name } };
+  if (kind === "search") return { kind, find: name };
   if (kind === "project") {
     const project = sources.projects.find((p) => p.id === name);
     return project && { kind, project };

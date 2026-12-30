@@ -623,7 +623,7 @@ pub(super) fn rows(
         is_cut: Cell::new(false),
     };
     let mut rows: Vec<Row> = Vec::new();
-    if wanted.kind.is_none() {
+    if wanted.kind.is_none() && !wanted.files {
         let asked = things.iter().take_while(|_| look.goes_on());
         rows.extend(asked.filter_map(|thing| look.task(thing)));
     }
@@ -668,7 +668,7 @@ fn in_folders(look: &Look<'_>, things: &[Thing], projects: &Projects, rows: &mut
             rows.extend(look.file(within, name, listed));
         }
     }
-    if look.wanted.kind.is_some() {
+    if look.wanted.kind.is_some() || look.wanted.is_empty() {
         return;
     }
     for (path, held) in above(&direct) {

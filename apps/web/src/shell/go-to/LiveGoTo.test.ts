@@ -1,15 +1,17 @@
 // @vitest-environment happy-dom
 import { act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AgentListRow, ShellListRow } from "@bazhen/protocol/web";
 import { fakeHost } from "../../host/host.fixture.ts";
 import { HostContext } from "../../host/hooks.ts";
+import { answerOf, namedFile, namedFolder, namedTask } from "../../subjects/search.fixture.ts";
 import { fakeSubjects, wireId } from "../../subjects/subjects.fixture.ts";
 import { ProjectsProvider, useProjects } from "../project.tsx";
 import { projectsBody, rowsBody } from "../projects.fixture.ts";
 import { navigate } from "../router.tsx";
 import { LiveGoTo } from "./LiveGoTo.tsx";
+import { SeekContext } from "./seek.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -19,6 +21,7 @@ afterEach(() => {
   for (const root of roots.splice(0)) act(() => root.unmount());
   document.body.replaceChildren();
   window.history.replaceState(null, "", "/");
+  vi.useRealTimers();
 });
 
 const nothing = () => undefined;
@@ -29,8 +32,10 @@ function Current() {
 }
 
 /** Go to over fake stores, closed until `open` says otherwise. */
-function goTo(opensAgent = true) {
-  const fake = fakeSubjects();
+function goTo(opensAgent = true, answer?: (path: string) => unknown) {
+  const fake = fakeSubjects(answer);
+  const sought: string[] = [];
+  const seek = (find: string) => void sought.push(find);
   const { host } = fakeHost();
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   roots.push(root);
@@ -42,11 +47,12 @@ function goTo(opensAgent = true) {
       createElement(Current),
       createElement(LiveGoTo, props),
     );
-    const provided = createElement(fake.Provide, null, page);
+    const seeking = createElement(SeekContext, { value: seek }, page);
+    const provided = createElement(fake.Provide, null, seeking);
     act(() => root.render(createElement(HostContext, { value: host }, provided)));
   };
   draw(false);
-  return { fake, open: () => draw(true), close: () => draw(false) };
+  return { fake, sought, open: () => draw(true), close: () => draw(false) };
 }
 
 /** The subscription Go to opened for `view`. */
@@ -63,6 +69,15 @@ function type(text: string) {
     field?.dispatchEvent(new Event("input", { bubbles: true }));
   });
 }
+
+const answered = () => act(() => vi.advanceTimersByTimeAsync(100));
+const enter = () =>
+  act(() => {
+    const key = { key: "Enter", bubbles: true, cancelable: true };
+    document
+      .querySelector(".command-palette-input")
+      ?.dispatchEvent(new KeyboardEvent("keydown", key));
+  });
 
 const current = () => document.querySelector("h2")?.textContent;
 
@@ -201,7 +216,7 @@ const TASKS = {
 };
 
 describe("LiveGoTo", () => {
-  it("adds no read to the rail's until it is first opened, then only the notebook's at each opening", () => {
+  it("adds no read to the rail's until it is first opened, and none at a later opening", () => {
     const { fake, open, close } = goTo();
     const before = [...fake.sent];
     open();
@@ -216,8 +231,6 @@ describe("LiveGoTo", () => {
       [
         expect.objectContaining({ view: "work.tasks" }),
         expect.objectContaining({ view: "shells", args: { shown: 100 } }),
-        expect.objectContaining({ type: "get", path: "/v1/notebook" }),
-        expect.objectContaining({ type: "get", path: "/v1/notebook" }),
       ],
     ]);
   });
@@ -375,5 +388,67 @@ describe("LiveGoTo", () => {
     type("$");
     pick(label);
     expect(window.location.pathname).toBe(path);
+  });
+
+  describe("over what the notebook has by its name", () => {
+    const NAMES = [
+      namedTask(3, "Ship the mail"),
+      namedFolder("mail", "plans"),
+      namedFile("mail.html", [9, "Draw"]),
+    ];
+
+    /** Open, with the open tasks known, over a daemon that has `NAMES` for whatever is typed. */
+    function named() {
+      vi.useFakeTimers();
+      const page = goTo(true, (path) =>
+        path.startsWith("/v1/search") ? answerOf([], { names: NAMES }) : undefined,
+      );
+      page.open();
+      act(() => page.fake.view(subOf(page.fake, "work.tasks"), TASKS));
+      return page;
+    }
+    it("lists them once they are there, and goes to the folder picked", async () => {
+      named();
+      type("mail");
+      const before = document.querySelector(".command-palette-empty")?.textContent;
+      await answered();
+      const after = labels();
+      pick("mail");
+      expect([before, after, window.location.pathname]).toEqual([
+        "Searching…",
+        ["LK-3", "mail", "mail.html", "All results for “mail”"],
+        "/notebook/projects/larkspur/plans/mail/",
+      ]);
+    });
+
+    it("goes to the first of them where Enter follows the word at once", async () => {
+      named();
+      type("mail");
+      enter();
+      const before = window.location.pathname;
+      await answered();
+      expect([before, window.location.pathname]).toEqual(["/", "/tasks/LK-3"]);
+    });
+
+    it("goes at once to an open task found by the word, which stays first as they come", async () => {
+      named();
+      type("ship");
+      enter();
+      const at = window.location.pathname;
+      await answered();
+      expect([at, labels()[0], window.location.pathname]).toEqual([
+        "/tasks/LK-3",
+        "LK-3",
+        "/tasks/LK-3",
+      ]);
+    });
+
+    it("leads on to all that the Notebook finds, with the words typed", async () => {
+      const { sought } = named();
+      type(" the mail ");
+      await answered();
+      pick("All results for “the mail”");
+      expect([sought, window.location.pathname]).toEqual([["the mail"], "/notebook"]);
+    });
   });
 });

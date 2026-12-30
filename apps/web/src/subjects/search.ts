@@ -70,9 +70,9 @@ const MOST_CHARS = 200;
 /** The most words left out in turn where nothing has them all. */
 const MOST_LEFT_OUT = 3;
 
-/** Where a search is asked for, from `after` on, or only the names that are `called` just so. */
+/** Where a search is asked for, also one for names alone, from `after` on, or only the names that are `called` just so. */
 export function searchPath(
-  { find, project, ...narrowed }: Sought,
+  { find, project, ...narrowed }: Omit<Sought, "of"> & { readonly of?: string | undefined },
   after?: string,
   called?: string,
 ): string {
@@ -91,6 +91,12 @@ export const keyOf = ({ task, project, below }: SearchResult): string =>
 /** What sets a name apart from every other. */
 export const nameKeyOf = ({ of, task, file, path }: SearchName): string =>
   of === "task" ? `task ${task?.id}` : `${of} ${file?.address ?? path}`;
+
+/** Where a name is, from its project on: `larkspur › LK-214 › pictures`. */
+export const placeOfName = ({ project, task, below }: SearchName): string =>
+  [project ?? "No project", task && (task.shortId ?? task.title), ...below.split("/")]
+    .filter(Boolean)
+    .join(" › ");
 
 /** `more` behind `last`; what moved between the two readings stands once. */
 function joined<T>(last: readonly T[], more: readonly T[], keyed: (one: T) => string): T[] {

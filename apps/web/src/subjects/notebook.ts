@@ -1,4 +1,4 @@
-import { type FolderFile, type NotebookFolder, placeOf } from "./task-files.ts";
+import type { FolderFile, NotebookFolder } from "./task-files.ts";
 
 /** How many of a folder's files are listed before all are asked for. */
 export const LATEST = 5;
@@ -41,28 +41,3 @@ export function nameOf(folder: NotebookFolder): string {
   const { id, name } = calledOf(folder);
   return id === null ? name : `${id} ${name}`;
 }
-
-/**
- * A file of the notebook as it is found by name: its place there, its path in its folder, whose that
- * is, and the short id of the task whose it is, if it is one's.
- */
-export type NamedFile = {
-  readonly place: string;
-  readonly path: string;
-  readonly folder: string;
-  readonly task: string | null;
-};
-
-/** The files of `folders`, the newest first, and after them those that hold old versions of another. */
-export const byAge = (folders: readonly NotebookFolder[], now: number): readonly NamedFile[] =>
-  folders
-    .flatMap((folder) => {
-      const { project, files } = folder;
-      const name = nameOf(folder);
-      // Its own name first, as a narrow window cuts the end off.
-      const of = [...(name === project ? [] : [name]), project ?? "No project"].join(" · ");
-      const task = folder.task?.shortId ?? null;
-      return files.map((file) => ({ file, of, task, at: writtenAt(file, now) }));
-    })
-    .toSorted((a, b) => Number(a.file.kept) - Number(b.file.kept) || laterFirst(a.at, b.at))
-    .map(({ file, of, task }) => ({ place: placeOf(file), path: file.path, folder: of, task }));
