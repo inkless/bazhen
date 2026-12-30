@@ -19,6 +19,7 @@ import {
   linked,
   linkChip,
   pullChip,
+  pullName,
   taskAgent,
 } from "./tasks.fixture.ts";
 
@@ -259,7 +260,7 @@ export const Links = () => (
           titled("Move the sync tables to the new schema", heldTask("1", ["lark-3"])),
           [
             linkChip(
-              "#431",
+              pullName(431),
               [
                 { text: "CI failing", tone: "danger" },
                 { text: "changes requested", tone: "caution" },
@@ -273,7 +274,7 @@ export const Links = () => (
           2,
         ),
         linked(titled("Sync conflicts resolve without a reload", heldTask("2", ["lark-3"])), [
-          linkChip("#440", [
+          linkChip(pullName(440), [
             { text: "needs a rebase", tone: "caution" },
             { text: "2 comments", tone: "accent" },
           ]),
