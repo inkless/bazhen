@@ -248,8 +248,16 @@
   padding-block: var(--space-8);
 }
 
+/* In the middle of a row of one line, and beside the first of several. */
+.task-outside {
+  flex-wrap: wrap;
+  align-content: center;
+}
+
 .task-outside > .icon {
   flex: none;
+  align-self: flex-start;
+  block-size: var(--space-20);
   color: var(--color-text-muted);
 }
 
