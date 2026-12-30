@@ -1,8 +1,8 @@
 //! What is called so: each task, each folder at any depth and each file, by the list of them alone, so
 //! no file is read. What is called exactly so comes first, then what has words that start so, then what
-//! has it in the middle of one, then what its name and its place have together, and last what has it
-//! only across its words, as `foo-bar` has "foobar". In each the newest comes first, and old versions
-//! after all others.
+//! has it in the middle of one, then what its name and its place have together, then what has it only
+//! across its words, as `foo-bar` has "foobar", and last what has it only from a name on its way on, as
+//! `foo/bar` has. In each the newest comes first, and old versions after all others.
 
 use std::cell::Cell;
 use std::cmp::Reverse;
@@ -39,6 +39,8 @@ pub(crate) enum Class {
     PlacedBegun,
     /// Some of it runs on from one of its words into the next, or is part of one that was typed as two.
     Run,
+    /// Some of it runs on into the name from those on its way, as `foo/bar` has "foobar".
+    RunOn,
     /// The whole name is like it, a typing mistake set aside.
     Like,
     /// Some of its words are.
@@ -93,9 +95,9 @@ pub(super) struct Row {
 }
 
 impl Row {
-    /// Whether it has what was typed only across its words.
+    /// Whether it has what was typed only across its words, or those before it.
     pub(super) fn is_run(&self) -> bool {
-        self.rank.class == Class::Run
+        matches!(self.rank.class, Class::Run | Class::RunOn)
     }
 
     /// What tells its task, folder or file from every other.
@@ -157,6 +159,37 @@ fn starts_with(rest: &str, typed: &str) -> bool {
     !is_plural
 }
 
+/// The names on a way, one after the other.
+struct Way {
+    /// Their letters and digits, folded.
+    letters: String,
+    /// Where in those each word starts.
+    starts: Vec<usize>,
+}
+
+impl Way {
+    fn of<'a>(names: impl Iterator<Item = &'a str>) -> Self {
+        let (mut letters, mut starts) = (String::new(), Vec::new());
+        for name in names {
+            for word in name.split(|it: char| !it.is_alphanumeric()) {
+                if !word.is_empty() {
+                    starts.push(letters.len());
+                    letters.extend(word.chars().flat_map(char::to_lowercase));
+                }
+            }
+        }
+        Self { letters, starts }
+    }
+
+    /// What of `typed` is left for the name it leads to, for each word from whose start on it has the
+    /// rest.
+    fn left<'a>(&self, typed: &'a str) -> impl Iterator<Item = &'a str> {
+        let ends = self.starts.iter().filter_map(|&at| self.letters.get(at..));
+        let left = ends.filter_map(|end| typed.strip_prefix(end));
+        left.filter(|left| !left.is_empty())
+    }
+}
+
 /// The letters and digits of `typed`, folded, should they be enough to be looked for across words.
 fn run_of(typed: &str) -> Option<String> {
     let run: String = typed.chars().filter(|it| it.is_alphanumeric()).collect();
@@ -189,8 +222,10 @@ pub(super) struct Typed {
 /// The names on the way to what is in a folder.
 struct Before {
     texts: Texts,
-    /// Whether one of them has each `Piece` across its words. None runs on from one name into the next.
+    /// Whether one of them has each `Piece` across its words.
     has_run: Vec<bool>,
+    /// What the name itself is to start with for each `Piece` to run on into it: the end that they lack.
+    left: Vec<Vec<String>>,
 }
 
 /// A name, or its place, as `Piece`s are looked for in it.
@@ -249,14 +284,25 @@ impl Typed {
         }
     }
 
-    /// What it needs of the `names` on the way to a file, which are `together` as they are searched for.
-    fn before(&self, together: &str, names: &[&str]) -> Before {
+    /// What it needs of the `names` on the way to a file, which are `together` as they are searched for;
+    /// along each of `ways` a word may run on from one of them into the next.
+    fn before(&self, together: &str, names: &[&str], ways: &[Way]) -> Before {
         let has = |run: &str| names.iter().any(|name| runs(name, run));
-        let runs = self.pieces.iter().map(|piece| piece.run.as_deref());
+        let left = |run: &str| -> Vec<String> {
+            let left = ways.iter().flat_map(|way| way.left(run));
+            left.map(str::to_owned).collect()
+        };
+        let runs = || self.pieces.iter().map(|piece| piece.run.as_deref());
         Before {
             texts: self.texts(together),
-            has_run: runs.map(|run| run.is_some_and(has)).collect(),
+            has_run: runs().map(|run| run.is_some_and(has)).collect(),
+            left: runs().map(|run| run.map_or_else(Vec::new, left)).collect(),
         }
+    }
+
+    /// Whether the names on its way count for a name.
+    fn has_way(&self) -> bool {
+        self.has_parts() || self.pieces.iter().any(|it| it.run.is_some())
     }
 
     /// Whether a name can have some of it and its place the rest.
@@ -300,7 +346,29 @@ impl Typed {
             return Some(placed);
         }
         let is_own = |piece: &Piece| begins(piece) || is_within(piece) || has(&piece.run);
-        (has(&self.run) || self.pieces.iter().all(is_own)).then_some(Class::Run)
+        if has(&self.run) || self.pieces.iter().all(is_own) {
+            return Some(Class::Run);
+        }
+        (self.runs_on(name, place?, &is_own)).then_some(Class::RunOn)
+    }
+
+    /// Whether some of it runs on into `name` from what is `before` it, and the rest is in either;
+    /// `is_own` says what the name has by itself.
+    fn runs_on(&self, name: &str, before: &Before, is_own: &dyn Fn(&Piece) -> bool) -> bool {
+        let mut is_on = false;
+        for (piece, (has_run, left)) in
+            (self.pieces.iter()).zip(before.has_run.iter().zip(&before.left))
+        {
+            if is_own(piece) {
+                continue;
+            }
+            if left.iter().any(|left| starts_with(name, left)) {
+                is_on = true;
+            } else if !has_run && piece.word.start(before.texts.for_piece(piece)).is_none() {
+                return false;
+            }
+        }
+        is_on
     }
 
     /// How well a name that is one of `wholes`, as `own` has it, has it together with what is `before`
@@ -312,9 +380,13 @@ impl Typed {
         Before {
             texts: before,
             has_run,
+            ..
         }: &Before,
         has: &dyn Fn(&Option<String>) -> bool,
     ) -> Option<Class> {
+        if !self.has_parts() {
+            return None;
+        }
         let all = Texts {
             spaced: format!("{} {}", before.spaced, own.spaced),
             marked: format!("{} {}", before.marked, own.marked),
@@ -676,13 +748,18 @@ impl<'a> Within<'a> {
         let place = || {
             let project = project.as_deref().unwrap_or_default();
             let named = task.map_or_else(String::new, |(thing, _)| thing.name());
-            let title = task.and_then(|(thing, _)| Some(thing.task.as_ref()?.title.as_str()));
-            let way = [project].into_iter().chain(title).chain(below.split('/'));
-            let way: Vec<&str> = way.collect();
-            (look.typed).before(&format!("{project} {named} {below}"), &way)
+            let task = task.and_then(|(thing, _)| thing.task.as_ref());
+            let title = task.map(|task| task.title.as_str());
+            let way = |task| [project].into_iter().chain(task).chain(below.split('/'));
+            // A task goes by its title or its number.
+            let short = task.and_then(|task| Some(task.short_id.as_ref()?.to_string()));
+            let mut ways = vec![Way::of(way(title))];
+            ways.extend(short.as_deref().map(|short| Way::of(way(Some(short)))));
+            let names: Vec<&str> = way(title).collect();
+            (look.typed).before(&format!("{project} {named} {below}"), &names, &ways)
         };
         Self {
-            place: (look.typed.has_parts() && !look.is_like).then(place),
+            place: (look.typed.has_way() && !look.is_like).then(place),
             ways: look
                 .wanted
                 .written
@@ -954,11 +1031,44 @@ mod tests {
             ("plan-scroll.md", "plansc", run),
             ("cat-s-look.md", "cats", run),
             ("foo-bar-notes.md", "safe foobar", run),
-            ("foo-bar-notes.md", "safefoo", None),
+            ("foo-bar-notes.md", "safefoo", Some(Class::RunOn)),
             ("notes.md", "sa-fe notes", run),
             ("notes.md", "sa-fe", None),
         ] {
             assert_eq!(class(name, find), fits, "{name} for {find}");
+        }
+    }
+
+    #[test]
+    fn a_word_typed_runs_on_from_the_names_on_the_way_into_the_one_they_lead_to() {
+        let on = Some(Class::RunOn);
+        for (path, find, fits) in [
+            ("tasks/foo/bar-notes.md", "foobar", on),
+            ("tasks/foo/bar-notes.md", "foob", on),
+            ("tasks/foo/bar-notes.md", "Foo-BarNotes", on),
+            ("tasks/the-foo/bar.md", "foobar", on),
+            ("tasks/foo/bar/notes.md", "foobarnotes", on),
+            ("projects/atlas/foo/bar.md", "atlasfoobar", on),
+            ("tasks/foo/bar-notes.md", "notes foobar", on),
+            ("tasks/safe/foo/bar.md", "safe foobar", on),
+            ("tasks/safe/foo/bar.md", "\"safe\" foobar", on),
+            // It ends in the name, or all in the folder would have it.
+            ("tasks/foo/bar/notes.md", "foobar", None),
+            ("tasks/foo-bar/notes.md", "foobar", None),
+            ("tasks/foo/bar-notes.md", "oobar", None),
+            ("tasks/foo/bar-notes.md", "foonotes", None),
+            ("tasks/foo/bar-notes.md", "foobar other", None),
+            ("tasks/foo/bar-notes.md", "\"foobar\"", None),
+            ("tasks/a/b-notes.md", "ab", None),
+            ("tasks/plan/scroll.md", "plans", None),
+            ("tasks/plan/scroll.md", "plansc", on),
+            ("tasks/foo/bar.md", "foo bar", Some(Class::Placed)),
+            ("tasks/foo/foo-bar.md", "foobar", Some(Class::Whole)),
+            ("tasks/foo/foo-bar-2.md", "foobar", Some(Class::Run)),
+        ] {
+            let rows = named(&[path.to_owned()], find, false);
+            let file = rows.iter().find(|row| row.shown.of == SearchNamed::File);
+            assert_eq!(file.map(|row| row.rank.class), fits, "{path} for {find}");
         }
     }
 
