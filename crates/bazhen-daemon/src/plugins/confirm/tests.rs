@@ -16,9 +16,6 @@ use crate::in_force::{InForce, Live};
 use crate::own_copy::clear;
 use crate::testing::{TempDir, runtime};
 
-/// A layer the store is opened with.
-pub(in crate::plugins) const LAYER: &str = "asking";
-
 /// A daemon's plugins over a store of their own, with a phone paired.
 pub(in crate::plugins) struct Fixture {
     pub(in crate::plugins) plugins: Arc<Plugins>,
@@ -43,8 +40,7 @@ impl Fixture {
         let dir = TempDir::new(test);
         let home = dir.path().canonicalize().unwrap();
         let path = home.join("a.db");
-        let layers = [crate::layer::Layer::named(LAYER).segment()];
-        let opened = Store::open_layered(&path, &layers).unwrap();
+        let opened = Store::open(&path).unwrap();
         let (store, _thread) = crate::writer::start(opened, &path).unwrap();
         let rt = runtime();
         let device = NewDevice {
@@ -214,7 +210,7 @@ impl Fixture {
 
     pub(in crate::plugins) fn view(&self) -> PluginsView {
         let reader = self.store.reader().unwrap();
-        crate::views::plugins::view(reader.reads(), &self.plugins).unwrap()
+        crate::plugins::view(reader.reads(), &self.plugins).unwrap()
     }
 
     pub(in crate::plugins) fn row(&self, name: &str) -> PluginRow {

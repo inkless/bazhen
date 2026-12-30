@@ -7,8 +7,8 @@ use bazhen_core::text::hidden;
 use bazhen_protocol::plugins::{PLUGIN_NAME_MAX, PLUGIN_SECONDS_DEFAULT, PLUGIN_SECONDS_MAX};
 use bazhen_protocol::text::trim;
 
+use super::PluginPart;
 use crate::config::holds_hidden;
-use crate::layer::PluginPart;
 
 /// The number of the rules this Bazhen takes.
 const API: &str = "0.1";

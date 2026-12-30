@@ -6,9 +6,11 @@
 
 mod confirm;
 mod folder;
+mod part;
 mod rows;
 mod runs;
 pub mod toml;
+mod view;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -24,14 +26,16 @@ use tokio_util::sync::CancellationToken;
 use crate::config::{NamedPlugins, PROGRAMS_DO_NOTHING, under_home};
 use crate::env::Env;
 use crate::in_force::Live;
-use crate::layer::PluginPart;
 use crate::nudge::Nudge;
 use crate::own_copy::Copies;
 use crate::writer::Writer;
 use bazhen_core::text::printable;
 pub(crate) use confirm::PluginError;
+pub use folder::called_filled;
 use folder::{ABOUT, Plugin, fingerprint};
+pub use part::{ALERTS, PluginPart};
 use toml::{Part, parse};
+pub(crate) use view::{Unshown, view};
 
 pub(crate) use crate::config::PLUGINS_FOLDER as FOLDER;
 

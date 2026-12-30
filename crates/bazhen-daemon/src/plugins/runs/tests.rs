@@ -2,7 +2,7 @@ use std::cell::RefCell;
 use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
 
-use super::super::confirm::tests::{Fixture, LAYER};
+use super::super::confirm::tests::Fixture;
 use super::*;
 
 /// The most a run of these tests keeps of what it prints.
@@ -198,32 +198,6 @@ fn a_run_keeps_no_more_of_what_it_prints_than_it_is_asked_to() {
         ran.await
     });
     assert_eq!(ran.unwrap().stdout, "1234");
-}
-
-#[test]
-#[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn a_layer_is_answered_what_a_plugin_printed_even_by_a_run_that_failed() {
-    bazhen_test_signal::require_sandbox().unwrap();
-    let w = Fixture::new("plugin-layer", &["p"]);
-    let owner = w.store.owner(LAYER).unwrap();
-    let agents = crate::layer::Launcher::default();
-    let core = crate::layer::WorkCore::new(w.store.clone(), owner, LAYER, agents)
-        .with_plugins(Arc::clone(&w.plugins));
-    let run = |words: &str| {
-        let ran = w.rt.block_on(core.run_plugin("p", "alerts", words, KEPT));
-        ran.map(|printed| (printed.stdout, printed.failure))
-    };
-    let unconfirmed = run("good\n");
-    let send = "read -r word\necho \"said $word\"\n[ \"$word\" = good ]";
-    confirmed(&w, "p", send, "true");
-    assert_eq!(
-        [unconfirmed, run("good\n"), run("bad\n")],
-        [
-            None,
-            Some(("said good\n".to_owned(), None)),
-            Some(("said bad\n".to_owned(), Some("it exited with 1".to_owned()))),
-        ]
-    );
 }
 
 #[test]

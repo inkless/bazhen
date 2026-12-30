@@ -78,10 +78,10 @@ pub use bazhen_config::config;
 pub(crate) use bazhen_config::{
     commands, env, in_force, keep, keys, launchers, port, private_dir, search, starting,
 };
-pub(crate) use bazhen_store::writer;
+pub(crate) use bazhen_store::{nudge, writer};
 pub(crate) use bazhen_terminals::{
-    budget, doing, exits, failure, holder, joined, kept_program, nudge, shells, stays, stream,
-    terminals, turns, unanswered,
+    budget, doing, exits, failure, holder, joined, kept_program, shells, stays, stream, terminals,
+    turns, unanswered,
 };
 pub use run::run;
 pub use serve::{Locks, hold_as_a_start};

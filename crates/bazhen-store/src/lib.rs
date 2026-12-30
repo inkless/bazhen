@@ -31,6 +31,7 @@ mod mailbox;
 mod migrations;
 mod needs;
 mod notices;
+pub mod nudge;
 mod owners;
 mod plugins;
 mod private;

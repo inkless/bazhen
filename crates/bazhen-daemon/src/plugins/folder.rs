@@ -10,12 +10,12 @@ use std::path::{Path, PathBuf};
 use bazhen_client::{Unread, errno_name, read_regular};
 use bazhen_core::text::hidden;
 use bazhen_protocol::plugins::PLUGIN_TEXT_MAX;
+use bazhen_secret::hash_token;
 use bazhen_store::{PluginFile, WholePlugin};
 
+use super::PluginPart;
 use super::toml::{Part, parse};
 use crate::config::holds_hidden;
-use crate::devices::sha256_hex;
-use crate::layer::{PluginPart, called_filled};
 
 /// The most files a plugin holds: a person reads all of them. A wrong folder, such as a whole
 /// repository, is read no further than the one after.
@@ -253,7 +253,19 @@ pub(super) fn fingerprint(plugin: &WholePlugin) -> String {
     for page in &plugin.pages {
         add(page);
     }
-    sha256_hex(&input)
+    hash_token(&input)
+}
+
+/// The folders that tools fill with files nobody wrote, by their names. Those that start with a dot,
+/// as `.venv`, are hidden already. One that holds what was built, as `dist`, isn't one: a page made
+/// for the human may be in it.
+const FILLED: [&str; 4] = ["__pycache__", "node_modules", "target", "venv"];
+
+/// Whether `dir` is called as a folder that a tool fills.
+#[must_use]
+pub fn called_filled(dir: &Path) -> bool {
+    let name = dir.file_name().and_then(|name| name.to_str());
+    name.is_some_and(|name| FILLED.contains(&name))
 }
 
 #[cfg(test)]

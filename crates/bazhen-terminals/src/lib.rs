@@ -12,7 +12,6 @@ pub mod failure;
 pub mod holder;
 pub mod joined;
 pub mod kept_program;
-pub mod nudge;
 pub mod restarts;
 pub mod shells;
 pub mod stays;
@@ -24,4 +23,4 @@ pub mod turns;
 pub mod unanswered;
 
 pub(crate) use bazhen_config::{env, private_dir};
-pub(crate) use bazhen_store::writer;
+pub(crate) use bazhen_store::{nudge, writer};

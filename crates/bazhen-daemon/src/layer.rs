@@ -67,7 +67,7 @@ use crate::mail::{Framed, Queued, Sending};
 pub use crate::notify::says;
 pub use crate::own_copy::Turn;
 use crate::own_copy::failure;
-pub use crate::plugins::ConfirmedPart;
+pub use crate::plugins::{ALERTS, ConfirmedPart, PluginPart, called_filled};
 use crate::plugins::{PluginError, Plugins};
 use crate::presence::Presence;
 pub use crate::routes::PathId;
@@ -180,28 +180,6 @@ pub struct Layer {
     pub plugin_parts: &'static [PluginPart],
 }
 
-/// One thing a plugin can do, which its `plugin.toml` has as the table `name`. The program each part
-/// runs and its time limit are the core's to read.
-#[derive(Debug, Clone, Copy)]
-pub struct PluginPart {
-    pub name: &'static str,
-    /// The keys its table takes beside `run` and `time_limit_seconds`.
-    pub keys: &'static [&'static str],
-    /// Checks the values of `keys` in its table, and says why one can't be used.
-    pub check: fn(&toml::Table) -> Result<(), String>,
-    /// Whether the tables of two plugins, each one that `check` takes, can both want the same thing,
-    /// which then goes to the first by name alone.
-    pub both_want: fn(&toml::Table, &toml::Table) -> bool,
-}
-
-/// The part that passes on what needs the human.
-pub const ALERTS: PluginPart = PluginPart {
-    name: "alerts",
-    keys: &[],
-    check: |_| Ok(()),
-    both_want: |_, _| true,
-};
-
 /// The parts a plugin may have: the core's own, then those of `layers`.
 ///
 /// # Errors
@@ -222,18 +200,6 @@ pub(crate) fn plugin_parts(layers: &[Layer]) -> Result<Vec<PluginPart>, String> 
         }
     }
     Ok(parts)
-}
-
-/// The folders that tools fill with files nobody wrote, by their names. Those that start with a dot,
-/// as `.venv`, are hidden already. One that holds what was built, as `dist`, isn't one: a page made
-/// for the human may be in it.
-const FILLED: [&str; 4] = ["__pycache__", "node_modules", "target", "venv"];
-
-/// Whether `dir` is called as a folder that a tool fills.
-#[must_use]
-pub fn called_filled(dir: &Path) -> bool {
-    let name = dir.file_name().and_then(|name| name.to_str());
-    name.is_some_and(|name| FILLED.contains(&name))
 }
 
 /// Why a layer's hook on the core's own writes failed, which the daemon's log says.
@@ -2878,6 +2844,7 @@ mod tests {
     use crate::agents::tests::{Fixture, Setup, request, setup_with};
     use crate::events::{Cursor, Feed, Next};
     use crate::keep::Rule;
+    use crate::plugins::World;
     use crate::routes::{Shared, Stop, http_router_with, socket_router_with};
     use crate::testing::stub_harness::{StubHarness, pull};
     use crate::testing::{TempDir, runtime};
@@ -3910,6 +3877,61 @@ mod tests {
         assert_eq!(brought(&[OWN, OWN]), taken("notes"));
         assert_eq!(brought(&[CORES]), taken("alerts"));
         assert_eq!(brought(&[TITLE]), taken("title"));
+    }
+
+    /// `p` is confirmed from a phone, as it is in the folder of plugins.
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn a_layer_is_answered_what_a_plugin_printed_even_by_a_run_that_failed() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        let dir = TempDir::new("plugin-layer");
+        let home = dir.path().canonicalize().unwrap();
+        let (store, rt) = (layered_store(&dir), runtime());
+        let plugins = Arc::new(Plugins::new(World {
+            dir: home.join("plugins"),
+            home: home.clone(),
+            parts: vec![ALERTS],
+            folder: home.join("copies"),
+            uid: rustix::process::getuid().as_raw(),
+            env: [("PATH".into(), "/usr/bin:/bin".into())].into(),
+            ..World::default()
+        }));
+        let owner = store.owner(LAYER.name).unwrap();
+        let core = WorkCore::new(store.clone(), owner, LAYER.name, Launcher::default())
+            .with_plugins(Arc::clone(&plugins));
+        let run = |words: &str| {
+            let ran = rt.block_on(core.run_plugin("p", "alerts", words, 4096));
+            ran.map(|printed| (printed.stdout, printed.failure))
+        };
+        let unconfirmed = run("good\n");
+        let folder = home.join("plugins/p");
+        std::fs::create_dir_all(&folder).unwrap();
+        let about = "api = \"0.1\"\ntitle = \"T\"\n[alerts]\nrun = \"send.sh\"\n";
+        std::fs::write(folder.join("plugin.toml"), about).unwrap();
+        let send = "#!/bin/sh\nread -r word\necho \"said $word\"\n[ \"$word\" = good ]\n";
+        std::fs::write(folder.join("send.sh"), send).unwrap();
+        let program = std::os::unix::fs::PermissionsExt::from_mode(0o755);
+        std::fs::set_permissions(folder.join("send.sh"), program).unwrap();
+        rt.block_on(async {
+            let phone = bazhen_store::NewDevice {
+                name: "Phone".to_owned(),
+                public_key: crate::testing::a_key(),
+                origin: "https://h".to_owned(),
+            };
+            let paired = store.run(move |store| store.pair_device(&phone)).await;
+            let device = paired.unwrap().unwrap().device_id;
+            let offer = plugins.offer(&store, "p".to_owned()).await.unwrap();
+            let confirmed = plugins.confirm(&store, "p".to_owned(), offer.fingerprint, device);
+            confirmed.await.unwrap();
+        });
+        assert_eq!(
+            [unconfirmed, run("good\n"), run("bad\n")],
+            [
+                None,
+                Some(("said good\n".to_owned(), None)),
+                Some(("said bad\n".to_owned(), Some("it exited with 1".to_owned()))),
+            ]
+        );
     }
 
     #[test]
