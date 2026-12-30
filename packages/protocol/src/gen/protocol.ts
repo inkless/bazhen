@@ -633,7 +633,7 @@ export type ProgramText = z.infer<typeof ProgramText>;
 export const ProgramsArgs = z.object({});
 export type ProgramsArgs = z.infer<typeof ProgramsArgs>;
 
-export const ProgramsFields = z.object({ approverFile: z.string().nullable().default(null), problem: z.string().nullable() });
+export const ProgramsFields = z.object({ problem: z.string().nullable() });
 export type ProgramsFields = z.infer<typeof ProgramsFields>;
 
 export const ProjectCommandResponse = z.object({ eventIds: z.array(z.number().int().min(0).max(9007199254740991)), folder: z.string(), name: z.string(), prefix: z.string().optional(), projectId: z.string(), worktrees: z.boolean().default(true) });
@@ -1197,7 +1197,7 @@ export type MessageSender = z.infer<typeof MessageSender>;
 export const NameComputerRequest = z.object({ name: OwnComputerName.nullable() });
 export type NameComputerRequest = z.infer<typeof NameComputerRequest>;
 
-export const NeedsYouFields = z.object({ approverBy: ApproverBy.optional(), approverHarness: HarnessId.optional(), approverOn: z.boolean().default(false), approverProblem: z.string().optional(), closedCount: z.number().int().min(0).max(9007199254740991), filesFolder: z.string().optional(), openCount: z.number().int().min(0).max(9007199254740991), openings: z.array(z.number().int().min(0).max(9007199254740991)), unansweredAt: z.array(Timestamp) });
+export const NeedsYouFields = z.object({ approverBy: ApproverBy.optional(), approverFile: z.string().optional(), approverHarness: HarnessId.optional(), approverOn: z.boolean().default(false), approverProblem: z.string().optional(), closedCount: z.number().int().min(0).max(9007199254740991), filesFolder: z.string().optional(), openCount: z.number().int().min(0).max(9007199254740991), openings: z.array(z.number().int().min(0).max(9007199254740991)), unansweredAt: z.array(Timestamp) });
 export type NeedsYouFields = z.infer<typeof NeedsYouFields>;
 
 export const NoneFound = z.object({ unanswered: UnansweredShell.optional() });

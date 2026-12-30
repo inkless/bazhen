@@ -3,8 +3,7 @@
     "name": "example 1",
     "wire": {
       "fields": {
-        "problem": null,
-        "approverFile": "~/.config/bazhen/prompts/approver.md"
+        "problem": null
       },
       "lists": {
         "programs": [
@@ -104,8 +103,7 @@
     },
     "parsed": {
       "fields": {
-        "problem": null,
-        "approverFile": "~/.config/bazhen/prompts/approver.md"
+        "problem": null
       },
       "lists": {
         "programs": [
@@ -218,8 +216,7 @@
     "name": "nothing named",
     "wire": {
       "fields": {
-        "problem": "programs is a table: write [programs.<name>]",
-        "approverFile": null
+        "problem": "programs is a table: write [programs.<name>]"
       },
       "lists": {
         "programs": [],
@@ -228,8 +225,7 @@
     },
     "parsed": {
       "fields": {
-        "problem": "programs is a table: write [programs.<name>]",
-        "approverFile": null
+        "problem": "programs is a table: write [programs.<name>]"
       },
       "lists": {
         "programs": [],
@@ -410,8 +406,7 @@
     },
     "parsed": {
       "fields": {
-        "problem": null,
-        "approverFile": null
+        "problem": null
       },
       "lists": {
         "programs": [
@@ -548,8 +543,7 @@
     },
     "parsed": {
       "fields": {
-        "problem": "programs is a table: write [programs.<name>]",
-        "approverFile": null
+        "problem": "programs is a table: write [programs.<name>]"
       },
       "lists": {
         "programs": [],

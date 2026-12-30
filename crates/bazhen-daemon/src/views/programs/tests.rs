@@ -63,7 +63,6 @@ fn seen(
         }),
         World {
             home: dir.path().to_owned(),
-            config: Some(dir.path().to_owned()),
             folder: PathBuf::from("/nowhere"),
             ..World::default()
         },
@@ -306,14 +305,5 @@ fn says_which_programs_confirmed_text_isnt_the_one_its_hash_was_recorded_of() {
             ("planted", true),
             ("stopped", false)
         ]
-    );
-}
-
-#[test]
-fn says_where_the_user_s_rules_for_the_approver_go() {
-    let view = seen("programs-view-approver", vec![], |_, _| ());
-    assert_eq!(
-        view.fields.approver_file.as_deref(),
-        Some("~/prompts/approver.md")
     );
 }

@@ -45,7 +45,6 @@ const CHANGE = {
 const BODY: ViewBody = {
   fields: {
     problem: "programs isn't a table",
-    approverFile: "~/prompts/approver.md",
   },
   lists: { programs: [{ ...row("notify", "changed") }], changes: [CHANGE] },
 };
@@ -79,7 +78,6 @@ describe("usePrograms", () => {
         stale: false,
         data: {
           problem: "programs isn't a table",
-          approverFile: "~/prompts/approver.md",
           programs: [row("notify", "changed")],
           changes: [CHANGE],
         },

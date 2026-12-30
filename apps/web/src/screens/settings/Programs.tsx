@@ -1,6 +1,5 @@
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { type RefObject, useRef, useState } from "react";
-import { useApprover } from "../../subjects/needs-you.ts";
 import {
   type ProgramChangeRow,
   type ProgramRow,
@@ -8,7 +7,6 @@ import {
   usePrograms,
   waits,
 } from "../../subjects/programs.ts";
-import { Approver } from "./Approver.tsx";
 import { Latest } from "./LatestChanges.tsx";
 import { ProgramSheet } from "./ProgramSheet.tsx";
 import { Refused, TryOutcome, useTry } from "./Try.tsx";
@@ -16,31 +14,15 @@ import { standing } from "./program-words.ts";
 import { useStop } from "./use-stop.ts";
 import "./parts.css";
 
-const NONE = {
-  problem: null,
-  approverFile: null,
-  programs: [],
-  changes: [],
-};
+const NONE = { problem: null, programs: [], changes: [] };
 
-/**
- * The approver, which always stands, then the programs the person lets Bazhen run, drawn once one
- * is named or was ever confirmed.
- */
+/** The programs the person lets Bazhen run, drawn once one is named or was ever confirmed. */
 export function Programs() {
   const read = usePrograms();
-  const approver = useApprover();
   if (read.status === "loading") return null;
-  const { problem, approverFile, programs, changes } = read.data ?? NONE;
+  const { problem, programs, changes } = read.data ?? NONE;
   const failed = read.status === "error" ? read.error.message : null;
-  return (
-    <>
-      {approver !== undefined && (
-        <Approver approver={approver} rules={approverFile ?? "prompts/approver.md"} />
-      )}
-      <Listed failed={failed} problem={problem} rows={programs} changes={changes} />
-    </>
-  );
+  return <Listed failed={failed} problem={problem} rows={programs} changes={changes} />;
 }
 
 interface ListedProps {

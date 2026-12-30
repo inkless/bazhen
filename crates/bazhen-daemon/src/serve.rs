@@ -858,7 +858,6 @@ async fn run_on(
             live.clone(),
             crate::programs::World {
                 home: PathBuf::from(&startup.home),
-                config: Some(PathBuf::from(&startup.paths.config)),
                 folder: Path::new(&startup.paths.data).join("programs"),
                 uid: startup.uid,
                 env: commands.env(),
@@ -867,6 +866,7 @@ async fn run_on(
             },
         ))
         .with_own_approver(crate::approver::Own::new(
+            Path::new(&startup.home),
             Path::new(&startup.paths.config),
             Path::new(&startup.paths.state).join("empty"),
             live,

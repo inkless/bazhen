@@ -16,6 +16,9 @@
             }
           ]
         },
+        "approverFile": {
+          "type": "string"
+        },
         "approverHarness": {
           "enum": [
             "claude-code",

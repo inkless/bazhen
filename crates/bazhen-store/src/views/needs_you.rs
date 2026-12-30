@@ -143,6 +143,7 @@ impl Reads<'_> {
                 approver_by: None,
                 approver_harness: None,
                 approver_problem: None,
+                approver_file: None,
                 // As is the folder it serves.
                 files_folder: None,
                 open_count: u64::try_from(open_count).unwrap_or(u64::MAX),

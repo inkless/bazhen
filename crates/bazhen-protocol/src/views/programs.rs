@@ -33,11 +33,6 @@ pub struct ProgramsFields {
     /// What is wrong with `[programs]` itself, rather than with one of its entries.
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
     pub problem: Option<String>,
-    /// Where the user's rules for the approver are, or would be: `prompts/approver.md` in the config
-    /// folder.
-    #[serde(default)]
-    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
-    pub approver_file: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

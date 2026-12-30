@@ -17,7 +17,6 @@ use bazhen_store::Confirmation;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
-use crate::approver;
 use crate::config::{NamedProgram, under_home};
 use crate::devices::sha256_hex;
 use crate::env::Env;
@@ -68,8 +67,6 @@ pub(crate) fn of_the_store(err: bazhen_store::ProgramError) -> ProgramError {
 pub(crate) struct World {
     /// The user's home, which `~/` in a program's path is.
     pub(crate) home: PathBuf,
-    /// The config directory, where the user's rules for the approver are; none, and there are none.
-    pub(crate) config: Option<PathBuf>,
     /// The folder the copies are kept in.
     pub(crate) folder: PathBuf,
     pub(crate) uid: u32,
@@ -193,18 +190,6 @@ impl Programs {
     ) {
         let now = self.live.now();
         (now.programs.named.clone(), now.programs.problem.clone())
-    }
-
-    /// The path of the user's rules for the approver, whether or not they are there, under the user's
-    /// home as `~/`.
-    pub(crate) fn approver_file(&self) -> Option<String> {
-        let path = self.world.config.as_ref()?.join(approver::FILE);
-        let path = path.to_str()?;
-        let home = self.world.home.to_str().filter(|home| !home.is_empty());
-        let under = home
-            .and_then(|home| path.strip_prefix(home))
-            .and_then(|under| under.strip_prefix('/'));
-        Some(under.map_or_else(|| path.to_owned(), |under| format!("~/{under}")))
     }
 
     fn path_of(&self, file: &str) -> PathBuf {

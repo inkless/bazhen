@@ -2,9 +2,8 @@
 import { act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
-import { programRow, programsBody } from "../../subjects/programs.fixture.ts";
 import { fakeSubjects, refused } from "../../subjects/subjects.fixture.ts";
-import { Programs } from "./Programs.tsx";
+import { Approver as Part } from "./Approver.tsx";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -33,24 +32,19 @@ const needsBody = ({ on, by = "bazhen_rules", harness, problem }: Approver) => (
     unansweredAt: [],
     approverOn: on,
     approverBy: by,
+    approverFile: "~/.config/bazhen/prompts/approver.md",
     ...(harness === undefined ? {} : { approverHarness: harness }),
     ...(problem === undefined ? {} : { approverProblem: problem }),
   },
   lists: { open: [], closed: [] },
 });
 
-/**
- * Settings' programs over a daemon whose approver is as `is` says, which answers an action with
- * `answer`.
- */
+/** The approver's part of Settings over a daemon whose approver is as `is` says, which answers an action with `answer`. */
 async function open(is: Approver, { answer = (): unknown => ({}) } = {}) {
-  const programs = programsBody([programRow()]);
-  const fake = fakeSubjects(answer, ({ view }) => ({
-    body: view === "programs" ? programs : needsBody(is),
-  }));
+  const fake = fakeSubjects(answer, () => ({ body: needsBody(is) }));
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   roots.push(root);
-  act(() => root.render(createElement(fake.Provide, null, createElement(Programs))));
+  act(() => root.render(createElement(fake.Provide, null, createElement(Part))));
   await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
   const sub =
     fake.sent.flatMap((s) => (s.type === "open" && s.view === "needs_you" ? [s.sub] : [])).at(-1) ??
@@ -95,17 +89,14 @@ const OFF = ["off", false];
 const ON = ["on", false];
 
 describe("the approver in Settings", () => {
-  it("has its switch in a section of its own, over the programs", async () => {
+  it("has its switch in a section of its own", async () => {
     await open({ on: false });
     const sections = [...document.querySelectorAll("section")].map((section) => [
       section.querySelector("h2")?.textContent,
       section.contains(toggle()),
       [...section.querySelectorAll("button")].map((b) => b.getAttribute("aria-label")),
     ]);
-    expect(sections).toEqual([
-      ["Approver", true, ["Try, Claude Code, by Bazhen's rules"]],
-      ["Programs", false, ["Read and confirm, notify"]],
-    ]);
+    expect(sections).toEqual([["Approver", true, ["Try, Claude Code, by Bazhen's rules"]]]);
   });
 
   it("shows whether it is on, as that changes", async () => {

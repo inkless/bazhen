@@ -65,7 +65,13 @@ pub(crate) async fn put_on(
         launchers: setup.launchers,
         ..InForce::default()
     });
-    let own = Own::new(dir, dir.join("empty"), live, Arc::new(Commands::new(env)));
+    let own = Own::new(
+        dir,
+        dir,
+        dir.join("empty"),
+        live,
+        Arc::new(Commands::new(env)),
+    );
     switched(&shared.store, true).await;
     shared
         .clone()

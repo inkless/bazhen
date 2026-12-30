@@ -31,6 +31,8 @@ export interface ApproverState {
   readonly harness: NonNullable<NeedsYouFields["approverHarness"]>;
   /** Why the person's own rules can't be used, in the daemon's words. */
   readonly problem: string | null;
+  /** The file the person's own rules go in. */
+  readonly file: string;
 }
 
 /** What needs the person: the open rows the daemon shows, the closed ones asked for, and how many
@@ -67,6 +69,7 @@ const approverOf = (fields: NeedsYouFields): ApproverState => ({
   by: fields.approverBy ?? null,
   harness: fields.approverHarness ?? "claude-code",
   problem: fields.approverProblem ?? null,
+  file: fields.approverFile ?? "prompts/approver.md",
 });
 
 function needsYou(body: ViewBody, read: Read<NeedRow>, fields: Read<NeedsYouFields>): NeedsYou {

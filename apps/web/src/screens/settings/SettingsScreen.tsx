@@ -28,6 +28,7 @@ import { Devices } from "./Devices.tsx";
 import { OtherComputers } from "./OtherComputers.tsx";
 import { Plugins } from "./Plugins.tsx";
 import { Programs } from "./Programs.tsx";
+import { Approver } from "./Approver.tsx";
 import { PresetList } from "./PresetList.tsx";
 import { ProjectOrder } from "./ProjectOrder.tsx";
 import { SpendingPart } from "./SpendingPart.tsx";
@@ -79,6 +80,7 @@ export function SettingsScreen({ at, size }: SettingsScreenProps) {
             <PresetList read={presets} />
             <SpendingPart {...spending} />
             <Plugins isAsked={at === "plugins"} />
+            <Approver />
             <Programs />
             <OtherComputers />
             <Devices {...devices} />

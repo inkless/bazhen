@@ -661,6 +661,11 @@ pub struct NeedsYouFields {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(with = "String"))]
     pub approver_problem: Option<String>,
+    /// Where the user's rules are, or would be: `prompts/approver.md` in the config folder. Absent on
+    /// a daemon that has no approver.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "String"))]
+    pub approver_file: Option<String>,
     /// The folder on the daemon's computer whose files `/v1/files` serves, by which an app knows a
     /// whole path in it that an agent writes. Absent on a daemon that serves none.
     #[serde(default, skip_serializing_if = "Option::is_none")]

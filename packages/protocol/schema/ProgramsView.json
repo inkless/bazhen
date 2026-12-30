@@ -4,13 +4,6 @@
   "properties": {
     "fields": {
       "properties": {
-        "approverFile": {
-          "default": null,
-          "type": [
-            "string",
-            "null"
-          ]
-        },
         "problem": {
           "type": [
             "string",

@@ -812,7 +812,8 @@
         "unansweredAt": ["2026-12-14T09:10:00.000Z"],
         "approverOn": true,
         "approverBy": "bazhen_rules",
-        "approverHarness": "claude-code"
+        "approverHarness": "claude-code",
+        "approverFile": "~/.config/bazhen/prompts/approver.md"
       },
       "lists": {
         "open": [],
@@ -831,7 +832,8 @@
         "approverOn": true,
         "approverBy": "user_rules",
         "approverHarness": "codex",
-        "approverProblem": "prompts/approver.md can't be used: it is empty"
+        "approverProblem": "prompts/approver.md can't be used: it is empty",
+        "approverFile": "~/.config/bazhen/prompts/approver.md"
       },
       "lists": {
         "open": [],

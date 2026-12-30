@@ -30,7 +30,7 @@ use bazhen_protocol::text::whole;
 mod own;
 
 use own::Answered;
-pub(crate) use own::{FILE, Own};
+pub(crate) use own::Own;
 
 /// The most of an agent's last note the approver is given, in UTF-16 units.
 const NOTE_MAX: usize = 4096;

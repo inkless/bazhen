@@ -52,7 +52,6 @@ impl Fixture {
                 ..InForce::default()
             }),
             World {
-                config: Some(home.join("config")),
                 home,
                 folder: dir.path().join("programs"),
                 uid: rustix::process::getuid().as_raw(),

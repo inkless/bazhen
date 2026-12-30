@@ -18,8 +18,6 @@ export type { ProgramChangeRow, ProgramOffer, ProgramRow, TryApproverResponse };
 export interface Programs {
   /** Why the whole table can't be used; null when it can. */
   readonly problem: string | null;
-  /** Where the person's own rules for the approver go; null from a daemon that doesn't say. */
-  readonly approverFile: string | null;
   readonly programs: readonly ProgramRow[];
   /** The latest confirmations and stops, the newest first. */
   readonly changes: readonly ProgramChangeRow[];
@@ -39,7 +37,6 @@ export function usePrograms(): Async<Programs> {
   const select = useCallback(
     (body: ViewBody): Programs => ({
       problem: fields(body.fields)?.problem ?? null,
-      approverFile: fields(body.fields)?.approverFile ?? null,
       programs: (body.lists.programs ?? []).flatMap((raw) => row(raw) ?? []),
       changes: (body.lists.changes ?? []).flatMap((raw) => change(raw) ?? []),
     }),

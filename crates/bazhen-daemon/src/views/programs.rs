@@ -57,10 +57,7 @@ fn view(reads: Reads<'_>, programs: &Programs) -> Result<ProgramsView, BuildErro
         .map(change_row)
         .collect::<Result<_, _>>()?;
     Ok(ProgramsView {
-        fields: ProgramsFields {
-            problem,
-            approver_file: programs.approver_file(),
-        },
+        fields: ProgramsFields { problem },
         lists: ProgramsLists {
             programs: rows,
             changes,

@@ -389,6 +389,7 @@ pub(crate) fn needs_you(
     (view.fields.approver_by, view.fields.approver_problem) =
         crate::approver::shown(inputs.own.as_ref());
     view.fields.approver_harness = inputs.own.as_ref().map(|own| own.harness());
+    view.fields.approver_file = inputs.own.as_ref().and_then(|own| own.file());
     let served = inputs.files.as_deref().and_then(crate::files::Tree::folder);
     view.fields.files_folder = served.map(str::to_owned);
     body_of(&view)
