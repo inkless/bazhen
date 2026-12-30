@@ -276,7 +276,7 @@ export async function works(version: string): Promise<string> {
   need(said === `bazhen ${version}`, `It is ${said}, and the file is of ${version}`);
   const opened = await shell();
   const doctor = bazhen("doctor");
-  need(doctor.includes("\ninstalled by: the desktop app, in "), doctor);
+  need(doctor.includes("\ninstalled by: Bazhen itself, in "), doctor);
   // No runner has Codex, and a trial's own home has no systemd to keep terminals apart.
   const warns = doctor
     .split("\n")
