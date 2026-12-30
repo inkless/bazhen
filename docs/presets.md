@@ -8,9 +8,10 @@ bazhen agents launch claude-code --as reviewer
 bazhen presets  # lists them, and any file of yours that can't be used
 ```
 
-A preset limits nothing: any agent may do what any other may. Without one, an agent started from a shell
-gets only [what every agent is told](#what-every-agent-is-told). **Plain**, in the page's form, gives it no
-instructions from Bazhen at all. To read a preset's text, press **Read** beside it in Settings.
+A preset limits nothing: any agent may do what any other may. An agent started from a shell without one
+has **No preset**: it gets only [what every agent is told](#what-every-agent-is-told). **Plain**, in the
+page's form, gives it no instructions from Bazhen at all. An agent's Details say which it is. To read a
+preset's text, press **Read** beside it in Settings: its page says which file changes it.
 
 ## Write your own
 

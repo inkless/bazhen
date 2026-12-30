@@ -26,7 +26,7 @@ async function open(body: ViewBody, answer?: () => unknown, Drawn: FunctionCompo
   act(() => root.render(createElement(fake.Provide, null, createElement(Drawn))));
   await settle();
   const acted = () => fake.sent.flatMap((sent) => (sent.type === "act" ? [sent.path] : []));
-  const serve = (next: ViewBody) => act(() => fake.view(1, next));
+  const serve = (next: ViewBody) => act(() => fake.view(fake.subOf("config"), next));
   return { acted, serve };
 }
 
@@ -35,7 +35,8 @@ const press = async () => {
   act(() => button()?.click());
   await settle();
 };
-const READS = "Bazhen reads config.toml when it starts and when you press Reload.";
+const READS =
+  "/home/ada/.config/bazhen/config.toml holds the settings that aren't on this page. Bazhen reads it when it starts and when you press Reload. Every setting";
 /** What the section says past the line that is always there. */
 const said = () => {
   const [first, ...rest] = [...document.querySelectorAll("section p")].map((p) => p.textContent);

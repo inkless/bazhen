@@ -94,8 +94,8 @@ type StartedAsProps = Pick<AgentFactsProps["agent"], "id" | "preset" | "told">;
 
 /** What it was started as, which leads to the text it was given, once that is known to be one. */
 function StartedAs({ id, preset, told }: StartedAsProps) {
-  const name = presetName(preset);
   const answer = told.status === "ready" ? told.answer : undefined;
+  const name = presetName(preset, answer);
   const isNothing = answer?.kind === "nothing" && answer.worktree === undefined;
   if (told.status === "reading" || isNothing) {
     return (

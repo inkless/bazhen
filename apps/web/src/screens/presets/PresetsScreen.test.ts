@@ -21,6 +21,7 @@ interface Shown {
   readonly show?: TodaysPage;
   readonly size?: SizeClass;
   readonly texts?: () => unknown;
+  readonly presets?: unknown;
   readonly toForm?: () => void;
 }
 
@@ -28,9 +29,10 @@ interface Shown {
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
 
 /** The page of `show`, once the daemon answered. */
-async function open({ show, size = "large", texts = () => START_TEXTS, toForm }: Shown = {}) {
+async function open(shown: Shown = {}) {
+  const { show, size = "large", texts = () => START_TEXTS, presets = PRESETS, toForm } = shown;
   const answers: Record<string, () => unknown> = { "/v1/presets/texts": texts };
-  const page = mount((path) => answers[path]?.() ?? PRESETS, null);
+  const page = mount((path) => answers[path]?.() ?? presets, null);
   const screen = createElement(PresetsScreen, { show, size });
   page.render(createElement(StartFormContext, { value: toForm ?? null }, screen));
   await settle();
@@ -45,6 +47,8 @@ const folds = () =>
     fold.querySelector("summary")?.textContent,
     fold.open,
   ]);
+/** Where the file `name` is in the config folder. */
+const at = (name: string) => `/home/ada/.config/bazhen/${name}`;
 const preset = (key: string): TodaysPage => ({ of: "preset", key });
 const withReminders = (reminders: StartTextsResponse["reminders"]) => () => ({
   ...START_TEXTS,
@@ -68,6 +72,66 @@ describe("what agents start with", () => {
   it("says a preset that comes with Bazhen does", async () => {
     await open({ show: preset("lead") });
     expect(folds()[1]).toEqual(["Lead From Bazhen", true]);
+  });
+
+  it("names the file that changes each text, and whose it is", async () => {
+    const files = ["AGENTS.md", "reminders/shortened.md"];
+    const pages: TodaysPage[] = [
+      preset("lead"),
+      preset("release-writer"),
+      { of: "text" },
+      { of: "own" },
+      { of: "reminders" },
+    ];
+    const said = [];
+    for (const show of pages) {
+      await open({
+        show,
+        presets: presetsAnswer([LEAD, OWN], { files }),
+        texts: () => ({ ...START_TEXTS, own: "Never push to a main branch." }),
+      });
+      said.push(words(".starts-file"));
+      unmount();
+    }
+    const shipped = (name: string) =>
+      `This text is Bazhen's. A file of yours, ${at(name)}, takes its place.`;
+    expect(said).toEqual([
+      [`${shipped("presets/lead.md")} How to write one`],
+      [`Your file: ${at("presets/release-writer.md")}. How to write one`],
+      [
+        `${shipped("prompts/bazhen.md")} What you write in AGENTS.md is added after it instead. How to write one`,
+      ],
+      [`Your file: ${at("AGENTS.md")}. More in the docs`],
+      [shipped("reminders/nearly-full.md"), `Your file: ${at("reminders/shortened.md")}.`],
+    ]);
+  });
+
+  it("shows a person's own words for all, says where to write them, or why they can't be used", async () => {
+    const own = "Never push to a main branch.";
+    await open({
+      show: { of: "own" },
+      presets: presetsAnswer([LEAD], { files: ["AGENTS.md"] }),
+      texts: () => ({ ...START_TEXTS, own }),
+    });
+    const shown = words(".starts-told");
+    unmount();
+    await open({ show: { of: "own" } });
+    const none = [words(".starts-file"), words(".starts-told")];
+    unmount();
+    const problems = [{ file: "AGENTS.md", problem: "it isn't a regular file" }];
+    await open({ show: { of: "own" }, presets: presetsAnswer([LEAD], { problems }) });
+    expect([shown, none, words(".starts-file")]).toEqual([
+      [own],
+      [
+        [
+          "There are none yet. Write them in /home/ada/.config/bazhen/AGENTS.md, or ask an agent to. More in the docs",
+        ],
+        [],
+      ],
+      [
+        "Your file: /home/ada/.config/bazhen/AGENTS.md. Bazhen can't use it: it isn't a regular file. It says nothing. More in the docs",
+      ],
+    ]);
   });
 
   it("draws a text as the Markdown it is, with each part filled in marked where it goes", async () => {
@@ -104,7 +168,7 @@ describe("what agents start with", () => {
     expect([words("nav section"), words("nav [aria-current]"), words("h2.starts-title")]).toEqual([
       [
         "PresetsLeadRelease writer",
-        "For every presetShared textReminders",
+        "For every presetAll agentsBazhen's textReminders",
         "Bazhen's toolsFor Claude CodeFor Codex",
       ],
       ["Lead"],
@@ -133,7 +197,7 @@ describe("what agents start with", () => {
       [words("h1"), words("header a"), document.querySelectorAll("nav").length],
     ]).toEqual([
       [["What agents start with"], ["Settings"], 1],
-      [["Shared text"], ["What agents start with"], 0],
+      [["Bazhen's text"], ["What agents start with"], 0],
     ]);
   });
 
@@ -153,15 +217,21 @@ describe("what agents start with", () => {
     await open({ show: { of: "reminders" } });
     const sent = words(".starts-part");
     unmount();
-    await open({ show: { of: "reminders" }, texts });
+    await open({
+      show: { of: "reminders" },
+      texts,
+      presets: presetsAnswer([LEAD], {
+        files: ["reminders/nearly-full.md", "reminders/shortened.md"],
+      }),
+    });
     expect([sent, words(".starts-part")]).toEqual([
       [
-        "Nearly fullYour memory is nearly full. Write down where you are.",
-        "Once it was shortenedYour memory was shortened. Read your notes first.",
+        "Nearly fullThis text is Bazhen's. A file of yours, /home/ada/.config/bazhen/reminders/nearly-full.md, takes its place.Your memory is nearly full. Write down where you are.",
+        "Once it was shortenedThis text is Bazhen's. A file of yours, /home/ada/.config/bazhen/reminders/shortened.md, takes its place.Your memory was shortened. Read your notes first.",
       ],
       [
-        "Nearly fullOff: your file for it is blank.",
-        "Once it was shortenedNot sent, as your file can't be used: it is too long.",
+        "Nearly fullYour file: /home/ada/.config/bazhen/reminders/nearly-full.md.Off: your file for it is blank.",
+        "Once it was shortenedYour file: /home/ada/.config/bazhen/reminders/shortened.md.Not sent, as your file can't be used: it is too long.",
       ],
     ]);
   });

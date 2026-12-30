@@ -7,6 +7,7 @@ import {
   useConfigFile,
   useReloadConfig,
 } from "../../subjects/config.ts";
+import { DocsLink, FilePath } from "../presets/WhichFile.tsx";
 import { messageOf } from "./program-words.ts";
 
 /** What came of the last Reload here: whether the file was applied, or why it wasn't asked. */
@@ -77,7 +78,11 @@ export function ConfigFile({ ref }: { readonly ref?: Ref<HTMLElement> }) {
       <h2 ref={heading} id={`${id}-name`}>
         config.toml
       </h2>
-      <p>Bazhen reads config.toml when it starts and when you press Reload.</p>
+      <p>
+        <FilePath name="config.toml" /> holds the settings that aren&apos;t on this page. Bazhen
+        reads it when it starts and when you press Reload.{" "}
+        <DocsLink page="configuration.md">Every setting</DocsLink>
+      </p>
       {read !== null && (
         <div className="settings-actions">
           <Button

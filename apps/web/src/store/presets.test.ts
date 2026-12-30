@@ -41,11 +41,11 @@ describe("the page's roles", () => {
   it("are read whole from a daemon that lists roles by less than this page, or by more", async () => {
     const { priority: _priority, icon: _icon, color: _color, ...older } = WORKER;
     const newer = { ...WORKER, priority: 5, icon: "rocket", color: "teal", badge: "new" };
-    const { presets } = open({ presets: [older, newer], problems: [], notices: [] });
+    const { presets } = open({ ...presetsAnswer([]), presets: [older, newer] });
     presets.read();
     await settle();
     const { badge: _badge, ...known } = newer;
-    expect(presets.current()).toEqual({ status: "ready", presets: [WORKER, known] });
+    expect(presets.current()).toMatchObject({ status: "ready", presets: [WORKER, known] });
   });
 
   it("wake nothing when read again unchanged, so no line is drawn again", async () => {

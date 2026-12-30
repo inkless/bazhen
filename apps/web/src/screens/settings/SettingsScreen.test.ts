@@ -196,7 +196,7 @@ describe("the settings screen", () => {
   const ALL = [
     "Theme",
     "Projects",
-    "Presets",
+    "What agents are told",
     "Spending",
     "Plugins",
     "Approver",
@@ -266,7 +266,7 @@ describe("the settings screen", () => {
 
   it("is drawn with what it has after two seconds, or at once when Bazhen can't be reached", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
-    const without = ALL.filter((part) => part !== "Presets");
+    const without = ALL.filter((part) => part !== "What agents are told");
     await open({}, { reads: { "/v1/presets": never } });
     await act(() => vi.advanceTimersByTimeAsync(1_500));
     const waiting = parts();

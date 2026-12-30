@@ -22,19 +22,30 @@ const words = (selector: string) =>
   [...document.querySelectorAll(selector)].map((e) => e.textContent);
 
 describe("the presets in Settings", () => {
-  it("each lead to what they say, a person's own marked as theirs", async () => {
-    await open(() => presetsAnswer([LEAD, presetDefinition("mine", { source: "user" })]));
-    const ways = [...document.querySelectorAll("a")];
+  it("each lead to what they say, as do the words for all, a person's own marked as theirs", async () => {
+    const mine = presetDefinition("mine", { source: "user" });
+    await open(() => presetsAnswer([LEAD, mine], { files: ["AGENTS.md"] }));
+    const ways = [...document.querySelectorAll("li a")];
     expect([
       words("li .preset-list-words"),
       ways.map((way) => [way.getAttribute("aria-label"), way.getAttribute("href")]),
     ]).toEqual([
-      ["LeadWhat a lead does.", "MineYour fileWhat a mine does."],
+      [
+        "LeadWhat a lead does.",
+        "MineYour fileWhat a mine does.",
+        "All agentsYour fileYour own words for every agent but a Plain one.",
+      ],
       [
         ["Read Lead", "/presets/lead"],
         ["Read Mine", "/presets/mine"],
+        ["Read All agents", "/presets/all/own"],
       ],
     ]);
+  });
+
+  it("have the words for all in their list before there are any", async () => {
+    await open(() => presetsAnswer([LEAD]));
+    expect(words("li:last-child .preset-list-title")).toEqual(["All agents"]);
   });
 
   it("say why they can't be read", async () => {

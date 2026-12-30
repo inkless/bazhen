@@ -47,7 +47,9 @@ export const Changed = () => <Over told={TOLD.changed} />;
 export const ChangedCompact = () => <Over told={TOLD.changed} size="compact" />;
 
 /** Started with no preset. */
-export const Plain = () => <Over told={TOLD.plain} preset={null} />;
+export const NoPreset = () => <Over told={TOLD.plain} preset={null} />;
+
+export const Plain = () => <Over told={TOLD.nothing} preset={null} />;
 
 /** From before the parts of a text were kept. */
 export const Whole = () => <Over told={TOLD.whole} />;

@@ -17,6 +17,13 @@
   border-block-start: var(--stroke-hairline) solid var(--color-border);
 }
 
+/* As wide in a row without an icon, so that every title begins at the same place. */
+.preset-list-icon {
+  display: flex;
+  flex: none;
+  inline-size: var(--size-icon-sm);
+}
+
 .preset-list-words {
   display: flex;
   flex: 1;

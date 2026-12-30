@@ -126,8 +126,8 @@ export function AgentText({ id, size }: AgentTextProps) {
   const key = card === null ? null : presetOf(card);
   const preset = presets.find((one) => one.key === key);
   const label = card === null ? "Agent" : agentLabel(card, false);
-  const name = card === null ? "What it started with" : (preset?.title ?? presetName(key));
   const told = read.status === "ready" ? read.answer : undefined;
+  const name = card === null ? "What it started with" : (preset?.title ?? presetName(key, told));
   const hasToday = card !== null && told !== undefined && told.kind !== "nothing";
   const got = told && <Got told={told} name={name} preset={preset} />;
   return (
@@ -190,12 +190,21 @@ interface TodayProps {
 
 function Today({ texts, of: key, isGone, presets }: TodayProps) {
   if (isGone) return <p>Its preset is no longer there, so it has no text today.</p>;
+  const own = key === null && texts.read.status === "ready" && texts.read.answer.own !== "";
   return (
-    <TodaysText
-      texts={texts}
-      show={key === null ? { of: "text" } : { of: "preset", key }}
-      presets={presets}
-      missing="Its preset has another name now. Pick it in the list to see its text."
-    />
+    <>
+      <TodaysText
+        texts={texts}
+        show={key === null ? { of: "text" } : { of: "preset", key }}
+        presets={presets}
+        missing="Its preset has another name now. Pick it in the list to see its text."
+      />
+      {own && (
+        <section className="starts-opening">
+          <h3>All agents</h3>
+          <TodaysText texts={texts} show={{ of: "own" }} presets={presets} />
+        </section>
+      )}
+    </>
   );
 }
