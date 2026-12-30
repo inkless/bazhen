@@ -1,7 +1,8 @@
-import { useLayoutEffect, useRef } from "react";
-import { RouteLink } from "../../shell/router.tsx";
+import { useId, useLayoutEffect, useRef } from "react";
+import { RouteLink, useGoTo } from "../../shell/router.tsx";
 import type { FolderFile, FolderFiles, Read } from "../../subjects/task-files.ts";
 import { since } from "../fleet/line.ts";
+import { PinMark } from "../PinMark.tsx";
 import { PageSection } from "../tasks/PageSection.tsx";
 import { kindOf, sizeOf } from "./files.ts";
 import { fileRoute } from "./folder.ts";
@@ -46,16 +47,25 @@ export function FilesSection({ read, now, isSought = false }: FilesSectionProps)
 /** Said under a list that may not be whole. */
 export const MORE = "There may be more files than these.";
 
-export type FileRowProps = { file: FolderFile; now: number };
+export type FileRowProps = {
+  file: FolderFile;
+  now: number;
+  /** Unpins it; left out for one that isn't pinned. */
+  onUnpin?: (() => void) | undefined;
+};
 
-export function FileRow({ file, now }: FileRowProps) {
+export function FileRow({ file, now, onUnpin }: FileRowProps) {
+  const id = useId();
+  const goTo = useGoTo();
+  const to = fileRoute(file);
   const { path, bytes, modifiedAt } = file;
   return (
     <div className="task-row task-line">
       <FileKind path={path} />
-      <RouteLink to={fileRoute(file)} className="task-row-title">
+      <RouteLink to={to} className="task-row-title" describedBy={onUnpin && id}>
         {path}
       </RouteLink>
+      {onUnpin && <PinMark id={id} called={path} onOpen={() => goTo(to)} onUnpin={onUnpin} />}
       <span className="task-age">{`${sizeOf(bytes)} · ${since(modifiedAt, now)}`}</span>
     </div>
   );

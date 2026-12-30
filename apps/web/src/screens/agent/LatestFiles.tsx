@@ -1,5 +1,12 @@
+import { usePinFile } from "../../shell/pin-file.ts";
 import { LATEST, newest, opensAt } from "../../subjects/notebook.ts";
-import { type Folder, type FolderFiles, isDrawable, type Read } from "../../subjects/task-files.ts";
+import {
+  type Folder,
+  type FolderFile,
+  type FolderFiles,
+  isDrawable,
+  type Read,
+} from "../../subjects/task-files.ts";
 import { FolderLink } from "../notebook/FolderLink.tsx";
 import { FileRow } from "../task-files/FilesSection.tsx";
 import { PageSection, type PageSectionProps } from "../tasks/PageSection.tsx";
@@ -10,18 +17,27 @@ import "./agent-task.css";
 export type LatestFilesProps = Required<Pick<PageSectionProps, "title" | "level">> & {
   folder: Folder;
   read: Read<FolderFiles>;
+  /** Reads the folder again, as once one of its files was unpinned. */
+  readAgain: () => void;
   now: number;
 };
 
 /**
- * The files of a folder written to last, the newest first, and the way to all of them, in the notebook;
- * nothing where there are none.
+ * The files of a folder that are pinned, then those of the rest written to last, the newest first, and the
+ * way to all of them, in the notebook; nothing where there are none.
  */
-export function LatestFiles({ title, level, folder, read, now }: LatestFilesProps) {
+export function LatestFiles({ title, level, folder, read, readAgain, now }: LatestFilesProps) {
+  const pin = usePinFile(readAgain);
   if (!isDrawable(read)) return null;
-  const { files = [], more = false } = read.data ?? {};
+  const { files = [], more = false, pinned = [] } = read.data ?? {};
   if (read.status !== "failed" && files.length === 0) return null;
-  const latest = newest(files, now).slice(0, LATEST);
+  const isPinned = ({ address }: FolderFile) => pinned.includes(address);
+  const latest = [
+    ...pinned.flatMap((address) => files.find((file) => file.address === address) ?? []),
+    ...newest(files, now)
+      .filter((file) => !isPinned(file))
+      .slice(0, LATEST),
+  ];
   const first = opensAt(files, now);
   const isLong = more || files.length > latest.length;
   return (
@@ -46,7 +62,11 @@ export function LatestFiles({ title, level, folder, read, now }: LatestFilesProp
         <ul className="task-rows">
           {latest.map((file) => (
             <li key={file.path}>
-              <FileRow file={file} now={now} />
+              <FileRow
+                file={file}
+                now={now}
+                onUnpin={isPinned(file) ? () => pin(file, false) : undefined}
+              />
             </li>
           ))}
         </ul>

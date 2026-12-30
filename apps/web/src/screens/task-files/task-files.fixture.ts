@@ -27,6 +27,24 @@ export const holding =
     return asked === undefined ? taken(path) : texts[asked.path];
   };
 
+/**
+ * Answers as `holding`, those of `files` at `paths` pinned until one is unpinned, which none is then;
+ * that is refused where `whyNot` says so.
+ */
+export function pinning(files: readonly FolderFile[], paths: readonly string[], whyNot?: string) {
+  let pinned = paths.map((path) => fileAt(path).address);
+  return (path: string) => {
+    if (path.endsWith("/files")) return { files, more: false, pinned };
+    if (path !== "/v1/notebook-pins") return holding(files)(path);
+    if (whyNot !== undefined) {
+      const problem = { code: "internal", message: whyNot };
+      return Promise.reject(Object.assign(new Error(whyNot), { problem }));
+    }
+    pinned = [];
+    return { pinned: false };
+  };
+}
+
 /** Answers what folder an agent keeps its own notes in with `folder`, and all else as `holding` does. */
 export const keepingNotes =
   (folder: string | null, files: readonly FolderFile[], more = false) =>

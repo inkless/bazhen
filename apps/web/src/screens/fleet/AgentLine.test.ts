@@ -44,7 +44,7 @@ function pinPressed(pointerType: string) {
   const [onOpen, onUnpin] = [vi.fn<(id: string) => void>(), vi.fn<(line: FleetLine) => void>()];
   const line = fleetLine("a", { name: "lark-3", pinned: true });
   act(() => root.render(createElement(AgentLine, { line, delta: "12s", onOpen, onUnpin })));
-  const pin = container.querySelector(".agent-line-unpin button");
+  const pin = container.querySelector(".pin-mark-unpin button");
   const init = { bubbles: true, pointerId: 1, pointerType, width: 1, height: 1, button: 0 };
   act(() => {
     pin?.dispatchEvent(new PointerEvent("pointerdown", init));

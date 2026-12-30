@@ -166,7 +166,7 @@ function Panel({ agent, tasks: { held, last }, own: ownFolder, size, now, gone }
     />
   );
   const ownFiles = (title: string) => (
-    <OwnFiles title={title} folder={folder} read={files} now={clock} />
+    <OwnFiles title={title} folder={folder} read={files} readAgain={listAgain} now={clock} />
   );
   if (shown === null) {
     if (!isDrawn) return <Skeleton label={LOADING} />;

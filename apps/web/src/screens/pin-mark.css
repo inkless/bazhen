@@ -1,0 +1,43 @@
+.pin-mark {
+  display: inline-flex;
+  flex: none;
+  color: var(--color-text-muted);
+}
+
+/* With a mouse the pin is a button, over what opens its line. It is larger than its picture
+   but takes no more room, so the line is as it is without it. */
+.pin-mark:has(+ .pin-mark-unpin) {
+  display: none;
+}
+
+.pin-mark-unpin {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  margin: calc((var(--size-icon-sm) - var(--size-control-sm)) / 2);
+}
+
+.pin-mark-unpin > .button {
+  color: var(--color-text-muted);
+}
+
+.pin-mark-unpin > .button[data-hovered] {
+  border-color: var(--color-border);
+  background: var(--color-surface-rail);
+  color: var(--color-text);
+}
+
+.pin-mark-unpin .icon {
+  width: var(--size-icon-sm);
+  height: var(--size-icon-sm);
+}
+
+@media (pointer: coarse) {
+  .pin-mark:has(+ .pin-mark-unpin) {
+    display: inline-flex;
+  }
+
+  .pin-mark-unpin {
+    display: none;
+  }
+}

@@ -822,6 +822,13 @@ of them stays a line, as many are written with no thought of Markdown.
 are listed apart. They open in the same reader, in Details' own place, which leads to the page each has in
 the notebook, and Back there to the agent with the file still open.
 
+**Files pinned.** Details list the five files of a folder written to last, over them those the person
+pinned (`screens/agent/LatestFiles.tsx`), so one read all day stays there. The daemon keeps the pins, each by its
+file's path in the notebook (`POST /v1/notebook-pins`), for the person and no agent, and each list of a
+folder's files names those pinned in it, so every device has them with the list. One that is gone is in no
+list, and is pinned still once it is written again. A pin follows its task's folder, but no file that is
+renamed. It is the same pin as on an agent's line (`screens/PinMark.tsx`).
+
 **A file open beside a terminal.** The address names the file, by its whole path in the notebook as an
 agent's task and the agent each have a folder, so a reload, a link and the browser's Back show the same
 (`screens/agent/FilesInPlace.tsx`). It says what is seen: coming to it opens Details, and hiding them, or

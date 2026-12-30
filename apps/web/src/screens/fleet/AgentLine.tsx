@@ -1,13 +1,11 @@
 import type { PresetDefinition } from "@bazhen/protocol/web";
-import { IconButton } from "@bazhen/web-ui/Button.tsx";
-import { Icon } from "@bazhen/web-ui/Icon.tsx";
 import { Lamp } from "@bazhen/web-ui/Lamp.tsx";
 import { Meter } from "@bazhen/web-ui/Meter.tsx";
 import { LAMP_TONES } from "@bazhen/web-ui/tone.ts";
-import { Tooltip } from "@bazhen/web-ui/Tooltip.tsx";
 import { memo, useId } from "react";
 import { saidAgent } from "../../subjects/agent-name.tsx";
 import { RemoteTag } from "../../subjects/RemoteTag.tsx";
+import { PinMark } from "../PinMark.tsx";
 import { type FleetLine, contextTone, ended, lampOf, presetNameOf } from "./line.ts";
 import { PresetIcon } from "./PresetIcon.tsx";
 
@@ -106,26 +104,12 @@ export const AgentLine = memo(function AgentLine({
           {line.remote && <RemoteTag id={`${id}-remote`} />}
         </span>
         {line.pinned && (
-          <span className="agent-line-pin" id={`${id}-pinned`}>
-            <Icon name="pin" size="sm" label="Pinned" />
-          </span>
-        )}
-        {line.pinned && onUnpin !== undefined && (
-          <span className="agent-line-unpin">
-            <Tooltip text={`Unpin ${line.label}`}>
-              <IconButton
-                size="sm"
-                icon="pin"
-                aria-label={`Unpin ${line.label}`}
-                excludeFromTabOrder
-                preventFocusOnPress
-                onPress={({ pointerType }) => {
-                  if (pointerType === "touch") onOpen?.(line.id);
-                  else onUnpin(line);
-                }}
-              />
-            </Tooltip>
-          </span>
+          <PinMark
+            id={`${id}-pinned`}
+            called={line.label}
+            onOpen={() => onOpen?.(line.id)}
+            onUnpin={onUnpin && (() => onUnpin(line))}
+          />
         )}
         <span className="agent-line-delta">{delta}</span>
       </span>

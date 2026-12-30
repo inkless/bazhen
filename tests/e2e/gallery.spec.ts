@@ -1740,7 +1740,7 @@ for (const input of ["fine", "coarse"]) {
         };
         const rows = [
           [".agent-line-head", ".agent-line-title, .agent-line-who > span > span > span, .remote-tag",
-            ".agent-line-delta", ".lamp, .preset-icon, .agent-line-pin, .agent-line-unpin .icon"],
+            ".agent-line-delta", ".lamp, .preset-icon, .pin-mark, .pin-mark-unpin .icon"],
           [".agent-line-foot", ".agent-line-word, .agent-line-left, .agent-line-model, .meter-figure",
             null, ".meter-track"],
           [".shell-line", ".shell-line-open, .shell-line-age", null, ".lamp"],
