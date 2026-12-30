@@ -3,7 +3,10 @@
   block-size: 100%;
 }
 
+/* A phone has Details among the terminal's tabs, whose theme may not be the page's: what is on here
+   takes the page's. */
 .agent-file {
+  --selection-ground: var(--color-surface-selected);
   display: flex;
   flex-direction: column;
   block-size: 100%;
@@ -30,6 +33,17 @@
 .agent-file .reader-title h1 {
   font: var(--typography-title);
   letter-spacing: var(--typography-title-letter-spacing);
+}
+
+/* In a narrow head whose file it is isn't said, and all is closer, so Pin takes no line of its own. */
+@container (width < 840px) {
+  .agent-file .reader-place {
+    display: none;
+  }
+
+  .agent-file .reader-head {
+    column-gap: var(--space-8);
+  }
 }
 
 /* Over the file list's button, whose click area is the whole title. */

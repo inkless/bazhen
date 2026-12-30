@@ -38,6 +38,12 @@
     },
     "more": {
       "type": "boolean"
+    },
+    "pinned": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
     }
   },
   "required": [

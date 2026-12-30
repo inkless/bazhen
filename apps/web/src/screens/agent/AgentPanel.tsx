@@ -105,7 +105,7 @@ function Panel({ agent, tasks: { held, last }, own: ownFolder, size, now, gone }
   const { notes, set } = useNotesFolder(card.id);
   const setNotes = useSetNotes(agentLabel(card, false), set, listAgain);
   const isEmpty = files.status === "ready" && files.data.files.length === 0 && !files.data.more;
-  const own = { folder, name: agentLabel(card, false), files };
+  const own = { folder, name: agentLabel(card, false), files, readAgain: listAgain };
   const newest = held.at(-1);
   const shown = newest ?? last;
   /** The task Details opened with: they are drawn already when it is given another. */
@@ -166,7 +166,7 @@ function Panel({ agent, tasks: { held, last }, own: ownFolder, size, now, gone }
     />
   );
   const ownFiles = (title: string) => (
-    <OwnFiles title={title} folder={folder} read={files} now={clock} />
+    <OwnFiles title={title} folder={folder} read={files} readAgain={listAgain} now={clock} />
   );
   if (shown === null) {
     if (!isDrawn) return <Skeleton label={LOADING} />;

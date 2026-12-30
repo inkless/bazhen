@@ -10,6 +10,7 @@ import {
   holding,
   keepingNotes,
   notesOnceSet,
+  pinning,
   shelving,
 } from "../task-files/task-files.fixture.ts";
 import { press as pressed, refusing, settle } from "../tasks/forms.fixture.ts";
@@ -40,6 +41,10 @@ afterEach(() => {
 });
 
 type Page = ReturnType<typeof mount>;
+
+/** Each action asked of the daemon: its path, and what it says. */
+const actsOf = ({ sent }: Page["fake"]) =>
+  sent.flatMap((s) => (s.type === "act" ? [[s.path, s.body]] : []));
 
 /** The first subscription `page` opened for `view`. */
 const subOf = ({ fake }: Page, view: string) =>
@@ -174,6 +179,24 @@ const SIX = ["d.md", "a.md", "c.md", "b.html", "f.md", "e.md"].map((path, i) =>
   fileAt(path, { modifiedAt: ago(3600 * (i + 1)) }),
 );
 
+/** `SIX`, and two written to before them. */
+const EIGHT = [
+  ...SIX,
+  ...["g.md", "status.html"].map((path, i) => fileAt(path, { modifiedAt: ago(3600 * (i + 7)) })),
+];
+
+/** Presses the pin of the file at `path` with a mouse, or a finger. */
+async function pressPin(path: string, pointerType = "mouse") {
+  const pin = document.querySelector(`button[aria-label="Unpin ${path}"]`);
+  const init = { bubbles: true, pointerId: 1, pointerType, width: 1, height: 1, button: 0 };
+  act(() => {
+    pin?.dispatchEvent(new PointerEvent("pointerdown", init));
+    pin?.dispatchEvent(new PointerEvent("pointerup", init));
+    pin?.dispatchEvent(new PointerEvent("click", { ...init, detail: 1 }));
+  });
+  await settle();
+}
+
 /** The file marked in the list over an open one, in a popover and in a sheet, in a window of `size`. */
 async function listedIn(size: SizeClass) {
   const takeRoom = treeRoom();
@@ -254,6 +277,76 @@ describe("AgentPanel", () => {
       [["FilesAll 7 files"], ["d.md", "a.md", "c.md", "b.html", "f.md"]],
       "/notebook/tasks/LK-214/d.md",
       null,
+    ]);
+  });
+
+  it("lists the files pinned first, in the order they were pinned, then the five written to last of the rest", async () => {
+    const { texts, element } = await withFiles(pinning(EIGHT, ["status.html", "a.md"]));
+    const marked = [...element.querySelectorAll('.task-row:has([aria-label="Pinned"]) a')];
+    expect([texts(".task-row-title"), marked.map((link) => link.textContent)]).toEqual([
+      ["status.html", "a.md", "d.md", "c.md", "b.html", "f.md", "e.md"],
+      ["status.html", "a.md"],
+    ]);
+    expect(texts(".task-part-head")).toEqual(["FilesAll 8 files"]);
+  });
+
+  it("unpins the file whose pin is pressed, and opens none", async () => {
+    const { texts, fake } = await withFiles(pinning(EIGHT, ["status.html"]));
+    await pressPin("status.html");
+    expect([actsOf(fake), texts(".task-row-title"), window.location.pathname]).toEqual([
+      [["/v1/notebook-pins", { address: fileAt("status.html").address, pinned: false }]],
+      ["d.md", "a.md", "c.md", "b.html", "f.md"],
+      "/",
+    ]);
+  });
+
+  it("opens a pinned file at a finger's press of its pin, as beside it", async () => {
+    const { texts } = await withFiles(pinning(EIGHT, ["status.html"]));
+    await pressPin("status.html", "touch");
+    expect([texts(".reader-title .reader-name"), window.location.pathname]).toEqual([
+      ["status.html"],
+      `${PAGE}/files/tasks/LK-214/status.html`,
+    ]);
+  });
+
+  it("unpins the open file by a button, and pins it again by the same one, which says whether it is", async () => {
+    const page = await withFiles(pinning(EIGHT, ["status.html"]));
+    await page.follow("status.html");
+    const button = () => page.element.querySelector('[aria-label="Pin status.html"]');
+    const seen = [button()?.getAttribute("aria-pressed")];
+    for (const _ of ["unpinned", "pinned"]) {
+      act(() => void button()?.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+      await settle();
+      seen.push(button()?.getAttribute("aria-pressed"));
+    }
+    const { address } = fileAt("status.html");
+    const acts = actsOf(page.fake).filter(([path]) => path === "/v1/notebook-pins");
+    expect([seen, acts]).toEqual([
+      ["true", "false", "true"],
+      [
+        ["/v1/notebook-pins", { address, pinned: false }],
+        ["/v1/notebook-pins", { address, pinned: true }],
+      ],
+    ]);
+  });
+
+  it("leaves a web page's text to the notebook, for the room its button took", async () => {
+    const page = await withFiles(holding(EIGHT, { "b.html": "<p>Fine</p>" }));
+    await page.follow("b.html");
+    await vi.waitFor(async () => {
+      await settle();
+      expect(page.element.querySelector("iframe")).not.toBeNull();
+    });
+    expect(page.texts(".reader-head > button").filter((name) => name !== "")).toEqual([]);
+  });
+
+  it("says why a file couldn't be unpinned, and lists it as it was", async () => {
+    const { texts } = await withFiles(pinning(EIGHT, ["status.html"], "The store is shut."));
+    await pressPin("status.html");
+    const said = [...document.querySelectorAll(".toast")].map((toast) => toast.textContent);
+    expect([said, texts(".task-row-title")[0]]).toEqual([
+      [expect.stringMatching(/^Unpin didn't go through for status\.html\..*The store is shut\./)],
+      "status.html",
     ]);
   });
 

@@ -8,7 +8,7 @@ import type { FolderFile } from "../../subjects/task-files.ts";
 import { wireId } from "../../subjects/subjects.fixture.ts";
 import { NOW, ago, fleetBody, wireAgent } from "../fleet/fleet.fixture.ts";
 import { mounted } from "../needs-you/needs.fixture.ts";
-import { fileAt, holding } from "../task-files/task-files.fixture.ts";
+import { fileAt, holding, pinning } from "../task-files/task-files.fixture.ts";
 import { settle } from "../tasks/forms.fixture.ts";
 import { sized } from "../tasks/sizes.fixture.ts";
 import {
@@ -43,6 +43,8 @@ const PLAN = `${AGENT}/files/tasks/LK-214/plan.md`;
 type Over = NonNullable<Parameters<typeof readTask>[0]>;
 
 type Around = {
+  /** What answers each read, in place of `files`, `texts` and `more`. */
+  answer?: (path: string) => unknown;
   files?: readonly FolderFile[];
   texts?: Readonly<Record<string, string>>;
   more?: boolean;
@@ -54,7 +56,7 @@ type Around = {
 /** The task as `over` makes it, over a line of the agent's own, once all of it is read. */
 async function inShort(over: Over = {}, around: Around = {}) {
   const { files = [], texts, more, isOn = true, isRead = true } = around;
-  const page = mount(holding(files, texts, more));
+  const page = mount(around.answer ?? holding(files, texts, more));
   const below = createElement("p", { className: "below" }, "The agent");
   const frame = framed();
   const details = createElement(
@@ -105,6 +107,19 @@ describe("AgentTask", () => {
     const { texted, links } = await inShort({}, { files: SIX });
     expect(texted(".task-line .task-row-title")).toEqual(["b.md", "d.md", "a.md", "f.md", "e.md"]);
     expect(links(".task-part-head")).toEqual([["All 6 files", "/notebook/tasks/LK-214/b.md"]]);
+  });
+
+  it("lists the task's pinned files over the five written to last", async () => {
+    const files = [...SIX, hour("plan.md", 9)];
+    const { texted } = await inShort({}, { answer: pinning(files, ["plan.md"]) });
+    expect(texted(".task-line .task-row-title")).toEqual([
+      "plan.md",
+      "b.md",
+      "d.md",
+      "a.md",
+      "f.md",
+      "e.md",
+    ]);
   });
 
   it("counts files that are all listed, and doesn't count a list that may not be whole", async () => {

@@ -109,7 +109,7 @@ const pin = (id: string, over: Partial<FleetRow> = {}) => fleetLine(id, { ...ove
 
 /** The pin's button on the line of agent `id`. */
 const pinOf = (container: HTMLElement, id: string) =>
-  container.querySelector<HTMLElement>(`[data-agent="${id}"] .agent-line-unpin button`);
+  container.querySelector<HTMLElement>(`[data-agent="${id}"] .pin-mark-unpin button`);
 
 describe("FleetList", () => {
   it("heads its project's agents with its name and how many there are, in the daemon's order", () => {

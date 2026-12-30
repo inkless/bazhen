@@ -1,8 +1,8 @@
 #![no_main]
 
 use bazhen_work::fuzzed::{
-    answered, answering, asked, checked, keeping_notes, linking, note_reopening, opening, starting,
-    waiting_for,
+    answered, answering, asked, checked, keeping_notes, linking, note_reopening, opening, pinning,
+    starting, waiting_for,
 };
 use bazhen_work::{
     LINK_ADDRESS_MAX_CHARS, LINK_LABELS_MAX, LINK_WORDS_MAX_CHARS, NOTEBOOK_ADDRESS_MAX_CHARS,
@@ -15,7 +15,7 @@ use libfuzzer_sys::fuzz_target;
 // caller. As one that starts an agent on a task, a folder taken names one; as one that opens a task again, a note taken is trimmed and says something;
 // as one that says what a task waits for, it names each once and no more than a task may; as one
 // that links a task, its address is one line of ASCII, and what is said of it is trimmed and says
-// something. As one that says a page of the notebook was opened, its key and its address are no longer
+// something. As one that says a page of the notebook was opened, or pins one, its key and its address are no longer
 // than each may be. As one that answers a page, each of its answers says something, and none is also
 // said to be open. As one that sets the folder of an agent's own notes, the folder is trimmed, no
 // longer than it may be, and of text a terminal may show. As the rest of a line the links script prints, what it says of its address holds to the
@@ -50,7 +50,7 @@ fuzz_target!(|bytes: &[u8]| {
         assert!(address.bytes().all(|b| b.is_ascii_graphic()));
         holds(&said);
     }
-    if let Some((key, address)) = opening(bytes) {
+    for (key, address) in opening(bytes).into_iter().chain(pinning(bytes)) {
         assert!((1..=200).contains(&key.chars().count()));
         assert!((1..=NOTEBOOK_ADDRESS_MAX_CHARS).contains(&address.chars().count()));
     }

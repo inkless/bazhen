@@ -7,6 +7,7 @@ mod agents_fixture;
 pub(crate) mod asked_pages;
 pub(crate) mod notes_folders;
 pub(crate) mod opened;
+pub(crate) mod pins;
 pub(crate) mod projects;
 pub(crate) mod short_ids;
 pub(crate) mod task_events;

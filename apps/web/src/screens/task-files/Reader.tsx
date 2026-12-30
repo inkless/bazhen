@@ -305,7 +305,7 @@ export function Reader(props: ReaderProps) {
           )}
         </div>
         {headings.length > 0 && <OutlineButton size={size} headings={headings} onHeading={goTo} />}
-        {(frame !== undefined || isAsText) && !isPageOnly && (
+        {beside.page !== null && (frame !== undefined || isAsText) && !isPageOnly && (
           <Button onPress={() => setAsText(isAsText ? null : place)}>
             {isAsText ? "Show as a page" : "Show as text"}
           </Button>

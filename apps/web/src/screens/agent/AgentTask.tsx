@@ -8,12 +8,7 @@ import type { SizeClass } from "../../shell/Shell.tsx";
 import { useAgentNames } from "../../subjects/agent-names.ts";
 import { type HeldTask, useFleet } from "../../subjects/fleet.ts";
 import { useTask } from "../../subjects/task.ts";
-import {
-  type FolderFiles,
-  isDrawable,
-  type Read,
-  useFolderFiles,
-} from "../../subjects/task-files.ts";
+import { type FolderFiles, isDrawable, type Read, useFolder } from "../../subjects/task-files.ts";
 import { taskName } from "../../subjects/tasks.ts";
 import { useTogether } from "../live.ts";
 import { PageSection } from "../tasks/PageSection.tsx";
@@ -77,7 +72,7 @@ export function AgentTask({
 }: AgentTaskProps) {
   const { taskId, shortId, title } = held;
   const live = useTask(taskId);
-  const files = useFolderFiles({ of: "task", id: taskId });
+  const { files, readAgain } = useFolder({ of: "task", id: taskId });
   const fleet = useFleet();
   const isRead =
     live.status !== "loading" && isDrawable(files) && (own === undefined || isDrawable(own.files));
@@ -91,7 +86,12 @@ export function AgentTask({
     fleet.status === "loading"
       ? undefined
       : fleet.data && new Map(fleet.data.agents.map((agent) => [agent.id, agent]));
-  const folder = { folder: { of: "task", id }, name: taskName({ shortId, title }), files } as const;
+  const folder = {
+    folder: { of: "task", id },
+    name: taskName({ shortId, title }),
+    files,
+    readAgain,
+  } as const;
   return (
     <FilesInPlace
       agentId={agentId}
@@ -104,6 +104,7 @@ export function AgentTask({
         to={{ name: "task", id }}
         task={task}
         files={files}
+        readAgain={readAgain}
         fleet={listed}
         isOn={isOn}
         now={now}
@@ -127,6 +128,7 @@ type InShortProps = {
   /** Left out while it can't be read. */
   task: ReadTask | undefined;
   files: Read<FolderFiles>;
+  readAgain: () => void;
   fleet: Known["fleet"];
   isOn: boolean;
   now: number;
@@ -136,7 +138,17 @@ type InShortProps = {
 
 type PartsProps = Omit<InShortProps, "held" | "task"> & { task: ReadTask };
 
-function TaskInShort({ held, to, task, files, fleet, isOn, now, children }: InShortProps) {
+function TaskInShort({
+  held,
+  to,
+  task,
+  files,
+  readAgain,
+  fleet,
+  isOn,
+  now,
+  children,
+}: InShortProps) {
   const id = useId();
   const { shortId, title } = task?.card ?? held;
   const chip = task && chipOf(task.card);
@@ -167,7 +179,15 @@ function TaskInShort({ held, to, task, files, fleet, isOn, now, children }: InSh
           {children}
         </>
       ) : (
-        <Parts task={task} to={to} files={files} fleet={fleet} isOn={isOn} now={now}>
+        <Parts
+          task={task}
+          to={to}
+          files={files}
+          readAgain={readAgain}
+          fleet={fleet}
+          isOn={isOn}
+          now={now}
+        >
           {header}
           {children}
         </Parts>
@@ -177,7 +197,7 @@ function TaskInShort({ held, to, task, files, fleet, isOn, now, children }: InSh
 }
 
 /** What the task has, once it is read, around `children`. */
-function Parts({ task, to, files, fleet, isOn, now, children }: PartsProps) {
+function Parts({ task, to, files, readAgain, fleet, isOn, now, children }: PartsProps) {
   const live = useAgentNames(agentsIn(task));
   const agents = { fleet, names: live.status === "loading" ? undefined : live.data };
   return (
@@ -193,6 +213,7 @@ function Parts({ task, to, files, fleet, isOn, now, children }: PartsProps) {
         level={4}
         folder={{ of: "task", id: to.id }}
         read={files}
+        readAgain={readAgain}
         now={now}
       />
       <Notes task={task} to={to} agents={agents} now={now} />

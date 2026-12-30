@@ -421,6 +421,33 @@ fn keeps_what_the_human_opened_last_over_a_restart_and_for_them_alone() {
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn keeps_a_file_pinned_over_a_restart_and_by_the_human_s_word_alone() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let (mut daemon, _root) = serving(0o755).unwrap();
+    let given = daemon.started("task", "claude-code", "worker").unwrap();
+    let shown = get(&daemon, &format!("/v1/tasks/{}", given.task)).unwrap();
+    let folder = PathBuf::from(shown.json::<TaskDetail>().unwrap().folder.unwrap());
+    for name in ["plan.md", "status.html"] {
+        fs::write(folder.join(name), name).unwrap();
+    }
+    let path = format!("/v1/tasks/{}/files", given.task);
+    let list = |daemon: &Daemon| -> FolderFiles { get(daemon, &path).unwrap().json().unwrap() };
+    let page = list(&daemon).files.pop().unwrap().address;
+    let said = |pinned: bool| serde_json::json!({ "idempotencyKey": "k", "address": page, "pinned": pinned });
+    let pins = "/v1/notebook-pins";
+    let by_human = daemon.call("POST", pins, Some(&said(true))).unwrap().status;
+    let token = daemon.token_of(given.id()).unwrap();
+    let as_agent = [("bazhen-agent-token", token.as_str())];
+    let by_agent = daemon.call_with("POST", pins, &as_agent, Some(&said(false)));
+    daemon.crash().unwrap();
+    daemon.restart().unwrap();
+    assert!(page.ends_with("/status.html"), "{page}");
+    assert_eq!((by_human, by_agent.unwrap().status), (200, 403));
+    assert_eq!(list(&daemon).pinned, std::slice::from_ref(&page));
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn takes_what_the_human_decides_on_a_page_to_its_agent_and_no_agent_s_word_for_theirs() {
     bazhen_test_signal::require_sandbox().unwrap();
     let model = FakeAnthropic::start().unwrap();

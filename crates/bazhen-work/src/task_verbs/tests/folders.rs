@@ -320,7 +320,7 @@ fn lists_a_task_s_files_to_the_human_alone_the_plan_first_and_none_before_it_has
 }
 
 /// A preset whose agents each keep notes in a folder of their own.
-const SCRIBE: &str = "---\ntitle: Scribe\nnotesFolder: notes/{{name}}\n---\nWrite it.\n";
+pub(super) const SCRIBE: &str = "---\ntitle: Scribe\nnotesFolder: notes/{{name}}\n---\nWrite it.\n";
 
 /// Names `agent` `name`, as the human renames one.
 fn rename(f: &Fixture, agent: &str, name: &str) {

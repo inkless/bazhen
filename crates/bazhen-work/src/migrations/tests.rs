@@ -946,3 +946,8 @@ fn upgrades_through_the_folders_set_on_agents() {
 fn upgrades_through_the_questions_about_pages() {
     upgrades_through("2026-12-29-asked-pages");
 }
+
+#[test]
+fn upgrades_through_the_files_pinned() {
+    upgrades_through("2026-12-29-notebook-pinned");
+}

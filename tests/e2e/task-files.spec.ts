@@ -1,5 +1,5 @@
 import { once } from "node:events";
-import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { dirname, join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
@@ -389,6 +389,48 @@ for (const { on, viewport } of [
   });
 }
 
+test("keeps a pinned file in an agent's Details over newer ones, also once it is written again, until its pin is clicked", async ({
+  page,
+}) => {
+  const status = { "status.html": "<h1>Where it stands</h1>" };
+  const { agentId, title, folder, finish } = await taskWith(page, status);
+  const statusFile = join(folder, "status.html");
+  const longAgo = Date.now() / 1000 - 3600;
+  utimesSync(statusFile, longAgo, longAgo);
+  await page.goto(appPage(`/agents/${agentId}`));
+  const details = page.getByRole("complementary", { name: "Details" });
+  const listed = details
+    .getByRole("region", { name: title })
+    .getByRole("region", { name: "Files" });
+  const files = listed.getByRole("link", { name: /\.(md|html)$/ });
+  await files.click();
+  const pin = details.getByRole("button", { name: "Pin status.html" });
+  await expect(pin).toHaveAttribute("aria-pressed", "false");
+  await expect(pin.locator(".icon")).toHaveCSS("fill", "none");
+  await pin.click();
+  await expect(pin).toHaveAttribute("aria-pressed", "true");
+  await expect(pin.locator(".icon")).not.toHaveCSS("fill", "none");
+  await details.getByRole("link", { name: "Back" }).click();
+
+  const newer = ["a.md", "b.md", "c.md", "d.md", "e.md"];
+  write(folder, Object.fromEntries(newer.map((name) => [name, name])));
+  const newest = newer.toReversed();
+  await page.reload();
+  await expect(files).toHaveText(["status.html", ...newest]);
+  rmSync(statusFile);
+  await page.reload();
+  await expect(files).toHaveText(newest);
+  write(folder, status);
+  utimesSync(statusFile, longAgo, longAgo);
+  await page.reload();
+  await expect(files).toHaveText(["status.html", ...newest]);
+
+  await listed.getByRole("button", { name: "Unpin status.html" }).click();
+  await expect(files).toHaveText(newest);
+  await expect(page).toHaveURL(agentPage(agentId));
+  await finish();
+});
+
 test("reads what an agent without a task wrote in its own folder, beside its terminal", async ({
   page,
 }) => {
@@ -435,7 +477,7 @@ for (const { on, use } of [
       page,
     }) => {
       const path = "notes/what-was-found-in-the-second-replay-of-two-windows.md";
-      const { agentId, shortId, title, finish } = await taskWith(page, {
+      const { agentId, shortId, finish } = await taskWith(page, {
         "plan.md": "# The plan\n",
         [path]: "# The notes\n",
       });
@@ -461,10 +503,10 @@ for (const { on, use } of [
         await expect(list).toHaveCount(0);
       };
 
-      // The rest of the title: the task's name, under the file's.
+      // The rest of the title: what is said of the file, under its name.
       const heading = file.locator(".reader-title");
       const whole = await heading.boundingBox();
-      const said = await file.getByText(title).boundingBox();
+      const said = await file.getByText(/ · written /).boundingBox();
       await heading.click({
         position: {
           x: (said?.x ?? 0) - (whole?.x ?? 0) + 4,

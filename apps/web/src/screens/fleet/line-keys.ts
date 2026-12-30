@@ -4,7 +4,7 @@ import { type FleetLine, ended } from "./line.ts";
 
 const LINES = ".agent-line-open";
 /** What of a line can have focus: a screen reader may put it on the pin, which goes once pressed. */
-const PARTS = `${LINES}, .agent-line-unpin > button`;
+const PARTS = `${LINES}, .pin-mark-unpin > button`;
 
 /** The id of the agent whose line `element` is in. */
 const agentOf = (element: Element) =>

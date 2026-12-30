@@ -742,6 +742,7 @@ mod tests {
             let files = FolderFiles {
                 files: vec![file],
                 more: false,
+                pinned: Vec::new(),
             };
             (dir.into(), files)
         });
