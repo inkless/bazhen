@@ -32,14 +32,25 @@ impl Search {
     /// by its whole path is looked for there alone. A relative `PATH` entry means the agent's own
     /// directory, which isn't known here, so it is skipped.
     pub fn find(&self, program: &str) -> Option<String> {
+        self.first(program, runnable)
+    }
+
+    /// The same by the name the shell runs it by, links as they are: a version manager's link leads to
+    /// a program of its own, which goes by the name it was called by.
+    pub(crate) fn find_as_named(&self, program: &str) -> Option<PathBuf> {
+        self.first(program, |file| runnable(file).map(|_| file.to_owned()))
+    }
+
+    /// What `runs` makes of the first place where `program` may be that it makes anything of.
+    fn first<T>(&self, program: &str, runs: impl Fn(&Path) -> Option<T>) -> Option<T> {
         if program.starts_with('/') {
-            return runnable(Path::new(program));
+            return runs(Path::new(program));
         }
         let home = self.home.as_deref();
         std::env::split_paths(self.path.as_deref().unwrap_or_default())
             .map(|entry| expanded(entry.as_os_str(), home))
             .filter(|dir| dir.is_absolute())
-            .find_map(|dir| runnable(&dir.join(program)))
+            .find_map(|dir| runs(&dir.join(program)))
     }
 }
 

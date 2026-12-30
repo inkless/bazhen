@@ -69,6 +69,9 @@ export type AnswerOption = z.infer<typeof AnswerOption>;
 export const AnswerPageResponse = z.object({ messageId: z.string().regex(new RegExp("^msg_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")) });
 export type AnswerPageResponse = z.infer<typeof AnswerPageResponse>;
 
+export const AppFind = z.object({ bazhen: z.string().optional(), failed: z.string().optional(), path: z.string().optional(), shell: z.string() });
+export type AppFind = z.infer<typeof AppFind>;
+
 export const AppKey = z.object({ action: z.string().max(64), chords: z.array(z.string().max(64)).max(4) });
 export type AppKey = z.infer<typeof AppKey>;
 
@@ -1368,6 +1371,9 @@ export type TextPiece = z.infer<typeof TextPiece>;
 export const ThemeFields = z.object({ colours: Colours, look: TuiTheme, theme: Theme });
 export type ThemeFields = z.infer<typeof ThemeFields>;
 
+export const ThisBazhen = z.object({ by: InstalledBy.optional(), checkout: z.boolean(), folder: z.string(), version: z.string() });
+export type ThisBazhen = z.infer<typeof ThisBazhen>;
+
 export const ToldPart = z.object({ of: ToldOf, text: z.string() });
 export type ToldPart = z.infer<typeof ToldPart>;
 
@@ -1379,9 +1385,6 @@ export type UnlinkShellRequest = z.infer<typeof UnlinkShellRequest>;
 
 export const Updates = z.object({ failed: z.string().optional(), lookedAt: z.string().optional(), looking: Looking, newer: NewerVersion.optional() });
 export type Updates = z.infer<typeof Updates>;
-
-export const UpdatesFields = z.object({ looking: Looking, newer: Update.nullable() });
-export type UpdatesFields = z.infer<typeof UpdatesFields>;
 
 export const UsageLimit = z.object({ resetsAt: Timestamp.optional(), usedPercent: z.number().min(0), window: z.string().min(1).max(60) });
 export type UsageLimit = z.infer<typeof UsageLimit>;
@@ -1560,8 +1563,8 @@ export type TextPart = z.infer<typeof TextPart>;
 export const ThemeView = z.object({ fields: ThemeFields, lists: ThemeLists });
 export type ThemeView = z.infer<typeof ThemeView>;
 
-export const UpdatesView = z.object({ fields: UpdatesFields, lists: UpdatesLists });
-export type UpdatesView = z.infer<typeof UpdatesView>;
+export const UpdatesFields = z.object({ looking: Looking, newer: Update.nullable(), this: ThisBazhen.nullable() });
+export type UpdatesFields = z.infer<typeof UpdatesFields>;
 
 export const Usage = z.object({ contextUsedPercent: z.number().min(0).max(100).optional(), contextUsedTokens: z.number().int().min(0).max(9007199254740991).optional(), contextWindowTokens: z.number().int().min(1).max(9007199254740991).optional(), effort: Effort.optional(), limits: z.array(UsageLimit).max(20).optional(), model: z.string().max(200).optional() });
 export type Usage = z.infer<typeof Usage>;
@@ -1646,6 +1649,9 @@ export type TaskPage = z.infer<typeof TaskPage>;
 
 export const TasksLists = z.object({ available: z.array(AvailableTaskRow).max(100), finished: z.array(FinishedTaskRow).max(60), held: z.array(HeldTaskRow).max(100), putOff: z.array(AvailableTaskRow).max(60) });
 export type TasksLists = z.infer<typeof TasksLists>;
+
+export const UpdatesView = z.object({ fields: UpdatesFields, lists: UpdatesLists });
+export type UpdatesView = z.infer<typeof UpdatesView>;
 
 export const ViewResponse = z.object({ at: z.number().int().min(0).max(9007199254740991), body: ViewBody });
 export type ViewResponse = z.infer<typeof ViewResponse>;

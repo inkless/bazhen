@@ -1,4 +1,4 @@
-//! The `updates` view: the newer Bazhen the daily look found, and whether it looks.
+//! The `updates` view: the newer Bazhen the daily look found, whether it looks, and the one that runs.
 
 use bazhen_protocol::views::{
     JsonObject, Update, UpdatesFields, UpdatesLists, UpdatesView, ViewBody,
@@ -25,7 +25,11 @@ pub(super) fn build(
         page: newer.page,
     });
     body_of(&UpdatesView {
-        fields: UpdatesFields { looking, newer },
+        fields: UpdatesFields {
+            looking,
+            newer,
+            this: inputs.updates.this().cloned(),
+        },
         lists: UpdatesLists {},
     })
 }
@@ -35,6 +39,7 @@ mod tests {
     use std::sync::Arc;
 
     use bazhen_protocol::daemon::InstalledBy;
+    use bazhen_protocol::views::ThisBazhen;
     use bazhen_store::{AppendError, Store};
     use serde_json::{Value, json};
 
@@ -88,6 +93,7 @@ mod tests {
                     "page": "https://github.com/inkless/bazhen/releases/tag/v0.3.0",
                     "closed": false,
                 },
+                "this": null,
             })
         );
     }
@@ -124,9 +130,37 @@ mod tests {
                 shown(&store, &Inputs::bare(store.kinds())),
             ],
             [
-                json!({ "looking": "off", "newer": null }),
-                json!({ "looking": "never", "newer": null }),
+                json!({ "looking": "off", "newer": null, "this": null }),
+                json!({ "looking": "never", "newer": null, "this": null }),
             ]
+        );
+    }
+
+    #[test]
+    fn names_the_bazhen_that_runs_also_where_it_never_looks() {
+        let dir = TempDir::new("views-updates-this");
+        let store = Store::open(&dir.path().join("bazhen.db")).unwrap();
+        let this = ThisBazhen {
+            version: "0.1.0-dev+52b92b426".to_owned(),
+            folder: "/src/target/release".to_owned(),
+            by: None,
+            checkout: true,
+        };
+        let inputs = Inputs {
+            updates: Arc::new(Updates::by(Some(this))),
+            ..Inputs::bare(store.kinds())
+        };
+        assert_eq!(
+            shown(&store, &inputs),
+            json!({
+                "looking": "never",
+                "newer": null,
+                "this": {
+                    "version": "0.1.0-dev+52b92b426",
+                    "folder": "/src/target/release",
+                    "checkout": true,
+                },
+            })
         );
     }
 }

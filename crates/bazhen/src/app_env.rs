@@ -4,6 +4,7 @@
 use std::ffi::{OsStr, OsString};
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Component, Path};
+use std::process::Command;
 
 /// The app's name to a Mac: `APP_ID` in apps/electron/src/app-id.ts. The packed app's trial there
 /// (tests/packed/try-mac.ts) fails where the two differ.
@@ -36,6 +37,18 @@ const LISTS: [&str; 4] = [
     "LD_LIBRARY_PATH",
     "GSETTINGS_SCHEMA_DIR",
 ];
+
+/// Has `command`, the next this process starts, run with none of the app's variables, open files or
+/// `AppArmor` profile, as `bazhen start --login-env` has the daemon.
+pub(crate) fn runs_apart(command: &mut Command) {
+    command
+        .env_clear()
+        .envs(without_the_apps(std::env::vars_os().collect()));
+    bazhen_pid::keeps_only_its_own(command);
+    // It goes on where that profile can't be left.
+    #[cfg(target_os = "linux")]
+    let _: std::io::Result<()> = bazhen_pid::next_leaves_lax_profile();
+}
 
 /// `env` without what the app added.
 pub(crate) fn without_the_apps(env: Vec<(OsString, OsString)>) -> Vec<(OsString, OsString)> {

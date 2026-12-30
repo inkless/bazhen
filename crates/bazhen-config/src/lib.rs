@@ -9,6 +9,7 @@ pub mod config;
 pub mod env;
 pub mod env_frame;
 pub mod env_sources;
+pub mod find;
 pub mod in_force;
 pub mod keep;
 pub mod keys;

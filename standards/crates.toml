@@ -528,7 +528,7 @@ bazhen-config.deps = [
   "bazhen-protocol",
   "tokio",
 ]
-bazhen-config.taken_by = ["bazhen-access", "bazhen-channel", "bazhen-daemon"]
+bazhen-config.taken_by = ["bazhen-access", "bazhen-channel", "bazhen-daemon", "bazhen-daemon-bin"]
 bazhen-config.never = "a caller, a database, HTTP, a terminal or an agent: it says what is set, not who asks"
 bazhen-access.deps = [
   "axum",

@@ -569,6 +569,69 @@ fn start_with_login_env_takes_no_home_and_no_port_and_starts_nothing_with_one() 
     Ok(())
 }
 
+/// The login shell it asks may leave programs of the person's running, which outlive the app.
+#[test]
+fn find_with_login_env_asks_with_none_of_the_desktop_apps_variables_or_open_files() -> Res<()> {
+    let s = Scene::new()?;
+    let script = "#!/bin/sh\necho \"$*\"\n/usr/bin/env\nls /dev/fd\nexit 3\n";
+    let binary = cli_beside(&s.root.join("bin"), Some(script))?;
+    let file = fcntl_dupfd_cloexec(fs::File::open(&binary)?, 100)?;
+    fcntl_setfd(&file, FdFlags::empty())?;
+    let env = [
+        ("APPDIR", "/tmp/.mount_Bazhen"),
+        ("ELECTRON_RUN_AS_NODE", "1"),
+        ("XDG_DATA_DIRS", "/tmp/.mount_Bazhen/usr/share:/usr/share"),
+        // One that is refused where a daemon has to be reached.
+        ("BAZHEN_SOCKET", "relative.sock"),
+    ];
+    let ran = s.run_of(&binary, &["find", "--login-env"], &env)?;
+    let lines: Vec<&str> = ran.stdout.lines().collect();
+    assert_eq!((ran.code, lines.first()), (3, Some(&"find --login-env")));
+    assert!(lines.contains(&"XDG_DATA_DIRS=/usr/share"), "{lines:?}");
+    let open = file.as_raw_fd().to_string();
+    let left: Vec<_> = lines
+        .iter()
+        .filter(|line| {
+            line.contains("mount_Bazhen") || line.starts_with("ELECTRON") || **line == open
+        })
+        .collect();
+    assert_eq!(left, Vec::<&&str>::new());
+    Ok(())
+}
+
+#[test]
+fn find_asks_no_shell_for_a_line_it_doesnt_take_or_for_its_help() -> Res<()> {
+    let s = Scene::new()?;
+    let binary = cli_beside(&s.root.join("bin"), Some("#!/bin/sh\necho asked\n"))?;
+    let said = |args: &[&str]| -> Res<(i32, String)> {
+        let ran = s.run_of(&binary, args, &[])?;
+        let all = format!("{}{}", ran.stdout, ran.stderr);
+        Ok((ran.code, all.lines().next().unwrap_or_default().to_owned()))
+    };
+    let no_more = "find takes --login-env, and no more".to_owned();
+    assert_eq!(
+        [
+            said(&["find"])?,
+            said(&["find", "--login-env", "--home", "/h"])?,
+            said(&["find", "all", "--login-env"])?,
+            said(&["find", "--help"])?,
+        ],
+        [
+            (2, no_more.clone()),
+            (2, no_more),
+            (2, "find takes no all".to_owned()),
+            (0, "usage: bazhen find --login-env".to_owned()),
+        ]
+    );
+    // Nobody but the app runs it, so nobody is told of it unasked.
+    assert!(
+        !s.run_of(&binary, &["--help"], &[])?
+            .stdout
+            .contains("bazhen find")
+    );
+    Ok(())
+}
+
 #[test]
 fn config_check_runs_the_bazhen_daemon_beside_it_whatever_bazhen_socket_holds() -> Res<()> {
     let s = Scene::new()?;

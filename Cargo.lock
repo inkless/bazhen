@@ -336,6 +336,7 @@ dependencies = [
  "bazhen-access",
  "bazhen-channel",
  "bazhen-client",
+ "bazhen-config",
  "bazhen-daemon",
  "bazhen-harness",
  "bazhen-holder-engine",

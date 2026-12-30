@@ -460,14 +460,19 @@ fn is_daemons(name: &OsStr) -> bool {
     (bazhens && !PER_AGENT.iter().any(|own| name == *own)) || HOMES.iter().any(|home| name == *home)
 }
 
+/// What a login shell asked for the desktop app is given of the starter's: Bazhen's own settings too.
+pub(crate) fn rules_on_login() -> EnvRules {
+    let own = |names: &[&str]| names.iter().map(|&name| name.to_owned()).collect();
+    EnvRules {
+        deny: own(&PER_AGENT),
+        passthrough: own(&["BAZHEN_*"]),
+    }
+}
+
 /// `starter` as a terminal of the person's would have started Bazhen from, so that both find one
 /// home. `config.toml`, which is in that home, has no say yet in what the shell is given.
 pub async fn on_login(starter: Env, asks: &dyn Asks) -> OnLogin {
-    let own = |names: &[&str]| names.iter().map(|&name| name.to_owned()).collect();
-    let rules = EnvRules {
-        deny: own(&PER_AGENT),
-        passthrough: own(&["BAZHEN_*"]),
-    };
+    let rules = rules_on_login();
     let Answered { shell, env, .. } = asks.ask(&starter, Whence::of(&starter), &rules).await;
     match env {
         Ok(answered) => {

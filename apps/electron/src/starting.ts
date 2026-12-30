@@ -4,7 +4,11 @@ import { isAbsolute } from "node:path";
 import type { Readable } from "node:stream";
 
 /** All this ever runs, each of a `bazhen` that is named by its whole path. */
-const COMMANDS = { start: ["start", "--login-env"], version: ["--version"] } as const;
+const COMMANDS = {
+  start: ["start", "--login-env"],
+  find: ["find", "--login-env"],
+  version: ["--version"],
+} as const;
 
 /** The most that is kept of what it says, in characters: the last of it, where the reason is. */
 const SAID_MAX = 16_384;
@@ -112,18 +116,45 @@ export function startedBy({ code, answer, said }: Ran): Started {
   return { kind: "runs", socket: told.socket, warning: isWarned ? why : null };
 }
 
-/** What the app goes by of the answer. Where the page is, that Bazhen's health says too. */
-function answerIn(text: string) {
-  let told: unknown;
+/** The fields of the JSON object in `text`; null where it holds none. */
+function fieldsIn(text: string): Partial<Record<string, unknown>> | null {
   try {
-    told = JSON.parse(text);
+    const told: unknown = JSON.parse(text);
+    return typeof told === "object" && told !== null ? { ...told } : null;
   } catch {
     return null;
   }
-  if (typeof told !== "object" || told === null) return null;
-  const { socket, already, failed }: Partial<Record<string, unknown>> = { ...told };
+}
+
+/** What the app goes by of the answer. Where the page is, that Bazhen's health says too. */
+function answerIn(text: string) {
+  const told = fieldsIn(text);
+  if (told === null) return null;
+  const { socket, already, failed } = told;
   if (typeof socket !== "string" || !isAbsolute(socket)) return null;
   return { socket, already: already === true, failed: failed !== undefined };
+}
+
+/** What the person's login shell says of a `bazhen`. */
+export interface Found {
+  /** The one it would run, by its whole path; null where there is none. */
+  readonly bazhen: string | null;
+  /** The `PATH` of the person's terminals; null where that isn't known. */
+  readonly path: string | null;
+  /** Whether it gave no answer, so that there may be one all the same. */
+  readonly isSilent: boolean;
+}
+
+/** Has `bazhen` ask the person's login shell which one it would run (`AppFind`). None is run. */
+export async function found(bazhen: string, env: NodeJS.ProcessEnv = process.env): Promise<Found> {
+  const { code, answer } = await run(bazhen, "find", () => undefined, env);
+  const told = code === 0 ? fieldsIn(answer) : null;
+  const { bazhen: named, path } = told ?? {};
+  return {
+    bazhen: typeof named === "string" && isAbsolute(named) ? named : null,
+    path: typeof path === "string" ? path : null,
+    isSilent: told === null || told["failed"] !== undefined,
+  };
 }
 
 /** The version `bazhen` says it is. */

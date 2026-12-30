@@ -406,6 +406,19 @@ mount goes as the app ends. Once the person asks for it (`programs.ts`):
   that name stays. `bazhen-hook` stays off PATH, since the daemon hands hooks its own copy.
 - What a set-up that was cut short leaves is mended by the next, and cleared away at the next start.
 
+**A Bazhen that somebody else put there** is started in place of a set-up (`opening.ts`). An app that
+carries programs and has no install of its own runs its own `bazhen find --login-env`, where nothing
+answers and it was just opened, or the person pressed Start Bazhen; never by its look every two seconds.
+
+- `bazhen` leaves out what the app added, as for a start. The daemon's program asks the login shell in the
+  same way (`crates/bazhen-config/src/find.rs`) and prints one line of JSON (`AppFind`): the `PATH` a
+  terminal has, the first `bazhen` on it, or why the shell gave no answer. It runs none of them.
+- That `bazhen` is named as the shell finds it, its links not followed: a version manager's link leads to
+  a program that goes by the name it was called by.
+- It is started by that path and with that `PATH`, since npm's is a script that needs `node`. One that
+  leads into the app's own folder doesn't count: its install is broken, which a set-up mends.
+- A Bazhen that answers meanwhile is opened, and what the look comes to is dropped.
+
 **One home.** An app opened from the Dock or a launcher has the GUI's environment, not the
 login shell's, and where Bazhen lives comes from the environment (`BAZHEN_HOME`, the XDG
 directories, `XDG_RUNTIME_DIR`, macOS's `TMPDIR`). So the app starts Bazhen with
@@ -475,7 +488,7 @@ A checkout is told to build what isn't there. An install is told which file isn'
 again. It never looks at a folder for its page: a daemon that carries none says it is broken.
 
 `install.json` says who put it there: `{"by": "app"}`, or `homebrew`, `npm`, `cargo` or `archive`. The
-daemon reads it once, at its start, and `bazhen doctor` shows it. A file that is missing, broken or says
+daemon reads it once, at its start, and `bazhen doctor` and Settings show it. A file that is missing, broken or says
 something else never keeps Bazhen from starting: who installed it is then not known. Cargo's own `bin`,
 which holds other programs too, has no such file; there Cargo's list of what it installed
 (`.crates.toml`) says it.

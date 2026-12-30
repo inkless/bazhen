@@ -15,6 +15,7 @@ path = "src/main.rs"
 packed-page = ["bazhen-daemon/packed-page"]
 
 [dependencies]
+bazhen-config = { workspace = true }
 bazhen-daemon = { workspace = true }
 bazhen-panic = { workspace = true }
 bazhen-work = { workspace = true }

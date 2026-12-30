@@ -20,7 +20,7 @@ use crate::computers::{
     ChangeComputerRequest, ComputersResponse, ConnectComputerRequest, NameComputerRequest,
 };
 use crate::daemon::{
-    AppStart, ApplyConfigResponse, DoctorResponse, EnvRefreshRequest, EnvRefreshResponse,
+    AppFind, AppStart, ApplyConfigResponse, DoctorResponse, EnvRefreshRequest, EnvRefreshResponse,
     ErrorResponse, HealthResponse, ReloadConfigResponse, StopResponse,
 };
 use crate::events::typed::{TypedEventFrame, TypedRecordedEvent};
@@ -241,9 +241,10 @@ fn settings_messages(generator: &mut SchemaGenerator) -> [Schema; 14] {
 }
 
 /// Adds the daemon's own messages: its start, its state, its settings and its errors.
-fn daemon_messages(generator: &mut SchemaGenerator) -> [Schema; 9] {
+fn daemon_messages(generator: &mut SchemaGenerator) -> [Schema; 10] {
     [
         generator.subschema_for::<AppStart>(),
+        generator.subschema_for::<AppFind>(),
         generator.subschema_for::<DoctorResponse>(),
         generator.subschema_for::<EnvRefreshRequest>(),
         generator.subschema_for::<EnvRefreshResponse>(),

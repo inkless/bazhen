@@ -3,14 +3,16 @@ import { noticePage } from "./notice.ts";
 import { type Stage, pressOn, stagePage, stageSays } from "./setup-page.ts";
 
 const htmlOf = (url: string) => decodeURIComponent(url.slice(url.indexOf(",") + 1));
-const NOTHING: Stage = { kind: "nothing", name: "free", isLinked: true };
+const FREE = { is: "ours", isOnPath: true } as const;
+const NOTHING = { kind: "nothing", command: FREE, isLinked: true, isSilent: false } as const;
 const STAGES: readonly Stage[] = [
   { kind: "none" },
+  { kind: "looking" },
   NOTHING,
   { kind: "setting-up" },
-  { kind: "not-set-up", why: "it is full", name: "free", isLinked: false },
+  { kind: "not-set-up", why: "it is full", command: FREE, isLinked: false },
   { kind: "starting", said: "", before: null },
-  { kind: "failed", why: "it is broken" },
+  { kind: "failed", why: "it is broken", found: null },
   { kind: "warned", warning: "no answer" },
   { kind: "gone" },
 ];
@@ -46,7 +48,8 @@ describe("the pages before Bazhen's own", () => {
   });
 
   it("say what a program said as it said it, and as nothing but text", () => {
-    const html = htmlOf(stagePage({ kind: "failed", why: 'no <a href="bazhen-app:start">\nend' }));
+    const why = 'no <a href="bazhen-app:start">\nend';
+    const html = htmlOf(stagePage({ kind: "failed", why, found: null }));
     expect(html).toContain("no &#60;a href=&#34;bazhen-app:start&#34;&#62;\nend</pre>");
   });
 
@@ -95,9 +98,41 @@ describe("the box for the command", () => {
   });
 
   it("isn't there where another program has the name, which is said", () => {
-    const html = htmlOf(stagePage({ ...NOTHING, name: "taken" }));
+    const html = htmlOf(stagePage({ ...NOTHING, command: { is: "taken", leads: null } }));
     expect(html).toContain("is there already and stays as it is");
     expect([html.includes("checkbox"), html.includes("set-up-linked")]).toEqual([false, false]);
+  });
+
+  it("says where a link of that name leads", () => {
+    const command = { is: "taken", leads: "/home/ada/<bazhen>/built/bazhen" } as const;
+    expect(htmlOf(stagePage({ ...NOTHING, command }))).toContain(
+      "is a link to <code>/home/ada/&#60;bazhen&#62;/built/bazhen</code> and stays as it is.",
+    );
+  });
+
+  it("says that terminals may not find it, only where they are known not to look there", () => {
+    const says = "Your terminals may not look there yet.";
+    const isSaid = [true, null, false].map((isOnPath) =>
+      htmlOf(stagePage({ ...NOTHING, command: { is: "ours", isOnPath } })).includes(says),
+    );
+    expect(isSaid).toEqual([false, false, true]);
+  });
+});
+
+describe("a Bazhen that somebody else put here", () => {
+  it("may be there where the login shell gave no answer, which is said", () => {
+    const says = "so there may be a Bazhen this app can't see.";
+    const isSaid = [false, true].map((isSilent) =>
+      htmlOf(stagePage({ ...NOTHING, isSilent })).includes(says),
+    );
+    expect(isSaid).toEqual([false, true]);
+  });
+
+  it("is named beside why it didn't start", () => {
+    const page = htmlOf(
+      stagePage({ kind: "failed", why: "it is broken", found: "/opt/a&b/bazhen" }),
+    );
+    expect(page).toContain("<p>The app tried to start <code>/opt/a&#38;b/bazhen</code>.</p>");
   });
 });
 
@@ -105,6 +140,7 @@ describe("what the menu says", () => {
   it("is a sentence that is true of each stage", () => {
     expect(STAGES.map(stageSays)).toEqual([
       "Bazhen isn't running on this computer.",
+      "Bazhen is looked for on this computer.",
       "Bazhen isn't set up on this computer.",
       "Bazhen is being set up.",
       "Bazhen couldn't be set up.",

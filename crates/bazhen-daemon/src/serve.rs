@@ -115,8 +115,8 @@ pub(crate) struct Startup {
     pub(crate) external_origins_from: Option<&'static str>,
     /// What runs beside the core, each read once here.
     pub(crate) layers: &'static [Layer],
-    /// The install it is that may look for a newer Bazhen; none where it never looks.
-    pub(crate) updates: Option<crate::updates::Install>,
+    /// Which Bazhen it is; none where it can't tell where it runs.
+    pub(crate) this: Option<bazhen_protocol::views::ThisBazhen>,
 }
 
 impl Startup {
@@ -977,7 +977,7 @@ fn shared(
         Some(PathBuf::from(&startup.paths.config)),
     ))
     .with_live(live)
-    .with_updates(crate::updates::Updates::of(startup.updates.clone()))
+    .with_updates(crate::updates::Updates::by(startup.this.clone()))
     .with_waits(serving.socket.connections, serving.http.connections)
     .with_layer_waits(waits)
     .with_views(views)
@@ -1437,7 +1437,7 @@ mod tests {
             external_origins: Vec::new(),
             external_origins_from: None,
             layers: &[],
-            updates: None,
+            this: None,
         }
     }
 

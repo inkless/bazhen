@@ -1,5 +1,5 @@
-//! Who put this install of Bazhen where it is, as its `install.json` says, for doctor and for what
-//! tells the person of a newer one. Read once, at start. A file that is missing, broken or says
+//! Who put this install of Bazhen where it is, as its `install.json` says, for doctor, for Settings and
+//! for what tells the person of a newer one. Read once, at start. A file that is missing, broken or says
 //! something else never keeps Bazhen from starting: who it was is then not known.
 
 use std::io::{self, Read as _};
@@ -8,6 +8,7 @@ use std::path::Path;
 
 use bazhen_client::layout::{INSTALL_FILE, Layout};
 use bazhen_protocol::daemon::{Installed, InstalledBy};
+use bazhen_protocol::views::ThisBazhen;
 use rustix::fs::OFlags;
 use serde::Deserialize as _;
 
@@ -33,6 +34,18 @@ pub(crate) fn installed(layout: &Layout) -> Option<Installed> {
             problem,
         }
     })
+}
+
+/// The Bazhen of `version` whose program is `program`, in an install or in a checkout. It blocks.
+pub(crate) fn this(program: &Path, version: &str) -> ThisBazhen {
+    let layout = Layout::of(program);
+    let installed = installed(&layout);
+    ThisBazhen {
+        version: version.to_owned(),
+        folder: layout.folder().to_string_lossy().into_owned(),
+        checkout: installed.is_none(),
+        by: installed.and_then(|installed| installed.by),
+    }
 }
 
 /// What the install file in `folder` says; none where there is no such file, or why it says nothing
@@ -196,6 +209,36 @@ mod tests {
                 with("cargo/tools", ours),
             ],
             [Some(InstalledBy::Cargo), None, None, None].map(|by| Some((by, String::new())))
+        );
+    }
+
+    #[test]
+    fn names_the_bazhen_that_runs_by_its_folder_and_tells_a_checkout_from_an_install() {
+        let dir = TempDir::new("installed-this");
+        let named = |folder: &str, file: Option<&str>| {
+            let folder = dir.path().join(folder);
+            fs::create_dir_all(&folder).unwrap();
+            if let Some(file) = file {
+                fs::write(folder.join(INSTALL_FILE), file).unwrap();
+            }
+            let this = this(&folder.join("bazhen-daemon"), "0.2.0");
+            assert_eq!(
+                (this.version, this.folder),
+                ("0.2.0".to_owned(), folder.to_string_lossy().into_owned())
+            );
+            (this.by, this.checkout)
+        };
+        assert_eq!(
+            [
+                named("brew", Some(r#"{"by": "homebrew"}"#)),
+                named("unknown", None),
+                named("target/release", None),
+            ],
+            [
+                (Some(InstalledBy::Homebrew), false),
+                (None, false),
+                (None, true)
+            ]
         );
     }
 

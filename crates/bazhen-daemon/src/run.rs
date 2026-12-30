@@ -156,9 +156,9 @@ fn startup(
 ) -> Startup {
     let config = settings.config.clone();
     let port = settings.port();
-    // One that can't tell where it runs doesn't look.
+    // One that can't tell where it runs doesn't look for a newer one.
     let program = layout::program().ok();
-    let updates = program.and_then(|program| crate::updates::Install::of(&program, version));
+    let this = program.map(|program| crate::installed::this(&program, version));
     Startup {
         paths: settings.paths.clone(),
         settings,
@@ -172,7 +172,7 @@ fn startup(
         external_origins: config.external_origins,
         external_origins_from: config.external_origins_from.map(OriginsFrom::as_str),
         layers,
-        updates,
+        this,
     }
 }
 

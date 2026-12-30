@@ -183,6 +183,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/AnswerPageResponse.json"),
     ),
     (
+        "AppFind.json",
+        include_str!("../../../../packages/protocol/schema/AppFind.json"),
+    ),
+    (
         "AppKey.json",
         include_str!("../../../../packages/protocol/schema/AppKey.json"),
     ),
@@ -2097,6 +2101,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
     (
         "ThemeView.json",
         include_str!("../../../../packages/protocol/schema/ThemeView.json"),
+    ),
+    (
+        "ThisBazhen.json",
+        include_str!("../../../../packages/protocol/schema/ThisBazhen.json"),
     ),
     (
         "Timestamp.json",

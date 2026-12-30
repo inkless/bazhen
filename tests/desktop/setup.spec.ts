@@ -11,7 +11,8 @@ import {
 } from "node:fs";
 import { once } from "node:events";
 import { createServer } from "node:http";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { ElectronApplication, Page } from "@playwright/test";
 import {
   type Launcher,
@@ -37,6 +38,9 @@ const FILES = [
   "install.json",
   "licences.txt",
 ];
+
+/** What asks the login shell in the stand-in's place: the real one, which `make test-desktop` builds. */
+const FINDS = fileURLToPath(new URL("../../target/release/bazhen", import.meta.url));
 
 /** What a start of the stand-in for `bazhen` comes to. */
 interface Come {
@@ -92,17 +96,25 @@ class Programs {
     return readFileSync(join(this.#plan, name), "utf8").split("\n").slice(0, -1);
   }
 
-  /** Puts an install in `folder`. */
-  #put(folder: string) {
-    mkdirSync(folder, { recursive: true });
-    for (const name of FILES) {
-      writeFileSync(join(folder, name), name);
-      chmodSync(join(folder, name), 0o755);
+  /** Has the person's login shell do `lines` as it starts. */
+  logsIn(lines: string): void {
+    for (const file of [".profile", ".bash_profile", ".zprofile"]) {
+      writeFileSync(join(this.#desktop.home, file), `${lines}\n`);
     }
-    writeFileSync(
-      join(folder, "bazhen"),
-      `#!/bin/sh
-[ "$1" = --version ] && { echo "bazhen ${V}"; exit 0; }
+  }
+
+  /** Puts a file in the person's home that can be run. */
+  puts(path: string, script: string): void {
+    const file = join(this.#desktop.home, path);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, script);
+    chmodSync(file, 0o755);
+  }
+
+  /** The stand-in for `bazhen`, run by `interpreter`, which does the lines `first` before all else. */
+  readonly script = (interpreter = "/bin/sh", first = "") => `#!${interpreter}
+${first}[ "$1" = --version ] && { echo "bazhen ${V}"; exit 0; }
+[ "$1" = find ] && exec "${FINDS}" "$@"
 cd "${this.#plan}"
 echo "$0 $*" >> ran
 n=$(wc -l < ran)
@@ -112,8 +124,16 @@ while [ ! -e "$n.go" ]; do sleep 0.05; done
 cat "$n.answer"
 echo "$n" >> ended
 exit "$(cat "$n.code")"
-`,
-    );
+`;
+
+  /** Puts an install in `folder`. */
+  #put(folder: string) {
+    mkdirSync(folder, { recursive: true });
+    for (const name of FILES) {
+      writeFileSync(join(folder, name), name);
+      chmodSync(join(folder, name), 0o755);
+    }
+    writeFileSync(join(folder, "bazhen"), this.script());
   }
 
   /** Has the app have set Bazhen up here before. */
@@ -397,14 +417,108 @@ test("leaves a start alone as it is quit", async ({ desktop, programs }) => {
   await expect.poll(programs.ended).toBe(1);
 });
 
+/** Has Homebrew put a Bazhen on the person's PATH, by a link as it does. */
+function brews(programs: Programs, home: string): string {
+  programs.puts("Cellar/bazhen/bin/bazhen", programs.script());
+  mkdirSync(join(home, "brew/bin"), { recursive: true });
+  const link = join(home, "brew/bin/bazhen");
+  symlinkSync("../../Cellar/bazhen/bin/bazhen", link);
+  programs.logsIn(`export PATH="${home}/brew/bin:$PATH"`);
+  return link;
+}
+
+test("starts the Bazhen that Homebrew put here, and sets none up", async ({
+  desktop,
+  programs,
+  server,
+}) => {
+  const brewed = brews(programs, desktop.home);
+  programs.come({ waits: true }, {});
+  const { page } = await desktop.launch(undefined, programs.carried());
+  await says(page, "Starting Bazhen…");
+  await desktop.daemon(server.origin);
+  programs.go(1);
+  await says(page, "Stand-in");
+
+  await desktop.stopDaemon();
+  await press(page, "Start Bazhen");
+  await expect.poll(programs.ran).toEqual(Array(2).fill(`${brewed} start --login-env`));
+  expect(existsSync(programs.root)).toBe(false);
+});
+
+test("starts one by the name it is found by, with the PATH of the person's terminals", async ({
+  desktop,
+  programs,
+}) => {
+  // As npm's, which needs a node that the app's own PATH lacks; and as a version manager's link, whose
+  // program goes by the name it was called by.
+  programs.puts("node/its-node", '#!/bin/sh\nexec /bin/sh "$@"\n');
+  const goesByItsName = '[ "${0##*/}" = bazhen ] || exit 1\n';
+  programs.puts("node/shim", programs.script("/usr/bin/env its-node", goesByItsName));
+  symlinkSync("shim", join(desktop.home, "node/bazhen"));
+  programs.logsIn(`export PATH="${desktop.home}/node:$PATH"`);
+  programs.come({ waits: true });
+  await desktop.launch(undefined, programs.carried());
+  await expect.poll(programs.ran).toEqual([`${desktop.home}/node/bazhen start --login-env`]);
+  programs.go(1);
+});
+
+test("offers to set Bazhen up where the login shell hangs, and says that one may be there", async ({
+  desktop,
+  programs,
+}) => {
+  brews(programs, desktop.home);
+  programs.logsIn("sleep 60");
+  const { page } = await desktop.launch(undefined, programs.carried());
+  await says(page, "Looking for Bazhen…");
+  await says(page, "Set up Bazhen");
+  await expect(page.getByText("so there may be a Bazhen this app can't see.")).toBeVisible();
+  expect(programs.ran()).toEqual([]);
+});
+
+test("asks no login shell where Bazhen runs, or where the app has its own install", async ({
+  desktop,
+  programs,
+  server,
+}) => {
+  const asked = join(desktop.home, "asked");
+  programs.logsIn(`: > "${asked}"`);
+  programs.come({});
+  const program = programs.carried();
+  const { app, page } = await desktop.launch(server.origin, program);
+  await says(page, "Stand-in");
+  await app.close();
+  await desktop.stopDaemon();
+  programs.installed();
+  await desktop.launch(undefined, program);
+  await expect.poll(programs.ended).toBe(1);
+  expect(existsSync(asked)).toBe(false);
+});
+
+test("opens a Bazhen that comes up while the login shell is asked, and starts none", async ({
+  desktop,
+  programs,
+  server,
+}) => {
+  brews(programs, desktop.home);
+  const go = join(desktop.home, "go");
+  const path = `export PATH="${desktop.home}/brew/bin:$PATH"`;
+  programs.logsIn(`while [ ! -e "${go}" ]; do sleep 0.05; done\n${path}`);
+  const { page } = await desktop.launch(undefined, programs.carried());
+  await says(page, "Looking for Bazhen…");
+  await desktop.daemon(server.origin);
+  await says(page, "Stand-in");
+  writeFileSync(go, "");
+  await page.waitForTimeout(2_000);
+  expect(programs.ran()).toEqual([]);
+});
+
 test("offers nothing where it brings no programs, and asks no login shell", async ({
   desktop,
   programs,
 }) => {
   const asked = join(desktop.home, "asked");
-  for (const file of [".profile", ".bash_profile", ".zprofile"]) {
-    writeFileSync(join(desktop.home, file), `: > "${asked}"\n`);
-  }
+  programs.logsIn(`: > "${asked}"`);
   const { page } = await desktop.launch();
   await says(page, ABSENT);
   await expect(page.getByText("bazhen start", { exact: true })).toBeVisible();

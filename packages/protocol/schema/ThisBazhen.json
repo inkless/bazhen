@@ -1,0 +1,31 @@
+{
+  "$id": "ThisBazhen",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "by": {
+      "enum": [
+        "app",
+        "homebrew",
+        "npm",
+        "cargo",
+        "archive"
+      ],
+      "type": "string"
+    },
+    "checkout": {
+      "type": "boolean"
+    },
+    "folder": {
+      "type": "string"
+    },
+    "version": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "version",
+    "folder",
+    "checkout"
+  ],
+  "type": "object"
+}

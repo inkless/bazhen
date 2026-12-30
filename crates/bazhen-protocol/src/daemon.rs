@@ -619,6 +619,29 @@ pub struct AppStart {
     pub failed: Option<String>,
 }
 
+/// What `bazhen find --login-env` prints for the desktop app, in one line: the `bazhen` a new terminal
+/// of the person's would run.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "AppFind", rename_all = "camelCase")]
+pub struct AppFind {
+    /// The login shell that was asked.
+    pub shell: String,
+    /// The `PATH` it has; absent where it has none, or gave no answer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "String"))]
+    pub path: Option<String>,
+    /// The first `bazhen` on it, by the name the shell runs it by, links as they are; absent where
+    /// there is none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "String"))]
+    pub bazhen: Option<String>,
+    /// Why it gave no answer, in words to show; absent where it did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "String"))]
+    pub failed: Option<String>,
+}
+
 /// `POST /v1/config/apply`: what became of applying `config.toml` as it is now. A setting is given
 /// by its name, never its value.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -757,6 +780,7 @@ impl schemars::JsonSchema for ErrorCode {
 
 crate::object::objects!(
     AppStart,
+    AppFind,
     RuntimeHealthReport,
     HealthResponse,
     StoreHealth,

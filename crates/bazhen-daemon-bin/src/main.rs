@@ -6,6 +6,10 @@ fn main() -> std::process::ExitCode {
     if args == ["check-links"] {
         return bazhen_work::check_links();
     }
+    // Says which `bazhen` the person's terminals would run, for `bazhen find --login-env`.
+    if args == bazhen_config::find::ARGS {
+        return bazhen_config::find::run();
+    }
     let version = bazhen_daemon::version(env!("CARGO_PKG_VERSION"), option_env!("BAZHEN_COMMIT"));
     bazhen_daemon::run(&args, &version, &bazhen_daemon_bin::LAYERS)
 }
