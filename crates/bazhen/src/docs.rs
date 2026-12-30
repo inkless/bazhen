@@ -60,13 +60,8 @@ const GROUPS: [(&str, &[Page]); 5] = [
                 Here(include_str!("../../../docs/approver.md")),
             ),
             page(
-                "programs",
-                "alerts on your phone, labels on links",
-                Here(include_str!("../../../docs/programs.md")),
-            ),
-            page(
                 "plugins",
-                "folders of scripts, not finished yet",
+                "scripts of yours for alerts on your phone and labels on links, not finished yet",
                 Here(include_str!("../../../docs/plugins.md")),
             ),
             page(

@@ -1,8 +1,8 @@
 //! What says how links stand: each plugin the human confirmed that has `[links]`, for the links it
 //! wants. Its script is given those on the tasks shown, one a line as JSON, and answers a line for
-//! each it knows ([`answers`]). A link no plugin wants keeps what it says. Bazhen reads nothing at an address itself. The last to say something about a link
-//! wins, a script, an agent or the human, so a script's next answer replaces what a hand said unless
-//! it answers with what it was given.
+//! each it knows ([`answers`]). A link no plugin wants keeps what it says. Bazhen reads nothing at an
+//! address itself. The last to say something about a link wins, a script, an agent or the human, so a
+//! script's next answer replaces what a hand said unless it answers with what it was given.
 
 mod readings;
 
@@ -385,7 +385,7 @@ fn answer(line: &str) -> Result<(LinkId, Said), String> {
 }
 
 /// Why `line` wasn't read, as `err` has it, but for a tone that is none of the app's, which is said
-/// in the words of docs/plugins.md.
+/// in the words of `bazhen tasks --help`.
 fn unread_as(line: &str, err: &serde_json::Error) -> String {
     let Ok(value) = serde_json::from_str::<Value>(line) else {
         return format!("it isn't JSON: {}", in_line(err));
@@ -413,8 +413,8 @@ fn in_line(err: &serde_json::Error) -> String {
 }
 
 /// Says on stdout why each line on stdin can't be used as what a links script prints, by the
-/// daemon's own reading of one, and fails if there is such a line. That a link has the id a line
-/// gives isn't looked at.
+/// daemon's own reading of one, and fails if there is such a line: by its form, the number and length
+/// of its labels, its name and its tones, but not by whether a link has the id it gives.
 pub fn check_links() -> ExitCode {
     let mut printed = Vec::new();
     if let Err(err) = std::io::stdin().read_to_end(&mut printed) {

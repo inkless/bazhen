@@ -115,7 +115,7 @@ bazhen tasks create --launch claude-code \
 | read what agents write                         | [The Notebook](docs/notebook.md)                                                         |
 | copy, paste and scroll in an agent's terminal  | [Terminals](docs/terminals.md)                                                           |
 | change settings, keys or what agents are told  | [Configuration](docs/configuration.md), [Keys](docs/keys.md), [Presets](docs/presets.md) |
-| get an alert on your phone                     | [Programs you confirm](docs/programs.md)                                                 |
+| get an alert on your phone, or labels on links | [Plugins](docs/plugins.md)                                                               |
 | have agents work on tasks, and with each other | [Tasks](docs/tasks.md), [Messages](docs/messages.md)                                     |
 | use Bazhen from a script                       | [Command line](docs/command-line.md)                                                     |
 | find your data, back it up, go back to a build | [Data](docs/data.md), [Updating and backing up](docs/upgrades.md)                        |

@@ -128,7 +128,7 @@ A red number counts what needs you on that computer, and the app's icon counts a
 can't be reached has no number.
 
 While you have the app before you, a computer it doesn't show counts as seen too: its page tells you
-here, and that computer sends [no alert to your phone](programs.md#an-alert-on-your-phone) for the
+here, and that computer sends [no alert to your phone](plugins.md#an-alert-on-your-phone) for the
 first 5 minutes. For that the app tells the page that you are there, and nothing else. The Bazhen
 there must be as new as the app, or it sends the alert at once.
 
