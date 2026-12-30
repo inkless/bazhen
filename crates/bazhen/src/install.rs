@@ -31,7 +31,7 @@ line. Only a person can run it, not an agent.";
 
 const ONLY_THE_PERSON: &str = "Only the person can do that: ask them.";
 const ARE_YOU: &str = "Are you the person? Type it in a terminal of your own.";
-const UNCHANGED: &str = "Nothing was changed.";
+pub(crate) const UNCHANGED: &str = "Nothing was changed.";
 
 /// Runs it for the person whose home folder is `home`, as the version `version`.
 pub(crate) fn run(
@@ -74,7 +74,7 @@ pub(crate) fn run(
 
 /// Why whoever asks may not: an agent, by its environment or by the Bazhen that runs. With none
 /// running the environment is all there is.
-fn refused(daemon: &Daemon) -> Result<Option<String>, Failed> {
+pub(crate) fn refused(daemon: &Daemon) -> Result<Option<String>, Failed> {
     let of_bazhens = daemon.may_be_for_an_agent()
         || match daemon.get::<CallerResponse>("/v1/caller", CALL) {
             Ok(caller) => caller.agent_id.is_some(),
@@ -107,12 +107,8 @@ fn done(places: &Places, home: &Path, version: &str, linked: bool) -> Result<Put
     if !home.is_absolute() {
         return Err(format!("HOME names no folder. {UNCHANGED}"));
     }
-    let is_root = rustix::process::geteuid().is_root();
-    if is_root && fs::metadata(home).is_ok_and(|home| home.uid() != 0) {
-        return Err(format!(
-            "{} is another account's. Run this as that account, without sudo. {UNCHANGED}",
-            home.display()
-        ));
+    if let Some(why) = is_anothers(home) {
+        return Err(why);
     }
     let said = |why: bazhen_install::Failed| why.to_string();
     let install = Install::begin(places).map_err(said)?;
@@ -137,8 +133,20 @@ fn done(places: &Places, home: &Path, version: &str, linked: bool) -> Result<Put
     Ok(put)
 }
 
+/// Why root may write nothing in `folder`, which is another account's: what it wrote there would be root's.
+pub(crate) fn is_anothers(folder: &Path) -> Option<String> {
+    let is_root = rustix::process::geteuid().is_root();
+    let is_anothers = is_root && fs::metadata(folder).is_ok_and(|folder| folder.uid() != 0);
+    is_anothers.then(|| {
+        format!(
+            "{} is another account's. Run this as that account, without sudo. {UNCHANGED}",
+            folder.display()
+        )
+    })
+}
+
 /// Who keeps an install up to date that isn't Bazhen's own.
-fn keeper(by: InstalledBy) -> Option<&'static str> {
+pub(crate) fn keeper(by: InstalledBy) -> Option<&'static str> {
     match by {
         InstalledBy::Homebrew => Some("Homebrew"),
         InstalledBy::Npm => Some("npm"),

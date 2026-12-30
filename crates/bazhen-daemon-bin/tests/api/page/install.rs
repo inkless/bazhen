@@ -109,6 +109,29 @@ fn runs_from_a_folder_of_roots_by_its_path_and_through_a_link() {
     }
 }
 
+/// A start may wait while an update has another version take its place. What that daemon gets from the one
+/// it was serves it as a start of its own would.
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn works_where_a_start_of_another_version_became_the_one_that_is_installed() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let says = r#"{"by":"archive"}"#;
+    let mut daemon = Daemon::installed(Some(says)).unwrap();
+    let versions = daemon.home.join("share/bazhen-versions");
+    for version in ["0.1.0", "0.2.0"] {
+        lay_flat(&versions.join(version), "").unwrap();
+        fs::write(versions.join(version).join("install.json"), says).unwrap();
+    }
+    std::os::unix::fs::symlink("0.2.0", versions.join("current")).unwrap();
+    daemon.cli = versions.join("0.1.0/bazhen");
+    works(
+        &mut daemon,
+        &versions.join("0.2.0"),
+        "hand, from an archive",
+    )
+    .unwrap();
+}
+
 /// An install without `name`, and that file's path.
 fn without(name: &str) -> Res<(Daemon, PathBuf)> {
     let daemon = Daemon::installed(Some(r#"{"by":"archive"}"#))?;

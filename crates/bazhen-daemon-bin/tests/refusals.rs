@@ -247,3 +247,202 @@ fn says_whether_it_can_go_on_with_the_database_there_and_starts_nothing() {
         "{stderr}"
     );
 }
+
+/// A home whose database a newer build changed, after a copy: the home, the database and the copy.
+fn changed_by_a_newer(name: &str) -> Res<(Home, PathBuf, PathBuf)> {
+    let home = Home::new(name)?;
+    let run = home.0.join("run");
+    std::fs::remove_file(&run)?;
+    std::fs::create_dir(&run)?;
+    std::fs::set_permissions(&run, std::os::unix::fs::PermissionsExt::from_mode(0o700))?;
+    let database = home.0.join("data/bazhen.db");
+    std::fs::create_dir(home.0.join("data"))?;
+    let copy = home
+        .0
+        .join("data/bazhen-before-upgrade-20270214T091200000Z.db");
+    drop(bazhen_store::Store::open_layered(
+        &database,
+        &[bazhen_work::layer().segment()],
+    )?);
+    let db = rusqlite::Connection::open(&database)?;
+    db.execute("VACUUM INTO ?1", [copy.to_str().ok_or("not text")?])?;
+    db.execute_batch("CREATE TABLE newer (id INTEGER) STRICT;")?;
+    db.execute(
+        "INSERT INTO migrations VALUES ('2999-01-01-newer', '2999-01-01T00:00:00.000Z')",
+        (),
+    )?;
+    Ok((home, database, copy))
+}
+
+fn fit_of(home: &Home) -> Res<String> {
+    let output = daemon(home, &["fits"], OsStr::new("7999"))?;
+    let fits: serde_json::Value = serde_json::from_slice(&output.stdout)?;
+    let said = fits.get("database").and_then(|said| said.as_str());
+    Ok(said.unwrap_or_default().to_owned())
+}
+
+#[test]
+fn puts_the_copy_from_before_a_newer_build_back_and_says_where_the_newer_ones_database_is() {
+    let (home, database, copy) = changed_by_a_newer("back").unwrap();
+    assert_eq!(fit_of(&home).unwrap(), "tooNew");
+    let args = ["put-back", copy.to_str().unwrap()];
+    let output = daemon(&home, &args, OsStr::new("7999")).unwrap();
+    assert_eq!(said(&output), (Some(0), String::new()));
+    let told: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let aside = PathBuf::from(told["aside"].as_str().unwrap());
+    assert_eq!(aside.parent(), database.parent());
+    let is_newer = |path: &PathBuf| {
+        let db = rusqlite::Connection::open(path).unwrap();
+        db.prepare("SELECT id FROM newer").is_ok()
+    };
+    assert!(is_newer(&aside) && !is_newer(&database) && !copy.exists());
+    assert_eq!(fit_of(&home).unwrap(), "opens");
+}
+
+#[test]
+fn puts_nothing_back_while_a_bazhen_holds_the_data_folder_and_says_so_by_its_exit_code() {
+    let (home, database, copy) = changed_by_a_newer("back-held").unwrap();
+    // As one that answers on a socket of its own, so it isn't waited for.
+    let socket = home.0.join("own.sock");
+    let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+    std::thread::spawn(move || {
+        for asked in listener.incoming().flatten() {
+            let mut asked = asked;
+            let _ = std::io::Read::read(&mut asked, &mut [0; 1024]);
+            let health = "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 11\r\n\r\n{\"ok\":true}";
+            let _ = std::io::Write::write_all(&mut asked, health.as_bytes());
+        }
+    });
+    let mut lock = std::fs::File::create(home.0.join("data/bazhen.lock")).unwrap();
+    std::io::Write::write_all(&mut lock, format!("{}\n", socket.display()).as_bytes()).unwrap();
+    lock.lock().unwrap();
+    let args = ["put-back", copy.to_str().unwrap()];
+    let (code, stderr) = said(&daemon(&home, &args, OsStr::new("7999")).unwrap());
+    assert_eq!(code, Some(75), "{stderr}");
+    assert!(stderr.contains("uses the data folder"), "{stderr}");
+    assert!(database.exists() && copy.exists());
+    assert_eq!(fit_of(&home).unwrap(), "tooNew");
+}
+
+#[test]
+fn moves_nothing_where_it_can_open_the_database_or_there_is_none_or_it_cant_tell() {
+    let (home, database, copy) = changed_by_a_newer("back-opens").unwrap();
+    let put = |args: &[&str]| daemon(&home, args, OsStr::new("7999")).unwrap();
+    let copied = copy.to_str().unwrap();
+    assert_eq!(said(&put(&["put-back"])).0, Some(1), "it needs a copy");
+    assert_eq!(said(&put(&["put-back", copied])).0, Some(0));
+    // It opens it now. Another copy beside it stays where it is.
+    std::fs::copy(&database, &copy).unwrap();
+    let opens = put(&["put-back", copied]);
+    assert_eq!(said(&opens), (Some(0), String::new()));
+    assert_eq!(opens.stdout, b"{\"aside\":null}\n");
+    assert!(copy.exists());
+    std::fs::write(&database, "no database").unwrap();
+    let (code, stderr) = said(&put(&["put-back", copied]));
+    assert_eq!(code, Some(1));
+    assert!(
+        stderr.contains("data/bazhen.db can't be read: "),
+        "{stderr}"
+    );
+    assert!(copy.exists());
+    std::fs::remove_file(&database).unwrap();
+    assert_eq!(put(&["put-back", copied]).stdout, b"{\"aside\":null}\n");
+    assert!(!database.exists() && copy.exists());
+}
+
+#[test]
+fn waits_for_another_that_has_the_database_open_and_then_puts_the_copy_back() {
+    let (home, database, copy) = changed_by_a_newer("back-open").unwrap();
+    let other = rusqlite::Connection::open(&database).unwrap();
+    let count: i64 = other
+        .query_row("SELECT count(*) FROM newer", (), |row| row.get(0))
+        .unwrap();
+    assert_eq!(count, 0);
+    std::thread::scope(|scope| {
+        scope.spawn(move || {
+            std::thread::sleep(std::time::Duration::from_secs(3));
+            drop(other);
+        });
+        let args = ["put-back", copy.to_str().unwrap()];
+        let begun = std::time::Instant::now();
+        let output = daemon(&home, &args, OsStr::new("7999")).unwrap();
+        assert_eq!(said(&output), (Some(0), String::new()));
+        assert!(begun.elapsed() > std::time::Duration::from_secs(2));
+    });
+    assert_eq!(fit_of(&home).unwrap(), "opens");
+}
+
+#[test]
+fn waits_for_another_that_has_the_database_for_itself_before_it_looks_at_it() {
+    let (home, database, copy) = changed_by_a_newer("back-alone").unwrap();
+    let other = rusqlite::Connection::open(&database).unwrap();
+    other
+        .execute_batch("PRAGMA locking_mode = EXCLUSIVE; INSERT INTO newer VALUES (1);")
+        .unwrap();
+    std::thread::scope(|scope| {
+        scope.spawn(move || {
+            // Longer than SQLite itself waits.
+            std::thread::sleep(std::time::Duration::from_secs(6));
+            drop(other);
+        });
+        let args = ["put-back", copy.to_str().unwrap()];
+        let output = daemon(&home, &args, OsStr::new("7999")).unwrap();
+        assert_eq!(said(&output), (Some(0), String::new()));
+    });
+    assert_eq!(fit_of(&home).unwrap(), "opens");
+}
+
+/// An install in `home` whose link leads to 0.2.0, the daemon's program there one that prints what it was
+/// given, and this daemon's program as 0.1.0. The home's database can't be read, so that a daemon that
+/// went on would fail rather than serve.
+fn another_installed(home: &Home) -> Res<PathBuf> {
+    let run = home.0.join("run");
+    std::fs::remove_file(&run)?;
+    std::fs::create_dir(&run)?;
+    std::fs::set_permissions(&run, std::os::unix::fs::PermissionsExt::from_mode(0o700))?;
+    std::fs::create_dir(home.0.join("data"))?;
+    std::fs::write(home.0.join("data/bazhen.db"), "no database")?;
+    let versions = home.0.join("share/bazhen-versions");
+    for version in ["0.1.0", "0.2.0"] {
+        std::fs::create_dir_all(versions.join(version))?;
+    }
+    let own = versions.join("0.1.0/bazhen-daemon");
+    std::fs::copy(env!("CARGO_BIN_EXE_bazhen-daemon"), &own)?;
+    let other = versions.join("0.2.0/bazhen-daemon");
+    std::fs::write(&other, "#!/bin/sh\necho \"0.2.0 with $*\"\n")?;
+    std::fs::set_permissions(&other, std::os::unix::fs::PermissionsExt::from_mode(0o755))?;
+    std::os::unix::fs::symlink("0.2.0", versions.join("current"))?;
+    Ok(own)
+}
+
+#[test]
+fn becomes_the_version_that_is_installed_once_it_has_the_locks_and_only_once() {
+    let home = Home::new("instead").unwrap();
+    let own = another_installed(&home).unwrap();
+    let run = |args: &[&str]| {
+        Command::new(&own)
+            .args(args)
+            .env_clear()
+            .envs([("HOME", &home.0), ("BAZHEN_HOME", &home.0)])
+            .env("BAZHEN_PORT", "7999")
+            .stdin(Stdio::null())
+            .output()
+            .unwrap()
+    };
+    let became = run(&[]);
+    assert_eq!(became.status.code(), Some(0));
+    assert_eq!(
+        String::from_utf8_lossy(&became.stdout),
+        "0.2.0 with --instead\n"
+    );
+    let (_, log) = said(&became);
+    assert!(
+        log.contains("this daemon of 0.1.0 becomes that one"),
+        "{log}"
+    );
+    // Another version became this one, and by now a third is installed.
+    let again = run(&["--instead"]);
+    let (code, stderr) = said(&again);
+    assert_eq!((code, again.stdout.as_slice()), (Some(1), b"".as_slice()));
+    assert!(stderr.contains("by now 0.2.0 is installed"), "{stderr}");
+}

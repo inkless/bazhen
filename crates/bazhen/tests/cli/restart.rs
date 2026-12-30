@@ -28,10 +28,11 @@ const ADA: &str = "/home/ada";
 /// It writes down its verb and what of the settings it was given, fails with what `fail-<verb>` holds,
 /// and prints what `<verb>` does. Its start ends once the test has made `up`, or taken the folder away,
 /// and `fits` once there is no `hold`.
-const STAND_IN: &str = r#"#!/bin/sh
+pub(super) const STAND_IN: &str = r#"#!/bin/sh
 cd "$(dirname "$0")" || exit 9
 echo "$1 port=${BAZHEN_PORT-none} tmp=${TMPDIR-none} mine=${MINE-none} home=${BAZHEN_HOME-none} user=$HOME socket=${BAZHEN_SOCKET:+given}" >> calls
-[ -f "fail-$1" ] && { cat "fail-$1" >&2; exit 1; }
+while [ -f "hold-$1" ]; do sleep 0.02; done
+[ -f "fail-$1" ] && { cat "fail-$1" >&2; exit "$(cat "code-$1" 2>/dev/null || echo 1)"; }
 [ "$1" = fits ] && while [ -f hold ]; do sleep 0.02; done
 [ "$1" = start ] && while [ ! -f up ] && [ -f fits ]; do sleep 0.02; done
 [ -f "$1" ] && cat "$1"
@@ -190,12 +191,12 @@ impl Restart {
 }
 
 /// Has `daemon` say what every version does of itself, and no more.
-fn answers(daemon: &FakeDaemon, version: &str) {
+pub(super) fn answers(daemon: &FakeDaemon, version: &str) {
     let says = json!({ "status": "ok", "appVersion": version });
     daemon.raw(HEALTH, 200, &says.to_string());
 }
 
-fn fits(over: &Value) -> String {
+pub(super) fn fits(over: &Value) -> String {
     let mut fits = json!({ "version": "0.2.0", "holder": ["1.9"], "database": "opens" });
     if let (Some(fits), Some(over)) = (fits.as_object_mut(), over.as_object()) {
         fits.extend(over.clone());
@@ -203,7 +204,7 @@ fn fits(over: &Value) -> String {
     fits.to_string()
 }
 
-fn done(stdout: &str) -> Ran {
+pub(super) fn done(stdout: &str) -> Ran {
     Ran {
         code: 0,
         stdout: stdout.to_owned(),
@@ -211,7 +212,7 @@ fn done(stdout: &str) -> Ran {
     }
 }
 
-fn failed(stderr: &str) -> Ran {
+pub(super) fn failed(stderr: &str) -> Ran {
     Ran {
         code: 1,
         stdout: String::new(),

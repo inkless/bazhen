@@ -15,6 +15,7 @@ use crate::config::{InvalidConfig, OriginsFrom, Settings, load_settings};
 use crate::detach::{App, Detach, SESSION_ARG, WAITS, detach};
 use crate::env::login::{PRINT_ARG, print};
 use crate::env::{Env, Here, on_login};
+use crate::installed::{INSTEAD_ARG, Installed};
 use crate::layer::Layer;
 use crate::private_dir::ensure_private_dir;
 use crate::serve::{Startup, serve};
@@ -53,6 +54,14 @@ fn verb(args: &[OsString]) -> Option<Verb> {
     }
 }
 
+/// The arguments but for [`INSTEAD_ARG`], and whether that ended them.
+fn without_instead(args: &[OsString]) -> (&[OsString], bool) {
+    match args.split_last() {
+        Some((last, others)) if last == INSTEAD_ARG => (others, true),
+        _ => (args, false),
+    }
+}
+
 /// Runs the daemon with `args`, this program's arguments after its name, as the build `version`, and
 /// `layers` beside its core. Output that can't be written has no one to tell.
 pub fn run(args: &[OsString], version: &str, layers: &'static [Layer]) -> ExitCode {
@@ -69,6 +78,7 @@ pub fn run(args: &[OsString], version: &str, layers: &'static [Layer]) -> ExitCo
         );
     }
     let mut err = std::io::stderr();
+    let (args, instead) = without_instead(args);
     let Some(verb) = verb(args) else {
         let _ = writeln!(err, "{USAGE}");
         return ExitCode::from(2);
@@ -123,7 +133,10 @@ pub fn run(args: &[OsString], version: &str, layers: &'static [Layer]) -> ExitCo
                     "bazhen: runs in the AppArmor profile of what started it: {profile}"
                 );
             }
-            serve(&startup(settings, uid, inputs, version, layers))
+            let mut startup = startup(settings, uid, inputs, version, layers);
+            let program = layout::program().ok();
+            startup.installed = program.and_then(|program| Installed::of(&program, instead));
+            serve(&startup)
         }
     }
 }
@@ -175,6 +188,7 @@ fn startup(
         layers,
         this,
         started,
+        installed: None,
     }
 }
 
@@ -308,5 +322,8 @@ mod tests {
                 None
             ]
         );
+        let (given, instead) = (args(&["--session", INSTEAD_ARG]), args(&["--session"]));
+        assert_eq!(without_instead(&given), (instead.as_slice(), true));
+        assert_eq!(without_instead(&instead), (instead.as_slice(), false));
     }
 }

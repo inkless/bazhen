@@ -118,6 +118,8 @@ pub(crate) struct Startup {
     pub(crate) this: Option<bazhen_protocol::views::ThisBazhen>,
     /// What `bazhen restart` starts it again with.
     pub(crate) started: bazhen_protocol::daemon::DaemonStarted,
+    /// Which version of an install it is; none where it is in none.
+    pub(crate) installed: Option<crate::installed::Installed>,
 }
 
 impl Startup {
@@ -205,8 +207,13 @@ pub(crate) fn serve(startup: &Startup) -> ExitCode {
     let served = bazhen_host_guard::keep_exited_children()
         .map(say_how_sigchld_was_kept)
         .map_err(|e| Refused::Said(format!("bazhen can't keep its exited children: {e}")))
-        .and_then(|()| hold(startup, LOCK_WAIT))
-        .and_then(|locks| under(locks, || run(startup, serving)));
+        .and_then(|()| hold(&startup.paths, startup.uid, LOCK_WAIT))
+        .and_then(|locks| {
+            if let Some(installed) = &startup.installed {
+                installed.give_way().map_err(Refused::Said)?;
+            }
+            under(locks, || run(startup, serving))
+        });
     match served {
         Ok(reason) => {
             tracing::info!("bazhen daemon stopped ({})", reason.as_str());
@@ -258,26 +265,35 @@ impl Refused {
 /// The locks a daemon holds. A start that is refused lets go of them in the order they stand here; one
 /// that ran keeps them until its process has gone ([`under`]).
 #[derive(Debug)]
-struct Locks {
+pub struct Locks {
     _folder: Lock,
     _socket: Lock,
 }
 
 /// The lock file in the data folder, never removed, as the one beside the socket isn't. The lock is
 /// the file's, by whatever path the folder is reached.
-fn folder_lock(startup: &Startup) -> PathBuf {
-    Path::new(&startup.paths.data).join("bazhen.lock")
+fn folder_lock(paths: &Paths) -> PathBuf {
+    Path::new(&paths.data).join("bazhen.lock")
+}
+
+/// Takes the locks of a daemon at `paths`, of the user `uid`, as its start does, for what changes the
+/// data folder while none may run. Each is waited for for up to `wait`.
+///
+/// # Errors
+///
+/// Why they can't be taken, in the words a start has for it: a daemon runs there, say.
+pub fn hold_as_a_start(paths: &Paths, uid: u32, wait: Duration) -> Result<Locks, String> {
+    hold(paths, uid, wait).map_err(|refused| refused.to_string())
 }
 
 /// Makes this start the only one on its home: its directories, a private `run`, the lock beside the
 /// socket, with no daemon on that, then the data folder's.
-fn hold(startup: &Startup, wait: Duration) -> Result<Locks, Refused> {
-    let p = &startup.paths;
+fn hold(p: &Paths, uid: u32, wait: Duration) -> Result<Locks, Refused> {
     for dir in [&p.config, &p.data, &p.state, &p.cache] {
         std::fs::create_dir_all(dir)
             .map_err(|err| Refused::Said(format!("bazhen can't create {dir}: {err}")))?;
     }
-    ensure_private_dir(Path::new(&p.run), startup.uid).map_err(|e| Refused::Said(e.to_string()))?;
+    ensure_private_dir(Path::new(&p.run), uid).map_err(|e| Refused::Said(e.to_string()))?;
     // Its socket is about to be replaced; a daemon still holding it would be orphaned, with its
     // store shared.
     let socket = Path::new(&p.socket);
@@ -298,12 +314,11 @@ fn hold(startup: &Startup, wait: Duration) -> Result<Locks, Refused> {
         }
     })?;
     // A killed daemon's two locks go one after the other, so this one is waited for too.
-    let folder = claim_folder(&folder_lock(startup), &p.socket, wait, probe).map_err(|by| {
-        Refused::InUse {
+    let folder =
+        claim_folder(&folder_lock(p), &p.socket, wait, probe).map_err(|by| Refused::InUse {
             folder: p.data.clone(),
             by,
-        }
-    })?;
+        })?;
     Ok(Locks {
         _folder: folder,
         _socket: on_socket,
@@ -414,7 +429,8 @@ fn unopened(err: &OpenError, path: &Path, segments: &[bazhen_store::Segment]) ->
                 None => format!("{newer}: no copy this build can open is beside the database"),
                 Some(copy) => format!(
                     "{newer}, or go back to the copy made before that upgrade, losing \
-                     everything since: {}, and start this build again. {REVOKE_AGAIN}",
+                     everything since: {}, and start this build again. {REVOKE_AGAIN}. Step by step: \
+                     `bazhen docs upgrades`",
                     put_back(path, &copy)
                 ),
             }
@@ -1308,7 +1324,7 @@ mod tests {
         startup: &Startup,
         wait: Duration,
     ) -> Result<(Locks, (Writer, writer::Thread)), Refused> {
-        let locks = hold(startup, wait)?;
+        let locks = hold(&startup.paths, startup.uid, wait)?;
         Ok((locks, open(startup)?))
     }
 
@@ -1423,6 +1439,7 @@ mod tests {
             layers: &[],
             this: None,
             started: crate::started::started(None, |_| None),
+            installed: None,
         }
     }
 
@@ -1633,7 +1650,7 @@ mod tests {
     fn stop_outlasted(home: &Path) {
         let startup = startup(home);
         let data = PathBuf::from(&startup.paths.data);
-        let locks = hold(&startup, QUICK.drain).unwrap();
+        let locks = hold(&startup.paths, startup.uid, QUICK.drain).unwrap();
         under(locks, || {
             let (store, writer) = open(&startup).unwrap();
             let runtime = tokio::runtime::Runtime::new().unwrap();
@@ -1679,7 +1696,7 @@ mod tests {
             assert!(asked.elapsed() < Duration::from_secs(20), "no work began");
             std::thread::sleep(Duration::from_millis(5));
         }
-        let started = hold(&startup, Duration::from_secs(20));
+        let started = hold(&startup.paths, startup.uid, Duration::from_secs(20));
         let at_the_start = written();
         let ended = before.wait().unwrap();
         assert!(started.is_ok(), "{started:?}");
@@ -3870,7 +3887,7 @@ printf '{"is_error":false,"result":"%s %s"}' "${FROM_RC-none}" "${REFRESHED-none
         let [home, other] = ["folder-first", "folder-second"].map(TempDir::new);
         let first = startup(home.path());
         let data = first.paths.data.clone();
-        let locks = hold(&first, QUICK.drain).unwrap();
+        let locks = hold(&first.paths, first.uid, QUICK.drain).unwrap();
         // What a start that opens the folder would move, and make anew.
         std::fs::create_dir(Path::new(&data).join("bank")).unwrap();
         std::fs::write(Path::new(&data).join("bank/plan.md"), "kept").unwrap();
@@ -3895,7 +3912,7 @@ printf '{"is_error":false,"result":"%s %s"}' "${FROM_RC-none}" "${REFRESHED-none
     fn a_data_folder_reached_through_a_link_is_the_folder_it_links_to() {
         let [home, other] = ["folder-real", "folder-link"].map(TempDir::new);
         let first = startup(home.path());
-        let _locks = hold(&first, QUICK.drain).unwrap();
+        let _locks = hold(&first.paths, first.uid, QUICK.drain).unwrap();
         let link = other.path().join("linked");
         std::os::unix::fs::symlink(&first.paths.data, &link).unwrap();
         let second = on_data(startup(other.path()), &link);
@@ -3944,7 +3961,7 @@ printf '{"is_error":false,"result":"%s %s"}' "${FROM_RC-none}" "${REFRESHED-none
     fn a_start_beside_a_daemon_whose_socket_was_removed_says_to_end_its_process() {
         let home = TempDir::new("folder-socketless");
         let startup = startup(home.path());
-        let _locks = hold(&startup, QUICK.drain).unwrap();
+        let _locks = hold(&startup.paths, startup.uid, QUICK.drain).unwrap();
         // The lock beside the socket goes with it, so the next start takes one of its own there.
         std::fs::remove_dir_all(&startup.paths.run).unwrap();
         let refused = prepare(&startup, QUICK.drain).map(|_| ());
@@ -3966,7 +3983,7 @@ printf '{"is_error":false,"result":"%s %s"}' "${FROM_RC-none}" "${REFRESHED-none
     fn refuses_a_data_folder_it_cant_lock_naming_it_and_makes_no_database() {
         let home = TempDir::new("folder-unlockable");
         let startup = startup(home.path());
-        std::fs::create_dir_all(folder_lock(&startup)).unwrap();
+        std::fs::create_dir_all(folder_lock(&startup.paths)).unwrap();
         let refused = prepare(&startup, QUICK.drain).map(|_| ());
         let said = refused.map_err(|err| err.to_string()).unwrap_err();
         let names = format!(

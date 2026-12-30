@@ -49,19 +49,30 @@ impl Out {
     /// Asks `question` on stdout and waits for a line on stdin: whether it is a yes, as an empty one
     /// is. An input that ends, and any other word, is a no.
     pub(crate) fn is_yes(&mut self, question: &str) -> bool {
+        self.answer(question)
+            .is_some_and(|answer| matches!(answer.as_str(), "" | "y" | "yes"))
+    }
+
+    /// The same for what may cost something: only a yes is one, an empty line is a no.
+    pub(crate) fn is_yes_in_words(&mut self, question: &str) -> bool {
+        self.answer(question)
+            .is_some_and(|answer| matches!(answer.as_str(), "y" | "yes"))
+    }
+
+    /// The line that answers `question`, in small letters; none where the input ends.
+    fn answer(&mut self, question: &str) -> Option<String> {
         let mut stdout = io::stdout().lock();
         if write!(stdout, "{question}")
             .and_then(|()| stdout.flush())
             .is_err()
         {
             self.closed = true;
-            return false;
+            return None;
         }
         drop(stdout);
         let mut answer = String::new();
-        let read = io::stdin().read_line(&mut answer);
-        read.is_ok_and(|read| read > 0)
-            && matches!(answer.trim().to_lowercase().as_str(), "" | "y" | "yes")
+        let read = io::stdin().read_line(&mut answer).ok()?;
+        (read > 0).then(|| answer.trim().to_lowercase())
     }
 
     /// Whether stdout was found closed: no one reads what is printed now.

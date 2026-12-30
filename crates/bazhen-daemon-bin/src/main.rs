@@ -1,4 +1,5 @@
 mod fits;
+mod put_back;
 
 fn main() -> std::process::ExitCode {
     // To stderr until the log is set up, when `run` sets the hook again to tell the log alone.
@@ -16,6 +17,12 @@ fn main() -> std::process::ExitCode {
     // Says whether this build can go on with what is here, for `bazhen restart`.
     if args == ["fits"] {
         return fits::run(&version);
+    }
+    // Brings back the database from before a newer build changed it, for `bazhen update`.
+    match args.as_slice() {
+        [verb] if verb == "put-back" => return put_back::run(None),
+        [verb, copy] if verb == "put-back" => return put_back::run(Some(copy)),
+        _ => {}
     }
     bazhen_daemon::run(&args, &version, &bazhen_daemon_bin::LAYERS)
 }

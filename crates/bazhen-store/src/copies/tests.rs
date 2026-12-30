@@ -429,3 +429,137 @@ fn says_what_a_start_would_make_of_a_database_that_another_has_open() {
     std::fs::write(&path, "no database").unwrap();
     assert!(fit(&path, &[]).is_err());
 }
+
+const NEWER: Migration = migration(
+    "2999-01-01-newer",
+    "CREATE TABLE newer (word TEXT) STRICT; INSERT INTO newer VALUES ('first');",
+);
+
+/// A database that a newer build changed, after a copy, and left as by a crash: what it wrote last,
+/// `last`, is in the log alone. The database, and the copy.
+fn crashed(dir: &TempDir) -> (PathBuf, PathBuf) {
+    let path = dir.db("a.db");
+    drop(Store::open(&path).unwrap());
+    let later = [MIGRATIONS, &[NEWER]].concat();
+    drop(Store::open_with(&path, &later).unwrap());
+    let db = Connection::open(&path).unwrap();
+    db.pragma_update(None, "wal_autocheckpoint", 0).unwrap();
+    db.execute("INSERT INTO newer VALUES ('last')", ()).unwrap();
+    // The files as they are now, put back once SQLite has closed them its own way.
+    let left = ["a.db", "a.db-wal", "a.db-shm"].map(|name| dir.db(name));
+    let held = left.each_ref().map(|file| std::fs::read(file).unwrap());
+    drop(db);
+    for (file, held) in left.iter().zip(held) {
+        std::fs::write(file, held).unwrap();
+    }
+    let copy = made(&path).remove(0);
+    (path, copy)
+}
+
+fn newer_words(path: &Path) -> Vec<String> {
+    let db = Connection::open(path).unwrap();
+    let mut read = db.prepare("SELECT word FROM newer ORDER BY word").unwrap();
+    let words = read.query_map((), |row| row.get(0)).unwrap();
+    words.collect::<Result<_, _>>().unwrap()
+}
+
+fn files(dir: &TempDir) -> Vec<String> {
+    let folder = dir.db("a.db").parent().unwrap().to_owned();
+    let entries = std::fs::read_dir(folder).unwrap();
+    let mut names: Vec<_> = entries
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn puts_a_copy_back_and_keeps_all_the_newer_database_held_its_log_included() {
+    let dir = TempDir::new("back-whole");
+    let (path, copy) = crashed(&dir);
+    assert!(matches!(
+        Store::open(&path),
+        Err(OpenError::SchemaTooNew(_))
+    ));
+    let aside = put_back(&path, &copy, &[]).unwrap();
+    let name = aside.file_name().unwrap().to_str().unwrap().to_owned();
+    assert!(name.starts_with("a-set-aside-"), "{name}");
+    assert_eq!(files(&dir), [name, "a.db".to_owned()]);
+    drop(Store::open(&path).unwrap());
+    let db = Connection::open(&path).unwrap();
+    assert!(db.prepare("SELECT word FROM newer").is_err());
+    assert_eq!(newer_words(&aside), all(&["first", "last"]));
+}
+
+#[test]
+fn a_database_whose_log_was_emptied_is_whole_where_the_putting_back_was_cut_short() {
+    let dir = TempDir::new("back-cut");
+    let (path, copy) = crashed(&dir);
+    emptied_log(&path).unwrap();
+    let copy = copy.file_name().unwrap().to_str().unwrap().to_owned();
+    assert_eq!(files(&dir), [copy, "a.db".to_owned()]);
+    assert_eq!(newer_words(&path), all(&["first", "last"]));
+}
+
+#[test]
+fn puts_nothing_back_while_another_reads_the_database_or_only_has_it_open() {
+    let dir = TempDir::new("back-busy");
+    let (path, copy) = crashed(&dir);
+    let other = Connection::open(&path).unwrap();
+    let mut read = other.prepare("SELECT word FROM newer").unwrap();
+    let mut rows = read.query(()).unwrap();
+    rows.next().unwrap();
+    let before = files(&dir);
+    let is_in_use = || matches!(put_back(&path, &copy, &[]), Err(NotPutBack::InUse));
+    assert!(is_in_use(), "it is read");
+    drop(rows);
+    assert!(is_in_use(), "it is open");
+    assert_eq!(files(&dir), before);
+    drop(read);
+    drop(other);
+    put_back(&path, &copy, &[]).unwrap();
+}
+
+#[test]
+fn puts_back_no_copy_that_was_opened_since_or_isnt_one_of_this_database() {
+    let dir = TempDir::new("back-refused");
+    let (path, copy) = crashed(&dir);
+    let refused = |copy: &Path| match put_back(&path, copy, &[]) {
+        Err(NotPutBack::Copy { why, .. }) => why,
+        other => panic!("{other:?}"),
+    };
+    let elsewhere = dir.db("another.db");
+    std::fs::copy(&copy, &elsewhere).unwrap();
+    assert_eq!(refused(&elsewhere), "it isn't a copy of this database");
+    let log = dir.db("log");
+    std::fs::write(&log, "").unwrap();
+    for end in ["-wal", "-shm", "-journal"] {
+        let mut beside = copy.clone().into_os_string();
+        beside.push(end);
+        std::fs::rename(&log, &beside).unwrap();
+        assert_eq!(refused(&copy), "it was opened since it was made", "{end}");
+        std::fs::rename(&beside, &log).unwrap();
+    }
+    drop(Store::open(&copy).unwrap());
+    assert_eq!(refused(&copy), "it was opened since it was made");
+    let other = dir.db("a-before-upgrade-29990101T000000000Z.db");
+    let db = Connection::open(&path).unwrap();
+    db.execute("VACUUM INTO ?1", [other.to_str().unwrap()])
+        .unwrap();
+    drop(db);
+    assert_eq!(refused(&other), "a newer build made it too");
+    assert_eq!(newer_words(&path), all(&["first", "last"]));
+}
+
+#[test]
+fn tells_a_full_disk_from_a_database_in_use() {
+    let why = |code| {
+        let err = rusqlite::Error::SqliteFailure(ffi::Error::new(code), None);
+        NotPutBack::from(err)
+    };
+    for full in [ffi::SQLITE_FULL, ffi::SQLITE_IOERR_SHMSIZE] {
+        assert!(matches!(why(full), NotPutBack::Full), "{full}");
+    }
+    assert!(matches!(why(ffi::SQLITE_BUSY), NotPutBack::InUse));
+    assert!(matches!(why(ffi::SQLITE_IOERR), NotPutBack::Kept(_)));
+}

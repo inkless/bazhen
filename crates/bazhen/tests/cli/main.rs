@@ -33,6 +33,7 @@ mod spending;
 mod status;
 mod support;
 mod tasks;
+mod update;
 mod usage;
 mod waits;
 mod worktrees;

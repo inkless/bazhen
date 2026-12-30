@@ -265,6 +265,8 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   runs a query of the store it is given off the writer's thread, and reads no bytes"""
 "crates/bazhen-store/src/devices.rs::Reads::device_by_key" = """\
   finds the row of a key proof::check read, which the proof target fuzzes: SQLite compares it whole"""
+"crates/bazhen-store/src/copies.rs::is_as_made" = """\
+  compares two bytes of a database's header, of a fixed length, and parses nothing"""
 "crates/bazhen-store/src/updates.rs::Reads::updates" = """\
   hands the file it kept to Latest::read, which the protocol's latest target fuzzes, and reads the \
   other columns as text"""
@@ -1106,6 +1108,8 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   hands what curl brought to Latest::read, which the latest target fuzzes"""
 "crates/bazhen-install/src/download.rs::said" = """\
   returns what curl says of a request, at most so many bytes, as text; parses nothing"""
+"crates/bazhen-install/src/download.rs::unzipped" = """\
+  unzips with flate2 into unpack, which is fuzzed; of what comes after it only sees whether there is any"""
 "crates/bazhen-install/src/unpack.rs::entry" = """\
   reads one header of an archive, reached only through unpack, which the unpack target fuzzes"""
 "crates/bazhen-install/src/unpack.rs::next_entry" = """\
@@ -1582,8 +1586,8 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   read them"""
 "crates/bazhen/src/attach/direct.rs::write_whole" = """\
   writes a request this build encoded; reads nothing"""
-"crates/bazhen/src/out.rs::Out::is_yes" = """\
-  reads one line of the person's answer and compares it whole with the words for yes"""
+"crates/bazhen/src/out.rs::Out::answer" = """\
+  reads one line of the person's answer, which its callers compare whole with the words for yes"""
 "crates/bazhen/src/service.rs::added" = """\
   reads what a start added to the daemon's log, as lossy UTF-8, to look for two fixed beginnings of \
   a line; parses nothing"""

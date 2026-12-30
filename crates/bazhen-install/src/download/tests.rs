@@ -173,6 +173,7 @@ fn leaves_all_as_it_was_where_what_comes_is_not_what_it_has_to_be() {
     leads_out.files[0].0 = "../../bazhen".to_owned();
     let leads_out = leads_out.zipped();
     let cut = &good[..good.len() / 2];
+    let twice = [good.clone(), good.clone()].concat();
     let mut no_sums = release(good.clone(), &good);
     no_sums.remove(SUMS_AT);
     let mut no_archive = release(good.clone(), &good);
@@ -188,6 +189,10 @@ fn leaves_all_as_it_was_where_what_comes_is_not_what_it_has_to_be() {
             release(leads_out.clone(), &leads_out),
             "the archive isn't one of Bazhen's: a file in it has a name that no release has"
                 .to_owned(),
+        ),
+        (
+            release(twice.clone(), &twice),
+            "the archive isn't one of Bazhen's: something comes after its files".to_owned(),
         ),
         (
             release(cut.to_vec(), cut),
@@ -269,6 +274,37 @@ fn says_what_an_answer_was_that_is_longer_than_the_file_may_be() {
     let page = StandIn::with(|_, connection| send(connection, 503, "", &vec![b'x'; 40_000]));
     assert_eq!(
         sums(&page.source()),
+        Err("GitHub answered with the status 503".to_owned())
+    );
+}
+
+/// A program in curl's place that brings `bytes` bytes, says `status` once all were taken, and ends well.
+/// As an old curl, it doesn't look how many there may be. The shell writes them itself: some systems'
+/// `head` ends well too where nobody reads on.
+fn an_old_curl(dir: &TempDir, bytes: u64, status: u16) -> Source {
+    let curl = dir.path().join(format!("curl-{bytes}"));
+    let script =
+        format!("#!/bin/sh\nprintf '%{bytes}s' '' || exit 23\nprintf '\\n{status} ' >&2\n");
+    fs::write(&curl, script).unwrap();
+    fs::set_permissions(&curl, fs::Permissions::from_mode(0o755)).unwrap();
+    Source {
+        curl: curl.display().to_string(),
+        ..Source::github()
+    }
+}
+
+#[test]
+fn an_old_curl_that_brings_too_much_is_heard_to_its_end() {
+    let dir = TempDir::new("old-curl");
+    let most = crate::release::SUMS_MAX;
+    assert_eq!(sums(&an_old_curl(&dir, most, 200)), Ok(16 * 1024));
+    assert_eq!(
+        sums(&an_old_curl(&dir, most + 1, 200)),
+        Err("the file is too big".to_owned())
+    );
+    // More than a pipe holds, so it ends by itself only where it is read on.
+    assert_eq!(
+        sums(&an_old_curl(&dir, 500_000, 503)),
         Err("GitHub answered with the status 503".to_owned())
     );
 }

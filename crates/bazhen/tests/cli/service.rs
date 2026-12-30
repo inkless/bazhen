@@ -30,7 +30,7 @@ whole account, not only for Bazhen.
 /// What stands in for `systemctl` and `loginctl`: it writes its arguments to `calls`, fails with
 /// what `fail-<verb>` holds, answers `show` from the file of that name, where `@FILE@` is the unit
 /// systemd would read, and at a start puts `show-started` in its place.
-const STAND_IN: &str = r#"#!/bin/sh
+pub(super) const STAND_IN: &str = r#"#!/bin/sh
 cd "$(dirname "$0")" || exit 9
 echo "$(basename "$0") $*" >> calls
 verb=
@@ -54,9 +54,11 @@ exit 0
 "#;
 
 const STOPPED: &str = "ActiveState=inactive\nSubState=dead\nResult=success\n";
-const RUNNING: &str = "ActiveState=active\nSubState=running\nResult=success\n";
-const RESTARTING: &str = "ActiveState=activating\nSubState=auto-restart\nResult=signal\n";
-const GAVE_UP: &str = "ActiveState=failed\nSubState=failed\nResult=signal\nNRestarts=4\n";
+pub(super) const RUNNING: &str = "ActiveState=active\nSubState=running\nResult=success\n";
+pub(super) const RESTARTING: &str =
+    "ActiveState=activating\nSubState=auto-restart\nResult=signal\n";
+pub(super) const GAVE_UP: &str =
+    "ActiveState=failed\nSubState=failed\nResult=signal\nNRestarts=4\n";
 const REFUSED: &str = "ActiveState=failed\nSubState=failed\nResult=exit-code\nExecMainStatus=1\n";
 
 /// A scene whose home is the person's own, with the stand-ins on its PATH and a CLI of its own that

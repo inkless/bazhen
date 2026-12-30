@@ -301,6 +301,11 @@ impl Service {
         })
     }
 
+    /// The process systemd takes for it, while there is one.
+    pub(crate) fn process(&self) -> Option<u32> {
+        self.here.systemd.show().ok()?.pid
+    }
+
     /// Whether a `stop` that began at `begun` has waited for that long enough.
     pub(crate) fn overdue(begun: Instant) -> bool {
         begun.elapsed() >= COMES_BACK_WITHIN

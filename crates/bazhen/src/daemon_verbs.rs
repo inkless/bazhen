@@ -28,7 +28,7 @@ use crate::fmt::{encode_uri_component, local, printable};
 use crate::out::Out;
 use crate::paths::Socket;
 use crate::service::{self, Service, Way};
-use crate::{Exit, doctor};
+use crate::{Exit, doctor, update};
 
 /// How long a stopped daemon may take to stop answering.
 const STOPPED_WITHIN: Duration = Duration::from_secs(5);
@@ -420,7 +420,8 @@ fn wait_for_lock(
 
 /// How the daemon is, and its agents by state. Fails when its store can't be opened, which it
 /// says instead of the agents: they are read from the store.
-pub(crate) fn status(daemon: &Daemon, out: &mut Out) -> Result<Exit, Failed> {
+/// `version` is this program's own.
+pub(crate) fn status(daemon: &Daemon, version: &str, out: &mut Out) -> Result<Exit, Failed> {
     let health: HealthResponse = daemon.get("/v1/health", CALL)?;
     if let Some(store) = &health.store {
         for line in doctor::build_lines(&health.app_version, &health.protocol_id, ", running") {
@@ -450,6 +451,9 @@ pub(crate) fn status(daemon: &Daemon, out: &mut Out) -> Result<Exit, Failed> {
     for line in doctor::build_lines(&health.app_version, &health.protocol_id, ", running") {
         out.line(&line);
     }
+    for line in update::lines(daemon, version, &health.app_version) {
+        out.line(&line);
+    }
     if let Some(page) = &health.page {
         out.line(&format!("page: {}", printable(page)));
     }
@@ -464,6 +468,7 @@ pub(crate) fn status(daemon: &Daemon, out: &mut Out) -> Result<Exit, Failed> {
 /// reached, or its store can't be opened, which it says first; a missing hook binary is a warning.
 pub(crate) fn doctor(
     daemon: &Daemon,
+    version: &str,
     at: &Socket,
     inputs: &Inputs,
     out: &mut Out,
@@ -493,7 +498,8 @@ pub(crate) fn doctor(
     let to_agent = daemon.may_be_for_an_agent();
     let of_service = service::doctor_lines(at, inputs, daemon, true);
     let lines = doctor::lines(&d, std::env::consts::OS == "macos", to_agent);
-    for line in lines.iter().chain(&of_service) {
+    let of_updates = update::lines(daemon, version, &d.app_version);
+    for line in lines.iter().chain(&of_updates).chain(&of_service) {
         out.line(line);
     }
     Ok(

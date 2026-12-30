@@ -43,6 +43,18 @@ impl Places {
         }
     }
 
+    /// The places of the install that `folder`, one of its versions, is in; none where it is in none.
+    pub fn around(folder: &Path) -> Option<Self> {
+        let root = folder.parent()?;
+        let is_one = is_version(folder.file_name()?.to_str()?);
+        let local = root.parent()?.parent()?;
+        let places = Self {
+            root: root.to_owned(),
+            command: local.join("bin/bazhen"),
+        };
+        (is_one && places.version_in_use().is_some()).then_some(places)
+    }
+
     /// The path of `name` in the version in use, which lasts past an update.
     pub fn in_use(&self, name: &str) -> PathBuf {
         self.root.join(CURRENT).join(name)
@@ -105,6 +117,18 @@ mod tests {
             "current",
         ];
         assert_eq!(others.map(is_version), [false; 10]);
+    }
+
+    #[test]
+    fn finds_an_install_by_the_folder_of_one_of_its_versions_alone() {
+        let dir = crate::testing::TempDir::new("around");
+        let places = Places::of_home(dir.path());
+        let folder = places.root.join("0.1.0");
+        std::fs::create_dir_all(&folder).unwrap();
+        assert_eq!(Places::around(&folder), None, "none of them is in use");
+        std::os::unix::fs::symlink("0.1.0", places.root.join(CURRENT)).unwrap();
+        assert_eq!(Places::around(&folder), Some(places.clone()));
+        assert_eq!(Places::around(&places.root), None);
     }
 
     #[test]

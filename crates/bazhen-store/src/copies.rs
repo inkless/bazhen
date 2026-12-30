@@ -3,16 +3,20 @@
 
 use std::collections::BTreeSet;
 use std::fs::{File, OpenOptions, Permissions};
-use std::io::ErrorKind;
+use std::io::{ErrorKind, Read as _};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
-use rusqlite::{Connection, OpenFlags};
+use rusqlite::{Connection, ErrorCode, OpenFlags, ffi};
 
 use crate::{MIGRATIONS, OpenError, Segment};
 
 /// How many copies an upgrade leaves.
 const KEPT: usize = 3;
+
+/// How long a database that is read for a moment is waited for before a copy takes its place.
+const IN_USE_WAIT: Duration = Duration::from_secs(1);
 
 /// `YYYYMMDDTHHMMSSmmmZ`, its digits as `0`: when a copy was made, in UTC, so names sort by it.
 const STAMP: &str = "00000000T000000000Z";
@@ -42,6 +46,13 @@ impl<'a> Copies<'a> {
             .join(format!("{}-before-upgrade-{stamp}.db", self.stem))
     }
 
+    /// Where a newer build's database goes as a copy takes its place. Nothing here removes it.
+    fn set_aside(&self) -> PathBuf {
+        let stamp = stamp();
+        self.folder
+            .join(format!("{}-set-aside-{stamp}.db", self.stem))
+    }
+
     fn partial(&self) -> PathBuf {
         self.folder
             .join(format!("{}-before-upgrade.partial", self.stem))
@@ -67,6 +78,11 @@ impl<'a> Copies<'a> {
         found.reverse();
         Ok(found)
     }
+}
+
+/// The time now, as [`STAMP`] has it.
+fn stamp() -> String {
+    crate::now().replace(['-', ':', '.'], "")
 }
 
 fn is_stamp(text: &str) -> bool {
@@ -102,8 +118,7 @@ pub(crate) fn make(db: &Connection, path: &Path) -> Result<PathBuf, OpenError> {
     };
     let copies = Copies::of(path).map_err(failed)?;
     let older = copies.made().map_err(|err| failed(err.to_string()))?;
-    let stamp = crate::now().replace(['-', ':', '.'], "");
-    let copy = copies.at(&stamp);
+    let copy = copies.at(&stamp());
     let bytes = std::fs::metadata(path).map_or(0, |meta| meta.len());
     tracing::info!(
         "bazhen: copying the database ({bytes} bytes) to {} before upgrading it",
@@ -267,6 +282,153 @@ pub fn copy_to_go_back_to(path: &Path, layers: &[Segment]) -> Option<PathBuf> {
             by == host && crate::unknown(&ran, MIGRATIONS, layers).is_empty()
         })
     })
+}
+
+/// Why a copy wasn't put back. The database is then in its place still, with all it held.
+#[derive(Debug, thiserror::Error)]
+pub enum NotPutBack {
+    #[error("{} can't take the database's place: {why}", copy.display())]
+    Copy { copy: PathBuf, why: String },
+    /// Its log can't be written into it while another has it open.
+    #[error("another process has the database open")]
+    InUse,
+    #[error("the disk is full")]
+    Full,
+    #[error("the database can't be set aside: {0}")]
+    Kept(String),
+}
+
+impl From<rusqlite::Error> for NotPutBack {
+    fn from(err: rusqlite::Error) -> Self {
+        // A log's index is a file too, and SQLite calls it an error of the disk to have no room for it.
+        if err.sqlite_error().map(|err| err.extended_code) == Some(ffi::SQLITE_IOERR_SHMSIZE) {
+            return Self::Full;
+        }
+        match err.sqlite_error_code() {
+            Some(ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked) => Self::InUse,
+            Some(ErrorCode::DiskFull) => Self::Full,
+            _ => Self::Kept(err.to_string()),
+        }
+    }
+}
+
+impl From<OpenError> for NotPutBack {
+    fn from(err: OpenError) -> Self {
+        match err {
+            OpenError::Sqlite(err) => err.into(),
+            other => Self::Kept(other.to_string()),
+        }
+    }
+}
+
+/// Puts `copy`, one that [`make`] made of the database at `path` and nothing opened since, in its
+/// place, for this build with `layers`, which can't open what a newer one made of it. The newer one
+/// stays beside it, whole, under the name this gives. At every moment one or the other is at `path`.
+/// No daemon may run on it meanwhile: the caller holds the locks one takes.
+///
+/// # Errors
+///
+/// [`NotPutBack`]; nothing has moved then.
+pub fn put_back(path: &Path, copy: &Path, layers: &[Segment]) -> Result<PathBuf, NotPutBack> {
+    let kept = |why: std::io::Error| NotPutBack::Kept(why.to_string());
+    let copies = Copies::of(path).map_err(NotPutBack::Kept)?;
+    fits_in_place(&copies, path, copy, layers).map_err(|why| NotPutBack::Copy {
+        copy: copy.to_owned(),
+        why,
+    })?;
+    emptied_log(path)?;
+    let aside = copies.set_aside();
+    std::fs::hard_link(path, &aside).map_err(kept)?;
+    // Flushed before the copy takes the name, or a power cut could keep that alone.
+    flushed(copies.folder)
+        .and_then(|()| std::fs::rename(copy, path))
+        .map_err(|why| {
+            let _ = std::fs::remove_file(&aside);
+            kept(why)
+        })?;
+    if let Err(err) = flushed(copies.folder) {
+        tracing::warn!(
+            "bazhen: {} can't be flushed to disk, so a power cut soon may bring the newer database \
+             back: {err}",
+            copies.folder.display()
+        );
+    }
+    Ok(aside)
+}
+
+fn flushed(folder: &Path) -> std::io::Result<()> {
+    File::open(folder)?.sync_all()
+}
+
+/// Whether `copy` is a copy of the database at `path` that this build opens, as it was made: one
+/// that was opened since may have a log, and what is in that would be missing.
+fn fits_in_place(
+    copies: &Copies<'_>,
+    path: &Path,
+    copy: &Path,
+    layers: &[Segment],
+) -> Result<(), String> {
+    let made = copies.made().map_err(|err| err.to_string())?;
+    if !made.iter().any(|own| own == copy) {
+        return Err("it isn't a copy of this database".to_owned());
+    }
+    if !is_as_made(copy).map_err(|err| err.to_string())? {
+        return Err("it was opened since it was made".to_owned());
+    }
+    let (own, ran) = held_by(copy).map_err(|err| err.to_string())?;
+    let (host, _) = held_by(path).map_err(|err| err.to_string())?;
+    if own != host {
+        return Err("it is of another host's database".to_owned());
+    }
+    match crate::unknown(&ran, MIGRATIONS, layers).as_slice() {
+        [] => Ok(()),
+        _ => Err("a newer build made it too".to_owned()),
+    }
+}
+
+/// Whether `copy` is as `VACUUM INTO` writes one: marked, in the two bytes of its header that say so,
+/// as a database without a write-ahead log, and with nothing of SQLite's beside it.
+fn is_as_made(copy: &Path) -> std::io::Result<bool> {
+    let mut header = [0; 20];
+    File::open(copy)?.read_exact(&mut header)?;
+    Ok(header.ends_with(&[1, 1]) && beside(copy)?.is_none())
+}
+
+/// What SQLite keeps beside the database at `path`, if anything.
+fn beside(path: &Path) -> std::io::Result<Option<PathBuf>> {
+    for end in ["-wal", "-shm", "-journal"] {
+        let mut name = path.as_os_str().to_owned();
+        name.push(end);
+        let other = PathBuf::from(name);
+        match std::fs::symlink_metadata(&other) {
+            Ok(_) => return Ok(Some(other)),
+            Err(err) if err.kind() == ErrorKind::NotFound => {}
+            Err(err) => return Err(err),
+        }
+    }
+    Ok(None)
+}
+
+/// Writes the log of the database at `path` into it, so that the file is whole by itself, and no log
+/// is left that SQLite would play into the one that takes its place.
+fn emptied_log(path: &Path) -> Result<(), NotPutBack> {
+    let db = Connection::open_with_flags(
+        path,
+        OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )?;
+    db.busy_timeout(IN_USE_WAIT)?;
+    // A log still in use is an answer here, not an error.
+    let is_busy: i64 = db.query_row("PRAGMA wal_checkpoint(TRUNCATE)", (), |row| row.get(0))?;
+    if is_busy != 0 {
+        return Err(NotPutBack::InUse);
+    }
+    // The last to close it takes the log and its index away: what is left is another's.
+    db.close().map_err(|(_, err)| err)?;
+    match beside(path) {
+        Ok(None) => Ok(()),
+        Ok(Some(_)) => Err(NotPutBack::InUse),
+        Err(err) => Err(NotPutBack::Kept(err.to_string())),
+    }
 }
 
 #[cfg(test)]

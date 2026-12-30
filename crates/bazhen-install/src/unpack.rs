@@ -322,6 +322,32 @@ mod tests {
     }
 
     #[test]
+    fn refuses_files_that_are_too_big_together_though_none_is_by_itself() {
+        // Two files of zeros, each as big as fills whole blocks, and more than half of what there may be.
+        let size = BYTES_MAX / 2 + BLOCK as u64;
+        let mut tar = whole();
+        tar.size = Some(size);
+        let first = tar.bytes();
+        tar.files.remove(0);
+        let second = tar.bytes();
+        let mut both = first[..BLOCK]
+            .chain(io::repeat(0).take(size))
+            .chain(&second[..BLOCK]);
+        let mut opened = 0;
+        let said = unpack(&mut both, FOLDER, |_| {
+            opened += 1;
+            Ok(io::sink())
+        });
+        assert_eq!(
+            (said.unwrap_err().to_string().as_str(), opened),
+            (
+                "the archive isn't one of Bazhen's: its files are too big",
+                1
+            )
+        );
+    }
+
+    #[test]
     fn refuses_one_that_is_damaged_cut_short_or_goes_on() {
         let whole = whole().bytes();
         let mut damaged = whole.clone();

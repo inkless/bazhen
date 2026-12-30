@@ -13,6 +13,9 @@ const RELEASES: &str = "https://github.com/inkless/bazhen/releases";
 /// How often a request may be sent on to another address. GitHub does it three times: to the newest
 /// release, to its file, and to where that is stored.
 const SENT_ON: usize = 3;
+/// The most bytes of an address it is sent on to. Of what curl prints more is kept, so one that was cut
+/// is longer.
+const ADDRESS_MAX: usize = 8 * 1024;
 /// What curl prints last, on stderr so that stdout is the file alone.
 const SAYS: &str = "%{stderr}\n%{http_code} %{redirect_url}";
 /// What of the person's environment curl isn't given, for it would write to a file: the keys of its
@@ -240,7 +243,7 @@ impl Asking {
     }
 
     fn sent_on(&mut self, to: &str) -> Result<Got, Unheard> {
-        if !(self.may_follow)(to) {
+        if to.len() > ADDRESS_MAX || !(self.may_follow)(to) {
             return Err(Unheard::SentAway);
         }
         if self.sent_on == SENT_ON {
@@ -354,6 +357,8 @@ mod tests {
         assert_eq!(given(archive(), "--speed-limit").as_deref(), Some("1"));
         assert_eq!(given(archive(), "--speed-time").as_deref(), Some("60"));
         assert_eq!(archive().argv()[..2], ["curl", "-q"]);
+        // An address is one address, whatever brackets are in it.
+        assert!(archive().argv().iter().any(|arg| arg == "--globoff"));
     }
 
     #[test]
@@ -368,8 +373,16 @@ mod tests {
         assert_eq!(asking.answer(Some(0), &said), Err(Unheard::SentOnTooOften));
         let mut asking = Source::github().latest();
         let before = address(&asking);
-        let away = asking.answer(Some(0), "\n302 https://evil.example/github.com/x");
-        assert_eq!((away, address(&asking)), (Err(Unheard::SentAway), before));
+        let start = "https://github.com/";
+        let long = |length: usize| format!("\n302 {start}{}", "x".repeat(length - start.len()));
+        for away in [
+            "\n302 https://evil.example/github.com/x",
+            &long(ADDRESS_MAX + 1),
+        ] {
+            assert_eq!(asking.answer(Some(0), away), Err(Unheard::SentAway));
+            assert_eq!(address(&asking), before);
+        }
+        assert_eq!(asking.answer(Some(0), &long(ADDRESS_MAX)), Ok(Got::SentOn));
     }
 
     #[test]

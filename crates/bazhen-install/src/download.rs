@@ -3,7 +3,7 @@
 //! daemon's. Nothing that counts is changed before the last step.
 
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, ErrorKind, Read, Write};
+use std::io::{self, BufRead as _, BufReader, ErrorKind, Read, Write};
 use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -11,7 +11,7 @@ use std::process::{Command, Stdio};
 use bazhen_client::layout::INSTALL_FILE;
 use bazhen_client::sha256::{Sha256, hex};
 use bazhen_protocol::latest::{Latest, Released, Unusable};
-use flate2::read::GzDecoder;
+use flate2::bufread::GzDecoder;
 
 use crate::Failed;
 use crate::places::{PART, UNPACKED};
@@ -54,8 +54,9 @@ pub fn latest(source: &Source) -> Result<Latest, NotGot> {
 }
 
 impl Install<'_> {
-    /// Has the release `version` for `system` there, from `source`, whole and not yet in use. Where it
-    /// is there already nothing is asked.
+    /// Has the release `version` for `system` there, from `source`, whole. Where it is so already nothing
+    /// is asked. It isn't in use before [`Install::turn`], unless it was: a damaged one in use is mended
+    /// in its place.
     ///
     /// # Errors
     ///
@@ -110,10 +111,18 @@ fn unzipped(part: &Path, to: &Path, folder: &str) -> Result<Vec<String>, NotGot>
             .mode(if entry.runs { 0o755 } else { 0o644 })
             .open(to.join(&entry.name))
     };
-    unpack(&mut GzDecoder::new(archive), folder, fresh).map_err(|why| match why {
+    let mut zip = GzDecoder::new(BufReader::new(archive));
+    let names = unpack(&mut zip, folder, fresh).map_err(|why| match why {
         Unfit::Unwritten { name, why } => Failed::at(to.join(name))(why).into(),
-        why => why.into(),
-    })
+        why => NotGot::from(why),
+    })?;
+    // Other programs read what is zipped after it too, so they would see other files than these.
+    let mut after = zip.into_inner();
+    if after.fill_buf().map_err(Unfit::Unread)?.is_empty() {
+        Ok(names)
+    } else {
+        Err(Unfit::Odd("something comes after its files").into())
+    }
 }
 
 /// A file that is written, with its SHA-256.
