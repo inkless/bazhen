@@ -57,7 +57,7 @@ fn the_example_jira_links_is_taken_with_the_site_its_script_asks() {
     );
     let read = |file: &str| std::fs::read_to_string(format!("{folder}/{file}")).unwrap();
     let about = read("plugin.toml");
-    let taken = bazhen_daemon::plugins::toml::parse(&about, &PARTS);
+    let taken = bazhen_plugins::toml::parse(&about, &PARTS);
     assert_eq!(taken.map(|contents| contents.parts.len()), Ok(1));
     let script = read("links.sh");
     let site = script

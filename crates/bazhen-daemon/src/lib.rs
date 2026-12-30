@@ -72,11 +72,10 @@ pub(crate) use bazhen_access::{
 };
 pub(crate) use bazhen_channel as channel;
 pub use bazhen_client::layout::version;
-pub use bazhen_config::config;
 pub(crate) use bazhen_config::{
-    commands, env, in_force, keep, keys, launchers, port, private_dir, search, starting,
+    commands, config, env, in_force, keep, keys, launchers, port, private_dir, search, starting,
 };
-pub use bazhen_plugins as plugins;
+pub(crate) use bazhen_plugins as plugins;
 pub(crate) use bazhen_store::{nudge, writer};
 pub(crate) use bazhen_terminals::{
     budget, doing, exits, failure, holder, joined, kept_program, shells, stays, stream, terminals,

@@ -227,7 +227,8 @@ bazhen-host-guard = """\
   does"""
 bazhen-plugins = """\
   the plugins a person confirmed: they are kept in the store and run under tokio, through the host \
-  guard's bounded runs, as only the daemon does"""
+  guard's bounded runs, as only the daemon does; axum comes with bazhen-answers, whose refusal of a \
+  device that isn't paired is one of their errors"""
 bazhen-runtime-holder = """\
   the daemon's holder runtime: its client talks to each holder's socket under tokio, as only the \
   daemon does"""

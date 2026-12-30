@@ -3901,7 +3901,6 @@ mod tests {
             let ran = rt.block_on(core.run_plugin("p", "alerts", words, 4096));
             ran.map(|printed| (printed.stdout, printed.failure))
         };
-        let unconfirmed = run("good\n");
         let folder = home.join("plugins/p");
         std::fs::create_dir_all(&folder).unwrap();
         let about = "api = \"0.1\"\ntitle = \"T\"\n[alerts]\nrun = \"send.sh\"\n";
@@ -3910,6 +3909,7 @@ mod tests {
         std::fs::write(folder.join("send.sh"), send).unwrap();
         let program = std::os::unix::fs::PermissionsExt::from_mode(0o755);
         std::fs::set_permissions(folder.join("send.sh"), program).unwrap();
+        let unconfirmed = run("good\n");
         rt.block_on(async {
             let phone = bazhen_store::NewDevice {
                 name: "Phone".to_owned(),
@@ -3930,6 +3930,11 @@ mod tests {
                 Some(("said bad\n".to_owned(), Some("it exited with 1".to_owned()))),
             ]
         );
+        // `TempDir` can't remove what is in a folder that is closed.
+        for copy in std::fs::read_dir(home.join("copies")).unwrap() {
+            let open = std::os::unix::fs::PermissionsExt::from_mode(0o700);
+            std::fs::set_permissions(copy.unwrap().path(), open).unwrap();
+        }
     }
 
     #[test]
