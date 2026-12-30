@@ -30,6 +30,7 @@ use bazhen_store::{LayerReads, Reader, SnapshotError, SnapshotView};
 
 use crate::accept::Held;
 use crate::agent_routes;
+use crate::agents_shared::AgentsShared;
 use crate::approver_routes;
 use crate::away::settings as computers;
 use crate::callers;
@@ -40,7 +41,6 @@ use crate::in_force::Live;
 use crate::keys::Keys;
 use crate::layer::Routes;
 use crate::paired::{self, Gated, Pairing, Viewer};
-use crate::peer::Peers;
 use crate::plugin_routes;
 use crate::shell_routes;
 use crate::shells::Shells;
@@ -53,18 +53,14 @@ use crate::writer::Writer;
 /// What every route shares.
 #[derive(Debug, Clone)]
 pub(crate) struct Shared {
+    /// What the agents and all that serves them share, which is lent as if it were this one's own.
+    pub(crate) for_agents: AgentsShared,
     pub(crate) health: Arc<HealthResponse>,
-    pub(crate) stop: Stop,
-    pub(crate) store: Writer,
     pub(crate) heartbeat: Heartbeat,
-    /// Who is at the other end of a socket connection.
-    pub(crate) peers: Peers,
     /// The live pairing code, and the streams paired devices hold.
     pub(crate) pairing: Pairing,
     /// The shells, where this daemon runs terminals.
     pub(crate) shells: Option<Arc<Shells>>,
-    /// The agents, where this daemon runs terminals.
-    pub(crate) agents: Option<Arc<crate::agents::Agents>>,
     /// What doctor says that was settled at start.
     pub(crate) doctor: Option<Arc<crate::doctor::Settled>>,
     /// What runs the harnesses' commands doctor asks of them.
@@ -81,27 +77,12 @@ pub(crate) struct Shared {
     pub(crate) told: crate::layer::Told,
     /// The folder each agent may use beyond its own.
     pub(crate) folders: crate::layer::Folders,
-    /// What words one agent's message to another, as the layer that gives it words it.
-    pub(crate) mail: crate::layer::WordMail,
-    /// The layers' hooks on the items they raise.
-    pub(crate) on_items: crate::layer::OnItems,
-    /// What agents are reminded of as their memory fills up and is shortened, and when.
-    pub(crate) reminders: Arc<crate::reminders::Reminders>,
     /// The user's key bindings, once a config directory is given.
     pub(crate) keys: Arc<Keys>,
-    /// The settings that count as soon as the config file is applied.
-    pub(crate) live: Live,
     /// The plugins the human keeps and confirmed.
     pub(crate) plugins: Arc<crate::plugins::Plugins>,
     /// What applies the config file, where this daemon runs terminals.
     pub(crate) applier: Option<Arc<crate::in_force::Applier>>,
-    /// The automatic approver; none on a daemon that runs no terminals.
-    pub(crate) own: Option<Arc<crate::approver::Own>>,
-    /// What the agents' hooks keep between requests.
-    pub(crate) hooks: Arc<crate::hooks::Hooks>,
-    /// What a harness that takes mail by push is handed it through; with none, its mail stays
-    /// queued. No harness this daemon serves takes mail by push yet.
-    pub(crate) push: Option<crate::mail::PushTo>,
     /// The waits held open, under each listener's cap and each caller's.
     pub(crate) waits: crate::waits::Waits,
     /// The kinds of wait the layers serve.
@@ -118,6 +99,27 @@ pub(crate) struct Shared {
     pub(crate) updates: Arc<crate::updates::Updates>,
     /// What this daemon was started with.
     pub(crate) started: Arc<bazhen_protocol::daemon::DaemonStarted>,
+}
+
+impl std::ops::Deref for Shared {
+    type Target = AgentsShared;
+
+    fn deref(&self) -> &AgentsShared {
+        &self.for_agents
+    }
+}
+
+impl std::ops::DerefMut for Shared {
+    fn deref_mut(&mut self) -> &mut AgentsShared {
+        &mut self.for_agents
+    }
+}
+
+/// So a handler of the agents' is given their state alone.
+impl axum::extract::FromRef<Shared> for AgentsShared {
+    fn from_ref(shared: &Shared) -> Self {
+        shared.for_agents.clone()
+    }
 }
 
 impl Shared {
@@ -137,13 +139,10 @@ impl Shared {
                 build: None,
                 store: None,
             }),
-            stop,
-            store,
+            for_agents: AgentsShared::new(stop, store),
             heartbeat: HEARTBEAT,
-            peers: Peers::default(),
             pairing: Pairing::default(),
             shells: None,
-            agents: None,
             doctor: None,
             runs: None,
             host: Arc::from(hostname()),
@@ -152,16 +151,9 @@ impl Shared {
             streams: None,
             told: crate::layer::Told::nothing(),
             folders: crate::layer::Folders::default(),
-            mail: crate::mail::unworded(),
-            on_items: crate::layer::OnItems::default(),
-            reminders: Arc::default(),
             keys: Arc::default(),
-            live: Live::default(),
             plugins: Arc::default(),
             applier: None,
-            own: None,
-            hooks: Arc::new(crate::hooks::Hooks::default()),
-            push: None,
             waits: crate::waits::Waits::new(
                 crate::accept::SOCKET_MAX,
                 crate::accept::HTTP.connections,
@@ -519,7 +511,7 @@ async fn stream(
     let how = Streaming {
         stop: shared.stop.token().clone(),
         device: device.as_ref().map(|hold| hold.cut().clone()),
-        store: shared.store,
+        store: shared.store.clone(),
         heartbeat: shared.heartbeat,
         presence: shared.presence,
     };
@@ -796,10 +788,10 @@ fn core_routes(on: On) -> Listed {
         .both("/agents/{id}/restart", post(agent_routes::restart))
         .both("/agents/{id}/relaunch", post(agent_routes::relaunch))
         .both("/agents/{id}/changes", get(crate::change_routes::changes))
-        .both("/agents/{id}/told", get(crate::agents::told::told))
+        .both("/agents/{id}/told", get(crate::agent_routes::told))
         .both(
             "/agents/{id}/messages",
-            get(crate::mail::messages).post(crate::mail::send),
+            get(crate::mail::messages).post(crate::mail_routes::send),
         )
         .both("/observed-messages/{id}", get(crate::hooks::observed::text))
         .both("/messages/wait", post(crate::waits::messages))

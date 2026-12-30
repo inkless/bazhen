@@ -25,7 +25,7 @@ use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
 
 use crate::agents::Agents;
-use crate::routes::Shared;
+use crate::agents_shared::AgentsShared;
 use crate::terminals::{Recorded, TerminalError};
 
 /// How many times a title that couldn't be read, though its terminal still runs, is read again.
@@ -167,7 +167,7 @@ pub(crate) fn reads_titles(agents: &Agents, harness: &str) -> bool {
 /// Reads each watched terminal's title as it comes due, until `stop`: each read on the agents'
 /// tracker, so a slow holder holds up no other. A title that can't be read while its terminal
 /// still runs is read again, after a wait that doubles, while its terminal is watched.
-pub(crate) async fn follow(shared: Shared, stop: CancellationToken) {
+pub(crate) async fn follow(shared: AgentsShared, stop: CancellationToken) {
     let Some(agents) = shared.agents.clone() else {
         return;
     };
@@ -242,7 +242,7 @@ impl From<TerminalError> for Unread {
 /// agent's, then its queued mail is pushed. A title the start's own process set naming another
 /// session is told to the agent's follow clock.
 async fn read_one(
-    shared: &Shared,
+    shared: &AgentsShared,
     agents: &Agents,
     terminal: &TerminalId,
     watch: &Watch,
@@ -317,7 +317,7 @@ async fn read_one(
 
 /// Records `agent` up on `sign`, if it still starts in `terminal` at `generation`; whether it did.
 async fn ready_at(
-    shared: &Shared,
+    shared: &AgentsShared,
     agent: &AgentId,
     terminal: &TerminalId,
     generation: u64,

@@ -30,8 +30,8 @@ use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 use crate::agents::Agents;
+use crate::agents_shared::AgentsShared;
 use crate::hooks::Hooks;
-use crate::routes::Shared;
 use crate::terminals::{Recorded, TerminalError};
 use crate::writer::Writer;
 
@@ -476,7 +476,7 @@ pub(crate) async fn booted(store: &Writer, agents: &Agents, hooks: &Hooks) -> Re
 
 /// Follows each agent on `server` as its title comes due, until `stop`, each on the agents'
 /// tracker.
-pub(super) async fn drive(shared: Shared, server: ServerId, stop: CancellationToken) {
+pub(super) async fn drive(shared: AgentsShared, server: ServerId, stop: CancellationToken) {
     let Some(agents) = shared.agents.clone() else {
         return;
     };
@@ -501,7 +501,7 @@ pub(super) async fn drive(shared: Shared, server: ServerId, stop: CancellationTo
 /// `server` announced `sessions`: each move waiting, or given up, that may find one of
 /// them is followed again. The harness is asked under the channel's lock, on the clock's own task,
 /// so the task telling what the server sends never waits on that lock.
-async fn announced(shared: &Shared, server: &ServerId, sessions: &[SessionKey]) {
+async fn announced(shared: &AgentsShared, server: &ServerId, sessions: &[SessionKey]) {
     let follows = &shared.hooks.follows;
     let candidates = follows.candidates(server);
     if candidates.is_empty() {
@@ -619,7 +619,7 @@ enum Shows {
 /// Follows `agent` until its move settles, trying again from [`FIRST`] doubling to [`MOST`]
 /// apart, and giving it up after [`GIVE_UP`], each title it waits on with a give-up time of its
 /// own: then once more for each change told meanwhile.
-async fn follow(shared: &Shared, agent: &AgentId, stop: &CancellationToken) {
+async fn follow(shared: &AgentsShared, agent: &AgentId, stop: &CancellationToken) {
     let follows = Arc::clone(&shared.hooks.follows);
     let (mut wait, mut since) = (follows.first, None::<Instant>);
     // The move's wait was logged, as it outlasted `still`.
@@ -751,7 +751,7 @@ fn up(found: &AgentTerminal) -> bool {
 }
 
 /// One try: the agent's title read, and followed where it names another session.
-async fn tried(shared: &Shared, agent: &AgentId, watched: &Watched) -> Result<Tried, String> {
+async fn tried(shared: &AgentsShared, agent: &AgentId, watched: &Watched) -> Result<Tried, String> {
     let Some(agents) = &shared.agents else {
         return Ok(Tried::Gone);
     };
@@ -850,7 +850,7 @@ async fn tried(shared: &Shared, agent: &AgentId, watched: &Watched) -> Result<Tr
 /// the session held by no other agent. What the follow found is told once that write commits, and
 /// a starting agent's title is read again, as the sign of life it now is.
 async fn moved(
-    shared: &Shared,
+    shared: &AgentsShared,
     agent: &AgentId,
     watched: &Watched,
     candidate: &str,
@@ -939,7 +939,7 @@ enum Rebound {
 /// Binds `agent` to `to`, if it is still up in the terminal and process it was told of, still on
 /// `from`, and `to`, a copy of the session `forked_from` if of any, is held by no other agent.
 async fn rebound(
-    shared: &Shared,
+    shared: &AgentsShared,
     agent: &AgentId,
     watched: &Watched,
     from: &ExternalRef,
@@ -1008,7 +1008,7 @@ async fn rebound(
 
 /// The move was given up, or its agent's TUI is gone: the harness forgets what its follows waited
 /// on.
-async fn forget(shared: &Shared, agent: &AgentId, watched: &Watched) {
+async fn forget(shared: &AgentsShared, agent: &AgentId, watched: &Watched) {
     let channel = shared
         .agents
         .as_ref()
@@ -1020,7 +1020,7 @@ async fn forget(shared: &Shared, agent: &AgentId, watched: &Watched) {
 }
 
 /// The move settled, showing what `shows` says, and its held mail goes.
-async fn settle(shared: &Shared, agent: &AgentId, shows: Shows) {
+async fn settle(shared: &AgentsShared, agent: &AgentId, shows: Shows) {
     if let Shows::Detail(detail) = shows
         && let Err(why) = described(shared, agent, detail.as_deref()).await
     {
@@ -1036,7 +1036,7 @@ async fn settle(shared: &Shared, agent: &AgentId, shows: Shows) {
 }
 
 /// What the agent's activity shows besides its value.
-async fn shown(shared: &Shared, agent: &AgentId) -> Option<String> {
+async fn shown(shared: &AgentsShared, agent: &AgentId) -> Option<String> {
     let id = agent.clone();
     let latest = shared
         .store
@@ -1064,7 +1064,7 @@ async fn shown(shared: &Shared, agent: &AgentId) -> Option<String> {
 /// Shows `detail` on the agent's activity, none for no detail, where `over` is none or is what it
 /// shows now.
 async fn note(
-    shared: &Shared,
+    shared: &AgentsShared,
     agent: &AgentId,
     detail: Option<String>,
     over: Option<&'static str>,
@@ -1107,7 +1107,11 @@ fn fresh(latest: Option<&Activity>, detail: Option<String>) -> Activity {
 
 /// Shows `detail` on the agent's activity, as it is otherwise, or clears the one a follow showed:
 /// a fresh activity, its latest's value kept.
-async fn described(shared: &Shared, agent: &AgentId, detail: Option<&str>) -> Result<(), String> {
+async fn described(
+    shared: &AgentsShared,
+    agent: &AgentId,
+    detail: Option<&str>,
+) -> Result<(), String> {
     let (agent, detail) = (agent.clone(), detail.map(str::to_owned));
     shared
         .store

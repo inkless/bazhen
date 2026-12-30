@@ -52,7 +52,7 @@ fn failed(f: &Fixture, agent: &AgentId) -> String {
 
 fn dismissed(f: &Fixture, item: &str, key: &str) -> u16 {
     let response = f.runtime.block_on(crate::attention::dismiss(
-        State(f.shared.clone()),
+        State(f.shared.for_agents.clone()),
         PathId(item.to_owned()),
         Bytes::from(json!({ "idempotencyKey": key }).to_string()),
     ));
@@ -98,7 +98,7 @@ fn refuses_to_open_again_an_item_open_answered_or_unknown_or_a_body_with_no_key(
     let open = failed(&f, &f.peer);
     let replied = failed(&f, &f.to);
     let response = f.runtime.block_on(crate::attention::reply(
-        State(f.shared.clone()),
+        State(f.shared.for_agents.clone()),
         PathId(replied.clone()),
         axum::Extension(crate::testing::caller(None)),
         Bytes::from(json!({ "idempotencyKey": "p", "body": "go on" }).to_string()),

@@ -4,6 +4,7 @@
 mod agent_cli;
 mod agent_routes;
 mod agents;
+mod agents_shared;
 mod approver;
 mod approver_routes;
 mod attention;
@@ -30,6 +31,7 @@ pub mod layer;
 mod lock;
 mod log;
 mod mail;
+mod mail_routes;
 mod needs;
 mod no_hook;
 mod notifier;

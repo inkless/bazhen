@@ -517,7 +517,7 @@ impl Daemon {
     ) -> Result<(u16, Value), Failed> {
         let request = json!({ "idempotencyKey": key, "body": body }).to_string();
         let caller = axum::Extension(crate::testing::caller(caller.cloned()));
-        let response = self.runtime.block_on(crate::mail::send(
+        let response = self.runtime.block_on(crate::mail_routes::send(
             State(self.shared.clone()),
             PathId(to.to_owned()),
             caller,

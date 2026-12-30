@@ -13,7 +13,7 @@ use bazhen_protocol::mail_events::AttentionClosedReason;
 use bazhen_store::{MailChange, Store};
 
 use super::{Hold, Hooks, Passes, Source, limits, settled_for, write};
-use crate::routes::Shared;
+use crate::agents_shared::AgentsShared;
 use crate::writer::Writer;
 
 /// What a server's report passes: none of a hook's gates, which tell an agent's own session from
@@ -29,7 +29,7 @@ const SERVED: Passes = Passes {
 ///
 /// The store's.
 pub(crate) async fn served_on(
-    shared: &Shared,
+    shared: &AgentsShared,
     server: &ServerId,
     session: &SessionKey,
 ) -> Result<Option<AgentId>, String> {
@@ -60,7 +60,7 @@ fn alone_on(
 ///
 /// The store's.
 pub(crate) async fn served_with_session(
-    shared: &Shared,
+    shared: &AgentsShared,
     server: &ServerId,
     session: &SessionKey,
 ) -> Result<(Option<AgentId>, Option<SessionRef>), String> {
@@ -92,7 +92,7 @@ pub(crate) async fn served_with_session(
 ///
 /// The store's, when the job itself can't run.
 pub(crate) async fn served_on_each(
-    shared: &Shared,
+    shared: &AgentsShared,
     server: &ServerId,
     sessions: Vec<SessionKey>,
 ) -> Result<HashMap<SessionKey, Result<Option<AgentId>, String>>, String> {
@@ -133,7 +133,7 @@ impl Hooks {
     /// The store's, or an applier's; the facts before it are applied.
     pub(crate) async fn channel(
         &self,
-        shared: &Shared,
+        shared: &AgentsShared,
         server: &ServerId,
         observed: Vec<Keyed>,
         routed: Option<(&SessionKey, Option<&AgentId>)>,
@@ -245,7 +245,11 @@ impl Hooks {
     /// # Errors
     ///
     /// The store's.
-    pub(crate) async fn connected(&self, shared: &Shared, server: &ServerId) -> Result<(), String> {
+    pub(crate) async fn connected(
+        &self,
+        shared: &AgentsShared,
+        server: &ServerId,
+    ) -> Result<(), String> {
         let ids = self.approvals.not_asked_again(server);
         let stale = AttentionClosedReason::Stale;
         self.approvals.settle(&shared.store, ids, stale).await
@@ -255,7 +259,7 @@ impl Hooks {
     /// its account. Another of the harness's servers may be on another account.
     async fn account(
         &self,
-        shared: &Shared,
+        shared: &AgentsShared,
         server: &ServerId,
         update: Vec<UsageLimit>,
     ) -> Result<(), String> {

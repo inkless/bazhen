@@ -36,7 +36,7 @@ use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 pub(crate) use self::dial::follow;
-pub(crate) use self::list::{Elsewhere, elsewhere, list};
+pub(crate) use self::list::{elsewhere, list};
 pub(crate) use self::send::send;
 use crate::accept::Held;
 use crate::mail::{Sending, refusal};

@@ -3744,7 +3744,10 @@ mod tests {
         let body = Bytes::from(serde_json::json!({ "idempotencyKey": key }).to_string());
         d.runtime.block_on(async {
             let answer = match turn {
-                AttentionTurn::Dismissed => crate::attention::dismiss(shared, id, body).await,
+                AttentionTurn::Dismissed => {
+                    let shared = State(d.shared.for_agents.clone());
+                    crate::attention::dismiss(shared, id, body).await
+                }
                 AttentionTurn::Reopened => {
                     crate::needs::reopen(shared, id, None, HeaderMap::new(), body).await
                 }

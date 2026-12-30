@@ -247,7 +247,7 @@ async fn answered_by(
 /// The answer to `id` that `body` gives, by `caller`: its status and body.
 async fn answered_with(f: &Fixture, id: &str, body: &Value, caller: Caller) -> (u16, Value) {
     let response = crate::attention::answer(
-        State(f.shared.clone()),
+        State(f.shared.for_agents.clone()),
         PathId(id.to_owned()),
         Extension(caller),
         Bytes::from(body.to_string()),
@@ -1347,7 +1347,7 @@ async fn told(f: &Fixture, id: &AttentionId, key: &str, words: &str) -> (u16, Va
 /// The human's reply `req` to `id` over HTTP: its status and body.
 async fn replied(f: &Fixture, id: &AttentionId, req: &Value) -> (u16, Value) {
     let response = crate::attention::reply(
-        State(f.shared.clone()),
+        State(f.shared.for_agents.clone()),
         PathId(id.to_string()),
         axum::Extension(crate::testing::caller(None)),
         Bytes::from(req.to_string()),

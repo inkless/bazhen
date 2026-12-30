@@ -20,7 +20,7 @@ use crate::agents::{Agents, AgentsDeps, prompts};
 use crate::budget::Budget;
 use crate::budget::{Machine, roomy};
 use crate::config::RemindAt;
-use crate::routes::{PathId, Stop};
+use crate::routes::{PathId, Shared, Stop};
 use crate::terminals::fake::Fake;
 use crate::testing::stub_harness::{production_for_test, production_with_cli_for_test};
 use crate::testing::{TempDir, paused, runtime};
@@ -259,7 +259,7 @@ impl Fixture {
     fn send(&self, body: &str) -> String {
         let key = format!("send-{}", self.mail().len());
         let request = json!({ "idempotencyKey": key, "body": body }).to_string();
-        let response = self.runtime.block_on(crate::mail::send(
+        let response = self.runtime.block_on(crate::mail_routes::send(
             State(self.shared.clone()),
             PathId(self.agent.as_str().to_owned()),
             axum::Extension(crate::testing::caller(None)),
@@ -935,7 +935,7 @@ impl Fixture {
     fn decide(&self, id: &AttentionId, decision: &str) {
         let body = json!({ "idempotencyKey": "decide", "decision": decision }).to_string();
         let response = self.runtime.block_on(crate::attention::answer(
-            State(self.shared.clone()),
+            State(self.shared.for_agents.clone()),
             PathId(id.as_str().to_owned()),
             axum::Extension(crate::testing::caller(None)),
             Bytes::from(body),

@@ -1,8 +1,6 @@
 //! The text an agent was given at its launch, held to the one it would be given now
 //! (`/v1/agents/:id/told`).
 
-use axum::extract::State;
-use axum::response::{IntoResponse, Response};
 use bazhen_protocol::told::{AgentToldResponse, TodaysText, ToldOf, ToldPart};
 use bazhen_store::Prompt;
 use serde::Deserialize as _;
@@ -10,24 +8,10 @@ use serde::de::IntoDeserializer as _;
 
 use super::prompts::Composed;
 use super::{AgentError, Agents};
-use crate::agent_routes::{agents_of, refusal};
-use crate::routes::{PathId, Shared};
 use bazhen_protocol::presets::FOLDER;
 
-/// `GET /v1/agents/:id/told`.
-pub(crate) async fn told(State(shared): State<Shared>, PathId(id): PathId) -> Response {
-    let answer = match agents_of(&shared) {
-        Ok(agents) => agents.told_at_launch(id).await,
-        Err(err) => Err(err),
-    };
-    match answer {
-        Ok(told) => axum::Json(told).into_response(),
-        Err(err) => refusal(&err),
-    }
-}
-
 impl Agents {
-    async fn told_at_launch(&self, id: String) -> Result<AgentToldResponse, AgentError> {
+    pub(crate) async fn told_at_launch(&self, id: String) -> Result<AgentToldResponse, AgentError> {
         let asked = id.clone();
         let read = self
             .deps

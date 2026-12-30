@@ -39,12 +39,13 @@ use jiff::Timestamp;
 use sha2::{Digest as _, Sha256};
 
 use crate::agents::Agents;
+use crate::agents_shared::AgentsShared;
 use crate::approver::Asking;
 use crate::callers::{Caller, caller_of};
 use crate::channel::rpc::Rpc;
 use crate::hooks::approvals::{Approvals, Begun, Entry, Responder, ServerHold};
 use crate::mail::{Queued, Sending, queue_written, refusal};
-use crate::routes::{PathId, Shared, fail, internal};
+use bazhen_answers::{PathId, fail, internal};
 
 mod given;
 
@@ -203,7 +204,7 @@ fn may_answer(caller: Option<&AgentId>) -> Result<&'static str, Refusal> {
 /// The reply is built before the item is claimed, from the agent's harness, and sent once the
 /// answer commits; a repeat of the request answers what the first did and sends nothing.
 pub(crate) async fn answer(
-    State(shared): State<Shared>,
+    State(shared): State<AgentsShared>,
     PathId(id): PathId,
     caller: Extension<Caller>,
     body: Bytes,
@@ -218,7 +219,7 @@ pub(crate) async fn answer(
 
 /// Runs the answer on the agents' tracker, so it ends whether or not its caller stays.
 async fn answered(
-    shared: &Shared,
+    shared: &AgentsShared,
     id: String,
     caller: Option<&AgentId>,
     req: AnswerAttentionRequest,
@@ -236,7 +237,7 @@ async fn answered(
 /// The answer `req` gives the item `attention`: one at a time for an item, so nothing is said to
 /// the agent for an answer another one beats. A repeat waits for the first, then answers as it did.
 async fn decided(
-    shared: Shared,
+    shared: AgentsShared,
     agents: Arc<Agents>,
     attention: AttentionId,
     actor: &'static str,
@@ -297,7 +298,7 @@ fn action_of(decision: ApprovalDecision) -> AttentionAction {
 /// would, and closes it as timed out. Whether it did: not while its server is away, nor where
 /// another answer is under way or came first.
 pub(crate) async fn nobody_answered(
-    shared: &Shared,
+    shared: &AgentsShared,
     agents: &Arc<Agents>,
     attention: &AttentionId,
     time: Duration,
@@ -318,7 +319,7 @@ fn went(answered: Result<(), Refusal>) -> bool {
 }
 
 async fn unanswered(
-    shared: &Shared,
+    shared: &AgentsShared,
     agents: &Arc<Agents>,
     attention: &AttentionId,
     time: Duration,
@@ -357,7 +358,7 @@ async fn unanswered(
 /// Opens the item the approver was `asked` about and answers it with its `decision`, in one write.
 /// Whether it did: not once the approver isn't the one that was asked, or the request has ended.
 pub(crate) async fn approver_answered(
-    shared: &Shared,
+    shared: &AgentsShared,
     agents: &Arc<Agents>,
     asked: &Asking,
     decision: ApprovalDecision,
@@ -367,7 +368,7 @@ pub(crate) async fn approver_answered(
 }
 
 async fn answered_first(
-    shared: &Shared,
+    shared: &AgentsShared,
     agents: &Arc<Agents>,
     asked: &Asking,
     decision: ApprovalDecision,
@@ -432,7 +433,7 @@ struct Taken {
 impl Deciding {
     /// Tells the item's server `why`, where one holds it, and builds what a hook held is answered.
     async fn on(
-        shared: &Shared,
+        shared: &AgentsShared,
         agents: &Arc<Agents>,
         attention: &AttentionId,
         decision: ApprovalDecision,
@@ -507,7 +508,7 @@ impl Deciding {
 
 /// What the request kept as `kept` was answered under `key`, if it was.
 async fn replayed(
-    shared: &Shared,
+    shared: &AgentsShared,
     key: &str,
     kept: &str,
 ) -> Result<Option<AnswerAttentionResponse>, Refusal> {
@@ -600,7 +601,7 @@ fn rpc_result(text: &str) -> Option<serde_json::Value> {
 /// from its agent's harness; none when no hook holds it, as for an item answered, settled, never
 /// held, or held by a server, whose result is built once the item is claimed.
 async fn built(
-    shared: &Shared,
+    shared: &AgentsShared,
     approvals: &Approvals,
     id: &AttentionId,
     to: &Pending<'_>,
@@ -639,7 +640,7 @@ async fn built(
 /// `POST /v1/attention/:id/reply`: mail to the item's agent, which closes it; for what its harness
 /// asks and holds, that request's answer, one for each question, and no mail.
 pub(crate) async fn reply(
-    State(shared): State<Shared>,
+    State(shared): State<AgentsShared>,
     PathId(id): PathId,
     caller: Extension<Caller>,
     body: Bytes,
@@ -776,7 +777,7 @@ fn human_answered(id: &AttentionId, summary: &str, words: &str) -> String {
 /// `POST /v1/attention/:id/resend`: the undelivered message's text again, as a new message to the
 /// same agent, which closes the item.
 pub(crate) async fn resend(
-    State(shared): State<Shared>,
+    State(shared): State<AgentsShared>,
     PathId(id): PathId,
     body: Bytes,
 ) -> Response {
@@ -836,7 +837,7 @@ pub(crate) async fn resend(
 /// `POST /v1/attention/:id/dismiss`: closes the item with no answer, and runs the hook of the layer
 /// that raised it. The dismissal stands where the hook fails.
 pub(crate) async fn dismiss(
-    State(shared): State<Shared>,
+    State(shared): State<AgentsShared>,
     PathId(id): PathId,
     body: Bytes,
 ) -> Response {

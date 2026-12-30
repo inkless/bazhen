@@ -7,7 +7,6 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex as StdMutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use axum::body::Bytes;
 use axum::extract::rejection::QueryRejection;
 use axum::extract::{Query, State};
 use axum::http::StatusCode;
@@ -17,7 +16,6 @@ use bazhen_harness::{
     PushPort, Pushed, RunError, RunPort, ServerId, SessionKey, SessionRef, StillWaits,
 };
 use bazhen_protocol::daemon::ErrorCode;
-use bazhen_protocol::edge::edge;
 use bazhen_protocol::ids::{AgentId, AttentionId, MessageId};
 use bazhen_protocol::mail::{
     MESSAGES_PAGE, MailboxState, MessageSender, SendMessageRequest, SendMessageResponse,
@@ -25,6 +23,7 @@ use bazhen_protocol::mail::{
 use bazhen_protocol::mail_events::{
     MailAccepted, MailRequeued, MailUndeliverable, RequeueReason, UndeliverableReason,
 };
+use bazhen_protocol::names::ComputerName;
 use bazhen_protocol::text::quote_note;
 use bazhen_store::{
     AgentBinding, AppendError, MailChange, NewMail, OnceError, Store, ViewError,
@@ -35,13 +34,13 @@ use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
 use crate::agents::Agents;
-use crate::callers::{Caller, caller_of};
+use crate::agents_shared::AgentsShared;
 use crate::channel::reconnect::Channel;
 use crate::channel::rpc::Rpc;
 use crate::channels::follow::Follows;
 use crate::hooks;
 use crate::promised::{MailWording, PeerMail, PeerPlace, WordMail};
-use crate::routes::{PathId, Shared, fail, internal};
+use bazhen_answers::{PathId, fail, internal};
 
 /// A message's limit in the mailbox, once composed, in UTF-16 code units as `body.length` counts
 /// them (`MAIL_LIMIT`).
@@ -108,6 +107,26 @@ impl std::fmt::Debug for PushTo {
     }
 }
 
+/// An agent nobody on this computer goes by, and the connected computers with one that does.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Elsewhere {
+    pub(crate) to: bazhen_protocol::names::AgentRef,
+    pub(crate) on: Vec<ComputerName>,
+}
+
+impl std::fmt::Display for Elsewhere {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let to = &self.to;
+        let on: Vec<&str> = self.on.iter().map(ComputerName::as_str).collect();
+        write!(
+            f,
+            "no agent {to} here. There is one on {}: add --on {}",
+            on.join(" and "),
+            on.join(" or --on ")
+        )
+    }
+}
+
 /// Why a send queued nothing.
 #[derive(Debug)]
 pub(crate) enum Sending {
@@ -115,7 +134,7 @@ pub(crate) enum Sending {
     /// The path names no agent: by its id, none the store knows; by its name, none live.
     Unnamed(String),
     /// The path names no agent here, but one of another computer.
-    Elsewhere(crate::away::Elsewhere),
+    Elsewhere(Elsewhere),
     /// No agent of that description, as `UnknownAgent` words it.
     NoAgent(String),
     Gone {
@@ -260,7 +279,7 @@ pub(crate) struct AskedPage {
 /// refuses an agent, as it does every route `AGENT_OPEN` doesn't name, since the words may hold what
 /// someone typed.
 pub(crate) async fn messages(
-    State(shared): State<Shared>,
+    State(shared): State<AgentsShared>,
     PathId(reference): PathId,
     asked: Result<Query<AskedPage>, QueryRejection>,
 ) -> Response {
@@ -294,53 +313,37 @@ pub(crate) async fn messages(
     }
 }
 
-/// `POST /v1/agents/:id/messages`: the human sends as Bazhen, an agent as itself. The
-/// path names the agent by its id or its live name, resolved before the key is replayed.
-pub(crate) async fn send(
-    State(shared): State<Shared>,
-    PathId(reference): PathId,
-    caller: axum::Extension<Caller>,
-    body: Bytes,
-) -> Response {
-    let sent = async {
-        let req =
-            edge::<SendMessageRequest>(&body).map_err(|refused| Sending::Invalid(refused.0))?;
-        if let Some(on) = req.on.clone() {
-            return crate::away::send(&shared, caller_of(caller), reference, on, req).await;
-        }
-        let agents = shared.agents.clone().ok_or(Sending::Unavailable)?;
-        let from = worded(&shared.mail, caller_of(caller)).await?;
-        let by_agent = from.is_some();
-        let sent = shared
-            .store
-            .run(move |store| {
-                let agent = store
-                    .reads()
-                    .resolve_agent(&reference)?
-                    .and_then(|agent| AgentId::parse(&agent))
-                    .ok_or_else(|| Sending::Unnamed(reference.clone()))?;
-                sent(store, &agents, from.as_ref(), &agent, &req)
-            })
-            .await
-            .map_err(|err| Sending::Internal(err.to_string()))?;
-        match sent {
-            // The human can't write to another computer, so isn't told of its agents.
-            Err(Sending::Unnamed(reference)) if by_agent => {
-                let found = crate::away::elsewhere(&shared, &reference).await;
-                Err(found.map_or(Sending::Unnamed(reference), Sending::Elsewhere))
-            }
-            sent => sent,
-        }
-    };
-    match sent.await {
-        Ok(response) => axum::Json(response).into_response(),
-        Err(err) => refusal(&err),
-    }
+/// Sends `req` to the agent of this computer that `reference` names by its id or its live name,
+/// resolved before the key is replayed: as the human where there is no `caller`, or as that agent.
+///
+/// # Errors
+///
+/// [`Sending::Unnamed`] where no agent here goes by `reference`; else why it queued nothing.
+pub(crate) async fn send_here(
+    shared: &AgentsShared,
+    caller: Option<AgentId>,
+    reference: String,
+    req: SendMessageRequest,
+) -> Result<SendMessageResponse, Sending> {
+    let agents = shared.agents.clone().ok_or(Sending::Unavailable)?;
+    let from = worded(&shared.mail, caller).await?;
+    shared
+        .store
+        .run(move |store| {
+            let agent = store
+                .reads()
+                .resolve_agent(&reference)?
+                .and_then(|agent| AgentId::parse(&agent))
+                .ok_or_else(|| Sending::Unnamed(reference.clone()))?;
+            sent(store, &agents, from.as_ref(), &agent, &req)
+        })
+        .await
+        .map_err(|err| Sending::Internal(err.to_string()))?
 }
 
 /// Hands a message just queued over as `queued` says: pushed, with the agent's mail queued before
 /// it, or offered to the agent's waiter.
-pub(crate) async fn deliver(shared: &Shared, queued: Queued) {
+pub(crate) async fn deliver(shared: &AgentsShared, queued: Queued) {
     let Queued {
         agent, delivery, ..
     } = queued;
@@ -360,7 +363,7 @@ pub(crate) async fn deliver(shared: &Shared, queued: Queued) {
 /// or nothing is left to hand any. A stop still delivers what was handed before it: each was
 /// committed, and is owed its push or offer.
 pub(crate) async fn hand_over(
-    shared: Shared,
+    shared: AgentsShared,
     mut handed: mpsc::UnboundedReceiver<Queued>,
     stop: CancellationToken,
 ) {
@@ -870,7 +873,7 @@ impl Pusher {
 
 /// Resumes pushing the queued mail the last daemon left behind, to each agent whose harness takes
 /// mail by push; other mail stays queued for its harness to pull.
-pub(crate) async fn resume_queued(shared: &Shared) {
+pub(crate) async fn resume_queued(shared: &AgentsShared) {
     if shared.push.is_none() {
         return;
     }
@@ -895,7 +898,7 @@ pub(crate) async fn resume_queued(shared: &Shared) {
 /// Pushes `agent`'s queued mail, on the agents' tracker, over the daemon's commands, where its
 /// harness takes mail by push; with none, it stays queued. A pusher already running for
 /// the agent reads its queue again instead.
-pub(crate) fn push_queued(shared: &Shared, agent: &AgentId) {
+pub(crate) fn push_queued(shared: &AgentsShared, agent: &AgentId) {
     let (Some(PushTo(run)), Some(agents)) = (shared.push.clone(), shared.agents.clone()) else {
         return;
     };
@@ -923,14 +926,14 @@ pub(crate) fn push_queued(shared: &Shared, agent: &AgentId) {
 
 /// `agent` has started: its queued mail is pushed, and its harness then asked, once, which of the
 /// mail it took a turn has, and to go on with the rest.
-pub(crate) fn started(shared: &Shared, agent: &AgentId) {
+pub(crate) fn started(shared: &AgentsShared, agent: &AgentId) {
     shared.hooks.pushers.ask(agent, Ask::GoOn);
     push_queued(shared, agent);
 }
 
 /// The daemon is told of `agent`'s session again: its queued mail is pushed, and its harness then
 /// asked, once, which of the mail it took a turn has.
-pub(crate) fn told_again(shared: &Shared, agent: &AgentId) {
+pub(crate) fn told_again(shared: &AgentsShared, agent: &AgentId) {
     shared.hooks.pushers.ask(agent, Ask::Taken);
     push_queued(shared, agent);
 }

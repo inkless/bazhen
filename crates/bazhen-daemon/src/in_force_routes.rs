@@ -37,6 +37,7 @@ pub(crate) async fn reload(
 async fn applied(shared: Shared) -> Result<ApplyConfigResponse, String> {
     let applier = shared
         .applier
+        .clone()
         .ok_or("the config applied to a daemon that runs no terminals")?;
     let answer = tokio::task::spawn_blocking(move || applier.apply())
         .await

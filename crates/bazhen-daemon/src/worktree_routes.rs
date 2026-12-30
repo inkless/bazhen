@@ -110,8 +110,9 @@ pub(crate) async fn remove(
         Err(err) => return refusal(&err),
     };
     // To its end though its caller goes, as between the folder and its branch.
+    let store = shared.store.clone();
     let removed = agents.completing(|agents| async move {
-        removed(&shared.store, agents.worktrees(), &name, forced).await
+        removed(&store, agents.worktrees(), &name, forced).await
     });
     match removed.await {
         Ok(removed) => axum::Json(removed).into_response(),

@@ -1478,12 +1478,10 @@ mod tests {
     #[test]
     fn tells_a_caller_that_changed_while_it_was_read_to_try_again_in_a_second() {
         let daemon = over_a_store();
-        let shared = Shared {
-            peers: crate::peer::Peers::with(crate::peer::READ, |_, _| {
-                Err(bazhen_peer::Refused::PinnedLate { after_ms: 2_000 })
-            }),
-            ..daemon.shared.clone()
-        };
+        let mut shared = daemon.shared.clone();
+        shared.peers = crate::peer::Peers::with(crate::peer::READ, |_, _| {
+            Err(bazhen_peer::Refused::PinnedLate { after_ms: 2_000 })
+        });
         let socket = crate::testing::connected(socket_router(shared));
         let answer = send(&socket, "GET", "/v1/state", &[], None);
         assert_eq!(
