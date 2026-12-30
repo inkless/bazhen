@@ -334,6 +334,20 @@ fn a_later_row_names_each_that_runs_before_it_and_can_want_the_same() {
 }
 
 #[test]
+fn a_later_plugin_with_alerts_names_the_first_that_sends_them() {
+    let names = ["pager", "phone"];
+    let w = Fixture::new("plugins-both-alert", &names);
+    for name in names {
+        w.confirm_what_is_shown(name);
+    }
+    let behind = |name| w.row(name).parts[0].behind.clone();
+    let both = names.map(behind);
+    w.stop("pager").unwrap();
+    assert_eq!(both, [vec![], vec!["pager".to_owned()]]);
+    assert_eq!(behind("phone"), [""; 0]);
+}
+
+#[test]
 fn a_row_names_what_runs_and_never_what_the_folder_holds_since() {
     let w = Fixture::new("plugin-row-in-force", &["p"]);
     w.confirm_what_is_shown("p");

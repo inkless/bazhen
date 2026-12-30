@@ -140,6 +140,17 @@ describe("the plugins in Settings", () => {
     ]);
   });
 
+  it("says which plugin sends the alerts where a later one has them too", async () => {
+    const rows = [[], ["a"], ["a", "b"]].map((behind, at) =>
+      confirmedPlugin({ id: `p${at}`, parts: [pluginPart({ name: "alerts", behind })] }),
+    );
+    await open(pluginsBody(rows));
+    expect(words("li p").filter((text) => text?.includes("by name"))).toEqual([
+      "a sends the alerts, as it is first by name.",
+      "a sends the alerts, as it is first by name.",
+    ]);
+  });
+
   it("says that a folder isn't used, how many more wait, and what is wrong with the folder", async () => {
     const problems = ["can't read plugins/: EACCES", "[plugins] isn't a table"];
     await open(pluginsBody([pluginRow({ besideUnused: true })], [], { problems, more: 3 }));

@@ -202,7 +202,7 @@ pub const ALERTS: PluginPart = PluginPart {
     name: "alerts",
     keys: &[],
     check: |_| Ok(()),
-    both_want: |_, _| false,
+    both_want: |_, _| true,
 };
 
 /// The parts a plugin may have: the core's own, then those of `layers`.

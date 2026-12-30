@@ -192,6 +192,35 @@ export const LinksTwoWant = () => (
   />
 );
 
+/** Two that send alerts, of which the first by name does. */
+export const TwoSendAlerts = () => (
+  <Served
+    body={pluginsBody([
+      confirmedPlugin({
+        id: "desktop-alerts",
+        title: "Alerts on this desktop",
+        folder: `${FOLDER}/desktop-alerts`,
+        parts: [
+          pluginPart({ name: "alerts", run: "alert.sh", timeLimitSeconds: 10, lastRun: RAN }),
+        ],
+      }),
+      confirmedPlugin({
+        id: "phone-alerts",
+        title: "Alerts on my phone",
+        folder: `${FOLDER}/phone-alerts`,
+        parts: [
+          pluginPart({
+            name: "alerts",
+            run: "send.sh",
+            timeLimitSeconds: 10,
+            behind: ["desktop-alerts"],
+          }),
+        ],
+      }),
+    ])}
+  />
+);
+
 /** What is wrong with the folder itself, one that isn't used, and more than are listed. */
 export const FolderProblems = () => (
   <Served

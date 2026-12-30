@@ -157,25 +157,38 @@ interface PartProps {
   readonly runs: boolean;
 }
 
-/** What a part does and how it last ran, and which plugins come before it for the same links. */
+/** What a part does and how it last ran, and which plugins come before it for the same thing. */
 function Part({ part, runs }: PartProps) {
-  const { behind } = part;
   return (
     <>
       <PartRun part={part} runs={runs} />
-      {behind.length > 0 && (
-        <p>
-          A link that{" "}
-          {behind.map((name, at) => (
-            <span key={name}>
-              {at > 0 && (at === behind.length - 1 ? " or " : ", ")}
-              <code>{name}</code>
-            </span>
-          ))}{" "}
-          wants too goes there, as {behind.length === 1 ? "it is" : "they are"} first by name.
-        </p>
-      )}
+      <Behind part={part} />
     </>
+  );
+}
+
+/** Who gets what this part wants too: one plugin alone sends the alerts, and each link goes to one. */
+function Behind({ part: { name, behind } }: Pick<PartProps, "part">) {
+  const [first] = behind;
+  if (first === undefined) return null;
+  if (name === "alerts") {
+    return (
+      <p>
+        <code>{first}</code> sends the alerts, as it is first by name.
+      </p>
+    );
+  }
+  return (
+    <p>
+      A link that{" "}
+      {behind.map((other, at) => (
+        <span key={other}>
+          {at > 0 && (at === behind.length - 1 ? " or " : ", ")}
+          <code>{other}</code>
+        </span>
+      ))}{" "}
+      wants too goes there, as {behind.length === 1 ? "it is" : "they are"} first by name.
+    </p>
   );
 }
 
