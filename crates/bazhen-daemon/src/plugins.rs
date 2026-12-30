@@ -1,8 +1,8 @@
 //! The plugins the human keeps, each a folder with a `plugin.toml` and its scripts: in the config
 //! directory's `plugins`, or where `[plugins]` in `config.toml` says. They are read beside the
 //! daemon's start and again once a Reload was applied, and what a reading found is said in the log
-//! where it differs from the one before. As with programs, what runs is the daemon's own copy of what
-//! a paired device confirmed ([`crate::own_copy`]), until it confirms a change or stops it.
+//! where it differs from the one before. What runs is the daemon's own copy of what a paired device
+//! confirmed ([`crate::own_copy`]), until it confirms a change or stops it.
 
 mod confirm;
 mod folder;
@@ -22,7 +22,7 @@ use tokio::sync::{Notify, oneshot};
 use tokio_util::sync::CancellationToken;
 
 use crate::attention::printable;
-use crate::config::{NamedPlugins, under_home};
+use crate::config::{NamedPlugins, PROGRAMS_DO_NOTHING, under_home};
 use crate::env::Env;
 use crate::in_force::Live;
 use crate::layer::PluginPart;
@@ -30,7 +30,6 @@ use crate::nudge::Nudge;
 use crate::own_copy::Copies;
 use crate::writer::Writer;
 pub(crate) use confirm::PluginError;
-pub(crate) use folder::read_shown;
 use folder::{ABOUT, Plugin, fingerprint};
 use toml::{Part, parse};
 
@@ -180,6 +179,11 @@ impl Places<'_> {
                 .clone()
                 .into_iter()
                 .chain(problem)
+                .chain(
+                    self.named
+                        .has_programs
+                        .then(|| format!("[programs] in config.toml: {PROGRAMS_DO_NOTHING}")),
+                )
                 .collect(),
         }
     }

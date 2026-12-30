@@ -25,7 +25,7 @@ pub struct SwitchApproverRequest {
 pub struct SwitchApproverResponse {}
 
 /// `POST /v1/approver/try`, from a paired device: what the automatic approver said of a sample
-/// request. And how one run of a confirmed copy ended.
+/// request.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "TryApproverResponse", rename_all = "camelCase")]

@@ -16,9 +16,7 @@ export function useTry(tryNow: () => Promise<TryApproverResponse>) {
       (error: unknown) => setRun({ why: messageOf(error) }),
     );
   };
-  /** Forgets how the last one ended, but not one under way. */
-  const clear = () => setRun((last) => (last === "pending" ? last : null));
-  return { run, start, clear };
+  return { run, start };
 }
 
 /** How a Try ended and what it printed, or why it was refused. */

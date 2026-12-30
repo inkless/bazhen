@@ -1,6 +1,6 @@
 //! The plugins paired devices confirmed: what runs under each name until a device confirms another
-//! or stops it. As with programs, a row is never changed, and each opens a notice in the same
-//! transaction.
+//! or stops it. A row is never changed, so each confirmation stays for the human to see, and each
+//! opens a notice in the same transaction.
 
 use std::collections::BTreeMap;
 

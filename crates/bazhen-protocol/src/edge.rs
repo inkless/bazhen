@@ -32,7 +32,6 @@ use crate::mail_events::ApprovalDecision;
 use crate::names::NameOrNone;
 use crate::notices::{DEVICE_NAME_MAX, DismissNoticeRequest, PAIRING_CODE_TYPED_MAX, PairRequest};
 use crate::plugins::ConfirmPluginRequest;
-use crate::programs::ConfirmProgramRequest;
 use crate::remote::{ComputerPassRequest, is_app_id, is_destination};
 use crate::shells::{
     CloseShellRequest, OpenShellRequest, RenameShellRequest, RestartShellRequest,
@@ -720,13 +719,6 @@ impl EdgeCheck for RenameShellRequest {
 impl EdgeCheck for DismissNoticeRequest {
     fn checked(self) -> Result<Self, Refused> {
         keyed(&self.idempotency_key)?;
-        Ok(self)
-    }
-}
-
-impl EdgeCheck for ConfirmProgramRequest {
-    fn checked(self) -> Result<Self, Refused> {
-        holds(is_digest(&self.digest), "digest is 64 lowercase hex digits")?;
         Ok(self)
     }
 }

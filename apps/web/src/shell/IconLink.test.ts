@@ -1,10 +1,8 @@
 // @vitest-environment happy-dom
-import type { ViewBody } from "@bazhen/protocol/web";
 import { act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
-import type { ProgramRow } from "../subjects/programs.ts";
-import { programRow, programsBody } from "../subjects/programs.fixture.ts";
+import type { PluginRow } from "../subjects/plugins.ts";
 import { pluginRow, pluginsBody } from "../subjects/plugins.fixture.ts";
 import { fakeSubjects } from "../subjects/subjects.fixture.ts";
 import { SettingsLink } from "./IconLink.tsx";
@@ -24,21 +22,21 @@ const now = () => [
 ];
 
 /** `now` before the daemon answers, then as it serves each list. */
-function seen(...served: readonly (readonly ProgramRow[])[]) {
+function seen(...served: readonly (readonly PluginRow[])[]) {
   const fake = fakeSubjects();
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   roots.push(root);
   act(() => root.render(createElement(fake.Provide, null, createElement(SettingsLink))));
   const before = now();
-  const after = served.map((programs) => {
-    act(() => fake.view(1, programsBody(programs)));
+  const after = served.map((plugins) => {
+    act(() => fake.view(1, pluginsBody(plugins)));
     return now();
   });
   return [before, ...after];
 }
 
 const PLAIN = ["Settings", false];
-const MARKED = ["Settings, a program waits to be confirmed", true];
+const MARKED = ["Settings, a plugin waits to be confirmed", true];
 
 /** How the way to Settings is marked on the page at `path`. */
 function markedAt(path: string) {
@@ -56,27 +54,13 @@ describe("the way to Settings", () => {
     ).toEqual(["page", "true", "true", "true", "true", null]);
   });
 
-  it("is marked, with no count, while programs wait to be confirmed", () => {
-    const [one, two] = [programRow(), programRow({ id: "page-me", state: "changed" })];
+  it("is marked, with no count, while plugins wait to be confirmed", () => {
+    const [one, two] = [pluginRow(), pluginRow({ id: "page-me", state: "changed" })];
     expect(seen([one, two], [one], [])).toEqual([PLAIN, MARKED, MARKED, PLAIN]);
   });
 
-  it("is marked while a plugin waits to be confirmed", async () => {
-    const answers = new Map<string, { body: ViewBody }>([
-      ["plugins", { body: pluginsBody([pluginRow()]) }],
-      ["programs", { body: programsBody([]) }],
-    ]);
-    const fake = fakeSubjects(undefined, ({ view }) => answers.get(view));
-    const root = createRoot(document.body.appendChild(document.createElement("div")));
-    roots.push(root);
-    await act(async () =>
-      root.render(createElement(fake.Provide, null, createElement(SettingsLink))),
-    );
-    expect(now()).toEqual(["Settings, a plugin waits to be confirmed", true]);
-  });
-
-  it("isn't marked for a program that waits for nothing", () => {
-    const states = ["confirmed", "stopped", "unusable", "unnamed"] as const;
-    expect(seen(states.map((state) => programRow({ id: state, state })))).toEqual([PLAIN, PLAIN]);
+  it("isn't marked for a plugin that waits for nothing", () => {
+    const states = ["confirmed", "stopped", "unusable", "missing"] as const;
+    expect(seen(states.map((state) => pluginRow({ id: state, state })))).toEqual([PLAIN, PLAIN]);
   });
 });

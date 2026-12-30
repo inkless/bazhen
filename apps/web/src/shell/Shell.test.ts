@@ -10,7 +10,7 @@ import { useBeginning } from "./beginning.ts";
 import { DetailsButton, DetailsTabContext } from "./DetailsButton.tsx";
 import { DeviceContext, createDeviceStore } from "./device-settings.ts";
 import { usePageLayout } from "../subjects/page-layout.ts";
-import { programRow, programsBody } from "../subjects/programs.fixture.ts";
+import { pluginRow, pluginsBody } from "../subjects/plugins.fixture.ts";
 import { usePanels } from "../subjects/panels.ts";
 import { fakeSubjects, wireId } from "../subjects/subjects.fixture.ts";
 import { ConfigAskContext, LeaveDetails } from "./frame.ts";
@@ -721,19 +721,17 @@ describe("the shell's top bar", () => {
     expect(controls(".bz-shell-rail")).toEqual(["Settings"]);
   });
 
-  it("marks Settings while a program waits, in the bar and over a compact window's agents", () => {
+  it("marks Settings while a plugin waits, in the bar and over a compact window's agents", () => {
     const { container, fake } = openShell("/needs-you");
     const wait = () => {
-      const opened = fake.sent
-        .filter((s) => s.type === "open")
-        .filter((s) => s.view === "programs");
-      for (const { sub } of opened) act(() => fake.view(sub, programsBody([programRow()])));
+      const opened = fake.sent.filter((s) => s.type === "open").filter((s) => s.view === "plugins");
+      for (const { sub } of opened) act(() => fake.view(sub, pluginsBody([pluginRow()])));
       return controls(".bz-shell").filter((name) => name.startsWith("Settings"));
     };
     const bar = wait();
     act(() => resize(390, 844));
     act(() => press(container, '[role="tab"]', "Fleet"));
-    const marked = "Settings, a program waits to be confirmed";
+    const marked = "Settings, a plugin waits to be confirmed";
     expect([bar, wait()]).toEqual([[marked], [marked]]);
   });
 

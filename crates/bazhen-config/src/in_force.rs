@@ -3,7 +3,7 @@
 //!
 //! An apply reads the whole file, builds every setting in force from it, and then swaps them all in
 //! one step, so nobody reads one from before beside one from after. A file with a mistake changes
-//! nothing. What the owner confirmed is held elsewhere: a program or a launcher whose entry changed
+//! nothing. What the owner confirmed is held elsewhere: a plugin or a launcher whose entry changed
 //! here isn't used until they confirm it again, as after a restart.
 
 use std::collections::BTreeSet;
@@ -19,8 +19,8 @@ use bazhen_protocol::names::LauncherName;
 
 use crate::config::check::read;
 use crate::config::{
-    ApproverSettings, Config, InvalidConfig, NamedLauncher, NamedLaunchers, NamedPlugins,
-    NamedPrograms, RemindAt, Settings, notebook_of, regular_config_bytes,
+    ApproverSettings, Config, InvalidConfig, NamedLauncher, NamedLaunchers, NamedPlugins, RemindAt,
+    Settings, notebook_of, regular_config_bytes,
 };
 use crate::keep::Rule;
 use crate::keys::KEYS;
@@ -31,7 +31,6 @@ use crate::launchers::Launchers;
 pub struct InForce {
     /// Whether there was a config file.
     pub found: bool,
-    pub programs: NamedPrograms,
     /// What the file says of plugins, whose folders are read again after it is applied.
     pub plugins: NamedPlugins,
     /// The human's key bindings, as they are served.
@@ -55,7 +54,6 @@ impl InForce {
     pub fn of(config: &Config, found: bool, launchers: Launchers) -> Self {
         Self {
             found,
-            programs: config.programs.clone(),
             plugins: config.plugins.clone(),
             keys: Arc::new(config.keys.served()),
             launchers,
@@ -96,12 +94,6 @@ impl InForce {
             ),
             (KEYS, self.keys != before.keys),
         ];
-        let (now, was) = (&self.programs.named, &before.programs.named);
-        let programs: BTreeSet<_> = now.keys().chain(was.keys()).collect();
-        let programs = programs
-            .into_iter()
-            .filter(|name| now.get(*name) != was.get(*name))
-            .map(|name| format!("programs.{name}"));
         let (now, was) = (&self.plugins.named, &before.plugins.named);
         let plugins: BTreeSet<_> = now.keys().chain(was.keys()).collect();
         let plugins = plugins
@@ -110,7 +102,6 @@ impl InForce {
             .map(|name| format!("plugins.{name}"));
         let launchers = self.launchers.changed(&before.launchers);
         named(&single)
-            .chain(programs)
             .chain(plugins)
             .chain(launchers.iter().map(launcher))
             .collect()
@@ -342,7 +333,6 @@ fn waiting(config: &Config, settings: &Settings) -> impl Iterator<Item = String>
         keep: _,
         remind_at: _,
         shorten_at: _,
-        programs: _,
         plugins: _,
         keys: _,
         launchers: _,

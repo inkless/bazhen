@@ -715,9 +715,8 @@ mod tests {
         hides_the_secret(&asked, &["summary: 19", "\"toolu_01\"", "main_agent: true"]);
     }
     use crate::events::NewEvent;
-    use crate::testing::TempDir;
+    use crate::testing::{NoActions, TempDir};
     use crate::{AgentChange, MailChange, Store};
-    use crate::{AttentionView, OpenAttention};
 
     const AGENT: &str = "agent_01900000000070008000000000000001";
     const ENV: &str = "env_01900000000070008000000000000009";
@@ -935,14 +934,6 @@ mod tests {
             says: None,
             titled: false,
             cut: vec![ApprovalDetailField::Command],
-        }
-    }
-
-    struct NoActions;
-
-    impl AttentionView for NoActions {
-        fn attention_actions(&self, _: &OpenAttention<'_>) -> Vec<AttentionAction> {
-            Vec::new()
         }
     }
 

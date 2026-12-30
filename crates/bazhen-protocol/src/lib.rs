@@ -28,7 +28,6 @@ pub mod nullable;
 mod object;
 pub mod plugins;
 pub mod presets;
-pub mod programs;
 pub mod record;
 #[cfg(test)]
 mod redaction;

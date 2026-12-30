@@ -4,18 +4,17 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use bazhen_protocol::approver::TryApproverResponse;
 use bazhen_protocol::views::PluginRun;
 use bazhen_store::ConfirmedPlugin;
 
 use super::confirm::{internal, wont_run};
 use super::{Held, PluginError, Plugins};
 use crate::attention::printable_lines;
-use crate::own_copy::{Turn, failure};
+use crate::own_copy::{Outcome, Turn, failure};
 use crate::writer::Writer;
 
 /// How a run that `ended` failed, with what it said of that, if it did.
-fn problem(ended: &TryApproverResponse) -> Option<String> {
+fn problem(ended: &Outcome) -> Option<String> {
     let how = failure(ended)?;
     Some(printable_lines(&format!("{how}\n{}", ended.stderr)))
 }
@@ -38,7 +37,7 @@ impl Plugins {
         input: &[u8],
         kept: usize,
         _turn: Turn,
-    ) -> Result<TryApproverResponse, PluginError> {
+    ) -> Result<Outcome, PluginError> {
         let ran = self.run_unsaid(store, name, part, input, kept).await;
         let problem = match &ran {
             Ok(ended) => problem(ended),
@@ -64,7 +63,7 @@ impl Plugins {
         part: &'static str,
         input: &[u8],
         kept: usize,
-    ) -> Result<TryApproverResponse, PluginError> {
+    ) -> Result<Outcome, PluginError> {
         self.with_what_is_in_force(store, name, async |held| {
             let (_, parts) = held.read.as_ref().map_err(|why| wont_run(name, why))?;
             let runs = parts.iter().find(|runs| runs.name == part);

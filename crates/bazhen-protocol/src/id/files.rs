@@ -531,10 +531,6 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/ConfirmPluginRequest.json"),
     ),
     (
-        "ConfirmProgramRequest.json",
-        include_str!("../../../../packages/protocol/schema/ConfirmProgramRequest.json"),
-    ),
-    (
         "ConnectComputerRequest.json",
         include_str!("../../../../packages/protocol/schema/ConnectComputerRequest.json"),
     ),
@@ -1449,46 +1445,6 @@ pub(super) const FILES: &[(&str, &str)] = &[
     (
         "PresetsResponse.json",
         include_str!("../../../../packages/protocol/schema/PresetsResponse.json"),
-    ),
-    (
-        "ProgramChangeRow.json",
-        include_str!("../../../../packages/protocol/schema/ProgramChangeRow.json"),
-    ),
-    (
-        "ProgramOffer.json",
-        include_str!("../../../../packages/protocol/schema/ProgramOffer.json"),
-    ),
-    (
-        "ProgramPart.json",
-        include_str!("../../../../packages/protocol/schema/ProgramPart.json"),
-    ),
-    (
-        "ProgramRow.json",
-        include_str!("../../../../packages/protocol/schema/ProgramRow.json"),
-    ),
-    (
-        "ProgramState.json",
-        include_str!("../../../../packages/protocol/schema/ProgramState.json"),
-    ),
-    (
-        "ProgramText.json",
-        include_str!("../../../../packages/protocol/schema/ProgramText.json"),
-    ),
-    (
-        "ProgramsArgs.json",
-        include_str!("../../../../packages/protocol/schema/ProgramsArgs.json"),
-    ),
-    (
-        "ProgramsFields.json",
-        include_str!("../../../../packages/protocol/schema/ProgramsFields.json"),
-    ),
-    (
-        "ProgramsLists.json",
-        include_str!("../../../../packages/protocol/schema/ProgramsLists.json"),
-    ),
-    (
-        "ProgramsView.json",
-        include_str!("../../../../packages/protocol/schema/ProgramsView.json"),
     ),
     (
         "ProjectCommandResponse.json",

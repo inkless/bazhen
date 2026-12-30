@@ -134,14 +134,26 @@ export const Altered = () => <Open offer={pluginOffer({ altered: true })} />;
 
 const [ALEF, BET] = ["\u05d0", "\u05d1"];
 
+const mixed = (from: string, to: string) =>
+  `#!/opt/${ALEF}/1/2/${BET}\ncp "${ALEF}/${from}/${to}/${BET}" 34\n`;
+
+const RIGHT_TO_LEFT = (text: string) =>
+  pluginContents({
+    folder: `/srv/${ALEF}  /1/2/${BET}`,
+    files: [pluginFile(`${ALEF}/1/2/${BET}.sh`, text, true)],
+  });
+
 /** Names and texts drawn letter by letter as the folder has them, wherever they hold right-to-left letters. */
 export const RightToLeft = () => (
+  <Open offer={pluginOffer({ now: RIGHT_TO_LEFT(mixed("12", "56")) })} />
+);
+
+/** The same in the changes, line by line. */
+export const RightToLeftChanged = () => (
   <Open
     offer={pluginOffer({
-      now: pluginContents({
-        folder: `/srv/${ALEF}  /1/2/${BET}`,
-        files: [pluginFile(`${ALEF}/1/2/${BET}.sh`, `#!/opt/${ALEF}/1/2/${BET}\n`, true)],
-      }),
+      now: RIGHT_TO_LEFT(mixed("12", "56")),
+      confirmed: RIGHT_TO_LEFT(mixed("56", "12")),
     })}
   />
 );

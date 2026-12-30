@@ -574,7 +574,7 @@ for (const group of GROUPS) {
  * in the order they are drawn: down the lines, and from left to right.
  */
 const DRAWN_ORDER = `[...document.querySelectorAll(
-  ".settings-part code, .read-sheet :is(p, dd, pre, .shown-line > span)")].flatMap((block) => {
+  ".settings-part code, .read-sheet :is(p, dd, pre, .plugin-file-name, .shown-line > span)")].flatMap((block) => {
     if (!/[\\u05d0-\\u05ea]/.test(block.textContent)) return [];
     const drawn = [];
     const texts = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
@@ -596,9 +596,9 @@ const DRAWN_ORDER = `[...document.querySelectorAll(
   })`;
 
 for (const [id, blocks] of [
-  ["programs--right-to-left", 1],
-  ["program-sheet--right-to-left", 3],
-  ["program-sheet--right-to-left-changed", 5],
+  ["plugins--right-to-left", 1],
+  ["plugin-sheet--right-to-left", 3],
+  ["plugin-sheet--right-to-left-changed", 5],
 ] as const) {
   test(`${id} draws every letter in the order the file holds it`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });

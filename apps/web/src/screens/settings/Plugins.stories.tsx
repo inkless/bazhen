@@ -232,3 +232,19 @@ export const FolderProblems = () => (
     })}
   />
 );
+
+/** What config.toml has for programs, which do nothing now: under Plugins, which took their place. */
+export const ProgramsInConfig = () => (
+  <Served
+    body={pluginsBody([confirmedPlugin(ALERT)], [], {
+      problems: [
+        "[programs] in config.toml: it does nothing now: plugins took its place, for alerts and for labels on links. Delete these lines.",
+      ],
+    })}
+  />
+);
+
+/** A path drawn letter by letter as it is: two spaces, and right-to-left letters. */
+export const RightToLeft = () => (
+  <Served body={pluginsBody([pluginRow({ folder: "/srv/\u05d0  /1/2/\u05d1" })])} />
+);

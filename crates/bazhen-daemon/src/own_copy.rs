@@ -16,7 +16,6 @@ use std::time::Duration;
 
 use bazhen_client::{errno_name, read_regular};
 use bazhen_host_guard::{Ended, Ran, run_fed};
-use bazhen_protocol::approver::TryApproverResponse;
 use bazhen_protocol::plugins::PLUGIN_TEXT_MAX;
 use tokio::process::Command;
 
@@ -31,7 +30,7 @@ const KEPT_PREFIXES: [&str; 2] = ["LC_", "XDG_"];
 
 /// How long a copy that can't start for being open to write is left before it is tried again: a
 /// process the daemon starts holds what the daemon has open until it runs its own program.
-pub(crate) const BUSY: Duration = Duration::from_millis(200);
+const BUSY: Duration = Duration::from_millis(200);
 
 /// A file of a copy.
 #[derive(Clone, Copy)]
@@ -103,6 +102,29 @@ pub(crate) enum CopyError {
     Folder(#[from] UnsafePrivateDir),
 }
 
+/// How one run ended.
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) struct Outcome {
+    /// None where it didn't exit by itself, which `problem` then explains.
+    pub(crate) exit_code: Option<i32>,
+    pub(crate) problem: Option<String>,
+    /// The start of what it printed, as `stderr` is.
+    pub(crate) stdout: String,
+    pub(crate) stderr: String,
+}
+
+/// What was printed may be anything: it shows only how long that is.
+impl std::fmt::Debug for Outcome {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Outcome")
+            .field("exit_code", &self.exit_code)
+            .field("problem", &self.problem)
+            .field("stdout", &self.stdout.len())
+            .field("stderr", &self.stderr.len())
+            .finish()
+    }
+}
+
 /// What one run at a time of one of the human's scripts holds.
 pub type Turn = tokio::sync::OwnedMutexGuard<()>;
 
@@ -156,7 +178,7 @@ impl Copies {
         limit: Duration,
         kept: usize,
         ready: impl Fn() -> F,
-    ) -> Result<TryApproverResponse, E> {
+    ) -> Result<Outcome, E> {
         let start = |program: PathBuf| {
             let mut command = Command::new(program);
             // Not the copy's folder: what a run wrote there would go at the next one's start.
@@ -322,7 +344,7 @@ fn write(folder: &Path, meant: &Meant<'_>) -> std::io::Result<()> {
 }
 
 /// How the run that `ended` failed, if it did, in words that hold nothing the script printed.
-pub(crate) fn failure(ended: &TryApproverResponse) -> Option<String> {
+pub(crate) fn failure(ended: &Outcome) -> Option<String> {
     match (ended.exit_code, &ended.problem) {
         (Some(0), None) => None,
         (_, Some(problem)) => Some(problem.clone()),
@@ -332,12 +354,12 @@ pub(crate) fn failure(ended: &TryApproverResponse) -> Option<String> {
 }
 
 /// How a run `ran`, given `limit`, ended.
-fn answer(limit: Duration, ran: Result<Ran, bazhen_host_guard::Error>) -> TryApproverResponse {
+fn answer(limit: Duration, ran: Result<Ran, bazhen_host_guard::Error>) -> Outcome {
     let past = format!("it didn't end within {} seconds", limit.as_secs());
     let ran = match ran {
         Ok(ran) => ran,
         Err(err) => {
-            return TryApproverResponse {
+            return Outcome {
                 exit_code: None,
                 problem: Some(format!("{past}, and couldn't be ended: {err}")),
                 stdout: String::new(),
@@ -361,7 +383,7 @@ fn answer(limit: Duration, ran: Result<Ran, bazhen_host_guard::Error>) -> TryApp
             Some(format!("it couldn't be waited for: {}", errno_name(&err))),
         ),
     };
-    TryApproverResponse {
+    Outcome {
         exit_code,
         problem,
         stdout,

@@ -15,13 +15,16 @@ pub const PAIRING_CODE_TYPED_MAX: usize = 32;
 /// The most characters a device's name holds, as zod's `.max` counts them: code points.
 pub const DEVICE_NAME_MAX: usize = 64;
 
-/// The kinds of notice a daemon opens: a paired device confirmed a program or stopped one, or
-/// changed who is asked; and a program the daemon runs by itself kept failing.
+/// The kinds of notice a daemon opened of the programs a person confirmed, before plugins took their
+/// place: a store may hold them.
 pub const PROGRAM_CONFIRMED: &str = "program_confirmed";
 pub const PROGRAM_STOPPED: &str = "program_stopped";
+/// Of those programs too; and what is asked for the human by itself, the automatic approver, kept
+/// failing.
 pub const PROGRAM_FAILED: &str = "program_failed";
+/// A paired device changed who is asked.
 pub const ASKED_CHANGED: &str = "asked_changed";
-/// The same of a plugin; and one that was confirmed doesn't run any more, or fails at what it is for.
+/// A paired device confirmed a plugin, or stopped one; and one that was confirmed doesn't run any more, or fails at what it is for.
 pub const PLUGIN_CONFIRMED: &str = "plugin_confirmed";
 pub const PLUGIN_STOPPED: &str = "plugin_stopped";
 pub const PLUGIN_FAILED: &str = "plugin_failed";

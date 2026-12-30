@@ -16,6 +16,9 @@ use crate::in_force::{InForce, Live};
 use crate::own_copy::clear;
 use crate::testing::{TempDir, runtime};
 
+/// A layer the store is opened with.
+pub(in crate::plugins) const LAYER: &str = "asking";
+
 /// A daemon's plugins over a store of their own, with a phone paired.
 pub(in crate::plugins) struct Fixture {
     pub(in crate::plugins) plugins: Arc<Plugins>,
@@ -40,7 +43,9 @@ impl Fixture {
         let dir = TempDir::new(test);
         let home = dir.path().canonicalize().unwrap();
         let path = home.join("a.db");
-        let (store, _thread) = crate::writer::start(Store::open(&path).unwrap(), &path).unwrap();
+        let layers = [crate::layer::Layer::named(LAYER).segment()];
+        let opened = Store::open_layered(&path, &layers).unwrap();
+        let (store, _thread) = crate::writer::start(opened, &path).unwrap();
         let rt = runtime();
         let device = NewDevice {
             name: "Phone".to_owned(),
@@ -83,7 +88,7 @@ impl Fixture {
         self.plugins.world.live.replace(InForce {
             plugins: NamedPlugins {
                 named: [("p".to_owned(), Ok(plugin))].into(),
-                problem: None,
+                ..NamedPlugins::default()
             },
             ..InForce::default()
         });

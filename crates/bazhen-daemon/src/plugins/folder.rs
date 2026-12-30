@@ -212,7 +212,7 @@ fn file(root: &Path, path: &str, meta: &Metadata) -> Result<PluginFile, String> 
 
 /// The text of the file at `path`, or why it can't be confirmed: a person must be able to read all
 /// of it.
-pub(crate) fn read_shown(path: &Path) -> Result<String, String> {
+fn read_shown(path: &Path) -> Result<String, String> {
     let bytes = read_regular(path, PLUGIN_TEXT_MAX as u64).map_err(|unread| match unread {
         Unread::NotAFile => "it isn't a regular file".to_owned(),
         Unread::TooLarge { max } => format!("it is over {max} bytes"),

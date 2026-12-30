@@ -77,6 +77,9 @@ const alerts = () => [...document.querySelectorAll("[role=alert]")].map((el) => 
 /** The daemon's own no, in its words. */
 const saysNo = () => Promise.reject(refused("forbidden", "pair it first"));
 
+/** A Try while another goes on. */
+const isBusy = () => Promise.reject(refused("conflict", "the approver is already running"));
+
 /** No word back from the daemon, which may have done what it was asked. */
 const lost = () =>
   Promise.reject(
@@ -155,6 +158,29 @@ describe("the approver in Settings", () => {
       posts(),
       document.querySelector("[role=group][aria-label=Output]")?.textContent,
     ]).toEqual([true, [], [["/v1/approver/try", {}]], ran.stdout]);
+  });
+
+  it("shows how a try ended and what it printed", async () => {
+    const ran = { exitCode: 3, problem: null, stdout: "one\n", stderr: "two\n" };
+    await open({ on: true }, { answer: () => ran });
+    await act(async () => tryButton()?.click());
+    const printed = [...document.querySelectorAll("[role=group]")];
+    expect([
+      [...document.querySelectorAll("[role=status]")].map((el) => el.textContent),
+      printed.map((el) => [el.getAttribute("aria-label"), el.textContent]),
+    ]).toEqual([
+      ["It ran and ended with exit code 3."],
+      [
+        ["Output", "one\n"],
+        ["Errors", "two\n"],
+      ],
+    ]);
+  });
+
+  it("says why a try was refused", async () => {
+    await open({ on: true }, { answer: isBusy });
+    await act(async () => tryButton()?.click());
+    expect(alerts()).toEqual(["the approver is already running"]);
   });
 
   it("says which file holds rules of the person's own, where there is none yet", async () => {

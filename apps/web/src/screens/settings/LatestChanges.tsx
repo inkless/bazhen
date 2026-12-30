@@ -3,7 +3,7 @@ import { when } from "./words.ts";
 import "./parts.css";
 
 /** Each opens to when its device paired and its id, which tell apart two of one name. */
-export function Latest({ changes }: { changes: readonly Omit<PluginChangeRow, "folder">[] }) {
+export function Latest({ changes }: { changes: readonly PluginChangeRow[] }) {
   return (
     <>
       <h3>Latest confirmations and stops</h3>

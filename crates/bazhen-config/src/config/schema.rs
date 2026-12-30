@@ -8,13 +8,9 @@ use std::cell::RefCell;
 use bazhen_core::text::hidden;
 use bazhen_harness::one_answer_model;
 use bazhen_protocol::agents::{COMPACT_WINDOW_TOKENS, HarnessId, NOTES_FOLDER_MAX_CHARS};
-use bazhen_protocol::approver::APPROVER;
 use bazhen_protocol::detach_keys::DetachKeys;
 use bazhen_protocol::names::{LAUNCHER_NAME_RULE, LauncherName, MODEL_NAME_RULE, ModelName};
-use bazhen_protocol::plugins::{
-    PLUGIN_NAME_MAX, PLUGIN_SECONDS_DEFAULT, PLUGIN_SECONDS_MAX, PLUGINS_WAITING_MAX,
-    is_plugin_name,
-};
+use bazhen_protocol::plugins::{PLUGIN_NAME_MAX, is_plugin_name};
 use bazhen_protocol::text::is_origin;
 use toml::de::{DeTable, DeValue};
 use toml::value::Datetime;
@@ -22,8 +18,7 @@ use toml::value::Datetime;
 use super::launchers::launchers;
 use super::{
     DENY_AFTER_MINUTES_MAX, EVERY_BROWSER_PAIRS, FileConfig, HOLDER_MAX_HISTORY_LINES, HTTPS_ONLY,
-    LOOPBACK_ONLY, Listen, NOT_A_RUNTIME, NamedPlugin, NamedPlugins, NamedProgram, NamedPrograms,
-    RemindAt, Shell, sizes,
+    LOOPBACK_ONLY, Listen, NOT_A_RUNTIME, NamedPlugin, NamedPlugins, RemindAt, Shell, sizes,
 };
 use crate::config::holds_hidden;
 use crate::keep::{Rule, When};
@@ -515,81 +510,11 @@ fn absolute(value: &DeValue<'_>, path: &str) -> Checked<String> {
     })
 }
 
+/// The table of the programs, which plugins took the place of. It says one thing, whatever it holds.
 pub(super) const PROGRAMS: &str = "programs";
 
-/// The longest path a program's or a plugin's entry may name, in bytes.
+/// The longest path a plugin's entry may name, in bytes.
 const PLUGIN_FOLDER_MAX: usize = 1024;
-
-/// `[programs]`, whatever it holds: an entry that can't be used is kept with why.
-fn programs(value: &DeValue<'_>) -> NamedPrograms {
-    let DeValue::Table(entries) = value else {
-        return NamedPrograms {
-            problem: Some("programs is a table: write [programs.<name>]".to_owned()),
-            ..NamedPrograms::default()
-        };
-    };
-    let mut named: std::collections::BTreeMap<_, _> = entries
-        .iter()
-        .filter(|(name, _)| is_plugin_name(name.get_ref()))
-        .map(|(name, entry)| {
-            (
-                name.get_ref().to_string(),
-                program(name.get_ref(), entry.get_ref()),
-            )
-        })
-        .collect();
-    let misnamed = entries.len() - named.len();
-    let problems: Vec<String> = [
-        (misnamed > 0).then(|| misnamed_of(misnamed)),
-        (named.len() > PLUGINS_WAITING_MAX).then(|| {
-            format!(
-                "it names {} programs, and only the first {PLUGINS_WAITING_MAX} by name are read",
-                named.len()
-            )
-        }),
-    ]
-    .into_iter()
-    .flatten()
-    .collect();
-    let problem = (!problems.is_empty()).then(|| problems.join("; "));
-    while named.len() > PLUGINS_WAITING_MAX {
-        named.pop_last();
-    }
-    NamedPrograms { named, problem }
-}
-
-fn program(name: &str, entry: &DeValue<'_>) -> Result<NamedProgram, String> {
-    if name == APPROVER {
-        return Err(
-            "it does nothing now: the automatic approver goes by the rules in \
-                    prompts/approver.md"
-                .to_owned(),
-        );
-    }
-    let DeValue::Table(entry) = entry else {
-        return Err("it is a table, with file and time_limit_seconds".to_owned());
-    };
-    if entry
-        .keys()
-        .any(|key| !["file", "time_limit_seconds"].contains(&key.get_ref().as_ref()))
-    {
-        return Err("it takes file and time_limit_seconds alone".to_owned());
-    }
-    let file = users_path("file", entry.get("file").map(toml::Spanned::get_ref))?;
-    let time_limit_seconds = match entry.get("time_limit_seconds").map(toml::Spanned::get_ref) {
-        None => PLUGIN_SECONDS_DEFAULT,
-        Some(value) => number(value)
-            .and_then(|n| bounded(n, 1, Some(i64::from(PLUGIN_SECONDS_MAX))).ok())
-            .and_then(|n| u32::try_from(n).ok())
-            .ok_or_else(|| {
-                format!("its time_limit_seconds is a whole number from 1 to {PLUGIN_SECONDS_MAX}")
-            })?,
-    };
-    Ok(NamedProgram {
-        file,
-        time_limit_seconds,
-    })
-}
 
 /// The path `value` names, absolute or under the user's home as `~/`, or why `key` can't be it.
 fn users_path(key: &str, value: Option<&DeValue<'_>>) -> Result<String, String> {
@@ -625,7 +550,11 @@ fn plugins(value: &DeValue<'_>) -> NamedPlugins {
         .collect();
     let misnamed = entries.len() - named.len();
     let problem = (misnamed > 0).then(|| misnamed_of(misnamed));
-    NamedPlugins { named, problem }
+    NamedPlugins {
+        named,
+        problem,
+        ..NamedPlugins::default()
+    }
 }
 
 fn plugin(entry: &DeValue<'_>) -> Result<NamedPlugin, String> {
@@ -673,7 +602,7 @@ fn page_path(page: &DeValue<'_>) -> Result<String, String> {
     Ok(page.to_string())
 }
 
-/// What is wrong with a table that has `misnamed` names no program or plugin can have.
+/// What is wrong with a table that has `misnamed` names no plugin can have.
 fn misnamed_of(misnamed: usize) -> String {
     format!(
         "{misnamed} of its names can't be used: a name is 1 to {PLUGIN_NAME_MAX} of a-z, 0-9 and -"
@@ -864,14 +793,11 @@ fn permissions_table(permissions: &Table<'_, '_>, out: &mut FileConfig) {
 
 /// Reads into `out` the tables in which a mistake stops no daemon, but `[keys]`.
 fn named_tables(top: &Table<'_, '_>, out: &mut FileConfig) {
-    out.programs = top
-        .entries
-        .get(PROGRAMS)
-        .map_or_default(|v| programs(v.get_ref()));
     out.plugins = top
         .entries
         .get(PLUGINS)
         .map_or_default(|v| plugins(v.get_ref()));
+    out.plugins.has_programs = top.entries.contains_key(PROGRAMS);
     out.launchers = top
         .entries
         .get(LAUNCHERS)

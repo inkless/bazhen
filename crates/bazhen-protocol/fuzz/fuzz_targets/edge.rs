@@ -20,7 +20,6 @@ use bazhen_protocol::mail::{
 };
 use bazhen_protocol::notices::{DismissNoticeRequest, PairRequest};
 use bazhen_protocol::plugins::ConfirmPluginRequest;
-use bazhen_protocol::programs::ConfirmProgramRequest;
 use bazhen_protocol::remote::ComputerPassRequest;
 use bazhen_protocol::shells::{
     CloseShellRequest, OpenShellRequest, RenameShellRequest, RestartShellRequest, ShellDecline,
@@ -125,7 +124,6 @@ fuzz_target!(|body: &[u8]| {
     settled::<RenameAgentRequest>(body);
     settled::<DismissNoticeRequest>(body);
     settled::<ConfirmPluginRequest>(body);
-    settled::<ConfirmProgramRequest>(body);
     settled::<ConnectLauncherRequest>(body);
     settled::<ConnectComputerRequest>(body);
     settled::<ChangeComputerRequest>(body);

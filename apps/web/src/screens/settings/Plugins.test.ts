@@ -4,6 +4,7 @@ import { act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  CONFIRMATION,
   confirmedPlugin,
   pluginChange,
   pluginOffer,
@@ -25,6 +26,12 @@ afterEach(() => {
 
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
 
+/** No answer to an action, which may have done what it was asked. */
+const lost = () => {
+  const problem = { code: null, message: "couldn't reach the daemon", retryable: true };
+  return Promise.reject(Object.assign(new Error(problem.message), { problem }));
+};
+
 /** The section over a daemon that serves `body`, and answers each action with `answer`. */
 async function open(body: ViewBody, answer?: (path: string) => unknown) {
   const fake = fakeSubjects(answer, () => ({ body }));
@@ -33,7 +40,11 @@ async function open(body: ViewBody, answer?: (path: string) => unknown) {
   const plugins = createElement(Plugins, { isAsked: false });
   act(() => root.render(createElement(fake.Provide, null, plugins)));
   await settle();
-  return { acted: () => fake.sent.flatMap((sent) => (sent.type === "act" ? [sent.path] : [])) };
+  const serve = (now: ViewBody) => act(() => fake.view(1, now));
+  return {
+    serve,
+    acted: () => fake.sent.flatMap((sent) => (sent.type === "act" ? [sent.path] : [])),
+  };
 }
 
 const words = (selector: string) =>
@@ -193,13 +204,26 @@ describe("the plugins in Settings", () => {
   });
 
   it("says it isn't known whether a plugin stopped when no answer came back", async () => {
-    const problem = { code: null, message: "couldn't reach the daemon", retryable: true };
-    const lost = () => Promise.reject(Object.assign(new Error(problem.message), { problem }));
     await open(pluginsBody([confirmedPlugin()]), lost);
     await press("Stop, tickets");
     expect(words("[role=alert]")).toEqual([
       "It isn't known whether it stopped: couldn't reach the daemon",
     ]);
+  });
+
+  it.each([
+    ["stopped", pluginRow({ state: "stopped" })],
+    [
+      "confirmed again",
+      confirmedPlugin({ confirmation: { ...CONFIRMATION, at: "2026-12-23T11:00:00.000Z" } }),
+    ],
+  ])("drops what came of a stop once the plugin shows as %s", async (_, row) => {
+    const { serve } = await open(pluginsBody([confirmedPlugin()]), lost);
+    await press("Stop, tickets");
+    serve(pluginsBody([confirmedPlugin({ title: "Tickets" })]));
+    const unmoved = words("[role=alert]").length;
+    serve(pluginsBody([row]));
+    expect([unmoved, words("[role=alert]")]).toEqual([1, []]);
   });
 
   it("opens a plugin's files under its title", async () => {
@@ -216,5 +240,14 @@ describe("the plugins in Settings", () => {
   it("shows the latest confirmations and stops, though no plugin is left", async () => {
     await open(pluginsBody([], [pluginChange({ stopped: true })]));
     expect(words(".settings-changes summary")[0]).toContain("tickets stopped on Phone");
+  });
+
+  it("keeps a device's id folded under its line", async () => {
+    await open(pluginsBody([], [pluginChange()]));
+    const line = document.querySelector("details");
+    expect([line?.open, line?.querySelector("code")?.textContent]).toEqual([
+      false,
+      CONFIRMATION.deviceId,
+    ]);
   });
 });

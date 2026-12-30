@@ -741,10 +741,14 @@ fn switches_off_an_approver_left_on_from_before_and_forgets_its_script() {
         )
         .unwrap();
         drop(db);
-        let store = crate::Store::open(&path).unwrap();
+        let store = crate::Store::open_with(&path, MIGRATIONS.get(..=before).unwrap()).unwrap();
         let rows = "SELECT count(*) FROM approver_switch";
         let rows: i64 = store.db.query_row(rows, (), |row| row.get(0)).unwrap();
-        let confirmed = |name| store.reads().program_in_force(name).unwrap().is_some();
+        let confirmed = |name: &str| {
+            let of = "SELECT EXISTS (SELECT 1 FROM program_confirmations WHERE name = ?)";
+            let found = store.db.query_row(of, [name], |row| row.get::<_, bool>(0));
+            found.unwrap()
+        };
         assert_eq!((confirmed("approver"), confirmed("notify")), (false, true));
         (store.reads().approver().unwrap(), rows)
     };
@@ -774,15 +778,12 @@ fn forgets_what_was_confirmed_of_answers_toml_and_no_program() {
     )
     .unwrap();
     drop(db);
-    let store = crate::Store::open(&path).unwrap();
-    let names: Vec<_> = store
-        .reads()
-        .newest_program_changes()
-        .unwrap()
-        .into_iter()
-        .map(|change| change.name)
-        .collect();
-    assert_eq!(names, ["notify"]);
+    let store = crate::Store::open_with(&path, MIGRATIONS.get(..=before).unwrap()).unwrap();
+    let names = "SELECT name FROM program_confirmations";
+    assert_eq!(
+        crate::fixture::rows(&store.db, names, ()),
+        [serde_json::json!({ "name": "notify" })]
+    );
 }
 
 #[test]
@@ -1504,4 +1505,89 @@ fn wants_the_look_and_has_heard_nothing_in_a_database_from_before_it() {
             closed: None,
         }
     );
+}
+
+#[test]
+fn still_shows_the_notices_of_programs_once_what_was_confirmed_of_them_is_gone() {
+    use bazhen_protocol::ids::DeviceId;
+    use bazhen_protocol::mail::AttentionAction;
+
+    let upgrade = "2026-12-29-programs-dropped";
+    crate::fixture::upgrades_through("2026-12-29-programs-dropped");
+    let before = MIGRATIONS.iter().position(|m| m.name == upgrade).unwrap();
+    let dir = crate::testing::TempDir::new("programs-dropped");
+    let path = dir.db("bazhen.db");
+    drop(crate::Store::open_with(&path, MIGRATIONS.get(..before).unwrap()).unwrap());
+    let db = Connection::open(&path).unwrap();
+    let phone = "dev_01900000000070008000000000000001";
+    let notice = |n: u8| format!("ntc_0190000000007000800000000000000{n}");
+    let [confirmed, stopped, failed] = [1, 2, 3].map(notice);
+    db.execute_batch(&format!(
+        "PRAGMA foreign_keys = ON;
+         INSERT INTO events (host_id, ts, type, entity_type, entity_id, actor, payload)
+           SELECT id, '2026-12-28T00:00:00.000Z', 'x', 'x', 'x', 'system', '{{}}' FROM host;
+         INSERT INTO devices (id, name, kind, public_key, paired_at, last_seen_at)
+           VALUES ('{phone}', 'Phone', 'browser', x'01', '2026-12-28T00:00:00.000Z',
+             '2026-12-28T00:00:00.000Z');
+         INSERT INTO program_confirmations (name, file, time_limit_seconds, sha256, text, at,
+             device_id, device_name, device_paired_at)
+           VALUES ('links', '/l', 10, 's', 'x', 't2', '{phone}', 'Phone', 't1'),
+                  ('notify', '/n', 10, 's', 'x', 't3', '{phone}', 'Phone', 't1'),
+                  ('notify', '/n', 10, 's', NULL, 't4', '{phone}', 'Phone', 't1');
+         INSERT INTO notices (id, kind, state, summary, created_event_id, updated_event_id)
+           VALUES ('{confirmed}', 'program_confirmed', 'open', 'links was confirmed', 1, 1),
+                  ('{stopped}', 'program_stopped', 'open', 'notify was stopped', 1, 1),
+                  ('{failed}', 'program_failed', 'open', 'links fails', 1, 1);"
+    ))
+    .unwrap();
+    drop(db);
+    let mut store = crate::Store::open(&path).unwrap();
+    assert_eq!(
+        crate::fixture::rows(
+            &store.db,
+            "SELECT name FROM sqlite_schema WHERE name LIKE 'program%'",
+            ()
+        ),
+        Vec::<serde_json::Value>::new()
+    );
+    let shown = |store: &crate::Store| {
+        let args = bazhen_protocol::views::NeedsYouArgs { closed: 0 };
+        let device = crate::ViewerClass::Device;
+        let view =
+            store
+                .reads()
+                .needs_you(device, args, &store.kinds(), &crate::testing::NoActions);
+        let mut rows = view.unwrap().lists.open;
+        rows.sort_by(|one, other| one.id.cmp(&other.id));
+        rows.into_iter()
+            .map(|row| (row.id, row.label, row.summary, row.actions))
+            .collect::<Vec<_>>()
+    };
+    let row = |id: &str, label: &str, title: &str| {
+        (
+            id.to_owned(),
+            label.to_owned(),
+            title.to_owned(),
+            vec![AttentionAction::Dismiss],
+        )
+    };
+    assert_eq!(
+        shown(&store),
+        [
+            row(&confirmed, "Program confirmed", "links was confirmed"),
+            row(&stopped, "Program stopped", "notify was stopped"),
+            row(&failed, "Program failed", "links fails"),
+        ]
+    );
+    for notice in [confirmed, stopped, failed] {
+        store
+            .dismiss_notice(&crate::Dismissal {
+                key: notice.clone(),
+                notice,
+                by: crate::Viewer::Device(DeviceId::parse(phone).unwrap()),
+                from_device: None,
+            })
+            .unwrap();
+    }
+    assert_eq!(shown(&store), []);
 }

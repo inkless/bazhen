@@ -311,8 +311,8 @@ fn tells_the_desktop_what_opens_after_it_starts_never_an_items_own_words_and_non
         &store,
         "notice.opened",
         json!({
-            "kind": "program_confirmed",
-            "summary": "The program notify was confirmed on secret-device",
+            "kind": "plugin_confirmed",
+            "summary": "The plugin phone was confirmed on secret-device",
             "device": null,
         })
         .to_string(),
@@ -332,7 +332,7 @@ fn tells_the_desktop_what_opens_after_it_starts_never_an_items_own_words_and_non
             said("pr\0oj", "The agent asks you a question"),
             said("pr\0oj", "A turn failed"),
             said("Bazhen", "A new device paired"),
-            said("Bazhen", "A paired device confirmed a program"),
+            said("Bazhen", "A paired device confirmed a plugin"),
         ]
     );
     let all = shown

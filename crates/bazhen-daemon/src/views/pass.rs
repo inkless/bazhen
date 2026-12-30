@@ -549,8 +549,8 @@ mod tests {
         )
     }
 
-    /// A program and a plugin confirmed on a paired device, their paths, the program's text and the
-    /// device's name each `s3cret`, and another computer that is.
+    /// A plugin confirmed on a paired device, its folder, a text of it and the device's name each
+    /// `s3cret`, and another computer that is.
     fn confirm_secrets(store: &mut Store) {
         let device = store
             .pair_device(&bazhen_store::NewDevice {
@@ -560,20 +560,19 @@ mod tests {
             })
             .unwrap()
             .device_id;
-        let program = bazhen_store::Confirmation {
-            name: "notify".to_owned(),
-            file: "/s3cret".to_owned(),
-            time_limit_seconds: 10,
-            sha256: "hash".to_owned(),
-            text: "#!s3cret".to_owned(),
-        };
-        store.confirm_program(&program, &device).unwrap();
         let plugin = bazhen_store::ConfirmedPlugin {
             plugin: bazhen_store::WholePlugin {
                 name: "tickets".to_owned(),
                 folder: "/s3cret".to_owned(),
                 leads_to: None,
-                files: std::collections::BTreeMap::new(),
+                files: [(
+                    "run.sh".to_owned(),
+                    bazhen_store::PluginFile {
+                        text: "#!s3cret".to_owned(),
+                        is_program: true,
+                    },
+                )]
+                .into(),
                 pages: Vec::new(),
             },
             fingerprint: "hash".to_owned(),
@@ -690,7 +689,6 @@ mod tests {
                             "UPDATE terminals SET name = 's3cret again'
                                WHERE id = 'term_01900000000070008000000000000001';
                              UPDATE attention_items SET summary = 's3cret again';
-                             UPDATE program_confirmations SET file = '/s3cret again';
                              UPDATE plugin_confirmations SET folder = '/s3cret again';
                              UPDATE computers SET host = 's3cret again';
                              UPDATE agent_sessions SET name = 's3cret again', cwd = '/s3cret again'

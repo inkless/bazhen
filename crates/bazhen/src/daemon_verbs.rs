@@ -151,12 +151,6 @@ pub(crate) fn config_apply(daemon: &Daemon, out: &mut Out) -> Result<Exit, Faile
         ));
     }
     let any = |names: &[String], table: &str| names.iter().any(|name| name.starts_with(table));
-    if any(&answer.applied, "programs.") {
-        out.line(
-            "a program runs as you last confirmed it until you confirm the change or press Stop in \
-             Settings",
-        );
-    }
     if any(&answer.applied, "launchers.") {
         out.line("a launcher that changed starts nothing until you start it yourself");
     }

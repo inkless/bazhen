@@ -59,7 +59,7 @@ fn kept_in(folder: Option<&str>) -> NamedPlugins {
     };
     NamedPlugins {
         named: [("p".to_owned(), Ok(plugin))].into(),
-        problem: None,
+        ..NamedPlugins::default()
     }
 }
 
@@ -143,6 +143,7 @@ fn an_entry_of_config_toml_that_cant_be_used_says_so_and_the_folder_isnt_read_in
     let wrong = NamedPlugins {
         named: [("p".to_owned(), Err("it is odd".to_owned()))].into(),
         problem: Some("so is this".to_owned()),
+        ..NamedPlugins::default()
     };
     let read = found(&home, &wrong);
     assert_eq!(
@@ -155,6 +156,20 @@ fn an_entry_of_config_toml_that_cant_be_used_says_so_and_the_folder_isnt_read_in
         found(&home, &kept_in(None)).plugins["p"].read,
         Err("there is no plugins/p, and [plugins.p] in config.toml names no folder".to_owned())
     );
+}
+
+#[test]
+fn a_programs_table_in_config_toml_is_one_line_said_once() {
+    let home = home("plugins-programs", &[]);
+    let named = NamedPlugins {
+        has_programs: true,
+        ..NamedPlugins::default()
+    };
+    let first = found(&home, &named);
+    let says = "[programs] in config.toml: it does nothing now: plugins took its place, for alerts \
+                and for labels on links. Delete these lines.";
+    assert_eq!(first.news(&Found::default()), [(true, says.to_owned())]);
+    assert_eq!(found(&home, &named).news(&first), []);
 }
 
 #[test]

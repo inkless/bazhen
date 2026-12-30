@@ -1,9 +1,9 @@
-//! The human's links script: what it is asked, and what becomes of its answers.
+//! A plugin's links script: what it is asked, and what becomes of its answers.
 
 use std::sync::Mutex;
 use std::time::Duration;
 
-use bazhen_daemon::layer::Printed;
+use bazhen_daemon::layer::{HookError, Printed};
 use bazhen_protocol::ids::LinkId;
 use bazhen_protocol::tasks::Link;
 use bazhen_protocol::views::Tone;
@@ -12,11 +12,13 @@ use tokio_util::sync::CancellationToken;
 
 use super::link::{OTHER, PULL, label, link_as, says};
 use super::*;
-use crate::link_script::{Script, ask, keep_asking, shown_links};
+use crate::link_script::{LinksPlugin, Script, ask, keep_asking, shown_links};
+use crate::plugin_parts::Links;
 use crate::store::task_verbs::link_task;
 use crate::testing::{latest_event, system};
 
-/// A script that prints `prints` each time, or that nobody confirmed, and what it was given, when.
+/// The plugin `p`, whose script prints `prints` each time, or that is confirmed no longer, and what it
+/// was given, when.
 struct Stub {
     prints: Option<String>,
     given: Mutex<Vec<(Instant, String)>>,
@@ -38,7 +40,16 @@ impl Stub {
 }
 
 impl Script for Stub {
-    fn run(&self, words: &str) -> impl Future<Output = Option<Printed>> + Send {
+    fn plugins(&self) -> impl Future<Output = Result<Vec<LinksPlugin>, HookError>> + Send {
+        let table = "patterns = [\"https://code.example/**\"]";
+        std::future::ready(Ok(vec![LinksPlugin {
+            name: "p".to_owned(),
+            fingerprint: String::new(),
+            links: Links::of(&table.parse().unwrap()).unwrap(),
+        }]))
+    }
+
+    fn run_plugin(&self, _: &str, words: &str) -> impl Future<Output = Option<Printed>> + Send {
         let run = (Instant::now(), words.to_owned());
         self.given.lock().unwrap().push(run);
         std::future::ready(self.prints.clone().map(|stdout| Printed {
@@ -186,26 +197,8 @@ fn asks_at_once_then_every_five_minutes_and_sooner_of_a_link_added() {
         .iter()
         .map(|(at, words)| (at.duration_since(began).as_secs(), words.lines().count()))
         .collect();
-    // The link added at 390 s is seen at the next look.
-    assert_eq!(after, [(0, 1), (300, 1), (420, 2)]);
-}
-
-#[test]
-fn asks_a_script_nobody_confirmed_yet_each_minute_so_it_runs_soon_once_somebody_does() {
-    let f = fixture();
-    let task = made(&f, "a", "b");
-    says(&f, &task, "1", PULL, "x");
-    let core = system(&f);
-    let script = Stub::new(None);
-    let stop = CancellationToken::new();
-    f.runtime.block_on(async {
-        let stopping = async {
-            tokio::time::sleep(Duration::from_secs(150)).await;
-            stop.cancel();
-        };
-        tokio::join!(keep_asking(&core, &script, &stop), stopping);
-    });
-    assert_eq!(script.given().len(), 3);
+    // The link added at 390 s is seen at the next look, and asked of alone.
+    assert_eq!(after, [(0, 1), (300, 1), (420, 1)]);
 }
 
 #[test]
@@ -231,7 +224,11 @@ fn leaves_a_link_somebody_said_something_of_while_the_script_ran() {
     /// Has the human say something of the link while the script runs.
     struct Overtaken<'a>(&'a Fixture, TaskId, Link, String);
     impl Script for Overtaken<'_> {
-        async fn run(&self, _: &str) -> Option<Printed> {
+        fn plugins(&self) -> impl Future<Output = Result<Vec<LinksPlugin>, HookError>> + Send {
+            std::future::ready(Ok(Vec::new()))
+        }
+
+        async fn run_plugin(&self, _: &str, _: &str) -> Option<Printed> {
             let (task, link) = (self.1.clone(), self.2.clone());
             let core = system(self.0);
             let said = core.write(move |tx| link_task(tx, &task, link).map(|_| ()));

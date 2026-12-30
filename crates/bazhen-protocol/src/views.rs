@@ -26,7 +26,6 @@ mod agent_list;
 mod agent_names;
 mod computers;
 mod plugins;
-mod programs;
 mod recent_folders;
 mod shell;
 mod shell_list;
@@ -65,10 +64,6 @@ pub use plugins::{
     PLUGIN_CHANGES_SHOWN, PLUGINS, PluginChangeRow, PluginChanged, PluginConfirmation,
     PluginPartRow, PluginRow, PluginRun, PluginState, PluginsArgs, PluginsFields, PluginsLists,
     PluginsView,
-};
-pub use programs::{
-    PROGRAM_CHANGES_SHOWN, PROGRAMS, ProgramChangeRow, ProgramPart, ProgramRow, ProgramState,
-    ProgramsArgs, ProgramsFields, ProgramsLists, ProgramsView,
 };
 pub use recent_folders::{
     FOLDERS_LISTED, RECENT_FOLDER_MAX_BYTES, RECENT_FOLDERS, RecentFolder, RecentFoldersArgs,

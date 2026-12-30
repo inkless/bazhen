@@ -3,6 +3,7 @@
 //! closes, so each runs only in a sandbox.
 
 mod answers;
+mod approver_rules;
 mod attach;
 mod budget;
 mod callers;
@@ -58,7 +59,6 @@ mod page;
 mod pairing;
 mod plugins;
 mod port;
-mod programs;
 mod prompt;
 mod readiness;
 mod readiness_codex;

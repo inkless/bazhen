@@ -1,7 +1,6 @@
 //! What says how links stand: each plugin the human confirmed that has `[links]`, for the links it
-//! wants, and for the others the program they confirmed as [`PROGRAM`]. Each is a script that is
-//! given links on the tasks shown, one a line as JSON, and answers a line for each it knows
-//! ([`answers`]). Bazhen reads nothing at an address itself. The last to say something about a link
+//! wants. Its script is given those on the tasks shown, one a line as JSON, and answers a line for
+//! each it knows ([`answers`]). A link no plugin wants keeps what it says. Bazhen reads nothing at an address itself. The last to say something about a link
 //! wins, a script, an agent or the human, so a script's next answer replaces what a hand said unless
 //! it answers with what it was given.
 
@@ -36,10 +35,9 @@ use crate::task_verbs::link::{GivenLabel, as_said, said};
 use crate::task_verbs::link::{LINK_WORDS_MAX_CHARS, given_labels_schema};
 use crate::views::finished_since;
 pub(crate) use readings::LinksPlugin;
-use readings::{Left, Reader, Readings, Turn};
-
-/// The name the script is confirmed by.
-const PROGRAM: &str = "links";
+#[cfg(test)]
+use readings::Reader;
+use readings::{Left, Readings, Turn, Waiting};
 
 /// How often to look for links to be read: one added since is, by a run of its own.
 const LOOK: Duration = Duration::from_mins(1);
@@ -54,29 +52,14 @@ const ASKED_MAX: usize = 100;
 
 /// What answers for the links.
 pub(crate) trait Script: Sync {
-    /// What the human's script prints, given `words`; none where they confirmed none.
-    fn run(&self, words: &str) -> impl Future<Output = Option<Printed>> + Send;
-
     /// The plugins confirmed that read links, by name, or why that isn't known.
-    fn plugins(&self) -> impl Future<Output = Result<Vec<LinksPlugin>, HookError>> + Send {
-        std::future::ready(Ok(Vec::new()))
-    }
+    fn plugins(&self) -> impl Future<Output = Result<Vec<LinksPlugin>, HookError>> + Send;
 
     /// What the plugin `name` prints, given `words`; none where it is no longer confirmed.
-    fn run_plugin(
-        &self,
-        _name: &str,
-        _words: &str,
-    ) -> impl Future<Output = Option<Printed>> + Send {
-        std::future::ready(None)
-    }
+    fn run_plugin(&self, name: &str, words: &str) -> impl Future<Output = Option<Printed>> + Send;
 }
 
 impl Script for WorkCore {
-    fn run(&self, words: &str) -> impl Future<Output = Option<Printed>> + Send {
-        self.run_program(PROGRAM, words)
-    }
-
     async fn plugins(&self) -> Result<Vec<LinksPlugin>, HookError> {
         let confirmed = self.confirmed_plugins(LINKS).await?.into_iter();
         let plugin = confirmed.filter_map(|part| {
@@ -103,13 +86,13 @@ pub(crate) struct Asked {
     read_ms: Option<i64>,
 }
 
-/// Asks the human's plugins and script beside the daemon, until `stop`.
+/// Asks the human's plugins beside the daemon, until `stop`.
 pub(crate) fn start(core: WorkCore, stop: CancellationToken, tracker: &TaskTracker) {
     tracker.spawn(async move { keep_asking(&core, &core, &stop).await });
 }
 
-/// Looks each [`LOOK`] for what is to be read, and has each plugin of `script` and the script itself
-/// read its links beside the others, until `stop`, which ends the runs under way.
+/// Looks each [`LOOK`] for what is to be read, and has each plugin of `script` read its links
+/// beside the others, until `stop`, which ends the runs under way.
 pub(crate) async fn keep_asking(core: &WorkCore, script: &impl Script, stop: &CancellationToken) {
     let asking = async {
         let mut readings = Readings::default();
@@ -133,8 +116,8 @@ pub(crate) async fn keep_asking(core: &WorkCore, script: &impl Script, stop: &Ca
                                 (reader, every, now, take(core, script, turn).await)
                             });
                         }
-                        for turn in waiting {
-                            record(core, turn.links, HashMap::new(), turn.every * STALE).await;
+                        for Waiting { every, links } in waiting {
+                            record(core, links, HashMap::new(), every * STALE).await;
                         }
                     }
                     Err(err) => tracing::warn!("bazhen: the links weren't read: {err}"),
@@ -149,8 +132,8 @@ pub(crate) async fn keep_asking(core: &WorkCore, script: &impl Script, stop: &Ca
     }
 }
 
-/// The links there are, and the plugins that read links. Without the plugins no link is anyone's:
-/// theirs aren't the script's.
+/// The links there are, and the plugins that read links. Where the plugins aren't known,
+/// nothing is said of a link: one of theirs would count as nobody's.
 async fn there_is(
     core: &WorkCore,
     script: &impl Script,
@@ -190,11 +173,14 @@ pub(crate) async fn shown_links(core: &WorkCore) -> Result<Vec<Asked>, HookError
     Ok(links)
 }
 
-/// Asks the human's own script of `links`, as [`take`] does.
+/// Asks the plugin `p` of `script` of `links`, as [`take`] does.
 #[cfg(test)]
 pub(crate) async fn ask(core: &WorkCore, script: &impl Script, links: Vec<Asked>) -> Left {
     let turn = Turn {
-        reader: Reader::Script,
+        reader: Reader {
+            name: "p".to_owned(),
+            fingerprint: String::new(),
+        },
         every: crate::plugin_parts::EVERY,
         links,
     };
@@ -209,35 +195,28 @@ async fn take(core: &WorkCore, script: &impl Script, turn: Turn) -> Left {
         every,
         links,
     } = turn;
-    let who = match &reader {
-        Reader::Script => "the links script".to_owned(),
-        Reader::Plugin { name, .. } => format!("the links script of the plugin {name}"),
-    };
+    let name = &reader.name;
     let mut said = HashMap::new();
     let mut left = Left::default();
     let mut given = 0;
     for asked in links.chunks(ASKED_MAX) {
         let words = words(asked);
-        let printed = match &reader {
-            Reader::Script => script.run(&words).await,
-            Reader::Plugin { name, .. } => script.run_plugin(name, &words).await,
-        };
-        let Some(printed) = printed else {
+        let Some(printed) = script.run_plugin(name, &words).await else {
             break;
         };
         given += asked.len();
         let ids: Vec<&LinkId> = asked.iter().map(|asked| &asked.link.id).collect();
         let (answered, unused) = answers(&printed.stdout, &ids);
         if let Some(why) = printed.failure {
-            tracing::warn!("bazhen: {who} failed: {why}");
+            tracing::warn!("bazhen: the links script of the plugin {name} failed: {why}");
             let unanswered = ids.into_iter().filter(|id| !answered.contains_key(id));
             left.failed.extend(unanswered.cloned());
         }
         if let Some(first) = unused.first() {
             let count = unused.len();
             tracing::warn!(
-                "bazhen: {count} of the lines {who} printed couldn't be used, the first of them \
-                 line {first}"
+                "bazhen: {count} of the lines the links script of the plugin {name} printed \
+                 couldn't be used, the first of them line {first}"
             );
         }
         said.extend(answered);
@@ -406,7 +385,7 @@ fn answer(line: &str) -> Result<(LinkId, Said), String> {
 }
 
 /// Why `line` wasn't read, as `err` has it, but for a tone that is none of the app's, which is said
-/// in the words of docs/programs.md.
+/// in the words of docs/plugins.md.
 fn unread_as(line: &str, err: &serde_json::Error) -> String {
     let Ok(value) = serde_json::from_str::<Value>(line) else {
         return format!("it isn't JSON: {}", in_line(err));

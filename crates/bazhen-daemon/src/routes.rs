@@ -42,8 +42,6 @@ use crate::layer::Routes;
 use crate::paired::{self, Gated, Pairing, Viewer};
 use crate::peer::Peers;
 use crate::plugin_routes;
-use crate::program_routes;
-use crate::programs::Programs;
 use crate::shell_routes;
 use crate::shells::Shells;
 use crate::stays::Stays;
@@ -133,8 +131,6 @@ pub(crate) struct Shared {
     pub(crate) keys: Arc<Keys>,
     /// The settings that count as soon as the config file is applied.
     pub(crate) live: Live,
-    /// The programs the human named and confirmed.
-    pub(crate) programs: Arc<Programs>,
     /// The plugins the human keeps and confirmed.
     pub(crate) plugins: Arc<crate::plugins::Plugins>,
     /// What applies the config file, where this daemon runs terminals.
@@ -199,7 +195,6 @@ impl Shared {
             reminders: Arc::default(),
             keys: Arc::default(),
             live: Live::default(),
-            programs: Arc::default(),
             plugins: Arc::default(),
             applier: None,
             own: None,
@@ -289,12 +284,6 @@ impl Shared {
     #[must_use]
     pub(crate) fn with_own_approver(mut self, own: crate::approver::Own) -> Self {
         self.own = Some(Arc::new(own));
-        self
-    }
-
-    /// The same, running the human's `programs`.
-    pub(crate) fn with_programs(mut self, programs: Programs) -> Self {
-        self.programs = Arc::new(programs);
         self
     }
 
@@ -776,12 +765,7 @@ impl Listed {
     /// What the human decides in Settings, from a paired device alone.
     fn humans_settings(self) -> Self {
         self
-            // A program is confirmed on the paired device that showed its text, which only HTTP has.
-            .http_only("/programs/{name}/offer", get(program_routes::offer))
-            .http_only("/programs/{name}/confirm", post(program_routes::confirm))
-            .http_only("/programs/{name}/stop", post(program_routes::stop))
-            .http_only("/programs/{name}/try", post(program_routes::try_now))
-            // As is a plugin.
+            // A plugin is confirmed on the paired device that showed its files, which only HTTP has.
             .http_only("/plugins/{name}/offer", get(plugin_routes::offer))
             .http_only("/plugins/{name}/confirm", post(plugin_routes::confirm))
             .http_only("/plugins/{name}/stop", post(plugin_routes::stop))
@@ -2241,10 +2225,6 @@ mod tests {
                 "/pairing",
                 "/pass/challenge",
                 "/pass",
-                "/programs/{name}/offer",
-                "/programs/{name}/confirm",
-                "/programs/{name}/stop",
-                "/programs/{name}/try",
                 "/plugins/{name}/offer",
                 "/plugins/{name}/confirm",
                 "/plugins/{name}/stop",

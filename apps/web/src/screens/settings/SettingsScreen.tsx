@@ -27,7 +27,6 @@ import { ConfigFile, ConfigProblem } from "./ConfigFile.tsx";
 import { Devices } from "./Devices.tsx";
 import { OtherComputers } from "./OtherComputers.tsx";
 import { Plugins } from "./Plugins.tsx";
-import { Programs } from "./Programs.tsx";
 import { Approver } from "./Approver.tsx";
 import { PresetList } from "./PresetList.tsx";
 import { ProjectOrder } from "./ProjectOrder.tsx";
@@ -52,7 +51,7 @@ interface SettingsScreenProps {
 }
 
 /**
- * The theme, the order of the person's projects, the plugins and programs they confirm, the computers
+ * The theme, the order of the person's projects, the plugins they confirm, the computers
  * the desktop app shows and those they connected for messages, the devices they paired, whether Bazhen
  * looks for updates, what of config.toml doesn't count, and what this device keeps for itself, each
  * setting applied as it is chosen or saved. A config.toml with something wrong in it is said first.
@@ -81,7 +80,6 @@ export function SettingsScreen({ at, size }: SettingsScreenProps) {
             <SpendingPart {...spending} />
             <Plugins isAsked={at === "plugins"} />
             <Approver />
-            <Programs />
             <OtherComputers />
             <Devices {...devices} />
             <ThisBazhen />

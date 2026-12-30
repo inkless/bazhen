@@ -85,6 +85,16 @@ const REOPENED: &[Reopened] = &[
         by: "2026-12-28-computer-links-by-id",
         why: "it reads the links config.toml named, which that migration drops",
     },
+    Reopened {
+        test: "switches_off_an_approver_left_on_from_before_and_forgets_its_script",
+        by: "2026-12-29-programs-dropped",
+        why: "it reads what was confirmed of programs, a table that migration drops",
+    },
+    Reopened {
+        test: "forgets_what_was_confirmed_of_answers_toml_and_no_program",
+        by: "2026-12-29-programs-dropped",
+        why: "it reads what was confirmed of programs, a table that migration drops",
+    },
 ];
 
 /// Where a home's `Migration` is defined, and so what its migrations file may hold.
