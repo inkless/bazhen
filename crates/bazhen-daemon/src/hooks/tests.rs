@@ -27,6 +27,8 @@ pub(super) const ROOT: i32 = crate::terminals::fake::FIRST_CHILD_PID;
 struct Fixture {
     shared: Shared,
     agent: AgentId,
+    /// What runs its terminal.
+    fake: Fake,
     dir: TempDir,
     thread: Option<Thread>,
 }
@@ -50,11 +52,13 @@ fn fixture_waiting(start_wait: Duration) -> Fixture {
 
 /// The same, its agent launched as `asked`.
 fn launched_as(start_wait: Duration, asked: &LaunchAgentRequest) -> Fixture {
-    let (shared, agents, dir, thread) = unlaunched(start_wait, Fake::default(), None);
+    let fake = Fake::default();
+    let (shared, agents, dir, thread) = unlaunched(start_wait, fake.clone(), None);
     let launched = runtime().block_on(agents.launch(asked)).unwrap();
     Fixture {
         shared,
         agent: launched.agent_id,
+        fake,
         dir,
         thread: Some(thread),
     }
@@ -1306,6 +1310,7 @@ fn launching(start_wait: Duration) -> Launching {
     let f = Fixture {
         shared,
         agent,
+        fake: fake.clone(),
         dir,
         thread: Some(thread),
     };

@@ -33,6 +33,7 @@ use tokio_util::sync::{CancellationToken, DropGuard};
 
 use crate::channel::rpc::{RequestId, Rpc};
 use crate::deny_after::Clock;
+use crate::terminals::Process;
 use crate::writer::Writer;
 
 /// The most tool calls an agent's started list keeps, the oldest going first: a call is only
@@ -71,6 +72,8 @@ pub(crate) enum Hold {
         wait: Option<Duration>,
         store: Writer,
         stop: CancellationToken,
+        /// The process its agent's terminal runs, where the host shows it.
+        process: Option<Box<dyn Process>>,
         /// Whether it takes an answer from the inbox.
         answers: bool,
     },
@@ -84,11 +87,16 @@ impl Hold {
             held if here => Some(held),
             Self::Server(_) => None,
             Self::Hook {
-                wait, store, stop, ..
+                wait,
+                store,
+                stop,
+                process,
+                ..
             } => Some(Self::Hook {
                 wait,
                 store,
                 stop,
+                process,
                 answers: false,
             }),
         }
@@ -561,6 +569,7 @@ impl Approvals {
                 wait,
                 store,
                 stop,
+                process,
                 answers,
             } => {
                 let (to, answered) = oneshot::channel();
@@ -572,6 +581,7 @@ impl Approvals {
                         id: Some(id.clone()),
                         store,
                         stop,
+                        process,
                     },
                 };
                 (Responder::Hook { to, answers }, Some(holding))
@@ -617,7 +627,8 @@ impl Holding {
 }
 
 /// Ends the held item when its hook goes unanswered: its client went, as when the human answered
-/// in the TUI or the agent's process ended.
+/// in the TUI or the agent's process ended. Which of the two is asked of the process as the hook
+/// goes, so it doesn't hang on how soon the store hears of an exit.
 #[derive(Debug)]
 struct Guard {
     approvals: Arc<Approvals>,
@@ -625,6 +636,18 @@ struct Guard {
     id: Option<AttentionId>,
     store: Writer,
     stop: CancellationToken,
+    process: Option<Box<dyn Process>>,
+}
+
+/// Why an item ends whose hook went, by its agent's state in the store, none for an agent it
+/// doesn't have, and by whether the agent's process had `ended` as the hook went, none where that
+/// isn't known.
+fn why_it_went<E>(state: Result<Option<&str>, E>, ended: Option<bool>) -> AttentionClosedReason {
+    match (state, ended) {
+        (Ok(None | Some("closing" | "closed")), _) => AttentionClosedReason::AgentClosed,
+        (_, Some(true)) | (Ok(Some("exited" | "lost")), None) => AttentionClosedReason::Stale,
+        (_, Some(false) | None) => AttentionClosedReason::AnsweredInTui,
+    }
 }
 
 impl Guard {
@@ -650,6 +673,9 @@ impl Drop for Guard {
         if self.stop.is_cancelled() {
             return;
         }
+        // Read now: by the time the writer gets to the job, an agent whose human answered may have
+        // ended too.
+        let ended = self.process.as_ref().and_then(|process| process.ended());
         let approvals = Arc::clone(&self.approvals);
         let queued = self.store.queue(move |store| {
             let Some(entry) = approvals.claim(&id) else {
@@ -657,11 +683,7 @@ impl Drop for Guard {
             };
             let binding = store.reads().agent_binding(entry.agent.as_str());
             let state = binding.map(|found| found.map(|binding| binding.state));
-            let reason = match state.as_ref().map(Option::as_deref) {
-                Ok(None | Some("closing" | "closed")) => AttentionClosedReason::AgentClosed,
-                Ok(Some("exited" | "lost")) => AttentionClosedReason::Stale,
-                Ok(Some(_)) | Err(_) => AttentionClosedReason::AnsweredInTui,
-            };
+            let reason = why_it_went(state.as_ref().map(Option::as_deref), ended);
             let closed = approvals.close(store, vec![(id, entry)], |_| reason);
             if let Err(err) = closed {
                 tracing::warn!("bazhen: an approval whose hook went stays open: {err}");

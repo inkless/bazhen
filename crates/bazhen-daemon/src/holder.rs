@@ -23,7 +23,7 @@ use bazhen_protocol::shells::TuiTheme;
 use bazhen_protocol::terminals::TerminalScreen;
 use bazhen_protocol::theme::Colours;
 use bazhen_runtime_holder::{
-    HealthState, HolderBuild, HolderLocator, HolderRef, HolderRuntime, InstallError,
+    ChildProcess, HealthState, HolderBuild, HolderLocator, HolderRef, HolderRuntime, InstallError,
     InstallOptions, InstalledHolder, ProcessLaunch, RuntimeError, RuntimeEvent, StaleReason,
     TerminalSpec, TerminalTags, Unanswering as Ended,
 };
@@ -32,8 +32,8 @@ use tokio::sync::broadcast;
 use crate::failure::detail;
 use crate::terminals::{
     AgentsFound, Answer, Compatibility, Event, Events, Exit, FoundAgent, FoundShell, Kind,
-    NewTerminal, Recorded, Restart, ShellForeground, ShellsFound, TerminalError, Terminals,
-    Unanswering, palette,
+    NewTerminal, Process, Recorded, Restart, ShellForeground, ShellsFound, TerminalError,
+    Terminals, Unanswering, palette,
 };
 
 /// The size a terminal starts at when its creator gave none. Either way the first view to open it
@@ -525,6 +525,12 @@ impl Events for HolderTold {
     }
 }
 
+impl Process for ChildProcess {
+    fn ended(&self) -> Option<bool> {
+        (*self).ended()
+    }
+}
+
 impl Terminals for Holder {
     fn create(&self, spec: NewTerminal) -> Answer<'_, Result<Record<String>, TerminalError>> {
         Box::pin(async move {
@@ -875,6 +881,11 @@ impl Terminals for Holder {
             return false;
         };
         is_vouchable(HolderProcess { pid, start, mark })
+    }
+
+    fn process(&self, terminal: &Recorded) -> Option<Box<dyn Process>> {
+        let child = holder_ref(terminal).ok()?.locator.child()?;
+        Some(Box::new(child))
     }
 
     fn replace_env(&self, agents: BTreeMap<String, String>, shells: BTreeMap<String, String>) {

@@ -493,6 +493,21 @@ async fn caller(
     }
 }
 
+/// The process `agent`'s terminal runs, where the host shows it. One that can't be looked up is
+/// logged and left unknown: its request is held all the same.
+async fn its_process(
+    shared: &Shared,
+    agent: &AgentId,
+) -> Option<Box<dyn crate::terminals::Process>> {
+    match shared.agents.as_ref()?.terminal_process(agent).await {
+        Ok(process) => process,
+        Err(err) => {
+            tracing::warn!("bazhen: agent {agent}'s process can't be looked up: {err}");
+            None
+        }
+    }
+}
+
 async fn taken(
     shared: &Shared,
     hook: HookRequest,
@@ -981,6 +996,7 @@ impl Hooks {
                 wait: wait_ms.map(Duration::from_millis),
                 store: shared.store.clone(),
                 stop: shared.stop.token().clone(),
+                process: its_process(shared, agent).await,
                 answers: true,
             }),
             _ => None,

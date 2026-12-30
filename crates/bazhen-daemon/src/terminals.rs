@@ -290,6 +290,13 @@ pub(crate) struct Compatibility {
     pub(crate) served: BTreeSet<String>,
 }
 
+/// A terminal's own process, as it ran when it was asked for.
+pub(crate) trait Process: Send + Sync + std::fmt::Debug {
+    /// Whether it has ended, by the host's word now, which may come before the runtime's
+    /// [`Event::Exited`]; `None` where it can't be read.
+    fn ended(&self) -> Option<bool>;
+}
+
 /// The runtime new terminals run on.
 pub(crate) trait Terminals: Send + Sync + std::fmt::Debug {
     /// Starts `spec`, answering where the runtime keeps it, every value a string, in the order
@@ -413,6 +420,10 @@ pub(crate) trait Terminals: Send + Sync + std::fmt::Debug {
     /// was recorded, from reading alone.
     fn vouches(&self, pid: u64, start: u64, mark: Option<u64>) -> bool;
 
+    /// The process `terminal` records as its own, from reading alone; `None` where the host
+    /// doesn't show it.
+    fn process(&self, terminal: &Recorded) -> Option<Box<dyn Process>>;
+
     /// The environments every agent and every shell started from now on starts from, under each
     /// one's own variables. A terminal running now keeps the one it started with.
     fn replace_env(&self, agents: BTreeMap<String, String>, shells: BTreeMap<String, String>);
@@ -445,7 +456,7 @@ pub(crate) mod fake {
 
     use super::{
         AgentsFound, Answer, Colours, Compatibility, Containment, Event, Events, Exit, FoundAgent,
-        FoundShell, Kind, NewTerminal, Record, Recorded, Restart, RunningHolder,
+        FoundShell, Kind, NewTerminal, Process, Record, Recorded, Restart, RunningHolder,
         RuntimeHealthReport, ShellForeground, ShellsFound, TerminalError, TerminalId,
         TerminalScreen, Terminals, TuiTheme, Unanswering,
     };
@@ -978,6 +989,25 @@ pub(crate) mod fake {
         }
     }
 
+    /// The process a fake terminal ran at `generation`.
+    #[derive(Debug)]
+    struct Ran {
+        on: Fake,
+        id: String,
+        generation: u64,
+    }
+
+    impl Process for Ran {
+        fn ended(&self) -> Option<bool> {
+            let state = self.on.lock();
+            if state.unreadable.contains(&self.id) {
+                return None;
+            }
+            let running = state.running.get(&self.id);
+            Some(running.is_none_or(|r| r.generation != self.generation || r.exited || r.gone))
+        }
+    }
+
     impl Terminals for Fake {
         fn create(&self, spec: NewTerminal) -> Answer<'_, Result<Record<String>, TerminalError>> {
             Box::pin(async move {
@@ -1455,6 +1485,16 @@ pub(crate) mod fake {
 
         fn vouches(&self, pid: u64, start: u64, _: Option<u64>) -> bool {
             (pid, start) == (HOLDER_PID, HOLDER_START) && !self.lock().holders_ended.contains(&pid)
+        }
+
+        fn process(&self, terminal: &Recorded) -> Option<Box<dyn Process>> {
+            let id = terminal.terminal_id.as_str().to_owned();
+            let generation = self.lock().running.get(&id)?.generation;
+            Some(Box::new(Ran {
+                on: self.clone(),
+                id,
+                generation,
+            }))
         }
 
         fn replace_env(&self, agents: BTreeMap<String, String>, shells: BTreeMap<String, String>) {

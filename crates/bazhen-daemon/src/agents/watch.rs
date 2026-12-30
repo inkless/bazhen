@@ -8,7 +8,7 @@ use bazhen_core::agent::{AgentEvent, accepts};
 use bazhen_protocol::agent_events::{AgentExited, AgentProcessAdopted};
 use bazhen_protocol::agents::AgentState;
 use bazhen_protocol::events::RuntimeRefPayload;
-use bazhen_protocol::ids::TerminalId;
+use bazhen_protocol::ids::{AgentId, TerminalId};
 use bazhen_protocol::shells::TerminalState;
 use bazhen_store::{Actor, AgentChange, AgentTerminal, Writer as StoreWriter};
 use tokio_util::task::TaskTracker;
@@ -16,7 +16,7 @@ use tokio_util::task::TaskTracker;
 use super::lifecycle::{append, exited_at, record_closed, recorded};
 use super::{AgentError, Agents};
 use crate::shells::{RUNTIME, generation_of, later_generation, locator_of, with_recorded_mark};
-use crate::terminals::{Event, Exit, Recorded};
+use crate::terminals::{Event, Exit, Process, Recorded};
 
 /// Whether `found` runs `at` as a process started outside the daemon, which it takes as its own
 /// (`adopts`): a later generation of the same holder than its record names, past the one the
@@ -230,6 +230,20 @@ impl Agents {
         let terminal = terminal.clone();
         self.write(move |w| Ok(w.reads().agent_of_terminal(terminal.as_str())?))
             .await
+    }
+
+    /// The process `agent`'s terminal runs, as the store records it; `None` for an agent whose
+    /// terminal has none the host shows.
+    pub(crate) async fn terminal_process(
+        &self,
+        agent: &AgentId,
+    ) -> Result<Option<Box<dyn Process>>, AgentError> {
+        let agent = agent.clone();
+        let found = self
+            .write(move |w| Ok(w.reads().agent_terminal(agent.as_str())?))
+            .await?;
+        let at = found.as_ref().and_then(recorded);
+        Ok(at.and_then(|at| self.deps.terminals.process(&at)))
     }
 }
 

@@ -99,6 +99,43 @@ pub fn has_exited(pid: Pid, start: u64) -> io::Result<bool> {
     crate::macos::has_exited(pid, start)
 }
 
+/// Whether the process marked `mark`, as `start_time::mark` reads it, at `pid` has ended: no
+/// process has the pid, or one with another mark does, or every thread of it has exited and its
+/// parent hasn't reaped it. Its mark and its state are read at once, so a process that took the
+/// pid never reads as this one.
+///
+/// # Errors
+///
+/// When its record can't be read, which says neither.
+pub fn has_ended(pid: Pid, mark: u64) -> io::Result<bool> {
+    #[cfg(target_os = "linux")]
+    {
+        match std::fs::read(format!("/proc/{}/stat", pid.as_raw_pid())) {
+            Ok(stat) => ended_in(&stat, mark),
+            // ESRCH: it ended between the open and the read.
+            Err(e)
+                if e.kind() == io::ErrorKind::NotFound || e.raw_os_error() == Some(libc::ESRCH) =>
+            {
+                Ok(true)
+            }
+            Err(e) => Err(e),
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        crate::macos::has_ended(pid, mark)
+    }
+}
+
+/// Whether `stat`, a `/proc/<pid>/stat` line, is of another process than the one marked `mark`,
+/// or of that one ended.
+#[cfg(target_os = "linux")]
+fn ended_in(stat: &[u8], mark: u64) -> io::Result<bool> {
+    let started = bazhen_pid::stat::start_ticks(stat)
+        .ok_or_else(|| io::Error::other("an unreadable /proc stat file"))?;
+    Ok(started != mark || bazhen_pid::stat::has_ended(stat))
+}
+
 /// The processes running as effective user `uid`, from libproc's `proc_listpids`.
 ///
 /// # Errors
@@ -336,6 +373,47 @@ mod tests {
         let name = comm(pid);
         child.wait().unwrap();
         assert_eq!(name.ok(), Some(OsString::from("true")));
+    }
+
+    /// A child ends as its input does, so no signal is sent.
+    #[test]
+    fn has_ended_once_it_exits_reaped_or_not_and_where_another_process_has_its_pid() {
+        let mut child = std::process::Command::new("sh")
+            .args(["-c", "read _"])
+            .stdin(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let pid = Pid::from_child(&child);
+        let mark = crate::start_time::mark(pid).unwrap();
+        let ended = |mark| has_ended(pid, mark).unwrap();
+        let running = [ended(mark), ended(mark + 1)];
+        drop(child.stdin.take());
+        rustix::process::waitid(
+            rustix::process::WaitId::Pid(pid),
+            rustix::process::WaitIdOptions::EXITED | rustix::process::WaitIdOptions::NOWAIT,
+        )
+        .unwrap();
+        let unreaped = ended(mark);
+        child.wait().unwrap();
+        assert_eq!(
+            (running, unreaped, ended(mark)),
+            ([false, true], true, true)
+        );
+    }
+
+    /// A first thread that has exited shows `Z` while others run, and a line that names no start
+    /// says nothing of the process asked about.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn has_not_ended_while_a_thread_runs_and_isnt_said_to_by_a_line_with_no_start() {
+        let line = |threads: &str| {
+            format!("50 (a) Z 40 50 50 0 -1 0 0 0 0 0 0 0 0 0 20 0 {threads} 0 7\n")
+        };
+        let read = |line: &str| ended_in(line.as_bytes(), 7).ok();
+        assert_eq!(
+            [read(&line("3")), read(&line("1")), read("50 (a) Z 40 50")],
+            [Some(false), Some(true), None]
+        );
     }
 
     #[test]

@@ -11,8 +11,10 @@ use rustix::event::{PollFd, PollFlags, Timespec, poll};
 
 const CHECK_EVERY: Duration = Duration::from_secs(1);
 
-/// How long a permission request stays once its harness has gone, so the daemon hears that the harness exited
-/// before it sees the request abort, which it otherwise takes for an answer in the harness's TUI.
+/// How long a permission request stays once nothing reads its reply. A harness that is killed closes
+/// its pipes a moment before its process counts as ended, and the daemon asks whether it has as the
+/// request aborts: one still running it takes for an answer in the harness's TUI. How soon the
+/// daemon records the exit doesn't matter.
 pub(crate) const EXIT_HEARD: Duration = Duration::from_millis(500);
 
 /// Whether nothing can read `fd` any more: a pipe whose read end has closed reports POLLERR, and
