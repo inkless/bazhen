@@ -471,6 +471,13 @@ mod tests {
     }
 
     #[test]
+    fn the_install_script_knows_an_agent_by_the_same_marks() {
+        let script = include_str!("../../../install/install.sh");
+        let marks: String = AGENT_MARKS.map(|mark| format!("${{{mark}-}}")).concat();
+        assert!(script.contains(&format!("[ -n \"{marks}\" ]")), "{marks}");
+    }
+
+    #[test]
     fn head_names_the_codex_thread_the_command_runs_in_last() {
         let thread = "01a1e0f0-593e-7ae1-9d31-769db26227fc";
         let codex = Caller {
