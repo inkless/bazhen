@@ -18,7 +18,6 @@ import { stepRows } from "../row-keys.ts";
 import { ClosedRowView, NeedRowView, actsOnRow } from "./NeedRowView.tsx";
 import { useDrawnRows } from "./drawn-rows.ts";
 import { useKeptFocus } from "./kept-focus.ts";
-import { useLinkedRow } from "./linked-row.ts";
 import { Welcome } from "./Welcome.tsx";
 import "./needs-you.css";
 
@@ -57,12 +56,11 @@ function NotifyControl() {
  * The Needs you screen: the open items and notices in the daemon's order, with how many more there
  * are than it shows, and the latest closed on request. J, K and the arrows move among the open ones.
  * One that closes under words the person hasn't sent stays among them until they are done with it.
- * The one an alert's link names has focus, or the screen says it isn't there.
  * Where nothing is open and Bazhen has nothing in it, it welcomes the person in place of its head;
  * where nothing is open and no closed ones are asked for, it shows the mark.
- * `now` pins the clock its waits are counted from, and `link` the row a link names.
+ * `now` pins the clock its waits are counted from.
  */
-export function NeedsYouScreen({ now, link }: { now?: number; link?: string }) {
+export function NeedsYouScreen({ now }: { now?: number }) {
   const [closed, setClosed] = useState(0);
   const needs = useNeedsYou(closed);
   const shown = useShown(needs);
@@ -71,7 +69,6 @@ export function NeedsYouScreen({ now, link }: { now?: number; link?: string }) {
   const clock = useClock(TICK_MS, now);
   const drawn = useDrawnRows(shown);
   const kept = useKeptFocus(drawn, tasks, actsOnRow);
-  const isMissing = useLinkedRow(drawn, link);
   const { isEmpty } = useBeginning();
   const isClear = shown?.openCount === 0 && drawn?.length === 0;
   const isWelcome = isClear && isEmpty === true;
@@ -106,13 +103,6 @@ export function NeedsYouScreen({ now, link }: { now?: number; link?: string }) {
             needs.status !== "error" && <Skeleton label="Loading what needs you" />
           ) : (
             <NotebookContext value={shown.notebook}>
-              {isMissing && (
-                <p className="need-note" role="status">
-                  {shown.openCount > shown.open.length
-                    ? "The request from your alert isn't among those shown here."
-                    : "The request from your alert is already closed."}
-                </p>
-              )}
               {isWelcome && <Welcome headingId={HEADING} />}
               {/* One element for both, so the button that shows the closed ones keeps focus. */}
               <div className={isMarked ? "mark-page needs-you-clear" : "needs-you-rows"}>

@@ -1,5 +1,6 @@
 //! Reload in Settings: a paired phone has the running daemon read config.toml again.
 
+use bazhen_protocol::agents::LaunchersResponse;
 use bazhen_protocol::daemon::ReloadConfigResponse;
 use bazhen_protocol::views::ViewResponse;
 use serde_json::{Value, json};
@@ -31,10 +32,11 @@ fn a_paired_phone_alone_reloads_the_file_which_counts_only_once_it_has_no_mistak
     let (agent, _terminal) = daemon.program(&["sh", "-c", "exec sleep 600"])?;
     let token = daemon.token_of(&agent)?;
     let names = || -> Res<usize> {
-        let programs = list(&daemon, "programs", "programs")?;
-        Ok(programs.as_array().map_or(0, Vec::len))
+        let listed = daemon.call("GET", "/v1/launchers", None::<&()>)?;
+        Ok(listed.json::<LaunchersResponse>()?.launchers.len())
     };
-    let good = "[agents]\nstart_deadline_seconds = 90\n[programs.one]\nfile = \"~/one.sh\"\n";
+    let good = "[agents]\nstart_deadline_seconds = 90\n\
+                [launchers.one]\ntool = \"claude-code\"\ncommand = [\"one\"]\n";
     daemon.write_config(good)?;
     let phones = ("authorization", phone.as_str());
     let refused = [
@@ -49,7 +51,7 @@ fn a_paired_phone_alone_reloads_the_file_which_counts_only_once_it_has_no_mistak
     let reloaded = || reload(&daemon, &[phones])?.json::<ReloadConfigResponse>();
     daemon.write_config(&format!("{good}[memory]\nremind_at = \"SECRET\"\n"))?;
     assert!(!reloaded()?.applied);
-    let place = json!([{ "id": "0", "line": 6, "setting": "memory.remind_at" }]);
+    let place = json!([{ "id": "0", "line": 7, "setting": "memory.remind_at" }]);
     assert_eq!(list(&daemon, "config", "mistakes")?, place);
     assert_eq!(names()?, 0);
 

@@ -41,7 +41,7 @@ async fn applied(shared: Shared) -> Result<ApplyConfigResponse, String> {
     let answer = tokio::task::spawn_blocking(move || applier.apply())
         .await
         .map_err(|err| crate::joined::said(&err))?;
-    // No event says it, and the open pages show the programs and what of the file doesn't count.
+    // No event says it, and the open pages show what of the file doesn't count.
     shared.hooks.approvals.nudge.nudge();
     // Nor what reads the plugins' folders, which a refused file leaves as they were read.
     if answer.mistakes.is_empty() {

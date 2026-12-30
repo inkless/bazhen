@@ -1,27 +1,27 @@
-.programs,
-.program,
-.program-setting,
-.program-sheet {
+.settings-part,
+.settings-entry,
+.settings-choice,
+.read-sheet {
   display: flex;
   flex-direction: column;
   gap: var(--space-8);
 }
 
-.programs :is(h2, h3) {
+.settings-part :is(h2, h3) {
   margin: 0;
   overflow-wrap: anywhere;
 }
 
-.programs h2:focus {
+.settings-part h2:focus {
   outline: none;
 }
 
-.programs h3 {
+.settings-part h3 {
   font: var(--typography-body-bold);
   letter-spacing: var(--typography-body-bold-letter-spacing);
 }
 
-.programs :is(.programs-list, .programs-changes) {
+.settings-part :is(.settings-list, .settings-changes) {
   display: flex;
   flex-direction: column;
   gap: var(--space-16);
@@ -30,24 +30,24 @@
   list-style: none;
 }
 
-.programs .programs-changes {
+.settings-part .settings-changes {
   gap: 0;
 }
 
-.programs > .programs-list {
+.settings-part > .settings-list {
   margin-block: var(--space-8) var(--space-16);
 }
 
-.programs .program-said {
+.settings-part .settings-said {
   color: var(--color-text);
 }
 
-:is(.programs, .program-sheet) code {
+:is(.settings-part, .read-sheet) code {
   font: var(--typography-code);
   letter-spacing: var(--typography-code-letter-spacing);
 }
 
-.programs summary {
+.settings-part summary {
   display: list-item;
   align-content: center;
   min-block-size: var(--size-hit-min);
@@ -59,44 +59,44 @@
   cursor: pointer;
 }
 
-.programs details > p {
+.settings-part details > p {
   padding-block-end: var(--space-8);
 }
 
-.program-setting {
+.settings-choice {
   margin-block-start: var(--space-8);
 }
 
-/* As far from the switch as a program's own part is. */
-.program-setting > .program {
+/* As far from the switch as what it switches is. */
+.settings-choice > .settings-entry {
   margin-block: var(--space-8) var(--space-16);
 }
 
 /* The end of a part is as far from its rule as any other part's. */
-.programs > .programs-list:last-child,
-.program-setting:last-child > .program {
+.settings-part > .settings-list:last-child,
+.settings-choice:last-child > .settings-entry {
   margin-block-end: 0;
 }
 
-.program-output {
+.try-output {
   max-block-size: 16rem;
   overflow: auto;
 }
 
-.program-sheet {
+.read-sheet {
   gap: var(--space-12);
   min-block-size: 100%;
 }
 
-.program-sheet > p,
-.program-foot > p {
+.read-sheet > p,
+.read-foot > p {
   margin: 0;
   color: var(--color-text-secondary);
   font: var(--typography-body-sm);
   letter-spacing: var(--typography-body-sm-letter-spacing);
 }
 
-.program-sheet dl {
+.read-sheet dl {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
@@ -105,24 +105,24 @@
   letter-spacing: var(--typography-body-letter-spacing);
 }
 
-.program-sheet dl > div {
+.read-sheet dl > div {
   display: flex;
   gap: var(--space-8);
 }
 
-.program-sheet dt {
+.read-sheet dt {
   flex: none;
   inline-size: 5.5rem;
   color: var(--color-text-muted);
 }
 
-.program-sheet dd {
+.read-sheet dd {
   min-inline-size: 0;
   margin: 0;
   overflow-wrap: anywhere;
 }
 
-.program-was {
+.shown-was {
   color: var(--color-text-muted);
 }
 
@@ -130,24 +130,24 @@
  * Every character in the order the file holds it: a browser would reorder what stands between two
  * right-to-left letters. Each block needs the rule itself, as it isn't inherited.
  */
-.program-text,
-.program-line,
-.program-line > :last-child,
-.program-sheet dd,
-.program-sheet > p,
-.programs code {
+.shown-text,
+.shown-line,
+.shown-line > :last-child,
+.read-sheet dd,
+.read-sheet > p,
+.settings-part code {
   direction: ltr;
   unicode-bidi: bidi-override;
 }
 
 /* Each space of a path shows, as it is part of what is confirmed. */
-.program-sheet dd,
-.programs code {
+.read-sheet dd,
+.settings-part code {
   white-space: pre-wrap;
 }
 
 /* Long lines wrap, so nothing hides off the side. */
-.program-text {
+.shown-text {
   box-sizing: border-box;
   margin: 0;
   padding: var(--space-8);
@@ -160,36 +160,36 @@
   white-space: pre-wrap;
 }
 
-.program-line {
+.shown-line {
   display: flex;
   gap: var(--space-8);
   margin-inline: calc(-1 * var(--space-8));
   padding-inline: var(--space-8);
 }
 
-.program-sign {
+.shown-sign {
   flex: none;
   inline-size: 1ch;
 }
 
-.program-line > :last-child {
+.shown-line > :last-child {
   min-inline-size: 0;
 }
 
-.program-line[data-kind="added"] {
+.shown-line[data-kind="added"] {
   background: var(--color-tone-positive-subtle);
 }
 
-.program-line[data-kind="removed"] {
+.shown-line[data-kind="removed"] {
   background: var(--color-tone-danger-subtle);
 }
 
-.program-line[data-kind="skipped"] {
+.shown-line[data-kind="skipped"] {
   color: var(--color-text-muted);
 }
 
 /* Reaches the sheet's edges through its body's padding, and stays at its foot over the text. */
-.program-foot {
+.read-foot {
   position: sticky;
   bottom: calc(-1 * var(--space-16));
   display: flex;
@@ -202,6 +202,6 @@
   background: var(--elevation-0-surface);
 }
 
-.program-foot > .settings-problem {
+.read-foot > .settings-problem {
   color: var(--color-tone-danger-fg);
 }

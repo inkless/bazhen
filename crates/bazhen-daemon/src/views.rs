@@ -13,7 +13,6 @@ mod hub;
 mod keys;
 mod pass;
 pub(crate) mod plugins;
-mod programs;
 pub(crate) mod route;
 mod updates;
 
@@ -25,9 +24,9 @@ use std::time::Duration;
 use bazhen_protocol::views::{
     AGENT, AGENT_LIST, AGENT_NAMES, AgentArgs, AgentListArgs, AgentNamesArgs, BodyError, COMPUTERS,
     CONFIG, ComputersArgs, ConfigArgs, JsonObject, KEYS, KeysArgs, NEEDS_YOU, NeedsYouArgs,
-    PLUGINS, PROGRAMS, PluginsArgs, ProgramsArgs, RECENT_FOLDERS, RecentFoldersArgs, SHELL,
-    SHELL_LIST, ShellArgs, ShellListArgs, THEME, ThemeArgs, ThemeFields, ThemeLists, ThemeView,
-    UPDATES, UpdatesArgs, ViewBody,
+    PLUGINS, PluginsArgs, RECENT_FOLDERS, RecentFoldersArgs, SHELL, SHELL_LIST, ShellArgs,
+    ShellListArgs, THEME, ThemeArgs, ThemeFields, ThemeLists, ThemeView, UPDATES, UpdatesArgs,
+    ViewBody,
 };
 use bazhen_store::{AgentSources, AgentView, Kinds, Owner, Reader, Reads, ViewError, ViewerClass};
 use serde::Serialize;
@@ -137,11 +136,6 @@ const CORE: &[Spec] = &[
         build: Build::Core(plugins::build),
     },
     Spec {
-        name: PROGRAMS,
-        args: canonical::<ProgramsArgs>,
-        build: Build::Core(programs::build),
-    },
-    Spec {
         name: AGENT_LIST,
         args: canonical::<AgentListArgs>,
         build: Build::Core(agent_list),
@@ -190,7 +184,6 @@ pub(crate) struct Inputs {
     inbox: Inbox,
     kinds: Arc<Kinds>,
     keys: Arc<Keys>,
-    programs: Arc<crate::programs::Programs>,
     plugins: Arc<crate::plugins::Plugins>,
     lines: crate::away::Lines,
     applier: Option<Arc<crate::in_force::Applier>>,
@@ -217,7 +210,6 @@ impl Inputs {
             inbox: Inbox(Arc::default(), Arc::clone(&kinds)),
             kinds,
             keys: Arc::default(),
-            programs: Arc::default(),
             plugins: Arc::default(),
             lines: crate::away::Lines::default(),
             applier: None,
@@ -236,7 +228,6 @@ impl Inputs {
             inbox: Inbox(Arc::clone(&shared.hooks.approvals), Arc::clone(&kinds)),
             kinds,
             keys: Arc::clone(&shared.keys),
-            programs: Arc::clone(&shared.programs),
             plugins: Arc::clone(&shared.plugins),
             lines: shared.lines.clone(),
             applier: shared.applier.clone(),
@@ -389,6 +380,7 @@ pub(crate) fn needs_you(
     (view.fields.approver_by, view.fields.approver_problem) =
         crate::approver::shown(inputs.own.as_ref());
     view.fields.approver_harness = inputs.own.as_ref().map(|own| own.harness());
+    view.fields.approver_file = inputs.own.as_ref().and_then(|own| own.file());
     let served = inputs.files.as_deref().and_then(crate::files::Tree::folder);
     view.fields.files_folder = served.map(str::to_owned);
     body_of(&view)

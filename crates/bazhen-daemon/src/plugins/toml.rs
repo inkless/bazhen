@@ -4,11 +4,11 @@
 
 use ::toml::{Table, Value};
 use bazhen_core::text::hidden;
-use bazhen_protocol::programs::{PROGRAM_NAME_MAX, PROGRAM_SECONDS_DEFAULT, PROGRAM_SECONDS_MAX};
+use bazhen_protocol::plugins::{PLUGIN_NAME_MAX, PLUGIN_SECONDS_DEFAULT, PLUGIN_SECONDS_MAX};
 use bazhen_protocol::text::trim;
 
+use crate::config::holds_hidden;
 use crate::layer::PluginPart;
-use crate::programs::holds_hidden;
 
 /// The number of the rules this Bazhen takes.
 const API: &str = "0.1";
@@ -93,12 +93,12 @@ fn title(value: Option<&Value>) -> Result<String, String> {
     let Some(value) = value else {
         return Err("it has no title".to_owned());
     };
-    let rule = || format!("its title is 1 to {PROGRAM_NAME_MAX} characters in quotes");
+    let rule = || format!("its title is 1 to {PLUGIN_NAME_MAX} characters in quotes");
     let title = value.as_str().ok_or_else(rule)?;
     if let Some(c) = title.chars().find(|&c| hidden(c)) {
         return Err(format!("its title {}", holds_hidden(c)));
     }
-    if trim(title).is_empty() || title.chars().count() > PROGRAM_NAME_MAX {
+    if trim(title).is_empty() || title.chars().count() > PLUGIN_NAME_MAX {
         return Err(rule());
     }
     Ok(title.to_owned())
@@ -131,15 +131,15 @@ fn part_of(part: &PluginPart, value: &Value) -> Result<Part, String> {
         return Err(format!("the run of [{name}] {}", holds_hidden(c)));
     }
     let time_limit_seconds = match table.get("time_limit_seconds") {
-        None => PROGRAM_SECONDS_DEFAULT,
+        None => PLUGIN_SECONDS_DEFAULT,
         Some(value) => value
             .as_integer()
             .and_then(|seconds| u32::try_from(seconds).ok())
-            .filter(|seconds| (1..=PROGRAM_SECONDS_MAX).contains(seconds))
+            .filter(|seconds| (1..=PLUGIN_SECONDS_MAX).contains(seconds))
             .ok_or_else(|| {
                 format!(
                     "the time_limit_seconds of [{name}] is a whole number from 1 to \
-                     {PROGRAM_SECONDS_MAX}"
+                     {PLUGIN_SECONDS_MAX}"
                 )
             })?,
     };

@@ -26,6 +26,9 @@ use bazhen_protocol::agents::{
     RenameAgentRequest, RespawnAgentRequest, RestartAgentRequest, SignalAgentRequest,
     StateSnapshot,
 };
+use bazhen_protocol::approver::{
+    SwitchApproverRequest, SwitchApproverResponse, TryApproverResponse,
+};
 use bazhen_protocol::changes::AgentChangesResponse;
 use bazhen_protocol::computers::{
     ChangeComputerRequest, ComputersResponse, ConnectComputerRequest, NameComputerRequest,
@@ -61,10 +64,6 @@ use bazhen_protocol::notices::{
 };
 use bazhen_protocol::plugins::{ConfirmPluginRequest, PluginOffer};
 use bazhen_protocol::presets::{PresetsResponse, StartTextsResponse};
-use bazhen_protocol::programs::{
-    ConfirmProgramRequest, ProgramOffer, SwitchApproverRequest, SwitchApproverResponse,
-    TryProgramResponse,
-};
 use bazhen_protocol::remote::{ComputerPassRequest, RemoteLine};
 use bazhen_protocol::shells::{
     CloseShellRequest, OpenShellRequest, RenameShellRequest, RestartShellRequest,
@@ -90,10 +89,9 @@ use bazhen_protocol::updates::{
 use bazhen_protocol::views::{
     AgentArgs, AgentListArgs, AgentListView, AgentNamesArgs, AgentNamesView, AgentPage,
     ComputersArgs, ComputersView, ConfigArgs, ConfigView, KeysArgs, KeysView, NeedsYouArgs,
-    NeedsYouView, PluginsArgs, PluginsView, ProgramsArgs, ProgramsView, RecentFoldersArgs,
-    RecentFoldersView, ReopenNeedRequest, ReopenNeedResponse, ShellArgs, ShellListArgs,
-    ShellListView, ShellPage, ThemeArgs, ThemeView, UpdatesArgs, UpdatesView, ViewClientFrame,
-    ViewResponse, ViewServerFrame,
+    NeedsYouView, PluginsArgs, PluginsView, RecentFoldersArgs, RecentFoldersView,
+    ReopenNeedRequest, ReopenNeedResponse, ShellArgs, ShellListArgs, ShellListView, ShellPage,
+    ThemeArgs, ThemeView, UpdatesArgs, UpdatesView, ViewClientFrame, ViewResponse, ViewServerFrame,
 };
 use bazhen_protocol::waits::{AgentCondition, ShellCondition, WaitRequest, WaitResponse};
 use bazhen_protocol::wire;
@@ -141,7 +139,6 @@ const MESSAGES: &[Message] = &[
     message("DismissAttentionResponse", read::<DismissAttentionResponse>),
     message("ConfirmPluginRequest", at_edge::<ConfirmPluginRequest>),
     message("PluginOffer", read::<PluginOffer>),
-    message("ConfirmProgramRequest", at_edge::<ConfirmProgramRequest>),
     message("ConnectComputerRequest", at_edge::<ConnectComputerRequest>),
     message("ChangeComputerRequest", at_edge::<ChangeComputerRequest>),
     message("NameComputerRequest", at_edge::<NameComputerRequest>),
@@ -152,8 +149,7 @@ const MESSAGES: &[Message] = &[
     message("CloseUpdateRequest", at_edge::<CloseUpdateRequest>),
     message("CloseUpdateResponse", read::<CloseUpdateResponse>),
     message("DismissNoticeRequest", at_edge::<DismissNoticeRequest>),
-    message("ProgramOffer", read::<ProgramOffer>),
-    message("TryProgramResponse", read::<TryProgramResponse>),
+    message("TryApproverResponse", read::<TryApproverResponse>),
     message("DismissNoticeResponse", read::<DismissNoticeResponse>),
     message("DoctorResponse", read::<DoctorResponse>),
     message("EnvRefreshRequest", at_edge::<EnvRefreshRequest>),
@@ -261,8 +257,6 @@ const MESSAGES: &[Message] = &[
     message("ComputersView", read::<ComputersView>),
     message("PluginsArgs", read::<PluginsArgs>),
     message("PluginsView", read::<PluginsView>),
-    message("ProgramsArgs", read::<ProgramsArgs>),
-    message("ProgramsView", read::<ProgramsView>),
     message("RecentFoldersArgs", read::<RecentFoldersArgs>),
     message("RecentFoldersView", read::<RecentFoldersView>),
     message("ShellArgs", read::<ShellArgs>),

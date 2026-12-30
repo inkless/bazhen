@@ -5,7 +5,7 @@ import { PresetIcon } from "../fleet/PresetIcon.tsx";
 import { failureOf } from "../needs-you/NeedRowView.tsx";
 import { DocsLink } from "../presets/WhichFile.tsx";
 import "./preset-list.css";
-import "./programs.css";
+import "./parts.css";
 
 /** What is told besides the presets, and the person's file for each. */
 const FOR_ALL = [
@@ -25,7 +25,7 @@ const FOR_ALL = [
 export function PresetList({ read }: Pick<ReturnType<typeof usePresets>, "read">) {
   if (read.status === "loading") return null;
   return (
-    <section className="programs" aria-labelledby="presets-heading">
+    <section className="settings-part" aria-labelledby="presets-heading">
       <h2 id="presets-heading">What agents are told</h2>
       <p>
         Open one to read it, and to see which file changes it.{" "}

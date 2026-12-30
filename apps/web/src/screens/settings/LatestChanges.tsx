@@ -1,9 +1,9 @@
-import type { ProgramChangeRow } from "../../subjects/programs.ts";
-import { when } from "./program-words.ts";
-import "./programs.css";
+import type { PluginChangeRow } from "../../subjects/plugins.ts";
+import { when } from "./words.ts";
+import "./parts.css";
 
 /** Each opens to when its device paired and its id, which tell apart two of one name. */
-export function Latest({ changes }: { changes: readonly Omit<ProgramChangeRow, "file">[] }) {
+export function Latest({ changes }: { changes: readonly PluginChangeRow[] }) {
   return (
     <>
       <h3>Latest confirmations and stops</h3>
@@ -11,7 +11,7 @@ export function Latest({ changes }: { changes: readonly Omit<ProgramChangeRow, "
         If you didn&apos;t make one of these, press Stop, then remove its device under Devices. Open
         its line for when that one paired.
       </p>
-      <ul className="programs-changes">
+      <ul className="settings-changes">
         {changes.map(({ id, name, stopped, at, deviceId, deviceName, devicePairedAt }) => (
           <li key={id}>
             <details>

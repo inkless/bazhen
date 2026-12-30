@@ -4,7 +4,7 @@ import { WhatsNew } from "../../shell/NewVersion.tsx";
 import { versionWord } from "../../shell/new-version-words.ts";
 import { refusalOf } from "../../subjects/refusal.ts";
 import { type Updates as Look, useUpdateActions, useUpdates } from "../../subjects/updates.ts";
-import { messageOf } from "./program-words.ts";
+import { messageOf } from "./words.ts";
 
 /** A press that failed: what it asked for, and the error it failed with. */
 interface Failure {

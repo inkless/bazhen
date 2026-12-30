@@ -1,8 +1,8 @@
 //! The plugins the human keeps, each a folder with a `plugin.toml` and its scripts: in the config
 //! directory's `plugins`, or where `[plugins]` in `config.toml` says. They are read beside the
 //! daemon's start and again once a Reload was applied, and what a reading found is said in the log
-//! where it differs from the one before. As with programs, what runs is the daemon's own copy of what
-//! a paired device confirmed ([`crate::own_copy`]), until it confirms a change or stops it.
+//! where it differs from the one before. What runs is the daemon's own copy of what a paired device
+//! confirmed ([`crate::own_copy`]), until it confirms a change or stops it.
 
 mod confirm;
 mod folder;
@@ -15,14 +15,14 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use bazhen_client::errno_name;
-use bazhen_protocol::programs::{PROGRAM_NAME_MAX, PROGRAMS_MAX, is_program_name};
+use bazhen_protocol::plugins::{PLUGIN_NAME_MAX, PLUGINS_WAITING_MAX, is_plugin_name};
 use bazhen_protocol::views::PluginRun;
 use bazhen_store::ConfirmedPlugin;
 use tokio::sync::{Notify, oneshot};
 use tokio_util::sync::CancellationToken;
 
 use crate::attention::printable;
-use crate::config::{NamedPlugins, under_home};
+use crate::config::{NamedPlugins, PROGRAMS_DO_NOTHING, under_home};
 use crate::env::Env;
 use crate::in_force::Live;
 use crate::layer::PluginPart;
@@ -38,7 +38,7 @@ pub(crate) use crate::config::PLUGINS_FOLDER as FOLDER;
 /// What one reading of every plugin's folder found.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Found {
-    /// By name: the first [`PROGRAMS_MAX`] that were never confirmed, and each that was.
+    /// By name: the first [`PLUGINS_WAITING_MAX`] that were never confirmed, and each that was.
     plugins: BTreeMap<String, Entry>,
     /// How many more there are that were never confirmed.
     more: usize,
@@ -80,7 +80,7 @@ fn names_in(dir: &Path) -> (BTreeSet<String>, Option<String>) {
         if name.starts_with('.') || entry.path().is_file() {
             continue;
         }
-        if is_program_name(&name) {
+        if is_plugin_name(&name) {
             names.insert(name.into_owned());
         } else if entry.path().is_dir() {
             misnamed += 1;
@@ -89,7 +89,7 @@ fn names_in(dir: &Path) -> (BTreeSet<String>, Option<String>) {
     let problem = (misnamed > 0).then(|| {
         format!(
             "{misnamed} of the folders in {FOLDER}/ can't be used for their names: a name is 1 to \
-             {PROGRAM_NAME_MAX} of a-z, 0-9 and -"
+             {PLUGIN_NAME_MAX} of a-z, 0-9 and -"
         )
     });
     (names, problem)
@@ -162,7 +162,7 @@ impl Places<'_> {
             .into_iter()
             .filter(|name| !decided.contains_key(*name))
             .enumerate()
-            .partition(|(at, _)| *at < PROGRAMS_MAX);
+            .partition(|(at, _)| *at < PLUGINS_WAITING_MAX);
         let listed = waiting
             .into_iter()
             .map(|(_, name)| name)
@@ -179,6 +179,11 @@ impl Places<'_> {
                 .clone()
                 .into_iter()
                 .chain(problem)
+                .chain(
+                    self.named
+                        .has_programs
+                        .then(|| format!("[programs] in config.toml: {PROGRAMS_DO_NOTHING}")),
+                )
                 .collect(),
         }
     }
@@ -290,7 +295,7 @@ impl Found {
             }
         }
         if self.more > 0 && self.more != before.more {
-            let first = format!("only the first {PROGRAMS_MAX} plugins that wait are read");
+            let first = format!("only the first {PLUGINS_WAITING_MAX} plugins that wait are read");
             lines.push((true, format!("{first}, and there are {} more", self.more)));
         }
         lines

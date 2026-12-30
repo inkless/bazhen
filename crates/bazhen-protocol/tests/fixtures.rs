@@ -17,6 +17,9 @@ use bazhen_protocol::agents::{
     RenameAgentRequest, RespawnAgentRequest, RestartAgentRequest, SignalAgentRequest,
     StateSnapshot, Usage, UsageLimit,
 };
+use bazhen_protocol::approver::{
+    SwitchApproverRequest, SwitchApproverResponse, TryApproverResponse,
+};
 use bazhen_protocol::changes::AgentChangesResponse;
 use bazhen_protocol::computers::{
     ChangeComputerRequest, ComputersResponse, ConnectComputerRequest, NameComputerRequest,
@@ -53,10 +56,6 @@ use bazhen_protocol::notices::{
 };
 use bazhen_protocol::plugins::{ConfirmPluginRequest, PluginOffer};
 use bazhen_protocol::presets::{PresetsResponse, StartTextsResponse};
-use bazhen_protocol::programs::{
-    ConfirmProgramRequest, ProgramOffer, SwitchApproverRequest, SwitchApproverResponse,
-    TryProgramResponse,
-};
 use bazhen_protocol::remote::{ComputerPassRequest, RemoteLine};
 use bazhen_protocol::shells::{
     CloseShellRequest, OpenShellRequest, RenameShellRequest, RestartShellRequest,
@@ -82,10 +81,9 @@ use bazhen_protocol::updates::{
 use bazhen_protocol::views::{
     AgentArgs, AgentListArgs, AgentListView, AgentNamesArgs, AgentNamesView, AgentPage,
     ComputersArgs, ComputersView, ConfigArgs, ConfigView, KeysArgs, KeysView, NeedsYouArgs,
-    NeedsYouView, PluginsArgs, PluginsView, ProgramsArgs, ProgramsView, RecentFoldersArgs,
-    RecentFoldersView, ReopenNeedRequest, ReopenNeedResponse, ShellArgs, ShellListArgs,
-    ShellListView, ShellPage, ThemeArgs, ThemeView, UpdatesArgs, UpdatesView, ViewClientFrame,
-    ViewResponse, ViewServerFrame,
+    NeedsYouView, PluginsArgs, PluginsView, RecentFoldersArgs, RecentFoldersView,
+    ReopenNeedRequest, ReopenNeedResponse, ShellArgs, ShellListArgs, ShellListView, ShellPage,
+    ThemeArgs, ThemeView, UpdatesArgs, UpdatesView, ViewClientFrame, ViewResponse, ViewServerFrame,
 };
 use bazhen_protocol::waits::{AgentCondition, ShellCondition, WaitRequest, WaitResponse};
 use bazhen_protocol::wire;
@@ -398,10 +396,6 @@ const MESSAGES: &[(&str, RoundTrip)] = &[
     ),
     ("PluginOffer", round_trips::<PluginOffer>),
     (
-        "ConfirmProgramRequest",
-        round_trips_at_edge::<ConfirmProgramRequest>,
-    ),
-    (
         "ConnectComputerRequest",
         round_trips_at_edge::<ConnectComputerRequest>,
     ),
@@ -431,8 +425,7 @@ const MESSAGES: &[(&str, RoundTrip)] = &[
         round_trips_at_edge::<CloseUpdateRequest>,
     ),
     ("CloseUpdateResponse", round_trips::<CloseUpdateResponse>),
-    ("ProgramOffer", round_trips::<ProgramOffer>),
-    ("TryProgramResponse", round_trips::<TryProgramResponse>),
+    ("TryApproverResponse", round_trips::<TryApproverResponse>),
     (
         "DismissNoticeRequest",
         round_trips_at_edge::<DismissNoticeRequest>,
@@ -604,8 +597,6 @@ const MESSAGES: &[(&str, RoundTrip)] = &[
     ("ComputersView", round_trips::<ComputersView>),
     ("PluginsArgs", round_trips::<PluginsArgs>),
     ("PluginsView", round_trips::<PluginsView>),
-    ("ProgramsArgs", round_trips::<ProgramsArgs>),
-    ("ProgramsView", round_trips::<ProgramsView>),
     ("RecentFoldersArgs", round_trips::<RecentFoldersArgs>),
     ("RecentFoldersView", round_trips::<RecentFoldersView>),
     ("ShellArgs", round_trips::<ShellArgs>),

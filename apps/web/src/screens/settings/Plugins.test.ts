@@ -4,6 +4,7 @@ import { act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  CONFIRMATION,
   confirmedPlugin,
   pluginChange,
   pluginOffer,
@@ -13,7 +14,7 @@ import {
 } from "../../subjects/plugins.fixture.ts";
 import { fakeSubjects } from "../../subjects/subjects.fixture.ts";
 import { Plugins } from "./Plugins.tsx";
-import { when } from "./program-words.ts";
+import { when } from "./words.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -25,6 +26,12 @@ afterEach(() => {
 
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
 
+/** No answer to an action, which may have done what it was asked. */
+const lost = () => {
+  const problem = { code: null, message: "couldn't reach the daemon", retryable: true };
+  return Promise.reject(Object.assign(new Error(problem.message), { problem }));
+};
+
 /** The section over a daemon that serves `body`, and answers each action with `answer`. */
 async function open(body: ViewBody, answer?: (path: string) => unknown) {
   const fake = fakeSubjects(answer, () => ({ body }));
@@ -33,7 +40,11 @@ async function open(body: ViewBody, answer?: (path: string) => unknown) {
   const plugins = createElement(Plugins, { isAsked: false });
   act(() => root.render(createElement(fake.Provide, null, plugins)));
   await settle();
-  return { acted: () => fake.sent.flatMap((sent) => (sent.type === "act" ? [sent.path] : [])) };
+  const serve = (now: ViewBody) => act(() => fake.view(1, now));
+  return {
+    serve,
+    acted: () => fake.sent.flatMap((sent) => (sent.type === "act" ? [sent.path] : [])),
+  };
 }
 
 const words = (selector: string) =>
@@ -77,7 +88,7 @@ describe("the plugins in Settings", () => {
 
   it("shows one with no title by its name", async () => {
     await open(pluginsBody([confirmedPlugin({ title: null, wontRun: "it is old", parts: [] })]));
-    expect([words("li h3"), words(".program-said")]).toEqual([
+    expect([words("li h3"), words(".settings-said")]).toEqual([
       ["tickets"],
       ["It doesn't run, as it is old."],
     ]);
@@ -140,6 +151,17 @@ describe("the plugins in Settings", () => {
     ]);
   });
 
+  it("says which plugin sends the alerts where a later one has them too", async () => {
+    const rows = [[], ["a"], ["a", "b"]].map((behind, at) =>
+      confirmedPlugin({ id: `p${at}`, parts: [pluginPart({ name: "alerts", behind })] }),
+    );
+    await open(pluginsBody(rows));
+    expect(words("li p").filter((text) => text?.includes("by name"))).toEqual([
+      "a sends the alerts, as it is first by name.",
+      "a sends the alerts, as it is first by name.",
+    ]);
+  });
+
   it("says that a folder isn't used, how many more wait, and what is wrong with the folder", async () => {
     const problems = ["can't read plugins/: EACCES", "[plugins] isn't a table"];
     await open(pluginsBody([pluginRow({ besideUnused: true })], [], { problems, more: 3 }));
@@ -182,13 +204,26 @@ describe("the plugins in Settings", () => {
   });
 
   it("says it isn't known whether a plugin stopped when no answer came back", async () => {
-    const problem = { code: null, message: "couldn't reach the daemon", retryable: true };
-    const lost = () => Promise.reject(Object.assign(new Error(problem.message), { problem }));
     await open(pluginsBody([confirmedPlugin()]), lost);
     await press("Stop, tickets");
     expect(words("[role=alert]")).toEqual([
       "It isn't known whether it stopped: couldn't reach the daemon",
     ]);
+  });
+
+  it.each([
+    ["stopped", pluginRow({ state: "stopped" })],
+    [
+      "confirmed again",
+      confirmedPlugin({ confirmation: { ...CONFIRMATION, at: "2026-12-23T11:00:00.000Z" } }),
+    ],
+  ])("drops what came of a stop once the plugin shows as %s", async (_, row) => {
+    const { serve } = await open(pluginsBody([confirmedPlugin()]), lost);
+    await press("Stop, tickets");
+    serve(pluginsBody([confirmedPlugin({ title: "Tickets" })]));
+    const unmoved = words("[role=alert]").length;
+    serve(pluginsBody([row]));
+    expect([unmoved, words("[role=alert]")]).toEqual([1, []]);
   });
 
   it("opens a plugin's files under its title", async () => {
@@ -204,6 +239,15 @@ describe("the plugins in Settings", () => {
 
   it("shows the latest confirmations and stops, though no plugin is left", async () => {
     await open(pluginsBody([], [pluginChange({ stopped: true })]));
-    expect(words(".programs-changes summary")[0]).toContain("tickets stopped on Phone");
+    expect(words(".settings-changes summary")[0]).toContain("tickets stopped on Phone");
+  });
+
+  it("keeps a device's id folded under its line", async () => {
+    await open(pluginsBody([], [pluginChange()]));
+    const line = document.querySelector("details");
+    expect([line?.open, line?.querySelector("code")?.textContent]).toEqual([
+      false,
+      CONFIRMATION.deviceId,
+    ]);
   });
 });

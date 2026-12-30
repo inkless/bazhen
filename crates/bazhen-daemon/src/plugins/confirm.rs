@@ -4,10 +4,10 @@
 use std::sync::Arc;
 
 use bazhen_protocol::ids::DeviceId;
+use bazhen_protocol::plugins::is_plugin_name;
 use bazhen_protocol::plugins::{
     PLUGIN_PASSED_OVER_SHOWN, PluginContents, PluginFile, PluginOffer, PluginPart,
 };
-use bazhen_protocol::programs::is_program_name;
 use bazhen_store::{ConfirmedPlugin, WholePlugin};
 
 use super::folder::Plugin;
@@ -132,7 +132,7 @@ impl Plugins {
     /// The plugin `name` as its folder is now, read afresh, and what is confirmed of it.
     fn now(&self, store: &Writer, name: &str) -> Result<(Plugin, Option<Held>), PluginError> {
         let unknown = || PluginError::Unknown(name.to_owned());
-        if !is_program_name(name) {
+        if !is_plugin_name(name) {
             return Err(unknown());
         }
         let held = self.held(store, name)?;
@@ -231,8 +231,6 @@ impl Plugins {
                 name: &confirmed.plugin.name,
                 folder: &confirmed.fingerprint,
                 files: &files,
-                // A script reads its other files while it runs, after they were compared.
-                is_closed: true,
             })
             .map_err(internal)
     }

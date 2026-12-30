@@ -14,7 +14,7 @@ import {
   partSaid,
   pluginStanding,
 } from "./plugin-words.ts";
-import { when } from "./program-words.ts";
+import { when } from "./words.ts";
 
 const OLD_API = "its plugin.toml is for api 0.1 and this Bazhen takes 0.2: see bazhen docs plugins";
 const ALTERED = "Bazhen's record of what you confirmed was changed. Read it and confirm it again";

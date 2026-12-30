@@ -30,10 +30,10 @@ mod mail_events;
 mod mailbox;
 mod migrations;
 mod needs;
+mod notices;
 mod owners;
 mod plugins;
 mod private;
-mod programs;
 mod projections;
 mod prompts;
 mod readiness;
@@ -66,7 +66,7 @@ pub use agent_snapshot::{AgentView, AttentionView, Evidence, Listener, OpenAtten
 pub use agents::{
     AgentLaunch, InFolder, LabelRefused, LiveTerminal, PinError, Rename, RenameError, UsedFolder,
 };
-pub use approver::{Approver, Because};
+pub use approver::{Approver, Because, SwitchError};
 pub use attention::{Asked, AttentionItem, AttentionKindSpec, Unanswered, mint as mint_attention};
 pub use away::{
     AwayChange, AwaySent, ComputerLink, Computers, Connected, Named, NewAway, OtherComputer, Taken,
@@ -94,7 +94,6 @@ pub use mailbox::{
 pub use migrations::{MIGRATIONS, Migration, NUMBERED_MIGRATIONS};
 pub use needs::{ReopenError, Reopening};
 pub use plugins::{ConfirmedPlugin, PluginChange, PluginError, PluginFile, WholePlugin};
-pub use programs::{Confirmation, ProgramChange, ProgramError};
 pub use prompts::Prompt;
 pub use readiness::{REQUESTS, STARTS, Waiting};
 pub use shipped::unlike_shipped;

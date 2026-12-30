@@ -531,10 +531,6 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/ConfirmPluginRequest.json"),
     ),
     (
-        "ConfirmProgramRequest.json",
-        include_str!("../../../../packages/protocol/schema/ConfirmProgramRequest.json"),
-    ),
-    (
         "ConnectComputerRequest.json",
         include_str!("../../../../packages/protocol/schema/ConnectComputerRequest.json"),
     ),
@@ -1363,6 +1359,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/PluginChanged.json"),
     ),
     (
+        "PluginConfirmation.json",
+        include_str!("../../../../packages/protocol/schema/PluginConfirmation.json"),
+    ),
+    (
         "PluginContents.json",
         include_str!("../../../../packages/protocol/schema/PluginContents.json"),
     ),
@@ -1445,50 +1445,6 @@ pub(super) const FILES: &[(&str, &str)] = &[
     (
         "PresetsResponse.json",
         include_str!("../../../../packages/protocol/schema/PresetsResponse.json"),
-    ),
-    (
-        "ProgramChangeRow.json",
-        include_str!("../../../../packages/protocol/schema/ProgramChangeRow.json"),
-    ),
-    (
-        "ProgramConfirmation.json",
-        include_str!("../../../../packages/protocol/schema/ProgramConfirmation.json"),
-    ),
-    (
-        "ProgramOffer.json",
-        include_str!("../../../../packages/protocol/schema/ProgramOffer.json"),
-    ),
-    (
-        "ProgramPart.json",
-        include_str!("../../../../packages/protocol/schema/ProgramPart.json"),
-    ),
-    (
-        "ProgramRow.json",
-        include_str!("../../../../packages/protocol/schema/ProgramRow.json"),
-    ),
-    (
-        "ProgramState.json",
-        include_str!("../../../../packages/protocol/schema/ProgramState.json"),
-    ),
-    (
-        "ProgramText.json",
-        include_str!("../../../../packages/protocol/schema/ProgramText.json"),
-    ),
-    (
-        "ProgramsArgs.json",
-        include_str!("../../../../packages/protocol/schema/ProgramsArgs.json"),
-    ),
-    (
-        "ProgramsFields.json",
-        include_str!("../../../../packages/protocol/schema/ProgramsFields.json"),
-    ),
-    (
-        "ProgramsLists.json",
-        include_str!("../../../../packages/protocol/schema/ProgramsLists.json"),
-    ),
-    (
-        "ProgramsView.json",
-        include_str!("../../../../packages/protocol/schema/ProgramsView.json"),
     ),
     (
         "ProjectCommandResponse.json",
@@ -2155,8 +2111,8 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/ToolCalls.json"),
     ),
     (
-        "TryProgramResponse.json",
-        include_str!("../../../../packages/protocol/schema/TryProgramResponse.json"),
+        "TryApproverResponse.json",
+        include_str!("../../../../packages/protocol/schema/TryApproverResponse.json"),
     ),
     (
         "TuiTheme.json",

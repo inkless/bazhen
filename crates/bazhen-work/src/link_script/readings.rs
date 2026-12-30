@@ -1,6 +1,6 @@
-//! Whose turn it is to read which links: each link goes to one reader, the first plugin by name that
-//! wants it, else the human's script, and each reader is given its links by its own interval. Kept in
-//! memory alone, so after a start each reads all its links.
+//! Whose turn it is to read which links: each link goes to the first plugin by name that wants it, if
+//! one does, and each plugin is given its links by its own interval. Kept in memory alone, so after a
+//! start each reads all its links.
 
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
@@ -11,13 +11,11 @@ use tokio::time::Instant;
 use super::Asked;
 use crate::plugin_parts::{EVERY, Links};
 
-/// What a link is read by.
+/// A plugin as it was confirmed: once a change of it is, it is another, which has read nothing.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub(crate) enum Reader {
-    /// A plugin as it was confirmed: once a change of it is, it is another, which has read nothing.
-    Plugin { name: String, fingerprint: String },
-    /// The program the human confirmed for links, which is given what no plugin wants.
-    Script,
+pub(crate) struct Reader {
+    pub(super) name: String,
+    pub(super) fingerprint: String,
 }
 
 /// A confirmed plugin that reads links.
@@ -31,6 +29,12 @@ pub(crate) struct LinksPlugin {
 /// Links to be read by one reader, and how often it reads all of its own.
 pub(super) struct Turn {
     pub(super) reader: Reader,
+    pub(super) every: Duration,
+    pub(super) links: Vec<Asked>,
+}
+
+/// Links that aren't read now, and how often they are to be.
+pub(super) struct Waiting {
     pub(super) every: Duration,
     pub(super) links: Vec<Asked>,
 }
@@ -59,19 +63,18 @@ struct Reading {
 pub(super) struct Readings(HashMap<Reader, Reading>);
 
 impl Readings {
-    /// Shares out `links` as of `now` among `plugins`, in their order, and the script: the turns that
-    /// begin now, and the links that wait, each with how often its reader reads. A link of a run under
-    /// way is in neither.
+    /// Shares out `links` as of `now` among `plugins`, in their order: the turns that begin now, and
+    /// the links that wait, those no plugin wants among them. A link of a run under way is in neither.
     pub(super) fn begin(
         &mut self,
         links: Vec<Asked>,
         plugins: &[LinksPlugin],
         now: Instant,
-    ) -> (Vec<Turn>, Vec<Turn>) {
+    ) -> (Vec<Turn>, Vec<Waiting>) {
         let mut turns: Vec<Turn> = plugins
             .iter()
             .map(|plugin| Turn {
-                reader: Reader::Plugin {
+                reader: Reader {
                     name: plugin.name.clone(),
                     fingerprint: plugin.fingerprint.clone(),
                 },
@@ -80,11 +83,9 @@ impl Readings {
             })
             .collect();
         self.0.retain(|reader, reading| {
-            !reading.under_way.is_empty()
-                || *reader == Reader::Script
-                || turns.iter().any(|turn| turn.reader == *reader)
+            !reading.under_way.is_empty() || turns.iter().any(|turn| turn.reader == *reader)
         });
-        let mut script = Vec::new();
+        let mut unwanted = Vec::new();
         for asked in links {
             let id = &asked.link.id;
             if self
@@ -98,25 +99,25 @@ impl Readings {
             let first = plugins.iter().position(wants);
             match first.and_then(|first| turns.get_mut(first)) {
                 Some(turn) => turn.links.push(asked),
-                None => script.push(asked),
+                None => unwanted.push(asked),
             }
         }
-        turns.push(Turn {
-            reader: Reader::Script,
-            every: EVERY,
-            links: script,
-        });
         let shared = turns.into_iter().map(|turn| self.due(turn, now));
-        let (due, waiting): (Vec<_>, Vec<_>) = shared.unzip();
-        let some = |turn: &Turn| !turn.links.is_empty();
+        let (due, mut waiting): (Vec<_>, Vec<_>) = shared.unzip();
+        waiting.push(Waiting {
+            every: EVERY,
+            links: unwanted,
+        });
         (
-            due.into_iter().filter(some).collect(),
-            waiting.into_iter().filter(some).collect(),
+            due.into_iter()
+                .filter(|turn| !turn.links.is_empty())
+                .collect(),
+            waiting,
         )
     }
 
     /// `turn`, which has all the links of its reader, as what of it begins `now` and what waits.
-    fn due(&mut self, turn: Turn, now: Instant) -> (Turn, Turn) {
+    fn due(&mut self, turn: Turn, now: Instant) -> (Turn, Waiting) {
         let Turn {
             reader,
             every,
@@ -129,9 +130,9 @@ impl Readings {
         };
         let is_free = reading.under_way.is_empty();
         let whole = is_free
-            && (reading.all.is_none_or(|all| now.duration_since(all) >= every)
-                // The script reads all its links when one is new.
-                || reader == Reader::Script && links.iter().any(is_due));
+            && reading
+                .all
+                .is_none_or(|all| now.duration_since(all) >= every);
         let (due, waiting): (Vec<_>, Vec<_>) = links
             .into_iter()
             .partition(|asked| whole || is_free && is_due(asked));
@@ -144,12 +145,17 @@ impl Readings {
             reading.given.extend(ids().map(|id| (id, None)));
             reading.under_way.extend(ids());
         }
-        let part = |links| Turn {
-            reader: reader.clone(),
-            every,
-            links,
-        };
-        (part(due), part(waiting))
+        (
+            Turn {
+                reader,
+                every,
+                links: due,
+            },
+            Waiting {
+                every,
+                links: waiting,
+            },
+        )
     }
 
     /// The turn of `reader`, which reads all its links `every` so often, that began at `began` has

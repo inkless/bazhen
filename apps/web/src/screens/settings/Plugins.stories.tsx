@@ -192,6 +192,35 @@ export const LinksTwoWant = () => (
   />
 );
 
+/** Two that send alerts, of which the first by name does. */
+export const TwoSendAlerts = () => (
+  <Served
+    body={pluginsBody([
+      confirmedPlugin({
+        id: "desktop-alerts",
+        title: "Alerts on this desktop",
+        folder: `${FOLDER}/desktop-alerts`,
+        parts: [
+          pluginPart({ name: "alerts", run: "alert.sh", timeLimitSeconds: 10, lastRun: RAN }),
+        ],
+      }),
+      confirmedPlugin({
+        id: "phone-alerts",
+        title: "Alerts on my phone",
+        folder: `${FOLDER}/phone-alerts`,
+        parts: [
+          pluginPart({
+            name: "alerts",
+            run: "send.sh",
+            timeLimitSeconds: 10,
+            behind: ["desktop-alerts"],
+          }),
+        ],
+      }),
+    ])}
+  />
+);
+
 /** What is wrong with the folder itself, one that isn't used, and more than are listed. */
 export const FolderProblems = () => (
   <Served
@@ -202,4 +231,20 @@ export const FolderProblems = () => (
       more: 3,
     })}
   />
+);
+
+/** What config.toml has for programs, which do nothing now: under Plugins, which took their place. */
+export const ProgramsInConfig = () => (
+  <Served
+    body={pluginsBody([confirmedPlugin(ALERT)], [], {
+      problems: [
+        "[programs] in config.toml: it does nothing now: plugins took its place, for alerts and for labels on links. Delete these lines.",
+      ],
+    })}
+  />
+);
+
+/** A path drawn letter by letter as it is: two spaces, and right-to-left letters. */
+export const RightToLeft = () => (
+  <Served body={pluginsBody([pluginRow({ folder: "/srv/\u05d0  /1/2/\u05d1" })])} />
 );

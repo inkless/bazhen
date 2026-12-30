@@ -26,7 +26,6 @@ mod agent_list;
 mod agent_names;
 mod computers;
 mod plugins;
-mod programs;
 mod recent_folders;
 mod shell;
 mod shell_list;
@@ -62,12 +61,9 @@ pub use keys::{
     KeyTextRow, KeysArgs, KeysFields, KeysLists, KeysView,
 };
 pub use plugins::{
-    PLUGIN_CHANGES_SHOWN, PLUGINS, PluginChangeRow, PluginChanged, PluginPartRow, PluginRow,
-    PluginRun, PluginState, PluginsArgs, PluginsFields, PluginsLists, PluginsView,
-};
-pub use programs::{
-    PROGRAM_CHANGES_SHOWN, PROGRAMS, ProgramChangeRow, ProgramConfirmation, ProgramPart,
-    ProgramRow, ProgramState, ProgramsArgs, ProgramsFields, ProgramsLists, ProgramsView,
+    PLUGIN_CHANGES_SHOWN, PLUGINS, PluginChangeRow, PluginChanged, PluginConfirmation,
+    PluginPartRow, PluginRow, PluginRun, PluginState, PluginsArgs, PluginsFields, PluginsLists,
+    PluginsView,
 };
 pub use recent_folders::{
     FOLDERS_LISTED, RECENT_FOLDER_MAX_BYTES, RECENT_FOLDERS, RecentFolder, RecentFoldersArgs,
@@ -660,6 +656,11 @@ pub struct NeedsYouFields {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(with = "String"))]
     pub approver_problem: Option<String>,
+    /// Where the user's rules are, or would be: `prompts/approver.md` in the config folder. Absent on
+    /// a daemon that has no approver.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "String"))]
+    pub approver_file: Option<String>,
     /// The folder on the daemon's computer whose files `/v1/files` serves, by which an app knows a
     /// whole path in it that an agent writes. Absent on a daemon that serves none.
     #[serde(default, skip_serializing_if = "Option::is_none")]

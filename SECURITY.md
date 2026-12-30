@@ -34,8 +34,8 @@ In scope:
 - The Rust binaries: the `bazhen` CLI, the hook, the holder and the peer.
 - Anything that makes Bazhen signal, write to or end a process it didn't start.
 - Anything that makes Bazhen run a program other than as a paired device confirmed it
-  ([Programs you confirm](docs/programs.md)): another text, path or time limit, or one
-  that was stopped. Removing a program's entry from `config.toml` doesn't stop it; only Stop does.
+  ([Plugins](docs/plugins.md#confirming-and-stopping)): another name, file, text, folder, list of pages or
+  time limit, or a plugin that was stopped. Deleting a plugin's folder doesn't stop it; only Stop does.
 
 Out of scope:
 
@@ -44,8 +44,8 @@ Out of scope:
   ([How Bazhen tells an agent from you](docs/who-is-calling.md)).
   That user is the trust boundary. So a paired browser's key isn't kept from it either: a program that
   runs as you can copy the key from the browser's files, and Bazhen then takes it for that browser.
-- A change to what a confirmed program uses but the confirmation doesn't cover: what runs the script,
-  that program's startup files and the modules it loads, what the script finds through `PATH`, and
+- A change to what a confirmed plugin uses but the confirmation doesn't cover: what runs its scripts,
+  that program's startup files and the modules it loads, what a script finds through `PATH`, and
   the files it names by their full path.
 - What a launcher's program does. An agent can start others through a launcher in `config.toml`
   only once a person has asked for a start through it as its entry stands, but Bazhen checks that entry

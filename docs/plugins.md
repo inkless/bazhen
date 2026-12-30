@@ -56,19 +56,29 @@ shown whole as it is now, without the lines that went. **Stop** is beside it.
 - **Stop** starts nothing of it again until you confirm it anew. A run under way ends within its time limit. A
   stopped plugin stays in the list until you delete its folder.
 - **A renamed folder is a new plugin.** The one with the old name goes on until you stop it.
-- **Each time, a notice in Needs you** says what was confirmed or stopped, and on which device.
-
-What a script reads or runs outside its folder isn't covered.
-
-A script starts in `/`, with few of your variables and always with `BAZHEN_SOCKET`. It finds its other files
-by its own path, and can't write beside them. One part of a plugin runs once at a time, but two scripts of one
-plugin can run at once, so they must bear that if they share a file.
+- **Each time, a notice in Needs you** says what was confirmed or stopped, and on which device. Settings lists
+  the latest. If you didn't make one, stop the plugin, then remove that device under Devices in Settings.
+- **What a script uses outside its folder isn't covered:** what runs it, such as `python3`, that program's
+  startup files and modules, commands found through `PATH`, and files it names by their full path. They can
+  change without Bazhen asking you again.
 
 An update of Bazhen may take another `api`. A plugin you confirmed for the old number then stops, and a notice
 in Needs you says so. It runs again once you change its `plugin.toml` and confirm that.
 
 The copies are in `data/plugins` in Bazhen's folder, in folders that can't be written. If you delete Bazhen's
 data by hand, run `chmod -R u+w` on that folder first.
+
+## How a script runs
+
+- **Where:** it starts in `/`. It finds its other files by its own path, and can't write beside them.
+- **With these variables of yours, and no others:** `PATH`, `HOME`, `USER`, `LOGNAME`, `SHELL`, `LANG`, `TZ`,
+  `TMPDIR`, and what starts with `LC_` or `XDG_`. It always gets `BAZHEN_SOCKET` too, so `bazhen` in a script
+  reaches the Bazhen that runs it. A script behind a proxy must set the proxy itself.
+- **For how long:** at its time limit, or when Bazhen stops, Bazhen ends the script and the processes in its
+  group. One that left the group, as `setsid` makes it do, goes on. If Bazhen crashes, nothing ends a run at its
+  limit any more.
+- **Beside others:** one part of a plugin runs once at a time, but two scripts of one plugin can run at once, so
+  they must bear that if they share a file.
 
 ## plugin.toml
 
@@ -114,8 +124,7 @@ only shows them: it reads nothing at an address itself, and tells no agent of a 
 
 **Which links a plugin gets.** Each link goes to one plugin: the first by name with a pattern that fits it. Two
 plugins never read the same link. Where two can want the same, **Settings** says at the later one which goes
-first. What no plugin wants goes to the [program](programs.md#labels-on-a-tasks-links) named `links`, if you
-confirmed one.
+first. A link that no plugin wants keeps its labels.
 
 **When it runs:**
 
@@ -128,7 +137,8 @@ confirmed one.
 
 **When it no longer answers,** the labels stay as they were, and the task's page says when the link was last
 read: after three times `every_minutes`, so 15 minutes unless you set it. For a link that no plugin wants any
-more, as after **Stop**, it is 15 minutes.
+more, as after **Stop**, it is 15 minutes. A link the script prints no line for counts as not read, even when
+the run ended well.
 
 ### What the script gets and prints
 
@@ -140,6 +150,8 @@ in:  {"id":"link_…","address":"https://…/pull/431","name":"#431","labels":[{
 out: {"id":"link_…","labels":[{"text":"CI failing","tone":"danger"},{"text":"p1"}]}
 ```
 
+- A line with the `id` alone says that the link was read and nothing is new. Print one for each link you looked
+  at, or the task's page will say that it wasn't read.
 - `labels` are all the link's labels from then on, so print again those you want kept. A name or a label is 1 to
   40 characters. `bazhen tasks --help` lists the tones; `neutral` is the one used if none is given.
 - The last to say something wins, you, an agent or the plugin. What it says of a link it wasn't given is passed
@@ -151,7 +163,8 @@ out: {"id":"link_…","labels":[{"text":"CI failing","tone":"danger"},{"text":"p
 JSON Schemas describe a line it gets, [`Link.json`](../packages/protocol/schema/Link.json), and one it prints,
 [`LinksScriptAnswer.json`](../packages/protocol/schema/LinksScriptAnswer.json).
 
-**Test it** in a terminal. `check` says why a line can't be used, and needs no running Bazhen:
+**Test it** in a terminal. `check` says why a line can't be used, and needs no running Bazhen. It looks at the
+number and length of the labels, the name and the tones, but not at whether there is a link with that `id`:
 
 ```sh
 echo '{"id":"link_01900000000070008000000000000000","address":"https://…"}' |
@@ -206,18 +219,31 @@ Then open it in an editor and write one line, with your key and the header your 
 header = "Authorization: Bearer your-key"
 ```
 
-Mark the script as a program with `chmod +x ~/.config/bazhen/plugins/phone/send.sh`, and test it. This sends a
-real message:
+Mark the script as a program:
+
+```sh
+chmod +x ~/.config/bazhen/plugins/phone/send.sh
+```
+
+**Test it** in a terminal. This sends a real message:
 
 ```sh
 printf 'Bazhen\nThis is a test alert\n' | ~/.config/bazhen/plugins/phone/send.sh
+echo $?
 ```
+
+1. `printf` gives the script the two lines Bazhen would give it: `Bazhen`, which it reads as the project, and
+   `This is a test alert`, which it reads as what is needed.
+2. The script prints what your service answers, which may be nothing.
+3. `echo $?` prints `0`. Any other number is a failed run, and above it `curl` says why, such as
+   `The requested URL returned error: 401` for a key that isn't right.
+4. Your phone shows a message with the title `Bazhen` and the text `This is a test alert`.
 
 Then press **Reload** in Settings, read the plugin there and confirm it. The next alert goes through it.
 
-- **One plugin sends:** the first by name of those you confirmed with `[alerts]`. Where there is none, the
-  [program](programs.md#an-alert-on-your-phone) named `notify` does, if you confirmed one. Confirming or
-  stopping a plugin counts from the next alert on.
+- **One plugin sends:** the first by name of those you confirmed with `[alerts]`. At each later one, **Settings**
+  says which that is. Confirming or stopping a plugin counts from the next alert on.
+- **Where there is none,** nothing is sent. What opens then isn't kept for a plugin you confirm later.
 - **What it says** is only the project and the kind of request, never an agent's words, since it passes
   through a service and shows on a locked phone.
 - **When it runs:** at once if no page is in sight, else as soon as none is, or after the request has
@@ -261,6 +287,13 @@ and so on. It needs `jq`, and `gh`, signed in.
    [plugin.toml](examples/plugins/github-links/plugin.toml) and
    [links.sh](examples/plugins/github-links/links.sh).
 
+   To read an example without touching your plugins, have it written elsewhere. This one is then in
+   `/tmp/look/config/plugins/github-links`:
+
+   ```sh
+   bazhen plugins example github-links --home /tmp/look
+   ```
+
 2. **See that `gh` is signed in:** `gh auth status`. The script asks GitHub as you, once for each link
    that isn't labelled "merged".
 3. **Press Reload in Settings,** then read the plugin there and confirm it.
@@ -272,6 +305,10 @@ Settings says so, the others get their labels, and that one is tried again every
 A merged pull request isn't asked about again, as that is final. If one is labelled "merged" and isn't, take
 that label off and it is asked about at the next run: `bazhen tasks link <task> <address> --labels none`, or
 with the labels to keep in place of `none`.
+
+It asks about one link after another, which takes about half a second each. So about 100 links that aren't
+labelled "merged" don't fit in the 60 seconds its `plugin.toml` allows: those it didn't reach are tried again
+after 5 minutes. With that many, raise `time_limit_seconds`, up to 120.
 
 ## An example: how Jira tickets stand
 

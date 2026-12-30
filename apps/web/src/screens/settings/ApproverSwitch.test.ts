@@ -2,9 +2,8 @@
 import { act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
-import { programRow, programsBody, refused } from "../../subjects/programs.fixture.ts";
-import { fakeSubjects } from "../../subjects/subjects.fixture.ts";
-import { Programs } from "./Programs.tsx";
+import { fakeSubjects, refused } from "../../subjects/subjects.fixture.ts";
+import { Approver as Part } from "./Approver.tsx";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -33,6 +32,7 @@ const needsBody = ({ on, by = "bazhen_rules", harness, problem }: Approver) => (
     unansweredAt: [],
     approverOn: on,
     approverBy: by,
+    approverFile: "~/.config/bazhen/prompts/approver.md",
     ...(harness === undefined ? {} : { approverHarness: harness }),
     ...(problem === undefined ? {} : { approverProblem: problem }),
   },
@@ -40,17 +40,14 @@ const needsBody = ({ on, by = "bazhen_rules", harness, problem }: Approver) => (
 });
 
 /**
- * Settings' programs over a daemon whose approver is as `is` says, which answers an action with
- * `answer`.
+ * The approver's part of Settings over a daemon whose approver is as `is` says, which answers an
+ * action with `answer`.
  */
 async function open(is: Approver, { answer = (): unknown => ({}) } = {}) {
-  const programs = programsBody([programRow()]);
-  const fake = fakeSubjects(answer, ({ view }) => ({
-    body: view === "programs" ? programs : needsBody(is),
-  }));
+  const fake = fakeSubjects(answer, () => ({ body: needsBody(is) }));
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   roots.push(root);
-  act(() => root.render(createElement(fake.Provide, null, createElement(Programs))));
+  act(() => root.render(createElement(fake.Provide, null, createElement(Part))));
   await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
   const sub =
     fake.sent.flatMap((s) => (s.type === "open" && s.view === "needs_you" ? [s.sub] : [])).at(-1) ??
@@ -74,7 +71,7 @@ const press = () => act(async () => toggle()?.click());
 /** What answers, as the approver's section heads it, and the button that tries it. */
 const around = () => toggle()?.closest("section");
 const headings = () =>
-  [...(around()?.querySelectorAll(".program h3") ?? [])].map((h) => h.textContent);
+  [...(around()?.querySelectorAll(".settings-entry h3") ?? [])].map((h) => h.textContent);
 const tryButton = () =>
   [...(around()?.querySelectorAll("button") ?? [])].find((b) => b.textContent === "Try");
 
@@ -82,6 +79,9 @@ const alerts = () => [...document.querySelectorAll("[role=alert]")].map((el) => 
 
 /** The daemon's own no, in its words. */
 const saysNo = () => Promise.reject(refused("forbidden", "pair it first"));
+
+/** A Try while another goes on. */
+const isBusy = () => Promise.reject(refused("conflict", "the approver is already running"));
 
 /** No word back from the daemon, which may have done what it was asked. */
 const lost = () =>
@@ -95,17 +95,14 @@ const OFF = ["off", false];
 const ON = ["on", false];
 
 describe("the approver in Settings", () => {
-  it("has its switch in a section of its own, over the programs", async () => {
+  it("has its switch in a section of its own", async () => {
     await open({ on: false });
     const sections = [...document.querySelectorAll("section")].map((section) => [
       section.querySelector("h2")?.textContent,
       section.contains(toggle()),
       [...section.querySelectorAll("button")].map((b) => b.getAttribute("aria-label")),
     ]);
-    expect(sections).toEqual([
-      ["Approver", true, ["Try, Claude Code, by Bazhen's rules"]],
-      ["Programs", false, ["Read and confirm, notify"]],
-    ]);
+    expect(sections).toEqual([["Approver", true, ["Try, Claude Code, by Bazhen's rules"]]]);
   });
 
   it("shows whether it is on, as that changes", async () => {
@@ -164,6 +161,29 @@ describe("the approver in Settings", () => {
       posts(),
       document.querySelector("[role=group][aria-label=Output]")?.textContent,
     ]).toEqual([true, [], [["/v1/approver/try", {}]], ran.stdout]);
+  });
+
+  it("shows how a try ended and what it printed", async () => {
+    const ran = { exitCode: 3, problem: null, stdout: "one\n", stderr: "two\n" };
+    await open({ on: true }, { answer: () => ran });
+    await act(async () => tryButton()?.click());
+    const printed = [...document.querySelectorAll("[role=group]")];
+    expect([
+      [...document.querySelectorAll("[role=status]")].map((el) => el.textContent),
+      printed.map((el) => [el.getAttribute("aria-label"), el.textContent]),
+    ]).toEqual([
+      ["It ran and ended with exit code 3."],
+      [
+        ["Output", "one\n"],
+        ["Errors", "two\n"],
+      ],
+    ]);
+  });
+
+  it("says why a try was refused", async () => {
+    await open({ on: true }, { answer: isBusy });
+    await act(async () => tryButton()?.click());
+    expect(alerts()).toEqual(["the approver is already running"]);
   });
 
   it("says which file holds rules of the person's own, where there is none yet", async () => {

@@ -35,7 +35,6 @@ use crate::plugins::Plugins;
 use crate::port;
 use crate::private_dir::ensure_private_dir;
 use crate::probe::{probe, silence};
-use crate::programs::Programs;
 use crate::routes::{self, Reason, Shared, Stop};
 use crate::runner::{self, Runner};
 use crate::shells::integration::{Integration, install_shell_integration};
@@ -854,19 +853,8 @@ async fn run_on(
             applying: std::sync::Mutex::default(),
             pending: std::sync::Mutex::default(),
         })
-        .with_programs(Programs::new(
-            live.clone(),
-            crate::programs::World {
-                home: PathBuf::from(&startup.home),
-                config: Some(PathBuf::from(&startup.paths.config)),
-                folder: Path::new(&startup.paths.data).join("programs"),
-                uid: startup.uid,
-                env: commands.env(),
-                tracker: tracker.clone(),
-                stop: stop.clone(),
-            },
-        ))
         .with_own_approver(crate::approver::Own::new(
+            Path::new(&startup.home),
             Path::new(&startup.paths.config),
             Path::new(&startup.paths.state).join("empty"),
             live,
@@ -1160,7 +1148,7 @@ async fn start_layers(
     let (store, layers, ran) = (&shared.store, startup.layers, shared.agents.as_ref());
     Step::Layers.begins();
     layer::at_start(store, layers, ran).await.map_err(refused)?;
-    let own = (&shared.programs, &shared.plugins, &shared.presence);
+    let own = (&shared.plugins, &shared.presence);
     layer::start(store, layers, launcher, ran, own, token, tracker).map_err(refused)
 }
 

@@ -84,10 +84,10 @@ const BEFORE: &str = r#"
 [memory]
 remind_at = "100k"
 shorten_at = "300k"
-[programs.gone]
-file = "~/gone.sh"
-[programs.kept]
-file = "~/kept.sh"
+[plugins.gone]
+folder = "~/gone"
+[plugins.kept]
+folder = "~/kept"
 [launchers.gone]
 tool = "claude-code"
 command = ["gone"]
@@ -101,10 +101,10 @@ const AFTER: &str = r#"
 shorten_at = "400k"
 [notifications]
 desktop = false
-[programs.kept]
-file = "~/kept.sh"
-[programs.new]
-file = "~/new.sh"
+[plugins.kept]
+folder = "~/kept"
+[plugins.new]
+folder = "~/new"
 [launchers.kept]
 tool = "claude-code"
 command = ["kept", "now"]
@@ -121,8 +121,8 @@ fn puts_every_setting_that_counts_at_once_into_force_and_names_those_that_change
                 "memory.remind_at",
                 "memory.shorten_at",
                 "notifications.desktop",
-                "programs.gone",
-                "programs.new",
+                "plugins.gone",
+                "plugins.new",
                 "launchers.gone",
                 "launchers.kept",
             ],
@@ -130,19 +130,19 @@ fn puts_every_setting_that_counts_at_once_into_force_and_names_those_that_change
         )
     );
     let now = home.now();
-    let programs: Vec<_> = now.programs.named.keys().map(String::as_str).collect();
+    let plugins: Vec<_> = now.plugins.named.keys().map(String::as_str).collect();
     assert_eq!(
         (now.remind_at, now.shorten_at, now.desktop_notifications),
         (RemindAt::default(), Some(400_000), false)
     );
-    assert_eq!(programs, ["kept", "new"]);
+    assert_eq!(plugins, ["kept", "new"]);
     assert_eq!(
         home.command("kept", HarnessId::ClaudeCode),
         Ok(vec!["kept".to_owned(), "now".to_owned()])
     );
     assert!(home.command("gone", HarnessId::ClaudeCode).is_err());
     assert_eq!(
-        (before.remind_at, before.programs.named.len()),
+        (before.remind_at, before.plugins.named.len()),
         (RemindAt::Tokens(100_000), 2),
         "one that was reading them reads on as they were"
     );

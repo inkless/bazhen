@@ -881,18 +881,18 @@ mod tests {
             (ids, body["thisDevice"].clone())
         }
 
-        /// Opens a notice that `program` fails; its id.
-        fn notice(&self, program: &'static str) -> String {
+        /// Opens a notice that the plugin `name` fails; its id.
+        fn notice(&self, name: &'static str) -> String {
             let store = self.shared.store.clone();
             let opened = tokio::runtime::Builder::new_current_thread()
                 .build()
                 .map(crate::testing::Runtime::from)
                 .unwrap()
-                .block_on(store.run(move |store| store.program_failed(program, "it exited 1")));
+                .block_on(store.run(move |store| store.plugin_failed(name, "it exited 1")));
             assert!(opened.unwrap().unwrap());
             let state = send(&self.socket, "GET", "/v1/state", &[], None);
             let notices = state.body["notices"].as_array().unwrap();
-            let of = |n: &&Value| n["summary"].as_str().unwrap().contains(program);
+            let of = |n: &&Value| n["summary"].as_str().unwrap().contains(name);
             let notice = notices.iter().find(of).unwrap();
             notice["id"].as_str().unwrap().to_owned()
         }

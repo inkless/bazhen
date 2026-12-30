@@ -7,14 +7,15 @@ use std::io::ErrorKind;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 
-use bazhen_client::errno_name;
+use bazhen_client::{Unread, errno_name, read_regular};
 use bazhen_core::text::hidden;
+use bazhen_protocol::plugins::PLUGIN_TEXT_MAX;
 use bazhen_store::{PluginFile, WholePlugin};
 
 use super::toml::{Part, parse};
+use crate::config::holds_hidden;
 use crate::devices::sha256_hex;
 use crate::layer::{PluginPart, called_filled};
-use crate::programs::{holds_hidden, read_shown};
 
 /// The most files a plugin holds: a person reads all of them. A wrong folder, such as a whole
 /// repository, is read no further than the one after.
@@ -207,6 +208,26 @@ fn file(root: &Path, path: &str, meta: &Metadata) -> Result<PluginFile, String> 
         text,
         is_program: meta.permissions().mode() & 0o100 != 0,
     })
+}
+
+/// The text of the file at `path`, or why it can't be confirmed: a person must be able to read all
+/// of it.
+fn read_shown(path: &Path) -> Result<String, String> {
+    let bytes = read_regular(path, PLUGIN_TEXT_MAX as u64).map_err(|unread| match unread {
+        Unread::NotAFile => "it isn't a regular file".to_owned(),
+        Unread::TooLarge { max } => format!("it is over {max} bytes"),
+        Unread::Io(err) => format!("can't read it: {}", errno_name(&err)),
+    })?;
+    let text = String::from_utf8(bytes).map_err(|_| "it isn't UTF-8 text".to_owned())?;
+    let found = (1..)
+        .zip(text.split('\n'))
+        .find_map(|(at, line): (u32, _)| {
+            Some((at, line.chars().find(|&c| hidden(c) && c != '\t')?))
+        });
+    match found {
+        Some((at, c)) => Err(format!("line {at} {}", holds_hidden(c))),
+        None => Ok(text),
+    }
 }
 
 /// SHA-256 over all that a person confirms of `plugin`: each field with its length

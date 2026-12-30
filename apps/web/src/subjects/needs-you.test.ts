@@ -123,7 +123,13 @@ describe("useNeedsYou", () => {
           openings: [9, 5],
           closedCount: 4,
           unansweredAt: BODY.fields.unansweredAt,
-          approver: { isOn: true, by: null, harness: "claude-code", problem: null },
+          approver: {
+            isOn: true,
+            by: null,
+            harness: "claude-code",
+            problem: null,
+            file: "prompts/approver.md",
+          },
           notebook: null,
           open: BODY.lists.open,
           closed: [],
@@ -172,6 +178,20 @@ describe("useNeedsYou", () => {
     const fields = { ...BODY.fields, approverBy: "bazhen_rules", approverHarness: "codex" };
     act(() => fake.view(1, { ...BODY, fields }));
     expect(seen.at(-1)).toMatchObject({ data: { approver: { harness: "codex" } } });
+  });
+
+  it("gives the file the person's own rules go in, or its name where the daemon doesn't say", () => {
+    const { fake, render } = mount();
+    const seen: Async<NeedsYou>[] = [];
+    render(createElement(Seen, { seen, closed: 0 }));
+    const approverFile = "~/.config/bazhen/prompts/approver.md";
+    act(() => fake.view(1, { ...BODY, fields: { ...BODY.fields, approverFile } }));
+    const said = seen.at(-1);
+    act(() => fake.view(1, BODY));
+    expect([said, seen.at(-1)]).toMatchObject([
+      { data: { approver: { file: approverFile } } },
+      { data: { approver: { file: "prompts/approver.md" } } },
+    ]);
   });
 
   it("leaves out a row it can't read, and logs it", () => {

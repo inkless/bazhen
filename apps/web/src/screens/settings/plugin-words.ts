@@ -1,5 +1,5 @@
 import type { PluginContents, PluginFile, PluginRow } from "../../subjects/plugins.ts";
-import { when } from "./program-words.ts";
+import { when } from "./words.ts";
 import { seconds } from "./ReadText.tsx";
 
 const CHANGED: Readonly<Record<PluginRow["changed"][number], string>> = {

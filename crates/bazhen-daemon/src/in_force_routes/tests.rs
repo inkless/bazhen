@@ -182,8 +182,8 @@ fn asks_the_next_request_as_the_approver_s_settings_are_once_they_are_applied() 
     let home = Home::started_on("apply-approver", &gate);
     let commands = Arc::new(crate::commands::Commands::new(Env::new()));
     let empty = home.dir.path().join("empty");
-    let own =
-        crate::approver::Own::new(home.dir.path(), empty, home.applier.live.clone(), commands);
+    let dir = home.dir.path();
+    let own = crate::approver::Own::new(dir, dir, empty, home.applier.live.clone(), commands);
     let asked = || {
         let who = own.asked().unwrap();
         let through = who.through.map(|found| found.launcher.command);

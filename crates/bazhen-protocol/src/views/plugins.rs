@@ -3,7 +3,6 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::ProgramConfirmation;
 use crate::ids::DeviceId;
 
 /// The view of the plugins.
@@ -105,9 +104,9 @@ pub struct PluginRow {
     /// The confirmation in force; none when nothing runs under this name.
     #[cfg_attr(
         feature = "schema",
-        schemars(with = "crate::schema::Required<ProgramConfirmation>")
+        schemars(with = "crate::schema::Required<PluginConfirmation>")
     )]
-    pub confirmation: Option<ProgramConfirmation>,
+    pub confirmation: Option<PluginConfirmation>,
     /// Why what was confirmed doesn't run.
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
     pub wont_run: Option<String>,
@@ -143,6 +142,20 @@ pub struct PluginRun {
     pub problem: Option<String>,
 }
 
+/// When a plugin was confirmed, and on which device.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "PluginConfirmation", rename_all = "camelCase")]
+pub struct PluginConfirmation {
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Timestamp"))]
+    pub at: String,
+    pub device_id: DeviceId,
+    /// The device's name then.
+    pub device_name: String,
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Timestamp"))]
+    pub device_paired_at: String,
+}
+
 /// A confirmation, or a stop.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -169,5 +182,6 @@ crate::object::objects!(
     PluginRow,
     PluginPartRow,
     PluginRun,
+    PluginConfirmation,
     PluginChangeRow,
 );

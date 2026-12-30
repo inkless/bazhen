@@ -1,31 +1,26 @@
 import { Button } from "@bazhen/web-ui/Button.tsx";
-import { type ApproverState, useTryApprover } from "../../subjects/needs-you.ts";
+import { type ApproverState, useApprover, useTryApprover } from "../../subjects/needs-you.ts";
 import { harnessName } from "../agent/agent.ts";
 import { ApproverSwitch } from "./ApproverSwitch.tsx";
-import { TryOutcome, useTry } from "./ProgramTry.tsx";
+import { TryOutcome, useTry } from "./Try.tsx";
 
 const BY = { bazhen_rules: "by Bazhen's rules", user_rules: "by your approver.md" };
 
 /** Claude Code or Codex, asked before the person is while they have it switched on. */
-export function Approver({
-  approver,
-  rules,
-}: {
-  readonly approver: ApproverState;
-  /** The file the person's own rules go in. */
-  readonly rules: string;
-}) {
+export function Approver() {
+  const approver = useApprover();
+  if (approver === undefined) return null;
   const { by } = approver;
   return (
-    <section className="programs" aria-labelledby="approver-heading">
+    <section className="settings-part" aria-labelledby="approver-heading">
       <h2 id="approver-heading">Approver</h2>
       <p>
         Asked about each permission request before you are. Its yes or no is your answer, and
         anything else comes to you.
       </p>
-      <div className="program-setting">
+      <div className="settings-choice">
         <ApproverSwitch approver={approver} />
-        {by !== null && <Rules by={by} approver={approver} rules={rules} />}
+        {by !== null && <Rules by={by} approver={approver} />}
       </div>
     </section>
   );
@@ -34,17 +29,15 @@ export function Approver({
 /** Which harness answers and by whose rules, on or off, and a Try of them. */
 function Rules({
   by,
-  approver: { harness, problem },
-  rules,
+  approver: { harness, problem, file },
 }: {
   readonly by: keyof typeof BY;
   readonly approver: ApproverState;
-  readonly rules: string;
 }) {
   const trial = useTry(useTryApprover());
   const name = `${harnessName(harness)}, ${BY[by]}`;
   return (
-    <div className="program">
+    <div className="settings-entry">
       <h3>{name}</h3>
       {problem !== null && (
         <p role="alert" className="settings-problem">
@@ -53,7 +46,7 @@ function Rules({
       )}
       {by === "bazhen_rules" && (
         <p>
-          To use rules of your own, write <code>{rules}</code>. <code>bazhen docs approver</code>{" "}
+          To use rules of your own, write <code>{file}</code>. <code>bazhen docs approver</code>{" "}
           says how.
         </p>
       )}

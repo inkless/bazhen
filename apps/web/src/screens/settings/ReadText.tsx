@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { changedParts, type DiffLine, lineDiff, type Skipped } from "./line-diff.ts";
-import "./programs.css";
+import "./parts.css";
 
 /** The unchanged lines shown on each side of a change. */
 const CONTEXT = 3;
@@ -29,7 +29,7 @@ export function useSeen(foot: { readonly current: HTMLElement | null }) {
 
 export const seconds = (count: number) => `${count} ${count === 1 ? "second" : "seconds"}`;
 
-/** One thing about a program, and what it was when it was confirmed, if that differs. */
+/** One thing a person confirms, and what it was when it was confirmed, if that differs. */
 export function Fact({
   name,
   now,
@@ -44,7 +44,7 @@ export function Fact({
       <dt>{name}</dt>
       <dd>
         {now}
-        {was !== now && <span className="program-was"> (was {was})</span>}
+        {was !== now && <span className="shown-was"> (was {was})</span>}
       </dd>
     </div>
   );
@@ -55,7 +55,7 @@ const SIGNS = { same: " ", removed: "-", added: "+" };
 export function Changes({ before, after }: { before: string; after: string }) {
   const parts = useMemo(() => changedParts(lineDiff(before, after), CONTEXT), [before, after]);
   return (
-    <div className="program-text">
+    <div className="shown-text">
       {parts.map((part, at) => (
         <Part key={at} part={part} />
       ))}
@@ -66,14 +66,14 @@ export function Changes({ before, after }: { before: string; after: string }) {
 function Part({ part }: { part: DiffLine | Skipped }) {
   if (part.kind === "skipped") {
     return (
-      <div className="program-line" data-kind="skipped">
+      <div className="shown-line" data-kind="skipped">
         {part.count} unchanged {part.count === 1 ? "line" : "lines"}
       </div>
     );
   }
   return (
-    <div className="program-line" data-kind={part.kind}>
-      <span className="program-sign">{SIGNS[part.kind]}</span>
+    <div className="shown-line" data-kind={part.kind}>
+      <span className="shown-sign">{SIGNS[part.kind]}</span>
       <span>{part.text}</span>
     </div>
   );

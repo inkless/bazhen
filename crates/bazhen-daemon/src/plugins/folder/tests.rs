@@ -164,6 +164,27 @@ fn refuses_a_file_a_person_cant_read_all_of() {
     folder.put("words", "a\nb\u{202e}".as_bytes());
     let hides = "holds a character that doesn't show: U+202E";
     assert_eq!(folder.count(), Err(format!("words: line 2 {hides}")));
+    for c in [
+        '\r',
+        '\u{1b}',
+        '\u{a0}',
+        '\u{34f}',
+        '\u{1160}',
+        '\u{2003}',
+        '\u{2800}',
+        '\u{3000}',
+        '\u{3164}',
+        '\u{fe0f}',
+        '\u{ffa0}',
+        '\u{e0100}',
+    ] {
+        folder.put("words", format!("a\t\u{e9}\n{c}\n").as_bytes());
+        let hides = format!(
+            "holds a character that doesn't show: U+{:04X}",
+            u32::from(c)
+        );
+        assert_eq!(folder.count(), Err(format!("words: line 2 {hides}")));
+    }
     folder.put("words", b"");
     folder.put("a\u{202e}b", b"");
     assert_eq!(

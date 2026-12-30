@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { refusalOf } from "../../subjects/refusal.ts";
-import { messageOf } from "./program-words.ts";
+import { messageOf } from "./words.ts";
 
 /** What came of the last Stop, with when what it was to stop was confirmed. */
 type Stopping = "pending" | { readonly why: string; readonly of: string | undefined };

@@ -5,6 +5,7 @@ mod agent_cli;
 mod agent_routes;
 mod agents;
 mod approver;
+mod approver_routes;
 mod attention;
 mod away;
 mod callers;
@@ -37,8 +38,6 @@ mod plugin_routes;
 pub mod plugins;
 mod presence;
 mod probe;
-mod program_routes;
-mod programs;
 mod readiness;
 mod reading;
 #[cfg(test)]

@@ -1,107 +1,21 @@
-//! The programs' routes, over HTTP alone: what is confirmed is what a paired device read, so
-//! confirming, stopping and trying one are a paired device's, and its text is only the human's.
-//! The approver's switch is here too, on both listeners.
+//! The automatic approver's routes: its switch, on both listeners, and its Try, over HTTP alone.
 
 use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
+use bazhen_protocol::approver::{SwitchApproverRequest, SwitchApproverResponse};
 use bazhen_protocol::daemon::ErrorCode;
 use bazhen_protocol::edge::{Refused, edge};
-use bazhen_protocol::programs::{
-    ConfirmProgramRequest, SwitchApproverRequest, SwitchApproverResponse,
-};
+use bazhen_store::SwitchError;
 
 use crate::callers::{Caller, caller_of};
 use crate::paired::{NotPaired, PairedDevice};
-use crate::programs::{ProgramError, of_the_store};
-use crate::routes::{PathId, Shared, fail, internal};
-
-fn refusal(err: &ProgramError) -> Response {
-    let (status, code) = match err {
-        ProgramError::Unknown(_) => (StatusCode::NOT_FOUND, ErrorCode::NotFound),
-        ProgramError::Unusable { .. }
-        | ProgramError::Changed(_)
-        | ProgramError::NotConfirmed(_)
-        | ProgramError::Altered(_)
-        | ProgramError::Running(_) => (StatusCode::CONFLICT, ErrorCode::Conflict),
-        ProgramError::NotPaired(_) => (StatusCode::FORBIDDEN, ErrorCode::Forbidden),
-        ProgramError::Stopping => (StatusCode::SERVICE_UNAVAILABLE, ErrorCode::Unavailable),
-        ProgramError::Internal(_) => return internal(err),
-    };
-    fail(status, code, &err.to_string())
-}
-
-fn done(done: Result<(), ProgramError>) -> Response {
-    match done {
-        Ok(()) => StatusCode::NO_CONTENT.into_response(),
-        Err(err) => refusal(&err),
-    }
-}
-
-/// `GET /v1/programs/:name/offer`.
-pub(crate) async fn offer(State(shared): State<Shared>, PathId(name): PathId) -> Response {
-    match shared.programs.offer(&shared.store, name).await {
-        Ok(offer) => Json(offer).into_response(),
-        Err(err) => refusal(&err),
-    }
-}
-
-/// `POST /v1/programs/:name/confirm`.
-pub(crate) async fn confirm(
-    State(shared): State<Shared>,
-    PathId(name): PathId,
-    device: Result<PairedDevice, NotPaired>,
-    body: Bytes,
-) -> Response {
-    let ConfirmProgramRequest { digest } = match edge(&body) {
-        Ok(asked) => asked,
-        Err(Refused(rule)) => {
-            return fail(StatusCode::BAD_REQUEST, ErrorCode::InvalidRequest, &rule);
-        }
-    };
-    let confirmed = async {
-        let PairedDevice(device) = device?;
-        shared
-            .programs
-            .confirm(&shared.store, name, digest, device)
-            .await
-    };
-    done(confirmed.await)
-}
-
-/// `POST /v1/programs/:name/stop`.
-pub(crate) async fn stop(
-    State(shared): State<Shared>,
-    PathId(name): PathId,
-    device: Result<PairedDevice, NotPaired>,
-) -> Response {
-    let stopped = async {
-        let PairedDevice(device) = device?;
-        shared.programs.stop(&shared.store, name, device).await
-    };
-    done(stopped.await)
-}
-
-/// `POST /v1/programs/:name/try`.
-pub(crate) async fn try_now(
-    State(shared): State<Shared>,
-    PathId(name): PathId,
-    device: Result<PairedDevice, NotPaired>,
-) -> Response {
-    let tried = async {
-        device?;
-        shared.programs.try_now(&shared.store, name).await
-    };
-    match tried.await {
-        Ok(ran) => Json(ran).into_response(),
-        Err(err) => refusal(&err),
-    }
-}
+use crate::routes::{Shared, fail, internal};
 
 /// `POST /v1/approver/try`: a real call of the model.
-pub(crate) async fn try_approver(
+pub(crate) async fn try_now(
     State(shared): State<Shared>,
     device: Result<PairedDevice, NotPaired>,
 ) -> Response {
@@ -120,7 +34,7 @@ pub(crate) async fn try_approver(
 
 /// `POST /v1/approver`: on from a paired device alone, and never by an agent on the socket; off
 /// from anyone.
-pub(crate) async fn switch_approver(
+pub(crate) async fn switch(
     State(shared): State<Shared>,
     device: Result<PairedDevice, NotPaired>,
     caller: Option<Extension<Caller>>,
@@ -149,7 +63,9 @@ pub(crate) async fn switch_approver(
             shared.hooks.approvals.nudge.nudge();
             Json(SwitchApproverResponse {}).into_response()
         }
-        Ok(Err(err)) => refusal(&of_the_store(err)),
+        // Revoked since the gate let it through.
+        Ok(Err(SwitchError::NotPaired(_))) => NotPaired.into_response(),
+        Ok(Err(err)) => internal(&err),
         Err(err) => internal(&err),
     }
 }
@@ -178,7 +94,7 @@ mod tests {
         let press = async |on: bool| {
             let device = Ok(PairedDevice(phone.clone()));
             let body = Bytes::from(format!(r#"{{"on":{on}}}"#));
-            let answer = switch_approver(State(shared.clone()), device, None, body).await;
+            let answer = switch(State(shared.clone()), device, None, body).await;
             (answer.status(), nudge.was_nudged())
         };
         let pressed = try_runtime()

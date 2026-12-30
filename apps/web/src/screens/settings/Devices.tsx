@@ -4,7 +4,7 @@ import { type RefObject, useRef, useState } from "react";
 import { useHost } from "../../host/hooks.ts";
 import type { Device, Devices as DevicesRead, useDevices } from "../../subjects/devices.ts";
 import { refusalOf } from "../../subjects/refusal.ts";
-import { messageOf, when } from "./program-words.ts";
+import { messageOf, when } from "./words.ts";
 import "./devices.css";
 
 /**

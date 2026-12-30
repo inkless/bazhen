@@ -34,10 +34,11 @@ const AT_ONCE: usize = 4;
 /// The most of the user's file, in bytes: it is one argument of the command.
 const RULES_MAX: u64 = 64 * 1024;
 /// The user's file, from the config folder.
-pub(crate) const FILE: &str = "prompts/approver.md";
+const FILE: &str = "prompts/approver.md";
 const SHIPPED: &str = include_str!("../../config/prompts/approver.md");
 
 pub(crate) struct Own {
+    home: PathBuf,
     config: PathBuf,
     /// A folder kept empty, for a harness that is to read nothing of the user's.
     empty: PathBuf,
@@ -86,8 +87,16 @@ pub(crate) struct Answered {
 }
 
 impl Own {
-    pub(crate) fn new(config: &Path, empty: PathBuf, live: Live, commands: Arc<Commands>) -> Self {
+    /// Its rules are in the folder `config`, whose path is shown under the user's `home` as `~/`.
+    pub(crate) fn new(
+        home: &Path,
+        config: &Path,
+        empty: PathBuf,
+        live: Live,
+        commands: Arc<Commands>,
+    ) -> Self {
         Self {
+            home: home.to_owned(),
             config: config.to_owned(),
             empty,
             live,
@@ -107,6 +116,18 @@ impl Own {
     #[cfg(test)]
     pub(crate) fn within(self, limit: Duration) -> Self {
         Self { limit, ..self }
+    }
+
+    /// The path of the user's rules for the approver, whether or not they are there, under the user's
+    /// home as `~/`.
+    pub(crate) fn file(&self) -> Option<String> {
+        let path = self.config.join(FILE);
+        let path = path.to_str()?;
+        let home = self.home.to_str().filter(|home| !home.is_empty());
+        let under = home
+            .and_then(|home| path.strip_prefix(home))
+            .and_then(|under| under.strip_prefix('/'));
+        Some(under.map_or_else(|| path.to_owned(), |under| format!("~/{under}")))
     }
 
     /// The rules as they are now, or why the user's file can't be used: one that is there is never
@@ -292,6 +313,7 @@ mod tests {
         std::fs::create_dir(dir.path().join("prompts")).unwrap();
         let commands = Arc::new(Commands::new(crate::env::Env::new()));
         Own::new(
+            dir.path(),
             dir.path(),
             dir.path().join("empty"),
             Live::default(),

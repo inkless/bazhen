@@ -14,7 +14,6 @@ import { FakeApp } from "../app.fixture.tsx";
 import { computerRow, computersBody, heldRow } from "../../subjects/computers.fixture.ts";
 import { configBody } from "../../subjects/config.fixture.ts";
 import { confirmedPlugin, pluginRow, pluginsBody } from "../../subjects/plugins.fixture.ts";
-import { programRow, programsBody } from "../../subjects/programs.fixture.ts";
 import { serveSettings } from "./settings.fixture.ts";
 import { SettingsScreen } from "./SettingsScreen.tsx";
 
@@ -126,11 +125,11 @@ export const ConfigMistake = () => (
   <Over bodies={{ config: configBody([{ line: 12, setting: "memory.remind_at" }]) }} />
 );
 
-/** A program still to be let in, and the computers with messages on, as they stand in a browser. */
+/** A plugin still to be let in, and the computers with messages on, as they stand in a browser. */
 export const Outside = () => (
   <Over
     bodies={{
-      programs: programsBody([programRow()]),
+      plugins: pluginsBody([pluginRow()]),
       computers: computersBody([
         computerRow({ id: wireId("host", 3), name: "devbox", ssh: "devbox" }),
         heldRow("unreachable", { waiting: 2 }),
@@ -139,8 +138,8 @@ export const Outside = () => (
   />
 );
 
-/** Plugins, with the programs beside them. */
-export const PluginsAndPrograms = () => (
+/** Plugins, with the approver under them. */
+export const PluginsAndApprover = () => (
   <Over
     bodies={{
       plugins: pluginsBody([
@@ -151,7 +150,6 @@ export const PluginsAndPrograms = () => (
         }),
         pluginRow(),
       ]),
-      programs: programsBody([programRow()]),
     }}
   />
 );

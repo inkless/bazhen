@@ -593,7 +593,7 @@ bazhen-secret.never = "a fifth function: random bytes, a token of them, its hash
 # small changes, and falls with each part that leaves. The project's lead decides on a new entry and on
 # a higher number (docs/standards/rust.md § Crates).
 [CRATE_LINES_MAX.bazhen-daemon]
-max = 112_000
+max = 111_000
 why = """\
   it was one crate for all the daemon does, and its subjects leave it one by one; one rustc takes \
   what is left at once, up to the memory cap of the test build"""

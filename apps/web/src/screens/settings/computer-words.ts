@@ -1,6 +1,6 @@
 import type { ComputerRow, TurnedAwayRow } from "../../subjects/computers.ts";
 import { refusalOf } from "../../subjects/refusal.ts";
-import { messageOf } from "./program-words.ts";
+import { messageOf } from "./words.ts";
 
 type Held = NonNullable<ComputerRow["held"]>;
 

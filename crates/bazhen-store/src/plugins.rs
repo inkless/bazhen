@@ -1,6 +1,6 @@
 //! The plugins paired devices confirmed: what runs under each name until a device confirms another
-//! or stops it. As with programs, a row is never changed, and each opens a notice in the same
-//! transaction.
+//! or stops it. A row is never changed, so each confirmation stays for the human to see, and each
+//! opens a notice in the same transaction.
 
 use std::collections::BTreeMap;
 
@@ -10,7 +10,7 @@ use bazhen_protocol::notices::{PLUGIN_CONFIRMED, PLUGIN_FAILED, PLUGIN_STOPPED};
 use rusqlite::{OptionalExtension as _, Row};
 
 use crate::events::Reads;
-use crate::programs::{paired, tell};
+use crate::notices::{paired, tell};
 use crate::{AppendError, NewEvent, Store, Writer};
 
 /// All that a device confirms of a plugin.

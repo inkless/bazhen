@@ -5,6 +5,7 @@
 
 pub mod agent_events;
 pub mod agents;
+pub mod approver;
 pub mod away;
 pub mod changes;
 pub mod computers;
@@ -27,7 +28,6 @@ pub mod nullable;
 mod object;
 pub mod plugins;
 pub mod presets;
-pub mod programs;
 pub mod record;
 #[cfg(test)]
 mod redaction;

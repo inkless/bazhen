@@ -208,8 +208,8 @@ fn a_plugin_that_no_longer_runs_is_told_once_for_each_confirmation_and_reason() 
 fn a_plugin_that_fails_opens_one_notice_until_it_is_dismissed() {
     let mut w = Fixture::new("plugins-fail");
     let fails = |w: &mut Fixture, name: &str, how: &str| w.store.plugin_failed(name, how).unwrap();
-    // One of that name among the programs is another.
-    w.store.program_failed("phone", "it hung").unwrap();
+    // Another's failure is another notice.
+    w.store.approver_failed("it hung").unwrap();
     let first = fails(&mut w, "phone", "it exited with 7");
     let again = fails(&mut w, "phone", "it exited with 8");
     let other = fails(&mut w, "pager", "it hung");

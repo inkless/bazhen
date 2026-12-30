@@ -16,7 +16,7 @@ use std::time::Duration;
 
 use bazhen_client::{errno_name, read_regular};
 use bazhen_host_guard::{Ended, Ran, run_fed};
-use bazhen_protocol::programs::{PROGRAM_TEXT_MAX, TryProgramResponse};
+use bazhen_protocol::plugins::PLUGIN_TEXT_MAX;
 use tokio::process::Command;
 
 use crate::env::Env;
@@ -28,9 +28,13 @@ const KEPT: [&str; 8] = [
 ];
 const KEPT_PREFIXES: [&str; 2] = ["LC_", "XDG_"];
 
+/// A copy's folders: nothing can be written beside its files, which a script reads while it runs, after
+/// they were compared.
+const FOLDER_MODE: u32 = 0o500;
+
 /// How long a copy that can't start for being open to write is left before it is tried again: a
 /// process the daemon starts holds what the daemon has open until it runs its own program.
-pub(crate) const BUSY: Duration = Duration::from_millis(200);
+const BUSY: Duration = Duration::from_millis(200);
 
 /// A file of a copy.
 #[derive(Clone, Copy)]
@@ -61,9 +65,6 @@ pub(crate) struct Meant<'a> {
     /// The folder it is alone in, by its name in the folder of copies: the digest of all below.
     pub(crate) folder: &'a str,
     pub(crate) files: &'a [CopyFile<'a>],
-    /// Whether nothing can be written beside its files, rather than what is there being removed
-    /// before the next run.
-    pub(crate) is_closed: bool,
 }
 
 impl Meant<'_> {
@@ -73,10 +74,6 @@ impl Meant<'_> {
             .iter()
             .flat_map(|file| Path::new(file.path).ancestors().skip(1))
             .collect()
-    }
-
-    const fn folder_mode(&self) -> u32 {
-        if self.is_closed { 0o500 } else { 0o700 }
     }
 }
 
@@ -100,6 +97,29 @@ pub(crate) enum CopyError {
     Differs(String),
     #[error(transparent)]
     Folder(#[from] UnsafePrivateDir),
+}
+
+/// How one run ended.
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) struct Outcome {
+    /// None where it didn't exit by itself, which `problem` then explains.
+    pub(crate) exit_code: Option<i32>,
+    pub(crate) problem: Option<String>,
+    /// The start of what it printed, as `stderr` is.
+    pub(crate) stdout: String,
+    pub(crate) stderr: String,
+}
+
+/// What was printed may be anything: it shows only how long that is.
+impl std::fmt::Debug for Outcome {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Outcome")
+            .field("exit_code", &self.exit_code)
+            .field("problem", &self.problem)
+            .field("stdout", &self.stdout.len())
+            .field("stderr", &self.stderr.len())
+            .finish()
+    }
 }
 
 /// What one run at a time of one of the human's scripts holds.
@@ -155,7 +175,7 @@ impl Copies {
         limit: Duration,
         kept: usize,
         ready: impl Fn() -> F,
-    ) -> Result<TryProgramResponse, E> {
+    ) -> Result<Outcome, E> {
         let start = |program: PathBuf| {
             let mut command = Command::new(program);
             // Not the copy's folder: what a run wrote there would go at the next one's start.
@@ -221,7 +241,7 @@ impl Copies {
             && meant.files.iter().all(|file| {
                 let path = folder.join(file.path);
                 own(&path, Metadata::is_file).is_some_and(|meta| mode(&meta) == file.mode())
-                    && read_regular(&path, PROGRAM_TEXT_MAX as u64)
+                    && read_regular(&path, PLUGIN_TEXT_MAX as u64)
                         .is_ok_and(|bytes| bytes == file.text.as_bytes())
             })
     }
@@ -273,8 +293,8 @@ fn clear_beside(folder: &Path, meant: &Meant<'_>) -> std::io::Result<()> {
     for below in &folders {
         let path = in_folder(folder, below);
         // First, as one that can't be read can't be cleared.
-        if mode(&symlink_metadata(&path)?) != meant.folder_mode() {
-            set_mode(&path, meant.folder_mode())?;
+        if mode(&symlink_metadata(&path)?) != FOLDER_MODE {
+            set_mode(&path, FOLDER_MODE)?;
         }
         let mut beside = Vec::new();
         for entry in std::fs::read_dir(&path)? {
@@ -290,7 +310,7 @@ fn clear_beside(folder: &Path, meant: &Meant<'_>) -> std::io::Result<()> {
         for left in beside {
             clear(&left)?;
         }
-        set_mode(&path, meant.folder_mode())?;
+        set_mode(&path, FOLDER_MODE)?;
     }
     Ok(())
 }
@@ -315,13 +335,13 @@ fn write(folder: &Path, meant: &Meant<'_>) -> std::io::Result<()> {
         copy.set_permissions(Permissions::from_mode(file.mode()))?;
     }
     for below in &folders {
-        set_mode(&in_folder(folder, below), meant.folder_mode())?;
+        set_mode(&in_folder(folder, below), FOLDER_MODE)?;
     }
     Ok(())
 }
 
 /// How the run that `ended` failed, if it did, in words that hold nothing the script printed.
-pub(crate) fn failure(ended: &TryProgramResponse) -> Option<String> {
+pub(crate) fn failure(ended: &Outcome) -> Option<String> {
     match (ended.exit_code, &ended.problem) {
         (Some(0), None) => None,
         (_, Some(problem)) => Some(problem.clone()),
@@ -331,12 +351,12 @@ pub(crate) fn failure(ended: &TryProgramResponse) -> Option<String> {
 }
 
 /// How a run `ran`, given `limit`, ended.
-fn answer(limit: Duration, ran: Result<Ran, bazhen_host_guard::Error>) -> TryProgramResponse {
+fn answer(limit: Duration, ran: Result<Ran, bazhen_host_guard::Error>) -> Outcome {
     let past = format!("it didn't end within {} seconds", limit.as_secs());
     let ran = match ran {
         Ok(ran) => ran,
         Err(err) => {
-            return TryProgramResponse {
+            return Outcome {
                 exit_code: None,
                 problem: Some(format!("{past}, and couldn't be ended: {err}")),
                 stdout: String::new(),
@@ -360,7 +380,7 @@ fn answer(limit: Duration, ran: Result<Ran, bazhen_host_guard::Error>) -> TryPro
             Some(format!("it couldn't be waited for: {}", errno_name(&err))),
         ),
     };
-    TryProgramResponse {
+    Outcome {
         exit_code,
         problem,
         stdout,

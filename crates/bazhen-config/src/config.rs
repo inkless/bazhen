@@ -1,8 +1,9 @@
 //! Where everything lives and how the daemon is configured, as the TypeScript daemon read it: each
 //! setting from the environment, then `config.toml`, then the default. The file is strict: a key
 //! it doesn't know, or a value it doesn't take, refuses to start, naming the file and the key, with
-//! the words the TypeScript daemon used; only `[programs]` and `[plugins]` don't ([`NamedPrograms`]). `packages/protocol/fixtures/config/` holds what that
-//! daemon made of each case, and this one is held to it.
+//! the words the TypeScript daemon used; only `[plugins]` doesn't ([`NamedPlugins`]).
+//! `packages/protocol/fixtures/config/` holds what that daemon made of each case, and this one is
+//! held to it.
 
 pub mod check;
 pub mod js;
@@ -95,9 +96,8 @@ pub struct Config {
     /// `terminals.history_lines`: the history each new terminal keeps.
     pub history_lines: u32,
     pub terminal_caps: TerminalCaps,
-    pub programs: NamedPrograms,
     pub plugins: NamedPlugins,
-    /// `[keys]`. As with `[programs]`, nothing in it refuses to start: what can't be used is skipped.
+    /// `[keys]`. As with `[plugins]`, nothing in it refuses to start: what can't be used is skipped.
     pub keys: ReadKeys,
     /// The commands of the user's own that agents can be started through.
     pub launchers: NamedLaunchers,
@@ -129,31 +129,20 @@ pub(crate) fn is_there(path: &Path) -> bool {
     std::fs::symlink_metadata(path).is_ok()
 }
 
-/// `[programs]`: what each name holds, and what is wrong with the table itself. Nothing in it
-/// refuses to start: a program the human confirmed runs on whatever an edit here says, so an edit
-/// mustn't take the daemon down either.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct NamedPrograms {
-    /// Each name, with its program or why its entry can't be used.
-    pub named: BTreeMap<String, Result<NamedProgram, String>>,
-    pub problem: Option<String>,
-}
+/// What is said of a `[programs]` in the file, whatever it holds, where it is named.
+pub const PROGRAMS_DO_NOTHING: &str = "it does nothing now: plugins took its place, for alerts and \
+     for labels on links. Delete these lines.";
 
-/// A program as its entry names it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct NamedProgram {
-    /// As written: absolute, or under the user's home as `~/`.
-    pub file: String,
-    pub time_limit_seconds: u32,
-}
-
-/// `[plugins]`: what differs of a plugin from its folder being in the config directory's own. As with
-/// `[programs]`, nothing in it refuses to start.
+/// `[plugins]`: what differs of a plugin from its folder being in the config directory's own, and
+/// what is wrong with the table itself. Nothing in it refuses to start: a plugin the human confirmed
+/// runs on whatever an edit here says, so an edit mustn't take the daemon down either.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct NamedPlugins {
     /// Each name, with what its entry says or why it can't be used.
     pub named: BTreeMap<String, Result<NamedPlugin, String>>,
     pub problem: Option<String>,
+    /// Whether the file has a `[programs]`, of which [`PROGRAMS_DO_NOTHING`] is said.
+    pub has_programs: bool,
 }
 
 /// A plugin as its entry has it.
@@ -270,8 +259,6 @@ pub struct FileConfig {
     pub external_origins: Option<Vec<String>>,
     /// `web.listen`.
     pub listen: Option<Listen>,
-    /// `[programs]`.
-    pub programs: NamedPrograms,
     /// `[plugins]`.
     pub plugins: NamedPlugins,
     /// `[keys]`.
@@ -489,7 +476,6 @@ pub fn resolve_config(
         },
         external_origins: origins.origins,
         external_origins_from: origins.from,
-        programs: file.programs.clone(),
         plugins: file.plugins.clone(),
         keys: file.keys.clone(),
         launchers: file.launchers.clone(),
@@ -665,8 +651,7 @@ mod tests {
 
     use super::{
         ApproverSettings, FileConfig, HarnessId, InvalidConfig, LauncherName, ModelName,
-        NamedPlugin, NamedProgram, NamedPrograms, RemindAt, load_settings, parse_config,
-        resolve_config,
+        NamedPlugin, RemindAt, load_settings, parse_config, resolve_config,
     };
 
     /// A directory of the test's own, removed when the test ends, whether or not it passed.
@@ -919,87 +904,26 @@ mod tests {
     }
 
     #[test]
-    fn a_program_is_a_file_with_a_time_limit_ten_seconds_unless_it_says() {
-        let file = b"[programs.notify]\nfile = \"~/bin/alert\"\n
-            [programs.find-box]\nfile = \"/srv/find\"\ntime_limit_seconds = 120\n";
-        let config = resolve_config(&parse_config("/c/config.toml", file).unwrap(), NO_ENV);
-        let program = |file: &str, time_limit_seconds| {
-            Ok(NamedProgram {
-                file: file.to_owned(),
-                time_limit_seconds,
-            })
-        };
-        assert_eq!(
-            config.unwrap().programs,
-            NamedPrograms {
-                named: [
-                    ("find-box".to_owned(), program("/srv/find", 120)),
-                    ("notify".to_owned(), program("~/bin/alert", 10)),
-                ]
-                .into(),
-                problem: None,
-            }
-        );
-    }
-
-    #[test]
-    fn a_program_that_cant_be_used_says_why_and_the_rest_of_the_file_still_holds() {
-        for (entry, why) in [
-            ("7", "it is a table, with file and time_limit_seconds"),
-            ("{}", "its file is a path that starts with / or ~/"),
-            (
-                "{ file = 7 }",
-                "its file is a path that starts with / or ~/",
-            ),
-            (
-                "{ file = \"bin/x\" }",
-                "its file is a path that starts with / or ~/",
-            ),
-            (
-                "{ file = \"/a\\u202Eb\" }",
-                "its file holds a character that doesn't show: U+202E",
-            ),
-            (
-                "{ file = \"/a\\u3164b\" }",
-                "its file holds a character that doesn't show: U+3164",
-            ),
-            (
-                "{ file = \"/a\\uFE0Fb\" }",
-                "its file holds a character that doesn't show: U+FE0F",
-            ),
-            (
-                "{ file = \"/a\\u00A0b\" }",
-                "its file holds a character that doesn't show: U+00A0",
-            ),
-            (
-                "{ file = \"/a\\tb\" }",
-                "its file holds a character that doesn't show: U+0009",
-            ),
-            (
-                "{ file = \"/a\", args = [] }",
-                "it takes file and time_limit_seconds alone",
-            ),
-            (
-                "{ file = \"/a\", time_limit_seconds = 0 }",
-                "its time_limit_seconds is a whole number from 1 to 120",
-            ),
-            (
-                "{ file = \"/a\", time_limit_seconds = 121 }",
-                "its time_limit_seconds is a whole number from 1 to 120",
-            ),
-            (
-                "{ file = \"/a\", time_limit_seconds = 99999999999999999999 }",
-                "its time_limit_seconds is a whole number from 1 to 120",
-            ),
+    fn a_programs_table_whatever_it_holds_refuses_nothing_and_is_only_known_to_be_there() {
+        for table in [
+            "[programs.notify]\nfile = \"~/bin/alert\"\ntime_limit_seconds = 10\n",
+            "[programs]\nBad = 7\n",
+            "[programs.x]\nfile = 7\nargs = []\n",
+            "[programs]\n",
         ] {
-            let text = format!(
-                "daemon.port = 7901\n[programs]\nbad = {entry}\ngood = {{ file = \"/g\" }}\n"
-            );
+            let text = format!("[daemon]\nport = 7901\n{table}");
             let read = parse_config("/c/config.toml", text.as_bytes()).unwrap();
-            assert_eq!(read.port, Some(7901), "{entry}");
-            assert_eq!(read.programs.named["bad"], Err(why.to_owned()), "{entry}");
-            assert!(read.programs.named["good"].is_ok(), "{entry}");
+            let config = resolve_config(&read, NO_ENV).unwrap();
+            assert_eq!(
+                (config.port, config.plugins.has_programs),
+                (Some(7901), true),
+                "{table}"
+            );
         }
+        let read = parse_config("/c/config.toml", b"programs = 7\n").unwrap();
+        assert!(read.plugins.has_programs);
+        let read = parse_config("/c/config.toml", b"[plugins.x]\n").unwrap();
+        assert!(!read.plugins.has_programs);
     }
 
     /// What `[plugins]` with `entry` as its `p` reads to, the port beside it read all the same.
@@ -1072,49 +996,6 @@ mod tests {
             (config.port, keys.terminal.len(), keys.problems.len()),
             (Some(7901), 1, 1)
         );
-    }
-
-    #[test]
-    fn a_programs_table_that_cant_all_be_used_says_so_and_refuses_nothing() {
-        let named = |count: usize| {
-            let names: Vec<_> = (0..count)
-                .map(|n| format!("p{n:02} = {{ file = \"/p\" }}"))
-                .collect();
-            format!("[programs]\n{}\n", names.join("\n"))
-        };
-        for (text, kept, problem) in [
-            (
-                "programs = 7\n".to_owned(),
-                0,
-                Some("programs is a table: write [programs.<name>]"),
-            ),
-            (
-                "[programs.Notify]\nfile = \"/a\"\n[programs.ok]\nfile = \"/a\"\n".to_owned(),
-                1,
-                Some("1 of its names can't be used: a name is 1 to 32 of a-z, 0-9 and -"),
-            ),
-            (named(16), 16, None),
-            (
-                named(17),
-                16,
-                Some("it names 17 programs, and only the first 16 by name are read"),
-            ),
-            (
-                format!("{}Bad = {{ file = \"/p\" }}\n", named(17)),
-                16,
-                Some(
-                    "1 of its names can't be used: a name is 1 to 32 of a-z, 0-9 and -; it names \
-                     17 programs, and only the first 16 by name are read",
-                ),
-            ),
-        ] {
-            let read = parse_config("/c/config.toml", text.as_bytes()).unwrap();
-            assert_eq!(
-                (read.programs.named.len(), read.programs.problem.as_deref()),
-                (kept, problem),
-                "{text}"
-            );
-        }
     }
 
     #[test]

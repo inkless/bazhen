@@ -7,8 +7,7 @@ import { fakeHost } from "../../host/host.fixture.ts";
 import type { Host } from "../../host/host.ts";
 import { COMPUTER, EXPIRED, devicesAnswer, pairedDevice } from "../../subjects/devices.fixture.ts";
 import { type Device, useDevices } from "../../subjects/devices.ts";
-import { refused } from "../../subjects/programs.fixture.ts";
-import { fakeSubjects } from "../../subjects/subjects.fixture.ts";
+import { fakeSubjects, refused } from "../../subjects/subjects.fixture.ts";
 import { Devices } from "./Devices.tsx";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });

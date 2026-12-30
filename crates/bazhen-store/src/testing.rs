@@ -57,6 +57,18 @@ pub(crate) fn notice(store: &mut crate::Store) -> String {
     id.to_string()
 }
 
+/// Nothing can be done about any item.
+pub(crate) struct NoActions;
+
+impl crate::AttentionView for NoActions {
+    fn attention_actions(
+        &self,
+        _: &crate::OpenAttention<'_>,
+    ) -> Vec<bazhen_protocol::mail::AttentionAction> {
+        Vec::new()
+    }
+}
+
 /// What a snapshot is told of the daemon in a test.
 pub(crate) fn view() -> crate::SnapshotView {
     crate::SnapshotView {

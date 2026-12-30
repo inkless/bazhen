@@ -17,8 +17,10 @@ bazhen config apply  # takes the file, and says what counts now and what after a
 
 **Reload** in Settings, or **Reload config.toml** in Go to, does the same as `apply`. With a mistake anywhere in the
 file, neither changes anything, and a restart stops with a message that names it. So check the file
-before you restart. (Only a mistake under `[programs]`, `[plugins]` or `[keys]` doesn't stop a start: Settings,
-the log or the shortcut list shows it.) `bazhen doctor` says what Bazhen runs with.
+before you restart. (Only a mistake under `[plugins]`, `[launchers]` or `[keys]` doesn't stop a start: Settings,
+the log or the shortcut list shows it, and for a launcher **Start with**, where you start an agent. Nor does a
+`[programs]` from before plugins, which does nothing now, but Reload refuses the file until you delete it.)
+`bazhen doctor` says what Bazhen runs with.
 
 `[daemon]`, `[notebook]`, `[agents]`, `[web]`, `[shells]` and `[terminals]` count after a restart. So does a
 change to a Codex launcher's `command` or `tool`; its `model`, `effort` and `models` count at once.
@@ -86,11 +88,6 @@ deny_after_minutes = 30 # example, 1 to 1260: without it, an agent waits for you
 harness = "claude-code" # or "codex"
 model = "sonnet" # or "gpt-6-luna" for codex
 launcher = "gateway" # example: one of your [launchers], for that harness
-
-[programs.notify] # example: a script Bazhen may run once you confirm it; see programs.md
-# A plugin you confirmed that has [alerts] is run in place of notify; see plugins.md
-file = "~/bin/notify" # absolute, or under your home as ~/
-time_limit_seconds = 10 # 1 to 120
 
 [plugins.status] # example: only for a plugin kept elsewhere, or one that makes pages; see plugins.md
 folder = "~/work/status" # absolute, or under your home as ~/; left out, it is in plugins/ beside this file

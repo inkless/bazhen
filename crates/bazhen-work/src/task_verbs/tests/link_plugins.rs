@@ -1,5 +1,5 @@
 //! The plugins that say how links stand: which of them reads which link and when, and what one that
-//! fails, hangs or goes leaves to the others and to the human's script.
+//! fails, hangs or goes leaves to the others.
 
 use std::sync::Mutex;
 use std::time::Duration;
@@ -72,7 +72,7 @@ fn plugin(name: &'static str, minutes: u32, pattern: &'static str, does: Does) -
     }
 }
 
-/// The plugins confirmed now, beside a script that prints nothing, and what each was given, when.
+/// The plugins confirmed now, and what each was given, when.
 struct Stub {
     /// None while it isn't known which are.
     plugins: Mutex<Option<Vec<Plugin>>>,
@@ -125,11 +125,6 @@ fn printed(stdout: String) -> Printed {
 }
 
 impl Script for Stub {
-    fn run(&self, words: &str) -> impl Future<Output = Option<Printed>> + Send {
-        self.gives("the script", words);
-        std::future::ready(Some(printed(String::new())))
-    }
-
     fn plugins(&self) -> impl Future<Output = Result<Vec<LinksPlugin>, HookError>> + Send {
         let plugins = self.plugins.lock().unwrap().clone();
         let read = plugins.map(|plugins| plugins.iter().map(Plugin::read).collect());
@@ -169,7 +164,7 @@ fn linked(f: &Fixture, addresses: &[&str]) -> String {
     task
 }
 
-/// Has the plugins and the script of `stub` read the links for `seconds`, while `during` goes on.
+/// Has the plugins of `stub` read the links for `seconds`, while `during` goes on.
 fn for_seconds(f: &Fixture, stub: &Stub, seconds: u64, during: impl Future<Output = ()>) {
     let (core, stop) = (system(f), CancellationToken::new());
     f.runtime.block_on(async {
@@ -260,7 +255,7 @@ fn stands(all: &[(&str, &str, bool)]) -> Stands {
 }
 
 #[test]
-fn a_link_goes_to_the_first_plugin_by_name_that_wants_it_and_the_rest_to_the_script() {
+fn a_link_goes_to_the_first_plugin_by_name_that_wants_it_and_one_nobody_wants_to_none() {
     let f = fixture();
     linked(&f, &["a.example/1", "b.example/2", "c.test/3"]);
     let stub = Stub::new(&[
@@ -271,7 +266,7 @@ fn a_link_goes_to_the_first_plugin_by_name_that_wants_it_and_the_rest_to_the_scr
     let of = |link: &str| vec![(0, vec![link.to_owned()])];
     assert_eq!(stub.given("one"), of("a.example/1"));
     assert_eq!(stub.given("two"), of("b.example/2"));
-    assert_eq!(stub.given("the script"), of("c.test/3"));
+    assert_eq!(stub.given.lock().unwrap().len(), 2);
 }
 
 #[test]
@@ -340,9 +335,9 @@ fn one_that_fails_is_tried_again_after_five_minutes_or_its_interval_if_that_is_s
 }
 
 #[test]
-fn one_that_hangs_holds_up_no_other_and_not_the_script() {
+fn one_that_hangs_holds_up_no_other() {
     let f = fixture();
-    linked(&f, &["a.example/1", "b.example/2", "c.test/3"]);
+    linked(&f, &["a.example/1", "b.example/2"]);
     let stub = Stub::new(&[
         plugin("one", 1, A, Does::Hangs),
         plugin("two", 2, B, nothing()),
@@ -350,11 +345,10 @@ fn one_that_hangs_holds_up_no_other_and_not_the_script() {
     for_seconds(&f, &stub, 330, async {});
     assert_eq!(stub.times("one"), [0]);
     assert_eq!(stub.times("two"), [0, 120, 240]);
-    assert_eq!(stub.times("the script"), [0, 300]);
 }
 
 #[test]
-fn what_a_stopped_one_read_goes_within_a_minute_to_who_wants_it_next_or_to_the_script() {
+fn what_a_stopped_one_read_goes_within_a_minute_to_who_wants_it_next() {
     let f = fixture();
     linked(&f, &["a.example/1", "b.example/2"]);
     let (one, two) = (
@@ -366,7 +360,6 @@ fn what_a_stopped_one_read_goes_within_a_minute_to_who_wants_it_next_or_to_the_s
     let of = |at, link: &str| vec![(at, vec![link.to_owned()])];
     assert_eq!(stub.times("one"), [0]);
     assert_eq!(stub.given("two"), of(120, "b.example/2"));
-    assert_eq!(stub.given("the script"), of(120, "a.example/1"));
 }
 
 #[test]
@@ -402,14 +395,16 @@ fn links_one_wasnt_given_after_all_are_given_at_the_next_look() {
 #[test]
 fn nothing_is_read_while_it_isnt_known_which_plugins_are_confirmed() {
     let f = fixture();
-    linked(&f, &["a.example/1", "c.test/2"]);
+    let task = linked(&f, &["a.example/1"]);
     let one = plugin("one", 60, A, nothing());
     let stub = Stub::new(std::slice::from_ref(&one));
     *stub.plugins.lock().unwrap() = None;
+    // Long enough ago for a link no plugin wants, and not for one of this plugin's.
+    let core = system(&f);
+    f.runtime.block_on(read_ago(&core, 20));
     for_seconds(&f, &stub, 100, after(30, || stub.confirm(&[one])));
-    let of = |link: &str| vec![(0, vec![link.to_owned()])];
-    assert_eq!(stub.given("one"), of("a.example/1"));
-    assert_eq!(stub.given("the script"), of("c.test/2"));
+    assert_eq!(stub.given("one"), [(0, vec!["a.example/1".to_owned()])]);
+    assert_eq!(f.detail(&task).links[0].not_read_since, None);
 }
 
 #[test]
@@ -443,10 +438,10 @@ fn a_link_is_marked_three_intervals_after_its_last_answer_though_nothing_runs() 
             plugin("two", 11, B, nothing()),
         ]);
         let (runs, seen) = while_it_stands(&f, &stub, async |core| {
-            once(&core, |_| stub.given.lock().unwrap().len() == 3).await;
+            once(&core, |_| stub.given.lock().unwrap().len() == 2).await;
             read_ago(&core, ago).await;
             tokio::time::advance(Duration::from_mins(1)).await;
-            // A look comes to the script's links last.
+            // A look comes to the links nobody wants last.
             let seen = once(&core, |stand| stand[2].2).await;
             (stub.given.lock().unwrap().len(), seen)
         });
@@ -457,7 +452,7 @@ fn a_link_is_marked_three_intervals_after_its_last_answer_though_nothing_runs() 
         ];
         assert_eq!(seen, stands(&marked), "{ago}");
         // No run began since the first look.
-        assert_eq!(runs, 3, "{ago}");
+        assert_eq!(runs, 2, "{ago}");
     }
 }
 

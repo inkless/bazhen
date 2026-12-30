@@ -8,7 +8,6 @@ import { useKeys } from "../../subjects/keys.ts";
 import { useNeedsYou } from "../../subjects/needs-you.ts";
 import { usePlugins } from "../../subjects/plugins.ts";
 import type { usePresets } from "../../subjects/presets.ts";
-import { usePrograms } from "../../subjects/programs.ts";
 import { useProjectRows } from "../../subjects/projects.ts";
 import { useUpdates } from "../../subjects/updates.ts";
 import { useTogether } from "../live.ts";
@@ -33,7 +32,6 @@ export function WhenRead({ devices, presets, children }: WhenReadProps) {
     useConfigFile(),
     useProjectRows(),
     usePlugins(),
-    usePrograms(),
     useNeedsYou(0),
     useComputers(),
     useKeys(),

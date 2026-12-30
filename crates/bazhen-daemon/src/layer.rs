@@ -74,7 +74,6 @@ use crate::own_copy::failure;
 pub use crate::plugins::ConfirmedPart;
 use crate::plugins::{PluginError, Plugins};
 use crate::presence::Presence;
-use crate::programs::{ProgramError, Programs};
 pub use crate::reading::{FileReader, Stamp, Words};
 pub use crate::routes::path_id::PathId;
 use crate::routes::{Shared, Stop, http_router_with, socket_router_with};
@@ -202,7 +201,7 @@ pub const ALERTS: PluginPart = PluginPart {
     name: "alerts",
     keys: &[],
     check: |_| Ok(()),
-    both_want: |_, _| false,
+    both_want: |_, _| true,
 };
 
 /// The parts a plugin may have: the core's own, then those of `layers`.
@@ -1459,16 +1458,16 @@ pub struct ActingCore {
 }
 
 /// The handle of what a layer starts beside the daemon, which writes for the system and runs the
-/// programs the human confirmed.
+/// plugins the human confirmed.
 #[derive(Debug, Clone)]
-pub struct WorkCore(Handle, Arc<Programs>, Arc<Plugins>, Arc<Presence>);
+pub struct WorkCore(Handle, Arc<Plugins>, Arc<Presence>);
 
-/// What a run of one of the human's programs printed, up to
-/// [`bazhen_host_guard::OUTPUT_MAX`] bytes, and how it failed, if it did.
+/// What a run of one of the human's plugins printed, as much of it as was asked for, and how it
+/// failed, if it did.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Printed {
     pub stdout: String,
-    /// In words that hold nothing the program printed.
+    /// In words that hold nothing the script printed.
     pub failure: Option<String>,
 }
 
@@ -1906,13 +1905,7 @@ impl ActingCore {
 }
 
 impl WorkCore {
-    pub(crate) fn new(
-        store: Writer,
-        owner: Owner,
-        layer: &'static str,
-        agents: Launcher,
-        programs: Arc<Programs>,
-    ) -> Self {
+    pub(crate) fn new(store: Writer, owner: Owner, layer: &'static str, agents: Launcher) -> Self {
         Self(
             Handle {
                 store,
@@ -1920,7 +1913,6 @@ impl WorkCore {
                 layer,
                 agents,
             },
-            programs,
             Arc::default(),
             Arc::default(),
         )
@@ -1928,66 +1920,20 @@ impl WorkCore {
 
     /// The same, running the human's `plugins`.
     pub(crate) fn with_plugins(mut self, plugins: Arc<Plugins>) -> Self {
-        self.2 = plugins;
+        self.1 = plugins;
         self
     }
 
     /// The same, told by `presence` which pages are in sight.
     pub(crate) fn with_presence(mut self, presence: Arc<Presence>) -> Self {
-        self.3 = presence;
+        self.2 = presence;
         self
     }
 
     /// Whether some page of the web app is in sight at `now`.
     #[must_use]
     pub fn seen(&self, now: tokio::time::Instant) -> bool {
-        self.3.seen(now)
-    }
-
-    /// The turn to run the program `name`, once a run of it under way has ended.
-    pub async fn program_turn(&self, name: &'static str) -> Turn {
-        self.1.next_turn(name).await
-    }
-
-    /// Opens a notice that what the program `name` is run for wasn't done, as it last ended as `how`
-    /// says, unless the human has one of its failures open already.
-    ///
-    /// # Errors
-    ///
-    /// Why none was opened.
-    pub async fn program_failed(&self, name: &'static str, how: String) -> Result<(), HookError> {
-        let opened = self.0.store.run(move |s| s.program_failed(name, &how));
-        opened.await??;
-        Ok(())
-    }
-
-    /// Runs the program the human confirmed as `name` once, with `words` on its stdin, after any
-    /// run of it under way; none where no program is confirmed by that name. Dropping what this
-    /// answers ends the run.
-    pub async fn run_program(&self, name: &'static str, words: &str) -> Option<Printed> {
-        let turn = self.program_turn(name).await;
-        self.run_program_in_turn(name, words, turn).await
-    }
-
-    /// The same, for who holds its `turn`.
-    pub async fn run_program_in_turn(
-        &self,
-        name: &'static str,
-        words: &str,
-        turn: Turn,
-    ) -> Option<Printed> {
-        let ran = self.1.run_in_turn(&self.0.store, name, words, turn);
-        match ran.await {
-            Ok(ended) => Some(Printed {
-                failure: failure(&ended),
-                stdout: ended.stdout,
-            }),
-            Err(ProgramError::NotConfirmed(_)) => None,
-            Err(err) => Some(Printed {
-                stdout: String::new(),
-                failure: Some(err.to_string()),
-            }),
-        }
+        self.2.seen(now)
     }
 
     /// Runs `part` of the plugin the human confirmed as `name` once, with `words` on its stdin, after
@@ -2007,7 +1953,7 @@ impl WorkCore {
 
     /// The turn to run `part` of the plugin `name`, once a run of it under way has ended.
     pub async fn plugin_turn(&self, name: &str, part: &'static str) -> Turn {
-        self.2.next_turn(name, part).await
+        self.1.next_turn(name, part).await
     }
 
     /// The same as [`Self::run_plugin`], for who holds the `turn` of that part.
@@ -2020,7 +1966,7 @@ impl WorkCore {
         turn: Turn,
     ) -> Option<Printed> {
         let (store, words) = (&self.0.store, words.as_bytes());
-        let ran = self.2.run_in_turn(store, name, part, words, kept, turn);
+        let ran = self.1.run_in_turn(store, name, part, words, kept, turn);
         match ran.await {
             Ok(ended) => Some(Printed {
                 failure: failure(&ended),
@@ -2034,7 +1980,8 @@ impl WorkCore {
         }
     }
 
-    /// Opens a notice that the plugin `name` fails, as [`Self::program_failed`] does of a program.
+    /// Opens a notice that what the plugin `name` is run for wasn't done, as it last ended as `how`
+    /// says, unless the human has one of its failures open already.
     ///
     /// # Errors
     ///
@@ -2054,7 +2001,7 @@ impl WorkCore {
         &self,
         part: &'static str,
     ) -> Result<Vec<ConfirmedPart>, HookError> {
-        Ok(self.2.with_part(&self.0.store, part).await?)
+        Ok(self.1.with_part(&self.0.store, part).await?)
     }
 
     /// Runs `job` in one write transaction on the writer's thread, committed only when it answers
@@ -3255,7 +3202,7 @@ pub(crate) fn start(
     layers: &[Layer],
     agents: &Launcher,
     ran: Option<&Arc<Agents>>,
-    (programs, plugins, presence): (&Arc<Programs>, &Arc<Plugins>, &Arc<Presence>),
+    (plugins, presence): (&Arc<Plugins>, &Arc<Presence>),
     token: &CancellationToken,
     tracker: &TaskTracker,
 ) -> Result<(), String> {
@@ -3263,8 +3210,7 @@ pub(crate) fn start(
         agents.get_or_init(|| Arc::clone(ran));
     }
     for (layer, owner) in owners(store, layers)? {
-        let (agents, programs) = (Arc::clone(agents), Arc::clone(programs));
-        let core = WorkCore::new(store.clone(), owner, layer.name, agents, programs)
+        let core = WorkCore::new(store.clone(), owner, layer.name, Arc::clone(agents))
             .with_plugins(Arc::clone(plugins))
             .with_presence(Arc::clone(presence));
         (layer.start)(core, token.clone(), tracker);
@@ -3747,7 +3693,7 @@ mod tests {
                 &[working],
                 &Launcher::default(),
                 None,
-                (&Arc::default(), &Arc::default(), &Arc::default()),
+                (&Arc::default(), &Arc::default()),
                 &token,
                 &tracker,
             )
@@ -4439,7 +4385,7 @@ mod tests {
                 &[keeping],
                 &Launcher::default(),
                 None,
-                (&Arc::default(), &Arc::default(), &Arc::default()),
+                (&Arc::default(), &Arc::default()),
                 &token,
                 &tracker,
             )
@@ -4476,7 +4422,7 @@ mod tests {
             &[looking],
             &Launcher::default(),
             None,
-            (&Arc::default(), &Arc::default(), &presence),
+            (&Arc::default(), &presence),
             &CancellationToken::new(),
             &TaskTracker::new(),
         )
@@ -4590,13 +4536,7 @@ mod tests {
         let writer = crate::writer::start(store, &path).unwrap().0;
         let replayed = |layer: &'static str, request: &'static str| {
             let owner = writer.owner(layer).unwrap();
-            let core = WorkCore::new(
-                writer.clone(),
-                owner,
-                layer,
-                Launcher::default(),
-                Arc::default(),
-            );
+            let core = WorkCore::new(writer.clone(), owner, layer, Launcher::default());
             runtime()
                 .block_on(core.write(move |tx| {
                     Ok::<_, rusqlite::Error>(
@@ -4648,13 +4588,7 @@ mod tests {
                 .unwrap();
         let writer = crate::writer::start(store, &path).unwrap().0;
         let owner = writer.owner("adopting").unwrap();
-        let core = WorkCore::new(
-            writer.clone(),
-            owner,
-            "adopting",
-            Launcher::default(),
-            Arc::default(),
-        );
+        let core = WorkCore::new(writer.clone(), owner, "adopting", Launcher::default());
         let replayed = kept.map(|key| {
             runtime()
                 .block_on(core.write(move |tx| {
@@ -4895,7 +4829,7 @@ mod tests {
         let agents = Launcher::default();
         agents.get_or_init(|| Arc::clone(&f.agents));
         let owner = f.store.owner(LAYER.name).unwrap();
-        let core = WorkCore::new(f.store.clone(), owner, LAYER.name, agents, Arc::default());
+        let core = WorkCore::new(f.store.clone(), owner, LAYER.name, agents);
         (f, core)
     }
 
@@ -4918,13 +4852,7 @@ mod tests {
         let agents = Launcher::default();
         agents.get_or_init(|| Arc::clone(&f.agents));
         let owner = f.store.owner(LAYER.name).unwrap();
-        let own = WorkCore::new(
-            f.store.clone(),
-            owner,
-            LAYER.name,
-            Arc::clone(&agents),
-            Arc::default(),
-        );
+        let own = WorkCore::new(f.store.clone(), owner, LAYER.name, Arc::clone(&agents));
         let config = Arc::from(Path::new("/config"));
         let route = RouteCore::new(f.store.clone(), owner, LAYER.name, agents, config);
         let person = route.acting_for(&Caller(None));
@@ -5245,7 +5173,7 @@ mod tests {
         let agents = Launcher::default();
         agents.get_or_init(|| Arc::clone(&f.agents));
         let owner = f.store.owner(LAYER.name).unwrap();
-        let core = WorkCore::new(f.store.clone(), owner, LAYER.name, agents, Arc::default());
+        let core = WorkCore::new(f.store.clone(), owner, LAYER.name, agents);
         let [first, told] = ["k-1", "k-2"].map(|key| {
             runtime()
                 .block_on(core.launch(launch(key), keeping))
@@ -5299,7 +5227,7 @@ mod tests {
         let agents = Launcher::default();
         agents.get_or_init(|| Arc::clone(&f.agents));
         let owner = f.store.owner(LAYER.name).unwrap();
-        let core = WorkCore::new(f.store.clone(), owner, LAYER.name, agents, Arc::default());
+        let core = WorkCore::new(f.store.clone(), owner, LAYER.name, agents);
         let [closing_one, told] = ["k-1", "k-2"].map(|key| {
             runtime()
                 .block_on(core.launch(launch(key), keeping))
@@ -5341,7 +5269,7 @@ mod tests {
         let agents = Launcher::default();
         agents.get_or_init(|| Arc::clone(&f.agents));
         let owner = f.store.owner(LAYER.name).unwrap();
-        let core = WorkCore::new(f.store.clone(), owner, LAYER.name, agents, Arc::default());
+        let core = WorkCore::new(f.store.clone(), owner, LAYER.name, agents);
         let (told, _) = runtime()
             .block_on(core.launch(launch("k-1"), keeping))
             .unwrap();
@@ -5484,13 +5412,7 @@ mod tests {
         };
         let by_launch = [launched_with("k-2", true), launched_with("k-3", false)];
         let owner = f.store.owner(LAYER.name).unwrap();
-        let idle = WorkCore::new(
-            f.store.clone(),
-            owner,
-            LAYER.name,
-            Launcher::default(),
-            Arc::default(),
-        );
+        let idle = WorkCore::new(f.store.clone(), owner, LAYER.name, Launcher::default());
         let unrun = sent(&idle, "m-3", "No agents run here.", true);
         assert_eq!(
             (
@@ -6000,7 +5922,7 @@ mod tests {
             let agents = Launcher::default();
             agents.get_or_init(|| Arc::clone(&f.agents));
             let owner = f.store.owner(LAYER.name).unwrap();
-            let core = WorkCore::new(f.store.clone(), owner, LAYER.name, agents, Arc::default());
+            let core = WorkCore::new(f.store.clone(), owner, LAYER.name, agents);
             let by = LaunchAgentRequest {
                 harness: on,
                 permission_mode: Some(mode),
@@ -6818,13 +6740,7 @@ mod tests {
         let dir = TempDir::new("layer-no-agents");
         let writer = layered_store(&dir);
         let owner = writer.owner(LAYER.name).unwrap();
-        let core = WorkCore::new(
-            writer.clone(),
-            owner,
-            LAYER.name,
-            Launcher::default(),
-            Arc::default(),
-        );
+        let core = WorkCore::new(writer.clone(), owner, LAYER.name, Launcher::default());
         let refused = runtime().block_on(core.launch(launch("k-1"), keeping));
         assert!(
             matches!(refused, Err(LaunchError::Unavailable)),
@@ -6840,19 +6756,19 @@ mod tests {
         let launches = [Some(&f.agents), None].map(|ran| {
             let agents = Launcher::default();
             let (token, tracker) = (CancellationToken::new(), TaskTracker::new());
-            let (programs, plugins, presence) = Default::default();
+            let (plugins, presence) = Default::default();
             start(
                 &f.store,
                 &[LAYER],
                 &agents,
                 ran,
-                (&programs, &plugins, &presence),
+                (&plugins, &presence),
                 &token,
                 &tracker,
             )
             .unwrap();
             let owner = f.store.owner(LAYER.name).unwrap();
-            let core = WorkCore::new(f.store.clone(), owner, LAYER.name, agents, Arc::default());
+            let core = WorkCore::new(f.store.clone(), owner, LAYER.name, agents);
             let key = if ran.is_some() { "k-1" } else { "k-2" };
             match runtime().block_on(core.launch(launch(key), keeping)) {
                 Ok(_) => "launched",

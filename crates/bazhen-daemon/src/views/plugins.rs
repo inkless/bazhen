@@ -3,8 +3,8 @@
 
 use bazhen_protocol::ids::DeviceId;
 use bazhen_protocol::views::{
-    JsonObject, PLUGIN_CHANGES_SHOWN, PluginChangeRow, PluginsLists, PluginsView,
-    ProgramConfirmation, ViewBody,
+    JsonObject, PLUGIN_CHANGES_SHOWN, PluginChangeRow, PluginConfirmation, PluginsLists,
+    PluginsView, ViewBody,
 };
 use bazhen_store::{PluginChange, Reads, ViewerClass};
 
@@ -35,8 +35,8 @@ pub(crate) fn view(reads: Reads<'_>, plugins: &Plugins) -> Result<PluginsView, B
     })
 }
 
-fn confirmation(confirmed: &PluginChange) -> Result<ProgramConfirmation, BuildError> {
-    Ok(ProgramConfirmation {
+fn confirmation(confirmed: &PluginChange) -> Result<PluginConfirmation, BuildError> {
+    Ok(PluginConfirmation {
         at: confirmed.at.clone(),
         device_id: DeviceId::parse(&confirmed.device_id).ok_or(BuildError::Shape)?,
         device_name: confirmed.device_name.clone(),

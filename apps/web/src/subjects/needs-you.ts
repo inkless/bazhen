@@ -10,7 +10,7 @@ import {
   ReplyAttentionResponse,
   ResendAttentionResponse,
   SwitchApproverResponse,
-  TryProgramResponse,
+  TryApproverResponse,
   type ViewBody,
 } from "@bazhen/protocol/web";
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
@@ -19,7 +19,7 @@ import { useStores, useView, useViewAt } from "../store/hooks.ts";
 import { type ViewRef, topics, viewRef } from "../store/views.ts";
 import { type Read, fieldsReader, rowReader } from "./rows.ts";
 
-export type { NeedRow };
+export type { NeedRow, TryApproverResponse };
 export { type Answered, DISMISSED_MS, type Outcome, UNANSWERED } from "../store/drafts.ts";
 
 /** Whether the person's approver is switched on, and the rules it answers by. */
@@ -31,6 +31,8 @@ export interface ApproverState {
   readonly harness: NonNullable<NeedsYouFields["approverHarness"]>;
   /** Why the person's own rules can't be used, in the daemon's words. */
   readonly problem: string | null;
+  /** The file the person's own rules go in. */
+  readonly file: string;
 }
 
 /** What needs the person: the open rows the daemon shows, the closed ones asked for, and how many
@@ -67,6 +69,7 @@ const approverOf = (fields: NeedsYouFields): ApproverState => ({
   by: fields.approverBy ?? null,
   harness: fields.approverHarness ?? "claude-code",
   problem: fields.approverProblem ?? null,
+  file: fields.approverFile ?? "prompts/approver.md",
 });
 
 function needsYou(body: ViewBody, read: Read<NeedRow>, fields: Read<NeedsYouFields>): NeedsYou {
@@ -247,10 +250,10 @@ export function useSwitchApprover(): (on: boolean) => Promise<void> {
 }
 
 /** Asks the approver about a sample request: a real call of the model, on or off. */
-export function useTryApprover(): () => Promise<TryProgramResponse> {
+export function useTryApprover(): () => Promise<TryApproverResponse> {
   const { client } = useStores();
   return useCallback(
-    () => client.act("/v1/approver/try", {}, client.newKey(), TryProgramResponse),
+    () => client.act("/v1/approver/try", {}, client.newKey(), TryApproverResponse),
     [client],
   );
 }

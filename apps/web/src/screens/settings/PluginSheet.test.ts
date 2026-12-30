@@ -4,8 +4,7 @@ import { type Root, createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { pluginContents, pluginFile, pluginOffer } from "../../subjects/plugins.fixture.ts";
 import type { PluginContents } from "../../subjects/plugins.ts";
-import { refused } from "../../subjects/programs.fixture.ts";
-import { fakeSubjects } from "../../subjects/subjects.fixture.ts";
+import { fakeSubjects, refused } from "../../subjects/subjects.fixture.ts";
 import { PluginSheet } from "./PluginSheet.tsx";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -23,7 +22,7 @@ beforeEach(() => {
       }
       observe(mark: Element) {
         // The sheet has an observer of its own.
-        if (mark.closest(".program-sheet") !== null) sights.set(this.#tell, mark);
+        if (mark.closest(".read-sheet") !== null) sights.set(this.#tell, mark);
       }
       disconnect() {
         sights.delete(this.#tell);
@@ -65,7 +64,7 @@ const facts = () => words("dd");
 const changes = () =>
   [...document.querySelectorAll(".plugin-file")].map((file) => [
     file.querySelector(".plugin-file-name")?.textContent,
-    ...[...file.querySelectorAll<HTMLElement>(".program-line:not([data-kind=same])")].map(
+    ...[...file.querySelectorAll<HTMLElement>(".shown-line:not([data-kind=same])")].map(
       (line) => `${line.dataset["kind"]}:${line.lastElementChild?.textContent}`,
     ),
   ]);
@@ -110,7 +109,7 @@ describe("the sheet of a plugin that was never confirmed", () => {
       ["links.sha program, 3 lines", "plugin.toml7 lines"],
       [LINKS.text, ABOUT.text],
     ]);
-    const said = words(".program-sheet > p").join(" ");
+    const said = words(".read-sheet > p").join(" ");
     expect(said).toContain("What it runs or reads outside this folder isn't covered");
     expect(said).toContain("Left out, and no part of the plugin: .git and 2 more.");
     expect(said).toContain("2 files, all below.");
@@ -281,7 +280,7 @@ describe("the sheet of a plugin that changed since it was confirmed", () => {
       [],
       false,
     ]);
-    expect(words(".program-sheet > p")).toContain(
+    expect(words(".read-sheet > p")).toContain(
       "1 file changed. 1 other file is as you confirmed it, so it isn't shown.",
     );
   });
@@ -325,7 +324,7 @@ describe("the sheet of a plugin that changed since it was confirmed", () => {
 
   it("shows everything where what was confirmed was changed in the database", async () => {
     await open({ offer: () => pluginOffer({ altered: true }) });
-    expect([words("pre"), words(".program-sheet > p").join(" ")]).toEqual([
+    expect([words("pre"), words(".read-sheet > p").join(" ")]).toEqual([
       [LINKS.text, ABOUT.text],
       expect.stringContaining("there is nothing to compare this with"),
     ]);

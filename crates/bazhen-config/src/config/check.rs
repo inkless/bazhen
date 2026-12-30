@@ -8,8 +8,8 @@ use toml::de::{DeTable, DeValue};
 
 use super::schema::{self, Issue, LAUNCHERS, PLUGINS, PROGRAMS};
 use super::{
-    Config, FileConfig, InvalidConfig, config_bytes, config_file, document, is_there,
-    resolve_config,
+    Config, FileConfig, InvalidConfig, PROGRAMS_DO_NOTHING, config_bytes, config_file, document,
+    is_there, resolve_config,
 };
 use crate::in_force::Place;
 use crate::keys::{self, KEYS_FILE};
@@ -197,20 +197,21 @@ fn judged(bytes: &[u8], env: &dyn Fn(&str) -> Option<String>) -> Result<Config, 
 /// which begins what it says.
 const TOGETHER: [&str; 3] = ["agents.shell", "web.external_origins", "web.listen"];
 
-/// What keeps a program, a plugin, a launcher or a key binding from being used, which stops no daemon.
+/// What keeps a plugin, a launcher or a key binding from being used, which stops no daemon.
 fn unusable(root: &DeTable<'_>, config: &FileConfig) -> Vec<Issue> {
-    let programs = config.programs.named.iter();
-    let programs = programs.map(|(name, entry)| (name.as_str(), entry.as_ref().err()));
     let plugins = config.plugins.named.iter();
     let plugins = plugins.map(|(name, entry)| (name.as_str(), entry.as_ref().err()));
     let launchers = config.launchers.named.iter();
     let launchers = launchers.map(|(name, entry)| (name.as_str(), entry.as_ref().err()));
-    let entries = programs
-        .map(|(name, why)| (PROGRAMS, Some(name), why))
-        .chain(plugins.map(|(name, why)| (PLUGINS, Some(name), why)))
+    let programs = config
+        .plugins
+        .has_programs
+        .then(|| PROGRAMS_DO_NOTHING.to_owned());
+    let entries = plugins
+        .map(|(name, why)| (PLUGINS, Some(name), why))
         .chain(launchers.map(|(name, why)| (LAUNCHERS, Some(name), why)));
     [
-        (PROGRAMS, None, config.programs.problem.as_ref()),
+        (PROGRAMS, None, programs.as_ref()),
         (PLUGINS, None, config.plugins.problem.as_ref()),
         (LAUNCHERS, None, config.launchers.problem.as_ref()),
     ]
@@ -294,15 +295,11 @@ mod tests {
                 "[launchers.mine]\ntool = \"codex\"\ncommand = [\"x\"]\nenv = { KEY = \"SECRET\" }",
                 "it takes tool, command",
             ),
-            ("[programs.notify]\nfile = \"SECRET\"", "its file is a path"),
             (
-                "[programs.notify]\nfile = \"/x\"\ntoken = \"SECRET\"",
-                "it takes file and",
+                "[programs.notify]\nfile = \"SECRET\"",
+                "it does nothing now",
             ),
-            (
-                "[programs.notify]\nfile = \"/x\"\ntime_limit_seconds = \"SECRET\"",
-                "its time_limit_seconds is",
-            ),
+            ("[programs]\nSECRET = 1", "it does nothing now"),
             (
                 "[agents.env]\ndeny = [\"KEY=SECRET\"]",
                 "must be a variable name",
@@ -381,11 +378,7 @@ file = "~/bin/approver"
                 ),
                 at(
                     24,
-                    "programs.notify: its file is a path that starts with / or ~/"
-                ),
-                at(
-                    27,
-                    "programs.approver: it does nothing now: the automatic approver goes by the rules in prompts/approver.md"
+                    "programs: it does nothing now: plugins took its place, for alerts and for labels on links. Delete these lines."
                 ),
                 at(30, r#"(top level): Unrecognized key: "colours""#),
             ]
@@ -448,7 +441,10 @@ file = "~/bin/approver"
             found("daemon = 7\nprograms = 7\nlaunchers = 7\n[bank]\npath = \"/b\"\n"),
             [
                 at(1, "daemon: Invalid input: expected object, received number"),
-                at(2, "programs: programs is a table: write [programs.<name>]"),
+                at(
+                    2,
+                    &format!("programs: {}", super::super::PROGRAMS_DO_NOTHING)
+                ),
                 at(
                     3,
                     "launchers: launchers is a table: write [launchers.<name>]"
@@ -651,7 +647,7 @@ file = "~/bin/approver"
                 None,
                 Some("daemon.port".to_owned()),
                 Some("agents.env.deny.0".to_owned()),
-                Some("programs.notify".to_owned()),
+                Some("programs".to_owned()),
             ]
         );
         assert_eq!(settings("port = [\n", NO_ENV), [None]);

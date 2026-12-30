@@ -212,7 +212,6 @@ describe("the settings screen", () => {
     "config",
     "work.projects",
     "plugins",
-    "programs",
     "needs_you",
     "computers",
     "keys",

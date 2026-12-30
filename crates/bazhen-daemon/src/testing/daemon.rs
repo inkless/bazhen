@@ -405,7 +405,6 @@ impl Daemon {
             owner,
             layer,
             self.launcher(),
-            std::sync::Arc::clone(&self.shared.programs),
         ))
     }
 

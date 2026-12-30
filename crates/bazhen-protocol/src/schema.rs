@@ -15,6 +15,7 @@ use crate::agents::{
     PinAgentRequest, RelaunchAgentRequest, RemoteSessionsResponse, RenameAgentRequest,
     RespawnAgentRequest, RestartAgentRequest, SignalAgentRequest, StateSnapshot,
 };
+use crate::approver::{SwitchApproverRequest, SwitchApproverResponse, TryApproverResponse};
 use crate::changes::AgentChangesResponse;
 use crate::computers::{
     ChangeComputerRequest, ComputersResponse, ConnectComputerRequest, NameComputerRequest,
@@ -41,10 +42,6 @@ use crate::notices::{
 };
 use crate::plugins::{ConfirmPluginRequest, PluginOffer};
 use crate::presets::{AgentColor, AgentIcon, PresetsResponse, StartTextsResponse};
-use crate::programs::{
-    ConfirmProgramRequest, ProgramOffer, SwitchApproverRequest, SwitchApproverResponse,
-    TryProgramResponse,
-};
 use crate::remote::{ComputerPassRequest, RemoteLine};
 use crate::shells::{
     CloseShellRequest, OpenShellRequest, RenameShellRequest, RestartShellRequest,
@@ -65,10 +62,9 @@ use crate::updates::{
 use crate::views::{
     AgentArgs, AgentListArgs, AgentListView, AgentNamesArgs, AgentNamesView, AgentPage,
     ComputersArgs, ComputersView, ConfigArgs, ConfigView, KeysArgs, KeysView, NeedsYouArgs,
-    NeedsYouView, PluginsArgs, PluginsView, ProgramsArgs, ProgramsView, RecentFoldersArgs,
-    RecentFoldersView, ReopenNeedRequest, ReopenNeedResponse, ShellArgs, ShellListArgs,
-    ShellListView, ShellPage, ThemeArgs, ThemeView, UpdatesArgs, UpdatesView, ViewClientFrame,
-    ViewResponse, ViewServerFrame,
+    NeedsYouView, PluginsArgs, PluginsView, RecentFoldersArgs, RecentFoldersView,
+    ReopenNeedRequest, ReopenNeedResponse, ShellArgs, ShellListArgs, ShellListView, ShellPage,
+    ThemeArgs, ThemeView, UpdatesArgs, UpdatesView, ViewClientFrame, ViewResponse, ViewServerFrame,
 };
 use crate::waits::{WaitRequest, WaitResponse};
 use crate::worktrees::{
@@ -220,12 +216,11 @@ pub fn add_messages(generator: &mut SchemaGenerator) -> Result<Vec<String>, Stri
     names(&all.concat())
 }
 
-/// Adds the messages of what the human alone decides in Settings: which programs and plugins may run,
-/// which computers are connected to, what this one is called, and whether a newer Bazhen is looked
+/// Adds the messages of what the human alone decides in Settings: which plugins may run, which
+/// computers are connected to, what this one is called, and whether a newer Bazhen is looked
 /// for.
-fn settings_messages(generator: &mut SchemaGenerator) -> [Schema; 14] {
+fn settings_messages(generator: &mut SchemaGenerator) -> [Schema; 12] {
     [
-        generator.subschema_for::<ConfirmProgramRequest>(),
         generator.subschema_for::<ConnectComputerRequest>(),
         generator.subschema_for::<ChangeComputerRequest>(),
         generator.subschema_for::<NameComputerRequest>(),
@@ -235,10 +230,9 @@ fn settings_messages(generator: &mut SchemaGenerator) -> [Schema; 14] {
         generator.subschema_for::<SwitchLookResponse>(),
         generator.subschema_for::<CloseUpdateRequest>(),
         generator.subschema_for::<CloseUpdateResponse>(),
-        generator.subschema_for::<ProgramOffer>(),
         generator.subschema_for::<ConfirmPluginRequest>(),
         generator.subschema_for::<PluginOffer>(),
-        generator.subschema_for::<TryProgramResponse>(),
+        generator.subschema_for::<TryApproverResponse>(),
     ]
 }
 
@@ -298,7 +292,7 @@ fn task_messages(generator: &mut SchemaGenerator) -> [Schema; 6] {
 }
 
 /// Adds the views' messages: each view's args and body, and the frames that carry them.
-fn view_messages(generator: &mut SchemaGenerator) -> [Schema; 31] {
+fn view_messages(generator: &mut SchemaGenerator) -> [Schema; 29] {
     [
         generator.subschema_for::<AgentArgs>(),
         generator.subschema_for::<AgentPage>(),
@@ -314,8 +308,6 @@ fn view_messages(generator: &mut SchemaGenerator) -> [Schema; 31] {
         generator.subschema_for::<ComputersView>(),
         generator.subschema_for::<PluginsArgs>(),
         generator.subschema_for::<PluginsView>(),
-        generator.subschema_for::<ProgramsArgs>(),
-        generator.subschema_for::<ProgramsView>(),
         generator.subschema_for::<RecentFoldersArgs>(),
         generator.subschema_for::<RecentFoldersView>(),
         generator.subschema_for::<ShellArgs>(),
@@ -829,7 +821,6 @@ pub fn verdict(name: &str, body: &[u8]) -> Option<Result<serde_json::Value, Stri
         "CreateTaskRequest" => given(edge::<CreateTaskRequest>(body)),
         "DismissAttentionRequest" => given(edge::<DismissAttentionRequest>(body)),
         "ConfirmPluginRequest" => given(edge::<ConfirmPluginRequest>(body)),
-        "ConfirmProgramRequest" => given(edge::<ConfirmProgramRequest>(body)),
         "ConnectLauncherRequest" => given(edge::<ConnectLauncherRequest>(body)),
         "ConnectComputerRequest" => given(edge::<ConnectComputerRequest>(body)),
         "ChangeComputerRequest" => given(edge::<ChangeComputerRequest>(body)),

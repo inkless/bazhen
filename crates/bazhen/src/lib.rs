@@ -215,9 +215,10 @@ the task waits for, in place of what was said before, and with --later puts it o
 until an agent is given it; it holds nothing back. link puts an address on the task, such as a pull
 request's, with a name and labels people see beside it, all its labels in place of those before;
 Bazhen tells no one of them. <tone> is neutral, accent, positive, caution, attention or danger.
-links is for whoever writes the script that keeps the labels up to date: example prints one for
-GitHub, and check reads what a script printed on stdin, says why each line that can't be used can't
-be, and exits 1 if there is one. It looks only at an id's form, not at whether a link has it.
+links check is for whoever writes a plugin's script that keeps the labels up to date: it reads what the
+script printed on stdin, says why each line that can't be used can't be, and exits 1 if there is one.
+It looks at the number and length of labels, the name and the tone, but not at whether a link has
+that id.
 wait exits 0 once the task is done, 1 if it is cancelled, or open with the last agent on it closed
 or failed to start, and 5 if the timeout runs out, as agents wait.";
 

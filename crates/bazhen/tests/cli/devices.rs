@@ -2,7 +2,7 @@
 //! again from this shell, the devices paired with the daemon, paired, listed and revoked,
 //! and the approver switched off.
 
-use bazhen::bazhen_protocol::{daemon, notices, programs};
+use bazhen::bazhen_protocol::{approver, daemon, notices};
 use serde_json::{Value, json};
 
 use crate::support::fixtures::{AGENT, OTHER};
@@ -214,7 +214,7 @@ fn approver_off_switches_it_off_and_there_is_no_verb_to_switch_it_on() -> Res<()
     let s = Scene::new()?;
     let route = "POST /v1/approver";
     s.daemon
-        .answer::<programs::SwitchApproverResponse>(route, json!({}))?;
+        .answer::<approver::SwitchApproverResponse>(route, json!({}))?;
     let on = s.bazhen(&["approver", "on"])?;
     assert_eq!(
         (on.code, on.stderr.as_str(), s.daemon.calls(route).len()),
@@ -251,18 +251,17 @@ fn config_apply_says_what_counts_now_and_what_waits_or_what_is_wrong() -> Res<()
         stdout: stdout.to_owned(),
         stderr: String::new(),
     };
-    let program = "a program runs as you last confirmed it until you confirm the change or press Stop in Settings\n";
     let launcher = "a launcher that changed starts nothing until you start it yourself\n";
     let waiting = "until that restart, such a launcher runs its old command, or nothing if it is new or its tool changed\n";
     assert_eq!(
         apply(
-            &["memory.remind_at", "programs.notify"],
+            &["memory.remind_at", "plugins.tickets"],
             &["daemon.port", "launchers.gate"],
             &[]
         )?,
         done(&format!(
-            "counts now: memory.remind_at, programs.notify\n\
-             counts after `bazhen stop`, then `bazhen start`: daemon.port, launchers.gate\n{program}{waiting}"
+            "counts now: memory.remind_at, plugins.tickets\n\
+             counts after `bazhen stop`, then `bazhen start`: daemon.port, launchers.gate\n{waiting}"
         ))
     );
     assert_eq!(

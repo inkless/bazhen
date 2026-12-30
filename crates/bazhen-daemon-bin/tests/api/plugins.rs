@@ -6,12 +6,13 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 use std::time::Duration;
 
+use bazhen_protocol::agents::StateSnapshot;
+use bazhen_protocol::notices::NoticeState;
 use bazhen_protocol::plugins::{ConfirmPluginRequest, PluginOffer};
 use bazhen_protocol::views::{PluginRow, PluginState, PluginsView, ViewResponse};
 use serde::Serialize;
 use serde_json::json;
 
-use crate::programs;
 use crate::support::{Daemon, Reply, Res, UP, wait_within};
 
 const ABOUT: &str = "api = \"0.1\"\ntitle = \"Tickets\"\n[links]\nrun = \"links.sh\"\n\
@@ -320,13 +321,11 @@ fn a_task_s_link_shows_what_a_confirmed_plugin_says_and_not_what_its_folder_came
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn a_confirmed_plugin_gets_the_alert_in_two_lines_notify_doesnt_and_a_reload_alerts_nobody_twice()
+fn a_confirmed_plugin_gets_the_alert_in_two_lines_a_later_one_doesnt_and_a_reload_tells_nobody_twice()
 -> Res<()> {
     bazhen_test_signal::require_sandbox()?;
     let mut daemon = Daemon::unstarted()?;
     let keeps = |name: &str| format!("#!/bin/sh\ncat >> \"$HOME/given-{name}\"\n");
-    daemon.write_config(programs::CONFIG)?;
-    programs::write(&daemon, &keeps("notify"))?;
     // The first by name of all, but it has no `[alerts]`.
     let links = daemon.home.join("config/plugins/links");
     plugin(&links, ABOUT)?;
@@ -336,8 +335,7 @@ fn a_confirmed_plugin_gets_the_alert_in_two_lines_notify_doesnt_and_a_reload_ale
     }
     daemon.restart()?;
     let phone = daemon.pair_browser("Phone", &daemon.url())?;
-    let digest = programs::offer(&daemon, &phone)?.digest;
-    let mut confirmed = vec![programs::confirm(&daemon, &phone, &digest)?];
+    let mut confirmed = Vec::new();
     for name in ["tickets", "phone", "links"] {
         let path = |verb: &str| format!("{name}/{verb}");
         let offer = ask_of(&daemon, &phone, "GET", &path("offer"), None::<&()>)?;
@@ -347,26 +345,104 @@ fn a_confirmed_plugin_gets_the_alert_in_two_lines_notify_doesnt_and_a_reload_ale
         let reply = ask_of(&daemon, &phone, "POST", &path("confirm"), Some(&body))?;
         confirmed.push(reply.status);
     }
-    assert_eq!(confirmed, [204; 4]);
+    assert_eq!(confirmed, [204; 3]);
 
     daemon.make_work_project("lark")?;
     let (agent, _terminal) = daemon.program(&["sh", "-c", "exec sleep 600"])?;
     let raised = daemon.as_agent(&agent, &["inbox", "escalate", "Is s3cret right?"])?;
     assert_eq!(raised.code, Some(0), "{}", raised.out());
     let given = || {
-        ["links", "notify", "phone", "tickets"].map(|name| {
+        ["links", "phone", "tickets"].map(|name| {
             let file = daemon.home.join(format!("given-{name}"));
             fs::read_to_string(file).unwrap_or_default()
         })
     };
-    wait_within("the alert", programs::ALERTED, || {
-        Ok(given()[2].lines().count() >= 2)
+    // Past the seconds a daemon that starts holds its first alert back.
+    wait_within("the alert", Duration::from_secs(30), || {
+        Ok(given()[1].lines().count() >= 2)
     })?;
-    let once = ["", "", "lark\nThe agent needs you\n", ""];
+    let once = ["", "lark\nThe agent needs you\n", ""];
     assert_eq!(given(), once);
     assert_eq!(reload(&daemon, &phone)?, 200);
     // Past the seconds one that starts anew would hold it back.
     std::thread::sleep(Duration::from_secs(12));
     assert_eq!(given(), once);
+    Ok(())
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_phone_is_told_of_a_confirmation_alone_and_dismisses_it_but_only_the_owner_opens_it_again()
+-> Res<()> {
+    bazhen_test_signal::require_sandbox()?;
+    let mut daemon = Daemon::unstarted()?;
+    write(&daemon, "tickets", SEND)?;
+    daemon.restart()?;
+    let phone = daemon.pair_browser("Phone", &daemon.url())?;
+    confirm(&daemon, &phone, &offer(&daemon, &phone)?.fingerprint)?;
+    let url = daemon.url();
+    let headers = [("Origin", url.as_str()), ("authorization", phone.as_str())];
+    let seen = || -> Res<Vec<(String, String, NoticeState)>> {
+        let state: StateSnapshot = daemon
+            .browser("GET", "/v1/state", &headers, None::<&()>)?
+            .json()?;
+        let notices = state.notices.into_iter();
+        Ok(notices
+            .map(|notice| (notice.kind, notice.id.to_string(), notice.state))
+            .collect())
+    };
+    let before = seen()?;
+    let told: Vec<_> = before
+        .iter()
+        .map(|(kind, _, state)| (kind, state))
+        .collect();
+    assert_eq!(told, [(&"plugin_confirmed".to_owned(), &NoticeState::Open)]);
+    let (kind, id, _) = before.first().ok_or("no notice")?;
+    let key = |key: &str| json!({ "idempotencyKey": key });
+    let dismiss = format!("/v1/notices/{id}/dismiss");
+    let dismissed = daemon.browser("POST", &dismiss, &headers, Some(&key("d")))?;
+    let closed = seen()?;
+    let reopen = format!("/v1/needs/{id}/reopen");
+    let by_phone = daemon.browser("POST", &reopen, &headers, Some(&key("r1")))?;
+    let as_agent = [("bazhen-agent-id", "agent_x")];
+    let by_agent = daemon.call_with("POST", &reopen, &as_agent, Some(&key("r2")))?;
+    let by_owner = daemon.call("POST", &reopen, Some(&key("r3")))?;
+    assert_eq!(
+        [&dismissed, &by_phone, &by_agent, &by_owner].map(|reply| reply.status),
+        [200, 409, 403, 200]
+    );
+    assert_eq!(
+        (closed, seen()?),
+        (
+            vec![(kind.clone(), id.clone(), NoticeState::Closed)],
+            before.clone()
+        )
+    );
+    Ok(())
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_daemon_whose_config_has_programs_starts_and_says_that_plugins_took_their_place() -> Res<()> {
+    bazhen_test_signal::require_sandbox()?;
+    let full = "[programs.notify]\nfile = \"~/alert.sh\"\ntime_limit_seconds = 20\n\
+                [programs.links]\nfile = \"~/links.sh\"\n";
+    for programs in [full, "[programs]\nnotify = 7\n\"No Good\" = []\n"] {
+        let mut daemon = Daemon::unstarted()?;
+        daemon.write_config(programs)?;
+        daemon.restart()?;
+        let mut problems = Vec::new();
+        wait_within("what is wrong with the plugins", UP, || {
+            problems = view(&daemon)?.fields.problems;
+            Ok(!problems.is_empty())
+        })?;
+        let says = "[programs] in config.toml: it does nothing now: plugins took its place, for \
+                    alerts and for labels on links. Delete these lines.";
+        assert_eq!(problems, [says], "{programs}");
+        assert_eq!(daemon.log().matches(says).count(), 1, "{programs}");
+        let checked = daemon.bazhen(&["config", "check"])?;
+        let line = "programs: it does nothing now";
+        assert_eq!(checked.out().matches(line).count(), 1, "{}", checked.out());
+    }
     Ok(())
 }

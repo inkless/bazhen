@@ -2,7 +2,6 @@ import "./links.css";
 import { Icon } from "@bazhen/web-ui/Icon.tsx";
 import type { IconName } from "@bazhen/web-ui/icons.generated.tsx";
 import { pluginWaits, usePlugins } from "../subjects/plugins.ts";
-import { usePrograms, waits } from "../subjects/programs.ts";
 import { RouteLink, useRoute } from "./router.tsx";
 import type { Route } from "./routes.ts";
 
@@ -25,23 +24,20 @@ export const IconLink = ({ to, name, icon, waiting, isWithin = false }: IconLink
   </RouteLink>
 );
 
-/** The way to Settings, marked while a program or a plugin waits there to be confirmed. */
+/** The way to Settings, marked while a plugin waits there to be confirmed. */
 export function SettingsLink() {
-  const programs = usePrograms();
   const plugins = usePlugins();
   const route = useRoute();
   const isWithin =
     route?.name === "settings" || route?.name === "presets" || route?.name === "spending";
-  const program = programs.status !== "loading" && programs.data?.programs.some(waits) === true;
-  const plugin = plugins.status !== "loading" && plugins.data?.plugins.some(pluginWaits) === true;
-  const what = plugin ? "plugin" : "program";
+  const waits = plugins.status !== "loading" && plugins.data?.plugins.some(pluginWaits) === true;
   return (
     <IconLink
       to={{ name: "settings" }}
       name="Settings"
       icon="settings"
       isWithin={isWithin}
-      waiting={program || plugin ? `a ${what} waits to be confirmed` : undefined}
+      waiting={waits ? "a plugin waits to be confirmed" : undefined}
     />
   );
 }

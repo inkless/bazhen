@@ -4,8 +4,8 @@
 
 use std::path::{Path, PathBuf};
 
+use bazhen_protocol::approver::TryApproverResponse;
 use bazhen_protocol::names::{LauncherName, ModelName};
-use bazhen_protocol::programs::TryProgramResponse;
 use bazhen_store::AttentionView;
 
 use super::*;
@@ -805,6 +805,25 @@ fn shows_the_rules_it_answers_by_and_what_is_wrong_with_the_user_s() {
     );
 }
 
+#[test]
+fn says_where_the_user_s_rules_go_under_their_home() {
+    let mut f = fixture();
+    let file = |f: &Fixture| {
+        let reader = f.shared.store.reader().unwrap();
+        let inputs = crate::views::Inputs::of(&f.shared);
+        let owner = bazhen_store::ViewerClass::Owner;
+        let args = serde_json::Map::new();
+        let view = crate::views::needs_you(reader.reads(), &inputs, &args, owner).unwrap();
+        serde_json::to_value(&view).unwrap()["fields"]["approverFile"].clone()
+    };
+    let bare = file(&f);
+    runtime().block_on(f.own(None, Setup::default()));
+    assert_eq!(
+        [bare, file(&f)],
+        [Value::Null, json!("~/prompts/approver.md")]
+    );
+}
+
 /// Tries it on a sample that changes nothing.
 #[test]
 fn tries_claude_code_whether_it_is_on_or_off_and_says_how_it_failed() {
@@ -838,7 +857,7 @@ fn tries_claude_code_whether_it_is_on_or_off_and_says_how_it_failed() {
     assert_eq!(failed.exit_code, None);
 }
 
-async fn tried(f: &Fixture) -> TryProgramResponse {
+async fn tried(f: &Fixture) -> TryApproverResponse {
     crate::approver::tried(f.shared.own.as_ref().unwrap(), &f.shared.store).await
 }
 
