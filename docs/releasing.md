@@ -12,7 +12,7 @@ Between releases main carries the number to come with `-dev`, as `0.2.0-dev`. A 
 release's:
 
 ```sh
-make release-version VERSION=0.2.0    # or 0.2.0-beta.1
+make release-version ARGS=0.2.0    # or 0.2.0-beta.1
 ```
 
 This writes the number everywhere it stands. Beside it, write `release/notes/0.2.0.md`. Its first list is
@@ -54,7 +54,7 @@ from then on it is marked as a pre-release, and no Bazhen tells of it.
 
 To see that a file is from here: `gh attestation verify <file> --repo inkless/bazhen`.
 
-Afterwards a pull request sets the next number: `make release-version VERSION=0.2.1-dev`.
+Afterwards a pull request sets the next number: `make release-version ARGS=0.2.1-dev`.
 
 ## When it stops
 

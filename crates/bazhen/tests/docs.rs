@@ -11,7 +11,13 @@ use std::process::Command;
 type Result<T, E = Box<dyn Error>> = std::result::Result<T, E>;
 
 /// The pages for whoever builds Bazhen, and the index GitHub shows.
-const NOT_FOR_USERS: [&str; 4] = ["CONTRIBUTING", "README", "app-architecture", "holder"];
+const NOT_FOR_USERS: [&str; 5] = [
+    "CONTRIBUTING",
+    "README",
+    "app-architecture",
+    "holder",
+    "releasing",
+];
 
 /// The commands no page names, each with why.
 const NOT_IN_A_PAGE: [(&str, &str); 6] = [

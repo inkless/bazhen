@@ -11,7 +11,8 @@ name: Release
 on:
   workflow_dispatch:
   push:
-    tags: ["v*"]
+    # A version. The environment lets any tag with a v on.
+    tags: ["v[0-9]*"]
   pull_request:
     paths:
       - ".github/workflows/release.yml"

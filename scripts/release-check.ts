@@ -49,7 +49,7 @@ export interface Facts {
 export function fileFailures(root: string): string[] {
   const version = versionIn(root);
   if (!isReleased(version)) {
-    return [`This is ${version}, a version between releases: make release-version VERSION=…`];
+    return [`This is ${version}, a version between releases: make release-version ARGS=…`];
   }
   const notes = notesFile(version);
   if (!existsSync(join(root, notes))) return [`${notes}, what is new in it, isn't there.`];

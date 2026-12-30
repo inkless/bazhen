@@ -1,4 +1,4 @@
-// `make release-version VERSION=<version>`: writes Bazhen's version everywhere it stands: 0.2.0 or
+// `make release-version ARGS=<version>`: writes Bazhen's version everywhere it stands: 0.2.0 or
 // 0.2.0-beta.1 for a release, 0.2.1-dev for main between two.
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -61,7 +61,7 @@ export function versionIn(root: string): string {
   const [first, ...others] = new Set(said.map(([, version]) => version));
   if (first !== undefined && others.length === 0) return first;
   const each = said.map(([file, version]) => `${file} says ${version}`);
-  throw new Error(`${each.join(", ")}. Give them one: make release-version VERSION=<version>.`);
+  throw new Error(`${each.join(", ")}. Give them one: make release-version ARGS=<version>.`);
 }
 
 /** Writes `version` in every file of the checkout `root` it stands in, and names them. */
@@ -79,7 +79,7 @@ export function setVersion(root: string, version: string): string[] {
 if (isMain(import.meta)) {
   const [version, ...more] = process.argv.slice(2);
   if (version === undefined || version === "" || more.length > 0) {
-    console.error("usage: make release-version VERSION=<version>");
+    console.error("usage: make release-version ARGS=<version>");
     process.exit(2);
   }
   const files = setVersion(fileURLToPath(new URL("..", import.meta.url)), version);

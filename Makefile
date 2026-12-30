@@ -422,8 +422,8 @@ build-daemon-packed: ## The Rust daemon's release build with the web app in it, 
 	exec scripts/build-daemon-packed.sh $(value ARGS)
 
 .PHONY: release-version
-release-version: ## Write Bazhen's version everywhere it stands: VERSION=0.2.0, 0.2.0-beta.1 or 0.2.1-dev
-	exec node scripts/release-version.ts "$(VERSION)"
+release-version: ## Write Bazhen's version everywhere it stands: ARGS=0.2.0, 0.2.0-beta.1 or 0.2.1-dev
+	exec node scripts/release-version.ts $(value ARGS)
 
 # What people, Homebrew, npm and Cargo install from. Its programs take minutes to build, so only a
 # release makes one. For Linux it is built on Ubuntu 22.04.
