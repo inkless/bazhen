@@ -17,6 +17,7 @@ beforeEach(() => {
   root = createRoot(element);
 });
 afterEach(() => {
+  vi.restoreAllMocks();
   act(() => root.unmount());
   element.remove();
 });
@@ -138,6 +139,20 @@ describe("the answers' sheet over a page", () => {
     expect(drag(sheet(), [40, 5], [40, -300]).taken).toEqual([false, false]);
     expect(drag(element.querySelector("textarea"), [0, -300]).taken).toEqual([false]);
     expect(height()).toBe("low");
+  });
+
+  it("lets go of its field as a finger brings it down to half, so that the next tap there has it full again", async () => {
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(200);
+    drawn();
+    const field = element.querySelector("textarea");
+    const tap = () => act(async () => field?.focus());
+    await press(".answers-low button");
+    await tap();
+    const seen = [height()];
+    drag(sheet(), [0, 420], [0, 424]);
+    seen.push(height());
+    await tap();
+    expect([...seen, height()]).toEqual(["full", "half", "full"]);
   });
 
   it("takes the keys only of what of it is seen", async () => {

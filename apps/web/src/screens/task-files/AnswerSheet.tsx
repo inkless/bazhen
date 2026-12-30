@@ -84,7 +84,11 @@ export function AnswerSheet({
     return () => observer.disconnect();
   }, [room]);
   const goTo = (to: Height) => {
-    if (to !== "full" && list.current !== null) list.current.scrollTop = 0;
+    if (to !== "full" && list.current !== null) {
+      list.current.scrollTop = 0;
+      // Its keyboard goes with it, and the next tap on it brings both back.
+      list.current.querySelector<HTMLElement>("textarea:focus")?.blur();
+    }
     setHeight(to);
   };
   const [had, setHad] = useState(hand);
