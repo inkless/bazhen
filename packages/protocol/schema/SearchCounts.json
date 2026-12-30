@@ -8,25 +8,7 @@
       "minimum": 0,
       "type": "integer"
     },
-    "fileName": {
-      "format": "uint64",
-      "maximum": 9007199254740991,
-      "minimum": 0,
-      "type": "integer"
-    },
     "heading": {
-      "format": "uint64",
-      "maximum": 9007199254740991,
-      "minimum": 0,
-      "type": "integer"
-    },
-    "name": {
-      "format": "uint64",
-      "maximum": 9007199254740991,
-      "minimum": 0,
-      "type": "integer"
-    },
-    "number": {
       "format": "uint64",
       "maximum": 9007199254740991,
       "minimum": 0,
@@ -40,12 +22,9 @@
     }
   },
   "required": [
-    "number",
-    "name",
     "heading",
     "text",
-    "apart",
-    "fileName"
+    "apart"
   ],
   "type": "object"
 }

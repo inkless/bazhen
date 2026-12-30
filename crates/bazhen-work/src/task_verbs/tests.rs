@@ -29,6 +29,7 @@ mod projects;
 mod reopen;
 mod routes;
 mod search;
+mod search_names;
 mod set;
 mod short_ids;
 mod spending;

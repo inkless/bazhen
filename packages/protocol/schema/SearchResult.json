@@ -96,10 +96,7 @@
               ]
             },
             "line": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             },
             "under": {
               "type": [
@@ -120,12 +117,6 @@
         }
       ]
     },
-    "named": {
-      "format": "uint64",
-      "maximum": 9007199254740991,
-      "minimum": 0,
-      "type": "integer"
-    },
     "pages": {
       "format": "uint64",
       "maximum": 9007199254740991,
@@ -134,12 +125,9 @@
     },
     "part": {
       "enum": [
-        "number",
-        "name",
         "heading",
         "text",
-        "apart",
-        "fileName"
+        "apart"
       ],
       "type": "string"
     },
@@ -207,7 +195,6 @@
     "hit",
     "places",
     "pages",
-    "named",
     "files",
     "fileCount"
   ],

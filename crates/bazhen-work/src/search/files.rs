@@ -7,38 +7,53 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use bazhen_daemon::layer::{FileReader, Folders, Words};
+use bazhen_daemon::layer::{Extent, FileReader, Folders, Words};
 use bazhen_protocol::folders::FolderFile;
 use bazhen_protocol::ids::kind;
 use bazhen_protocol::short_ids::{Named, ShortId};
 use bazhen_work_config::Snapshot;
 
+use super::names;
 use super::page::Form;
-use super::place::{Fit, Written, plain};
+use super::place::plain;
 use super::rank::{Place, Seen, seen};
 use super::store::{Known, Task};
-use super::words::{folded, shortened, start};
+use super::words::{folded, shortened};
 use super::{
-    Bounds, FileKind, SEARCH_FILES_SHOWN, SEARCH_LINE_MAX_CHARS, SEARCH_PAGE, Search, SearchCounts,
-    SearchElsewhere, SearchFile, SearchHit, SearchPart, SearchResult, SearchTask, Wanted,
+    After, Bounds, FileKind, SEARCH_FILES_SHOWN, SEARCH_LINE_MAX_CHARS, SEARCH_PAGE, Search,
+    SearchCounts, SearchElsewhere, SearchFile, SearchHit, SearchPart, SearchResult, Wanted,
 };
 use crate::notebook::{TOLD, below_project, in_task, whole};
+use crate::notebook_file::Projects;
 
 /// A task or a folder, with the files of it that are looked in.
-struct Thing {
-    task: Option<Task>,
-    project: Option<String>,
+pub(super) struct Thing {
+    pub task: Option<Task>,
+    pub project: Option<String>,
     below: String,
     /// The path of its folder in the notebook; empty for a task with none.
-    dir: PathBuf,
-    files: Vec<Listed>,
+    pub dir: PathBuf,
+    pub files: Vec<Listed>,
 }
 
-struct Listed {
-    file: FolderFile,
+pub(super) struct Listed {
+    pub file: FolderFile,
     /// Its path in the notebook.
-    at: PathBuf,
-    form: Form,
+    pub at: PathBuf,
+    pub form: Form,
+}
+
+impl Listed {
+    /// As an answer has it, calling itself what it `says`.
+    pub(super) fn shown(&self, says: Option<String>) -> SearchFile {
+        SearchFile {
+            path: self.file.path.clone(),
+            address: self.file.address.clone(),
+            modified_at: self.file.modified_at.clone(),
+            kept: self.file.kept,
+            says,
+        }
+    }
 }
 
 /// What is read for the words: a task's brief, or a file, each by its place in the lists.
@@ -66,25 +81,13 @@ struct Sight {
 struct Found {
     place: Place,
     thing: usize,
-    hit: Option<(Spot, Option<Seen>)>,
+    hit: Option<(Spot, Seen)>,
     places: u64,
     pages: u64,
-    named: u64,
-}
-
-/// A thing found by what it is called or where it is.
-struct Called {
-    place: Place,
-    /// The file it was found by, which a page that has the words isn't shown in place of where it
-    /// `is_meant`.
-    file: Option<usize>,
-    is_meant: bool,
-    /// How many files fit as that one does.
-    named: u64,
 }
 
 impl FileKind {
-    fn has(self, form: Form) -> bool {
+    pub(super) fn has(self, form: Form) -> bool {
         self == match form {
             Form::Web => Self::Web,
             Form::Picture => Self::Picture,
@@ -107,18 +110,31 @@ pub(super) fn found(
     bounds: Bounds,
     goes_on: &(dyn Fn() -> bool + Sync),
 ) -> std::io::Result<Search> {
-    let listed = folders.everything_within(
-        bounds.listed,
-        |dir| whole(now, &known.set, dir),
-        &TOLD,
-        goes_on,
-    )?;
-    let mut out_of_time = listed.more && !goes_on();
+    // With nothing typed it is a list of what is new, for which one of a folder's files is enough.
+    let extent = if wanted.words.words.is_empty() {
+        Extent::of(bounds.listed)
+    } else {
+        Extent::whole(bounds.listed)
+    };
+    let listed =
+        folders.everything_within(extent, |dir| whole(now, &known.set, dir), &TOLD, goes_on)?;
     let more = listed.more || listed.folders.iter().any(|(_, files)| files.more);
-    let mut things = things(listed.folders, known);
+    let mut out_of_time = more && !goes_on();
+    let Known {
+        tasks, projects, ..
+    } = known;
+    let mut things = things(listed.folders, tasks, &projects);
+    let Called {
+        mut names,
+        likes,
+        is_cut,
+    } = called(&things, &projects, wanted, goes_on);
+    out_of_time |= is_cut;
     things.retain_mut(|thing| thing.narrow(wanted));
     let reader = folders.reader()?;
-    let (mut found, left_out) = if wanted.words.words.is_empty() {
+    let (mut found, left_out) = if wanted.is_of_names() {
+        (Vec::new(), 0)
+    } else if wanted.words.words.is_empty() {
         (all(&things, wanted), 0)
     } else {
         let looked = sights(&things, wanted, reader.as_ref(), bounds, goes_on);
@@ -126,31 +142,47 @@ pub(super) fn found(
         let left_out = looked.unread + looked.closed;
         (ranked(&things, wanted, looked.sights), left_out)
     };
+    // Out of time, it isn't known that nothing has the words.
+    let is_like = names.is_empty() && found.is_empty() && !out_of_time;
     found.sort_unstable_by(|a, b| a.place.cmp(&b.place));
-    let elsewhere = elsewhere(&things, wanted, &found);
+    // What is only like the words is no reason to look in another project for them.
+    let elsewhere = elsewhere(&things, wanted, &names, &found);
+    if is_like {
+        names = likes;
+    }
+    names.retain(|row| wanted.is_in(row.shown.project.as_deref()));
     found.retain(|found| {
-        things
-            .get(found.thing)
-            .is_some_and(|thing| thing.is_in(wanted))
+        let thing = things.get(found.thing);
+        thing.is_some_and(|thing| wanted.is_in(thing.project.as_deref()))
     });
+    let name_count = u64::try_from(names.len()).unwrap_or(u64::MAX);
+    if wanted.called.is_none() {
+        names::gather(&mut names);
+    }
     let mut counts = SearchCounts::default();
     for found in &found {
         *counts.of(found.place.part) += 1;
     }
-    if let Some(after) = &wanted.after {
-        found.retain(|found| found.place > *after);
-    }
-    let next = (found.len() > SEARCH_PAGE)
-        .then(|| found.get(SEARCH_PAGE - 1))
-        .flatten()
-        .map(|last| serde_json::to_string(&last.place))
-        .transpose()?;
-    found.truncate(SEARCH_PAGE);
-    let titles = titles(&things, wanted, &found, reader.as_ref(), bounds, goes_on);
+    let (after_name, after_text) = match &wanted.after {
+        Some(After::Name(rank)) => (Some(rank), None),
+        Some(After::Text(place)) => (None, Some(place)),
+        None => (None, None),
+    };
+    let names_next = if after_text.is_some() {
+        names.clear();
+        None
+    } else {
+        page_of(&mut names, |row| &row.rank, after_name, After::Name)?
+    };
+    let next = page_of(&mut found, |found| &found.place, after_text, After::Text)?;
+    let titles = titles(&things, &found, reader.as_ref(), bounds, goes_on);
     let results = (found.into_iter())
         .filter_map(|found| Some(shown(things.get(found.thing)?, found, wanted, &titles)))
         .collect();
     Ok(Search {
+        names: names.into_iter().map(|row| row.shown).collect(),
+        name_count,
+        names_next,
         results,
         counts,
         elsewhere,
@@ -161,27 +193,77 @@ pub(super) fn found(
     })
 }
 
+#[derive(Default)]
+struct Called {
+    names: Vec<names::Row>,
+    /// What is called much like it, where nothing is called so.
+    likes: Vec<names::Row>,
+    /// Whether it was told to stop before it had asked of every name.
+    is_cut: bool,
+}
+
+/// What is called as `wanted` says, of as many names as are come to while `goes_on`.
+fn called(
+    things: &[Thing],
+    projects: &Projects,
+    wanted: &Wanted,
+    goes_on: &dyn Fn() -> bool,
+) -> Called {
+    if wanted.words.words.is_empty() {
+        return Called::default();
+    }
+    let (names, is_cut) = names::rows(things, projects, wanted, false, goes_on);
+    if is_cut || !names.is_empty() {
+        return Called {
+            names,
+            is_cut,
+            ..Called::default()
+        };
+    }
+    let (likes, is_cut) = names::rows(things, projects, wanted, true, goes_on);
+    Called {
+        names,
+        likes,
+        is_cut,
+    }
+}
+
+/// Leaves in `all`, which are in the order of their `place`s, one page of those `after` that one, and
+/// answers from where the next goes on, as `next` writes it.
+fn page_of<T, P: Ord + Clone>(
+    all: &mut Vec<T>,
+    place: impl Fn(&T) -> &P,
+    after: Option<&P>,
+    next: impl Fn(P) -> After,
+) -> std::io::Result<Option<String>> {
+    if let Some(after) = after {
+        all.retain(|one| place(one) > after);
+    }
+    let last = (all.len() > SEARCH_PAGE)
+        .then(|| all.get(SEARCH_PAGE - 1))
+        .flatten()
+        .map(|last| serde_json::to_string(&next(place(last).clone())))
+        .transpose()?;
+    all.truncate(SEARCH_PAGE);
+    Ok(last)
+}
+
 impl SearchCounts {
     const fn of(&mut self, part: SearchPart) -> &mut u64 {
         match part {
-            SearchPart::Number => &mut self.number,
-            SearchPart::Name => &mut self.name,
             SearchPart::Heading => &mut self.heading,
             SearchPart::Text => &mut self.text,
             SearchPart::Apart => &mut self.apart,
-            SearchPart::FileName => &mut self.file_name,
         }
     }
 }
 
 /// Each task and each folder of none, those with files first, in the order the folders were listed.
-fn things(
+pub(super) fn things(
     folders: Vec<(PathBuf, bazhen_protocol::folders::FolderFiles)>,
-    known: Known,
+    tasks: Vec<Task>,
+    projects: &Projects,
 ) -> Vec<Thing> {
-    let Known {
-        tasks, projects, ..
-    } = known;
     let mut by_name: HashMap<String, usize> = HashMap::new();
     for (at, task) in tasks.iter().enumerate() {
         by_name.insert(Named::<kind::Task>::Long(task.id.clone()).to_string(), at);
@@ -255,17 +337,9 @@ impl Thing {
         !self.files.is_empty() || (self.task.is_some() && !narrows)
     }
 
-    /// Whether it is in the project wanted.
-    fn is_in(&self, wanted: &Wanted) -> bool {
-        wanted.project.as_deref().is_none_or(|wanted| {
-            let own = self.project.as_deref().unwrap_or_default();
-            crate::store::projects::name_key(own) == crate::store::projects::name_key(wanted)
-        })
-    }
-
     /// What it is called, for the words to be found in: the task's number and title, or the folder's
     /// path in its project, whose own folder goes by the project's name.
-    fn name(&self) -> String {
+    pub(super) fn name(&self) -> String {
         if let Some(task) = &self.task {
             return task_name(task.short_id.as_ref(), &task.title);
         }
@@ -278,7 +352,7 @@ impl Thing {
     }
 
     /// Whether `find`, folded, is its task's number or id.
-    fn is_numbered(&self, find: &str) -> bool {
+    pub(super) fn is_numbered(&self, find: &str) -> bool {
         self.task.as_ref().is_some_and(|task| {
             let short = task.short_id.as_ref();
             task.id.as_str() == find
@@ -292,72 +366,20 @@ impl Thing {
     }
 
     /// The places of the folder at `dir`, one of its: its path in the notebook, and for a task also the
-    /// one it would have by its short id, by which it may not be called on the disk.
-    fn places(&self, dir: &str) -> Vec<String> {
-        let short = self.task.as_ref().and_then(|task| task.short_id.as_ref());
-        let named = short.map(|short| format!("tasks/{short}"));
-        let named = named.filter(|named| !dir.ends_with(named.as_str()));
-        [dir.to_owned()].into_iter().chain(named).collect()
+    /// one it would have by its short id.
+    pub(super) fn places(&self, dir: &str) -> Vec<String> {
+        [dir.to_owned()]
+            .into_iter()
+            .chain(self.named_place(dir))
+            .collect()
     }
 
-    /// What it is by the place `written`: the file that is there, the best fit and then the newest, or
-    /// it itself where that is its folder.
-    fn at_place(&self, wanted: &Wanted, written: &Written) -> Option<Called> {
-        // A task's files may be in two folders.
-        let mut below = HashMap::new();
-        let mut fits = Vec::new();
-        for (at, listed) in self.files.iter().enumerate() {
-            let whole = listed.at.to_string_lossy();
-            let dir = whole.strip_suffix(listed.file.path.as_str())?.to_owned();
-            let ways = below
-                .entry(dir)
-                .or_insert_with_key(|dir| written.below(&self.places(dir.trim_end_matches('/'))));
-            if let Some(fit) = ways.fit(&listed.file.path) {
-                fits.push((fit, Reverse(&listed.file.modified_at), at));
-            }
-        }
-        let place = |behind, spot| Place {
-            part: SearchPart::Number,
-            behind,
-            at: self.at(wanted, spot),
-            key: self.key(),
-        };
-        let Some((fit, _, file)) = fits.iter().min() else {
-            let is_it = written.is_folder(&self.places(&self.dir.to_string_lossy()));
-            return is_it.then(|| Called {
-                place: place(0, None),
-                file: None,
-                is_meant: false,
-                named: 0,
-            });
-        };
-        let named = if *fit == Fit::Whole { 1 } else { fits.len() };
-        Some(Called {
-            place: place(*fit as u8, Some(Spot::File(*file))),
-            file: Some(*file),
-            is_meant: true,
-            named: u64::try_from(named).unwrap_or(u64::MAX),
-        })
-    }
-
-    /// The files whose paths have all of `words`, the newest first.
-    fn named(&self, words: &[&str]) -> Vec<usize> {
-        let files = self.files.iter().enumerate().filter(|(_, listed)| {
-            let path = folded(&listed.file.path);
-            words.iter().all(|word| start(&path, word).is_some())
-        });
-        let mut files: Vec<_> = files.collect();
-        files.sort_by_key(|(_, listed)| Reverse(&listed.file.modified_at));
-        files.into_iter().map(|(at, _)| at).collect()
-    }
-
-    /// Whether `word`, folded, is the end of the path of its file at `file`, from a name's start on.
-    fn ends_in(&self, file: usize, word: &str) -> bool {
-        self.files.get(file).is_some_and(|listed| {
-            let path = folded(&listed.file.path);
-            let before = path.strip_suffix(word);
-            before.is_some_and(|before| before.is_empty() || before.ends_with('/'))
-        })
+    /// The place its folder at `dir` would have by its task's short id, should it not have that on the
+    /// disk.
+    pub(super) fn named_place(&self, dir: &str) -> Option<String> {
+        let short = self.task.as_ref()?.short_id.as_ref()?;
+        let named = format!("tasks/{short}");
+        (!dir.ends_with(&named)).then_some(named)
     }
 
     fn key(&self) -> String {
@@ -395,7 +417,7 @@ fn all(things: &[Thing], wanted: &Wanted) -> Vec<Found> {
         .map(|(at, thing)| Found {
             place: Place {
                 part: SearchPart::Text,
-                behind: 0,
+                apart: false,
                 at: thing.at(wanted, None),
                 key: thing.key(),
             },
@@ -403,7 +425,6 @@ fn all(things: &[Thing], wanted: &Wanted) -> Vec<Found> {
             hit: None,
             places: 0,
             pages: 0,
-            named: 0,
         })
         .collect()
 }
@@ -536,95 +557,45 @@ fn ranked(things: &[Thing], wanted: &Wanted, sights: Vec<Sight>) -> Vec<Found> {
 }
 
 fn ranked_one(at: usize, thing: &Thing, wanted: &Wanted, sights: Vec<Sight>) -> Option<Found> {
-    let words = &wanted.words;
-    let name = thing.name();
-    let missing = words.missing(&name);
-    let key = thing.key();
-    let place = |part, together: bool, spot| Place {
-        part,
-        behind: u8::from(!together),
-        at: thing.at(wanted, spot),
-        key: key.clone(),
-    };
     let places = sights.iter().map(|sight| sight.seen.places).sum();
     let pages = sights
         .iter()
         .filter(|sight| sight.spot != Spot::Brief)
         .count();
-    let best = sights
-        .into_iter()
-        .map(|sight| {
-            let place = place(sight.seen.part, sight.seen.together, Some(sight.spot));
-            (place, sight.spot, sight.seen)
-        })
-        .min_by(|(a, spot, _), (b, other, _)| a.cmp(b).then(spot.cmp(other)));
-    let itself = |part, together| Called {
-        place: place(part, together, None),
-        file: None,
-        is_meant: false,
-        named: 0,
-    };
-    let by_file = |part, files: &[usize], meant: Option<usize>| {
-        let file = meant.or_else(|| files.first().copied())?;
-        Some(Called {
-            place: place(part, false, Some(Spot::File(file))),
-            file: Some(file),
-            is_meant: meant.is_some(),
-            named: u64::try_from(files.len()).unwrap_or(u64::MAX),
-        })
-    };
-    let written = wanted.written.as_ref();
-    let called = if thing.is_numbered(&words.together) {
-        Some(itself(SearchPart::Number, true))
-    } else if let Some(there) = written.and_then(|it| thing.at_place(wanted, it)) {
-        Some(there)
-    } else if missing.is_empty() {
-        Some(itself(SearchPart::Name, words.together_in(&name)))
-    } else if missing.len() < words.words.len() {
-        let files = thing.named(&missing);
-        let meant = match missing.as_slice() {
-            [word] => files.iter().find(|file| thing.ends_in(**file, word)),
-            _ => None,
+    let key = thing.key();
+    let sights = sights.into_iter().map(|sight| {
+        let place = Place {
+            part: sight.seen.part,
+            apart: !sight.seen.together,
+            at: thing.at(wanted, Some(sight.spot)),
+            key: key.clone(),
         };
-        by_file(SearchPart::Name, &files, meant.copied())
-    } else {
-        None
-    };
-    let found = |place, hit, named| Found {
+        (place, sight.spot, sight.seen)
+    });
+    let (place, spot, seen) =
+        sights.min_by(|(a, spot, _), (b, other, _)| a.cmp(b).then(spot.cmp(other)))?;
+    Some(Found {
         place,
         thing: at,
-        hit,
+        hit: Some((spot, seen)),
         places,
         pages: u64::try_from(pages).unwrap_or(u64::MAX),
-        named,
-    };
-    let by_file_alone = |called: Called| {
-        let hit = called.file.map(|file| (Spot::File(file), None));
-        found(called.place, hit, called.named)
-    };
-    match (called, best) {
-        (Some(called), Some((_, spot, seen))) if !called.is_meant => {
-            Some(found(called.place, Some((spot, Some(seen))), 0))
-        }
-        (Some(called), _) => Some(by_file_alone(called)),
-        (None, Some((place, spot, seen))) => Some(found(place, Some((spot, Some(seen))), 0)),
-        (None, None) => {
-            let all: Vec<&str> = words.words.iter().map(String::as_str).collect();
-            by_file(SearchPart::FileName, &thing.named(&all), None).map(by_file_alone)
-        }
-    }
+    })
 }
 
 /// What each project but the one wanted has of what was found.
-fn elsewhere(things: &[Thing], wanted: &Wanted, found: &[Found]) -> Vec<SearchElsewhere> {
+fn elsewhere(
+    things: &[Thing],
+    wanted: &Wanted,
+    names: &[names::Row],
+    found: &[Found],
+) -> Vec<SearchElsewhere> {
+    let names = names.iter().map(|row| row.shown.project.as_deref());
+    let found = found.iter().filter_map(|found| things.get(found.thing));
     let mut counts: BTreeMap<Option<&str>, u64> = BTreeMap::new();
-    for found in found
-        .iter()
-        .filter(|it| it.place.part != SearchPart::FileName)
-    {
-        let thing = things.get(found.thing).filter(|thing| !thing.is_in(wanted));
-        if let Some(thing) = thing {
-            *counts.entry(thing.project.as_deref()).or_default() += 1;
+    for project in names.chain(found.map(|thing| thing.project.as_deref())) {
+        if !wanted.is_in(project) {
+            *counts.entry(project).or_default() += 1;
         }
     }
     let mut elsewhere: Vec<SearchElsewhere> = counts
@@ -646,16 +617,6 @@ fn newest(thing: &Thing) -> Vec<usize> {
     files
 }
 
-/// The files a result names that wasn't found in one: its newest where no words are asked for, and the
-/// one a folder of no task opens at.
-fn named(thing: &Thing, wanted: &Wanted) -> Vec<usize> {
-    let mut files = newest(thing);
-    if !wanted.words.words.is_empty() {
-        files.truncate(usize::from(thing.task.is_none()));
-    }
-    files
-}
-
 /// What a task is called, for the words to be found in: its number and title.
 fn task_name(short: Option<&ShortId>, title: &str) -> String {
     let short = short.map_or_default(ToString::to_string);
@@ -670,7 +631,6 @@ type Titles = HashMap<(usize, usize), String>;
 /// thing's.
 fn titles(
     things: &[Thing],
-    wanted: &Wanted,
     found: &[Found],
     reader: Option<&FileReader>,
     bounds: Bounds,
@@ -679,7 +639,7 @@ fn titles(
     let files = found.iter().flat_map(|found| {
         let named = match (&found.hit, things.get(found.thing)) {
             (Some((Spot::File(file), _)), _) => vec![*file],
-            (None, Some(thing)) => named(thing, wanted),
+            (None, Some(thing)) => newest(thing),
             _ => Vec::new(),
         };
         named.into_iter().map(|file| (found.thing, file))
@@ -774,39 +734,27 @@ pub(crate) fn says(
 
 fn shown(thing: &Thing, found: Found, wanted: &Wanted, titles: &Titles) -> SearchResult {
     let file = |file: usize| {
-        let listed = &thing.files.get(file)?.file;
-        Some(SearchFile {
-            path: listed.path.clone(),
-            address: listed.address.clone(),
-            modified_at: listed.modified_at.clone(),
-            kept: listed.kept,
-            says: titles.get(&(found.thing, file)).cloned(),
-        })
+        let says = titles.get(&(found.thing, file)).cloned();
+        Some(thing.files.get(file)?.shown(says))
     };
     let files = if found.hit.is_none() {
-        named(thing, wanted).into_iter().filter_map(file).collect()
+        newest(thing).into_iter().filter_map(file).collect()
     } else {
         Vec::new()
     };
     let hit = found.hit.map(|(spot, seen)| {
-        let (under, line) = seen.map_or((None, None), |seen| (seen.under, Some(seen.line)));
         let short = |text: String| shortened(&text, &wanted.words, SEARCH_LINE_MAX_CHARS);
         SearchHit {
             file: match spot {
                 Spot::Brief => None,
                 Spot::File(at) => file(at),
             },
-            under: under.map(short),
-            line: line.map(short),
+            under: seen.under.map(short),
+            line: short(seen.line),
         }
     });
     SearchResult {
-        task: thing.task.as_ref().map(|task| SearchTask {
-            id: task.id.clone(),
-            short_id: task.short_id.clone(),
-            title: task.title.clone(),
-            stands: task.stands,
-        }),
+        task: thing.task.as_ref().map(Task::shown),
         project: thing.project.clone(),
         below: thing.below.clone(),
         at: Some(found.place.at).filter(|at| !at.is_empty()),
@@ -814,7 +762,6 @@ fn shown(thing: &Thing, found: Found, wanted: &Wanted, titles: &Titles) -> Searc
         hit,
         places: found.places,
         pages: found.pages,
-        named: found.named,
         files,
         file_count: u64::try_from(thing.files.len()).unwrap_or(u64::MAX),
     }

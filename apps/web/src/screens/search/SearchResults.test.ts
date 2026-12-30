@@ -3,8 +3,19 @@ import { act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NOW } from "../../subjects/notebook.fixture.ts";
-import { answerOf, foundTask, lineIn, RELOAD } from "../../subjects/search.fixture.ts";
-import type { Fewer, Search, Searching, SearchPart, Sought } from "../../subjects/search.ts";
+import {
+  answerOf,
+  foundTask,
+  lineIn,
+  MAILBOX,
+  MERMAID,
+  namedFile,
+  namedFolder,
+  namedTask,
+  PLANS,
+  RELOAD,
+} from "../../subjects/search.fixture.ts";
+import type { Fewer, HeldSearch, Search, Searching, Sought } from "../../subjects/search.ts";
 import { button, isOff, press } from "../tasks/forms.fixture.ts";
 import { SearchResults, type SearchResultsProps } from "./SearchResults.tsx";
 
@@ -23,14 +34,14 @@ type Given = Partial<Searching> & {
   sought?: Sought;
   fewer?: readonly Fewer[];
   wider?: number;
-  unfolded?: readonly SearchPart[];
+  opened?: Partial<Pick<HeldSearch, "isAllNames" | "called">>;
 };
 
 const IN_LARKSPUR: Sought = { find: "reload button", project: "larkspur" };
 
 function open(
   found: Search,
-  { sought = IN_LARKSPUR, fewer, wider, unfolded = [], ...searching }: Given = {},
+  { sought = IN_LARKSPUR, fewer, wider, opened, ...searching }: Given = {},
 ) {
   const onSeek = vi.fn<SearchResultsProps["onSeek"]>();
   const element = document.createElement("div");
@@ -38,71 +49,213 @@ function open(
   const root = createRoot(element);
   roots.push(root);
   const drawn: Searching = {
-    held: { sought, found, at: NOW, turn: 0, unfolded, isReadOn: false },
+    held: {
+      sought,
+      found,
+      at: NOW,
+      turn: 0,
+      isReadOn: false,
+      isAllNames: false,
+      called: new Map(),
+      ...opened,
+    },
     isSearching: false,
     failure: null,
     again: vi.fn<() => void>(),
     readMore: undefined,
-    unfold: vi.fn<Searching["unfold"]>(),
+    moreNames: vi.fn<() => void>(),
+    moreCalled: vi.fn<(name: string) => void>(),
     ...searching,
   };
-  act(() =>
-    root.render(
-      createElement(SearchResults, {
-        searching: drawn,
-        fewer: fewer ?? null,
-        wider: wider ?? null,
-        now: NOW,
-        onSeek,
-      }),
-    ),
-  );
+  const draw = (now: Searching) =>
+    act(() =>
+      root.render(
+        createElement(SearchResults, {
+          searching: now,
+          fewer: fewer ?? null,
+          wider: wider ?? null,
+          now: NOW,
+          onSeek,
+        }),
+      ),
+    );
+  draw(drawn);
+  /** Draws it again with more of the names. */
+  const redraw = (more: Given["opened"]) =>
+    draw({ ...drawn, held: drawn.held && { ...drawn.held, ...more } });
   const texts = (selector: string) =>
     [...element.querySelectorAll(selector)].map((e) => e.textContent);
-  return { element, texts, onSeek, said: () => texts(".search-results > p:not([aria-live])") };
+  return {
+    element,
+    redraw,
+    texts,
+    onSeek,
+    said: () => texts(".search-results > p:not([aria-live])"),
+  };
 }
 
+/** Where the name with the focus is. */
+const at = () => document.activeElement?.closest("li")?.querySelector(".search-where")?.textContent;
+
 const sizes = (count: number) =>
-  answerOf(Array.from({ length: count }, (_, n) => foundTask(n + 1, "A size", "name")));
+  answerOf(Array.from({ length: count }, (_, n) => foundTask(n + 1, "A size")));
 
 describe("SearchResults", () => {
-  it("puts each result under the place its words were found, the best first", async () => {
-    const unfold = vi.fn<Searching["unfold"]>();
-    const { element, texts } = open(answerOf(RELOAD), { unfold });
+  it("puts what is called so over what says so, each a list of its own", () => {
+    const { element, texts, said } = open(answerOf(RELOAD, { names: [...MAILBOX] }), {
+      sought: { find: "mailbox", project: "larkspur" },
+    });
     // A browser takes each word there as an id.
     const labels = [...element.querySelectorAll("section")]
       .flatMap((section) => String(section.getAttribute("aria-labelledby")).split(" "))
       .map((id) => document.getElementById(id));
     expect(labels.map((label) => label?.textContent)).toEqual(texts("h2"));
-    expect(texts(".list-section-head")).toEqual([
-      "In the name1",
-      "In a heading1",
-      "In the text3",
-      "The words apart, on one page1",
-      "Only in a file's name1",
-    ]);
+    expect(texts(".list-section-head")).toEqual(["Names5", "In the text5"]);
+    expect(said()).toEqual(["5 names, and 5 tasks and folders whose text has it."]);
     expect(texts(".task-row-title")).toEqual([
-      "The reload button stays",
+      "old-mailbox",
+      "The fold test sees an extra mailbox",
+      "Mailbox keeps a closed agent's timers",
       "One configuration",
       "A build mismatch says reload",
       "The brief says it",
       "research",
+      "The words apart",
     ]);
-    await press("Show 1 with the words in different places");
-    await press("Show 1 found only by a file's name");
-    expect(unfold.mock.calls.map(([part]) => part)).toEqual(["apart", "fileName"]);
-    const all = open(answerOf(RELOAD), { unfolded: ["apart", "fileName"] });
-    expect(all.texts(".task-row-title").slice(5)).toEqual(["The words apart", "A picture"]);
   });
 
-  it("folds nothing that stands alone", () => {
-    expect(open(answerOf(RELOAD.slice(6))).texts(".task-row-title")).toEqual(["A picture"]);
+  it("shows three names until all are asked for, and four where the first stands for others", async () => {
+    const moreNames = vi.fn<() => void>();
+    const found = answerOf([], { names: [...MAILBOX] });
+    open(found, { moreNames });
+    await press("All 5 names");
+    expect(moreNames).toHaveBeenCalledOnce();
+    act(() => roots.pop()?.unmount());
+    const all = open(found, { opened: { isAllNames: true } });
+    expect(all.texts(".task-row-title")).toHaveLength(5);
+    expect(button("All 5 names")).toBeUndefined();
+    act(() => roots.pop()?.unmount());
+    const plans = answerOf([], { names: [...PLANS], nameCount: 1_318, namesNext: "n" });
+    expect(open(plans).texts(".task-row-title")).toHaveLength(4);
+    expect(button("More names")).toBeDefined();
+    act(() => roots.pop()?.unmount());
+    open(plans, { opened: { isAllNames: true }, moreNames: undefined });
+    expect(isOff("More names")).toBe(true);
   });
 
-  it("folds only files' names under words apart, so that a row always shows", () => {
-    const { texts } = open(answerOf(RELOAD.slice(5)));
-    expect(texts(".task-row-title")).toEqual(["The words apart"]);
-    expect(button("Show 1 found only by a file's name")).toBeDefined();
+  it("shows the one name that would be left in place of a button for it", () => {
+    const { texts } = open(answerOf([], { names: MAILBOX.slice(0, 4) }));
+    expect(texts(".task-row-title")).toHaveLength(4);
+    expect(button("All 4 names")).toBeUndefined();
+    act(() => roots.pop()?.unmount());
+    const plans = open(answerOf([], { names: [...PLANS], nameCount: 1_165 }));
+    expect(plans.texts(".task-row-title")).toHaveLength(5);
+    expect(button("More names")).toBeUndefined();
+  });
+
+  it("has the focus on the first name that comes in place of the button that asked for it", async () => {
+    /** Draws what is there once the button that has the focus was pressed. */
+    const pressed = async (label: string, found: Search, opened: Given["opened"]) => {
+      const { redraw } = open(found);
+      button(label)?.focus();
+      await press(label);
+      redraw(opened);
+      const row = at();
+      act(() => roots.pop()?.unmount());
+      return row;
+    };
+    const all = answerOf([], { names: [...MAILBOX] });
+    const fourth = open(all, { opened: { isAllNames: true } }).texts(".search-where")[3];
+    act(() => roots.pop()?.unmount());
+    expect(await pressed("All 5 names", all, { isAllNames: true })).toBe(fourth);
+    const plans = answerOf([], { names: [...PLANS], nameCount: 1_318 });
+    const names = [PLANS[0]!, namedFile("plan.md", [13, "Sort the list"])];
+    const called = new Map([["plan.md", { names, next: "n" }]]);
+    expect(await pressed("1,160 more are called plan.md", plans, { called })).toBe(
+      "Notes · larkspur › LK-13 · Sort the list",
+    );
+  });
+
+  it("stands one name for all that are called so, and has the others under it once opened", async () => {
+    const moreCalled = vi.fn<(name: string) => void>();
+    const found = answerOf([], { names: [...PLANS], nameCount: 1_318 });
+    open(found, { moreCalled });
+    await press("1,160 more are called plan.md");
+    expect(moreCalled).toHaveBeenCalledWith("plan.md");
+    act(() => roots.pop()?.unmount());
+    const others = [
+      PLANS[0]!,
+      namedFile("plan.md", [12, "Keep a draft"], { below: "old" }),
+      namedFile("plan.md", [13, "Sort the list"]),
+    ];
+    const called = new Map([["plan.md", { names: others, next: "n" }]]);
+    const { texts } = open(found, { opened: { called } });
+    expect(texts(".search-where").slice(0, 3)).toEqual([
+      "Notes · larkspur › LK-256 · Mermaid charts in Notebook pages",
+      "Notes · larkspur › LK-12 › old · Keep a draft",
+      "Notes · larkspur › LK-13 · Sort the list",
+    ]);
+    expect(button("1,158 more are called plan.md")).toBeDefined();
+    act(() => roots.pop()?.unmount());
+    open(found, { opened: { called: new Map([["plan.md", { names: others, next: null }]]) } });
+    expect(button("1,158 more are called plan.md")).toBeUndefined();
+  });
+
+  it("says what a name is of and where that is, and leads there", () => {
+    const names = [
+      namedFolder("old-mailbox", "leads/lark-lead"),
+      namedFolder("one", "", { fileCount: 1, project: null, path: "tasks/one" }),
+      namedTask(228, "A task"),
+      namedFile("mailbox.html", [149, "How a message goes"], { below: "pages" }),
+      namedFile("mailbox.png", [149, "How a message goes"]),
+      namedFile("old.sh", [149, "How a message goes"], { task: null, below: "tools" }),
+    ];
+    const old = names[5]!.file!;
+    names[5]!.file = { ...old, kept: true };
+    const opened = { isAllNames: true };
+    const { element, texts } = open(answerOf([], { names }), { opened });
+    expect(texts(".search-where")).toEqual([
+      "Folder · larkspur › leads › lark-lead · 123 files",
+      "Folder · No project · 1 file",
+      "Task · done",
+      "Web page · larkspur › LK-149 › pages · How a message goes",
+      "Picture · larkspur › LK-149 · How a message goes",
+      "File · larkspur › tools · an old version",
+    ]);
+    const links = [...element.querySelectorAll(".task-row-title")];
+    expect(links.map((link) => link.getAttribute("href")).slice(0, 4)).toEqual([
+      "/notebook/projects/larkspur/leads/lark-lead/old-mailbox/",
+      "/notebook/tasks/one/",
+      "/tasks/LK-228",
+      "/notebook/projects/larkspur/tasks/LK-149/mailbox.html",
+    ]);
+    const everywhere = open(answerOf([], { names }), { sought: { find: "a" }, opened });
+    expect(everywhere.texts(".search-where")[2]).toBe("Task · larkspur · done");
+  });
+
+  it("says that names are only like what was typed, and searches for what they say", async () => {
+    const { said, texts, onSeek } = open(answerOf([], { names: [...MERMAID] }), {
+      sought: { find: "mermiad", project: "larkspur" },
+    });
+    expect(said()).toEqual([
+      "Nothing has “mermiad”. These names are like it. Search for “mermaid”",
+    ]);
+    expect(texts(".list-section-head")).toEqual(["Names like “mermiad”3"]);
+    expect(texts(".task-row-title mark")).toEqual(["mermaid", "Mermaid", "mermaid"]);
+    await press("Search for “mermaid”");
+    expect(onSeek).toHaveBeenCalledWith({ find: "mermaid" });
+  });
+
+  it("marks what a name lacks in its place, and in a title over a line one word alone", () => {
+    const names = [namedFile("handoff.md", [149, "A"], { task: null, below: "leads/lark-lead" })];
+    const placed = open(answerOf([], { names }), { sought: { find: "lark-lead handoff" } });
+    expect(placed.texts("mark")).toEqual(["handoff", "lark-lead"]);
+    const title = [
+      foundTask(5, "Reload the page", "text", lineIn(5, "a.md", "to reload the page")),
+    ];
+    const marks = (find: string) => open(answerOf(title), { sought: { find } }).texts("mark");
+    expect(marks("reload")).toEqual(["Reload", "reload"]);
+    expect(marks("reload the")).toEqual(["reload the"]);
   });
 
   it("says that it searches once that takes long, in place of the count before", () => {
@@ -115,7 +268,7 @@ describe("SearchResults", () => {
       vi.advanceTimersByTime(499);
     });
     expect(said()).toEqual([
-      "6 results, the best first. 1 more in other projects",
+      "5 tasks and folders have them in the text. 1 more in other projects",
       "1 file couldn't be looked in: too large, or Bazhen isn't allowed to read it.",
     ]);
     act(() => {
@@ -127,14 +280,14 @@ describe("SearchResults", () => {
 
   it("says the line, the file, the heading over it, where the task stands and how often", () => {
     const { texts } = open(answerOf(RELOAD));
-    expect(texts(".search-place > .search-where").slice(1)).toEqual([
+    expect(texts(".search-place > .search-where").slice(0, 4)).toEqual([
       "notes.md · done · 10 places on 4 pages",
       "plan.md › One message that is right both ways · done · 2 places",
       "What the task is · in progress",
       "Which way to sync › 2. What was asked · 26 places on 25 pages",
     ]);
-    expect(texts(".search-line")[1]).toBe("Reload button, not a file watch");
-    expect(texts(".search-line mark").slice(1, 3)).toEqual(["Reload", "button"]);
+    expect(texts(".search-line")[0]).toBe("Reload button, not a file watch");
+    expect(texts(".search-line mark").slice(0, 2)).toEqual(["Reload button", "Reload button"]);
   });
 
   it("says a page's title once where the words stand right under it", () => {
@@ -146,32 +299,16 @@ describe("SearchResults", () => {
     expect(texts(".search-where")).toEqual(["The plan · done"]);
   });
 
-  it("names a file found by its name or its place by its path, and says how many more fit", () => {
-    const { hit } = lineIn(5, "pictures/index.html", null);
-    const said = { ...hit, file: { ...hit.file, says: "The new rows" } };
-    const all = [
-      foundTask(5, "A task", "number", { hit, named: 1 }),
-      foundTask(6, "A task", "number", { hit: said, named: 2 }),
-      foundTask(7, "A task", "number", { hit, named: 4 }),
-    ];
-    const { texts } = open(answerOf(all));
-    expect(texts(".search-where")).toEqual([
-      "pictures/index.html · done",
-      "pictures/index.html · The new rows · done · 1 more file fits",
-      "pictures/index.html · done · 3 more files fit",
-    ]);
-  });
-
   it("leads from the name to the task or the file, and from the line to the file", () => {
     const { element } = open(answerOf(RELOAD));
     const to = (selector: string) =>
       [...element.querySelectorAll(selector)].map((e) => e.getAttribute("href"));
-    expect(to(".task-row-title").slice(2)).toEqual([
+    expect(to(".task-row-title").slice(1, 4)).toEqual([
       "/tasks/LK-119",
       "/tasks/LK-120",
       "/notebook/projects/larkspur/research/sync.html",
     ]);
-    expect(to(".search-place").slice(2)).toEqual([
+    expect(to(".search-place").slice(1, 4)).toEqual([
       "/notebook/projects/larkspur/tasks/LK-119/plan.md",
       "/tasks/LK-120",
       "/notebook/projects/larkspur/research/sync.html",
@@ -194,10 +331,18 @@ describe("SearchResults", () => {
       { project: null, count: 1 },
     ];
     const { said, onSeek } = open(answerOf(RELOAD, { elsewhere }));
-    expect(said()).toEqual(["6 results, the best first. 1,201 more in other projects"]);
+    expect(said()).toEqual([
+      "5 tasks and folders have them in the text. 1,201 more in other projects",
+    ]);
     await press("1,201 more in other projects");
     expect(onSeek).toHaveBeenCalledWith({ isEverywhere: true });
-    expect(open(sizes(1)).said()).toEqual(["1 result."]);
+    const size: Sought = { find: "size" };
+    expect(saidIn(sizes(1), size)).toEqual(["1 task or folder has it in the text."]);
+    const names = [namedTask(1, "A size")];
+    expect(saidIn(answerOf([], { names }), size)).toEqual(["1 name."]);
+    expect(saidIn({ ...sizes(1), names, nameCount: 1 }, size)).toEqual([
+      "1 name, and 1 task or folder whose text has it.",
+    ]);
   });
 
   it("says that nothing was found, and where it looked", () => {
@@ -215,10 +360,24 @@ describe("SearchResults", () => {
     ]);
   });
 
+  it("says that nothing was found only of what was listed, where that isn't all", () => {
+    const some = { more: true };
+    const inAll = { find: "mermiad" };
+    const leftOut = "The notebook is too large to list whole, so some files were left out.";
+    const none = "Nothing was found for “mermiad” in what was listed.";
+    expect(saidIn(answerOf([], some), { ...inAll, project: "larkspur" })).toEqual([none, leftOut]);
+    expect(saidIn(answerOf([], some), inAll)).toEqual([none, leftOut]);
+    expect(saidIn(answerOf([], { ...some, names: [...MERMAID] }), inAll)[0]).toContain(
+      `${none} These names are like it.`,
+    );
+  });
+
   it("speaks of tasks where they alone are searched, and of those left out by their state", async () => {
     const tasks: Sought = { find: "a", project: "larkspur", of: "tasks" };
-    expect(open(sizes(1_200), { sought: tasks }).said()).toEqual(["1,200 tasks, the best first."]);
-    expect(open(sizes(1), { sought: tasks }).said()).toEqual(["1 task."]);
+    expect(open(sizes(1_200), { sought: tasks }).said()).toEqual([
+      "1,200 tasks have it in the text.",
+    ]);
+    expect(open(sizes(1), { sought: tasks }).said()).toEqual(["1 task has it in the text."]);
     const picky: Sought = { ...tasks, state: "done", since: "2026-12-26" };
     const { said, onSeek } = open(answerOf([]), { sought: picky, wider: 12 });
     expect(said()).toEqual([
@@ -226,16 +385,6 @@ describe("SearchResults", () => {
     ]);
     await press("12 of any state and time");
     expect(onSeek).toHaveBeenCalledWith({ isOfAny: true });
-  });
-
-  it("says that only files' names have it, over those files", () => {
-    const named = RELOAD.slice(6);
-    expect(saidIn(answerOf(named), { find: "reload" })).toEqual([
-      "Only files' names have “reload”, and nothing that is written.",
-    ]);
-    expect(saidIn(answerOf(named, { outOfTime: true, leftOut: 2 }), { find: "reload" })[0]).toBe(
-      "Only files' names have “reload” so far.",
-    );
   });
 
   it("never says that nothing was found by a search that ran out of time", async () => {
@@ -250,7 +399,7 @@ describe("SearchResults", () => {
     await press("Search again to get further");
     expect(again).toHaveBeenCalledOnce();
     expect(open(answerOf(RELOAD, { outOfTime: true })).said()).toEqual([
-      "6 results so far, the best first.",
+      "5 tasks and folders have them in the text so far.",
       "It stopped after 3 seconds, before it knew every file. Search again to get further",
     ]);
   });
@@ -271,11 +420,18 @@ describe("SearchResults", () => {
     const { texts, onSeek } = open(answerOf([]), { fewer });
     expect(texts(".list-section-head")).toEqual(["Without “wiindow”6", "Without “size”1"]);
     expect(texts(".task-row-title").length).toBe(6);
+    const names = [...MAILBOX];
+    const found = { ...sizes(6), names, nameCount: 5 };
+    const named = open(answerOf([]), {
+      fewer: [{ word: "x", sought: { find: "mailbox" }, found }],
+    });
+    expect(named.texts(".task-row-title")).toEqual(names.map(({ name }) => name));
+    expect(button("All 11 for “mailbox”")).toBeDefined();
     await press("All 6 for “size”");
     expect(onSeek).toHaveBeenCalledWith({ find: "size", isEverywhere: true });
   });
 
-  it("reads more where there is more, but not under a part that is folded", async () => {
+  it("reads more of the text where there is more", async () => {
     const readMore = vi.fn<() => void>();
     open(answerOf(RELOAD.slice(0, 3), { next: "n" }), { readMore });
     await press("Show more");
@@ -284,7 +440,7 @@ describe("SearchResults", () => {
     open(answerOf(RELOAD.slice(0, 3), { next: "n" }));
     expect(isOff("Show more")).toBe(true);
     act(() => roots.pop()?.unmount());
-    open(answerOf(RELOAD, { next: "n" }), { readMore });
+    open(answerOf(RELOAD), { readMore });
     expect(button("Show more")).toBeUndefined();
   });
 

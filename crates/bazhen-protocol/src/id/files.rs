@@ -1667,6 +1667,14 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/SearchHit.json"),
     ),
     (
+        "SearchName.json",
+        include_str!("../../../../packages/protocol/schema/SearchName.json"),
+    ),
+    (
+        "SearchNamed.json",
+        include_str!("../../../../packages/protocol/schema/SearchNamed.json"),
+    ),
+    (
         "SearchPart.json",
         include_str!("../../../../packages/protocol/schema/SearchPart.json"),
     ),

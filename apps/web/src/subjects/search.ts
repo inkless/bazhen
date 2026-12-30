@@ -2,6 +2,7 @@ import {
   Search,
   type SearchFile,
   type SearchHit,
+  type SearchName,
   type SearchPart,
   type SearchResult,
 } from "@bazhen/protocol/web";
@@ -15,7 +16,7 @@ import {
 } from "react";
 import { useStores } from "../store/hooks.ts";
 
-export type { Search, SearchFile, SearchHit, SearchPart, SearchResult };
+export type { Search, SearchFile, SearchHit, SearchName, SearchPart, SearchResult };
 
 /** What a search or a list is narrowed to: each left out for all of it. */
 export type Narrowed = {
@@ -43,11 +44,16 @@ export type HeldSearch = {
   readonly found: Search;
   readonly at: number;
   readonly turn: number;
-  /** The folded parts the person opened. */
-  readonly unfolded: readonly SearchPart[];
+  /** Whether the person opened every name there is. */
+  readonly isAllNames: boolean;
+  /** Those called just so that the person opened, by the name of the row they stand under. */
+  readonly called: ReadonlyMap<string, Called>;
   /** Whether more than its first page was read, which a new search would lose. */
   readonly isReadOn: boolean;
 };
+
+/** Names that are alike, as far as they were read. */
+export type Called = { readonly names: readonly SearchName[]; readonly next: string | null };
 
 /** What was found with one word left out. */
 export type Fewer = { readonly word: string; readonly sought: Sought; readonly found: Search };
@@ -64,10 +70,15 @@ const MOST_CHARS = 200;
 /** The most words left out in turn where nothing has them all. */
 const MOST_LEFT_OUT = 3;
 
-export function searchPath({ find, project, ...narrowed }: Sought, after?: string): string {
+/** Where a search is asked for, from `after` on, or only the names that are `called` just so. */
+export function searchPath(
+  { find, project, ...narrowed }: Sought,
+  after?: string,
+  called?: string,
+): string {
   const query = new URLSearchParams({ find: find.trim().slice(0, MOST_CHARS) });
   if (project !== undefined) query.set("project", project ?? "");
-  for (const [name, value] of Object.entries({ ...narrowed, after })) {
+  for (const [name, value] of Object.entries({ ...narrowed, after, called })) {
     if (value !== undefined) query.set(name, value);
   }
   return `/v1/search?${query.toString()}`;
@@ -77,22 +88,33 @@ export function searchPath({ find, project, ...narrowed }: Sought, after?: strin
 export const keyOf = ({ task, project, below }: SearchResult): string =>
   task?.id ?? JSON.stringify([project, below]);
 
-/** `more`, the page after `last`, behind it; what moved between the two readings stands once. */
-function joined(last: Search, more: Search): Search {
-  const had = new Set(last.results.map(keyOf));
-  const others = more.results.filter((result) => !had.has(keyOf(result)));
-  return { ...more, results: [...last.results, ...others] };
+/** What sets a name apart from every other. */
+export const nameKeyOf = ({ of, task, file, path }: SearchName): string =>
+  of === "task" ? `task ${task?.id}` : `${of} ${file?.address ?? path}`;
+
+/** `more` behind `last`; what moved between the two readings stands once. */
+function joined<T>(last: readonly T[], more: readonly T[], keyed: (one: T) => string): T[] {
+  const had = new Set(last.map(keyed));
+  return [...last, ...more.filter((one) => !had.has(keyed(one)))];
 }
 
-/** How many were found, but for those that only have a file so named. */
-export const countOf = ({ counts }: Search): number =>
-  counts.number + counts.name + counts.heading + counts.text + counts.apart;
+/** Whether nothing has the words, so that the names found are only like them. */
+export const isLike = ({ names }: Search): boolean => (names[0]?.like ?? null) !== null;
 
-/** The words of `find`, each once. */
+/** How many tasks and folders have the words in their text. */
+export const textCountOf = ({ counts }: Search): number =>
+  counts.heading + counts.text + counts.apart;
+
+/** How many have the words, by their name or in their text. */
+export const countOf = (found: Search): number =>
+  (isLike(found) ? 0 : found.nameCount) + textCountOf(found);
+
+/** A word, or several in quotes, which a phone curls; a quote that no other closes is a letter. */
+const WORDS = /["“”„](?=\s*[^\s"“”„]).+?["“”„](?=\s|$)|\S+/gu;
+
+/** The words of `find`, each once, those in quotes as one with its quotes. */
 export const wordsOf = (find: string): readonly string[] => [
-  ...new Map(
-    find.split(/\s+/).flatMap((word) => (word ? [[word.toLowerCase(), word]] : [])),
-  ).values(),
+  ...new Map((find.match(WORDS) ?? []).map((word) => [word.toLowerCase(), word])).values(),
 ];
 
 /** What is typed in a page's box, and what was found for it, for as long as the page is to keep them. */
@@ -122,9 +144,34 @@ export type Searching = {
   readonly again: () => void;
   /** Reads the page after; undefined at the end, and while one is read. */
   readonly readMore: (() => void) | undefined;
-  /** Opens a folded part, for as long as the same words are sought. */
-  readonly unfold: (part: SearchPart) => void;
+  /** Opens every name there is, then reads those after; undefined while one is read. */
+  readonly moreNames: (() => void) | undefined;
+  /** Reads more of those that are called just so; undefined while one is read. */
+  readonly moreCalled: ((name: string) => void) | undefined;
 };
+
+/** What is read to stand behind what there is: results, names, or names that are called just so. */
+type Wanted = { readonly asked: string } & (
+  | { readonly of: "results" | "names"; readonly after: string }
+  | { readonly of: "called"; readonly name: string; readonly after: string | undefined }
+);
+
+/** `held` with the page `more` of what was `wanted`. */
+function withMore(held: HeldSearch, wanted: Wanted, more: Search): HeldSearch {
+  const { found, called } = held;
+  if (wanted.of === "called") {
+    const names = joined(called.get(wanted.name)?.names ?? [], more.names, nameKeyOf);
+    const opened: Called = { names, next: more.namesNext };
+    return { ...held, called: new Map([...called, [wanted.name, opened]]) };
+  }
+  if (wanted.of === "names") {
+    const names = joined(found.names, more.names, nameKeyOf);
+    return { ...held, isReadOn: true, found: { ...found, names, namesNext: more.namesNext } };
+  }
+  const { names, nameCount, namesNext } = found;
+  const results = joined(found.results, more.results, keyOf);
+  return { ...held, isReadOn: true, found: { ...more, names, nameCount, namesNext, results } };
+}
 
 /** `sought` as one object for as long as it asks for the same. */
 function useSteady(sought: Sought | null): Sought | null {
@@ -152,7 +199,7 @@ export function useSearch(
     return isKept ? held.turn : held.turn + 1;
   });
   const [failed, setFailed] = useState<{ asked: string; message: string } | null>(null);
-  const [wanted, want] = useState<string | null>(null);
+  const [wanted, want] = useState<Wanted | null>(null);
   const path = sought === null ? null : searchPath(sought);
   const asked = `${turn} ${path}`;
   const isDone = held !== null && asked === `${held.turn} ${searchPath(held.sought)}`;
@@ -172,7 +219,8 @@ export function useSearch(
             found,
             at: Date.now(),
             turn,
-            unfolded: last?.sought.find === latest.find ? last.unfolded : [],
+            isAllNames: last?.sought.find === latest.find && last.isAllNames,
+            called: new Map(),
             isReadOn: false,
           }));
         },
@@ -187,15 +235,18 @@ export function useSearch(
     };
   }, [client, latest, asked, turn, isDone, keep]);
 
-  const next = isDone ? held.found.next : null;
+  // Another search in between has let go of it.
+  const reads = isDone && wanted?.asked === asked ? wanted : null;
   useEffect(() => {
-    if (held === null || wanted === null || wanted !== next) return undefined;
+    if (latest === null || reads === null) return undefined;
     const reading = new AbortController();
     const { signal } = reading;
-    client.get(searchPath(held.sought, wanted), Search, { signal }).then(
+    const after = searchPath(latest, reads.after, reads.of === "called" ? reads.name : undefined);
+    client.get(after, Search, { signal }).then(
       (more) => {
         if (signal.aborted) return;
-        keep((last) => last && { ...last, found: joined(last.found, more), isReadOn: true });
+        want(null);
+        keep((last) => last && withMore(last, reads, more));
       },
       (error: unknown) => {
         if (signal.aborted) return;
@@ -204,23 +255,37 @@ export function useSearch(
       },
     );
     return () => reading.abort();
-  }, [client, held, wanted, next, asked, keep]);
+  }, [client, latest, reads, asked, keep]);
 
+  const { next = null, namesNext = null } = isDone ? held.found : {};
+  const isAllNames = held?.isAllNames ?? false;
+  const called = held?.called;
   const readMore = useCallback(() => {
     setFailed(null);
-    want(next);
-  }, [next]);
+    if (next !== null) want({ asked, of: "results", after: next });
+  }, [asked, next]);
+  const moreNames = useCallback(() => {
+    setFailed(null);
+    if (!isAllNames) keep((last) => last && { ...last, isAllNames: true });
+    else if (namesNext !== null) want({ asked, of: "names", after: namesNext });
+  }, [asked, isAllNames, namesNext, keep]);
+  const moreCalled = useCallback(
+    (name: string) => {
+      setFailed(null);
+      want({ asked, of: "called", name, after: called?.get(name)?.next ?? undefined });
+    },
+    [asked, called],
+  );
   const isOther = held !== null && path !== searchPath(held.sought);
+  const isReady = isDone && reads === null;
   return {
     held: failure !== null && isOther ? null : held,
     isSearching: path !== null && !isDone && failure === null,
     failure,
     again: useCallback(() => setTurn((last) => last + 1), []),
-    readMore: next === null || next === wanted ? undefined : readMore,
-    unfold: useCallback(
-      (part) => keep((last) => last && { ...last, unfolded: [...last.unfolded, part] }),
-      [keep],
-    ),
+    readMore: isReady && next !== null ? readMore : undefined,
+    moreNames: isReady ? moreNames : undefined,
+    moreCalled: isReady ? moreCalled : undefined,
   };
 }
 

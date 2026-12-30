@@ -53,7 +53,7 @@ impl Form {
     /// page may spell them out otherwise, so it isn't known of one before its page is made. Notes that
     /// set a mark within a word aren't found by that word.
     pub(crate) fn may_have(self, text: &str, asked: &super::words::Asked) -> bool {
-        self == Self::Web || asked.all_in(&super::words::folded(text))
+        self == Self::Web || asked.may_be_in(&super::words::folded(text))
     }
 
     /// What `text`, a file of this form, says.

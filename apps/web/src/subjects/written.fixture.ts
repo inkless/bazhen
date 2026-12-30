@@ -19,7 +19,7 @@ export const listing =
     const last = new Map<number, SearchResult>();
     for (const [n, at, more] of written.toSorted(([, a], [, b]) => a.localeCompare(b))) {
       if (at >= since && at < before)
-        last.set(n, foundTask(n, `Task ${n}`, "name", { ...more, at }));
+        last.set(n, foundTask(n, `Task ${n}`, "text", { ...more, at }));
     }
     const all = [...last.values()].toSorted((a, b) => (b.at ?? "").localeCompare(a.at ?? ""));
     const end = Number(after) + PAGE;

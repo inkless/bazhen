@@ -24,7 +24,7 @@ use crate::keep::{Rule, copied_from, copies_beside};
 use crate::layer::Skips;
 use crate::web::plain_name;
 
-/// The most of one folder.
+/// The most of one folder, but for a list that says otherwise.
 const FOLDER: Most = Most {
     files: 500,
     looked: 5_000,
@@ -50,6 +50,37 @@ pub struct Most {
     pub files: usize,
     /// Entries looked at, whatever they are.
     pub looked: usize,
+}
+
+/// How far a list of everything goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Extent {
+    pub all: Most,
+    /// Of each folder, once every one has been listed as far as a list of it alone goes, so that a large
+    /// one takes no other's place. One that isn't whole is looked through as far as `all` allows.
+    pub folder: Most,
+    /// How many folders within a folder are gone into.
+    pub depth: usize,
+}
+
+impl Extent {
+    /// Each folder as far as a list of it alone goes.
+    pub const fn of(all: Most) -> Self {
+        Self {
+            all,
+            folder: FOLDER,
+            depth: DEPTH,
+        }
+    }
+
+    /// Each folder as far as `all` goes.
+    pub const fn whole(all: Most) -> Self {
+        Self {
+            all,
+            folder: all,
+            depth: usize::MAX,
+        }
+    }
 }
 
 /// Every folder below the one served that holds a file, each by its path there.
@@ -88,6 +119,9 @@ struct Listing<'a> {
     first: &'a [&'a str],
     by: By<'a>,
     most: Most,
+    depth: usize,
+    /// Asked before each folder in it.
+    goes_on: &'a dyn Fn() -> bool,
     looked: usize,
     listed: FolderFiles,
 }
@@ -266,8 +300,16 @@ fn size_and_time(stat: &Stat) -> (u64, String) {
     )
 }
 
+/// A folder that was listed as far as a list of it alone goes, and has more.
+struct Large {
+    at: PathBuf,
+    reach: Reach,
+    /// What that took.
+    took: Most,
+}
+
 /// Every file below `root`, by folder: `whole` says of a folder whether all below it is one, and one
-/// that isn't has only its own files. Each is read as [`list`] reads it, until `left` is reached or
+/// that isn't has only its own files. Each is read as [`list`] reads it, within `extent` and until
 /// `goes_on` says no more: those that aren't whole first, then the others, the one changed last first,
 /// so what is left out is what has lain still the longest. A folder dated after `now` is read last of
 /// all, or it would keep its place at the top for years.
@@ -276,7 +318,7 @@ fn size_and_time(stat: &Stat) -> (u64, String) {
 ///
 /// As [`list`]'s.
 pub(crate) fn everything(
-    mut left: Most,
+    extent: Extent,
     root: &Path,
     whole: impl Fn(&Path) -> bool,
     first: &[&str],
@@ -285,7 +327,11 @@ pub(crate) fn everything(
     goes_on: impl Fn() -> bool,
 ) -> io::Result<Everything> {
     let mut all = Everything::default();
+    let mut left = extent.all;
     let (mut above, mut wholes) = (VecDeque::from([PathBuf::new()]), Vec::new());
+    let mut large = Vec::new();
+    let is_large =
+        |listing: &Listing<'_>| extent.folder != FOLDER && listing.full() && listing.listed.more;
     while let Some(at) = above.pop_front() {
         if !goes_on() {
             all.more = true;
@@ -298,8 +344,13 @@ pub(crate) fn everything(
             looked: left.looked,
         };
         let folders = listing.look(root)?;
-        all.more |= listing.listed.more;
-        left.take(&listing);
+        let took = left.take(&listing);
+        if is_large(&listing) {
+            let (at, reach) = (at.clone(), Reach::Own);
+            large.push(Large { at, reach, took });
+        } else {
+            all.more |= listing.listed.more;
+        }
         for folder in folders {
             let folder = at.join(folder);
             if whole(&folder) {
@@ -318,23 +369,53 @@ pub(crate) fn everything(
             break;
         }
         let mut listing = Listing::of(&at, Reach::Whole, first, by);
+        (listing.depth, listing.goes_on) = (extent.depth, &goes_on);
         listing.most = Most {
             files: FOLDER.files.min(left.files),
             looked: FOLDER.looked.min(left.looked),
         };
         listing.look(root)?;
-        left.take(&listing);
+        let took = left.take(&listing);
+        if is_large(&listing) {
+            let (at, reach) = (at.clone(), Reach::Whole);
+            large.push(Large { at, reach, took });
+        }
         let listed = listing.listed;
         all.add(at, listed);
+    }
+    for Large { at, reach, took } in large {
+        if left.files == 0 || left.looked == 0 || !goes_on() {
+            all.more = true;
+            break;
+        }
+        // It is listed anew from its start.
+        left.files += took.files;
+        left.looked += took.looked;
+        let mut listing = Listing::of(&at, reach, first, by);
+        (listing.depth, listing.goes_on) = (extent.depth, &goes_on);
+        listing.most = Most {
+            files: extent.folder.files.min(left.files),
+            looked: extent.folder.looked.min(left.looked),
+        };
+        listing.look(root)?;
+        left.take(&listing);
+        all.more |= reach == Reach::Own && listing.listed.more;
+        let listed = listing.listed;
+        all.replace(at, listed);
     }
     Ok(all)
 }
 
 impl Most {
-    /// Takes off what `listing` read.
-    fn take(&mut self, listing: &Listing<'_>) {
-        self.files = self.files.saturating_sub(listing.listed.files.len());
-        self.looked = self.looked.saturating_sub(listing.looked);
+    /// Takes off what `listing` read, and answers how much that was.
+    fn take(&mut self, listing: &Listing<'_>) -> Self {
+        let took = Self {
+            files: listing.listed.files.len(),
+            looked: listing.looked,
+        };
+        self.files = self.files.saturating_sub(took.files);
+        self.looked = self.looked.saturating_sub(took.looked);
+        took
     }
 }
 
@@ -346,6 +427,16 @@ impl Everything {
             self.more |= listed.more;
         } else {
             self.folders.push((at, listed));
+        }
+    }
+
+    /// Puts what was `listed` of the folder at `at` in the place of what it has of it, unless it was
+    /// stopped before it had as much.
+    fn replace(&mut self, at: PathBuf, listed: FolderFiles) {
+        match self.folders.iter_mut().find(|(own, _)| *own == at) {
+            Some((_, had)) if had.files.len() <= listed.files.len() => *had = listed,
+            Some(_) => {}
+            None => self.add(at, listed),
         }
     }
 }
@@ -390,6 +481,8 @@ impl<'a> Listing<'a> {
             first,
             by,
             most: FOLDER,
+            depth: DEPTH,
+            goes_on: &|| true,
             looked: 0,
             listed: FolderFiles::default(),
         }
@@ -462,7 +555,7 @@ impl<'a> Listing<'a> {
     /// put a link in the place of one since it was seen, so each is opened from `root` anew.
     fn within(&mut self, root: &Path, mut folders: VecDeque<PathBuf>) {
         while let Some(folder) = folders.pop_front() {
-            if self.full() {
+            if self.full() || !(self.goes_on)() {
                 self.listed.more = true;
                 break;
             }
@@ -519,7 +612,7 @@ impl<'a> Listing<'a> {
             if self.by.skips.has(&self.top.join(&path)) {
                 continue;
             }
-            if path.components().count() <= DEPTH {
+            if path.components().count() <= self.depth {
                 folders.push_back(path);
             } else {
                 self.listed.more = true;
@@ -963,7 +1056,7 @@ mod tests {
     fn all_of(served: &Served, most: Most, now: SystemTime) -> (Vec<(String, Vec<String>)>, bool) {
         let rule = Rule::new("**/plan.md", "old/{date}.md", crate::keep::When::Daily).unwrap();
         let all = everything(
-            most,
+            Extent::of(most),
             &served.root,
             whole,
             &["plan.md"],
@@ -1055,7 +1148,7 @@ mod tests {
             let left = std::cell::Cell::new(folders);
             let goes_on = || left.replace(left.get().saturating_sub(1)) > 0;
             let all = everything(
-                EVERYTHING,
+                Extent::of(EVERYTHING),
                 &served.root,
                 whole,
                 &[],
@@ -1087,6 +1180,7 @@ mod tests {
             looked: 100,
         };
         let now = SystemTime::now();
+        let most = Extent::of(most);
         let all = everything(most, &served.root, whole, &[], by(&none), now, || true).unwrap();
         let listed = all.folders.first().unwrap();
         assert_eq!((listed.1.files.len(), listed.1.more), (1, true));
@@ -1103,10 +1197,8 @@ mod tests {
         }
         let now = SystemTime::now();
         dated(&served, "p/still", now - Duration::from_hours(1));
-        let all = everything(EVERYTHING, &served.root, whole, &[], by(&none), now, || {
-            true
-        })
-        .unwrap();
+        let most = Extent::of(EVERYTHING);
+        let all = everything(most, &served.root, whole, &[], by(&none), now, || true).unwrap();
         let folders = all.folders.iter();
         let counts: Vec<_> = folders
             .map(|(at, listed)| (at.to_str().unwrap(), listed.files.len(), listed.more))
@@ -1118,6 +1210,87 @@ mod tests {
                 false
             )
         );
+    }
+
+    /// How many files a list that goes as far as `all` in each folder has of each, and whether there
+    /// may be more in it, then whether there may be more folders.
+    fn counted(
+        served: &Served,
+        all: Most,
+        goes_on: impl Fn() -> bool,
+    ) -> (Vec<(String, usize, bool)>, bool) {
+        let (none, now) = (Skips::default(), SystemTime::now());
+        let most = Extent::whole(all);
+        let all = everything(most, &served.root, whole, &[], by(&none), now, goes_on).unwrap();
+        let folders = all.folders.into_iter().map(|(at, listed)| {
+            let at = at.to_str().unwrap().to_owned();
+            (at, listed.files.len(), listed.more)
+        });
+        (folders.collect(), all.more)
+    }
+
+    #[test]
+    fn a_list_of_whole_folders_has_every_file_of_one_past_its_own_limit_and_of_the_deepest() {
+        let deep = format!("p/new/{}a", "d/".repeat(DEPTH + 1));
+        let served = notebook(&[&deep]);
+        for n in 0..=FOLDER.files {
+            fs::write(served.root.join(format!("p/new/{n}")), "x").unwrap();
+        }
+        assert_eq!(
+            counted(&served, EVERYTHING, || true),
+            (vec![("p/new".to_owned(), FOLDER.files + 2, false)], false)
+        );
+    }
+
+    #[test]
+    fn a_list_of_whole_folders_says_there_is_more_where_one_folder_uses_up_the_limit() {
+        let served = notebook(&["p/new/a", "p/new/b", "p/new/c", "p/still/a"]);
+        dated(
+            &served,
+            "p/still",
+            SystemTime::now() - Duration::from_hours(1),
+        );
+        let most = Most {
+            files: 2,
+            looked: 100,
+        };
+        let (folders, more) = counted(&served, most, || true);
+        assert_eq!(folders, [("p/new".to_owned(), 2, true)]);
+        assert!(more);
+    }
+
+    #[test]
+    fn a_list_of_whole_folders_goes_on_in_a_large_one_with_what_the_others_left() {
+        for large in ["p/new", "q"] {
+            let served = notebook(&["p/new/a", "p/still/a", "q/a"]);
+            let still = SystemTime::now() - Duration::from_hours(1);
+            dated(&served, "p/still", still);
+            for n in 0..=FOLDER.files {
+                fs::write(served.root.join(format!("{large}/{n}")), "x").unwrap();
+            }
+            let most = Most {
+                files: FOLDER.files + 3,
+                ..EVERYTHING
+            };
+            let (folders, more) = counted(&served, most, || true);
+            let of = |at: &str| {
+                let is_large = at == large;
+                let files = if is_large { FOLDER.files + 1 } else { 1 };
+                (at.to_owned(), files, is_large)
+            };
+            let every = ["q", "p/new", "p/still"].map(of).to_vec();
+            assert_eq!((folders, more), (every, large == "q"), "{large}");
+        }
+    }
+
+    #[test]
+    fn goes_no_further_within_a_folder_once_told() {
+        let served = notebook(&["p/new/a", "p/new/b/c/d"]);
+        // The top, `p`, `p/tasks` and `q`, then `p/new` and `b` in it, but not `c`.
+        let left = std::cell::Cell::new(fs::read_dir(&served.root).unwrap().count() + 2);
+        let goes_on = || left.replace(left.get().saturating_sub(1)) > 0;
+        let (folders, _) = counted(&served, EVERYTHING, goes_on);
+        assert_eq!(folders, [("p/new".to_owned(), 1, true)]);
     }
 
     #[test]

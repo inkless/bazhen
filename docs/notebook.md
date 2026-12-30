@@ -12,9 +12,12 @@ agent, or open [the file itself](data.md#the-notebooks-files) in an editor.
 
 - **Latest or folders.** The first page shows what was written last, by task and day, or the folders.
 - **Opened last.** The last five pages you opened stand on top, the same on every device. Clear forgets them.
-- **Search** looks for every word in the names of tasks, folders and files, and inside notes (`.md`), web
-  pages and `.txt` files. A search reads the files each time, for 3 seconds at most, and says how many it
-  didn't look in, as too large or for want of time.
+- **Search** looks for every word in two places, each a list of its own. _Names_ has the tasks, folders and
+  files that are called so, at any depth and of any kind: exactly so first, then the newest. _In the text_
+  has what notes (`.md`), web pages and `.txt` files say. `"In quotes"`, words are found only as they stand.
+  Where nothing has the words, names that are like them stand there, so `mermiad` finds `mermaid.html`.
+  A search reads the files each time, for 3 seconds at most, and says how many it didn't look in, as too
+  large or for want of time.
 - **Narrow it** to a project, a kind of file or a time.
 - **From its task or agent.** A task lists the files in its folder, and an agent's Details list those of its
   task and of [the folder of its own](presets.md#write-your-own), if it has one, each to open beside its

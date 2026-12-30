@@ -2,8 +2,9 @@
 import { act, createElement, useState } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { answerOf, foundTask } from "./search.fixture.ts";
+import { answerOf, foundTask, namedFile, namedTask } from "./search.fixture.ts";
 import {
+  countOf,
   type HeldSearch,
   type Search,
   type Sought,
@@ -26,7 +27,7 @@ afterEach(() => {
 
 const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 const named = (title: string, n = 1, over: Partial<Search> = {}) =>
-  answerOf([foundTask(n, title, "name")], over);
+  answerOf([foundTask(n, title)], over);
 const NO_ANSWER = new Error("no answer");
 
 /** Answers with each of `replies` in turn, those that are errors as failures. */
@@ -47,6 +48,8 @@ const byWords =
 
 const titles = (held: HeldSearch | null | undefined) =>
   held?.found.results.map(({ task }) => task?.title);
+
+const namesIn = (held: HeldSearch | null | undefined) => held?.found.names.map(({ name }) => name);
 
 /** Draws a hook over a daemon that answers as `reply` does, with what is held kept above it. */
 function drawn<T>(
@@ -157,8 +160,12 @@ describe("useSearch", () => {
 
   it("puts the next page behind the first, what moved between them once", async () => {
     const pages = [
-      answerOf([foundTask(1, "a", "name"), foundTask(2, "b", "name")], { next: "n2" }),
-      answerOf([foundTask(2, "b", "name"), foundTask(3, "c", "text")], { leftOut: 4 }),
+      answerOf([foundTask(1, "a"), foundTask(2, "b")], {
+        next: "n2",
+        names: [namedTask(9, "x")],
+        namesNext: "m",
+      }),
+      answerOf([foundTask(2, "b"), foundTask(3, "c")], { leftOut: 4 }),
     ];
     const { draw, last, asked } = drawn(useSearch, () => pages.shift());
     await draw({ find: "x", project: "p" });
@@ -168,6 +175,8 @@ describe("useSearch", () => {
     await pass(0);
     expect(titles(last().held)).toEqual(["a", "b", "c"]);
     expect([last().held?.found.leftOut, last().readMore]).toEqual([4, undefined]);
+    const { names, nameCount, namesNext } = last().held!.found;
+    expect([names.length, nameCount, namesNext]).toEqual([1, 1, "m"]);
     expect(query(asked()[1]!)).toEqual({ find: "x", project: "p", after: "n2" });
   });
 
@@ -203,19 +212,19 @@ describe("useSearch", () => {
 });
 
 describe("what a person did to what was found", () => {
-  it("keeps a part unfolded for the same words, though they are searched for again", async () => {
+  it("keeps every name open for the same words, though they are searched for again", async () => {
     const { draw, last } = drawn(useSearch, () => named("a"));
     await draw({ find: "x" });
     await pass(200);
-    act(() => last().unfold("apart"));
+    act(() => last().moreNames?.());
     await draw({ find: "x" }, false);
     await pass(60_000);
     await draw({ find: "x", project: "p" });
     await pass(200);
-    expect([last().held?.sought.project, last().held?.unfolded]).toEqual(["p", ["apart"]]);
+    expect([last().held?.sought.project, last().held?.isAllNames]).toEqual(["p", true]);
     await draw({ find: "y" });
     await pass(200);
-    expect(last().held?.unfolded).toEqual([]);
+    expect(last().held?.isAllNames).toBe(false);
   });
 
   it("keeps every page read, however old, for a page the person comes back to", async () => {
@@ -233,6 +242,68 @@ describe("what a person did to what was found", () => {
   });
 });
 
+describe("the names found", () => {
+  it("opens every name read, then reads those after, and keeps the text", async () => {
+    const replies = inTurn(
+      answerOf([foundTask(1, "a")], { names: [namedTask(2, "b")], nameCount: 2, namesNext: "m" }),
+      answerOf([], { names: [namedTask(2, "b"), namedTask(3, "c")], nameCount: 2 }),
+    );
+    const { draw, last, asked } = drawn(useSearch, replies);
+    await draw({ find: "x" });
+    await pass(200);
+    act(() => last().moreNames?.());
+    expect([last().held?.isAllNames, asked().length]).toEqual([true, 1]);
+    act(() => last().moreNames?.());
+    expect([last().moreNames, last().readMore]).toEqual([undefined, undefined]);
+    await pass(0);
+    expect([namesIn(last().held), titles(last().held)]).toEqual([["b", "c"], ["a"]]);
+    expect([last().held?.found.namesNext, query(asked()[1]!)]).toEqual([
+      null,
+      { find: "x", after: "m" },
+    ]);
+  });
+
+  it("reads those that are called just so, a page at a time, whatever the name", async () => {
+    const one = namedFile("constructor", [1, "a"]);
+    const two = namedFile("constructor", [2, "b"]);
+    const replies = inTurn(
+      answerOf([], { names: [{ ...one, alike: 9 }] }),
+      answerOf([], { names: [one], namesNext: "m" }),
+      answerOf([], { names: [two] }),
+    );
+    const { draw, last, asked } = drawn(useSearch, replies);
+    await draw({ find: "x", project: "p" });
+    await pass(200);
+    expect(last().held?.called.get("constructor")).toBeUndefined();
+    act(() => last().moreCalled?.("constructor"));
+    await pass(0);
+    act(() => last().moreCalled?.("constructor"));
+    await pass(0);
+    expect(last().held?.called.get("constructor")).toEqual({ names: [one, two], next: null });
+    const own = { find: "x", project: "p", called: "constructor" };
+    expect(asked().slice(1).map(query)).toEqual([own, { ...own, after: "m" }]);
+  });
+
+  it("gives up what it reads for words no longer sought", async () => {
+    const { draw, last, reads } = drawn(useSearch, () => named("a", 1, { next: "n" }));
+    await draw({ find: "x" });
+    await pass(200);
+    await act(() => {
+      last().readMore?.();
+      return Promise.resolve();
+    });
+    await draw({ find: "y" });
+    await pass(200);
+    expect([titles(last().held), last().readMore]).toEqual([["a"], expect.any(Function)]);
+    expect(reads.length).toBe(3);
+  });
+
+  it("counts none that are only like what was typed", () => {
+    const like = answerOf([], { names: [namedTask(1, "mermaid", { like: "mermaid" })] });
+    expect([countOf(like), countOf(named("a", 1, { nameCount: 2 }))]).toEqual([0, 3]);
+  });
+});
+
 describe("withoutOne", () => {
   it("leaves out each of the three longest words in turn", () => {
     expect(
@@ -246,6 +317,10 @@ describe("withoutOne", () => {
       ["to", "a Window sized it"],
     ]);
     expect(withoutOne({ find: " one " })).toEqual([]);
+    expect(withoutOne({ find: '"one two" 5"' }).map(({ sought }) => sought.find)).toEqual([
+      '5"',
+      '"one two"',
+    ]);
   });
 });
 
@@ -253,7 +328,7 @@ const fewer = (reply: (path: string) => unknown) => drawn((sought) => useFewer(s
 
 describe("useFewer", () => {
   it("finds what has one word fewer, the fewest first, and not what has none", async () => {
-    const many = answerOf([1, 2].map((n) => foundTask(n, "many", "text")));
+    const many = answerOf([1, 2].map((n) => foundTask(n, "many")));
     const found = { "size it": many, "wiindow it": answerOf([]) };
     const { draw, last, asked } = fewer(byWords(found, named("few")));
     await draw({ find: "wiindow size it", project: "p" });

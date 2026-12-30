@@ -62,6 +62,7 @@ COUNTED_KILLS_TARGETS = ["test-falsify", "test-falsify-base", "test-mutants-hold
 "apps/web/src/screens/fleet/PresetIcon.tsx" = "apps/web/src/screens/fleet/AgentLine.test.ts"
 "apps/web/src/screens/shells/shells.fixture.ts" = "apps/web/src/screens/shells/standing.test.ts"
 "apps/web/src/screens/search/Found.tsx" = "apps/web/src/screens/tasks/TasksScreen.test.ts"
+"apps/web/src/screens/search/NameRow.tsx" = "apps/web/src/screens/search/SearchResults.test.ts"
 "apps/web/src/screens/search/ResultRow.tsx" = "apps/web/src/screens/search/SearchResults.test.ts"
 "apps/web/src/screens/select.fixture.ts" = "apps/web/src/screens/start-agent/StartWithField.test.ts"
 "apps/web/src/screens/search/search-box.fixture.ts" = "apps/web/src/screens/tasks/TasksScreen.test.ts"

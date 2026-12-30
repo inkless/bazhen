@@ -4,7 +4,7 @@ use bazhen_protocol::ids::TaskId;
 use bazhen_protocol::short_ids::ShortId;
 use bazhen_store::Gated;
 
-use super::SearchStands;
+use super::{SearchStands, SearchTask};
 use crate::notebook::SetFolders;
 use crate::notebook_file::{Projects, projects};
 use crate::store::notes_folders;
@@ -32,6 +32,18 @@ pub(crate) struct Task {
     /// When it was made, taken or finished, as it stands.
     pub at: Option<String>,
     pub made_at: Option<String>,
+}
+
+impl Task {
+    /// As an answer has it.
+    pub(crate) fn shown(&self) -> SearchTask {
+        SearchTask {
+            id: self.id.clone(),
+            short_id: self.short_id.clone(),
+            title: self.title.clone(),
+            stands: self.stands,
+        }
+    }
 }
 
 impl Known {

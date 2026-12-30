@@ -62,9 +62,9 @@ pub use projects::{
     Project, ProjectCommandResponse, ProjectId, SetProjectRequest, SetProjectWorktreesRequest,
 };
 pub use search::{
-    FileKind, SEARCH_FILES_SHOWN, SEARCH_FIND_MAX_CHARS, SEARCH_LINE_MAX_CHARS, SEARCH_PAGE,
-    Search, SearchCounts, SearchElsewhere, SearchFile, SearchHit, SearchPart, SearchResult,
-    SearchStands, SearchTask,
+    FileKind, SEARCH_CALLED_MAX_CHARS, SEARCH_FILES_SHOWN, SEARCH_FIND_MAX_CHARS,
+    SEARCH_LINE_MAX_CHARS, SEARCH_PAGE, Search, SearchCounts, SearchElsewhere, SearchFile,
+    SearchHit, SearchName, SearchNamed, SearchPart, SearchResult, SearchStands, SearchTask,
 };
 pub use spending::{
     SPENDING_AGENTS, SPENDING_AGENTS_MAX, Spending, SpendingAgent, SpendingAmount, SpendingDay,

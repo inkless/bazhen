@@ -13,7 +13,7 @@ import { NOW, ago } from "../fleet/fleet.fixture.ts";
 import { fakeSight } from "../list/list-end.fixture.ts";
 import { answersTasks, listedTasks, type Stood } from "./board.fixture.ts";
 import { BoardChoicesProvider } from "./choices.tsx";
-import { answerOf, foundTask, lineIn } from "../../subjects/search.fixture.ts";
+import { answerOf, foundTask, lineIn, namedTask } from "../../subjects/search.fixture.ts";
 import type { Search } from "../../subjects/search.ts";
 import { pressKey, searching, typedNow, typeIn } from "../search/search-box.fixture.ts";
 import { switchTo, switchedTo } from "../list/project-switch.fixture.ts";
@@ -192,12 +192,12 @@ const DONE = Array.from({ length: 5 }, (_, n) =>
   finishedTask(wireId("task", 10 + n), { title: `Done ${n}`, project: "lark" }),
 );
 
-const FOUND = [foundTask(1, "Sync", "name")];
+const FOUND = [namedTask(1, "Sync")];
 
 /** What a search finds of the tasks of a state in a project. */
 const SYNCS: Readonly<Record<string, Search>> = {
-  "undefined in lark": answerOf(FOUND, { elsewhere: [{ project: "fern", count: 3 }] }),
-  "undefined in undefined": answerOf(FOUND),
+  "undefined in lark": answerOf([], { names: FOUND, elsewhere: [{ project: "fern", count: 3 }] }),
+  "undefined in undefined": answerOf([], { names: FOUND }),
 };
 
 const syncsFor = ({ state, project }: Asked) => SYNCS[`${state} in ${project}`] ?? answerOf([]);
@@ -384,10 +384,9 @@ describe("TasksScreen", () => {
     const asked: Asked[] = [];
     daemon.finds = (query) => {
       asked.push(query);
-      return answerOf([
-        foundTask(1, "Sync, long done", "name"),
-        foundTask(2, "Import", "text", lineIn(2, "plan.md", "It has to sync.")),
-      ]);
+      return answerOf([foundTask(2, "Import", "text", lineIn(2, "plan.md", "It has to sync."))], {
+        names: [namedTask(1, "Sync, long done")],
+      });
     };
     await tell();
     expect(typedNow()).toBeUndefined();
@@ -396,9 +395,9 @@ describe("TasksScreen", () => {
     await typeIn("sync");
     expect([asked, said(), drawn()]).toEqual([
       [{ find: "sync", project: "lark", of: "tasks" }],
-      "2 tasks, the best first.",
+      "1 name, and 1 task whose text has it.",
       [
-        ["In the name", "Sync, long done"],
+        ["Names", "Sync, long done"],
         ["In the text", "Import"],
       ],
     ]);
@@ -433,10 +432,7 @@ describe("TasksScreen", () => {
     );
     await press("1 of any state and time");
     await searching();
-    expect([said(), drawn()]).toEqual([
-      "1 task. 3 more in other projects",
-      [["In the name", "Sync"]],
-    ]);
+    expect([said(), drawn()]).toEqual(["1 name. 3 more in other projects", [["Names", "Sync"]]]);
     await press("3 more in other projects");
     await searching();
     expect([asked.at(-1), switchedTo()]).toEqual([{ find: "sync", of: "tasks" }, "All projects"]);
@@ -445,7 +441,7 @@ describe("TasksScreen", () => {
   it("is at what was found once a task's page has given its place back", async () => {
     const { daemon, draw, tell, fleet, drawn, scrollTo, top } = await screen();
     let count = 0;
-    daemon.finds = () => answerOf([foundTask(1, `Found ${(count += 1)}`, "name")]);
+    daemon.finds = () => answerOf([foundTask(1, `Found ${(count += 1)}`)]);
     await tell();
     await fleet();
     scrollTo(320);
@@ -455,12 +451,12 @@ describe("TasksScreen", () => {
     await draw(null);
     await draw(SCREEN);
     await searching();
-    expect([typedNow(), drawn(), top()]).toEqual(["sync", [["In the name", "Found 1"]], 640]);
+    expect([typedNow(), drawn(), top()]).toEqual(["sync", [["In the text", "Found 1"]], 640]);
   });
 
   it("leads by the arrows from its box to what was found, and back", async () => {
     const { daemon, tell, fleet } = await screen();
-    daemon.finds = () => answerOf([foundTask(1, "One", "name"), foundTask(2, "Two", "name")]);
+    daemon.finds = () => answerOf([foundTask(1, "One"), foundTask(2, "Two")]);
     await tell();
     await fleet();
     await typeIn("sync");
