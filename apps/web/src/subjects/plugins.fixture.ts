@@ -7,6 +7,7 @@ export const pluginPart = (more: Partial<PluginRow["parts"][number]> = {}) => ({
   name: "links",
   run: "links.sh",
   timeLimitSeconds: 60,
+  behind: [],
   lastRun: null,
   ...more,
 });

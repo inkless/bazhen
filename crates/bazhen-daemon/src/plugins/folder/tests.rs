@@ -300,6 +300,7 @@ fn each_example_for_links_can_be_used_and_holds_two_files() {
         name: "links",
         keys: &["every_minutes", "patterns"],
         check: |_| Ok(()),
+        both_want: |_, _| false,
     };
     let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/examples/plugins");
     for name in ["github-links", "jira-links"] {

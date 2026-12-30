@@ -128,6 +128,18 @@ describe("the plugins in Settings", () => {
     ]);
   });
 
+  it("says which plugins get a link first that a later one wants too", async () => {
+    const rows = [[], ["a"], ["a", "b"], ["a", "b", "c"]].map((behind, at) =>
+      confirmedPlugin({ id: `p${at}`, parts: [pluginPart({ behind })] }),
+    );
+    await open(pluginsBody(rows));
+    expect(words("li p").filter((text) => text?.includes("by name"))).toEqual([
+      "A link that a wants too goes there, as it is first by name.",
+      "A link that a or b wants too goes there, as they are first by name.",
+      "A link that a, b or c wants too goes there, as they are first by name.",
+    ]);
+  });
+
   it("says that a folder isn't used, how many more wait, and what is wrong with the folder", async () => {
     const problems = ["can't read plugins/: EACCES", "[plugins] isn't a table"];
     await open(pluginsBody([pluginRow({ besideUnused: true })], [], { problems, more: 3 }));

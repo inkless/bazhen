@@ -171,6 +171,27 @@ export const LastRuns = () => (
   />
 );
 
+/** Two that want links a plugin before them by name wants too, and that one, which says nothing. */
+export const LinksTwoWant = () => (
+  <Served
+    body={pluginsBody([
+      confirmedPlugin({ ...GITHUB, parts: [pluginPart({ lastRun: RAN })] }),
+      confirmedPlugin({
+        id: "my-pulls",
+        title: "My pull requests",
+        folder: `${FOLDER}/my-pulls`,
+        parts: [pluginPart({ behind: ["github-links"], lastRun: RAN })],
+      }),
+      confirmedPlugin({
+        id: "work-links",
+        title: "Everything at work",
+        folder: `${FOLDER}/work-links`,
+        parts: [pluginPart({ behind: ["github-links", "my-pulls"], lastRun: RAN })],
+      }),
+    ])}
+  />
+);
+
 /** What is wrong with the folder itself, one that isn't used, and more than are listed. */
 export const FolderProblems = () => (
   <Served

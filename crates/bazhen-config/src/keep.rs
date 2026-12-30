@@ -170,10 +170,11 @@ fn fits(part: &str, name: &str) -> bool {
 }
 
 /// Whether `items` fit `pattern`, each part of it one item that it `takes`, but for a part that
-/// `is_any`, which fits any number of them. Where the search fails it goes back to the last such part
-/// alone, as what an earlier one could fit more of, that one can too: so its steps are at most the
-/// product of the two lengths.
-fn fit<P, I>(
+/// `is_any`, which fits any number of them. It always answers exactly, whoever calls it, in at most as
+/// many steps as the product of the two lengths, and at no limit gives up: where the search fails it
+/// goes back to the last part that `is_any` alone, as what an earlier one could fit more of, that one
+/// can too.
+pub fn fit<P, I>(
     pattern: &[P],
     items: &[I],
     is_any: impl Fn(&P) -> bool,
