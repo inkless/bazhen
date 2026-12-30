@@ -104,3 +104,5 @@ beside the agent. `bazhen tasks show` prints its path.
 
 `bazhen tasks link LK-214 https://github.com/you/repo/pull/7 --labels "in review:accent"` puts an address
 on it. A script can [keep the labels up to date](plugins.md#how-links-stand).
+A task has up to 50 links, and a link up to 10 labels. The link last added, or whose name or labels
+last changed, comes first; a task's row and the details beside a terminal show the first 5.

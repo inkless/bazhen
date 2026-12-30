@@ -301,7 +301,9 @@ fn set_link(gated: &Gated<'_>, event: u64, id: &str, link: &Link) -> Result<(), 
            created_event_id, updated_event_id, not_read_since)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6, ?7)
          ON CONFLICT (id) DO UPDATE SET name = excluded.name, labels = excluded.labels,
-           updated_event_id = excluded.updated_event_id,
+           updated_event_id = CASE
+             WHEN name IS excluded.name AND labels = excluded.labels THEN updated_event_id
+             ELSE excluded.updated_event_id END,
            not_read_since = excluded.not_read_since,
            read_ms = CASE WHEN excluded.not_read_since IS NULL THEN NULL ELSE read_ms END",
         (

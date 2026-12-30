@@ -12,13 +12,17 @@ use bazhen_protocol::tasks::{Link, LinkLabel};
 use bazhen_protocol::views::Tone;
 use serde::{Deserialize, Serialize};
 
-use super::id_at;
 use super::tasks::unreadable;
+use super::{fitting, id_at};
 use crate::LINK_WORDS_MAX_CHARS;
-use crate::store::task_reads::LINK;
+use crate::store::task_reads::{LAST_CHANGED_FIRST, LINK};
 
 /// The most of a task's links its row shows.
-pub const LINKS_SHOWN: usize = 3;
+pub const LINKS_SHOWN: usize = 5;
+
+/// What the links on a row may take together, as JSON writes them, so long names leave room for
+/// other tasks: `link_count` has those left out.
+const CHIPS_MAX_BYTES: usize = 700;
 
 /// How long a chip's name and its label may be, in bytes as JSON writes them: whole in a script of
 /// up to two bytes a character, and cut in a longer one, so a list shows as many tasks as it can.
@@ -112,8 +116,8 @@ fn link_id_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
     schemars::json_schema!({ "type": "string", "pattern": format!("^link_{ID_BODY_PATTERN}$") })
 }
 
-/// The links of each task `picked`, a `SELECT` of tasks' ids bound to `with`, in the order they
-/// were added.
+/// The links of each task `picked`, a `SELECT` of tasks' ids bound to `with`, the last changed
+/// first.
 pub(super) fn links_of(
     gated: ViewReads<'_, '_>,
     picked: &str,
@@ -121,7 +125,8 @@ pub(super) fn links_of(
 ) -> rusqlite::Result<HashMap<TaskId, Vec<Link>>> {
     let read = gated.query_map(
         &format!(
-            "SELECT task_id, {LINK} FROM task_links WHERE task_id IN ({picked}) ORDER BY created_event_id, address"
+            "SELECT task_id, {LINK} FROM task_links WHERE task_id IN ({picked})
+              ORDER BY {LAST_CHANGED_FIRST}"
         ),
         with,
         |row| {
@@ -140,7 +145,7 @@ pub(super) fn links_of(
 }
 
 /// What a row shows of `links`: the first few, and how many there are.
-pub(super) fn chips(links: Option<Vec<Link>>) -> (Vec<LinkChip>, u64) {
+pub(super) fn chips(links: Option<Vec<Link>>) -> rusqlite::Result<(Vec<LinkChip>, u64)> {
     let links = links.unwrap_or_default();
     let count = u64::try_from(links.len()).unwrap_or(u64::MAX);
     let cut = |words: &str| row_text(words, CHIP_WORDS_MAX_BYTES);
@@ -159,7 +164,9 @@ pub(super) fn chips(links: Option<Vec<Link>>) -> (Vec<LinkChip>, u64) {
                 }),
         })
         .collect();
-    (chips, count)
+    let chips = fitting(chips, CHIPS_MAX_BYTES)
+        .map_err(|err| rusqlite::Error::ToSqlConversionFailure(err.into()))?;
+    Ok((chips, count))
 }
 
 /// `link` as its task's page shows it.

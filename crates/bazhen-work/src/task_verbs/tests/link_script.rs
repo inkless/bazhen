@@ -12,10 +12,13 @@ use tokio_util::sync::CancellationToken;
 
 use super::link::{OTHER, PULL, label, link_as, says};
 use super::*;
-use crate::link_script::{LinksPlugin, Script, ask, keep_asking, shown_links};
+use crate::link_script::{
+    ANSWERS_MAX_BYTES, ASKED_MAX, LinksPlugin, Script, ask, keep_asking, shown_links,
+};
 use crate::plugin_parts::Links;
 use crate::store::task_verbs::link_task;
 use crate::testing::{latest_event, system};
+use crate::{LINK_LABELS_MAX, LINK_WORDS_MAX_CHARS};
 
 /// The plugin `p`, whose script prints `prints` each time, or that is confirmed no longer, and what it
 /// was given, when.
@@ -147,6 +150,17 @@ fn asks_of_at_most_a_hundred_links_a_run() {
     assert_eq!(lines, [100, 10]);
 }
 
+#[test]
+fn keeps_what_a_run_prints_of_the_most_links_with_the_most_and_longest_labels() {
+    let words = "\u{1f600}".repeat(LINK_WORDS_MAX_CHARS);
+    let label = json!({ "text": words, "tone": "attention" });
+    let line = json!({
+        "id": LinkId::mint(1, [9; 16]), "name": words, "labels": vec![label; LINK_LABELS_MAX],
+    });
+    let printed = (line.to_string().len() + 1) * ASKED_MAX;
+    assert!(printed <= ANSWERS_MAX_BYTES, "{printed} bytes");
+}
+
 /// What `write` answers, the paused clock held until it does: tokio holds it while a blocking task
 /// runs, as each of the store's reads is, but lets it run on while a write waits on the store's
 /// own thread.
@@ -252,12 +266,65 @@ fn leaves_a_link_somebody_said_something_of_while_the_script_ran() {
     assert_eq!(f.detail(&task).links, [link]);
 }
 
+/// The address of each of `task`'s links, in order.
+fn addresses(f: &Fixture, task: &str) -> Vec<String> {
+    let links = f.detail(task).links.into_iter();
+    links.map(|link| link.address).collect()
+}
+
+#[test]
+fn puts_the_links_a_run_changed_first_as_they_stood_among_each_other() {
+    let f = fixture();
+    let task = made(&f, "a", "b");
+    for n in 1..=4 {
+        let address = format!("https://code.example/{n}");
+        says(&f, &task, &n.to_string(), &address, "CI running");
+    }
+    let links = f.detail(&task).links;
+    // The run changes the newest and the oldest, repeats what is said of one, and leaves one out.
+    let says = |n: usize, label: &str| {
+        json!({ "id": links[n].id, "labels": [{ "text": label }] }).to_string() + "\n"
+    };
+    answered(
+        &f,
+        &[says(3, "merged"), says(1, "CI running"), says(0, "merged")].concat(),
+    );
+    let ends: Vec<_> = addresses(&f, &task)
+        .iter()
+        .map(|address| address.rsplit('/').next().unwrap().to_owned())
+        .collect();
+    assert_eq!(ends, ["4", "1", "3", "2"]);
+}
+
+#[test]
+fn leaves_a_link_in_its_place_when_it_was_last_read_is_marked_or_that_is_taken_off() {
+    let f = fixture();
+    let task = made(&f, "a", "b");
+    says(&f, &task, "1", PULL, "ready to merge");
+    let line = line(&f, &task, "ready to merge");
+    answered(&f, &line);
+    says(&f, &task, "2", OTHER, "draft");
+    let stood = addresses(&f, &task);
+    sql(
+        &f,
+        "UPDATE task_links SET read_ms = 1000 WHERE read_ms IS NOT NULL",
+    );
+    answered(&f, "");
+    let marked = f.detail(&task).links[1].not_read_since.is_some();
+    let after = addresses(&f, &task);
+    answered(&f, &line);
+    let taken_off = f.detail(&task).links[1].not_read_since.is_none();
+    assert_eq!((marked, taken_off), (true, true));
+    assert_eq!([&after, &addresses(&f, &task)], [&stood, &stood]);
+    assert_eq!(stood, [OTHER, PULL]);
+}
+
 #[test]
 fn marks_a_link_the_script_answered_for_and_no_longer_does_once_until_it_does_again() {
     let f = fixture();
     let task = made(&f, "a", "b");
-    says(&f, &task, "1", PULL, "x");
-    says(&f, &task, "2", OTHER, "never answered for");
+    says(&f, &task, "1", OTHER, "never answered for");
+    says(&f, &task, "2", PULL, "x");
     let line = line(&f, &task, "ready to merge");
     answered(&f, &line);
     let since = |f: &Fixture| f.detail(&task).links[0].not_read_since.clone();

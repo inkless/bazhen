@@ -443,7 +443,7 @@ pub(super) fn held<P: rusqlite::Params>(
             }
             continue;
         }
-        let (links, link_count) = chips(links.remove(&id));
+        let (links, link_count) = chips(links.remove(&id))?;
         rows.push(HeldTaskRow {
             id,
             short_id,
@@ -495,7 +495,7 @@ pub(super) fn unheld<P: rusqlite::Params>(
             let id: TaskId = id_at(row, 0)?;
             let maker: Option<String> = row.get(2)?;
             let (waits_on, waits_on_count) = waits.remove(&id).unwrap_or_default();
-            let (links, link_count) = chips(links.remove(&id));
+            let (links, link_count) = chips(links.remove(&id))?;
             Ok(AvailableTaskRow {
                 created_at: minted_at(&id).ok_or_else(|| unreadable(0, "minted at no time"))?,
                 id,
@@ -571,7 +571,7 @@ pub(super) fn finished<P: rusqlite::Params>(
         |row| {
             let state: String = row.get(2)?;
             let id: TaskId = id_at(row, 0)?;
-            let (links, link_count) = chips(links.remove(&id));
+            let (links, link_count) = chips(links.remove(&id))?;
             Ok(FinishedTaskRow {
                 id,
                 short_id: short_id_at(row, 5)?,

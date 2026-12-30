@@ -142,11 +142,11 @@ function WaitedFor({ row }: { row: TaskWait }) {
   );
 }
 
-export function Links({ task: { links }, now }: Shown) {
+export function Links({ task: { links, linkCount }, now }: Shown) {
   if (links.length === 0) return null;
   return (
     <section aria-label="Links">
-      <Rows rows={links} count={null} cut={["first", "links"]}>
+      <Rows rows={links} count={linkCount} cut={["first", "links"]}>
         {(row) => <OutsideLink row={row} now={now} />}
       </Rows>
     </section>

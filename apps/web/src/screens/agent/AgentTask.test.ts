@@ -132,9 +132,10 @@ describe("AgentTask", () => {
     expect(heads).toEqual(["Files3", "FilesAll files"]);
   });
 
-  it("shows two notes, three links and five subtasks, those still open first, and leads to the rest", async () => {
+  it("shows two notes, five links and five subtasks, those still open first, and leads to the rest", async () => {
     const { texted, links } = await inShort({
-      links: [1, 2, 3, 4].map((n) => linkRow(n, { name: `#${n}` })),
+      links: [1, 2, 3, 4, 5, 6].map((n) => linkRow(n, { name: `#${n}` })),
+      linkCount: 24,
       notes: [1, 2, 3].map((n) => noteRow(n)),
       subtasks: [
         subtaskRow(2, { state: "done", stands: null }),
@@ -142,10 +143,10 @@ describe("AgentTask", () => {
       ],
     });
     expect(texted(".task-note .md")).toEqual(["Note 1", "Note 2"]);
-    expect(texted(".task-outside .task-row-title")).toEqual(["#1", "#2", "#3"]);
+    expect(texted(".task-outside .task-row-title")).toEqual(["#1", "#2", "#3", "#4", "#5"]);
     expect(texted(".task-line .task-row-title")).toEqual([3, 4, 5, 6, 7].map((n) => `Task ${n}`));
     expect([...texted("[aria-label=Links] > a"), ...links(".task-part-head")]).toEqual([
-      "All 4 links",
+      "All 24 links",
       ["All 6 subtasks", PAGE],
       ["All 3 notes", PAGE],
     ]);

@@ -38,7 +38,7 @@ import "./agent-task.css";
 type AtTask = RouteOf<"task">;
 
 /** The most of each that Details lists: the rest is on the task's page. */
-const MOST = { links: 3, subtasks: 5, notes: 2 };
+const MOST = { links: 5, subtasks: 5, notes: 2 };
 
 export type AgentTaskProps = {
   agentId: string;
@@ -279,8 +279,10 @@ function Asked({ task: { card }, to }: PartProps) {
   );
 }
 
-function Links({ task: { links }, to, now }: PartProps & { now: number }) {
+/** The last added or changed. */
+function Links({ task: { links, linkCount }, to, now }: PartProps & { now: number }) {
   if (links.length === 0) return null;
+  const count = linkCount ?? links.length;
   return (
     <section aria-label="Links">
       <ul className="task-rows">
@@ -290,7 +292,7 @@ function Links({ task: { links }, to, now }: PartProps & { now: number }) {
           </li>
         ))}
       </ul>
-      {links.length > MOST.links && <More to={to}>{`All ${links.length} links`}</More>}
+      {count > MOST.links && <More to={to}>{`All ${count} links`}</More>}
     </section>
   );
 }

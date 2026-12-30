@@ -19,10 +19,10 @@ use crate::store::task_reads::TaskReads;
 use crate::store::task_verbs::{link_task, unlink_task};
 
 /// The most links a task holds.
-pub const LINKS_MAX: usize = 10;
+pub const LINKS_MAX: usize = 50;
 
 /// The most labels a link has.
-pub const LINK_LABELS_MAX: usize = 5;
+pub const LINK_LABELS_MAX: usize = 10;
 
 /// The most code points a link's address has, and its name or a label.
 pub const LINK_ADDRESS_MAX_CHARS: usize = 1_000;

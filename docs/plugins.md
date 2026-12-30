@@ -118,7 +118,7 @@ A key or a part that Bazhen doesn't know is refused, so a misspelt one doesn't g
 
 ## How links stand
 
-A task can link to a pull request, a ticket or any address, with up to 5 short labels. You and agents set them
+A task can link to a pull request, a ticket or any address, with up to 10 short labels. You and agents set them
 with `bazhen tasks link`. A plugin with `[links]` keeps them up to date, for example with "CI failing". Bazhen
 only shows them: it reads nothing at an address itself, and tells no agent of a label.
 
