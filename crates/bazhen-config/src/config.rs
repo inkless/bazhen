@@ -39,7 +39,7 @@ pub struct Settings {
     pub paths: Paths,
     pub config: Config,
     pub config_file: ConfigFile,
-    /// The port where none is named: the one a first start kept, else 7900.
+    /// The port where none is named: the one a first start kept, else 6226.
     pub unnamed_port: u16,
 }
 
@@ -292,7 +292,7 @@ pub struct InvalidConfig(pub String);
 
 /// The port the daemon serves on when neither `BAZHEN_PORT` nor `daemon.port` says, and a first start
 /// kept no other.
-pub const DEFAULT_PORT: u16 = 7900;
+pub const DEFAULT_PORT: u16 = 6226;
 // Twenty-odd agents with a shell or two each, well under macOS's 511 PTYs.
 const DEFAULT_MAX_OPEN_TERMINALS: u64 = 100;
 // One agent's build may need half the machine; all of them together must leave the rest of it.
@@ -714,7 +714,7 @@ mod tests {
         let file = home.config_file();
         assert_eq!(settings.config_file.path, file.to_str().unwrap());
         assert!(!settings.config_file.found);
-        assert_eq!((settings.config.port, settings.port()), (None, 7900));
+        assert_eq!((settings.config.port, settings.port()), (None, 6226));
         assert_eq!(settings.paths, paths::resolve(&home.inputs()).unwrap());
     }
 
@@ -821,7 +821,7 @@ mod tests {
         };
         assert_eq!(
             [
-                refusal(None, &[("BAZHEN_WEB_PORT", "7900")]),
+                refusal(None, &[("BAZHEN_WEB_PORT", "6226")]),
                 refusal(Some(7901), &[("BAZHEN_WEB_PORT", "7901")]),
                 refusal(
                     None,
@@ -829,14 +829,14 @@ mod tests {
                 ),
                 refusal(
                     None,
-                    &[("BAZHEN_PORT", "7902"), ("BAZHEN_WEB_PORT", "7900")]
+                    &[("BAZHEN_PORT", "7902"), ("BAZHEN_WEB_PORT", "6226")]
                 ),
             ],
             [
-                the_daemons(7900),
+                the_daemons(6226),
                 the_daemons(7901),
                 the_daemons(7903),
-                Ok(Some(7900)),
+                Ok(Some(6226)),
             ]
         );
     }

@@ -1,4 +1,4 @@
-export const DEFAULT_GALLERY_PORT = 7902;
+export const DEFAULT_GALLERY_PORT = 6228;
 
 /** The port `make gallery-preview` serves on: `BAZHEN_GALLERY_PORT`, where it is set and not empty. */
 export function galleryPort(value: string | undefined): number {

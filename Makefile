@@ -489,14 +489,14 @@ fonts-verify: ## Check design/fonts against the pinned releases (needs the netwo
 	exec node scripts/fonts.ts --verify $(value ARGS)
 
 # The daemon's release build, in the foreground, finding its holder, hook and web build from where
-# it is. A change is picked up by running it again. It admits the pages of BAZHEN_WEB_PORT (7901),
+# it is. A change is picked up by running it again. It admits the pages of BAZHEN_WEB_PORT (6227),
 # where web-app-dev serves the web app, and of no other dev server.
 .PHONY: daemon-dev
 daemon-dev: ## The daemon, in the foreground until Ctrl-C
 	$(MAKE) build-daemon
 	$(MAKE) build-cli
 	$(MAKE) build-holder-release
-	exec env BAZHEN_WEB_PORT=$${BAZHEN_WEB_PORT:-7901} target/release/bazhen-daemon $(value ARGS) < /dev/null
+	exec env BAZHEN_WEB_PORT=$${BAZHEN_WEB_PORT:-6227} target/release/bazhen-daemon $(value ARGS) < /dev/null
 
 # The daemon serves a build no one but its owner may write, whatever the umask made it.
 .PHONY: web-build
@@ -508,7 +508,7 @@ web-build: ## The web app's build, in apps/web/dist
 web-preview: ## Serve the web app's build
 	cd apps/web && exec node_modules/.bin/vite preview $(value ARGS)
 
-# On BAZHEN_WEB_PORT (7901), whose pages daemon-dev's daemon admits. On no terminal's input: vite
+# On BAZHEN_WEB_PORT (6227), whose pages daemon-dev's daemon admits. On no terminal's input: vite
 # would read keys from it, as shortcuts that stop or restart the server.
 .PHONY: web-app-dev
 web-app-dev: ## The web app's dev server
@@ -520,9 +520,9 @@ web-app-dev: ## The web app's dev server
 gallery-build: ## The gallery's build, in apps/web/dist-gallery
 	cd apps/web && exec node_modules/.bin/vite build --mode gallery $(value ARGS)
 
-# On BAZHEN_GALLERY_PORT (7902), on loopback only. On no terminal's input, as web-app-dev is.
+# On BAZHEN_GALLERY_PORT (6228), on loopback only. On no terminal's input, as web-app-dev is.
 .PHONY: gallery-preview
-gallery-preview: ## Build the gallery, then serve it on 127.0.0.1 (default port 7902)
+gallery-preview: ## Build the gallery, then serve it on 127.0.0.1 (default port 6228)
 	$(MAKE) gallery-build
 	cd apps/web && exec node_modules/.bin/vite preview --mode gallery $(value ARGS) < /dev/null
 

@@ -33,10 +33,10 @@ async function resolved(command: "build" | "serve", mode: string) {
 }
 
 describe("the web config in gallery mode", () => {
-  it("previews on loopback, on 7902 and not the dev server's port", async () => {
+  it("previews on loopback, on 6228 and not the dev server's port", async () => {
     const { preview, server } = await resolved("serve", "gallery");
     expect(preview.host).toBe("127.0.0.1");
-    expect(preview.port).toBe(7902);
+    expect(preview.port).toBe(6228);
     expect(preview.port).not.toBe(server.port);
   });
 
