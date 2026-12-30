@@ -160,8 +160,17 @@ export function bazhens(): Running[] {
   return [...found.values()];
 }
 
+/** The page that was asked gave way to another, or closed, before it answered. */
+class PageGone extends Error {}
+/** Chromium's words for that: the second is between two pages, where neither has run yet. */
+const GONE = new Set([
+  "Inspected target navigated or closed",
+  "Cannot find default execution context",
+]);
+
 /** Asks Chromium's debugging port, which it opens for a switch of its own, for `method`. */
 export async function ask(socket: WebSocket, method: string, params: object): Promise<unknown> {
+  if (socket.readyState !== WebSocket.OPEN) throw new PageGone(`${method}: it was closed`);
   const id = Math.trunc(Math.random() * 1e9);
   const answer = new Promise<unknown>((done, failed) => {
     const hear = (event: MessageEvent) => {
@@ -169,9 +178,13 @@ export async function ask(socket: WebSocket, method: string, params: object): Pr
       if (said.id !== id) return;
       socket.removeEventListener("message", hear);
       if (said.error === undefined) done(said.result);
-      else failed(new Error(`${method}: ${said.error.message}`));
+      else {
+        const { message } = said.error;
+        failed(new (GONE.has(message) ? PageGone : Error)(`${method}: ${message}`));
+      }
     };
     socket.addEventListener("message", hear);
+    socket.addEventListener("close", () => failed(new PageGone(`${method}: it closed`)));
   });
   socket.send(JSON.stringify({ id, method, params }));
   return answer;
@@ -191,7 +204,36 @@ export const pages = async (port: string): Promise<Page[]> => {
 const shown = async (port: string) =>
   (await pages(port)).map(({ type, url }) => `${type} ${url.slice(0, 60)}`).join(", ");
 
-/** Clicks the button for `asks` in whichever of the app's pages shows it, with the mouse. */
+/** Clicks what `where` finds in the page at `address`, with the mouse. Gives whether it is there. */
+async function pressIn(address: string, where: string): Promise<boolean> {
+  const socket = new WebSocket(address);
+  try {
+    await new Promise<void>((done, failed) => {
+      socket.addEventListener("open", () => done());
+      socket.addEventListener("error", () => failed(new PageGone(`${address} isn't there`)));
+    });
+    const found = await ask(socket, "Runtime.evaluate", { expression: where, returnByValue: true });
+    const [x, y] = JSON.parse(JSON.stringify(found)).result?.value ?? [];
+    if (x === undefined) return false;
+    const mouse = async (type: string) =>
+      ask(socket, "Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+    await mouse("mousePressed");
+    try {
+      await mouse("mouseReleased");
+    } catch (error) {
+      // The click itself has the page give way. Never a second one: whoever asked sees what came of it.
+      if (!(error instanceof PageGone)) throw error;
+    }
+    return true;
+  } finally {
+    socket.close();
+  }
+}
+
+/**
+ * Clicks the button for `asks` in whichever of the app's pages shows it. As the app starts, one page
+ * soon follows another, so one that goes while it is looked at is no fault: the next is looked at.
+ */
 async function press(port: string, asks: string): Promise<void> {
   const where = `(() => {
     const shown = [...document.querySelectorAll('a[href^="bazhen-app:${asks}"]')]
@@ -202,30 +244,10 @@ async function press(port: string, asks: string): Promise<void> {
   while (Date.now() < end) {
     for (const { type, webSocketDebuggerUrl } of await pages(port)) {
       if (type !== "page" && type !== "webview") continue;
-      const socket = new WebSocket(webSocketDebuggerUrl);
       try {
-        await new Promise((done, failed) => {
-          socket.addEventListener("open", done);
-          socket.addEventListener("error", failed);
-        });
-        const found = await ask(socket, "Runtime.evaluate", {
-          expression: where,
-          returnByValue: true,
-        });
-        const [x, y] = JSON.parse(JSON.stringify(found)).result?.value ?? [];
-        if (x === undefined) continue;
-        for (const event of ["mousePressed", "mouseReleased"]) {
-          await ask(socket, "Input.dispatchMouseEvent", {
-            type: event,
-            x,
-            y,
-            button: "left",
-            clickCount: 1,
-          });
-        }
-        return;
-      } finally {
-        socket.close();
+        if (await pressIn(webSocketDebuggerUrl, where)) return;
+      } catch (error) {
+        if (!(error instanceof PageGone)) throw error;
       }
     }
     await sleep(200);
