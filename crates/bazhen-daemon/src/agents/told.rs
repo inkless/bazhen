@@ -52,9 +52,23 @@ impl Agents {
             return Ok(AgentToldResponse::Unkept);
         };
         let parts = parts_of(&kept);
-        if !told_words || parts.iter().all(|part| part.of == ToldOf::Worktree) {
+        // A Plain agent launched before there were words for one was told none.
+        let said = parts.iter().any(|part| match part.of {
+            ToldOf::Worktree => false,
+            ToldOf::Plain | ToldOf::Own => true,
+            ToldOf::Whole | ToldOf::Shared | ToldOf::Preset | ToldOf::Folder => told_words,
+        });
+        if !said {
             let worktree = Some(kept.text().to_owned()).filter(|said| !said.is_empty());
             return Ok(AgentToldResponse::Nothing { worktree });
+        }
+        if !told_words {
+            let now = self.told_plain().await?;
+            return Ok(AgentToldResponse::Told {
+                today: compared(&parts, now.text()),
+                parts,
+                plain: true,
+            });
         }
         let now = self.told(launch.labels).await?;
         let today = if now.gone {
@@ -69,7 +83,11 @@ impl Agents {
                 compared(&parts, now.prompt.text())
             }
         };
-        Ok(AgentToldResponse::Told { parts, today })
+        Ok(AgentToldResponse::Told {
+            parts,
+            today,
+            plain: false,
+        })
     }
 }
 
@@ -104,5 +122,40 @@ fn compared(parts: &[ToldPart], now: &str) -> TodaysText {
         // What follows may be what it was told of its worktree.
         Some(_) if whole => TodaysText::Unknown,
         _ => TodaysText::Different,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use bazhen_protocol::agents::{LaunchAgentRequest, LaunchInstructions};
+
+    use super::*;
+    use crate::agents::tests::{Setup, request, setup_with};
+    use crate::testing::runtime;
+
+    #[test]
+    fn a_plain_agent_launched_before_there_were_words_for_one_is_still_one_told_nothing() {
+        let f = setup_with(Setup {
+            told: crate::layer::Told::new(|_| "the default".to_owned())
+                .and_plain(|| "a few words".to_owned().into()),
+            ..Setup::default()
+        });
+        let asked = LaunchAgentRequest {
+            instructions: Some(LaunchInstructions::None),
+            ..request("k-1")
+        };
+        let agent = runtime().block_on(f.launch(asked)).unwrap().agent_id;
+        for kept in ["", "In a worktree."] {
+            let changed = runtime().block_on(f.store.run(move |store| {
+                store.write(|w| {
+                    let as_before = "UPDATE agent_prompts SET text = ?, parts = NULL";
+                    w.connection().execute(as_before, [kept])
+                })
+            }));
+            assert_eq!(changed.unwrap().unwrap(), 1);
+            let told = runtime().block_on(f.agents.told_at_launch(agent.as_str().to_owned()));
+            let worktree = Some(kept.to_owned()).filter(|kept| !kept.is_empty());
+            assert_eq!(told, Ok(AgentToldResponse::Nothing { worktree }));
+        }
     }
 }

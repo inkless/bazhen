@@ -5,6 +5,7 @@ use bazhen_core::presets::PresetBook;
 use bazhen_protocol::names::{AgentName, ComputerName, Preset};
 use bazhen_protocol::presets::{FOLDER, NAME, PartOf, PresetProblem};
 use bazhen_protocol::text::{literal, quote_note};
+use bazhen_protocol::told::ToldOf;
 
 use crate::template::Template;
 
@@ -14,6 +15,7 @@ pub struct Snapshot {
     pub(crate) notices: Vec<PresetProblem>,
     pub(crate) bazhen: Template,
     pub(crate) preset: Template,
+    pub(crate) plain: Template,
     pub(crate) agent_mail: Template,
     /// The user's own words for every agent, trimmed, as they wrote them; empty where there are none.
     pub(crate) own: String,
@@ -29,6 +31,7 @@ impl std::fmt::Debug for Snapshot {
             .field("notices", &self.notices)
             .field("bazhen", &self.bazhen)
             .field("preset", &self.preset)
+            .field("plain", &self.plain)
             .field("agent_mail", &self.agent_mail)
             .field("own", &self.own.len())
             .finish()
@@ -73,6 +76,12 @@ impl Snapshot {
         self.bazhen.render(&[("folder", FOLDER)])
     }
 
+    /// Bazhen's few words for a Plain agent; empty where they say nothing.
+    #[must_use]
+    pub fn plain(&self) -> String {
+        self.plain.render(&[])
+    }
+
     /// The user's own words for every agent, told last and as they wrote them; empty for none.
     #[must_use]
     pub fn own(&self) -> &str {
@@ -96,12 +105,31 @@ impl Snapshot {
     #[must_use]
     pub fn launch_parts(&self, preset: Option<&Preset>) -> Vec<(PartOf, String)> {
         let mut parts = self.parts_of_templates(preset);
-        if !self.own.is_empty() {
-            parts.retain(|(_, text)| !text.is_empty());
-            let apart = if parts.is_empty() { "" } else { "\n\n" };
-            parts.push((PartOf::Own, format!("{apart}{}", self.own)));
+        parts.retain(|(_, text)| self.own.is_empty() || !text.is_empty());
+        if let Some(own) = self.own_after(parts.is_empty()) {
+            parts.push((PartOf::Own, own));
         }
         parts
+    }
+
+    /// The parts of what a Plain agent starts with: a few words on Bazhen, then the user's own for
+    /// every agent; none where neither says anything.
+    #[must_use]
+    pub fn plain_parts(&self) -> Vec<(ToldOf, String)> {
+        let words = Some(self.plain()).filter(|text| !text.is_empty());
+        let own = self.own_after(words.is_none());
+        let words = words.map(|text| (ToldOf::Plain, text));
+        words
+            .into_iter()
+            .chain(own.map(|text| (ToldOf::Own, text)))
+            .collect()
+    }
+
+    /// The user's own words, if there are any, apart from what is before them unless they are
+    /// `first`.
+    fn own_after(&self, first: bool) -> Option<String> {
+        let apart = if first { "" } else { "\n\n" };
+        (!self.own.is_empty()).then(|| format!("{apart}{}", self.own))
     }
 
     /// The parts that come of the templates and the preset.

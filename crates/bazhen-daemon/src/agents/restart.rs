@@ -885,7 +885,7 @@ impl Agents {
                 let name = reads.launched_name(reading.as_str())?;
                 let is_told = reads.told_words(reading.as_str())?;
                 drop(reader);
-                // One launched to be told nothing stays so.
+                // A Plain agent is told nothing more than at its launch.
                 let besides = if is_told {
                     also_told.now(&store, &folders, &reading)?
                 } else {

@@ -7,7 +7,21 @@ import { DocsLink } from "../presets/WhichFile.tsx";
 import "./preset-list.css";
 import "./programs.css";
 
-/** What agents are told: each preset, and the person's own words for all, with the way to read it. */
+/** What is told besides the presets, and the person's file for each. */
+const FOR_ALL = [
+  {
+    of: "plain",
+    title: "Plain",
+    says: "No preset: only a few words about Bazhen.",
+    file: "prompts/plain.md",
+  },
+  { of: "own", title: "All agents", says: "What you tell every agent.", file: "AGENTS.md" },
+] as const;
+
+/**
+ * What agents are told: each preset, a Plain agent's few words, and the person's own words for all,
+ * each with the way to read it.
+ */
 export function PresetList({ read }: Pick<ReturnType<typeof usePresets>, "read">) {
   if (read.status === "loading") return null;
   return (
@@ -43,21 +57,21 @@ export function PresetList({ read }: Pick<ReturnType<typeof usePresets>, "read">
               </PageLink>
             </li>
           ))}
-          <li>
-            <span className="preset-list-icon" />
-            <span className="preset-list-words">
-              <span className="preset-list-title">
-                All agents
-                {read.files.includes("AGENTS.md") && <StatusChip tone="accent" label="Your file" />}
+          {FOR_ALL.map(({ of, title, says, file }) => (
+            <li key={of}>
+              <span className="preset-list-icon" />
+              <span className="preset-list-words">
+                <span className="preset-list-title">
+                  {title}
+                  {read.files.includes(file) && <StatusChip tone="accent" label="Your file" />}
+                </span>
+                <span className="preset-list-description">{says}</span>
               </span>
-              <span className="preset-list-description">
-                What you tell every agent but a Plain one.
-              </span>
-            </span>
-            <PageLink to={{ name: "presets", show: { of: "own" } }} label="Read All agents">
-              Read
-            </PageLink>
-          </li>
+              <PageLink to={{ name: "presets", show: { of } }} label={`Read ${title}`}>
+                Read
+              </PageLink>
+            </li>
+          ))}
         </ul>
       )}
     </section>

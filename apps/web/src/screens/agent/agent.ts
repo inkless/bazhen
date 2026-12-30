@@ -37,12 +37,14 @@ const HARNESSES: Readonly<Record<string, string>> = {
 export const harnessName = (harness: HarnessId): string => HARNESSES[harness] ?? harness;
 
 /**
- * What an agent was started as: its preset by name, or without one Plain where Bazhen is known to have
- * told it nothing, as of the start form's Plain. One started by command is told Bazhen's text.
+ * What an agent was started as: its preset by name, or without one Plain where it is known to be one
+ * of the start form's, which Bazhen tells a few words, and once told nothing. One started by command
+ * is told Bazhen's text.
  */
 export function presetName(preset: string | null, told?: AgentToldResponse): string {
   if (preset !== null) return preset.charAt(0).toUpperCase() + preset.slice(1);
-  return told?.kind === "nothing" ? "Plain" : "No preset";
+  const isPlain = told?.kind === "nothing" || (told?.kind === "told" && told.plain);
+  return isPlain ? "Plain" : "No preset";
 }
 
 /**

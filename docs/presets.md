@@ -9,9 +9,10 @@ bazhen presets  # lists them, and any file of yours that can't be used
 ```
 
 A preset limits nothing: any agent may do what any other may. An agent started from a shell without one
-has **No preset**: it gets only [what every agent is told](#what-every-agent-is-told). **Plain**, in the
-page's form, gives it no instructions from Bazhen at all. An agent's Details say which it is. To read a
-preset's text, press **Read** beside it in Settings: its page says which file changes it.
+has **No preset**: it gets only [what every agent is told](#what-every-agent-is-told). An agent started as
+**Plain**, in the page's form, isn't told how to work with Bazhen, only [a few words](#plain-agents) about
+it. An agent's Details say which it is. To read a text, press **Read** beside it in Settings: its page
+says which file changes it.
 
 ## Write your own
 
@@ -63,8 +64,8 @@ own project is written with the permissions the agent has: nothing is added for 
 computer can't have one.
 
 A changed file counts for agents launched from then on. A running agent keeps its text, also when it is
-started again, and is then told the folder set on it too, unless it was launched with no instructions. A file that can't be read is reported and skipped, and the last good text, or Bazhen's,
-stands.
+started again, and is then told the folder set on it too, unless it is a Plain one. A file that can't be
+read is reported and skipped, and the last good text, or Bazhen's, stands.
 
 ## What every agent is told
 
@@ -76,16 +77,17 @@ Before the preset's text comes Bazhen's own: how to use `bazhen`, whom to ask, h
 Write to me in German. Never push to a main branch.
 ```
 
-Agents started from then on are told it last, after their preset, exactly as you wrote it. A Plain agent
-isn't. `bazhen presets` says if the file can't be used.
+Agents started from then on are told it last, after their preset, exactly as you wrote it. Plain agents
+are too. `bazhen presets` says if the file can't be used.
 
 **To change Bazhen's text,** write these in `~/.config/bazhen/prompts/`. `bazhen.md` replaces Bazhen's text;
 `AGENTS.md` is added after it.
 
-| File        | Says                              | Can use                                 |
-| ----------- | --------------------------------- | --------------------------------------- |
-| `bazhen.md` | what every agent is told          | `{{folder}}`, its project's folder      |
-| `preset.md` | how an agent with a preset starts | `{{bazhen}}`, `{{title}}`, `{{prompt}}` |
+| File        | Says                               | Can use                                 |
+| ----------- | ---------------------------------- | --------------------------------------- |
+| `bazhen.md` | what every agent but Plain is told | `{{folder}}`, its project's folder      |
+| `preset.md` | how an agent with a preset starts  | `{{bazhen}}`, `{{title}}`, `{{prompt}}` |
+| `plain.md`  | what a Plain agent is told         | nothing                                 |
 
 Each replaces Bazhen's own at its next use. `bazhen docs prompts/bazhen.md` prints Bazhen's, to begin from.
 A text can't hold any other `{{`: such a file is skipped, and `bazhen presets` says why. A blank file has
@@ -93,6 +95,13 @@ agents start with no instructions of Bazhen's, only with your `AGENTS.md`.
 
 Agents can ask for presets too, so a problem names the file, the line and the kind of mistake, never what
 the file says.
+
+### Plain agents
+
+A Plain agent is for a quick question, or work that has nothing to do with Bazhen. It is told in three
+sentences that it runs in Bazhen, that `bazhen` reaches the other agents and prints these docs, and to use
+it when asked. Your `AGENTS.md` comes after them. It gets no reminders as its memory runs out. To have it
+told only your `AGENTS.md`, make `prompts/plain.md` a blank file.
 
 ## Instructions for one project
 

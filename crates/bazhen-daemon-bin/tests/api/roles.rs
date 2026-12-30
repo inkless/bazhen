@@ -90,13 +90,18 @@ fn shows_the_human_alone_the_text_an_agent_was_given_at_its_launch() -> Res<()> 
     let agent = daemon.launch_agent("told")?.agent_id.to_string();
     let path = format!("/v1/agents/{agent}/told");
     let shown = daemon.call("GET", &path, None::<&()>)?;
-    let AgentToldResponse::Told { parts, today } = shown.json()? else {
+    let AgentToldResponse::Told {
+        parts,
+        today,
+        plain,
+    } = shown.json()?
+    else {
         return Err(shown.text().into());
     };
     let of: Vec<_> = parts.iter().map(|part| part.of).collect();
     assert_eq!(
-        (shown.status, of, today),
-        (200, vec![ToldOf::Shared], TodaysText::Same)
+        (shown.status, of, today, plain),
+        (200, vec![ToldOf::Shared], TodaysText::Same, false)
     );
     let token = daemon.token_of(&agent)?;
     let as_agent = [("bazhen-agent-token", token.as_str())];

@@ -17,6 +17,7 @@
                   "shared",
                   "preset",
                   "folder",
+                  "plain",
                   "own",
                   "worktree"
                 ],
@@ -33,6 +34,9 @@
             "type": "object"
           },
           "type": "array"
+        },
+        "plain": {
+          "type": "boolean"
         },
         "today": {
           "oneOf": [
@@ -61,7 +65,8 @@
       "required": [
         "kind",
         "parts",
-        "today"
+        "today",
+        "plain"
       ],
       "type": "object"
     },

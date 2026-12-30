@@ -5,6 +5,9 @@
     "own": {
       "type": "string"
     },
+    "plain": {
+      "type": "string"
+    },
     "presets": {
       "items": {
         "properties": {
@@ -336,6 +339,7 @@
   },
   "required": [
     "shared",
+    "plain",
     "own",
     "presets",
     "worktree",

@@ -239,8 +239,11 @@ fn claude_code_saves_in_the_notebook_s_folder_it_is_given_unasked_and_asks_besid
     );
 }
 
-/// The line every agent launched from no preset is told, unless its launch asks for no instructions.
+/// The line every agent launched from no preset is told, but a Plain one.
 const FLEET_LINE: &str = "You are an agent in a Bazhen fleet";
+
+/// The line a Plain agent is told in its place.
+const PLAIN_LINE: &str = "You run in Bazhen, an app in which the human works with several agents.";
 
 /// How the line that names its project's folder starts, up to the folder's path.
 const FOLDER_LINE: &str = "Your project's folder: /";
@@ -261,14 +264,15 @@ fn claude_code_is_sent_bazhens_instructions_unless_its_launch_asks_for_none() {
             daemon.agent_running(launched.agent_id.as_str())?;
             let requests = turn(&daemon, &model, &launched, "Say hello.")?;
             told.push(
-                [FLEET_LINE, FOLDER_LINE].map(|line| requests.iter().any(|r| r.contains(line))),
+                [FLEET_LINE, FOLDER_LINE, PLAIN_LINE]
+                    .map(|line| requests.iter().any(|r| r.contains(line))),
             );
         }
         Ok(told)
     };
     assert_eq!(
         daemon.explained(run()).unwrap(),
-        [[false, false], [true, true]]
+        [[false, false, true], [true, true, false]]
     );
 }
 
