@@ -115,8 +115,9 @@ root. `tests/packed/try.ts` opens the app as a desktop does, looks at its proces
 sandbox, presses "Set up" through Chromium's own debugging port, and uses the Bazhen it set up. It
 then quits the app, or removes the package, and sees that Bazhen runs on with nothing of the app's.
 `refused` is for a system that keeps the sandbox from an AppImage. `tests/packed/desktop.sh` gives a
-bare Ubuntu what it needs. CI does all three in `release.yml` too: the first two on Ubuntu 22.04, where it builds, and the last two on 24.04, for which
-`make desktop-files-on-jammy` builds in a container.
+bare Ubuntu what it needs. CI does all three in `release.yml` too: the first two on Ubuntu 22.04, where
+it builds, and the last two on 24.04. There it tries a release's own files; for a pull request
+`make desktop-files-on-jammy` builds them in a container.
 
 On a Mac `node tests/packed/try-mac.ts <.dmg>` does the same with the app out of the .dmg: copied to
 Applications, opened, set up, used, quit and deleted. It uses the home of whoever is logged in, so it

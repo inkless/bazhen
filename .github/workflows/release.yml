@@ -259,7 +259,8 @@ jobs:
       - run: mkdir target/release && mv target/handed/built-*/*/* target/handed/said/* target/release/
       - name: See that the files are those that were tried
         working-directory: target/release
-        run: echo "$SUMS" | sha256sum --check --strict
+        # The run's own list takes the place of the one handed on, so that no other is proved.
+        run: echo "$SUMS" | tee SHA256SUMS | sha256sum --check --strict
         env:
           SUMS: ${{ needs.gathered.outputs.sums }}
       - name: Prove that they were built here
