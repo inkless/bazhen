@@ -624,7 +624,17 @@ same app.
 `.github/workflows/desktop-files.yml` builds the files and tries them, for a change to the packaging and
 when started by hand. It keeps and uploads nothing.
 
-_(Planned)_ On the Mac, every bundled program signed by us and notarized. electron-updater ships
+**Signing for people** is a script of its own, `scripts/sign-mac.sh`. It takes the unsigned .dmg and
+signs what is in it from the inside out, with a Developer ID certificate, the hardened runtime and a
+timestamp: Bazhen's four programs, Electron's frameworks and helpers, the app. Only the app and the
+helpers that run a page's code may make code as they run (`release/mac/jit.plist`); nothing else is
+entitled to anything. Apple then checks the app, whose ticket is stapled to it, and after that the .dmg
+it is packed in. It uses nothing but macOS's own programs, and the certificate lies in a keychain that is
+there only while something is signed. What those programs say goes to a file, as the log is public.
+`.github/workflows/apple.yml` tries the script on a stand-in for the
+app. _(Planned)_ The workflow that makes a release runs it, and then tries the signed files.
+
+_(Planned)_ electron-updater ships
 with the first build anyone else installs, since the app shows the daemon's pages and keystrokes in
 Chromium. An update installs the new programs
 beside the old and restarts only a daemon the app started, at a quiet moment or with consent.

@@ -122,6 +122,13 @@ On a Mac `node tests/packed/try-mac.ts <.dmg>` does the same with the app out of
 Applications, opened, set up, used, quit and deleted. It uses the home of whoever is logged in, so it
 too runs only on a host that exists to be thrown away. CI does it on macOS 26.
 
+`tests/signed/try.sh` tries `scripts/sign-mac.sh` on a disposable Mac, with a certificate it makes for a
+person who doesn't exist, a stand-in for Apple, and a few tiny programs in place of the app. It sees each
+refusal, and after each run that the name is in nothing the script shows, that no program it started had a
+secret in its environment, and that no keychain is left. `tests/signed/look.sh` looks at the signed .dmg.
+Only a real certificate shows Apple's own check, and that a Mac opens the app. CI does this in `apple.yml`,
+only for a change to the signing.
+
 `make test-real ARGS=desktop` drives the desktop window (`tests/desktop`) on an X server and a
 Wayland compositor that draw to no screen, with Chromium's sandbox on. Its image is a stage of its
 own, so it runs alone, and only when it is named.

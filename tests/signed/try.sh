@@ -1,0 +1,217 @@
+#!/bin/sh
+# Tries scripts/sign-mac.sh on a Mac without a certificate of Apple's: with one made here, for a person
+# who doesn't exist, and with a stand-in for Apple. It sees each refusal, and that the name is in no
+# output, whatever fails. `tests/signed/try.sh` takes nothing.
+set -eu
+cd "$(dirname "$0")/../.."
+if [ ! -f /etc/bazhen-disposable-host ]; then
+  echo "tests/signed/try.sh changes the keychains it finds, so it runs only on a Mac that is thrown away. Never create /etc/bazhen-disposable-host on a machine you work on." >&2
+  exit 2
+fi
+work=$(mktemp -d "${RUNNER_TEMP:-/tmp}/try-sign.XXXXXX")
+fail() {
+  echo "FAILED: $*" >&2
+  exit 1
+}
+ok() {
+  echo "ok: $*"
+}
+
+name="Zoë Quarrystone" team=MADEUP4242
+password="six random words of a person"
+subject="/CN=Developer ID Application: $name ($team)/OU=$team/O=$name/C=US"
+# `certificate <file> <openssl> <option>...`: makes a .p12 as Keychain Access exports one, in base64.
+certificate() {
+  to=$1 openssl=$2
+  shift 2
+  "$openssl" req -x509 -newkey rsa:2048 -nodes -utf8 -subj "$subject" -keyout "$work/key" \
+    -out "$work/cert" -config "$work/config" -extensions signs "$@" 2>"$work/openssl"
+  /usr/bin/openssl pkcs12 -export -inkey "$work/key" -in "$work/cert" -passout "pass:$password" -out "$work/p12"
+  base64 -i "$work/p12" >"$to"
+}
+cat >"$work/config" <<'END'
+[req]
+distinguished_name = whose
+[whose]
+[signs]
+basicConstraints = critical, CA:false
+keyUsage = critical, digitalSignature
+extendedKeyUsage = critical, codeSigning
+END
+certificate "$work/good" /usr/bin/openssl -days 365
+certificate "$work/soon" /usr/bin/openssl -days 30
+certificate "$work/ended" "$(brew --prefix openssl@3)/bin/openssl" \
+  -not_before 20250101000000Z -not_after 20260101000000Z
+
+tests/signed/stand-in.sh "$work/Bazhen-0.0.1-arm64.dmg"
+dmg=$work/Bazhen-0.0.1-arm64.dmg
+sum=$(shasum -a 256 "$dmg" | cut -d ' ' -f 1)
+
+# The script asks the stand-in in place of Apple; all else in it is as a release has it.
+mkdir -p "$work/tree/scripts" "$work/tree/release"
+cp -R release/mac "$work/tree/release/mac"
+sign=$work/tree/scripts/sign-mac.sh
+sed "s|^xcrun=.*|xcrun=$PWD/tests/signed/xcrun.sh|" scripts/sign-mac.sh >"$sign"
+[ "$(diff scripts/sign-mac.sh "$sign" | grep -c '^>')" = 1 ] || fail "the stand-in isn't in the script"
+chmod +x "$sign"
+export APPLE_SAYS="$work/says" APPLE_HEARD="$work/heard"
+
+keychains() {
+  security list-keychains -d user
+}
+before=$(keychains)
+
+# What a log may not have: the name, its parts, the team, and the name or the .p12 as base64.
+names_in() {
+  LC_ALL=C grep -aiE -e "Zo.{1,3} |Quarrystone|$team|$(printf '%s' "$name" | base64)|$(head -c 40 "$work/good")" "$1"
+}
+
+# `runs <exit> <what it says> [VAR=value]...`: the script, with the good secrets but for those given. It
+# holds for each run: no name, no secret handed on, and no keychain left.
+folder=$work/folder
+runs() {
+  due=$1 says=$2
+  shift 2
+  : >"$APPLE_HEARD"
+  : >"$APPLE_HEARD.env"
+  : >"$work/summary"
+  touch "$work/started"
+  code=0
+  env CSC_LINK="$(cat "$work/good")" CSC_KEY_PASSWORD="$password" APPLE_API_KEY_P8=key-of-the-trial \
+    APPLE_API_KEY_ID=ID-OF-THE-KEY APPLE_API_ISSUER=ISSUER-OF-THE-KEY \
+    GITHUB_STEP_SUMMARY="$work/summary" "$@" \
+    "$sign" "$dmg" "$sum" "$folder" >"$work/log" 2>&1 || code=$?
+  # The log, the run's summary and the files' names are what anyone gets to see.
+  if [ -e "$folder" ]; then find "$folder" >>"$work/summary"; fi
+  for public in log summary; do
+    if names_in "$work/$public" >/dev/null; then fail "the name is in the $public"; fi
+  done
+  sed 's/^/    /' "$work/log"
+  # The certificate is made up, so what the tools said may be seen here.
+  if [ "$code" -ne "$due" ]; then
+    find "${RUNNER_TEMP:-/tmp}" -path '*/sign-mac.*/said' -newer "$work/started" -exec tail -n 40 {} + >&2
+    fail "it ended with $code, not $due"
+  fi
+  grep -qF -e "$says" "$work/log" || fail "it doesn't say: $says"
+  if grep -qF -e "$password" -e key-of-the-trial -e "$(head -c 40 "$work/good")" "$APPLE_HEARD.env"; then
+    fail "a program it started had a secret in its environment"
+  fi
+  [ "$(keychains)" = "$before" ] || fail "a keychain is left: $(keychains)"
+  left=$(find "${RUNNER_TEMP:-/tmp}"/sign-mac.* \( -name '*.keychain-db' -o -name '*.p12' -o -name password -o -name key.p8 \))
+  [ -z "$left" ] || fail "a secret is left: $left"
+}
+asked_nothing() {
+  [ ! -s "$APPLE_HEARD" ] || fail "Apple was asked: $(cat "$APPLE_HEARD")"
+}
+anew() {
+  rm -rf "$folder"
+}
+
+echo yes >"$APPLE_SAYS"
+for one in CSC_LINK CSC_KEY_PASSWORD APPLE_API_KEY_P8 APPLE_API_KEY_ID APPLE_API_ISSUER; do
+  runs 1 "Not there: $one. Nothing was signed" "$one="
+  asked_nothing
+done
+ok "a missing secret is named, and stops it"
+
+good=$sum
+sum=$(printf '%064d' 0)
+runs 1 "isn't the one that was handed over"
+asked_nothing
+sum=$good
+ok "another .dmg than the one handed over is refused"
+
+anew
+runs 1 "CSC_KEY_PASSWORD doesn't open" CSC_KEY_PASSWORD=another
+runs 1 "certificate ended on Jan 1 2026" CSC_LINK="$(cat "$work/ended")"
+asked_nothing
+ok "a wrong password and an ended certificate are refused"
+
+anew
+echo later >"$APPLE_SAYS"
+runs 75 "Make the new one before the next release" CSC_LINK="$(cat "$work/soon")"
+grep -q "Apple hasn't answered about the app yet. Nothing is wrong. Its ticket will be under [0-9a-f]\{40\}\.$" "$work/log" ||
+  fail "it doesn't say that it waited, and for what"
+[ ! -e "$folder" ] || fail "it handed on something that Apple hasn't checked"
+ok "a slow answer is no fault"
+
+anew
+echo no >"$APPLE_SAYS"
+runs 1 "Bazhen.app/one: The signature of the binary is invalid."
+grep -q "A line isn't shown" "$work/log" || fail "it doesn't say that it left out a line"
+grep -q "Bazhen.app/three: : :error: :This" "$work/log" || fail "GitHub would take a line for a command"
+ok "a no is shown with its reasons, but not the one with the name"
+
+anew
+echo yes >"$APPLE_SAYS"
+runs 0 "Signed, and checked by Apple"
+grep -q "^The Mac's certificate ends on " "$work/summary" || fail "the summary doesn't say when it ends"
+tests/signed/look.sh "$folder/${dmg##*/}"
+ok "signed whole"
+
+# What it is to catch, each broken on a copy of the app.
+mkdir "$work/broken"
+hdiutil attach -quiet "$folder/${dmg##*/}" -readonly -nobrowse -mountpoint "$work/broken"
+breaks() {
+  what=$1 says=$2
+  shift 2
+  rm -rf "$work/volume"
+  ditto "$work/broken" "$work/volume"
+  holder=$work/volume/Bazhen.app/Contents/Resources/bazhen/bazhen-holder
+  "$@"
+  hdiutil create -quiet -volname Bazhen -fs APFS -srcfolder "$work/volume" -ov "$work/broken.dmg"
+  if tests/signed/look.sh "$work/broken.dmg" >"$work/looked" 2>&1; then fail "$what: nobody noticed"; fi
+  grep -qF -e "$says" "$work/looked" || fail "$what: $(cat "$work/looked")"
+  if names_in "$work/looked" >/dev/null; then fail "$what: the name is in what look.sh says"; fi
+  ok "$what: $(cat "$work/looked")"
+}
+unsigns() { codesign --remove-signature "$holder"; }
+changes() { printf 'x' | dd of="$holder" bs=1 seek=20000 conv=notrunc 2>/dev/null; }
+breaks "a .dmg without a signature" "the .dmg's signature doesn't hold" true
+breaks "a program without a signature" "doesn't hold" unsigns
+breaks "a program changed after signing" "doesn't hold" changes
+hdiutil detach -quiet "$work/broken"
+
+# `breaks_line`: puts the second line of its input for the first in the script.
+cp "$sign" "$work/whole"
+breaks_line() {
+  IFS= read -r from
+  IFS= read -r to
+  FROM=$from TO=$to perl -pe 's/^\Q$ENV{FROM}\E$/$ENV{TO}/' "$work/whole" >"$sign"
+  if cmp -s "$sign" "$work/whole"; then fail "nothing was broken: $from"; fi
+  anew
+}
+
+# Ends nobody planned for, each with the name in what is said of it.
+breaks_line <<'END'
+  hdiutil create -volname Bazhen -fs APFS -format UDZO -srcfolder "$work/volume" -ov "$dmg"
+  codesign -d -vvv "$app"; false
+END
+runs 1 "It stopped while making the .dmg, with 1."
+breaks_line <<'END'
+  signs "$1" --options runtime --entitlements "$jit"
+  signs "$1" --options nonsense
+END
+runs 1 "codesign didn't sign"
+breaks_line <<'END'
+doing="packing the app"
+doing="packing the app"; : "${nothing:?$subject}"
+END
+runs 1 "It stopped while packing the app"
+ok "whatever fails halfway, no keychain is left, and none of the tools' words is shown"
+
+# A tool can write to a terminal in spite of all that, so there may be none.
+cp "$work/whole" "$sign"
+script -q "$work/typed" "$sign" "$dmg" "$sum" "$folder" </dev/null >"$work/log" 2>&1 || true
+grep -q "only where there is no terminal" "$work/typed" || fail "it runs in a terminal"
+ok "it doesn't run in a terminal"
+
+# That the look for the name finds one: the tools' words let into the log.
+breaks_line <<'END'
+exec 3>&1 </dev/null >"$work/said" 2>&1
+exec 3>&1
+END
+env CSC_LINK="$(cat "$work/good")" CSC_KEY_PASSWORD="$password" APPLE_API_KEY_P8=k APPLE_API_KEY_ID=i \
+  APPLE_API_ISSUER=i "$sign" "$dmg" "$sum" "$folder" >"$work/log" 2>&1 || true
+names_in "$work/log" >/dev/null || fail "the name isn't found where it is"
+ok "a name in the log would be found"
