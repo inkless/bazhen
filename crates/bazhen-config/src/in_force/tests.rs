@@ -417,3 +417,47 @@ fn counts_the_minutes_until_a_no_once_they_are_applied_and_not_once_they_are_gon
         [None, Some(std::time::Duration::from_mins(30)), None]
     );
 }
+
+#[test]
+fn a_harness_s_defaults_count_at_once_for_starts_through_no_launcher_alone() {
+    let gate = "[launchers.gate]\ntool = \"claude-code\"\ncommand = [\"gate\"]\n";
+    let with = |own: &str| format!("{gate}[harnesses.claude-code]\n{own}\n[harnesses.codex]\n");
+    let home = Home::started_on("apply-harnesses", &with("effort = \"low\""));
+    let own = with("model = \"big[1m]\"\neffort = \"high\"");
+    assert_eq!(home.applying(&own), answer(&["harnesses.claude-code"], &[]));
+    let now = home.now();
+    let gate = LauncherName::parse("gate").unwrap();
+    let gate = now.launchers.find(&gate, HarnessId::ClaudeCode).unwrap();
+    let on = |harness, found: Option<&Found>, model: &str, effort: &str| {
+        let (model, effort) = (ModelName::parse(model), Effort::parse(effort));
+        let (model, effort) = now.starts_on(harness, found, model.as_ref(), effort.as_ref());
+        let model = model.map(|model| model.as_str().to_owned());
+        [model, effort.map(|effort| effort.as_str().to_owned())].map(Option::unwrap_or_default)
+    };
+    let claude = HarnessId::ClaudeCode;
+    assert_eq!(
+        [
+            on(claude, None, "", ""),
+            on(claude, None, "", "low"),
+            on(claude, None, "big[1m]", ""),
+            on(claude, None, "small", ""),
+            on(claude, None, "small", "low"),
+            on(claude, Some(&gate), "", ""),
+            on(HarnessId::Codex, None, "", ""),
+            on(HarnessId::Opencode, None, "", ""),
+        ],
+        [
+            ["big[1m]", "high"],
+            ["big[1m]", "low"],
+            ["big[1m]", "high"],
+            ["small", ""],
+            ["small", "low"],
+            ["", ""],
+            ["", ""],
+            ["", ""],
+        ]
+    );
+    let listed = now.listed(&Started::new()).harnesses;
+    let listed: Vec<_> = listed.into_iter().map(|own| own.harness).collect();
+    assert_eq!(listed, [claude, HarnessId::Codex]);
+}

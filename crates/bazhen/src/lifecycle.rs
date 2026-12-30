@@ -7,11 +7,11 @@ use std::thread::sleep;
 use std::time::Duration;
 
 use bazhen_protocol::agents::{
-    Agent, AgentCommandResponse, AgentState, CallerResponse, CloseAgentRequest, HarnessId,
-    LaunchAgentRequest, LaunchAgentResponse, LauncherStarted, LaunchersResponse, ListedLauncher,
-    PastSessionsResponse, PermissionMode, RelaunchAgentRequest, RemoteSessionsResponse,
-    RemoteStart, RespawnAgentRequest, RestartAgentRequest, Signal, SignalAgentRequest, StartDetail,
-    StateSnapshot, typed,
+    Agent, AgentCommandResponse, AgentState, CallerResponse, CloseAgentRequest, EFFORT_UNCHECKED,
+    HarnessId, LaunchAgentRequest, LaunchAgentResponse, LauncherStarted, LaunchersResponse,
+    ListedLauncher, PastSessionsResponse, PermissionMode, RelaunchAgentRequest,
+    RemoteSessionsResponse, RemoteStart, RespawnAgentRequest, RestartAgentRequest, Signal,
+    SignalAgentRequest, StartDetail, StateSnapshot, typed,
 };
 use bazhen_protocol::ids::AgentId;
 use bazhen_protocol::names::{
@@ -748,17 +748,41 @@ fn launch(p: &Parsed, daemon: &Daemon, out: &mut Out) -> Step<Said> {
         } else {
             ""
         };
-        let on = ran_on(&r, launcher.as_ref().filter(|_| p.has("session")));
-        format!("launched {label}{on}{project}")
+        let own = p
+            .has("session")
+            .then(|| names_own(daemon, harness, launcher.as_ref()));
+        let on = ran_on(&r, own.flatten().as_deref());
+        let unchecked = if r.effort_unchecked {
+            format!("\n{EFFORT_UNCHECKED}")
+        } else {
+            String::new()
+        };
+        format!("launched {label}{on}{project}{unchecked}")
     })))
 }
 
-/// What the agent of `r` was started on, with that it isn't what the launcher names where it went on
-/// `through` one with a session: what that names is for new ones.
-fn ran_on(r: &LaunchAgentResponse, through: Option<&ListedLauncher>) -> String {
+/// Who names a model or an effort for the new sessions that a start through `launcher`, or else on
+/// `harness` by itself, begins; none where nobody does.
+fn names_own(
+    daemon: &Daemon,
+    harness: HarnessId,
+    launcher: Option<&ListedLauncher>,
+) -> Option<String> {
+    if let Some(launcher) = launcher {
+        let names = launcher.model.is_some() || launcher.effort.is_some();
+        return names.then(|| format!("{} names", launcher.name));
+    }
+    let listed: LaunchersResponse = daemon.get("/v1/launchers", CALL).ok()?;
+    let own = listed.harnesses.iter().find(|own| own.harness == harness)?;
+    let names = own.model.is_some() || own.effort.is_some();
+    names.then(|| format!("config.toml names for {}", harness.as_str()))
+}
+
+/// What the agent of `r` was started on, with that it isn't what `own` names where it went on with a
+/// session: what that names is for new ones.
+fn ran_on(r: &LaunchAgentResponse, own: Option<&str>) -> String {
     let on = on_model(r.model.as_ref(), r.effort.as_ref());
-    let names = |launcher: &&ListedLauncher| launcher.model.is_some() || launcher.effort.is_some();
-    let Some(launcher) = through.filter(names) else {
+    let Some(names) = own else {
         return on;
     };
     let own = if on.is_empty() {
@@ -766,8 +790,7 @@ fn ran_on(r: &LaunchAgentResponse, through: Option<&ListedLauncher>) -> String {
     } else {
         &on
     };
-    let name = &launcher.name;
-    format!("{own}: the model and effort {name} names are for new sessions")
+    format!("{own}: the model and effort {names} are for new sessions")
 }
 
 /// The words for the `model` and `effort` an agent was started on; empty for none.

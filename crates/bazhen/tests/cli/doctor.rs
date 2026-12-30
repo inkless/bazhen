@@ -764,3 +764,25 @@ fn lists_each_launcher_with_its_command_and_warns_of_one_it_cant_use() -> Res<()
     assert_eq!(said.map_err(|why| why.to_string()), Ok(()));
     Ok(())
 }
+
+#[test]
+fn says_what_config_names_for_new_sessions_of_each_harness() -> Res<()> {
+    let s = Scene::new()?;
+    let ran = doctored(
+        &s,
+        json!({ "launchers": { "launchers": [], "problem": null, "harnesses": [
+            { "harness": "claude-code", "model": "maker-big-5[1m]", "effort": "high", "models": [] },
+            { "harness": "codex", "models": ["small"] },
+            { "harness": "opencode", "model": "maker/big", "models": [] },
+        ] } }),
+    )?;
+    let said = section_is(
+        &ran.stdout,
+        &[
+            "harness claude-code: new sessions start on maker-big-5[1m] at high effort",
+            "harness opencode: new sessions start on maker/big",
+        ],
+    );
+    assert_eq!(said.map_err(|why| why.to_string()), Ok(()));
+    Ok(())
+}

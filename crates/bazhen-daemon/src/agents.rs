@@ -726,7 +726,7 @@ struct Settled {
     compact_window_tokens: Option<u32>,
     model: Option<ModelName>,
     effort: Option<Effort>,
-    /// Whether its effort is still to be checked, once the harness's server is up.
+    /// Whether its effort isn't checked: one its launch names is, once the harness's server is up.
     effort_unchecked: bool,
     /// Where it works, for one on another computer.
     remote: Option<RemoteWork>,
@@ -1348,7 +1348,24 @@ impl Agents {
         }
         let asked = given.map_or(&Worktree::Folder, |given| &given.worktree);
         let cwd = self.launch_folder(req, asked).await?;
-        let effort_unchecked = !self.takes_effort(req, harness).await?;
+        // A session it goes on with has a model and an effort of its own.
+        let (model, effort) = (req.model.as_ref(), req.effort.as_ref());
+        let (model, effort) = match req.session {
+            Some(_) => (model.cloned(), effort.cloned()),
+            None => (self.in_force()).starts_on(req.harness, found, model, effort),
+        };
+        let fits = self.takes_effort(req, harness, model.as_ref(), effort.as_ref());
+        let effort_unchecked = match fits.await {
+            // It stands behind every start, so none waits on a harness that doesn't list its models.
+            Err(AgentError::Unavailable(_)) if req.effort.is_none() => true,
+            Err(AgentError::Invalid(why)) if req.effort.is_none() => {
+                let own = format!("[harnesses.{}] in config.toml", req.harness.as_str());
+                return Err(AgentError::Invalid(format!(
+                    "{why}. The effort is from {own}."
+                )));
+            }
+            fits => !fits?,
+        };
         let worktree = self.deps.worktrees.found(asked, &cwd).await;
         let project = self.project(req.project.clone(), by, &cwd).await?;
         // A given prompt is the launch's instructions, so a request with one can't also ask for none.
@@ -1363,11 +1380,6 @@ impl Agents {
             (None, None) => {
                 Composed::naming(&self.told(BTreeMap::new()).await?.prompt, folder.as_deref())
             }
-        };
-        // A session it goes on with has a model and an effort of its own.
-        let (model, effort) = match found.filter(|_| req.session.is_none()) {
-            Some(found) => found.starts_on(req.model.as_ref(), req.effort.as_ref()),
-            None => (req.model.clone(), req.effort.clone()),
         };
         Ok(Settled {
             cwd,
@@ -1459,10 +1471,11 @@ impl Agents {
             .record_launch(&key, asked.clone(), recording, naming)
             .await
             .inspect_err(|_| self.deps.prompts.remove(&agent))?;
-        let (recorded, wrote) = match recorded {
+        let (mut recorded, wrote) = match recorded {
             Ok(recorded) => recorded,
             Err(prior) => return Ok(prior.into()),
         };
+        recorded.answer.effort_unchecked = effort_unchecked && req.effort.is_none();
         let launching = Launching {
             server,
             harness,
@@ -1481,7 +1494,7 @@ impl Agents {
             compact_window_tokens,
             model,
             effort,
-            effort_unchecked,
+            effort_unchecked: effort_unchecked && req.effort.is_some(),
             permission_mode: req.permission_mode,
             launcher: found.map(|found| found.launcher),
             folder,
@@ -1658,8 +1671,8 @@ impl Agents {
         })
     }
 
-    /// Refuses an effort that `harness` doesn't list for the model `req` names, or for any where it
-    /// names none or one the harness doesn't list, such as another name of one it does. Harnesses
+    /// Refuses an `effort` that `harness` doesn't list for `model`, or for any where that is none
+    /// or one the harness doesn't list, such as another name of one it does. Harnesses
     /// take a wrong word without one of their own, and go on as if none were given.
     ///
     /// False when the harness's server, which lists them, is still starting after the time a list
@@ -1672,11 +1685,13 @@ impl Agents {
         &self,
         req: &LaunchAgentRequest,
         harness: &dyn Harness,
+        model: Option<&ModelName>,
+        effort: Option<&Effort>,
     ) -> Result<bool, AgentError> {
-        let (Some(effort), None) = (&req.effort, &req.launcher) else {
+        let (Some(effort), None) = (effort, &req.launcher) else {
             return Ok(true);
         };
-        if req.model.is_none() {
+        if model.is_none() {
             harness.lone_effort().map_err(AgentError::Invalid)?;
         }
         let not_started = |why: &str| {
@@ -1691,7 +1706,7 @@ impl Agents {
                 Err(_) => return Ok(false),
             }
         }
-        let fits = self.fits(req.harness, req.model.as_ref(), effort).await;
+        let fits = self.fits(req.harness, model, effort).await;
         fits.map_err(|err| match err {
             AgentError::Unavailable(why) => not_started(&why),
             other => other,
@@ -2058,6 +2073,7 @@ fn record<A, E>(
         event_ids: vec![id],
         model: launch.model,
         effort: launch.effort,
+        effort_unchecked: false,
     };
     w.remember(
         key,
@@ -2348,7 +2364,7 @@ pub(crate) mod tests {
     use std::sync::Mutex as StdMutex;
 
     use bazhen_harness::{Delivery, LaunchError};
-    use bazhen_protocol::agents::LauncherStarted;
+    use bazhen_protocol::agents::{HarnessDefaults, LauncherStarted};
     use bazhen_protocol::names::AgentName;
 
     use super::*;
@@ -3459,6 +3475,105 @@ pub(crate) mod tests {
             (answer.model, launched.get("model"), launched.get("effort")),
             (None, None, None)
         );
+    }
+
+    /// Has `config.toml` name `model` and `effort` for new sessions of Claude Code from now on.
+    pub(crate) fn name_defaults(f: &Fixture, model: &str, effort: &str) {
+        f.agents.deps.live.replace(InForce {
+            launchers: gateway(&["wrapper", "claude"]),
+            harnesses: vec![HarnessDefaults {
+                harness: HarnessId::ClaudeCode,
+                model: ModelName::parse(model),
+                effort: Effort::parse(effort),
+                models: Vec::new(),
+            }],
+            ..InForce::default()
+        });
+    }
+
+    #[test]
+    fn starts_every_new_session_on_the_model_and_effort_config_names_for_its_harness() {
+        let stub = thinking().with_past(vec![past(PAST)]);
+        let f = stubbed(&stub);
+        name_defaults(&f, "opus", "high");
+        let asked = |key: &str, model: &str, effort: &str| LaunchAgentRequest {
+            model: ModelName::parse(model),
+            effort: Effort::parse(effort),
+            ..request(key)
+        };
+        let on = |answer: LaunchAgentResponse| {
+            let reader = f.store.reader().unwrap();
+            let kept = reader.reads().agent_launch(answer.agent_id.as_str());
+            let kept = kept.unwrap().unwrap();
+            let on = (answer.model, answer.effort);
+            assert_eq!((kept.model, kept.effort), on, "what a restart goes by");
+            assert!(!answer.effort_unchecked);
+            [on.0.map(|m| m.to_string()), on.1.map(|e| e.to_string())]
+                .map(Option::unwrap_or_default)
+        };
+        let run = |req| on(runtime().block_on(f.launch(req)).unwrap());
+        let first = runtime().block_on(f.launch(asked("k-1", "", ""))).unwrap();
+        let by = first.agent_id.clone();
+        let by_agent = runtime().block_on(f.agents.launch_by(&asked("k-2", "", ""), &by));
+        let started = [
+            on(first),
+            on(by_agent.unwrap()),
+            run(asked("k-3", "", "low")),
+            run(asked("k-4", "claude-opus-5-6[1m]", "")),
+            run(through_gateway("k-5")),
+        ];
+        let asked = stub.launches.lock().unwrap().clone();
+        let asked = asked.into_iter().map(|asked| {
+            [
+                asked.model.map(|m| m.to_string()),
+                asked.effort.map(|e| e.to_string()),
+            ]
+            .map(Option::unwrap_or_default)
+        });
+        assert_eq!(
+            asked.collect::<Vec<_>>(),
+            started,
+            "what the harness was asked"
+        );
+        assert_eq!(
+            started,
+            [
+                ["opus", "high"],
+                ["opus", "high"],
+                ["opus", "low"],
+                ["claude-opus-5-6[1m]", ""],
+                ["", ""]
+            ]
+        );
+        assert_eq!(run(on_past("k-6", PAST)), ["", ""], "a session has its own");
+    }
+
+    #[test]
+    fn refuses_a_default_effort_the_model_doesnt_take_saying_where_it_is_from() {
+        let f = stubbed(&thinking());
+        name_defaults(&f, "haiku", "high");
+        let refused = runtime().block_on(f.launch(request("k-1"))).unwrap_err();
+        let why = "claude-code's haiku takes no effort. The effort is from [harnesses.claude-code] \
+                   in config.toml.";
+        assert_eq!(refused, AgentError::Invalid(why.to_owned()));
+        assert_eq!(f.last_of("agent.launched"), None);
+    }
+
+    #[test]
+    fn starts_on_a_default_effort_that_cant_be_checked_and_says_so_also_to_a_repeat() {
+        let stub = StubHarness::new(pull()).signed_out();
+        let f = stubbed(&stub);
+        name_defaults(&f, "opus", "high");
+        let twice = [(); 2].map(|()| runtime().block_on(f.launch(request("k-1"))).unwrap());
+        let said = twice.map(|answer| (answer.effort, answer.effort_unchecked));
+        let high = Effort::parse("high");
+        assert_eq!(said, [(high.clone(), true), (high.clone(), true)]);
+        let asked = stub.launches.lock().unwrap();
+        let asked: Vec<_> = asked.iter().map(|asked| asked.effort.clone()).collect();
+        assert_eq!(asked, [high]);
+        let own = at_effort("k-2", Some("opus"), "high");
+        let own = runtime().block_on(f.launch(own));
+        assert!(matches!(own, Err(AgentError::Unavailable(_))), "{own:?}");
     }
 
     #[test]

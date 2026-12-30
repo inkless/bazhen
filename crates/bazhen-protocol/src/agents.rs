@@ -1093,7 +1093,15 @@ pub struct LaunchAgentResponse {
     )]
     #[cfg_attr(feature = "schema", schemars(with = "Effort"))]
     pub effort: Option<Effort>,
+    /// Whether `effort` is `config.toml`'s and went to the harness as it is, as the harness couldn't
+    /// say in time which ones its model takes. Absent where it isn't so.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub effort_unchecked: bool,
 }
+
+/// What is said of an agent whose [`LaunchAgentResponse::effort_unchecked`] is true.
+pub const EFFORT_UNCHECKED: &str = "The effort from config.toml wasn't checked: the harness didn't say \
+     which ones the model takes.";
 
 /// `POST /v1/agents/default-name`: the folder and project a launch would be asked for.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1309,12 +1317,41 @@ impl std::fmt::Debug for ListedLauncher {
     }
 }
 
-/// `GET /v1/launchers`: the launchers `config.toml` named when the daemon started, by name.
+/// What `config.toml` says new sessions of a harness by itself start on, under `[harnesses]`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "HarnessDefaults", rename_all = "camelCase")]
+pub struct HarnessDefaults {
+    pub harness: HarnessId,
+    /// The model a new session starts on where the launch names none.
+    #[serde(
+        default,
+        deserialize_with = "crate::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "ModelName"))]
+    pub model: Option<ModelName>,
+    /// The effort it starts at then. A launch that names another model goes without it.
+    #[serde(
+        default,
+        deserialize_with = "crate::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "Effort"))]
+    pub effort: Option<Effort>,
+    /// The models offered for it beside those `GET /v1/harnesses/:harness/models` lists.
+    pub models: Vec<ModelName>,
+}
+
+/// `GET /v1/launchers`: the launchers `config.toml` names, by name, and what it says of the harnesses.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "LaunchersResponse", rename_all = "camelCase")]
 pub struct LaunchersResponse {
     pub launchers: Vec<ListedLauncher>,
+    /// Each harness it says something of. Empty from an older daemon.
+    #[serde(default)]
+    pub harnesses: Vec<HarnessDefaults>,
     /// What is wrong with the table itself, such as names that can't be used; null when nothing.
     #[serde(deserialize_with = "Option::deserialize")]
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
@@ -1639,6 +1676,7 @@ crate::object::objects!(
     ListedLauncher,
     UnansweredShell,
     NoneFound,
+    HarnessDefaults,
     LaunchersResponse,
     RemoteSession,
     RemoteSessionsResponse,

@@ -769,8 +769,9 @@ pub(crate) async fn doctor(
         futures_util::future::join(codex(&shared, agent), settled.logout.lingering()).await;
     settled.config.found = now.found;
     settled.notifications.desktop &= now.desktop_notifications;
-    let launchers = Some(now.launchers.listed(&started))
-        .filter(|listed| !listed.launchers.is_empty() || listed.problem.is_some());
+    let launchers = Some(now.listed(&started)).filter(|listed| {
+        !listed.launchers.is_empty() || !listed.harnesses.is_empty() || listed.problem.is_some()
+    });
     let answer = DoctorResponse {
         app_version: shared.health.app_version.clone(),
         protocol_id: shared.health.protocol_id.clone(),

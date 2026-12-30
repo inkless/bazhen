@@ -95,6 +95,17 @@ launcher = "gateway" # example: one of your [launchers], for that harness
 folder = "~/work/status" # absolute, or under your home as ~/; left out, it is in plugins/ beside this file
 pages = ["website/status.html"] # the files it makes, each a project and a path in it
 
+[harnesses.claude-code] # example: see "The model new agents start on"
+model = "claude-opus-5-6[1m]" # what new sessions start on; left out, the harness picks
+effort = "high" # how hard that model thinks, in the harness's own word
+models = ["opus"] # models the app offers for it, beside the harness's own
+
+[harnesses.codex] # example, with the same settings
+effort = "high"
+
+[harnesses.opencode] # example, with the same settings
+model = "provider/model" # named with its provider
+
 [launchers.gateway] # example: see "Launchers"
 tool = "claude-code" # or "codex"
 command = ["my-wrapper", "claude"] # the program and its first arguments
@@ -114,6 +125,33 @@ swap_max = "0" # each terminal's swap: bytes, "0" for none, or "infinity"
 
 One setting is an environment variable only: `BAZHEN_CLAUDE_PERMISSION_MODE` starts every Claude Code
 agent in that permission mode, unless its launch names one.
+
+## The model new agents start on
+
+An agent whose start names no model runs on whatever its harness's own settings say, which a company may
+manage and a `/model` in another window may change. With `[harnesses.claude-code]` above, Bazhen names one
+for every new session of that harness, whoever starts it: you, a task or another agent. The command's
+answer names both:
+
+```
+launched agent_… on claude-opus-5-6[1m] at high effort
+```
+
+- `--model` and `--effort` come before it. With `--model` for another model, `effort` is left out too, as
+  it was chosen for this one.
+- An agent keeps the model and effort it was started on for every later start, whatever the file says by
+  then.
+- A launch that goes on with a session (`--session`) takes neither: the session has its own.
+- A start through a launcher takes only what that launcher names, never these.
+- opencode names a model with its provider, as `provider/model`, and takes an `effort` only with a `model`.
+- Write the model's whole id, with its window where it has one to choose, as `[1m]` above. An alias such
+  as `opus` stands for another model once a newer one is out.
+
+**An effort the model doesn't take** stops the start, and the answer says that it is from `config.toml`. To
+know, Bazhen asks the harness for its models before each such start. If the harness doesn't answer in time,
+the agent starts all the same, and the answer says that the effort wasn't checked.
+
+[The approver](approver.md) has a model of its own.
 
 ## Launchers
 

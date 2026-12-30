@@ -37,6 +37,11 @@ thread_local! {
 
 /// Told by the reader of each table it reads, at `path`: the keys it takes there.
 pub(super) fn takes(path: &str, keys: &[&str]) {
+    // Every harness's table takes the same keys, so the page shows them once.
+    let path = match path.strip_prefix("harnesses.") {
+        Some(_) => "harnesses.claude-code",
+        None => path,
+    };
     let of_table = |key: &&str| match path {
         "" => (*key).to_owned(),
         path => format!("{path}.{key}"),
@@ -154,6 +159,7 @@ fn defaults(config: &Config) -> Vec<(&'static str, String)> {
         plugins: _,
         keys: _,
         launchers: _,
+        harnesses: _,
         deny_after: _,
         // The environment's alone.
         web_port: _,

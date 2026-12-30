@@ -11,6 +11,9 @@
       "type": "string",
       "x-bazhen-message": "an effort is 1 to 40 letters, digits, '.', '_' or '-', and starts with a letter or digit"
     },
+    "effortUnchecked": {
+      "type": "boolean"
+    },
     "eventIds": {
       "items": {
         "maximum": 9007199254740991,

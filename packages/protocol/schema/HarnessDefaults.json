@@ -1,0 +1,37 @@
+{
+  "$id": "HarnessDefaults",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "effort": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9\\._-]{0,39}$",
+      "type": "string",
+      "x-bazhen-message": "an effort is 1 to 40 letters, digits, '.', '_' or '-', and starts with a letter or digit"
+    },
+    "harness": {
+      "enum": [
+        "claude-code",
+        "codex",
+        "opencode"
+      ],
+      "type": "string"
+    },
+    "model": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9\\._:/\\[\\]-]{0,99}$",
+      "type": "string",
+      "x-bazhen-message": "a model is 1 to 100 letters, digits, '.', '_', ':', '/', '-', '[' or ']', and starts with a letter or digit"
+    },
+    "models": {
+      "items": {
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9\\._:/\\[\\]-]{0,99}$",
+        "type": "string",
+        "x-bazhen-message": "a model is 1 to 100 letters, digits, '.', '_', ':', '/', '-', '[' or ']', and starts with a letter or digit"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "harness",
+    "models"
+  ],
+  "type": "object"
+}

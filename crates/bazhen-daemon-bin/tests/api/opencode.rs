@@ -968,3 +968,28 @@ fn starts_agents_and_lists_models_once_its_own_programs_are_gone_and_the_one_the
     };
     assert_eq!(shown(&daemon, run()).unwrap(), 200);
 }
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn runs_on_the_model_and_effort_config_names_for_opencode() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeChat::start().unwrap();
+    let daemon = daemon(&model).unwrap();
+    let run = || -> Res<_> {
+        daemon.write_config("[harnesses.opencode]\nmodel = \"fake/one\"\neffort = \"high\"\n")?;
+        daemon.bazhen(&["config", "apply"])?;
+        let it = launch(&daemon, "default", json!({}))?;
+        say(&daemon, &model, &it, "Say one.")?;
+        let request = asked(&model, &["Say one."]).pop().unwrap_or_default();
+        let request: Value = serde_json::from_str(&request)?;
+        let effort = request.get("reasoning_effort").and_then(Value::as_str);
+        let on = (
+            it.model.map(|m| m.to_string()),
+            it.effort.map(|e| e.to_string()),
+        );
+        Ok((on, effort.map(str::to_owned)))
+    };
+    let (on, effort) = shown(&daemon, run()).unwrap();
+    assert_eq!(on, (Some("fake/one".to_owned()), Some("high".to_owned())));
+    assert_eq!(effort.as_deref(), Some("high"));
+}

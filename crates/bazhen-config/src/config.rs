@@ -22,7 +22,7 @@ use std::time::Duration;
 
 use bazhen_client::paths::{self, Inputs, Paths};
 use bazhen_client::{Unread, read_regular};
-use bazhen_protocol::agents::HarnessId;
+use bazhen_protocol::agents::{HarnessDefaults, HarnessId};
 use bazhen_protocol::names::{LauncherName, ModelName};
 use bazhen_protocol::stream::HISTORY_LINES;
 use bazhen_protocol::text::{is_origin, is_plain_remote};
@@ -103,6 +103,8 @@ pub struct Config {
     pub keys: ReadKeys,
     /// The commands of the user's own that agents can be started through.
     pub launchers: NamedLaunchers,
+    /// `[harnesses]`: what new sessions of each harness start on by itself, for those it names.
+    pub harnesses: Vec<HarnessDefaults>,
     pub approver: ApproverSettings,
     /// `permissions.deny_after_minutes`: how long the human is asked about a permission request
     /// before the answer is no. None, and they are asked until they answer.
@@ -267,6 +269,8 @@ pub struct FileConfig {
     pub keys: ReadKeys,
     /// `launchers`.
     pub launchers: NamedLaunchers,
+    /// `[harnesses]`.
+    pub harnesses: Vec<HarnessDefaults>,
     /// `[approver]`.
     pub approver: ApproverSettings,
     /// `permissions.deny_after_minutes`.
@@ -497,6 +501,7 @@ pub fn resolve_config(
         plugins: file.plugins.clone(),
         keys: file.keys.clone(),
         launchers: file.launchers.clone(),
+        harnesses: file.harnesses.clone(),
         approver: file.approver.clone(),
         deny_after: file
             .deny_after_minutes
@@ -668,9 +673,10 @@ mod tests {
     use bazhen_client::paths::{self, Inputs};
 
     use super::{
-        ApproverSettings, FileConfig, HarnessId, InvalidConfig, LauncherName, ModelName,
-        NamedPlugin, RemindAt, check, load_settings, parse_config, resolve_config,
+        ApproverSettings, FileConfig, HarnessDefaults, HarnessId, InvalidConfig, LauncherName,
+        ModelName, NamedPlugin, RemindAt, check, load_settings, parse_config, resolve_config,
     };
+    use bazhen_protocol::names::Effort;
 
     /// A directory of the test's own, removed when the test ends, whether or not it passed.
     struct TempDir(std::path::PathBuf);
@@ -1144,6 +1150,89 @@ mod tests {
         for (body, key) in refused {
             let why = read(body).unwrap_err().0;
             assert!(why.contains(key), "{body}: {why}");
+        }
+    }
+
+    fn harnesses(body: &str) -> Result<Vec<HarnessDefaults>, InvalidConfig> {
+        let file = parse_config("/c/config.toml", body.as_bytes())?;
+        resolve_config(&file, NO_ENV).map(|config| config.harnesses)
+    }
+
+    #[test]
+    fn reads_what_new_sessions_of_each_harness_start_on_a_model_with_its_window_among_them() {
+        let names = |models: &[&str]| {
+            models
+                .iter()
+                .map(|m| ModelName::parse(m).unwrap())
+                .collect()
+        };
+        let text = r#"
+            [harnesses.opencode]
+            model = "maker/big"
+            effort = "high"
+            [harnesses.claude-code]
+            model = "claude-big-5[1m]"
+            models = ["small", "claude-big-5[1m]", "small"]
+            [harnesses.codex]
+            effort = "low"
+        "#;
+        let own = |harness, model, effort, models: &[&str]| HarnessDefaults {
+            harness,
+            model: ModelName::parse(model),
+            effort: Effort::parse(effort),
+            models: names(models),
+        };
+        assert_eq!(
+            harnesses(text),
+            Ok(vec![
+                own(
+                    HarnessId::ClaudeCode,
+                    "claude-big-5[1m]",
+                    "",
+                    &["small", "claude-big-5[1m]"]
+                ),
+                own(HarnessId::Codex, "", "low", &[]),
+                own(HarnessId::Opencode, "maker/big", "high", &[]),
+            ])
+        );
+        assert_eq!(harnesses(""), Ok(Vec::new()));
+    }
+
+    #[test]
+    fn refuses_a_harness_s_default_that_no_start_could_take() {
+        let provider = "is named with its provider";
+        for (body, why) in [
+            (
+                "[harnesses.claude]\nmodel = \"a\"",
+                "harnesses: Unrecognized key: \"claude\"",
+            ),
+            (
+                "[harnesses.codex]\nmodle = \"a\"",
+                "harnesses.codex: Unrecognized key: \"modle\"",
+            ),
+            (
+                "[harnesses.codex]\nmodel = \"--a\"",
+                "harnesses.codex.model: a model is",
+            ),
+            ("[harnesses.codex]\nmodel = 3", "harnesses.codex.model: "),
+            (
+                "[harnesses.codex]\neffort = \"a b\"",
+                "harnesses.codex.effort: an effort is",
+            ),
+            (
+                "[harnesses.codex]\nmodels = [\"a\", \"a b\"]",
+                "harnesses.codex.models.1: a model is",
+            ),
+            ("[harnesses]\ncodex = \"a\"", "harnesses.codex: "),
+            ("[harnesses.opencode]\nmodel = \"big\"", provider),
+            ("[harnesses.opencode]\nmodels = [\"big\"]", provider),
+            (
+                "[harnesses.opencode]\neffort = \"high\"",
+                "harnesses.opencode.effort: opencode takes an effort only with a model",
+            ),
+        ] {
+            let said = harnesses(body).unwrap_err().0;
+            assert!(said.contains(why), "{body}: {said}");
         }
     }
 

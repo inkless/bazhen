@@ -194,7 +194,10 @@
       "launchers": [],
       "problem": null,
       "noneFound": {
-        "unanswered": { "shell": "/bin/zsh", "why": "it didn't answer within 10 s" }
+        "unanswered": {
+          "shell": "/bin/zsh",
+          "why": "it didn't answer within 10 s"
+        }
       }
     }
   },
@@ -207,11 +210,59 @@
         "unanswered": {
           "shell": "/bin/zsh",
           "why": "it didn't answer within 10 s",
-          "fieldFromANewerDaemon": { "any": [1] }
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
         },
-        "fieldFromANewerDaemon": { "any": [1] }
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
       },
-      "fieldFromANewerDaemon": { "any": [1] }
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "what it says of the harnesses",
+    "wire": {
+      "launchers": [],
+      "harnesses": [
+        {
+          "harness": "claude-code",
+          "model": "big[1m]",
+          "effort": "high",
+          "models": ["small"]
+        },
+        {
+          "harness": "codex",
+          "models": []
+        },
+        {
+          "harness": "opencode",
+          "model": "maker/big",
+          "models": []
+        }
+      ],
+      "problem": null
+    }
+  },
+  {
+    "name": "what it says of a harness, with a field no version defines",
+    "wire": {
+      "launchers": [],
+      "harnesses": [
+        {
+          "harness": "claude-code",
+          "model": "big[1m]",
+          "effort": "high",
+          "models": ["small"],
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        }
+      ],
+      "problem": null
     }
   }
 ]

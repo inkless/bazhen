@@ -137,12 +137,12 @@ unless --project says which. --compact-window sets the tokens of context the har
 every start of the agent. --model names the harness's model, --effort how hard it thinks, in one of
 the harness's own words, as high: one the model doesn't take is refused with those it does, but goes
 unchecked through a <launcher>, whose models aren't asked for. opencode takes an effort only with a
-model. What config.toml names for a <launcher> counts where a new session's launch names no model, or
-that one, and is kept for every start of the agent. --permission-mode says what the agent may do
-unasked: ask, acceptEdits, auto or plan for claude-code, ask, auto or readOnly for codex, ask,
-acceptEdits or plan for opencode; each holds on every start of the agent. --session starts it on a
-copy of one of the folder's past sessions, which agents sessions lists, newest first, with the agent
-that holds each; the original is left as it was.
+model. What config.toml names for a <launcher>, or under [harnesses] for a harness by itself, counts
+where a new session's launch names no model, or that one, and is kept for every start of the agent.
+--permission-mode says what the agent may do unasked: ask, acceptEdits, auto or plan for claude-code,
+ask, auto or readOnly for codex, ask, acceptEdits or plan for opencode; each holds on every start of
+the agent. --session starts it on a copy of one of the folder's past sessions, which agents sessions
+lists, newest first, with the agent that holds each; the original is left as it was.
 A <launcher> config.toml calls remote has its sessions on another computer: agents sessions <launcher>
 lists those there, newest first, with the agent on each, and launch <launcher> starts an agent on a new
 one, in the folder there that --dir names, else in the one repository they are in. --session goes on

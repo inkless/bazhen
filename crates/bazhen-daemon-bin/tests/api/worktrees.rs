@@ -303,6 +303,7 @@ fn codex_in(daemon: &Daemon, repo: &str, brief: &str) -> Res<(String, LaunchAgen
         event_ids: Vec::new(),
         model: None,
         effort: None,
+        effort_unchecked: false,
     };
     Ok((task, agent))
 }

@@ -3,8 +3,12 @@ import { describe, expect, it } from "vitest";
 import { listedLauncher } from "../agent/agent.fixture.ts";
 import { CLAUDE_CODE, currentOf, HARNESSES, modelsOf, startsWith } from "./start-with.ts";
 
-const read = (...launchers: ListedLauncher[]) =>
-  ({ status: "ready", launchers, problem: null }) as const;
+const read = (...launchers: ListedLauncher[]) => ({
+  status: "ready" as const,
+  launchers,
+  harnesses: [],
+  problem: null,
+});
 const withLaunchers = (...launchers: ListedLauncher[]) => startsWith(read(...launchers));
 
 describe("startsWith", () => {

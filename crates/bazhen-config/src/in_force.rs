@@ -12,10 +12,10 @@ use std::time::Duration;
 
 use bazhen_client::paths::Inputs;
 use bazhen_harness::Harnesses;
-use bazhen_protocol::agents::HarnessId;
+use bazhen_protocol::agents::{HarnessDefaults, HarnessId, LaunchersResponse};
 use bazhen_protocol::daemon::ApplyConfigResponse;
 use bazhen_protocol::keys::KeysResponse;
-use bazhen_protocol::names::LauncherName;
+use bazhen_protocol::names::{Effort, LauncherName, ModelName};
 
 use crate::config::check::read;
 use crate::config::{
@@ -24,7 +24,7 @@ use crate::config::{
 };
 use crate::keep::Rule;
 use crate::keys::KEYS;
-use crate::launchers::Launchers;
+use crate::launchers::{Found, Launchers, Started, starts_on};
 
 /// The settings that count at once, all of one moment.
 #[derive(Debug, Default)]
@@ -36,6 +36,8 @@ pub struct InForce {
     /// The human's key bindings, as they are served.
     pub keys: Arc<KeysResponse>,
     pub launchers: Launchers,
+    /// What new sessions of each harness by itself start on, for those the file names.
+    pub harnesses: Vec<HarnessDefaults>,
     /// How the automatic approver is asked, from the next request on.
     pub approver: ApproverSettings,
     /// How long the human is asked about a permission request that comes from now on before the
@@ -57,12 +59,39 @@ impl InForce {
             plugins: config.plugins.clone(),
             keys: Arc::new(config.keys.served()),
             launchers,
+            harnesses: config.harnesses.clone(),
             approver: config.approver.clone(),
             deny_after: config.deny_after,
             remind_at: config.remind_at,
             shorten_at: config.shorten_at,
             desktop_notifications: config.desktop_notifications,
             keep: config.keep.clone().into(),
+        }
+    }
+
+    /// What a new session of `harness` starts on, through the launcher `found` or by itself: the
+    /// `model` and `effort` its launch names, else those the file names for that launcher alone, or
+    /// for that harness.
+    pub fn starts_on(
+        &self,
+        harness: HarnessId,
+        found: Option<&Found>,
+        model: Option<&ModelName>,
+        effort: Option<&Effort>,
+    ) -> (Option<ModelName>, Option<Effort>) {
+        if let Some(found) = found {
+            return found.starts_on(model, effort);
+        }
+        let own = self.harnesses.iter().find(|own| own.harness == harness);
+        let own = own.map(|own| (own.model.as_ref(), own.effort.as_ref()));
+        starts_on(own.unwrap_or_default(), model, effort)
+    }
+
+    /// What `config.toml` says of launchers, as [`Launchers::listed`] lists them, and of harnesses.
+    pub fn listed(&self, started: &Started) -> LaunchersResponse {
+        LaunchersResponse {
+            harnesses: self.harnesses.clone(),
+            ..self.launchers.listed(started)
         }
     }
 
@@ -101,9 +130,15 @@ impl InForce {
             .filter(|name| now.get(*name) != was.get(*name))
             .map(|name| format!("plugins.{name}"));
         let launchers = self.launchers.changed(&before.launchers);
+        let own = |of: &Self, id| of.harnesses.iter().find(|own| own.harness == id).cloned();
+        let harnesses = HarnessId::ALL.into_iter();
+        let harnesses = harnesses
+            .filter(|id| own(self, *id) != own(before, *id))
+            .map(|id| format!("harnesses.{}", id.as_str()));
         named(&single)
             .chain(plugins)
             .chain(launchers.iter().map(launcher))
+            .chain(harnesses)
             .collect()
     }
 }
@@ -336,6 +371,7 @@ fn waiting(config: &Config, settings: &Settings) -> impl Iterator<Item = String>
         plugins: _,
         keys: _,
         launchers: _,
+        harnesses: _,
         approver: _,
         deny_after: _,
         // The environment's alone, which doesn't change while the daemon runs.

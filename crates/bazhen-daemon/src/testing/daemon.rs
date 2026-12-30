@@ -12,8 +12,9 @@ use bazhen_harness::{
     ActivitySource, BoxFuture, Capabilities, ChannelPort, Delivery, Output, PushPort, ReadySource,
     RunError, RunPort,
 };
-use bazhen_protocol::agents::{CloseAgentRequest, HarnessId, LaunchAgentRequest};
+use bazhen_protocol::agents::{CloseAgentRequest, HarnessDefaults, HarnessId, LaunchAgentRequest};
 use bazhen_protocol::ids::AgentId;
+use bazhen_protocol::names::{Effort, ModelName};
 use serde_json::{Value, json};
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio_util::task::TaskTracker;
@@ -354,6 +355,20 @@ impl Daemon {
             ..InForce::default()
         });
         Ok(())
+    }
+
+    /// Has the settings in force name `model` and `effort` for new sessions of the agents' harness,
+    /// as a table of the user's `[harnesses]` that was applied.
+    pub fn name_defaults(&self, model: &str, effort: &str) {
+        self.shared.live.replace(InForce {
+            harnesses: vec![HarnessDefaults {
+                harness: served(),
+                model: ModelName::parse(model),
+                effort: Effort::parse(effort),
+                models: Vec::new(),
+            }],
+            ..InForce::default()
+        });
     }
 
     /// The daemon's store.

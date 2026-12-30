@@ -330,3 +330,21 @@ fn answers_a_respawn_codex_refuses_with_codexs_own_reason_and_records_it() {
          harness's refusal"
     );
 }
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn thinks_as_hard_as_config_names_for_codex_where_its_launch_names_no_effort() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeResponses::start().unwrap();
+    let daemon = Daemon::codex_on(&model, "[harnesses.codex]\neffort = \"high\"\n").unwrap();
+    let run = || -> Res<_> {
+        let launched = daemon.launch_agent_with(json!({
+            "idempotencyKey": "default",
+            "harness": "codex",
+        }))?;
+        daemon.agent_shows(&launched, CODEX_BANNER)?;
+        effort_of_a_turn(&daemon, &model, &launched, "Say one.")
+    };
+    let effort = daemon.explained(run()).unwrap();
+    assert_eq!(effort.as_deref(), Some("high"), "{}", requests_told(&model));
+}

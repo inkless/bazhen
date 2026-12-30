@@ -755,6 +755,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/GoneReason.json"),
     ),
     (
+        "HarnessDefaults.json",
+        include_str!("../../../../packages/protocol/schema/HarnessDefaults.json"),
+    ),
+    (
         "HarnessId.json",
         include_str!("../../../../packages/protocol/schema/HarnessId.json"),
     ),

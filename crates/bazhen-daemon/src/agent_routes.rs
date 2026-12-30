@@ -195,7 +195,7 @@ pub(crate) async fn launchers(State(shared): State<Shared>) -> Response {
             of.launchers
                 .started(|name, digest| reads.launcher_started(name, digest))
         });
-        let mut listed = now.launchers.listed(&started.await??);
+        let mut listed = now.listed(&started.await??);
         listed.none_found = now.launchers.finds_none().then(|| NoneFound {
             unanswered: shared
                 .doctor
@@ -909,6 +909,7 @@ mod tests {
         let stub =
             crate::testing::stub_harness::StubHarness::new(crate::testing::stub_harness::pull());
         let f = crate::agents::tests::behind_gateway(&stub);
+        crate::agents::tests::name_defaults(&f, "big[1m]", "high");
         let shared = crate::routes::Shared::new(
             &"f".repeat(64),
             crate::routes::Stop::default(),
@@ -933,6 +934,9 @@ mod tests {
                     "digest": crate::agents::tests::gateway_digest(&["wrapper", "claude"]),
                     "problem": null,
                 }],
+                "harnesses": [
+                    { "harness": "claude-code", "model": "big[1m]", "effort": "high", "models": [] },
+                ],
                 "problem": null,
             })
         );
