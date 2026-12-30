@@ -150,6 +150,8 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-hook/src/lib.rs::parse_reply" = "parse_reply"
 "crates/bazhen-json/src/lib.rs::from_slice" = "read"
 "crates/bazhen-page-marks/src/lib.rs::marks" = "marks"
+"crates/bazhen-install/src/sums.rs::sum_of" = "sums"
+"crates/bazhen-install/src/unpack.rs::unpack" = "unpack"
 "crates/bazhen-opencode/src/api.rs::answer" = "server_says"
 "crates/bazhen-opencode/src/server.rs::address_in" = "server_says"
 "crates/bazhen-opencode/src/events.rs::session_in" = "server_says"
@@ -266,11 +268,10 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-store/src/updates.rs::Reads::updates" = """\
   hands the file it kept to Latest::read, which the protocol's latest target fuzzes, and reads the \
   other columns as text"""
-"crates/bazhen-daemon/src/updates/ask.rs::Source::ask" = """\
+"crates/bazhen-daemon/src/updates/ask.rs::ask" = """\
   hands the file to Latest::read, which the protocol's latest target fuzzes; decodes nothing itself"""
-"crates/bazhen-daemon/src/updates/ask.rs::answer" = """\
-  reads the status and the address that curl writes last on its stderr, as text; the file it hands on \
-  unread"""
+"crates/bazhen-daemon/src/updates/ask.rs::code" = """\
+  reads how curl ended, nothing of what it printed"""
 "crates/bazhen-daemon/src/updates/routes.rs::switch" = """\
   hands its body to bazhen_protocol::edge::edge for SwitchLookRequest, which the protocol's edge \
   target fuzzes; decodes nothing itself"""
@@ -1083,6 +1084,22 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-store/src/views.rs::Reads::as_of" = """\
   runs its caller's reads in one transaction, given the latest event's id as SQLite's integer; \
   parses no bytes"""
+"crates/bazhen-install/src/download.rs::Hashed::write" = """\
+  hands each piece of an archive to its file and to SHA-256; parses nothing"""
+"crates/bazhen-install/src/download.rs::kept" = """\
+  copies what curl brings, at most so many bytes, and counts it; parses nothing"""
+"crates/bazhen-install/src/download.rs::latest" = """\
+  hands what curl brought to Latest::read, which the latest target fuzzes"""
+"crates/bazhen-install/src/download.rs::said" = """\
+  returns what curl says of a request, at most so many bytes, as text; parses nothing"""
+"crates/bazhen-install/src/unpack.rs::entry" = """\
+  reads one header of an archive, reached only through unpack, which the unpack target fuzzes"""
+"crates/bazhen-install/src/unpack.rs::next_entry" = """\
+  reads one header of an archive, reached only through unpack, which the unpack target fuzzes"""
+"crates/bazhen-install/src/unpack.rs::octal" = """\
+  reads a number of a header, reached only through unpack, which the unpack target fuzzes"""
+"crates/bazhen-install/src/unpack.rs::write" = """\
+  copies one file of an archive, reached only through unpack, which the unpack target fuzzes"""
 "crates/bazhen-install/src/files.rs::hashed" = """\
   hands each piece of a file to SHA-256 and to the copy of it; parses nothing"""
 "crates/bazhen-install/src/files.rs::bytes" = """\

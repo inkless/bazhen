@@ -9,6 +9,7 @@ pub(crate) mod routes;
 use std::sync::Arc;
 use std::time::Duration;
 
+use bazhen_install::release::Source;
 use bazhen_protocol::daemon::InstalledBy;
 use bazhen_protocol::latest::{Latest, Released};
 use bazhen_protocol::updates::{Looking, NewerVersion, Updates as Doctor};
@@ -20,8 +21,6 @@ use tokio_util::sync::CancellationToken;
 
 use crate::commands::Commands;
 use crate::routes::Shared;
-
-pub(crate) use ask::Source;
 
 /// How long after its start the daemon first sees whether a look is due, so that a start does nothing
 /// else meanwhile.
@@ -119,12 +118,14 @@ impl Updates {
         (looking, newer.flatten())
     }
 
-    /// The version last heard of, where that is newer than this one. It is compared each time it is
-    /// shown, so that it is gone once this Bazhen is that version.
+    /// The version last heard of, where that is offered to who has this one. It is compared each time it
+    /// is shown, so that it is gone once this Bazhen is that version.
     fn heard_newer<'a>(&self, kept: &'a Kept) -> Option<(NewerVersion, &'a Latest)> {
         let install = self.install.as_ref()?;
         let (version, latest) = kept.heard.as_ref()?;
-        (*version > install.version).then(|| (NewerVersion::of(*version, install.by), latest))
+        version
+            .is_offered_to(install.version)
+            .then(|| (NewerVersion::of(*version, install.by), latest))
     }
 
     /// What doctor says of the looks; nothing where it never looks.
@@ -202,7 +203,7 @@ async fn look(
     if !begun.await?? {
         return Ok(());
     }
-    let heard = install.source.ask(commands).await;
+    let heard = ask::ask(&install.source, commands).await;
     let kept = shared.store.run(move |store| {
         store.write(|w| {
             match &heard {

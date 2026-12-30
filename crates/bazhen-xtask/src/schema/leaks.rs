@@ -26,9 +26,10 @@ pub(crate) const SCHEMA: Guard = Guard {
 
 /// The daemon's parts for tests, among them a runtime in memory and fake terminals, and tokio's
 /// `test-util`, which pauses its clock, that they lean on; and the parts of its settings, its store,
-/// its terminals and who may reach it that the tests of the crates above build them from. Any feature named
-/// `testing` the manifests turn on outside a dev-dependency is refused, a third-party crate's too,
-/// as is any forwarding to one: that fails safe, and no crate of the workspace has one.
+/// its terminals and who may reach it that the tests of the crates above build them from, and a source
+/// of releases on this computer in GitHub's place. Any feature named `testing` the manifests turn on
+/// outside a dev-dependency is refused, a third-party crate's too, as is any forwarding to one: that
+/// fails safe, and no crate of the workspace has one.
 pub(crate) const TESTING: Guard = Guard {
     feature: "testing",
     declarers: &[
@@ -36,6 +37,7 @@ pub(crate) const TESTING: Guard = Guard {
         "bazhen-channel",
         "bazhen-config",
         "bazhen-daemon",
+        "bazhen-install",
         "bazhen-store",
         "bazhen-terminals",
     ],
@@ -345,6 +347,7 @@ mod tests {
         for name in [
             "bazhen-access",
             "bazhen-channel",
+            "bazhen-install",
             "bazhen-store",
             "bazhen-terminals",
         ] {

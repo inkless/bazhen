@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read as _, Write as _};
-use std::os::unix::fs::OpenOptionsExt as _;
+use std::os::unix::fs::{OpenOptionsExt as _, PermissionsExt as _};
 use std::path::Path;
 
 use bazhen_client::layout::INSTALL_FILE;
@@ -12,7 +12,7 @@ use rustix::fs::OFlags;
 use serde::Deserialize as _;
 
 use crate::Failed;
-use crate::places::{COPIED, PROGRAMS};
+use crate::places::{COPIED, PROGRAMS, is_plain};
 
 /// Far more than an install file says.
 pub(crate) const INSTALL_MAX: u64 = 64 * 1024;
@@ -70,44 +70,52 @@ fn hash_of(path: &Path) -> io::Result<String> {
     hashed(&mut opened(path)?, |_| Ok(()))
 }
 
-/// The SHA-256 of each file in `folder` that an install copies.
-pub(crate) fn hashes_in(folder: &Path) -> Result<Hashes, Failed> {
-    COPIED
-        .iter()
+/// The SHA-256 of each of the files `names` in `folder`.
+pub(crate) fn hashes_in<'a>(
+    folder: &Path,
+    names: impl IntoIterator<Item = &'a str>,
+) -> Result<Hashes, Failed> {
+    names
+        .into_iter()
         .map(|name| {
             let path = folder.join(name);
             match hash_of(&path) {
-                Ok(hash) => Ok(((*name).to_owned(), hash)),
+                Ok(hash) => Ok((name.to_owned(), hash)),
                 Err(why) => Err(Failed::Unread { path, why }),
             }
         })
         .collect()
 }
 
-/// Copies what an install takes of `from` to the new folder `to`, and returns once all of it would
-/// outlive a loss of power. The bytes alone go over: a file's marks, as a Mac's of where it was
-/// downloaded from, stay behind.
-pub(crate) fn copied(from: &Path, to: &Path) -> Result<(), Failed> {
+/// Copies the files `names` of `from` to the new folder `to`, and returns once all of it would outlive
+/// a loss of power. The bytes alone go over, and whether a file may be run: its marks, as a Mac's of
+/// where it was downloaded from, stay behind.
+pub(crate) fn copied(from: &Path, names: &[&str], to: &Path) -> Result<(), Failed> {
     fs::create_dir(to).map_err(Failed::at(to))?;
     let mut hashes = Hashes::new();
-    for name in COPIED {
+    for name in names {
         let (source, target) = (from.join(name), to.join(name));
-        let mut read = opened(&source).map_err(|why| Failed::Unread { path: source, why })?;
-        let mode = if PROGRAMS.contains(&name) {
-            0o755
-        } else {
-            0o644
-        };
+        let opened = opened(&source).and_then(|read| Ok((runs(name, &read)?, read)));
+        let (runs, mut read) = opened.map_err(|why| Failed::Unread { path: source, why })?;
+        let mode = if runs { 0o755 } else { 0o644 };
         let mut write = fresh(&target, mode).map_err(Failed::at(&target))?;
         let hash = hashed(&mut read, |piece| write.write_all(piece));
         let hash = hash.and_then(|hash| write.sync_all().map(|()| hash));
-        hashes.insert(name.to_owned(), hash.map_err(Failed::at(&target))?);
+        hashes.insert((*name).to_owned(), hash.map_err(Failed::at(&target))?);
     }
-    if hashes_in(to)? != hashes {
+    if hashes_in(to, names.iter().copied())? != hashes {
         return Err(Failed::Differs(to.to_owned()));
     }
     written(&to.join(INSTALL_FILE), &said(&hashes))?;
     settled(to)
+}
+
+/// Whether `name` is to be run: one this version knows by its name, a later one's by its own mark.
+fn runs(name: &str, file: &File) -> io::Result<bool> {
+    if COPIED.contains(&name) {
+        return Ok(PROGRAMS.contains(&name));
+    }
+    Ok(file.metadata()?.permissions().mode() & 0o100 != 0)
 }
 
 /// What `install.json` says of an install of our own with the files `hashes`.
@@ -118,11 +126,14 @@ fn said(hashes: &Hashes) -> String {
     )
 }
 
-/// The files that the install in `folder` says it was made of; none where it doesn't say.
+/// The files that the install in `folder` says it was made of; none where it doesn't say, or names one
+/// that isn't there to be a release's.
 fn recorded(folder: &Path) -> Option<Hashes> {
     let bytes = bytes(&folder.join(INSTALL_FILE), INSTALL_MAX).ok()?;
     let value = bazhen_json::from_slice(&bytes).ok()?;
-    Hashes::deserialize(value.get("files")?).ok()
+    let files = Hashes::deserialize(value.get("files")?).ok()?;
+    let has_all = COPIED.iter().all(|name| files.contains_key(*name));
+    (has_all && files.keys().all(|name| is_plain(name))).then_some(files)
 }
 
 /// How the install in a folder is.
@@ -141,9 +152,14 @@ pub(crate) fn state_of(folder: &Path) -> State {
     if folder.symlink_metadata().is_err() {
         return State::Absent;
     }
-    match (recorded(folder), hashes_in(folder)) {
-        (Some(recorded), Ok(found)) if recorded == found && all_run(folder) => State::Whole(found),
-        _ => State::Damaged,
+    let Some(recorded) = recorded(folder) else {
+        return State::Damaged;
+    };
+    let found = hashes_in(folder, recorded.keys().map(String::as_str));
+    if all_run(folder) && found.is_ok_and(|found| found == recorded) {
+        State::Whole(recorded)
+    } else {
+        State::Damaged
     }
 }
 
@@ -179,8 +195,6 @@ pub(crate) fn settled(folder: &Path) -> Result<(), Failed> {
 
 #[cfg(test)]
 mod tests {
-    use std::os::unix::fs::PermissionsExt as _;
-
     use super::*;
     use crate::testing::{TempDir, names};
 
@@ -189,7 +203,7 @@ mod tests {
         let dir = TempDir::new("copied");
         let from = dir.unpacked("a");
         let to = dir.path().join("to");
-        copied(&from, &to).unwrap();
+        copied(&from, &COPIED, &to).unwrap();
         assert_eq!(
             names(&to),
             [
@@ -211,7 +225,10 @@ mod tests {
         let hash = hex(&bazhen_client::sha256::sha256(b"bazhen-hook a"));
         assert_eq!(record["by"], "bazhen");
         assert_eq!(record["files"]["bazhen-hook"], hash.as_str());
-        assert_eq!(state_of(&to), State::Whole(hashes_in(&from).unwrap()));
+        assert_eq!(
+            state_of(&to),
+            State::Whole(hashes_in(&from, COPIED).unwrap())
+        );
     }
 
     #[test]
@@ -220,7 +237,7 @@ mod tests {
         let from = dir.unpacked("a");
         let after = |name: &str, harm: fn(&Path)| {
             let to = dir.path().join(name);
-            copied(&from, &to).unwrap();
+            copied(&from, &COPIED, &to).unwrap();
             harm(&to);
             state_of(&to)
         };
@@ -246,7 +263,7 @@ mod tests {
         let dir = TempDir::new("missing");
         let from = dir.unpacked("a");
         fs::remove_file(from.join("bazhen-hook")).unwrap();
-        let why = copied(&from, &dir.path().join("to"))
+        let why = copied(&from, &COPIED, &dir.path().join("to"))
             .unwrap_err()
             .to_string();
         let start = format!("{} can't be read: ", from.join("bazhen-hook").display());
