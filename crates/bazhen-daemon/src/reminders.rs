@@ -23,7 +23,7 @@ use bazhen_store::AgentLaunch;
 use crate::channel::rpc::Rpc;
 use crate::config::RemindAt;
 use crate::in_force::Live;
-use crate::layer::{MemoryMoment, Reminder, Reminds};
+use crate::promised::{MemoryMoment, Reminder, Reminds};
 use crate::routes::Shared;
 
 /// When agents are reminded, and of what.

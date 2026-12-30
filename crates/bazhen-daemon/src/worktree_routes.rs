@@ -219,7 +219,7 @@ pub(crate) mod tests {
 
     use super::*;
     use crate::agents::tests::{Fixture, Setup, launched_in_worktree, request, setup_with};
-    use crate::layer::{Layer, OnCloses};
+    use crate::layer::Layer;
     use crate::testing::runtime;
     use crate::worktrees::go_with;
     use crate::worktrees::held::{Slow, git, repository};
@@ -310,7 +310,7 @@ pub(crate) mod tests {
         /// What follows the close of `agent`.
         fn closes(&self, agent: &AgentId) {
             let worktrees = self.f.agents.worktrees().clone();
-            let closes = OnCloses::of(&self.f.store, self.closing).unwrap();
+            let closes = crate::layer::on_closes(&self.f.store, self.closing).unwrap();
             let store = self.f.store.clone();
             runtime().block_on(go_with(store, worktrees, closes, agent.clone()));
         }

@@ -9,9 +9,9 @@ use std::path::{Path, PathBuf};
 use bazhen_protocol::ids::AgentId;
 use bazhen_store::{Prompt, Reads};
 
-use crate::layer::{FOLDER, NAME};
 use crate::private_dir::ensure_private_dir;
 use crate::tokens::{ForgetError, forget_ended_files, hash_of, is_agent, is_hex};
+use bazhen_protocol::presets::{FOLDER, NAME};
 use bazhen_secret::random_bytes;
 
 /// What an agent that goes without a folder is told in its place.

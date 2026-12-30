@@ -3114,7 +3114,7 @@ pub(crate) mod tests {
         let stub = StubHarness::new(pull()).resuming();
         let f = crate::agents::tests::setup_with(crate::agents::tests::Setup {
             harnesses: stub.served_as(bazhen_protocol::agents::HarnessId::ClaudeCode),
-            told: crate::layer::Told::new(|_| "fleet".to_owned()),
+            told: crate::promised::Told::new(|_| "fleet".to_owned()),
             layers: const { &[TELLING.segment()] },
             telling: &[TELLING],
             ..crate::agents::tests::Setup::default()
@@ -3141,7 +3141,7 @@ pub(crate) mod tests {
         let stub = StubHarness::new(pull()).resuming();
         let f = crate::agents::tests::setup_with(crate::agents::tests::Setup {
             harnesses: stub.served_as(bazhen_protocol::agents::HarnessId::ClaudeCode),
-            told: crate::layer::Told::new(|_| "fleet".to_owned()),
+            told: crate::promised::Told::new(|_| "fleet".to_owned()),
             layers: const { &[TELLING.segment()] },
             telling: &[TELLING],
             ..crate::agents::tests::Setup::default()
@@ -3232,7 +3232,7 @@ pub(crate) mod tests {
                     prompt: given.clone().into(),
                     labels: std::collections::BTreeMap::new(),
                     by_person: true,
-                    worktree: crate::layer::Worktree::Folder,
+                    worktree: crate::promised::Worktree::Folder,
                 },
                 None,
                 crate::agents::unnamed(nothing),
@@ -3350,7 +3350,7 @@ pub(crate) mod tests {
         let stub = StubHarness::new(pull());
         let f = crate::agents::tests::setup_with(crate::agents::tests::Setup {
             harnesses: stub.served_as(bazhen_protocol::agents::HarnessId::ClaudeCode),
-            told: crate::layer::Told::new(|_| "the default".to_owned()),
+            told: crate::promised::Told::new(|_| "the default".to_owned()),
             ..crate::agents::tests::Setup::default()
         });
         let agent = runtime()
@@ -3401,7 +3401,7 @@ pub(crate) mod tests {
                     prompt: words.clone().into(),
                     labels,
                     by_person: true,
-                    worktree: crate::layer::Worktree::Folder,
+                    worktree: crate::promised::Worktree::Folder,
                 },
                 None,
                 crate::agents::unnamed(nothing),
@@ -3528,7 +3528,7 @@ pub(crate) mod tests {
         let now = Arc::clone(&told);
         let f = crate::agents::tests::setup_with(crate::agents::tests::Setup {
             harnesses: stub.served_as(bazhen_protocol::agents::HarnessId::ClaudeCode),
-            told: crate::layer::Told::new(move |_| now.lock().unwrap().clone()),
+            told: crate::promised::Told::new(move |_| now.lock().unwrap().clone()),
             ..crate::agents::tests::Setup::default()
         });
         let [kept, unkept] = ["k-1", "k-2"].map(|key| {
@@ -3588,7 +3588,7 @@ pub(crate) mod tests {
             let now = Arc::clone(&told);
             let f = crate::agents::tests::setup_with(crate::agents::tests::Setup {
                 harnesses: stub.served_as(bazhen_protocol::agents::HarnessId::ClaudeCode),
-                told: crate::layer::Told::new(move |_| now.lock().unwrap().clone()),
+                told: crate::promised::Told::new(move |_| now.lock().unwrap().clone()),
                 ..crate::agents::tests::Setup::default()
             });
             let (f, agent, generation) = ended_so(f);

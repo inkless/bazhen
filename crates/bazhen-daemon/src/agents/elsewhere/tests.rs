@@ -12,7 +12,7 @@ use crate::agents::tests::{
 };
 use crate::agents::{Given, Refusal, unnamed};
 use crate::launchers::Launchers;
-use crate::layer::Worktree;
+use crate::promised::Worktree;
 use crate::testing::runtime;
 use crate::testing::stub_harness::{StubHarness, pull};
 

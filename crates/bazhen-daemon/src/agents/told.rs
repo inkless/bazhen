@@ -11,8 +11,8 @@ use serde::de::IntoDeserializer as _;
 use super::prompts::Composed;
 use super::{AgentError, Agents};
 use crate::agent_routes::{agents_of, refusal};
-use crate::layer::FOLDER;
 use crate::routes::{PathId, Shared};
+use bazhen_protocol::presets::FOLDER;
 
 /// `GET /v1/agents/:id/told`.
 pub(crate) async fn told(State(shared): State<Shared>, PathId(id): PathId) -> Response {
@@ -136,7 +136,7 @@ mod tests {
     #[test]
     fn a_plain_agent_launched_before_there_were_words_for_one_is_still_one_told_nothing() {
         let f = setup_with(Setup {
-            told: crate::layer::Told::new(|_| "the default".to_owned())
+            told: crate::promised::Told::new(|_| "the default".to_owned())
                 .and_plain(|| "a few words".to_owned().into()),
             ..Setup::default()
         });

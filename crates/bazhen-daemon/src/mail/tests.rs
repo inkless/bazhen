@@ -156,10 +156,10 @@ fn sends_an_agents_words_alone_each_line_quoted_where_no_layer_words_its_mail() 
     let from = AgentId::parse("agent_0190a1b2c3d47abc8def0123456789a1").unwrap();
     let unworded = crate::mail::unworded().now();
     let said = |body| {
-        unworded.word(&crate::layer::PeerMail {
+        unworded.word(&crate::promised::PeerMail {
             from: &from,
             name: "ada",
-            place: crate::layer::PeerPlace::Here {
+            place: crate::promised::PeerPlace::Here {
                 harness: "codex",
                 cwd: "/w",
             },

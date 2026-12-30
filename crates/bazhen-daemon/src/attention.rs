@@ -861,7 +861,7 @@ pub(crate) async fn dismiss(
                             open: false,
                             ..item
                         };
-                        let turn = (crate::layer::AttentionTurn::Dismissed, closed);
+                        let turn = (crate::promised::AttentionTurn::Dismissed, closed);
                         let harnesses = agents.harnesses();
                         event_ids.extend(on_items.run(w, harnesses, &item, turn, &mut queued)?);
                     }

@@ -58,8 +58,8 @@ use crate::hooks::limits;
 use crate::in_force::{InForce, Live};
 use crate::kept_program;
 use crate::launchers::{Found, Unfound};
-use crate::layer::{Naming, PlaceAsked, ToldNow, Worktree};
 use crate::no_hook::NoHook;
+use crate::promised::{Naming, PlaceAsked, ToldNow, Worktree};
 use crate::shells::{RUNTIME, ShellError, resolve_directory};
 use crate::stays::Stays;
 use crate::terminals::{Kind, NewTerminal, TerminalError, Terminals};
@@ -453,13 +453,13 @@ pub(crate) struct AgentsDeps {
     /// The daemon's tasks, which every command runs on to its end.
     pub(crate) tracker: TaskTracker,
     /// What an agent is told at a launch that gives it no prompt of its own.
-    pub(crate) told: crate::layer::Told,
+    pub(crate) told: crate::promised::Told,
     /// What one started again is told besides.
-    pub(crate) also_told: crate::layer::AlsoTold,
+    pub(crate) also_told: crate::promised::AlsoTold,
     /// The folder each agent may use beyond its own.
-    pub(crate) folders: crate::layer::Folders,
+    pub(crate) folders: bazhen_folders::Folders,
     /// The project each agent starts in.
-    pub(crate) places: crate::layer::Places,
+    pub(crate) places: crate::promised::Places,
     pub(crate) harnesses: Arc<Harnesses>,
     /// What runs a harness's own program to ask it what it takes.
     pub(crate) run: Arc<crate::commands::Commands>,
@@ -481,7 +481,7 @@ pub(crate) struct AgentsDeps {
     /// Where a write that queued mail hands it for delivery once it commits.
     pub(crate) handing: crate::mail::Handing,
     /// What the layers do in the write that records an agent closed.
-    pub(crate) on_close: crate::layer::OnCloses,
+    pub(crate) on_close: crate::promised::OnCloses,
 }
 
 /// Whether `effort` is one that `models`, which are `harness`'s, list for `model`, or for any where
@@ -1016,7 +1016,7 @@ impl Agents {
     }
 
     /// The folder each agent may use beyond its own.
-    pub(crate) fn folders(&self) -> &crate::layer::Folders {
+    pub(crate) fn folders(&self) -> &bazhen_folders::Folders {
         &self.deps.folders
     }
 
@@ -2394,9 +2394,9 @@ pub(crate) mod tests {
         /// The layers whose hooks run as an agent closes, each among `layers`.
         pub(crate) closing: &'static [crate::layer::Layer],
         /// What an agent launched with no prompt of its own is told.
-        pub(crate) told: crate::layer::Told,
+        pub(crate) told: crate::promised::Told,
         /// The folder each agent may use beyond its own.
-        pub(crate) folders: crate::layer::Folders,
+        pub(crate) folders: bazhen_folders::Folders,
         /// The layer that says which project each agent starts in, among `layers`.
         pub(crate) placing: &'static [crate::layer::Layer],
         /// The layer that says what an agent started again is told besides, among `layers`.
@@ -2419,7 +2419,7 @@ pub(crate) mod tests {
                 layers: &[],
                 closing: &[],
                 told: crate::testing::told(),
-                folders: crate::layer::Folders::default(),
+                folders: bazhen_folders::Folders::default(),
                 placing: &[],
                 telling: &[],
                 worktrees: None,
@@ -2455,9 +2455,9 @@ pub(crate) mod tests {
             socket: "/run/b.sock".to_owned(),
             tracker: TaskTracker::new(),
             told: setup.told,
-            also_told: crate::layer::AlsoTold::of(&store, setup.telling).unwrap(),
+            also_told: crate::layer::also_told(&store, setup.telling).unwrap(),
             folders: setup.folders,
-            places: crate::layer::Places::of(&store, setup.placing).unwrap(),
+            places: crate::layer::places(&store, setup.placing).unwrap(),
             harnesses: Arc::new(setup.harnesses),
             run: Arc::new(crate::commands::Commands::new(crate::env::Env::default())),
             worktrees: setup
@@ -2475,7 +2475,7 @@ pub(crate) mod tests {
             turns: Arc::default(),
             hooks: Arc::clone(&hooks),
             handing,
-            on_close: crate::layer::OnCloses::of(&store, setup.closing).unwrap(),
+            on_close: crate::layer::on_closes(&store, setup.closing).unwrap(),
         });
         Fixture {
             agents: Arc::new(agents),
@@ -3740,7 +3740,7 @@ pub(crate) mod tests {
         let stub = StubHarness::new(pull());
         let f = setup_with(Setup {
             harnesses: stub.served_as(HarnessId::ClaudeCode),
-            told: crate::layer::Told::new(|_| "the default".to_owned()),
+            told: crate::promised::Told::new(|_| "the default".to_owned()),
             ..Setup::default()
         });
         for asked in [uninstructed("k-1"), request("k-2")] {
@@ -3762,7 +3762,7 @@ pub(crate) mod tests {
     #[test]
     fn starts_a_plain_agent_on_the_words_for_one_and_keeps_that_it_was_told_none_of_the_others() {
         let stub = StubHarness::new(pull());
-        let told = crate::layer::Told::new(|_| "the default".to_owned());
+        let told = crate::promised::Told::new(|_| "the default".to_owned());
         let f = setup_with(Setup {
             harnesses: stub.served_as(HarnessId::ClaudeCode),
             told: told.and_plain(|| "a few words".to_owned().into()),
@@ -4253,7 +4253,7 @@ pub(crate) mod tests {
         setup_with(Setup {
             harnesses: stub.served_as(HarnessId::ClaudeCode),
             folders: crate::layer::folders(&[layer], served, Path::new("/none"), true).unwrap(),
-            told: crate::layer::Told::new(|_| "Your folder: {{folder}}".to_owned()),
+            told: crate::promised::Told::new(|_| "Your folder: {{folder}}".to_owned()),
             ..Setup::default()
         })
     }
