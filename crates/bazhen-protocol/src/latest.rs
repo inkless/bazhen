@@ -55,6 +55,13 @@ impl Released {
             beta,
         })
     }
+
+    /// Whether `self`, as the newest there is, is offered to who has `this`: it is newer, and a beta is
+    /// for who has a beta. GitHub passes over what is marked as one; this holds where a mark was
+    /// forgotten.
+    pub fn is_offered_to(self, this: Self) -> bool {
+        self > this && (self.beta == Beta::None || this.beta != Beta::None)
+    }
 }
 
 /// The number `text` writes in five digits at most, with no zero before it.
@@ -207,6 +214,24 @@ mod tests {
         let read = rising.map(version);
         assert!(read.is_sorted_by(|a, b| a < b), "{read:?}");
         assert_eq!(read.map(|v| v.to_string()), rising);
+    }
+
+    #[test]
+    fn offers_what_is_newer_and_a_beta_only_to_who_has_one() {
+        let offered = |new: &str, this: &str| version(new).is_offered_to(version(this));
+        for (new, this) in [
+            ("0.1.0-beta.2", "0.1.0-beta.1"),
+            ("0.1.0-beta.10", "0.1.0-beta.9"),
+            ("0.1.0", "0.1.0-beta.1"),
+            ("0.1.0", "0.1.0-beta.10"),
+            ("0.2.0-beta.1", "0.1.0-beta.1"),
+            ("0.2.0", "0.1.0"),
+        ] {
+            assert!(offered(new, this), "{new} to {this}");
+            assert!(!offered(this, new), "{this} to {new}");
+        }
+        assert!(!offered("0.2.0-beta.1", "0.1.0"));
+        assert!(!offered("0.1.0", "0.1.0"));
     }
 
     #[test]

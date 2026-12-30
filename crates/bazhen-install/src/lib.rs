@@ -5,14 +5,20 @@
 //! An install is one folder for each version, under one root, and a link there that leads to the one
 //! in use. Whoever brings the files, the desktop app, a script or a person, the result is the same.
 //! Each step is whole or not at all, and one cut short leaves what the next try mends.
+//!
+//! A release comes from GitHub (`release`, `download`), and is checked before it is put there.
 
 pub mod command;
+pub mod download;
 mod files;
 pub mod lasting;
 pub mod places;
 pub mod put;
+pub mod release;
+pub mod sums;
 #[cfg(test)]
 mod testing;
+pub mod unpack;
 pub mod who;
 mod why;
 

@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 pub const PROGRAMS: [&str; 4] = ["bazhen", "bazhen-daemon", "bazhen-holder", "bazhen-hook"];
 /// The licences of what is in the programs.
 const LICENCES: &str = "licences.txt";
-/// What is copied into an install. Beside it there is only `install.json`, which is written
-/// anew each time.
+/// What every release has and is copied into an install, where a later one may have further files.
+/// Beside them there is `install.json`, which is written anew each time.
 pub(crate) const COPIED: [&str; 5] = [
     "bazhen",
     "bazhen-daemon",
@@ -21,6 +21,9 @@ pub(crate) const CURRENT: &str = "current";
 /// What a step makes before it counts, and what it takes the place of until it is gone.
 pub(crate) const FRESH: &str = ".new";
 pub(crate) const OLD: &str = ".old";
+/// A release's archive as it comes, and the folder it is unpacked to.
+pub(crate) const PART: &str = ".part";
+pub(crate) const UNPACKED: &str = ".unpacked";
 
 /// Where a person's install is, and the command their terminals may find.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -68,9 +71,17 @@ pub fn is_version(text: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b"_.+-".contains(&b))
 }
 
+/// Whether `name` may name a file of a release: in small letters, so that no two are one where a file
+/// system knows no case, and nothing that leads elsewhere, is hidden or reads as an option.
+pub(crate) fn is_plain(name: &str) -> bool {
+    let is_first = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit();
+    name.bytes().next().is_some_and(is_first)
+        && name.bytes().all(|b| is_first(b) || b".-_".contains(&b))
+}
+
 /// Whether a step of an install's makes `name`, and takes it away by its end.
 pub(crate) fn is_passing(name: &str) -> bool {
-    [FRESH, OLD]
+    [FRESH, OLD, PART, UNPACKED]
         .iter()
         .find_map(|end| name.strip_suffix(end))
         .is_some_and(|of| of == CURRENT || of == INSTALL_BEFORE || is_version(of))
@@ -100,5 +111,6 @@ mod tests {
     fn copies_every_program_and_no_install_file() {
         assert!(PROGRAMS.iter().all(|name| COPIED.contains(name)));
         assert!(!COPIED.contains(&INSTALL_FILE));
+        assert!(COPIED.iter().all(|name| is_plain(name)));
     }
 }

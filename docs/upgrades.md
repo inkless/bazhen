@@ -101,3 +101,22 @@ reads it: `Latest::read` in `crates/bazhen-protocol/src/latest.rs`.
 
 A beta comes before its release: 0.3.0-beta.2 is older than 0.3.0. GitHub passes over what is marked as a
 pre-release, so nobody hears of a beta that is marked so.
+
+## The files a release is made of
+
+This too is for whoever makes a release. A Bazhen that gets one makes each address from the version alone,
+so the names are always these, here for 0.3.0:
+
+- The tag is `v0.3.0`; a beta's is `v0.3.0-beta.2`.
+- `bazhen-0.3.0-<system>.tar.gz` for each system, as `make release-archive` makes it: 200 MB at most. The
+  systems are `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu` and `aarch64-apple-darwin`.
+- `SHA256SUMS`, as `sha256sum bazhen-*.tar.gz` prints it: a line for each archive with its hash, two spaces
+  and its name, 16 KB at most.
+
+**What an archive holds is read by an older Bazhen,** so this stays as it is:
+
+- Every release has these six files: the four programs, `licences.txt` and `install.json`.
+- It may have more, 32 in all and 1 GB unpacked. Each is a plain file beside the six, its name in small
+  letters, digits, `.`, `-` and `_`, beginning with a letter or a digit. One marked as to be run can be run
+  in the install too.
+- A folder in it, a link or any other name has the older Bazhen refuse the whole archive.

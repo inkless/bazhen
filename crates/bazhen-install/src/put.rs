@@ -12,7 +12,7 @@ use serde_json::{Map, Value};
 
 use crate::Failed;
 use crate::files::{INSTALL_MAX, State, bytes, copied, hashes_in, settled, state_of, written};
-use crate::places::{CURRENT, FRESH, INSTALL_BEFORE, OLD, Places, is_passing, is_version};
+use crate::places::{COPIED, CURRENT, FRESH, INSTALL_BEFORE, OLD, Places, is_passing, is_version};
 
 /// The file that whoever changes the install holds a lock on. It is never removed: a lock on a file that
 /// is gone keeps nobody out.
@@ -33,7 +33,7 @@ pub enum Put {
 /// An install, held against every other that would change it.
 #[derive(Debug)]
 pub struct Install<'a> {
-    places: &'a Places,
+    pub(crate) places: &'a Places,
     /// Held until this drops, or the process ends.
     _lock: File,
 }
@@ -72,24 +72,37 @@ impl<'a> Install<'a> {
         matches!(state_of(&self.places.root.join(version)), State::Whole(_))
     }
 
-    /// Puts the files in `from` there as `version`. Others under that version give way.
+    /// Puts the files in `from` that this version knows there as `version`. Others under that version
+    /// give way.
     ///
     /// # Errors
     ///
     /// Why it couldn't be done; what was there is then as it was, and nothing half made is left.
     pub fn put(&self, from: &Path, version: &str) -> Result<Put, Failed> {
+        self.put_files(from, &COPIED, version)
+    }
+
+    /// The same with the files `names` of `from`, further ones of a later version's among them.
+    pub(crate) fn put_files(
+        &self,
+        from: &Path,
+        names: &[&str],
+        version: &str,
+    ) -> Result<Put, Failed> {
         if !is_version(version) {
             return Err(Failed::NoVersion(version.to_owned()));
         }
         let root = &self.places.root;
         let folder = root.join(version);
         let put = match state_of(&folder) {
-            State::Whole(there) if there == hashes_in(from)? => return Ok(Put::Same),
+            State::Whole(there) if there == hashes_in(from, names.iter().copied())? => {
+                return Ok(Put::Same);
+            }
             State::Damaged => Put::Mended,
             State::Whole(_) | State::Absent => Put::New,
         };
         let fresh = beside(&folder, FRESH);
-        let placed = copied(from, &fresh)
+        let placed = copied(from, names, &fresh)
             .and_then(|()| exchanged(&folder, &fresh, swapped).map_err(Failed::at(&folder)))
             .and_then(|()| settled(root));
         // What it takes the place of; or what was half made, which gives back a full disk.
@@ -169,7 +182,7 @@ pub fn before(places: &Places) -> Option<String> {
 }
 
 /// `path` with `end` after its name.
-fn beside(path: &Path, end: &str) -> PathBuf {
+pub(crate) fn beside(path: &Path, end: &str) -> PathBuf {
     let mut name = path.as_os_str().to_owned();
     name.push(end);
     name.into()
@@ -325,7 +338,14 @@ mod tests {
         let dir = TempDir::new("cleared");
         let places = places(&dir);
         let others = ["current-2.new", "letter.new", "photos.old"];
-        let passing = ["0.1.0.new", "0.1.0.old", "current.new", "turned.json.new"];
+        let passing = [
+            "0.1.0.new",
+            "0.1.0.old",
+            "0.1.0.part",
+            "0.1.0.unpacked",
+            "current.new",
+            "turned.json.new",
+        ];
         for name in others.iter().chain(&passing) {
             fs::create_dir_all(places.root.join(name).join("in")).unwrap();
         }
