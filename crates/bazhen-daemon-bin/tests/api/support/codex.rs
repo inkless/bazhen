@@ -207,6 +207,7 @@ impl Daemon {
 
     /// As `codex_on_new_home`, on a PATH whose `codex` is the program alone, copied out of its package,
     /// which its server can't be installed from.
+    #[cfg(target_os = "linux")]
     pub(crate) fn codex_alone_on_new_home(model: &FakeResponses) -> Res<Self> {
         let daemon = Self::prepared(&[])?;
         let alone = daemon.home.join("codex-alone");
