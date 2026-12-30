@@ -32,6 +32,7 @@ describe("the checks of CI's workflow", () => {
       reporting("rust (linux, gates)"),
       reporting("falsify (head 2/3)"),
       reporting("e2e (5/5)"),
+      reporting("e2e (task-files)"),
       reporting("api (ubuntu-24.04, suites)"),
       reporting("gallery (renderer 10/10)"),
     ]).toEqual([
@@ -39,6 +40,7 @@ describe("the checks of CI's workflow", () => {
       ["rust (linux)"],
       ["rust (linux)"],
       ["falsify"],
+      ["e2e"],
       ["e2e"],
       ["api (ubuntu-24.04)"],
       ["gallery"],
