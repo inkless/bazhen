@@ -117,7 +117,7 @@ pub(crate) struct Shared {
     /// The folder whose files the human reads on `/v1/files`, where the daemon serves one.
     pub(crate) files: Option<Arc<crate::files::Tree>>,
     /// The terminals' live views, where this daemon runs terminals.
-    pub(crate) streams: Option<crate::stream::route::Streams>,
+    pub(crate) streams: Option<crate::stream_route::Streams>,
     /// What an agent is told at a launch that gives it no prompt of its own.
     pub(crate) told: crate::layer::Told,
     /// The folder each agent may use beyond its own.
@@ -826,7 +826,7 @@ fn core_routes(on: On) -> Listed {
         .both("/views", get(crate::views::socket))
         .both("/views/{name}", get(crate::views::one))
         .both("/files/{*path}", crate::files::route())
-        .both("/terminals/{id}/stream", get(crate::stream::route::stream))
+        .both("/terminals/{id}/stream", get(crate::stream_route::stream))
         // A new device takes a code made at this machine: over HTTP, a paired one could let in
         // another.
         .socket_only("/pairing/codes", post(paired::issue))
@@ -1062,6 +1062,8 @@ mod edge;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::fake::Acts as _;
+    use crate::testing::shells::Asked as _;
 
     use axum::body::Body;
     use bazhen_protocol::ids::AgentId;

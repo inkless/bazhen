@@ -32,6 +32,7 @@ bazhen-host-guard = { workspace = true, features = ["holders"] }
 bazhen-json = { workspace = true }
 bazhen-protocol = { workspace = true }
 bazhen-store = { workspace = true, features = ["testing"] }
+bazhen-terminals = { workspace = true, features = ["testing"] }
 bazhen-test-signal = { workspace = true }
 bazhen-testkit = { workspace = true }
 jiff = { workspace = true }

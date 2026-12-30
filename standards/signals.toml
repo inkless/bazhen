@@ -95,6 +95,6 @@ count = 4
 # path ending in `stream` is passed over, and only in the listed function: any other call there
 # still counts.
 [NON_SIGNALLING_CLOSES]
-"crates/bazhen-daemon/src/stream/hub.rs::Shared::release" = """\
+"crates/bazhen-terminals/src/stream/hub.rs::Shared::release" = """\
   closes a terminal stream, which hangs up its connections to the holder and never sends it \
   `close` (HolderStream::close); a holder ends only on `close`"""

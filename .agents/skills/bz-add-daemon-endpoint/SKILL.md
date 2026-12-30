@@ -65,12 +65,12 @@ Never rename, remove or tighten anything that has shipped: every client on `/v1`
    that needs the caller reads it from the `Caller` extension through `callers::caller_of`, and
    one that needs the paired device reads `Viewer`.
 7. **Errors.** The domain's failures are a `thiserror` enum, one variant per kind a client tells
-   apart (`ShellError` in `crates/bazhen-daemon/src/shells.rs`). The route maps each variant to a
+   apart (`ShellError` in `crates/bazhen-terminals/src/shells.rs`). The route maps each variant to a
    status and an `ErrorCode` in one function (`refusal` in
    `crates/bazhen-daemon/src/shell_routes.rs`) and answers through `routes::fail`, the protocol's
    one error shape. A failure nothing expects goes to `routes::internal`, which logs it and tells
    the client nothing. Text from outside the daemon (a harness's stderr, a holder's error) passes
-   through `failure::detail` or `failure_detail` in `crates/bazhen-daemon/src/failure.rs` before an
+   through `failure::detail` or `failure_detail` in `crates/bazhen-terminals/src/failure.rs` before an
    answer or the store carries it, which redacts secrets and caps its length.
 8. **Rust tests,** each failing first (`bz-write-rust-test`): the body's reading in the handler
    module's `mod tests` (as `takes_a_name_trimmed_and_refuses_one_a_client_couldnt_show` in

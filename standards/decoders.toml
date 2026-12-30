@@ -183,7 +183,7 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-protocol/src/input.rs::without_replies" = "input"
 "crates/bazhen-protocol/src/detach_keys.rs::DetachKeys::bytes" = "detach_keys"
 "crates/bazhen-store/src/events.rs::StoredEvent::frame" = "frame"
-"crates/bazhen-daemon/src/stream/said.rs::read" = "stream_frame"
+"crates/bazhen-terminals/src/stream/said.rs::read" = "stream_frame"
 "crates/bazhen-work/src/tasks.rs::asked" = "tasks"
 "crates/bazhen-work/src/fuzzed.rs::asked" = "tasks"
 "crates/bazhen-work/src/fuzzed.rs::note_reopening" = "tasks"
@@ -463,7 +463,7 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   peer; reads no bytes"""
 "crates/bazhen-secret/src/lib.rs::token_of" = """\
   encodes random bytes the daemon read itself as base64url; parses nothing"""
-"crates/bazhen-daemon/src/failure.rs::replace" = """\
+"crates/bazhen-terminals/src/failure.rs::replace" = """\
   matches failure_detail's patterns over the byte-per-UTF-16-unit copy of a &str it is handed, and \
   is reached only through failure_detail, which the failure_detail target fuzzes"""
 "crates/bazhen-daemon/src/paired.rs::dismiss" = """\
@@ -750,163 +750,163 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   takes is refused whole if a segment is empty, starts with a dot, or carries a backslash or %, \
   and realpath(3) does the rest, held inside the bundle's own; its tests and a proptest climb out \
   every way web.medium.test.ts does"""
-"crates/bazhen-daemon/src/stream/hub.rs::write" = """\
+"crates/bazhen-terminals/src/stream/hub.rs::write" = """\
   the trait method a terminal's stream writes the driver's input with, which has no body here; the \
   hub calls it only with what without_replies, which its input target fuzzes, kept"""
-"crates/bazhen-daemon/src/stream/hub.rs::Hub::clone" = """\
+"crates/bazhen-terminals/src/stream/hub.rs::Hub::clone" = """\
   clones the Arc of the hub's state; reads no bytes"""
-"crates/bazhen-daemon/src/stream/hub.rs::Hub::join" = """\
+"crates/bazhen-terminals/src/stream/hub.rs::Hub::join" = """\
   hands the view to Shared::join; reads no bytes itself"""
-"crates/bazhen-daemon/src/stream/hub.rs::Hub::write" = """\
+"crates/bazhen-terminals/src/stream/hub.rs::Hub::write" = """\
   hands a view's input to Shared::write; reads no bytes itself"""
-"crates/bazhen-daemon/src/stream/hub.rs::Hub::engage" = """\
+"crates/bazhen-terminals/src/stream/hub.rs::Hub::engage" = """\
   holds the hub's state, whose views hold output queued for them; moves the lease, reading none of \
   that output"""
-"crates/bazhen-daemon/src/stream/hub.rs::Hub::declare_epoch" = """\
+"crates/bazhen-terminals/src/stream/hub.rs::Hub::declare_epoch" = """\
   holds the hub's state, whose views hold output queued for them; sets the view's epoch, reading \
   none of that output"""
-"crates/bazhen-daemon/src/stream/hub.rs::Hub::show" = """\
+"crates/bazhen-terminals/src/stream/hub.rs::Hub::show" = """\
   holds the hub's state, whose views hold output queued for them; sets whether the view is shown \
   and frees a hidden one's lease, reading none of that output"""
-"crates/bazhen-daemon/src/stream/hub.rs::Hub::resize" = """\
+"crates/bazhen-terminals/src/stream/hub.rs::Hub::resize" = """\
   holds the hub's state, whose views hold output queued for them; sets the view's size, reading \
   none of that output"""
-"crates/bazhen-daemon/src/stream/hub.rs::Hub::leave" = """\
+"crates/bazhen-terminals/src/stream/hub.rs::Hub::leave" = """\
   holds the hub's state, whose views hold output queued for them; ends the view, reading none of \
   that output"""
-"crates/bazhen-daemon/src/stream/hub.rs::Shared::join" = """\
+"crates/bazhen-terminals/src/stream/hub.rs::Shared::join" = """\
   holds the hub's state, whose views hold output queued for them; hands the snapshot's VT to \
   send_snapshot and the held output to pass whole, parsing neither"""
-"crates/bazhen-daemon/src/stream/hub.rs::Shared::begin" = """\
+"crates/bazhen-terminals/src/stream/hub.rs::Shared::begin" = """\
   cuts the output held for a view by seam, which slices it only at the offsets its stream gave; \
   parses none of it"""
-"crates/bazhen-daemon/src/stream/hub.rs::Shared::watch" = """\
+"crates/bazhen-terminals/src/stream/hub.rs::Shared::watch" = """\
   holds the hub's state, whose views hold output queued for them; opens or finds the terminal's \
   stream, reading none of that output"""
-"crates/bazhen-daemon/src/stream/hub.rs::Shared::open" = """\
+"crates/bazhen-terminals/src/stream/hub.rs::Shared::open" = """\
   keeps the snapshot its stream opened on whole, for a view to replay; parses none of it"""
-"crates/bazhen-daemon/src/stream/hub.rs::Shared::take_events" = """\
+"crates/bazhen-terminals/src/stream/hub.rs::Shared::take_events" = """\
   hands each event its terminal's stream told to apply; reads no bytes itself"""
-"crates/bazhen-daemon/src/stream/hub.rs::Shared::apply" = """\
+"crates/bazhen-terminals/src/stream/hub.rs::Shared::apply" = """\
   moves the stream's position on by the length of each output and hands the output whole to \
   deliver; parses none of it"""
-"crates/bazhen-daemon/src/stream/hub.rs::Shared::deliver" = """\
+"crates/bazhen-terminals/src/stream/hub.rs::Shared::deliver" = """\
   queues each output whole for a view, or hands it to pass; parses none of it"""
-"crates/bazhen-daemon/src/stream/hub.rs::Shared::closed" = """\
+"crates/bazhen-terminals/src/stream/hub.rs::Shared::closed" = """\
   holds the hub's state, whose views hold output queued for them; ends every view with a frame, \
   reading none of that output"""
-"crates/bazhen-daemon/src/stream/hub.rs::Shared::take_snapshot" = """\
+"crates/bazhen-terminals/src/stream/hub.rs::Shared::take_snapshot" = """\
   asks the stream for a snapshot and hands it back whole, comparing only its position and size; \
   parses none of its VT"""
-"crates/bazhen-daemon/src/stream/hub.rs::Shared::send_snapshot" = """\
+"crates/bazhen-terminals/src/stream/hub.rs::Shared::send_snapshot" = """\
   cuts a snapshot's VT into pieces of a fixed size and queues each whole for its view; parses none \
   of it"""
-"crates/bazhen-daemon/src/stream/hub.rs::Shared::write" = """\
+"crates/bazhen-terminals/src/stream/hub.rs::Shared::write" = """\
   hands a view's input to input; reads no bytes itself"""
-"crates/bazhen-daemon/src/stream/hub.rs::Shared::input" = """\
+"crates/bazhen-terminals/src/stream/hub.rs::Shared::input" = """\
   hands a view's input to without_replies and has_keystrokes, which its input target fuzzes, and \
   writes what without_replies kept; parses none itself"""
-"crates/bazhen-daemon/src/stream/hub.rs::Shared::engage" = """\
+"crates/bazhen-terminals/src/stream/hub.rs::Shared::engage" = """\
   holds the hub's state, whose views hold output queued for them; moves the lease, reading none of \
   that output"""
-"crates/bazhen-daemon/src/stream/hub.rs::Shared::fit" = """\
+"crates/bazhen-terminals/src/stream/hub.rs::Shared::fit" = """\
   holds the hub's state, whose views hold output queued for them; picks the view whose size the \
   terminal takes, reading none of that output"""
-"crates/bazhen-daemon/src/stream/hub.rs::Shared::apply_size" = """\
+"crates/bazhen-terminals/src/stream/hub.rs::Shared::apply_size" = """\
   holds the hub's state, whose views hold output queued for them; starts a resize, reading none of \
   that output"""
-"crates/bazhen-daemon/src/stream/hub.rs::Shared::resized" = """\
+"crates/bazhen-terminals/src/stream/hub.rs::Shared::resized" = """\
   holds the hub's state, whose views hold output queued for them; tells views a resize failed and \
   starts the next, reading none of that output"""
-"crates/bazhen-daemon/src/stream/hub.rs::Shared::evict" = """\
+"crates/bazhen-terminals/src/stream/hub.rs::Shared::evict" = """\
   holds the hub's state, whose views hold output queued for them; ends a view with a frame, \
   reading none of that output"""
-"crates/bazhen-daemon/src/stream/hub.rs::Shared::end" = """\
+"crates/bazhen-terminals/src/stream/hub.rs::Shared::end" = """\
   holds the hub's state, whose views hold output queued for them; drops a view, its queue with it, \
   reading none of that output"""
-"crates/bazhen-daemon/src/stream/hub.rs::Shared::make_room" = """\
+"crates/bazhen-terminals/src/stream/hub.rs::Shared::make_room" = """\
   weighs the sizes of the snapshots being sent against the cap and ends stalled views; reads no \
   bytes"""
-"crates/bazhen-daemon/src/stream/hub.rs::Shared::admit" = """\
+"crates/bazhen-terminals/src/stream/hub.rs::Shared::admit" = """\
   weighs the sizes of the snapshots being sent against the cap and picks the stalled views to end; \
   reads no bytes"""
-"crates/bazhen-daemon/src/stream/hub.rs::Shared::end_stalled" = """\
+"crates/bazhen-terminals/src/stream/hub.rs::Shared::end_stalled" = """\
   ends the views picked for stalled snapshots that haven't moved on, by id and time; reads no \
   bytes"""
-"crates/bazhen-daemon/src/stream/hub.rs::Shared::unload" = """\
+"crates/bazhen-terminals/src/stream/hub.rs::Shared::unload" = """\
   takes a view out of those whose snapshots are being sent, by its id; reads no bytes"""
-"crates/bazhen-daemon/src/stream/hub.rs::Shared::park" = """\
+"crates/bazhen-terminals/src/stream/hub.rs::Shared::park" = """\
   keeps a stream whose last view has left and starts the timer that closes it; reads no bytes"""
-"crates/bazhen-daemon/src/stream/hub.rs::Shared::unpark" = """\
+"crates/bazhen-terminals/src/stream/hub.rs::Shared::unpark" = """\
   takes a stream out of its terminal's parked ones, by identity; reads no bytes"""
-"crates/bazhen-daemon/src/stream/hub.rs::Shared::release" = "closes a parked stream; reads no bytes"
-"crates/bazhen-daemon/src/stream/hub.rs::Shared::prove" = """\
+"crates/bazhen-terminals/src/stream/hub.rs::Shared::release" = "closes a parked stream; reads no bytes"
+"crates/bazhen-terminals/src/stream/hub.rs::Shared::prove" = """\
   marks a stream as having sent output and takes its terminal's other parked streams out, by \
   identity; reads only whether the terminal's state is closed, none of the output it holds"""
-"crates/bazhen-daemon/src/stream/hub.rs::Shared::on" = """\
+"crates/bazhen-terminals/src/stream/hub.rs::Shared::on" = """\
   runs a closure on a terminal's state, which holds output queued for its views; reads none of it \
   itself"""
-"crates/bazhen-daemon/src/stream/hub.rs::Shared::forget" = """\
+"crates/bazhen-terminals/src/stream/hub.rs::Shared::forget" = """\
   removes a terminal's entry from the hub's map; reads no bytes"""
-"crates/bazhen-daemon/src/stream/hub.rs::Shared::forget_watched" = """\
+"crates/bazhen-terminals/src/stream/hub.rs::Shared::forget_watched" = """\
   removes a terminal's entry from the hub's map; reads no bytes"""
-"crates/bazhen-daemon/src/stream/hub.rs::Joining::drop" = """\
+"crates/bazhen-terminals/src/stream/hub.rs::Joining::drop" = """\
   holds the hub's state, whose views hold output queued for them; ends a view whose join was \
   dropped, reading none of that output"""
-"crates/bazhen-daemon/src/stream/hub.rs::Watched::lock" = """\
+"crates/bazhen-terminals/src/stream/hub.rs::Watched::lock" = """\
   locks a terminal's state, which holds output queued for its views; reads none of it"""
-"crates/bazhen-daemon/src/stream/hub.rs::Watched::until" = """\
+"crates/bazhen-terminals/src/stream/hub.rs::Watched::until" = """\
   runs a closure on a terminal's state whenever it moves; reads none of the output it holds \
   itself"""
-"crates/bazhen-daemon/src/stream/hub.rs::State::view" = """\
+"crates/bazhen-terminals/src/stream/hub.rs::State::view" = """\
   finds a view by its id; reads none of the output it holds"""
-"crates/bazhen-daemon/src/stream/hub.rs::State::view_mut" = """\
+"crates/bazhen-terminals/src/stream/hub.rs::State::view_mut" = """\
   finds a view by its id; reads none of the output it holds"""
-"crates/bazhen-daemon/src/stream/hub.rs::State::resumed" = """\
+"crates/bazhen-terminals/src/stream/hub.rs::State::resumed" = """\
   finds an open view by its id and compares the hash of a token with that view's; decodes \
   neither"""
-"crates/bazhen-daemon/src/stream/hub.rs::announce_lease" = """\
+"crates/bazhen-terminals/src/stream/hub.rs::announce_lease" = """\
   holds the hub's state, whose views hold output queued for them; queues each a lease frame, \
   reading none of that output"""
-"crates/bazhen-daemon/src/stream/hub.rs::lease_frame" = """\
+"crates/bazhen-terminals/src/stream/hub.rs::lease_frame" = """\
   holds the hub's state, whose views hold output queued for them; builds a lease frame from its \
   lease and device names, reading none of that output"""
-"crates/bazhen-daemon/src/stream/hub.rs::pass" = """\
+"crates/bazhen-terminals/src/stream/hub.rs::pass" = """\
   queues output for a view whole, and frames for the rest; parses none of it"""
-"crates/bazhen-daemon/src/stream/screen.rs::Snapshot::new" = """\
+"crates/bazhen-terminals/src/stream/screen.rs::Snapshot::new" = """\
   keeps a snapshot's VT whole; parses nothing"""
-"crates/bazhen-daemon/src/stream/screen.rs::Snapshot::vt" = """\
+"crates/bazhen-terminals/src/stream/screen.rs::Snapshot::vt" = """\
   hands back a snapshot's VT whole; parses nothing"""
-"crates/bazhen-daemon/src/stream/screen.rs::Snapshot::fmt" = """\
+"crates/bazhen-terminals/src/stream/screen.rs::Snapshot::fmt" = """\
   shows only how long a snapshot's VT is; reads none of it"""
-"crates/bazhen-daemon/src/stream/screen.rs::Opening::new" = """\
+"crates/bazhen-terminals/src/stream/screen.rs::Opening::new" = """\
   keeps a snapshot whole beside the size it was drawn at; parses nothing"""
-"crates/bazhen-daemon/src/stream/screen.rs::Opening::usable" = """\
+"crates/bazhen-terminals/src/stream/screen.rs::Opening::usable" = """\
   compares a snapshot's position and size, and hands the snapshot back whole; reads none of its \
   VT"""
-"crates/bazhen-daemon/src/stream/seam.rs::held_bytes" = """\
+"crates/bazhen-terminals/src/stream/seam.rs::held_bytes" = """\
   counts the bytes a held item adds; reads none of them"""
-"crates/bazhen-daemon/src/stream/seam.rs::seam" = """\
+"crates/bazhen-terminals/src/stream/seam.rs::seam" = """\
   slices held output only at the offset a snapshot's position gives, which its seam property \
   tests; parses none of it"""
-"crates/bazhen-daemon/src/stream/view.rs::Outbox::send" = """\
+"crates/bazhen-terminals/src/stream/view.rs::Outbox::send" = """\
   hands output whole to queue; reads no bytes itself"""
-"crates/bazhen-daemon/src/stream/view.rs::Outbox::send_piece" = """\
+"crates/bazhen-terminals/src/stream/view.rs::Outbox::send_piece" = """\
   hands a snapshot's piece whole to queue; reads no bytes itself"""
-"crates/bazhen-daemon/src/stream/view.rs::Outbox::queue" = """\
+"crates/bazhen-terminals/src/stream/view.rs::Outbox::queue" = """\
   counts output by its length and queues it whole for the view's writer; parses none of it"""
-"crates/bazhen-daemon/src/stream/view.rs::Outbox::notify" = """\
+"crates/bazhen-terminals/src/stream/view.rs::Outbox::notify" = """\
   queues a frame the hub built for the view's writer; reads no bytes"""
-"crates/bazhen-daemon/src/stream/view.rs::Inbox::recv" = """\
+"crates/bazhen-terminals/src/stream/view.rs::Inbox::recv" = """\
   hands back what the hub queued, whole; parses nothing"""
-"crates/bazhen-daemon/src/stream/view.rs::Inbox::try_recv" = """\
+"crates/bazhen-terminals/src/stream/view.rs::Inbox::try_recv" = """\
   hands back what the hub has queued so far, whole; parses nothing"""
-"crates/bazhen-daemon/src/stream/view.rs::Output::into_parts" = """\
+"crates/bazhen-terminals/src/stream/view.rs::Output::into_parts" = """\
   hands back output the hub queued, whole; parses nothing"""
-"crates/bazhen-daemon/src/stream/view.rs::output" = """\
+"crates/bazhen-terminals/src/stream/view.rs::output" = """\
   the trait method a view's socket sends output with, which has no body here; it is handed output \
   the hub queued whole, to send as it is"""
-"crates/bazhen-daemon/src/stream/view.rs::write_one" = """\
+"crates/bazhen-terminals/src/stream/view.rs::write_one" = """\
   sends one thing the hub queued to a view's socket whole; parses none of it"""
 "crates/bazhen-daemon/src/serve.rs::listen" = """\
   builds and stops what the daemon serves, among it the holder runtime views stream from, and \
@@ -927,72 +927,72 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   nothing of its own"""
 "crates/bazhen-daemon/src/serve.rs::run_on" = """\
   hands the runner, holder runtime and all, to shells, and starts the mail drain; reads no bytes"""
-"crates/bazhen-daemon/src/stream/route.rs::Streams::on_holders" = """\
+"crates/bazhen-daemon/src/stream_route.rs::Streams::on_holders" = """\
   builds the hub over the holder runtime it is given; reads no bytes"""
-"crates/bazhen-daemon/src/stream/holder.rs::HolderStreams::new" = """\
+"crates/bazhen-terminals/src/stream/holder.rs::HolderStreams::new" = """\
   keeps the store and the HolderRuntime it is given; reads no bytes"""
-"crates/bazhen-daemon/src/stream/holder.rs::HolderStreams::attach" = """\
+"crates/bazhen-terminals/src/stream/holder.rs::HolderStreams::attach" = """\
   reads the recorded locator through HolderLocator::decode, serde_json of text the daemon wrote, \
   then opens a stream through HolderRuntime::attach, whose frames FrameDecoder::next_frame (the \
   proto crate's frame target fuzzes it) decodes, and hands its snapshot on whole; parses nothing"""
-"crates/bazhen-daemon/src/stream/holder.rs::HolderStream::size" = """\
+"crates/bazhen-terminals/src/stream/holder.rs::HolderStream::size" = """\
   the HolderStream's own size, which it was told in frames FrameDecoder::next_frame (the proto \
   crate's frame target fuzzes it) decodes; reads no bytes"""
-"crates/bazhen-daemon/src/stream/holder.rs::HolderStream::write" = """\
+"crates/bazhen-terminals/src/stream/holder.rs::HolderStream::write" = """\
   hands a view's input whole to HolderStream::write; parses none of it"""
-"crates/bazhen-daemon/src/stream/holder.rs::HolderStream::resize" = """\
+"crates/bazhen-terminals/src/stream/holder.rs::HolderStream::resize" = """\
   asks HolderStream::resize, whose answer FrameDecoder::next_frame (the proto crate's frame target \
   fuzzes it) decodes; reads no bytes"""
-"crates/bazhen-daemon/src/stream/holder.rs::HolderStream::snapshot" = """\
+"crates/bazhen-terminals/src/stream/holder.rs::HolderStream::snapshot" = """\
   takes a snapshot through HolderStream::snapshot, whose frames FrameDecoder::next_frame (the \
   proto crate's frame target fuzzes it) decodes, and hands its bytes on whole; parses none of \
   them"""
-"crates/bazhen-daemon/src/stream/holder.rs::HolderStream::close" = """\
+"crates/bazhen-terminals/src/stream/holder.rs::HolderStream::close" = """\
   closes the HolderStream; reads no bytes"""
-"crates/bazhen-daemon/src/stream/holder.rs::StreamEvents::recv" = """\
+"crates/bazhen-terminals/src/stream/holder.rs::StreamEvents::recv" = """\
   takes the next event StreamEvents decoded from frames FrameDecoder::next_frame (the proto \
   crate's frame target fuzzes it) decodes, and hands it to told; parses nothing"""
-"crates/bazhen-daemon/src/stream/holder.rs::told" = """\
+"crates/bazhen-terminals/src/stream/holder.rs::told" = """\
   moves a holder stream's event, its output whole, into the hub's; parses none of it"""
-"crates/bazhen-daemon/src/stream/hub.rs::Hub::close" = """\
+"crates/bazhen-terminals/src/stream/hub.rs::Hub::close" = """\
   holds the hub's state, whose views hold output queued for them; closes each stream, reading none \
   of that output"""
-"crates/bazhen-daemon/src/stream/route.rs::join" = """\
+"crates/bazhen-daemon/src/stream_route.rs::join" = """\
   the Views trait's join, which has no body here, and the route's join, which asks whether the \
   terminal runs, then hands the view to Views::join; reads no bytes"""
-"crates/bazhen-daemon/src/stream/route.rs::write" = """\
+"crates/bazhen-daemon/src/stream_route.rs::write" = """\
   the Views trait's write, which has no body here and is handed a view's input whole, and the \
   socket's writer, which sends what the hub queued and what the route sends itself whole; parses \
   none of it"""
-"crates/bazhen-daemon/src/stream/route.rs::write_queued" = """\
+"crates/bazhen-daemon/src/stream_route.rs::write_queued" = """\
   sends what the hub has queued so far to the socket whole, ahead of the route's close; parses \
   none of it"""
-"crates/bazhen-daemon/src/stream/route.rs::Hub::join" = """\
+"crates/bazhen-daemon/src/stream_route.rs::Hub::join" = """\
   hands the view to Hub::join; reads no bytes"""
-"crates/bazhen-daemon/src/stream/route.rs::Hub::write" = """\
+"crates/bazhen-daemon/src/stream_route.rs::Hub::write" = """\
   hands a view's input whole to Hub::write; parses none of it"""
-"crates/bazhen-daemon/src/stream/route.rs::Hub::engage" = """\
+"crates/bazhen-daemon/src/stream_route.rs::Hub::engage" = """\
   hands the view to Hub::engage; reads no bytes"""
-"crates/bazhen-daemon/src/stream/route.rs::Hub::declare_epoch" = """\
+"crates/bazhen-daemon/src/stream_route.rs::Hub::declare_epoch" = """\
   hands the view's epoch to Hub::declare_epoch; reads no bytes"""
-"crates/bazhen-daemon/src/stream/route.rs::Hub::show" = """\
+"crates/bazhen-daemon/src/stream_route.rs::Hub::show" = """\
   hands whether a view is shown to the hub's own show; reads no bytes itself"""
-"crates/bazhen-daemon/src/stream/route.rs::Hub::resize" = """\
+"crates/bazhen-daemon/src/stream_route.rs::Hub::resize" = """\
   hands the view's size to Hub::resize; reads no bytes"""
-"crates/bazhen-daemon/src/stream/route.rs::Hub::leave" = """\
+"crates/bazhen-daemon/src/stream_route.rs::Hub::leave" = """\
   hands the view to Hub::leave; reads no bytes"""
-"crates/bazhen-daemon/src/stream/route.rs::Hub::close" = "calls Hub::close; reads no bytes"
-"crates/bazhen-daemon/src/stream/route.rs::hear_the_last" = """\
+"crates/bazhen-daemon/src/stream_route.rs::Hub::close" = "calls Hub::close; reads no bytes"
+"crates/bazhen-daemon/src/stream_route.rs::hear_the_last" = """\
   counts the frames already read whole from a view's socket, and their lengths, and hands each to \
   View::heard; parses none of them"""
-"crates/bazhen-daemon/src/stream/route.rs::View::heard" = """\
+"crates/bazhen-daemon/src/stream_route.rs::View::heard" = """\
   parses a text frame through read, serde_json of a str, and hands a binary frame's input whole to \
   Views::write; parses none of the input"""
-"crates/bazhen-daemon/src/stream/route.rs::View::said" = """\
+"crates/bazhen-daemon/src/stream_route.rs::View::said" = """\
   moves the view as a frame read already parsed says; reads no bytes"""
-"crates/bazhen-daemon/src/stream/route.rs::View::hello" = """\
+"crates/bazhen-daemon/src/stream_route.rs::View::hello" = """\
   checks a hello read already parsed and starts the view's join; reads no bytes"""
-"crates/bazhen-daemon/src/stream/route.rs::Socket::output" = """\
+"crates/bazhen-daemon/src/stream_route.rs::Socket::output" = """\
   sends output the hub queued as one binary frame, whole; parses none of it"""
 "crates/bazhen-host-guard/src/ptys.rs::Machine::read_file" = """\
   reads a kernel counter file whole as text for count, which takes it only as a whole number; \
@@ -1914,38 +1914,38 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   reads stdin to hand the user's command and report, parsing none of it"""
 "crates/bazhen-peer/src/main.rs::main" = """\
   hands stdin's fd to bazhen_peer::of, which asks the kernel for the peer; reads no bytes"""
-"crates/bazhen-daemon/src/holder.rs::Holder::new" = """\
+"crates/bazhen-terminals/src/holder.rs::Holder::new" = """\
   keeps the HolderRuntime and history depth it is given; reads no bytes"""
-"crates/bazhen-daemon/src/holder.rs::Holder::told" = """\
+"crates/bazhen-terminals/src/holder.rs::Holder::told" = """\
   subscribes to the runtime's events, and keeps a reread that lists the terminals through \
   HolderRuntime::inventory, whose hellos FrameDecoder::next_frame (the proto crate's frame target \
   fuzzes it) decodes; parses nothing"""
-"crates/bazhen-daemon/src/holder.rs::Holder::close" = """\
+"crates/bazhen-terminals/src/holder.rs::Holder::close" = """\
   reads the recorded locator through holder_ref's HolderLocator::decode, serde_json of text the \
   daemon wrote, then closes the terminal through HolderRuntime::close, whose answers \
   FrameDecoder::next_frame (the proto crate's frame target fuzzes it) decodes, and forgets it in \
   what each events receiver keeps; parses nothing"""
-"crates/bazhen-daemon/src/holder.rs::Holder::end_unanswering" = """\
+"crates/bazhen-terminals/src/holder.rs::Holder::end_unanswering" = """\
   reads the recorded locator through holder_ref's HolderLocator::decode, serde_json of text the \
   daemon wrote, then asks HolderRuntime::end_unanswering, and maps what it came to; parses \
   nothing"""
-"crates/bazhen-daemon/src/holder.rs::Holder::health" = """\
+"crates/bazhen-terminals/src/holder.rs::Holder::health" = """\
   maps the report HolderRuntime::health reads from hellos, which FrameDecoder::next_frame (the \
   proto crate's frame target fuzzes it) decodes, to the daemon's; parses nothing"""
-"crates/bazhen-daemon/src/holder.rs::Holder::reachable" = """\
+"crates/bazhen-terminals/src/holder.rs::Holder::reachable" = """\
   reads the recorded locator through holder_ref's HolderLocator::decode, serde_json of text the \
   daemon wrote, then asks HolderRuntime::health, which reads hellos FrameDecoder::next_frame (the \
   proto crate's frame target fuzzes it) decodes, whether the recorded terminals' holders answer; \
   parses nothing"""
-"crates/bazhen-daemon/src/holder.rs::Holder::compatibility" = """\
+"crates/bazhen-terminals/src/holder.rs::Holder::compatibility" = """\
   maps what HolderRuntime::compatibility reads from hellos, which FrameDecoder::next_frame (the \
   proto crate's frame target fuzzes it) decodes, to ids; parses nothing"""
-"crates/bazhen-daemon/src/holder.rs::Holder::holders" = """\
+"crates/bazhen-terminals/src/holder.rs::Holder::holders" = """\
   maps the builds HolderRuntime::builds reads, which FrameDecoder::next_frame (the proto crate's \
   frame target fuzzes it) decodes, to running holders; parses nothing"""
-"crates/bazhen-daemon/src/holder.rs::Holder::events" = """\
+"crates/bazhen-terminals/src/holder.rs::Holder::events" = """\
   boxes the HolderTold that told makes; reads no bytes"""
-"crates/bazhen-daemon/src/holder.rs::Holder::runtime" = """\
+"crates/bazhen-terminals/src/holder.rs::Holder::runtime" = """\
   hands out the HolderRuntime it keeps, for views to stream from; reads no bytes"""
 "crates/bazhen-access/src/peer.rs::Peers::read" = """\
   hands a connection's fd to bazhen_peer::of, which asks the kernel for the peer; reads no bytes"""
@@ -2537,11 +2537,11 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   serde_json, which is the decoder; it reads the Values it gives through get and as_*, and scans \
   the strings among them for [[fake:...]] markers with str's find and starts_with, taking a \
   slow marker's milliseconds only as ASCII digits, through str::parse"""
-"crates/bazhen-daemon/src/stream/hub.rs::StreamEvent::fmt" = """\
+"crates/bazhen-terminals/src/stream/hub.rs::StreamEvent::fmt" = """\
   shows only how long an event's output is; reads none of it"""
-"crates/bazhen-daemon/src/stream/seam.rs::Held::fmt" = """\
+"crates/bazhen-terminals/src/stream/seam.rs::Held::fmt" = """\
   shows only how long held output is; reads none of it"""
-"crates/bazhen-daemon/src/stream/view.rs::Output::fmt" = """\
+"crates/bazhen-terminals/src/stream/view.rs::Output::fmt" = """\
   shows only how long a view's output is; reads none of it"""
 "crates/bazhen-holder-proto/src/frame.rs::FrameDecoder::fmt" = """\
   shows only how many bytes the decoder holds; reads none of them"""
@@ -2585,6 +2585,81 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   takes in a file whole, up to a size, for its copy; never looks into it"""
 "crates/bazhen-config/src/keep.rs::section" = """\
   puts a heading line before a file's bytes; never looks into them"""
+"crates/bazhen-terminals/src/stream/testing.rs::Fake::attach" = """\
+  built only under the `testing` feature, which the leak gate keeps out of every shipped \
+  build: its bytes are what a test had the terminal in memory print, or typed at it"""
+"crates/bazhen-terminals/src/stream/testing.rs::Fake::falls_behind" = """\
+  built only under the `testing` feature, which the leak gate keeps out of every shipped \
+  build: its bytes are what a test had the terminal in memory print, or typed at it"""
+"crates/bazhen-terminals/src/stream/testing.rs::Fake::hold_snapshots" = """\
+  built only under the `testing` feature, which the leak gate keeps out of every shipped \
+  build: its bytes are what a test had the terminal in memory print, or typed at it"""
+"crates/bazhen-terminals/src/stream/testing.rs::Fake::opened" = """\
+  built only under the `testing` feature, which the leak gate keeps out of every shipped \
+  build: its bytes are what a test had the terminal in memory print, or typed at it"""
+"crates/bazhen-terminals/src/stream/testing.rs::Fake::print" = """\
+  built only under the `testing` feature, which the leak gate keeps out of every shipped \
+  build: its bytes are what a test had the terminal in memory print, or typed at it"""
+"crates/bazhen-terminals/src/stream/testing.rs::Fake::release" = """\
+  built only under the `testing` feature, which the leak gate keeps out of every shipped \
+  build: its bytes are what a test had the terminal in memory print, or typed at it"""
+"crates/bazhen-terminals/src/stream/testing.rs::Fake::resizes" = """\
+  built only under the `testing` feature, which the leak gate keeps out of every shipped \
+  build: its bytes are what a test had the terminal in memory print, or typed at it"""
+"crates/bazhen-terminals/src/stream/testing.rs::Fake::tell_unheard" = """\
+  built only under the `testing` feature, which the leak gate keeps out of every shipped \
+  build: its bytes are what a test had the terminal in memory print, or typed at it"""
+"crates/bazhen-terminals/src/stream/testing.rs::Fake::terminal" = """\
+  built only under the `testing` feature, which the leak gate keeps out of every shipped \
+  build: its bytes are what a test had the terminal in memory print, or typed at it"""
+"crates/bazhen-terminals/src/stream/testing.rs::Fake::vanish" = """\
+  built only under the `testing` feature, which the leak gate keeps out of every shipped \
+  build: its bytes are what a test had the terminal in memory print, or typed at it"""
+"crates/bazhen-terminals/src/stream/testing.rs::Fake::written" = """\
+  built only under the `testing` feature, which the leak gate keeps out of every shipped \
+  build: its bytes are what a test had the terminal in memory print, or typed at it"""
+"crates/bazhen-terminals/src/stream/testing.rs::FakeEvents::recv" = """\
+  built only under the `testing` feature, which the leak gate keeps out of every shipped \
+  build: its bytes are what a test had the terminal in memory print, or typed at it"""
+"crates/bazhen-terminals/src/stream/testing.rs::FakeStream::close" = """\
+  built only under the `testing` feature, which the leak gate keeps out of every shipped \
+  build: its bytes are what a test had the terminal in memory print, or typed at it"""
+"crates/bazhen-terminals/src/stream/testing.rs::FakeStream::open" = """\
+  built only under the `testing` feature, which the leak gate keeps out of every shipped \
+  build: its bytes are what a test had the terminal in memory print, or typed at it"""
+"crates/bazhen-terminals/src/stream/testing.rs::FakeStream::resize" = """\
+  built only under the `testing` feature, which the leak gate keeps out of every shipped \
+  build: its bytes are what a test had the terminal in memory print, or typed at it"""
+"crates/bazhen-terminals/src/stream/testing.rs::FakeStream::size" = """\
+  built only under the `testing` feature, which the leak gate keeps out of every shipped \
+  build: its bytes are what a test had the terminal in memory print, or typed at it"""
+"crates/bazhen-terminals/src/stream/testing.rs::FakeStream::snapshot" = """\
+  built only under the `testing` feature, which the leak gate keeps out of every shipped \
+  build: its bytes are what a test had the terminal in memory print, or typed at it"""
+"crates/bazhen-terminals/src/stream/testing.rs::FakeStream::write" = """\
+  built only under the `testing` feature, which the leak gate keeps out of every shipped \
+  build: its bytes are what a test had the terminal in memory print, or typed at it"""
+"crates/bazhen-terminals/src/stream/testing.rs::Terminal::fall_behind" = """\
+  built only under the `testing` feature, which the leak gate keeps out of every shipped \
+  build: its bytes are what a test had the terminal in memory print, or typed at it"""
+"crates/bazhen-terminals/src/stream/testing.rs::Terminal::print" = """\
+  built only under the `testing` feature, which the leak gate keeps out of every shipped \
+  build: its bytes are what a test had the terminal in memory print, or typed at it"""
+"crates/bazhen-terminals/src/stream/testing.rs::Terminal::print_unheard" = """\
+  built only under the `testing` feature, which the leak gate keeps out of every shipped \
+  build: its bytes are what a test had the terminal in memory print, or typed at it"""
+"crates/bazhen-terminals/src/stream/testing.rs::Terminal::sized_elsewhere" = """\
+  built only under the `testing` feature, which the leak gate keeps out of every shipped \
+  build: its bytes are what a test had the terminal in memory print, or typed at it"""
+"crates/bazhen-terminals/src/stream/testing.rs::Terminal::snapshot_now" = """\
+  built only under the `testing` feature, which the leak gate keeps out of every shipped \
+  build: its bytes are what a test had the terminal in memory print, or typed at it"""
+"crates/bazhen-terminals/src/stream/testing.rs::Terminal::tell" = """\
+  built only under the `testing` feature, which the leak gate keeps out of every shipped \
+  build: its bytes are what a test had the terminal in memory print, or typed at it"""
+"crates/bazhen-terminals/src/stream/testing.rs::Terminal::vanish" = """\
+  built only under the `testing` feature, which the leak gate keeps out of every shipped \
+  build: its bytes are what a test had the terminal in memory print, or typed at it"""
 
 # A carrier's bytes are found by the methods of its own crate that use the field holding them, so
 # a field another crate can read is listed here with why its bytes aren't from outside.

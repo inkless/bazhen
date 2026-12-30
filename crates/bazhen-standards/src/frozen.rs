@@ -78,7 +78,7 @@ pub fn frozen_fixtures() -> Vec<Frozen> {
             "packages/protocol/fixtures/details/",
             "scripts/detail-fixtures.ts",
             "failure details",
-            "crates/bazhen-daemon/src/failure.rs's tests",
+            "crates/bazhen-terminals/src/failure.rs's tests",
         ),
         recorded(
             "packages/protocol/fixtures/config/",
@@ -504,7 +504,7 @@ mod tests {
         let details = recorded_why(
             "scripts/detail-fixtures.ts",
             "failure details",
-            "crates/bazhen-daemon/src/failure.rs's tests",
+            "crates/bazhen-terminals/src/failure.rs's tests",
         );
         let at = "packages/protocol/fixtures";
         assert_eq!(

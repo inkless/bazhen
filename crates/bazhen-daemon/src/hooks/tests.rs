@@ -15,6 +15,7 @@ use crate::budget::Budget;
 use crate::budget::{Machine, roomy};
 use crate::routes::Stop;
 use crate::terminals::fake::Fake;
+use crate::testing::fake::Acts as _;
 use crate::testing::stub_harness::{production_for_test, production_with_cli_for_test};
 use crate::testing::{TempDir, runtime};
 use crate::tokens::AgentTokens;

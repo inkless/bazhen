@@ -99,7 +99,8 @@ HEAVY_CRATES = [
 test = "nextest and clippy's --all-targets build the test configuration"
 feature = """\
   bazhen-holder's sandbox-tripwire, the schema of the protocol crates and of bazhen-work's views, \
-  and the testing of bazhen-access, bazhen-channel, bazhen-config, bazhen-daemon and bazhen-store (the \
+  and the testing of bazhen-access, bazhen-channel, bazhen-config, bazhen-daemon, bazhen-store \
+  and bazhen-terminals (the \
   parts their tests, and those of the crates above, build them from, src/testing.rs), are each on in every test \
   build, by the crate's dev-dependency on itself (those the daemon's tests need by bazhen-work's \
   too), which the workspace's clippy and nextest build; and off in the crate as it ships, which \
@@ -225,6 +226,9 @@ bazhen-stand-in-daemon = """\
   the chaos tests' stand-in for the daemon's side of holder terminals: it attaches through the \
   daemon's holder runtime, under tokio, and only the holder suite runs it"""
 bazhen-store = "the daemon's SQLite seam: it builds SQLite, and its writer answers under tokio, which only the daemon needs"
+bazhen-terminals = """\
+  the daemon's terminals and shells: they speak with their holders under tokio and keep what they \
+  know in the store, as only the daemon does"""
 bazhen-test-real = """\
   builds no runtime: it takes bazhen-host-guard without the holders feature, which alone brings \
   tokio, but Cargo.lock, which this reads, lists an optional dependency all the same; \
@@ -465,6 +469,7 @@ bazhen-core = "the daemon's rules over sessions, with no I/O"
 bazhen-access = "the connections to the daemon, and whether they may be made: callers' processes, paired devices, passes and tokens"
 bazhen-channel = "the daemon's connection to a harness's own server, whatever is said over it"
 bazhen-config = "what the person has set, and what of it is in force: the daemon's settings"
+bazhen-terminals = "the daemon's terminals and shells: the holder each runs on, its live views and the budget they share"
 bazhen-secret = "how the daemon makes a token, what it keeps of one and how it compares two"
 bazhen-harness = "the harness adapters: how each harness is launched and read"
 bazhen-opencode = "what runs in an opencode agent's terminal, and the plan its adapter gives it"
@@ -533,7 +538,13 @@ bazhen-config.deps = [
   "bazhen-protocol",
   "tokio",
 ]
-bazhen-config.taken_by = ["bazhen-access", "bazhen-channel", "bazhen-daemon", "bazhen-daemon-bin"]
+bazhen-config.taken_by = [
+  "bazhen-access",
+  "bazhen-channel",
+  "bazhen-daemon",
+  "bazhen-daemon-bin",
+  "bazhen-terminals",
+]
 bazhen-config.never = "a caller, a database, HTTP, a terminal or an agent: it says what is set, not who asks"
 bazhen-access.deps = [
   "axum",
@@ -555,15 +566,30 @@ bazhen-access.never = "a route, a terminal or an agent's life: it says who conne
 bazhen-channel.deps = ["bazhen-config", "bazhen-harness", "bazhen-json", "bazhen-protocol", "tokio"]
 bazhen-channel.taken_by = ["bazhen-daemon"]
 bazhen-channel.never = "an agent, a task or a terminal: it carries what an adapter says to its harness's server and back, not whose it is or what it means"
+bazhen-terminals.deps = [
+  "bazhen-client",
+  "bazhen-config",
+  "bazhen-holder-engine",
+  "bazhen-holder-proto",
+  "bazhen-host-guard",
+  "bazhen-protocol",
+  "bazhen-runtime-holder",
+  "bazhen-secret",
+  "bazhen-store",
+  "rusqlite",
+  "tokio",
+]
+bazhen-terminals.taken_by = ["bazhen-daemon"]
+bazhen-terminals.never = "a route, a caller or an agent's life, its hooks and mail: it runs terminals and shells, and an agent is an id a terminal carries"
 bazhen-secret.deps = []
-bazhen-secret.taken_by = ["bazhen-access", "bazhen-daemon"]
+bazhen-secret.taken_by = ["bazhen-access", "bazhen-daemon", "bazhen-terminals"]
 bazhen-secret.never = "a fifth function: random bytes, a token of them, its hash and the comparison of two. It says nothing of whose a secret is, where it is kept or what it opens"
 
 # The most lines of Rust a crate may have under src/, tests and all: one rustc takes them at once, and
 # its memory grows with them, for the daemon up to the cap of the test build. The number falls with each
 # part that leaves it: what is left, with room for small changes (docs/standards/rust.md § Crates).
 [CRATE_LINES_MAX]
-bazhen-daemon = 136_000
+bazhen-daemon = 112_000
 
 # The words a name holding AI workflow has, each with why: what the core never knows.
 # A name holds one when, lower case and without `_`, it contains it, so a word here is written
@@ -605,7 +631,7 @@ fleet = "the fleet: its prompt, and agents seen as a team on tasks"
 "bazhen-config".names = ["notebook"]
 "bazhen-config".why = """\
   the notebook's folder, which config.toml may name: the work layer's to place and serve"""
-"bazhen-daemon".names = ["assignment", "project", "tasks"]
+"bazhen-daemon".names = ["project", "tasks"]
 "bazhen-daemon".why = """\
   task commands and their mail, delegation, escalation, handoffs, the fleet prompt, presets and an \
   agent's project, which move to the work layer"""
@@ -702,6 +728,11 @@ ControlError = """\
 [WORKFLOW_FREE."bazhen-store"]
 projections = """\
   the store's read models of its event log: `project` is only the start of `projections`"""
+
+[WORKFLOW_FREE."bazhen-terminals"]
+"Patterns.assignment" = "how a secret is set in a failure's words, as `api_key=…`, not a task given to an agent"
+"Shared.tasks" = "the tokio tasks the hub of a terminal's views runs, not work-layer tasks"
+"StoreLog.tasks" = "the tokio tasks a view's reads of foregrounds run on, not work-layer tasks"
 
 # The core's tables and columns whose names hold a WORKFLOW_WORDS word, read from a migrated
 # database, but the tables a layer owns, by crates/bazhen-daemon-bin/src/workflow_schema.rs: a

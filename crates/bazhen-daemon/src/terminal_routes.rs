@@ -139,6 +139,8 @@ pub(crate) async fn screen(
 
 #[cfg(test)]
 mod tests {
+    use crate::testing::fake::Acts as _;
+    use crate::testing::shells::Asked as _;
     use std::sync::Arc;
 
     use bazhen_protocol::terminals::SCREEN_HISTORY_MAX;

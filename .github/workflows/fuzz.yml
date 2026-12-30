@@ -84,7 +84,8 @@ jobs:
           import glob, json, math, os, tomllib
 
           PUSH_JOBS = [
-              ["bazhen-daemon", "bazhen-config", "bazhen-access", "bazhen-channel"],  # 13.1 together, as two crates
+              ["bazhen-daemon", "bazhen-terminals", "bazhen-config", "bazhen-access", "bazhen-channel"],
+              # 13.1 together, as two crates
               ["bazhen-protocol", "bazhen-hook", "bazhen", "bazhen-work-config", "bazhen-work"],
               # 5.1, 3.6, 3.4, and bazhen-work-config and bazhen-work unmeasured
               ["bazhen-harness", "bazhen-holder-proto", "bazhen-store", "bazhen-host-guard", "bazhen-json"],
