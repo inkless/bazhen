@@ -154,5 +154,48 @@
       ],
       "database": "tooNew"
     }
+  },
+  {
+    "name": "example 5",
+    "wire": {
+      "version": "0.1.0",
+      "holder": [
+        "1.9"
+      ],
+      "database": "tooNew",
+      "copy": "/home/me/.local/share/bazhen/bazhen-before-upgrade-20270214T091200000Z.db"
+    },
+    "parsed": {
+      "version": "0.1.0",
+      "holder": [
+        "1.9"
+      ],
+      "database": "tooNew",
+      "copy": "/home/me/.local/share/bazhen/bazhen-before-upgrade-20270214T091200000Z.db"
+    }
+  },
+  {
+    "name": "example 5, with a field no version defines in each of its objects",
+    "wire": {
+      "version": "0.1.0",
+      "holder": [
+        "1.9"
+      ],
+      "database": "tooNew",
+      "copy": "/home/me/.local/share/bazhen/bazhen-before-upgrade-20270214T091200000Z.db",
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "version": "0.1.0",
+      "holder": [
+        "1.9"
+      ],
+      "database": "tooNew",
+      "copy": "/home/me/.local/share/bazhen/bazhen-before-upgrade-20270214T091200000Z.db"
+    }
   }
 ]

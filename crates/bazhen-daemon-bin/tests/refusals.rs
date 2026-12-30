@@ -392,6 +392,84 @@ fn waits_for_another_that_has_the_database_for_itself_before_it_looks_at_it() {
     assert_eq!(fit_of(&home).unwrap(), "opens");
 }
 
+#[test]
+fn tells_what_a_copy_doesnt_hold_and_goes_back_to_it_with_what_was_taken_away() {
+    let (home, database, copy) = changed_by_a_newer("carry").unwrap();
+    let db = rusqlite::Connection::open(&database).unwrap();
+    db.execute_batch(
+        "UPDATE updates SET look = 0; UPDATE task_prefixes SET last = 12 WHERE prefix = 'T';
+         INSERT INTO tasks (id, title, brief, state, created_event_id, updated_event_id, created_by,
+           short_prefix, short_number) VALUES ('task_1', 'A title', '', 'open', 1, 1, 'human', 'T', 12);",
+    )
+    .unwrap();
+    let ran = |verb: &str| -> serde_json::Value {
+        let args = [verb, copy.to_str().unwrap()];
+        let output = daemon(&home, &args, OsStr::new("7999")).unwrap();
+        assert_eq!(said(&output), (Some(0), String::new()), "{verb}");
+        serde_json::from_slice(&output.stdout).unwrap()
+    };
+    let fits = daemon(&home, &["fits"], OsStr::new("7999")).unwrap();
+    let fits: serde_json::Value = serde_json::from_slice(&fits.stdout).unwrap();
+    assert_eq!(fits["copy"].as_str(), copy.to_str());
+    assert_eq!(
+        ran("since"),
+        serde_json::json!({
+            "tasks": [{ "id": "T-12", "title": "A title" }],
+            "core": { "agents": 0, "messages": 0, "devices": 0, "opened": [] }
+        })
+    );
+    // While a Bazhen has the database open.
+    let second = PathBuf::from(ran("try-carry")["second"].as_str().unwrap());
+    assert!(second.exists());
+    drop(db);
+    let untouched = PathBuf::from(ran("carry")["untouched"].as_str().unwrap());
+    assert!(untouched.exists() && second.exists());
+    ran("put-back");
+    let back = rusqlite::Connection::open(&database).unwrap();
+    let kept: (i64, i64, i64) = back
+        .query_row(
+            "SELECT look, (SELECT last FROM task_prefixes WHERE prefix = 'T'),
+               (SELECT count(*) FROM tasks) FROM updates",
+            (),
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .unwrap();
+    assert_eq!(kept, (0, 12, 0));
+}
+
+/// The error of a start in `home`, which refuses the database there.
+fn refused_start(home: &Home) -> Res<String> {
+    let run = home.0.join("run");
+    let _ = std::fs::remove_file(&run);
+    std::fs::create_dir_all(&run)?;
+    std::fs::set_permissions(&run, std::os::unix::fs::PermissionsExt::from_mode(0o700))?;
+    let (code, stderr) = said(&daemon(home, &[], OsStr::new("7999"))?);
+    assert_ne!(code, Some(0), "{stderr}");
+    Ok(stderr)
+}
+
+#[test]
+fn a_start_that_refuses_the_database_never_names_the_copy_a_revoked_device_is_let_in_by() {
+    let (home, _, copy) = changed_by_a_newer("untouched").unwrap();
+    let name = |path: &std::path::Path| path.file_name().unwrap().to_str().unwrap().to_owned();
+    let said = refused_start(&home).unwrap();
+    assert!(said.contains(&name(&copy)), "{said}");
+    let args = ["carry", copy.to_str().unwrap()];
+    let output = daemon(&home, &args, OsStr::new("7999")).unwrap();
+    let told: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let untouched = PathBuf::from(told["untouched"].as_str().unwrap());
+    let said = refused_start(&home).unwrap();
+    assert!(said.contains(&name(&copy)), "{said}");
+    assert!(!said.contains(&name(&untouched)), "{said}");
+    std::fs::remove_file(&copy).unwrap();
+    let said = refused_start(&home).unwrap();
+    assert!(said.contains("newer"), "{said}");
+    assert!(
+        untouched.exists() && !said.contains(&name(&untouched)),
+        "{said}"
+    );
+}
+
 /// An install in `home` whose link leads to 0.2.0, the daemon's program there one that prints what it was
 /// given, and this daemon's program as 0.1.0. The home's database can't be read, so that a daemon that
 /// went on would fail rather than serve.

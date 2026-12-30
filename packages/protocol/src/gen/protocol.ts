@@ -1092,7 +1092,7 @@ export type FinishTaskRequest = z.infer<typeof FinishTaskRequest>;
 export const FinishedTaskRow = z.object({ finishedAt: z.string().regex(new RegExp("^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$")).nullable(), id: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), linkCount: z.number().int().min(0).max(9007199254740991), links: z.array(LinkChip).max(5), outcome: z.enum(["done", "cancelled"]), parentShortId: z.string().regex(new RegExp("^[A-Z]{1,4}-[1-9][0-9]{0,8}$")).optional(), parentTaskId: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).optional(), project: z.string().nullable(), shortId: z.string().regex(new RegExp("^[A-Z]{1,4}-[1-9][0-9]{0,8}$")).nullable(), title: z.string() });
 export type FinishedTaskRow = z.infer<typeof FinishedTaskRow>;
 
-export const Fits = z.object({ database: DatabaseFit, holder: z.array(z.string()), version: z.string() });
+export const Fits = z.object({ copy: z.string().optional(), database: DatabaseFit, holder: z.array(z.string()), version: z.string() });
 export type Fits = z.infer<typeof Fits>;
 
 export const FolderFile = z.object({ address: z.string(), bytes: z.number().int().min(0).max(9007199254740991), kept: z.boolean(), modifiedAt: Timestamp, path: z.string() });

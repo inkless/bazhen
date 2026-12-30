@@ -1,6 +1,8 @@
 //! The copies of the database made before migrations change it: complete, private, beside it, and
 //! the last few kept, so a build from before the migrations has a database it can open.
 
+mod carried;
+
 use std::collections::BTreeSet;
 use std::fs::{File, OpenOptions, Permissions};
 use std::io::{ErrorKind, Read as _};
@@ -13,6 +15,8 @@ use rustix::fs::{CWD, RenameFlags, renameat_with};
 use rustix::io::Errno;
 
 use crate::{MIGRATIONS, OpenError, Segment};
+
+pub use carried::{CARRIED, Carry, NotCarried, Opened, Since, carry, since, try_carry};
 
 /// How many copies an upgrade leaves.
 const KEPT: usize = 3;
@@ -376,8 +380,8 @@ fn in_its_place(
     }
     if let Err(err) = flush() {
         tracing::warn!(
-            "bazhen: {} was put back, but its folder can't be flushed to disk, so a power cut soon may bring \
-             the newer database back: {err}",
+            "bazhen: {} was put in its place, but the folder can't be flushed to disk, so a power cut soon \
+             may bring back what was there: {err}",
             path.display()
         );
     }

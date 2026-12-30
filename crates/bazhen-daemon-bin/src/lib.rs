@@ -7,6 +7,8 @@ use bazhen_daemon::layer::Layer;
 pub static LAYERS: [Layer; 1] = [bazhen_work::layer()];
 
 #[cfg(test)]
+mod carried;
+#[cfg(test)]
 mod schema;
 #[cfg(test)]
 mod shipped;

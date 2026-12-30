@@ -746,6 +746,10 @@ pub struct Fits {
     /// before the first dot: a holder that speaks the same major can be gone on with.
     pub holder: Vec<String>,
     pub database: DatabaseFit,
+    /// Where it is too new: the newest copy of it that this build can open, by its path, if there is one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "String"))]
+    pub copy: Option<String>,
 }
 
 /// What a build would make of the database there: a new one, open it as it is, change it, or refuse

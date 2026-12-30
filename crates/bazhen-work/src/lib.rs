@@ -15,6 +15,7 @@ mod daemon;
 mod earlier_notes;
 mod events;
 pub mod fuzzed;
+mod going_back;
 mod link_script;
 mod mail;
 mod migrations;
@@ -49,6 +50,7 @@ mod waiting_questions;
 mod whole_notebook;
 
 pub use bazhen_protocol::agents::NOTES_FOLDER_MAX_CHARS;
+pub use going_back::{CARRIED, NewTask, tasks_since};
 pub use link_script::{LinksScriptAnswer, check_links};
 pub use notebook_file::{FolderTask, NotebookFile, NotebookFolder};
 pub use notebook_level::{NotebookLevel, NotebookRow, NotebookRowFile, NotebookRowKind};
