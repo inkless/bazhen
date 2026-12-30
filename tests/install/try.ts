@@ -78,8 +78,8 @@ type Answer =
   | { is: "http" }
   /** The connection ends in the middle of it. */
   | { is: "cut"; data: Buffer }
-  /** Nothing comes any more after its first half. */
-  | { is: "stalled"; data: Buffer };
+  /** Nothing comes any more after its first half, which `halfway` hears of. */
+  | { is: "stalled"; data: Buffer; halfway: () => void };
 const RELEASES = "/inkless/bazhen/releases";
 const LATEST = `${RELEASES}/latest/download/latest.json`;
 const sumsOf = (version: string) => `${RELEASES}/download/v${version}/SHA256SUMS`;
@@ -136,15 +136,16 @@ async function github(): Promise<{ port: number; close: () => void }> {
       reply.writeHead(404).end();
       return;
     }
-    const { is, data } = answer;
+    const { data } = answer;
     reply.writeHead(200, {
       "content-type": "application/octet-stream",
       "content-length": data.length,
     });
-    if (is === "file") reply.end(data);
+    if (answer.is === "file") reply.end(data);
     else {
       reply.write(data.subarray(0, data.length / 2), () => {
-        if (is === "cut") reply.destroy();
+        if (answer.is === "cut") reply.destroy();
+        else answer.halfway();
       });
     }
   });
@@ -244,11 +245,11 @@ exec /usr/bin/curl -q --noproxy '*' --cacert '${cert}' ${to.join(" ")} "$@"`,
     return { ...this.env, PATH: this.path.join(delimiter) };
   }
 
-  /** Runs `argv` to its end, giving it `input`, or `typing` as soon as it has said `after`. */
+  /** Runs `argv` to its end, giving it `input`, or `typing` once it has said `after` or that came about. */
   async runs(
     argv: readonly string[],
     input: string,
-    typing?: { after: string; text: string },
+    typing?: { after: string | Promise<void>; text: string },
   ): Promise<{ code: number | null; said: string }> {
     const [command = "", ...args] = argv;
     const child = spawn(command, args, {
@@ -260,13 +261,16 @@ exec /usr/bin/curl -q --noproxy '*' --cacert '${cert}' ${to.join(" ")} "$@"`,
     child.stdin.on("error", () => {});
     let said = "";
     let isTyped = false;
+    const types = () => {
+      if (!isTyped) child.stdin.write(typing?.text ?? "");
+      isTyped = true;
+    };
+    const after = typing?.after;
+    if (after instanceof Promise) void after.then(types);
     for (const stream of [child.stdout, child.stderr]) {
       stream.setEncoding("utf8").on("data", (text: string) => {
         said += text;
-        if (typing !== undefined && !isTyped && said.includes(typing.after)) {
-          isTyped = true;
-          child.stdin.write(typing.text);
-        }
+        if (typeof after === "string" && said.includes(after)) types();
       });
     }
     if (typing === undefined) child.stdin.end(input);
@@ -289,8 +293,8 @@ exec /usr/bin/curl -q --noproxy '*' --cacert '${cert}' ${to.join(" ")} "$@"`,
     return { code, said };
   }
 
-  /** The same in a terminal, where they type `text` once it says `after`. */
-  async installsInTerminal(shell: readonly string[], after: string, text: string) {
+  /** The same in a terminal, where they type `text` once it says `after`, or once that came about. */
+  async installsInTerminal(shell: readonly string[], after: string | Promise<void>, text: string) {
     asked = [];
     rmSync(started, { force: true });
     const piped = join(this.at, "install.sh");
@@ -305,7 +309,10 @@ def read(terminal):
     if not data: raise OSError
     return data
 sys.exit(os.waitstatus_to_exitcode(pty.spawn(sys.argv[1:], read)) and 1)`;
-    const argv = ["python3", "-c", terminal, "/bin/sh", "-c", line];
+    // Python has a home of its own: a Mac's keeps a cache there.
+    const itsHome = `HOME=${join(this.at, "run")}`;
+    const theirs = ["/usr/bin/env", `HOME=${this.home}`, "/bin/sh", "-c", line];
+    const argv = ["/usr/bin/env", itsHome, "python3", "-c", terminal, ...theirs];
     const { code, said } = await this.runs(argv, "", { after, text });
     console.log(`$ install.sh, in a terminal   [${code}]\n${said.trimEnd()}`);
     return { code, said };
@@ -689,13 +696,16 @@ async function interrupted(): Promise<void> {
     need(readdirSync(reader.home).length === 0, "something is left as nobody reads what it says");
 
     release("0.1.0");
-    answers.set(addressOf("0.1.0"), { is: "stalled", data: built("0.1.0") });
+    const isOnItsWay = new Promise<void>((halfway) => {
+      answers.set(addressOf("0.1.0"), { is: "stalled", data: built("0.1.0"), halfway });
+    });
     const they = new Person();
-    // Ctrl+C, once the archive is on its way.
-    const { code } = await they.installsInTerminal(shell, "Getting Bazhen", "\u0003");
+    // Ctrl+C.
+    const { code } = await they.installsInTerminal(shell, isOnItsWay, "\u0003");
     need(code !== 0, "it went on");
     need(asked.includes(sumsOf("0.1.0")), "it was interrupted too early to show anything");
-    need(readdirSync(they.home).length === 0, "something is left");
+    const left = readdirSync(they.home, { recursive: true, encoding: "utf8" });
+    need(left.length === 0, `left: ${left.join(", ")}`);
   }
   ok("Ctrl+C leaves nothing, nor does a reader that goes away");
 }
