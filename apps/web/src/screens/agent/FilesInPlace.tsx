@@ -27,6 +27,7 @@ import {
   placeOf,
   useNotebookFile,
 } from "../../subjects/task-files.ts";
+import { usePageLayout } from "../../subjects/page-layout.ts";
 import { inTerminal } from "../../terminal/focus.ts";
 import { fileName } from "../page-name.ts";
 import { isMissing } from "./agent.ts";
@@ -126,6 +127,7 @@ export function FilesInPlace({ agentId, folders, size, now, children }: FilesInP
                   )
                 }
                 aside={<InNotebook path={path}>Open in the notebook</InNotebook>}
+                toAnswer={<AnswerIt path={path} />}
                 tools={
                   found.isPinned !== undefined && (
                     <PinFile
@@ -167,14 +169,35 @@ function PinFile({ file, isPinned, readAgain }: PinFileProps) {
 
 const NONE_TAKEN = () => false;
 
+type InNotebookProps = {
+  path: string;
+  /** Has first call on a plain click, as for `LinksTaken`; not Details, which would open it here. */
+  isTaken?: () => boolean;
+  children: string;
+};
+
 /** Leads to the page the file at `path` has in the notebook. */
-const InNotebook = ({ path, children }: { path: string; children: string }) => (
-  <LinksTaken value={NONE_TAKEN}>
+const InNotebook = ({ path, isTaken = NONE_TAKEN, children }: InNotebookProps) => (
+  <LinksTaken value={isTaken}>
     <RouteLink to={{ name: "notebook-file", path }} className="task-link">
       {children}
     </RouteLink>
   </LinksTaken>
 );
+
+/** Leads there with the answers shown, from a page that asks to decide something. */
+function AnswerIt({ path }: { path: string }) {
+  const { showAnswers } = usePageLayout();
+  const isTaken = () => {
+    showAnswers(true);
+    return false;
+  };
+  return (
+    <InNotebook path={path} isTaken={isTaken}>
+      Answer in the notebook
+    </InNotebook>
+  );
+}
 
 type NoFileProps = {
   agent: Route;
