@@ -109,7 +109,7 @@ esac
 team=${subject##*\(} team=${team%)}
 name=${subject#*: } name=${name% \(*}
 identity=$(of_certificate -fingerprint -sha1 | sed 's/.*=//; s/://g')
-ends=$(of_certificate -enddate | sed 's/.*=//; s/ [0-9]*:[0-9:]* / /; s/ GMT//')
+ends=$(of_certificate -enddate | sed 's/.*=//; s/ [0-9]*:[0-9:]* / /; s/ GMT//; s/  */ /g')
 of_certificate -checkend 0 ||
   stop "The Mac's certificate ended on $ends. Make the new one first. Nothing was signed."
 sentence="The Mac's certificate ends on $ends."
