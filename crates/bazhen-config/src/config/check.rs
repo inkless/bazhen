@@ -153,17 +153,7 @@ pub fn mistakes(bytes: &[u8], env: &dyn Fn(&str) -> Option<String>) -> Vec<Mista
 /// The settings the config file `bytes` gives, or [`mistakes`].
 fn judged(bytes: &[u8], env: &dyn Fn(&str) -> Option<String>) -> Result<Config, Vec<Mistake>> {
     let text = &String::from_utf8_lossy(bytes);
-    let table = match document(text) {
-        Ok(table) => table,
-        // Its message alone: the error shown whole quotes the line, which may hold a secret.
-        Err(err) => {
-            return Err(vec![Mistake {
-                line: err.span().map(|span| line(text, span.start)),
-                setting: None,
-                message: format!("Invalid TOML document: {}", err.message()),
-            }]);
-        }
-    };
+    let table = document(text).map_err(|mistake| vec![mistake])?;
     let (file, mut issues) = schema::file_config(&table);
     let together = issues.is_empty().then(|| resolve_config(&file, env));
     issues.extend(unusable(&table, &file));

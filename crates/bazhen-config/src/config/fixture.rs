@@ -163,9 +163,13 @@ fn reads_every_case_as_the_typescript_daemon_does() {
         let got = outcome(file, case);
         let ts = &case["outcome"];
         let right = if ts["syntax"] == true {
-            // A TOML parser's own words differ past what it says the file is.
+            // A TOML parser's own words differ past what it says the file is, and this daemon
+            // names the line before them.
             got.as_ref().is_err_and(|message| {
-                message.starts_with(&format!("{file}: Invalid TOML document: "))
+                message
+                    .strip_prefix(&format!("{file}:"))
+                    .and_then(|rest| rest.split_once(": Invalid TOML document: "))
+                    .is_some_and(|(line, _)| line.parse::<usize>().is_ok())
             })
         } else if limits_launches(case) {
             limit_cases += 1;

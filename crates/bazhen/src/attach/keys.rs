@@ -5,7 +5,7 @@ use std::io;
 use std::path::Path;
 
 use bazhen_protocol::detach_keys::DetachKeys;
-use serde::Deserialize;
+use toml::{Table, Value};
 
 const CONFIG_FILE: &str = "config.toml";
 
@@ -15,18 +15,6 @@ const CONFIG_FILE: &str = "config.toml";
 pub(super) struct Detach {
     pub(super) keys: DetachKeys,
     pub(super) passed_over: Option<String>,
-}
-
-/// As much of `config.toml` as attach reads; the daemon judges the rest.
-#[derive(Deserialize, Default)]
-struct ConfigFile {
-    #[serde(default)]
-    attach: Attach,
-}
-
-#[derive(Deserialize, Default)]
-struct Attach {
-    detach_keys: Option<String>,
 }
 
 /// The keys `flag` names, else those `config.toml` in `config_dir` does.
@@ -59,18 +47,7 @@ fn from_file(file: &str, read: io::Result<String>) -> Detach {
     let named = match read {
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(format!("{file}: {e}")),
-        Ok(text) => toml::from_str::<ConfigFile>(&text)
-            .map_err(|e| format!("{file}: {}", e.message()))
-            .and_then(|config| {
-                config
-                    .attach
-                    .detach_keys
-                    .map(|keys| {
-                        DetachKeys::parse(&keys)
-                            .map_err(|why| format!("{file}: attach.detach_keys: {why}"))
-                    })
-                    .transpose()
-            }),
+        Ok(text) => named_in(file, &text),
     };
     match named {
         Ok(keys) => Detach {
@@ -81,6 +58,35 @@ fn from_file(file: &str, read: io::Result<String>) -> Detach {
             keys: DetachKeys::default(),
             passed_over: Some(why),
         },
+    }
+}
+
+/// The keys `attach.detach_keys` names in `text`, the config file `file`, whose other settings the
+/// daemon judges.
+///
+/// # Errors
+///
+/// Why it names none: the line where the file isn't TOML, as a start of the daemon says it, or the
+/// setting that is wrong.
+fn named_in(file: &str, text: &str) -> Result<Option<DetachKeys>, String> {
+    let config: Table = text.parse().map_err(|err: toml::de::Error| {
+        let before = err.span().and_then(|span| text.get(..span.start));
+        let line = before.map_or_else(String::new, |before| {
+            format!("{}:", before.matches('\n').count() + 1)
+        });
+        format!("{file}:{line} Invalid TOML document: {}", err.message())
+    })?;
+    let keys = match config.get("attach") {
+        None => None,
+        Some(Value::Table(attach)) => attach.get("detach_keys"),
+        Some(_) => return Err(format!("{file}: attach: must be a table")),
+    };
+    match keys {
+        None => Ok(None),
+        Some(Value::String(keys)) => DetachKeys::parse(keys)
+            .map(Some)
+            .map_err(|why| format!("{file}: attach.detach_keys: {why}")),
+        Some(_) => Err(format!("{file}: attach.detach_keys: must be a string")),
     }
 }
 
@@ -192,10 +198,41 @@ mod tests {
                 ),
                 (
                     true,
-                    why("/c/config.toml: invalid type: integer `3`, expected a string")
+                    why("/c/config.toml: attach.detach_keys: must be a string")
                 ),
                 (true, why("/c/config.toml: permission denied")),
             ]
+        );
+    }
+
+    #[test]
+    fn names_the_line_of_a_file_that_isnt_toml_and_the_setting_of_a_wrong_type() {
+        let line_4 = "/c/config.toml:4: Invalid TOML document: ";
+        for (wrong, begins) in [
+            ("command = \"hunter2\n", line_4),
+            ("command = hunter2\n", line_4),
+            ("hunter2 hunter2 = 1\n", line_4),
+            (
+                "hunter2 = 1\nhunter2 = 2\n",
+                "/c/config.toml:5: Invalid TOML document: ",
+            ),
+            (
+                "command = \"\"\"x\nhunter2\\q\"\"\"\n",
+                "/c/config.toml:5: Invalid TOML document: ",
+            ),
+            (
+                "[attach]\ndetach_keys = [\"hunter2\"]\n",
+                "/c/config.toml: attach.detach_keys: must be a string",
+            ),
+        ] {
+            let text = format!("[daemon]\nport = 7901\n[launchers.mine]\n{wrong}");
+            let said = from_file("/c/config.toml", Ok(text)).passed_over.unwrap();
+            assert!(said.starts_with(begins), "{wrong}: {said}");
+            assert!(!said.contains("hunter2"), "{wrong}: {said}");
+        }
+        assert_eq!(
+            from_file("/c/config.toml", Ok("attach = \"hunter2\"\n".to_owned())).passed_over,
+            Some("/c/config.toml: attach: must be a table".to_owned())
         );
     }
 }
