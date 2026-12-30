@@ -854,6 +854,10 @@ struct Linking {
 /// route not listed takes none.
 const REQUESTS: &[(&str, Check)] = &[
     ("POST /v1/tasks", is::<tasks::CreateTaskRequest>),
+    (
+        "POST /v1/launchers/*/connect",
+        is::<agents::ConnectLauncherRequest>,
+    ),
     ("POST /v1/tasks/*/start", is::<Starting>),
     ("POST /v1/tasks/*/finish", is::<tasks::FinishTaskRequest>),
     ("POST /v1/tasks/*/reopen", is::<Reopen>),

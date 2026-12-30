@@ -70,6 +70,7 @@ mod tests {
         let launcher = Launcher {
             name: "gateway".to_owned(),
             command: vec!["my-wrapper".to_owned(), "claude".to_owned()],
+            connect: None,
             files: String::new(),
         };
         let asks = |launcher| {

@@ -9,11 +9,11 @@ use schemars::transform::{Transform, transform_subschemas};
 use schemars::{JsonSchema, Schema, SchemaGenerator};
 
 use crate::agents::{
-    AgentCommandResponse, CallerResponse, CloseAgentRequest, DefaultAgentNameRequest,
-    DefaultAgentNameResponse, HarnessModelsResponse, LaunchAgentRequest, LaunchAgentResponse,
-    LaunchersResponse, PastSessionsResponse, PinAgentRequest, RelaunchAgentRequest,
-    RemoteSessionsResponse, RenameAgentRequest, RespawnAgentRequest, RestartAgentRequest,
-    SignalAgentRequest, StateSnapshot,
+    AgentCommandResponse, CallerResponse, CloseAgentRequest, ConnectLauncherRequest,
+    DefaultAgentNameRequest, DefaultAgentNameResponse, HarnessModelsResponse, LaunchAgentRequest,
+    LaunchAgentResponse, LauncherConnection, LaunchersResponse, PastSessionsResponse,
+    PinAgentRequest, RelaunchAgentRequest, RemoteSessionsResponse, RenameAgentRequest,
+    RespawnAgentRequest, RestartAgentRequest, SignalAgentRequest, StateSnapshot,
 };
 use crate::changes::AgentChangesResponse;
 use crate::computers::{
@@ -161,6 +161,8 @@ pub fn add_messages(generator: &mut SchemaGenerator) -> Result<Vec<String>, Stri
         generator.subschema_for::<HarnessModelsResponse>(),
         generator.subschema_for::<LaunchersResponse>(),
         generator.subschema_for::<RemoteSessionsResponse>(),
+        generator.subschema_for::<ConnectLauncherRequest>(),
+        generator.subschema_for::<LauncherConnection>(),
         generator.subschema_for::<OpenShellRequest>(),
         generator.subschema_for::<RelaunchAgentRequest>(),
         generator.subschema_for::<PinAgentRequest>(),
@@ -827,6 +829,7 @@ pub fn verdict(name: &str, body: &[u8]) -> Option<Result<serde_json::Value, Stri
         "DismissAttentionRequest" => given(edge::<DismissAttentionRequest>(body)),
         "ConfirmPluginRequest" => given(edge::<ConfirmPluginRequest>(body)),
         "ConfirmProgramRequest" => given(edge::<ConfirmProgramRequest>(body)),
+        "ConnectLauncherRequest" => given(edge::<ConnectLauncherRequest>(body)),
         "ConnectComputerRequest" => given(edge::<ConnectComputerRequest>(body)),
         "ChangeComputerRequest" => given(edge::<ChangeComputerRequest>(body)),
         "NameComputerRequest" => given(edge::<NameComputerRequest>(body)),

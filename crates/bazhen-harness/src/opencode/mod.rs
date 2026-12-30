@@ -308,6 +308,14 @@ impl Harness for Opencode {
         Box::pin(async move { remote::look(run, self.starter()?, ask).await })
     }
 
+    fn connect<'a>(
+        &'a self,
+        command: &'a [String],
+        run: &'a dyn RunPort,
+    ) -> BoxFuture<'a, Result<(), LaunchError>> {
+        Box::pin(async move { remote::connect(run, self.starter()?, command).await })
+    }
+
     /// Its start reads nothing but the starter's own plan.
     fn launcher_files(&self) -> Option<Vec<LauncherFile>> {
         Some(Vec::new())

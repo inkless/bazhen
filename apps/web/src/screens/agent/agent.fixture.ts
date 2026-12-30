@@ -100,6 +100,7 @@ export function agentDetails(
     activity: "working",
     background: null,
     launcher: null,
+    onReadLauncher: nothing,
     isReadingLauncher: false,
     launcherUnread: null,
     resumable: true,

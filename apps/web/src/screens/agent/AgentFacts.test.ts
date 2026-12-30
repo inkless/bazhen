@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
+import { act, createElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
+import { fakeSubjects } from "../../subjects/subjects.fixture.ts";
 import { AgentFacts } from "./AgentFacts.tsx";
-import { agentDetails } from "./agent.fixture.ts";
+import { agentDetails, listedLauncher } from "./agent.fixture.ts";
 import { clear, draw } from "./page.fixture.ts";
 import { TOLD } from "../presets/agent-text.fixture.ts";
 
@@ -13,6 +15,28 @@ const facts = (box: HTMLElement) => [...box.querySelectorAll("dt")].map((dt) => 
 const onRename = () => Promise.resolve(null);
 
 describe("AgentFacts", () => {
+  it("offers Connect beside why there is no connection, where its launcher has a command for that", async () => {
+    const connect = ["devbox-up"];
+    const devbox = listedLauncher({ name: "devbox", started: "yes", remote: true });
+    const away = "The way to that computer is closed.";
+    const drawn = [
+      [{ ...devbox, connect }, away] as const,
+      [devbox, away] as const,
+      [{ ...devbox, connect }, null] as const,
+    ].map(([launcher, why]) => {
+      const { Provide } = fakeSubjects(() => ({ state: "none" }));
+      const props = { ...agentDetails({ agent: { away: why } }), launcher };
+      const { box } = draw(Provide, { children: createElement(AgentFacts, props) });
+      return box;
+    });
+    await act(async () => undefined);
+    const offers = drawn.map(
+      (box) =>
+        [...box.querySelectorAll("button")].filter((b) => b.textContent === "Connect").length,
+    );
+    expect(offers).toEqual([1, 0, 0]);
+  });
+
   it("names the agent after an @, whether it can be renamed or not", () => {
     const names = [onRename, undefined].map((rename) => {
       const { box } = draw(AgentFacts, { ...agentDetails(), onRename: rename });

@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::StartError;
-use crate::api::{Api, ApiError, encoded, info};
+use crate::api::{Api, ApiError, encoded};
 use crate::children;
 use crate::door;
 use crate::events::{Followed, watch};
@@ -33,7 +33,7 @@ use crate::state::{EVENTS, State, tell_each};
 use crate::version::joins;
 
 /// How long to wait before the server is looked for again: twice as long each time.
-const AGAIN: [Duration; 2] = [Duration::from_secs(1), Duration::from_secs(30)];
+const AGAIN: [Duration; 2] = [Duration::from_secs(1), Duration::from_secs(10)];
 
 /// How often it is looked whether the server is there again, before the screen is started anew.
 const LOOK: Duration = Duration::from_millis(200);
@@ -61,8 +61,12 @@ pub struct Join {
     pub program: String,
     /// The name of the launcher, for what a person is told.
     pub launcher: String,
-    /// The launcher's command, which says where the server is.
+    /// The launcher's command, which says where the server is and starts nothing.
     pub server: Vec<String>,
+    /// Whether the launcher has another command, which opens the way there. A person runs it, never
+    /// this.
+    #[serde(default)]
+    pub connects: bool,
     /// What named the computer the session is on, when that is known; no other is taken.
     #[serde(rename = "box", default)]
     pub on: Option<String>,
@@ -92,6 +96,7 @@ impl fmt::Debug for Join {
             .field("program", &self.program)
             .field("launcher", &self.launcher)
             .field("server", &self.server.len())
+            .field("connects", &self.connects)
             .field("on", &self.on)
             .field("session", &self.session)
             .field("folder", &self.folder)
@@ -201,18 +206,21 @@ impl From<StartError> for JoinError {
 pub(crate) struct There {
     pub(crate) at: SocketAddr,
     pub(crate) on: Option<String>,
-    /// The session asked for, as the server gives it.
-    session: Value,
     /// What the server says of itself.
     info: String,
 }
 
-/// Runs `server` and looks at what is there: the computer named `on`, where that is known, with
-/// `session`, where one is asked for.
+/// A session that was just seen to be there.
+struct Seen {
+    there: There,
+    /// As the server gives it.
+    session: Value,
+}
+
+/// Runs `server` and looks at what is there: the computer named `on`, where that is known.
 pub(crate) fn seek(
     server: &[String],
     on: Option<&str>,
-    session: Option<&str>,
     apart: bool,
     tell: &mut dyn FnMut(Word<'_>),
 ) -> Result<There, JoinError> {
@@ -226,27 +234,49 @@ pub(crate) fn seek(
         ));
     }
     let api = Api::open_at(found.at);
-    let info = info(found.at)?;
+    let info = api.get("/api/info")?;
     let version = info.get("version").and_then(Value::as_str);
     if !version.is_some_and(joins) {
         let version =
             version.map_or_else(|| "of no version it names".to_owned(), |v| one_line(v, 40));
         return Err(JoinError::Version(version));
     }
-    let session = match session {
-        Some(id) => held(&api, id, on.is_some())?,
-        None => Value::Null,
-    };
     Ok(There {
         at: found.at,
         on: found.on,
-        session,
         info: info.to_string(),
     })
 }
 
+/// As [`seek`], with the session `id` there. That it was deleted is believed only when it is seen
+/// twice: another box may have come between what the command said and the look for the session.
+fn seek_session(
+    server: &[String],
+    on: Option<&str>,
+    id: &str,
+    apart: bool,
+    tell: &mut dyn FnMut(Word<'_>),
+) -> Result<Seen, JoinError> {
+    match seek_session_once(server, on, id, apart, tell) {
+        Err(JoinError::Gone(_)) => seek_session_once(server, on, id, apart, tell),
+        seen => seen,
+    }
+}
+
+fn seek_session_once(
+    server: &[String],
+    on: Option<&str>,
+    id: &str,
+    apart: bool,
+    tell: &mut dyn FnMut(Word<'_>),
+) -> Result<Seen, JoinError> {
+    let there = seek(server, on, apart, tell)?;
+    let session = session_of(&Api::open_at(there.at), id, on.is_some())?;
+    Ok(Seen { there, session })
+}
+
 /// The session `id` there. One that isn't was deleted, if the box `is_known` to be the right one.
-fn held(api: &Api, id: &str, is_known: bool) -> Result<Value, JoinError> {
+fn session_of(api: &Api, id: &str, is_known: bool) -> Result<Value, JoinError> {
     match api.get(&format!("/api/session/{id}")) {
         Ok(mut said) => {
             let session = said.get_mut("data").map_or(Value::Null, Value::take);
@@ -450,6 +480,7 @@ pub fn join(plan: &Join, tell: &mut dyn FnMut(&str)) -> Result<ExitStatus, JoinE
 fn first(plan: &Join, report: &Report, tell: &mut dyn FnMut(&str)) -> Result<Opened, JoinError> {
     let mut pauses = Pauses::new();
     let mut makes = 0;
+    let mut says_how = plan.connects;
     tell(&format!("Connecting to {}…", plan.launcher));
     loop {
         let why = match once(plan, &mut makes, tell) {
@@ -470,6 +501,13 @@ fn first(plan: &Join, report: &Report, tell: &mut dyn FnMut(&str)) -> Result<Ope
             plan.launcher,
             pause.as_secs()
         ));
+        if std::mem::take(&mut says_how) {
+            tell(&format!(
+                "If it isn't connected, a person connects it: in this agent's Details, or with \
+                 bazhen agents connect {}",
+                plan.launcher
+            ));
+        }
         thread::sleep(pause);
     }
 }
@@ -484,33 +522,27 @@ fn once(plan: &Join, makes: &mut u32, tell: &mut dyn FnMut(&str)) -> Result<Open
     let (session, on) = if let Some(session) = &plan.session {
         (session.clone(), plan.on.clone())
     } else {
-        let there = seek(&plan.server, on, None, false, &mut said)?;
+        let there = seek(&plan.server, on, false, &mut said)?;
         let session = make(plan, &Api::open_at(there.at), makes)?;
         (session, there.on)
     };
     // The way may have changed since it was made, which then is on another server.
-    let there = match seek(
-        &plan.server,
-        on.as_deref(),
-        Some(&session),
-        false,
-        &mut said,
-    ) {
+    let seen = match seek_session(&plan.server, on.as_deref(), &session, false, &mut said) {
         Err(JoinError::Gone(_)) if plan.session.is_none() => {
             return Err(JoinError::Away(
                 "the session made there is not there any more".to_owned(),
             ));
         }
-        there => there?,
+        seen => seen?,
     };
-    let folder = there.session.pointer("/location/directory");
+    let folder = seen.session.pointer("/location/directory");
     let folder = folder.and_then(Value::as_str).filter(|it| is_folder(it));
     Ok(Opened {
-        at: there.at,
-        on: there.on,
+        at: seen.there.at,
+        on: seen.there.on,
         session,
         folder: folder.map(str::to_owned),
-        info: there.info,
+        info: seen.there.info,
     })
 }
 
@@ -596,15 +628,15 @@ fn keep(server: &[String], gate: &Arc<Gate>, turn: u64, opened: &Opened, report:
         // The server is asked who it is before anything goes there again.
         gate.lost(turn);
         report.away(session, on.as_deref(), "the connection ended");
-        let there = loop {
+        let seen = loop {
             thread::sleep(pauses.next());
             let mut late = |word: Word<'_>| {
                 if matches!(word, Word::Late) {
                     report.away(session, on.as_deref(), "its command is still running");
                 }
             };
-            match seek(server, on.as_deref(), Some(session), true, &mut late) {
-                Ok(there) => break there,
+            match seek_session(server, on.as_deref(), session, true, &mut late) {
+                Ok(seen) => break seen,
                 Err(error) => {
                     report.away(session, on.as_deref(), &error.to_string());
                     if matches!(error, JoinError::Gone(_)) {
@@ -613,8 +645,8 @@ fn keep(server: &[String], gate: &Arc<Gate>, turn: u64, opened: &Opened, report:
                 }
             }
         };
-        on = there.on;
-        turn = gate.open(there.at, Some(there.info));
+        on = seen.there.on;
+        turn = gate.open(seen.there.at, Some(seen.there.info));
     }
 }
 
@@ -623,10 +655,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn waits_twice_as_long_each_time_up_to_half_a_minute() {
+    fn waits_twice_as_long_each_time_up_to_ten_seconds() {
         let mut pauses = Pauses::new();
         let waits: Vec<u64> = (0..7).map(|_| pauses.next().as_secs()).collect();
-        assert_eq!(waits, [1, 2, 4, 8, 16, 30, 30]);
+        assert_eq!(waits, [1, 2, 4, 8, 10, 10, 10]);
     }
 
     #[test]

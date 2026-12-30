@@ -821,7 +821,7 @@ fn launch_starts_the_harness_a_launcher_names_through_it() -> Res<()> {
 }
 
 fn devbox(started: &str) -> Value {
-    json!([{ "name": "devbox", "harness": "opencode", "command": ["devbox", "connect"], "models": ["maker/big"], "remote": true, "started": started, "digest": "a".repeat(64), "problem": null }])
+    json!([{ "name": "devbox", "harness": "opencode", "command": ["devbox", "where"], "connect": ["devbox", "up"], "models": ["maker/big"], "remote": true, "started": started, "digest": "a".repeat(64), "problem": null }])
 }
 
 #[test]
@@ -882,7 +882,11 @@ fn lists_the_sessions_on_a_launchers_own_computer_having_shown_what_that_runs() 
     );
     assert_eq!(
         (ran.code, ran.stdout, ran.stderr.as_str()),
-        (0, printed, "This runs devbox connect.\n")
+        (
+            0,
+            printed,
+            "This runs devbox where. Connecting would run devbox up.\n"
+        )
     );
     let json = s.bazhen(&["agents", "sessions", "devbox", "--json"])?;
     assert_eq!(serde_json::from_str::<Value>(&json.stdout)?, listed);
@@ -901,6 +905,113 @@ fn lists_the_sessions_on_a_launchers_own_computer_having_shown_what_that_runs() 
         let [on, option, value] = given;
         let ran = s.bazhen(&["agents", "sessions", on, option, value])?;
         assert_eq!((ran.code, ran.stderr.lines().next()), (2, Some(refused)));
+    }
+    Ok(())
+}
+
+const CONNECT: &str = "/v1/launchers/devbox/connect";
+
+/// `devbox` in `config.toml`, whose way a person's `connect` finds as each of `stands` says in turn.
+fn connecting(started: &str, stands: Vec<Value>) -> Res<Scene> {
+    let s = Scene::new()?;
+    launchers(&s, &devbox(started))?;
+    s.daemon.takes(None)?;
+    s.daemon.answer::<agents::LauncherConnection>(
+        &format!("POST {CONNECT}"),
+        json!({ "state": "connecting", "forSeconds": 0 }),
+    )?;
+    s.daemon
+        .answer_each::<agents::LauncherConnection>(&format!("GET {CONNECT}"), stands)?;
+    Ok(s)
+}
+
+#[test]
+fn connects_a_launchers_computer_for_a_person_and_says_how_long_it_takes() -> Res<()> {
+    let still = json!({ "state": "connecting", "forSeconds": 80 });
+    let s = connecting("no", vec![still, json!({ "state": "connected" })])?;
+    let ran = s.bazhen(&["agents", "connect", "devbox"])?;
+    let told = "This runs devbox up.\n\
+                Connecting to devbox, which can take minutes. Ctrl-C stops waiting, not connecting.\n\
+                Still connecting, for 1 min 20 s.\n";
+    assert_eq!(
+        (ran.code, ran.stdout.as_str(), ran.stderr.as_str()),
+        (0, "devbox is connected\n", told)
+    );
+    let shown = json!({ "digest": "a".repeat(64) });
+    assert_eq!(posted(&s), [(CONNECT.to_owned(), shown)]);
+    Ok(())
+}
+
+#[test]
+fn says_why_a_launchers_computer_isnt_connected() -> Res<()> {
+    let why = "Its command said: no box is free";
+    let ends = |ended: Value| -> Res<(i32, Option<String>)> {
+        let ran = connecting("yes", vec![ended])?.bazhen(&["agents", "connect", "devbox"])?;
+        Ok((ran.code, ran.stderr.lines().last().map(str::to_owned)))
+    };
+    assert_eq!(
+        ends(json!({ "state": "failed", "why": why }))?,
+        (1, Some(format!("devbox isn't connected. {why}")))
+    );
+    let again = "Bazhen no longer knows of it: its launcher changed or Bazhen was restarted. \
+                 Connect devbox again";
+    assert_eq!(
+        ends(json!({ "state": "none" }))?,
+        (1, Some(again.to_owned()))
+    );
+    Ok(())
+}
+
+#[test]
+fn connects_nothing_for_an_agent_or_where_there_is_nothing_to_connect() -> Res<()> {
+    let s = connecting("yes", vec![json!({ "state": "connected" })])?;
+    s.daemon.takes(Some(AGENT))?;
+    let ran = s.bazhen(&["agents", "connect", "devbox"])?;
+    let ask = "connecting devbox may start its computer, so a person does that: ask them to press \
+               Connect where they start an agent through devbox, or to run bazhen agents connect \
+               devbox\n";
+    assert_eq!((ran.code, ran.stderr.as_str()), (1, ask));
+    s.daemon.takes(None)?;
+    launchers(
+        &s,
+        &json!([{ "name": "always", "harness": "opencode", "command": ["devbox", "where"], "models": [], "remote": true, "started": "yes", "digest": "a".repeat(64), "problem": null }]),
+    )?;
+    let none = "config.toml gives the launcher always no connect, the command that would open the \
+                way to its computer\n";
+    let ran = s.bazhen(&["agents", "connect", "always"])?;
+    assert_eq!((ran.code, ran.stderr.as_str()), (1, none));
+    let ran = s.bazhen(&["agents", "connect", "codex"])?;
+    let harness =
+        "agents connect takes a launcher whose sessions are on another computer, not codex";
+    assert_eq!((ran.code, ran.stderr.lines().next()), (2, Some(harness)));
+    assert_eq!(posted(&s), []);
+    Ok(())
+}
+
+/// The daemon tells an agent whom to ask, and a person is told the command.
+#[test]
+fn tells_a_person_how_to_connect_where_a_list_or_a_launch_finds_no_way() -> Res<()> {
+    let said = "devbox isn't connected. Its command said: asleep";
+    let refusal = || json!({ "error": "not_connected", "message": said });
+    let sessions = "GET /v1/launchers/devbox/sessions";
+    for (agent, hint) in [
+        (
+            None,
+            ". bazhen agents connect devbox connects it, and waits until it is",
+        ),
+        (Some(AGENT), ""),
+    ] {
+        let s = Scene::new()?;
+        launchers(&s, &devbox("yes"))?;
+        s.daemon.takes(agent)?;
+        let shown = agent.map_or_else(|| format!("?digest={}", "a".repeat(64)), |_| String::new());
+        s.daemon
+            .fail(&format!("{sessions}{shown}"), 503, refusal())?;
+        s.daemon.fail("POST /v1/agents", 503, refusal())?;
+        for verb in ["sessions", "launch"] {
+            let ran = s.bazhen(&["agents", verb, "devbox"])?;
+            assert_eq!(ran, failed(format!("{said}{hint}\n")), "{verb}");
+        }
     }
     Ok(())
 }

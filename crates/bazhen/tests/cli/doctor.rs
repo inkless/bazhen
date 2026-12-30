@@ -710,6 +710,7 @@ fn lists_each_launcher_with_its_command_and_warns_of_one_it_cant_use() -> Res<()
             "launchers": [
                 { "name": "bad", "harness": null, "command": [], "models": [], "started": "yes", "digest": null, "problem": "it has no command" },
                 { "name": "gateway", "harness": "claude-code", "command": ["wrapper", "claude"], "models": [], "started": "yes", "digest": "a".repeat(64), "problem": null },
+                { "name": "devbox", "harness": "opencode", "command": ["devbox", "where"], "connect": ["devbox", "up"], "remote": true, "models": [], "started": "yes", "digest": "a".repeat(64), "problem": null },
             ],
             "problem": "it names 17 launchers",
         } }),
@@ -722,6 +723,7 @@ fn lists_each_launcher_with_its_command_and_warns_of_one_it_cant_use() -> Res<()
             "launcher bad:",
             "  warning: it can't be used: it has no command",
             "launcher gateway: starts claude-code as wrapper claude",
+            "launcher devbox: starts opencode as devbox where, connects as devbox up",
         ],
     );
     assert_eq!(said.map_err(|why| why.to_string()), Ok(()));

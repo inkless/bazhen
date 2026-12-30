@@ -1,0 +1,21 @@
+{
+  "$id": "ConnectState",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "oneOf": [
+    {
+      "enum": [
+        "connecting",
+        "failed"
+      ],
+      "type": "string"
+    },
+    {
+      "const": "none",
+      "type": "string"
+    },
+    {
+      "const": "connected",
+      "type": "string"
+    }
+  ]
+}

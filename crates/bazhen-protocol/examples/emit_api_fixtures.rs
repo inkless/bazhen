@@ -19,11 +19,12 @@ use std::process::ExitCode;
 use std::sync::LazyLock;
 
 use bazhen_protocol::agents::{
-    AgentCommandResponse, CallerResponse, CloseAgentRequest, DefaultAgentNameRequest,
-    DefaultAgentNameResponse, HarnessId, HarnessModelsResponse, LaunchAgentRequest,
-    LaunchAgentResponse, LaunchersResponse, PastSessionsResponse, PinAgentRequest,
-    RelaunchAgentRequest, RemoteSessionsResponse, RenameAgentRequest, RespawnAgentRequest,
-    RestartAgentRequest, SignalAgentRequest, StateSnapshot,
+    AgentCommandResponse, CallerResponse, CloseAgentRequest, ConnectLauncherRequest,
+    DefaultAgentNameRequest, DefaultAgentNameResponse, HarnessId, HarnessModelsResponse,
+    LaunchAgentRequest, LaunchAgentResponse, LauncherConnection, LaunchersResponse,
+    PastSessionsResponse, PinAgentRequest, RelaunchAgentRequest, RemoteSessionsResponse,
+    RenameAgentRequest, RespawnAgentRequest, RestartAgentRequest, SignalAgentRequest,
+    StateSnapshot,
 };
 use bazhen_protocol::changes::AgentChangesResponse;
 use bazhen_protocol::computers::{
@@ -183,6 +184,8 @@ const MESSAGES: &[Message] = &[
     message("HarnessModelsResponse", read::<HarnessModelsResponse>),
     message("LaunchersResponse", read::<LaunchersResponse>),
     message("RemoteSessionsResponse", read::<RemoteSessionsResponse>),
+    message("ConnectLauncherRequest", at_edge::<ConnectLauncherRequest>),
+    message("LauncherConnection", read::<LauncherConnection>),
     message("ObservedTextResponse", read::<ObservedTextResponse>),
     message("OpenShellRequest", at_edge::<OpenShellRequest>),
     message("PairRequest", at_edge::<PairRequest>),

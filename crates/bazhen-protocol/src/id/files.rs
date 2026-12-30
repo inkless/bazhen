@@ -535,6 +535,14 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/ConnectComputerRequest.json"),
     ),
     (
+        "ConnectLauncherRequest.json",
+        include_str!("../../../../packages/protocol/schema/ConnectLauncherRequest.json"),
+    ),
+    (
+        "ConnectState.json",
+        include_str!("../../../../packages/protocol/schema/ConnectState.json"),
+    ),
+    (
         "Containment.json",
         include_str!("../../../../packages/protocol/schema/Containment.json"),
     ),
@@ -1013,6 +1021,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
     (
         "LaunchInstructions.json",
         include_str!("../../../../packages/protocol/schema/LaunchInstructions.json"),
+    ),
+    (
+        "LauncherConnection.json",
+        include_str!("../../../../packages/protocol/schema/LauncherConnection.json"),
     ),
     (
         "LauncherName.json",

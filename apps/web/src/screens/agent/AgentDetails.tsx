@@ -18,6 +18,8 @@ export function AgentDetails({
   onRename,
   onSetNotes,
   onPin,
+  launcher,
+  onReadLauncher,
   background,
   mail,
   ...actions
@@ -41,8 +43,10 @@ export function AgentDetails({
           onRename={onRename}
           onSetNotes={onSetNotes}
           onPin={onPin}
+          launcher={launcher}
+          onReadLauncher={onReadLauncher}
         />
-        <AgentActions agent={agent} {...actions} />
+        <AgentActions agent={agent} launcher={launcher} {...actions} />
       </section>
       <AgentMessages {...mail} now={now} />
     </div>

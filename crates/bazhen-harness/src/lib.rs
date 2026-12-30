@@ -117,6 +117,18 @@ pub trait Harness: Send + Sync {
             "it has no sessions on another computer".to_owned(),
         ))))
     }
+    /// Opens the way to a server elsewhere with a launcher's `command`, by running the harness's
+    /// starter through `run`. It may start the computer the server is on, so only a person's word
+    /// leads here.
+    fn connect<'a>(
+        &'a self,
+        _command: &'a [String],
+        _run: &'a dyn RunPort,
+    ) -> BoxFuture<'a, Result<(), LaunchError>> {
+        Box::pin(std::future::ready(Err(LaunchError::Refused(
+            "it has no sessions on another computer".to_owned(),
+        ))))
+    }
     /// Whether it takes an effort where the launch names no model, or why it doesn't.
     ///
     /// # Errors

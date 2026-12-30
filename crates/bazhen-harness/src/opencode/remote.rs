@@ -7,10 +7,16 @@ use bazhen_opencode::{Ask, Join, Looked, Model, REACHED};
 use bazhen_protocol::agents::{ExternalRefKind, HarnessId, RemoteWork};
 
 use super::{NO_MODEL, Opencode, UNNAMED};
-use crate::{LaunchError, LaunchRequest, LaunchSpec, RunPort, SessionRef, own_program};
+use crate::{LaunchError, LaunchRequest, LaunchSpec, Output, RunPort, SessionRef, own_program};
 
-/// How long a look may take: the launcher's command connects to another computer first.
-pub(super) const LOOKED_WITHIN: Duration = Duration::from_secs(45);
+/// How long a look may take: the launcher's command only says where the server is.
+pub(super) const LOOKED_WITHIN: Duration = Duration::from_secs(20);
+
+/// How long the way to a server may take to open: a computer that is off is started first.
+pub(super) const CONNECTED_WITHIN: Duration = Duration::from_mins(10);
+
+/// The most a connect may print, all of it words for a person.
+const CONNECT_MAX: usize = 1 << 20;
 
 /// The most a look may print. It lists at most a hundred sessions, each with a title and a folder.
 const LOOKED_MAX: usize = 1 << 20;
@@ -44,6 +50,7 @@ impl Opencode {
             program: own_program(HarnessId::Opencode).program.to_owned(),
             launcher: launcher.name.clone(),
             server: launcher.command.clone(),
+            connects: launcher.connect.is_some(),
             on: work.on.clone(),
             session: session.clone(),
             folder: Some(work.folder.clone()),
@@ -92,16 +99,42 @@ pub(super) async fn look(run: &dyn RunPort, cli: String, ask: &Ask) -> Result<Lo
         .run_fed(&argv, "", LOOKED_MAX, LOOKED_WITHIN)
         .await
         .map_err(|err| away(&format!("asking there failed: {}", err.message)))?;
-    let last = ran.stderr.lines().rev().map(str::trim);
-    let last = last.into_iter().find(|line| !line.is_empty());
-    match (ran.code, last) {
-        (Some(0), _) => serde_json::from_str(&ran.stdout)
-            .map_err(|err| away(&format!("what it found can't be read: {err}"))),
-        (Some(code), Some(why)) if code == i32::from(REACHED) => {
-            Err(LaunchError::Refused(why.to_owned()))
-        }
-        (Some(_), Some(why)) => Err(away(why)),
-        (Some(code), None) => Err(away(&format!("it exited with {code}"))),
-        (None, _) => Err(away("a signal ended it")),
+    if ran.code == Some(0) {
+        return serde_json::from_str(&ran.stdout)
+            .map_err(|err| away(&format!("what it found can't be read: {err}")));
+    }
+    let why = why(&ran);
+    if ran.code == Some(i32::from(REACHED)) {
+        return Err(LaunchError::Refused(why));
+    }
+    Err(LaunchError::Unavailable(why))
+}
+
+/// Opens the way with `command`, run by `cli`, the `bazhen` that is the starter.
+pub(super) async fn connect(
+    run: &dyn RunPort,
+    cli: String,
+    command: &[String],
+) -> Result<(), LaunchError> {
+    let failed = |why: String| LaunchError::Unavailable(why);
+    let command = serde_json::to_string(command).map_err(|err| failed(err.to_string()))?;
+    let argv = [cli, "opencode".to_owned(), "connect".to_owned(), command];
+    let ran = run
+        .run_fed(&argv, "", CONNECT_MAX, CONNECTED_WITHIN)
+        .await
+        .map_err(|err| failed(err.message))?;
+    if ran.code == Some(0) {
+        return Ok(());
+    }
+    Err(failed(why(&ran)))
+}
+
+/// Why a run of the starter failed: its last line, where it said one.
+fn why(ran: &Output) -> String {
+    let mut lines = ran.stderr.lines().rev().map(str::trim);
+    match (ran.code, lines.find(|line| !line.is_empty())) {
+        (None, _) => "a signal ended it".to_owned(),
+        (Some(_), Some(line)) => line.to_owned(),
+        (Some(code), None) => format!("it exited with {code}"),
     }
 }

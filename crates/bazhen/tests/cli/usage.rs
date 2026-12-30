@@ -25,6 +25,7 @@ fn prints_every_verbs_usage_for_no_verb_one_it_doesnt_know_or_one_with_no_namesp
         "  bazhen agents send <agent> [--on <computer>] (<text> | --file <path>) [--wait | --reply] [--timeout <seconds>] [--json]",
         "  bazhen agents launch claude-code|codex|opencode|<launcher> [--dir <dir>] [--name <name>] [--project <project>] [--as <preset>] [--compact-window <tokens>] [--model <model>] [--effort <effort>] [--permission-mode <mode>] [--session <id>] [--json]",
         "  bazhen agents sessions claude-code|codex [--dir <dir>] [--json]",
+        "  bazhen agents connect <launcher> [--json]",
         "  bazhen agents signal <agent> INT|TERM|HUP|KILL [--json]",
         "  bazhen agents wait <agent> <state>|ended|ready|idle [--timeout <seconds>] [--json]",
         "  bazhen tasks create --title <title> (--brief <text> | --brief-file <path>) [--project <project>] [--parent <task>] [--launch claude-code|codex|opencode|<launcher> [--model <model>] [--effort <effort>] [--dir <dir>] [--as <preset>] [--worktree | --no-worktree | --in <task> | --from <task>]]",

@@ -215,7 +215,11 @@
           "harness": "opencode",
           "command": [
             "devbox",
-            "connect"
+            "where"
+          ],
+          "connect": [
+            "devbox",
+            "up"
           ],
           "models": [
             "maker/big"
@@ -235,7 +239,11 @@
           "harness": "opencode",
           "command": [
             "devbox",
-            "connect"
+            "where"
+          ],
+          "connect": [
+            "devbox",
+            "up"
           ],
           "models": [
             "maker/big"

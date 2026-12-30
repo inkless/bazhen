@@ -244,39 +244,23 @@ pub(crate) fn connected(at: &SocketAddr) -> io::Result<TcpStream> {
     Ok(stream)
 }
 
-/// What is at `path` of the server at `at`, asked on `stream`, which stays open for more.
-fn asked_on(mut stream: &TcpStream, at: SocketAddr, path: &str) -> Result<Value, ApiError> {
-    let head = format!("GET {path} HTTP/1.1\r\nHost: {at}\r\n\r\n");
+/// Whether what answers on `link` has `session`. `link` takes no request after it: what leads there
+/// may close it. An error where it doesn't say.
+pub(crate) fn has_session(link: &Link, session: &str) -> Result<bool, ApiError> {
+    let path = format!("/api/session/{session}");
+    let head = format!(
+        "GET {path} HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n\r\n",
+        link.at
+    );
+    let mut stream: &TcpStream = link;
     let response = stream
         .write_all(head.as_bytes())
         .and_then(|()| response(stream, Instant::now() + ANSWERED));
-    answer(path, &response.map_err(ApiError::Io)?)
-}
-
-/// Whether what answers on `link` has `session`, asked so that `link` stays open for one request
-/// more. An error where it doesn't say.
-pub(crate) fn has_session(link: &Link, session: &str) -> Result<bool, ApiError> {
-    match asked_on(link, link.at, &format!("/api/session/{session}")) {
+    match answer(&path, &response.map_err(ApiError::Io)?) {
         Ok(said) => Ok(said.pointer("/data/id").and_then(Value::as_str) == Some(session)),
         Err(ApiError::Status { status: 404, .. }) => Ok(false),
         Err(error) => Err(error),
     }
-}
-
-/// What the server at `at` says of itself, asked twice on one connection: the door asks for the
-/// session on each before it passes a request on.
-pub(crate) fn info(at: SocketAddr) -> Result<Value, ApiError> {
-    let path = "/api/info";
-    let stream = connected(&at).map_err(ApiError::Io)?;
-    asked_on(&stream, at, path)?;
-    asked_on(&stream, at, path).map_err(|error| match error {
-        ApiError::Io(_) => ApiError::Failed(
-            "what leads to it closes each connection after one answer, and opencode's screen \
-             needs them to stay open"
-                .to_owned(),
-        ),
-        other => other,
-    })
 }
 
 /// One whole response from `stream`, which has come `by` then.

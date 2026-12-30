@@ -156,6 +156,8 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-opencode/src/find.rs::found_in" = "server_says"
 "crates/bazhen-opencode/src/door.rs::passed_on" = "door"
 "crates/bazhen-opencode/src/door.rs::makes_terminal" = "door"
+"crates/bazhen-opencode/src/door.rs::goes_straight" = "door"
+"crates/bazhen-opencode/src/door.rs::named" = "door"
 "crates/bazhen-soak/src/worker.rs::take_replies" = "replies"
 "crates/bazhen-soak/src/worker.rs::Replies::then" = "replies"
 "crates/bazhen-soak/src/worker.rs::printable" = "replies"
@@ -478,6 +480,9 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-daemon/src/agent_routes.rs::launch" = """\
   hands its body to bazhen_protocol::edge::edge for LaunchAgentRequest, which the protocol's edge \
   target fuzzes; decodes nothing itself"""
+"crates/bazhen-daemon/src/agent_routes.rs::connect_at" = """\
+  hands its body to bazhen_protocol::edge::edge for ConnectLauncherRequest, which the protocol's \
+  edge target fuzzes; reads the path only as a launcher's name, for the settings to find"""
 "crates/bazhen-daemon/src/agent_routes.rs::names_preset" = """\
   asks only whether serde_json reads the body as an object that holds one key; takes no value from \
   it"""
@@ -1746,6 +1751,8 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-opencode/src/door.rs::head" = """\
   reads a request up to the end of its head, with a limit; what it read goes to passed_on, which \
   the door target fuzzes"""
+"crates/bazhen-opencode/src/door.rs::session_named" = """\
+  hands a request to named, which the door target fuzzes through goes_straight"""
 "crates/bazhen-opencode/src/door.rs::lead" = """\
   hands what head read to passed_on, and copies the rest between two connections unread"""
 "crates/bazhen-opencode/src/find.rs::chunks" = """\

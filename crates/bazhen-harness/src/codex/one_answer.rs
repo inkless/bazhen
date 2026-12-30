@@ -201,6 +201,7 @@ mod tests {
         let launcher = Launcher {
             name: "gateway".to_owned(),
             command: vec!["my-wrapper".to_owned(), "codex".to_owned()],
+            connect: None,
             files: String::new(),
         };
         let listing = |launcher| {

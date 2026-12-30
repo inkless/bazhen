@@ -1,6 +1,6 @@
 #![no_main]
 
-use bazhen_opencode::{Folders, makes_terminal, passed_on};
+use bazhen_opencode::{Folders, goes_straight, makes_terminal, passed_on};
 use libfuzzer_sys::fuzz_target;
 
 const LOGIN: &str = "Basic b3BlbmNvZGU6c2VjcmV0";
@@ -30,6 +30,14 @@ fuzz_target!(|bytes: &[u8]| {
         if head.starts_with("POST /api/pty ") {
             assert!(makes_terminal(bytes));
         }
+    }
+    // What goes to a server unasked only reads, or names a session there in a path read one way.
+    if goes_straight(bytes, |session| session == "ses_a") && !bytes.starts_with(b"GET /api/") {
+        let path = bytes.split(|byte| *byte == b' ').nth(1).unwrap();
+        let path = path.split(|byte| *byte == b'?').next().unwrap();
+        let below = path.strip_prefix(b"/api/session/ses_a").unwrap();
+        assert!(below.is_empty() || below.starts_with(b"/"));
+        assert!(!below.contains(&b'.') && !below.contains(&b'%'));
     }
     if makes_terminal(bytes) {
         assert!(bytes.starts_with(b"POST /api/"));

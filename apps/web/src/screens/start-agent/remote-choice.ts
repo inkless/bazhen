@@ -7,6 +7,7 @@ import {
   useRemoteSessions,
 } from "../../subjects/elsewhere.ts";
 import type { AgentLaunch } from "../../subjects/launch.ts";
+import { refusalOf } from "../../subjects/refusal.ts";
 import type { StartWith } from "./start-with.ts";
 
 /** Whether the agent begins a session on the other computer, or goes on with one there. */
@@ -39,12 +40,20 @@ const FRESH: Picks = {
 const already = (all: readonly RemoteSession[], words: string) =>
   all.filter(({ title }) => title.toLowerCase().includes(words.toLowerCase()));
 
+/** Whether the daemon said that there is no way to the other computer now. */
+const isAway = ({ read }: Asking<unknown>) =>
+  read.status === "failed" && refusalOf(read.error).code === "not_connected";
+
 const foundIn = <T>(read: Answered<T>): T | null => (read.status === "ready" ? read.found : null);
 
 /** What a start through a launcher of another computer is asked with, and what is there. */
 export interface RemoteChoice extends Omit<Picks, "connected" | "folder" | "effort"> {
   /** Whether the person said yes to the launcher's command, so that it may be run to look. */
   readonly isConnected: boolean;
+  /** What was asked last for which there was no way there; null while there is one. */
+  readonly away: Asking<unknown> | null;
+  /** Asks the other computer again for all that is shown of it. */
+  readonly askAgain: () => void;
   readonly folder: string;
   readonly effort: string | null;
   /** The sessions that match the search, those known so far while it is asked. */
@@ -87,6 +96,7 @@ export function useRemoteChoice(startWith: StartWith, isOpen: boolean): RemoteCh
   const offered = foundIn(models.read)?.models.find((one) => one.id === startsOn);
   const efforts = offered?.efforts ?? [];
   const effort = efforts.find((one) => one === picks.effort) ?? null;
+  const away = [all, matching, models].find(isAway) ?? null;
   const begins = isPath && {
     remote: { folder },
     ...(model === null ? {} : { model }),
@@ -96,6 +106,10 @@ export function useRemoteChoice(startWith: StartWith, isOpen: boolean): RemoteCh
   return {
     ...picks,
     isConnected,
+    away,
+    askAgain: () => {
+      for (const asking of [all, matching, models]) asking.askAgain();
+    },
     folder,
     effort,
     sessions:
@@ -109,7 +123,7 @@ export function useRemoteChoice(startWith: StartWith, isOpen: boolean): RemoteCh
     listing: words === "" ? all : matching,
     models,
     efforts,
-    launch: (isConnected && (tab === "new" ? begins : goesOn)) || null,
+    launch: (isConnected && away === null && (tab === "new" ? begins : goesOn)) || null,
     change: (picked) =>
       setKept((now) => ({ of: id, picks: { ...(now.of === id ? now.picks : FRESH), ...picked } })),
   };
