@@ -284,6 +284,11 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   parses /etc/passwd and /etc/group, through Writers::in_databases, for the user's login and the \
   name of the group of their gid: both files are root's, mode 644, and anyone who can write them \
   is root already, so their bytes are the host's own and not from outside"""
+"crates/bazhen-testkit/src/environ.rs::of" = """\
+  reads the environment of a process a test started, for the suites alone: any bytes are split at \
+  NUL and none refused"""
+"crates/bazhen-testkit/src/environ.rs::settled" = """\
+  compares one reading of those bytes with the next and reads nothing in them but its last"""
 "crates/bazhen-work/src/link_script.rs::check_links" = """\
   reads stdin only to hand it, as text, to checked, fuzzed through fuzzed.rs by the tasks target"""
 "crates/bazhen-daemon/src/reading.rs::FileReader::words" = """\

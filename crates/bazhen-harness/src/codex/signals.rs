@@ -224,7 +224,7 @@ pub(super) fn read_token_usage(method: &str, params: &Js) -> Option<TokenUsage> 
     })
 }
 
-fn number(of: &Js, name: &str) -> Option<u64> {
+pub(super) fn number(of: &Js, name: &str) -> Option<u64> {
     field(of, name)?.as_number().and_then(count)
 }
 

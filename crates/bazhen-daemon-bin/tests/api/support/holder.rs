@@ -238,35 +238,8 @@ pub(crate) fn cwd(pid: u64) -> Res<String> {
         .to_string())
 }
 
-/// The environment the process `pid` runs with. One in the middle of an exec briefly shows none,
-/// which no terminal's process has once it runs, since each is given a TERM. The kernel hands a
-/// long one over in pieces, so an exec between two of them cuts the reading short: one is taken
-/// only where it ends as an environment does, in a NUL, and the reading before it was the same.
+/// The environment the process `pid` runs with.
 #[cfg(target_os = "linux")]
 pub(crate) fn env(pid: u64) -> Res<BTreeMap<String, String>> {
-    let started = Instant::now();
-    let mut before = Vec::new();
-    loop {
-        let raw = std::fs::read(format!("/proc/{pid}/environ"))?;
-        if raw.ends_with(b"\0") && raw == before {
-            return Ok(raw
-                .split(|b| *b == 0)
-                .filter_map(|entry| {
-                    let entry = String::from_utf8_lossy(entry);
-                    let (k, v) = entry.split_once('=')?;
-                    Some((k.to_owned(), v.to_owned()))
-                })
-                .collect());
-        }
-        if started.elapsed() > BOUND {
-            return Err(format!(
-                "process {pid} shows no whole environment twice alike: {} bytes, then {}",
-                before.len(),
-                raw.len()
-            )
-            .into());
-        }
-        before = raw;
-        thread::sleep(Duration::from_millis(20));
-    }
+    Ok(bazhen_testkit::environ::of(pid, BOUND)?)
 }

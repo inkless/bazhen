@@ -23,7 +23,7 @@ use crate::HarnessId;
 use crate::js::Js;
 use crate::{
     ActivitySource, AgentId, AgentRef, Answer, BoxFuture, Capabilities, ChannelError, ChannelPort,
-    Delivery, Evidence, Gate, Harness, HarnessActivity, HarnessDeps, HarnessDoctor, Held,
+    Delivery, Evidence, Gate, Handed, Harness, HarnessActivity, HarnessDeps, HarnessDoctor, Held,
     IngestContext, Ingested, Key, Keyed, LaunchError, LaunchRequest, LaunchSpec, LauncherFile,
     LimitStop, Listen, MailRefusal, Model, Observed, Outgoing, PastSession, Pending, PushPort,
     Pushed, ReadySource, Reply, Report, Resolution, RunPort, ServerCall, Session, SessionKey,
@@ -682,6 +682,18 @@ impl Harness for Codex {
 
     fn push<'a>(&'a self, mail: &'a Outgoing<'a>, port: &'a dyn PushPort) -> BoxFuture<'a, Pushed> {
         Box::pin(self.starts.push(mail, port))
+    }
+
+    fn lost<'a>(
+        &'a self,
+        session: &'a SessionRef,
+        handed: &'a [Handed],
+        channel: &'a dyn ChannelPort,
+    ) -> BoxFuture<'a, Result<Vec<String>, StillWaits>> {
+        let version = self.threads().version.clone();
+        Box::pin(
+            async move { launch::lost(&session.id, handed, version.as_deref(), channel).await },
+        )
     }
 
     fn taken<'a>(

@@ -226,6 +226,18 @@ pub trait Harness: Send + Sync {
     fn accepts_mail(&self, agent: &AgentRef<'_>) -> Result<(), MailRefusal>;
     /// Hands one message to a harness that takes mail by push.
     fn push<'a>(&'a self, mail: &'a Outgoing<'a>, port: &'a dyn PushPort) -> BoxFuture<'a, Pushed>;
+    /// Those of `handed`, the agent's messages the harness's server took and no turn is known to have
+    /// taken, the oldest first, that the server dropped: no turn has them, nor will. Asked once as
+    /// the agent starts, before it is handed anything more.
+    fn lost<'a>(
+        &'a self,
+        _session: &'a SessionRef,
+        _handed: &'a [Handed],
+        _channel: &'a dyn ChannelPort,
+    ) -> BoxFuture<'a, Result<Vec<String>, StillWaits>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
     /// Those of `handed`, the ids of the agent's messages the harness's server took and no turn is
     /// known to have taken, that a turn of `session` did take: asked once each time the daemon is
     /// told of the session again, since nobody told it of a turn begun before.
@@ -384,6 +396,14 @@ pub struct StillWaits {
     pub why: &'static str,
     /// Whether asking again may help.
     pub again: bool,
+}
+
+/// A message of an agent's that its harness's server took, and no turn is known to have.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Handed {
+    pub id: String,
+    /// When it last came to wait in Bazhen, before the server took it, in Unix seconds.
+    pub since: u64,
 }
 
 /// Whether the server refused a request, or it failed some other way.

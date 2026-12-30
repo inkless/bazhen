@@ -2297,6 +2297,148 @@ fn tells_only_a_refusal_to_go_on_that_isnt_for_having_nothing_to_start() {
     assert_eq!(told, refusals);
 }
 
+/// When the tests' messages were handed over, in Unix seconds.
+const SENT: u64 = 1_800_000_000;
+
+/// Which of the messages `handed`, handed over since [`SENT`], are lost where Codex answers `turns`
+/// and `queue`, and what it was asked.
+fn lost_of(
+    turns: &Value,
+    queue: &Value,
+    handed: &[&str],
+) -> (Vec<Value>, Result<Vec<String>, StillWaits>) {
+    let server = Server::new(json!({ "thread/turns/list": turns, "thread/queue/list": queue }));
+    let handed: Vec<Handed> = handed
+        .iter()
+        .map(|id| Handed {
+            id: (*id).to_owned(),
+            since: SENT,
+        })
+        .collect();
+    let lost = ready(Box::pin(launch::lost(
+        GOES_ON,
+        &handed,
+        Some("0.178.0"),
+        &server,
+    )));
+    let sent = server.sent.lock().unwrap().clone();
+    (sent, lost)
+}
+
+/// A turn of `items`, begun `after` seconds after the messages were handed over, and over.
+fn turn_after(after: i64, status: &str, items: &Value) -> Value {
+    let began = i64::try_from(SENT).unwrap() + after;
+    json!({ "id": "turn-1", "items": items, "status": status, "startedAt": began,
+        "completedAt": began + 1 })
+}
+
+/// A turn Codex dropped with what opened it, begun `after` seconds after the messages were handed
+/// over.
+fn cut_short(after: i64) -> Value {
+    turn_after(after, "interrupted", &json!([]))
+}
+
+/// A turn that has only just begun, as Codex lists one while it doesn't count its thread as active.
+fn just_begun(after: i64) -> Value {
+    let mut turn = cut_short(after);
+    turn["completedAt"] = Value::Null;
+    turn
+}
+
+/// All of a list Codex gives, `data`.
+fn whole(data: &[Value]) -> Value {
+    json!({ "data": data, "nextCursor": null })
+}
+
+#[test]
+fn tells_mail_as_lost_that_neither_the_queue_nor_a_turn_has_since_one_was_cut_short() {
+    let later = in_queue("q-1", &mail::message_text("msg_later", "and this"));
+    let (asked, lost) = lost_of(
+        &whole(&[cut_short(0)]),
+        &whole(&[later]),
+        &[MAIL, "msg_later"],
+    );
+    let queue = json!({ "method": "thread/queue/list",
+        "params": { "threadId": GOES_ON, "limit": 100 } });
+    assert_eq!(lost, Ok(vec![MAIL.to_owned()]));
+    assert_eq!(asked[0], queue);
+    assert_eq!(
+        (asked.len(), &asked[1]["method"]),
+        (2, &json!("thread/turns/list"))
+    );
+}
+
+#[test]
+fn tells_no_mail_as_lost_that_is_queued_or_taken_or_has_no_cut_turn_of_its_own() {
+    let own = mail::message_text(MAIL, "go on");
+    let user = turn_after(9, "completed", &json!([said(&["do this next"])]));
+    let its = turn_after(9, "interrupted", &json!([said(&[&own])]));
+    let none = whole(&[]);
+    let queued = whole(&[in_queue("q-1", &own)]);
+    let cases = [
+        ("queued", vec![cut_short(1)], queued),
+        ("taken", vec![its, cut_short(1)], none.clone()),
+        ("no turn cut short", vec![user.clone()], none.clone()),
+        ("one cut short before it", vec![user, cut_short(-1)], none),
+    ];
+    for (which, turns, queue) in cases {
+        let (_, lost) = lost_of(&whole(&turns), &queue, &[MAIL]);
+        assert_eq!(lost, Ok(Vec::new()), "{which}");
+    }
+}
+
+#[test]
+fn tells_no_mail_as_lost_whose_turn_may_only_just_have_begun() {
+    let lost = |turns: &[Value]| lost_of(&whole(turns), &whole(&[]), &[MAIL]).1.unwrap();
+    assert_eq!(
+        [
+            lost(&[just_begun(5)]),
+            lost(&[just_begun(5), cut_short(1)]),
+            // One Codex never ended, as where it was killed, from before the message.
+            lost(&[cut_short(1), just_begun(-5)]),
+        ],
+        [vec![], vec![], vec![MAIL]]
+    );
+}
+
+#[test]
+fn tells_no_more_mail_as_lost_than_turns_were_cut_short_the_oldest_first() {
+    let lost = |turns: &[Value]| {
+        let (_, lost) = lost_of(&whole(turns), &whole(&[]), &[MAIL, "msg_later"]);
+        lost.unwrap()
+    };
+    assert_eq!(
+        [lost(&[cut_short(5)]), lost(&[cut_short(6), cut_short(5)])],
+        [vec![MAIL], vec![MAIL, "msg_later"]]
+    );
+}
+
+#[test]
+fn tells_mail_older_than_the_turns_listed_as_lost_only_where_they_are_all() {
+    let more = |turns: &[Value]| json!({ "data": turns, "nextCursor": "more" });
+    let lists = [
+        whole(&[cut_short(5)]),
+        more(&[cut_short(5)]),
+        more(&[cut_short(5), cut_short(-1)]),
+    ];
+    let lost = lists.map(|turns| lost_of(&turns, &whole(&[]), &[MAIL]).1.unwrap());
+    assert_eq!(lost, [vec![MAIL], vec![], vec![MAIL]]);
+}
+
+#[test]
+fn tells_no_mail_as_lost_where_the_queue_or_the_turns_cant_be_read_whole() {
+    let turns = whole(&[cut_short(1)]);
+    let more = json!({ "data": [], "nextCursor": "100" });
+    for queue in [json!("closed"), json!({}), json!({ "data": null }), more] {
+        let (_, lost) = lost_of(&turns, &queue, &[MAIL]);
+        assert!(lost.is_err(), "{queue}: {lost:?}");
+    }
+    for turns in [json!("closed"), json!({}), json!({ "data": null })] {
+        let (_, lost) = lost_of(&turns, &whole(&[]), &[MAIL]);
+        assert!(lost.is_err(), "{turns}: {lost:?}");
+    }
+}
+
 /// Which of `handed` Codex's answer `listed`, of the turns of [`GOES_ON`], says a turn took, and
 /// what it was asked.
 fn taken_of(listed: &Value, handed: &[&str]) -> (Vec<Value>, Result<Vec<String>, StillWaits>) {

@@ -310,6 +310,7 @@ impl<S: Source> Follower<S> {
         let (cursor, waiting) = self.source.boot()?;
         self.cursor = cursor;
         for start in waiting {
+            self.shared.hooks.pushers.starts(&start.agent);
             if start.confirmed {
                 self.arm(start.agent, start.start_id, &start.at).await;
             } else {
@@ -356,6 +357,7 @@ impl<S: Source> Follower<S> {
             return;
         }
         if REQUESTS.contains(&kind) {
+            self.shared.hooks.pushers.starts(&agent);
             self.arm_request(agent, event.id, self.left(&event.ts));
             return;
         }
@@ -384,6 +386,7 @@ impl<S: Source> Follower<S> {
             hooks.releases.closing(&agent);
         } else if ENDED.contains(&kind) {
             hooks.releases.ended(&agent);
+            hooks.pushers.starts_no_more(&agent);
         }
         if kind == "agent.closed" {
             hooks.signs.forget(&agent);

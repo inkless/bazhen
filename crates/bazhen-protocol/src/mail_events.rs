@@ -259,7 +259,8 @@ pub enum RequeueReason {
     SessionStarted,
     /// The turn carrying it ended in an API error.
     StopFailed,
-    /// The turn that saw it ended with no Stop, as Esc ends one: another turn began.
+    /// The turn that saw it ended with no Stop, as Esc ends one: another turn began. Or Codex
+    /// dropped it with the turn that took it, interrupted before the thread held its text.
     Interrupted,
     /// Written, but in no prompt by the second turn end, or a deadline while idle.
     NotSeen,
