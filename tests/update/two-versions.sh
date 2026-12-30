@@ -1,6 +1,7 @@
 #!/bin/sh
 # Builds two releases from this checkout's last commit, for tests/update/try.ts: 0.1.0, and 0.2.0,
-# whose database has a table more and whose daemon crashes once a file `crash` is beside it.
+# whose database has a table more and whose daemon crashes once a file `crash` is beside it, or ends
+# with an error right after it changed the database where a file `fails` is.
 # `tests/update/two-versions.sh <folder>` puts their archives there. They are built from a copy of the
 # checkout, in target/two-versions/, so nothing here changes. They are optimized as `release` is, not
 # as what ships, which takes far longer.
@@ -37,7 +38,8 @@ build() {
 }
 
 build 0.1.0
-node - crates/bazhen-store/src/migrations.rs crates/bazhen-daemon-bin/src/main.rs <<'JS'
+node - crates/bazhen-store/src/migrations.rs crates/bazhen-daemon-bin/src/main.rs \
+  crates/bazhen-store/src/lib.rs <<'JS'
 const { readFileSync, writeFileSync } = require("node:fs");
 const file = process.argv[2];
 const text = readFileSync(file, "utf8");
@@ -59,5 +61,16 @@ const crashes = `    std::thread::spawn(|| loop {
     });
 `;
 writeFileSync(program, main.replace(begins, begins + crashes));
+
+const store = process.argv[4];
+const opens = readFileSync(store, "utf8");
+const changed = "            copies::keep_newest(&store.db, path, &copy);\n";
+if (opens.split(changed).length !== 2) throw new Error(`${store} changes no database`);
+const fails = `            if std::env::current_exe().is_ok_and(|own| own.with_file_name("fails").exists()) {
+                eprintln!("broken on purpose, after the database was changed");
+                std::process::exit(1);
+            }
+`;
+writeFileSync(store, opens.replace(changed, () => changed + fails));
 JS
 build 0.2.0
