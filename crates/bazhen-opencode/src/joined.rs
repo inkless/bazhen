@@ -248,8 +248,22 @@ pub(crate) fn seek(
     })
 }
 
-/// As [`seek`], with the session `id` there.
+/// As [`seek`], with the session `id` there. That it was deleted is believed only when it is seen
+/// twice: another box may have come between what the command said and the look for the session.
 fn seek_session(
+    server: &[String],
+    on: Option<&str>,
+    id: &str,
+    apart: bool,
+    tell: &mut dyn FnMut(Word<'_>),
+) -> Result<Seen, JoinError> {
+    match seek_session_once(server, on, id, apart, tell) {
+        Err(JoinError::Gone(_)) => seek_session_once(server, on, id, apart, tell),
+        seen => seen,
+    }
+}
+
+fn seek_session_once(
     server: &[String],
     on: Option<&str>,
     id: &str,

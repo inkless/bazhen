@@ -329,8 +329,17 @@ impl Scene {
 
     /// Has the command lead to `server`, on the box of that name.
     fn leads_to(&self, server: &Server, on: Option<&str>) -> Res<()> {
+        self.says("found", server, on)
+    }
+
+    /// Has it lead there once it was asked once more.
+    fn next_leads_to(&self, server: &Server, on: Option<&str>) -> Res<()> {
+        self.says("next", server, on)
+    }
+
+    fn says(&self, file: &str, server: &Server, on: Option<&str>) -> Res<()> {
         let found = json!({ "url": format!("http://{}", server.at), "port": 1, "box": on });
-        self.write("found", &format!("{found:#}\n"))
+        self.write(file, &format!("{found:#}\n"))
     }
 
     fn server(&self) -> Vec<String> {
@@ -941,6 +950,23 @@ fn passes_no_words_on_to_a_server_without_the_session_and_looks_for_the_right_on
     assert_eq!(server.held().sessions.len(), 0);
     server.held().sessions = sessions;
     scene.is_there()?;
+    Ok(())
+}
+
+/// Another box may take the port between what the command says and the look for the session.
+#[test]
+fn takes_no_box_that_came_in_between_for_one_its_session_was_deleted_on() -> Res<()> {
+    let (scene, right, other) = (Scene::new("between")?, Server::start()?, Server::start()?);
+    right.holds("ses_one", None);
+    scene.leads_to(&other, Some("a"))?;
+    scene.next_leads_to(&other, Some("b"))?;
+    let _screen = scene.open(Join {
+        on: Some("a".to_owned()),
+        ..scene.plan(Some("ses_one"))
+    })?;
+    scene.is_away("another box")?;
+    scene.leads_to(&right, Some("a"))?;
+    assert_eq!(scene.shown()?[1], "ses_one");
     Ok(())
 }
 

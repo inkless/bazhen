@@ -25,3 +25,4 @@ rmdir connecting 2>/dev/null
 [ -e words ] && cat words >&2
 [ -e fails ] && exit 1
 cat found
+if [ -e next ]; then mv next found; fi
