@@ -13,10 +13,10 @@ test("what a preset tells its agents is read from Settings", async ({ page }) =>
   const main = page.getByRole("main");
   await expect(main.getByRole("heading", { name: "You were started as: Worker" })).toBeVisible();
   await expect(main.getByText(WORKER)).toBeVisible();
-  const shared = main.getByRole("group").filter({ hasText: "Shared by every preset" });
+  const shared = main.getByRole("group").filter({ hasText: "Bazhen's text" });
   const told = shared.getByText("You are an agent in a Bazhen fleet");
   await expect(told).toBeHidden();
-  await shared.getByText("Shared by every preset").click();
+  await shared.getByText("Bazhen's text").click();
   await expect(told).toBeVisible();
   await expect(shared.locator("mark").first()).toHaveText("the project's folder");
   await main.getByRole("link", { name: "Settings" }).click();
@@ -63,7 +63,7 @@ test("an agent's Details lead to the text it got, and that leads back", async ({
 
   await main.getByRole("tab", { name: "As it is today" }).click();
   await expect(main.getByText(WORKER)).toBeVisible();
-  const shared = main.getByRole("group").filter({ hasText: "Shared by every preset" });
+  const shared = main.getByRole("group").filter({ hasText: "Bazhen's text" });
   await expect(shared.locator("mark").first()).toHaveText("the project's folder");
 
   await main.getByRole("link", { name: "Lead" }).click();
