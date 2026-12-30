@@ -677,9 +677,9 @@ impl<'a> Within<'a> {
             let project = project.as_deref().unwrap_or_default();
             let named = task.map_or_else(String::new, |(thing, _)| thing.name());
             let title = task.and_then(|(thing, _)| Some(thing.task.as_ref()?.title.as_str()));
-            let names = [project].into_iter().chain(title).chain(below.split('/'));
-            let names: Vec<&str> = names.collect();
-            (look.typed).before(&format!("{project} {named} {below}"), &names)
+            let way = [project].into_iter().chain(title).chain(below.split('/'));
+            let way: Vec<&str> = way.collect();
+            (look.typed).before(&format!("{project} {named} {below}"), &way)
         };
         Self {
             place: (look.typed.has_parts() && !look.is_like).then(place),
@@ -951,7 +951,7 @@ mod tests {
             ("foo-bar-notes.md", "\"foobar\" bar", None),
             ("plan-scroll.md", "plans", None),
             ("plan-scroll.md", "plansc", run),
-            ("app-s-look.md", "apps", run),
+            ("cat-s-look.md", "cats", run),
             ("foo-bar-notes.md", "safe foobar", run),
             ("foo-bar-notes.md", "safefoo", None),
             ("notes.md", "sa-fe notes", run),
