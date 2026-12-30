@@ -108,10 +108,12 @@ function withProjectsAsOne(
 
 /** A group's keys that a list handles itself. */
 function listRows(group: KeyGroup, apple: boolean, bindings: readonly AppKey[]): ShortcutRow[] {
-  return LIST_KEY_TABLE.filter((row) => row.group === group).map(({ appleChords, ...row }) => {
+  return LIST_KEY_TABLE.filter((row) => row.group === group).map((row) => {
+    const { id, label, appleChords } = row;
     const chords = (apple ? appleChords : undefined) ?? row.chords;
     return {
-      ...row,
+      id,
+      label,
       chords,
       unreachable: chords.flatMap((chord) => takenBy(chord, apple, bindings)),
     };

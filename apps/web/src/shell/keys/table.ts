@@ -319,27 +319,36 @@ export const APP_KEY_TABLE: readonly AppKeyRow[] = [
   { action: "config.reload", label: "Reload config.toml", group: "View", chords: [] },
 ];
 
-/** A key a list handles itself, on its own lines: listed with the app's, and bound nowhere else. */
-export interface ListKeyRow {
-  readonly id:
-    | "list.move"
-    | "list.open"
-    | "page.terminal"
-    | "need.allow"
-    | "need.deny"
-    | "need.reply"
-    | "need.pick"
-    | "need.send";
-  readonly label: string;
-  readonly group: KeyGroup;
+/** A key of a part of a page, which the part takes itself while focus is in it (`part-keys.ts`). */
+export interface PartKeyRow<Id extends string = string> {
+  readonly id: Id;
   readonly chords: readonly string[];
   /** Its keys on Apple's platforms, in place of `chords`. */
   readonly appleChords?: readonly string[];
+  /** Its key is the digit 1, and stands for each up to this one. */
+  readonly upTo?: number;
+  /** It answers something, so it waits a moment on what has just come under it. */
+  readonly waits?: true;
+}
+
+/** A part's key as the shortcut list shows it, with the app's; config.toml doesn't move it. */
+export interface ListKeyRow extends PartKeyRow<
+  | "list.move"
+  | "list.open"
+  | "page.terminal"
+  | "need.allow"
+  | "need.deny"
+  | "need.reply"
+  | "need.pick"
+  | "need.send"
+> {
+  readonly label: string;
+  readonly group: KeyGroup;
 }
 
 /**
  * The page's own key outside a terminal (`page-keys.ts`), and the keys of Needs you's and Tasks'
- * lists (`screens/row-keys.ts`), of a card in Needs you (`screens/needs-you/NeedRowView.tsx`) and
+ * lists (`screens/row-keys.ts`), of a card in Needs you (`screens/needs-you/card-keys.ts`) and
  * what sends an answer there or beside a page (`screens/send-key.ts`), which config.toml doesn't move. The fleet's list (`screens/fleet/line-keys.ts`) has keys too, for
  * someone without a mouse, which the shortcut list leaves out.
  */
@@ -352,16 +361,31 @@ export const LIST_KEY_TABLE: readonly ListKeyRow[] = [
     label: "Allow, or approve, the selected card",
     group: "In Needs you",
     chords: ["a"],
+    waits: true,
   },
-  { id: "need.deny", label: "Deny", group: "In Needs you", chords: ["d"] },
-  { id: "need.reply", label: "Reply, or ask for changes", group: "In Needs you", chords: ["r"] },
-  { id: "need.pick", label: "Pick answer 1 to 4", group: "In Needs you", chords: ["1"] },
+  { id: "need.deny", label: "Deny", group: "In Needs you", chords: ["d"], waits: true },
+  {
+    id: "need.reply",
+    label: "Reply, or ask for changes",
+    group: "In Needs you",
+    chords: ["r"],
+    waits: true,
+  },
+  {
+    id: "need.pick",
+    label: "Pick answer 1 to 4",
+    group: "In Needs you",
+    chords: ["1"],
+    upTo: 4,
+    waits: true,
+  },
   {
     id: "need.send",
     label: "Send your answer, beside a page too",
     group: "In Needs you",
     chords: ["ctrl+enter"],
     appleChords: ["meta+enter"],
+    waits: true,
   },
 ];
 

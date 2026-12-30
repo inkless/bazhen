@@ -8,6 +8,7 @@ import type { NotifyPermission } from "../../host/host.ts";
 import { NotebookContext } from "../../shell/addresses.ts";
 import { useBeginning } from "../../shell/beginning.ts";
 import { Mark } from "../../shell/Mark.tsx";
+import { isWaitingKey } from "../../shell/keys/part-keys.ts";
 import { PageHead } from "../../shell/PageHead.tsx";
 import { ScrollPane } from "../../shell/ScrollPane.tsx";
 import { useAskedPages } from "../../subjects/asked-pages.ts";
@@ -16,7 +17,6 @@ import { CLOSED_STEP, type NeedsYou, useNeedsYou } from "../../subjects/needs-yo
 import { useClock, useShown } from "../live.ts";
 import { stepRows } from "../row-keys.ts";
 import { ClosedRowView, NeedRowView } from "./NeedRowView.tsx";
-import { actsOnRow } from "./card-keys.ts";
 import { useDrawnRows } from "./drawn-rows.ts";
 import { useKeptFocus } from "./kept-focus.ts";
 import { Welcome } from "./Welcome.tsx";
@@ -69,7 +69,7 @@ export function NeedsYouScreen({ now }: { now?: number }) {
   const pages = useAskedPages();
   const clock = useClock(TICK_MS, now);
   const drawn = useDrawnRows(shown);
-  const kept = useKeptFocus(drawn, tasks, actsOnRow);
+  const kept = useKeptFocus(drawn, tasks, isWaitingKey);
   const { isEmpty } = useBeginning();
   const isClear = shown?.openCount === 0 && drawn?.length === 0;
   const isWelcome = isClear && isEmpty === true;

@@ -959,7 +959,8 @@ before the frame does and gives the page the presses it takes (`keys/frame-keys.
 **Focus, keys and overlays.** `shell/` owns the app's key registry (`shell/keys/`), names the regions (top bar, rail,
 centre, Details, dock, toasts) as landmarks F6 moves between, and mounts one overlay root and the
 `Toasts` region. Every overlay mounts in the page's `#overlays`, beside the app's `#root`, so
-behind a modal React Aria hides the whole root. Screens register keys with `useAppKey`. While a
+behind a modal React Aria hides the whole root. Screens register keys with `useAppKey`; those that
+work only on a part of a page, while focus is in it, are below. While a
 modal is open every app key stands down, and Escape and the dialog's own keys answer it. Screens
 show a toast with `useToast()`, whose `show` answers its key and `close` takes it away; a refusal of
 a person's action is one, with Try again, rather than words on what they pressed, but a form that
@@ -967,6 +968,18 @@ stays open says its own refusal, beside what to change. When a
 move, or an overlay closing, leaves focus on the page, the shell puts it on the screen's
 `ScrollPane`, or on the centre where the screen has none; F6 to the centre, with nothing in it
 focused before, lands there too.
+
+**Keys inside a page.** A key that works on a part of a page alone, as A does on a card in Needs you,
+is a row in `LIST_KEY_TABLE` (`shell/keys/table.ts`), which the list of keys shows. The part hands
+`takePartKey` (`shell/keys/part-keys.ts`) its `onKeyDown` with what each of its keys does now, by its
+name there; one it leaves out goes up to the part around it. For that a page has to:
+
+- put focus on what its keys act on, or in it: the part nearest to focus is asked first;
+- draw a part inside the one it belongs to, in React too, as the event goes up that way;
+- name in the table each key it uses: another is an error, in its types and as it is pressed.
+
+The app's own keys come first, then a terminal's and those that type text. A row that `waits` is one
+that answers: Needs you holds it for a moment on a card focus has just been moved to.
 
 Opening an agent or a shell puts focus in its terminal once that is drawn, by a tap as by a click or
 a key, on every device. `navigate` asks for it (`shell/terminal-focus.ts`), so a way
