@@ -3,8 +3,8 @@
 //!
 //! What leads there may close each connection after one answer, so none can be asked who it leads to
 //! before it is used. So one stream, on which the server was seen to be the right one, is held open.
-//! Another server gets the port only once the program that had it has ended, and that stream with
-//! it. A connection made before the stream is seen to be open still was taken by the same program.
+//! A connection made before that stream is seen to be open still was taken by the same program: what
+//! leads there has to keep its port until its streams have ended, and one server for its whole life.
 
 use std::io::{self, Read as _};
 use std::net::{Shutdown, SocketAddr, TcpStream};
