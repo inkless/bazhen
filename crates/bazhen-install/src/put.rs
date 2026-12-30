@@ -42,6 +42,9 @@ pub struct Update {
     /// The copy of the database that a way back begun puts in its place, by its path.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub copy: Option<String>,
+    /// Whether the new version answered before it ended.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub answered: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -470,6 +473,7 @@ mod tests {
             to: "0.3.0".to_owned(),
             ended: Ended::GoesBack,
             copy: Some("/data/copy.db".to_owned()),
+            answered: true,
         };
         install.note(Some(&update)).unwrap();
         assert_eq!(

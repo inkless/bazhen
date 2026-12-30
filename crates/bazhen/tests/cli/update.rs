@@ -313,7 +313,8 @@ fn restarts_into_the_newest_once_its_own_program_says_that_it_can() -> Res<()> {
         ))
     );
     assert_eq!(it.stands(), stand("0.2.0", "0.1.0", Some(Ended::Updated)));
-    assert_eq!(it.calls("0.2.0"), ["check", "fits", "start"]);
+    let twice = ["check", "fits", "check", "fits", "start"];
+    assert_eq!(it.calls("0.2.0"), twice, "it looks again after the yes");
     assert_eq!(it.calls("0.1.0").len(), 0);
     assert!(!it.of("0.0.9").exists(), "only the one before is kept");
     let calls = fs::read_to_string(it.of("0.2.0").join("calls"))?;
@@ -453,6 +454,9 @@ fn says_where_what_was_recorded_is_after_a_new_one_that_answered_and_then_ended(
          database from before; what was recorded in those seconds is in /data/aside.db\n"
     );
     assert_eq!(it.stands(), stand("0.1.0", "0.0.9", Some(Ended::WentBack)));
+    let status = it.run(&["status"])?.stdout;
+    let line = "\nlast update: 0.2.0 ended right after its start, so 0.1.0 runs on\n";
+    assert!(status.contains(line), "{status}");
     Ok(())
 }
 
@@ -686,6 +690,7 @@ fn stops_nothing_where_it_cant_write_down_that_it_begins() -> Res<()> {
         "{ran:?}"
     );
     assert_eq!(ran.code, 1);
+    assert!(!ran.stdout.contains(ITSELF), "nothing goes on: {ran:?}");
     assert_eq!(it.scene.daemon.calls(STOP).len(), 0);
     assert_eq!(it.places.version_in_use().as_deref(), Some("0.1.0"));
     Ok(())
@@ -754,6 +759,7 @@ fn says_of_one_that_was_cut_short_before_it_was_tried_no_more_than_that() -> Res
         to: "0.2.0".to_owned(),
         ended: Ended::Begun,
         copy: None,
+        answered: false,
     };
     Install::begin(&it.places)?.note(Some(&begun))?;
     let status = it.run(&["status"])?.stdout;
@@ -767,6 +773,224 @@ fn says_of_one_that_was_cut_short_before_it_was_tried_no_more_than_that() -> Res
         update.contains("\nThe last time it was cut short.\n"),
         "{update}"
     );
+    Ok(())
+}
+
+/// An update whose way back to 0.1.0 was cut short once the link was turned: nothing runs, and 0.1.0 can't
+/// open the database.
+fn cut_short_on_the_way_back(answered: bool) -> Res<(Updating, String)> {
+    let mut it = Updating::new()?;
+    it.scene.daemon.stop();
+    let copy = it.scene.home.join("data/the-copy.db").display().to_string();
+    let last = Update {
+        from: "0.1.0".to_owned(),
+        to: "0.2.0".to_owned(),
+        ended: Ended::GoesBack,
+        copy: Some(copy.clone()),
+        answered,
+    };
+    Install::begin(&it.places)?.note(Some(&last))?;
+    let too_new = json!({ "version": "0.1.0", "database": "tooNew" });
+    it.has("0.1.0", "fits", &fits(&too_new))?;
+    Ok((it, copy))
+}
+
+#[test]
+fn finishes_a_way_back_that_was_cut_short_and_asks_nobody_for_the_newest() -> Res<()> {
+    let (mut it, copy) = cut_short_on_the_way_back(true)?;
+    it.has("0.1.0", "put-back", r#"{"aside": "/data/aside.db"}"#)?;
+    // As the stand-in is given it, which writes down only its verb.
+    let script = STAND_IN.replace(
+        "cd \"$(dirname",
+        "[ \"$1\" = put-back ] && echo \"$2\" > \"$0.copy\"\ncd \"$(dirname",
+    );
+    fs::write(it.of("0.1.0").join("bazhen-daemon"), script)?;
+    let mut run = it.begin()?;
+    it.runs(&mut run, "0.1.0")?;
+    assert_eq!(
+        run.ended()?,
+        done(&format!(
+            "The way back from 0.2.0 to 0.1.0 was cut short.\nBazhen 0.1.0 runs again, at {PAGE}. It has \
+             the database from before; what was recorded in those seconds is in /data/aside.db\n"
+        ))
+    );
+    let given = fs::read_to_string(it.of("0.1.0").join("bazhen-daemon.copy"))?;
+    assert_eq!(given.trim(), copy);
+    assert_eq!(it.stands(), stand("0.1.0", "0.0.9", Some(Ended::WentBack)));
+    assert!(!it.was_asked(), "it needs no network");
+    assert_eq!(it.calls("0.2.0"), Vec::<String>::new());
+    Ok(())
+}
+
+#[test]
+fn leads_to_the_new_one_again_where_the_way_back_cant_be_finished_either() -> Res<()> {
+    let (it, _) = cut_short_on_the_way_back(false)?;
+    it.has("0.1.0", "fail-put-back", "the disk is full\n")?;
+    let ran = it.run(&["update", "--yes"])?;
+    assert_eq!(ran.stderr, format!("the disk is full\n{STAYS_DOWN}"));
+    assert_eq!(ran.code, 1);
+    assert_eq!(it.stands(), stand("0.2.0", "0.1.0", Some(Ended::Down)));
+    Ok(())
+}
+
+#[test]
+fn finishes_nothing_where_the_old_one_can_start_or_the_link_was_never_turned() -> Res<()> {
+    let (it, _) = cut_short_on_the_way_back(false)?;
+    it.has("0.1.0", "fits", &fits(&json!({ "version": "0.1.0" })))?;
+    let is_finished =
+        |ran: Ran| ran.stdout.contains("cut short") || ran.stderr.contains("cut short");
+    assert!(!is_finished(it.run(&["status"])?), "it can start");
+    it.newest("0.1.0")?;
+    let update = it.run(&["update", "--yes"])?;
+    assert_eq!(update, done("Bazhen 0.1.0 is the newest.\n"));
+
+    let (it, _) = cut_short_on_the_way_back(false)?;
+    Install::begin(&it.places)?.turn("0.2.0")?;
+    assert!(!is_finished(it.run(&["status"])?));
+    assert!(!is_finished(it.run(&["update", "--yes"])?));
+    assert_eq!(it.calls("0.1.0"), Vec::<String>::new());
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn asks_before_it_finishes_a_way_back() -> Res<()> {
+    let (it, _) = cut_short_on_the_way_back(false)?;
+    let cli = it.places.in_use("bazhen");
+    let mut run = it
+        .scene
+        .start_of_at_terminal(&cli, &["update"], &it.env(&[]))?;
+    run.printed("Finish it, and start 0.1.0? [Y/n] ")?;
+    run.feed("n\n")?;
+    let ran = run.ended()?;
+    assert!(
+        ran.stdout.contains("Nothing was changed."),
+        "{}",
+        ran.stdout
+    );
+    assert_eq!(it.calls("0.1.0"), ["fits"]);
+    assert_eq!(it.stands(), stand("0.1.0", "0.0.9", Some(Ended::GoesBack)));
+    Ok(())
+}
+
+#[test]
+fn says_how_to_finish_a_way_back_where_a_start_fails_or_nothing_runs() -> Res<()> {
+    let (it, _) = cut_short_on_the_way_back(false)?;
+    let finish = "The way back from 0.2.0 to 0.1.0 was cut short. To finish it: bazhen update\n";
+    it.has("0.1.0", "fail-start", "a newer build changed it\n")?;
+    assert_eq!(
+        it.run(&["start"])?,
+        failed(&format!("a newer build changed it\n{finish}"))
+    );
+    assert_eq!(
+        it.run(&["status"])?,
+        Ran {
+            code: 3,
+            ..failed(&format!("bazhen is not running. {finish}"))
+        }
+    );
+    let doctor = it.run(&["doctor"])?.stdout;
+    assert!(doctor.contains(&format!("\n{finish}")), "{doctor}");
+    Ok(())
+}
+
+#[test]
+fn tells_an_agent_that_only_the_person_can_finish_a_way_back() -> Res<()> {
+    let (it, _) = cut_short_on_the_way_back(false)?;
+    it.has("0.1.0", "fail-start", "a newer build changed it\n")?;
+    let ask = "The way back from 0.2.0 to 0.1.0 was cut short. Only the person can finish it: ask them.\n";
+    let cli = it.places.in_use("bazhen");
+    for verb in ["start", "status", "doctor"] {
+        let ran = it.run_of(&cli, &[verb], &[("BAZHEN_AGENT_ID", AGENT)])?;
+        let said = ran.stdout + &ran.stderr;
+        assert!(said.contains(ask), "{verb}: {said}");
+        assert!(!said.contains("bazhen update"), "{verb}: {said}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_start_from_a_version_that_isnt_in_use_says_which_one_is() -> Res<()> {
+    let it = Updating::new()?;
+    it.has("0.2.0", "up", "")?;
+    let of_another = it.run_of(&it.of("0.2.0").join("bazhen"), &["start"], &[])?;
+    assert_eq!(
+        of_another,
+        Ran {
+            stderr: "This is Bazhen 0.2.0, but 0.1.0 is the one in use, and that is what starts.\n"
+                .to_owned(),
+            ..done("bazhen is running at a page\n")
+        }
+    );
+    it.has("0.1.0", "up", "")?;
+    assert_eq!(it.run(&["start"])?, done("bazhen is running at a page\n"));
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn asks_again_where_what_it_said_no_longer_holds_after_the_yes() -> Res<()> {
+    let mut it = Updating::new()?;
+    let cli = it.places.in_use("bazhen");
+    let mut run = it
+        .scene
+        .start_of_at_terminal(&cli, &["update"], &it.env(&[]))?;
+    run.printed("Restart now? [Y/n] ")?;
+    // A terminal that it can't go on with was opened while the question waited.
+    it.scene
+        .daemon
+        .answer::<daemon::DoctorResponse>(DOCTOR, terminals("2.0"))?;
+    run.feed("y\n")?;
+    run.printed("Restart all the same? [y/N] ")?;
+    assert_eq!(it.scene.daemon.calls(STOP).len(), 0);
+    it.scene
+        .daemon
+        .answer::<daemon::DoctorResponse>(DOCTOR, terminals("1.2"))?;
+    run.feed("y\ny\n")?;
+    waited(&mut run, "third look", || it.calls("0.2.0").len() == 6)?;
+    run.feed("y\n")?;
+    it.is_stopped(&mut run)?;
+    it.runs(&mut run, "0.2.0")?;
+    let said = run.ended()?.stdout;
+    assert_eq!(said.matches("Meanwhile something changed here.").count(), 2);
+    assert_eq!(said.matches("Restart now? [Y/n]").count(), 3, "{said}");
+    Ok(())
+}
+
+#[test]
+fn stops_nothing_where_the_disk_has_no_room_to_change_the_database() -> Res<()> {
+    let it = Updating::new()?;
+    let changes = json!({ "version": "0.2.0", "database": "changes" });
+    it.has("0.2.0", "fits", &fits(&changes))?;
+    let data = it.scene.home.join("data");
+    fs::create_dir_all(&data)?;
+    // It only says that it is so big.
+    fs::File::create(data.join("bazhen.db"))?.set_len(8 << 40)?;
+    let ran = it.run(&["update", "--yes"])?;
+    let needs = format!(
+        "0.2.0 needs about 17592.1 GB free in {} to change its database, and there is ",
+        data.display()
+    );
+    assert!(ran.stderr.starts_with(&needs), "{ran:?}");
+    assert!(
+        ran.stderr
+            .ends_with(" Nothing was changed; 0.1.0 runs on.\n"),
+        "{ran:?}"
+    );
+    assert_eq!(it.scene.daemon.calls(STOP).len(), 0);
+    Ok(())
+}
+
+#[test]
+fn keeps_nothing_in_mind_of_an_update_whose_stop_was_refused() -> Res<()> {
+    let it = Updating::new()?;
+    it.scene
+        .daemon
+        .raw(STOP, 409, r#"{"error":"busy","message":"not now"}"#);
+    let ran = it.run(&["update", "--yes"])?;
+    assert_ne!(ran.code, 0);
+    assert_eq!(it.scene.daemon.calls(STOP).len(), 1);
+    assert_eq!(it.stands(), stand("0.1.0", "0.0.9", None));
     Ok(())
 }
 

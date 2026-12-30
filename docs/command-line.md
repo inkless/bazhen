@@ -217,12 +217,15 @@ What it does goes by who installed Bazhen:
 Before anything stops, the new version's own program is asked whether it can start with your settings, open
 the database, and go on with each open terminal. If not, it says so and nothing changes. Where terminals
 would be lost it asks once more, and `--yes` doesn't answer that. If the new version changes the database, it
-says so, and how big that is: it makes a copy first.
+says so, and how big that is: it makes a copy first. That needs twice as much free room on the disk, and
+without it nothing is stopped. After your yes it looks again, and asks once more if something changed while the
+question waited.
 
 **If the new version doesn't start, the old one runs again.** If the new one had changed the database
 already, the copy from before is put back, and the changed one stays beside it. `update` names that file.
 It never ends a process by force: a new version that neither answers nor ends is waited for. After two
-minutes `update` says so and leaves the rest to itself, and `bazhen status` says how it ended.
+minutes `update` says so and leaves the rest to itself, and `bazhen status` says how it ended. If that way
+back was cut short, as by a power cut, the next `bazhen update` offers to finish it before anything else.
 
 As with a restart, it finishes by itself once the stop has begun, also if the terminal closes. If Bazhen
 doesn't run, the new version is put in place and nothing is started. If you have several homes with one

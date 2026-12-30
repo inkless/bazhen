@@ -35,9 +35,10 @@ Where `bazhen update` had to go back from a version that had changed the databas
 stays beside the one in use, as `bazhen-set-aside-<UTC time>.db`. Bazhen never deletes it. Delete it once you
 miss nothing.
 
-If the way back can't be finished, as on a full disk, it says why, and Bazhen stays stopped. If the computer
-went off in the middle of it, `bazhen start` may refuse to open the database. Either way nothing is lost:
-put right what it names and run `bazhen start`, or [go back by hand](#go-back-to-an-older-build).
+If the way back fails, as on a full disk, it says why, and Bazhen stays stopped. Nothing is lost: put right
+what it names and run `bazhen start`, or [go back by hand](#go-back-to-an-older-build). If the computer went
+off in the middle of it, `bazhen start` may refuse to open the database: `bazhen update` then finishes the way
+back, also without a network.
 
 `bazhen update` holds off only the Bazhen it installed. Two homes (`BAZHEN_HOME`) on one install change
 version together, at the next start of each, and going back looks after the database of the one you updated.
@@ -64,7 +65,7 @@ and [what to do then](#then) holds here too.
 ## Go back to an older build
 
 `bazhen update` does this by itself where the new version doesn't start. By hand it is needed where that
-version ran and you want the older one all the same, or where the way back was cut short.
+version ran and you want the older one all the same.
 
 An older build may refuse to open a database that a newer one changed. You then put the copy from before
 the upgrade in place, and **lose everything Bazhen recorded since.**

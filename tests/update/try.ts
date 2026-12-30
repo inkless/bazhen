@@ -114,12 +114,15 @@ function broken(version: string, fault: Fault): Buffer {
   }
   const fails = 'echo "broken on purpose" >&2; exit 1';
   const real = '"$here/bazhen-daemon-real"';
-  // A service starts it by another word than a person's start does.
+  // 0.2.0 does this one by itself, also as a service, which starts it by another word than a person.
+  if (fault === "changed") {
+    const name = `bazhen-${version}-${system}/fails`;
+    files.push({ name, mode: 0o644, data: Buffer.from("") });
+  }
   const starts = {
     start: `check) exec ${real} "$@" ;;
   *) ${fails} ;;`,
-    changed: `start) ${real} start && "$here/bazhen" stop; ${fails} ;;
-  *) exec ${real} "$@" ;;`,
+    changed: `*) exec ${real} "$@" ;;`,
     full: `start) [ -e "$here/filler" ] && exec ${real} start
     ${real} start && "$here/bazhen" stop; cat /dev/zero >"$here/filler"; ${fails} ;;
   *) exec ${real} "$@" ;;`,
@@ -270,8 +273,6 @@ async function refused(terminals: string): Promise<void> {
     ["0.1.2", "changed", "doesn't start and has changed the database"],
     ["0.1.3", "crash", "answers and then crashes, each time it is started"],
   ] as const) {
-    // A service stops only once this program has ended, and this one stops it.
-    if (fault === "changed" && how === "service") continue;
     release(version, broken(version, fault));
     const [back] = await Promise.all([
       bazhen("update", "--yes"),
@@ -297,6 +298,38 @@ async function updated(): Promise<void> {
   need(await isChanged(), "0.2.0 has a table more, and the database hasn't");
   const again = await done("update", "--yes");
   need(again.includes("Bazhen 0.2.0 is the newest."), "it isn't the newest");
+}
+
+/**
+ * Runs the program given in a terminal of its own, and closes that once it has said the words before it. Its
+ * session is then hung up, which this wants to have ended it.
+ */
+const IN_A_TERMINAL_THAT_CLOSES = `
+import os, pty, sys
+words, program = sys.argv[1].encode(), sys.argv[2:]
+pid, terminal = pty.fork()
+if pid == 0:
+    os.execv(program[0], program)
+said = b""
+while words not in said:
+    said += os.read(terminal, 4096)
+os.close(terminal)
+print(said.decode())
+_, status = os.waitpid(pid, 0)
+sys.exit(0 if os.WIFSIGNALED(status) else "it outlived its terminal")
+`;
+/** Updates to 0.2.0 in a terminal that is closed in the middle of it. */
+async function updatedAsTheTerminalCloses(): Promise<void> {
+  release("0.2.0", built("0.2.0"));
+  const words = "From here on it finishes by itself.";
+  const update = [join(versions, "current/bazhen"), "update", "--yes"];
+  const closed = await ran("python3", "-c", IN_A_TERMINAL_THAT_CLOSES, words, ...update);
+  need(closed.code === 0, "the terminal wasn't closed in the middle");
+  await until("the update is through", () =>
+    readFileSync(join(versions, "turned.json"), "utf8").includes('"updated"'),
+  );
+  await runs("0.2.0");
+  need(await isChanged(), "0.2.0 has a table more, and the database hasn't");
 }
 
 /** Goes back to 0.1.0 as docs/upgrades.md has a person do it. */
@@ -379,6 +412,12 @@ async function tried(): Promise<void> {
   await done("agents", "launch", "claude-code", "--dir", home);
   const terminals = await holders();
   await refused(terminals);
+  if (how === undefined) {
+    await updatedAsTheTerminalCloses();
+    need((await holders()) === terminals, "the terminals are others");
+    ok("finishes by itself where its terminal closes in the middle");
+    await backByHand();
+  }
   await updated();
   need((await holders()) === terminals, "the terminals are others");
   if (how === "service") {

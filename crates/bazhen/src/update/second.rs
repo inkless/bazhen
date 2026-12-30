@@ -17,10 +17,11 @@ use crate::absent::{Presence, presence};
 use crate::call::{Daemon, Failed};
 use crate::daemon_verbs::DAEMON_BIN;
 use crate::fmt::printable;
+use crate::install::UNCHANGED;
 use crate::out::Out;
 use crate::restart::{self, Down, POLL, STAYS, UNSTOPPED};
 use crate::service::{self, Service};
-use crate::update::held_by;
+use crate::update::{cut_short, held_by};
 
 /// How long the lock on the install is waited for. The first process has let go of it, but a program that
 /// was being started just then may hold its file for a moment longer.
@@ -65,29 +66,18 @@ pub(super) fn run(
         Err(Failed::NotRunning) => false,
         Err(failed) => return Err(failed),
     };
-    let socket = daemon.socket();
-    let service = Service::of(&socket, inputs, std::env::vars_os().collect());
     let data = PathBuf::from(homes.data);
-    let turn = Turn {
-        before: before(places),
-        copies: copies(&data),
-        install,
-        places,
-        from,
-        to,
-        data,
-        daemon,
-        socket,
-        service,
-    };
+    let turn = Turn::of(install, places, (from, to), data, daemon, inputs);
     if runs {
         let last = last_update(places);
         // The turn needs the same file, and would fail after the stop.
-        if let Err(why) = turn.note(Ended::Begun, None) {
+        if let Err(why) = turn.note(Ended::Begun, None, false) {
             let from = &turn.from;
             out.err(&format!("{why}\nNothing was changed; {from} runs on."));
             return Ok(Exit::Failed);
         }
+        // Said by this process, which goes on where the terminal closes as it is read.
+        out.line("From here on it finishes by itself.");
         let stays = restart::stays_up(daemon, inputs, out);
         if !matches!(stays, Ok(None)) {
             let _ = turn.install.note(last.as_ref());
@@ -97,6 +87,48 @@ pub(super) fn run(
         }
     }
     Ok(turn.done(out))
+}
+
+/// Finishes the way back from the version `to` that an update was on as it was cut short: the link leads to
+/// the old one already.
+pub(super) fn finish(
+    places: &Places,
+    to: &str,
+    daemon: &Daemon,
+    inputs: &homes::Inputs,
+    out: &mut Out,
+) -> Exit {
+    let install = match held(places, HELD_WITHIN) {
+        Ok(install) => install,
+        Err(why) => {
+            out.err(&format!("{why}\n{UNCHANGED}"));
+            return Exit::Failed;
+        }
+    };
+    let last = cut_short(places, inputs).filter(|last| last.to == to);
+    let is_down = presence(Path::new(&daemon.socket())) == Presence::Absent;
+    let (Some(last), true, Ok(homes)) = (last, is_down, homes::resolve(inputs)) else {
+        out.err(&format!(
+            "Something else went on with it meanwhile. {UNCHANGED} bazhen status says what runs."
+        ));
+        return Exit::Failed;
+    };
+    let data = PathBuf::from(homes.data);
+    let turn = Turn {
+        finishes: true,
+        ..Turn::of(install, places, (last.from, to), data, daemon, inputs)
+    };
+    let copy = last.copy.map(PathBuf::from);
+    turn.has_its_database(copy, &failed(to, last.answered), last.answered, out)
+}
+
+/// How the version `to` failed.
+pub(super) fn failed(to: &str, answered: bool) -> String {
+    if answered {
+        format!("{to} ended right after its start")
+    } else {
+        format!("{to} didn't start")
+    }
 }
 
 /// The install, once nobody else changes it, for at most `limit`.
@@ -159,9 +191,35 @@ struct Turn<'a> {
     daemon: &'a Daemon,
     socket: String,
     service: Option<Service>,
+    /// Whether it only finishes a way back that was cut short, which then is no failure.
+    finishes: bool,
 }
 
-impl Turn<'_> {
+impl<'a> Turn<'a> {
+    fn of(
+        install: Install<'a>,
+        places: &'a Places,
+        (from, to): (String, &'a str),
+        data: PathBuf,
+        daemon: &'a Daemon,
+        inputs: &homes::Inputs,
+    ) -> Self {
+        let socket = daemon.socket();
+        Self {
+            before: before(places),
+            copies: copies(&data),
+            install,
+            places,
+            from,
+            to,
+            data,
+            daemon,
+            service: Service::of(&socket, inputs, std::env::vars_os().collect()),
+            socket,
+            finishes: false,
+        }
+    }
+
     /// From here on every way leads to a start, or says what is left to do.
     fn done(self, out: &mut Out) -> Exit {
         let to = self.to;
@@ -173,12 +231,7 @@ impl Turn<'_> {
             Ok(up) => self.up(&up, out),
             Err(down) => {
                 say(&down.said, out);
-                let how = if down.answered {
-                    format!("{to} ended right after its start")
-                } else {
-                    format!("{to} didn't start")
-                };
-                self.back(&how, down.answered, out)
+                self.back(&failed(to, down.answered), down.answered, out)
             }
         }
     }
@@ -220,20 +273,32 @@ impl Turn<'_> {
     /// one, which leaves a database alone that it can't open. Then it puts back the one it can.
     fn back(self, how: &str, answered: bool, out: &mut Out) -> Exit {
         let copy = self.new_copy();
-        let _ = self.note(Ended::GoesBack, copy.as_deref());
+        let _ = self.note(Ended::GoesBack, copy.as_deref(), answered);
         if let Err(why) = self.install.turn_back(&self.from, self.before.as_deref()) {
             say(&why.to_string(), out);
-            return self.stays_down(how, out);
+            return self.stays_down(how, answered, out);
         }
+        self.has_its_database(copy, how, answered, out)
+    }
+
+    /// The way back once the link leads to the old version: that looks after its database, with the `copy`
+    /// where it needs one, and is started.
+    fn has_its_database(
+        self,
+        copy: Option<PathBuf>,
+        how: &str,
+        answered: bool,
+        out: &mut Out,
+    ) -> Exit {
         let put = match self.put_back(copy.as_deref()) {
             // A new one that began before the link was turned, or an old one that somebody started since.
             Err(NotPut::Held(_)) => {
                 if let Ok(up) = self.settles(Down::unsaid()) {
-                    return self.follows(&up, how, "Nothing was lost.", out);
+                    return self.follows(&up, how, "Nothing was lost.", answered, out);
                 }
                 // It may have changed the database only now.
-                let copy = self.new_copy();
-                let _ = self.note(Ended::GoesBack, copy.as_deref());
+                let copy = copy.or_else(|| self.new_copy());
+                let _ = self.note(Ended::GoesBack, copy.as_deref(), answered);
                 self.put_back(copy.as_deref())
             }
             put => put,
@@ -241,7 +306,7 @@ impl Turn<'_> {
         match put {
             Ok(aside) => {
                 let lost = self.lost(aside.as_deref(), answered);
-                self.old_again(how, &lost, out)
+                self.old_again(how, &lost, answered, out)
             }
             Err(NotPut::Held(why)) => {
                 let service = || self.service.as_ref().and_then(Service::process);
@@ -257,7 +322,7 @@ impl Turn<'_> {
                 say(&why, out);
                 // Its database is still there, and no other version can open it.
                 self.leads_to_the_new(out);
-                self.stays_down(how, out)
+                self.stays_down(how, answered, out)
             }
         }
     }
@@ -269,8 +334,8 @@ impl Turn<'_> {
         }
     }
 
-    fn stays_down(&self, how: &str, out: &mut Out) -> Exit {
-        let _ = self.note(Ended::Down, None);
+    fn stays_down(&self, how: &str, answered: bool, out: &mut Out) -> Exit {
+        let _ = self.note(Ended::Down, None, answered);
         out.err(&format!(
             "{how}, and the way back to {} failed. Nothing was lost. Bazhen isn't running; agents and \
              shells run on. Once that is put right: bazhen start\nTo go back by hand: bazhen docs upgrades",
@@ -323,11 +388,11 @@ impl Turn<'_> {
     }
 
     /// Starts the old version, in use again; `how` the new one failed, and what is `lost`.
-    fn old_again(self, how: &str, lost: &str, out: &mut Out) -> Exit {
+    fn old_again(self, how: &str, lost: &str, answered: bool, out: &mut Out) -> Exit {
         match self.comes_up() {
-            Ok(up) => self.follows(&up, how, lost, out),
+            Ok(up) => self.follows(&up, how, lost, answered, out),
             Err(down) => {
-                let _ = self.note(Ended::Down, None);
+                let _ = self.note(Ended::Down, None, answered);
                 say(&down.said, out);
                 out.err(&format!(
                     "{how}, and {} didn't start either. {lost}\nBazhen isn't running. Agents and shells \
@@ -340,10 +405,14 @@ impl Turn<'_> {
     }
 
     /// Says which one is `up` on the way back, and has the link lead to the new version if it is that.
-    fn follows(self, up: &Up, how: &str, lost: &str, out: &mut Out) -> Exit {
+    fn follows(self, up: &Up, how: &str, lost: &str, answered: bool, out: &mut Out) -> Exit {
         let from = &self.from;
         if up.version == *from {
-            let _ = self.note(Ended::WentBack, None);
+            let _ = self.note(Ended::WentBack, None, answered);
+            if self.finishes {
+                out.line(&format!("Bazhen {from} runs again{}. {lost}", self.at()));
+                return Exit::Done;
+            }
             out.err(&format!("{how}, so {from} runs again. {lost}"));
             return Exit::Failed;
         }
@@ -371,28 +440,37 @@ impl Turn<'_> {
             ));
             return Exit::Failed;
         }
-        let _ = self.note(Ended::Updated, None);
+        let _ = self.note(Ended::Updated, None, false);
         // Else the folder of the one that runs would go.
         if self.places.version_in_use().as_deref() == Some(to) {
             self.install.clear();
         }
-        let page = service::page(self.daemon);
-        let at = page.map_or_else(String::new, |page| format!(", at {page}"));
-        out.line(&format!("Bazhen {to} runs{at}"));
+        out.line(&format!("Bazhen {to} runs{}", self.at()));
         for line in up.said.lines().skip(1) {
             out.line(line);
         }
         Exit::Done
     }
 
-    /// Keeps how far it came for `bazhen status`, and for whoever finishes it. Once Bazhen is stopped, it
-    /// goes on without room for that.
-    fn note(&self, ended: Ended, copy: Option<&Path>) -> Result<(), bazhen_install::Failed> {
+    /// Where the page of the one that runs is.
+    fn at(&self) -> String {
+        service::page(self.daemon).map_or_else(String::new, |page| format!(", at {page}"))
+    }
+
+    /// Keeps how far it came for `bazhen status`, and for whoever finishes it, and whether the new version
+    /// `answered`. Once Bazhen is stopped, it goes on without room for that.
+    fn note(
+        &self,
+        ended: Ended,
+        copy: Option<&Path>,
+        answered: bool,
+    ) -> Result<(), bazhen_install::Failed> {
         self.install.note(Some(&Update {
             from: self.from.clone(),
             to: self.to.to_owned(),
             ended,
             copy: copy.map(|copy| copy.to_string_lossy().into_owned()),
+            answered,
         }))
     }
 }

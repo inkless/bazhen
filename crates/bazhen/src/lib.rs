@@ -579,7 +579,7 @@ fn most_words(handler: Handler, p: &args::Parsed) -> Option<(usize, &'static str
         Find => Some((1, FIND_USAGE)),
         Install => Some((1, install::INSTALL_USAGE)),
         Update => Some((
-            1 + 2 * usize::from(p.word(1) == Some(update::ON)),
+            1 + 2 * usize::from(p.word(1).is_some_and(update::is_second)),
             update::UPDATE_USAGE,
         )),
         Service | ServiceRun => Some((2, service::SERVICE_USAGE)),
@@ -778,7 +778,7 @@ fn dispatch(
         Handler::Update => update::run(v, version, socket, daemon, &home().paths, out),
         Handler::Service => service::run(v, socket, daemon, &home(), out),
         Handler::ServiceRun => Ok(service::hand_over(&home(), out)),
-        Handler::Status => daemon_verbs::status(daemon, version, out),
+        Handler::Status => daemon_verbs::status(daemon, version, &home().paths, out),
         Handler::Doctor => daemon_verbs::doctor(daemon, version, socket, &home().paths, out),
         Handler::Pair => daemon_verbs::pair(daemon, out),
         Handler::Devices => daemon_verbs::devices(v, daemon, now_ms, out),
