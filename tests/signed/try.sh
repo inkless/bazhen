@@ -43,6 +43,16 @@ certificate "$work/soon" /usr/bin/openssl -days 30
 certificate "$work/ended" "$(brew --prefix openssl@3)/bin/openssl" \
   -not_before 20250101000000Z -not_after 20260101000000Z
 
+# The stand-in for Apple takes any option. The real tool has to know those the script gives it.
+for asked in submit wait info log; do
+  xcrun notarytool "$asked" --help >"$work/help" 2>&1 || fail "notarytool has no $asked"
+  for option in --key --key-id --issuer --output-format; do
+    grep -qwF -e "$option" "$work/help" || fail "notarytool $asked doesn't know $option"
+  done
+  [ "$asked" != wait ] || grep -qwF -e --timeout "$work/help" || fail "notarytool wait doesn't know --timeout"
+done
+ok "the real notarytool knows what it is asked with"
+
 tests/signed/stand-in.sh "$work/Bazhen-0.0.1-arm64.dmg"
 dmg=$work/Bazhen-0.0.1-arm64.dmg
 sum=$(shasum -a 256 "$dmg" | cut -d ' ' -f 1)
@@ -145,7 +155,10 @@ ok "a no is shown with its reasons, but not the one with the name"
 
 anew
 echo yes >"$APPLE_SAYS"
-runs 0 "Signed, and checked by Apple"
+line_end="
+"
+runs 0 "Signed, and checked by Apple" CSC_KEY_PASSWORD="$password$line_end" APPLE_API_KEY_ID="ID-OF-THE-KEY$line_end"
+grep -q -e "--key-id ID-OF-THE-KEY --issuer ISSUER-OF-THE-KEY" "$APPLE_HEARD" || fail "the key's id came with the end of a line"
 grep -q "^The Mac's certificate ends on " "$work/summary" || fail "the summary doesn't say when it ends"
 tests/signed/look.sh "$folder/${dmg##*/}"
 ok "signed whole"

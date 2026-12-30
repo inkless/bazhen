@@ -82,8 +82,9 @@ for one in $SECRETS; do
   [ -n "$value" ] || missing="$missing $one"
 done
 [ -z "$missing" ] || stop "Not there:$missing. Nothing was signed, and Apple wasn't asked."
-certificate=$CSC_LINK password=$CSC_KEY_PASSWORD
-key=$APPLE_API_KEY_P8 key_id=$APPLE_API_KEY_ID issuer=$APPLE_API_ISSUER
+# Whoever pasted them may have pasted the end of a line too, which `$()` takes off.
+certificate=$CSC_LINK password=$(printf '%s' "$CSC_KEY_PASSWORD") key=$APPLE_API_KEY_P8
+key_id=$(printf '%s' "$APPLE_API_KEY_ID") issuer=$(printf '%s' "$APPLE_API_ISSUER")
 # No program that is started below gets them.
 unset value CSC_LINK CSC_KEY_PASSWORD APPLE_API_KEY_P8 APPLE_API_KEY_ID APPLE_API_ISSUER
 
