@@ -471,7 +471,7 @@ fn composes_each_shipped_prompt_byte_for_byte_as_it_is_recorded_here() {
         ),
         (
             "plain",
-            "4bed3b06454b1f0dba26387466398021337c09cfcc70731940988f50155f6e56",
+            "76369df45b3d107b6e5ad31e0f3150af8b089932a51a3b327eaa4cf8eeda29f8",
         ),
     ]
     .map(|(what, sha)| (what.to_owned(), sha.to_owned()));
