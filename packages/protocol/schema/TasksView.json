@@ -70,35 +70,38 @@
               "links": {
                 "items": {
                   "properties": {
-                    "label": {
-                      "anyOf": [
-                        {
-                          "properties": {
-                            "text": {
-                              "type": "string"
-                            },
-                            "tone": {
-                              "enum": [
-                                "neutral",
-                                "accent",
-                                "positive",
-                                "caution",
-                                "attention",
-                                "danger"
-                              ],
-                              "type": "string"
-                            }
+                    "labelCount": {
+                      "format": "uint64",
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "labels": {
+                      "items": {
+                        "properties": {
+                          "text": {
+                            "type": "string"
                           },
-                          "required": [
-                            "text",
-                            "tone"
-                          ],
-                          "type": "object"
+                          "tone": {
+                            "enum": [
+                              "neutral",
+                              "accent",
+                              "positive",
+                              "caution",
+                              "attention",
+                              "danger"
+                            ],
+                            "type": "string"
+                          }
                         },
-                        {
-                          "type": "null"
-                        }
-                      ]
+                        "required": [
+                          "text",
+                          "tone"
+                        ],
+                        "type": "object"
+                      },
+                      "maxItems": 3,
+                      "type": "array"
                     },
                     "name": {
                       "type": "string"
@@ -106,7 +109,8 @@
                   },
                   "required": [
                     "name",
-                    "label"
+                    "labels",
+                    "labelCount"
                   ],
                   "type": "object"
                 },
@@ -233,35 +237,38 @@
               "links": {
                 "items": {
                   "properties": {
-                    "label": {
-                      "anyOf": [
-                        {
-                          "properties": {
-                            "text": {
-                              "type": "string"
-                            },
-                            "tone": {
-                              "enum": [
-                                "neutral",
-                                "accent",
-                                "positive",
-                                "caution",
-                                "attention",
-                                "danger"
-                              ],
-                              "type": "string"
-                            }
+                    "labelCount": {
+                      "format": "uint64",
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "labels": {
+                      "items": {
+                        "properties": {
+                          "text": {
+                            "type": "string"
                           },
-                          "required": [
-                            "text",
-                            "tone"
-                          ],
-                          "type": "object"
+                          "tone": {
+                            "enum": [
+                              "neutral",
+                              "accent",
+                              "positive",
+                              "caution",
+                              "attention",
+                              "danger"
+                            ],
+                            "type": "string"
+                          }
                         },
-                        {
-                          "type": "null"
-                        }
-                      ]
+                        "required": [
+                          "text",
+                          "tone"
+                        ],
+                        "type": "object"
+                      },
+                      "maxItems": 3,
+                      "type": "array"
                     },
                     "name": {
                       "type": "string"
@@ -269,7 +276,8 @@
                   },
                   "required": [
                     "name",
-                    "label"
+                    "labels",
+                    "labelCount"
                   ],
                   "type": "object"
                 },
@@ -376,35 +384,38 @@
               "links": {
                 "items": {
                   "properties": {
-                    "label": {
-                      "anyOf": [
-                        {
-                          "properties": {
-                            "text": {
-                              "type": "string"
-                            },
-                            "tone": {
-                              "enum": [
-                                "neutral",
-                                "accent",
-                                "positive",
-                                "caution",
-                                "attention",
-                                "danger"
-                              ],
-                              "type": "string"
-                            }
+                    "labelCount": {
+                      "format": "uint64",
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "labels": {
+                      "items": {
+                        "properties": {
+                          "text": {
+                            "type": "string"
                           },
-                          "required": [
-                            "text",
-                            "tone"
-                          ],
-                          "type": "object"
+                          "tone": {
+                            "enum": [
+                              "neutral",
+                              "accent",
+                              "positive",
+                              "caution",
+                              "attention",
+                              "danger"
+                            ],
+                            "type": "string"
+                          }
                         },
-                        {
-                          "type": "null"
-                        }
-                      ]
+                        "required": [
+                          "text",
+                          "tone"
+                        ],
+                        "type": "object"
+                      },
+                      "maxItems": 3,
+                      "type": "array"
                     },
                     "name": {
                       "type": "string"
@@ -412,7 +423,8 @@
                   },
                   "required": [
                     "name",
-                    "label"
+                    "labels",
+                    "labelCount"
                   ],
                   "type": "object"
                 },
@@ -503,35 +515,38 @@
               "links": {
                 "items": {
                   "properties": {
-                    "label": {
-                      "anyOf": [
-                        {
-                          "properties": {
-                            "text": {
-                              "type": "string"
-                            },
-                            "tone": {
-                              "enum": [
-                                "neutral",
-                                "accent",
-                                "positive",
-                                "caution",
-                                "attention",
-                                "danger"
-                              ],
-                              "type": "string"
-                            }
+                    "labelCount": {
+                      "format": "uint64",
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "labels": {
+                      "items": {
+                        "properties": {
+                          "text": {
+                            "type": "string"
                           },
-                          "required": [
-                            "text",
-                            "tone"
-                          ],
-                          "type": "object"
+                          "tone": {
+                            "enum": [
+                              "neutral",
+                              "accent",
+                              "positive",
+                              "caution",
+                              "attention",
+                              "danger"
+                            ],
+                            "type": "string"
+                          }
                         },
-                        {
-                          "type": "null"
-                        }
-                      ]
+                        "required": [
+                          "text",
+                          "tone"
+                        ],
+                        "type": "object"
+                      },
+                      "maxItems": 3,
+                      "type": "array"
                     },
                     "name": {
                       "type": "string"
@@ -539,7 +554,8 @@
                   },
                   "required": [
                     "name",
-                    "label"
+                    "labels",
+                    "labelCount"
                   ],
                   "type": "object"
                 },

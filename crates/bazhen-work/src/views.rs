@@ -19,7 +19,7 @@ pub use asked_pages::{
     ASKED_DECISIONS_SHOWN, ASKED_PAGES, ASKED_PAGES_SHOWN, AskedDecisionRow, AskedPageRow,
     AskedPagesArgs, AskedPagesFields, AskedPagesLists, AskedPagesView,
 };
-pub use links::{LINKS_SHOWN, LinkChip, TaskLinkRow};
+pub use links::{LINK_LABELS_SHOWN, LINKS_SHOWN, LinkChip, TaskLinkRow};
 pub use prefix::{PREFIX, PrefixArgs, PrefixFields, PrefixLists, PrefixView};
 pub use projects::{
     PROJECTS, PROJECTS_SHOWN, ProjectRow, ProjectsArgs, ProjectsFields, ProjectsLists, ProjectsView,

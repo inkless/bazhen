@@ -441,7 +441,7 @@ export type LauncherName = z.infer<typeof LauncherName>;
 export const LauncherStarted = z.enum(["yes", "no", "changed"]);
 export type LauncherStarted = z.infer<typeof LauncherStarted>;
 
-export const LinkChip = z.object({ label: z.object({ text: z.string(), tone: z.enum(["neutral", "accent", "positive", "caution", "attention", "danger"]) }).nullable(), name: z.string() });
+export const LinkChip = z.object({ labelCount: z.number().int().min(0).max(9007199254740991), labels: z.array(z.object({ text: z.string(), tone: z.enum(["neutral", "accent", "positive", "caution", "attention", "danger"]) })).max(3), name: z.string() });
 export type LinkChip = z.infer<typeof LinkChip>;
 
 export const LinkTaskRequest = z.object({ address: z.string().min(1).max(1000), idempotencyKey: z.string().min(1).max(200), labels: z.array(z.object({ text: z.string().min(1).max(40), tone: z.enum(["neutral", "accent", "positive", "caution", "attention", "danger"]).optional() })).max(10).optional(), name: z.string().min(1).max(40).optional(), remove: z.boolean().optional() });

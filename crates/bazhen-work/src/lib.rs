@@ -85,13 +85,14 @@ pub use views::{
     AVAILABLE_SHOWN, AskedDecisionRow, AskedPageRow, AskedPagesArgs, AskedPagesFields,
     AskedPagesLists, AskedPagesView, AssignmentsArgs, AssignmentsFields, AssignmentsLists,
     AssignmentsView, AvailableTaskRow, BRIEF_MAX_BYTES, FIND_MAX_CHARS, FINISH_NOTE_MAX_BYTES,
-    FINISHED_SHOWN, FinishedTaskRow, HELD_SHOWN, HOLDERS_SHOWN, HeldTaskRow, LINKS_SHOWN, LinkChip,
-    ListedTask, NOTE_MAX_BYTES, OpenBelowRow, PREFIX, PROJECTS, PROJECTS_SHOWN, PUT_OFF_SHOWN,
-    PrefixArgs, PrefixFields, PrefixLists, PrefixView, ProjectRow, ProjectsArgs, ProjectsFields,
-    ProjectsLists, ProjectsView, SubtaskRow, TASK, TASK_ROWS_SHOWN, TASK_TITLE_MAX_BYTES, TASKS,
-    TASKS_PAGE, TITLE_MAX_BYTES, TaskArgs, TaskAssignmentRow, TaskCard, TaskHolder, TaskHolderRow,
-    TaskLinkRow, TaskList, TaskNoteRow, TaskPage, TaskPageFields, TaskPageLists, TaskPastRow,
-    TaskStands, TaskWait, TasksArgs, TasksFields, TasksLists, TasksView, WAITS_SHOWN,
+    FINISHED_SHOWN, FinishedTaskRow, HELD_SHOWN, HOLDERS_SHOWN, HeldTaskRow, LINK_LABELS_SHOWN,
+    LINKS_SHOWN, LinkChip, ListedTask, NOTE_MAX_BYTES, OpenBelowRow, PREFIX, PROJECTS,
+    PROJECTS_SHOWN, PUT_OFF_SHOWN, PrefixArgs, PrefixFields, PrefixLists, PrefixView, ProjectRow,
+    ProjectsArgs, ProjectsFields, ProjectsLists, ProjectsView, SubtaskRow, TASK, TASK_ROWS_SHOWN,
+    TASK_TITLE_MAX_BYTES, TASKS, TASKS_PAGE, TITLE_MAX_BYTES, TaskArgs, TaskAssignmentRow,
+    TaskCard, TaskHolder, TaskHolderRow, TaskLinkRow, TaskList, TaskNoteRow, TaskPage,
+    TaskPageFields, TaskPageLists, TaskPastRow, TaskStands, TaskWait, TasksArgs, TasksFields,
+    TasksLists, TasksView, WAITS_SHOWN,
 };
 pub use whole_notebook::Notebook;
 
