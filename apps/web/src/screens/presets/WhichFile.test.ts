@@ -23,20 +23,20 @@ function Screen({ name }: { readonly name: string }) {
 const said = () => document.querySelector(".starts-file")?.textContent;
 
 describe("the file that changes a text", () => {
-  it("goes by its name until the config folder is known, then by its place under the home folder", async () => {
+  it("is said once it is known whether the person has one, by its place under the home folder", async () => {
     const presets = Promise.withResolvers<unknown>();
     const page = mount(() => presets.promise, null);
-    page.render(createElement(Screen, { name: "AGENTS.md" }));
+    page.render(createElement(Screen, { name: "prompts/bazhen.md" }));
     await settle();
     const before = said();
     const rows = rowsBody([]);
     const body = { ...rows, fields: { ...rows.fields, home: "/home/ada" } };
-    act(() => page.fake.view(page.fake.subOf("work.projects"), body));
     presets.resolve(presetsAnswer([]));
     await settle();
+    act(() => page.fake.view(page.fake.subOf("work.projects"), body));
     expect([before, said()]).toEqual([
-      "This text is Bazhen's. A file of yours, AGENTS.md, takes its place.",
-      "This text is Bazhen's. A file of yours, ~/.config/bazhen/AGENTS.md, takes its place.",
+      undefined,
+      "This text is Bazhen's. A file of yours, ~/.config/bazhen/prompts/bazhen.md, takes its place.",
     ]);
   });
 

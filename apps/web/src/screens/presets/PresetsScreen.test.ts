@@ -106,6 +106,20 @@ describe("what agents start with", () => {
     ]);
   });
 
+  it("says nothing of whose a text is, or that there is none, while the presets can't be read", async () => {
+    const said = [];
+    for (const of of ["text", "own", "reminders"] as const) {
+      await open({ show: { of }, presets: refused() });
+      said.push(words(".starts-file"));
+      unmount();
+    }
+    expect(said).toEqual([
+      ["What you write in AGENTS.md is added after it. How to write one"],
+      ["More in the docs"],
+      [],
+    ]);
+  });
+
   it("shows a person's own words for all, says where to write them, or why they can't be used", async () => {
     const own = "Never push to a main branch.";
     await open({

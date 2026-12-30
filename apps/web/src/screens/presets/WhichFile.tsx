@@ -31,10 +31,17 @@ export function FilePath({ name }: { readonly name: string }) {
   return <code>{`${folder}${name}`}</code>;
 }
 
-/** Whether the person has a file `name`, and why it can't be used where it can't. */
-export function useOwnFile(name: string): { isThere: boolean; problem: string | undefined } {
+interface OwnFile {
+  /** Whether the person has it; undefined until that is known. */
+  readonly isThere: boolean | undefined;
+  /** Why it can't be used, where it can't. */
+  readonly problem: string | undefined;
+}
+
+/** What is known of the person's file `name`. */
+export function useOwnFile(name: string): OwnFile {
   const { read } = usePresets(false);
-  if (read.status !== "ready") return { isThere: false, problem: undefined };
+  if (read.status !== "ready") return { isThere: undefined, problem: undefined };
   const problem = read.problems.find(({ file }) => file === name)?.problem;
   return { isThere: problem !== undefined || read.files.includes(name), problem };
 }
@@ -47,12 +54,16 @@ interface WhichFileProps {
   readonly children?: ReactNode;
 }
 
-/** Whose the text below is, and the file that changes it. */
+/** Whose the text below is, and the file that changes it; without that until it is known. */
 export function WhichFile({ name, isOwn = false, children }: WhichFileProps) {
   const { isThere, problem } = useOwnFile(name);
+  const isTheirs = isOwn || isThere;
+  if (isTheirs === undefined) {
+    return children === undefined ? null : <p className="starts-file">{children}</p>;
+  }
   return (
     <p className="starts-file">
-      {isOwn || isThere ? (
+      {isTheirs ? (
         <>
           Your file: <FilePath name={name} />.
         </>

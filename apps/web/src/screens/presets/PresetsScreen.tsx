@@ -157,16 +157,16 @@ function OwnPage({ own }: { readonly own: string }) {
         What you tell every agent but a Plain one, after Bazhen&apos;s text and the preset. Agents
         already running aren&apos;t told.
       </Says>
-      {isThere ? (
-        <WhichFile name={name}>
-          {own === "" && "It says nothing. "}
-          <DocsLink page="presets.md">More in the docs</DocsLink>
-        </WhichFile>
-      ) : (
+      {isThere === false ? (
         <p className="starts-file">
           Nothing yet. Write it in <FilePath name={name} />, or ask an agent to.{" "}
           <DocsLink page="presets.md">More in the docs</DocsLink>
         </p>
+      ) : (
+        <WhichFile name={name}>
+          {isThere === true && own === "" && "It says nothing. "}
+          <DocsLink page="presets.md">More in the docs</DocsLink>
+        </WhichFile>
       )}
       {own !== "" && (
         <div className="starts-told starts-part">
