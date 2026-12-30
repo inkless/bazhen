@@ -1497,6 +1497,8 @@ fn roles_lists_each_role_then_each_file_skipped_then_each_noted() -> Res<()> {
             "presets": [worker, lead],
             "problems": [{ "file": "/r/x.md", "problem": "no prompt" }],
             "notices": [{ "file": "prompts/preset.md", "problem": "it leaves out {{prompt}}" }],
+            "folder": "/c",
+            "files": [],
         }),
     )?;
     let ran = s.bazhen(&["presets"])?;

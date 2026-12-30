@@ -37,7 +37,9 @@
           "file": "prompts/preset.md",
           "problem": "it leaves out {{prompt}}, which Bazhen's own fills in; it is used as written"
         }
-      ]
+      ],
+      "folder": "/home/me/.config/bazhen",
+      "files": ["AGENTS.md"]
     }
   },
   {
@@ -73,7 +75,9 @@
           "problem": "no prompt"
         }
       ],
-      "notices": []
+      "notices": [],
+      "folder": "/home/me/.config/bazhen",
+      "files": []
     }
   },
   {
@@ -109,7 +113,9 @@
           "problem": "no prompt"
         }
       ],
-      "notices": []
+      "notices": [],
+      "folder": "/home/me/.config/bazhen",
+      "files": []
     }
   },
   {
@@ -165,7 +171,9 @@
       ],
       "fieldFromANewerDaemon": {
         "any": [1]
-      }
+      },
+      "folder": "/home/me/.config/bazhen",
+      "files": ["AGENTS.md"]
     }
   },
   {
@@ -264,7 +272,9 @@
         }
       ],
       "problems": [],
-      "notices": []
+      "notices": [],
+      "folder": "/home/me/.config/bazhen",
+      "files": []
     }
   },
   {
@@ -290,7 +300,9 @@
         }
       ],
       "problems": [],
-      "notices": []
+      "notices": [],
+      "folder": "/home/me/.config/bazhen",
+      "files": []
     }
   }
 ]

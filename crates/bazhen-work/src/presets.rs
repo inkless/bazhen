@@ -83,15 +83,36 @@ pub(crate) fn prompt_of(now: &Snapshot, preset: Option<&Preset>) -> Prompt {
 /// answer.
 pub(crate) async fn presets(State(core): State<RouteCore>) -> Response {
     let config = crate::config::at(core.config());
-    match core.blocking(move || config.current()).await {
-        Ok(now) => axum::Json(PresetsResponse {
+    let folder = core.config().to_owned();
+    let read = move || {
+        let files = files_in(&folder);
+        (config.current(), folder.display().to_string(), files)
+    };
+    match core.blocking(read).await {
+        Ok((now, folder, files)) => axum::Json(PresetsResponse {
             presets: now.book().presets().to_vec(),
             problems: now.problems().to_vec(),
             notices: now.notices().to_vec(),
+            folder,
+            files,
         })
         .into_response(),
         Err(err) => internal(&err),
     }
+}
+
+/// The files beside presets that change what agents are told and that a page of the app shows.
+const FILES: [&str; 4] = [
+    "AGENTS.md",
+    "prompts/bazhen.md",
+    crate::reminders::NEARLY_FULL,
+    crate::reminders::SHORTENED,
+];
+
+/// Those of [`FILES`] that are in the config folder.
+fn files_in(folder: &Path) -> Vec<String> {
+    let there = |file: &&str| folder.join(file).symlink_metadata().is_ok();
+    FILES.into_iter().filter(there).map(str::to_owned).collect()
 }
 
 /// `GET /v1/presets/texts`: what an agent started now would be told, read as a launch reads it.

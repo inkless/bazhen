@@ -2,6 +2,15 @@
   "$id": "PresetsResponse",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
+    "files": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "folder": {
+      "type": "string"
+    },
     "notices": {
       "items": {
         "properties": {
@@ -105,7 +114,9 @@
   "required": [
     "presets",
     "problems",
-    "notices"
+    "notices",
+    "folder",
+    "files"
   ],
   "type": "object"
 }

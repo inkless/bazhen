@@ -376,6 +376,25 @@ fn answers_the_roles_in_force_with_a_role_the_config_folder_adds() {
 }
 
 #[test]
+fn names_the_config_folder_and_the_user_s_files_in_it_that_change_what_agents_are_told() {
+    let f = fixture();
+    let answered = || {
+        let (status, body) = send(&f, &router(&f, true), "GET", "/v1/presets", None);
+        assert_eq!(status, 200, "{body}");
+        assert_eq!(body["folder"], f.config().display().to_string());
+        body["files"].clone()
+    };
+    let before = answered();
+    for file in ["reminders/shortened.md", "prompts/preset.md", "AGENTS.md"] {
+        super::texts::write(&f.config().join(file), "{{");
+    }
+    assert_eq!(
+        [before, answered()],
+        [json!([]), json!(["AGENTS.md", "reminders/shortened.md"])]
+    );
+}
+
+#[test]
 fn launches_an_agent_in_a_role_told_the_fleet_then_the_role_and_labelled_with_it() {
     let f = fixture();
     f.preset_file("tester", "---\ntitle: Tester\n---\nTest it.\n");
