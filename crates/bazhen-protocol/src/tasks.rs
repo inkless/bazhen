@@ -669,6 +669,15 @@ pub struct EscalateRequest {
     /// colon, and `(recommended)` at the end of the one the agent recommends.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub options: Vec<String>,
+    /// The whole path of a page of the notebook whose decisions the human is asked to answer, in
+    /// place of `options`.
+    #[serde(
+        default,
+        deserialize_with = "crate::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "String", extend("x-bazhen-check" = "wellFormed")))]
+    pub page: Option<String>,
 }
 
 /// A summary is what an agent asks: it shows only how long it is.
@@ -678,6 +687,7 @@ impl std::fmt::Debug for EscalateRequest {
             .field("idempotency_key", &self.idempotency_key)
             .field("summary", &self.summary.len())
             .field("options", &self.options.len())
+            .field("page", &self.page.is_some())
             .finish()
     }
 }

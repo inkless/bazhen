@@ -10,12 +10,15 @@ export interface PageAnswer {
   readonly shown: string;
 }
 
-/** An answer that was sent, its words no further than `MOST_SENT`, and what it was sent to. */
+/**
+ * An answer that was sent, its words no further than `MOST_SENT`, and what it was sent to. Of one sent
+ * from elsewhere it isn't known what it was, nor to whom it went, nor when.
+ */
 export interface SentAnswer extends PageAnswer {
   /** The agent's label. */
-  readonly to: string;
+  readonly to: string | null;
   /** When, in milliseconds. */
-  readonly at: number;
+  readonly at: number | null;
 }
 
 /** The answers to one page's decisions, each by its question. */
@@ -32,6 +35,9 @@ export interface Sending extends PageAnswer {
   readonly question: string;
 }
 
+/** A decision that was answered, by what stood for it then. */
+export type Answered = { readonly question: string; readonly shown: string };
+
 /** The answers to pages' decisions, by a page's path in the notebook. */
 export interface PageAnswersStore {
   readonly of: (page: string) => PageAnswers;
@@ -39,6 +45,8 @@ export interface PageAnswersStore {
   readonly give: (page: string, question: string, over: Partial<PageAnswer>) => void;
   /** `answers` were sent to the agent labelled `to`: what was changed since stays. */
   readonly land: (page: string, answers: readonly Sending[], to: string, at: number) => void;
+  /** Each of `answered` was, from elsewhere: that is known from then on. */
+  readonly note: (page: string, answered: readonly Answered[]) => void;
   /** Whether the page's, if any, are stored. */
   readonly isKept: (page: string) => boolean;
   readonly watch: (wake: () => void) => () => void;
@@ -58,7 +66,9 @@ const isAnswer = (value: unknown): value is PageAnswer =>
   (part(value, "pick") === null || isText(part(value, "pick"))) &&
   ["words", "shown"].every((name) => isText(part(value, name)));
 const isSent = (value: unknown): value is SentAnswer =>
-  isAnswer(value) && isText(part(value, "to")) && Number.isFinite(part(value, "at"));
+  isAnswer(value) &&
+  (part(value, "to") === null || isText(part(value, "to"))) &&
+  (part(value, "at") === null || Number.isFinite(part(value, "at")));
 
 /** The pairs of `value` whose first is a text and whose second `is` what it should be. */
 function pairsOf<T>(value: unknown, is: (one: unknown) => one is T): ReadonlyMap<string, T> {
@@ -108,6 +118,12 @@ export function createPageAnswers(
     events,
     client,
   );
+  /** Drops what was sent long ago, but nothing of `page`, which was changed just now. */
+  const trim = (page: string) => {
+    const sentOnly = kept.ids().filter((one) => one !== page && kept.of(one).given.size === 0);
+    const over = Math.max(0, kept.ids().length - MOST_PAGES);
+    for (const old of sentOnly.slice(0, over)) kept.change(old, () => NO_ANSWERS);
+  };
   return {
     of: kept.of,
     give: (page, question, over) =>
@@ -131,9 +147,17 @@ export function createPageAnswers(
         }
         return { given, sent };
       });
-      const sentOnly = kept.ids().filter((one) => kept.of(one).given.size === 0);
-      const over = Math.max(0, kept.ids().length - MOST_PAGES);
-      for (const old of sentOnly.slice(0, over)) kept.change(old, () => NO_ANSWERS);
+      trim(page);
+    },
+    note: (page, answered) => {
+      kept.change(page, ({ given, sent }) => {
+        const next = new Map(sent);
+        for (const { question, shown } of answered) {
+          next.set(question, { ...NO_ANSWER, shown, to: null, at: null });
+        }
+        return { given, sent: next };
+      });
+      trim(page);
     },
     isKept: kept.isKept,
     watch: kept.watch,

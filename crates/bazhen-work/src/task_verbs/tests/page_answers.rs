@@ -15,7 +15,7 @@ const HTML: &str = "<!doctype html><title>T</title>\
     <h2 data-decision='Go?'>Go</h2><p data-option='Yes: now (recommended)'>y<p data-option=No>n\
     <h2 data-decision='When?'>When</h2><p data-option=Soon>s<p data-option=Late>l";
 
-fn write(f: &Fixture, path: &str, text: &str) {
+pub(super) fn write(f: &Fixture, path: &str, text: &str) {
     let file = notebook(f).join(path);
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
     std::fs::write(file, text).unwrap();

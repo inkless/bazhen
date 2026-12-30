@@ -1377,6 +1377,31 @@ fn escalate_sends_each_answer_offered_as_it_was_written() -> Res<()> {
 }
 
 #[test]
+fn escalate_sends_where_the_page_really_is() -> Res<()> {
+    let s = Scene::new()?;
+    s.daemon.answer::<tasks::EscalateResponse>(
+        "POST /v1/escalations",
+        json!({ "attentionId": "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d" }),
+    )?;
+    let kept = s.dir.join("kept");
+    std::fs::create_dir(&kept)?;
+    std::fs::write(kept.join("list.html"), "")?;
+    std::os::unix::fs::symlink(&kept, s.dir.join("link"))?;
+    let dir = s.dir.canonicalize()?;
+    let gone = std::path::absolute(s.dir.join("gone.html"))?;
+    for page in ["link/list.html", "gone.html"] {
+        s.bazhen_with(&["inbox", "escalate", "Which?", "--page", page], AS_AGENT)?;
+    }
+    let first = s.daemon.body("POST /v1/escalations", 0)?;
+    let second = s.daemon.body("POST /v1/escalations", 1)?;
+    assert_eq!(
+        [&first["page"], &second["page"]],
+        [&json!(dir.join("kept/list.html")), &json!(gone)]
+    );
+    Ok(())
+}
+
+#[test]
 fn withdraw_takes_back_the_question_named() -> Res<()> {
     let s = Scene::new()?;
     let attn = "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d";

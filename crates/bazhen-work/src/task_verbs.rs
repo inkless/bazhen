@@ -49,7 +49,11 @@ use crate::telling::{Tell, tell};
 
 /// The layer's routes, each open to agents as well as the human where [`AGENT_OPEN`] lists it.
 pub(crate) fn routes(core: RouteCore) -> Routes {
-    notebook_routes(&core)
+    let asking = Asking {
+        core: core.clone(),
+        pages: Arc::default(),
+    };
+    notebook_routes(&core, asking.clone())
         .both(
             "/tasks",
             post(crate::tasks::create_task)
@@ -82,7 +86,7 @@ pub(crate) fn routes(core: RouteCore) -> Routes {
             "/spending",
             get(crate::spending::spending).with_state(core.clone()),
         )
-        .both("/escalations", post(escalate).with_state(core.clone()))
+        .both("/escalations", post(escalate).with_state(asking))
         .both(
             "/escalations/{id}/withdraw",
             post(withdraw).with_state(core.clone()),
@@ -130,11 +134,7 @@ pub(crate) fn routes(core: RouteCore) -> Routes {
 }
 
 /// The routes of the notebook's files, and of what its pages ask.
-fn notebook_routes(core: &RouteCore) -> Routes {
-    let asking = Asking {
-        core: core.clone(),
-        pages: Arc::default(),
-    };
+fn notebook_routes(core: &RouteCore, asking: Asking) -> Routes {
     Routes::default()
         .both(
             "/notebook",

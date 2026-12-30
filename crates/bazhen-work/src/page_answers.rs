@@ -11,12 +11,13 @@ use axum::extract::State;
 use axum::response::Response;
 use bazhen_core::task::{Refusal, TaskRefused};
 use bazhen_daemon::files::below;
-use bazhen_daemon::layer::{Caller, LayerTx, Undelivered, length};
+use bazhen_daemon::layer::{Caller, Folders, LayerTx, Undelivered, length};
 use bazhen_protocol::edge::{EdgeCheck, KEY_RULE, Refused, edge, is_key, message_body};
 use bazhen_protocol::ids::{AgentId, MessageId};
 use bazhen_protocol::text::{MESSAGE_BODY_MAX_CHARS, literal, quote_note};
 use serde::{Deserialize, Serialize};
 
+use crate::asked_pages::{Counted, about};
 use crate::notebook_file::here;
 use crate::notebook_opened::NOTEBOOK_ADDRESS_MAX_CHARS;
 use crate::page_decisions::{Asking, Asks, DECISIONS_MAX, PageDecision};
@@ -171,6 +172,7 @@ async fn sent(
     }
     let req = edge::<AnswerPageRequest>(body).map_err(|refused| Undelivered::invalid(refused.0))?;
     let page = asks(&asking, &req.address).await?;
+    let folders = asking.core.folders();
     asking
         .core
         .acting_for(caller)
@@ -182,49 +184,82 @@ async fn sent(
                 open: &req.open,
             })?;
             once_in(tx, &req.idempotency_key, &kept, || {
-                record(tx, &req, page.as_ref())
+                record(tx, &folders, &req, page.as_ref())
             })
         })
         .await?
 }
 
-/// Where the page at `address` is now, below the notebook, and what it asks; none where it is gone.
-async fn asks(asking: &Asking, address: &str) -> Result<Option<(PathBuf, Arc<Asks>)>, Granting> {
+/// A page as it is now.
+struct Page {
+    /// Where it is below the notebook.
+    path: PathBuf,
+    address: String,
+    asks: Arc<Asks>,
+}
+
+/// The page at `address`, or where its task's folder is now; none where it is gone.
+async fn asks(asking: &Asking, address: &str) -> Result<Option<Page>, Granting> {
     let Some(asked) = below(address) else {
         return Ok(None);
     };
     let Asking { core, pages } = asking.clone();
     let (folders, on) = (core.folders(), core.folders());
     let found = core.read(move |gated| Ok(here(gated, &on, &asked)));
-    let Some((path, _)) = found.await??? else {
+    let Some((path, address)) = found.await??? else {
         return Ok(None);
     };
     let read = move || match pages.asks(&folders, &path) {
-        Ok(asks) => Ok(Some((path, asks))),
+        Ok(asks) => Ok(Some(Page {
+            path,
+            address,
+            asks,
+        })),
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(err) => Err(Granting::Internal(err.to_string())),
     };
     core.blocking(read).await?
 }
 
-/// Sends `req`'s answers to what `page` asks, if it asks what the human was shown.
+/// Sends `req`'s answers to what `page` asks, if it asks what the human was shown, and counts them for
+/// each question open about it. The first its receiver asked is what the message answers.
 fn record(
     tx: &LayerTx<'_>,
+    folders: &Folders,
     req: &AnswerPageRequest,
-    page: Option<&(PathBuf, Arc<Asks>)>,
+    page: Option<&Page>,
 ) -> Result<AnswerPageResponse, Granting> {
-    let Some((path, asks)) = page else {
+    let Some(Page {
+        path,
+        address,
+        asks,
+    }) = page
+    else {
         return Err(refused(
             Refusal::Conflict,
             "the page isn't there any more, so nothing was sent",
         ));
     };
-    let Said { text, words } = worded(path, asks, req).map_err(|unsent| match unsent {
+    let answered: Vec<_> = req.answers.iter().map(|it| it.shown.as_str()).collect();
+    let counted: Vec<_> = (about(tx, folders, address)?.into_iter())
+        .map(|asked| Counted::of(asked, (address, asks), &answered, Some(&req.agent_id)))
+        .collect();
+    let its: Vec<_> = (counted.iter())
+        .filter(|it| it.asked.agent == req.agent_id)
+        .collect();
+    let Said { text, words } = worded(path, asks, req, &its).map_err(|unsent| match unsent {
         Unsent::Changed => refused(Refusal::Conflict, CHANGED),
         Unsent::NoSuchPick => Undelivered::invalid(NO_PICK.to_owned()).into(),
         Unsent::TooLong => Undelivered::invalid(TOO_LONG.to_owned()).into(),
     })?;
-    let sent = tx.send(&req.agent_id, &req.idempotency_key, &words, &text)?;
+    let (to, key) = (&req.agent_id, &req.idempotency_key);
+    let sent = match its.first() {
+        Some(own) => tx.send_answering(&own.asked.id, key, &words, &text)?,
+        None => tx.send(to, key, &words, &text)?,
+    };
+    for one in counted {
+        one.record(tx)?;
+    }
     Ok(AnswerPageResponse {
         message_id: sent.message_id,
     })
@@ -266,8 +301,14 @@ impl std::fmt::Debug for Said {
 /// `req`'s answers to what the page at `path` asks, in the page's order: each under its question, and
 /// what is still open apart from them. It says whose words are whose: the page's are in quotes, on one
 /// line after a number or beside what was picked, and each line of the human's own but the first is
-/// set in, so neither can pass for the other's.
-fn worded(path: &Path, asks: &Asks, req: &AnswerPageRequest) -> Result<Said, Unsent> {
+/// set in, so neither can pass for the other's. `its` are the receiver's own questions about the page,
+/// with this counted: what one of them has an answer to isn't open for it.
+fn worded(
+    path: &Path,
+    asks: &Asks,
+    req: &AnswerPageRequest,
+    its: &[&Counted],
+) -> Result<Said, Unsent> {
     let find = |shown: &String| {
         let mut decisions = asks.decisions.iter();
         decisions
@@ -298,12 +339,27 @@ fn worded(path: &Path, asks: &Asks, req: &AnswerPageRequest) -> Result<Said, Uns
     said.sort_by_key(|(number, ..)| *number);
     let open: Result<Vec<_>, _> = req.open.iter().map(find).collect();
     let mut open = open?;
+    open.retain(|decision| !its.iter().any(|own| own.has_answer(&decision.shown)));
     open.sort_by_key(|decision| decision.number);
     let (answers, words): (Vec<_>, Vec<_>) = (said.into_iter())
         .map(|(_, lines, words)| (lines, words))
         .unzip();
+    let stands = |own: &&Counted| {
+        let stands = if own.is_answered {
+            "is closed now"
+        } else {
+            "stays open for the rest"
+        };
+        format!("{}, which {stands}", own.asked.id)
+    };
+    let each: Vec<_> = its.iter().map(stands).collect();
+    let its = match each.len() {
+        0 => String::new(),
+        1 => format!(", for your question {}", each.concat()),
+        _ => format!(", for your questions {}", each.join(", and ")),
+    };
     let mut text = format!(
-        "The human answered decisions on the page {}. Each numbered line is the page's question; \
+        "The human answered decisions on the page {}{its}. Each numbered line is the page's question; \
          below it is what the human picked or wrote, each further line of theirs set in:\n{}",
         literal(&path.to_string_lossy()),
         quote_note(&answers.join("\n\n"))

@@ -66,6 +66,7 @@ async function drawn({
   let props: AnswersProps = {
     place: "tasks/LK-214/decide.html",
     asks,
+    readAt: 1,
     of: OF,
     stands: beside,
     width: null,
@@ -107,6 +108,16 @@ function leave() {
   element.append(under);
   root = createRoot(under);
 }
+
+/** The question of the agent `n` about the page, with the decisions `answered`, by their numbers. */
+const askedBy = (n: number, ...answered: string[]) => ({
+  attentionId: wireId("attn", n),
+  agentId: wireId("agent", n),
+  answered: answered.map((one) => one.repeat(64)),
+});
+/** What is said of the questions in Needs you. */
+const told = () =>
+  [...element.querySelectorAll(".answers-foot .answers-said")].map((one) => one.textContent);
 
 /** What `asks` is once decision 1 is what `over` has it, which another hash stands for. */
 const changed = (over: Partial<PageDecisions["decisions"][number]>): PageDecisions => {
@@ -317,6 +328,82 @@ describe("Answers", () => {
     await press("Review and send");
     expect(named("Send to")?.disabled).toBe(true);
     await vi.waitFor(() => expect(named("Send to")?.disabled).toBe(false), { timeout: 3000 });
+  });
+
+  it("goes to the agent that asked, and says that its question closes with the last answer", async () => {
+    const { draw, onOther } = await drawn({ on: [1, 2] });
+    await draw({ asks: { ...asks, asked: [askedBy(2, "1", "2")] } });
+    expect([count(), sendButton()?.textContent]).toEqual([
+      "2 of 3 answered",
+      "Send to agent @LK-lead",
+    ]);
+    expect(lines()).toEqual(["Answered", "Not answered"]);
+    await press("Who hears");
+    await pick("Nobody");
+    expect(told()).toEqual(["This closes agent @LK-lead's question in Needs you."]);
+    await act(async () => sendButton()?.click());
+    expect(onOther).toHaveBeenCalledOnce();
+  });
+
+  it("says which question stays open, and which agent is told that others got the answers", async () => {
+    const { draw } = await drawn({ on: [1] });
+    await draw({ asks: { ...asks, asked: [askedBy(1), askedBy(2, "2", "3")] } });
+    expect(told()).toEqual([]);
+    await pick("After a day");
+    expect(told()).toEqual([
+      "agent @LK-214's question stays in Needs you until the rest is answered.",
+      "This closes agent @LK-lead's question in Needs you, and tells it that you answered.",
+    ]);
+  });
+
+  it("says that nothing is left to answer of a question whose open decisions are gone", async () => {
+    const { draw } = await drawn();
+    await draw({ asks: { ...asks, asked: [askedBy(1, "1", "2", "3")] }, hand: null });
+    expect(element.textContent).toContain("Nothing is left to answer here.");
+    expect(named("Send to")).toBeUndefined();
+  });
+
+  it("doesn't say so while what was sent isn't counted yet", async () => {
+    const { draw } = await drawn({ on: [1] });
+    await draw({
+      asks: { ...asks, asked: [askedBy(1, "1", "2")] },
+      hand: { number: 3, goes: false },
+    });
+    await pick("Nobody");
+    await press("Send to");
+    expect([count(), element.textContent.includes("Nothing is left")]).toEqual([
+      "All answered",
+      false,
+    ]);
+  });
+
+  it("keeps in mind what was answered elsewhere once the question about the page is closed", async () => {
+    const { draw } = await drawn({ on: [1] });
+    await draw({
+      asks: { ...asks, asked: [askedBy(1, "1", "2")] },
+      hand: { number: 3, goes: false },
+    });
+    await pick("Nobody");
+    await press("Send to");
+    await draw({ asks });
+    expect([count(), lines()]).toEqual(["All answered", ["Answered", "Answered", "Nobody · sent"]]);
+    await draw({ asks: { ...asks, asked: [askedBy(2)] }, readAt: Date.now() + 1000 });
+    expect(count()).toBe("0 of 3 answered");
+  });
+
+  it("sends the same once more where no reply came, though less is open by then", async () => {
+    const reply = vi.fn<() => unknown>(() => ({ messageId: wireId("msg", 1) }));
+    reply.mockImplementationOnce(() => {
+      throw new Error("cut off");
+    });
+    const { draw, sent } = await drawn({ reply });
+    await pick("After a day");
+    await press("Send to");
+    await draw({ asks: { ...asks, asked: [askedBy(1, "1", "2")] } });
+    await press("Send to");
+    const [first, second] = sent();
+    expect(second).toEqual(first);
+    expect([sent().length, count()]).toEqual([2, "2 of 3 answered"]);
   });
 
   it("names what is wrong with what the page asks", async () => {

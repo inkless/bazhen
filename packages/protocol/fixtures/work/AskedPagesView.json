@@ -1,0 +1,185 @@
+[
+  {
+    "name": "nothing asked about a page",
+    "parsed": {
+      "fields": {},
+      "lists": {
+        "pages": []
+      }
+    },
+    "wire": {
+      "fields": {},
+      "lists": {
+        "pages": []
+      }
+    }
+  },
+  {
+    "name": "nothing asked about a page, with a field no version defines in each of its objects",
+    "parsed": {
+      "fields": {},
+      "lists": {
+        "pages": []
+      }
+    },
+    "wire": {
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      },
+      "fields": {
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "lists": {
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        },
+        "pages": []
+      }
+    }
+  },
+  {
+    "name": "example 1",
+    "parsed": {
+      "fields": {},
+      "lists": {
+        "pages": [
+          {
+            "address": "projects/larkspur/tasks/LK-214/plan.html",
+            "answeredCount": 1,
+            "decisionCount": 2,
+            "decisions": [
+              {
+                "isAnswered": true,
+                "number": 1,
+                "question": "Where does the list stand?"
+              },
+              {
+                "isAnswered": false,
+                "number": 2,
+                "question": "When?"
+              }
+            ],
+            "id": "attn_01a2b3c4d5e67f8091a2b3c4d5e6f708"
+          }
+        ]
+      }
+    },
+    "wire": {
+      "fields": {},
+      "lists": {
+        "pages": [
+          {
+            "address": "projects/larkspur/tasks/LK-214/plan.html",
+            "answeredCount": 1,
+            "decisionCount": 2,
+            "decisions": [
+              {
+                "isAnswered": true,
+                "number": 1,
+                "question": "Where does the list stand?"
+              },
+              {
+                "isAnswered": false,
+                "number": 2,
+                "question": "When?"
+              }
+            ],
+            "id": "attn_01a2b3c4d5e67f8091a2b3c4d5e6f708"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "parsed": {
+      "fields": {},
+      "lists": {
+        "pages": [
+          {
+            "address": "projects/larkspur/tasks/LK-214/plan.html",
+            "answeredCount": 1,
+            "decisionCount": 2,
+            "decisions": [
+              {
+                "isAnswered": true,
+                "number": 1,
+                "question": "Where does the list stand?"
+              },
+              {
+                "isAnswered": false,
+                "number": 2,
+                "question": "When?"
+              }
+            ],
+            "id": "attn_01a2b3c4d5e67f8091a2b3c4d5e6f708"
+          }
+        ]
+      }
+    },
+    "wire": {
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      },
+      "fields": {
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "lists": {
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        },
+        "pages": [
+          {
+            "address": "projects/larkspur/tasks/LK-214/plan.html",
+            "answeredCount": 1,
+            "decisionCount": 2,
+            "decisions": [
+              {
+                "fieldFromANewerDaemon": {
+                  "any": [
+                    1
+                  ]
+                },
+                "isAnswered": true,
+                "number": 1,
+                "question": "Where does the list stand?"
+              },
+              {
+                "fieldFromANewerDaemon": {
+                  "any": [
+                    1
+                  ]
+                },
+                "isAnswered": false,
+                "number": 2,
+                "question": "When?"
+              }
+            ],
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            },
+            "id": "attn_01a2b3c4d5e67f8091a2b3c4d5e6f708"
+          }
+        ]
+      }
+    }
+  }
+]

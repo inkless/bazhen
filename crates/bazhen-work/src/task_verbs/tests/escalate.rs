@@ -7,6 +7,7 @@ use bazhen_protocol::mail::AttentionKind;
 
 use super::routes::{router, send};
 use super::*;
+use crate::page_decisions::Asking;
 use crate::task_verbs::escalate::withdraw;
 
 /// Asks, as `caller`, that `summary` be put in the human's inbox.
@@ -20,9 +21,12 @@ pub(super) fn escalate_as(
 }
 
 /// Sends `body` as `caller`'s escalation.
-fn offer_as(f: &Fixture, by: Option<&AgentId>, body: &Value) -> (u16, Value) {
+pub(super) fn offer_as(f: &Fixture, by: Option<&AgentId>, body: &Value) -> (u16, Value) {
     let response = f.runtime.block_on(escalate(
-        State(f.core.clone()),
+        State(Asking {
+            core: f.core.clone(),
+            pages: Arc::default(),
+        }),
         Extension(caller(by.cloned())),
         Bytes::from(body.to_string()),
     ));
@@ -133,7 +137,7 @@ fn puts_every_question_an_agent_asks_in_the_inbox_however_many_wait() {
 }
 
 /// Has `caller` take question `id` back, under `key`.
-fn withdraw_as(f: &Fixture, by: Option<&AgentId>, key: &str, id: &str) -> (u16, Value) {
+pub(super) fn withdraw_as(f: &Fixture, by: Option<&AgentId>, key: &str, id: &str) -> (u16, Value) {
     let response = f.runtime.block_on(withdraw(
         State(f.core.clone()),
         Extension(caller(by.cloned())),

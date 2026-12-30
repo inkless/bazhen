@@ -4,6 +4,7 @@
 
 mod agent_end;
 mod agent_files;
+mod asked_pages;
 mod attention;
 #[cfg(test)]
 mod commute;
@@ -55,7 +56,7 @@ pub use notebook_opened::{
 };
 pub use notes_folder::{AgentNotesFolder, SetAgentNotesFolderRequest};
 pub use page_answers::{AnswerPageRequest, AnswerPageResponse, PageAnswer};
-pub use page_decisions::{PageDecision, PageDecisions, PageMistake, PageOption};
+pub use page_decisions::{PageDecision, PageDecisions, PageMistake, PageOption, PageQuestion};
 pub use projects::{
     ChangeProjectFolderRequest, ChooseProjectPrefixRequest, CreateProjectRequest,
     ForgetProjectRequest, MoveProjectRequest, PROJECT_FOLDER_MAX_BYTES, PROJECT_NAME_MAX_CHARS,
@@ -77,16 +78,17 @@ pub use task_verbs::reopen::{ReopenTaskRequest, ReopenTaskResponse};
 pub use task_verbs::set::{SetTaskRequest, WAITS_ON_MAX};
 pub use task_verbs::start::StartTaskRequest;
 pub use views::{
-    ASSIGNMENTS, ASSIGNMENTS_SHOWN, AVAILABLE_SHOWN, AssignmentsArgs, AssignmentsFields,
-    AssignmentsLists, AssignmentsView, AvailableTaskRow, BRIEF_MAX_BYTES, FIND_MAX_CHARS,
-    FINISH_NOTE_MAX_BYTES, FINISHED_SHOWN, FinishedTaskRow, HELD_SHOWN, HOLDERS_SHOWN, HeldTaskRow,
-    LINKS_SHOWN, LinkChip, ListedTask, NOTE_MAX_BYTES, OpenBelowRow, PREFIX, PROJECTS,
-    PROJECTS_SHOWN, PUT_OFF_SHOWN, PrefixArgs, PrefixFields, PrefixLists, PrefixView, ProjectRow,
-    ProjectsArgs, ProjectsFields, ProjectsLists, ProjectsView, SubtaskRow, TASK, TASK_ROWS_SHOWN,
-    TASK_TITLE_MAX_BYTES, TASKS, TASKS_PAGE, TITLE_MAX_BYTES, TaskArgs, TaskAssignmentRow,
-    TaskCard, TaskHolder, TaskHolderRow, TaskLinkRow, TaskList, TaskNoteRow, TaskPage,
-    TaskPageFields, TaskPageLists, TaskPastRow, TaskStands, TaskWait, TasksArgs, TasksFields,
-    TasksLists, TasksView, WAITS_SHOWN,
+    ASKED_DECISIONS_SHOWN, ASKED_PAGES, ASKED_PAGES_SHOWN, ASSIGNMENTS, ASSIGNMENTS_SHOWN,
+    AVAILABLE_SHOWN, AskedDecisionRow, AskedPageRow, AskedPagesArgs, AskedPagesFields,
+    AskedPagesLists, AskedPagesView, AssignmentsArgs, AssignmentsFields, AssignmentsLists,
+    AssignmentsView, AvailableTaskRow, BRIEF_MAX_BYTES, FIND_MAX_CHARS, FINISH_NOTE_MAX_BYTES,
+    FINISHED_SHOWN, FinishedTaskRow, HELD_SHOWN, HOLDERS_SHOWN, HeldTaskRow, LINKS_SHOWN, LinkChip,
+    ListedTask, NOTE_MAX_BYTES, OpenBelowRow, PREFIX, PROJECTS, PROJECTS_SHOWN, PUT_OFF_SHOWN,
+    PrefixArgs, PrefixFields, PrefixLists, PrefixView, ProjectRow, ProjectsArgs, ProjectsFields,
+    ProjectsLists, ProjectsView, SubtaskRow, TASK, TASK_ROWS_SHOWN, TASK_TITLE_MAX_BYTES, TASKS,
+    TASKS_PAGE, TITLE_MAX_BYTES, TaskArgs, TaskAssignmentRow, TaskCard, TaskHolder, TaskHolderRow,
+    TaskLinkRow, TaskList, TaskNoteRow, TaskPage, TaskPageFields, TaskPageLists, TaskPastRow,
+    TaskStands, TaskWait, TasksArgs, TasksFields, TasksLists, TasksView, WAITS_SHOWN,
 };
 pub use whole_notebook::Notebook;
 

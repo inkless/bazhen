@@ -7,6 +7,7 @@ use bazhen_protocol::short_ids::ShortId;
 use rusqlite::OptionalExtension;
 use serde::{Deserialize, Serialize};
 
+mod asked_pages;
 mod links;
 mod prefix;
 mod projects;
@@ -14,6 +15,10 @@ mod task;
 mod task_list;
 mod tasks;
 
+pub use asked_pages::{
+    ASKED_DECISIONS_SHOWN, ASKED_PAGES, ASKED_PAGES_SHOWN, AskedDecisionRow, AskedPageRow,
+    AskedPagesArgs, AskedPagesFields, AskedPagesLists, AskedPagesView,
+};
 pub use links::{LINKS_SHOWN, LinkChip, TaskLinkRow};
 pub use prefix::{PREFIX, PrefixArgs, PrefixFields, PrefixLists, PrefixView};
 pub use projects::{
@@ -53,6 +58,7 @@ pub(crate) const VIEWS: &[LayerView] = &[
     tasks::VIEW,
     projects::VIEW,
     prefix::VIEW,
+    asked_pages::VIEW,
 ];
 
 /// The `work.assignments` view's args.

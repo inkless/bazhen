@@ -25,6 +25,7 @@ export function DecisionLine({ decision, answers, onOpen }: LineProps) {
   const said = answerTo(decision, answers);
   const isSent = wasSent(decision, answers) && !answers.given.has(question);
   const words = said?.words.trim() ?? "";
+  const isKnown = !isSent || answers.sent.get(question)?.to !== null;
   return (
     <button type="button" className="answers-line" onClick={onOpen}>
       <Badge number={number} isDone={said !== undefined} />
@@ -32,6 +33,8 @@ export function DecisionLine({ decision, answers, onOpen }: LineProps) {
         <span className="answers-line-question">{question}</span>
         {said === undefined ? (
           <span>Not answered</span>
+        ) : !isKnown ? (
+          <strong>Answered</strong>
         ) : (
           <span>
             <strong>{said.pick ?? "In your words"}</strong>
@@ -189,13 +192,18 @@ function Answering({ decision, answer, isDisabled, onGive, onDone }: AnsweringPr
 const CLOCK: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
 
 /** What the person said, as this browser keeps it, then whom it went to and when. */
-const Sent = ({ sent: { pick, words, to, at } }: { sent: SentAnswer }) => (
-  <>
-    <p className="answers-told">
-      {pick !== null && <strong>{pick}</strong>} {words}
-    </p>
-    <p className="answers-said">
-      Sent to <AgentLabel label={to} />, {new Intl.DateTimeFormat(undefined, CLOCK).format(at)}
-    </p>
-  </>
-);
+function Sent({ sent: { pick, words, to, at } }: { sent: SentAnswer }) {
+  if (to === null || at === null) {
+    return <p className="answers-said">Answered. This browser doesn't know what was said.</p>;
+  }
+  return (
+    <>
+      <p className="answers-told">
+        {pick !== null && <strong>{pick}</strong>} {words}
+      </p>
+      <p className="answers-said">
+        Sent to <AgentLabel label={to} />, {new Intl.DateTimeFormat(undefined, CLOCK).format(at)}
+      </p>
+    </>
+  );
+}

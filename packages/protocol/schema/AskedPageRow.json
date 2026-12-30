@@ -1,0 +1,59 @@
+{
+  "$id": "AskedPageRow",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "address": {
+      "type": "string"
+    },
+    "answeredCount": {
+      "format": "uint64",
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "decisionCount": {
+      "format": "uint64",
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "decisions": {
+      "items": {
+        "properties": {
+          "isAnswered": {
+            "type": "boolean"
+          },
+          "number": {
+            "format": "uint32",
+            "maximum": 4294967295,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "question": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "number",
+          "question",
+          "isAnswered"
+        ],
+        "type": "object"
+      },
+      "maxItems": 4,
+      "type": "array"
+    },
+    "id": {
+      "pattern": "^attn_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "address",
+    "decisionCount",
+    "answeredCount",
+    "decisions"
+  ],
+  "type": "object"
+}

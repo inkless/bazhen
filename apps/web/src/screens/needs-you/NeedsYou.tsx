@@ -10,6 +10,7 @@ import { useBeginning } from "../../shell/beginning.ts";
 import { Mark } from "../../shell/Mark.tsx";
 import { PageHead } from "../../shell/PageHead.tsx";
 import { ScrollPane } from "../../shell/ScrollPane.tsx";
+import { useAskedPages } from "../../subjects/asked-pages.ts";
 import { useAgentTasks } from "../../subjects/fleet.ts";
 import { CLOSED_STEP, type NeedsYou, useNeedsYou } from "../../subjects/needs-you.ts";
 import { useClock, useShown } from "../live.ts";
@@ -66,6 +67,7 @@ export function NeedsYouScreen({ now, link }: { now?: number; link?: string }) {
   const needs = useNeedsYou(closed);
   const shown = useShown(needs);
   const tasks = useAgentTasks(needs);
+  const pages = useAskedPages();
   const clock = useClock(TICK_MS, now);
   const drawn = useDrawnRows(shown);
   const kept = useKeptFocus(drawn, tasks, ROW_KEYS);
@@ -125,6 +127,7 @@ export function NeedsYouScreen({ now, link }: { now?: number; link?: string }) {
                         row={row}
                         ended={ended}
                         task={row.agentId === null ? undefined : tasks.get(row.agentId)}
+                        page={pages.get(row.id)}
                         now={clock}
                         early={kept.early}
                       />

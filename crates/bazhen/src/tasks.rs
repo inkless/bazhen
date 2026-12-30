@@ -762,15 +762,16 @@ impl Verb<'_> {
     }
 
     fn escalate(&self) -> Step<Answer> {
-        let takes = |o: &&str| *o == "option" || TEXT_OPTIONS.contains(o);
+        let takes = |o: &&str| ["option", "page"].contains(o) || TEXT_OPTIONS.contains(o);
         if let Some(other) = self.p.given().find(|o| !takes(o)) {
             return usage(format!(
-                "inbox escalate takes no --{other}, only the question and --option; put a question \
-                 that holds it in quotes"
+                "inbox escalate takes no --{other}, only the question and --option or --page; put a \
+                 question that holds it in quotes"
             ));
         }
         let summary = self.p.words_from(1).join(" ");
         let summary = need(Some(&summary), "what to ask the human")?.to_owned();
+        let page = self.p.value("page").map(whole_path);
         let r: EscalateResponse = self.daemon.post(
             "/v1/escalations",
             &EscalateRequest {
@@ -782,6 +783,7 @@ impl Verb<'_> {
                     .into_iter()
                     .map(str::to_owned)
                     .collect(),
+                page,
             },
             CALL,
         )?;
@@ -1503,6 +1505,14 @@ pub(crate) fn start_dir(dir: &str) -> String {
     } else {
         resolve(dir)
     }
+}
+
+/// Where `file` really is, through any link, as the daemon knows its folders; for one that isn't there,
+/// where it would be, for the daemon to say so.
+fn whole_path(file: &str) -> String {
+    let real = std::fs::canonicalize(file).ok();
+    let real = real.and_then(|real| real.into_os_string().into_string().ok());
+    real.unwrap_or_else(|| resolve(file))
 }
 
 /// `dir` from where the command runs, as Node's `path.resolve` makes it absolute.

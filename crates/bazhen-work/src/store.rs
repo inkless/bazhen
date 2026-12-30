@@ -4,6 +4,7 @@
 
 #[cfg(test)]
 mod agents_fixture;
+pub(crate) mod asked_pages;
 pub(crate) mod notes_folders;
 pub(crate) mod opened;
 pub(crate) mod projects;

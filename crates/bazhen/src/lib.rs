@@ -213,6 +213,7 @@ or failed to start, and 5 if the timeout runs out, as agents wait.";
 
 pub(crate) const INBOX_USAGE: &str = "usage:
   bazhen inbox escalate <question> [--option <answer>]...
+  bazhen inbox escalate <question> --page <file>
   bazhen inbox withdraw <question's id>
 escalate asks the human one thing; the answer reaches you as a message.
 - The first line is the question alone, clear by itself, in at most 120 characters, an address in it
@@ -222,7 +223,8 @@ escalate asks the human one thing; the answer reaches you as a message.
   project's: give its whole path or its address, which is a link there.
 - --option, two to four times, is an answer they can pick, short, with what it means after a colon.
   End the one you recommend with (recommended). They can always answer in their own words.
-- Two decisions are two questions, unless one hangs on the other.
+- Two decisions are two questions, unless one hangs on the other. Several that belong together, as in
+  a design, go on one page, as below.
 For example, with real line breaks, not \\n:
   bazhen inbox escalate \"May I take the old search page away on Monday?
 
@@ -232,6 +234,16 @@ For example, with real line breaks, not \\n:
     --option \"Yes: I take it away on Monday (recommended)\" \\
     --option \"Not yet: I ask again in a month\" \\
     --option \"Keep it: I put a link to it on the new page\"
+--page asks everything a page of yours asks, in one card: the human picks an answer to each on the page
+and can add their own words. The page is an .html file in your task's folder, or your project's. Mark
+the element that asks with data-decision and, after it, two to six that each show an answer with
+data-option, written as for --option:
+  <h2 data-decision=\"Where does the list stand?\">Where the list stands</h2>
+  <section data-option=\"Left: as in Tasks (recommended)\">...</section>
+  <section data-option=\"On top: it leaves the page its width\">...</section>
+If the page has a mistake, nothing is asked and each is named. The answers reach you as messages, some
+at a time or all at once, and the card closes by itself once every decision has one. If you take the
+last one without an answer off the page, withdraw your question.
 To ask another agent, send it a message, as bazhen agents send --help says. withdraw takes back a
 question of yours that is still open, by the id escalate printed.";
 

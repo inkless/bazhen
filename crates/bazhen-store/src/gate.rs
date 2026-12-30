@@ -56,6 +56,12 @@ pub struct Owner {
 }
 
 impl Owner {
+    /// Whether it raises items of `kind`.
+    #[must_use]
+    pub fn raises(self, kind: &bazhen_protocol::mail::AttentionKind) -> bool {
+        self.attention.iter().any(|it| it.name == kind.as_str())
+    }
+
     pub(crate) const fn new(
         (owns, adopts): (&'static [&'static str], &'static [&'static str]),
         events: &'static [EventKind],

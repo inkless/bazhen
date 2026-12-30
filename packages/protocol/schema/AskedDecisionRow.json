@@ -1,0 +1,24 @@
+{
+  "$id": "AskedDecisionRow",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "isAnswered": {
+      "type": "boolean"
+    },
+    "number": {
+      "format": "uint32",
+      "maximum": 4294967295,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "question": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "number",
+    "question",
+    "isAnswered"
+  ],
+  "type": "object"
+}

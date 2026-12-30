@@ -1,6 +1,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
+import { agentToken } from "../support/hooks.ts";
 import { startDaemon } from "./daemon-process.ts";
 import {
   appOrigin,
@@ -37,6 +38,10 @@ interface Stage {
   /** The agent on the page's task. */
   readonly maker: string;
   readonly call: (method: string, path: string, body?: object) => Promise<unknown>;
+  /** Asks the person about the page, as its agent's `bazhen inbox escalate --page` does. */
+  readonly ask: (summary: string) => Promise<unknown>;
+  /** Goes to what needs the person. */
+  readonly toNeeds: () => Promise<unknown>;
   /** Starts one on no task, and answers its name. */
   readonly startOther: () => Promise<string>;
   readonly closeAll: () => Promise<void>;
@@ -60,13 +65,22 @@ async function besideThePage(page: Page, body: (stage: Stage) => Promise<void>) 
     const folder = textOf(await call("GET", `/v1/tasks/${taskId}`), "folder");
     writeFileSync(join(folder, "decide.html"), PAGE);
     await page.goto(`${appOrigin(daemon)}/tasks/${taskId}/files/decide.html`);
+    const ask = (summary: string) =>
+      socketCall(
+        home,
+        "POST",
+        "/v1/escalations",
+        { ...once(), summary, page: join(folder, "decide.html") },
+        { "bazhen-agent-id": maker, "bazhen-agent-token": agentToken(home, maker) },
+      );
+    const toNeeds = () => page.goto(`${appOrigin(daemon)}/needs-you`);
     const startOther = async () => {
       const name = uniqueName("other");
       await call("POST", "/v1/agents", { ...claude, name });
       return name;
     };
     const closeAll = async () => closeAgents(home, await closableAgents(home));
-    await body({ model, maker, call, startOther, closeAll });
+    await body({ model, maker, call, ask, toNeeds, startOther, closeAll });
     // Left to the teardown when the test fails.
     await closeAll();
   }).finally(model.stop);
@@ -151,5 +165,42 @@ test("answers beside a page are taken for its agent while that isn't running, as
     await sendButton(page).click();
     await expect(sent(page)).toHaveCount(2, SOON);
     expect(answersTold(model)).toHaveLength(0);
+  });
+});
+
+test("a question about a page says in Needs you what is left of it, and closes with the last answer", async ({
+  page,
+}) => {
+  await besideThePage(page, async ({ model, ask, toNeeds }) => {
+    await ask("How is the cart kept?");
+    await toNeeds();
+    const card = page.locator("[data-need]").filter({ hasText: "How is the cart kept?" });
+    const openPage = async () => {
+      // A card that has just moved takes no click for half a second.
+      await page.waitForTimeout(500);
+      await card.getByRole("button", { name: "Open the page" }).click();
+    };
+    await expect(card).toContainText("2 decisions on the page", SOON);
+    await openPage();
+    const made = page.frameLocator("iframe");
+    await made.getByRole("link", { name: "Pick After a day" }).click(SOON);
+    await expect(panel(page)).toContainText("stays in Needs you until the rest is answered.", SOON);
+    await sendButton(page).click();
+    await expect(sent(page)).toHaveCount(1, SOON);
+
+    await toNeeds();
+    await expect(card).toContainText("1 of 2 answered", SOON);
+    await openPage();
+    await made.getByRole("link", { name: "Pick Support" }).click(SOON);
+    await expect(panel(page)).toContainText("question in Needs you.", SOON);
+    await sendButton(page).click();
+    await expect(sent(page)).toHaveCount(2, SOON);
+    await expect(panel(page).getByRole("status")).toHaveText("All answered");
+    await expect
+      .poll(() => model.told.filter((it) => it.includes("which is closed now")).length, SOON)
+      .toBe(1);
+    await toNeeds();
+    await expect(page.getByText("Nothing needs you.")).toBeVisible(SOON);
+    await expect(card).toHaveCount(0);
   });
 });

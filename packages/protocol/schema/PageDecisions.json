@@ -5,6 +5,33 @@
     "address": {
       "type": "string"
     },
+    "asked": {
+      "items": {
+        "properties": {
+          "agentId": {
+            "pattern": "^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+            "type": "string"
+          },
+          "answered": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "attentionId": {
+            "pattern": "^attn_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "attentionId",
+          "agentId",
+          "answered"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
     "decisions": {
       "items": {
         "properties": {

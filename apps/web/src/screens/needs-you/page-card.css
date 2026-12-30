@@ -1,0 +1,66 @@
+.need-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  padding: var(--space-10) var(--space-12);
+  border: var(--stroke-hairline) solid var(--color-border);
+  border-radius: var(--radius-l);
+  font: var(--typography-body);
+  letter-spacing: var(--typography-body-letter-spacing);
+}
+
+/* On a phone its quiet buttons take a second row, whose own room is room enough around it. */
+@media (width < 600px) {
+  .need[data-page] .need-actions {
+    row-gap: 0;
+    margin-block-end: calc(-1 * var(--space-10));
+  }
+}
+
+.need-page p,
+.need-page ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.need-page-count {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-12);
+  color: var(--color-text-muted);
+  font: var(--typography-body-sm);
+  letter-spacing: var(--typography-body-sm-letter-spacing);
+}
+
+.need-page-unsent {
+  color: var(--color-tone-caution-fg);
+}
+
+.need-page ol {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.need-page li {
+  display: grid;
+  grid-template-columns: var(--space-20) minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+
+.need-page-mark {
+  display: flex;
+  align-items: center;
+  block-size: 1lh;
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.need-page li[data-answered] {
+  color: var(--color-text-muted);
+}
+
+.need-page li[data-answered] .need-page-mark {
+  color: var(--color-tone-positive-fg);
+}

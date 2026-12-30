@@ -13,14 +13,25 @@ export interface SendTo {
   readonly isUsual: boolean;
 }
 
+/** What a send asks of the daemon. */
+export interface AskedToSend {
+  readonly address: string;
+  readonly agentId: string;
+  readonly answers: readonly object[];
+  /** What stays open, as the page was read last. */
+  readonly open: readonly string[];
+}
+
 /** Whom each page's answers go to and how the last send went, by the page's path in the notebook. */
 export interface PageSends {
   readonly of: (page: string) => AnswerSend;
   /**
-   * Takes the page for one send of `body`, and answers its key: the one before's while that didn't
-   * arrive for sure and the body is the same, so that it arrives once. Null while one is on its way.
+   * Takes the page for one send of `asked`, and answers what to send under which key: the one before
+   * once more while that didn't arrive for sure and is the same, so that it arrives once. Where no
+   * answer came, the same answers are enough: what is open may be read anew by then, and be another.
+   * Null while one is on its way.
    */
-  readonly begin: (page: string, body: string) => string | null;
+  readonly begin: (page: string, asked: AskedToSend) => Begun | null;
   /** `none` where it arrived. */
   readonly end: (page: string, came: Exclude<AnswerSend, { status: "sending" }>) => void;
   /** Null until one was chosen. */
@@ -30,12 +41,20 @@ export interface PageSends {
   readonly watch: (wake: () => void) => () => void;
 }
 
+/** What to send, and under which key. */
+export interface Begun {
+  readonly key: string;
+  readonly asked: AskedToSend;
+}
+
+const isSame = (a: AskedToSend, b: AskedToSend) => JSON.stringify(a) === JSON.stringify(b);
+
 const NONE: AnswerSend = { status: "none" };
 const SENDING: AnswerSend = { status: "sending" };
 
 /** One for the whole app: turning the device or leaving the page takes away what a send began in. */
 export function createPageSends(newKey: () => string): PageSends {
-  const sends = new Map<string, { send: AnswerSend; body: string; key: string }>();
+  const sends = new Map<string, Begun & { readonly send: AnswerSend }>();
   const chosen = new Map<string, SendTo>();
   const wakes = new Set<() => void>();
   const wake = () => {
@@ -43,13 +62,15 @@ export function createPageSends(newKey: () => string): PageSends {
   };
   return {
     of: (page) => sends.get(page)?.send ?? NONE,
-    begin(page, body) {
+    begin(page, asked) {
       const last = sends.get(page);
       if (last?.send.status === "sending") return null;
-      const key = last?.body === body ? last.key : newKey();
-      sends.set(page, { send: SENDING, body, key });
+      const open = last?.send.status === "unsure" ? last.asked.open : asked.open;
+      const isAgain = last !== undefined && isSame(last.asked, { ...asked, open });
+      const begun = isAgain ? last : { key: newKey(), asked };
+      sends.set(page, { ...begun, send: SENDING });
       wake();
-      return key;
+      return begun;
     },
     end(page, came) {
       const last = sends.get(page);
