@@ -19,3 +19,10 @@ it("stops where there is no list, or a line that would show its marks", () => {
     expect(() => newsOf(`- Fine.\n- ${line}\n`)).toThrow(`has to be plain text: ${line}`);
   }
 });
+
+it("stops at more lines, or a longer one, than an installed Bazhen takes", () => {
+  expect(newsOf("- New.\n".repeat(5))).toHaveLength(5);
+  expect(() => newsOf("- New.\n".repeat(6))).toThrow("Bazhen shows 5 lines, and these are 6");
+  expect(newsOf(`- ${"ü".repeat(200)}\n`)).toHaveLength(1);
+  expect(() => newsOf(`- ${"ü".repeat(201)}\n`)).toThrow("200 characters of a line at most");
+});

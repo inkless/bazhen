@@ -46,6 +46,14 @@ it("stops at a check that is red, was cancelled, runs still, or never ran", () =
   ]);
 });
 
+it("passes over a skip beside a run of the same check that passed, and over no other", () => {
+  expect(notGreen(["e2e"], [ran("e2e"), ran("e2e", "skipped")])).toEqual([]);
+  expect(notGreen(["e2e"], [ran("e2e", "failure"), ran("e2e", "skipped")])).toEqual([
+    "e2e: failure",
+    "e2e: skipped",
+  ]);
+});
+
 it("takes no other check's skip for green, nor an answer that requires nothing", () => {
   expect(notGreen(["e2e"], [ran("e2e", "skipped")])).toEqual(["e2e: skipped"]);
   expect(failures({ required: [] })).toEqual(["GitHub names no check that main requires."]);

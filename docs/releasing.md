@@ -21,7 +21,7 @@ what every Bazhen shows of the version: one to five lines of plain text, 200 cha
 it is the text of the release on GitHub.
 
 Merge it, and wait until every check of that commit on main is green, the Mac's too. If a later merge
-cancelled one, start it again.
+cancelled one, press "Re-run" on that run: a new run beside it doesn't count for it.
 
 ## Tag it
 
@@ -61,8 +61,8 @@ Afterwards a pull request sets the next number: `make release-version ARGS=0.2.1
 
 - **By chance,** as when a download failed: "Re-run failed jobs". A half-made draft is thrown away and made
   anew.
-- **By a fault,** or if you don't like the draft: mend it on main. Delete the draft and the tag, and set the
-  tag on the new commit.
+- **By a fault,** or if you don't like the draft: first reject the waiting run, or cancel it, as the next one
+  waits until it has ended. Mend it on main, delete the draft and the tag, and set the tag on the new commit.
 - **Once a version is published, its tag never moves and its files never change.** A fault in it is mended in
   the next version. People go back as [Updating](upgrades.md#go-back-to-an-older-build) says.
 

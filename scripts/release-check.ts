@@ -27,7 +27,9 @@ export const notGreen = (required: readonly string[], runs: readonly CheckRun[])
   required.flatMap((name) => {
     const own = runs.filter((run) => run.name === name);
     if (own.length === 0) return [`${name}: never ran on this commit`];
-    const good = name === NOT_ON_MAIN ? ["success", "skipped"] : ["success"];
+    // Main's nightly run skips on the same commit what its own run has done.
+    const maySkip = name === NOT_ON_MAIN || own.some((run) => run.conclusion === "success");
+    const good = maySkip ? ["success", "skipped"] : ["success"];
     return own
       .filter(({ conclusion }) => !good.includes(conclusion ?? ""))
       .map(({ status, conclusion }) => `${name}: ${conclusion ?? status}`);
