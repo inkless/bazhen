@@ -12,7 +12,7 @@ pub struct Snapshot {
     pub(crate) book: PresetBook,
     pub(crate) problems: Vec<PresetProblem>,
     pub(crate) notices: Vec<PresetProblem>,
-    pub(crate) fleet: Template,
+    pub(crate) bazhen: Template,
     pub(crate) preset: Template,
     pub(crate) agent_mail: Template,
 }
@@ -25,7 +25,7 @@ impl std::fmt::Debug for Snapshot {
             .field("book", &self.book)
             .field("problems", &self.problems)
             .field("notices", &self.notices)
-            .field("fleet", &self.fleet)
+            .field("bazhen", &self.bazhen)
             .field("preset", &self.preset)
             .field("agent_mail", &self.agent_mail)
             .finish()
@@ -64,7 +64,7 @@ impl Snapshot {
         &self.notices
     }
 
-    /// The prompt an agent launched from `preset` starts with: the fleet's alone for none, or for a
+    /// The prompt an agent launched from `preset` starts with: Bazhen's text alone for none, or for a
     /// preset no file defines now and that wasn't renamed. It holds [`FOLDER`] where the agent's folder
     /// goes and [`NAME`] where its name does, which only its launch knows.
     #[must_use]
@@ -79,19 +79,19 @@ impl Snapshot {
     /// template of theirs leaves it out; a blank one still tells the agent nothing.
     #[must_use]
     pub fn launch_parts(&self, preset: Option<&Preset>) -> Vec<(PartOf, String)> {
-        let fleet = self.fleet.render(&[("folder", FOLDER)]);
+        let bazhen = self.bazhen.render(&[("folder", FOLDER)]);
         let Some(definition) = preset.and_then(|preset| self.book.held(preset)) else {
-            return vec![(PartOf::Shared, fleet)];
+            return vec![(PartOf::Shared, bazhen)];
         };
         let values = [
-            ("fleet", fleet.as_str()),
+            ("bazhen", bazhen.as_str()),
             ("title", &definition.title),
             ("prompt", &definition.prompt),
         ];
         let mut parts: Vec<(PartOf, String)> = Vec::new();
         for (name, text) in self.preset.rendered(&values) {
             let of = match name {
-                Some("fleet") => PartOf::Shared,
+                Some("bazhen") => PartOf::Shared,
                 _ => PartOf::Preset,
             };
             match parts.last_mut() {

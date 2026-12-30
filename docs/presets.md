@@ -70,12 +70,12 @@ stands.
 Before the preset's text comes Bazhen's own: how to use `bazhen`, whom to ask, how to hand over. To
 change it, write these in `~/.config/bazhen/prompts/`:
 
-| File        | Says                              | Can use                                |
-| ----------- | --------------------------------- | -------------------------------------- |
-| `fleet.md`  | what every agent is told          | `{{folder}}`, its project's folder     |
-| `preset.md` | how an agent with a preset starts | `{{fleet}}`, `{{title}}`, `{{prompt}}` |
+| File        | Says                              | Can use                                 |
+| ----------- | --------------------------------- | --------------------------------------- |
+| `bazhen.md` | what every agent is told          | `{{folder}}`, its project's folder      |
+| `preset.md` | how an agent with a preset starts | `{{bazhen}}`, `{{title}}`, `{{prompt}}` |
 
-Each replaces Bazhen's own at its next use. `bazhen docs prompts/fleet.md` prints Bazhen's, to begin from.
+Each replaces Bazhen's own at its next use. `bazhen docs prompts/bazhen.md` prints Bazhen's, to begin from.
 A text can't hold any other `{{`: such a file is skipped, and `bazhen presets` says why. A blank file has
 agents start with no instructions of Bazhen's.
 

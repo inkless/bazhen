@@ -8,22 +8,22 @@ use bazhen_protocol::text::{is_js_space, trim};
 /// names it fills in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
-    /// What every agent Bazhen launches is told about the fleet it runs in.
-    Fleet,
-    /// What an agent launched from a preset is told: the fleet's text, then its preset.
+    /// What every agent is told of Bazhen, unless it was launched with no instructions.
+    Bazhen,
+    /// What an agent launched from a preset is told: Bazhen's text, then its preset.
     Preset,
     /// What an agent is sent when another sends it a message: the sender, then its words.
     AgentMail,
 }
 
 impl Kind {
-    pub const ALL: [Self; 3] = [Self::Fleet, Self::Preset, Self::AgentMail];
+    pub const ALL: [Self; 3] = [Self::Bazhen, Self::Preset, Self::AgentMail];
 
     /// Its file's name in the config folder's `prompts/`, less `.md`.
     #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
-            Self::Fleet => "fleet",
+            Self::Bazhen => "bazhen",
             Self::Preset => "preset",
             Self::AgentMail => "agent-mail",
         }
@@ -33,8 +33,8 @@ impl Kind {
     #[must_use]
     pub const fn names(self) -> &'static [&'static str] {
         match self {
-            Self::Fleet => &["folder"],
-            Self::Preset => &["fleet", "title", "prompt"],
+            Self::Bazhen => &["folder"],
+            Self::Preset => &["bazhen", "title", "prompt"],
             Self::AgentMail => &["sender", "from", "message"],
         }
     }
@@ -44,7 +44,7 @@ impl Kind {
     #[must_use]
     pub const fn required(self) -> &'static [&'static str] {
         match self {
-            Self::Fleet | Self::Preset => &[],
+            Self::Bazhen | Self::Preset => &[],
             Self::AgentMail => &["sender", "message"],
         }
     }
@@ -231,8 +231,8 @@ mod tests {
         let template =
             Template::parse(Kind::Preset, b"  {{title}}: {{prompt}} / {{title}}\n").unwrap();
         assert_eq!(
-            template.render(&[("title", "Lead"), ("prompt", "{{fleet}} stays")]),
-            "Lead: {{fleet}} stays / Lead"
+            template.render(&[("title", "Lead"), ("prompt", "{{bazhen}} stays")]),
+            "Lead: {{bazhen}} stays / Lead"
         );
     }
 
@@ -242,13 +242,13 @@ mod tests {
             Template::parse(Kind::Preset, b"\n\n## {{title}}\n\nthen {{task}}").unwrap_err();
         assert_eq!(
             refused.problem(Kind::Preset),
-            "line 5: a placeholder this template doesn't take; it takes {{fleet}}, {{title}} and \
+            "line 5: a placeholder this template doesn't take; it takes {{bazhen}}, {{title}} and \
              {{prompt}}"
         );
         assert_eq!(
-            Template::parse(Kind::Fleet, b"{{title}}")
+            Template::parse(Kind::Bazhen, b"{{title}}")
                 .unwrap_err()
-                .problem(Kind::Fleet),
+                .problem(Kind::Bazhen),
             "line 1: a placeholder this template doesn't take; it takes {{folder}}"
         );
     }
@@ -278,6 +278,6 @@ mod tests {
     #[test]
     fn says_which_names_a_template_leaves_out() {
         let template = Template::parse(Kind::Preset, b"## {{title}}").unwrap();
-        assert_eq!(template.omits(), ["fleet", "prompt"]);
+        assert_eq!(template.omits(), ["bazhen", "prompt"]);
     }
 }

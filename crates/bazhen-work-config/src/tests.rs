@@ -255,10 +255,10 @@ fn keeps_a_person_s_own_coordinator_as_they_wrote_it() {
 #[test]
 fn composes_from_the_user_s_prompt_files_in_place_of_bazhen_s_own() {
     let config = TempDir::new("prompts");
-    config.write("prompts/fleet.md", "You are in a fleet.\n");
+    config.write("prompts/bazhen.md", "You are in a fleet.\n");
     config.write(
         "prompts/preset.md",
-        "{{fleet}}\n\nPreset {{title}}:\n{{prompt}}\n",
+        "{{bazhen}}\n\nPreset {{title}}:\n{{prompt}}\n",
     );
     let now = Config::new(Some(config.path().to_owned())).current();
     let worker = now.book().get(&preset("worker")).unwrap().clone();
@@ -279,7 +279,7 @@ fn composes_from_the_user_s_prompt_files_in_place_of_bazhen_s_own() {
 #[test]
 fn names_a_prompt_placeholder_it_doesn_t_take_and_keeps_the_last_good_or_bazhen_s_own() {
     let config = TempDir::new("bad-prompt");
-    config.write("prompts/preset.md", "{{fleet}} on {{task}}\n");
+    config.write("prompts/preset.md", "{{bazhen}} on {{task}}\n");
     config.write("prompts/greeting.md", "Hello\n");
     let read = Config::new(Some(config.path().to_owned()));
     let first = read.current();
@@ -289,12 +289,12 @@ fn names_a_prompt_placeholder_it_doesn_t_take_and_keeps_the_last_good_or_bazhen_
         [
             problem(
                 "prompts/preset.md",
-                "line 1: a placeholder this template doesn't take; it takes {{fleet}}, {{title}} \
+                "line 1: a placeholder this template doesn't take; it takes {{bazhen}}, {{title}} \
                  and {{prompt}}; Bazhen's own stands"
             ),
             problem(
                 "prompts/greeting.md",
-                "Bazhen has no prompt named greeting; it has fleet, preset, agent-mail, approver"
+                "Bazhen has no prompt named greeting; it has bazhen, preset, agent-mail, approver"
             ),
         ]
     );
@@ -327,7 +327,7 @@ fn names_a_prompt_placeholder_it_doesn_t_take_and_keeps_the_last_good_or_bazhen_
 #[test]
 fn takes_a_prompt_that_leaves_out_a_placeholder_and_says_so_as_a_notice() {
     let config = TempDir::new("omits");
-    config.write("prompts/preset.md", "{{fleet}}\n\nYou are a {{title}}.\n");
+    config.write("prompts/preset.md", "{{bazhen}}\n\nYou are a {{title}}.\n");
     let now = Config::new(Some(config.path().to_owned())).current();
     assert_eq!(
         (
@@ -378,10 +378,10 @@ fn logs_a_bad_file_by_its_name_and_kind_never_by_words_from_it() {
 #[test]
 fn says_nothing_a_person_typed_in_a_role_or_prompt_file_to_agents_or_the_log() {
     let config = TempDir::new("secret");
-    config.write("prompts/fleet.md", "Fleet.\n\n{{my secret note}}\n");
+    config.write("prompts/bazhen.md", "Fleet.\n\n{{my secret note}}\n");
     config.write(
         "prompts/preset.md",
-        "{{fleet}}\n{{mysecretnote}} {{title}} {{prompt}}\n",
+        "{{bazhen}}\n{{mysecretnote}} {{title}} {{prompt}}\n",
     );
     config.write(
         "presets/keyed.md",
@@ -406,10 +406,10 @@ fn says_nothing_a_person_typed_in_a_role_or_prompt_file_to_agents_or_the_log() {
             "presets/keyed.md: line 3: its front matter has a key a preset file doesn't take; it \
              takes title, description, priority, icon, color and notesFolder",
             "presets/quoted.md: line 3: its front matter isn't YAML",
-            "prompts/fleet.md: line 3: a {{ that starts no placeholder: a placeholder is a name \
+            "prompts/bazhen.md: line 3: a {{ that starts no placeholder: a placeholder is a name \
              of lowercase letters or -, then }}; Bazhen's own stands",
             "prompts/preset.md: line 2: a placeholder this template doesn't take; it takes \
-             {{fleet}}, {{title}} and {{prompt}}; Bazhen's own stands",
+             {{bazhen}}, {{title}} and {{prompt}}; Bazhen's own stands",
             "presets/named.md: line 3: grants limits nothing any more; the preset is used without it",
         ]
     );
@@ -731,7 +731,7 @@ fn takes_a_role_without_a_line_of_how_it_is_listed_that_is_wrong_and_says_which_
 fn says_an_agent_s_own_folder_after_a_user_s_templates_where_its_preset_names_one_and_no_line_else()
 {
     let config = TempDir::new("notes-folder");
-    config.write("prompts/fleet.md", "A fleet.\n");
+    config.write("prompts/bazhen.md", "A fleet.\n");
     config.write("prompts/preset.md", "{{title}}: {{prompt}}\n");
     let tester = "---\ntitle: Tester\nnotesFolder: tests/by-{{name}}\n---\nTest it.\n";
     config.write("presets/tester.md", tester);

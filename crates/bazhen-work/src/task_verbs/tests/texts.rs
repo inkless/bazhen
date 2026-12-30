@@ -86,10 +86,10 @@ fn shows_the_text_a_launch_from_each_preset_gives_its_agent_whatever_the_human_s
     shows_what_each_launch_gives(&f, "shipped");
     let prompts = f.config().join("prompts");
     for (called, template) in [
-        ("reordered", "{{prompt}}\n\n{{fleet}}\n\n{{title}}"),
+        ("reordered", "{{prompt}}\n\n{{bazhen}}\n\n{{title}}"),
         (
             "repeated",
-            "{{fleet}}\n{{fleet}}\n{{title}}{{prompt}}{{title}}",
+            "{{bazhen}}\n{{bazhen}}\n{{title}}{{prompt}}{{title}}",
         ),
         ("left-out", "Only {{title}}."),
         ("blank", ""),
@@ -116,7 +116,7 @@ fn shows_whose_words_each_part_is_in_the_order_the_human_s_template_gives_them()
     let shipped = order();
     write(
         &f.config().join("prompts/preset.md"),
-        "{{title}}: {{prompt}}\n\n{{fleet}}",
+        "{{title}}: {{prompt}}\n\n{{bazhen}}",
     );
     assert_eq!(
         (shipped, order()),

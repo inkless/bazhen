@@ -127,7 +127,7 @@ impl Config {
                 ),
             });
         }
-        let [fleet, preset, agent_mail] =
+        let [bazhen, preset, agent_mail] =
             Kind::ALL.map(|kind| self.read_prompt(state, kind, prompts, &mut found, &mut notices));
         if let Err(error) = prompts {
             found.push(Found {
@@ -172,7 +172,7 @@ impl Config {
                 })
                 .collect(),
             notices,
-            fleet,
+            bazhen,
             preset,
             agent_mail,
         }

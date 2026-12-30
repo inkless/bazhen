@@ -55,7 +55,7 @@ pub(crate) fn undefined(preset: &str, now: Option<&Preset>) -> String {
 }
 
 /// What an agent launched with no prompt of its own is told, from the config folder `config`:
-/// the fleet's words, then its preset's, if its labels name one, read again as its files change.
+/// Bazhen's words, then its preset's, if its labels name one, read again as its files change.
 /// An agent launched from a preset names one here only to be held to what it was told, or to be
 /// started again if that was before the core kept it.
 pub(crate) fn told(config: &Path) -> Told {
@@ -135,7 +135,7 @@ fn worktree() -> Vec<TextPiece> {
     pieces(&told_of_new(cwd, main, branch, starts), &marks)
 }
 
-/// `POST /v1/presets/:preset/agents`: an agent launched from the preset, told the fleet's words and the
+/// `POST /v1/presets/:preset/agents`: an agent launched from the preset, told Bazhen's words and the
 /// preset's, labelled with the preset, as the core's launch takes the rest of the body.
 pub(crate) async fn launch(
     State(core): State<RouteCore>,
@@ -239,7 +239,7 @@ mod tests {
         let config = &folder.0;
         std::fs::create_dir_all(config.join("prompts")).unwrap();
         std::fs::create_dir_all(config.join("presets")).unwrap();
-        std::fs::write(config.join("prompts/fleet.md"), "Our own fleet.\n").unwrap();
+        std::fs::write(config.join("prompts/bazhen.md"), "Our own fleet.\n").unwrap();
         std::fs::write(
             config.join("presets/tester.md"),
             "---\ntitle: Tester\n---\nTest it.\n",
@@ -264,7 +264,7 @@ mod tests {
             Folder(std::env::temp_dir().join(format!("bz-work-unmoved-{}", std::process::id())));
         let config = &folder.0;
         for (file, text) in [
-            ("prompts/fleet.md", "Our own fleet.\n"),
+            ("prompts/bazhen.md", "Our own fleet.\n"),
             ("roles/tester.md", "---\ntitle: Tester\n---\nTest it.\n"),
         ] {
             std::fs::create_dir_all(config.join(file).parent().unwrap()).unwrap();

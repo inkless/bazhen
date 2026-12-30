@@ -172,8 +172,8 @@ const TOLD: [(&str, &str); 8] = [
         include_str!("../../bazhen-work-config/config/presets/reviewer.md"),
     ),
     (
-        "prompts/fleet.md",
-        include_str!("../../bazhen-work-config/config/prompts/fleet.md"),
+        "prompts/bazhen.md",
+        include_str!("../../bazhen-work-config/config/prompts/bazhen.md"),
     ),
     (
         "prompts/preset.md",

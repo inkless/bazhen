@@ -19,7 +19,7 @@ const PRESETS: [(&str, &str); 3] = [
 const RENAMES: [(&str, &str); 1] = [("coordinator", "lead")];
 
 const PROMPTS: [(Kind, &str); 3] = [
-    (Kind::Fleet, include_str!("../config/prompts/fleet.md")),
+    (Kind::Bazhen, include_str!("../config/prompts/bazhen.md")),
     (Kind::Preset, include_str!("../config/prompts/preset.md")),
     (
         Kind::AgentMail,
