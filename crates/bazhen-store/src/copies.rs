@@ -357,6 +357,10 @@ fn in_its_place(
     flush: impl Fn() -> std::io::Result<()>,
 ) -> std::io::Result<()> {
     if let Err(why) = link(path, aside) {
+        // A database that was set aside before under this name stays: the rename would replace it.
+        if aside.symlink_metadata().is_ok() {
+            return Err(ErrorKind::AlreadyExists.into());
+        }
         renameat_with(CWD, copy, CWD, path, RenameFlags::EXCHANGE).map_err(|_| why)?;
         std::fs::rename(copy, aside).inspect_err(|_| {
             let _ = renameat_with(CWD, copy, CWD, path, RenameFlags::EXCHANGE);

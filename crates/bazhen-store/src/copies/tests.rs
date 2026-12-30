@@ -492,6 +492,25 @@ fn puts_a_copy_back_and_keeps_all_the_newer_database_held_its_log_included() {
 }
 
 #[test]
+fn a_database_already_set_aside_under_the_name_is_never_written_over() {
+    let link = |path: &Path, aside: &Path| std::fs::hard_link(path, aside);
+    let none = |_: &Path, _: &Path| Err(ErrorKind::Unsupported.into());
+    let ways: [fn(&Path, &Path) -> std::io::Result<()>; 2] = [link, none];
+    for link in ways {
+        let dir = TempDir::new("aside-taken");
+        let [path, copy, aside] = ["a.db", "copy.db", "aside.db"].map(|name| dir.db(name));
+        for (file, words) in [(&path, "newer"), (&copy, "older"), (&aside, "from before")] {
+            std::fs::write(file, words).unwrap();
+        }
+        let put = in_its_place(&path, &copy, &aside, link, || Ok(()));
+        let says =
+            [&path, &copy, &aside].map(|file| std::fs::read_to_string(file).unwrap_or_default());
+        assert_eq!(says, ["newer", "older", "from before"]);
+        assert_eq!(put.unwrap_err().kind(), ErrorKind::AlreadyExists);
+    }
+}
+
+#[test]
 fn puts_a_copy_back_where_the_file_system_has_no_second_name_for_a_file() {
     let dir = TempDir::new("back-exchanged");
     let [path, copy, aside] = ["a.db", "copy.db", "aside.db"].map(|name| dir.db(name));
