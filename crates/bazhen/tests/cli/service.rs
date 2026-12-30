@@ -880,7 +880,7 @@ fn install_says_where_another_start_brought_bazhen_up_first() -> Res<()> {
             1,
             INSTALLED,
             "Bazhen runs, but not as the service: another start came first. The service takes over \
-             at the next `bazhen restart`.\n"
+             at the next `bazhen stop` and `bazhen start`.\n"
         )
     );
     Ok(())

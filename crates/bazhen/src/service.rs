@@ -52,7 +52,7 @@ const LOG_TAIL_LINES: usize = 20;
 const ON_A_MAC: &str = "On a Mac, Bazhen can't start with the computer yet.";
 const NO_SYSTEMD: &str = "This needs systemd running services for your account, and it isn't here.";
 const UNCHANGED: &str = "Nothing was changed.";
-const LATER: &str = "The service takes over at the next `bazhen restart`.";
+const LATER: &str = "The service takes over at the next `bazhen stop` and `bazhen start`.";
 const NONE: &str = "service: none. After a restart of this computer, run `bazhen start`, or once \
                     `bazhen service install`";
 const NONE_OVER_SSH: &str = "service: none, and Bazhen was started from an ssh login. `bazhen \
@@ -78,6 +78,8 @@ struct Here {
     /// Where the manager is, and the socket of a Bazhen it starts for the usual home.
     runtime: PathBuf,
     systemd: Systemd,
+    /// The environment of the command it is looked at for.
+    env: Vec<(OsString, OsString)>,
 }
 
 impl Here {
@@ -93,10 +95,16 @@ impl Here {
             file: home.join(".config").join(&units),
             copy: runtime.join(&units),
             runtime,
-            systemd: Systemd::of(env, inputs.uid),
+            systemd: Systemd::of(env.clone(), inputs.uid),
             uid: inputs.uid,
             home,
+            env,
         })
+    }
+
+    fn var(&self, name: &str) -> Option<String> {
+        let (_, value) = self.env.iter().find(|(named, _)| named == name)?;
+        value.to_str().map(str::to_owned)
     }
 
     /// `path` as a person writes it, `~` for their home folder.
@@ -121,7 +129,7 @@ impl Here {
         let inputs = homes::Inputs::of(None, self.uid, |name| match name {
             "XDG_RUNTIME_DIR" => self.runtime.to_str().map(str::to_owned),
             name if CARRIED.contains(&name) => unit.variable(name).map(str::to_owned),
-            name => std::env::var(name).ok(),
+            name => self.var(name),
         });
         homes::resolve(&inputs).ok()
     }
@@ -259,6 +267,30 @@ impl Service {
         })
     }
 
+    /// The service that a `bazhen start` of the Bazhen on `socket`, which is down by then, goes through
+    /// with `inputs` and `env`.
+    pub(crate) fn starting(
+        socket: &str,
+        inputs: &homes::Inputs,
+        env: Vec<(OsString, OsString)>,
+    ) -> Option<Self> {
+        let service = Self::of(socket, inputs, env)?;
+        let homes = homes::resolve(inputs).ok()?;
+        let port = service.here.var("BAZHEN_PORT");
+        let passed_over = service.passed_over(port.as_deref(), Some(&homes));
+        passed_over.is_none().then_some(service)
+    }
+
+    /// The folder its Bazhen has its data in.
+    pub(crate) fn data(&self) -> &str {
+        &self.paths.data
+    }
+
+    /// The command that removes it, for the terminal of a command on `socket`.
+    pub(crate) fn removal(&self, socket: &Socket) -> String {
+        removal_of(&self.unit, socket)
+    }
+
     /// Whether a Bazhen that doesn't answer will, with nobody starting it.
     pub(crate) fn comes_back(&self) -> bool {
         self.here.systemd.show().is_ok_and(|shown| {
@@ -286,6 +318,7 @@ impl Service {
     /// `port`, and the variables of `homes`, whose own are named where they lead elsewhere.
     fn otherwise(&self, port: Option<&str>, homes: &Paths) -> Vec<String> {
         let its = &self.paths;
+        let given = |name: &str| self.here.var(name).filter(|value| !value.is_empty());
         let differs = |name: &str| {
             let place = match name {
                 "BAZHEN_PORT" => return port.is_some_and(|p| Some(p) != self.unit.variable(name)),

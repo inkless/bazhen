@@ -3,6 +3,7 @@
 //! From the stop on, a second process in a session of its own does the work: this one may be a command
 //! in a terminal that goes with the connection it came over.
 
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
 use std::thread::sleep;
@@ -25,8 +26,9 @@ use crate::out::Out;
 use crate::paths::{Socket, same_socket};
 use crate::service::{self, Service};
 
-/// The word by which the first process starts the second.
-pub(crate) const ON: &str = "run";
+/// The word by which the first process starts the second, and the one where it found none running.
+const ON: &str = "run";
+const ON_NONE: &str = "run-none";
 const POLL: Duration = Duration::from_millis(100);
 /// How long the new one has to be the same process before it counts as started.
 const STAYS: Duration = Duration::from_secs(5);
@@ -39,6 +41,11 @@ const BY_HAND: &str = "bazhen stop, then bazhen start";
 /// It will end, and nothing starts the next.
 const TOO_LONG: &str = "Bazhen was told to stop a minute ago and hasn't ended, so no new one was started. \
      Agents and shells run on. Once bazhen status says that it isn't running: bazhen start";
+
+/// Whether `word`, after `restart`, is the first process's to the second.
+pub(crate) fn is_second(word: &str) -> bool {
+    [ON, ON_NONE].contains(&word)
+}
 
 /// Why nothing was stopped.
 enum Halt {
@@ -87,6 +94,15 @@ impl Settings {
         }
     }
 
+    /// The environment a command given these has.
+    fn env(&self) -> Vec<(OsString, OsString)> {
+        let is_kept = |name: &OsString| !self.0.iter().any(|(n, _)| name == n);
+        let kept = std::env::vars_os().filter(|(name, _)| is_kept(name));
+        let its = self.0.iter();
+        let its = its.filter_map(|(name, value)| Some(((*name).into(), value.as_ref()?.into())));
+        kept.chain(its).collect()
+    }
+
     /// Where the Bazhen started with these has its places.
     fn inputs(&self, uid: u32) -> homes::Inputs {
         homes::Inputs::of(None, uid, |name| {
@@ -107,11 +123,11 @@ pub(crate) fn run(
         out.err("restart takes no --port: Bazhen starts again on the one it had");
         return Ok(Exit::Usage);
     }
-    if p.word(1) == Some(ON) {
-        return again(daemon, inputs, STAYS, out);
+    if let Some(word) = p.word(1) {
+        return again(daemon, inputs, word == ON_NONE, out);
     }
-    let settings = match checked(socket, daemon, inputs, out) {
-        Ok(Some(settings)) => settings,
+    let (settings, ran) = match checked(socket, daemon, inputs, out) {
+        Ok(Some(checked)) => checked,
         Ok(None) => return Ok(Exit::Failed),
         Err(Halt::Said(why)) => {
             out.err(&why);
@@ -121,7 +137,8 @@ pub(crate) fn run(
     };
     let second = program().and_then(|program| {
         let mut second = Command::new(program);
-        second.args(["restart", ON]).stdin(Stdio::null());
+        let on = if ran { ON } else { ON_NONE };
+        second.args(["restart", on]).stdin(Stdio::null());
         settings.give(&mut second);
         second.env("BAZHEN_SOCKET", &socket.path);
         bazhen_pid::leads_a_session(&mut second);
@@ -147,14 +164,14 @@ fn ended(status: ExitStatus, out: &mut Out) -> Exit {
     Exit::Failed
 }
 
-/// The settings to start again with, once nothing is known that would keep the installed Bazhen from
-/// taking over; none where it was said why it isn't there.
+/// The settings to start again with, and whether one runs, once nothing is known that would keep the
+/// installed Bazhen from taking over; none where it was said why it isn't there.
 fn checked(
     socket: &Socket,
     daemon: &Daemon,
     inputs: &homes::Inputs,
     out: &mut Out,
-) -> Result<Option<Settings>, Halt> {
+) -> Result<Option<(Settings, bool)>, Halt> {
     let running = if runs(Path::new(&socket.path), daemon)? {
         Some((daemon.version()?, started(daemon)?))
     } else {
@@ -168,7 +185,9 @@ fn checked(
     let settings = if let Some(started) = &started {
         is_of_its_install(started, &own)?;
         let settings = Settings::of(started);
-        is_the_one_meant(socket, inputs, &settings.inputs(inputs.uid))?;
+        let its = settings.inputs(inputs.uid);
+        is_the_one_meant(socket, inputs, &its)?;
+        stays_on_its_data(socket, inputs, &its, &settings)?;
         settings
     } else {
         Settings::here(inputs)
@@ -197,7 +216,7 @@ fn checked(
     if before.is_some() {
         goes_on_with_its_terminals(&fits, daemon, out)?;
     }
-    Ok(Some(settings))
+    Ok(Some((settings, before.is_some())))
 }
 
 /// Whether a Bazhen answers. One that is stopping or still starting is waited for.
@@ -286,7 +305,7 @@ fn is_the_one_meant(
             "env -u BAZHEN_HOME bazhen restart".to_owned(),
             format!("BAZHEN_HOME={} bazhen restart", word(home)),
         ),
-        (None, None) if inputs.home == its.home => return Ok(()),
+        (None, None) if is_same_folder(&inputs.home, &its.home) => return Ok(()),
         (None, None) => (
             "HOME",
             format!("HOME={} bazhen restart", word(&its.home)),
@@ -308,6 +327,38 @@ fn is_the_one_meant(
         printable(&there.data),
         printable(&here.data)
     )))
+}
+
+/// Refuses where the Bazhen that runs, which has `its` places, would start again through a service that
+/// has its data elsewhere: one whose unit sets a variable that this one was started without.
+fn stays_on_its_data(
+    socket: &Socket,
+    inputs: &homes::Inputs,
+    its: &homes::Inputs,
+    settings: &Settings,
+) -> Result<(), Halt> {
+    let Some(service) = Service::starting(&socket.path, its, settings.env()) else {
+        return Ok(());
+    };
+    let Ok(there) = homes::resolve(its) else {
+        return Ok(());
+    };
+    if is_same_folder(service.data(), &there.data) {
+        return Ok(());
+    }
+    let mut said = format!(
+        "The Bazhen that runs has its data in {}, and its service would start it on {}. {UNSTOPPED}\n\
+         To restart the one that runs: {}, then bazhen restart",
+        printable(&there.data),
+        printable(service.data()),
+        service.removal(socket)
+    );
+    // With other settings here a start would pass the service over.
+    if Service::starting(&socket.path, inputs, std::env::vars_os().collect()).is_some() {
+        said.push_str("\nTo change to the service's: ");
+        said.push_str(BY_HAND);
+    }
+    Err(Halt::Said(said))
 }
 
 fn is_same_folder(a: &str, b: &str) -> bool {
@@ -422,11 +473,12 @@ fn goes_on_with_its_terminals(fits: &Fits, daemon: &Daemon, out: &mut Out) -> Re
     )))
 }
 
-/// The second process: the stop, the start and a look at whether what started `stays`.
+/// The second process: the stop, the start and a look at whether what started stays. Where the first
+/// found that `none_ran`, nothing was asked of one that runs now, so that one is left alone.
 fn again(
     daemon: &Daemon,
     inputs: &homes::Inputs,
-    stays: Duration,
+    none_ran: bool,
     out: &mut Out,
 ) -> Result<Exit, Failed> {
     let socket = daemon.socket();
@@ -435,6 +487,10 @@ fn again(
         Err(Failed::NotRunning) => None,
         Err(failed) => return Err(failed),
     };
+    if none_ran && before.is_some() {
+        out.err(&format!("Bazhen has started meanwhile. {UNSTOPPED}"));
+        return Ok(Exit::Failed);
+    }
     if before.is_some() {
         let mut said = Out::keeping();
         let service = Service::of(&socket, inputs, std::env::vars_os().collect());
@@ -479,7 +535,7 @@ fn again(
             ));
         }
     };
-    if !stayed(&socket, stays) {
+    if !stayed(&socket, STAYS) {
         return Ok(down("It answered, then ended.", &socket, out));
     }
     let after = daemon.version()?;

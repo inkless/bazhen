@@ -568,7 +568,7 @@ fn most_words(handler: Handler, p: &args::Parsed) -> Option<(usize, &'static str
         Opencode => Some((opencode::most_words(p), opencode::OPENCODE_USAGE)),
         Start | Stop | Status | Doctor => Some((1, DAEMON_USAGE)),
         Restart => Some((
-            1 + usize::from(p.word(1) == Some(restart::ON)),
+            1 + usize::from(p.word(1).is_some_and(restart::is_second)),
             DAEMON_USAGE,
         )),
         Find => Some((1, FIND_USAGE)),
