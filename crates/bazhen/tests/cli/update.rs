@@ -222,12 +222,13 @@ impl Updating {
 
     #[cfg(target_os = "linux")]
     fn systemd(&self, shows: &str) -> Res<()> {
-        // A start has it run.
-        fs::write(self.scene.root.join("bin/show-started"), RUNNING)?;
         let bin = self.scene.root.join("bin");
-        // In one step, as it is read meanwhile.
-        fs::write(bin.join("show-next"), shows)?;
-        Ok(fs::rename(bin.join("show-next"), bin.join("show"))?)
+        // A start has it run. Each in one step, as it is read meanwhile: an empty one says that it is stopped.
+        for (name, shows) in [("show-started", RUNNING), ("show", shows)] {
+            fs::write(bin.join("show-next"), shows)?;
+            fs::rename(bin.join("show-next"), bin.join(name))?;
+        }
+        Ok(())
     }
 
     /// Waits until systemd was told to start it for the `nth` time.

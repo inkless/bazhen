@@ -47,7 +47,7 @@ show)
         echo "$line"
     done < show
     ;;
-start) [ -f show-started ] && cp show-started show; : > started ;;
+start) [ -f show-started ] && cp show-started show-now && mv show-now show; : > started ;;
 show-user) cat linger ;;
 esac
 exit 0
