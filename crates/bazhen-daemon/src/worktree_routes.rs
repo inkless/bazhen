@@ -103,7 +103,7 @@ async fn listed(
 pub(crate) async fn remove(
     State(shared): State<Shared>,
     PathId(name): PathId,
-    caller: Option<axum::Extension<Caller>>,
+    caller: axum::Extension<Caller>,
     body: Bytes,
 ) -> Response {
     let by = caller_of(caller);
@@ -458,7 +458,7 @@ pub(crate) mod tests {
             answered(remove(
                 State(self.shared.clone()),
                 PathId(name.to_owned()),
-                Some(axum::Extension(crate::testing::caller(by.cloned()))),
+                axum::Extension(crate::testing::caller(by.cloned())),
                 Bytes::from_static(body.as_bytes()),
             ))
         }

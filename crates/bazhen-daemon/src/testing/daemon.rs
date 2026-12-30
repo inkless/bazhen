@@ -505,7 +505,7 @@ impl Daemon {
         let response = self.runtime.block_on(crate::mail::send(
             State(self.shared.clone()),
             PathId(to.to_owned()),
-            Some(caller),
+            caller,
             Bytes::from(request),
         ));
         self.deliver_handed();
@@ -652,7 +652,7 @@ impl Daemon {
         let response = self.runtime.block_on(crate::waits::condition::wait(
             State(self.shared.clone()),
             axum::Extension(crate::waits::On::Socket),
-            Some(axum::Extension(crate::testing::caller(caller.cloned()))),
+            axum::Extension(crate::testing::caller(caller.cloned())),
             None,
             None,
             Bytes::from(request),

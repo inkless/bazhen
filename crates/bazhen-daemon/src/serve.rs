@@ -2547,7 +2547,7 @@ mod tests {
     ) -> impl std::future::Future<Output = axum::response::Response> {
         crate::doctor::refresh_env(
             axum::extract::State(shared.clone()),
-            None,
+            axum::Extension(crate::testing::caller(None)),
             axum::body::Bytes::from(body.to_owned()),
         )
     }
@@ -2606,7 +2606,7 @@ mod tests {
         let shared = doctored(&startup, &store, &fake);
         let (_, doctor) = runtime().block_on(answered(crate::doctor::doctor(
             axum::extract::State(shared),
-            None,
+            axum::Extension(crate::testing::caller(None)),
         )));
         thread.finish();
         assert_eq!(
@@ -2639,7 +2639,10 @@ mod tests {
             std::fs::write(&cgroup, format!("0::{within}\n")).unwrap();
             std::fs::write(&says, format!("{answer}\n")).unwrap();
             let state = axum::extract::State(shared.clone());
-            let (status, doctor) = runtime().block_on(answered(crate::doctor::doctor(state, None)));
+            let (status, doctor) = runtime().block_on(answered(crate::doctor::doctor(
+                state,
+                axum::Extension(crate::testing::caller(None)),
+            )));
             (status, doctor.get("lingering").cloned())
         });
         thread.finish();
@@ -2691,7 +2694,7 @@ mod tests {
             let caller = axum::Extension(crate::testing::caller(caller));
             answered(crate::doctor::doctor(
                 axum::extract::State(shared.clone()),
-                Some(caller),
+                caller,
             ))
         };
         let (before, after, theirs) = runtime().block_on(async {
@@ -2768,7 +2771,7 @@ mod tests {
                 after,
                 answered(crate::doctor::doctor(
                     axum::extract::State(shared.clone()),
-                    None,
+                    axum::Extension(crate::testing::caller(None)),
                 ))
                 .await,
             )
@@ -2933,7 +2936,7 @@ mod tests {
         shared.doctor = Some(asking(&startup, &captured, Arc::new(here)));
         let agent = bazhen_protocol::ids::AgentId::parse("agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d");
         let answers = [None, agent].map(|by| {
-            let caller = Some(axum::Extension(crate::testing::caller(by)));
+            let caller = axum::Extension(crate::testing::caller(by));
             let body = r#"{"env":{}}"#.to_owned().into();
             let state = axum::extract::State(shared.clone());
             runtime().block_on(answered(crate::doctor::refresh_env(state, caller, body)))
@@ -2986,7 +2989,12 @@ mod tests {
         };
         let refresh = |name: &&str| {
             let body = serde_json::json!({ "env": { *name: "1" } }).to_string();
-            answered(crate::doctor::refresh_env(state(), None, body.into())).boxed_local()
+            answered(crate::doctor::refresh_env(
+                state(),
+                axum::Extension(crate::testing::caller(None)),
+                body.into(),
+            ))
+            .boxed_local()
         };
         let asked = (0..times)
             .map(|_| press())
@@ -3164,7 +3172,11 @@ printf '{"is_error":false,"result":"%s %s"}' "${FROM_RC-none}" "${REFRESHED-none
     fn a_refresh_leaves_the_harnesses_commands_and_the_approver_in_what_they_had() {
         let ran = own_commands_after("own-refresh", |shared, path| {
             let body = serde_json::json!({ "env": { "PATH": path, "REFRESHED": "1" } });
-            crate::doctor::refresh_env(axum::extract::State(shared), None, body.to_string().into())
+            crate::doctor::refresh_env(
+                axum::extract::State(shared),
+                axum::Extension(crate::testing::caller(None)),
+                body.to_string().into(),
+            )
         });
         assert_eq!(ran, ["none none", "none none"]);
     }
@@ -3267,7 +3279,12 @@ printf '{"is_error":false,"result":"%s %s"}' "${FROM_RC-none}" "${REFRESHED-none
         });
         let shared = Shared::new("f".repeat(64).as_str(), Stop::default(), store)
             .with_shells(Arc::new(shells), runner.doctor);
-        let asked = || crate::doctor::doctor(axum::extract::State(shared.clone()), None);
+        let asked = || {
+            crate::doctor::doctor(
+                axum::extract::State(shared.clone()),
+                axum::Extension(crate::testing::caller(None)),
+            )
+        };
         let answered = runtime().block_on(async {
             let listed = asked().await.status().as_u16();
             fake.set(|state| state.fail_holders = true);
@@ -3348,7 +3365,7 @@ printf '{"is_error":false,"result":"%s %s"}' "${FROM_RC-none}" "${REFRESHED-none
         let agent = bazhen_protocol::ids::AgentId::parse("agent_01a2163cb40d7443b57a1c9332a0ea64");
         let ask = |caller: Option<bazhen_protocol::ids::AgentId>| {
             let caller = axum::Extension(crate::testing::caller(caller));
-            crate::doctor::doctor(axum::extract::State(shared.clone()), Some(caller))
+            crate::doctor::doctor(axum::extract::State(shared.clone()), caller)
         };
         let ran = || *runs.0.lock().unwrap();
         let counts = runtime().block_on(async {

@@ -313,7 +313,7 @@ async fn send_as(
     let response = crate::mail::send(
         State(f.shared.clone()),
         PathId(to.to_owned()),
-        Some(Extension(crate::testing::caller(caller))),
+        Extension(crate::testing::caller(caller)),
         Bytes::from(request.to_string()),
     )
     .await;

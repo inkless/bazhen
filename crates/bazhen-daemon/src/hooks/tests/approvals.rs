@@ -230,7 +230,7 @@ fn behavior(reply: Option<(String, String)>) -> Option<String> {
 
 /// The human's answer to `id` over HTTP: its status and body.
 async fn answered(f: &Fixture, id: &str, key: &str, decision: &str) -> (u16, Value) {
-    answered_by(f, id, key, decision, None).await
+    answered_by(f, id, key, decision, crate::testing::caller(None)).await
 }
 
 async fn answered_by(
@@ -238,23 +238,18 @@ async fn answered_by(
     id: &str,
     key: &str,
     decision: &str,
-    caller: Option<Caller>,
+    caller: Caller,
 ) -> (u16, Value) {
     let body = json!({ "idempotencyKey": key, "decision": decision });
     answered_with(f, id, &body, caller).await
 }
 
 /// The answer to `id` that `body` gives, by `caller`: its status and body.
-async fn answered_with(
-    f: &Fixture,
-    id: &str,
-    body: &Value,
-    caller: Option<Caller>,
-) -> (u16, Value) {
+async fn answered_with(f: &Fixture, id: &str, body: &Value, caller: Caller) -> (u16, Value) {
     let response = crate::attention::answer(
         State(f.shared.clone()),
         PathId(id.to_owned()),
-        caller.map(Extension),
+        Extension(caller),
         Bytes::from(body.to_string()),
     )
     .await;
@@ -339,10 +334,11 @@ fn gives_a_held_hook_the_reason_of_a_denial_once_per_key_and_keeps_none_of_its_w
         |reason: &str| json!({ "idempotencyKey": "k", "decision": "deny", "reason": reason });
     let (first, replay, other, without, said) = runtime().block_on(async {
         let (held, id) = asked(&f, event(call("ls", None), "PermissionRequest", None)).await;
-        let first = answered_with(&f, id.as_str(), &because("s3cret branch"), None).await;
+        let human = || crate::testing::caller(None);
+        let first = answered_with(&f, id.as_str(), &because("s3cret branch"), human()).await;
         let (_, stdout) = reply(held).await.unwrap();
-        let replay = answered_with(&f, id.as_str(), &because("s3cret branch"), None).await;
-        let other = answered_with(&f, id.as_str(), &because("another"), None)
+        let replay = answered_with(&f, id.as_str(), &because("s3cret branch"), human()).await;
+        let other = answered_with(&f, id.as_str(), &because("another"), human())
             .await
             .0;
         let without = answered(&f, id.as_str(), "k", "deny").await.0;
@@ -652,7 +648,9 @@ fn refuses_an_answer_once_the_agent_has_exited_though_its_hook_still_waits() {
         f.its_process_ends();
         f.set_state_now("exited").await;
         let denial = json!({ "idempotencyKey": "k", "decision": "deny", "reason": "Not now." });
-        refused = answered_with(f, id.as_str(), &denial, None).await.0;
+        refused = answered_with(f, id.as_str(), &denial, crate::testing::caller(None))
+            .await
+            .0;
     });
     assert_eq!((refused, after), (409, vec!["stale".to_owned()]));
 }
@@ -1351,7 +1349,7 @@ async fn replied(f: &Fixture, id: &AttentionId, req: &Value) -> (u16, Value) {
     let response = crate::attention::reply(
         State(f.shared.clone()),
         PathId(id.to_string()),
-        None,
+        axum::Extension(crate::testing::caller(None)),
         Bytes::from(req.to_string()),
     )
     .await;
@@ -1516,7 +1514,11 @@ fn keeps_a_question_only_the_screen_answers_open_while_its_hook_is_held_and_take
 
 /// What `/v1/state` offers for each open item, oldest first; it lists the closed ones too.
 async fn actions(f: &Fixture) -> Vec<Value> {
-    let response = crate::routes::state(State(f.shared.clone()), None).await;
+    let response = crate::routes::state(
+        State(f.shared.clone()),
+        axum::Extension(crate::testing::caller(None)),
+    )
+    .await;
     let bytes = axum::body::to_bytes(response.into_body(), 1 << 20)
         .await
         .unwrap();
@@ -1537,7 +1539,7 @@ fn refuses_an_answer_from_an_agent_and_to_an_id_that_names_no_item() {
     let f = fixture();
     let (by_agent, malformed, held) = runtime().block_on(async {
         let (hook, id) = asked(&f, event(call("ls", None), "PermissionRequest", None)).await;
-        let agent = Some(crate::testing::caller(Some(f.agent.clone())));
+        let agent = crate::testing::caller(Some(f.agent.clone()));
         let by_agent = answered_by(&f, id.as_str(), "k", "allow", agent).await.0;
         let malformed = answered(&f, "attn_none", "k2", "allow").await.0;
         let held = f.shared.hooks.approvals.held(&id);

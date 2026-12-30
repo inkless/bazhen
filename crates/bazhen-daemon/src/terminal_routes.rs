@@ -73,7 +73,7 @@ fn refusal(id: &str, err: &TerminalError) -> Response {
 pub(crate) async fn screen(
     State(shared): State<Shared>,
     PathId(id): PathId,
-    caller: Option<axum::Extension<Caller>>,
+    caller: axum::Extension<Caller>,
     query: Result<Query<Vec<(String, String)>>, QueryRejection>,
 ) -> Response {
     let Some(history) = query.ok().and_then(|Query(query)| history(&query)) else {

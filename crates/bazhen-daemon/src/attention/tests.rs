@@ -33,12 +33,24 @@ fn call<F: Future<Output = Response>>(
 
 /// The human's answer, which no guard read a caller of.
 async fn by_human(state: State<Shared>, id: PathId, body: Bytes) -> Response {
-    answer(state, id, None, body).await
+    answer(
+        state,
+        id,
+        axum::Extension(crate::testing::caller(None)),
+        body,
+    )
+    .await
 }
 
 /// `reply` from the human, as the socket's guard reads its caller.
 async fn reply_by_human(state: State<Shared>, id: PathId, body: Bytes) -> Response {
-    reply(state, id, None, body).await
+    reply(
+        state,
+        id,
+        axum::Extension(crate::testing::caller(None)),
+        body,
+    )
+    .await
 }
 
 /// The status and refusal of a call, its item named `A`.
@@ -98,9 +110,10 @@ fn answered(f: &Fixture, id: &str, summary: &str, words: &str) -> (String, Value
 
 /// What `/v1/state` says the human can do about each item.
 fn offered(f: &Fixture) -> (u16, Vec<Value>) {
-    let response = f
-        .runtime
-        .block_on(crate::routes::state(State(f.shared.clone()), None));
+    let response = f.runtime.block_on(crate::routes::state(
+        State(f.shared.clone()),
+        axum::Extension(crate::testing::caller(None)),
+    ));
     let status = response.status().as_u16();
     let bytes = f
         .runtime

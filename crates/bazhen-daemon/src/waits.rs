@@ -51,8 +51,8 @@ pub(crate) enum Waiter {
 
 impl Waiter {
     /// Who holds a request's wait, from what its listener read of its caller.
-    pub(crate) fn of(caller: Option<&Caller>, viewer: Option<&Viewer>) -> Self {
-        match (caller.and_then(Caller::agent), viewer) {
+    pub(crate) fn of(caller: &Caller, viewer: Option<&Viewer>) -> Self {
+        match (caller.agent(), viewer) {
             (Some(agent), _) => Self::Agent(agent.clone()),
             (_, Some(Viewer { id, .. })) => Self::Device(id.clone()),
             _ => Self::Owner,
@@ -530,7 +530,7 @@ fn away(id: &MessageId, sent: &AwaySent, connected: &Connected) -> AwayMail {
 pub(crate) async fn messages(
     State(shared): State<Shared>,
     Extension(on): Extension<On>,
-    caller: Option<Extension<Caller>>,
+    Extension(caller): Extension<Caller>,
     viewer: Option<Extension<Viewer>>,
     holdable: Option<Extension<Holdable>>,
     body: Bytes,
@@ -566,10 +566,7 @@ pub(crate) async fn messages(
     if first.done || req.timeout_ms == 0 {
         return Json(first.value).into_response();
     }
-    let holder = Waiter::of(
-        caller.as_ref().map(|Extension(caller)| caller),
-        viewer.as_ref().map(|Extension(viewer)| viewer),
-    );
+    let holder = Waiter::of(&caller, viewer.as_ref().map(|Extension(viewer)| viewer));
     let _slot = match shared.waits.enter(on, holder) {
         Ok(slot) => slot,
         Err(crowded) => {

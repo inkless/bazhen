@@ -288,7 +288,7 @@ async fn wait(shared: Shared, body: Value) -> (u16, Value) {
     let response = messages(
         State(shared),
         Extension(On::Socket),
-        None,
+        axum::Extension(crate::testing::caller(None)),
         None,
         None,
         Bytes::from(body.to_string()),

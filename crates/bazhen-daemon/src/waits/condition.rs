@@ -451,7 +451,7 @@ async fn judge_core(
 pub(crate) async fn wait(
     State(shared): State<Shared>,
     Extension(on): Extension<On>,
-    caller: Option<Extension<Caller>>,
+    Extension(caller): Extension<Caller>,
     viewer: Option<Extension<Viewer>>,
     holdable: Option<Extension<Holdable>>,
     body: Bytes,
@@ -466,11 +466,9 @@ pub(crate) async fn wait(
             );
         }
     };
-    let sender = caller
-        .as_ref()
-        .and_then(|Extension(caller)| caller.agent().cloned());
+    let sender = caller.agent();
     let target = Target::of(&req.condition);
-    let judging = |first| judge(&shared, &req, target.as_ref(), sender.as_ref(), first);
+    let judging = |first| judge(&shared, &req, target.as_ref(), sender, first);
     let timeout = Duration::from_millis(req.timeout_ms);
     let lines = shared.lines.changes();
     let (first, watching) =
@@ -480,17 +478,14 @@ pub(crate) async fn wait(
         };
     let answer = |mut value: WaitResponse| {
         if let Some(shell) = &mut value.shell {
-            crate::callers::shell_for(sender.as_ref(), shell);
+            crate::callers::shell_for(sender, shell);
         }
         Json(value).into_response()
     };
     if first.done || req.timeout_ms == 0 {
         return answer(first.value);
     }
-    let holder = Waiter::of(
-        caller.as_ref().map(|Extension(caller)| caller),
-        viewer.as_ref().map(|Extension(viewer)| viewer),
-    );
+    let holder = Waiter::of(&caller, viewer.as_ref().map(|Extension(viewer)| viewer));
     let _slot = match shared.waits.enter(on, holder) {
         Ok(slot) => slot,
         Err(crowded) => {

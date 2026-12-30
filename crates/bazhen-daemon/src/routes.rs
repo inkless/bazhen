@@ -408,10 +408,7 @@ pub(crate) const UNREADABLE: &str = "a connection of its own can't read it";
 
 /// The daemon's health, with its runtime's and the served page's build read as it is asked, and why
 /// the store can't be opened where it can't.
-async fn health(
-    State(shared): State<Shared>,
-    caller: Option<Extension<callers::Caller>>,
-) -> Response {
+async fn health(State(shared): State<Shared>, caller: Extension<callers::Caller>) -> Response {
     let mut health = HealthResponse::clone(&shared.health);
     if let Some(shells) = &shared.shells {
         health.runtimes = vec![shells.terminals().health().await];
@@ -509,7 +506,7 @@ impl Snapshotter {
 /// Every read model a client draws, with the cursor its event stream resumes from.
 pub(crate) async fn state(
     State(shared): State<Shared>,
-    caller: Option<Extension<crate::callers::Caller>>,
+    caller: Extension<crate::callers::Caller>,
 ) -> Response {
     let caller = crate::callers::caller_of(caller);
     let store = shared.store.clone();

@@ -37,7 +37,7 @@ pub(crate) async fn try_now(
 pub(crate) async fn switch(
     State(shared): State<Shared>,
     device: Result<PairedDevice, NotPaired>,
-    caller: Option<Extension<Caller>>,
+    caller: Extension<Caller>,
     body: Bytes,
 ) -> Response {
     let on_from = match edge(&body) {
@@ -94,7 +94,13 @@ mod tests {
         let press = async |on: bool| {
             let device = Ok(PairedDevice(phone.clone()));
             let body = Bytes::from(format!(r#"{{"on":{on}}}"#));
-            let answer = switch(State(shared.clone()), device, None, body).await;
+            let answer = switch(
+                State(shared.clone()),
+                device,
+                axum::Extension(crate::testing::caller(None)),
+                body,
+            )
+            .await;
             (answer.status(), nudge.was_nudged())
         };
         let pressed = try_runtime()

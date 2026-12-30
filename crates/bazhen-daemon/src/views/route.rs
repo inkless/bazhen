@@ -260,7 +260,7 @@ pub(crate) async fn one(
     PathId(name): PathId,
     query: Result<Query<Vec<(String, String)>>, QueryRejection>,
     viewer: Option<Extension<Viewer>>,
-    caller: Option<Extension<Caller>>,
+    caller: Extension<Caller>,
 ) -> Response {
     if caller_of(caller).is_some() && !shared.views.agents_read(&name) {
         return fail(

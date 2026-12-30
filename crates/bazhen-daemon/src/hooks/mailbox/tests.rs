@@ -262,7 +262,7 @@ impl Fixture {
         let response = self.runtime.block_on(crate::mail::send(
             State(self.shared.clone()),
             PathId(self.agent.as_str().to_owned()),
-            Some(axum::Extension(crate::testing::caller(None))),
+            axum::Extension(crate::testing::caller(None)),
             Bytes::from(request),
         ));
         assert_eq!(response.status().as_u16(), 200);
@@ -937,7 +937,7 @@ impl Fixture {
         let response = self.runtime.block_on(crate::attention::answer(
             State(self.shared.clone()),
             PathId(id.as_str().to_owned()),
-            Some(axum::Extension(crate::testing::caller(None))),
+            axum::Extension(crate::testing::caller(None)),
             Bytes::from(body),
         ));
         assert_eq!(response.status().as_u16(), 200);

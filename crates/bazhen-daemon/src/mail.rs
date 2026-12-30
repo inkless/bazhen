@@ -299,7 +299,7 @@ pub(crate) async fn messages(
 pub(crate) async fn send(
     State(shared): State<Shared>,
     PathId(reference): PathId,
-    caller: Option<axum::Extension<Caller>>,
+    caller: axum::Extension<Caller>,
     body: Bytes,
 ) -> Response {
     let sent = async {

@@ -572,9 +572,9 @@ fn identify_from(
     Ok((identity, how))
 }
 
-/// The caller as the route reads it: the human where no guard named one.
-pub fn caller_of(caller: Option<axum::Extension<Caller>>) -> Option<AgentId> {
-    caller.and_then(|axum::Extension(Caller(caller))| caller)
+/// The caller as a route reads it: an agent, or the human as none.
+pub fn caller_of(axum::Extension(Caller(caller)): axum::Extension<Caller>) -> Option<AgentId> {
+    caller
 }
 
 #[cfg(test)]

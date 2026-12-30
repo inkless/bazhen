@@ -100,7 +100,7 @@ pub fn names_preset(body: &[u8]) -> bool {
 /// `POST /v1/agents`: an agent launched for whoever calls.
 pub(crate) async fn launch(
     State(shared): State<Shared>,
-    caller: Option<axum::Extension<Caller>>,
+    caller: axum::Extension<Caller>,
     body: Bytes,
 ) -> Response {
     let by = caller_of(caller);
@@ -214,7 +214,7 @@ pub(crate) async fn launchers(State(shared): State<Shared>) -> Response {
 /// of a launcher whose agents work elsewhere, each with the agent on it, if one is.
 pub(crate) async fn sessions_at(
     State(shared): State<Shared>,
-    caller: Option<axum::Extension<Caller>>,
+    caller: axum::Extension<Caller>,
     PathId(name): PathId,
     query: Result<Query<Vec<(String, String)>>, QueryRejection>,
 ) -> Response {
@@ -406,7 +406,7 @@ where
 pub(crate) async fn close(
     State(shared): State<Shared>,
     PathId(reference): PathId,
-    caller: Option<axum::Extension<Caller>>,
+    caller: axum::Extension<Caller>,
     process: Option<axum::Extension<CallerProcess>>,
     body: Bytes,
 ) -> Response {
@@ -507,7 +507,7 @@ fn check_agents_close(req: &CloseAgentRequest) -> Result<(), AgentError> {
 pub(crate) async fn respawn(
     State(shared): State<Shared>,
     PathId(reference): PathId,
-    caller: Option<axum::Extension<Caller>>,
+    caller: axum::Extension<Caller>,
     body: Bytes,
 ) -> Response {
     let (hooks, by) = (shared.clone(), caller_of(caller));
@@ -530,7 +530,7 @@ pub(crate) async fn respawn(
 pub(crate) async fn restart(
     State(shared): State<Shared>,
     PathId(reference): PathId,
-    caller: Option<axum::Extension<Caller>>,
+    caller: axum::Extension<Caller>,
     body: Bytes,
 ) -> Response {
     let (hooks, by) = (shared.clone(), caller_of(caller));
@@ -553,7 +553,7 @@ pub(crate) async fn restart(
 pub(crate) async fn relaunch(
     State(shared): State<Shared>,
     PathId(reference): PathId,
-    caller: Option<axum::Extension<Caller>>,
+    caller: axum::Extension<Caller>,
     body: Bytes,
 ) -> Response {
     let (hooks, by) = (shared.clone(), caller_of(caller));
@@ -575,7 +575,7 @@ pub(crate) async fn relaunch(
 pub(crate) async fn signal(
     State(shared): State<Shared>,
     PathId(reference): PathId,
-    caller: Option<axum::Extension<Caller>>,
+    caller: axum::Extension<Caller>,
     body: Bytes,
 ) -> Response {
     let by = caller_of(caller);
@@ -596,7 +596,7 @@ pub(crate) async fn signal(
 pub(crate) async fn rename(
     State(shared): State<Shared>,
     PathId(reference): PathId,
-    caller: Option<axum::Extension<Caller>>,
+    caller: axum::Extension<Caller>,
     body: Bytes,
 ) -> Response {
     let renamed = async {
@@ -631,7 +631,7 @@ pub(crate) async fn rename(
 pub(crate) async fn pin(
     State(shared): State<Shared>,
     PathId(reference): PathId,
-    caller: Option<axum::Extension<Caller>>,
+    caller: axum::Extension<Caller>,
     body: Bytes,
 ) -> Response {
     let answered = async {

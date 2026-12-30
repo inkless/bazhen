@@ -24,8 +24,13 @@ fn asking(id: u64, call: &str) -> Value {
 fn answering(f: &Fixture, id: &str, body: &Value) -> JoinHandle<(u16, Value)> {
     let (shared, id, body) = (f.shared.clone(), id.to_owned(), body.to_string());
     TaskTracker::new().spawn(async move {
-        let response =
-            crate::attention::answer(State(shared), PathId(id), None, Bytes::from(body)).await;
+        let response = crate::attention::answer(
+            State(shared),
+            PathId(id),
+            axum::Extension(crate::testing::caller(None)),
+            Bytes::from(body),
+        )
+        .await;
         let status = response.status().as_u16();
         let bytes = axum::body::to_bytes(response.into_body(), 1 << 20)
             .await
