@@ -43,13 +43,30 @@ const newPage = async (
   insets: Insets,
   paired = true,
 ) => {
-  // A sheet is then at its edge as it opens: on its way in, it has less to draw outside.
+  // A sheet then goes to its edge in one step.
   const still = { ...options, reducedMotion: "reduce" } as const;
   const context = await (paired ? newContext(browser, still) : browser.newContext(still));
   const page = await context.newPage();
   await setInsets(page, insets);
   return page;
 };
+
+/**
+ * Waits until the open sheet is at its edge. It is drawn a window's size off it first, for as long as
+ * a touch keyboard may come, and counts as visible there, with nothing of it on the screen.
+ */
+const sheetAtEdge = (page: Page) =>
+  expect
+    .poll(() =>
+      page.evaluate(`(() => {
+        const sheet = document.querySelector(".sheet");
+        if (sheet === null) return "no sheet";
+        const { left, bottom } = sheet.getBoundingClientRect();
+        const edge = sheet.dataset.position;
+        return Math.abs(edge === "bottom" ? window.innerHeight - bottom : left) <= 1 ? "there" : edge;
+      })()`),
+    )
+    .toBe("there");
 
 /** The address of an agent just started: its page has Details, which one of no agent hasn't. */
 const agentPath = async (page: Page) => `/agents/${await startAgent(page, uniqueName("edges"))}`;
@@ -123,6 +140,7 @@ for (const { region, at, on, edges } of PADDED_ONCE) {
     if (region === "a sheet") {
       await goTo(page, "keyboard shortcuts");
       await expect(page.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeVisible();
+      await sheetAtEdge(page);
     }
     await fillPanes(page);
     const without = await gapsOf(page, at);
@@ -335,6 +353,7 @@ const OVERLAYS = {
   "a sheet": async (page: Page) => {
     await goTo(page, "keyboard shortcuts");
     await expect(page.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeVisible();
+    await sheetAtEdge(page);
   },
 };
 
@@ -395,7 +414,8 @@ test("the fleet's drawer, and Details in the terminal's place, keep clear of the
   await goThere(page, await agentPath(page));
   await page.getByRole("banner").getByRole("button", { name: "Fleet" }).click();
   const drawer = page.getByRole("dialog", { name: "Fleet" });
-  await expect(page.getByRole("dialog", { name: "Fleet" })).toBeVisible();
+  await expect(drawer).toBeVisible();
+  await sheetAtEdge(page);
   await fillPanes(page);
   expect(await drawnOutside(page, insets)).toEqual([]);
   await page.keyboard.press("Escape");
