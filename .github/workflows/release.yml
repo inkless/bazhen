@@ -11,7 +11,6 @@ name: Release
 on:
   workflow_dispatch:
   push:
-    # A version. The environment lets any tag with a v on.
     tags: ["v[0-9]*"]
   pull_request:
     paths:
@@ -133,6 +132,8 @@ jobs:
           path: ${{ matrix.os }}.json
           retention-days: 7
           if-no-files-found: error
+          # In a job made again, in place of what it handed on before.
+          overwrite: true
       - if: github.ref_type == 'tag'
         uses: actions/upload-artifact@v7
         with:
@@ -145,6 +146,7 @@ jobs:
           # A week for a run made again, or for a press that comes late.
           retention-days: 7
           if-no-files-found: error
+          overwrite: true
 
   # Ubuntu since 23.10 keeps Chromium's sandbox to programs with an AppArmor profile. A release's own
   # files are tried there. A pull request's aren't handed on, so then it builds for itself, in a container
@@ -235,6 +237,7 @@ jobs:
           path: target/said
           retention-days: 7
           if-no-files-found: error
+          overwrite: true
 
   drafted:
     name: draft

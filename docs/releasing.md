@@ -1,8 +1,9 @@
 # Making a release
 
 This is for whoever releases Bazhen. A tag on main has `.github/workflows/release.yml` build every file,
-try it on each system it is for, and lay it all in a draft. Nobody can download a release until its
-reviewer publishes that draft.
+try it on each system it is for, and lay it all in a draft. Nothing stands under Releases until its reviewer
+publishes that draft. But the run's own files can be downloaded by anybody signed in to GitHub, for a week
+from the build, also where the draft is never made or is refused.
 
 What the files are, and what an older Bazhen reads of them: [Updating](upgrades.md#the-file-a-release-is-found-by).
 
