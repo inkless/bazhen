@@ -172,8 +172,8 @@ const TOLD: [(&str, &str); 8] = [
         include_str!("../../bazhen-work-config/config/presets/reviewer.md"),
     ),
     (
-        "prompts/fleet.md",
-        include_str!("../../bazhen-work-config/config/prompts/fleet.md"),
+        "prompts/bazhen.md",
+        include_str!("../../bazhen-work-config/config/prompts/bazhen.md"),
     ),
     (
         "prompts/preset.md",
@@ -235,6 +235,10 @@ fn list() -> String {
         let names: Vec<&str> = of_one.iter().map(|(name, _)| *name).collect();
         lines.push(format!("  {}", names.join("  ")));
     }
+    lines.push(
+        "What you write in ~/.config/bazhen/AGENTS.md is told after them. How: bazhen docs presets"
+            .to_owned(),
+    );
     lines.join("\n")
 }
 

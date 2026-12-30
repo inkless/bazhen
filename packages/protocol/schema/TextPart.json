@@ -6,7 +6,8 @@
       "enum": [
         "shared",
         "preset",
-        "folder"
+        "folder",
+        "own"
       ],
       "type": "string"
     },

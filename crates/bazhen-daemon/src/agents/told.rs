@@ -61,7 +61,7 @@ impl Agents {
             TodaysText::Gone
         } else {
             let folder = self.folder_there(&launch.project).await?;
-            if folder.is_none() && now.prompt.text().contains(FOLDER) {
+            if folder.is_none() && now.prompt.places(FOLDER) {
                 TodaysText::NoFolder
             } else {
                 let now = Composed::naming(&now.prompt, folder.as_deref());

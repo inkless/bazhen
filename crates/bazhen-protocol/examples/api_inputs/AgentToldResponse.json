@@ -17,6 +17,10 @@
           "text": "\n\nYour own folder: /home/me/notes/ada"
         },
         {
+          "of": "own",
+          "text": "\n\nBe brief."
+        },
+        {
           "of": "worktree",
           "text": "\n\nThe folder /home/me/trees/LK-214 is a git worktree."
         }

@@ -218,7 +218,9 @@ pub(crate) const INBOX_USAGE: &str = "usage:
   bazhen inbox escalate <question> [--option <answer>]...
   bazhen inbox escalate <question> --page <file>
   bazhen inbox withdraw <question's id>
-escalate asks the human one thing; the answer reaches you as a message.
+escalate asks the human one thing, with a card in Needs you; the answer reaches you as a message. If
+you can't go on without it, end your turn: it wakes you. Use your own question tool only while the
+human is talking with you: until they answer it you stand still, and what Bazhen has for you waits.
 - The first line is the question alone, clear by itself, in at most 120 characters, an address in it
   counted.
 - Below it, after a line break, only what they need to decide, in short lines or a list, and what you
@@ -253,8 +255,9 @@ question of yours that is still open, by the id escalate printed.";
 pub(crate) const PRESETS_USAGE: &str = "usage:
   bazhen presets [list]
 A preset is what an agent started with --as is told. A file of yours adds one, as
-~/.config/bazhen/presets/tester.md, or takes the place of Bazhen's own, as worker.md there. What every
-agent is told is changed in ~/.config/bazhen/prompts/. With BAZHEN_HOME set, both folders are in
+~/.config/bazhen/presets/tester.md, or takes the place of Bazhen's own, as worker.md there. What you
+write in ~/.config/bazhen/AGENTS.md is told to agents after Bazhen's text and their preset; a file in
+~/.config/bazhen/prompts/ takes the place of Bazhen's text. With BAZHEN_HOME set, all of these are in
 $BAZHEN_HOME/config. bazhen docs presets says how to write them, and bazhen docs presets/worker.md
 prints Bazhen's own, to begin from.";
 

@@ -67,17 +67,28 @@ stands.
 
 ## What every agent is told
 
-Before the preset's text comes Bazhen's own: how to use `bazhen`, whom to ask, how to hand over. To
-change it, write these in `~/.config/bazhen/prompts/`:
+Before the preset's text comes Bazhen's own: how to use `bazhen`, whom to ask, how to hand over.
 
-| File        | Says                              | Can use                                |
-| ----------- | --------------------------------- | -------------------------------------- |
-| `fleet.md`  | what every agent is told          | `{{folder}}`, its project's folder     |
-| `preset.md` | how an agent with a preset starts | `{{fleet}}`, `{{title}}`, `{{prompt}}` |
+**To add words of your own,** write them in `~/.config/bazhen/AGENTS.md`, as plain text of at most 64 KiB:
 
-Each replaces Bazhen's own at its next use. `bazhen docs prompts/fleet.md` prints Bazhen's, to begin from.
+```markdown
+Write to me in German. Never push to a main branch.
+```
+
+Agents started from then on are told it last, after their preset, exactly as you wrote it. A Plain agent
+isn't. `bazhen presets` says if the file can't be used.
+
+**To change Bazhen's text,** write these in `~/.config/bazhen/prompts/`. `bazhen.md` replaces Bazhen's text;
+`AGENTS.md` is added after it.
+
+| File        | Says                              | Can use                                 |
+| ----------- | --------------------------------- | --------------------------------------- |
+| `bazhen.md` | what every agent is told          | `{{folder}}`, its project's folder      |
+| `preset.md` | how an agent with a preset starts | `{{bazhen}}`, `{{title}}`, `{{prompt}}` |
+
+Each replaces Bazhen's own at its next use. `bazhen docs prompts/bazhen.md` prints Bazhen's, to begin from.
 A text can't hold any other `{{`: such a file is skipped, and `bazhen presets` says why. A blank file has
-agents start with no instructions of Bazhen's.
+agents start with no instructions of Bazhen's, only with your `AGENTS.md`.
 
 Agents can ask for presets too, so a problem names the file, the line and the kind of mistake, never what
 the file says.

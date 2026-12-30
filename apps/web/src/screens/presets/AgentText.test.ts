@@ -60,6 +60,7 @@ describe("the text an agent got", () => {
       ["Shared by every preset How to work with Bazhen", false],
       ["Release writer Your own preset", true],
       ["Its own folder As the preset names one", true],
+      ["All agents Your own words, in AGENTS.md", true],
       ["Its worktree Where it works, and on which branch", false],
     ]);
     expect([words("[role=tab]"), words(".starts-note"), words("[aria-current]")]).toEqual([

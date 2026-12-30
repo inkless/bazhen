@@ -101,6 +101,7 @@ const PARTS: Readonly<Record<PartOf, (preset: PresetDefinition | undefined) => [
       preset?.source === "user" ? "Your own preset" : "From Bazhen",
     ],
     folder: () => ["Its own folder", "As the preset names one"],
+    own: () => ["All agents", "Your own words, in AGENTS.md"],
   };
 
 /** What heads the part `of` a text, and says whose it is. */

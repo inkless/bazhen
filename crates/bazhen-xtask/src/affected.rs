@@ -574,7 +574,7 @@ pub(crate) const TESTED_WITH: [(&str, &str); 8] = [
 /// Pairs the source scan finds that are no edge, each with why: the name is data, and a never
 /// runs or reads b.
 #[cfg(test)]
-const NOT_EDGES: [(&str, &str, &str); 29] = [
+const NOT_EDGES: [(&str, &str, &str); 30] = [
     (
         "bazhen-access",
         "bazhen",
@@ -668,6 +668,11 @@ const NOT_EDGES: [(&str, &str, &str); 29] = [
         "bazhen-xtask",
         "bazhen-tools",
         "a binary's name in the wrapper's fixtures",
+    ),
+    (
+        "bazhen-work-config",
+        "bazhen",
+        "the name of the prompt that holds Bazhen's text, and of its placeholder",
     ),
 ];
 

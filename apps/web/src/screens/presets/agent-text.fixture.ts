@@ -12,6 +12,7 @@ const FOLDER: ToldPart = {
   of: "folder",
   text: "\nYour own folder is /home/ada/notes/writers/ada.\n",
 };
+const FOR_ALL: ToldPart = { of: "own", text: "\n\nNever push to a main branch." };
 const WORKTREE: ToldPart = {
   of: "worktree",
   text: "\n\nYou work in /home/ada/src/lark-2, on the branch lark-214.",
@@ -20,7 +21,7 @@ const WORKTREE: ToldPart = {
 /** What an agent of each kind was told. */
 export const TOLD = {
   same: { kind: "told", parts: [SHARED, OWN], today: "same" },
-  changed: { kind: "told", parts: [SHARED, OWN, FOLDER, WORKTREE], today: "different" },
+  changed: { kind: "told", parts: [SHARED, OWN, FOLDER, FOR_ALL, WORKTREE], today: "different" },
   gone: { kind: "told", parts: [SHARED, OWN], today: "gone" },
   noFolder: { kind: "told", parts: [SHARED, OWN, FOLDER], today: "noFolder" },
   whole: {

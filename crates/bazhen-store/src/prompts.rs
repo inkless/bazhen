@@ -1,5 +1,7 @@
 //! The prompt an agent is launched with: its text, and where each part of it begins.
 
+use std::ops::Range;
+
 use serde::{Deserialize, Serialize};
 
 /// Where a part of a prompt begins, in bytes, under a word of whoever gave it.
@@ -7,6 +9,9 @@ use serde::{Deserialize, Serialize};
 struct Start {
     of: String,
     at: usize,
+    /// Whether nothing is filled in there. It isn't kept: a kept prompt is filled in already.
+    #[serde(skip)]
+    as_written: bool,
 }
 
 /// A prompt, with where each of its parts begins. One made of a text alone has no parts.
@@ -49,13 +54,30 @@ impl Prompt {
 
     /// The same, with `text` after it as a part of its own.
     #[must_use]
-    pub fn with(mut self, of: &str, text: &str) -> Self {
+    pub fn with(self, of: &str, text: &str) -> Self {
+        self.and(of, text, false)
+    }
+
+    /// The same, with `text` after it as a part of its own in which nothing is filled in.
+    #[must_use]
+    pub fn with_as_written(self, of: &str, text: &str) -> Self {
+        self.and(of, text, true)
+    }
+
+    fn and(mut self, of: &str, text: &str, as_written: bool) -> Self {
         self.starts.push(Start {
             of: of.to_owned(),
             at: self.text.len(),
+            as_written,
         });
         self.text.push_str(text);
         self
+    }
+
+    /// Whether [`Prompt::filled`] would find `placeholder` in it.
+    #[must_use]
+    pub fn places(&self, placeholder: &str) -> bool {
+        self.find(placeholder, 0).is_some()
     }
 
     /// The same, without the blank space it begins with.
@@ -71,37 +93,68 @@ impl Prompt {
 
     /// The same, with `with` for each `placeholder`, and without what `over` says of the text after
     /// one and before the next, in bytes, goes with it. A part that began in what is taken out
-    /// begins after `with`.
+    /// begins after `with`. A part told as it is written stays as it is.
     #[must_use]
     pub fn filled(&self, placeholder: &str, with: &str, over: impl Fn(&str) -> usize) -> Self {
         let mut said = String::with_capacity(self.text.len());
         let mut starts = self.starts.iter().peekable();
         let mut moved = Vec::with_capacity(self.starts.len());
         let mut from = 0;
-        while let Some(rest) = self.text.get(from..) {
-            let found = rest.find(placeholder).filter(|_| !placeholder.is_empty());
-            let words = found.map_or(rest, |at| rest.get(..at).unwrap_or_default());
-            let until = from + words.len();
+        loop {
+            let found = self.find(placeholder, from);
+            let until = found.unwrap_or(self.text.len());
             // One that begins right at the placeholder begins with what goes there.
             while let Some(start) = starts.next_if(|start| start.at <= until) {
                 moved.push(Start {
-                    of: start.of.clone(),
                     at: said.len() + start.at.saturating_sub(from),
+                    ..start.clone()
                 });
             }
-            said.push_str(words);
+            said.push_str(self.text.get(from..until).unwrap_or_default());
             if found.is_none() {
                 break;
             }
             said.push_str(with);
             let after = until + placeholder.len();
-            let next = self.text.get(after..).unwrap_or_default();
-            from = after + over(next.split(placeholder).next().unwrap_or_default());
+            let next = [
+                self.find(placeholder, after),
+                self.as_written()
+                    .map(|part| part.start)
+                    .find(|at| *at >= after),
+            ];
+            let next = next.into_iter().flatten().min().unwrap_or(self.text.len());
+            from = after + over(self.text.get(after..next).unwrap_or_default());
         }
         Self {
             text: said,
             starts: moved,
         }
+    }
+
+    /// Where the first `placeholder` from `from` on begins, but one in a part told as it is written.
+    fn find(&self, placeholder: &str, mut from: usize) -> Option<usize> {
+        if placeholder.is_empty() {
+            return None;
+        }
+        loop {
+            let at = from + self.text.get(from..)?.find(placeholder)?;
+            let end = at + placeholder.len();
+            let within = |part: &Range<usize>| part.start < end && at < part.end;
+            match self.as_written().find(within) {
+                Some(part) => from = part.end,
+                None => return Some(at),
+            }
+        }
+    }
+
+    /// Where the parts told as they are written are.
+    fn as_written(&self) -> impl Iterator<Item = Range<usize>> {
+        let ends = self.starts.iter().skip(1).map(|start| start.at);
+        self.starts
+            .iter()
+            .zip(ends.chain([self.text.len()]))
+            .filter(|(start, _)| start.as_written)
+            .map(|(start, end)| start.at..end)
     }
 
     /// Its parts that say something, each with the word it was given under: together they are the
@@ -164,6 +217,31 @@ mod tests {
             ]
         );
         assert_eq!(filled.text(), "In /home/a b, /home/home/c é");
+    }
+
+    #[test]
+    fn fills_in_nothing_in_a_part_told_as_it_is_written() {
+        let prompt = Prompt::default()
+            .with("shared", "In {f}, {n}")
+            .with_as_written("own", "é {f}")
+            .with("folder", " {f}/a b");
+        let below = |after: &str| after.find(' ').filter(|_| after.starts_with('/'));
+        let filled = prompt
+            .filled("{f}", "none", |after| below(after).unwrap_or(0))
+            .filled("{n}", "ada", |_| 0);
+        assert_eq!(
+            filled.parts(),
+            [
+                ("shared", "In none, ada"),
+                ("own", "é {f}"),
+                ("folder", " none b")
+            ]
+        );
+        assert_eq!(
+            ["{f}", "{n}"]
+                .map(|placeholder| (prompt.places(placeholder), filled.places(placeholder))),
+            [(true, false), (true, false)]
+        );
     }
 
     #[test]

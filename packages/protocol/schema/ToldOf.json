@@ -6,6 +6,7 @@
     "shared",
     "preset",
     "folder",
+    "own",
     "worktree"
   ],
   "type": "string"
