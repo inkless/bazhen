@@ -63,7 +63,7 @@ fn looks_at_the_api_before_all_else() {
         ("", "it has no api: write api = \"0.1\""),
         (
             "api = \"0.2\"",
-            "its plugin.toml is for api 0.2 and this Bazhen takes 0.1: see docs/plugins.md",
+            "its plugin.toml is for api 0.2 and this Bazhen takes 0.1: see bazhen docs plugins",
         ),
         (
             "api = 0.1",

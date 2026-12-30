@@ -16,7 +16,7 @@ import {
 } from "./plugin-words.ts";
 import { when } from "./program-words.ts";
 
-const OLD_API = "its plugin.toml is for api 0.1 and this Bazhen takes 0.2: see docs/plugins.md";
+const OLD_API = "its plugin.toml is for api 0.1 and this Bazhen takes 0.2: see bazhen docs plugins";
 const ALTERED = "Bazhen's record of what you confirmed was changed. Read it and confirm it again";
 
 describe("pluginStanding", () => {
@@ -72,7 +72,7 @@ describe("pluginStanding", () => {
     [
       "is for an api that is no longer taken",
       confirmedPlugin({ state: "unusable", title: null, problem: OLD_API, wontRun: OLD_API }),
-      "Doesn't run, and can't be confirmed. Its plugin.toml is for api 0.1 and this Bazhen takes 0.2: see docs/plugins.md.",
+      "Doesn't run, and can't be confirmed. Its plugin.toml is for api 0.1 and this Bazhen takes 0.2: see bazhen docs plugins.",
       null,
     ],
     [

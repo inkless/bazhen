@@ -164,7 +164,7 @@
               "deviceName": "Phone",
               "devicePairedAt": "2026-12-28T11:58:00.000Z"
             },
-            "wontRun": "its plugin.toml is for api 0.1 and this Bazhen takes 0.2: see docs/plugins.md",
+            "wontRun": "its plugin.toml is for api 0.1 and this Bazhen takes 0.2: see bazhen docs plugins",
             "state": "confirmed"
           }
         ],
@@ -356,7 +356,7 @@
               "deviceName": "Phone",
               "devicePairedAt": "2026-12-28T11:58:00.000Z"
             },
-            "wontRun": "its plugin.toml is for api 0.1 and this Bazhen takes 0.2: see docs/plugins.md"
+            "wontRun": "its plugin.toml is for api 0.1 and this Bazhen takes 0.2: see bazhen docs plugins"
           }
         ],
         "changes": [
@@ -650,7 +650,7 @@
                 ]
               }
             },
-            "wontRun": "its plugin.toml is for api 0.1 and this Bazhen takes 0.2: see docs/plugins.md",
+            "wontRun": "its plugin.toml is for api 0.1 and this Bazhen takes 0.2: see bazhen docs plugins",
             "state": "confirmed",
             "fieldFromANewerDaemon": {
               "any": [
@@ -865,7 +865,7 @@
               "deviceName": "Phone",
               "devicePairedAt": "2026-12-28T11:58:00.000Z"
             },
-            "wontRun": "its plugin.toml is for api 0.1 and this Bazhen takes 0.2: see docs/plugins.md"
+            "wontRun": "its plugin.toml is for api 0.1 and this Bazhen takes 0.2: see bazhen docs plugins"
           }
         ],
         "changes": [

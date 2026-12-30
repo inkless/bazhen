@@ -86,6 +86,13 @@ answer holds at most 500. Each has:
 Titles, names, folders and addresses are words that people and agents chose. Show them, but don't run them
 or take them for what Bazhen says.
 
+## The docs, without a browser
+
+`bazhen docs` lists these pages and the texts Bazhen gives its agents, all of its own version, and
+`bazhen docs presets` prints one. It needs no running daemon and no network. A page the list marks
+"on GitHub" isn't in the program: its address is printed instead. An agent can read them too, so you can
+ask one to change a setting or a preset for you.
+
 ## A plugin to begin from
 
 `bazhen plugins example` writes an example [plugin](plugins.md) into your plugins, or into those of the Bazhen
@@ -154,7 +161,7 @@ has the socket and doesn't answer may be stuck or busy.
 
 `bazhen stop` exits 0 once the daemon has let go of its lock, or wasn't running. It waits up to 6 s for
 that, and exits 1 when the time runs out or a stuck daemon doesn't answer. If another daemon was started
-meanwhile, it says so and exits 0. Where [the service](configuration.md#start-with-the-computer) is about to
+meanwhile, it says so and exits 0. Where [the service](service.md) is about to
 start a crashed Bazhen again, it waits up to 20 s for that one and stops it. It exits 1 and stops nothing
 where the service's file was deleted by hand, as agents and shells would end too.
 

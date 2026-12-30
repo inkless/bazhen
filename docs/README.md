@@ -1,6 +1,7 @@
 # Bazhen's docs
 
-New here? Start with the [README](../README.md).
+New here? Start with the [README](../README.md). Bazhen has the pages for its users in it, at its own
+version: `bazhen docs` lists them.
 
 **Using it**
 
@@ -14,6 +15,7 @@ New here? Start with the [README](../README.md).
 **Making it yours**
 
 - [Configuration](configuration.md): every setting, launchers, the environment agents get
+- [Start with the computer](service.md): Bazhen as a service, on Linux
 - [Keys and looks](keys.md): keys, theme, font
 - [Presets](presets.md): what agents are told, and reminders
 - [The approver](approver.md): a model that answers permission requests for you

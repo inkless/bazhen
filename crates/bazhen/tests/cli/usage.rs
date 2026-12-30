@@ -213,6 +213,10 @@ fn refuses_a_verb_a_namespace_hasnt_and_a_word_after_a_verb_that_takes_none_send
         (&["presets", "list", "all"], &["presets list takes no all"]),
         (&["tasks", "list", "all"], &["tasks list takes no all"]),
         (&["agents", "whoami", OTHER], &[whoami_more.as_str()]),
+        (
+            &["docs", "presets", "x"],
+            &["docs presets takes no x", "usage: bazhen docs [<name>]"],
+        ),
     ];
     for (argv, first) in refused {
         let ran = s.bazhen(argv)?;
@@ -250,5 +254,48 @@ fn lists_with_the_namespace_alone_as_with_its_verb_list() -> Res<()> {
         assert_eq!(ran.code, 0, "{bare:?}: {}", ran.stderr);
         assert_eq!(ran, s.bazhen(listed)?, "{bare:?}");
     }
+    Ok(())
+}
+
+/// Whoever has no source finds from the command where each file is, and what says more.
+#[test]
+fn says_in_the_help_of_config_and_presets_where_the_files_are_and_which_page_says_more() -> Res<()>
+{
+    let s = Scene::new()?;
+    let config = s.bazhen(&["config", "--help"])?.stdout;
+    let presets = s.bazhen(&["presets", "--help"])?.stdout;
+    for (text, says) in [
+        (&config, "~/.config/bazhen/config.toml"),
+        (&config, "$BAZHEN_HOME/config/config.toml"),
+        (&config, "bazhen docs configuration"),
+        (&presets, "~/.config/bazhen/presets/"),
+        (&presets, "~/.config/bazhen/prompts/"),
+        (&presets, "bazhen docs presets"),
+    ] {
+        assert!(text.contains(says), "no {says:?} in\n{text}");
+    }
+    Ok(())
+}
+
+#[test]
+fn names_the_list_for_a_page_there_is_none_of_and_takes_a_page_by_its_files_name() -> Res<()> {
+    let s = Scene::new()?;
+    let unknown = s.bazhen(&["docs", "preset"])?;
+    assert_eq!(
+        (
+            unknown.code,
+            unknown.stdout.as_str(),
+            unknown.stderr.as_str()
+        ),
+        (
+            2,
+            "",
+            "there is no page preset: bazhen docs lists those there are\n"
+        )
+    );
+    let page = s.bazhen(&["docs", "presets"])?;
+    assert_eq!(page.code, 0);
+    assert_eq!(s.bazhen(&["docs", "presets.md"])?, page);
+    assert_eq!(s.daemon.routes(), Vec::<String>::new());
     Ok(())
 }

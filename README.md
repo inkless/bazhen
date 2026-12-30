@@ -120,7 +120,8 @@ bazhen tasks create --launch claude-code \
 | use Bazhen from a script                       | [Command line](docs/command-line.md)                                                     |
 | find your data, back it up, go back to a build | [Data](docs/data.md), [Updating and backing up](docs/upgrades.md)                        |
 
-[All pages](docs/README.md)
+[All pages](docs/README.md). `bazhen docs` lists them in a terminal and prints those of your version;
+for the few it marks it gives the address on GitHub.
 
 ## Contributing
 

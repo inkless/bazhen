@@ -329,6 +329,8 @@ OpencodeStarter.why = "a readiness sign, recorded as the adapter gives it"
 "crates/bazhen-service/src/unit.rs".names = ["\"BAZHEN_CLAUDE_PERMISSION_MODE"]
 "crates/bazhen-service/src/unit.rs".why = """\
   a service starts with the settings of Bazhen's own that its install was given, this one among them"""
+"crates/bazhen/src/docs.rs".names = ["\"opencode-elsewhere"]
+"crates/bazhen/src/docs.rs".why = "the name of a page of docs/, by its file"
 "crates/bazhen/src/mcp.rs".names = ["\"Codex", "in_codex_thread"]
 "crates/bazhen/src/mcp.rs".why = """\
   the MCP server Bazhen gives each Codex thread, whose sandbox refuses the daemon's socket: it \

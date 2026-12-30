@@ -69,7 +69,7 @@ Do that while you are logged in: while you are logged out, it ends them at once.
 
 If you started Bazhen over ssh, it runs on after you log out. But if you then stop it and log out, its
 agents end. As a service Bazhen doesn't depend on the login it was started from:
-[Start with the computer](configuration.md#start-with-the-computer).
+[Start with the computer](service.md).
 
 A shutdown or a restart of the computer always ends them. Afterwards, start Bazhen, unless the service
 did, and relaunch each agent that shows as lost: it goes on in its conversation. What ran in its terminal

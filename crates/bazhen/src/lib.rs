@@ -1,9 +1,9 @@
 //! `bazhen <namespace> <verb>`: the daemon's command-line client. It holds no logic of the
 //! daemon's: every verb is a call to the daemon's API over its Unix socket, except `start` and
 //! `config check`, which run the daemon's own program, `service`, which has systemd start it,
-//! `plugins example`, which writes files, and `terminals attach`, which holds a terminal's stream
-//! open over that socket. Only the verbs whose object is Bazhen itself (`start`, `stop`, `status`,
-//! `doctor`) have no namespace.
+//! `plugins example`, which writes files, `docs`, which prints pages this program holds, and
+//! `terminals attach`, which holds a terminal's stream open over that socket. Only the verbs whose
+//! object is Bazhen itself (`start`, `stop`, `status`, `doctor`) have no namespace.
 //!
 //! Its decoders are public so the fuzz targets in `fuzz/` can reach them.
 
@@ -14,6 +14,7 @@ mod args;
 pub mod attach;
 mod call;
 mod daemon_verbs;
+mod docs;
 mod doctor;
 mod events;
 mod fmt;
@@ -250,7 +251,12 @@ To ask another agent, send it a message, as bazhen agents send --help says. with
 question of yours that is still open, by the id escalate printed.";
 
 pub(crate) const PRESETS_USAGE: &str = "usage:
-  bazhen presets [list]";
+  bazhen presets [list]
+A preset is what an agent started with --as is told. A file of yours adds one, as
+~/.config/bazhen/presets/tester.md, or takes the place of Bazhen's own, as worker.md there. What every
+agent is told is changed in ~/.config/bazhen/prompts/. With BAZHEN_HOME set, both folders are in
+$BAZHEN_HOME/config. bazhen docs presets says how to write them, and bazhen docs presets/worker.md
+prints Bazhen's own, to begin from.";
 
 pub(crate) const SHELLS_USAGE: &str = "usage:
   bazhen shells [list] [--all] [--json]
@@ -328,6 +334,8 @@ bazhen agents send --help prints that of bazhen agents.";
 const APPROVER_USAGE: &str = "usage: bazhen approver off";
 
 const CONFIG_USAGE: &str = "usage: bazhen config <check | apply> [--home <dir>]
+config.toml is yours to write, with only the settings you change: ~/.config/bazhen/config.toml, or
+$BAZHEN_HOME/config/config.toml with BAZHEN_HOME set. bazhen docs configuration has every setting.
 config check names the mistakes in config.toml, each with its line or its setting, and exits 1 if
 there is one. Run it again once they are put right: settings that clash are named one at a time. It
 only reads, so it needs no running daemon and changes nothing.
@@ -374,6 +382,7 @@ pub(crate) fn usage() -> String {
         INBOX_USAGE,
         PRESETS_USAGE,
         plugins::PLUGINS_USAGE,
+        docs::DOCS_USAGE,
         SHELLS_USAGE,
         PROJECTS_USAGE,
         WORKTREES_USAGE,
@@ -386,7 +395,7 @@ pub(crate) fn usage() -> String {
 }
 
 /// Each namespace, with the usage a verb it doesn't have is answered with.
-const NAMESPACES: [(&str, &str); 17] = [
+const NAMESPACES: [(&str, &str); 18] = [
     ("agents", AGENTS_USAGE),
     ("tasks", TASKS_USAGE),
     ("inbox", INBOX_USAGE),
@@ -404,6 +413,7 @@ const NAMESPACES: [(&str, &str); 17] = [
     ("env", DAEMON_USAGE),
     ("service", service::SERVICE_USAGE),
     ("config", CONFIG_USAGE),
+    ("docs", docs::DOCS_USAGE),
 ];
 
 /// What `--help` prints for the command `p` names: the part of the usage that command is in, all of
@@ -452,6 +462,7 @@ enum Handler {
     Links,
     ConfigApply,
     PluginExample,
+    Docs,
     /// The agent verbs as MCP tools, for a Codex thread.
     Mcp,
     /// opencode for one agent, in its terminal.
@@ -462,9 +473,10 @@ enum Handler {
 /// that code doesn't read: `agents send` reaches `send` as its first word.
 fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
     use Handler::{
-        ApproverOff, Attach, ConfigApply, ConfigCheck, Devices, Doctor, EnvRefresh, Find, Fleet,
-        Follow, Lifecycle, Links, Mcp, Opencode, Pair, PluginExample, Projects, Remote, RemoteMail,
-        Screen, Service, ServiceRun, Shells, Spending, Start, Status, Stop, Wait, Worktrees,
+        ApproverOff, Attach, ConfigApply, ConfigCheck, Devices, Docs, Doctor, EnvRefresh, Find,
+        Fleet, Follow, Lifecycle, Links, Mcp, Opencode, Pair, PluginExample, Projects, Remote,
+        RemoteMail, Screen, Service, ServiceRun, Shells, Spending, Start, Status, Stop, Wait,
+        Worktrees,
     };
     Some(match (p.word(0)?, p.word(1)) {
         ("mcp", _) => (Mcp, 0),
@@ -496,6 +508,7 @@ fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
         ("inbox", Some("escalate" | "withdraw")) => (Fleet(INBOX_USAGE), 1),
         ("presets", None | Some("list")) => (Fleet(PRESETS_USAGE), 0),
         ("plugins", Some("example")) => (PluginExample, 0),
+        ("docs", _) => (Docs, 0),
         ("shells", None | Some("list" | "open" | "close")) => (Shells, 0),
         (
             "projects",
@@ -523,7 +536,7 @@ fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
 /// for the handlers that don't count their own.
 fn most_words(handler: Handler, p: &args::Parsed) -> Option<(usize, &'static str)> {
     use Handler::{
-        ApproverOff, ConfigApply, ConfigCheck, Devices, Doctor, EnvRefresh, Find, Links, Mcp,
+        ApproverOff, ConfigApply, ConfigCheck, Devices, Docs, Doctor, EnvRefresh, Find, Links, Mcp,
         Opencode, Pair, PluginExample, Remote, RemoteMail, Service, ServiceRun, Start, Status,
         Stop,
     };
@@ -538,6 +551,7 @@ fn most_words(handler: Handler, p: &args::Parsed) -> Option<(usize, &'static str
         ConfigCheck | ConfigApply => Some((2, CONFIG_USAGE)),
         Links => Some((3, TASKS_USAGE)),
         PluginExample => Some((3, plugins::PLUGINS_USAGE)),
+        Docs => Some((2, docs::DOCS_USAGE)),
         Pair => Some((2, DEVICES_USAGE)),
         Remote | RemoteMail => Some((2, REMOTE_USAGE)),
         Devices => match p.word(1) {
@@ -650,6 +664,7 @@ fn run(args: Vec<OsString>, out: &mut Out) -> Exit {
             | Handler::ConfigCheck
             | Handler::Links
             | Handler::PluginExample
+            | Handler::Docs
             | Handler::Opencode
     );
     let inputs = inputs(p.value("home"), !own_program);
@@ -712,6 +727,7 @@ fn dispatch(
         Handler::ConfigCheck => Ok(daemon_verbs::config_check(v, out)),
         Handler::Links => Ok(daemon_verbs::links(v, TASKS_USAGE, out)),
         Handler::PluginExample => Ok(plugins::example(v, out)),
+        Handler::Docs => Ok(docs::run(v, out)),
         Handler::Stop => {
             let env = std::env::vars_os().collect();
             let inputs = home().paths;

@@ -15,7 +15,7 @@ Agents and shells run on. A Bazhen page left open says that Bazhen was updated: 
 use the desktop app, run `make desktop-app` again, close it and open it anew. Terminals already open keep
 the build they started on until they close.
 
-Where Bazhen is [a service](configuration.md#start-with-the-computer), these commands go through it, and it
+Where Bazhen is [a service](service.md), these commands go through it, and it
 starts the new build from the same folder. If a newer Bazhen needs another file for the service, its first
 `bazhen start` writes it and says so. If the program is gone from where the service starts it, as after a
 change of Node versions, `bazhen doctor` says so: run `bazhen service install` again.

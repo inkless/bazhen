@@ -312,10 +312,10 @@ const CONFIG_FILE: &str = "config.toml";
 /// daemon serves loopback only, which another machine reaches through a port forwarded to it over
 /// SSH. The forward keeps the daemon's port, since the Host allowlist takes only its own loopback
 /// address and port.
-pub const LOOPBACK_ONLY: &str = "this daemon serves loopback only; to reach it from another machine, forward a port over SSH to its loopback address, on the same port: ssh -L <port>:127.0.0.1:<port> <host> (docs/remote.md)";
+pub const LOOPBACK_ONLY: &str = "this daemon serves loopback only; to reach it from another machine, forward a port over SSH to its loopback address, on the same port: ssh -L <port>:127.0.0.1:<port> <host> (bazhen docs remote)";
 
 /// Why `web.allow_insecure_origins` and its variable are refused, after the name.
-pub const HTTPS_ONLY: &str = "a browser pairs only over https, or at a loopback address: remove this setting, and serve each external origin over https (docs/remote.md)";
+pub const HTTPS_ONLY: &str = "a browser pairs only over https, or at a loopback address: remove this setting, and serve each external origin over https (bazhen docs remote)";
 
 /// Why `web.pairing` and its variable are refused, after the name; each then says how to be rid of
 /// it.
@@ -858,7 +858,7 @@ mod tests {
         let lan = parse_config("/c/config.toml", b"web.listen = \"lan\"\n").unwrap();
         let env = |name: &str| (name == "BAZHEN_WEB_LISTEN").then(|| "lan".to_owned());
         let why = Err(InvalidConfig(
-            "web.listen: this daemon serves loopback only; to reach it from another machine, forward a port over SSH to its loopback address, on the same port: ssh -L <port>:127.0.0.1:<port> <host> (docs/remote.md)".to_owned(),
+            "web.listen: this daemon serves loopback only; to reach it from another machine, forward a port over SSH to its loopback address, on the same port: ssh -L <port>:127.0.0.1:<port> <host> (bazhen docs remote)".to_owned(),
         ));
         assert_eq!(
             [
@@ -873,7 +873,7 @@ mod tests {
     fn refuses_a_lan_listener_s_port_or_ranges_by_name_saying_to_forward_a_port_over_ssh() {
         let why = |key: &str| {
             Err(InvalidConfig(format!(
-                "/c/config.toml: web.{key}: this daemon serves loopback only; to reach it from another machine, forward a port over SSH to its loopback address, on the same port: ssh -L <port>:127.0.0.1:<port> <host> (docs/remote.md)"
+                "/c/config.toml: web.{key}: this daemon serves loopback only; to reach it from another machine, forward a port over SSH to its loopback address, on the same port: ssh -L <port>:127.0.0.1:<port> <host> (bazhen docs remote)"
             )))
         };
         let files: [&[u8]; 4] = [

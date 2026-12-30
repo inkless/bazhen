@@ -414,7 +414,7 @@ pub(crate) struct Reader {
     pub(crate) reads: fn(&str) -> bool,
 }
 
-pub(crate) const READERS: [Reader; 3] = [
+pub(crate) const READERS: [Reader; 4] = [
     // Every tracked file but the web's, which installs no tool, for a tool named at a version
     // other than its pin. Its scan skips `WEB_PATHS`, held to them by
     // `skips_in_the_scan_for_pins_what_the_web_holds`.
@@ -437,6 +437,16 @@ pub(crate) const READERS: [Reader; 3] = [
                 || path == "Makefile"
                 || (path.starts_with("scripts/") && !in_web(path))
                 || path.starts_with(E2E_SUITE)
+        },
+    },
+    // The pages of docs/ itself, which it holds the list and the text of `bazhen docs` to.
+    Reader {
+        binary: "bazhen::docs",
+        reads: |path| {
+            extension(path) == "md"
+                && path
+                    .strip_prefix("docs/")
+                    .is_some_and(|page| !page.contains('/'))
         },
     },
 ];
@@ -506,8 +516,10 @@ const E2E_ROOTS: [&str; 5] = [
 /// `(a, b)`: a's own code, in `src/` or `build.rs`, runs b's binary or reads b's files, which no
 /// cargo dependency shows; so what a builds changes with b. With `TESTED_WITH` and `NOT_EDGES`,
 /// kept to what the sources show by `names_each_edge_its_sources_show`.
-pub(crate) const RUNS: [(&str, &str); 37] = [
+pub(crate) const RUNS: [(&str, &str); 39] = [
+    ("bazhen", "bazhen-daemon"),
     ("bazhen", "bazhen-daemon-bin"),
+    ("bazhen", "bazhen-work-config"),
     ("bazhen-daemon", "bazhen"),
     ("bazhen-daemon", "bazhen-capped"),
     ("bazhen-daemon", "bazhen-hook"),
@@ -548,8 +560,7 @@ pub(crate) const RUNS: [(&str, &str); 37] = [
 
 /// `(a, b)`: only a's tests, examples or benches run b's binary or read b's files. What a builds
 /// doesn't change with b, so no crate that runs a's binary need run its tests again.
-pub(crate) const TESTED_WITH: [(&str, &str); 9] = [
-    ("bazhen", "bazhen-work-config"),
+pub(crate) const TESTED_WITH: [(&str, &str); 8] = [
     ("bazhen-capped", "bazhen"),
     ("bazhen-daemon-bin", "bazhen"),
     ("bazhen-daemon-bin", "bazhen-hook"),
@@ -1412,6 +1423,23 @@ mod tests {
     }
 
     #[test]
+    fn runs_the_test_of_what_bazhen_docs_prints_for_a_page_of_the_docs_alone() {
+        let runs = |path: &str| match on_pr(&[path]).rust {
+            Rust::All => panic!("{path} narrows"),
+            Rust::Only(items) => items.contains("bazhen::docs"),
+        };
+        assert!(runs("docs/a.md"));
+        for path in [
+            "docs/a.png",
+            "docs/standards/a.md",
+            "site/a.md",
+            "README.md",
+        ] {
+            assert!(!runs(path), "{path}");
+        }
+    }
+
+    #[test]
     fn runs_e2e_and_of_rust_only_the_readers_for_the_web_client_or_the_design() {
         // Each row's control differs from it in one part: docs, which runs no e2e.
         for (web, rust, control) in [
@@ -1428,7 +1456,7 @@ mod tests {
             (&["design/a.svg"], &[], &["site/a.svg"]),
             (
                 &["design/tokens.json", "docs/a.md"],
-                &["bazhen-xtask::pins"],
+                &["bazhen-xtask::pins", "bazhen::docs"],
                 &["docs/tokens.json", "docs/a.md"],
             ),
             (
@@ -2458,7 +2486,7 @@ mod tests {
 
     /// Includes that leave their crate: `(file, included, why)`, a folder ending in `/` for each
     /// file in it.
-    const INCLUDES_OUT: [(&str, &str, &str); 5] = [
+    const INCLUDES_OUT: [(&str, &str, &str); 8] = [
         (
             "crates/bazhen-protocol/src/id/files.rs",
             "packages/protocol/schema/",
@@ -2483,6 +2511,21 @@ mod tests {
             "crates/bazhen/src/plugins.rs",
             "docs/examples/plugins/",
             "of FULL_DIRS, so its change runs everything",
+        ),
+        (
+            "crates/bazhen/src/docs.rs",
+            "docs/",
+            "only printed, and its reader in READERS runs the test that prints each page",
+        ),
+        (
+            "crates/bazhen/src/docs.rs",
+            "crates/bazhen-work-config/config/",
+            "in RUNS, so its change runs every test of the CLI",
+        ),
+        (
+            "crates/bazhen/src/docs.rs",
+            "crates/bazhen-daemon/config/",
+            "in RUNS, so its change runs every test of the CLI",
         ),
     ];
 
@@ -3118,7 +3161,7 @@ mod tests {
         };
         assert!(rust.contains("bazhen-daemon") && cli.api, "{rust:?}");
         let docs = select("pull_request", &["docs/a.md".to_owned()], &graph, None);
-        assert_eq!(docs.rust, only(&["bazhen-xtask::pins"]));
+        assert_eq!(docs.rust, only(&["bazhen-xtask::pins", "bazhen::docs"]));
         let manifest = ["crates/bazhen-daemon/Cargo.toml".to_owned()];
         assert_eq!(
             select("pull_request", &manifest, &graph, None).rust,

@@ -122,12 +122,9 @@ fn takes_every_command_line_and_has_every_flag_the_instructions_name() -> Res<()
         for line in lines {
             let argv: Vec<&str> = line.iter().map(String::as_str).collect();
             let ran = s.bazhen_with(&argv, &[("BAZHEN_SOCKET", &gone)])?;
-            // 3 is a line taken, with no daemon to send it to; help needs none.
-            let taken = if line.iter().any(|arg| arg == "--help") {
-                0
-            } else {
-                3
-            };
+            // 3 is a line taken, with no daemon to send it to; help and the docs need none.
+            let needs_none = line.iter().any(|arg| arg == "--help") || argv == ["docs"];
+            let taken = if needs_none { 0 } else { 3 };
             if ran.code != taken {
                 let why = ran.stderr.lines().next().unwrap_or_default().to_owned();
                 refused.push((name.clone(), line.join(" "), why));
