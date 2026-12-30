@@ -608,6 +608,32 @@ impl Reads<'_> {
         .collect()
     }
 
+    /// The ids of `agent_id`'s messages in `state`, the oldest first, each with when it last came to
+    /// wait in Bazhen: as it was queued, or went back.
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s.
+    pub fn mail_since(
+        self,
+        agent_id: &str,
+        state: MailboxState,
+    ) -> rusqlite::Result<Vec<(String, String)>> {
+        let mut rows = self.0.prepare(
+            "SELECT m.id, (SELECT e.ts FROM events e
+                            WHERE e.entity_type = 'message' AND e.entity_id = m.id
+                              AND e.type IN ('mailbox.queued', 'mailbox.requeued')
+                            ORDER BY e.id DESC LIMIT 1)
+             FROM mailbox m
+             WHERE m.agent_session_id = ? AND m.state = ?
+             ORDER BY m.created_event_id",
+        )?;
+        rows.query_map([agent_id, state.as_str()], |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        })?
+        .collect()
+    }
+
     /// What `agent_id`'s message to another names it by; `None` for an agent the store doesn't
     /// know.
     ///
@@ -900,6 +926,33 @@ mod tests {
                 ]
             )
         );
+    }
+
+    #[test]
+    fn gives_mail_in_a_state_the_oldest_first_since_it_last_came_to_wait() {
+        let dir = TempDir::new("mail-handed");
+        let mut store = store(&dir);
+        let [again, once, waits] = [(); 3].map(|()| queued(&mut store, None));
+        let accepted = || MailChange::Accepted(MailAccepted { offline: false });
+        let reason = RequeueReason::Interrupted;
+        step(&mut store, &again, accepted());
+        step(
+            &mut store,
+            &again,
+            MailChange::Requeued(MailRequeued { reason }),
+        );
+        step(&mut store, &again, accepted());
+        step(&mut store, &once, accepted());
+        // Each event a minute after the one before it.
+        let dated = "UPDATE events SET ts = printf('2026-11-20T00:%02d:00.000Z', id)";
+        store.db.execute_batch(dated).unwrap();
+        let handed = store
+            .reads()
+            .mail_since(AGENT, MailboxState::QueuedInCodex)
+            .unwrap();
+        let ids: Vec<_> = handed.iter().map(|(id, _)| id.as_str()).collect();
+        assert_eq!(ids, [again.as_str(), once.as_str()], "but {waits}");
+        assert!(handed[0].1 > handed[1].1, "{handed:?}");
     }
 
     #[test]

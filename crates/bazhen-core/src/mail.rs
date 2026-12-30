@@ -11,7 +11,7 @@ use crate::machine::InvalidTransition;
 ///   land after its message went back to the queue or out again: its prompt still means the agent
 ///   has it, so it is seen from those states too, and never offered again.
 /// - `Accept`: `codex queue` stored it; only the turn that carries it delivers it, and that turn
-///   may start before the queue command has returned.
+///   may start before the queue command has returned. `Requeue` from there: Codex dropped it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MailboxEvent {
     Offer,
@@ -63,7 +63,7 @@ fn to(from: MailboxState, event: MailboxEvent) -> Option<MailboxState> {
             S::Undeliverable
         }
         (S::Offered, E::Ack) => S::Emitted,
-        (S::Offered | S::Emitted | S::Seen, E::Requeue) => S::Queued,
+        (S::Offered | S::Emitted | S::Seen | S::QueuedInCodex, E::Requeue) => S::Queued,
         _ => return None,
     })
 }

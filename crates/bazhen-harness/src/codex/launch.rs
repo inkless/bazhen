@@ -2,7 +2,9 @@
 //! then `codex resume` on that thread as another client of the same server (foundation-design
 //! §5.8). And handing it mail, through `codex queue`.
 
-use super::mail::{Unreadable, message_text, queue_args, read_queued_first, read_turns_mail};
+use super::mail::{
+    Turns, Unreadable, message_text, queue_args, read_queue, read_queued_first, read_turns,
+};
 use super::policy::{self, Admission};
 use super::session::{Home, LIST_PAGE};
 use super::signals::result_model;
@@ -14,8 +16,8 @@ use super::wire::{field, string};
 use crate::ModelInUse;
 use crate::js::Js;
 use crate::{
-    ChannelError, ChannelErrorKind, ChannelPort, Install, LaunchError, LaunchRequest, LaunchSpec,
-    Outgoing, PAST_SESSIONS_MAX, PastSession, PushPort, Pushed, SessionRef, StillWaits,
+    ChannelError, ChannelErrorKind, ChannelPort, Handed, Install, LaunchError, LaunchRequest,
+    LaunchSpec, Outgoing, PAST_SESSIONS_MAX, PastSession, PushPort, Pushed, SessionRef, StillWaits,
 };
 use bazhen_protocol::agents::{ExternalRefKind, PermissionMode, StartPhase};
 use bazhen_protocol::ids::AgentId;
@@ -372,17 +374,70 @@ fn leaves_images_out(version: &str) -> bool {
 /// The most turns Codex lists at once.
 const TURNS_LISTED: u32 = 100;
 
+/// The most messages a thread's queue holds, and Codex lists at once.
+const QUEUE_LISTED: u32 = 100;
+
 /// Those of `handed` that opened one of the newest [`TURNS_LISTED`] turns of `thread`, a running one
-/// among them. Codex's queue starts a turn for each message, and a summary of a turn is what opened
-/// it and its last reply, so no whole turn is asked for. Images pasted in one are left out, as those
-/// of 100 turns could be more than a connection takes, which would end it for every agent on it. A
-/// Codex of `version` that would send them whole isn't asked.
+/// among them: Codex's queue starts a turn for each message.
 pub(super) async fn taken(
     thread: &str,
     handed: &[String],
     version: Option<&str>,
     channel: &dyn ChannelPort,
 ) -> Result<Vec<String>, StillWaits> {
+    let mut taken = turns(thread, version, channel).await?.mail();
+    taken.retain(|id| handed.contains(id));
+    Ok(taken)
+}
+
+/// Those of `handed`, the oldest first, that Codex dropped, by the queue of `thread` and its newest
+/// [`TURNS_LISTED`] turns. The queue is read first: a message leaves it for a turn, so one that goes
+/// between the two is found in either.
+pub(super) async fn lost(
+    thread: &str,
+    handed: &[Handed],
+    version: Option<&str>,
+    channel: &dyn ChannelPort,
+) -> Result<Vec<String>, StillWaits> {
+    let list = json!({ "threadId": thread, "limit": QUEUE_LISTED });
+    let listed = channel
+        .request_within("thread/queue/list", list, GO_ON_WITHIN)
+        .await
+        .map_err(|error| match error.kind {
+            ChannelErrorKind::Refused => StillWaits {
+                why: "Codex refused to list the queue of its thread",
+                again: false,
+            },
+            ChannelErrorKind::Failed => StillWaits {
+                why: "Codex didn't answer, or failed, when asked for the queue of its thread",
+                again: true,
+            },
+        })?;
+    let queued = Js::parse(listed.to_string().as_bytes())
+        .as_ref()
+        .ok_or(Unreadable)
+        .and_then(read_queue)
+        .map_err(|Unreadable| StillWaits {
+            why: "Codex listed its queue in a form Bazhen can't read",
+            again: false,
+        })?;
+    let mut gone = handed.to_vec();
+    gone.retain(|message| !queued.contains(&message.id));
+    if gone.is_empty() {
+        return Ok(Vec::new());
+    }
+    Ok(turns(thread, version, channel).await?.lost(&gone))
+}
+
+/// The newest [`TURNS_LISTED`] turns of `thread`. A summary of a turn is what opened it and its last
+/// reply, so no whole turn is asked for. Images pasted in one are left out, as those of 100 turns
+/// could be more than a connection takes, which would end it for every agent on it. A Codex of
+/// `version` that would send them whole isn't asked.
+async fn turns(
+    thread: &str,
+    version: Option<&str>,
+    channel: &dyn ChannelPort,
+) -> Result<Turns, StillWaits> {
     if !version.is_some_and(leaves_images_out) {
         return Err(StillWaits {
             why: "Codex is older than 0.178.0, or didn't say its version, so it isn't asked for turns",
@@ -408,16 +463,14 @@ pub(super) async fn taken(
                 again: true,
             },
         })?;
-    let mut taken = Js::parse(listed.to_string().as_bytes())
+    Js::parse(listed.to_string().as_bytes())
         .as_ref()
         .ok_or(Unreadable)
-        .and_then(read_turns_mail)
+        .and_then(read_turns)
         .map_err(|Unreadable| StillWaits {
             why: "Codex listed the turns of its thread in a form Bazhen can't read",
             again: false,
-        })?;
-    taken.retain(|id| handed.contains(id));
-    Ok(taken)
+        })
 }
 
 /// How long each request about the mail a thread was handed may take: the agent's later mail waits

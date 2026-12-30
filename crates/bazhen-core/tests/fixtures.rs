@@ -74,8 +74,12 @@ fn by_name<T: Copy>(all: &[T], as_str: fn(T) -> &'static str, name: &str) -> Res
         .ok_or_else(|| format!("no event {name}"))
 }
 
+/// Where this crate takes an event packages/core refused: the state, the event and where it leads.
+/// Codex drops a message with the turn that took it, which is then queued again.
+const TAKES_MORE: [(&str, &str, &str); 1] = [("queued_in_codex", "requeue", "queued")];
+
 /// Checks a machine's rows: the events each lists are `events`, and each state leads where the
-/// TypeScript daemon's did, and is final where it was.
+/// TypeScript daemon's did but for [`TAKES_MORE`], and is final where it was.
 fn check_machine<S: DeserializeOwned + Copy>(
     rows: &[Value],
     events: &[&str],
@@ -99,9 +103,18 @@ fn check_machine<S: DeserializeOwned + Copy>(
             row["from"]
         );
         for event in rows_of(row)? {
+            let name = str_of(event, "event")?;
+            let mut answers = expected(event)?;
+            let more = TAKES_MORE
+                .iter()
+                .find(|(state, takes, _)| row["from"] == *state && name == *takes);
+            if let Some((_, _, to)) = more {
+                assert!(answers.is_err(), "packages/core takes it too: {event}");
+                answers = Ok((*to).to_owned());
+            }
             assert_eq!(
-                next(from, str_of(event, "event")?)?,
-                expected(event)?,
+                next(from, name)?,
+                answers,
                 "{} on {}",
                 row["from"],
                 event["event"]

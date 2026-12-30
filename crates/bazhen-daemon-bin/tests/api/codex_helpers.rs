@@ -1,6 +1,7 @@
 //! The `bazhen mcp` helpers Codex's shared app-server runs, one for each thread it has loaded:
 //! which are left once an agent is off its thread.
 
+use std::path::PathBuf;
 use std::time::Duration;
 
 use bazhen_holder_proto::body::Signal;
@@ -137,6 +138,32 @@ fn gives_an_agent_respawned_on_an_unloaded_thread_its_mail_and_its_tools() {
     assert_eq!(daemon.explained(result).unwrap(), 200);
 }
 
+/// Each time one of `bodies` is in what the model was last sent on `thread`, in order.
+fn seen_by<const N: usize>(
+    model: &FakeResponses,
+    thread: &str,
+    bodies: [&str; N],
+) -> Res<Vec<String>> {
+    // A title Codex asks for can be the latest request of all.
+    let last = requests_on(model, thread).pop();
+    let last: Value = serde_json::from_str(&last.unwrap_or_default())?;
+    // The model's replies repeat what they answer: only what it was sent counts.
+    let sent: String = last
+        .get("input")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|item| item.get("role").is_some_and(|role| role == "user"))
+        .map(Value::to_string)
+        .collect();
+    let mut seen: Vec<_> = bodies
+        .iter()
+        .flat_map(|body| sent.match_indices(body))
+        .collect();
+    seen.sort_unstable();
+    Ok(seen.into_iter().map(|(_, body)| body.to_owned()).collect())
+}
+
 /// Mail sent just before an exit, and as Codex unloads the thread after it, when it answers for the
 /// thread no more once it is sent any.
 #[test]
@@ -150,7 +177,7 @@ fn delivers_the_mail_sent_around_an_exit_once_each_and_in_order_after_a_respawn(
         let launched = helped(&daemon, &model, "around")?;
         let agent = launched.agent_id.as_str();
         let helper = daemon.mcp_helper(agent)?;
-        daemon.mail(agent, "m-0", bodies[0])?;
+        let before = daemon.mail(agent, "m-0", bodies[0])?;
         daemon.signal_agent(agent, Signal::Sigkill)?;
         daemon.agent_becomes(agent, AgentState::Exited)?;
         helper_ends(&daemon, agent, &helper)?;
@@ -159,27 +186,11 @@ fn delivers_the_mail_sent_around_an_exit_once_each_and_in_order_after_a_respawn(
         let generation = daemon.shown_agent(agent)?.generation.unwrap_or_default();
         let again = json!({ "generation": generation });
         let status = daemon.agent_verb(agent, "respawn", "respawn around", again)?;
-        for sent in [&first, &second] {
+        for sent in [&before, &first, &second] {
             daemon.message_becomes(sent, MailboxState::Delivered, UP)?;
         }
         daemon.called(&model, &launched, "agents_whoami")?;
-        // A title Codex asks for can be the latest request of all.
-        let last = requests_on(&model, &daemon.session_of(agent)?).pop();
-        let last: Value = serde_json::from_str(&last.unwrap_or_default())?;
-        // The model's replies repeat what they answer: only what it was sent counts.
-        let sent: String = last["input"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter(|item| item["role"] == "user")
-            .map(Value::to_string)
-            .collect();
-        let mut seen: Vec<_> = bodies
-            .iter()
-            .flat_map(|body| sent.match_indices(body))
-            .collect();
-        seen.sort_unstable();
-        let seen: Vec<_> = seen.into_iter().map(|(_, body)| body.to_owned()).collect();
+        let seen = seen_by(&model, &daemon.session_of(agent)?, bodies)?;
         Ok((status, seen))
     };
     let result = run();
@@ -284,4 +295,103 @@ fn shows_mail_a_turn_took_while_its_agent_was_exited_as_delivered_after_a_respaw
     };
     let result = run();
     assert_eq!(daemon.explained(result).unwrap(), 200);
+}
+
+/// Has Codex run a hook before each prompt, as its user would set one up, that takes long over the
+/// first with `text` in it: the file it makes as it begins on that one. Codex asks about a hook it
+/// doesn't know as it starts, so this comes once an agent is up.
+fn slow_before(daemon: &Daemon, text: &str) -> Res<PathBuf> {
+    let began = daemon.home.join("hook-began");
+    let script = daemon.home.join("prompt-hook.sh");
+    let runs = format!(
+        "#!/bin/sh\nif grep -q '{text}' && [ ! -e '{0}' ]; then : >'{0}'; sleep 5; fi\n",
+        began.display()
+    );
+    std::fs::write(&script, runs)?;
+    daemon.edit_codex_config(|config| {
+        format!(
+            "{config}\n[[hooks.UserPromptSubmit]]\n[[hooks.UserPromptSubmit.hooks]]\n\
+             type = \"command\"\ncommand = \"sh '{}'\"\n",
+            script.display()
+        )
+    })?;
+    let listed = daemon.codex_request("hooks/list", &json!({ "cwds": [daemon.work()] }))?;
+    let hook = |field: &str| {
+        listed
+            .pointer(&format!("/result/data/0/hooks/0/{field}"))
+            .and_then(Value::as_str)
+            .ok_or_else(|| format!("no hook with a {field}: {listed}"))
+    };
+    let trusted = json!({ hook("key")?: { "trusted_hash": hook("currentHash")? } });
+    let edit = json!({ "keyPath": "hooks.state", "mergeStrategy": "upsert", "value": trusted });
+    let edits = json!({ "edits": [edit], "reloadUserConfig": true });
+    let answer = daemon.codex_request("config/batchWrite", &edits)?;
+    match answer.get("result") {
+        Some(_) => Ok(began),
+        None => Err(format!("the hook isn't trusted: {answer}").into()),
+    }
+}
+
+/// Sends an agent `bodies` and ends it as Codex runs the hook before the first, which is then off
+/// Codex's queue and not yet on the thread. The second is sent before the end where `during` says
+/// so, else after it, as the third is. Answers what the respawn answered and what the model was
+/// then sent of them, in order, once all three show as delivered.
+fn dropped_and_handed_again(bodies: [&str; 3], during: bool) -> Res<(u16, Vec<String>)> {
+    let model = FakeResponses::start()?;
+    let daemon = unloading_soon(&model)?;
+    let run = || -> Res<_> {
+        let launched = helped(&daemon, &model, "dropped")?;
+        let agent = launched.agent_id.as_str();
+        let helper = daemon.mcp_helper(agent)?;
+        let began = slow_before(&daemon, bodies[0])?;
+        let mut sent = vec![daemon.mail(agent, "m-0", bodies[0])?];
+        wait_within("the hook before the prompt", UP, || Ok(began.exists()))?;
+        if during {
+            let queued = daemon.mail(agent, "m-1", bodies[1])?;
+            daemon.message_becomes(&queued, MailboxState::QueuedInCodex, UP)?;
+            sent.push(queued);
+        }
+        daemon.signal_agent(agent, Signal::Sigkill)?;
+        daemon.agent_becomes(agent, AgentState::Exited)?;
+        helper_ends(&daemon, agent, &helper)?;
+        for (at, body) in bodies.iter().enumerate().skip(sent.len()) {
+            sent.push(daemon.mail(agent, &format!("m-{at}"), body)?);
+        }
+        let generation = daemon.shown_agent(agent)?.generation.unwrap_or_default();
+        let again = json!({ "generation": generation });
+        let status = daemon.agent_verb(agent, "respawn", "respawn dropped", again)?;
+        daemon.agent_becomes(agent, AgentState::Running)?;
+        for message in &sent {
+            daemon.message_becomes(message, MailboxState::Delivered, REACHES)?;
+        }
+        daemon.called(&model, &launched, "agents_whoami")?;
+        Ok((status, seen_by(&model, &daemon.session_of(agent)?, bodies)?))
+    };
+    let result = run();
+    daemon.explained(result)
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn hands_mail_codex_dropped_as_its_agent_ended_over_again_ahead_of_what_waited() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let bodies = ["mail-dropped", "mail-first-after", "mail-second-after"];
+    let expected = bodies.map(str::to_owned).to_vec();
+    assert_eq!(
+        dropped_and_handed_again(bodies, false).unwrap(),
+        (200, expected)
+    );
+}
+
+/// What Codex already holds isn't taken back from it, so what it dropped comes after that.
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn hands_mail_codex_dropped_over_again_after_what_codex_holds() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let bodies = ["mail-dropped", "mail-during-it", "mail-after-it"];
+    let expected = ["mail-during-it", "mail-dropped", "mail-after-it"];
+    assert_eq!(
+        dropped_and_handed_again(bodies, true).unwrap(),
+        (200, expected.map(str::to_owned).to_vec())
+    );
 }

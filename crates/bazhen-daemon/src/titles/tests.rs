@@ -11,7 +11,7 @@ use bazhen_harness::{
 use bazhen_protocol::agent_events::{AgentExited, AgentProcessAdopted};
 use bazhen_protocol::agents::{ExitStatus, LaunchAgentRequest};
 use bazhen_protocol::events::RuntimeRefPayload;
-use bazhen_store::{AgentChange, AppendError, NewEvent};
+use bazhen_store::{AgentChange, AppendError, NewEvent, StoredEvent, Waiting};
 
 use super::*;
 use crate::agents::{AgentsDeps, prompts};
@@ -19,7 +19,7 @@ use crate::budget::Budget;
 use crate::budget::{Machine, roomy};
 use crate::hooks::Hooks;
 use crate::mail::PushTo;
-use crate::readiness::{StoreSource, follow};
+use crate::readiness::{Source, StoreSource, follow};
 use crate::routes::Stop;
 use crate::terminals::fake::Fake;
 use crate::testing::fake::Acts as _;
@@ -243,10 +243,15 @@ impl Fixture {
     /// Times the agent's start, and reads the titles of the terminals it watches, until the
     /// fixture drops.
     fn follow(&self) {
+        self.follow_by(StoreSource::new(self.shared.store.clone()));
+    }
+
+    /// The same, the starts it times read through `source`.
+    fn follow_by(&self, source: impl Source + 'static) {
         let tracker = TaskTracker::new();
         tracker.spawn(follow(
             self.shared.clone(),
-            StoreSource::new(self.shared.store.clone()),
+            source,
             LATER,
             self.stop.clone(),
         ));
@@ -425,6 +430,35 @@ fn pushes_the_mail_queued_for_a_codex_agent_once_its_title_says_it_is_up() {
         pushed[..4],
         ["codex", "queue", "--thread", THREAD].map(str::to_owned)
     );
+}
+
+/// The store, whose starts waiting at boot are read, and no event after them.
+struct Unheard(StoreSource);
+
+impl Source for Unheard {
+    fn boot(&mut self) -> Result<(u64, Vec<Waiting>), String> {
+        self.0.boot()
+    }
+
+    fn events(&mut self, _after: u64, _limit: u32) -> Result<Vec<StoredEvent>, String> {
+        Err("lost".to_owned())
+    }
+}
+
+#[test]
+fn pushes_the_mail_queued_for_a_codex_agent_though_the_event_that_says_it_is_up_is_lost() {
+    let f = fixture();
+    f.queue_mail("hello");
+    f.fake.title_unseen(f.terminal.as_str(), THREAD);
+    let ran = || f.ran.0.lock().unwrap().len();
+    // Short, as the push comes at once or never.
+    let pushed = runtime().block_on(async {
+        f.follow_by(Unheard(StoreSource::new(f.shared.store.clone())));
+        until("the agent never came up", || f.state() == "running").await;
+        let pushed = until("its mail was never pushed", || ran() > 0);
+        tokio::time::timeout(Duration::from_secs(3), pushed).await
+    });
+    assert_eq!((pushed.is_ok(), ran()), (true, 1));
 }
 
 #[test]

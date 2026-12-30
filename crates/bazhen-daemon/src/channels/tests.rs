@@ -4970,6 +4970,84 @@ fn goes_on_with_the_rest_where_what_a_turn_took_couldnt_be_recorded_and_asks_for
     });
 }
 
+/// Has the fixture's agent asked to start again after it ended, as a respawn does.
+async fn asked_to_start(f: &Fixture) {
+    set_now(f, "state = 'exited'").await;
+    records(f, &f.agent, AgentChange::RespawnRequested).await;
+}
+
+/// Answers what the daemon asks next, the turns of the agent's thread, with one that was cut short
+/// just now, before it held what opened it.
+async fn cut_short_asked(server: &mut Server) {
+    let asked = due(server, "thread/turns/list").await;
+    let now = jiff::Timestamp::now().as_second();
+    let cut = json!({ "id": "turn-1", "items": [], "status": "interrupted", "startedAt": now,
+        "completedAt": now });
+    answering(server, &asked, json!({ "data": [cut], "nextCursor": null })).await;
+}
+
+#[test]
+fn hands_mail_codex_dropped_over_again_ahead_of_what_waited_once_as_its_agent_starts() {
+    let (f, queues) = quick(100, 500);
+    let lost = f.queued(&f.agent, true);
+    let later = f.queued(&f.agent, false);
+    let asked_no_more = runtime().block_on(async {
+        // Not up as the daemon connects, so that the later mail still waits as it starts.
+        set_now(&f, "state = 'starting'").await;
+        let mut server = releasing_up(&f).await;
+        connection_pushed(&f).await;
+        asked_to_start(&f).await;
+        comes_up(&f).await;
+        let queue = due(&mut server, "thread/queue/list").await;
+        assert_eq!(
+            queues.0.lock().unwrap().len(),
+            0,
+            "pushed before Codex said"
+        );
+        answering(&mut server, &queue, queue_of(None)).await;
+        cut_short_asked(&mut server).await;
+        // What a start asks besides. A wake after it asks for no dropped mail again.
+        turns_asked(&mut server, &[]).await;
+        let first = due(&mut server, "thread/queue/list").await;
+        answering(&mut server, &first, queue_of(None)).await;
+        crate::mail::push_queued(&f.shared, &f.agent);
+        quiet(&mut server).await
+    });
+    let pushed: Vec<String> = queues
+        .0
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|argv| argv.join(" "))
+        .collect();
+    let order = [&lost, &later].map(|id| pushed.iter().position(|run| run.contains(id.as_str())));
+    assert_eq!((pushed.len(), order), (2, [Some(0), Some(1)]), "{pushed:?}");
+    assert_eq!(
+        (f.state_of(&lost), asked_no_more),
+        (MailboxState::QueuedInCodex, true)
+    );
+}
+
+#[test]
+fn hands_nothing_over_again_and_goes_on_where_codex_doesnt_say_what_it_still_holds() {
+    let (f, queues) = quick(100, 500);
+    let held = f.queued(&f.agent, true);
+    runtime().block_on(async {
+        let mut server = up_holding(&f).await;
+        asked_to_start(&f).await;
+        comes_up(&f).await;
+        let queue = due(&mut server, "thread/queue/list").await;
+        let failed = json!({ "code": -32603, "message": "internal error" });
+        say(&mut server, json!({ "id": queue["id"], "error": failed })).await;
+        turns_asked(&mut server, &[]).await;
+        let list = due(&mut server, "thread/queue/list").await;
+        answering(&mut server, &list, queue_of(Some(&held))).await;
+        due(&mut server, "thread/queue/start").await;
+    });
+    assert_eq!(f.state_of(&held), MailboxState::QueuedInCodex);
+    assert_eq!(queues.0.lock().unwrap().len(), 0);
+}
+
 #[test]
 fn goes_on_with_nothing_for_an_agent_that_ended_as_it_was_asked_until_it_is_up() {
     let (f, _queues) = quick(100, 500);

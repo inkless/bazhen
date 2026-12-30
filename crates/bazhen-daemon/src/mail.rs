@@ -2,8 +2,8 @@
 //! takes from its hooks is queued for them. Mail a harness takes by push is handed to it. A harness
 //! that takes none refuses the send, as does one that takes none for the agent now.
 
-use std::collections::HashMap;
 use std::collections::hash_map::Entry;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex as StdMutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -13,8 +13,8 @@ use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use bazhen_harness::{
-    AgentRef, BoxFuture, ChannelPort, Delivery, Harness, Harnesses, Outgoing, Output, PushPort,
-    Pushed, RunError, RunPort, ServerId, SessionKey, SessionRef, StillWaits,
+    AgentRef, BoxFuture, ChannelPort, Delivery, Handed, Harness, Harnesses, Outgoing, Output,
+    PushPort, Pushed, RunError, RunPort, ServerId, SessionKey, SessionRef, StillWaits,
 };
 use bazhen_protocol::daemon::ErrorCode;
 use bazhen_protocol::edge::edge;
@@ -22,7 +22,9 @@ use bazhen_protocol::ids::{AgentId, AttentionId, MessageId};
 use bazhen_protocol::mail::{
     MESSAGES_PAGE, MailboxState, MessageSender, SendMessageRequest, SendMessageResponse,
 };
-use bazhen_protocol::mail_events::{MailAccepted, MailUndeliverable, UndeliverableReason};
+use bazhen_protocol::mail_events::{
+    MailAccepted, MailRequeued, MailUndeliverable, RequeueReason, UndeliverableReason,
+};
 use bazhen_protocol::text::quote_note;
 use bazhen_store::{
     AgentBinding, AppendError, MailChange, NewMail, OnceError, Store, ViewError,
@@ -729,6 +731,8 @@ pub(crate) struct Pushers {
     running: StdMutex<HashMap<AgentId, bool>>,
     /// What each agent's harness is yet to be asked of the mail it took.
     asks: StdMutex<HashMap<AgentId, Ask>>,
+    /// The agents asked to start, whose harness is to say what it dropped before it is handed more.
+    starting: StdMutex<HashSet<AgentId>>,
 }
 
 /// What an agent's harness is asked of the mail it took, the more of the two last.
@@ -759,6 +763,21 @@ impl Pushers {
     /// `agent` is closed, and starts no more.
     pub(crate) fn forget(&self, agent: &AgentId) {
         self.asks().remove(agent);
+        self.starting().remove(agent);
+    }
+
+    fn starting(&self) -> MutexGuard<'_, HashSet<AgentId>> {
+        self.starting.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// `agent` was asked to start: once it is up, its harness is asked what it dropped.
+    pub(crate) fn starts(&self, agent: &AgentId) {
+        self.starting().insert(agent.clone());
+    }
+
+    /// The start `agent` was asked for came to nothing.
+    pub(crate) fn starts_no_more(&self, agent: &AgentId) {
+        self.starting().remove(agent);
     }
 
     /// Whether a pusher is to start for `agent`, as none runs; one that runs is marked to read
@@ -829,6 +848,7 @@ impl Pusher {
     ) -> Result<(), String> {
         loop {
             self.pushers.reading(&self.agent);
+            hand_again(store, agents, follows, &self.pushers, &self.agent).await?;
             let mut handed_over = true;
             for message in queued(store, agents, &self.agent).await? {
                 let pushed = push(store, agents, run, follows, &message, &self.agent).await?;
@@ -913,6 +933,92 @@ pub(crate) fn started(shared: &Shared, agent: &AgentId) {
 pub(crate) fn told_again(shared: &Shared, agent: &AgentId) {
     shared.hooks.pushers.ask(agent, Ask::Taken);
     push_queued(shared, agent);
+}
+
+/// Queues again what the harness of `agent`, which has just started, dropped of the mail it took:
+/// ahead of all that was sent later. It is asked once a start, before it is handed more or goes on
+/// with what it holds, as a message whose turn is only beginning looks much like a dropped one. One
+/// that gives no answer, or whose server has no connection up, holds up nothing: what it dropped
+/// waits for the agent's next start. An agent whose mail is held is asked once it is let go.
+async fn hand_again(
+    store: &crate::writer::Writer,
+    agents: &Agents,
+    follows: &Arc<Follows>,
+    pushers: &Pushers,
+    agent: &AgentId,
+) -> Result<(), String> {
+    if !pushers.starting().contains(agent) {
+        return Ok(());
+    }
+    let id = agent.clone();
+    let read = store.run(move |store| {
+        let reads = store.reads();
+        Ok::<_, rusqlite::Error>((
+            reads.agent_binding(id.as_str())?,
+            reads.mail_since(id.as_str(), MailboxState::QueuedInCodex)?,
+        ))
+    });
+    let (binding, handed) = read
+        .await
+        .map_err(|err| err.to_string())?
+        .map_err(|err| err.to_string())?;
+    let held = |binding: &AgentBinding| HELD.contains(&binding.state.as_str());
+    if binding.as_ref().is_some_and(held) || follows.held(agent) {
+        return Ok(());
+    }
+    pushers.starting().remove(agent);
+    let server = binding.as_ref().and_then(AgentBinding::server);
+    let harness = server
+        .as_ref()
+        .and_then(|server| agents.harnesses().at(server));
+    let connection = server
+        .as_ref()
+        .and_then(|server| agents.channel(server).ok().flatten())
+        .and_then(Channel::connection);
+    let session = binding.and_then(|binding| binding.session);
+    let (Some(harness), Some(connection), Some(session), false) =
+        (harness, connection, session, handed.is_empty())
+    else {
+        return Ok(());
+    };
+    let handed = handed.into_iter().map(|(id, since)| {
+        let since: jiff::Timestamp = since.parse().map_err(|err| format!("{since}: {err}"))?;
+        let since = u64::try_from(since.as_second()).unwrap_or_default();
+        Ok(Handed { id, since })
+    });
+    let handed = handed.collect::<Result<Vec<_>, String>>()?;
+    let session = SessionRef::from(&session);
+    let lost = match harness.lost(&session, &handed, &connection).await {
+        Ok(lost) => lost,
+        Err(waits) => {
+            let why = waits.why;
+            tracing::warn!("bazhen: mail {agent} never got may show as queued: {why}");
+            return Ok(());
+        }
+    };
+    for message in lost.iter().filter_map(|id| MessageId::parse(id)) {
+        let step = message.clone();
+        let queued = store.run(move |store| {
+            store.write(|w| {
+                let now = w.reads().message(step.as_str())?;
+                if now.is_none_or(|now| now.state != MailboxState::QueuedInCodex) {
+                    return Ok(());
+                }
+                let reason = RequeueReason::Interrupted;
+                w.mail_step(&step, MailChange::Requeued(MailRequeued { reason }))?;
+                Ok::<_, AppendError>(())
+            })
+        });
+        queued
+            .await
+            .map_err(|err| err.to_string())?
+            .map_err(|err| err.to_string())?;
+        tracing::info!(
+            "bazhen: message {message} to {agent} was lost with the turn that took it, and is \
+             handed over again"
+        );
+    }
+    Ok(())
 }
 
 /// Asks the harness of `agent` what it is yet to be asked of the mail it took for the agent. An
