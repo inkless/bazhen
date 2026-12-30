@@ -737,6 +737,14 @@ impl Daemon {
         Ok(fs::read_link(self.daemon_proc()?.join("cwd"))?)
     }
 
+    /// Its process.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn daemon_pid(&self) -> Res<u32> {
+        let proc = self.daemon_proc()?;
+        let pid = proc.file_name().and_then(|name| name.to_str());
+        Ok(pid.ok_or("no pid")?.parse()?)
+    }
+
     /// The environment that daemon was started with, but for the record of it that `bazhen start`
     /// hands it.
     #[cfg(target_os = "linux")]
