@@ -127,7 +127,7 @@ fn a_typing_mistake_is_forgiven_only_where_no_name_and_no_text_has_the_words() {
     let f = fixture();
     let [_, _] = titled(&f, ["Charts by mermaid", "Another"]);
     put(&f, "tasks/T-2/mermaid.html", "a", 9);
-    put(&f, "tasks/T-2/brief-mermaid.md", "a", 0);
+    put(&f, "tasks/T-2/brief-mermaid.md", "a", 1);
     let all = page(&f, &[("find", "mermiad")]);
     assert_eq!(named(&all), ["mermaid.html", "T-1", "brief-mermaid.md"]);
     assert_eq!(each(&all, "like"), ["mermaid"; 3]);
