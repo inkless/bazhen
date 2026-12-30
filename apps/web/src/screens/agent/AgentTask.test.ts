@@ -282,6 +282,29 @@ describe("AgentTask", () => {
     expect([large, window.location.pathname]).toEqual(["/notebook/tasks/LK-214/plan.md", PAGE]);
   });
 
+  it("leads from a page that asks to decide something to its answers in the notebook", async () => {
+    const texts = {
+      "ask.html": '<p data-decision="Which?"><b data-option="A"></b><b data-option="B"></b>',
+      "plain.html": "<p>Which?</p>",
+    };
+    const files = [fileAt("ask.html"), fileAt("plain.html")];
+    const page = await inShort({}, { files, texts });
+    const { pageLayout } = page.fake.stores;
+    const wayFrom = async (name: string) => {
+      pageLayout.showAnswers(false);
+      await page.follow(name);
+      const said = page.texted(".agent-file .reader-title .task-link").join();
+      await page.follow(said);
+      const { pathname } = window.location;
+      act(() => navigate({ name: "agent", id: wireId("agent", 2) }));
+      return [said, pathname, pageLayout.current().answers];
+    };
+    expect([await wayFrom("plain.html"), await wayFrom("ask.html")]).toEqual([
+      ["Open in the notebook", "/notebook/tasks/LK-214/plain.html", false],
+      ["Answer in the notebook", "/notebook/tasks/LK-214/ask.html", true],
+    ]);
+  });
+
   it("still leads to the task, and has the agent below, where the task can't be read", async () => {
     const { texted } = await inShort({}, { isRead: false });
     expect(texted("h3, [role=alert], a, .below")).toEqual([

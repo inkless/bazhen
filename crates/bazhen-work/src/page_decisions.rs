@@ -204,8 +204,9 @@ impl Asks {
         let mut asks = Self::default();
         let (strays, many) = (marks.strays, marks.many);
         if strays > 0 {
+            let stand = if strays == 1 { "stands" } else { "stand" };
             asks.mistakes.push(of_the_page(format!(
-                "{strays} data-option stand before the first data-decision: put each after the \
+                "{strays} data-option {stand} before the first data-decision: put each after the \
                  question it answers"
             )));
         }

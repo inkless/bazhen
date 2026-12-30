@@ -44,7 +44,8 @@ A model can answer these for you while you are away: see [The approver](approver
 An agent with several decisions for you can put them on a web page in the notebook and ask about that
 page. The card then lists what the page asks. **Open the page** shows it with your answers beside it:
 pick there, then Send. The card says how many are answered, and closes once all are, whichever agent you
-send them to. **Reply** answers all of it in your own words instead, and closes the card too.
+send them to. **Reply** answers all of it in your own words instead, and closes the card too. Where such
+a page is open in an agent's Details, **Answer in the notebook** under its name leads there as well.
 
 When one of the three asks several questions at once, they are one item: answer each, then Send. Where
 a question takes only the answers it offers, there is no box for your own words.
