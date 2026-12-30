@@ -520,14 +520,24 @@ fn leaves_the_screen_its_connections_while_the_server_can_not_say_what_goes_on()
     told(json!(["ses_one"]))?;
 
     // Its own can't be read: nothing is told, and it is read again though no event comes.
+    let readings = || {
+        let asked = server.asked();
+        let first = |it: &&String| it.starts_with("GET /api/session/ses_one ");
+        asked.iter().filter(first).count()
+    };
     for (breaks, now, before) in [
-        ("/ses_one", &[][..], json!(["ses_one"])),
-        ("/permission", &["ses_one"][..], json!([])),
+        ("/ses_one", &[][..], &["ses_one"][..]),
+        ("/permission", &["ses_one"][..], &[][..]),
     ] {
         server.held().breaks = Some(breaks);
+        // One reading is several requests. One begun before that could find its session and then
+        // nobody at work, so it is to be over before that changes: the next one has begun by then.
+        let begun = readings();
+        server.works(before);
+        wait_for("new reading", || readings() > begun)?;
         server.works(now);
         thread::sleep(Duration::from_millis(1200));
-        assert_eq!(scene.last().get("active"), Some(&before));
+        assert_eq!(scene.last().get("active"), Some(&json!(before)));
         assert!(own.is_open()?, "{breaks} cut the screen off");
         server.held().breaks = None;
         told(json!(now))?;

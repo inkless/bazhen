@@ -210,6 +210,42 @@ async function addMac(desktop: Launcher, running: Desktop) {
 }
 const keptIn = (desktop: Launcher) => join(desktop.data, "computers.json");
 
+const isGone = (error: unknown) =>
+  error instanceof Error && "code" in error && error.code === "ENOENT";
+
+/**
+ * Reads every file under `folder`, and all of them anew when one is gone before it is read: it may
+ * have been given another's name. Gives back the files of the last list, each of which was read,
+ * and those that held `words` at any time.
+ */
+function readAll(folder: string, words: string) {
+  const holding = new Set<string>();
+  const gone: string[] = [];
+  while (gone.length < 20) {
+    try {
+      const files = readdirSync(folder, { recursive: true, withFileTypes: true })
+        .filter((entry) => entry.isFile())
+        .map((entry) => join(entry.parentPath, entry.name));
+      const missed = files.filter((file) => {
+        try {
+          if (readFileSync(file).includes(words)) holding.add(file);
+          return false;
+        } catch (error) {
+          if (isGone(error)) return true;
+          throw error;
+        }
+      });
+      if (missed.length === 0) return { files, holding: [...holding] };
+      gone.push(missed.join(", "));
+    } catch (error) {
+      // A folder can go while its files are listed.
+      if (!isGone(error)) throw error;
+      gone.push(String(error));
+    }
+  }
+  throw new Error(`files went away each time they were read:\n${gone.join("\n")}`);
+}
+
 /** The app on this computer's page, with a dev box that ssh reaches. */
 async function beside(
   desktop: Launcher,
@@ -247,11 +283,11 @@ test("keeps the pass out of every file", async ({ desktop }) => {
   await add(running);
   const other = await otherPage(running);
   await other.evaluate(async () => (await fetch("/v1/state")).status);
-  const files = readdirSync(desktop.data, { recursive: true, withFileTypes: true })
-    .filter((entry) => entry.isFile())
-    .map((entry) => join(entry.parentPath, entry.name));
-  expect(files).toContain(join(desktop.data, "computers.json"));
-  expect(files.filter((file) => readFileSync(file).includes(PASS))).toEqual([]);
+  const { files, holding } = readAll(desktop.data, PASS);
+  expect(files).toContain(keptIn(desktop));
+  const others = join(desktop.data, "Partitions", ID);
+  expect(files.filter((file) => file.startsWith(others))).not.toEqual([]);
+  expect(holding).toEqual([]);
 });
 
 test("asks for a name only where that computer has none", async ({ desktop }) => {
