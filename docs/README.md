@@ -15,6 +15,7 @@ version: `bazhen docs` lists them.
 **Making it yours**
 
 - [Configuration](configuration.md): every setting, launchers, the environment agents get
+- [Start with the computer](service.md): Bazhen as a service, on Linux
 - [Keys and looks](keys.md): keys, theme, font
 - [Presets](presets.md): what agents are told, and reminders
 - [The approver](approver.md): a model that answers permission requests for you

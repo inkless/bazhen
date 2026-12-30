@@ -40,6 +40,11 @@ const GROUPS: [(&str, &[Page]); 5] = [
                 Here(include_str!("../../../docs/configuration.md")),
             ),
             page(
+                "service",
+                "Bazhen starts with the computer, on Linux",
+                OnGitHub("how Bazhen starts with the computer, on Linux"),
+            ),
+            page(
                 "presets",
                 "what agents are told, presets of your own, reminders",
                 Here(include_str!("../../../docs/presets.md")),

@@ -106,7 +106,7 @@ fn prints_each_as_its_file_is_or_says_where_it_is_when_the_list_marks_it() -> Re
         );
         elsewhere.push(name);
     }
-    assert_eq!(elsewhere, ["terminals", "upgrades"]);
-    assert_eq!(list.matches("(on GitHub)").count(), 2);
+    assert_eq!(elsewhere, ["service", "terminals", "upgrades"]);
+    assert_eq!(list.matches("(on GitHub)").count(), 3);
     Ok(())
 }

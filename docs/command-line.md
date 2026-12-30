@@ -161,7 +161,7 @@ has the socket and doesn't answer may be stuck or busy.
 
 `bazhen stop` exits 0 once the daemon has let go of its lock, or wasn't running. It waits up to 6 s for
 that, and exits 1 when the time runs out or a stuck daemon doesn't answer. If another daemon was started
-meanwhile, it says so and exits 0. Where [the service](configuration.md#start-with-the-computer) is about to
+meanwhile, it says so and exits 0. Where [the service](service.md) is about to
 start a crashed Bazhen again, it waits up to 20 s for that one and stops it. It exits 1 and stops nothing
 where the service's file was deleted by hand, as agents and shells would end too.
 

@@ -121,7 +121,7 @@ bazhen tasks create --launch claude-code \
 | find your data, back it up, go back to a build | [Data](docs/data.md), [Updating and backing up](docs/upgrades.md)                        |
 
 [All pages](docs/README.md). `bazhen docs` lists them in a terminal and prints those of your version;
-for Terminals and for Updating and backing up it gives the address on GitHub.
+for the few it marks it gives the address on GitHub.
 
 ## Contributing
 
