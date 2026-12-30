@@ -53,18 +53,14 @@ pub(crate) fn start(
     out: &mut Out,
 ) -> Exit {
     if !p.has(LOGIN_ENV) {
-        let port = p.value("port").map(str::to_owned);
-        let port = port.or_else(|| std::env::var("BAZHEN_PORT").ok());
-        let env = std::env::vars_os().collect();
-        let said = match service::way(daemon, inputs, env, port.as_deref(), false) {
-            Way::Through(service) => return service.start(daemon, out),
-            Way::ByHand(said) => said,
-        };
-        let exit = run_daemon("start", "bazhen start", p, out);
-        match said {
-            Some(said) if exit.code() == 0 => out.line(&said),
-            Some(said) => out.err(&said),
-            None => {}
+        if let Some(said) = update::not_in_use() {
+            out.err(&said);
+        }
+        let exit = start_here(p, daemon, inputs, out);
+        if exit.code() != 0
+            && let Some(said) = update::to_finish(daemon, inputs)
+        {
+            out.err(&said);
         }
         return exit;
     }
@@ -93,6 +89,24 @@ pub(crate) fn start(
         Way::Through(service) => service.start_for_app(daemon, &mut own, out),
         Way::ByHand(_) => exits_as(&mut own, command, out),
     }
+}
+
+/// The start with this terminal's environment.
+fn start_here(p: &Parsed, daemon: &Daemon, inputs: &Inputs, out: &mut Out) -> Exit {
+    let port = p.value("port").map(str::to_owned);
+    let port = port.or_else(|| std::env::var("BAZHEN_PORT").ok());
+    let env = std::env::vars_os().collect();
+    let said = match service::way(daemon, inputs, env, port.as_deref(), false) {
+        Way::Through(service) => return service.start(daemon, out),
+        Way::ByHand(said) => said,
+    };
+    let exit = run_daemon("start", "bazhen start", p, out);
+    match said {
+        Some(said) if exit.code() == 0 => out.line(&said),
+        Some(said) => out.err(&said),
+        None => {}
+    }
+    exit
 }
 
 /// Has the daemon's program ask the login shell which `bazhen` it would run, for the desktop app. It
@@ -421,8 +435,22 @@ fn wait_for_lock(
 /// How the daemon is, and its agents by state. Fails when its store can't be opened, which it
 /// says instead of the agents: they are read from the store.
 /// `version` is this program's own.
-pub(crate) fn status(daemon: &Daemon, version: &str, out: &mut Out) -> Result<Exit, Failed> {
-    let health: HealthResponse = daemon.get("/v1/health", CALL)?;
+pub(crate) fn status(
+    daemon: &Daemon,
+    version: &str,
+    inputs: &Inputs,
+    out: &mut Out,
+) -> Result<Exit, Failed> {
+    let health: HealthResponse = match daemon.get("/v1/health", CALL) {
+        Err(Failed::NotRunning)
+            if presence(Path::new(&daemon.socket())) == Presence::Absent
+                && let Some(said) = update::to_finish(daemon, inputs) =>
+        {
+            out.err(&format!("bazhen is not running. {said}"));
+            return Ok(Exit::NotRunning);
+        }
+        health => health?,
+    };
     if let Some(store) = &health.store {
         for line in doctor::build_lines(&health.app_version, &health.protocol_id, ", running") {
             out.line(&line);
@@ -475,7 +503,9 @@ pub(crate) fn doctor(
 ) -> Result<Exit, Failed> {
     if !daemon.answers()? {
         let socket = daemon.socket();
-        out.line(&match presence(Path::new(&socket)) {
+        let presence = presence(Path::new(&socket));
+        let of_update = (presence == Presence::Absent).then(|| update::to_finish(daemon, inputs));
+        out.line(&match presence {
             Presence::Absent => format!("daemon: not running (no answer on {socket})"),
             Presence::Unbound { lock } => format!(
                 "daemon: stopping or still starting (holds {}, has no socket)",
@@ -485,8 +515,9 @@ pub(crate) fn doctor(
                 format!("daemon: not answering on {socket}; it may be stuck or busy ({why})")
             }
         });
-        for line in service::doctor_lines(at, inputs, daemon, false) {
-            out.line(&line);
+        let of_service = service::doctor_lines(at, inputs, daemon, false);
+        for line in of_update.flatten().iter().chain(&of_service) {
+            out.line(line);
         }
         return Ok(Exit::Failed);
     }

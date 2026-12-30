@@ -16,7 +16,7 @@ use bazhen_client::paths as homes;
 use bazhen_install::download::latest;
 use bazhen_install::lasting::lasting;
 use bazhen_install::places::{Places, is_version};
-use bazhen_install::put::{Ended, Install, last_update};
+use bazhen_install::put::{Ended, Install, Update, last_update};
 use bazhen_install::release::{Source, this_system};
 use bazhen_install::who;
 use bazhen_protocol::daemon::{DaemonStarted, DatabaseFit, InstalledBy};
@@ -41,12 +41,19 @@ update looks for a newer Bazhen, gets it, and asks before it restarts Bazhen; ag
 Cargo installed, it updates with their command. Only a person can run it, not an agent.";
 
 /// The word by which the first process starts the second, before the version.
-pub(crate) const ON: &str = "run";
+const ON: &str = "run";
+/// The same where the second is to finish the way back from that version.
+const BACK: &str = "back";
 /// How long the first process waits for the second before it leaves it to itself.
 const WATCHED: Duration = Duration::from_mins(2);
 const RELEASES: &str = "https://github.com/inkless/bazhen/releases";
 const NO_TERMINAL: &str = "This asks before it restarts Bazhen, and there is no terminal to ask in. \
      Nothing was changed. To go without asking: --yes";
+
+/// Whether `word`, after `update`, is the first process's to the second.
+pub(crate) fn is_second(word: &str) -> bool {
+    [ON, BACK].contains(&word)
+}
 
 pub(crate) fn run(
     v: &Parsed,
@@ -67,12 +74,15 @@ pub(crate) fn run(
             return Ok(Exit::Failed);
         }
     };
-    if v.word(1) == Some(ON) {
+    if let Some(word) = v.word(1) {
         let to = v.word(2).filter(|to| is_version(to));
         let (Some(to), Some(places)) = (to, Places::around(layout.folder())) else {
             out.err(UPDATE_USAGE);
             return Ok(Exit::Usage);
         };
+        if word == BACK {
+            return Ok(second::finish(&places, to, daemon, inputs, out));
+        }
         return second::run(&places, to, daemon, inputs, out);
     }
     let kept = match Kept::of(&layout) {
@@ -164,6 +174,12 @@ struct First<'a> {
 impl First<'_> {
     fn done(&self, out: &mut Out) -> Result<Exit, Halt> {
         let runs = restart::running(self.socket, self.daemon, self.inputs)?;
+        if runs.is_none()
+            && let Kept::Here(places) = &self.kept
+            && let Some(last) = cut_short(places, self.inputs)
+        {
+            return self.finished(&last, out);
+        }
         let own = self.lasting(DAEMON_BIN);
         let (ours, another) = match runs {
             Some((version, started)) if is_started_by(&started, &own) => {
@@ -213,6 +229,21 @@ impl First<'_> {
                 self.by_their_command(&command, name, &installed, ours.is_some(), out)
             }
         }
+    }
+
+    /// Asks, and has the second process finish the way back that the `last` update was on.
+    fn finished(&self, last: &Update, out: &mut Out) -> Result<Exit, Halt> {
+        let Update { from, to, .. } = last;
+        out.line(&format!("The way back from {to} to {from} was cut short."));
+        if !self.yes && !out.is_yes(&format!("Finish it, and start {from}? [Y/n] ")) {
+            out.line(UNCHANGED);
+            return Ok(Exit::Done);
+        }
+        let settings = Settings::here(self.inputs);
+        restart::second(&["update", BACK, to], &settings, self.socket)
+            .and_then(|mut second| second.status())
+            .map(|status| restart::ended(status, "update", out))
+            .map_err(|why| Halt::Said(format!("bazhen can't run itself: {why}. {UNCHANGED}")))
     }
 
     /// The path of the program `name` that lasts past an update.
@@ -400,10 +431,13 @@ impl Step<'_> {
         out.line(&format!("Bazhen {to} is here. You have {from}."));
         say_news(latest, out);
         let last = last_update(self.places).filter(|last| last.to == *to);
-        match last.map(|last| last.ended) {
-            None | Some(Ended::Updated) => {}
-            Some(Ended::Begun) => out.line("The last time it was cut short."),
-            Some(_) => out.line("The last time it was tried it didn't start."),
+        match last.map(|last| (last.ended, last.answered)) {
+            None | Some((Ended::Updated, _)) => {}
+            Some((Ended::Begun, _)) => out.line("The last time it was cut short."),
+            Some((_, true)) => {
+                out.line("The last time it was tried it ended right after its start.");
+            }
+            Some((_, false)) => out.line("The last time it was tried it didn't start."),
         }
         let system = this_system().ok_or_else(|| {
             Halt::Said(format!(
@@ -464,7 +498,11 @@ impl Step<'_> {
             )));
         }
         match &fits.database {
-            Read::Known(DatabaseFit::New | DatabaseFit::Opens | DatabaseFit::Changes) => Ok(fits),
+            Read::Known(DatabaseFit::New | DatabaseFit::Opens) => Ok(fits),
+            Read::Known(DatabaseFit::Changes) => match self.short_of_room(settings) {
+                Some(why) => Err(halt(why)),
+                None => Ok(fits),
+            },
             Read::Known(DatabaseFit::TooNew) => Err(halt(format!(
                 "{to} can't open the database: a newer Bazhen changed it."
             ))),
@@ -476,13 +514,66 @@ impl Step<'_> {
         }
     }
 
+    /// Why there is no room for the new version to change the database with `settings`: it copies it first,
+    /// and its changes may take as much again.
+    fn short_of_room(&self, settings: &Settings) -> Option<String> {
+        let (folder, bytes) = self.database(settings)?;
+        let there = rustix::fs::statvfs(&folder).ok()?;
+        let free = there.f_bavail.saturating_mul(there.f_frsize);
+        let needed = bytes.saturating_mul(2);
+        (free < needed).then(|| {
+            format!(
+                "{} needs about {} free in {} to change its database, and there is {}.",
+                self.to,
+                size(needed),
+                folder.display(),
+                size(free)
+            )
+        })
+    }
+
+    /// The folder that the database is in with `settings`, and how big it is.
+    fn database(&self, settings: &Settings) -> Option<(PathBuf, u64)> {
+        let homes = homes::resolve(&settings.inputs(self.first.inputs.uid)).ok()?;
+        let folder = PathBuf::from(homes.data);
+        let file = folder.join("bazhen.db").metadata().ok()?;
+        Some((folder, file.len()))
+    }
+
+    /// What a restart into the new version would meet now, once nothing in it keeps that from starting.
+    fn meets(&self, ours: &Running) -> Result<Meets, Halt> {
+        let fits = self.fits(&ours.settings, &format!("; {} runs on", self.from))?;
+        Ok(Meets {
+            left: restart::left_behind(&fits, self.first.daemon),
+            changes: matches!(fits.database, Read::Known(DatabaseFit::Changes)),
+        })
+    }
+
     /// Asks, and has the second process restart Bazhen into the new version, which is in place.
     fn restarted(&self, ours: &Running, out: &mut Out) -> Result<Exit, Halt> {
+        let mut meets = self.meets(ours)?;
+        loop {
+            if !self.is_wanted(&meets, ours, out)? {
+                out.line(&self.not_restarted());
+                return Ok(Exit::Done);
+            }
+            // The question may have waited for hours.
+            let now = self.meets(ours)?;
+            if now == meets {
+                break;
+            }
+            out.line("Meanwhile something changed here.");
+            meets = now;
+        }
+        self.second(ours, out)
+    }
+
+    /// Says what the restart `meets`, and asks whether to go on with that.
+    fn is_wanted(&self, meets: &Meets, ours: &Running, out: &mut Out) -> Result<bool, Halt> {
         let Self {
             from, to, first, ..
         } = self;
-        let fits = self.fits(&ours.settings, &format!("; {from} runs on"))?;
-        match restart::left_behind(&fits, first.daemon) {
+        match &meets.left {
             None => out.line(&format!(
                 "The open terminals couldn't be looked at, so whether {to} can go on with them isn't \
                  known."
@@ -499,28 +590,28 @@ impl Step<'_> {
                     )));
                 }
                 if !out.is_yes_in_words("Restart all the same? [y/N] ") {
-                    out.line(&self.not_restarted());
-                    return Ok(Exit::Done);
+                    return Ok(false);
                 }
             }
         }
         out.line(
             "Bazhen will stop and start again, which takes a moment. Agents and shells run on.",
         );
-        if matches!(fits.database, Read::Known(DatabaseFit::Changes)) {
-            let homes = homes::resolve(&ours.settings.inputs(first.inputs.uid)).ok();
-            let file = homes.map(|homes| Path::new(&homes.data).join("bazhen.db"));
-            let bytes = file.and_then(|file| file.metadata().ok());
+        if meets.changes {
+            let database = self.database(&ours.settings);
             out.line(&format!(
                 "It changes its database{} first, after a copy, which may take a minute or two.",
-                bytes.map_or_else(String::new, |file| format!(" ({})", size(file.len())))
+                database.map_or_else(String::new, |(_, bytes)| format!(" ({})", size(bytes)))
             ));
         }
-        if !first.yes && !out.is_yes("Restart now? [Y/n] ") {
-            out.line(&self.not_restarted());
-            return Ok(Exit::Done);
-        }
-        out.line("From here on it finishes by itself.");
+        Ok(first.yes || out.is_yes("Restart now? [Y/n] "))
+    }
+
+    /// Has the second process do it, and watches it.
+    fn second(&self, ours: &Running, out: &mut Out) -> Result<Exit, Halt> {
+        let Self {
+            from, to, first, ..
+        } = self;
         restart::second(&["update", ON, to], &ours.settings, first.socket)
             .and_then(|mut second| second.spawn())
             .and_then(|second| {
@@ -547,6 +638,15 @@ impl Step<'_> {
             self.to
         )
     }
+}
+
+/// What a restart into a new version meets, as far as a person is asked about it.
+#[derive(PartialEq, Eq)]
+struct Meets {
+    /// The terminals it can't go on with; none where they couldn't be looked at.
+    left: Option<Vec<String>>,
+    /// Whether it changes the database first.
+    changes: bool,
 }
 
 /// Ends as the `second` process does, which restarts from one version to another, or leaves it to itself
@@ -614,6 +714,48 @@ fn size(bytes: u64) -> String {
     }
 }
 
+/// The way back that the last update of the install at `places` was on as it was cut short, where it is still
+/// to be finished: the old version is the one in use, and can't open the database that is there.
+fn cut_short(places: &Places, inputs: &homes::Inputs) -> Option<Update> {
+    let last = last_update(places).filter(|last| last.ended == Ended::GoesBack)?;
+    if places.version_in_use().as_deref() != Some(&last.from) {
+        return None;
+    }
+    let fits = restart::fits(&places.in_use(DAEMON_BIN), &Settings::here(inputs));
+    let opens = fits.is_ok_and(|fits| !matches!(fits.database, Read::Known(DatabaseFit::TooNew)));
+    (!opens).then_some(last)
+}
+
+/// What to say where no Bazhen runs and the way back of an update was cut short.
+pub(crate) fn to_finish(daemon: &Daemon, inputs: &homes::Inputs) -> Option<String> {
+    let last = cut_short(&own_places()?, inputs)?;
+    let how = if daemon.may_be_for_an_agent() {
+        "Only the person can finish it: ask them."
+    } else {
+        "To finish it: bazhen update"
+    };
+    Some(format!(
+        "The way back from {} to {} was cut short. {how}",
+        last.to, last.from
+    ))
+}
+
+/// What `bazhen start` says of a version that isn't the one in use, and so isn't what starts.
+pub(crate) fn not_in_use() -> Option<String> {
+    let places = own_places()?;
+    let program = program().ok()?;
+    let own = program.parent()?.file_name()?.to_str()?;
+    let in_use = places.version_in_use().filter(|in_use| in_use != own)?;
+    Some(format!(
+        "This is Bazhen {own}, but {in_use} is the one in use, and that is what starts."
+    ))
+}
+
+/// Where the versions are of which this program is one.
+fn own_places() -> Option<Places> {
+    Places::around(Layout::of(&program().ok()?).folder())
+}
+
 /// What `status` and `doctor` say beside the version that runs, `running`: that another is installed, and
 /// that the last update came to nothing. `version` is this program's own.
 pub(crate) fn lines(daemon: &Daemon, version: &str, running: &str) -> Vec<String> {
@@ -652,8 +794,9 @@ pub(crate) fn lines(daemon: &Daemon, version: &str, running: &str) -> Vec<String
                 )
             }
             _ => format!(
-                "last update: {} didn't start, so {} runs on",
-                last.to, last.from
+                "last update: {}, so {} runs on",
+                second::failed(&last.to, last.answered),
+                last.from
             ),
         });
     }
