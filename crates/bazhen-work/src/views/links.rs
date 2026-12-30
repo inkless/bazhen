@@ -23,12 +23,9 @@ pub const LINKS_SHOWN: usize = 5;
 /// The most of a link's labels its task's row shows.
 pub const LINK_LABELS_SHOWN: usize = 3;
 
-/// What the links on an open task's row may take together, as JSON writes them, so long ones leave
+/// What the links on a task's row may take together, as JSON writes them, so long ones leave
 /// room for other tasks: `link_count` has those left out.
-pub(super) const OPEN_CHIPS_MAX_BYTES: usize = 900;
-
-/// The same on a finished task's row, whose list has the least room.
-pub(super) const FINISHED_CHIPS_MAX_BYTES: usize = 700;
+const CHIPS_MAX_BYTES: usize = 900;
 
 /// How long a chip's name and each of its labels may be, in bytes as JSON writes them: whole in a script of
 /// up to two bytes a character, and cut in a longer one, so a list shows as many tasks as it can.
@@ -158,11 +155,8 @@ pub(super) fn links_of(
     Ok(links)
 }
 
-/// What a row shows of `links`: the first few, as many as `most` bytes hold, and how many there are.
-pub(super) fn chips(
-    links: Option<Vec<Link>>,
-    most: usize,
-) -> rusqlite::Result<(Vec<LinkChip>, u64)> {
+/// What a row shows of `links`: the first few, as many as [`CHIPS_MAX_BYTES`] hold, and how many there are.
+pub(super) fn chips(links: Option<Vec<Link>>) -> rusqlite::Result<(Vec<LinkChip>, u64)> {
     let links = links.unwrap_or_default();
     let many = |count: usize| u64::try_from(count).unwrap_or(u64::MAX);
     let count = many(links.len());
@@ -184,8 +178,8 @@ pub(super) fn chips(
                 .collect(),
         })
         .collect();
-    let chips =
-        fitting(chips, most).map_err(|err| rusqlite::Error::ToSqlConversionFailure(err.into()))?;
+    let chips = fitting(chips, CHIPS_MAX_BYTES)
+        .map_err(|err| rusqlite::Error::ToSqlConversionFailure(err.into()))?;
     Ok((chips, count))
 }
 
