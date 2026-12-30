@@ -567,6 +567,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/DaemonStarted.json"),
     ),
     (
+        "DatabaseFit.json",
+        include_str!("../../../../packages/protocol/schema/DatabaseFit.json"),
+    ),
+    (
         "DefaultAgentNameRequest.json",
         include_str!("../../../../packages/protocol/schema/DefaultAgentNameRequest.json"),
     ),
@@ -721,6 +725,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
     (
         "Finisher.json",
         include_str!("../../../../packages/protocol/schema/Finisher.json"),
+    ),
+    (
+        "Fits.json",
+        include_str!("../../../../packages/protocol/schema/Fits.json"),
     ),
     (
         "FolderFile.json",

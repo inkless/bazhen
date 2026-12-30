@@ -1,5 +1,6 @@
 //! What the binary does with its arguments: serve in the foreground with none; `start` to detach
-//! a daemon that serves in a session of its own; `check` to say what is wrong with the config file.
+//! a daemon that serves in a session of its own; `check` to say what is wrong with the config file;
+//! `fits` to say whether this build can go on where the one that runs stops.
 
 use std::ffi::{OsStr, OsString};
 use std::io::Write;
@@ -20,7 +21,7 @@ use crate::private_dir::ensure_private_dir;
 use crate::serve::{Startup, serve};
 use crate::session::{in_own_session, leads_own_session, left_terminal};
 
-const USAGE: &str = "usage: bazhen-daemon [start [--login-env] | check]";
+const USAGE: &str = "usage: bazhen-daemon [start [--login-env] | check | fits]";
 /// Has `start` look for the home by what the login shell says, for the desktop app.
 const LOGIN_ENV_ARG: &str = "--login-env";
 const NOT_DETACHED: &str = "bazhen-daemon --session serves only as the daemon `bazhen-daemon start` starts, which leads a \
@@ -37,6 +38,8 @@ enum Verb {
     StartOnLogin,
     /// Say what is wrong with the config file, and start nothing.
     Check,
+    /// Say whether this build can go on with what is here, and start nothing.
+    Fits,
     /// Print the environment, for the login shell a daemon asks for it.
     Environment,
 }
@@ -48,6 +51,7 @@ fn verb(args: &[OsString]) -> Option<Verb> {
         [one] if one == "start" => Some(Verb::Start),
         [one, by] if one == "start" && by == LOGIN_ENV_ARG => Some(Verb::StartOnLogin),
         [one] if one == "check" => Some(Verb::Check),
+        [one] if one == "fits" => Some(Verb::Fits),
         [one] if one == PRINT_ARG => Some(Verb::Environment),
         _ => None,
     }
@@ -105,6 +109,16 @@ pub fn run(args: &[OsString], version: &str, layers: &'static [Layer]) -> ExitCo
         }
     };
     match verb {
+        Verb::Fits => match crate::started::fits(&settings.paths, version, layers) {
+            Ok(fits) => {
+                let printed = writeln!(std::io::stdout(), "{fits}");
+                ExitCode::from(u8::from(printed.is_err()))
+            }
+            Err(why) => {
+                let _ = writeln!(err, "{why}");
+                ExitCode::FAILURE
+            }
+        },
         Verb::Start => start(
             &settings,
             uid,
@@ -288,6 +302,7 @@ mod tests {
                 verb(&args(&["start"])),
                 verb(&args(&["--session"])),
                 verb(&args(&["check"])),
+                verb(&args(&["fits"])),
                 verb(&args(&["--environment"])),
                 verb(&args(&["check", "now"])),
                 verb(&args(&["start", "--login-env"])),
@@ -300,6 +315,7 @@ mod tests {
                 Some(Verb::Start),
                 Some(Verb::Detached),
                 Some(Verb::Check),
+                Some(Verb::Fits),
                 Some(Verb::Environment),
                 None,
                 Some(Verb::StartOnLogin),

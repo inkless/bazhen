@@ -1,0 +1,30 @@
+{
+  "$id": "Fits",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "database": {
+      "enum": [
+        "new",
+        "opens",
+        "changes",
+        "tooNew"
+      ],
+      "type": "string"
+    },
+    "holder": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "version": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "version",
+    "holder",
+    "database"
+  ],
+  "type": "object"
+}

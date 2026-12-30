@@ -692,6 +692,30 @@ pub struct DaemonStarted {
     pub settings: Record<String>,
 }
 
+/// What `bazhen-daemon fits` prints, in one line: whether this build can go on where the Bazhen that
+/// runs stops. A build is asked by one of another version, so a field is only ever added.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "Fits", rename_all = "camelCase")]
+pub struct Fits {
+    pub version: String,
+    /// The holder/1 versions it speaks with the terminals' holders.
+    pub holder: Vec<String>,
+    pub database: DatabaseFit,
+}
+
+/// What a build would make of the database there: a new one, open it as it is, change it, or refuse
+/// it, as a newer build changed it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub enum DatabaseFit {
+    New,
+    Opens,
+    Changes,
+    TooNew,
+}
+
 /// `POST /v1/daemon/stop`.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -839,6 +863,7 @@ crate::object::objects!(
     ApplyConfigResponse,
     ReloadConfigResponse,
     DaemonStarted,
+    Fits,
     StopResponse,
     FieldRefused,
     ErrorResponse,

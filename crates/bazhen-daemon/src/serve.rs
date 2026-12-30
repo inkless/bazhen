@@ -311,7 +311,11 @@ fn hold(startup: &Startup, wait: Duration) -> Result<Locks, Refused> {
 }
 
 fn database(startup: &Startup) -> PathBuf {
-    Path::new(&startup.paths.data).join("bazhen.db")
+    database_in(&startup.paths)
+}
+
+pub(crate) fn database_in(paths: &Paths) -> PathBuf {
+    Path::new(&paths.data).join("bazhen.db")
 }
 
 /// What the daemon serves from, under the locks [`hold`] took: the notebook's folder, moved from its

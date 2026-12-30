@@ -74,7 +74,7 @@ pub use away::{
 };
 /// Every event type, with the payload keys a frame of it keeps.
 pub use bazhen_protocol::events::{EVENT_KINDS, EventKind, HumanActor};
-pub use copies::copy_to_go_back_to;
+pub use copies::{Fit, copy_to_go_back_to, fit};
 pub use cost_reads::AgentCosts;
 pub use devices::{
     BROWSER_IDLE, Computer, DeviceRow, DismissError, Dismissal, NewDevice, PairError, Paired,
