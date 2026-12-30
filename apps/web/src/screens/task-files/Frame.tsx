@@ -1,4 +1,12 @@
-import { Fragment, type RefObject, useCallback, useEffect, useRef, useState } from "react";
+import {
+  Fragment,
+  type RefObject,
+  type SyntheticEvent,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { currentOver, useGoTo, useOver } from "../../shell/router.tsx";
 import { type Route, pathOf } from "../../shell/routes.ts";
 import { isPicture } from "./files.ts";
@@ -71,6 +79,9 @@ export function Frame({
   const [emptied, setEmptied] = useState(0);
   /** The address of the picture it was emptied for, which it is drawn again at. */
   const [start, setStart] = useState<string | null>(null);
+  const over = useOver();
+  /** It was drawn again while a picture stood over it, or is about to. */
+  const [isUnder, setIsUnder] = useState(false);
   const follow = useCallback(
     (to: Route, left: Left) => {
       // One more click may come through before the picture stands over the page.
@@ -81,11 +92,26 @@ export function Frame({
       // page has Safari's Back leave the app after a jump in it.
       if (left === "whole" || (isOver && left === "back")) return;
       setStart(isOver ? new URL(pathOf(to), window.location.origin).href : null);
+      setIsUnder(isOver);
       setEmptied((n) => n + 1);
     },
     [goTo],
   );
   const drawAgain = useCallback(() => setEmptied((n) => n + 1), []);
+  if (isUnder && over === undefined) {
+    setIsUnder(false);
+    // The step that closed the picture led to one from before this frame, which knows none of the
+    // frames of its marks: a step back after a press on one would fill nothing.
+    if (drawn?.page.marks.ours.links.some((link) => link.frame !== null)) drawAgain();
+  }
+  const frame = useRef<HTMLIFrameElement>(null);
+  const wasOver = useRef(over);
+  useEffect(() => {
+    const isClosed = wasOver.current !== undefined && over === undefined;
+    wasOver.current = over;
+    // What was clicked in it had the focus, which nothing outside can give back to that alone.
+    if (isClosed) frame.current?.focus({ preventScroll: true });
+  }, [over]);
   useEffect(() => {
     if (pictures === undefined) return undefined;
     let isGone = false;
@@ -126,6 +152,7 @@ export function Frame({
       <Fragment key={emptied}>
         <Closed
           key={html}
+          frame={frame}
           html={start === null ? html : startingAt(html, start)}
           title={`${path}, as a page`}
           links={ready.page.links}
@@ -142,6 +169,7 @@ export function Frame({
 }
 
 type ClosedProps = {
+  frame: FrameRef;
   html: string;
   title: string;
   links: ReadonlyMap<string, Route>;
@@ -168,6 +196,7 @@ const SANDBOX = "allow-popups allow-popups-to-escape-sandbox";
  * gave a link of this page counts.
  */
 function Closed({
+  frame,
   html,
   title,
   links,
@@ -178,18 +207,9 @@ function Closed({
   onStuck,
   onEmptied,
 }: ClosedProps) {
-  const frame = useRef<HTMLIFrameElement>(null);
   const [leaving] = useState(() =>
     leavingFrom({ history: window.history, doesEmpty: doesEmpty(), onEmptied }),
   );
-  const over = useOver();
-  const wasOver = useRef(over);
-  useEffect(() => {
-    const isClosed = wasOver.current !== undefined && over === undefined;
-    wasOver.current = over;
-    // What was clicked in it had the focus, which nothing outside can give back to that alone.
-    if (isClosed) frame.current?.focus({ preventScroll: true });
-  }, [over]);
   // The page may be drawn again while a click is on its way, which goes on all the same.
   const latest = useRef({ onFollow, onPress, onStuck, onEmptied });
   useEffect(() => {
@@ -215,14 +235,14 @@ function Closed({
       document.removeEventListener("securitypolicyviolation", onBlocked);
       window.removeEventListener("popstate", leaving.onMove);
     };
-  }, [links, marks, leaving]);
+  }, [frame, links, marks, leaving]);
   usePresses(frame, marks, latest);
   const showAgain = useShown(frame, marks, shown);
   /** The last frame in the page it shows, which another page has another one of. */
   const inside = useRef<Window | undefined | null>(null);
-  const onLoad = () => {
-    const page = frame.current?.contentWindow;
-    if (!frame.current || !page) return;
+  const onLoad = ({ currentTarget }: SyntheticEvent<HTMLIFrameElement>) => {
+    const page = currentTarget.contentWindow;
+    if (!page) return;
     // `framed` has every page hold one frame, and what the browser puts in its place holds none.
     const isEmpty = page.length === 0;
     // A page that went to a place in itself says it was loaded, too.
@@ -230,7 +250,7 @@ function Closed({
     if (!isEmpty && now === inside.current) return;
     inside.current = now;
     // That is grey with a sad face. Unlike hiding the frame, this leaves it the focus.
-    frame.current.style.opacity = isEmpty ? "0" : "";
+    currentTarget.style.opacity = isEmpty ? "0" : "";
     leaving.onLoad(isEmpty);
     if (!isEmpty) showAgain();
   };
