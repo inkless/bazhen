@@ -136,9 +136,10 @@ never starts a second agent.
 
 ## What only you can do
 
-An agent may launch, close, respawn, restart, relaunch and signal other agents, list shells, and make and
-change projects and worktrees. It may not open or close shells, run `bazhen install`, use `--force` or
-`--confirm-busy` when closing, follow events, or see with `bazhen spending` what agents spend. [How Bazhen tells an agent from you](who-is-calling.md).
+An agent may launch, close, respawn, restart, relaunch and signal other agents, list shells, and make
+and change projects and worktrees. It may not open or close shells, run `bazhen install`, use `--force`
+or `--confirm-busy` when closing, follow events, or see with `bazhen spending` what agents spend. [How
+Bazhen tells an agent from you](who-is-calling.md).
 
 ## Which Bazhen a command reaches
 
@@ -193,7 +194,8 @@ It stops nothing, says why and exits 1 where
 - the installed version can't open the database, or go on with a terminal that is open,
 - another copy of Bazhen runs than the one you typed,
 - the terminal names another home than the one that runs, by `--home`, `BAZHEN_HOME` or a `HOME` of its own,
-  so that another data folder would be meant. It names both folders and says how to restart either.
+  so that another data folder would be meant. It names both folders and says what to type for either,
+- [the service](service.md) of this Bazhen would start it on another data folder.
 
 A Bazhen built before the command was there can't be restarted by it: it says so. That once, run
 `bazhen stop`, then `bazhen start`.
