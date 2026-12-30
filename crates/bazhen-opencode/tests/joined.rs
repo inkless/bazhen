@@ -961,11 +961,16 @@ fn takes_no_box_that_came_in_between_for_one_its_session_was_deleted_on() -> Res
     right.holds("ses_one", None);
     scene.leads_to(&other, Some("a"))?;
     scene.next_leads_to(&other, Some("b"))?;
-    let _screen = scene.open(Join {
+    let screen = scene.open(Join {
         on: Some("a".to_owned()),
         ..scene.plan(Some("ses_one"))
     })?;
-    scene.is_away("another box")?;
+    wait_for("end of the look", || {
+        ["Trying again", "ended: "]
+            .iter()
+            .any(|end| screen.said().contains(end))
+    })?;
+    assert!(screen.said().contains("another box"), "{}", screen.said());
     scene.leads_to(&right, Some("a"))?;
     assert_eq!(scene.shown()?[1], "ses_one");
     Ok(())
