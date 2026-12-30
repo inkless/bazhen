@@ -139,13 +139,11 @@ impl Gate {
             let held = way.held.clone().ok_or_else(away)?;
             (way.found.ok_or_else(away)?, way.turn, held)
         };
-        let made = connected(&at).and_then(|stream| Ok((stream.try_clone()?, stream)));
+        let made = proven(&held, || connected(&at)).and_then(|made| match made {
+            Some(stream) => Ok((stream.try_clone()?, stream)),
+            None => Err(away()),
+        });
         let (cut, stream) = made.inspect_err(|_| self.lost(turn))?;
-        // Only now: before the connection was made it would say nothing of who took that.
-        if !is_open(&held) {
-            self.lost(turn);
-            return Err(away());
-        }
         let mut way = self.way();
         // It may have been lost while this was made.
         if way.turn != turn || way.found.is_none() {
@@ -174,6 +172,13 @@ impl Way {
             let _ = stream.shutdown(Shutdown::Both);
         }
     }
+}
+
+/// What `connect` makes, if `held` is open once it is made: seen sooner, that would say nothing of
+/// who took the connection.
+fn proven<T>(held: &TcpStream, connect: impl FnOnce() -> io::Result<T>) -> io::Result<Option<T>> {
+    let made = connect()?;
+    Ok(is_open(held).then_some(made))
 }
 
 /// Whether the other end of `held` has it open still. An end can't be seen behind what came before
@@ -290,6 +295,19 @@ mod tests {
         end.write_all(b"data: {}\n").unwrap();
         drop(end);
         assert!(!is_open(&stream));
+    }
+
+    #[test]
+    fn takes_no_connection_during_whose_making_the_held_stream_ended() {
+        let (stream, end) = held();
+        assert_eq!(proven(&stream, || Ok(1)).unwrap(), Some(1));
+        let ends = || {
+            drop(end);
+            // Until the end has come here.
+            stream.peek(&mut [0])?;
+            Ok(2)
+        };
+        assert_eq!(proven(&stream, ends).unwrap(), None);
     }
 
     /// The gate's own reader finds the end as well, and mostly sooner than a connection is made. The
