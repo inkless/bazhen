@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, createElement } from "react";
+import { act, createElement, useRef } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import type { FleetLine } from "./line.ts";
@@ -16,9 +16,15 @@ afterEach(() => {
 type Line = Pick<FleetLine, "id" | "state">;
 const running = (...ids: string[]): Line[] => ids.map((id) => ({ id, state: "running" }));
 
+/** The keys of a list, and the list they are of. */
+function useKeyedList(lines: Line[], current: string | undefined) {
+  const list = useRef<HTMLElement>(null);
+  return { list, ...useLineKeys(list, lines, current) };
+}
+
 /** A list of lines as the fleet draws them, a field in place of the one being renamed. */
 function List({ lines, current }: { lines: Line[]; current: string | undefined }) {
-  const keys = useLineKeys(lines, current);
+  const keys = useKeyedList(lines, current);
   const line = ({ id }: Line) =>
     keys.renaming === id
       ? createElement(

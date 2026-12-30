@@ -84,13 +84,13 @@ function rail(answer?: (path: string) => unknown, presets?: readonly PresetDefin
     [...page.element.querySelectorAll(".fleet-list button:not(.agent-line-open)")].map(
       (e) => e.textContent,
     );
-  /** Moves a mouse over the rail's lists. */
-  const point = () =>
+  /** Moves a mouse over the rail's lists, or out of them. */
+  const point = (way: "pointerover" | "pointerout" = "pointerover") =>
     act(
       () =>
         void page.element
           .querySelector(".bz-shell-fleet")
-          ?.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" })),
+          ?.dispatchEvent(new PointerEvent(way, { bubbles: true, pointerType: "mouse" })),
     );
   const list = (...projects: readonly Listed[]) =>
     act(() => page.fake.view(sub("work.projects"), rowsBody(projects)));
@@ -174,6 +174,36 @@ describe("RailFleet", () => {
       ["2 updates held while you look · Re-sort"],
       ["@lark-2", "@lark-1", "@fern-4", "@fern-3"],
     ]);
+  });
+
+  it.each([
+    ["the open agent closed", [2, 3]],
+    ["another moved over the open one", [3, 1, 2]],
+  ])("takes %s by itself once left, and changes nothing else on the page", async (_, after) => {
+    vi.useFakeTimers();
+    const path = `/agents/${wireId("agent", 1)}`;
+    window.history.replaceState(null, "", path);
+    const { fake, sub, titles, buttons, point } = rail();
+    const terminal = document.body.appendChild(document.createElement("textarea"));
+    act(() => fake.view(sub("agents"), fleetBody([1, 2, 3].map((n) => wireAgent(n)))));
+    act(() => terminal.focus());
+    const steps = window.history.length;
+    point();
+    act(() => fake.view(sub("agents"), fleetBody(after.map((n) => wireAgent(n)))));
+    const seen = [titles(), buttons()];
+    point("pointerout");
+    await later(300);
+    expect([...seen, titles(), buttons()]).toEqual([
+      ["@lark-1", "@lark-2", "@lark-3"],
+      ["1 update held while you look · Re-sort"],
+      after.map((n) => `@lark-${n}`),
+      [],
+    ]);
+    expect([
+      window.location.pathname,
+      window.history.length === steps,
+      document.activeElement === terminal,
+    ]).toEqual([path, true, true]);
   });
 
   it("holds no order for a change in another project, and drops what it held as one is picked", async () => {

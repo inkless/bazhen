@@ -1,4 +1,11 @@
-import { type FocusEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
+import {
+  type FocusEvent,
+  type KeyboardEvent,
+  type RefObject,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { alone, ARROWS, rowAfter } from "../row-keys.ts";
 import { type FleetLine, ended } from "./line.ts";
 
@@ -18,16 +25,16 @@ function lineAfter(key: string, at: number, count: number): number | undefined {
 }
 
 /**
- * The keys of a list of agents, `lines` in the order drawn. The list is one tab stop: the line last
+ * The keys of `list`, a list of agents, `lines` in the order drawn. The list is one tab stop: the line last
  * focused since another agent was opened, else the `current` one, else the first. F2 renames a live
  * agent in its line's place. A key with a modifier, or pressed off a line, as in the rename field,
  * is left alone.
  */
 export function useLineKeys(
+  list: RefObject<HTMLElement | null>,
   lines: readonly Pick<FleetLine, "id" | "state">[],
   current: string | undefined,
 ) {
-  const list = useRef<HTMLElement>(null);
   const [focused, setFocused] = useState<string | undefined>(undefined);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [opened, setOpened] = useState(current);
@@ -47,10 +54,9 @@ export function useLineKeys(
     refocus.current = null;
     const all = list.current?.querySelectorAll<HTMLElement>(LINES) ?? [];
     [...all].find((line) => agentOf(line) === id)?.focus();
-  }, [renaming]);
+  }, [list, renaming]);
 
   return {
-    list,
     stop,
     /** Puts focus on the tab stop, leaving the list scrolled as it is. */
     focusStop: () => {

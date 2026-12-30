@@ -15,6 +15,7 @@ import { AgentLine } from "./AgentLine.tsx";
 import { useHeldOrder } from "./hold.ts";
 import { leftRunning } from "./background.ts";
 import { type FleetRow, changedAt, lampOf, since } from "./line.ts";
+import { useKeptPlace } from "./kept-place.ts";
 import { useLineKeys } from "./line-keys.ts";
 import "./fleet.css";
 
@@ -66,25 +67,29 @@ export function FleetList({
   /** Whether the keyboard is in the list: a press leaves focus on a line too, but doesn't use it. */
   const [isKeyed, setKeyed] = useState(false);
   const inSection = groupOf === undefined ? 0 : agents.filter((agent) => agent.pinned).length;
-  const shown = useHeldOrder({ agents, complete, pinned: inSection }, isKeyed);
-  const keys = useLineKeys(shown.lines, lineProps.current);
+  const list = useRef<HTMLElement>(null);
+  const keepPlace = useKeptPlace(list);
+  const shown = useHeldOrder({ agents, complete, pinned: inSection }, isKeyed, keepPlace);
+  const keys = useLineKeys(list, shown.lines, lineProps.current);
   const startFirst = useStartFirst();
   const more = liveCount === null || read < liveCount;
   const isEmpty = complete && shown.lines.length === 0;
 
   /** Whether the keyboard pressed Re-sort, until focus is on a line of the order it draws. */
   const resorted = useRef<boolean | null>(null);
+  /** Whether the window was left with the keyboard in the list, which it comes back to. */
+  const isAwaited = useRef(false);
   useLayoutEffect(() => {
-    const list = keys.list.current;
-    const isInside = () => list?.contains(document.activeElement) === true;
+    const isInside = () => list.current?.contains(document.activeElement) === true;
     // React tells of no blur as a focused line or button is taken away.
-    const isLost = (keys.takeMoved() || isKeyed) && !isInside();
+    const isGone = isAwaited.current && document.activeElement === document.body;
+    const isLost = isGone || ((keys.takeMoved() || isKeyed) && !isInside());
     if (resorted.current === null && !isLost) return;
     const byKeyboard = resorted.current ?? isKeyed;
     resorted.current = null;
     keys.focusStop();
-    if (byKeyboard && !isInside()) list?.focus({ preventScroll: true });
-    setKeyed(byKeyboard && isInside() && document.activeElement !== list);
+    if (byKeyboard && !isInside()) list.current?.focus({ preventScroll: true });
+    setKeyed(byKeyboard && isInside() && document.activeElement !== list.current);
   }, [keys, isKeyed]);
 
   /** Whether the last click here was on a pin: a second one in a row lands on what moved there. */
@@ -165,16 +170,19 @@ export function FleetList({
 
   return (
     <section
-      ref={keys.list}
+      ref={list}
       className="fleet-list"
       aria-labelledby={id}
       tabIndex={-1}
       onFocus={(event) => {
+        isAwaited.current = false;
         keys.onFocus(event);
         // Focus on the list itself is on no line to hold in place.
         setKeyed(event.target !== event.currentTarget && event.target.matches(":focus-visible"));
       }}
       onBlur={(event) => {
+        // What has focus keeps it in a window that is left.
+        isAwaited.current = isKeyed && document.activeElement === event.target;
         keys.onBlur();
         if (!event.currentTarget.contains(event.relatedTarget)) setKeyed(false);
       }}
