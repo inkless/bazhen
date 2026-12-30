@@ -405,6 +405,9 @@ fn says_what_a_start_would_make_of_a_database_that_another_has_open() {
     let dir = TempDir::new("copy-fit");
     let path = dir.db("a.db");
     assert_eq!(fit(&path, &[]).unwrap(), Fit::New);
+    // As a first start leaves it that ended before it made anything.
+    std::fs::write(&path, "").unwrap();
+    assert_eq!(fit(&path, &[]).unwrap(), Fit::New);
     let (last, before) = MIGRATIONS.split_last().unwrap();
     drop(Store::open_with(&path, before).unwrap());
     let changes = fit(&path, &[]).unwrap();
