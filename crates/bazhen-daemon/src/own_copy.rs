@@ -28,6 +28,10 @@ const KEPT: [&str; 8] = [
 ];
 const KEPT_PREFIXES: [&str; 2] = ["LC_", "XDG_"];
 
+/// A copy's folders: nothing can be written beside its files, which a script reads while it runs, after
+/// they were compared.
+const FOLDER_MODE: u32 = 0o500;
+
 /// How long a copy that can't start for being open to write is left before it is tried again: a
 /// process the daemon starts holds what the daemon has open until it runs its own program.
 const BUSY: Duration = Duration::from_millis(200);
@@ -61,9 +65,6 @@ pub(crate) struct Meant<'a> {
     /// The folder it is alone in, by its name in the folder of copies: the digest of all below.
     pub(crate) folder: &'a str,
     pub(crate) files: &'a [CopyFile<'a>],
-    /// Whether nothing can be written beside its files, rather than what is there being removed
-    /// before the next run.
-    pub(crate) is_closed: bool,
 }
 
 impl Meant<'_> {
@@ -73,10 +74,6 @@ impl Meant<'_> {
             .iter()
             .flat_map(|file| Path::new(file.path).ancestors().skip(1))
             .collect()
-    }
-
-    const fn folder_mode(&self) -> u32 {
-        if self.is_closed { 0o500 } else { 0o700 }
     }
 }
 
@@ -296,8 +293,8 @@ fn clear_beside(folder: &Path, meant: &Meant<'_>) -> std::io::Result<()> {
     for below in &folders {
         let path = in_folder(folder, below);
         // First, as one that can't be read can't be cleared.
-        if mode(&symlink_metadata(&path)?) != meant.folder_mode() {
-            set_mode(&path, meant.folder_mode())?;
+        if mode(&symlink_metadata(&path)?) != FOLDER_MODE {
+            set_mode(&path, FOLDER_MODE)?;
         }
         let mut beside = Vec::new();
         for entry in std::fs::read_dir(&path)? {
@@ -313,7 +310,7 @@ fn clear_beside(folder: &Path, meant: &Meant<'_>) -> std::io::Result<()> {
         for left in beside {
             clear(&left)?;
         }
-        set_mode(&path, meant.folder_mode())?;
+        set_mode(&path, FOLDER_MODE)?;
     }
     Ok(())
 }
@@ -338,7 +335,7 @@ fn write(folder: &Path, meant: &Meant<'_>) -> std::io::Result<()> {
         copy.set_permissions(Permissions::from_mode(file.mode()))?;
     }
     for below in &folders {
-        set_mode(&in_folder(folder, below), meant.folder_mode())?;
+        set_mode(&in_folder(folder, below), FOLDER_MODE)?;
     }
     Ok(())
 }

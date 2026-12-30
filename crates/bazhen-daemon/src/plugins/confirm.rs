@@ -231,8 +231,6 @@ impl Plugins {
                 name: &confirmed.plugin.name,
                 folder: &confirmed.fingerprint,
                 files: &files,
-                // A script reads its other files while it runs, after they were compared.
-                is_closed: true,
             })
             .map_err(internal)
     }
