@@ -36,7 +36,7 @@ const STOPPED_WITHIN: Duration = Duration::from_secs(5);
 const SLOW_CALL: Duration = Duration::from_secs(30);
 
 /// The daemon's binary, built beside this one.
-const DAEMON_BIN: &str = "bazhen-daemon";
+pub(crate) const DAEMON_BIN: &str = "bazhen-daemon";
 /// The option the desktop app starts Bazhen with.
 const LOGIN_ENV: &str = "login-env";
 
@@ -146,9 +146,7 @@ pub(crate) fn config_apply(daemon: &Daemon, out: &mut Out) -> Result<Exit, Faile
     }
     if !answer.after_restart.is_empty() {
         let names = answer.after_restart.join(", ");
-        out.line(&format!(
-            "counts after `bazhen stop`, then `bazhen start`: {names}"
-        ));
+        out.line(&format!("counts after `bazhen restart`: {names}"));
     }
     let any = |names: &[String], table: &str| names.iter().any(|name| name.starts_with(table));
     if any(&answer.applied, "launchers.") {
@@ -208,6 +206,23 @@ pub(crate) fn daemon_path(command: &str, out: &mut Out) -> Option<PathBuf> {
     None
 }
 
+/// The daemon's binary as [`daemon_path`] gives it, where its holder is there too, without which it
+/// refuses to start; else says so.
+pub(crate) fn whole_daemon_path(command: &str, out: &mut Out) -> Option<PathBuf> {
+    let bin = daemon_path(command, out)?;
+    let layout = Layout::of(&bin);
+    let holder = layout.holder();
+    if holder.is_file() {
+        return Some(bin);
+    }
+    let reader = Reader::of(&Caller::from_env());
+    let broken = layout
+        .broken_without(&holder, reader)
+        .unwrap_or_else(|| format!("{} isn't there: `make build` builds it", holder.display()));
+    out.err(&format!("{command} needs its holder: {broken}"));
+    None
+}
+
 /// Runs `daemon` for `command`, and exits as it does.
 fn exits_as(daemon: &mut Command, command: &str, out: &mut Out) -> Exit {
     match daemon.status() {
@@ -235,6 +250,27 @@ pub(crate) fn stop(
     inputs: &Inputs,
     out: &mut Out,
 ) -> Result<Exit, Failed> {
+    match tell_to_stop(daemon, service, inputs, out)? {
+        Told::Not(exit) => Ok(exit),
+        Told::ToStop => stopped(daemon, out),
+    }
+}
+
+/// What became of telling a daemon to stop.
+pub(crate) enum Told {
+    /// It took the stop, or the connection dropped as it was told.
+    ToStop,
+    /// None was told, as was said: none runs any more, or it was left alone.
+    Not(Exit),
+}
+
+/// The first half of [`stop`]. An error is of before the stop was taken.
+pub(crate) fn tell_to_stop(
+    daemon: &Daemon,
+    service: Option<&Service>,
+    inputs: &Inputs,
+    out: &mut Out,
+) -> Result<Told, Failed> {
     let socket = daemon.socket();
     let begun = Instant::now();
     let mut waited = false;
@@ -248,7 +284,7 @@ pub(crate) fn stop(
                         "{} Try again once it answers.",
                         Service::waited_in_vain()
                     ));
-                    return Ok(Exit::Failed);
+                    return Ok(Told::Not(Exit::Failed));
                 }
                 sleep(Duration::from_millis(100));
             }
@@ -258,12 +294,12 @@ pub(crate) fn stop(
                 } else {
                     "bazhen is not running"
                 });
-                return Ok(Exit::Done);
+                return Ok(Told::Not(Exit::Done));
             }
             Presence::Unbound { lock } => {
                 if begun.elapsed() >= LOCK_WAIT {
                     out.err(&unbound_text(&lock));
-                    return Ok(Exit::Failed);
+                    return Ok(Told::Not(Exit::Failed));
                 }
                 waited = true;
                 sleep(Duration::from_millis(100));
@@ -290,16 +326,22 @@ pub(crate) fn stop(
                     out.err(&Service::waited_in_vain());
                 }
                 out.err(&unanswering_text(Path::new(&socket), &why));
-                return Ok(Exit::Failed);
+                return Ok(Told::Not(Exit::Failed));
             }
         }
         doubted = false;
     }
     if let Some(why) = service::takes_shells_along(&socket, inputs) {
         out.err(why);
-        return Ok(Exit::Failed);
+        return Ok(Told::Not(Exit::Failed));
     }
     let _: Option<StopResponse> = daemon.post_empty_or_dropped("/v1/daemon/stop", SLOW_CALL)?;
+    Ok(Told::ToStop)
+}
+
+/// The second half of [`stop`]: waits for the daemon that took it, and says how that went.
+fn stopped(daemon: &Daemon, out: &mut Out) -> Result<Exit, Failed> {
+    let socket = daemon.socket();
     let begun = Instant::now();
     while begun.elapsed() < STOPPED_WITHIN {
         if !daemon.answers()? {

@@ -428,6 +428,8 @@ pub(crate) const AGENT_OPEN: &[(&str, &str)] = &[
     ("GET", "/v1/agents/:id/changes"),
     // Agents edit the file too. What the human confirms, they still confirm.
     ("POST", "/v1/config/apply"),
+    // Whoever may stop it may start it again as it was: eleven variables by name, no other.
+    ("GET", "/v1/daemon/started"),
     ("POST", "/v1/daemon/stop"),
     ("POST", "/v1/daemon/env"),
     ("POST", "/v1/agents"),

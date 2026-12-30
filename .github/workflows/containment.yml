@@ -24,6 +24,7 @@ on:
       - "crates/bazhen-config/src/config.rs"
       - "crates/bazhen-service/**"
       - "crates/bazhen/src/service.rs"
+      - "crates/bazhen/src/restart.rs"
       - "crates/bazhen/src/daemon_verbs.rs"
       - "crates/bazhen-capped/**"
       - "crates/bazhen-pid/**"

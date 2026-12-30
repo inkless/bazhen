@@ -32,7 +32,7 @@ pub(crate) const WAIT_MARGIN: Duration = Duration::from_secs(5);
 
 /// What a reply this build can't read means, when the daemon gave it as a success.
 pub(crate) const ANOTHER_BUILD: &str =
-    "the daemon runs another build of Bazhen: restart it with `bazhen stop`, then `bazhen start`";
+    "the daemon runs another build of Bazhen: restart it with `bazhen restart`";
 
 /// Said to an agent whose tools are another build's than the daemon: Bazhen was updated since the
 /// agent started, so the agent is what has to start again.
@@ -52,6 +52,8 @@ pub(crate) enum Failed {
     NotRunning,
     /// The daemon answered, but not with what the call expects.
     Refused(String),
+    /// The daemon hasn't the route, so it is of another build, as this says.
+    NoRoute(String),
     /// The daemon refused the call, with this status and body.
     Rejected(Rejection),
     /// The environment holds a value no request can carry.
@@ -269,6 +271,12 @@ impl Daemon {
         Ok(health.protocol_id == protocol_id())
     }
 
+    /// The version of the Bazhen that answers, whichever it is.
+    pub(crate) fn version(&self) -> Result<String, Failed> {
+        self.get::<Versioned>("/v1/health", CALL)
+            .map(|says| says.app_version)
+    }
+
     /// Whether a daemon answers on the socket at all. Only its status is read, so `stop` still
     /// stops a daemon of another build.
     pub(crate) fn answers(&self) -> Result<bool, Failed> {
@@ -294,6 +302,13 @@ struct Built {
     protocol_id: String,
 }
 
+/// The same for the daemon's version.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Versioned {
+    app_version: String,
+}
+
 /// Why an exchange that never brought an answer failed.
 fn unreached(e: &Error) -> Failed {
     match e {
@@ -316,8 +331,11 @@ fn read<T: DeserializeOwned>(
         Unread::Garbled => Failed::NotRunning,
         // A refusal is read by its caller; a success this build can't read, or a route the
         // daemon doesn't have, came from another.
-        Unread::Refused { status, body } if status < 300 || no_such_route(status, &body) => {
+        Unread::Refused { status, body } if status < 300 => {
             Failed::Refused(format!("{path}: HTTP {status}: {body}\n{another_build}"))
+        }
+        Unread::Refused { status, body } if no_such_route(status, &body) => {
+            Failed::NoRoute(format!("{path}: HTTP {status}: {body}\n{another_build}"))
         }
         Unread::Refused { status, body } => Failed::Rejected(Rejection {
             path: path.to_owned(),

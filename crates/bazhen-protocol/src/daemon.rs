@@ -316,7 +316,8 @@ pub struct Terminals {
     pub refusing: Option<Refusing>,
 }
 
-/// A holder that answered, the build it runs, and the holder/1 versions it speaks.
+/// A holder that answered, the build it runs, and the holder/1 versions it speaks. `bazhen restart` of
+/// another version reads `terminal_id` and `protocol`, so these two keep their names and meaning.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "RunningHolder", rename_all = "camelCase")]
@@ -676,6 +677,70 @@ pub struct ReloadConfigResponse {
     pub applied: bool,
 }
 
+/// The variables a daemon tells that it was started with, and no other: where its home is, how Bazhen
+/// itself is set, and where its socket and its passing files go. `HOME` is among them because the
+/// others that name folders fall back on it. An agent may ask, so none may hold a
+/// secret.
+pub const STARTED_WITH: [&str; 12] = [
+    "BAZHEN_HOME",
+    "BAZHEN_NOTEBOOK",
+    "BAZHEN_PORT",
+    "BAZHEN_EXTERNAL_ORIGINS",
+    "BAZHEN_CLAUDE_PERMISSION_MODE",
+    "XDG_CONFIG_HOME",
+    "XDG_DATA_HOME",
+    "XDG_STATE_HOME",
+    "XDG_CACHE_HOME",
+    "XDG_RUNTIME_DIR",
+    "TMPDIR",
+    "HOME",
+];
+
+/// `GET /v1/daemon/started`: what `bazhen restart` starts this Bazhen again with. Read by builds of other
+/// versions, as it is asked of the one that is to go: every field keeps its meaning.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "DaemonStarted", rename_all = "camelCase")]
+pub struct DaemonStarted {
+    /// The daemon's program, by the path that leads to it past an update; absent where it couldn't
+    /// tell.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "String"))]
+    pub program: Option<String>,
+    /// Every variable it tells of, [`STARTED_WITH`] as its build has it. One that is missing here may
+    /// have been set.
+    pub names: Vec<String>,
+    /// Those of `names` that it has.
+    pub settings: Record<String>,
+}
+
+/// What `bazhen-daemon fits` prints, in one line: whether this build can go on where the Bazhen that
+/// runs stops. A build is asked by one of another version, which reads every field here: one is only
+/// ever added, and what these mean stays.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "Fits", rename_all = "camelCase")]
+pub struct Fits {
+    pub version: String,
+    /// The holder protocol's versions it speaks, at least one of each major. A reader goes by what is
+    /// before the first dot: a holder that speaks the same major can be gone on with.
+    pub holder: Vec<String>,
+    pub database: DatabaseFit,
+}
+
+/// What a build would make of the database there: a new one, open it as it is, change it, or refuse
+/// it, as a newer build changed it. A reader stops nothing for a value it doesn't know, so a build that
+/// can go on says one of these.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub enum DatabaseFit {
+    New,
+    Opens,
+    Changes,
+    TooNew,
+}
+
 /// `POST /v1/daemon/stop`.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -822,6 +887,8 @@ crate::object::objects!(
     EnvRefreshResponse,
     ApplyConfigResponse,
     ReloadConfigResponse,
+    DaemonStarted,
+    Fits,
     StopResponse,
     FieldRefused,
     ErrorResponse,

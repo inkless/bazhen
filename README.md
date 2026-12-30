@@ -51,8 +51,7 @@ never asks. If something looks wrong, `bazhen doctor` says what.
 ```sh
 git pull
 make build
-bazhen stop
-bazhen start
+bazhen restart
 ```
 
 ### On a computer without a screen

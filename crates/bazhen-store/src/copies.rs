@@ -220,6 +220,42 @@ fn held_by(path: &Path) -> Result<(Option<String>, BTreeSet<String>), OpenError>
     Ok((crate::host_of(&db)?, crate::ran(&db)?))
 }
 
+/// What a start of this build would make of a database.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Fit {
+    /// There is none, or an empty one: it would make it.
+    New,
+    Opens,
+    /// It would copy it, then run migrations on it.
+    Changes,
+    /// A newer build changed it, so it would refuse it.
+    TooNew,
+}
+
+/// What this build, with `layers`, would make of the database at `path`, which it only reads: one a
+/// daemon has open too.
+///
+/// # Errors
+///
+/// [`OpenError`]: a file that can't be read, or is no database.
+pub fn fit(path: &Path, layers: &[Segment]) -> Result<Fit, OpenError> {
+    if !path.try_exists()? {
+        return Ok(Fit::New);
+    }
+    let (_, ran) = held_by(path)?;
+    if !crate::unknown(&ran, MIGRATIONS, layers).is_empty() {
+        return Ok(Fit::TooNew);
+    }
+    let mut own = MIGRATIONS
+        .iter()
+        .chain(layers.iter().flat_map(|layer| layer.migrations));
+    Ok(match (ran.is_empty(), own.all(|m| ran.contains(m.name))) {
+        (true, _) => Fit::New,
+        (false, true) => Fit::Opens,
+        (false, false) => Fit::Changes,
+    })
+}
+
 /// The newest copy of the database at `path`, the same host's, that this build, with `layers`,
 /// can open: what to go back to when it refuses the database as a newer build's. None when there
 /// is no such copy; one that can't be read is passed over.

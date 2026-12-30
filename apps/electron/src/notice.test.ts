@@ -18,7 +18,7 @@ describe("noticePage", () => {
   });
 
   it("tells a Bazhen that is too old from one that isn't running", () => {
-    expect(htmlOf(noticePage("older"))).toContain("<pre>bazhen stop\nbazhen start</pre>");
+    expect(htmlOf(noticePage("older"))).toContain("<pre>bazhen restart</pre>");
   });
 });
 

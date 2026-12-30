@@ -190,7 +190,9 @@ pub fn hand_off(
     let record = Handoff {
         at: format!("{at:.3}"),
         removed: Record::new(removed),
-        whence: Whence::of(source),
+        // A daemon that starts the next, as at a restart from the page, was itself handed what tells it.
+        whence: handoff(source.get(OsStr::new(HANDOFF)))
+            .map_or_else(|| Whence::of(source), |before| before.whence),
         failed,
     };
     // A record of strings and counts always serializes; were it ever not to, the daemon counts
@@ -270,8 +272,8 @@ impl Fallback {
                 "Once it answers, Bazhen has to be restarted. Only the person can do that: ask them."
             }
             Some(StartedInside::Shell) | None => {
-                "Once it answers, restart Bazhen in a new terminal of yours: `bazhen stop`, then \
-                 `bazhen start`. Agents and shells keep running."
+                "Once it answers, restart Bazhen in a new terminal of yours: `bazhen restart`. \
+                 Agents and shells keep running."
             }
         }
     }
@@ -1129,6 +1131,24 @@ mod tests {
                 "whence": { "inside": "agent", "ssh": false },
             })
         );
+    }
+
+    #[test]
+    fn a_daemon_that_starts_the_next_hands_on_where_the_first_was_started() {
+        let whence = |daemon: &Env| handoff(daemon.get(OsStr::new(HANDOFF))).unwrap().whence;
+        let rules = EnvRules::default();
+        let first = env(&[("SSH_CONNECTION", "a b"), ("CLAUDECODE", "1")]);
+        let daemon = hand_off(&first, &rules, at(), None);
+        let next = hand_off(&daemon, &rules, at(), None);
+        let theirs = Whence {
+            inside: Some(StartedInside::Agent),
+            ssh: true,
+        };
+        assert_eq!((whence(&daemon), whence(&next)), (theirs, theirs));
+        // What isn't a daemon's record says nothing.
+        let odd = env(&[(HANDOFF, "{}"), ("SSH_TTY", "/dev/pts/1")]);
+        let says = whence(&hand_off(&odd, &rules, at(), None));
+        assert_eq!((says.inside, says.ssh), (None, true));
     }
 
     #[test]

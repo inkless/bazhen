@@ -82,7 +82,7 @@ fn says_first_a_store_the_daemon_cant_open_and_fails() -> Res<()> {
             1,
             vec![
                 "store: can't be read (unable to open database file: /h/bazhen.db); restart the \
-                 daemon with `bazhen stop`, then `bazhen start`",
+                 daemon with `bazhen restart`",
                 build.as_str(),
             ],
             ""
@@ -190,7 +190,7 @@ fn says_which_login_shell_the_environment_came_from_or_that_it_is_an_agents_and_
         of_env(json!({ "shell": "/bin/fish", "failed": "it hung", "inside": "agent" }))?,
         [
             "environment: captured t at start, 3 variables kept",
-            "  warning: your login shell (/bin/fish) gave no environment: it hung, so agents get the one of the agent Bazhen was started in. Once it answers, restart Bazhen in a new terminal of yours: `bazhen stop`, then `bazhen start`. Agents and shells keep running.",
+            "  warning: your login shell (/bin/fish) gave no environment: it hung, so agents get the one of the agent Bazhen was started in. Once it answers, restart Bazhen in a new terminal of yours: `bazhen restart`. Agents and shells keep running.",
         ]
     );
     Ok(())
@@ -217,7 +217,7 @@ fn tells_an_agent_to_ask_the_person_where_the_login_shell_gave_no_environment() 
         ends.push(end.map(|(_, end)| end.to_owned()));
     }
     let ask = "Bazhen has to be restarted. Only the person can do that: ask them.";
-    let restart = "restart Bazhen in a new terminal of yours: `bazhen stop`, then `bazhen start`. \
+    let restart = "restart Bazhen in a new terminal of yours: `bazhen restart`. \
                    Agents and shells keep running.";
     assert_eq!(ends, [ask, ask, restart].map(|end| Some(end.to_owned())));
     Ok(())

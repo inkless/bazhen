@@ -15,10 +15,10 @@ use std::time::{Duration, Instant};
 
 use bazhen_client::layout::program;
 use bazhen_client::paths::{self as homes, Paths};
+use bazhen_install::lasting::{lasting, leads_to};
 use bazhen_protocol::agents::CallerResponse;
 use bazhen_protocol::daemon::{AppStart, HealthResponse};
 use bazhen_service::hand_over::{CHOSE_PORT, FELL_BACK, LOG, become_daemon};
-use bazhen_service::place::{lasting, leads_to};
 use bazhen_service::systemd::{Error, Shown, State, Systemd, in_service, runtime_folder};
 use bazhen_service::unit::{self, CARRIED, FORM, Found, Unit};
 
@@ -78,6 +78,8 @@ struct Here {
     /// Where the manager is, and the socket of a Bazhen it starts for the usual home.
     runtime: PathBuf,
     systemd: Systemd,
+    /// The environment of the command it is looked at for.
+    env: Vec<(OsString, OsString)>,
 }
 
 impl Here {
@@ -93,10 +95,16 @@ impl Here {
             file: home.join(".config").join(&units),
             copy: runtime.join(&units),
             runtime,
-            systemd: Systemd::of(env, inputs.uid),
+            systemd: Systemd::of(env.clone(), inputs.uid),
             uid: inputs.uid,
             home,
+            env,
         })
+    }
+
+    fn var(&self, name: &str) -> Option<String> {
+        let (_, value) = self.env.iter().find(|(named, _)| named == name)?;
+        value.to_str().map(str::to_owned)
     }
 
     /// `path` as a person writes it, `~` for their home folder.
@@ -121,7 +129,7 @@ impl Here {
         let inputs = homes::Inputs::of(None, self.uid, |name| match name {
             "XDG_RUNTIME_DIR" => self.runtime.to_str().map(str::to_owned),
             name if CARRIED.contains(&name) => unit.variable(name).map(str::to_owned),
-            name => std::env::var(name).ok(),
+            name => self.var(name),
         });
         homes::resolve(&inputs).ok()
     }
@@ -186,7 +194,7 @@ fn removal_of(unit: &Unit, socket: &Socket) -> String {
 }
 
 /// `text` as a shell reads one word of it.
-fn shell_word(text: &str) -> String {
+pub(crate) fn shell_word(text: &str) -> String {
     let is_plain = |c: char| c.is_alphanumeric() || "/._-+:,@".contains(c);
     if text.chars().all(is_plain) {
         return text.to_owned();
@@ -195,7 +203,7 @@ fn shell_word(text: &str) -> String {
 }
 
 /// The process of the Bazhen that answers on `socket`.
-fn answering(socket: &str) -> Option<u32> {
+pub(crate) fn answering(socket: &str) -> Option<u32> {
     let peer = UnixStream::connect(socket).and_then(|to| bazhen_pid::peer_pid(to.as_fd()));
     u32::try_from(peer.ok()?.as_raw_pid()).ok()
 }
@@ -259,6 +267,30 @@ impl Service {
         })
     }
 
+    /// The service that a `bazhen start` of the Bazhen on `socket`, which is down by then, goes through
+    /// with `inputs` and `env`.
+    pub(crate) fn starting(
+        socket: &str,
+        inputs: &homes::Inputs,
+        env: Vec<(OsString, OsString)>,
+    ) -> Option<Self> {
+        let service = Self::of(socket, inputs, env)?;
+        let homes = homes::resolve(inputs).ok()?;
+        let port = service.here.var("BAZHEN_PORT");
+        let passed_over = service.passed_over(port.as_deref(), Some(&homes));
+        passed_over.is_none().then_some(service)
+    }
+
+    /// The folder its Bazhen has its data in.
+    pub(crate) fn data(&self) -> &str {
+        &self.paths.data
+    }
+
+    /// The command that removes it, for the terminal of a command on `socket`.
+    pub(crate) fn removal(&self, socket: &Socket) -> String {
+        removal_of(&self.unit, socket)
+    }
+
     /// Whether a Bazhen that doesn't answer will, with nobody starting it.
     pub(crate) fn comes_back(&self) -> bool {
         self.here.systemd.show().is_ok_and(|shown| {
@@ -286,6 +318,7 @@ impl Service {
     /// `port`, and the variables of `homes`, whose own are named where they lead elsewhere.
     fn otherwise(&self, port: Option<&str>, homes: &Paths) -> Vec<String> {
         let its = &self.paths;
+        let given = |name: &str| self.here.var(name).filter(|value| !value.is_empty());
         let differs = |name: &str| {
             let place = match name {
                 "BAZHEN_PORT" => return port.is_some_and(|p| Some(p) != self.unit.variable(name)),
@@ -550,7 +583,7 @@ fn tail(log: &Path) -> String {
 }
 
 /// Where the Bazhen that answers has its page.
-fn page(daemon: &Daemon) -> Option<String> {
+pub(crate) fn page(daemon: &Daemon) -> Option<String> {
     let health: HealthResponse = daemon.get("/v1/health", CALL).ok()?;
     health.page.as_deref().map(printable)
 }
@@ -907,26 +940,36 @@ impl Service {
 /// Whether the settings are ones Bazhen starts with, by its own `program`'s check with those of
 /// `unit`, before anything is written or stopped; says what is wrong with them where they aren't.
 fn starts_with(program: &Path, unit: &Unit, out: &mut Out) -> bool {
-    let mut check = Command::new(program);
-    check.arg("check").stdin(Stdio::null());
-    for name in CARRIED {
-        match unit.variable(name) {
-            Some(value) => check.env(name, value),
-            None => check.env_remove(name),
-        };
-    }
-    let said = match check.output() {
-        Ok(ran) if ran.status.success() => return true,
-        Ok(ran) => [ran.stdout, ran.stderr]
-            .map(|said| String::from_utf8_lossy(&said).into_owned())
-            .concat(),
-        Err(why) => why.to_string(),
+    let given = |check: &mut Command| {
+        for name in CARRIED {
+            match unit.variable(name) {
+                Some(value) => check.env(name, value),
+                None => check.env_remove(name),
+            };
+        }
+    };
+    let Err(said) = settings_hold(program, given) else {
+        return true;
     };
     out.err(&format!(
         "{}\nBazhen couldn't start with that. {UNCHANGED}",
         said.trim_end()
     ));
     false
+}
+
+/// What the daemon's `program` says is wrong with the settings, in the environment that `given` makes.
+pub(crate) fn settings_hold(program: &Path, given: impl Fn(&mut Command)) -> Result<(), String> {
+    let mut check = Command::new(program);
+    check.arg("check").stdin(Stdio::null());
+    given(&mut check);
+    match check.output() {
+        Ok(ran) if ran.status.success() => Ok(()),
+        Ok(ran) => Err([ran.stdout, ran.stderr]
+            .map(|said| String::from_utf8_lossy(&said).into_owned())
+            .concat()),
+        Err(why) => Err(why.to_string()),
+    }
 }
 
 /// Says what lingering is where it is off, and asks a person whether to turn it on.

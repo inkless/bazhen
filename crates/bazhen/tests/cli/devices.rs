@@ -261,7 +261,7 @@ fn config_apply_says_what_counts_now_and_what_waits_or_what_is_wrong() -> Res<()
         )?,
         done(&format!(
             "counts now: memory.remind_at, plugins.tickets\n\
-             counts after `bazhen stop`, then `bazhen start`: daemon.port, launchers.gate\n{waiting}"
+             counts after `bazhen restart`: daemon.port, launchers.gate\n{waiting}"
         ))
     );
     assert_eq!(

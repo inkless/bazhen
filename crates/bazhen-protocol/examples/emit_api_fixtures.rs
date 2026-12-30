@@ -34,8 +34,9 @@ use bazhen_protocol::computers::{
     ChangeComputerRequest, ComputersResponse, ConnectComputerRequest, NameComputerRequest,
 };
 use bazhen_protocol::daemon::{
-    AppFind, AppInstall, AppStart, ApplyConfigResponse, DoctorResponse, EnvRefreshRequest,
-    EnvRefreshResponse, ErrorResponse, HealthResponse, ReloadConfigResponse, StopResponse,
+    AppFind, AppInstall, AppStart, ApplyConfigResponse, DaemonStarted, DoctorResponse,
+    EnvRefreshRequest, EnvRefreshResponse, ErrorResponse, Fits, HealthResponse,
+    ReloadConfigResponse, StopResponse,
 };
 use bazhen_protocol::detach_keys::DetachKeys;
 use bazhen_protocol::edge::{EdgeCheck, edge};
@@ -220,6 +221,8 @@ const MESSAGES: &[Message] = &[
     message("StateSnapshot", read::<StateSnapshot>),
     message("ApplyConfigResponse", read::<ApplyConfigResponse>),
     message("ReloadConfigResponse", read::<ReloadConfigResponse>),
+    message("DaemonStarted", read::<DaemonStarted>),
+    message("Fits", read::<Fits>),
     message("StopResponse", read::<StopResponse>),
     message("StreamClientFrame", read::<StreamClientFrame>),
     message("StreamServerFrame", read::<StreamServerFrame>),

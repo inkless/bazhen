@@ -309,6 +309,12 @@ fn a_service_comes_back_after_a_crash_and_no_stop_crash_or_removal_ends_a_shell(
     assert!(cap_of(scoped).unwrap() > 0);
     shells.push(scoped);
 
+    let said = install.bazhen(&["restart"]).unwrap();
+    assert!(said.starts_with("bazhen restarted, at http://"), "{said}");
+    let service = install.daemon_after(Some(service)).unwrap();
+    assert!(in_service(service).unwrap());
+    assert_eq!(install.holders().unwrap(), sorted(&shells));
+
     install.crash(service).unwrap();
     let again = install.daemon_after(Some(service)).unwrap();
     assert!(in_service(again).unwrap());
@@ -329,13 +335,15 @@ fn a_service_comes_back_after_a_crash_and_no_stop_crash_or_removal_ends_a_shell(
     let service = install.daemon_after(None).unwrap();
     std::fs::remove_file(&install.unit).unwrap();
     reload().unwrap();
-    let refused = install.bazhen(&["stop"]).map_err(|e| e.to_string());
-    assert!(
-        refused
-            .as_ref()
-            .is_err_and(|said| said.contains("Run `bazhen service remove` first")),
-        "{refused:?}"
-    );
+    for verb in ["stop", "restart"] {
+        let refused = install.bazhen(&[verb]).map_err(|e| e.to_string());
+        assert!(
+            refused
+                .as_ref()
+                .is_err_and(|said| said.contains("Run `bazhen service remove` first")),
+            "{refused:?}"
+        );
+    }
     assert_eq!(
         (install.daemons().unwrap(), install.holders().unwrap()),
         (vec![service], sorted(&shells))

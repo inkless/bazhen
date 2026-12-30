@@ -35,7 +35,7 @@ pub(crate) fn runtime_line(r: &RuntimeHealthReport) -> String {
 /// removed from under it: it has to be restarted to open one again.
 pub(crate) fn store_line(store: &StoreHealth) -> String {
     format!(
-        "store: can't be read ({}); restart the daemon with `bazhen stop`, then `bazhen start`",
+        "store: can't be read ({}); restart the daemon with `bazhen restart`",
         printable(&store.unreadable)
     )
 }
@@ -212,7 +212,7 @@ fn environment_lines(env: &CapturedEnv, to_agent: bool) -> Vec<String> {
         let advice = if to_agent {
             "Bazhen has to be restarted. Only the person can do that: ask them."
         } else {
-            "restart Bazhen in a new terminal of yours: `bazhen stop`, then `bazhen start`. Agents \
+            "restart Bazhen in a new terminal of yours: `bazhen restart`. Agents \
              and shells keep running."
         };
         out.push(format!(
@@ -300,7 +300,7 @@ fn updates_lines(updates: &Updates, ours: &str, reader: Reader) -> Vec<String> {
         out.push(match (reader, &newer.command) {
             (Reader::Agent, _) => "  Only the person can do that: ask them.".to_owned(),
             (Reader::Person, Some(command)) => format!(
-                "  to update: `{}`, then `bazhen stop` and `bazhen start`",
+                "  to update: `{}`, then `bazhen restart`",
                 printable(command)
             ),
             (Reader::Person, None) => format!("  to update: {}", printable(&newer.page)),
@@ -393,7 +393,7 @@ fn agent_cli_lines(cli: &AgentCli, login_shell: bool) -> Vec<String> {
 /// now: Bazhen was updated, or built again, and hasn't been restarted since.
 fn other_build_lines(cli: &AgentCli, reader: Reader) -> Vec<String> {
     let restart = match reader {
-        Reader::Person => "restart Bazhen: `bazhen stop`, then `bazhen start`",
+        Reader::Person => "restart Bazhen: `bazhen restart`",
         Reader::Agent => "Bazhen has to be restarted. Only the person can do that: ask them",
     };
     vec![
@@ -903,9 +903,7 @@ mod tests {
                 said(&failed, Reader::Person),
             ],
             [
-                format!(
-                    "{head}\n  to update: `brew upgrade bazhen`, then `bazhen stop` and `bazhen start`"
-                ),
+                format!("{head}\n  to update: `brew upgrade bazhen`, then `bazhen restart`"),
                 format!("{head}\n  Only the person can do that: ask them."),
                 format!(
                     "updates: the look of {at} failed: it took too long\n{head}\n  to update: \
@@ -925,7 +923,7 @@ mod tests {
             .map(|reader| other_build_lines(&updated, reader).join("\n"));
         assert!(person.starts_with("agent CLI: /new/bazhen\n"), "{person}");
         assert!(
-            person.ends_with("restart Bazhen: `bazhen stop`, then `bazhen start`"),
+            person.ends_with("restart Bazhen: `bazhen restart`"),
             "{person}"
         );
         assert!(

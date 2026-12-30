@@ -136,9 +136,10 @@ never starts a second agent.
 
 ## What only you can do
 
-An agent may launch, close, respawn, restart, relaunch and signal other agents, list shells, and make and
-change projects and worktrees. It may not open or close shells, run `bazhen install`, use `--force` or `--confirm-busy` when
-closing, follow events, or see with `bazhen spending` what agents spend. [How Bazhen tells an agent from you](who-is-calling.md).
+An agent may launch, close, respawn, restart, relaunch and signal other agents, list shells, and make
+and change projects and worktrees. It may not open or close shells, run `bazhen install`, use `--force`
+or `--confirm-busy` when closing, follow events, or see with `bazhen spending` what agents spend. [How
+Bazhen tells an agent from you](who-is-calling.md).
 
 ## Which Bazhen a command reaches
 
@@ -180,3 +181,26 @@ still running. The same is said when another database was put in its place, and 
 one. A restart opens whatever is there, so put the right one back first. If it is an older copy, revoke
 again each device you revoked since. A store so damaged that the daemon can't tell you from an agent has
 it refuse every call, `stop` too, until its process is ended.
+
+## Restarting
+
+`bazhen restart` stops the Bazhen that runs and starts it again, with the home, the port and the settings of
+its own that it was started with, `HOME` among them, whatever the terminal has. Agents and shells run on. If
+no Bazhen runs, it starts one.
+
+It stops nothing, says why and exits 1 where
+
+- there is a mistake in your config.toml, or a file of the installed version is missing,
+- the installed version can't open the database, or go on with a terminal that is open,
+- another copy of Bazhen runs than the one you typed,
+- the terminal names another home than the one that runs, by `--home`, `BAZHEN_HOME` or a `HOME` of its own,
+  so that another data folder would be meant. It names both folders and says what to type for either,
+- [the service](service.md) of this Bazhen would start it on another data folder.
+
+A Bazhen built before the command was there can't be restarted by it: it says so. That once, run
+`bazhen stop`, then `bazhen start`.
+
+Once the stop has begun it finishes by itself, also if the terminal closes or the ssh connection drops. Only
+where the system ends all that a login started, as systemd does with `KillUserProcesses=yes`, it may end in
+between: `bazhen start` then starts Bazhen. A Bazhen that takes over a minute to stop isn't followed by a new
+one, and `restart` says what to type.

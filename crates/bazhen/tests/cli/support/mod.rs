@@ -138,7 +138,6 @@ impl Scene {
     }
 
     /// Starts `binary <args>` in `dir` with `env` alone, leaving it running.
-    #[cfg(target_os = "linux")]
     pub(crate) fn start_of(
         &self,
         binary: &Path,

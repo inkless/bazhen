@@ -98,7 +98,7 @@ describe("useShell", () => {
           code: null,
           message:
             "this page can't read it; Bazhen may be another build. Reload. If this comes " +
-            "back, run bazhen stop, then bazhen start, on Bazhen's computer. Agents keep running.",
+            "back, run bazhen restart on Bazhen's computer. Agents keep running.",
           retryable: false,
         },
       },

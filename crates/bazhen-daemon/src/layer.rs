@@ -304,7 +304,8 @@ impl Layer {
         }
     }
 
-    pub(crate) const fn segment(&self) -> Segment {
+    /// Its part of the database.
+    pub const fn segment(&self) -> Segment {
         Segment {
             name: self.name,
             owns: self.owns,

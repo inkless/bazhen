@@ -215,3 +215,35 @@ fn check_links_takes_what_jira_links_prints_of_a_status_of_any_name() {
     }
     assert_eq!(text(" \u{200b}\n"), None);
 }
+
+#[test]
+fn says_whether_it_can_go_on_with_the_database_there_and_starts_nothing() {
+    let home = Home::new("fits").unwrap();
+    let asked = || {
+        let output = daemon(&home, &["fits"], OsStr::new("7999")).unwrap();
+        let (code, stderr) = said(&output);
+        let stdout = String::from_utf8(output.stdout).unwrap();
+        let fits = serde_json::from_str::<serde_json::Value>(&stdout).unwrap_or_default();
+        (code, fits, stderr)
+    };
+    let (code, fits, stderr) = asked();
+    assert_eq!((code, stderr.as_str()), (Some(0), ""));
+    assert_eq!(fits["database"], "new");
+    assert_eq!(
+        fits["holder"],
+        serde_json::json!([bazhen_holder_proto::PROTOCOL_VERSION])
+    );
+    assert!(
+        fits["version"].as_str().unwrap().starts_with("0."),
+        "{fits}"
+    );
+    assert!(!home.0.join("data/bazhen.db").exists());
+    std::fs::create_dir_all(home.0.join("data")).unwrap();
+    std::fs::write(home.0.join("data/bazhen.db"), "no database").unwrap();
+    let (code, _, stderr) = asked();
+    assert_eq!(code, Some(1));
+    assert!(
+        stderr.contains("data/bazhen.db can't be read: "),
+        "{stderr}"
+    );
+}

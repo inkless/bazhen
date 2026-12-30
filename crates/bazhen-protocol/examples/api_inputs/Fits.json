@@ -1,0 +1,78 @@
+[
+  {
+    "name": "example 1",
+    "wire": {
+      "version": "0.2.0",
+      "holder": ["1.9"],
+      "database": "opens"
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "version": "0.2.0",
+      "holder": ["1.9"],
+      "database": "opens",
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "example 2",
+    "wire": {
+      "version": "0.2.0",
+      "holder": ["1.9"],
+      "database": "new"
+    }
+  },
+  {
+    "name": "example 2, with a field no version defines in each of its objects",
+    "wire": {
+      "version": "0.2.0",
+      "holder": ["1.9"],
+      "database": "new",
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "example 3",
+    "wire": {
+      "version": "0.2.0",
+      "holder": ["1.9"],
+      "database": "changes"
+    }
+  },
+  {
+    "name": "example 3, with a field no version defines in each of its objects",
+    "wire": {
+      "version": "0.2.0",
+      "holder": ["1.9"],
+      "database": "changes",
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "example 4",
+    "wire": {
+      "version": "0.2.0",
+      "holder": ["1.9"],
+      "database": "tooNew"
+    }
+  },
+  {
+    "name": "example 4, with a field no version defines in each of its objects",
+    "wire": {
+      "version": "0.2.0",
+      "holder": ["1.9"],
+      "database": "tooNew",
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  }
+]

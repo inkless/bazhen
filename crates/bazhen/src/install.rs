@@ -7,17 +7,18 @@ use std::path::Path;
 
 use bazhen_client::layout::{Layout, broken, program};
 use bazhen_install::command::{Name, Reached, link, name_of, reached};
+use bazhen_install::lasting::lasting;
 use bazhen_install::places::Places;
 use bazhen_install::put::{Install, Put};
 use bazhen_install::who;
 use bazhen_protocol::agents::CallerResponse;
-use bazhen_protocol::daemon::{AppInstall, InstalledBy};
+use bazhen_protocol::daemon::{AppInstall, DaemonStarted, InstalledBy};
 use bazhen_protocol::latest::Released;
-use serde::Deserialize;
 
 use crate::Exit;
 use crate::args::Parsed;
 use crate::call::{CALL, Daemon, Failed};
+use crate::daemon_verbs::DAEMON_BIN;
 use crate::fmt::printable;
 use crate::out::Out;
 
@@ -158,13 +159,6 @@ fn printable_lines(text: &str) -> String {
     lines.join("\n")
 }
 
-/// All an install reads of `/v1/health`, so a daemon of another version answers it too.
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Running {
-    app_version: String,
-}
-
 /// What a person is told of an install that went well.
 struct Told<'a> {
     places: &'a Places,
@@ -220,15 +214,36 @@ impl Told<'_> {
 
     /// How to have this version run, by the name `command`; nothing where it does.
     fn next(&self, command: &str, daemon: &Daemon) -> Option<String> {
-        match daemon.get::<Running>("/v1/health", CALL) {
-            Ok(running) if running.app_version == self.version => None,
-            Ok(running) => Some(format!(
-                "{} still runs. To start {} in its place: {command} stop, then {command} start",
-                running.app_version, self.version
-            )),
+        match daemon.version() {
+            Ok(running) if running == self.version => None,
+            Ok(running) => {
+                let how = if self.is_of_this_install(daemon) {
+                    format!("{command} restart")
+                } else {
+                    format!("{command} stop, then {command} start")
+                };
+                Some(format!(
+                    "{running} still runs. To start {} in its place: {how}",
+                    self.version
+                ))
+            }
             Err(Failed::NotRunning) => Some(format!("To start it: {command} start")),
             Err(_) => None,
         }
+    }
+
+    /// Whether the Bazhen that runs was started from here, so that `restart` takes this version up. One
+    /// older than `restart` doesn't say.
+    fn is_of_this_install(&self, daemon: &Daemon) -> bool {
+        let own = self.places.in_use(DAEMON_BIN).canonicalize();
+        let started = daemon.get::<DaemonStarted>("/v1/daemon/started", CALL);
+        own.is_ok_and(|own| {
+            started.is_ok_and(|started| {
+                started
+                    .program
+                    .is_some_and(|its| lasting(&own) == Path::new(&its))
+            })
+        })
     }
 
     /// `path` as a person writes it, `~` for their home folder.

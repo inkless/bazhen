@@ -156,6 +156,8 @@ pub(crate) struct Shared {
     pub(crate) lines: crate::away::Lines,
     /// The daily look for a newer Bazhen.
     pub(crate) updates: Arc<crate::updates::Updates>,
+    /// What this daemon was started with.
+    pub(crate) started: Arc<bazhen_protocol::daemon::DaemonStarted>,
 }
 
 impl Shared {
@@ -208,6 +210,7 @@ impl Shared {
             views: Arc::default(),
             lines: crate::away::Lines::default(),
             updates: Arc::default(),
+            started: Arc::new(crate::started::started(None, |_| None)),
             layer_waits: crate::layer::WaitKinds::default(),
             agent_open: Arc::from([]),
         }
@@ -296,6 +299,12 @@ impl Shared {
     /// The same, looking for a newer Bazhen as `updates` may.
     pub(crate) fn with_updates(mut self, updates: crate::updates::Updates) -> Self {
         self.updates = Arc::new(updates);
+        self
+    }
+
+    /// The same, telling that it was started with `started`.
+    pub(crate) fn with_started(mut self, started: bazhen_protocol::daemon::DaemonStarted) -> Self {
+        self.started = Arc::new(started);
         self
     }
 
@@ -781,6 +790,25 @@ impl Listed {
             .http_only("/updates/close", post(crate::updates::routes::close))
     }
 
+    /// How this machine looks after the daemon itself, and what Settings asks of the same.
+    fn of_the_daemon(self) -> Self {
+        self
+            // The runtime and its holders as they are, for the CLI on this machine.
+            .socket_only("/daemon/doctor", get(crate::doctor::doctor))
+            // The user's whole environment: the socket's alone, and never logged.
+            .socket_only("/daemon/env", post(crate::doctor::refresh_env))
+            // For `bazhen restart` alone, before it stops this one.
+            .socket_only("/daemon/started", get(crate::started::told))
+            // Over HTTP, anything able to send a request could end the daemon.
+            .socket_only("/daemon/stop", post(stop))
+            // Only the command on this machine applies it.
+            .socket_only("/config/apply", post(crate::in_force_routes::apply))
+            // The same for Settings, on a paired device, which only HTTP has.
+            .http_only("/config/reload", post(crate::in_force_routes::reload))
+            // What `bazhen env refresh` does on this machine, for the page.
+            .http_only("/daemon/env/ask", post(crate::doctor::look_again))
+    }
+
     fn route(mut self, path: &'static str, reach: Reach, route: MethodRouter<Shared>) -> Self {
         if reach.serves(self.on) {
             self.router = self.router.route(path, route);
@@ -907,18 +935,7 @@ fn core_routes(on: On) -> Listed {
                 .layer(DefaultBodyLimit::max(shell_routes::PROMPT_MAX_BYTES)),
         )
         .both("/terminals/{id}/screen", get(terminal_routes::screen))
-        // The runtime and its holders as they are, for the CLI on this machine.
-        .socket_only("/daemon/doctor", get(crate::doctor::doctor))
-        // The user's whole environment: the socket's alone, and never logged.
-        .socket_only("/daemon/env", post(crate::doctor::refresh_env))
-        // Over HTTP, anything able to send a request could end the daemon.
-        .socket_only("/daemon/stop", post(stop))
-        // Only the command on this machine applies it.
-        .socket_only("/config/apply", post(crate::in_force_routes::apply))
-        // The same for Settings, on a paired device, which only HTTP has.
-        .http_only("/config/reload", post(crate::in_force_routes::reload))
-        // What `bazhen env refresh` does on this machine, for the page.
-        .http_only("/daemon/env/ask", post(crate::doctor::look_again))
+        .of_the_daemon()
 }
 
 /// The core's routes for the listener `on` and `layers`', under `/v1`: each refusing an upgrade
@@ -2215,6 +2232,7 @@ mod tests {
                 "/shells/{id}/decline",
                 "/daemon/doctor",
                 "/daemon/env",
+                "/daemon/started",
                 "/daemon/stop",
                 "/config/apply",
             ]

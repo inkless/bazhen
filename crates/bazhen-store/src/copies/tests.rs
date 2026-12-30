@@ -399,3 +399,33 @@ fn goes_back_to_the_newest_copy_this_build_can_open() {
     let back = Store::open(&path).unwrap();
     assert_eq!(back.host_id().cloned(), host);
 }
+
+#[test]
+fn says_what_a_start_would_make_of_a_database_that_another_has_open() {
+    let dir = TempDir::new("copy-fit");
+    let path = dir.db("a.db");
+    assert_eq!(fit(&path, &[]).unwrap(), Fit::New);
+    // As a first start leaves it that ended before it made anything.
+    std::fs::write(&path, "").unwrap();
+    assert_eq!(fit(&path, &[]).unwrap(), Fit::New);
+    let (last, before) = MIGRATIONS.split_last().unwrap();
+    drop(Store::open_with(&path, before).unwrap());
+    let changes = fit(&path, &[]).unwrap();
+    let open = Store::open(&path).unwrap();
+    let opens = fit(&path, &[]).unwrap();
+    drop(open);
+    let newer: Vec<_> = MIGRATIONS
+        .iter()
+        .copied()
+        .chain([migration("2999-01-01-newer", "SELECT 1;")])
+        .collect();
+    drop(Store::open_with(&path, &newer).unwrap());
+    assert_eq!(
+        (changes, opens, fit(&path, &[]).unwrap()),
+        (Fit::Changes, Fit::Opens, Fit::TooNew),
+        "{}",
+        last.name
+    );
+    std::fs::write(&path, "no database").unwrap();
+    assert!(fit(&path, &[]).is_err());
+}

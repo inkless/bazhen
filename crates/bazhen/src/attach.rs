@@ -130,7 +130,7 @@ pub(crate) fn run(
         match link::open(socket, &terminal, &caller, &Attachment::hello(size)) {
             Ok(again) => ws = again,
             Err(Failed::NotRunning) => break Ok(Outcome::Gone),
-            Err(Failed::Refused(why) | Failed::Unsendable(why)) => {
+            Err(Failed::Refused(why) | Failed::NoRoute(why) | Failed::Unsendable(why)) => {
                 break Ok(Outcome::Ended(Ending::Failed(why)));
             }
             Err(Failed::Rejected(rejection)) => {

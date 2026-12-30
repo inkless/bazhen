@@ -33,8 +33,7 @@ function News({ update }: { readonly update: Update }) {
           <p>On Bazhen&apos;s computer, run</p>
           <CommandToCopy command={command} name={COMMAND} place="What's new" />
           <p>
-            Then restart Bazhen: <code>bazhen stop</code>, then <code>bazhen start</code>. Agents
-            keep running.
+            Then restart it: <code>bazhen restart</code>. Agents keep running.
           </p>
         </div>
       )}

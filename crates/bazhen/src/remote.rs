@@ -87,7 +87,7 @@ const ANOTHER_APP: &str = "One run of bazhen remote app gives passes to one app 
 const CHANGED: &str =
     "Bazhen on {computer} isn't the one this app connected to any more. Connect again.";
 const NOT_RESTARTED: &str = "Bazhen on {computer} was updated and still runs as it was. Run bazhen \
-     stop, then bazhen start, on {computer}. Agents keep running.";
+     restart on {computer}. Agents keep running.";
 const OLDER_COMMAND: &str = "The bazhen that ssh finds on {computer} is older than the Bazhen \
      that runs there. Update it, or have ssh find the newer one.";
 const GAVE_NONE: &str = "Bazhen on {computer} failed to give a pass. Its log says why.";
@@ -249,7 +249,7 @@ fn greeting(daemon: &Daemon) -> Result<Here, NoGreeting> {
     let refused = |why: String| NoGreeting::Refused(Refusal::new("failed", why));
     let health: Health = daemon.get("/v1/health", CALL).map_err(|e| match e {
         Failed::NotRunning => NoGreeting::Away,
-        Failed::Refused(why) | Failed::Unsendable(why) => refused(why),
+        Failed::Refused(why) | Failed::NoRoute(why) | Failed::Unsendable(why) => refused(why),
         Failed::Rejected(rejection) => {
             let said = rejection.said().unwrap_or_else(|| rejection.to_string());
             if rejection.status == BUSY {

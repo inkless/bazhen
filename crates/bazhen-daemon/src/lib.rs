@@ -52,6 +52,7 @@ mod serve;
 mod served_shells;
 mod session;
 mod shell_routes;
+mod started;
 mod stopping;
 mod stream_route;
 mod terminal_routes;

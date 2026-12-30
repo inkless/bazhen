@@ -21,7 +21,7 @@ ${commands("bazhen start")}
   older: {
     says: "Bazhen on this computer is older than this app.",
     how: `<p>Update it, then restart it with</p>
-${commands("bazhen stop", "bazhen start")}
+${commands("bazhen restart")}
 <p>This window opens it once it runs.</p>`,
   },
   newer: {

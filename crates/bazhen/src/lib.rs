@@ -3,8 +3,8 @@
 //! `config check`, which run the daemon's own program, `service`, which has systemd start it,
 //! `install`, which copies this build, `plugins example`, which writes files, `docs`, which prints
 //! pages this program holds, and `terminals attach`, which holds a terminal's stream open over that
-//! socket. Only the verbs whose object is Bazhen itself (`install`, `start`, `stop`, `status`,
-//! `doctor`) have no namespace.
+//! socket. Only the verbs whose object is Bazhen itself (`install`, `start`, `stop`, `restart`,
+//! `status`, `doctor`) have no namespace.
 //!
 //! Its decoders are public so the fuzz targets in `fuzz/` can reach them.
 
@@ -33,6 +33,7 @@ mod projects;
 mod redaction;
 mod remote;
 pub mod reply;
+mod restart;
 mod screen;
 mod service;
 mod shells;
@@ -327,8 +328,10 @@ Ctrl-C, which may wait up to 5 s for a call to the daemon to end; when the daemo
 tries again until it is back.";
 
 const DAEMON_USAGE: &str =
-    "usage: bazhen <start|stop|status|doctor|env refresh> [--home <dir>] [--port <port>]
+    "usage: bazhen <start|stop|restart|status|doctor|env refresh> [--home <dir>] [--port <port>]
   bazhen start --login-env
+restart stops the Bazhen that runs and starts it again with the home and the settings it had, so it takes
+no --port. It first looks whether the installed one can start with them, and stops nothing if it can't.
 start --login-env is what Bazhen's desktop app runs. It finds Bazhen's home by the environment your login
 shell has, never by the app's own, and prints where Bazhen answers as one line of JSON.";
 
@@ -433,7 +436,7 @@ const NAMESPACES: [(&str, &str); 18] = [
 fn help(p: &args::Parsed) -> Option<String> {
     let text = match p.word(0) {
         None => return Some(usage()),
-        Some("start" | "stop" | "status" | "doctor") => DAEMON_USAGE,
+        Some("start" | "stop" | "restart" | "status" | "doctor") => DAEMON_USAGE,
         Some("install") => install::INSTALL_USAGE,
         Some("find") => FIND_USAGE,
         Some("mcp") => mcp::MCP_USAGE,
@@ -460,6 +463,7 @@ enum Handler {
     Start,
     Find,
     Stop,
+    Restart,
     Status,
     Doctor,
     Install,
@@ -489,8 +493,8 @@ fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
     use Handler::{
         ApproverOff, Attach, ConfigApply, ConfigCheck, Devices, Docs, Doctor, EnvRefresh, Find,
         Fleet, Follow, Install, Lifecycle, Links, Mcp, Opencode, Pair, PluginExample, Projects,
-        Remote, RemoteMail, Screen, Service, ServiceRun, Shells, Spending, Start, Status, Stop,
-        Wait, Worktrees,
+        Remote, RemoteMail, Restart, Screen, Service, ServiceRun, Shells, Spending, Start, Status,
+        Stop, Wait, Worktrees,
     };
     Some(match (p.word(0)?, p.word(1)) {
         ("mcp", _) => (Mcp, 0),
@@ -498,6 +502,7 @@ fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
         ("start", _) => (Start, 0),
         ("find", _) => (Find, 0),
         ("stop", _) => (Stop, 0),
+        ("restart", _) => (Restart, 0),
         ("status", _) => (Status, 0),
         ("doctor", _) => (Doctor, 0),
         ("install", _) => (Install, 0),
@@ -555,13 +560,17 @@ fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
 fn most_words(handler: Handler, p: &args::Parsed) -> Option<(usize, &'static str)> {
     use Handler::{
         ApproverOff, ConfigApply, ConfigCheck, Devices, Docs, Doctor, EnvRefresh, Find, Install,
-        Links, Mcp, Opencode, Pair, PluginExample, Remote, RemoteMail, Service, ServiceRun, Start,
-        Status, Stop,
+        Links, Mcp, Opencode, Pair, PluginExample, Remote, RemoteMail, Restart, Service,
+        ServiceRun, Start, Status, Stop,
     };
     match handler {
         Mcp => Some((1, mcp::MCP_USAGE)),
         Opencode => Some((opencode::most_words(p), opencode::OPENCODE_USAGE)),
         Start | Stop | Status | Doctor => Some((1, DAEMON_USAGE)),
+        Restart => Some((
+            1 + usize::from(p.word(1).is_some_and(restart::is_second)),
+            DAEMON_USAGE,
+        )),
         Find => Some((1, FIND_USAGE)),
         Install => Some((1, install::INSTALL_USAGE)),
         Service | ServiceRun => Some((2, service::SERVICE_USAGE)),
@@ -755,6 +764,7 @@ fn dispatch(
             let service = service::Service::of(&socket.path, &inputs, env);
             daemon_verbs::stop(daemon, service.as_ref(), &inputs, out)
         }
+        Handler::Restart => restart::run(v, socket, daemon, &home().paths, out),
         Handler::Install => install::run(v, version, Path::new(&home().paths.home), daemon, out),
         Handler::Service => service::run(v, socket, daemon, &home(), out),
         Handler::ServiceRun => Ok(service::hand_over(&home(), out)),
@@ -776,7 +786,7 @@ fn dispatch(
             out.err(&not_running(socket, in_thread));
             Exit::NotRunning
         }
-        Err(Failed::Refused(message) | Failed::Unsendable(message)) => {
+        Err(Failed::Refused(message) | Failed::NoRoute(message) | Failed::Unsendable(message)) => {
             out.err(&message);
             Exit::Failed
         }

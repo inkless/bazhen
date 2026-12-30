@@ -10,6 +10,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use bazhen_protocol::agents::StateSnapshot;
+use bazhen_protocol::daemon::{DaemonStarted, STARTED_WITH};
 use bazhen_test_signal::Signal;
 use bazhen_testkit::fake_anthropic::FakeAnthropic;
 use bazhen_work::ProjectCommandResponse;
@@ -21,6 +22,10 @@ use crate::support::{BOUND, Daemon, Ran, Res, UP, wait_until, wait_within};
 
 /// Past a turn that runs a command, once the human has answered it.
 const TURN: Duration = Duration::from_secs(60);
+
+/// Past a stop and a start on a loaded machine, and the look at what started.
+#[cfg(target_os = "linux")]
+const RESTART: Duration = Duration::from_secs(150);
 
 /// Both of what a run printed, as a user's terminal shows them.
 fn printed(ran: &Ran) -> String {
@@ -360,6 +365,146 @@ fn runs_in_slash_keeps_a_parent_sessions_variables_from_agents_and_leaves_agents
         "the daemon's directory, the variables an agent got, doctor's lines and no value, then \
          the agent's terminal past stop: {out}"
     );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn tells_the_person_and_an_agent_the_settings_it_was_started_with_and_nobody_over_http() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let daemon = Daemon::start_with(&[("GH_TOKEN", "never-told")]).unwrap();
+    let (agent, _) = daemon.program(&["sleep", "60"]).unwrap();
+    let token = daemon.token_of(&agent).unwrap();
+    let path = "/v1/daemon/started";
+    let person = daemon.call("GET", path, None::<&()>).unwrap();
+    let headers = [("bazhen-agent-token", token.as_str())];
+    let as_agent = daemon
+        .call_with("GET", path, &headers, None::<&()>)
+        .unwrap();
+    let pass = daemon.pair_browser("Laptop", &daemon.url()).unwrap();
+    let over_http = daemon
+        .browser("GET", path, &[("authorization", &pass)], None::<&()>)
+        .unwrap();
+    assert_eq!(
+        (person.status, as_agent.status, over_http.status),
+        (200, 200, 404)
+    );
+    assert_eq!(person.text(), as_agent.text());
+    assert!(!person.text().contains("never-told"), "{}", person.text());
+    let told: DaemonStarted = person.json().unwrap();
+    let named: Vec<_> = told.settings.entries().iter().map(|(n, _)| n).collect();
+    assert!(named.iter().any(|n| *n == "BAZHEN_HOME"), "{named:?}");
+    assert!(
+        named.iter().all(|n| STARTED_WITH.contains(&n.as_str())),
+        "{named:?}"
+    );
+}
+
+/// Typed in one of its own shells, whose environment names another port, and a permission
+/// mode that the daemon was started without.
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn restarts_from_a_shell_of_its_own_as_it_was_started_and_the_shell_runs_on() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let mut daemon = Daemon::by_cli("").unwrap();
+    let started = daemon.cli_start(&[]).unwrap();
+    assert_eq!(started.code, Some(0), "{}", printed(&started));
+    let shell = daemon.open_shell(json!({})).unwrap();
+    wait_until("the shell's terminal", || daemon.terminal_open(&shell)).unwrap();
+    let settings = |daemon: &Daemon| {
+        let mut env = daemon.own_env().unwrap();
+        env.retain(|name, _| STARTED_WITH.contains(&name.as_str()));
+        env
+    };
+    let before = (
+        settings(&daemon),
+        daemon.daemon_pid().unwrap(),
+        daemon.terminal_pid(&shell).unwrap(),
+    );
+    let said = daemon.home.join("said");
+    let line = daemon.cli_line(&["restart"]);
+    let typed = format!(
+        "BAZHEN_PORT=1 BAZHEN_CLAUDE_PERMISSION_MODE=plan {line} >'{}' 2>&1\r",
+        said.display()
+    );
+    daemon.type_on_holder(&shell, &typed).unwrap();
+    let mut told = String::new();
+    wait_within("the restart to say how it went", RESTART, || {
+        told = std::fs::read_to_string(&said).unwrap_or_default();
+        Ok(told.ends_with('\n'))
+    })
+    .unwrap();
+    assert_eq!(
+        told,
+        format!(
+            "bazhen restarted, at {}; agents and shells keep running\n",
+            daemon.url()
+        )
+    );
+    assert_ne!(daemon.daemon_pid().unwrap(), before.1);
+    assert_eq!(
+        (settings(&daemon), daemon.terminal_pid(&shell).unwrap()),
+        (before.0, before.2)
+    );
+    assert!(daemon.terminal_open(&shell).unwrap());
+}
+
+/// Whether a `bazhen restart` of this daemon's still runs.
+#[cfg(target_os = "linux")]
+fn restarts(daemon: &Daemon) -> bool {
+    let cli = daemon.cli.display().to_string();
+    let is_one = |line: Vec<u8>| {
+        let mut words = line.split(|byte| *byte == 0);
+        words.next() == Some(cli.as_bytes()) && words.next() == Some(b"restart")
+    };
+    let entries = std::fs::read_dir("/proc").into_iter().flatten().flatten();
+    entries
+        .map(|entry| entry.path().join("cmdline"))
+        .any(|line| std::fs::read(line).is_ok_and(is_one))
+}
+
+/// As where the connection drops that the terminal came over. The terminal's first process ends while
+/// `restart` runs in its group, and the kernel hangs that whole group up.
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn finishes_a_restart_whose_terminal_closes_once_the_stop_has_begun() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let mut daemon = Daemon::by_cli("").unwrap();
+    let started = daemon.cli_start(&[]).unwrap();
+    assert_eq!(started.code, Some(0), "{}", printed(&started));
+    let before = daemon.daemon_pid().unwrap();
+    let shell = daemon.open_shell(json!({})).unwrap();
+    wait_until("the shell's terminal", || daemon.terminal_open(&shell)).unwrap();
+    let said = daemon.home.join("said");
+    let script = daemon.home.join("closes.sh");
+    let lines = format!(
+        "{} >'{}' 2>&1 &\nwhile [ -S '{}' ]; do sleep 0.02; done\n",
+        daemon.cli_line(&["restart"]),
+        said.display(),
+        daemon.socket().display()
+    );
+    std::fs::write(&script, lines).unwrap();
+    let typed = format!("exec sh '{}'\r", script.display());
+    daemon.type_on_holder(&shell, &typed).unwrap();
+    let mut told = String::new();
+    let ended = wait_within("the restart to say how it went", RESTART, || {
+        // Asked first: one that has just ended has said it, and one not yet begun has stopped
+        // nothing.
+        let goes_on = restarts(&daemon) || daemon.socket().exists();
+        told = std::fs::read_to_string(&said).unwrap_or_default();
+        Ok(told.ends_with('\n') || !goes_on)
+    });
+    assert!(
+        ended.is_ok() && told.starts_with("bazhen restarted, at "),
+        "{ended:?}: it said {told:?}"
+    );
+    assert_ne!(daemon.daemon_pid().unwrap(), before);
+    // Its holder keeps how it ended for the next daemon, which then closes it.
+    wait_until("the terminal to close", || {
+        Ok(!daemon.terminal_open(&shell)?)
+    })
+    .unwrap();
 }
 
 /// A stand-in for the user's login shell, for `agents.shell = "login"`: it records how it was

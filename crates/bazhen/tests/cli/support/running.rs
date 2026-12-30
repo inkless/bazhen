@@ -89,7 +89,6 @@ impl Running {
     }
 
     /// As `start`, of the CLI at `binary`, with one terminal as each stream of `at_terminal`.
-    #[cfg(target_os = "linux")]
     pub(super) fn start_of(
         binary: &Path,
         args: &[&str],

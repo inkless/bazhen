@@ -208,24 +208,38 @@ fn says_how_the_command_gets_on_the_path_in_the_persons_own_shell_and_which_come
 fn says_how_to_have_it_run_where_another_version_does_and_nothing_where_it_runs() -> Res<()> {
     let mut u = Unpacked::new()?;
     let version = u.version.clone();
-    for (running, last) in [
+    let home = u.s.root.canonicalize()?;
+    let here = home.join(".local/share/bazhen-versions/current/bazhen-daemon");
+    let older = |how: &str| {
+        Some(format!(
+            "0.0.9 still runs. To start {version} in its place: {how}"
+        ))
+    };
+    let by_hand = "bazhen stop, then bazhen start";
+    for (running, started, last) in [
         (
             "0.0.9",
-            Some(format!(
-                "0.0.9 still runs. To start {version} in its place: bazhen stop, then bazhen start"
-            )),
+            json!({ "program": here, "names": [], "settings": {} }),
+            older("bazhen restart"),
         ),
-        (version.as_str(), None),
+        (
+            "0.0.9",
+            json!({ "program": "/opt/bazhen-daemon", "names": [], "settings": {} }),
+            older(by_hand),
+        ),
+        ("0.0.9", Value::Null, older(by_hand)),
+        (version.as_str(), Value::Null, None),
     ] {
         u.s.daemon_back(|d| {
             // All that every version says: the rest may be of another form in the one that runs.
             let says = json!({ "status": "ok", "appVersion": running });
             d.takes(None)?.raw("GET /v1/health", 200, &says.to_string());
+            let status = if started.is_null() { 404 } else { 200 };
+            d.raw("GET /v1/daemon/started", status, &started.to_string());
             Ok(())
         })?;
         let said = u.install(&[])?.stdout;
         assert_eq!(said.lines().nth(1).map(str::to_owned), last);
-        assert_eq!(u.s.daemon.routes(), ["GET /v1/caller", "GET /v1/health"]);
     }
     Ok(())
 }

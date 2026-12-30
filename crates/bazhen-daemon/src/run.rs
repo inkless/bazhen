@@ -158,6 +158,7 @@ fn startup(
     let port = settings.port();
     // One that can't tell where it runs doesn't look for a newer one.
     let program = layout::program().ok();
+    let started = crate::started::started(program.as_deref(), variable);
     let this = program.map(|program| bazhen_install::who::this(&program, version));
     Startup {
         paths: settings.paths.clone(),
@@ -173,6 +174,7 @@ fn startup(
         external_origins_from: config.external_origins_from.map(OriginsFrom::as_str),
         layers,
         this,
+        started,
     }
 }
 
