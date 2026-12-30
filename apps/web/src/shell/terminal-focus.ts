@@ -138,11 +138,11 @@ export function inputOf(id: string): HTMLElement | null {
   return host && terminalInput(host);
 }
 
-/** Puts the cursor in the Notebook's search field, once it is drawn, with what is typed there picked. */
-export function focusNotebookSearch(): void {
+/** Puts the cursor in the search field of `page`, once it is drawn, with what is typed there picked. */
+export function focusSearchOf(page: "notebook" | "tasks"): void {
   focusTerminal(() => {
     const field = document.querySelector<HTMLInputElement>(
-      '.list-page[data-page="notebook"] .search-input',
+      `.list-page[data-page="${page}"] .search-input`,
     );
     field?.select();
     return field;

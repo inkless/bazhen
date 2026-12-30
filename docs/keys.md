@@ -33,8 +33,8 @@ A terminal's text is at most 256 bytes. At most 200 actions and 200 terminal cho
 
 | Action                                            | Does                                                                      |
 | ------------------------------------------------- | ------------------------------------------------------------------------- |
-| `goto`, `needs-you`, `tasks`, `settings`          | Opens Go to, Needs you, Tasks, Settings                                   |
-| `notebook`                                        | Opens the Notebook with the cursor in its search                          |
+| `goto`, `needs-you`, `settings`                   | Opens Go to, Needs you, Settings                                          |
+| `tasks`, `notebook`                               | Opens Tasks or the Notebook with the cursor in its search                 |
 | `back`, `forward`                                 | Goes to the page before or after, as in a browser                         |
 | `shortcuts`                                       | Shows the shortcut list                                                   |
 | `fleet.toggle`, `details.toggle`, `dock.toggle`   | Shows or hides the list of agents, Details, or the shells beside an agent |

@@ -99,6 +99,8 @@ function shiftTypes(key: string): boolean {
 export interface Focused {
   matches(selectors: string): boolean;
   readonly isContentEditable?: boolean;
+  /** What is typed in it, where it is a field. */
+  readonly value?: string;
 }
 
 const CARET_KEYS: ReadonlySet<string> = new Set([

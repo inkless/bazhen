@@ -1,6 +1,6 @@
 import type { AppKeyPage } from "./listen.ts";
 import type { Step } from "../steps.ts";
-import { type AppKeyEvent, typesText } from "./match.ts";
+import { type AppKeyEvent, type Focused, typesText } from "./match.ts";
 
 /** What the page's own keys do. */
 export interface PageKeysActions {
@@ -48,20 +48,26 @@ export function listenForSteps(page: AppKeyPage, step: (by: Step) => void): () =
   return () => page.window.removeEventListener("keydown", down);
 }
 
+/** Whether `active` is the search field of Tasks or the Notebook with nothing typed in it to clear. */
+const isEmptySearch = (active: Focused | null) =>
+  active?.matches(".list-page[data-page] .search-input") === true && active.value === "";
+
 /**
  * Answers the page's own key outside a terminal, and returns the stop: Escape goes back to the
  * terminal. It acts in the window's bubble phase, so a widget that takes the key, as a menu does
  * the Escape that closes it, keeps it. What the page was doing is read as the key goes down, before
- * a widget changes it. A key typed as text, or pressed while a modal is open, is left.
+ * a widget changes it. A key typed as text, but for one in an empty search field of Tasks or the
+ * Notebook, or pressed while a modal is open, is left.
  */
 export function listenForPageKeys(page: AppKeyPage, { back }: PageKeysActions): () => void {
   let ours = false;
   const down = (event: Event) => {
+    const active = page.activeElement();
     ours =
       isPress(event) &&
       event.key === "Escape" &&
       alone(event) &&
-      !typesText(page.activeElement()) &&
+      (!typesText(active) || isEmptySearch(active)) &&
       !page.modalOpen();
   };
   const act = (event: Event) => {

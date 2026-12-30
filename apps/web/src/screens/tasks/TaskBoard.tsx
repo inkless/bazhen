@@ -122,6 +122,7 @@ export function TaskBoard({
       title="Tasks"
       sections={isSearch ? "Tasks found" : "Tasks by where they stand"}
       data-search="wide"
+      data-page="tasks"
       choice={
         <>
           <ProjectSwitch projects={projects} selected={project ?? EVERY.id} onSelect={pick} />
