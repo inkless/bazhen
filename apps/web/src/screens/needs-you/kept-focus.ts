@@ -13,7 +13,11 @@ import type { DrawnRow } from "./drawn-rows.ts";
 /** How long a row ignores an answer nobody can have meant for it: as long as a double click may take. */
 export const SETTLE_MS = 500;
 
-const MODIFIERS: ReadonlySet<string> = new Set(["Control", "Meta", "Alt", "Shift"]);
+/** Whether `event` presses the button focus is on. */
+const pressesButton = ({ key, target }: KeyboardEvent) =>
+  (key === "Enter" || key === " ") &&
+  target instanceof Element &&
+  target.closest("button") !== null;
 
 const idOf = (element: Element) =>
   element.closest("[data-need]")?.getAttribute("data-need") ?? undefined;
@@ -58,9 +62,9 @@ function refocus(
  * has the task of each agent, by the agent's id.
  *
  * A key that `acts` pressed twice could so act on a row the person hasn't read, if the first press
- * closed the row before it. So the row given focus gets none of them until `SETTLE_MS` have passed
- * since it was, or since the last one it didn't get, or until another key is pressed, but for a
- * modifier, which may be the first half of the same press.
+ * closed the row before it. So no row gets one of them, nor a press of its buttons by key, until
+ * `SETTLE_MS` have passed since a row was given focus, or since the last one kept from a row. Other
+ * keys go on working, and end the wait no sooner.
  *
  * A second click could likewise land on a row that has just moved under the pointer, as the list
  * or a task's title changed, or its pane scrolled with it. `early` says whether a click or tap on
@@ -75,7 +79,7 @@ export function useKeptFocus(
   const screen = useRef<HTMLElement>(null);
   const held = useRef<string>(undefined);
   const drawn = useRef<readonly Drawn[]>(undefined);
-  const settling = useRef<number>(undefined);
+  const settling = useRef(-Infinity);
   const moved = useRef<ReadonlySet<string>>(new Set());
   const movedAt = useRef(-Infinity);
   // Where the pane was last seen scrolled to, so a draw that scrolls it is known.
@@ -124,7 +128,6 @@ export function useKeptFocus(
       ref: screen,
       onFocus: (event: FocusEvent) => {
         held.current = idOf(event.target);
-        settling.current = undefined;
       },
       // The window losing focus leaves the element its own, to have back with the window's.
       onBlur: (event: FocusEvent) => {
@@ -135,11 +138,11 @@ export function useKeptFocus(
         if (pane !== null && event.target === pane) scrolled.current = pane.scrollTop;
       },
       onKeyDownCapture: (event: KeyboardEvent) => {
-        const since = settling.current;
-        if (since === undefined || MODIFIERS.has(event.key)) return;
-        const tooSoon = acts(event) && event.timeStamp - since < SETTLE_MS;
-        settling.current = tooSoon ? event.timeStamp : undefined;
-        if (tooSoon) event.stopPropagation();
+        if (event.timeStamp - settling.current >= SETTLE_MS) return;
+        if (!acts(event) && !pressesButton(event)) return;
+        settling.current = event.timeStamp;
+        event.preventDefault();
+        event.stopPropagation();
       },
     },
   };

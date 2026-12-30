@@ -55,11 +55,12 @@ function screen() {
   return { show, got };
 }
 
-/** Presses `key` where focus is, `at` this time on the page's clock. */
+/** Presses `key` where focus is, `at` this time on the page's clock; whether it does what it does. */
 function press(key: string, at: number) {
-  const event = new KeyboardEvent("keydown", { key, bubbles: true });
+  const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
   Object.defineProperty(event, "timeStamp", { value: at });
   act(() => void document.activeElement?.dispatchEvent(event));
+  return !event.defaultPrevented;
 }
 
 const focus = (id: string) => act(() => document.getElementById(id)?.focus());
@@ -90,19 +91,41 @@ describe("useKeptFocus", () => {
     expect(got).toEqual(["a", "d"]);
   });
 
-  it("gives a row its acting keys at once after another key, or once the person gives it focus", () => {
+  it("keeps them from every row for the whole wait, whatever else is pressed and wherever focus goes", () => {
     const { show, got } = screen();
-    show("a", "b", "c", "d");
+    show("a", "b", "c");
     focus("a");
-    show("b", "c", "d");
-    press("a", performance.now());
-    press("j", performance.now());
-    press("a", performance.now());
-    show("c", "d");
-    press("d", performance.now());
-    focus("d");
-    press("d", performance.now());
-    expect(got).toEqual(["j", "a", "d"]);
+    show("b", "c");
+    const given = performance.now();
+    press("a", given + 10);
+    press("j", given + 20);
+    focus("c");
+    press("d", given + 30);
+    press("k", given + 40);
+    focus("b");
+    press("a", given + 50);
+    expect(got).toEqual(["j", "k"]);
+    press("a", given + 60 + SETTLE_MS);
+    expect(got).toEqual(["j", "k", "a"]);
+  });
+
+  it("keeps Enter and Space from a row's buttons for that while, and from nothing else", () => {
+    const { show, got } = screen();
+    show("a", "b");
+    focus("a");
+    show("b");
+    const given = performance.now();
+    const does = ["b-button", "b"].map((id) => {
+      focus(id);
+      return ["Enter", " "].map((key) => press(key, given + 10));
+    });
+    expect([does, got]).toEqual([
+      [
+        [false, false],
+        [true, true],
+      ],
+      ["Enter", " "],
+    ]);
   });
 
   it("keeps them from it still as a modifier goes down, the first half of the same press", () => {
