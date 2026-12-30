@@ -789,6 +789,7 @@ dependencies = [
  "bazhen-holder-proto",
  "bazhen-host-guard",
  "bazhen-opencode",
+ "bazhen-pid",
  "bazhen-rails",
  "rustix",
  "serde_json",

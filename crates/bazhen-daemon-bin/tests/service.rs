@@ -14,7 +14,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use bazhen_test_signal::Signal;
-use bazhen_testkit::{daemon, port};
+use bazhen_testkit::{daemon, port, processes};
 
 type Res<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
@@ -48,12 +48,12 @@ fn wait_until<T>(what: &str, mut look: impl FnMut() -> Res<Option<T>>) -> Res<T>
 
 /// The processes that run a program `is` holds for, by pid.
 fn running(is: impl Fn(&Path) -> bool) -> Res<Vec<u32>> {
-    let mut pids: Vec<u32> = std::fs::read_dir("/proc")?
-        .flatten()
-        .filter_map(|entry| entry.file_name().to_str()?.parse().ok())
-        .filter(|pid| runs(*pid, &is))
-        .collect();
-    pids.sort_unstable();
+    let mut pids = Vec::new();
+    for pid in processes::all()? {
+        if processes::runs(pid, &is)? {
+            pids.push(pid);
+        }
+    }
     Ok(pids)
 }
 
@@ -61,10 +61,6 @@ fn sorted(pids: &[u32]) -> Vec<u32> {
     let mut pids = pids.to_vec();
     pids.sort_unstable();
     pids
-}
-
-fn runs(pid: u32, is: impl Fn(&Path) -> bool) -> bool {
-    std::fs::read_link(format!("/proc/{pid}/exe")).is_ok_and(|exe| is(&exe))
 }
 
 /// The unit whose cgroup `pid` is in, or whose part it is in.
@@ -255,8 +251,9 @@ impl Install {
     /// Crashes the daemon `pid`, once it is seen to be the install's own.
     fn crash(&self, pid: u32) -> Res<()> {
         let program = self.program("bazhen-daemon");
-        let sent =
-            bazhen_test_signal::signal_if(pid, Signal::KILL, || runs(pid, |exe| exe == program))?;
+        let sent = bazhen_test_signal::signal_if(pid, Signal::KILL, || {
+            processes::runs(pid, |exe| exe == program).unwrap_or(false)
+        })?;
         sent.then_some(())
             .ok_or_else(|| format!("{pid} isn't the install's daemon").into())
     }

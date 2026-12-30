@@ -13,6 +13,8 @@ pub mod fake_responses;
 pub mod far_server;
 pub mod holders;
 pub mod port;
+#[cfg(target_os = "linux")]
+pub mod processes;
 pub mod run;
 pub mod sandbox;
 pub mod slots;

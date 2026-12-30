@@ -15,6 +15,8 @@ use bazhen_protocol::mail::{
 };
 use bazhen_protocol::stream::AttachmentMode;
 use bazhen_protocol::tasks::{CreateTaskResponse, TaskDetail};
+#[cfg(target_os = "linux")]
+use bazhen_testkit::processes;
 
 use super::codex::CODEX_READY;
 use super::daemon::{Daemon, Ran};
@@ -702,18 +704,11 @@ impl Daemon {
     pub(crate) fn helpers(&self, agent: &str, first: &[&str]) -> Res<Vec<String>> {
         let socket = format!("BAZHEN_SOCKET={}", self.socket().display());
         let agent_id = format!("BAZHEN_AGENT_ID={agent}");
-        let mut found = Vec::new();
-        for entry in fs::read_dir("/proc")?.flatten() {
-            let read = |name| fs::read(entry.path().join(name)).unwrap_or_default();
-            let (args, env) = (read("cmdline"), read("environ"));
-            let has = |var: &String| env.split(|b| *b == 0).any(|v| v == var.as_bytes());
-            let mut args = args.split(|b| *b == 0).skip(1);
-            let runs = first.iter().all(|arg| args.next() == Some(arg.as_bytes()));
-            if runs && has(&socket) && has(&agent_id) {
-                found.push(entry.file_name().to_string_lossy().into_owned());
-            }
-        }
-        Ok(found)
+        let found = processes::running(&[&socket, &agent_id], |line| {
+            let mut args = line.iter().skip(1);
+            first.iter().all(|arg| args.next() == Some(&arg.as_bytes()))
+        })?;
+        Ok(found.iter().map(u32::to_string).collect())
     }
 
     /// The environment the agent's process runs with, as its own tools see it.
@@ -766,16 +761,12 @@ impl Daemon {
     fn daemon_proc(&self) -> Res<PathBuf> {
         let home = format!("BAZHEN_HOME={}", self.home.display());
         let binary = self.home.join("target/release/bazhen-daemon");
-        for entry in fs::read_dir("/proc")?.flatten() {
-            let proc = entry.path();
-            // A process that ended, or isn't this user's to read, is no daemon of this home.
-            let (Ok(exe), Ok(environ)) = (
-                fs::read_link(proc.join("exe")),
-                fs::read(proc.join("environ")),
-            ) else {
-                continue;
-            };
-            if exe == binary && environ.split(|b| *b == 0).any(|var| var == home.as_bytes()) {
+        for pid in processes::all()? {
+            let proc = PathBuf::from(format!("/proc/{pid}"));
+            if processes::runs(pid, |exe| exe == binary)?
+                && fs::read(proc.join("environ"))
+                    .is_ok_and(|held| held.split(|b| *b == 0).any(|var| var == home.as_bytes()))
+            {
                 return Ok(proc);
             }
         }

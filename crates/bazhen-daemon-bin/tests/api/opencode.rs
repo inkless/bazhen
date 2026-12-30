@@ -19,6 +19,7 @@ use bazhen_protocol::mail::{
 };
 use bazhen_protocol::stream::AttachmentMode;
 use bazhen_testkit::fake_chat::FakeChat;
+use bazhen_testkit::processes;
 use serde_json::{Value, json};
 
 use crate::support::{Daemon, Res, UP, terminal, wait_within};
@@ -173,20 +174,9 @@ fn closes(daemon: &Daemon, item: &Attention) -> Res<Option<AttentionCloseReason>
 }
 
 /// How many opencode servers run for `agent`.
-fn servers(agent: &str) -> usize {
+fn servers(agent: &str) -> Res<usize> {
     let whose = format!("BAZHEN_AGENT_ID={agent}");
-    let has = |file: std::path::PathBuf, word: &str| {
-        fs::read(file).is_ok_and(|bytes| bytes.split(|b| *b == 0).any(|w| w == word.as_bytes()))
-    };
-    fs::read_dir("/proc")
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter(|entry| {
-            has(entry.path().join("cmdline"), "--stdio")
-                && has(entry.path().join("environ"), &whose)
-        })
-        .count()
+    Ok(processes::running(&[&whose], processes::with(&["--stdio"]))?.len())
 }
 
 /// `ran`'s value, or a failure that shows each agent's screen.
@@ -252,7 +242,7 @@ fn outlives_the_daemon_and_once_ended_comes_back_on_its_conversation_told_who_it
         let offered = respawn(&daemon, &launched, 0)?;
         say(&daemon, &model, &launched, "the third words")?;
         let back = daemon.shown_agent(&agent)?;
-        Ok((before, after, offered, back, servers(&agent)))
+        Ok((before, after, offered, back, servers(&agent)?))
     };
     let ran = run();
     let (before, after, offered, back, servers) = shown(&daemon, ran).unwrap();

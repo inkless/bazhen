@@ -252,6 +252,8 @@ fn an_app_gets_in_again_at_once_after_the_other_computer_slept_past_its_pass() {
 mod there {
     use std::path::Path;
 
+    use bazhen_testkit::processes;
+
     use super::{Res, Signal, done};
 
     /// Says, to this binary run there, what it is to do.
@@ -287,13 +289,8 @@ mod there {
     /// The pids of this user's processes that run a program of `dir`, but this one.
     fn running_from(dir: &Path) -> Res<Vec<u32>> {
         let mut pids = Vec::new();
-        for entry in std::fs::read_dir("/proc")?.flatten() {
-            let Some(pid) = entry.file_name().to_str().and_then(|n| n.parse().ok()) else {
-                continue;
-            };
-            // Another user's program can't be read.
-            let program = std::fs::read_link(entry.path().join("exe"));
-            if pid != std::process::id() && program.is_ok_and(|program| program.starts_with(dir)) {
+        for pid in processes::all()? {
+            if pid != std::process::id() && processes::runs(pid, |exe| exe.starts_with(dir))? {
                 pids.push(pid);
             }
         }

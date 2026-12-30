@@ -14,7 +14,7 @@ use bazhen_testkit::far_server::{Far, Way};
 use rustix::process::Signal;
 use serde_json::{Value, json};
 
-use super::{GONE, Home, OPENCODE, Res, Screen, UP, laid_out, within};
+use super::{GONE, Home, OPENCODE, Res, Screen, UP, laid_out, running, within};
 
 /// Longer than the silence after which a server counts as gone, and a look for it again.
 const NOTICED: Duration = Duration::from_secs(45);
@@ -416,7 +416,7 @@ fn waits_for_a_server_that_is_away_and_ends_its_screen_with_itself_but_not_the_t
         })
         .unwrap();
 
-    let drawn_by = || screens(&screen.mark);
+    let drawn_by = || screens(&screen.mark).unwrap();
     let shown = drawn_by();
     assert_eq!(shown.len(), 1, "{shown:?}");
     let starter = starter(&screen.mark).unwrap();
@@ -502,29 +502,12 @@ fn looks_at_what_is_there_also_where_there_is_no_session_yet() {
     assert_eq!(away, Err((Some(1), why)), "it was not");
 }
 
-/// The programs with `mark` in their environment whose words hold all of `words`.
-fn running(mark: &str, words: &[&str]) -> Vec<u32> {
-    let mark = format!("{}={mark}", super::MARK);
-    let has = |pid: u32, file: &str, word: &str| {
-        fs::read(format!("/proc/{pid}/{file}"))
-            .is_ok_and(|bytes| bytes.split(|b| *b == 0).any(|w| w == word.as_bytes()))
-    };
-    fs::read_dir("/proc")
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|entry| entry.file_name().to_str()?.parse().ok())
-        .filter(|pid| has(*pid, "environ", &mark))
-        .filter(|pid| words.iter().all(|word| has(*pid, "cmdline", word)))
-        .collect()
-}
-
-fn screens(mark: &str) -> Vec<u32> {
+fn screens(mark: &str) -> Res<Vec<u32>> {
     running(mark, &["--server", "--session"])
 }
 
 fn starter(mark: &str) -> Res<u32> {
-    match running(mark, &["opencode", "join"]).as_slice() {
+    match running(mark, &["opencode", "join"])?.as_slice() {
         [one] => Ok(*one),
         others => Err(format!("{others:?}").into()),
     }
