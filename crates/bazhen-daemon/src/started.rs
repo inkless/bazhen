@@ -1,19 +1,13 @@
-//! What `bazhen restart` asks before it stops anything. Of the daemon that runs: what it was started
-//! with, so that it gets the same home and settings again, whatever the terminal has. Of the program
-//! that is to take over: whether it can go on with what is here.
+//! What this daemon was started with, for `bazhen restart`, which starts it again with the same home and
+//! settings, whatever the terminal has.
 
 use std::path::Path;
 
 use axum::extract::State;
-use bazhen_client::paths::Paths;
-use bazhen_holder_proto::PROTOCOL_VERSION;
 use bazhen_install::lasting::lasting;
-use bazhen_protocol::daemon::{DaemonStarted, DatabaseFit, Fits, STARTED_WITH};
+use bazhen_protocol::daemon::{DaemonStarted, STARTED_WITH};
 use bazhen_protocol::record::Record;
 
-use bazhen_store::Fit;
-
-use crate::layer::Layer;
 use crate::routes::Shared;
 
 /// What the daemon whose program is `program` was started with, its variables read by `variable`. Read
@@ -33,26 +27,6 @@ pub(crate) fn started(
 
 pub(crate) async fn told(State(shared): State<Shared>) -> axum::Json<DaemonStarted> {
     axum::Json(shared.started.as_ref().clone())
-}
-
-/// Whether this build, of `version` and with `layers`, can go on with what is at `paths`, in the line
-/// that says it.
-pub(crate) fn fits(paths: &Paths, version: &str, layers: &[Layer]) -> Result<String, String> {
-    let path = crate::serve::database_in(paths);
-    let segments: Vec<_> = layers.iter().map(Layer::segment).collect();
-    let database = match bazhen_store::fit(&path, &segments) {
-        Ok(Fit::New) => DatabaseFit::New,
-        Ok(Fit::Opens) => DatabaseFit::Opens,
-        Ok(Fit::Changes) => DatabaseFit::Changes,
-        Ok(Fit::TooNew) => DatabaseFit::TooNew,
-        Err(why) => return Err(format!("{} can't be read: {why}", path.display())),
-    };
-    let fits = Fits {
-        version: version.to_owned(),
-        holder: vec![PROTOCOL_VERSION.to_owned()],
-        database,
-    };
-    serde_json::to_string(&fits).map_err(|why| why.to_string())
 }
 
 #[cfg(test)]

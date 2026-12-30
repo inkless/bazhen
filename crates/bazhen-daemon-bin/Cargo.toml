@@ -15,22 +15,25 @@ path = "src/main.rs"
 packed-page = ["bazhen-daemon/packed-page"]
 
 [dependencies]
+bazhen-client = { workspace = true }
 bazhen-config = { workspace = true }
 bazhen-daemon = { workspace = true }
+bazhen-holder-proto = { workspace = true }
 bazhen-panic = { workspace = true }
+bazhen-protocol = { workspace = true }
+bazhen-store = { workspace = true }
 bazhen-work = { workspace = true }
+rustix = { workspace = true }
+serde_json = { workspace = true }
 
 [dev-dependencies]
 bazhen-access = { workspace = true, features = ["testing"] }
 bazhen-channel = { workspace = true, features = ["testing"] }
-bazhen-client = { workspace = true }
 bazhen-daemon = { workspace = true, features = ["testing"] }
 bazhen-harness = { workspace = true }
 bazhen-holder-engine = { workspace = true }
-bazhen-holder-proto = { workspace = true }
 bazhen-host-guard = { workspace = true, features = ["holders"] }
 bazhen-json = { workspace = true }
-bazhen-protocol = { workspace = true }
 bazhen-store = { workspace = true, features = ["testing"] }
 bazhen-terminals = { workspace = true, features = ["testing"] }
 bazhen-test-signal = { workspace = true }
@@ -38,9 +41,7 @@ bazhen-testkit = { workspace = true }
 jiff = { workspace = true }
 libc = { workspace = true }
 rusqlite = { workspace = true }
-rustix = { workspace = true }
 serde = { workspace = true }
-serde_json = { workspace = true }
 toml = { workspace = true }
 tungstenite = { workspace = true }
 

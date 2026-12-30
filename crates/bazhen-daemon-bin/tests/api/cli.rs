@@ -10,8 +10,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use bazhen_protocol::agents::StateSnapshot;
-#[cfg(target_os = "linux")]
-use bazhen_protocol::daemon::STARTED_WITH;
+use bazhen_protocol::daemon::{DaemonStarted, STARTED_WITH};
 use bazhen_test_signal::Signal;
 use bazhen_testkit::fake_anthropic::FakeAnthropic;
 use bazhen_work::ProjectCommandResponse;
@@ -365,6 +364,38 @@ fn runs_in_slash_keeps_a_parent_sessions_variables_from_agents_and_leaves_agents
         ),
         "the daemon's directory, the variables an agent got, doctor's lines and no value, then \
          the agent's terminal past stop: {out}"
+    );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn tells_the_person_and_an_agent_the_settings_it_was_started_with_and_nobody_over_http() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let daemon = Daemon::start_with(&[("GH_TOKEN", "never-told")]).unwrap();
+    let (agent, _) = daemon.program(&["sleep", "60"]).unwrap();
+    let token = daemon.token_of(&agent).unwrap();
+    let path = "/v1/daemon/started";
+    let person = daemon.call("GET", path, None::<&()>).unwrap();
+    let headers = [("bazhen-agent-token", token.as_str())];
+    let as_agent = daemon
+        .call_with("GET", path, &headers, None::<&()>)
+        .unwrap();
+    let pass = daemon.pair_browser("Laptop", &daemon.url()).unwrap();
+    let over_http = daemon
+        .browser("GET", path, &[("authorization", &pass)], None::<&()>)
+        .unwrap();
+    assert_eq!(
+        (person.status, as_agent.status, over_http.status),
+        (200, 200, 404)
+    );
+    assert_eq!(person.text(), as_agent.text());
+    assert!(!person.text().contains("never-told"), "{}", person.text());
+    let told: DaemonStarted = person.json().unwrap();
+    let named: Vec<_> = told.settings.entries().iter().map(|(n, _)| n).collect();
+    assert!(named.iter().any(|n| *n == "BAZHEN_HOME"), "{named:?}");
+    assert!(
+        named.iter().all(|n| STARTED_WITH.contains(&n.as_str())),
+        "{named:?}"
     );
 }
 

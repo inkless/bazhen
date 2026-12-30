@@ -184,6 +184,8 @@ fn names_both_versions_where_another_is_installed_and_passes_on_what_its_start_s
         "start",
         "bazhen is running at a page\nport 7950 was taken\n",
     )?;
+    // As one whose store is gone answers, or a version of another form: a reason to restart.
+    it.scene.daemon.raw(DOCTOR, 500, "{}");
     let mut run = it.begin()?;
     it.stops_and_starts("0.2.0")?;
     assert_eq!(
@@ -253,6 +255,26 @@ fn stops_nothing_where_the_installed_one_couldnt_go_on() -> Res<()> {
         )
     );
     assert!(it.scene.daemon.calls(STOP).is_empty());
+    Ok(())
+}
+
+#[test]
+fn stops_nothing_where_the_one_that_runs_hangs_or_the_installed_one_is_not_whole() -> Res<()> {
+    let it = Restart::of("0.1.0")?;
+    it.scene.daemon.hang(HEALTH);
+    let said = it.run(&["restart"], &[])?;
+    assert_eq!((said.code, said.stdout.as_str()), (1, ""));
+    assert!(said.stderr.contains("may be stuck or busy"), "{said:?}");
+    assert!(
+        said.stderr.ends_with(". Nothing was stopped.\n"),
+        "{said:?}"
+    );
+    answers(&it.scene.daemon, "0.1.0");
+    fs::remove_file(it.bin.join("bazhen-daemon"))?;
+    let said = it.run(&["restart"], &[])?;
+    assert_eq!((said.code, said.stdout.as_str()), (1, ""));
+    assert!(said.stderr.starts_with("bazhen restart "), "{said:?}");
+    assert_eq!((it.calls(), it.scene.daemon.calls(STOP).len()), (vec![], 0));
     Ok(())
 }
 

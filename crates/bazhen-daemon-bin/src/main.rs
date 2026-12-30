@@ -1,3 +1,5 @@
+mod fits;
+
 fn main() -> std::process::ExitCode {
     // To stderr until the log is set up, when `run` sets the hook again to tell the log alone.
     bazhen_panic::log_panics(bazhen_panic::Also::Stderr);
@@ -11,5 +13,9 @@ fn main() -> std::process::ExitCode {
         return bazhen_config::find::run();
     }
     let version = bazhen_daemon::version(env!("CARGO_PKG_VERSION"), option_env!("BAZHEN_COMMIT"));
+    // Says whether this build can go on with what is here, for `bazhen restart`.
+    if args == ["fits"] {
+        return fits::run(&version);
+    }
     bazhen_daemon::run(&args, &version, &bazhen_daemon_bin::LAYERS)
 }
