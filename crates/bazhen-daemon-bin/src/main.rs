@@ -1,4 +1,5 @@
 mod fits;
+mod going_back;
 mod put_back;
 
 fn main() -> std::process::ExitCode {
@@ -22,6 +23,12 @@ fn main() -> std::process::ExitCode {
     match args.as_slice() {
         [verb] if verb == "put-back" => return put_back::run(None),
         [verb, copy] if verb == "put-back" => return put_back::run(Some(copy)),
+        // What is lost by going back to that copy, and what stays taken away, for `bazhen rollback`.
+        [verb, copy] => {
+            if let Some(exit) = going_back::run(verb, copy) {
+                return exit;
+            }
+        }
         _ => {}
     }
     bazhen_daemon::run(&args, &version, &bazhen_daemon_bin::LAYERS)

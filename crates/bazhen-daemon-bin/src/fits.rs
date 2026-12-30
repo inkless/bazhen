@@ -44,6 +44,10 @@ fn told(version: &str) -> Result<String, String> {
         version: version.to_owned(),
         holder: vec![PROTOCOL_VERSION.to_owned()],
         database,
+        copy: (database == DatabaseFit::TooNew)
+            .then(|| bazhen_store::copy_to_go_back_to(&path, &segments))
+            .flatten()
+            .and_then(|copy| copy.into_os_string().into_string().ok()),
     };
     serde_json::to_string(&fits).map_err(|why| why.to_string())
 }
