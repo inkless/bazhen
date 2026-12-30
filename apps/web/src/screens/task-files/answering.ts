@@ -4,14 +4,13 @@ import {
   type PageAnswer,
   type PageAnswers,
   type Sending,
+  type SentAnswer,
 } from "../../subjects/page-answers.ts";
 import type { Picked } from "./marks.ts";
 
 export type Decision = PageDecision;
 
-/** An answer that was sent; with no `to`, all this browser knows is that there was one. */
-export type Said = PageAnswer & { readonly to: string | null; readonly at: number | null };
-export type AnsweredBy = Pick<PageAnswers, "given"> & { readonly sent: ReadonlyMap<string, Said> };
+export type AnsweredBy = Pick<PageAnswers, "given" | "sent">;
 
 /** What a page asks, and which questions of agents about it are open. */
 export type Asked = Pick<PageDecisions, "decisions" | "mistakes" | "asked">;
@@ -27,15 +26,29 @@ export function knownBy(
   readAt: number,
 ): AnsweredBy {
   if (asked.length === 0) return answers;
-  const sent = new Map<string, Said>();
+  const sent = new Map<string, SentAnswer>();
   for (const { question, shown } of decisions) {
     const here = answers.sent.get(question);
     const isCounted = asked.every(({ answered }) => answered.includes(shown));
-    if (here?.shown === shown && (isCounted || here.at >= readAt)) sent.set(question, here);
+    if (here?.shown === shown && (isCounted || (here.at ?? 0) >= readAt)) sent.set(question, here);
     else if (isCounted) sent.set(question, { ...NO_ANSWER, shown, to: null, at: null });
   }
   return { given: answers.given, sent };
 }
+
+/**
+ * The decisions `known` to be answered from elsewhere that this browser doesn't have so in `kept`. Once
+ * the questions about the page are closed, nothing else tells of them.
+ */
+export const answeredElsewhere = (
+  decisions: readonly Decision[],
+  known: AnsweredBy,
+  kept: AnsweredBy,
+): readonly Decision[] =>
+  decisions.filter(
+    (one) =>
+      known.sent.get(one.question)?.to === null && wasSent(one, known) && !wasSent(one, kept),
+  );
 
 /** The questions of agents that are closed once `sending` is sent: all the page asks is answered then. */
 export const closedBy = (
@@ -62,7 +75,7 @@ export const wasSent = ({ question, shown }: Decision, { sent }: AnsweredBy): bo
 export function answerTo(
   decision: Decision,
   { given, sent }: AnsweredBy,
-): PageAnswer | Said | undefined {
+): PageAnswer | SentAnswer | undefined {
   const { question, shown } = decision;
   const answer = given.get(question);
   const isSaid = answer !== undefined && (answer.pick !== null || answer.words.trim() !== "");

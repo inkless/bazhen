@@ -734,8 +734,8 @@ An agent asks about such a page with `bazhen inbox escalate --page` (`asked_page
 What the page asked, and which of it is answered, is kept beside the question in Needs you until that
 closes, never the answers. Each send reads the page again and counts for every open question about it:
 a decision is the same only word for word. A question closes once all the page asks is answered, by
-that send, or by the person where what was open is gone from the page (`POST /v1/notebook-answers/close`);
-never because a file changed. The card reads `work.asked_pages`. The panel reads the open questions with
+that send, never because a file changed: an agent that takes the last open decision off its page takes
+its question back. The card reads `work.asked_pages`. The panel reads the open questions with
 the decisions, and while there are any, it takes as answered what counts for each of them (`knownBy` in
 `answering.ts`), so an answer sent from another device shows here too.
 

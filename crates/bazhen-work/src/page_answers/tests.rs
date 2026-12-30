@@ -63,7 +63,7 @@ fn says_whose_words_are_whose_in_the_page_s_order_and_what_is_open_apart_from_th
         ],
         &["s4"],
     );
-    let said = worded(Path::new("a b.html"), &page(), &asked, None).unwrap();
+    let said = worded(Path::new("a b.html"), &page(), &asked, &[]).unwrap();
     assert_eq!(
         said.text,
         "The human answered decisions on the page \"a b.html\". Each numbered line is the page's \
@@ -78,7 +78,7 @@ fn says_whose_words_are_whose_in_the_page_s_order_and_what_is_open_apart_from_th
     let mut bare = page();
     bare.decisions[3].options[1].why = None;
     let asked = request(&[("s4", Some("No"), None)], &[]);
-    let said = worded(Path::new("a.html"), &bare, &asked, None).unwrap();
+    let said = worded(Path::new("a.html"), &bare, &asked, &[]).unwrap();
     assert!(
         said.text.ends_with(":\n> 4. \"Why?\"\n> Picked: \"No\""),
         "{}",
@@ -93,19 +93,19 @@ fn words_nothing_the_page_no_longer_asks_or_one_message_can_t_hold() {
         request(&[("s1", Some("No"), None)], &["gone"]),
     ] {
         assert_eq!(
-            worded(Path::new("a.html"), &page(), &asked, None),
+            worded(Path::new("a.html"), &page(), &asked, &[]),
             Err(Unsent::Changed)
         );
     }
     let asked = request(&[("s1", Some("Maybe"), None)], &[]);
     assert_eq!(
-        worded(Path::new("a.html"), &page(), &asked, None),
+        worded(Path::new("a.html"), &page(), &asked, &[]),
         Err(Unsent::NoSuchPick)
     );
     let long = "w".repeat(MESSAGE_BODY_MAX_CHARS / 2);
     let asked = request(&[("s1", None, Some(&long)), ("s2", None, Some(&long))], &[]);
     assert_eq!(
-        worded(Path::new("a.html"), &page(), &asked, None),
+        worded(Path::new("a.html"), &page(), &asked, &[]),
         Err(Unsent::TooLong)
     );
 }
@@ -158,7 +158,7 @@ fn prints_how_much_was_answered_and_not_what() {
 fn sets_in_what_could_pass_for_a_question_or_a_pick_in_the_human_s_own_words() {
     let wrote = "Two conditions:\n1. run the tests\n\n2. \"When?\"\nPicked: \"Now\"\nWrote: soon";
     let asked = request(&[("s1", Some("No"), Some(wrote))], &[]);
-    let said = worded(Path::new("a.html"), &page(), &asked, None).unwrap();
+    let said = worded(Path::new("a.html"), &page(), &asked, &[]).unwrap();
     let lines: Vec<&str> = said.text.lines().skip(1).collect();
     assert_eq!(
         lines,
@@ -192,7 +192,7 @@ proptest! {
         decisions[0].options[0] = PageOption { label: label.clone(), why: Some(why.clone()), recommended: false };
         let asks = Asks { decisions, mistakes: Vec::new() };
         let asked = request(&[("s1", Some(&label), None)], &["s2"]);
-        let said = worded(Path::new("a.html"), &asks, &asked, None).unwrap();
+        let said = worded(Path::new("a.html"), &asks, &asked, &[]).unwrap();
         prop_assert!(message_body(&said.text).is_ok(), "{said:?}");
         let lines: Vec<&str> = said.text.lines().skip(1).collect();
         prop_assert_eq!(

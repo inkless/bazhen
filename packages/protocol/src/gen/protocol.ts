@@ -168,12 +168,6 @@ export type ChooseProjectPrefixRequest = z.infer<typeof ChooseProjectPrefixReque
 export const ClientEventFrame = z.object({ type: z.literal("visibility"), visible: z.boolean() });
 export type ClientEventFrame = z.infer<typeof ClientEventFrame>;
 
-export const ClosePageRequest = z.object({ address: z.string().min(1).max(12288), idempotencyKey: z.string().min(1).max(200) });
-export type ClosePageRequest = z.infer<typeof ClosePageRequest>;
-
-export const ClosePageResponse = z.object({ closed: z.number().int().min(0).max(4294967295) });
-export type ClosePageResponse = z.infer<typeof ClosePageResponse>;
-
 export const CloseUpdateRequest = z.object({ version: z.string().regex(new RegExp("^(?:0|[1-9][0-9]{0,4})(?:\\.(?:0|[1-9][0-9]{0,4})){2}(?:-beta\\.[1-9][0-9]{0,4})?$")) });
 export type CloseUpdateRequest = z.infer<typeof CloseUpdateRequest>;
 

@@ -1,5 +1,7 @@
+// @vitest-environment happy-dom
 import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
+import { flushSync } from "react-dom";
+import { createRoot } from "react-dom/client";
 import { describe, expect, it } from "vitest";
 import { Fates } from "./Fates.tsx";
 
@@ -12,12 +14,10 @@ const labelOf = (agent: string) => `@${agent}`;
 const said = (count: number, closing: number, to: string | null) => {
   const asked = ALL.slice(0, count);
   const drawn = createElement(Fates, { asked, closing: asked.slice(0, closing), to, labelOf });
-  return renderToStaticMarkup(drawn)
-    .replaceAll("</p>", "\n")
-    .replaceAll(/<span class="visually-hidden">[^<]*<\/span>|<[^>]*>/g, "")
-    .replaceAll("&#x27;", "'")
-    .trim()
-    .split("\n");
+  const element = document.createElement("div");
+  flushSync(() => createRoot(element).render(drawn));
+  for (const hidden of element.querySelectorAll(".visually-hidden")) hidden.remove();
+  return [...element.querySelectorAll("p")].map((one) => one.textContent);
 };
 
 describe("Fates", () => {

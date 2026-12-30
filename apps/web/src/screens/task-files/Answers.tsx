@@ -1,16 +1,17 @@
 import { Button, IconButton } from "@bazhen/web-ui/Button.tsx";
 import { Select } from "@bazhen/web-ui/Select.tsx";
-import type { PageDecisions, PageQuestion } from "@bazhen/protocol/web";
+import type { PageDecisions } from "@bazhen/protocol/web";
 import { type RefObject, use, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { PanelCorner } from "../../shell/PanelCorner.tsx";
 import { AgentLabel } from "../../subjects/agent-name.tsx";
 import { useAgentsOn, useFleet } from "../../subjects/fleet.ts";
-import { type AnswerSend, useCloseQuestions, usePageAnswers } from "../../subjects/page-answers.ts";
+import { type AnswerSend, usePageAnswers } from "../../subjects/page-answers.ts";
 import type { NotebookFolder } from "../../subjects/task-files.ts";
 import { AnswerSheet, HeightContext } from "./AnswerSheet.tsx";
 import {
   type Decision,
+  answeredElsewhere,
   answersIn,
   closedBy,
   hasEnded,
@@ -61,8 +62,12 @@ export function Answers(props: AnswersProps) {
   const { hand, onHand, onHide, onOther } = props;
   const { decisions, mistakes, address, asked = [] } = asks;
   const kept = usePageAnswers(place);
-  const { give, last, chosen, choose, send, isKept } = kept;
+  const { give, note, last, chosen, choose, send, isKept } = kept;
   const answers = knownBy(kept, asks, readAt);
+  const elsewhere = answeredElsewhere(decisions, answers, kept);
+  useEffect(() => {
+    if (elsewhere.length > 0) note(elsewhere);
+  }, [elsewhere, note]);
 
   const fleet = useFleet();
   const on = useAgentsOn(of.task?.id ?? null);
@@ -270,7 +275,7 @@ export function Answers(props: AnswersProps) {
   );
   const end =
     foot !== false && !isLeft && closing.length > 0 ? (
-      <CloseQuestions address={address} questions={closing} onClosed={onOther} />
+      <p className="answers-said">Nothing is left to answer here.</p>
     ) : (
       foot
     );
@@ -332,43 +337,6 @@ export function Answers(props: AnswersProps) {
       }
       foot={end}
     />
-  );
-}
-
-/** Closes `questions`, of which what was open is on the page no more, so that nothing can be sent. */
-function CloseQuestions({
-  address,
-  questions,
-  onClosed,
-}: {
-  address: string;
-  questions: readonly PageQuestion[];
-  onClosed: () => void;
-}) {
-  const close = useCloseQuestions();
-  const [isClosing, setClosing] = useState(false);
-  const [why, setWhy] = useState<string | null>(null);
-  const press = async () => {
-    setClosing(true);
-    const failed = await close(address);
-    setClosing(false);
-    setWhy(failed);
-    if (failed === null) onClosed();
-  };
-  return (
-    <>
-      <p className="answers-said">Nothing is left to answer here.</p>
-      {why !== null && (
-        <p role="alert" className="answers-why">
-          Not closed: {why}.
-        </p>
-      )}
-      <Button variant="primary" isPending={isClosing} onPress={() => void press()}>
-        {questions.length === 1
-          ? "Close the question in Needs you"
-          : `Close the ${questions.length} questions in Needs you`}
-      </Button>
-    </>
   );
 }
 

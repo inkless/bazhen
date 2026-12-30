@@ -55,9 +55,7 @@ pub use notebook_opened::{
     OpenedFile,
 };
 pub use notes_folder::{AgentNotesFolder, SetAgentNotesFolderRequest};
-pub use page_answers::{
-    AnswerPageRequest, AnswerPageResponse, ClosePageRequest, ClosePageResponse, PageAnswer,
-};
+pub use page_answers::{AnswerPageRequest, AnswerPageResponse, PageAnswer};
 pub use page_decisions::{PageDecision, PageDecisions, PageMistake, PageOption, PageQuestion};
 pub use projects::{
     ChangeProjectFolderRequest, ChooseProjectPrefixRequest, CreateProjectRequest,

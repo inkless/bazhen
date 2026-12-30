@@ -4,18 +4,46 @@
 
 use bazhen_core::task::{Refusal, TaskRefused};
 use bazhen_daemon::files::below;
-use bazhen_daemon::layer::{AttentionId, Folders, LayerTx, ViewReads};
+use bazhen_daemon::layer::{Folders, LayerTx, ViewReads};
 use bazhen_protocol::ids::AgentId;
 use bazhen_protocol::text::{literal, quote_note};
 use bazhen_store::Gated;
 
 use crate::notebook_file::here;
 use crate::page_decisions::{Asks, PageMistake};
-use crate::store::asked_pages::{AskedDecision, AskedPage, forget, keep, open};
+use crate::store::asked_pages::{AskedDecision, AskedPage, forget, keep, kept};
 use crate::store::task_reads::TaskReadError;
 use crate::task_mail::named;
 use crate::task_verbs::{Granting, name_of};
 use crate::telling::{Tell, tell};
+
+/// How many questions about pages are kept that are closed, but not by answers there: one that was
+/// dismissed may be opened again, and then shows what it asks. Of an older one the card has its words
+/// alone.
+const CLOSED_KEPT: usize = 20;
+
+/// Whether `asked` is open in the inbox. One whose agent is closed stays so until the human is done
+/// with it.
+fn is_open(gated: &Gated<'_>, asked: &AskedPage) -> rusqlite::Result<bool> {
+    let open = gated.reads().open_attention(asked.agent.as_str())?;
+    Ok(open.iter().any(|item| item.id == asked.id))
+}
+
+/// Keeps `asked`, a new question, and of those that are closed only the last.
+pub(crate) fn keep_new(tx: &LayerTx<'_>, asked: &AskedPage) -> rusqlite::Result<()> {
+    keep(tx, asked)?;
+    let mut closed = 0;
+    for old in kept(ViewReads::new(tx))?.iter().rev() {
+        if is_open(tx, old)? {
+            continue;
+        }
+        closed += 1;
+        if closed > CLOSED_KEPT {
+            forget(tx, &old.id)?;
+        }
+    }
+    Ok(())
+}
 
 /// Each question open about the page whose address is `address` now. It may read the disk, so never
 /// call it on the async threads.
@@ -25,7 +53,10 @@ pub(crate) fn about(
     address: &str,
 ) -> Result<Vec<AskedPage>, TaskReadError> {
     let mut about = Vec::new();
-    for asked in open(ViewReads::new(gated))? {
+    for asked in kept(ViewReads::new(gated))? {
+        if !is_open(gated, &asked)? {
+            continue;
+        }
         let is_it = asked.address == address
             || match below(&asked.address) {
                 Some(path) => here(gated, folders, &path)?.is_some_and(|(_, now)| now == address),
@@ -38,8 +69,8 @@ pub(crate) fn about(
     Ok(about)
 }
 
-/// What `asks` asks now, each with whom its answer went to as `before` has it: only one that asks the
-/// same, word for word, is the same decision.
+/// What `asks` asks now, each with whom its answer went to as `before` has it, and after them what was
+/// answered and isn't there: only one that asks the same, word for word, is the same decision.
 fn carried(asks: &Asks, before: &[AskedDecision]) -> Vec<AskedDecision> {
     let to = |shown: &str| {
         let was = before.iter().find(|was| was.shown == shown);
@@ -50,6 +81,7 @@ fn carried(asks: &Asks, before: &[AskedDecision]) -> Vec<AskedDecision> {
         question: it.question.clone(),
         shown: it.shown.clone(),
         to: to(&it.shown),
+        is_gone: false,
     });
     let wrong = |it: &PageMistake| {
         Some(AskedDecision {
@@ -57,12 +89,21 @@ fn carried(asks: &Asks, before: &[AskedDecision]) -> Vec<AskedDecision> {
             question: it.question.clone().unwrap_or_default(),
             shown: String::new(),
             to: None,
+            is_gone: false,
         })
     };
     let mut now: Vec<_> = right
         .chain(asks.mistakes.iter().filter_map(wrong))
         .collect();
     now.sort_by_key(|it| it.number);
+    let is_gone = |was: &&AskedDecision| {
+        was.to.is_some() && !asks.decisions.iter().any(|it| it.shown == was.shown)
+    };
+    let gone = before.iter().filter(is_gone).cloned();
+    now.extend(gone.map(|was| AskedDecision {
+        is_gone: true,
+        ..was
+    }));
     now
 }
 
@@ -71,8 +112,6 @@ pub(crate) struct Counted {
     pub asked: AskedPage,
     /// Nothing the page asks now is open.
     pub is_answered: bool,
-    /// How many decisions it had that the page has no more.
-    gone: usize,
 }
 
 impl Counted {
@@ -90,11 +129,7 @@ impl Counted {
                 one.to = to.cloned();
             }
         }
-        let is_there = |was: &&AskedDecision| decisions.iter().any(|now| now.shown == was.shown);
-        let gone = asked.decisions.iter().filter(|was| !is_there(was)).count();
-        let is_answered = asks.mistakes.is_empty()
-            && !decisions.is_empty()
-            && decisions.iter().all(|it| it.to.is_some());
+        let is_answered = asks.mistakes.is_empty() && decisions.iter().all(|it| it.to.is_some());
         Self {
             asked: AskedPage {
                 address: address.to_owned(),
@@ -102,40 +137,40 @@ impl Counted {
                 ..asked
             },
             is_answered,
-            gone,
         }
     }
 
+    /// Whether the decision that was shown as `shown` has an answer.
+    pub(crate) fn has_answer(&self, shown: &str) -> bool {
+        let mut decisions = self.asked.decisions.iter();
+        decisions.any(|it| it.shown == shown && it.to.is_some())
+    }
+
     /// Keeps it while something is open, or else closes it as answered. Its agent is told of that
-    /// unless each answer went to it, or `is_told` though: then no message of the human's says so.
-    /// Answers whether it was closed.
-    pub(crate) fn record(self, tx: &LayerTx<'_>, is_told: bool) -> Result<bool, Granting> {
+    /// unless each answer went to it: then the human's message says so.
+    pub(crate) fn record(self, tx: &LayerTx<'_>) -> Result<(), Granting> {
         if !self.is_answered {
-            keep(tx, &self.asked)?;
-            return Ok(false);
+            return Ok(keep(tx, &self.asked)?);
         }
         let AskedPage { id, agent, .. } = &self.asked;
         let closed = tx.close_answered(id)?;
         forget(tx, id)?;
-        let mut others = self.asked.decisions.iter().filter_map(|it| it.to.as_ref());
-        if is_told || others.any(|to| to != agent) {
+        let mut others = self.asked.on_page().filter_map(|it| it.to.as_ref());
+        if others.any(|to| to != agent) {
             let to = Tell {
                 agent: agent.clone(),
                 body: self.closed_mail(tx)?,
             };
             tell(tx, closed, vec![to], None)?;
         }
-        Ok(true)
+        Ok(())
     }
 
     /// To the agent that asked, as all its page asks is answered: whom the answers went to, and not
     /// what they are, as the human sent them to whom they chose.
     fn closed_mail(&self, gated: &Gated<'_>) -> rusqlite::Result<String> {
         let AskedPage {
-            id,
-            agent,
-            address,
-            decisions,
+            id, agent, address, ..
         } = &self.asked;
         let whom = |to: &AgentId| {
             if to == agent {
@@ -143,18 +178,13 @@ impl Counted {
             }
             Ok::<_, rusqlite::Error>(named(to.as_str(), &name_of(gated, Some(to))?))
         };
-        let mut lines = Vec::with_capacity(decisions.len());
-        for it in decisions {
+        let mut lines = Vec::new();
+        for it in self.asked.on_page() {
             let to = it.to.as_ref().map(whom).transpose()?.unwrap_or_default();
             lines.push(format!("{}. {}: {to}", it.number, literal(&it.question)));
         }
-        let gone = match self.gone {
-            0 => String::new(),
-            1 => " 1 decision it had is no longer on the page.".to_owned(),
-            gone => format!(" {gone} decisions it had are no longer on the page."),
-        };
         Ok(format!(
-            "Your question {id} is closed: the human answered every decision on the page {}.{gone} \
+            "Your question {id} is closed: the human answered every decision on the page {}. \
              The answers went to:\n{}\nAsk an agent named there for the answer it got.",
             page(address),
             quote_note(&lines.join("\n"))
@@ -167,24 +197,6 @@ fn page(address: &str) -> String {
     let path = below(address);
     let path = path.as_deref().map(std::path::Path::to_string_lossy);
     literal(path.as_deref().unwrap_or(address))
-}
-
-/// To the agent that asked `asked`, when the human answers it in words of their own: which decisions
-/// have no answer but that; none where each has one.
-pub(crate) fn replied_mail(asked: &AskedPage) -> Option<String> {
-    let open = asked.decisions.iter().filter(|it| it.to.is_none());
-    let open: Vec<_> = open
-        .map(|it| format!("{}. {}", it.number, literal(&it.question)))
-        .collect();
-    (!open.is_empty()).then(|| {
-        format!(
-            "The human answered your question {} in their own words, which closes it. They didn't \
-             answer these decisions on the page {} one by one:\n{}",
-            asked.id,
-            page(&asked.address),
-            quote_note(&open.join("\n"))
-        )
-    })
 }
 
 /// What an agent's question about the page at `address`, which asks `asks`, is kept as: each decision
@@ -234,10 +246,4 @@ pub(crate) fn only_once(
         }
         .into()),
     }
-}
-
-/// The question `id` as it is kept, if it is open and about a page.
-pub(crate) fn question(gated: &Gated<'_>, id: &AttentionId) -> rusqlite::Result<Option<AskedPage>> {
-    let mut open = open(ViewReads::new(gated))?.into_iter();
-    Ok(open.find(|asked| asked.id == *id))
 }

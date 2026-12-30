@@ -1,8 +1,8 @@
 #![no_main]
 
 use bazhen_work::fuzzed::{
-    answered, answering, asked, checked, closing_page, keeping_notes, linking, note_reopening,
-    opening, starting, waiting_for,
+    answered, answering, asked, checked, keeping_notes, linking, note_reopening, opening, starting,
+    waiting_for,
 };
 use bazhen_work::{
     LINK_ADDRESS_MAX_CHARS, LINK_LABELS_MAX, LINK_WORDS_MAX_CHARS, NOTEBOOK_ADDRESS_MAX_CHARS,
@@ -65,10 +65,6 @@ fuzz_target!(|bytes: &[u8]| {
                 assert!(!words.trim().is_empty() && words.chars().count() <= 20_000);
             }
         }
-    }
-    if let Some(asked) = closing_page(bytes) {
-        assert!((1..=200).contains(&asked.idempotency_key.chars().count()));
-        assert!((1..=NOTEBOOK_ADDRESS_MAX_CHARS).contains(&asked.address.chars().count()));
     }
     if let Some((key, folder)) = keeping_notes(bytes) {
         assert!((1..=200).contains(&key.chars().count()));

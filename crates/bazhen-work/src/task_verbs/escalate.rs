@@ -23,7 +23,7 @@ use bazhen_protocol::text::{RECOMMENDED, literal, recommended};
 use serde::Serialize;
 
 use super::{Granting, answer, check_caller, once_in};
-use crate::asked_pages::{asked_of, only_once};
+use crate::asked_pages::{asked_of, keep_new, only_once};
 use crate::attention::{ESCALATION, fell};
 use crate::page_decisions::{Asking, Asks, is_page};
 use crate::store::asked_pages::{self, AskedDecision, AskedPage};
@@ -253,7 +253,7 @@ impl Escalating<'_> {
         let about = self.about(tx, folders, caller)?;
         let attention_id = tx.raise_asked(ESCALATION, caller, &text, asks)?;
         if let Some((address, decisions)) = about {
-            asked_pages::keep(
+            keep_new(
                 tx,
                 &AskedPage {
                     id: attention_id.clone(),

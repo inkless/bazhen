@@ -356,24 +356,14 @@ describe("Answers", () => {
     ]);
   });
 
-  it("closes a question that nothing is left to answer of, and says why where it can't", async () => {
-    const reply = vi.fn<() => unknown>(() => ({ closed: 1 }));
-    reply.mockImplementationOnce(refuse("invalid"));
-    const { draw, sent, onOther } = await drawn({ reply });
+  it("says that nothing is left to answer of a question whose open decisions are gone", async () => {
+    const { draw } = await drawn();
     await draw({ asks: { ...asks, asked: [askedBy(1, "1", "2", "3")] }, hand: null });
     expect(element.textContent).toContain("Nothing is left to answer here.");
     expect(named("Send to")).toBeUndefined();
-    await press("Close the question in Needs you");
-    expect(element.querySelector('[role="alert"]')?.textContent).toBe("Not closed: it is invalid.");
-    await press("Close the question in Needs you");
-    expect(sent().at(-1)).toMatchObject({
-      path: "/v1/notebook-answers/close",
-      body: { address: asks.address },
-    });
-    expect([onOther.mock.calls.length, element.querySelector('[role="alert"]')]).toEqual([1, null]);
   });
 
-  it("has nothing to close while what was sent isn't counted yet", async () => {
+  it("doesn't say so while what was sent isn't counted yet", async () => {
     const { draw } = await drawn({ on: [1] });
     await draw({
       asks: { ...asks, asked: [askedBy(1, "1", "2")] },
@@ -381,7 +371,39 @@ describe("Answers", () => {
     });
     await pick("Nobody");
     await press("Send to");
-    expect([count(), named("Close the question")]).toEqual(["All answered", undefined]);
+    expect([count(), element.textContent.includes("Nothing is left")]).toEqual([
+      "All answered",
+      false,
+    ]);
+  });
+
+  it("keeps in mind what was answered elsewhere once the question about the page is closed", async () => {
+    const { draw } = await drawn({ on: [1] });
+    await draw({
+      asks: { ...asks, asked: [askedBy(1, "1", "2")] },
+      hand: { number: 3, goes: false },
+    });
+    await pick("Nobody");
+    await press("Send to");
+    await draw({ asks });
+    expect([count(), lines()]).toEqual(["All answered", ["Answered", "Answered", "Nobody · sent"]]);
+    await draw({ asks: { ...asks, asked: [askedBy(2)] }, readAt: Date.now() + 1000 });
+    expect(count()).toBe("0 of 3 answered");
+  });
+
+  it("sends the same once more where no reply came, though less is open by then", async () => {
+    const reply = vi.fn<() => unknown>(() => ({ messageId: wireId("msg", 1) }));
+    reply.mockImplementationOnce(() => {
+      throw new Error("cut off");
+    });
+    const { draw, sent } = await drawn({ reply });
+    await pick("After a day");
+    await press("Send to");
+    await draw({ asks: { ...asks, asked: [askedBy(1, "1", "2")] } });
+    await press("Send to");
+    const [first, second] = sent();
+    expect(second).toEqual(first);
+    expect([sent().length, count()]).toEqual([2, "2 of 3 answered"]);
   });
 
   it("names what is wrong with what the page asks", async () => {

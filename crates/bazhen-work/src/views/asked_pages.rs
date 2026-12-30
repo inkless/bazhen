@@ -1,11 +1,11 @@
-//! `work.asked_pages`: the open questions that are about a page of the notebook, for their cards in
-//! the inbox.
+//! `work.asked_pages`: the questions that are about a page of the notebook, for the cards of those
+//! that are open in the inbox.
 
 use bazhen_daemon::layer::{JsonObject, LayerView, ViewError, ViewReads, view_args};
 use bazhen_protocol::ids::AttentionId;
 use serde::{Deserialize, Serialize};
 
-use crate::store::asked_pages::{AskedPage, open};
+use crate::store::asked_pages::{AskedPage, kept};
 
 /// The view of what the pages that agents ask about still ask.
 pub const ASKED_PAGES: &str = "work.asked_pages";
@@ -93,16 +93,15 @@ impl std::fmt::Debug for AskedDecisionRow {
 
 fn row(asked: AskedPage) -> AskedPageRow {
     let count = |of: usize| u64::try_from(of).unwrap_or(u64::MAX);
-    let all = asked.decisions.len();
-    let answered = asked.decisions.iter().filter(|it| it.to.is_some()).count();
+    let all = asked.on_page().count();
+    let answered = asked.on_page().filter(|it| it.to.is_some()).count();
     let decisions = asked
-        .decisions
-        .into_iter()
+        .on_page()
         .filter(|it| all <= ASKED_DECISIONS_SHOWN || it.to.is_none())
         .take(ASKED_DECISIONS_SHOWN)
         .map(|it| AskedDecisionRow {
             number: it.number,
-            question: it.question,
+            question: it.question.clone(),
             is_answered: it.to.is_some(),
         })
         .collect();
@@ -119,12 +118,11 @@ fn asked_pages(
     gated: ViewReads<'_, '_>,
     _: &JsonObject,
 ) -> Result<Option<serde_json::Value>, ViewError> {
-    let mut pages = open(gated)?;
-    pages.truncate(ASKED_PAGES_SHOWN);
+    let pages = kept(gated)?.into_iter().take(ASKED_PAGES_SHOWN);
     let view = AskedPagesView {
         fields: AskedPagesFields {},
         lists: AskedPagesLists {
-            pages: pages.into_iter().map(row).collect(),
+            pages: pages.map(row).collect(),
         },
     };
     Ok(Some(serde_json::to_value(view)?))

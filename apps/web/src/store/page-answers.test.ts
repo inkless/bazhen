@@ -72,6 +72,24 @@ describe("the answers to a page's decisions", () => {
     expect(all(open())).toEqual({ given: {}, sent: { Q: sent } });
   });
 
+  it("are known to be there where they came from elsewhere, and not what they were", () => {
+    const { open } = device();
+    const store = open();
+    store.give("a.html", "R", { shown: "s2", pick: "No" });
+    store.note("a.html", [{ question: "Q", shown: "s1" }]);
+    const sent = { Q: { shown: "s1", pick: null, words: "", to: null, at: null } };
+    expect(all(open())).toEqual({ given: { R: { shown: "s2", pick: "No", words: "" } }, sent });
+  });
+
+  it("are known to be there also where as many other pages as are kept have answers unsent", () => {
+    const store = device().open();
+    for (let n = 0; n < MOST_PAGES; n += 1) {
+      store.give(`${n}.html`, "Q", { shown: "s1", pick: "Yes" });
+    }
+    store.note("a.html", [{ question: "Q", shown: "s1" }]);
+    expect(Object.keys(all(store).sent)).toEqual(["Q"]);
+  });
+
   it("take little room once they are sent, however long they were", () => {
     const store = device().open();
     const words = "😀".repeat(MOST_SENT + 1);

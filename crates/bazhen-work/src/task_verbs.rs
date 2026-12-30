@@ -164,11 +164,7 @@ fn notebook_routes(core: &RouteCore, asking: Asking) -> Routes {
         )
         .both(
             "/notebook-answers",
-            post(crate::page_answers::send).with_state(asking.clone()),
-        )
-        .both(
-            "/notebook-answers/close",
-            post(crate::page_answers::close).with_state(asking),
+            post(crate::page_answers::send).with_state(asking),
         )
 }
 

@@ -153,11 +153,10 @@ pub struct Layer {
     /// as the last agent in it closes, where nothing in it would be lost. At most one layer says so,
     /// or the daemon refuses to start; with none, each stays until it is taken away.
     pub finished: Option<FinishedOf>,
-    /// Run in the write that records the human dismissed or replied to an item of a kind in
-    /// `attention`, or opened one again, but not where the layer closed it itself. Its writes are
-    /// the system's, and it answers the ids of the events it appended, which join the write's.
-    /// Where it fails, what it wrote is undone and said in the daemon's log, and what the human did
-    /// stands. A daemon that runs no agents doesn't run it.
+    /// Run in the write that records the human dismissed an item of a kind in `attention`, or
+    /// opened one again, its writes the system's; answers the ids of the events it appended, which
+    /// join the write's. Where it fails, what it wrote is undone and said in the daemon's log, and
+    /// what the human did stands. A daemon that runs no agents doesn't run it.
     pub on_attention: Option<AttentionHook>,
     /// Run once as the daemon starts, in a write of its own, its writes the system's: after the
     /// agents it finds running are read and before `start`. Where it fails, nothing it wrote is
@@ -253,8 +252,6 @@ pub type AlsoToldOf = fn(&Gated<'_>, &Folders, &str) -> rusqlite::Result<Option<
 pub enum AttentionTurn {
     /// Closed it with no answer.
     Dismissed,
-    /// Closed it with an answer of theirs, which its agent is sent.
-    Replied,
     /// Opened it again, after dismissing it.
     Reopened,
 }
@@ -4975,7 +4972,6 @@ mod tests {
         d.runtime.block_on(async {
             let answer = match turn {
                 AttentionTurn::Dismissed => crate::attention::dismiss(shared, id, body).await,
-                AttentionTurn::Replied => crate::attention::reply(shared, id, None, body).await,
                 AttentionTurn::Reopened => {
                     crate::needs::reopen(shared, id, None, HeaderMap::new(), body).await
                 }

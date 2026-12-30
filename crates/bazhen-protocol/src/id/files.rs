@@ -407,14 +407,6 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/CloseAgentRequest.json"),
     ),
     (
-        "ClosePageRequest.json",
-        include_str!("../../../../packages/protocol/schema/ClosePageRequest.json"),
-    ),
-    (
-        "ClosePageResponse.json",
-        include_str!("../../../../packages/protocol/schema/ClosePageResponse.json"),
-    ),
-    (
         "CloseShellRequest.json",
         include_str!("../../../../packages/protocol/schema/CloseShellRequest.json"),
     ),

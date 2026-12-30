@@ -45,7 +45,6 @@ use crate::callers::{Caller, caller_of};
 use crate::channel::rpc::Rpc;
 use crate::devices::whole;
 use crate::hooks::approvals::{Approvals, Begun, Entry, Responder, ServerHold};
-use crate::layer::{AttentionTurn, OnItems};
 use crate::mail::{Queued, Sending, length, queue_written, refusal};
 use crate::routes::{PathId, Shared, fail, internal};
 
@@ -655,7 +654,6 @@ pub(crate) async fn reply(
         let agents = shared.agents.clone().ok_or(Refusal::Unavailable)?;
         let approvals = Arc::clone(&shared.hooks.approvals);
         let kinds = shared.store.kinds();
-        let on_items = shared.on_items.clone();
         let item = AttentionId::parse(&id);
         let asked = item.and_then(|item| approvals.questions(&item).map(|asked| (item, asked)));
         let (mut reply, answers) = match asked {
@@ -711,8 +709,27 @@ pub(crate) async fn reply(
                             event_ids: vec![event],
                         });
                     }
-                    let hooks = (agents.harnesses(), &on_items);
-                    replied_with(w, hooks, item, &req.body, &mut queued)
+                    let summary = w
+                        .reads()
+                        .attention_summary(&item.id)?
+                        .ok_or_else(|| Refusal::Closed(id.clone()))?;
+                    let (message_id, event_ids) = mail(
+                        w,
+                        agents.harnesses(),
+                        &item,
+                        NewMail {
+                            body: &human_answered(&item.id, &summary, &req.body),
+                            sender: MessageSender::Human,
+                            words: Some(&req.body),
+                            answers: Some(item.id.clone()),
+                        },
+                        AttentionClosedReason::Replied,
+                        &mut queued,
+                    )?;
+                    Ok::<_, Refusal>(ReplyAttentionResponse {
+                        message_id: Some(message_id),
+                        event_ids,
+                    })
                 });
                 match (claimed, &response) {
                     (Some((_, entry)), Ok(_)) => answer_held(entry, reply.take(), result),
@@ -729,39 +746,6 @@ pub(crate) async fn reply(
             .map_err(|err| Refusal::Internal(err.to_string()))?
     };
     respond(replied.await)
-}
-
-/// Queues the human's `words` for the agent of `item`, which closes it, and runs the hook of the
-/// layer that raised it.
-fn replied_with(
-    w: &StoreWriter<'_>,
-    (harnesses, on_items): (&Harnesses, &OnItems),
-    item: AttentionItem,
-    words: &str,
-    queued: &mut Vec<Queued>,
-) -> Result<ReplyAttentionResponse, Refusal> {
-    let summary = (w.reads().attention_summary(&item.id)?)
-        .ok_or_else(|| Refusal::Closed(item.id.to_string()))?;
-    let body = NewMail {
-        body: &human_answered(&item.id, &summary, words),
-        sender: MessageSender::Human,
-        words: Some(words),
-        answers: Some(item.id.clone()),
-    };
-    let replied = AttentionClosedReason::Replied;
-    let (message_id, mut event_ids) = mail(w, harnesses, &item, body, replied, queued)?;
-    if let Some(&closed) = event_ids.last() {
-        let turn = (AttentionTurn::Replied, closed);
-        let item = AttentionItem {
-            open: false,
-            ..item
-        };
-        event_ids.extend(on_items.run(w, harnesses, &item, turn, queued)?);
-    }
-    Ok(ReplyAttentionResponse {
-        message_id: Some(message_id),
-        event_ids,
-    })
 }
 
 /// What a reply's key is kept for: its text, and what it answers each question with, if it says.
@@ -879,7 +863,7 @@ pub(crate) async fn dismiss(
                             open: false,
                             ..item
                         };
-                        let turn = (AttentionTurn::Dismissed, closed);
+                        let turn = (crate::layer::AttentionTurn::Dismissed, closed);
                         let harnesses = agents.harnesses();
                         event_ids.extend(on_items.run(w, harnesses, &item, turn, &mut queued)?);
                     }

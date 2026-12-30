@@ -3,16 +3,9 @@ import { TextArea } from "@bazhen/web-ui/TextArea.tsx";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { AgentLabel } from "../../subjects/agent-name.tsx";
-import { NO_ANSWER, type PageAnswer } from "../../subjects/page-answers.ts";
+import { NO_ANSWER, type PageAnswer, type SentAnswer } from "../../subjects/page-answers.ts";
 import { Choices } from "../needs-you/Choices.tsx";
-import {
-  type AnsweredBy,
-  type Decision,
-  type Said,
-  answerTo,
-  isOutdated,
-  wasSent,
-} from "./answering.ts";
+import { type AnsweredBy, type Decision, answerTo, isOutdated, wasSent } from "./answering.ts";
 
 /** The most characters a message has, which one answer may fill. */
 const MOST_WORDS = 20_000;
@@ -199,7 +192,7 @@ function Answering({ decision, answer, isDisabled, onGive, onDone }: AnsweringPr
 const CLOCK: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
 
 /** What the person said, as this browser keeps it, then whom it went to and when. */
-function Sent({ sent: { pick, words, to, at } }: { sent: Said }) {
+function Sent({ sent: { pick, words, to, at } }: { sent: SentAnswer }) {
   if (to === null || at === null) {
     return <p className="answers-said">Answered. This browser doesn't know what was said.</p>;
   }

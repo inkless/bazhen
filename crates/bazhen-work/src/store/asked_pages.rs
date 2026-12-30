@@ -1,4 +1,5 @@
-//! The questions of agents that are open about a page of the notebook. That one was answered in part is
+//! The questions of agents about a page of the notebook, but those that were answered there or taken
+//! back, and of others that are closed only the last. The core knows which are open. That one was answered in part is
 //! no event of its own: the message that carries the answers is.
 
 use bazhen_daemon::layer::{AttentionId, LayerTx, ViewReads};
@@ -13,7 +14,15 @@ pub(crate) struct AskedPage {
     pub agent: AgentId,
     /// The page's address in the notebook when it was last read.
     pub address: String,
+    /// Those the page has, in its order, and after them the answered ones it had.
     pub decisions: Vec<AskedDecision>,
+}
+
+impl AskedPage {
+    /// The decisions the page has.
+    pub(crate) fn on_page(&self) -> impl Iterator<Item = &AskedDecision> {
+        self.decisions.iter().filter(|it| !it.is_gone)
+    }
 }
 
 /// A decision of a page, as it was when the page was last read.
@@ -26,6 +35,10 @@ pub(crate) struct AskedDecision {
     /// Whom its answer went to; none while it is open.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub to: Option<AgentId>,
+    /// The page has it no more. Its agent may be in the middle of writing the file, so the answer
+    /// counts again once it is back.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_gone: bool,
 }
 
 /// The page's words are its agent's: only how long they are.
@@ -35,6 +48,7 @@ impl std::fmt::Debug for AskedDecision {
             .field("number", &self.number)
             .field("question", &self.question.len())
             .field("to", &self.to)
+            .field("is_gone", &self.is_gone)
             .finish_non_exhaustive()
     }
 }
@@ -49,10 +63,10 @@ impl std::fmt::Debug for AskedPage {
     }
 }
 
-/// Each question that is open, the oldest first.
-pub(crate) fn open(gated: ViewReads<'_, '_>) -> rusqlite::Result<Vec<AskedPage>> {
+/// Each question, open or not, the oldest first.
+pub(crate) fn kept(gated: ViewReads<'_, '_>) -> rusqlite::Result<Vec<AskedPage>> {
     let read = "SELECT attention_id, agent_id, address, decisions FROM asked_pages
-                WHERE NOT dismissed ORDER BY rowid";
+                ORDER BY rowid";
     gated.query_map(read, (), |row| {
         Ok(AskedPage {
             id: id_at(row, 0)?,
@@ -84,19 +98,6 @@ pub(crate) fn keep(tx: &LayerTx<'_>, asked: &AskedPage) -> rusqlite::Result<()> 
             &asked.address,
             &decisions,
         ),
-    )?;
-    Ok(())
-}
-
-/// Leaves the question `id` out of what is open, or puts it back.
-pub(crate) fn set_dismissed(
-    tx: &LayerTx<'_>,
-    id: &AttentionId,
-    dismissed: bool,
-) -> rusqlite::Result<()> {
-    tx.execute(
-        "UPDATE asked_pages SET dismissed = ? WHERE attention_id = ?",
-        (dismissed, id.as_str()),
     )?;
     Ok(())
 }

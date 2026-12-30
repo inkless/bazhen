@@ -11,7 +11,7 @@ use axum::extract::State;
 use axum::response::Response;
 use bazhen_core::task::{Refusal, TaskRefused};
 use bazhen_daemon::files::below;
-use bazhen_daemon::layer::{AttentionId, Caller, Folders, LayerTx, Undelivered, length};
+use bazhen_daemon::layer::{Caller, Folders, LayerTx, Undelivered, length};
 use bazhen_protocol::edge::{EdgeCheck, KEY_RULE, Refused, edge, is_key, message_body};
 use bazhen_protocol::ids::{AgentId, MessageId};
 use bazhen_protocol::text::{MESSAGE_BODY_MAX_CHARS, literal, quote_note};
@@ -89,31 +89,6 @@ pub struct AnswerPageResponse {
     pub message_id: MessageId,
 }
 
-/// `POST /v1/notebook-answers/close`: the human closes each question about a page that asks nothing
-/// any more that is open, though they sent nothing now: what was open was taken from the page.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
-pub struct ClosePageRequest {
-    #[cfg_attr(feature = "schema", schemars(length(min = 1, max = 200)))]
-    pub idempotency_key: String,
-    /// The page's [`bazhen_protocol::folders::FolderFile::address`].
-    #[cfg_attr(
-        feature = "schema",
-        schemars(length(min = 1, max = NOTEBOOK_ADDRESS_MAX_CHARS))
-    )]
-    pub address: String,
-}
-
-/// What `POST /v1/notebook-answers/close` answers.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
-pub struct ClosePageResponse {
-    /// How many questions were closed.
-    pub closed: u32,
-}
-
 /// What the human wrote, by how much of it there is.
 impl std::fmt::Debug for AnswerPageRequest {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -162,19 +137,6 @@ impl EdgeCheck for AnswerPageRequest {
         holds(once, ONCE_RULE)?;
         let open = !self.open.iter().any(|it| answered.contains(it));
         holds(open && self.open.len() <= DECISIONS_MAX, OPEN_RULE)?;
-        Ok(self)
-    }
-}
-
-impl EdgeCheck for ClosePageRequest {
-    fn checked(self) -> Result<Self, Refused> {
-        let holds = |held: bool, rule: &str| held.then_some(()).ok_or(Refused(rule.to_owned()));
-        holds(is_key(&self.idempotency_key), KEY_RULE)?;
-        let length = self.address.chars().count();
-        holds(
-            (1..=NOTEBOOK_ADDRESS_MAX_CHARS).contains(&length),
-            ADDRESS_RULE,
-        )?;
         Ok(self)
     }
 }
@@ -228,49 +190,6 @@ async fn sent(
         .await?
 }
 
-/// `POST /v1/notebook-answers/close`: only from the human, as the questions are theirs to answer.
-pub(crate) async fn close(
-    State(asking): State<Asking>,
-    Extension(caller): Extension<Caller>,
-    body: Bytes,
-) -> Response {
-    answer(closed(asking, &caller, &body).await)
-}
-
-async fn closed(
-    asking: Asking,
-    caller: &Caller,
-    body: &[u8],
-) -> Result<ClosePageResponse, Granting> {
-    if caller.agent().is_some() {
-        return Err(refused(
-            Refusal::Forbidden,
-            "only the human closes a question about a page: take your own back with bazhen inbox \
-             withdraw",
-        ));
-    }
-    let req = edge::<ClosePageRequest>(body).map_err(|refused| Undelivered::invalid(refused.0))?;
-    let page = asks(&asking, &req.address).await?;
-    let folders = asking.core.folders();
-    asking
-        .core
-        .acting_for(caller)
-        .write(move |tx| {
-            let kept = serde_json::to_string(&serde_json::json!({ "close": &req.address }))?;
-            once_in(tx, &req.idempotency_key, &kept, || {
-                let mut closed = 0;
-                if let Some(page) = &page {
-                    for asked in about(tx, &folders, &page.address)? {
-                        let counted = Counted::of(asked, (&page.address, &page.asks), &[], None);
-                        closed += u32::from(counted.record(tx, true)?);
-                    }
-                }
-                Ok(ClosePageResponse { closed })
-            })
-        })
-        .await?
-}
-
 /// A page as it is now.
 struct Page {
     /// Where it is below the notebook.
@@ -303,7 +222,7 @@ async fn asks(asking: &Asking, address: &str) -> Result<Option<Page>, Granting> 
 }
 
 /// Sends `req`'s answers to what `page` asks, if it asks what the human was shown, and counts them for
-/// each question open about it. The one its receiver asked is what the message answers.
+/// each question open about it. The first its receiver asked is what the message answers.
 fn record(
     tx: &LayerTx<'_>,
     folders: &Folders,
@@ -325,20 +244,21 @@ fn record(
     let counted: Vec<_> = (about(tx, folders, address)?.into_iter())
         .map(|asked| Counted::of(asked, (address, asks), &answered, Some(&req.agent_id)))
         .collect();
-    let own = (counted.iter()).find(|it| it.asked.agent == req.agent_id);
-    let its = own.map(|own| (&own.asked.id, own.is_answered));
-    let Said { text, words } = worded(path, asks, req, its).map_err(|unsent| match unsent {
+    let its: Vec<_> = (counted.iter())
+        .filter(|it| it.asked.agent == req.agent_id)
+        .collect();
+    let Said { text, words } = worded(path, asks, req, &its).map_err(|unsent| match unsent {
         Unsent::Changed => refused(Refusal::Conflict, CHANGED),
         Unsent::NoSuchPick => Undelivered::invalid(NO_PICK.to_owned()).into(),
         Unsent::TooLong => Undelivered::invalid(TOO_LONG.to_owned()).into(),
     })?;
     let (to, key) = (&req.agent_id, &req.idempotency_key);
-    let sent = match its {
-        Some((id, _)) => tx.send_answering(id, key, &words, &text)?,
+    let sent = match its.first() {
+        Some(own) => tx.send_answering(&own.asked.id, key, &words, &text)?,
         None => tx.send(to, key, &words, &text)?,
     };
     for one in counted {
-        one.record(tx, false)?;
+        one.record(tx)?;
     }
     Ok(AnswerPageResponse {
         message_id: sent.message_id,
@@ -381,13 +301,13 @@ impl std::fmt::Debug for Said {
 /// `req`'s answers to what the page at `path` asks, in the page's order: each under its question, and
 /// what is still open apart from them. It says whose words are whose: the page's are in quotes, on one
 /// line after a number or beside what was picked, and each line of the human's own but the first is
-/// set in, so neither can pass for the other's. `its` is the receiver's own question about the page,
-/// and whether that is closed by this.
+/// set in, so neither can pass for the other's. `its` are the receiver's own questions about the page,
+/// with this counted: what one of them has an answer to isn't open for it.
 fn worded(
     path: &Path,
     asks: &Asks,
     req: &AnswerPageRequest,
-    its: Option<(&AttentionId, bool)>,
+    its: &[&Counted],
 ) -> Result<Said, Unsent> {
     let find = |shown: &String| {
         let mut decisions = asks.decisions.iter();
@@ -419,18 +339,25 @@ fn worded(
     said.sort_by_key(|(number, ..)| *number);
     let open: Result<Vec<_>, _> = req.open.iter().map(find).collect();
     let mut open = open?;
+    open.retain(|decision| !its.iter().any(|own| own.has_answer(&decision.shown)));
     open.sort_by_key(|decision| decision.number);
     let (answers, words): (Vec<_>, Vec<_>) = (said.into_iter())
         .map(|(_, lines, words)| (lines, words))
         .unzip();
-    let its = its.map_or_else(String::new, |(id, is_closed)| {
-        let stands = if is_closed {
+    let stands = |own: &&Counted| {
+        let stands = if own.is_answered {
             "is closed now"
         } else {
             "stays open for the rest"
         };
-        format!(", for your question {id}, which {stands}")
-    });
+        format!("{}, which {stands}", own.asked.id)
+    };
+    let each: Vec<_> = its.iter().map(stands).collect();
+    let its = match each.len() {
+        0 => String::new(),
+        1 => format!(", for your question {}", each.concat()),
+        _ => format!(", for your questions {}", each.join(", and ")),
+    };
     let mut text = format!(
         "The human answered decisions on the page {}{its}. Each numbered line is the page's question; \
          below it is what the human picked or wrote, each further line of theirs set in:\n{}",

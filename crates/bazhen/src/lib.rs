@@ -242,7 +242,8 @@ data-option, written as for --option:
   <section data-option=\"Left: as in Tasks (recommended)\">...</section>
   <section data-option=\"On top: it leaves the page its width\">...</section>
 If the page has a mistake, nothing is asked and each is named. The answers reach you as messages, some
-at a time or all at once, and the card closes by itself once every decision has one.
+at a time or all at once, and the card closes by itself once every decision has one. If you take the
+last one without an answer off the page, withdraw your question.
 To ask another agent, send it a message, as bazhen agents send --help says. withdraw takes back a
 question of yours that is still open, by the id escalate printed.";
 
