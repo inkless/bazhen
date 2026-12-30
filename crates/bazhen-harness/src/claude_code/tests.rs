@@ -2144,6 +2144,7 @@ fn through_a_launcher() -> LaunchRequest {
         launcher: Some(Launcher {
             name: "gateway".to_owned(),
             command: vec!["wrapper".to_owned(), "claude".to_owned()],
+            connect: None,
             files: "/state/claude-code".to_owned(),
         }),
         ..LaunchRequest::default()

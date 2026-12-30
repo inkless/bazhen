@@ -11,7 +11,8 @@ fn elsewhere() -> LaunchRequest {
         name: Some("fixer".to_owned()),
         launcher: Some(Launcher {
             name: "devbox".to_owned(),
-            command: vec!["devbox".to_owned(), "connect".to_owned()],
+            command: vec!["devbox".to_owned(), "where".to_owned()],
+            connect: Some(vec!["devbox".to_owned(), "up".to_owned()]),
             files: "/files".to_owned(),
         }),
         remote: Some(RemoteWork {
@@ -47,7 +48,8 @@ fn joins_the_server_its_launcher_finds_on_a_new_session_whose_id_is_not_known_ye
     let wanted = Join {
         program: "opencode".to_owned(),
         launcher: "devbox".to_owned(),
-        server: vec!["devbox".to_owned(), "connect".to_owned()],
+        server: vec!["devbox".to_owned(), "where".to_owned()],
+        connects: true,
         on: Some("a".to_owned()),
         session: None,
         folder: Some("/work/app".to_owned()),
@@ -186,7 +188,7 @@ fn answers(code: Option<i32>, stdout: &str, stderr: &str) -> Answers {
 
 pub(super) fn ask() -> Ask {
     Ask {
-        server: vec!["devbox".to_owned(), "connect".to_owned()],
+        server: vec!["devbox".to_owned(), "where".to_owned()],
         search: Some("fix".to_owned()),
         session: None,
         models: true,
@@ -221,7 +223,31 @@ fn looks_through_the_starter_for_no_longer_than_it_may_take() {
         ["/opt/bazhen", "opencode", "look"]
     );
     assert_eq!(serde_json::from_str::<Ask>(asked).unwrap(), ask());
-    assert_eq!(*within, Duration::from_secs(45));
+    assert_eq!(*within, Duration::from_secs(20));
+}
+
+#[test]
+fn opens_the_way_through_the_starter_for_ten_minutes_at_most_and_says_why_it_failed() {
+    let up = ["devbox".to_owned(), "up".to_owned()];
+    let runs = answers(Some(0), "", "starting the box\n");
+    assert_eq!(ready(harness().connect(&up, &runs)), Ok(()));
+    let asked = runs.asked.into_inner().unwrap();
+    let argv = ["/opt/bazhen", "opencode", "connect", r#"["devbox","up"]"#];
+    assert_eq!(
+        asked,
+        [(argv.map(str::to_owned).to_vec(), Duration::from_mins(10))]
+    );
+    let runs = answers(
+        Some(1),
+        "",
+        "starting the box\nits command said: no box\n\n",
+    );
+    assert_eq!(
+        ready(harness().connect(&up, &runs)),
+        Err(LaunchError::Unavailable(
+            "its command said: no box".to_owned()
+        ))
+    );
 }
 
 #[test]

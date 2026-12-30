@@ -308,19 +308,25 @@ const MODELS_THERE = {
 
 /** Answers with one launcher, of another computer, and what is there. */
 const elsewhere =
-  (started: "yes" | "no", sessions: () => unknown = () => SESSIONS_THERE) =>
+  (
+    started: "yes" | "no",
+    sessions: () => unknown = () => SESSIONS_THERE,
+    connection: object = { state: "none" },
+  ) =>
   (path: string) => {
     if (path === "/v1/launchers") {
-      const command = ["devbox-server"];
+      const command = ["devbox-where"];
+      const connect = ["devbox-up"];
       const own = { models: [], model: "maker/big", effort: "high" };
-      const over = { harness: "opencode", command, ...own, remote: true, started };
+      const over = { harness: "opencode", command, connect, ...own, remote: true, started };
       return { launchers: [launcher("devbox", over)], problem: null };
     }
     if (!path.startsWith("/v1/launchers/")) return answer(path);
+    if (path.endsWith("/connect")) return connection;
     return path.includes("/models?") ? MODELS_THERE : sessions();
   };
 
-/** With a launcher of another computer nobody has started: nothing is asked there before Connect. */
+/** With a launcher of another computer nobody has started: nothing is asked there before Look. */
 export const Connect = () => (
   <Pressed selectors={picks(4)}>
     <Opened serve={serveFolders} answer={elsewhere("no")} />
@@ -344,7 +350,7 @@ export const SessionsThere = () => (
 const AWAY = Object.assign(new Error("away"), {
   problem: {
     code: "unavailable",
-    message: "couldn't reach devbox. Its command said: sign in first: devbox-server login",
+    message: "couldn't reach devbox. Its command said: sign in first: devbox-where login",
   },
 });
 
@@ -353,6 +359,44 @@ export const Away = () => (
   <ShownOnce selector=".start-agent-remote .start-agent-problem">
     <Pressed selectors={picks(4)}>
       <Opened serve={serveFolders} answer={elsewhere("yes", () => Promise.reject(AWAY))} />
+    </Pressed>
+  </ShownOnce>
+);
+
+const ASLEEP = Object.assign(new Error("asleep"), {
+  problem: {
+    code: "not_connected",
+    message: "devbox isn't connected. Its command said: the computer is off",
+  },
+});
+
+const asleep = (connection?: object) => elsewhere("yes", () => Promise.reject(ASLEEP), connection);
+
+/** Where there is no way to the other computer, which Connect opens. */
+export const NotConnected = () => (
+  <ShownOnce selector=".connect-launcher">
+    <Pressed selectors={picks(4)}>
+      <Opened serve={serveFolders} answer={asleep()} />
+    </Pressed>
+  </ShownOnce>
+);
+
+/** While the way there is being opened, for as long as that takes. */
+export const Connecting = () => (
+  <ShownOnce selector=".connect-launcher [role=status]">
+    <Pressed selectors={picks(4)}>
+      <Opened serve={serveFolders} answer={asleep({ state: "connecting", forSeconds: 80 })} />
+    </Pressed>
+  </ShownOnce>
+);
+
+const NO_BOX = { state: "failed", why: "Its command said: no computer is free, try again later" };
+
+/** Once the way there couldn't be opened, with why. */
+export const ConnectFailed = () => (
+  <ShownOnce selector=".connect-launcher [role=alert]">
+    <Pressed selectors={`${picks(4)}, .connect-launcher > .button`}>
+      <Opened serve={serveFolders} answer={asleep(NO_BOX)} />
     </Pressed>
   </ShownOnce>
 );

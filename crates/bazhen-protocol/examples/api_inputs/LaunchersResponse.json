@@ -103,7 +103,8 @@
         {
           "name": "devbox",
           "harness": "opencode",
-          "command": ["devbox", "connect"],
+          "command": ["devbox", "where"],
+          "connect": ["devbox", "up"],
           "models": ["maker/big"],
           "remote": true,
           "started": "no",

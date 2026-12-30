@@ -1,4 +1,5 @@
-//! Where a server elsewhere can be reached now, as the launcher's own command says.
+//! The launcher's own commands: the one that says where a server elsewhere can be reached now, and
+//! the one that opens the way there.
 
 use std::collections::VecDeque;
 use std::io::{ErrorKind, Read};
@@ -100,13 +101,53 @@ pub(crate) fn find(
     find_within(server, apart, LATE, tell)
 }
 
+/// What a person is told where a launcher's command failed with these last `words`.
+pub(crate) fn said_by_it(words: &str) -> String {
+    format!("its command said: {words}")
+}
+
+/// Opens the way to a server with `command`, which may start the computer it is on, and waits until
+/// it ends, however long that takes. The way is open once it has ended well: what it printed isn't
+/// read, and what it left behind may hold it open.
+///
+/// # Errors
+///
+/// Why it isn't, for a person: the command's last words, where it had some.
+pub fn connect(command: &[String], tell: &mut dyn FnMut(&str)) -> Result<(), String> {
+    let mut said = |word: Word<'_>| {
+        if let Word::Said(line) = word {
+            tell(line);
+        }
+    };
+    match run(command, false, LATE, &mut said) {
+        Ok(_) => Ok(()),
+        Err(Unfound::Said(words)) => Err(said_by_it(&words)),
+        Err(Unfound::Other(why)) => Err(why),
+    }
+}
+
 fn find_within(
     server: &[String],
     apart: bool,
     late: Duration,
     tell: &mut dyn FnMut(Word<'_>),
 ) -> Result<Found, Unfound> {
-    let (program, words) = server.split_first().ok_or("its command is empty")?;
+    let printed = run(server, apart, late, tell)?;
+    found_in(&whole(&printed)).ok_or_else(|| {
+        "its command did not print one JSON object whose `url` is http://127.0.0.1:<port> or \
+         http://[::1]:<port>"
+            .into()
+    })
+}
+
+/// Runs `command` until it ends, and gives what it printed, or why it failed.
+fn run(
+    command: &[String],
+    apart: bool,
+    late: Duration,
+    tell: &mut dyn FnMut(Word<'_>),
+) -> Result<mpsc::Receiver<Vec<u8>>, Unfound> {
+    let (program, words) = command.split_first().ok_or("its command is empty")?;
     let mut command = Command::new(program);
     command
         .args(words)
@@ -166,15 +207,10 @@ fn find_within(
             LINE_MAX,
         )));
     }
-    let printed = whole(&printed);
     if !ended.success() {
-        return Err(why(ended, &printed));
+        return Err(why(ended, &whole(&printed)));
     }
-    found_in(&printed).ok_or_else(|| {
-        "its command did not print one JSON object whose `url` is http://127.0.0.1:<port> or \
-         http://[::1]:<port>"
-            .into()
-    })
+    Ok(printed)
 }
 
 /// Why a command failed that said nothing to a person: what it `printed` may tell.
@@ -291,6 +327,43 @@ mod tests {
         ] {
             assert_eq!(found_in(refused.as_bytes()), None, "{refused}");
         }
+    }
+
+    /// How a command that opens the way ended, and what it said.
+    fn connected(script: &str) -> (Result<(), String>, Vec<String>) {
+        let command = ["sh", "-c", script].map(str::to_owned);
+        let mut told = Vec::new();
+        let ended = connect(&command, &mut |line| told.push(line.to_owned()));
+        (ended, told)
+    }
+
+    #[test]
+    fn has_the_way_open_once_the_command_that_opens_it_ended_well_whatever_it_printed() {
+        let began = Instant::now();
+        let said = "starting the box".to_owned();
+        assert_eq!(
+            connected("echo starting the box >&2; echo ready; sleep 8 & exit 0"),
+            (Ok(()), vec![said])
+        );
+        assert!(began.elapsed() < Duration::from_secs(5), "it waited");
+    }
+
+    #[test]
+    fn says_why_the_command_that_opens_the_way_failed() {
+        assert_eq!(
+            connected("echo out of boxes >&2; exit 1").0,
+            Err("its command said: out of boxes".to_owned())
+        );
+        assert_eq!(
+            connected("exit 3").0,
+            Err("its command failed and said nothing (exit status: 3)".to_owned())
+        );
+        let none = connect(&["/nowhere/at-all".to_owned()], &mut |_| {});
+        let why = none.unwrap_err();
+        assert!(
+            why.starts_with("its command could not be started: "),
+            "{why}"
+        );
     }
 
     #[test]

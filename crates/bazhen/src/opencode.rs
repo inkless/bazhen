@@ -15,12 +15,14 @@ pub(crate) const OPENCODE_USAGE: &str = "usage:
   bazhen opencode models <program> <lock>
   bazhen opencode join <join>
   bazhen opencode look <ask>
+  bazhen opencode connect <command>
 opencode runs opencode for one agent, in that agent's terminal, on a server of the agent's own that
 ends with it. Bazhen starts it for each opencode agent, with <plan>, a JSON object, saying which
 session and what it may do unasked. models prints the models that <program> offers, one a line, asked
 of a server it starts under the lock at <lock> and ends. join shows a session on a server elsewhere,
 which the command in <join>, a JSON object, finds; look prints, as one JSON object, the sessions,
-repositories and models there that <ask>, a JSON object, asks for.";
+repositories and models there that <ask>, a JSON object, asks for. connect opens the way to one with
+<command>, a JSON list of its words, and ends once it is open.";
 
 /// The word that asks for the models in place of an agent.
 const MODELS: &str = "models";
@@ -31,11 +33,14 @@ const JOIN: &str = "join";
 /// The word that asks what is on one.
 const LOOK: &str = "look";
 
+/// The word that opens the way to one.
+const CONNECT: &str = "connect";
+
 /// The most words `p` may hold.
 pub(crate) fn most_words(p: &Parsed) -> usize {
     match p.word(1) {
         Some(MODELS) => 4,
-        Some(JOIN | LOOK) => 3,
+        Some(JOIN | LOOK | CONNECT) => 3,
         _ => 2,
     }
 }
@@ -50,6 +55,7 @@ pub(crate) fn start(p: &Parsed, out: &mut Out) -> Exit {
         Some(MODELS) => return models(p, out),
         Some(JOIN) => return join(p, out),
         Some(LOOK) => return look(p, out),
+        Some(CONNECT) => return connect(p, out),
         _ => {}
     }
     let plan = p.word(1).map(serde_json::from_str::<Plan>);
@@ -112,6 +118,21 @@ fn look(p: &Parsed, out: &mut Out) -> Exit {
             } else {
                 Exit::Failed
             }
+        }
+    }
+}
+
+/// Opens the way to a server elsewhere. Why it can't be opened is the last line on stderr.
+fn connect(p: &Parsed, out: &mut Out) -> Exit {
+    let Some(Ok(command)) = p.word(2).map(serde_json::from_str::<Vec<String>>) else {
+        out.err(&format!("connect needs a command\n{OPENCODE_USAGE}"));
+        return Exit::Usage;
+    };
+    match bazhen_opencode::connect(&command, &mut |line| out.err(line)) {
+        Ok(()) => Exit::Done,
+        Err(why) => {
+            out.err(&why);
+            Exit::Failed
         }
     }
 }

@@ -1237,6 +1237,16 @@ pub struct ListedLauncher {
     pub harness: Option<HarnessId>,
     /// Its program and that one's first arguments; none when its entry can't be read.
     pub command: Vec<String>,
+    /// For one whose sessions are on another computer, the command that opens the way there, which
+    /// may start that computer. It runs only where a person asks for it, by
+    /// `POST /v1/launchers/:name/connect`. Absent where the entry names none.
+    #[serde(
+        default,
+        deserialize_with = "crate::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "Vec<String>"))]
+    pub connect: Option<Vec<String>>,
     /// The models `config.toml` offers for it, which `GET /v1/harnesses/:harness/models` doesn't
     /// know of.
     pub models: Vec<ModelName>,
@@ -1262,7 +1272,7 @@ pub struct ListedLauncher {
     pub remote: bool,
     /// Whether a person has started it as it is now.
     pub started: LauncherStarted,
-    /// Of its name, harness and command: a person's start through it carries it back. Null when
+    /// Of its name, harness and commands: a person's start through it carries it back. Null when
     /// its entry can't be read.
     #[serde(deserialize_with = "Option::deserialize")]
     #[cfg_attr(
@@ -1279,13 +1289,14 @@ pub struct ListedLauncher {
     pub problem: Option<String>,
 }
 
-/// Its command is the user's: it shows only how many words it has.
+/// Its commands are the user's: it shows only how many words they have.
 impl std::fmt::Debug for ListedLauncher {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("ListedLauncher")
             .field("name", &self.name)
             .field("harness", &self.harness)
             .field("command", &self.command.len())
+            .field("connect", &self.connect.as_ref().map(Vec::len))
             .field("models", &self.models)
             .field("model", &self.model)
             .field("effort", &self.effort)
@@ -1396,6 +1407,67 @@ pub struct RemoteSessionsResponse {
     pub sessions: Vec<RemoteSession>,
     /// The repositories those sessions are in, that of the newest first.
     pub repositories: Vec<String>,
+}
+
+/// `POST /v1/launchers/:name/connect`, a person's alone: opens the way to the computer of a `remote`
+/// launcher with its `connect`, or joins one who does so already. `digest` is the launcher's as the
+/// person was shown it. Answered at once with a [`LauncherConnection`], as it may take minutes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "ConnectLauncherRequest")]
+pub struct ConnectLauncherRequest {
+    #[cfg_attr(feature = "schema", schemars(regex(pattern = "^[0-9a-f]{64}$")))]
+    pub digest: String,
+}
+
+/// How far a launcher's `connect` is, as it was last asked for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub enum ConnectState {
+    /// Nobody has asked for it as the launcher is now since the daemon started.
+    None,
+    Connecting,
+    /// It ended well, whatever became of the way since.
+    Connected,
+    Failed,
+}
+
+/// `GET /v1/launchers/:name/connect`, a person's alone.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "LauncherConnection", rename_all = "camelCase")]
+pub struct LauncherConnection {
+    pub state: ConnectState,
+    /// For how many seconds it has been connecting.
+    #[serde(
+        default,
+        deserialize_with = "crate::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "u64"))]
+    pub for_seconds: Option<u64>,
+    /// Why it failed, for a person.
+    #[serde(
+        default,
+        deserialize_with = "crate::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "String"))]
+    pub why: Option<String>,
+}
+
+impl LauncherConnection {
+    /// How long it has been connecting, as a person reads it.
+    #[must_use]
+    pub fn lasting(&self) -> String {
+        let seconds = self.for_seconds.unwrap_or_default();
+        match (seconds / 60, seconds % 60) {
+            (0, s) => format!("{s} s"),
+            (min, 0) => format!("{min} min"),
+            (min, s) => format!("{min} min {s} s"),
+        }
+    }
 }
 
 /// `POST /v1/agents/:id/close`.
@@ -1569,6 +1641,8 @@ crate::object::objects!(
     LaunchersResponse,
     RemoteSession,
     RemoteSessionsResponse,
+    ConnectLauncherRequest,
+    LauncherConnection,
     CloseAgentRequest,
     RespawnAgentRequest,
     RestartAgentRequest,
@@ -1580,6 +1654,19 @@ crate::object::objects!(
 mod tests {
     use super::*;
     use crate::wire::from_slice;
+
+    #[test]
+    fn says_how_long_it_has_been_connecting_in_minutes_and_seconds() {
+        let said = [0, 59, 60, 80, 600].map(|seconds| {
+            LauncherConnection {
+                state: ConnectState::Connecting,
+                for_seconds: Some(seconds),
+                why: None,
+            }
+            .lasting()
+        });
+        assert_eq!(said, ["0 s", "59 s", "1 min", "1 min 20 s", "10 min"]);
+    }
 
     #[test]
     fn counts_what_runs_in_the_background_apart_from_the_jobs_and_names_its_kind_where_all_are_one()

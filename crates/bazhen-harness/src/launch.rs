@@ -55,6 +55,9 @@ pub struct Launcher {
     pub name: String,
     /// The program and its first arguments.
     pub command: Vec<String>,
+    /// For a server elsewhere, the command that opens the way there, where one is needed. Nothing
+    /// but [`crate::Harness::connect`] runs it.
+    pub connect: Option<Vec<String>>,
     /// The folder holding what [`crate::Harness::launcher_files`] names.
     pub files: String,
 }
@@ -77,12 +80,13 @@ impl std::fmt::Debug for LauncherFile {
     }
 }
 
-/// Its command is the user's: it shows only how many words it has.
+/// Its commands are the user's: it shows only how many words they have.
 impl std::fmt::Debug for Launcher {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Launcher")
             .field("name", &self.name)
             .field("command", &self.command.len())
+            .field("connect", &self.connect.as_ref().map(Vec::len))
             .field("files", &self.files)
             .finish()
     }
@@ -287,6 +291,7 @@ mod tests {
         let launcher = Launcher {
             name: "gateway".to_owned(),
             command: vec!["wrapper".to_owned(), "--key=s3cret".to_owned()],
+            connect: Some(vec!["--key=s3cret".to_owned()]),
             files: "/state/files".to_owned(),
         };
         hides_the_secret(&launcher, &["command: 2", "/state/files"]);

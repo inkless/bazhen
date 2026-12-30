@@ -13,6 +13,7 @@ mod app_env;
 mod args;
 pub mod attach;
 mod call;
+mod connect;
 mod daemon_verbs;
 mod doctor;
 mod events;
@@ -98,6 +99,7 @@ pub(crate) const AGENTS_USAGE: &str = "usage:
   bazhen agents launch claude-code|codex|opencode|<launcher> [--dir <dir>] [--name <name>] [--project <project>] [--as <preset>] [--compact-window <tokens>] [--model <model>] [--effort <effort>] [--permission-mode <mode>] [--session <id>] [--json]
   bazhen agents sessions claude-code|codex [--dir <dir>] [--json]
   bazhen agents sessions <launcher> [--search <words>] [--json]
+  bazhen agents connect <launcher> [--json]
   bazhen agents close <agent> [--confirm-busy] [--force] [--json]
   bazhen agents respawn <agent> [--json]
   bazhen agents restart <agent> [--confirm-busy] [--json]
@@ -142,6 +144,9 @@ one, in the folder there that --dir names, else in the one repository they are i
 with one of them, itself and not a copy, on its own model. The settings there say what the agent may
 do. It is in its starter's project, or for a person in none unless --project names one. It takes no
 message, task or --as yet. Of agents, only one in auto may list or start such sessions.
+connect opens the way to that computer, with the command config.toml gives for it, and waits until it
+is open or that failed. It may start the computer, which can take minutes, so only a person runs it,
+and nothing else does: a list or a launch says that it isn't connected.
 close --confirm-busy ends what runs in the agent's shells; --force records closed an agent whose
 terminal's server can't be shown gone, though it may still run. It exits 5 if the agent stays
 closing, which Bazhen then finishes by itself. An agent may close any agent, with neither option.
@@ -480,7 +485,10 @@ fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
         ("agents", Some("whoami" | "rename" | "notes" | "send")) => (Fleet(AGENTS_USAGE), 1),
         (
             "agents",
-            Some("launch" | "sessions" | "close" | "respawn" | "restart" | "relaunch" | "signal"),
+            Some(
+                "launch" | "sessions" | "connect" | "close" | "respawn" | "restart" | "relaunch"
+                | "signal",
+            ),
         ) => (Lifecycle, 1),
         ("agents", Some("wait")) => (Wait(waits::Noun::Agent), 1),
         (

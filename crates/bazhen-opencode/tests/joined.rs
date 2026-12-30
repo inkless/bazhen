@@ -52,6 +52,11 @@ struct Held {
     closes: bool,
     /// Whether a session it makes is lost at once, as one made on another server is.
     forgets: bool,
+    /// The server that has this one's port once it was next asked for `ses_one`: what it says of the
+    /// session is true, and too old. What it was connected to stays open, as if no end of it was seen.
+    yields_to: Option<Server>,
+    /// The server that has its port now.
+    yielded: Option<Server>,
 }
 
 /// A server that others use too.
@@ -77,8 +82,8 @@ impl Server {
                     continue;
                 }
                 held.links.extend(stream.try_clone());
+                let serving = held.yielded.clone().unwrap_or_else(|| serving.clone());
                 drop(held);
-                let serving = serving.clone();
                 thread::spawn(move || {
                     let _ = serving.serve(&stream);
                     let _ = stream.shutdown(Shutdown::Both);
@@ -164,6 +169,12 @@ impl Server {
                 return self.events(stream);
             }
             let (status, said) = self.answer(method, path, &body)?;
+            if path == "/api/session/ses_one" {
+                let mut held = self.held();
+                if let Some(next) = held.yields_to.take() {
+                    held.yielded = Some(next);
+                }
+            }
             let said = said.to_string();
             let length = said.len();
             let mut to = stream;
@@ -303,8 +314,17 @@ impl Scene {
 
     /// Has the command lead to `server`, on the box of that name.
     fn leads_to(&self, server: &Server, on: Option<&str>) -> Res<()> {
+        self.says("found", server, on)
+    }
+
+    /// Has it lead there once it was asked once more.
+    fn next_leads_to(&self, server: &Server, on: Option<&str>) -> Res<()> {
+        self.says("next", server, on)
+    }
+
+    fn says(&self, file: &str, server: &Server, on: Option<&str>) -> Res<()> {
         let found = json!({ "url": format!("http://{}", server.at), "port": 1, "box": on });
-        self.write("found", &format!("{found:#}\n"))
+        self.write(file, &format!("{found:#}\n"))
     }
 
     fn server(&self) -> Vec<String> {
@@ -322,6 +342,7 @@ impl Scene {
             program: self.0.join("opencode").display().to_string(),
             launcher: "devbox".to_owned(),
             server: self.server(),
+            connects: false,
             on: None,
             session: session.map(str::to_owned),
             folder: session.is_none().then(|| "/work/app".to_owned()),
@@ -543,43 +564,146 @@ fn leaves_the_screen_its_connections_while_the_server_can_not_say_what_goes_on()
         told(json!(now))?;
     }
 
-    // What can't be told to be the right server for now gets no request, and is asked again.
+    // What can't be told to be the right server for now has nothing changed, and is asked again.
     server.held().breaks = Some("/ses_one");
-    let info = "GET /api/asked/by-the-screen";
-    assert_eq!(ask(&door, Some(&password), info, "")?, "");
+    let change = "POST /api/asked/by-the-screen";
+    assert_eq!(ask(&door, Some(&password), change, "")?, "");
     assert!(
         own.is_open()?,
         "a request that wasn't passed on cut the rest"
     );
     server.held().breaks = None;
-    assert_ne!(ask(&door, Some(&password), info, "")?, "");
+    assert_ne!(ask(&door, Some(&password), change, "")?, "");
     let away = |state: &Value| state["away"].is_string() && state["away"] != "connecting";
     assert!(!scene.states().iter().any(away), "{:?}", scene.states());
     Ok(())
 }
 
+/// Waits until what `server` was asked as the agent's state was first read is over: from there on,
+/// until an event comes, only the door asks for `ses_one`.
+fn is_quiet(server: &Server) -> Res<()> {
+    let read = |asked: &&String| asked.starts_with("GET /api/session/active ");
+    wait_for("second read", || {
+        server.asked().iter().filter(read).count() == 2
+    })
+}
+
 #[test]
-fn says_that_connections_are_closed_before_a_session_is_made_or_a_screen_shown() -> Res<()> {
+fn joins_a_server_whose_every_connection_is_closed_after_one_answer() -> Res<()> {
     let (scene, server) = (Scene::new("closes")?, Server::start()?);
     server.holds("ses_one", None);
     server.held().closes = true;
     scene.leads_to(&server, None)?;
-    let why = "closes each connection after one answer";
-    let known = scene.open(scene.plan(Some("ses_one")))?;
-    wait_for("words or a screen", || {
-        known.said().contains(why) || !scene.read("shown").is_empty()
-    })?;
-    assert_eq!(scene.read("shown"), "");
-    scene.is_away(why)?;
-    let new = scene.open(scene.plan(None))?;
-    for screen in [&known, &new] {
-        wait_for("words", || screen.said().contains(why))?;
+    let _screen = scene.open(scene.plan(Some("ses_one")))?;
+    let [door, _, password] = scene.shown()?;
+    scene.is_there()?;
+    let prompt = "POST /api/session/ses_one/prompt";
+    let answer = ask(&door, Some(&password), prompt, "{}")?;
+    assert!(answer.starts_with("HTTP/1.1 200 "), "{answer}");
+    let asked = server.asked();
+    assert!(asked.iter().any(|it| it.starts_with(prompt)), "{asked:?}");
+    server.works(&["ses_one"]);
+    wait_for("work told", || scene.last()["active"] == json!(["ses_one"]))
+}
+
+/// What `server` was asked, without what comes after the path.
+fn asked_of(server: &Server) -> Vec<String> {
+    let asked = server.asked().into_iter();
+    asked.map(|it| it.replace(" HTTP/1.1", "")).collect()
+}
+
+/// A session on box `a`, seen to be there, with the door to it and its password. The other box, which
+/// hasn't got that session, is where the launcher's command leads by now.
+fn with_another_box(name: &str) -> Res<(Scene, Screen, [Server; 2], [String; 2])> {
+    let (scene, right, other) = (Scene::new(name)?, Server::start()?, Server::start()?);
+    right.holds("ses_one", None);
+    right.held().closes = true;
+    scene.leads_to(&right, Some("a"))?;
+    let screen = scene.open(scene.plan(Some("ses_one")))?;
+    let [door, _, password] = scene.shown()?;
+    scene.is_there()?;
+    is_quiet(&right)?;
+    scene.leads_to(&other, Some("b"))?;
+    Ok((scene, screen, [right, other], [door, password]))
+}
+
+#[test]
+fn has_nothing_done_on_another_box_that_took_the_port_with_no_end_of_the_old_one_seen() -> Res<()> {
+    let (scene, _screen, [right, other], [door, password]) = with_another_box("took")?;
+    right.held().yielded = Some(other.clone());
+    let ask = |first: &str| ask(&door, Some(&password), first, "{}");
+    let words = "POST /api/session/ses_one/prompt";
+    let answer = ask(words)?;
+    assert!(answer.starts_with("HTTP/1.1 404 "), "{answer}");
+    assert_eq!(ask("PUT /api/credential")?, "");
+    assert_eq!(asked_of(&other), [words, "GET /api/session/ses_one"]);
+    scene.is_away("another box")
+}
+
+#[test]
+fn has_a_session_made_on_the_right_box_though_another_takes_the_port_after_the_question() -> Res<()>
+{
+    let (scene, _screen, [right, other], [door, password]) = with_another_box("made")?;
+    right.held().yields_to = Some(other.clone());
+    let ask = |first: &str, body: &str| ask(&door, Some(&password), first, body);
+    let made = ask("POST /api/session", r#"{"id":"ses_new"}"#)?;
+    assert!(made.starts_with("HTTP/1.1 200 "), "{made}");
+    assert!(right.held().yielded.is_some(), "the port never went over");
+    assert_eq!(asked_of(&other), [""; 0]);
+    assert_eq!(ask("POST /api/session/ses_new/prompt", "{}")?, "");
+    assert_eq!(asked_of(&other), ["GET /api/session/ses_one"]);
+    scene.is_away("another box")
+}
+
+#[test]
+fn takes_no_session_for_the_right_boxs_that_the_screen_picked_from_another_boxs_list() -> Res<()> {
+    let (scene, _screen, [right, other], [door, password]) = with_another_box("picked")?;
+    other.holds("ses_theirs", None);
+    let ask = |first: &str| ask(&door, Some(&password), first, "{}");
+    right.held().yielded = Some(other.clone());
+    let list = ask("GET /api/session")?;
+    assert!(list.contains("ses_theirs"), "{list}");
+    // The right box is behind the port as it is picked, and has none of that name.
+    right.held().yielded = None;
+    let picked = ask("GET /api/session/ses_theirs")?;
+    assert!(picked.starts_with("HTTP/1.1 404 "), "{picked}");
+    right.held().yielded = Some(other.clone());
+    assert_eq!(ask("POST /api/session/ses_theirs/prompt")?, "");
+    let asked = ["GET /api/session", "GET /api/session/ses_one"];
+    assert_eq!(asked_of(&other), asked);
+    scene.is_away("another box")
+}
+
+#[test]
+fn asks_once_about_a_session_the_screen_makes_and_not_at_all_about_its_own() -> Res<()> {
+    let (_scene, _screen, [right, _], [door, password]) = with_another_box("once")?;
+    let before = right.asked().len();
+    for first in [
+        "POST /api/session/ses_one/prompt",
+        "GET /api/model",
+        "POST /api/session",
+        "GET /api/session/ses_new",
+        "POST /api/session/ses_new/prompt",
+    ] {
+        let answer = ask(&door, Some(&password), first, r#"{"id":"ses_new"}"#)?;
+        assert!(answer.starts_with("HTTP/1.1 200 "), "{first}: {answer}");
     }
-    assert_eq!(scene.read("shown"), "");
-    assert!(server.asked().iter().all(|asked| asked.starts_with("GET ")));
-    // It goes on once they stay open.
-    server.held().closes = false;
-    scene.shown()?;
+    let asked = asked_of(&right).split_off(before);
+    let question = "GET /api/session/ses_one";
+    assert_eq!(
+        asked,
+        [
+            "POST /api/session/ses_one/prompt",
+            "GET /api/model",
+            question,
+            "POST /api/session",
+            question,
+            // Whether it has that one too, and then what the screen asked.
+            "GET /api/session/ses_new",
+            "GET /api/session/ses_new",
+            "POST /api/session/ses_new/prompt",
+        ]
+    );
     Ok(())
 }
 
@@ -597,8 +721,10 @@ fn answers_the_screens_first_question_though_the_server_is_slow_to() -> Res<()> 
     assert!(answer.starts_with("HTTP/1.1 200 "), "{answer}");
     assert!(answer.ends_with(r#"{"version":"2.6.6"}"#), "{answer}");
     // It asks for its events once it is there. From then on that is for the server to say.
-    assert_eq!(ask(&door, Some(&password), "GET /api/event", "")?, "");
-    assert_eq!(ask(&door, Some(&password), info, "")?, "");
+    let _events = Own::open(&door, &password)?;
+    server.held().version = Some("2.7.0");
+    let answer = ask(&door, Some(&password), info, "")?;
+    assert!(answer.ends_with(r#"{"version":"2.7.0"}"#), "{answer}");
     Ok(())
 }
 
@@ -874,12 +1000,8 @@ fn passes_no_words_on_to_a_server_without_the_session_and_looks_for_the_right_on
     let _screen = scene.open(scene.plan(Some("ses_one")))?;
     let [door, _, password] = scene.shown()?;
     scene.is_there()?;
-    // Once more a moment after the events began, and then no more until one comes: from there on only
-    // the door can find out that another server answers at the same address.
-    let read = |asked: &String| asked.starts_with("GET /api/session/active ");
-    wait_for("second read", || {
-        server.asked().iter().filter(|asked| read(asked)).count() == 2
-    })?;
+    // Only the door can find out that another server answers at the same address.
+    is_quiet(&server)?;
     let sessions = std::mem::take(&mut server.held().sessions);
     let answer = ask(
         &door,
@@ -892,6 +1014,28 @@ fn passes_no_words_on_to_a_server_without_the_session_and_looks_for_the_right_on
     assert_eq!(server.held().sessions.len(), 0);
     server.held().sessions = sessions;
     scene.is_there()?;
+    Ok(())
+}
+
+/// Another box may take the port between what the command says and the look for the session.
+#[test]
+fn takes_no_box_that_came_in_between_for_one_its_session_was_deleted_on() -> Res<()> {
+    let (scene, right, other) = (Scene::new("between")?, Server::start()?, Server::start()?);
+    right.holds("ses_one", None);
+    scene.leads_to(&other, Some("a"))?;
+    scene.next_leads_to(&other, Some("b"))?;
+    let screen = scene.open(Join {
+        on: Some("a".to_owned()),
+        ..scene.plan(Some("ses_one"))
+    })?;
+    wait_for("end of the look", || {
+        ["Trying again", "ended: "]
+            .iter()
+            .any(|end| screen.said().contains(end))
+    })?;
+    assert!(screen.said().contains("another box"), "{}", screen.said());
+    scene.leads_to(&right, Some("a"))?;
+    assert_eq!(scene.shown()?[1], "ses_one");
     Ok(())
 }
 
@@ -1013,6 +1157,24 @@ fn opens_two_at_once_whether_the_command_lets_them_join_or_refuses_the_second() 
             "{said}"
         );
     }
+    Ok(())
+}
+
+/// The starter never opens the way itself: that may start a computer, which is a person's to say.
+#[test]
+fn says_once_how_a_person_opens_the_way_where_the_launcher_has_a_command_for_it() -> Res<()> {
+    let how = "bazhen agents connect devbox";
+    let mut counted = Vec::new();
+    for connects in [true, false] {
+        let scene = Scene::new(&format!("connects-{connects}"))?;
+        let screen = scene.open(Join {
+            connects,
+            ..scene.plan(Some("ses_one"))
+        })?;
+        wait_for("second try", || screen.said().contains("again in 2 s"))?;
+        counted.push(screen.said().matches(how).count());
+    }
+    assert_eq!(counted, [1, 0]);
     Ok(())
 }
 

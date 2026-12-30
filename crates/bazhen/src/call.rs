@@ -87,9 +87,17 @@ impl std::fmt::Debug for Rejection {
 impl Rejection {
     /// Whether the daemon refused the call as `busy`: a close that would end what runs.
     pub(crate) fn busy(&self) -> bool {
-        self.status == 409
-            && bazhen_json::from_slice(self.body.as_bytes())
-                .is_ok_and(|b| b.get("error").and_then(serde_json::Value::as_str) == Some("busy"))
+        self.status == 409 && self.is("busy")
+    }
+
+    /// Whether it did as a launcher's computer isn't connected.
+    pub(crate) fn not_connected(&self) -> bool {
+        self.is("not_connected")
+    }
+
+    fn is(&self, error: &str) -> bool {
+        bazhen_json::from_slice(self.body.as_bytes())
+            .is_ok_and(|b| b.get("error").and_then(serde_json::Value::as_str) == Some(error))
     }
 }
 

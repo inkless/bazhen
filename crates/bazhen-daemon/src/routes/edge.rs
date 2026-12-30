@@ -60,6 +60,11 @@ const ROUTES: &[(&str, &str, bool)] = &[
     ("RenameShellRequest", "/v1/shells/term_1/rename", false),
     ("RemoveWorktreeRequest", "/v1/worktrees/LK-1/remove", false),
     ("UnlinkShellRequest", "/v1/shells/term_1/unlink", false),
+    (
+        "ConnectLauncherRequest",
+        "/v1/launchers/devbox/connect",
+        false,
+    ),
     ("LaunchAgentRequest", "/v1/agents", false),
     ("DefaultAgentNameRequest", "/v1/agents/default-name", false),
     ("RenameAgentRequest", "/v1/agents/agent_1/rename", false),

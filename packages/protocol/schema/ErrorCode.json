@@ -21,7 +21,8 @@
     "pairing_failed",
     "rate_limited",
     "terminal_limit",
-    "launcher_changed"
+    "launcher_changed",
+    "not_connected"
   ],
   "type": "string"
 }

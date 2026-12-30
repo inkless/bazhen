@@ -123,13 +123,15 @@ interface StartEvents extends Pick<Starting, "onStarted"> {
   readonly onGone: () => void;
   /** The launch is refused as its launcher isn't as the person was shown it. */
   readonly onLauncherChanged: () => void;
+  /** There is no way to the other computer now. */
+  readonly onNotConnected: () => void;
 }
 
 /**
  * Asks for the launch, one at a time, at the room the page last had for a terminal, and opens the
  * new agent's page.
  */
-function useStart({ onStarted, onGone, onLauncherChanged }: StartEvents) {
+function useStart({ onStarted, onGone, onLauncherChanged, onNotConnected }: StartEvents) {
   const actions = useLaunchActions();
   const lastRoom = useLastRoom();
   const { show } = useToast();
@@ -159,6 +161,7 @@ function useStart({ onStarted, onGone, onLauncherChanged }: StartEvents) {
         const { code } = refusalOf(error);
         if (code === "not_found" && launch.session !== undefined) onGone();
         if (code === "launcher_changed") onLauncherChanged();
+        if (code === "not_connected") onNotConnected();
         setPending(false);
       },
     );
@@ -282,6 +285,7 @@ function StartForm({
   const [pickedStart, setPickedStart] = useState(CLAUDE_CODE);
   const startWith = currentOf(pickedStart, launchers);
   const { harness, launcher } = startWith;
+  const remote = useRemoteChoice(startWith, isOpen);
   const [pickedMode, setPickedMode] = useState<PermissionMode | null>(null);
   /** The mode picked where the harness offers it, and none where it doesn't. */
   const mode = pickedMode !== null && modeName(harness, pickedMode) ? pickedMode : null;
@@ -301,6 +305,7 @@ function StartForm({
       setGone((times) => times + 1);
     },
     onLauncherChanged: readLaunchersAgain,
+    onNotConnected: () => remote?.askAgain(),
   });
   /** Whether the person is done with Directory for now, so what is wrong with it can be said. */
   const [leftDirectory, setLeftDirectory] = useState(false);
@@ -323,7 +328,6 @@ function StartForm({
   const [hasRead, setHasRead] = useState(false);
   const { preset } = presetChoice;
   const isUsable = startWith.problem === null;
-  const remote = useRemoteChoice(startWith, isOpen);
   const isReady = remote === null ? folder !== "" && isUsable : remote.launch !== null;
   const canStart = !isUnchosen && isReady;
   const cwd = remote === null ? folder : HOME;

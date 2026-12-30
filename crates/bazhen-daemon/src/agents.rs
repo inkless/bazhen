@@ -2,6 +2,7 @@
 //! mints every id and records the launch before anything starts (foundation-design §8.1), and the
 //! request's key makes a retry answer as the first did instead of launching twice (§5.1).
 
+mod connects;
 pub(crate) mod elsewhere;
 pub(crate) mod lifecycle;
 pub(crate) mod prompts;
@@ -119,6 +120,9 @@ pub(crate) enum AgentError {
     /// The daemon can't do it as it runs now, or the environment couldn't just now.
     #[error("{0}")]
     Unavailable(String),
+    /// The computer of a launcher isn't connected, or is being connected now.
+    #[error("{0}")]
+    NotConnected(String),
     /// The calling agent may not ask it.
     #[error("{0}")]
     Forbidden(String),
@@ -621,8 +625,14 @@ fn check_launcher_shown(
     if read {
         return Ok(());
     }
+    let connects = through
+        .connect
+        .as_ref()
+        .map_or_else(String::new, |connect| {
+            format!(", and `{}` to connect", typed(connect))
+        });
     Err(AgentError::LauncherChanged(format!(
-        "nothing was started: the launcher {} runs `{}` now, which isn't what you were shown. \
+        "nothing was started: the launcher {} runs `{}` now{connects}, which isn't what you were shown. \
          Start it again if that should run",
         through.name,
         typed(&through.command)
@@ -633,6 +643,8 @@ fn check_launcher_shown(
 struct Through {
     name: LauncherName,
     command: Vec<String>,
+    /// What opens the way to its computer, once a person says so.
+    connect: Option<Vec<String>>,
     digest: String,
     /// The digest the start was asked with: what a person asking was shown.
     shown: Option<String>,
@@ -643,6 +655,7 @@ impl Through {
         Self {
             name: found.name.clone(),
             command: found.launcher.command.clone(),
+            connect: found.launcher.connect.clone(),
             digest: found.digest.clone(),
             shown: shown.map(str::to_owned),
         }
@@ -778,6 +791,8 @@ pub(crate) struct Agents {
     channels: OnceLock<Channels>,
     /// The agents being started in a worktree.
     preparing: std::sync::Mutex<HashMap<AgentId, Preparing>>,
+    /// The ways to other computers that people had opened.
+    connects: connects::Connects,
 }
 
 impl Agents {
@@ -789,6 +804,7 @@ impl Agents {
             unreconciled: std::sync::Mutex::default(),
             channels: OnceLock::new(),
             preparing: std::sync::Mutex::default(),
+            connects: connects::Connects::default(),
         }
     }
 

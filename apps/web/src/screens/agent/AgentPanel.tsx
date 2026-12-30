@@ -153,6 +153,7 @@ function Panel({ agent, tasks: { held, last }, own: ownFolder, size, now, gone }
       activity={live?.activity?.value ?? null}
       background={live?.background ?? null}
       launcher={listed.find(({ name }) => name === card.launcher) ?? null}
+      onReadLauncher={readAgain}
       isReadingLauncher={card.launcher !== null && read.status === "reading"}
       launcherUnread={read.status === "failed" ? failureOf(read.error) : null}
       resumable={card.resumable}

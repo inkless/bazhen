@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import type { ListedLauncher, RemoteSession } from "@bazhen/protocol/web";
+import type { LauncherConnection, ListedLauncher, RemoteSession } from "@bazhen/protocol/web";
 import { act, createElement, useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { ProjectsProvider } from "../../shell/project.tsx";
@@ -19,7 +19,8 @@ const devbox = (more: Partial<ListedLauncher> = {}) =>
   listedLauncher({
     name: "devbox",
     harness: "opencode",
-    command: ["devbox-server", "up"],
+    command: ["devbox-where"],
+    connect: ["devbox-up", "--wait"],
     models: [],
     model: "maker/big",
     remote: true,
@@ -82,6 +83,39 @@ const answering = (sessions: (path: string) => unknown) => (path: string) =>
 const searched = (path: string) =>
   path.includes("search=") ? { ...THERE, sessions: [session("ses_9", "An old login")] } : THERE;
 
+const ASLEEP = () => refusal("not_connected", "devbox isn't connected. Its command said: asleep");
+
+/** Longer than between two asks how far the connecting is. */
+const PACED_MS = 1100;
+
+/**
+ * A computer whose way is closed until connecting it, which stands as each of `stands` says in
+ * turn, has come to an end. `found` is how it stands as the form opens.
+ */
+function wayThere(stands: LauncherConnection[], found: LauncherConnection = { state: "none" }) {
+  let now = found;
+  let begun = found.state !== "none";
+  return (path: string) => {
+    if (path.endsWith("/connect")) {
+      if (begun) now = stands.shift() ?? now;
+      begun = true;
+      return now;
+    }
+    if (now.state !== "connected") return ASLEEP();
+    return path.includes("/models?") ? MODELS : THERE;
+  };
+}
+
+/** A computer whose way is lost once its sessions were listed. */
+function thereOnce() {
+  const lists = [THERE];
+  return answering(() => lists.shift() ?? ASLEEP());
+}
+
+/** What the form says of the way there. */
+const wayWords = (line = 0) =>
+  document.querySelectorAll(".connect-launcher > p").item(line)?.textContent;
+
 /** Draws the form with `launcher` picked. What it asks of the other computer `there` answers. */
 async function pick({
   launcher = devbox(),
@@ -111,9 +145,11 @@ async function pick({
     );
   const launched = () =>
     fake.sent.flatMap((s) => (s.type === "act" && s.path === "/v1/agents" ? [s.body] : []));
+  const posted = () =>
+    fake.sent.flatMap((s) => (s.type === "act" && s.path.endsWith("/connect") ? [s.body] : []));
   const readLaunchers = () =>
     fake.sent.filter((s) => s.type === "get" && s.path === "/v1/launchers").length;
-  return { asked, launched, readLaunchers };
+  return { asked, launched, posted, readLaunchers };
 }
 
 const button = (label: string) => {
@@ -168,13 +204,13 @@ const COMMON = {
 };
 
 describe("RemoteFields", () => {
-  it("runs nothing of a launcher not started yet before Connect, having shown its command", async () => {
+  it("runs nothing of a launcher not started yet before Look, having shown its command", async () => {
     const { asked } = await pick({ launcher: devbox({ started: "no" }) });
-    const words = document.querySelector(".start-agent-connect")?.textContent;
+    const words = document.querySelector(".start-agent-connect p")?.textContent;
     const before = [asked().length, button("Start")?.disabled];
-    await press("Connect");
+    await press("Look");
     expect([words, before, query(asked()[0])]).toEqual([
-      expect.stringContaining("Connect runs devbox-server up."),
+      "Look runs devbox-where. Connect, when you press it, runs devbox-up --wait. Both are from your config.toml. Look only finds the opencode server on another computer, and starts nothing there.",
       [0, true],
       ["/v1/launchers/devbox/sessions", { digest: DIGEST }],
     ]);
@@ -353,5 +389,53 @@ describe("RemoteFields", () => {
       ["taken"],
       "false",
     ]);
+  });
+
+  it("opens the way there only once told to, says so meanwhile, and then lists what is there", async () => {
+    const box = wayThere([{ state: "connecting", forSeconds: 80 }, { state: "connected" }]);
+    const { posted, asked } = await pick({ launcher: devbox({ started: "changed" }), there: box });
+    await press("Look");
+    const before = [wayWords(), wayWords(2), posted()];
+    await press("Connect");
+    const meanwhile = [wayWords(), button("Connect") === undefined, button("Start")?.disabled];
+    await settled(PACED_MS);
+    const listed = asked().filter((path) => path.includes("/sessions?")).length;
+    expect({ before, meanwhile, posted: posted(), listed }).toEqual({
+      before: [
+        "devbox isn't connected. Its command said: asleep",
+        "The launcher devbox has changed since you last started it. Connect now runs devbox-up --wait.",
+        [],
+      ],
+      meanwhile: ["Connecting to devbox… 1 min 20 s", true, true],
+      posted: [{ digest: DIGEST }],
+      listed: 2,
+    });
+    expect(labelled("Repository on devbox")).toHaveProperty("value", "/work/app");
+  });
+
+  it("says that it is still connecting to who comes back, and offers no second Connect", async () => {
+    const still: LauncherConnection = { state: "connecting", forSeconds: 5 };
+    await pick({ there: wayThere([still, still]) });
+    await press("Connect");
+    const first = wayWords();
+    unmount();
+    await pick({ there: wayThere([still, still], still) });
+    const words = "Connecting to devbox… 5 s";
+    expect([first, wayWords(), button("Connect")]).toEqual([words, words, undefined]);
+  });
+
+  it("says why it couldn't connect, and offers it again", async () => {
+    await pick({ there: wayThere([{ state: "failed", why: "Its command said: no box is free" }]) });
+    await press("Connect");
+    expect([wayWords(), button("Connect")?.disabled]).toEqual([
+      "devbox isn't connected. Its command said: no box is free",
+      false,
+    ]);
+  });
+
+  it("offers Connect where the way was lost before the start", async () => {
+    await pick({ there: thereOnce(), launch: ASLEEP });
+    await press("Start");
+    expect([button("Connect")?.disabled, button("Start")?.disabled]).toEqual([false, true]);
   });
 });

@@ -8,6 +8,12 @@
       },
       "type": "array"
     },
+    "connect": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
     "digest": {
       "pattern": "^[0-9a-f]{64}$",
       "type": [

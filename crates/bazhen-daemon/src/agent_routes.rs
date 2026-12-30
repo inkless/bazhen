@@ -11,10 +11,10 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use bazhen_harness::BoxFuture;
 use bazhen_protocol::agents::{
-    AgentCommandResponse, CloseAgentRequest, DefaultAgentNameRequest, HarnessId,
-    HarnessModelsResponse, LaunchAgentRequest, NoneFound, PastSessionsResponse, PinAgentRequest,
-    RelaunchAgentRequest, RenameAgentRequest, RespawnAgentRequest, RestartAgentRequest,
-    SignalAgentRequest,
+    AgentCommandResponse, CloseAgentRequest, ConnectLauncherRequest, DefaultAgentNameRequest,
+    HarnessId, HarnessModelsResponse, LaunchAgentRequest, NoneFound, PastSessionsResponse,
+    PinAgentRequest, RelaunchAgentRequest, RenameAgentRequest, RespawnAgentRequest,
+    RestartAgentRequest, SignalAgentRequest,
 };
 use bazhen_protocol::daemon::ErrorCode;
 use bazhen_protocol::edge::{EdgeCheck, Refused, edge, is_remote_folder};
@@ -54,6 +54,7 @@ pub(crate) fn refusal(err: &AgentError) -> Response {
         AgentError::ServerUnconfirmed(_) => (StatusCode::CONFLICT, ErrorCode::ServerUnconfirmed),
         AgentError::NeedsRestart(_) => (StatusCode::CONFLICT, ErrorCode::NeedsRestart),
         AgentError::Unavailable(_) => (StatusCode::SERVICE_UNAVAILABLE, ErrorCode::Unavailable),
+        AgentError::NotConnected(_) => (StatusCode::SERVICE_UNAVAILABLE, ErrorCode::NotConnected),
         AgentError::Forbidden(_) => (StatusCode::FORBIDDEN, ErrorCode::Forbidden),
         AgentError::LauncherChanged(_) => (StatusCode::CONFLICT, ErrorCode::LauncherChanged),
         AgentError::AtWork(_) => (StatusCode::CONFLICT, ErrorCode::Busy),
@@ -219,8 +220,7 @@ pub(crate) async fn sessions_at(
 ) -> Response {
     let by = caller_of(caller);
     let answered = async {
-        let name = LauncherName::parse(&name)
-            .ok_or_else(|| AgentError::Invalid(format!("no launcher is named {name:?}")))?;
+        let name = launcher_named(&name)?;
         let listing = query.ok().and_then(|Query(query)| listing(query));
         let listing = listing.ok_or_else(|| {
             AgentError::Invalid(format!(
@@ -244,8 +244,7 @@ pub(crate) async fn models_at(
     query: Result<Query<Vec<(String, String)>>, QueryRejection>,
 ) -> Response {
     let answered = async {
-        let name = LauncherName::parse(&name)
-            .ok_or_else(|| AgentError::Invalid(format!("no launcher is named {name:?}")))?;
+        let name = launcher_named(&name)?;
         let asked = query.ok().and_then(|Query(query)| offering(query));
         let (folder, digest) = asked.ok_or_else(|| {
             AgentError::Invalid(
@@ -259,6 +258,40 @@ pub(crate) async fn models_at(
         Ok(models) => axum::Json(HarnessModelsResponse { models }).into_response(),
         Err(err) => refusal(&err),
     }
+}
+
+/// `POST /v1/launchers/:name/connect`: has the way to a launcher's computer opened, for a person who
+/// was shown the launcher as it is. It answers at once.
+pub(crate) async fn connect_at(
+    State(shared): State<Shared>,
+    PathId(name): PathId,
+    body: Bytes,
+) -> Response {
+    let answered = async {
+        let name = launcher_named(&name)?;
+        let ConnectLauncherRequest { digest } =
+            edge(&body).map_err(|Refused(why)| AgentError::Invalid(why))?;
+        agents_of(&shared)?.connect(&name, &digest).await
+    };
+    match answered.await {
+        Ok(connection) => axum::Json(connection).into_response(),
+        Err(err) => refusal(&err),
+    }
+}
+
+/// `GET /v1/launchers/:name/connect`: how that goes.
+pub(crate) async fn connection_at(State(shared): State<Shared>, PathId(name): PathId) -> Response {
+    let answered =
+        || -> Result<_, AgentError> { agents_of(&shared)?.connection(&launcher_named(&name)?) };
+    match answered() {
+        Ok(connection) => axum::Json(connection).into_response(),
+        Err(err) => refusal(&err),
+    }
+}
+
+fn launcher_named(name: &str) -> Result<LauncherName, AgentError> {
+    LauncherName::parse(name)
+        .ok_or_else(|| AgentError::Invalid(format!("no launcher is named {name:?}")))
 }
 
 /// The folder a query asks for the models of, and the launcher's digest where it says one.
