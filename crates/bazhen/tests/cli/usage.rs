@@ -16,7 +16,7 @@ fn prints_every_verbs_usage_for_no_verb_one_it_doesnt_know_or_one_with_no_namesp
     assert_eq!((usage.code, usage.stdout.as_str()), (2, ""));
     let lines: Vec<&str> = usage.stderr.lines().collect();
     for line in [
-        "usage: bazhen <start|stop|status|doctor|env refresh> [--home <dir>] [--port <port>]",
+        "usage: bazhen <start|stop|restart|status|doctor|env refresh> [--home <dir>] [--port <port>]",
         "usage: bazhen config <check | apply> [--home <dir>]",
         "usage: bazhen devices [list | pair | revoke <id>]",
         "  bazhen terminals attach <agent|shell|terminal> [--direct] [--detach-keys <keys>] [--home <dir>]",

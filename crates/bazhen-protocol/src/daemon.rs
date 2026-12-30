@@ -676,6 +676,23 @@ pub struct ReloadConfigResponse {
     pub applied: bool,
 }
 
+/// The variables a daemon tells that it was started with, and no other: where its home is, how Bazhen
+/// itself is set, and where its socket and its passing files go. An agent may ask, so none may hold a
+/// secret.
+pub const STARTED_WITH: [&str; 11] = [
+    "BAZHEN_HOME",
+    "BAZHEN_NOTEBOOK",
+    "BAZHEN_PORT",
+    "BAZHEN_EXTERNAL_ORIGINS",
+    "BAZHEN_CLAUDE_PERMISSION_MODE",
+    "XDG_CONFIG_HOME",
+    "XDG_DATA_HOME",
+    "XDG_STATE_HOME",
+    "XDG_CACHE_HOME",
+    "XDG_RUNTIME_DIR",
+    "TMPDIR",
+];
+
 /// `GET /v1/daemon/started`: what `bazhen restart` starts this Bazhen again with. Read across builds, as
 /// it is asked of the one that is to go.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -687,8 +704,7 @@ pub struct DaemonStarted {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(with = "String"))]
     pub program: Option<String>,
-    /// Those of the variables that say where its home is and how it is set that it has, and no other
-    /// of its environment.
+    /// Those of [`STARTED_WITH`] that it has.
     pub settings: Record<String>,
 }
 

@@ -8,7 +8,7 @@ use axum::extract::State;
 use bazhen_client::paths::Paths;
 use bazhen_holder_proto::PROTOCOL_VERSION;
 use bazhen_install::lasting::lasting;
-use bazhen_protocol::daemon::{DaemonStarted, DatabaseFit, Fits};
+use bazhen_protocol::daemon::{DaemonStarted, DatabaseFit, Fits, STARTED_WITH};
 use bazhen_protocol::record::Record;
 
 use bazhen_store::Fit;
@@ -16,29 +16,13 @@ use bazhen_store::Fit;
 use crate::layer::Layer;
 use crate::routes::Shared;
 
-/// The variables that are told, and no other: where the home is, how Bazhen itself is set, and where
-/// its socket and its passing files go. An agent may ask, so none may hold a secret.
-const TOLD: [&str; 11] = [
-    "BAZHEN_HOME",
-    "BAZHEN_NOTEBOOK",
-    "BAZHEN_PORT",
-    "BAZHEN_EXTERNAL_ORIGINS",
-    "BAZHEN_CLAUDE_PERMISSION_MODE",
-    "XDG_CONFIG_HOME",
-    "XDG_DATA_HOME",
-    "XDG_STATE_HOME",
-    "XDG_CACHE_HOME",
-    "XDG_RUNTIME_DIR",
-    "TMPDIR",
-];
-
 /// What the daemon whose program is `program` was started with, its variables read by `variable`. Read
 /// at its start, as only then is the path sure to lead to this very program.
 pub(crate) fn started(
     program: Option<&Path>,
     variable: impl Fn(&str) -> Option<String>,
 ) -> DaemonStarted {
-    let settings = TOLD
+    let settings = STARTED_WITH
         .into_iter()
         .filter_map(|name| Some((name.to_owned(), variable(name)?)));
     DaemonStarted {

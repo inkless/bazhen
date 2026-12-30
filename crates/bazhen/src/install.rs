@@ -13,7 +13,6 @@ use bazhen_install::who;
 use bazhen_protocol::agents::CallerResponse;
 use bazhen_protocol::daemon::{AppInstall, InstalledBy};
 use bazhen_protocol::latest::Released;
-use serde::Deserialize;
 
 use crate::Exit;
 use crate::args::Parsed;
@@ -158,13 +157,6 @@ fn printable_lines(text: &str) -> String {
     lines.join("\n")
 }
 
-/// All an install reads of `/v1/health`, so a daemon of another version answers it too.
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Running {
-    app_version: String,
-}
-
 /// What a person is told of an install that went well.
 struct Told<'a> {
     places: &'a Places,
@@ -220,11 +212,11 @@ impl Told<'_> {
 
     /// How to have this version run, by the name `command`; nothing where it does.
     fn next(&self, command: &str, daemon: &Daemon) -> Option<String> {
-        match daemon.get::<Running>("/v1/health", CALL) {
-            Ok(running) if running.app_version == self.version => None,
+        match daemon.version() {
+            Ok(running) if running == self.version => None,
             Ok(running) => Some(format!(
                 "{} still runs. To start {} in its place: {command} stop, then {command} start",
-                running.app_version, self.version
+                running, self.version
             )),
             Err(Failed::NotRunning) => Some(format!("To start it: {command} start")),
             Err(_) => None,

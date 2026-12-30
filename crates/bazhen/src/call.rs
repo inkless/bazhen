@@ -269,6 +269,12 @@ impl Daemon {
         Ok(health.protocol_id == protocol_id())
     }
 
+    /// The version of the Bazhen that answers, whichever it is.
+    pub(crate) fn version(&self) -> Result<String, Failed> {
+        self.get::<Versioned>("/v1/health", CALL)
+            .map(|says| says.app_version)
+    }
+
     /// Whether a daemon answers on the socket at all. Only its status is read, so `stop` still
     /// stops a daemon of another build.
     pub(crate) fn answers(&self) -> Result<bool, Failed> {
@@ -292,6 +298,13 @@ impl Daemon {
 #[serde(rename_all = "camelCase")]
 struct Built {
     protocol_id: String,
+}
+
+/// The same for the daemon's version.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Versioned {
+    app_version: String,
 }
 
 /// Why an exchange that never brought an answer failed.

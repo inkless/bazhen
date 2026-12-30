@@ -22,6 +22,7 @@ mod projects;
 mod reach;
 mod remote;
 mod remote_mail;
+mod restart;
 mod screen;
 mod send;
 // Linux alone has systemd: on a Mac each verb says so, which crates/bazhen/src/service.rs tests.

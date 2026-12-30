@@ -195,7 +195,7 @@ fn shell_word(text: &str) -> String {
 }
 
 /// The process of the Bazhen that answers on `socket`.
-fn answering(socket: &str) -> Option<u32> {
+pub(crate) fn answering(socket: &str) -> Option<u32> {
     let peer = UnixStream::connect(socket).and_then(|to| bazhen_pid::peer_pid(to.as_fd()));
     u32::try_from(peer.ok()?.as_raw_pid()).ok()
 }
@@ -550,7 +550,7 @@ fn tail(log: &Path) -> String {
 }
 
 /// Where the Bazhen that answers has its page.
-fn page(daemon: &Daemon) -> Option<String> {
+pub(crate) fn page(daemon: &Daemon) -> Option<String> {
     let health: HealthResponse = daemon.get("/v1/health", CALL).ok()?;
     health.page.as_deref().map(printable)
 }
@@ -907,26 +907,36 @@ impl Service {
 /// Whether the settings are ones Bazhen starts with, by its own `program`'s check with those of
 /// `unit`, before anything is written or stopped; says what is wrong with them where they aren't.
 fn starts_with(program: &Path, unit: &Unit, out: &mut Out) -> bool {
-    let mut check = Command::new(program);
-    check.arg("check").stdin(Stdio::null());
-    for name in CARRIED {
-        match unit.variable(name) {
-            Some(value) => check.env(name, value),
-            None => check.env_remove(name),
-        };
-    }
-    let said = match check.output() {
-        Ok(ran) if ran.status.success() => return true,
-        Ok(ran) => [ran.stdout, ran.stderr]
-            .map(|said| String::from_utf8_lossy(&said).into_owned())
-            .concat(),
-        Err(why) => why.to_string(),
+    let given = |check: &mut Command| {
+        for name in CARRIED {
+            match unit.variable(name) {
+                Some(value) => check.env(name, value),
+                None => check.env_remove(name),
+            };
+        }
+    };
+    let Err(said) = settings_hold(program, given) else {
+        return true;
     };
     out.err(&format!(
         "{}\nBazhen couldn't start with that. {UNCHANGED}",
         said.trim_end()
     ));
     false
+}
+
+/// What the daemon's `program` says is wrong with the settings, in the environment that `given` makes.
+pub(crate) fn settings_hold(program: &Path, given: impl Fn(&mut Command)) -> Result<(), String> {
+    let mut check = Command::new(program);
+    check.arg("check").stdin(Stdio::null());
+    given(&mut check);
+    match check.output() {
+        Ok(ran) if ran.status.success() => Ok(()),
+        Ok(ran) => Err([ran.stdout, ran.stderr]
+            .map(|said| String::from_utf8_lossy(&said).into_owned())
+            .concat()),
+        Err(why) => Err(why.to_string()),
+    }
 }
 
 /// Says what lingering is where it is off, and asks a person whether to turn it on.
