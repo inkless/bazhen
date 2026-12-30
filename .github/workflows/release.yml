@@ -1,0 +1,293 @@
+name: Release
+
+# A release: the archives and the desktop app's files, built and tried on each system they are for.
+#
+# On a pull request that touches the packaging, and by hand (`gh workflow run release.yml --ref
+# <branch>`), that is all: the files go with the machines they were made on, and only the log and a list
+# of them stays. No required check waits for it.
+#
+# On a tag `v<version>` it goes on: the files become a draft of the release, and then the release. Each of
+# the two waits until its reviewer lets it, which the environment `release` sees to. docs/releasing.md.
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - ".github/workflows/release.yml"
+      - "apps/electron/bazhen.icns"
+      - "apps/electron/pack/**"
+      - "apps/electron/package.json"
+      - "apps/electron/src/app-id.ts"
+      - "apps/electron/src/programs.ts"
+      - "crates/bazhen-install/**"
+      - "crates/bazhen-pid/src/profile.rs"
+      - "crates/bazhen/src/app_env.rs"
+      - "crates/bazhen/src/install.rs"
+      - "licences/**"
+      - "package.json"
+      - "release/**"
+      - "scripts/app-image.ts"
+      - "scripts/build-daemon-packed.sh"
+      - "scripts/builder-traces.ts"
+      - "scripts/commit.sh"
+      - "scripts/desktop-*.ts"
+      - "scripts/holder-major.ts"
+      - "scripts/licences.ts"
+      - "scripts/mac-programs.ts"
+      - "scripts/page-in-program.ts"
+      - "scripts/program-needs.ts"
+      - "scripts/release-*"
+      - "scripts/tar.ts"
+      - "tests/archive/**"
+      - "tests/packed/**"
+
+# A newer push ends the same pull request's older run. Any other is left to finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  HUSKY: 0
+
+jobs:
+  checked:
+    name: may be released
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      checks: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Main, to see that the commit is on it.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - run: node scripts/release-check.ts
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  files:
+    name: files (${{ matrix.os }})
+    needs: checked
+    if: ${{ !failure() && !cancelled() }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        # GitHub's standard runners, which cost a public repository nothing. The Linux ones are the
+        # oldest system a release is for: a program built on a newer one asks for its newer glibc.
+        os: [ubuntu-22.04, ubuntu-22.04-arm, macos-26]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The releases' tags, which the holder's protocol is held against.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
+      - run: pnpm install --frozen-lockfile
+      - run: make release-archive
+      - run: make desktop-files
+      - name: Mark the machine disposable
+        run: sudo touch /etc/bazhen-disposable-host
+      - name: Try the archive on Linux, in containers of two systems
+        if: runner.os == 'Linux'
+        run: make test-archive ARGS="$(echo "$PWD"/target/archive/*.tar.gz)"
+      - name: Try the archive on this Mac
+        if: runner.os == 'macOS'
+        run: tests/archive/try.sh target/archive/*.tar.gz
+      - name: Give Linux a desktop
+        if: runner.os == 'Linux'
+        run: tests/packed/desktop.sh
+      - name: Try the AppImage
+        if: runner.os == 'Linux'
+        run: tests/packed/try.sh image target/desktop/*.AppImage
+      - name: Try the .deb
+        if: runner.os == 'Linux'
+        run: tests/packed/try.sh deb target/desktop/*.deb
+      - name: Try the app out of the .dmg
+        if: runner.os == 'macOS'
+        run: node tests/packed/try-mac.ts target/desktop/*.dmg
+      - name: List the files
+        run: node scripts/release-files.ts list target/archive target/desktop > "$OS.json"
+        env:
+          OS: ${{ matrix.os }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: list-${{ matrix.os }}
+          path: ${{ matrix.os }}.json
+          retention-days: 7
+          if-no-files-found: error
+      - if: github.ref_type == 'tag'
+        uses: actions/upload-artifact@v7
+        with:
+          name: built-${{ matrix.os }}
+          path: |
+            target/archive/*
+            target/desktop/*
+          # They are packed already.
+          compression-level: 0
+          # A week for a run made again, or for a press that comes late.
+          retention-days: 7
+          if-no-files-found: error
+
+  # Ubuntu since 23.10 keeps Chromium's sandbox to programs with an AppArmor profile. A release's own
+  # files are tried there. A pull request's aren't handed on, so then it builds for itself, in a container
+  # of the older system.
+  restricted:
+    name: files (tried on ubuntu-24.04)
+    needs: files
+    if: ${{ !failure() && !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - if: github.ref_type == 'tag'
+        uses: actions/download-artifact@v8
+        with:
+          name: built-ubuntu-22.04
+          path: target/handed
+      - if: github.ref_type == 'tag'
+        run: mv target/handed/desktop target/desktop && chmod +x target/desktop/*.AppImage
+      - if: github.ref_type != 'tag'
+        run: make desktop-files-on-jammy
+      - name: Give the machine a desktop, and mark it disposable
+        run: tests/packed/desktop.sh
+      - name: Try the .deb, which brings its profile
+        run: tests/packed/try.sh deb target/desktop/*.deb
+      - name: See the AppImage say that this system needs the .deb
+        run: tests/packed/try.sh refused target/desktop/*.AppImage
+
+  # The Mac's files are signed here, once there is a certificate: a job on a Mac, behind the environment
+  # `release`, that needs `restricted`. It takes `built-macos-26`, runs nothing of this repository beside
+  # the secrets, and hands on `signed-macos-26`. A job without secrets then tries and lists those files,
+  # `gathered` and `drafted` take them in place of `built-macos-26`, and `drafted` waits no more.
+
+  gathered:
+    name: whole
+    needs: [files, restricted]
+    if: ${{ !failure() && !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      sums: ${{ steps.said.outputs.sums }}
+      mark: ${{ steps.said.outputs.mark }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: list-*
+          path: target/lists
+          merge-multiple: true
+      - name: See that nothing is missing, and write what is said of it
+        run: node scripts/release-files.ts gather target/said target/lists/*.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - id: said
+        name: Keep the hashes in the run, and show what it is
+        run: |
+          {
+            echo "sums<<END"
+            cat target/said/SHA256SUMS
+            echo "END"
+            echo "mark=$(cat target/said/mark.json)"
+          } >> "$GITHUB_OUTPUT"
+          {
+            git log -1 --format='**%s**, %cd, `%H`' --date=iso
+            echo
+            cat target/said/text.md
+            echo
+            echo '```'
+            cat target/said/latest.json target/said/SHA256SUMS
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: said
+          path: target/said
+          retention-days: 7
+          if-no-files-found: error
+
+  drafted:
+    name: draft
+    needs: gathered
+    if: ${{ github.ref_type == 'tag' && !failure() && !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: release
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: "{built-*,said}"
+          path: target/handed
+      - run: mkdir target/release && mv target/handed/built-*/*/* target/handed/said/* target/release/
+      - name: See that the files are those that were tried
+        working-directory: target/release
+        run: echo "$SUMS" | sha256sum --check --strict
+        env:
+          SUMS: ${{ needs.gathered.outputs.sums }}
+      - name: Prove that they were built here
+        uses: actions/attest@v4
+        with:
+          subject-checksums: target/release/SHA256SUMS
+      - run: scripts/release-draft.sh target/release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SUMS: ${{ needs.gathered.outputs.sums }}
+
+  # It uses no secret, and runs no script but release-publish.sh.
+  published:
+    name: publish
+    needs: [gathered, drafted]
+    if: ${{ github.ref_type == 'tag' && !failure() && !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts
+          persist-credentials: false
+      # Until the first draft has shown that this waits for a second yes, it only looks.
+      - run: scripts/release-publish.sh look
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SUMS: ${{ needs.gathered.outputs.sums }}
+          MARK: ${{ needs.gathered.outputs.mark }}
