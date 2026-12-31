@@ -33,7 +33,9 @@ pub(crate) use bazhen_access::{accept, peer, tokens};
 pub(crate) use bazhen_channel as channel;
 pub(crate) use bazhen_config::{commands, config, env, in_force, launchers, private_dir};
 pub(crate) use bazhen_store::{nudge, writer};
+// How a task that ended without an answer is told, for the crate of the messages above too.
+pub use bazhen_terminals::joined;
 pub(crate) use bazhen_terminals::{
-    budget, doing, exits, failure, joined, kept_program, shells, stays, stream, terminals, turns,
+    budget, doing, exits, failure, kept_program, shells, stays, stream, terminals, turns,
     unanswered,
 };

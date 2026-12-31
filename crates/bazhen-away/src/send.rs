@@ -12,7 +12,7 @@ use serde::Serialize;
 
 use super::AwayShared;
 use super::Lines;
-use crate::mail::{CLOSED_CALLER, Sending};
+use bazhen_agents::mail::{CLOSED_CALLER, Sending};
 
 /// The most agents a refusal names.
 const NAMED_MAX: usize = 20;

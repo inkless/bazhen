@@ -1,0 +1,47 @@
+[package]
+name = "bazhen-away"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[features]
+# Two computers with a line between them, for the tests of a crate above (src/testing.rs). On in this
+# crate's own tests, through its dev-dependency on itself; off as it ships.
+testing = []
+
+[dependencies]
+axum = { workspace = true, features = ["ws"] }
+bazhen-access = { workspace = true }
+bazhen-agents = { workspace = true }
+bazhen-answers = { workspace = true }
+bazhen-core = { workspace = true }
+bazhen-host-guard = { workspace = true, features = ["holders"] }
+bazhen-protocol = { workspace = true }
+bazhen-store = { workspace = true }
+futures-util = { workspace = true }
+jiff = { workspace = true }
+rusqlite = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+tokio-util = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+bazhen-access = { workspace = true, features = ["testing"] }
+bazhen-agents = { workspace = true, features = ["testing"] }
+bazhen-away = { workspace = true, features = ["testing"] }
+bazhen-channel = { workspace = true, features = ["testing"] }
+bazhen-config = { workspace = true, features = ["testing"] }
+bazhen-store = { workspace = true, features = ["testing"] }
+bazhen-terminals = { workspace = true, features = ["testing"] }
+tokio = { workspace = true, features = ["test-util"] }
+
+# A test of what only macOS does as a pipe is opened.
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+rustix = { workspace = true }
+
+[lints]
+workspace = true

@@ -199,6 +199,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "bazhen-away"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "bazhen-access",
+ "bazhen-agents",
+ "bazhen-answers",
+ "bazhen-core",
+ "bazhen-host-guard",
+ "bazhen-protocol",
+ "bazhen-store",
+ "futures-util",
+ "jiff",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-util",
+ "tracing",
+]
+
+[[package]]
 name = "bazhen-cgroup"
 version = "0.1.0"
 dependencies = [
@@ -269,6 +291,7 @@ dependencies = [
  "bazhen-access",
  "bazhen-agents",
  "bazhen-answers",
+ "bazhen-away",
  "bazhen-channel",
  "bazhen-client",
  "bazhen-config",

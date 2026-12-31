@@ -7,13 +7,13 @@ use bazhen_protocol::edge::edge;
 use bazhen_protocol::mail::SendMessageRequest;
 
 use super::AwayShared;
-use crate::mail::{Sending, refusal, send_here};
 use bazhen_access::identity::{Caller, caller_of};
+use bazhen_agents::mail::{Sending, refusal, send_here};
 use bazhen_answers::PathId;
 
 /// `POST /v1/agents/:id/messages`: the human sends as Bazhen, an agent as itself. The
 /// path names the agent by its id or its live name, resolved before the key is replayed.
-pub(crate) async fn send_message(
+pub async fn send_message(
     State(shared): State<AwayShared>,
     PathId(reference): PathId,
     caller: axum::Extension<Caller>,

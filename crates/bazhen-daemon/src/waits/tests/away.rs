@@ -1,11 +1,20 @@
-//! What agents and people are told of other computers: who is open there, and where a message to one
-//! stands.
+//! What a wait says of a message to another computer: where it stands, and of the reply to it.
 
+use axum::Extension;
+use axum::body::Bytes;
+use axum::extract::State;
+use axum::response::Response;
+use bazhen_away::testing::{Pipe, dialling, read};
+use bazhen_protocol::away::{AwayStands, AwayTook, MailLine};
+use bazhen_protocol::ids::MessageId;
 use bazhen_protocol::mail::WaitMessagesResponse;
-use bazhen_protocol::mail_events::AwayRefused;
+use bazhen_protocol::mail_events::{AwayRefused, AwayState};
+use bazhen_protocol::remote::RemoteRefusal;
 use bazhen_protocol::waits::{WaitResponse, WaitVerdict};
+use serde_json::{Value, json};
 
-use super::*;
+use crate::away::Connected;
+use crate::testing::away::*;
 use crate::waits::On;
 
 /// Long enough that a wait which ends within `DEADLINE` ended by itself.
@@ -17,12 +26,6 @@ async fn body_of(response: Response) -> (u16, Value) {
         .await
         .unwrap();
     (status, serde_json::from_slice(&body).unwrap())
-}
-
-async fn listed(f: &Fixture) -> Value {
-    let (status, body) = body_of(list(State(f.shared.for_away.clone())).await).await;
-    assert_eq!(status, 200, "{body}");
-    body
 }
 
 /// What `POST /v1/messages/wait` answers of the one message `id`, which went away.
@@ -65,82 +68,6 @@ async fn replied(f: &Fixture, id: &MessageId, timeout_ms: u64) -> WaitResponse {
 /// Waits until a wait at `f` was judged once and is held open.
 async fn held(f: &Fixture) {
     eventually(|| f.shared.waits.held_open() == 1).await;
-}
-
-/// A daemon that dials `mac`, which has greeted it once.
-fn dialler() -> Fixture {
-    let f = daemon("pc");
-    connect(&f, "mac", &host(1));
-    scripted(&f, dialling(&host(1)), |mut far| async move {
-        far.greet(&host(1), None);
-        far.next(|line| line.agents).await;
-    });
-    f
-}
-
-/// A line of `dialler`'s that stands, on which `bob` is open, while `script` runs.
-fn with_bob<F: Future<Output = ByHand>>(f: &Fixture, script: impl FnOnce(ByHand) -> F) {
-    scripted(f, dialling(&host(1)), |far| async move {
-        far.greet(&host(1), None);
-        far.say(|line| line.agents = Some(vec![bob()]));
-        eventually(|| greeted(f)).await;
-        drop(script(far).await);
-    });
-}
-
-#[test]
-fn lists_each_computer_with_who_is_open_there_only_while_it_is_connected_and_not_how_its_reached() {
-    let f = dialler();
-    connect(&f, "dev", &host(9));
-    let dev = json!({ "name": "dev", "connected": false });
-    let away = json!({ "computers": [dev, { "name": "mac", "connected": false }] });
-    assert_eq!(f.runtime.block_on(listed(&f)), away);
-    scripted(&f, dialling(&host(1)), |mut far| {
-        let f = &f;
-        async move {
-            far.greet(&host(1), None);
-            far.next(|line| line.agents).await;
-            let unsaid = json!({ "name": "mac", "connected": true });
-            assert_eq!(listed(f).await, json!({ "computers": [dev, unsaid] }));
-            far.say(|line| line.agents = Some(vec![bob()]));
-            eventually(|| greeted(f)).await;
-            let agents = json!([{ "id": bob().id, "name": "bob" }]);
-            let mac = json!({ "name": "mac", "connected": true, "agents": agents });
-            assert_eq!(listed(f).await, json!({ "computers": [dev, mac] }));
-        }
-    });
-    assert_eq!(f.runtime.block_on(listed(&f)), away);
-}
-
-#[test]
-fn tells_an_agent_and_not_the_human_which_computer_has_the_agent_nobody_here_is() {
-    let f = dialler();
-    let send = async |caller: Option<&AgentId>, to: &str| {
-        let sent = crate::away::send_message(
-            State(f.shared.for_away.clone()),
-            PathId(to.to_owned()),
-            Extension(crate::testing::caller(caller.cloned())),
-            Bytes::from(json!({ "idempotencyKey": "k", "body": "hi" }).to_string()),
-        );
-        let (status, body) = body_of(sent.await).await;
-        (status, body["message"].as_str().unwrap().to_owned())
-    };
-    let peer = Some(&f.peer);
-    let said = |message: &str| (404, message.to_owned());
-    let nobody = said("no agent Bob by that name");
-    assert_eq!(f.runtime.block_on(send(peer, "Bob")), nobody);
-    with_bob(&f, |far| async {
-        let there = said("no agent Bob here. There is one on mac: add --on mac");
-        assert_eq!(send(peer, "Bob").await, there);
-        let id = bob().id;
-        let by_id = said(&format!(
-            "no agent {id} here. There is one on mac: add --on mac"
-        ));
-        assert_eq!(send(peer, id.as_str()).await, by_id);
-        assert_eq!(send(None, "Bob").await, nobody);
-        assert_eq!(send(peer, "eve").await, said("no agent eve by that name"));
-        far
-    });
 }
 
 #[test]
@@ -353,38 +280,5 @@ fn a_wait_for_a_reply_ends_once_its_agent_is_said_to_be_closed_with_no_commit_he
                 "mac-to on mac is closed, and can't reply now"
             )
         );
-    });
-}
-
-#[test]
-fn says_who_is_open_only_once_no_message_is_left_to_say() {
-    let f = dialler();
-    let ids: Vec<MessageId> = (0..40)
-        .map(|n| {
-            let n = n.to_string();
-            kept(f.runtime.block_on(send_on(&f, &n, "bob", "mac", &n)))
-        })
-        .collect();
-    scripted(&f, dialling(&host(1)), |mut far| async move {
-        far.greet(&host(1), None);
-        let mut answered = 0;
-        loop {
-            let line = far.hear().await;
-            if line.agents.is_some() {
-                break;
-            }
-            let Some(message) = line.message else {
-                continue;
-            };
-            let took = AwayTook {
-                id: MessageId::parse(&message.id).unwrap(),
-                agent: Some(bob()),
-                state: Some(AwayStands::Arrived),
-                refused: None,
-            };
-            answered += 1;
-            far.say(|line| line.took = Some(took));
-        }
-        assert_eq!(answered, ids.len());
     });
 }

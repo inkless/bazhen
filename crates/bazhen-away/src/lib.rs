@@ -5,18 +5,21 @@
 
 mod dial;
 mod dials;
-mod line;
+pub mod line;
 mod list;
 mod mail_route;
 mod send;
 mod shared;
 mod ssh;
+#[cfg(feature = "testing")]
+pub mod testing;
 #[cfg(test)]
 mod tests;
-pub(crate) mod told;
-pub(crate) mod tries;
+mod told;
+mod tries;
 
 use std::collections::HashMap;
+use std::future::Ready;
 use std::pin::pin;
 use std::sync::{Arc, Mutex as StdMutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
@@ -37,14 +40,20 @@ use tokio::sync::{Notify, watch};
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
-pub(crate) use self::dial::follow;
-pub(crate) use self::list::list;
-pub(crate) use self::mail_route::send_message;
-pub(crate) use self::shared::AwayShared;
-use crate::accept::Held;
-use crate::mail::{Sending, refusal};
-
-use crate::socket::{self, Ending, closing};
+pub use self::dial::{EnvNow, LooksNow, follow};
+pub use self::dials::Shown;
+pub use self::list::list;
+pub use self::mail_route::send_message;
+pub use self::shared::AwayShared;
+pub use self::ssh::Env;
+pub use self::told::giving_up;
+pub use self::tries::Ask;
+use bazhen_access::accept::Held;
+use bazhen_access::socket::{self, Ending, closing};
+use bazhen_agents::mail::{Sending, refusal};
+// The name the tests here know it by, as they moved unchanged.
+#[cfg(test)]
+use bazhen_agents::mail;
 
 /// How long a line another computer dialled may say nothing before it is taken for dead: its dialler
 /// says it is there three times in that.
@@ -53,8 +62,17 @@ const SILENT_FOR: Duration = Duration::from_secs(45);
 /// `GET /v1/computers/line`, on the socket alone: the line another computer dialled, through a
 /// command its person's own ssh runs here. An agent is refused it: whoever holds a line speaks for
 /// every agent of the computer it says it is.
-pub(crate) async fn dialled(
+pub fn dialled(
     State(shared): State<AwayShared>,
+    upgrade: Result<WebSocketUpgrade, WebSocketUpgradeRejection>,
+    held: Option<Extension<Held>>,
+) -> Ready<Response> {
+    std::future::ready(line_of(shared, upgrade, held))
+}
+
+/// Answers with the line's upgrade, or with why there is none.
+fn line_of(
+    shared: AwayShared,
     upgrade: Result<WebSocketUpgrade, WebSocketUpgradeRejection>,
     held: Option<Extension<Held>>,
 ) -> Response {
@@ -119,7 +137,7 @@ fn is(agent: &AwayAgent, to: &AgentRef) -> bool {
 
 /// The lines that stand, by the computer at the other end: one each.
 #[derive(Debug, Clone, Default)]
-pub(crate) struct Lines(Arc<Registry>);
+pub struct Lines(Arc<Registry>);
 
 #[derive(Debug, Default)]
 struct Registry {
@@ -146,40 +164,40 @@ struct Standing {
 /// The computers connected at one moment, each with the agents open there where it has said; and why
 /// each other one isn't that this computer connects to.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub(crate) struct Connected {
+pub struct Connected {
     up: HashMap<HostId, Option<Arc<[AwayAgent]>>>,
     held: HashMap<HostId, AwayHeld>,
 }
 
 impl Connected {
     /// The one computer `id`, with `agents` open there.
-    #[cfg(test)]
-    pub(crate) fn one(id: &HostId, agents: Option<&[AwayAgent]>) -> Self {
+    #[cfg(feature = "testing")]
+    pub fn one(id: &HostId, agents: Option<&[AwayAgent]>) -> Self {
         Self {
             up: [(id.clone(), agents.map(Arc::from))].into(),
             held: HashMap::new(),
         }
     }
 
-    pub(crate) fn has(&self, computer: &HostId) -> bool {
+    pub fn has(&self, computer: &HostId) -> bool {
         self.up.contains_key(computer)
     }
 
     /// Why this computer isn't connected to `computer`; none where it is, or where only that one
     /// connects to this.
-    pub(crate) fn held(&self, computer: &HostId) -> Option<AwayHeld> {
+    pub fn held(&self, computer: &HostId) -> Option<AwayHeld> {
         let held = self.held.get(computer).copied();
         held.filter(|_| !self.has(computer))
     }
 
     /// The agents open on `computer`, as it said last; none with no line to it, or before it said.
-    pub(crate) fn agents(&self, computer: &HostId) -> Option<&[AwayAgent]> {
+    pub fn agents(&self, computer: &HostId) -> Option<&[AwayAgent]> {
         self.up.get(computer)?.as_deref()
     }
 
     /// Whether the agent `id` is known not to be open on `computer`: not while that hasn't said, or
     /// where it may have more agents than a line names.
-    pub(crate) fn lacks(&self, computer: &HostId, id: &AgentId) -> bool {
+    pub fn lacks(&self, computer: &HostId, id: &AgentId) -> bool {
         self.agents(computer).is_some_and(|agents| {
             agents.len() < MAIL_AGENTS_MAX && !agents.iter().any(|agent| agent.id == *id)
         })
@@ -199,7 +217,7 @@ struct Up {
 
 /// Why a line that stands is to end here.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Over {
+pub enum Over {
     /// Another between the two took its place.
     Replaced,
     /// The human turned messages with that computer off.
@@ -249,7 +267,7 @@ impl Lines {
     }
 
     /// Changes as a line comes to stand, ends, or says who is open there: none of these is a commit.
-    pub(crate) fn changes(&self) -> watch::Receiver<u64> {
+    pub fn changes(&self) -> watch::Receiver<u64> {
         self.0.changes.subscribe()
     }
 
@@ -259,7 +277,7 @@ impl Lines {
 
     /// The computers connected now. A wait takes this before it reads the store: what a computer
     /// said before it told who is open there, or before its line ended, is in what is read then.
-    pub(crate) fn connected(&self) -> Connected {
+    pub fn connected(&self) -> Connected {
         // Read first: a try that comes to a line in between has both, and the line counts.
         let held = self.held();
         let standing = self.standing();
@@ -272,7 +290,7 @@ impl Lines {
     }
 
     /// What the human connected may have changed: whoever dials looks again.
-    pub(crate) fn settle(&self) {
+    pub fn settle(&self) {
         self.0.settles.notify_one();
     }
 
@@ -286,7 +304,7 @@ impl Lines {
     }
 
     /// Those that dialled this computer and weren't let in, the newest first.
-    pub(crate) fn turned_away(&self) -> Vec<TurnedAwayRow> {
+    pub fn turned_away(&self) -> Vec<TurnedAwayRow> {
         self.turned().clone()
     }
 
@@ -303,7 +321,7 @@ impl Lines {
 
     /// Ends the line to `computer`, if one stands, for `why`; who was open on one that is let go is
     /// kept no more.
-    pub(crate) fn end(&self, computer: &HostId, why: Over) {
+    pub fn end(&self, computer: &HostId, why: Over) {
         let mut standing = self.standing();
         if why == Over::Disconnected {
             standing.last.remove(computer);
@@ -314,7 +332,7 @@ impl Lines {
     }
 
     /// Ends every line that stands, for `why`.
-    pub(crate) fn end_all(&self, why: Over) {
+    pub fn end_all(&self, why: Over) {
         for up in self.standing().lines.values() {
             up.over.tell(why);
         }

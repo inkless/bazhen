@@ -14,9 +14,9 @@ use tokio_util::sync::CancellationToken;
 
 use super::AwayShared;
 use super::line::{Side, serve};
+use super::ssh::{self, Env};
+use super::told;
 use super::tries::How;
-use super::{ssh, told};
-use crate::env::Env;
 
 /// How often it is looked at whether the human has Settings open, and whether this computer slept.
 const LOOKS_EVERY: Duration = Duration::from_secs(5);
@@ -62,19 +62,14 @@ pub(super) fn slept_for(ours: u64, walls: u64) -> bool {
 type Dialling = HashMap<HostId, (String, CancellationToken)>;
 
 /// The environment ssh is given, as agents get it now.
-pub(crate) type EnvNow = Arc<dyn Fn() -> Env + Send + Sync>;
+pub type EnvNow = Arc<dyn Fn() -> Env + Send + Sync>;
 
 /// Whether someone looks at the list of computers at that moment.
-pub(crate) type LooksNow = Arc<dyn Fn(Instant) -> bool + Send + Sync>;
+pub type LooksNow = Arc<dyn Fn(Instant) -> bool + Send + Sync>;
 
 /// Keeps a line to each computer the human connected, each ssh in the environment `env` gives as it
 /// starts, until `stop`. While `looked_at` says that someone looks at them, one is tried sooner.
-pub(crate) async fn follow(
-    shared: AwayShared,
-    env: EnvNow,
-    looked_at: LooksNow,
-    stop: CancellationToken,
-) {
+pub async fn follow(shared: AwayShared, env: EnvNow, looked_at: LooksNow, stop: CancellationToken) {
     let mut tasks = JoinSet::new();
     let mut dialling = Dialling::new();
     let (tell, looks) = watch::channel(false);
@@ -163,7 +158,7 @@ async fn links(shared: &AwayShared) -> Result<Vec<ComputerLink>, String> {
     let read = move || store.reader()?.reads().computer_links();
     tokio::task::spawn_blocking(read)
         .await
-        .map_err(|err| crate::joined::said(&err))?
+        .map_err(|err| bazhen_agents::joined::said(&err))?
         .map_err(|err: rusqlite::Error| err.to_string())
 }
 
@@ -256,6 +251,6 @@ async fn waits(shared: &AwayShared, computer: &HostId) -> Result<bool, String> {
     };
     tokio::task::spawn_blocking(read)
         .await
-        .map_err(|err| crate::joined::said(&err))?
+        .map_err(|err| bazhen_agents::joined::said(&err))?
         .map_err(|err: rusqlite::Error| err.to_string())
 }

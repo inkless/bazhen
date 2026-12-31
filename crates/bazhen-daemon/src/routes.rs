@@ -355,7 +355,7 @@ pub(crate) fn fail_closing(
 }
 
 /// This machine's name, as `os.hostname()` gives it.
-fn hostname() -> String {
+pub(crate) fn hostname() -> String {
     rustix::system::uname()
         .nodename()
         .to_string_lossy()

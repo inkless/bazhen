@@ -18,6 +18,8 @@ use crate::routes::Stop;
 use crate::testing::TempDir;
 use crate::writer::Thread;
 
+mod away;
+
 const AGENT: &str = "agent_01900000000070008000000000000001";
 const ENV: &str = "env_01900000000070008000000000000009";
 const DEVICE: &str = "dev_01900000000070008000000000000003";

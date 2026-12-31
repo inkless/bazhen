@@ -29,6 +29,7 @@ base64 = { version = "=0.22.1", default-features = false, features = ["std"] }
 bazhen-access = { path = "crates/bazhen-access" }
 bazhen-agents = { path = "crates/bazhen-agents" }
 bazhen-answers = { path = "crates/bazhen-answers" }
+bazhen-away = { path = "crates/bazhen-away" }
 bazhen-cgroup = { path = "crates/bazhen-cgroup" }
 bazhen-channel = { path = "crates/bazhen-channel" }
 bazhen-client = { path = "crates/bazhen-client" }

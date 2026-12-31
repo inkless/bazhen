@@ -11,13 +11,13 @@ use bazhen_protocol::names::{AgentRef, ComputerName};
 
 use super::AwayShared;
 use super::Connected;
-use crate::mail::Elsewhere;
+use bazhen_agents::mail::Elsewhere;
 use bazhen_answers::internal;
 
 /// `GET /v1/computers`: the other computers, by name, with the ids and names of the agents open on
 /// those connected. An agent may read them, to write to those agents. How a computer is reached, and
 /// what its host is called, it isn't told.
-pub(crate) async fn list(State(shared): State<AwayShared>) -> Response {
+pub async fn list(State(shared): State<AwayShared>) -> Response {
     let connected = shared.lines.connected();
     let mut computers: Vec<Computer> = match all(&shared).await {
         Ok(all) => all
@@ -51,7 +51,7 @@ async fn all(shared: &AwayShared) -> Result<Vec<(ComputerName, HostId)>, String>
     let read = move || Ok(store.reader()?.reads().computers_named(&host)?.all());
     tokio::task::spawn_blocking(read)
         .await
-        .map_err(|err| crate::joined::said(&err))?
+        .map_err(|err| bazhen_agents::joined::said(&err))?
         .map_err(|err: rusqlite::Error| err.to_string())
 }
 

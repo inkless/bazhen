@@ -45,12 +45,12 @@ struct Last {
 
 /// What the human is shown of a computer this one connects to.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Shown {
-    pub(crate) held: AwayHeld,
+pub struct Shown {
+    pub held: AwayHeld,
     /// ssh's own words, of the last try.
-    pub(crate) said: Option<String>,
+    pub said: Option<String>,
     /// Since when it is so; none before a first try ended.
-    pub(crate) since: Option<String>,
+    pub since: Option<String>,
 }
 
 impl Dial {
@@ -139,7 +139,7 @@ impl Lines {
     }
 
     /// When `computer` is tried next, `needed` or not; none where this one doesn't connect to it.
-    pub(super) fn due(&self, computer: &HostId, needed: bool) -> Option<Instant> {
+    pub fn due(&self, computer: &HostId, needed: bool) -> Option<Instant> {
         self.dials(|dials| {
             let dial = dials.iter().find(|dial| dial.computer == *computer)?;
             match &dial.last {
@@ -154,7 +154,7 @@ impl Lines {
     }
 
     /// Asks for a try of `computer` at once; answers whether this one connects to it at all.
-    pub(crate) fn ask(&self, computer: &HostId, ask: Ask) -> bool {
+    pub fn ask(&self, computer: &HostId, ask: Ask) -> bool {
         self.dial(computer, |dial| dial.asked(ask)).is_some()
     }
 
@@ -256,7 +256,7 @@ impl Lines {
     }
 
     /// What the human is shown of `computer`; none for one this computer doesn't dial.
-    pub(crate) fn shown(&self, computer: &HostId) -> Option<Shown> {
+    pub fn shown(&self, computer: &HostId) -> Option<Shown> {
         self.dials(|dials| {
             let dial = dials.iter().find(|dial| dial.computer == *computer)?;
             let last = dial.last.as_ref();

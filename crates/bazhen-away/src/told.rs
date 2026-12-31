@@ -8,8 +8,8 @@ use bazhen_protocol::mail_events::AwayRefused;
 use bazhen_store::{AppendError, Writer as StoreWriter};
 
 use super::AwayShared;
-use crate::agents::Agents;
-use crate::mail::{Queued, Sending, bazhen, queue};
+use bazhen_agents::agents::Agents;
+use bazhen_agents::mail::{Queued, Sending, bazhen, queue};
 
 /// How old a message is that waits on, before its sender is told so: what sent a younger one still
 /// waits to say it.
@@ -63,7 +63,7 @@ pub(super) fn refused(
 /// # Errors
 ///
 /// The store's, in words.
-pub(crate) async fn giving_up<T: Send + 'static>(
+pub async fn giving_up<T: Send + 'static>(
     shared: &AwayShared,
     leave: impl FnOnce(&StoreWriter<'_>) -> Result<(T, Vec<MessageId>), AppendError> + Send + 'static,
 ) -> Result<T, String> {

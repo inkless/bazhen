@@ -13,9 +13,9 @@ use crate::peer::{self, PeerRead, PeerSocket, Peers, Reading, Via};
 
 /// Who called, as the guard found it: an agent, or the human as none. A shipped build makes one only
 /// where it is told who calls: in [`called`] on the socket, and in [`Passes`](crate::passes::Passes)
-/// for a good pass or ticket. Only the daemon and `bazhen-agents` take this crate (`CRATE_DEPS` in
-/// `standards/crates.toml`). The second makes none, and neither hands on what makes one, so a layer
-/// has one only from a request that was let through.
+/// for a good pass or ticket. Only the daemon, `bazhen-agents` and `bazhen-away` take this crate
+/// (`CRATE_DEPS` in `standards/crates.toml`). The last two make none, and none of them hands on what
+/// makes one, so a layer has one only from a request that was let through.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Caller(pub(crate) Option<AgentId>);
 
