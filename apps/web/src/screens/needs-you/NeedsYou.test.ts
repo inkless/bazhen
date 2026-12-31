@@ -741,6 +741,24 @@ describe("NeedsYouScreen", () => {
     ]);
   });
 
+  it("shows a card whose actions this page doesn't know with its terminal, and none in their place", async () => {
+    const { fake, sub, row } = screen();
+    const names = (id: string) =>
+      [...row(id).querySelectorAll("button")].map((button) => button.textContent);
+    const open = [
+      { ...needRow("a", { agentId: wireId("agent", 1) }), actions: ["snooze"] },
+      { ...needRow("b", { agentId: wireId("agent", 1) }), actions: ["allow_once", "deny"] },
+    ];
+    act(() => fake.view(sub(1), { ...needsBody([]), lists: { open, closed: [] } }));
+    act(() => row("b").focus());
+    await act(async () => void pressKey("a"));
+    expect([names("a"), names("b"), posted(fake.sent)]).toEqual([
+      ["Open terminal"],
+      ["Deny", "Deny with a reason", "Open terminal"],
+      [],
+    ]);
+  });
+
   it("offers exactly the actions the daemon lists for a row", () => {
     const { fake, text, sub } = screen();
     act(() =>

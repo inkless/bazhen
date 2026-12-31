@@ -1,6 +1,7 @@
 import {
   AnswerAttentionResponse,
   type ApprovalDecision,
+  AttentionAction,
   DismissAttentionResponse,
   DismissNoticeResponse,
   NeedRow,
@@ -61,7 +62,25 @@ export const CLOSED_STEP = 20;
 const VIEW = "needs_you";
 const LISTS = ["open", "closed"] as const;
 
-const readerOf = rowReader(VIEW, NeedRow);
+/** Whether `action` isn't one a later build added, which this one has no button for. */
+const isKnown = (action: unknown) =>
+  typeof action !== "string" || AttentionAction.safeParse(action).success;
+
+/**
+ * A row, less the actions this build doesn't know, as a page left open over an update may be given:
+ * the person still sees it, with what else it offers and the way to its agent's terminal.
+ */
+const KnownRow = {
+  safeParse: (raw: unknown) => {
+    const row: { actions?: unknown } = Object(raw);
+    const { actions } = row;
+    return NeedRow.safeParse(
+      Array.isArray(actions) ? { ...row, actions: actions.filter(isKnown) } : raw,
+    );
+  },
+};
+
+const readerOf = rowReader(VIEW, KnownRow);
 const countReader = fieldsReader(VIEW, NeedsYouFields);
 
 const approverOf = (fields: NeedsYouFields): ApproverState => ({
