@@ -9,7 +9,7 @@ use bazhen_harness::{
     AgentRef, Answer, Ask, BoxFuture, Capabilities, ChannelPort, Evidence, Harness, HarnessDoctor,
     Harnesses, IngestContext, Ingested, LaunchError, LaunchRequest, LaunchSpec, Listen, Looked,
     MailRefusal, Model, ModelInUse, Outgoing, PastSession, Pending, PushPort, Pushed, Report,
-    Resolution, RunPort, Session, SessionRef,
+    Resolution, RunPort, Session, SessionRef, SkillFolders,
 };
 use bazhen_protocol::agents::{ExternalRef, ExternalRefKind, HarnessId};
 use bazhen_protocol::names::{Effort, ModelName};
@@ -73,6 +73,8 @@ pub struct StubHarness {
     model: Option<ModelInUse>,
     /// Why it takes no mail for any agent, if it takes none.
     mail_refusal: Option<String>,
+    /// Whether it starts with the person's skills.
+    pub(crate) takes_skills: bool,
     /// What each push answers, in turn; past the last, `NotNow`.
     pushed: Arc<Mutex<VecDeque<Pushed>>>,
     /// Each push it was handed, in order, with when, on the runtime's clock.
@@ -141,6 +143,7 @@ impl StubHarness {
             held_alone: false,
             model: None,
             mail_refusal: None,
+            takes_skills: true,
             pushed: Arc::default(),
             pushes: Arc::default(),
             gate: Arc::default(),
@@ -376,6 +379,15 @@ impl Harness for StubHarness {
             verb: "stub go".to_owned(),
             read_only: false,
         }]
+    }
+
+    fn takes_skills<'a>(
+        &'a self,
+        _folders: &'a SkillFolders,
+        _through_launcher: bool,
+        _run: &'a dyn RunPort,
+    ) -> BoxFuture<'a, bool> {
+        ready(self.takes_skills)
     }
 
     fn opening(&self) -> Option<String> {

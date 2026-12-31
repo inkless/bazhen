@@ -36,11 +36,13 @@ pub use bazhen_protocol::mail::{AskedQuestion, AttentionAction, SendMessageRespo
 pub use bazhen_protocol::names::{
     AgentName, ComputerName, Effort, LabelWord, LauncherName, ModelName, NameOrNone, PastSessionId,
 };
+use bazhen_protocol::presets::PresetProblem;
 /// Where a prompt a layer gives names the folder its agent may use beyond its own, and where it says
 /// its agent's name. The core puts the folder's path there as it files the prompt, since only the
 /// launch knows the agent's project, and the name as it records the launch, which settles it.
 pub use bazhen_protocol::presets::{FOLDER, NAME};
 pub use bazhen_protocol::shells::TuiTheme;
+use bazhen_protocol::skills::SkillsRefused;
 pub use bazhen_protocol::tools::HarnessVerbs;
 pub use bazhen_protocol::views::JsonObject;
 use bazhen_protocol::views::ViewName;
@@ -76,6 +78,7 @@ use crate::promised::{Hooked, OnClose, OnItem, hook_failed, layer_tx, start_tx};
 pub use crate::routes::PathId;
 use crate::routes::{Shared, Stop, http_router_with, socket_router_with};
 pub use crate::routes::{fail, fail_fields, internal};
+pub use crate::skills::SkillsNow;
 pub use crate::views::VIEW_BUDGET_BYTES;
 use crate::writer::Writer;
 pub use bazhen_core::text::{SUMMARY_MAX, printable, printable_lines};
@@ -129,6 +132,10 @@ pub struct Layer {
     /// start and kept nowhere. At most one layer gives it, or the daemon refuses to start; with
     /// none, it is told the same as at its launch.
     pub also_told: Option<AlsoToldOf>,
+    /// Given the config folder, what reads which skills of the person's there are, which an agent
+    /// starts with as its harness's own. At most one layer gives it, or the daemon refuses to start;
+    /// with none, no agent is given any.
+    pub skills: Option<fn(&Path) -> SkillsNow>,
     /// Given the config folder, what words one agent's message to another, which the core delivers
     /// as it is given. At most one layer gives it, or the daemon refuses to start; with none, an
     /// agent is sent the sender's words alone, each line quoted.
@@ -223,6 +230,7 @@ impl Layer {
             start: |_, _, _| {},
             told: None,
             also_told: None,
+            skills: None,
             mail: None,
             reminds: None,
             folder: None,
@@ -837,6 +845,23 @@ impl RouteCore {
     #[must_use]
     pub fn config(&self) -> &Path {
         &self.config
+    }
+
+    /// Each harness that last didn't take the person's skills, and what the last start found in the way
+    /// of handing them over; nothing on a daemon that runs no agents.
+    #[must_use]
+    pub fn skills_refused(&self) -> (Vec<SkillsRefused>, Vec<PresetProblem>) {
+        let Some(agents) = self.handle.agents.get() else {
+            return (Vec::new(), Vec::new());
+        };
+        let refused = agents.harnesses().iter().filter_map(|(server, harness)| {
+            Some(SkillsRefused {
+                harness: server.harness,
+                launcher: server.launcher.clone(),
+                why: harness.skills_refused()?.to_owned(),
+            })
+        });
+        (refused.collect(), agents.skill_problems())
     }
 
     /// The folder each agent may use beyond its own, which a layer makes others in; none on a daemon
@@ -1657,6 +1682,17 @@ pub(crate) fn told(layers: &[Layer], config: &Path) -> Result<Option<Told>, Stri
         .map(|told| told.map(|told| told(config)))
 }
 
+/// What reads the person's skills in the config folder `config`, for the one of `layers` that gives it,
+/// if one does.
+///
+/// # Errors
+///
+/// A line naming the first two layers that both give it.
+pub(crate) fn skills(layers: &[Layer], config: &Path) -> Result<Option<SkillsNow>, String> {
+    given_by_one(layers, "the person's skills", |layer| layer.skills)
+        .map(|skills| skills.map(|skills| skills(config)))
+}
+
 /// What words one agent's message to another, from the config folder `config`, for the one of
 /// `layers` that gives it, if one does.
 ///
@@ -2396,6 +2432,38 @@ mod tests {
                 Ok(Some("/config".into())),
                 Err(
                     "layers a and c both give what an agent is told, which one layer gives"
+                        .to_owned()
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn takes_the_persons_skills_from_the_config_folder_through_the_one_layer_that_gives_them() {
+        fn giving(config: &Path) -> SkillsNow {
+            let config = config.to_owned();
+            std::sync::Arc::new(move || Some([("ask".to_owned(), config.clone())].into()))
+        }
+        const fn layer(name: &'static str, gives: bool) -> Layer {
+            Layer {
+                skills: if gives { Some(giving) } else { None },
+                ..Layer::named(name)
+            }
+        }
+        let read = |layers: &[Layer]| {
+            skills(layers, Path::new("/config")).map(|skills| skills.and_then(|now| now()))
+        };
+        assert_eq!(
+            [
+                read(&[layer("a", false)]),
+                read(&[layer("a", false), layer("b", true)]),
+                read(&[layer("a", true), layer("b", true)]),
+            ],
+            [
+                Ok(None),
+                Ok(Some([("ask".to_owned(), "/config".into())].into())),
+                Err(
+                    "layers a and b both give the person's skills, which one layer gives"
                         .to_owned()
                 ),
             ]

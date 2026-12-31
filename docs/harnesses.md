@@ -9,6 +9,8 @@ and sign-in, and it works as it does without Bazhen. This page is for what diffe
 | Starts on a past conversation                    | yes                                  | yes, but not through a launcher | not yet                                           |
 | Through a [launcher](configuration.md#launchers) | yes                                  | yes                             | only to [another computer](opencode-elsewhere.md) |
 
+Agents of all three get [your skills](skills.md), each as that program's own.
+
 The first time an agent works in a repository you haven't told Claude Code or Codex to trust, it asks.
 The agent waits at that question in its terminal, shown as starting, until you answer there. After a
 minute it is in Needs you too. Codex keeps your answer for the repository and all its worktrees.

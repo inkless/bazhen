@@ -24,7 +24,7 @@ use std::sync::{Arc, OnceLock};
 use bazhen_client::layout::Reader;
 use bazhen_harness::{
     ChannelPort, ELSEWHERE, Harness, Harnesses, LaunchError, LaunchRequest, LaunchSpec, Launcher,
-    ModelInUse, ServerId, SessionRef,
+    ModelInUse, ServerId, SessionRef, SkillFolders,
 };
 use bazhen_protocol::agent_events::{AgentFailed, AgentFailedReason, AgentLaunched, AgentRunning};
 use bazhen_protocol::agents::{
@@ -37,6 +37,7 @@ use bazhen_protocol::ids::{AgentId, EnvironmentId, TerminalId};
 use bazhen_protocol::names::{
     Effort, LabelWord, LauncherName, ModelName, NameOrNone, PastSessionId, folder_name,
 };
+use bazhen_protocol::presets::PresetProblem;
 use bazhen_protocol::record::Record;
 use bazhen_protocol::shells::TuiTheme;
 use bazhen_store::{
@@ -63,6 +64,7 @@ use crate::launchers::{Found, Unfound};
 use crate::no_hook::NoHook;
 use crate::promised::{Naming, PlaceAsked, ToldNow, Worktree};
 use crate::shells::{RUNTIME, ShellError, resolve_directory};
+use crate::skills::GivenSkills;
 use crate::stays::Stays;
 use crate::terminals::{Kind, NewTerminal, TerminalError, Terminals};
 use crate::tokens::AgentTokens;
@@ -473,6 +475,8 @@ pub struct AgentsDeps {
     pub also_told: crate::promised::AlsoTold,
     /// The folder each agent may use beyond its own.
     pub folders: bazhen_folders::Folders,
+    /// The person's skills, which an agent starts with.
+    pub skills: GivenSkills,
     /// The project each agent starts in.
     pub places: crate::promised::Places,
     pub harnesses: Arc<Harnesses>,
@@ -1023,6 +1027,37 @@ impl Agents {
             })
     }
 
+    /// The person's skills for `agent` as it starts: none for one told none of Bazhen's words, and
+    /// none where `harness` wouldn't start with them. An agent starts all the same without them.
+    async fn skills_of(
+        &self,
+        agent: &AgentId,
+        harness: &dyn Harness,
+        through_launcher: bool,
+    ) -> Option<SkillFolders> {
+        let (store, skills, id) = (
+            self.deps.store.clone(),
+            self.deps.skills.clone(),
+            agent.clone(),
+        );
+        let read = move || {
+            let told = store.reader()?.reads().told_words(id.as_str())?;
+            Ok::<_, rusqlite::Error>(told.then(|| skills.folders()).flatten())
+        };
+        let Ok(Ok(folders)) = self.deps.tracker.spawn_blocking(read).await else {
+            tracing::warn!("bazhen: an agent starts without your skills: they weren't read");
+            return None;
+        };
+        let folders = folders?;
+        let taken = harness.takes_skills(&folders, through_launcher, self.deps.run.as_ref());
+        taken.await.then_some(folders)
+    }
+
+    /// What the last start found in the way of the person's skills.
+    pub fn skill_problems(&self) -> Vec<PresetProblem> {
+        self.deps.skills.problems()
+    }
+
     /// Writes `agent`'s prompt to its file, for its harness to read: the file's path.
     fn file_prompt(&self, agent: &AgentId, prompt: &Composed) -> Result<String, AgentError> {
         filed(&self.deps.prompts, agent, prompt)
@@ -1091,6 +1126,7 @@ impl Agents {
             tracker: TaskTracker::new(),
             told: deps.told.clone(),
             also_told: deps.also_told,
+            skills: deps.skills.clone(),
             folders: deps.folders.clone(),
             places: deps.places,
             harnesses: Arc::clone(&deps.harnesses),
@@ -2194,6 +2230,7 @@ impl Agents {
         let token = self.deps.tokens.mint(&agent).await;
         let token = token.map_err(|err| StartFailed::Refused(err.to_string()))?;
         let (instructions, instructions_file) = prompt.handed(prompt_file);
+        let skills = self.skills_of(&agent, harness, launcher.is_some()).await;
         let request = LaunchRequest {
             cwd: cwd.clone(),
             theme: Some(drawn.look),
@@ -2210,6 +2247,7 @@ impl Agents {
             launcher,
             folder,
             remote,
+            skills,
         };
         let given = match spec_of(harness, &request, past.as_ref(), channel).await {
             Ok(spec) => spec,
@@ -3632,6 +3670,39 @@ pub(crate) mod tests {
                 "a person is still shown it first: {theirs:?}"
             );
         });
+    }
+
+    /// A skill of the person's named `ask`, linked in a folder of the test's own.
+    pub(crate) fn one_skill(dir: &crate::testing::TempDir) -> GivenSkills {
+        let ask = dir.path().join("ask");
+        let now = move || Some([("ask".to_owned(), ask.clone())].into());
+        let uid = rustix::process::getuid().as_raw();
+        GivenSkills::new(Arc::new(now), dir.path().join("skills"), uid)
+    }
+
+    #[test]
+    fn starts_an_agent_with_the_persons_skills_but_no_plain_one_nor_on_a_harness_that_refuses() {
+        let given = |takes_skills: bool| {
+            let mut stub = StubHarness::new(pull());
+            stub.takes_skills = takes_skills;
+            let dir = crate::testing::TempDir::new("agents-skills");
+            let f = setup_with(Setup {
+                harnesses: stub.served_as(HarnessId::ClaudeCode),
+                skills: one_skill(&dir),
+                ..Setup::default()
+            });
+            for asked in [request("k-1"), uninstructed("k-2")] {
+                runtime().block_on(f.launch(asked)).unwrap();
+            }
+            let at = dir.path().join("skills/plugin");
+            let launches = stub.launches.lock().unwrap();
+            let folders = launches.iter().map(|launch| launch.skills.as_ref());
+            folders
+                .map(|folders| folders.map(|folders| Path::new(&folders.plugin) == at))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(given(true), [Some(true), None]);
+        assert_eq!(given(false), [None, None]);
     }
 
     fn uninstructed(key: &str) -> LaunchAgentRequest {

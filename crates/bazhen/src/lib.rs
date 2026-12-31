@@ -37,6 +37,7 @@ mod restart;
 mod screen;
 mod service;
 mod shells;
+mod skills;
 mod spending;
 mod target;
 mod tasks;
@@ -405,6 +406,7 @@ pub(crate) fn usage() -> String {
         TASKS_USAGE,
         INBOX_USAGE,
         PRESETS_USAGE,
+        skills::SKILLS_USAGE,
         plugins::PLUGINS_USAGE,
         docs::DOCS_USAGE,
         SHELLS_USAGE,
@@ -419,11 +421,12 @@ pub(crate) fn usage() -> String {
 }
 
 /// Each namespace, with the usage a verb it doesn't have is answered with.
-const NAMESPACES: [(&str, &str); 18] = [
+const NAMESPACES: [(&str, &str); 19] = [
     ("agents", AGENTS_USAGE),
     ("tasks", TASKS_USAGE),
     ("inbox", INBOX_USAGE),
     ("presets", PRESETS_USAGE),
+    ("skills", skills::SKILLS_USAGE),
     ("plugins", plugins::PLUGINS_USAGE),
     ("shells", SHELLS_USAGE),
     ("projects", PROJECTS_USAGE),
@@ -493,6 +496,7 @@ enum Handler {
     Links,
     ConfigApply,
     PluginExample,
+    SkillExample,
     Docs,
     /// The agent verbs as MCP tools, for a Codex thread.
     Mcp,
@@ -506,8 +510,8 @@ fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
     use Handler::{
         ApproverOff, Attach, ConfigApply, ConfigCheck, Devices, Docs, Doctor, EnvRefresh, Find,
         Fleet, Follow, Install, Lifecycle, Links, Mcp, Opencode, Pair, PluginExample, Projects,
-        Remote, RemoteMail, Restart, Rollback, Screen, Service, ServiceRun, Shells, Spending,
-        Start, Status, Stop, Update, Wait, Worktrees,
+        Remote, RemoteMail, Restart, Rollback, Screen, Service, ServiceRun, Shells, SkillExample,
+        Spending, Start, Status, Stop, Update, Wait, Worktrees,
     };
     Some(match (p.word(0)?, p.word(1)) {
         ("mcp", _) => (Mcp, 0),
@@ -545,6 +549,8 @@ fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
         ("tasks", Some("wait")) => (Wait(waits::Noun::Task), 1),
         ("inbox", Some("escalate" | "withdraw")) => (Fleet(INBOX_USAGE), 1),
         ("presets", None | Some("list")) => (Fleet(PRESETS_USAGE), 0),
+        ("skills", Some("example")) => (SkillExample, 0),
+        ("skills", _) => (Fleet(skills::SKILLS_USAGE), 0),
         ("plugins", Some("example")) => (PluginExample, 0),
         ("docs", _) => (Docs, 0),
         ("shells", None | Some("list" | "open" | "close")) => (Shells, 0),
@@ -576,7 +582,7 @@ fn most_words(handler: Handler, p: &args::Parsed) -> Option<(usize, &'static str
     use Handler::{
         ApproverOff, ConfigApply, ConfigCheck, Devices, Docs, Doctor, EnvRefresh, Find, Install,
         Links, Mcp, Opencode, Pair, PluginExample, Remote, RemoteMail, Restart, Rollback, Service,
-        ServiceRun, Start, Status, Stop, Update,
+        ServiceRun, SkillExample, Start, Status, Stop, Update,
     };
     match handler {
         Mcp => Some((1, mcp::MCP_USAGE)),
@@ -602,6 +608,7 @@ fn most_words(handler: Handler, p: &args::Parsed) -> Option<(usize, &'static str
         ConfigCheck | ConfigApply => Some((2, CONFIG_USAGE)),
         Links => Some((3, TASKS_USAGE)),
         PluginExample => Some((3, plugins::PLUGINS_USAGE)),
+        SkillExample => Some((3, skills::SKILLS_USAGE)),
         Docs => Some((2, docs::DOCS_USAGE)),
         Pair => Some((2, DEVICES_USAGE)),
         Remote | RemoteMail => Some((2, REMOTE_USAGE)),
@@ -715,6 +722,7 @@ fn run(version: &str, args: Vec<OsString>, out: &mut Out) -> Exit {
             | Handler::ConfigCheck
             | Handler::Links
             | Handler::PluginExample
+            | Handler::SkillExample
             | Handler::Docs
             | Handler::Opencode
     );
@@ -780,6 +788,7 @@ fn dispatch(
         Handler::ConfigCheck => Ok(daemon_verbs::config_check(v, out)),
         Handler::Links => Ok(daemon_verbs::links(v, TASKS_USAGE, out)),
         Handler::PluginExample => Ok(plugins::example(v, out)),
+        Handler::SkillExample => Ok(skills::example(v, out)),
         Handler::Docs => Ok(docs::run(v, out)),
         Handler::Stop => {
             let env = std::env::vars_os().collect();

@@ -36,7 +36,7 @@ pub struct Offered {
 ///
 /// [`StartError`] when the server doesn't start, isn't one this works with, or names no models.
 pub fn models(program: &str, lock: &str) -> Result<Vec<Offered>, StartError> {
-    let server = Server::start(program, lock, &mut |_| {})?;
+    let server = Server::start(program, lock, None, &mut |_| {})?;
     let api = server.api();
     version::check(&api)?;
     offered(&api, None)

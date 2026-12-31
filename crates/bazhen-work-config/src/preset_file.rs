@@ -133,7 +133,7 @@ pub fn parse_preset(key: &str, bytes: &[u8], source: PresetSource) -> Result<Pre
 /// The front matter and the body of a file that opens with a `---` block, as
 /// `/^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/` splits it: the first closing `---` line ends
 /// the block.
-fn split(text: &str) -> Option<(&str, &str)> {
+pub(crate) fn split(text: &str) -> Option<(&str, &str)> {
     let rest = text
         .strip_prefix("---\n")
         .or_else(|| text.strip_prefix("---\r\n"))?;

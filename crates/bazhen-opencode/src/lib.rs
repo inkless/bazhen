@@ -27,6 +27,7 @@ mod report;
 mod screen;
 mod server;
 mod session;
+mod skills;
 mod state;
 mod version;
 
@@ -158,7 +159,8 @@ impl From<ApiError> for StartError {
 ///
 /// [`StartError`] when the screen was never shown.
 pub fn run(plan: &Plan, tell: &mut dyn FnMut(&str)) -> Result<ExitStatus, StartError> {
-    let server = Server::start(&plan.program, &plan.lock, tell)?;
+    let settings = plan.skills.as_deref().and_then(skills::settings);
+    let server = Server::start(&plan.program, &plan.lock, settings.as_deref(), tell)?;
     let api = Arc::new(server.api());
     version::check(&api)?;
     models::check(plan, &api)?;

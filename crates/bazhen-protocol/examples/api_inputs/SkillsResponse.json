@@ -1,0 +1,114 @@
+[
+  {
+    "name": "example 1",
+    "wire": {
+      "skills": [
+        {
+          "name": "release-note",
+          "description": "Writes a release note.",
+          "folder": "/home/me/.config/bazhen/skills/release-note"
+        }
+      ],
+      "problems": [
+        {
+          "file": "skills/ask/SKILL.md",
+          "problem": "its front matter has no description"
+        }
+      ],
+      "refused": [
+        {
+          "harness": "claude-code",
+          "launcher": null,
+          "why": "its settings turn the plugin bazhen@inline off"
+        },
+        {
+          "harness": "codex",
+          "launcher": "gateway",
+          "why": "this version of it doesn't take them"
+        }
+      ],
+      "folder": "/home/me/.config/bazhen/skills"
+    }
+  },
+  {
+    "name": "no skill",
+    "wire": {
+      "skills": [],
+      "problems": [],
+      "refused": [],
+      "folder": "/home/me/.config/bazhen/skills"
+    }
+  },
+  {
+    "name": "refused[].harness = \"opencode\"",
+    "wire": {
+      "skills": [
+        {
+          "name": "release-note",
+          "description": "Writes a release note.",
+          "folder": "/home/me/.config/bazhen/skills/release-note"
+        }
+      ],
+      "problems": [
+        {
+          "file": "skills/ask/SKILL.md",
+          "problem": "its front matter has no description"
+        }
+      ],
+      "refused": [
+        {
+          "harness": "opencode",
+          "launcher": null,
+          "why": "w"
+        }
+      ],
+      "folder": "/home/me/.config/bazhen/skills"
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "skills": [
+        {
+          "name": "release-note",
+          "description": "Writes a release note.",
+          "folder": "/home/me/.config/bazhen/skills/release-note",
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        }
+      ],
+      "problems": [
+        {
+          "file": "skills/ask/SKILL.md",
+          "problem": "its front matter has no description",
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        }
+      ],
+      "refused": [
+        {
+          "harness": "claude-code",
+          "launcher": null,
+          "why": "its settings turn the plugin bazhen@inline off",
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "harness": "codex",
+          "launcher": "gateway",
+          "why": "this version of it doesn't take them",
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        }
+      ],
+      "folder": "/home/me/.config/bazhen/skills",
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  }
+]

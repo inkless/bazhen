@@ -117,6 +117,7 @@ fn fixture_of(
         told: crate::agents_testing::told(),
         folders: bazhen_folders::Folders::default(),
         also_told: crate::promised::AlsoTold::default(),
+        skills: crate::skills::GivenSkills::default(),
         places: crate::promised::Places::default(),
         harnesses: Arc::new(harnesses),
         run: Arc::new(crate::commands::Commands::new(crate::env::Env::default())),

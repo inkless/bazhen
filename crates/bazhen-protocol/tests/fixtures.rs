@@ -62,6 +62,7 @@ use bazhen_protocol::shells::{
     CloseShellRequest, OpenShellRequest, RenameShellRequest, RestartShellRequest,
     ShellCommandResponse, ShellDecline, ShellPrompt, ShellReport, UnlinkShellRequest,
 };
+use bazhen_protocol::skills::{SkillResponse, SkillsResponse};
 use bazhen_protocol::stream::{STREAM_FRAME_MAX_BYTES, StreamClientFrame, StreamServerFrame};
 use bazhen_protocol::tasks::{
     AddTaskNoteRequest, CreateTaskRequest, CreateTaskResponse, EscalateRequest, EscalateResponse,
@@ -537,6 +538,8 @@ const MESSAGES: &[(&str, RoundTrip)] = &[
     ("KeysResponse", round_trips::<KeysResponse>),
     ("PresetsResponse", round_trips::<PresetsResponse>),
     ("StartTextsResponse", round_trips::<StartTextsResponse>),
+    ("SkillsResponse", round_trips::<SkillsResponse>),
+    ("SkillResponse", round_trips::<SkillResponse>),
     ("SendMessageRequest", round_trips::<SendMessageRequest>),
     ("SendMessageResponse", round_trips::<SendMessageResponse>),
     ("ShellCommandResponse", round_trips::<ShellCommandResponse>),

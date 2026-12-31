@@ -18,6 +18,7 @@ version: `bazhen docs` lists them.
 - [Start with the computer](service.md): Bazhen as a service, on Linux
 - [Keys and looks](keys.md): keys, theme, font
 - [Presets](presets.md): what agents are told, and reminders
+- [Skills](skills.md): texts of yours that agents read when a task calls for them
 - [The approver](approver.md): a model that answers permission requests for you
 - [Plugins](plugins.md): scripts of yours for alerts on your phone and labels on links, not finished yet
 - [Shell integration](shell-integration.md): a shell's last command, back after a restart

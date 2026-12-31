@@ -9,6 +9,7 @@ mod models;
 pub(crate) mod one_answer;
 mod past;
 mod reply;
+mod skills;
 #[cfg(test)]
 mod tests;
 
@@ -19,7 +20,7 @@ use crate::{
     Gate, Harness, HarnessDeps, HarnessDoctor, IngestContext, Ingested, Keyed, LaunchError,
     LaunchRequest, LaunchSpec, LauncherFile, Listen, MailRefusal, Model, Observed, Origin,
     Outgoing, PastSession, Pending, PushPort, Pushed, ReadySource, Report, Resolution, RunPort,
-    Session, SessionRef, ThroughLauncher, Waiting,
+    Session, SessionRef, SkillFolders, ThroughLauncher, Waiting,
 };
 use bazhen_protocol::agents::{ActivityValue, ExternalRef, ExternalRefKind, PermissionMode};
 use bazhen_protocol::shells::TuiTheme;
@@ -119,7 +120,7 @@ const APPROVAL_TIMEOUT_S: u32 = 22 * 24 * 60 * 60;
 /// what each caller may do with them. Its admin verbs, and answering approvals, still ask; so
 /// `agents` is allowed verb by verb, since `agents launch` and `signal` are admin verbs. `close` is
 /// both: the daemon takes an agent's only with no option.
-pub(crate) const AGENT_VERBS: [&str; 12] = [
+pub(crate) const AGENT_VERBS: [&str; 13] = [
     "agents list",
     "agents whoami",
     "agents rename",
@@ -131,6 +132,7 @@ pub(crate) const AGENT_VERBS: [&str; 12] = [
     "inbox escalate",
     "inbox withdraw",
     "presets",
+    "skills",
     "terminals screen",
 ];
 
@@ -166,6 +168,7 @@ pub(crate) struct ClaudeCode {
     /// A mode every agent starts in unless its launch names one, overriding the user's settings;
     /// unset by default.
     permission_mode: Option<String>,
+    skills: skills::Asked,
     /// When each transcript was last found to hold a conversation: a snapshot asks per agent.
     held: Mutex<HashMap<String, i64>>,
 }
@@ -185,6 +188,7 @@ impl ClaudeCode {
         Self {
             deps,
             permission_mode,
+            skills: skills::Asked::default(),
             held: Mutex::new(HashMap::new()),
         }
     }
@@ -307,6 +311,10 @@ impl ClaudeCode {
                     .join(","),
             ],
         });
+        // Beside a launcher's, though both plugins go by one name: Claude Code loads both.
+        if let Some(skills) = &request.skills {
+            argv.extend(["--plugin-dir".to_owned(), skills.plugin.clone()]);
+        }
         if let Some(model) = &request.model {
             argv.extend(["--model".to_owned(), model.as_str().to_owned()]);
         }
@@ -710,6 +718,20 @@ impl Harness for ClaudeCode {
                 text: hooks.stringify(),
             },
         ])
+    }
+
+    /// Through a launcher it isn't asked: its hooks come from such a folder already.
+    fn takes_skills<'a>(
+        &'a self,
+        folders: &'a SkillFolders,
+        through_launcher: bool,
+        run: &'a dyn RunPort,
+    ) -> BoxFuture<'a, bool> {
+        Box::pin(async move { through_launcher || self.skills.takes(folders, run).await })
+    }
+
+    fn skills_refused(&self) -> Option<&'static str> {
+        self.skills.refusal.now()
     }
 
     fn hook_start_wait(&self, event: &str) -> Option<Duration> {

@@ -528,7 +528,7 @@ fn write_files(folder: &Path, files: &[LauncherFile], uid: u32) -> std::io::Resu
 }
 
 /// Writes `text` at `path`, renamed into place, in a folder private to `uid`.
-fn write_private(path: &Path, text: &str, uid: u32) -> std::io::Result<()> {
+pub(crate) fn write_private(path: &Path, text: &str, uid: u32) -> std::io::Result<()> {
     if let Some(parent) = path.parent() {
         ensure_private_dir(parent, uid).map_err(std::io::Error::other)?;
     }

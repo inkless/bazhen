@@ -80,8 +80,8 @@ fn golden(line: &str) -> Vec<String> {
     serde_json::from_str(line).unwrap()
 }
 
-const LAUNCH: &str = r#"["claude","--session-id","s-1","-n","ann","--autocompact","150000","--settings","{\"hooks\":{\"SessionStart\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"bazhen-hook wait\",\"timeout\":2073600,\"asyncRewake\":true,\"rewakeSummary\":\"📨 A message through Bazhen\",\"rewakeMessage\":\"📨\"}]}],\"Stop\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"bazhen-hook wait\",\"timeout\":2073600,\"asyncRewake\":true,\"rewakeSummary\":\"📨 A message through Bazhen\",\"rewakeMessage\":\"📨\"},{\"type\":\"command\",\"command\":\"bazhen-hook Stop\",\"timeout\":10}]}],\"StopFailure\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"bazhen-hook wait\",\"timeout\":2073600,\"asyncRewake\":true,\"rewakeSummary\":\"📨 A message through Bazhen\",\"rewakeMessage\":\"📨\"},{\"type\":\"command\",\"command\":\"bazhen-hook StopFailure\",\"timeout\":10}]}],\"UserPromptSubmit\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"bazhen-hook UserPromptSubmit\",\"timeout\":10}]}],\"PreToolUse\":[{\"matcher\":\"*\",\"hooks\":[{\"type\":\"command\",\"command\":\"bazhen-hook PreToolUse\",\"timeout\":10}]}],\"PermissionRequest\":[{\"matcher\":\"*\",\"hooks\":[{\"type\":\"command\",\"command\":\"bazhen-hook PermissionRequest\",\"timeout\":1900800},{\"type\":\"command\",\"command\":\"bazhen-hook wait\",\"timeout\":2073600,\"asyncRewake\":true,\"rewakeSummary\":\"📨 A message through Bazhen\",\"rewakeMessage\":\"📨\"}]}],\"PostToolUse\":[{\"matcher\":\"*\",\"hooks\":[{\"type\":\"command\",\"command\":\"bazhen-hook PostToolUse\",\"timeout\":10}]}],\"PostToolUseFailure\":[{\"matcher\":\"*\",\"hooks\":[{\"type\":\"command\",\"command\":\"bazhen-hook PostToolUseFailure\",\"timeout\":10,\"async\":true}]}],\"SubagentStart\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"bazhen-hook SubagentStart\",\"timeout\":10}]}],\"SubagentStop\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"bazhen-hook SubagentStop\",\"timeout\":10}]}]},\"permissions\":{\"allow\":[\"Bash(bazhen agents list:*)\",\"Bash(bazhen agents whoami:*)\",\"Bash(bazhen agents rename:*)\",\"Bash(bazhen agents notes:*)\",\"Bash(bazhen agents send:*)\",\"Bash(bazhen agents wait:*)\",\"Bash(bazhen agents close:*)\",\"Bash(bazhen tasks:*)\",\"Bash(bazhen inbox escalate:*)\",\"Bash(bazhen inbox withdraw:*)\",\"Bash(bazhen presets:*)\",\"Bash(bazhen terminals screen:*)\"]},\"statusLine\":{\"type\":\"command\",\"command\":\"bazhen-hook statusline-wrap sh -c 'echo '\\\\''hi'\\\\'' $X'\",\"padding\":1},\"theme\":\"auto\"}","--permission-mode","plan","--append-system-prompt","be kind"]"#;
-const RESUME: &str = r#"["claude","--resume","old","--settings","{\"hooks\":{\"SessionStart\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"bazhen-hook wait\",\"timeout\":2073600,\"asyncRewake\":true,\"rewakeSummary\":\"📨 A message through Bazhen\",\"rewakeMessage\":\"📨\"}]}],\"Stop\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"bazhen-hook wait\",\"timeout\":2073600,\"asyncRewake\":true,\"rewakeSummary\":\"📨 A message through Bazhen\",\"rewakeMessage\":\"📨\"},{\"type\":\"command\",\"command\":\"bazhen-hook Stop\",\"timeout\":10}]}],\"StopFailure\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"bazhen-hook wait\",\"timeout\":2073600,\"asyncRewake\":true,\"rewakeSummary\":\"📨 A message through Bazhen\",\"rewakeMessage\":\"📨\"},{\"type\":\"command\",\"command\":\"bazhen-hook StopFailure\",\"timeout\":10}]}],\"UserPromptSubmit\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"bazhen-hook UserPromptSubmit\",\"timeout\":10}]}],\"PreToolUse\":[{\"matcher\":\"*\",\"hooks\":[{\"type\":\"command\",\"command\":\"bazhen-hook PreToolUse\",\"timeout\":10}]}],\"PermissionRequest\":[{\"matcher\":\"*\",\"hooks\":[{\"type\":\"command\",\"command\":\"bazhen-hook PermissionRequest\",\"timeout\":1900800},{\"type\":\"command\",\"command\":\"bazhen-hook wait\",\"timeout\":2073600,\"asyncRewake\":true,\"rewakeSummary\":\"📨 A message through Bazhen\",\"rewakeMessage\":\"📨\"}]}],\"PostToolUse\":[{\"matcher\":\"*\",\"hooks\":[{\"type\":\"command\",\"command\":\"bazhen-hook PostToolUse\",\"timeout\":10}]}],\"PostToolUseFailure\":[{\"matcher\":\"*\",\"hooks\":[{\"type\":\"command\",\"command\":\"bazhen-hook PostToolUseFailure\",\"timeout\":10,\"async\":true}]}],\"SubagentStart\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"bazhen-hook SubagentStart\",\"timeout\":10}]}],\"SubagentStop\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"bazhen-hook SubagentStop\",\"timeout\":10}]}]},\"permissions\":{\"allow\":[\"Bash(bazhen agents list:*)\",\"Bash(bazhen agents whoami:*)\",\"Bash(bazhen agents rename:*)\",\"Bash(bazhen agents notes:*)\",\"Bash(bazhen agents send:*)\",\"Bash(bazhen agents wait:*)\",\"Bash(bazhen agents close:*)\",\"Bash(bazhen tasks:*)\",\"Bash(bazhen inbox escalate:*)\",\"Bash(bazhen inbox withdraw:*)\",\"Bash(bazhen presets:*)\",\"Bash(bazhen terminals screen:*)\"]},\"statusLine\":{\"type\":\"command\",\"command\":\"bazhen-hook statusline-wrap sh -c 'echo '\\\\''hi'\\\\'' $X'\",\"padding\":1}}","--permission-mode","plan","--append-system-prompt-file","/f"]"#;
+const LAUNCH: &str = r#"["claude","--session-id","s-1","-n","ann","--autocompact","150000","--settings","{\"hooks\":{\"SessionStart\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"bazhen-hook wait\",\"timeout\":2073600,\"asyncRewake\":true,\"rewakeSummary\":\"📨 A message through Bazhen\",\"rewakeMessage\":\"📨\"}]}],\"Stop\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"bazhen-hook wait\",\"timeout\":2073600,\"asyncRewake\":true,\"rewakeSummary\":\"📨 A message through Bazhen\",\"rewakeMessage\":\"📨\"},{\"type\":\"command\",\"command\":\"bazhen-hook Stop\",\"timeout\":10}]}],\"StopFailure\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"bazhen-hook wait\",\"timeout\":2073600,\"asyncRewake\":true,\"rewakeSummary\":\"📨 A message through Bazhen\",\"rewakeMessage\":\"📨\"},{\"type\":\"command\",\"command\":\"bazhen-hook StopFailure\",\"timeout\":10}]}],\"UserPromptSubmit\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"bazhen-hook UserPromptSubmit\",\"timeout\":10}]}],\"PreToolUse\":[{\"matcher\":\"*\",\"hooks\":[{\"type\":\"command\",\"command\":\"bazhen-hook PreToolUse\",\"timeout\":10}]}],\"PermissionRequest\":[{\"matcher\":\"*\",\"hooks\":[{\"type\":\"command\",\"command\":\"bazhen-hook PermissionRequest\",\"timeout\":1900800},{\"type\":\"command\",\"command\":\"bazhen-hook wait\",\"timeout\":2073600,\"asyncRewake\":true,\"rewakeSummary\":\"📨 A message through Bazhen\",\"rewakeMessage\":\"📨\"}]}],\"PostToolUse\":[{\"matcher\":\"*\",\"hooks\":[{\"type\":\"command\",\"command\":\"bazhen-hook PostToolUse\",\"timeout\":10}]}],\"PostToolUseFailure\":[{\"matcher\":\"*\",\"hooks\":[{\"type\":\"command\",\"command\":\"bazhen-hook PostToolUseFailure\",\"timeout\":10,\"async\":true}]}],\"SubagentStart\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"bazhen-hook SubagentStart\",\"timeout\":10}]}],\"SubagentStop\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"bazhen-hook SubagentStop\",\"timeout\":10}]}]},\"permissions\":{\"allow\":[\"Bash(bazhen agents list:*)\",\"Bash(bazhen agents whoami:*)\",\"Bash(bazhen agents rename:*)\",\"Bash(bazhen agents notes:*)\",\"Bash(bazhen agents send:*)\",\"Bash(bazhen agents wait:*)\",\"Bash(bazhen agents close:*)\",\"Bash(bazhen tasks:*)\",\"Bash(bazhen inbox escalate:*)\",\"Bash(bazhen inbox withdraw:*)\",\"Bash(bazhen presets:*)\",\"Bash(bazhen skills:*)\",\"Bash(bazhen terminals screen:*)\"]},\"statusLine\":{\"type\":\"command\",\"command\":\"bazhen-hook statusline-wrap sh -c 'echo '\\\\''hi'\\\\'' $X'\",\"padding\":1},\"theme\":\"auto\"}","--permission-mode","plan","--append-system-prompt","be kind"]"#;
+const RESUME: &str = r#"["claude","--resume","old","--settings","{\"hooks\":{\"SessionStart\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"bazhen-hook wait\",\"timeout\":2073600,\"asyncRewake\":true,\"rewakeSummary\":\"📨 A message through Bazhen\",\"rewakeMessage\":\"📨\"}]}],\"Stop\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"bazhen-hook wait\",\"timeout\":2073600,\"asyncRewake\":true,\"rewakeSummary\":\"📨 A message through Bazhen\",\"rewakeMessage\":\"📨\"},{\"type\":\"command\",\"command\":\"bazhen-hook Stop\",\"timeout\":10}]}],\"StopFailure\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"bazhen-hook wait\",\"timeout\":2073600,\"asyncRewake\":true,\"rewakeSummary\":\"📨 A message through Bazhen\",\"rewakeMessage\":\"📨\"},{\"type\":\"command\",\"command\":\"bazhen-hook StopFailure\",\"timeout\":10}]}],\"UserPromptSubmit\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"bazhen-hook UserPromptSubmit\",\"timeout\":10}]}],\"PreToolUse\":[{\"matcher\":\"*\",\"hooks\":[{\"type\":\"command\",\"command\":\"bazhen-hook PreToolUse\",\"timeout\":10}]}],\"PermissionRequest\":[{\"matcher\":\"*\",\"hooks\":[{\"type\":\"command\",\"command\":\"bazhen-hook PermissionRequest\",\"timeout\":1900800},{\"type\":\"command\",\"command\":\"bazhen-hook wait\",\"timeout\":2073600,\"asyncRewake\":true,\"rewakeSummary\":\"📨 A message through Bazhen\",\"rewakeMessage\":\"📨\"}]}],\"PostToolUse\":[{\"matcher\":\"*\",\"hooks\":[{\"type\":\"command\",\"command\":\"bazhen-hook PostToolUse\",\"timeout\":10}]}],\"PostToolUseFailure\":[{\"matcher\":\"*\",\"hooks\":[{\"type\":\"command\",\"command\":\"bazhen-hook PostToolUseFailure\",\"timeout\":10,\"async\":true}]}],\"SubagentStart\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"bazhen-hook SubagentStart\",\"timeout\":10}]}],\"SubagentStop\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"bazhen-hook SubagentStop\",\"timeout\":10}]}]},\"permissions\":{\"allow\":[\"Bash(bazhen agents list:*)\",\"Bash(bazhen agents whoami:*)\",\"Bash(bazhen agents rename:*)\",\"Bash(bazhen agents notes:*)\",\"Bash(bazhen agents send:*)\",\"Bash(bazhen agents wait:*)\",\"Bash(bazhen agents close:*)\",\"Bash(bazhen tasks:*)\",\"Bash(bazhen inbox escalate:*)\",\"Bash(bazhen inbox withdraw:*)\",\"Bash(bazhen presets:*)\",\"Bash(bazhen skills:*)\",\"Bash(bazhen terminals screen:*)\"]},\"statusLine\":{\"type\":\"command\",\"command\":\"bazhen-hook statusline-wrap sh -c 'echo '\\\\''hi'\\\\'' $X'\",\"padding\":1}}","--permission-mode","plan","--append-system-prompt-file","/f"]"#;
 
 #[test]
 fn launches_on_a_session_it_chose_with_its_hooks_name_window_theme_mode_and_instructions() {
@@ -2161,7 +2161,7 @@ const LAUNCHER_ARGS: [&str; 4] = [
      Bash(bazhen agents send:*),Bash(bazhen agents wait:*),Bash(bazhen agents close:*),\
      Bash(bazhen tasks:*),\
      Bash(bazhen inbox escalate:*),Bash(bazhen inbox withdraw:*),Bash(bazhen presets:*),\
-     Bash(bazhen terminals screen:*)",
+     Bash(bazhen skills:*),Bash(bazhen terminals screen:*)",
 ];
 
 #[test]
@@ -2380,8 +2380,12 @@ fn the_verbs_it_says_run_unasked_are_the_ones_a_launch_allows() {
     assert_eq!(settings["permissions"]["allow"], serde_json::json!(said));
 }
 
-/// A Codex agent's tools are the verbs a Claude Code agent runs unasked, no more and no fewer, so
-/// neither list grows alone.
+/// The verb no tool runs: Codex reads the person's skills itself, and each agent of Codex would carry
+/// the tool, also where there is no skill.
+const TOOLLESS: &str = "skills";
+
+/// A Codex agent's tools are the verbs a Claude Code agent runs unasked, no more and no fewer but for
+/// [`TOOLLESS`], so neither list grows alone.
 #[test]
 fn a_codex_agents_tools_are_the_verbs_a_claude_code_agent_runs_unasked() {
     use bazhen_protocol::tools::AGENT_TOOLS;
@@ -2394,11 +2398,42 @@ fn a_codex_agents_tools_are_the_verbs_a_claude_code_agent_runs_unasked() {
             tool.verb
         );
     }
-    for verb in AGENT_VERBS {
+    for verb in AGENT_VERBS.into_iter().filter(|&verb| verb != TOOLLESS) {
         assert!(
             AGENT_TOOLS.iter().any(|tool| covers(verb, tool.verb)),
             "no tool runs {verb}"
         );
+    }
+}
+
+#[test]
+fn a_start_names_the_folder_of_skills_only_where_there_are_some_beside_a_launchers_own() {
+    let harness = ClaudeCode::new(deps(&[USER_LINE], None));
+    let session = ExternalRef {
+        environment_id: EnvironmentId::parse("env_0190a1b2c3d47abc8def0123456789ab").unwrap(),
+        kind: ExternalRefKind::ClaudeSession,
+        id: "old".to_owned(),
+    };
+    for without in [LaunchRequest::default(), through_a_launcher()] {
+        let with = LaunchRequest {
+            skills: Some(crate::SkillFolders {
+                plugin: "/state/skills/plugin".to_owned(),
+                named: "/state/skills/named".to_owned(),
+            }),
+            ..without.clone()
+        };
+        let starts = |request: &LaunchRequest| {
+            [
+                argv_of(ready(harness.launch(request, None))),
+                argv_of(ready(harness.resume(request, &session, None).unwrap())),
+                argv_of(ready(harness.fork(request, "old", None))),
+            ]
+        };
+        for (without, with) in starts(&without).into_iter().zip(starts(&with)) {
+            let (last, before) = with.split_last_chunk::<2>().map(|(b, l)| (l, b)).unwrap();
+            assert_eq!(last, &["--plugin-dir", "/state/skills/plugin"]);
+            assert_eq!(before, without);
+        }
     }
 }
 

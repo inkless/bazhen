@@ -29,6 +29,7 @@ mod send;
 #[cfg(target_os = "linux")]
 mod service;
 mod shells;
+mod skills;
 mod spending;
 mod status;
 mod support;

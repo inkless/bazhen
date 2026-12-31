@@ -108,6 +108,7 @@ fn agents_over(
         told: crate::agents_testing::told(),
         folders: bazhen_folders::Folders::default(),
         also_told: crate::promised::AlsoTold::default(),
+        skills: crate::skills::GivenSkills::default(),
         places: crate::promised::Places::default(),
         harnesses: Arc::new(harnesses),
         run: Arc::new(crate::commands::Commands::new(crate::env::Env::default())),
@@ -1383,6 +1384,7 @@ fn picks_up_each_served_agent_on_its_session_with_what_its_launch_set() {
                 launcher: None,
                 folder: None,
                 remote: None,
+                skills: None,
             }
         )]
     );

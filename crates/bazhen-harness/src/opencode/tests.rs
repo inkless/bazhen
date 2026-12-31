@@ -58,6 +58,7 @@ fn asked() -> LaunchRequest {
         launcher: None,
         folder: None,
         remote: None,
+        skills: None,
     }
 }
 
@@ -104,8 +105,27 @@ fn starts_the_starter_on_a_new_session_with_what_the_launch_asked() {
             agent: None,
             instructions: Some(format!("be kind\n\n{ON_OPENCODE}")),
             hook: Some("'/run/bazhen hook'".to_owned()),
+            skills: None,
         }
     );
+}
+
+#[test]
+fn the_starter_is_told_of_the_folder_of_skills_only_where_there_are_some() {
+    let words = |skills: Option<crate::SkillFolders>| {
+        let request = LaunchRequest { skills, ..asked() };
+        ready(harness().launch(&request, None)).unwrap().argv
+    };
+    let without: Value = serde_json::from_str(&words(None)[2]).unwrap();
+    assert_eq!(without.get("skills"), None, "{without}");
+    let folders = crate::SkillFolders {
+        plugin: "/state/skills/plugin".to_owned(),
+        named: "/state/skills/named".to_owned(),
+    };
+    let with: Value = serde_json::from_str(&words(Some(folders))[2]).unwrap();
+    let mut expected = without;
+    expected["skills"] = json!("/state/skills/named");
+    assert_eq!(with, expected);
 }
 
 #[test]

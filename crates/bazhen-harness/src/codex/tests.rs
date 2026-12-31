@@ -2582,6 +2582,7 @@ pub(super) fn launch_request(options: &Value) -> LaunchRequest {
         launcher: None,
         folder: None,
         remote: None,
+        skills: None,
     }
 }
 
@@ -4555,4 +4556,111 @@ fn lists_no_models_without_its_app_server_or_from_an_answer_it_cant_read() {
             "Codex didn't list its models: its answer can't be read",
         ]
     );
+}
+
+/// An app-server that starts a thread, but fails a request that names folders of skills as `fails`.
+struct Unskilled {
+    fails: Option<ChannelError>,
+    starts: Mutex<Vec<Value>>,
+}
+
+impl ChannelPort for Unskilled {
+    fn request<'a>(
+        &'a self,
+        method: &'a str,
+        params: Value,
+    ) -> BoxFuture<'a, Result<Value, ChannelError>> {
+        let named = params.get("selectedCapabilityRoots").is_some();
+        let answer = match (method, &self.fails) {
+            ("thread/start", Some(err)) if named => Err(err.clone()),
+            _ => Ok(json!({ "thread": { "id": "new" } })),
+        };
+        if method == "thread/start" {
+            self.starts.lock().unwrap().push(params);
+        }
+        Box::pin(std::future::ready(answer))
+    }
+
+    fn request_within<'a>(
+        &'a self,
+        method: &'a str,
+        params: Value,
+        _within: Duration,
+    ) -> BoxFuture<'a, Result<Value, ChannelError>> {
+        self.request(method, params)
+    }
+
+    fn notify<'a>(
+        &'a self,
+        method: &'a str,
+        _params: Value,
+    ) -> BoxFuture<'a, Result<(), ChannelError>> {
+        panic!("a launch sends no {method} notification")
+    }
+}
+
+/// How an agent starts, with skills or without, on a server that fails a request naming them as
+/// `fails`: whether it started, each `thread/start` asked, and what is said of the skills then.
+fn started_on(
+    skills: bool,
+    fails: Option<(ChannelErrorKind, &str)>,
+) -> (bool, Vec<Value>, Option<&'static str>) {
+    let codex = harness();
+    let server = Unskilled {
+        fails: fails.map(|(kind, message)| ChannelError {
+            kind,
+            message: message.to_owned(),
+        }),
+        starts: Mutex::default(),
+    };
+    let request = LaunchRequest {
+        skills: skills.then(|| crate::SkillFolders {
+            plugin: "/state/skills/plugin".to_owned(),
+            named: "/state/skills/named".to_owned(),
+        }),
+        ..launch_request(&json!({}))
+    };
+    let started = ready(codex.launch(&request, Some(&server))).is_ok();
+    let starts = server.starts.into_inner().unwrap();
+    (started, starts, codex.skills_refused())
+}
+
+#[test]
+fn a_thread_is_started_with_the_folder_of_skills_only_where_there_are_some() {
+    let (_, without, _) = started_on(false, None);
+    let (started, with, refused) = started_on(true, None);
+    let mut expected = without.clone();
+    expected[0]["selectedCapabilityRoots"] = json!([{
+        "id": "bazhen",
+        "location": {
+            "type": "environment",
+            "environmentId": "local",
+            "path": "/state/skills/plugin",
+        },
+    }]);
+    assert_eq!((started, &with, refused), (true, &expected, None));
+    assert_eq!(without[0].get("selectedCapabilityRoots"), None);
+}
+
+#[test]
+fn a_thread_is_asked_for_again_without_skills_only_where_the_server_cant_take_the_field() {
+    use ChannelErrorKind::{Failed, Refused};
+    let (_, without, _) = started_on(false, None);
+    for why in [
+        "thread/start.selectedCapabilityRoots requires experimentalApi capability",
+        "Invalid request: unknown variant `environment`, expected `folder`",
+    ] {
+        let (started, asked, refused) = started_on(true, Some((Refused, why)));
+        assert_eq!((started, asked.len()), (true, 2), "{why}");
+        assert_eq!(asked[1..], without[..], "{why}");
+        assert_eq!(refused, Some("this version of it doesn't take them"));
+    }
+    for (kind, why) in [
+        (Refused, "no such folder"),
+        (Failed, "Invalid request: the connection ended"),
+        (Failed, "timed out"),
+    ] {
+        let (started, asked, refused) = started_on(true, Some((kind, why)));
+        assert_eq!((started, asked.len(), refused), (false, 1, None), "{why}");
+    }
 }

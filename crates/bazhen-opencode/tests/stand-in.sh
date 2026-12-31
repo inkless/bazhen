@@ -9,6 +9,7 @@ if [ "$1" = --version ]; then
 fi
 if [ "$1" != serve ]; then
   echo "$* $OPENCODE_PASSWORD" >>shown
+  echo "${OPENCODE_CONFIG_CONTENT-none}" >shown-settings
   # No longer than a minute, so that none is left for good by a test that was killed.
   n=0
   while [ -e stays ] && [ $n -lt 1200 ]; do
@@ -26,6 +27,7 @@ fi
 (set -C && : >starting) || touch clashed
 sleep 0.1
 echo "$* $OPENCODE_PASSWORD" >>served
+echo "${OPENCODE_CONFIG_CONTENT-none}" >served-settings
 if [ -e silent ]; then
   # It is slow to end, and may be at work on the database until then.
   cat >/dev/null

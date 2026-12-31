@@ -21,6 +21,7 @@ pub use launch::{CODEX_TAKES, CodexTakes};
 
 use crate::HarnessId;
 use crate::js::Js;
+use crate::skills::Refusal;
 use crate::{
     ActivitySource, AgentId, AgentRef, Answer, BoxFuture, Capabilities, ChannelError, ChannelPort,
     Delivery, Evidence, Gate, Handed, Harness, HarnessActivity, HarnessDeps, HarnessDoctor, Held,
@@ -214,6 +215,8 @@ pub(crate) struct Codex {
     starts: launch::Starts,
     /// Shared with its session, which picks each thread up again on every connection.
     threads: Arc<Mutex<Threads>>,
+    /// Why its server last didn't take the person's skills.
+    skills: Refusal,
 }
 
 impl fmt::Debug for Codex {
@@ -253,6 +256,7 @@ impl Codex {
         Self {
             starts,
             threads: Arc::default(),
+            skills: Refusal::default(),
         }
     }
 
@@ -541,7 +545,8 @@ impl Harness for Codex {
     ) -> BoxFuture<'a, Result<LaunchSpec, LaunchError>> {
         Box::pin(async move {
             request.fitting(HarnessId::Codex)?;
-            self.starts.launch(request, connected(channel)?).await
+            let channel = connected(channel)?;
+            self.starts.launch(request, &self.skills, channel).await
         })
     }
 
@@ -661,6 +666,10 @@ impl Harness for Codex {
 
     /// Codex's one sign it is up is the title, and a build that ignores the setting never gives it.
     /// None are needed: its command starts only the server, and the daemon the TUI on it.
+    fn skills_refused(&self) -> Option<&'static str> {
+        self.skills.now()
+    }
+
     fn launcher_files(&self) -> Option<Vec<LauncherFile>> {
         Some(Vec::new())
     }

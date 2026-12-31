@@ -1,0 +1,37 @@
+[
+  {
+    "name": "example 1",
+    "wire": {
+      "name": "release-note",
+      "description": "Writes a release note.",
+      "folder": "/home/me/.config/bazhen/skills/release-note",
+      "text": "---\nname: release-note\ndescription: Writes a release note.\n---\n\nAsk what changed.\n"
+    },
+    "parsed": {
+      "name": "release-note",
+      "description": "Writes a release note.",
+      "folder": "/home/me/.config/bazhen/skills/release-note",
+      "text": "---\nname: release-note\ndescription: Writes a release note.\n---\n\nAsk what changed.\n"
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "name": "release-note",
+      "description": "Writes a release note.",
+      "folder": "/home/me/.config/bazhen/skills/release-note",
+      "text": "---\nname: release-note\ndescription: Writes a release note.\n---\n\nAsk what changed.\n",
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "name": "release-note",
+      "description": "Writes a release note.",
+      "folder": "/home/me/.config/bazhen/skills/release-note",
+      "text": "---\nname: release-note\ndescription: Writes a release note.\n---\n\nAsk what changed.\n"
+    }
+  }
+]

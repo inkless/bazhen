@@ -77,6 +77,7 @@ pub struct Setup {
     pub places: fn(&Writer) -> Places,
     /// What says what an agent started again is told besides.
     pub also_told: fn(&Writer) -> AlsoTold,
+    pub skills: crate::skills::GivenSkills,
     /// What makes its agents' worktrees, in place of the git of its home.
     pub worktrees: Option<Worktrees>,
     /// Leaves a database at its store's path before the store opens.
@@ -104,6 +105,7 @@ impl Default for Setup {
             folders: bazhen_folders::Folders::default(),
             places: |_| Places::default(),
             also_told: |_| AlsoTold::default(),
+            skills: crate::skills::GivenSkills::default(),
             worktrees: None,
             stored: |_| {},
         }
@@ -143,6 +145,7 @@ pub fn try_setup_with(setup: Setup) -> Result<Fixture, Failed> {
         tracker: TaskTracker::new(),
         told: setup.told,
         also_told: (setup.also_told)(&store),
+        skills: setup.skills,
         folders: setup.folders,
         places: (setup.places)(&store),
         harnesses: Arc::new(setup.harnesses),

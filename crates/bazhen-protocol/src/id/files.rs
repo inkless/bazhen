@@ -1083,6 +1083,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/ListedMessage.json"),
     ),
     (
+        "ListedSkill.json",
+        include_str!("../../../../packages/protocol/schema/ListedSkill.json"),
+    ),
+    (
         "ListedTask.json",
         include_str!("../../../../packages/protocol/schema/ListedTask.json"),
     ),
@@ -1845,6 +1849,18 @@ pub(super) const FILES: &[(&str, &str)] = &[
     (
         "SignalAgentRequest.json",
         include_str!("../../../../packages/protocol/schema/SignalAgentRequest.json"),
+    ),
+    (
+        "SkillResponse.json",
+        include_str!("../../../../packages/protocol/schema/SkillResponse.json"),
+    ),
+    (
+        "SkillsRefused.json",
+        include_str!("../../../../packages/protocol/schema/SkillsRefused.json"),
+    ),
+    (
+        "SkillsResponse.json",
+        include_str!("../../../../packages/protocol/schema/SkillsResponse.json"),
     ),
     (
         "SocketConnections.json",

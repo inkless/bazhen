@@ -98,6 +98,7 @@ impl Scene {
             agent: None,
             instructions: None,
             hook: None,
+            skills: None,
         }
     }
 
@@ -370,6 +371,30 @@ fn makes_the_session_shows_it_on_a_server_of_its_own_and_ends_the_server_with_th
         );
         thread::sleep(Duration::from_millis(10));
     }
+    Ok(())
+}
+
+#[test]
+fn gives_the_folder_of_skills_to_its_server_alone_and_nothing_where_there_is_none() -> Res<()> {
+    let settings = |scene: &Scene| {
+        ["served-settings", "shown-settings"].map(|file| scene.wrote(file).unwrap_or_default())
+    };
+    let without = Scene::new("no-skills", AS_ASKED)?;
+    run(&without.plan("ses_one"))?;
+    let [served, shown] = settings(&without);
+    assert_eq!(served, shown, "what the person set, if anything");
+    let with = Scene::new("skills", AS_ASKED)?;
+    let plan = Plan {
+        skills: Some("/state/skills/named".to_owned()),
+        ..with.plan("ses_one")
+    };
+    run(&plan)?;
+    let [given, seen] = settings(&with);
+    assert_eq!(seen, shown);
+    let given: Value = serde_json::from_str(&given)?;
+    let folders = given.get("skills").and_then(Value::as_array);
+    let last = folders.and_then(|folders| folders.last());
+    assert_eq!(last, Some(&json!("/state/skills/named")));
     Ok(())
 }
 

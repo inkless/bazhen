@@ -1110,6 +1110,9 @@ impl Agents {
             .folder_beyond(&again.launch.project)
             .await
             .map_err(|err| Failed::Harness(LaunchError::Unavailable(err.to_string())))?;
+        let skills = self
+            .skills_of(agent, harness, again.launcher.is_some())
+            .await;
         let request = LaunchRequest {
             cwd: again.launch.cwd.clone(),
             theme: Some(again.drawn.look),
@@ -1129,6 +1132,7 @@ impl Agents {
                 session: None,
                 ..work
             }),
+            skills,
         };
         reach_through(&request, again.channel)
             .await
@@ -3603,6 +3607,24 @@ pub(crate) mod tests {
             };
             (request.instructions.clone(), request.instructions_changed)
         })
+    }
+
+    #[test]
+    fn restarts_an_agent_with_the_persons_skills_as_they_are_then() {
+        let stub = StubHarness::new(pull()).resuming();
+        let dir = crate::testing::TempDir::new("restart-skills");
+        let f = crate::agents::tests::setup_with(crate::agents::tests::Setup {
+            harnesses: stub.served_as(bazhen_protocol::agents::HarnessId::ClaudeCode),
+            skills: crate::agents::tests::one_skill(&dir),
+            ..crate::agents::tests::Setup::default()
+        });
+        let (f, agent, generation) = running_on(f, Some(ActivityValue::Idle));
+        let link = dir.path().join("skills/plugin/skills/ask");
+        std::fs::remove_file(&link).unwrap();
+        restarted(&f, &agent, &restarting("r-1", generation), unknown_exit()).unwrap();
+        let asked = stub.resumes_asked.lock().unwrap();
+        assert!(asked[0].0.skills.is_some());
+        assert!(link.is_symlink());
     }
 
     /// What `told_again` answers of a start that gives the kept words, or today's with none kept.

@@ -134,7 +134,7 @@ impl std::fmt::Debug for PresetDefinition {
     }
 }
 
-/// A preset or prompt file that was skipped, or taken with a notice, and why. Agents may read it, so
+/// A preset, prompt or skill file that was skipped, or taken with a notice, and why. Agents may read it, so
 /// it names a file, a line and a fixed kind of problem, and never quotes what a person wrote.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
