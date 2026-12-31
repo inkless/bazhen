@@ -86,7 +86,7 @@ const steps = async () => {
   for (const place of ["/notebook", `/agents/${AGENT}/files`]) {
     for (const file of ["plan.md", "site.html"]) {
       const name = `${place === "/notebook" ? "notebook" : "details"}-${file}`;
-      await page().loadURL(`${origin}${place}/projects/trial/${file}`);
+      await page().loadURL(`${origin}${place}/${process.env.TRIAL_FOLDER}/${file}`);
       await rest(4000);
       const at = await page().executeJavaScript(
         `(() => { const r = document.querySelector(".reader .bz-scroll-pane").getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + Math.min(200, r.height / 2) }; })()`,

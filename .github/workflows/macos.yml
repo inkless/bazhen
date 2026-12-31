@@ -51,13 +51,16 @@ jobs:
           chmod +x "$HOME/bin/claude"
           export PATH="$HOME/bin:$PATH"
           target/release/bazhen start
-          folder="$HOME/.local/share/bazhen/notebook/projects/trial"
+          target/release/bazhen tasks create --title "A task with files" --brief "Two files." --launch claude-code --dir "$HOME"
+          task=$(target/release/bazhen tasks --json | node -pe 'JSON.parse(require("fs").readFileSync(0)).tasks[0].id')
+          TRIAL_AGENT=$(target/release/bazhen tasks --json | node -pe 'JSON.parse(require("fs").readFileSync(0)).tasks[0].agents[0].id')
+          folder=$(target/release/bazhen tasks show "$task" | sed -n 's/^folder: //p')
+          TRIAL_FOLDER=${folder#"$HOME/.local/share/bazhen/notebook/"}
+          echo "$TRIAL_FOLDER"
           mkdir -p "$folder"
           printf '# The plan\n\nA needle here.\n\nAnd a needle there.\n' > "$folder/plan.md"
           printf '<!doctype html><title>A site</title><p>one needle</p><p>two nee<b>dle</b>s</p>' > "$folder/site.html"
-          target/release/bazhen agents launch claude-code --name tried --dir "$HOME"
-          TRIAL_AGENT=$(target/release/bazhen agents --json | node -pe 'JSON.parse(require("fs").readFileSync(0)).agents[0].id')
-          export TRIAL_AGENT TRIAL_OUT="$RUNNER_TEMP/out"
+          export TRIAL_AGENT TRIAL_FOLDER TRIAL_OUT="$RUNNER_TEMP/out"
           apps/electron/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron -r "$PWD/trial/probe.mjs" "$PWD/apps/electron" 2>&1 | tee "$RUNNER_TEMP/out/log.txt"
           exit "${PIPESTATUS[0]}"
       - if: ${{ !cancelled() }}
