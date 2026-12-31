@@ -16,6 +16,7 @@ import { computerRow, computersBody } from "../../subjects/computers.fixture.ts"
 import { configBody } from "../../subjects/config.fixture.ts";
 import { devicesAnswer } from "../../subjects/devices.fixture.ts";
 import { LEAD, presetsAnswer } from "../../subjects/presets.fixture.ts";
+import { skillsAnswer } from "../../subjects/skills.fixture.ts";
 import { WEEK, spent, spentIn } from "../../subjects/spending.fixture.ts";
 import { fakeSubjects, wireId } from "../../subjects/subjects.fixture.ts";
 import { serveSettings } from "./settings.fixture.ts";
@@ -66,6 +67,7 @@ async function open(
   const answers: Readonly<Record<string, () => unknown>> = {
     "/v1/devices": () => devicesAnswer([], null),
     "/v1/presets": () => presetsAnswer([LEAD]),
+    "/v1/skills": () => skillsAnswer(),
     [WEEK_READ]: () => WEEK,
     ...reads,
   };
@@ -197,6 +199,7 @@ describe("the settings screen", () => {
     "Theme",
     "Projects",
     "What agents are told",
+    "Skills",
     "Spending",
     "Plugins",
     "Approver",
@@ -225,7 +228,7 @@ describe("the settings screen", () => {
       seen.push(parts());
       for (const root of roots.splice(0)) act(() => root.unmount());
     }
-    for (const path of ["/v1/devices", "/v1/presets"]) {
+    for (const path of ["/v1/devices", "/v1/presets", "/v1/skills"]) {
       await open({}, { reads: { [path]: never } });
       seen.push(parts());
       for (const root of roots.splice(0)) act(() => root.unmount());

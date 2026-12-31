@@ -19,7 +19,9 @@ import { defaultFontSize } from "../../terminal/font-size.ts";
 import { FONT_SIZES } from "../../terminal/settings.ts";
 import { useDevices } from "../../subjects/devices.ts";
 import { useKeys } from "../../subjects/keys.ts";
+import { useHost } from "../../host/hooks.ts";
 import { usePresets } from "../../subjects/presets.ts";
+import { useSkills } from "../../subjects/skills.ts";
 import { useSpending } from "../../subjects/spending.ts";
 import { type ThemeOutcome, useThemeChoice } from "../../subjects/theme.ts";
 import { failureOf } from "../../subjects/refusal.ts";
@@ -30,6 +32,7 @@ import { Plugins } from "./Plugins.tsx";
 import { Approver } from "./Approver.tsx";
 import { PresetList } from "./PresetList.tsx";
 import { ProjectOrder } from "./ProjectOrder.tsx";
+import { SkillList } from "./SkillList.tsx";
 import { SpendingPart } from "./SpendingPart.tsx";
 import { ThisBazhen } from "./ThisBazhen.tsx";
 import { Updates } from "./Updates.tsx";
@@ -63,6 +66,7 @@ export function SettingsScreen({ at, size }: SettingsScreenProps) {
   const { isKept } = useDeviceState(device);
   const devices = useDevices();
   const { read: presets } = usePresets(true);
+  const { read: skills } = useSkills(useHost().onShown);
   const spending = useSpending({ days: 7, project: null, limit: 1 });
   const keys = useKeys();
   const configFile = useRef<HTMLElement>(null);
@@ -72,11 +76,12 @@ export function SettingsScreen({ at, size }: SettingsScreenProps) {
       <PageHead title="Settings" back={size !== "compact" && <BackLink />} />
       <ScrollPane label="Settings">
         <div className="settings-body">
-          <WhenRead devices={devices} presets={presets}>
+          <WhenRead devices={devices} presets={presets} skills={skills}>
             <ConfigProblem part={configFile} />
             <ThemeSetting />
             <ProjectOrder />
             <PresetList read={presets} />
+            <SkillList read={skills} />
             <SpendingPart {...spending} />
             <Plugins isAsked={at === "plugins"} />
             <Approver />

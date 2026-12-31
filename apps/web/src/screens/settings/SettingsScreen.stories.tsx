@@ -8,6 +8,7 @@ import { fakeDevice } from "../../shell/device-settings.fixture.ts";
 import { ProjectsProvider } from "../../shell/project.tsx";
 import { devicesAnswer, pairedDevice } from "../../subjects/devices.fixture.ts";
 import { LEAD, presetDefinition, presetsAnswer } from "../../subjects/presets.fixture.ts";
+import { listedSkill, RELEASE_NOTE, skillsAnswer } from "../../subjects/skills.fixture.ts";
 import { WEEK } from "../../subjects/spending.fixture.ts";
 import { wireId } from "../../subjects/subjects.fixture.ts";
 import { FakeApp } from "../app.fixture.tsx";
@@ -34,19 +35,22 @@ interface OverProps {
   readonly bridge?: DesktopBridge;
   /** The person's own files that change what agents are told. */
   readonly files?: string[];
+  /** The person's skills, where there are any. */
+  readonly skills?: Parameters<typeof skillsAnswer>[0];
 }
 
 /**
  * The screen over a device of the story's own, so it never changes this one's settings; `kept`
  * shells don't answer a change of the theme.
  */
-function Over({ stored, kept = 0, bodies, files = [], ...app }: OverProps) {
+function Over({ stored, kept = 0, bodies, files = [], skills, ...app }: OverProps) {
   const [{ store }] = useState(() => fakeDevice(stored));
   return (
     <FakeApp
       answer={(path) => {
         if (path === "/v1/devices") return DEVICES;
         if (path.startsWith("/v1/spending")) return WEEK;
+        if (path === "/v1/skills") return skillsAnswer(skills);
         return path === "/v1/presets" ? presetsAnswer(PRESETS, { files }) : { kept: shells(kept) };
       }}
       serve={serveSettings(bodies)}
@@ -65,6 +69,31 @@ export const Defaults = () => <Over />;
 
 /** With words of the person's own for all agents. */
 export const OwnWords = () => <Over files={["AGENTS.md"]} />;
+
+/** With skills, one of them left out, and a tool that takes none. */
+export const Skills = () => (
+  <Over
+    skills={{
+      skills: [
+        listedSkill("question-plan", "Question me about a plan before anything is built."),
+        RELEASE_NOTE,
+      ],
+      problems: [
+        {
+          file: "skills/weekly-report/SKILL.md",
+          problem: "line 3: its description must be text",
+        },
+      ],
+      refused: [
+        {
+          harness: "claude-code",
+          launcher: null,
+          why: "your organization's settings let it load no plugin folder",
+        },
+      ],
+    }}
+  />
+);
 
 /** A text size chosen, at the end of its range. */
 export const LargestText = () => <Over stored={{ "bazhen.fontSize": "20" }} />;

@@ -35,6 +35,8 @@ export type StartsPage =
   | { readonly of: "own" }
   | { readonly of: "reminders" }
   | { readonly of: "tools"; readonly harness: string }
+  /** One of the person's skills. */
+  | { readonly of: "skill"; readonly name: string }
   /** The text one agent was given at its launch. */
   | { readonly of: "agent"; readonly id: string };
 
@@ -141,9 +143,10 @@ function startsPage(group: string, [page = "", ...rest]: readonly string[]): Rou
   if (group === "all" && forAll !== undefined) {
     return { name: "presets", show: { of: forAll } };
   }
-  const harness = decoded(page);
-  if (group !== "tools" || harness === undefined || NOT_IDS.has(harness)) return undefined;
-  return { name: "presets", show: { of: "tools", harness } };
+  const id = decoded(page);
+  if (id === undefined || NOT_IDS.has(id)) return undefined;
+  if (group === "skills") return { name: "presets", show: { of: "skill", name: id } };
+  return group === "tools" ? { name: "presets", show: { of: "tools", harness: id } } : undefined;
 }
 
 /** The file that `parts`, each as sent, name below the task sent as `task`; its files for none. */
@@ -184,6 +187,7 @@ const BASE: Readonly<Record<RouteName, string>> = {
 /** The path of a page of what agents start with, below its list's. */
 function startsPath(show: Exclude<StartsPage, { of: "agent" }>): string {
   if (show.of === "preset") return encodeURIComponent(show.key);
+  if (show.of === "skill") return `skills/${encodeURIComponent(show.name)}`;
   return show.of === "tools" ? `tools/${encodeURIComponent(show.harness)}` : `all/${show.of}`;
 }
 

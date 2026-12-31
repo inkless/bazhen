@@ -18,6 +18,7 @@ import type { SizeClass } from "../../shell/Shell.tsx";
 import { useStartForm } from "../../shell/start-form.ts";
 import { WayBack, WayBackButton } from "../../shell/WayBack.tsx";
 import { usePresets } from "../../subjects/presets.ts";
+import { useSkill, useSkills } from "../../subjects/skills.ts";
 import { useStartTexts } from "../../subjects/start-texts.ts";
 import { harnessName } from "../agent/agent.ts";
 import { failureOf } from "../../subjects/refusal.ts";
@@ -42,6 +43,7 @@ function titleOf(show: TodaysPage, presets: readonly Titled[]): string {
   if (show.of === "plain") return "Plain";
   if (show.of === "own") return "All agents";
   if (show.of === "reminders") return "Reminders";
+  if (show.of === "skill") return show.name;
   if (show.of === "preset") {
     return presets.find(({ key }) => key === show.key)?.title ?? show.key;
   }
@@ -54,10 +56,12 @@ interface ListProps {
   readonly presets: readonly Titled[];
   /** The harnesses Bazhen starts agents on, which may be fewer than those it has a name for. */
   readonly tools: StartTextsResponse["tools"];
+  /** The person's skills, by name. */
+  readonly skills: readonly string[];
 }
 
-/** Every page there is, in three groups; one with no pages isn't shown. */
-function List({ at, presets, tools }: ListProps) {
+/** Every page there is, in four groups; one with no pages isn't shown. */
+function List({ at, presets, tools, skills }: ListProps) {
   const id = useId();
   const groups: readonly [string, readonly TodaysPage[]][] = [
     [
@@ -66,6 +70,7 @@ function List({ at, presets, tools }: ListProps) {
       [...presets.map(({ key }) => ({ of: "preset", key }) as const), { of: "plain" }],
     ],
     ["Shared", [{ of: "own" }, { of: "text" }, { of: "reminders" }]],
+    ["Skills", skills.map((name) => ({ of: "skill", name }))],
     ["Bazhen's tools", tools.map(({ harness }) => ({ of: "tools", harness }))],
   ];
   const listed = groups.filter(([, pages]) => pages.length > 0);
@@ -257,6 +262,36 @@ function ToolsPage({ tools: { harness, opening, verbs } }: { readonly tools: Har
   );
 }
 
+/** A skill's text, less the front matter, which the page's title and first line say. */
+const withoutFront = (text: string) =>
+  text.replace(/^---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/, "");
+
+/** One of the person's skills, as an agent reads it. */
+function SkillPage({ name }: { readonly name: string }) {
+  const { read, readAgain } = useSkill(name, useHost().onShown);
+  if (read.status === "reading") return <p role="status">Reading the skill…</p>;
+  if (read.status === "failed") {
+    return (
+      <ErrorState
+        message={`Couldn't read this text: ${failureOf(read.error)}`}
+        onRetry={readAgain}
+      />
+    );
+  }
+  const { description, text } = read.answer;
+  return (
+    <>
+      <Says>{description}</Says>
+      <WhichFile name={`skills/${name}/SKILL.md`} isOwn>
+        <DocsLink page="skills.md">How to write one</DocsLink>
+      </WhichFile>
+      <div className="starts-told starts-part">
+        <Told pieces={[{ kind: "words", text: withoutFront(text) }]} />
+      </div>
+    </>
+  );
+}
+
 interface BodyProps {
   readonly show: TodaysPage | undefined;
   readonly texts: StartTextsResponse;
@@ -265,7 +300,7 @@ interface BodyProps {
 }
 
 function Body({ show, texts, presets, missing }: BodyProps) {
-  if (show === undefined) return null;
+  if (show === undefined || show.of === "skill") return null;
   if (show.of === "text") {
     return (
       <>
@@ -338,6 +373,7 @@ interface TodaysTextProps {
 export function TodaysText({ texts, show, presets, missing }: TodaysTextProps) {
   const { read, readAgain } = texts;
   const book = usePresets(false);
+  if (show?.of === "skill") return <SkillPage key={show.name} name={show.name} />;
   if (read.status === "reading") return <p role="status">Reading what agents start with…</p>;
   if (read.status === "failed") {
     return (
@@ -371,7 +407,9 @@ export function StartsLayout(props: StartsLayoutProps) {
   const { at, presets, texts, title, size, back, children } = props;
   const isCompact = size === "compact";
   const tools = texts.status === "ready" ? texts.answer.tools : [];
-  const list = <List at={at} presets={presets} tools={tools} />;
+  const skills = useSkills(useHost().onShown).read;
+  const names = skills.status === "ready" ? skills.answer.skills.map(({ name }) => name) : [];
+  const list = <List at={at} presets={presets} tools={tools} skills={names} />;
   const page = (
     <ScrollPane label={title ?? TITLE}>
       <div className="starts-text">

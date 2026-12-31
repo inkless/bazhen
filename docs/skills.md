@@ -45,6 +45,8 @@ is in.
 Agents may run both without asking. A skill that can't be used is listed as skipped, with the line and what
 is wrong there. It is left out for all agents and stops nothing else.
 
+Settings in the app lists the same under **Skills**. Press **Read** beside one to see its text.
+
 ## Who gets them, and when
 
 Every agent Bazhen starts gets them, but a Plain one and one that works on another computer.
@@ -62,8 +64,8 @@ that you or a project gave the program itself.
 
 ## Where they aren't taken
 
-An agent whose program doesn't take your skills starts all the same, without them, and `bazhen skills` says
-which program and why.
+An agent whose program doesn't take your skills starts all the same, without them. Settings
+says which program and why, and so does `bazhen skills`.
 
 - **Claude Code** may be set by an organization to load no plugin folders, with `disableSideloadFlags`.
   Bazhen asks it once, before the first agent that would get a skill.

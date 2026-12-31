@@ -6,6 +6,7 @@ import type { SizeClass } from "../../shell/Shell.tsx";
 import { StartFormContext } from "../../shell/start-form.ts";
 import { LEAD, presetDefinition, presetsAnswer } from "../../subjects/presets.fixture.ts";
 import { START_TEXTS } from "../../subjects/start-texts.fixture.ts";
+import { RELEASE_NOTE, RELEASE_NOTE_WHOLE, skillsAnswer } from "../../subjects/skills.fixture.ts";
 import { mounted } from "../needs-you/needs.fixture.ts";
 import { PresetsScreen, type TodaysPage } from "./PresetsScreen.tsx";
 
@@ -23,6 +24,8 @@ interface Shown {
   readonly texts?: () => unknown;
   readonly presets?: unknown;
   readonly toForm?: () => void;
+  /** What the reads of skills answer. */
+  readonly skills?: Record<string, () => unknown>;
 }
 
 /** Lets what was asked be answered, and drawn. */
@@ -30,8 +33,15 @@ const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)))
 
 /** The page of `show`, once the daemon answered. */
 async function open(shown: Shown = {}) {
-  const { show, size = "large", texts = () => START_TEXTS, presets = PRESETS, toForm } = shown;
-  const answers: Record<string, () => unknown> = { "/v1/presets/texts": texts };
+  const {
+    show,
+    size = "large",
+    texts = () => START_TEXTS,
+    presets = PRESETS,
+    toForm,
+    skills,
+  } = shown;
+  const answers: Record<string, () => unknown> = { "/v1/presets/texts": texts, ...skills };
   const page = mount((path) => answers[path]?.() ?? presets, null);
   const screen = createElement(PresetsScreen, { show, size });
   page.render(createElement(StartFormContext, { value: toForm ?? null }, screen));
@@ -334,5 +344,39 @@ describe("what agents start with", () => {
     act(() => host.show());
     await settle();
     expect([again, words(".starts-part"), answers.length]).toEqual([["New."], ["New."], 0]);
+  });
+
+  it("show a skill in the list and as an agent reads it, with its file, but not what heads that", async () => {
+    await open({
+      show: { of: "skill", name: "release-note" },
+      skills: {
+        "/v1/skills": () => skillsAnswer({ skills: [RELEASE_NOTE] }),
+        "/v1/skills/release-note": () => RELEASE_NOTE_WHOLE,
+      },
+    });
+    expect([
+      words(".starts-list [aria-current]"),
+      words(".starts-says"),
+      words(".starts-file code"),
+      words(".starts-told li").map((item) => item?.trim()),
+    ]).toEqual([
+      ["release-note"],
+      [RELEASE_NOTE.description],
+      [at("skills/release-note/SKILL.md")],
+      [
+        "Leave out what only the code's authors would see.",
+        "Begin from the template in template.md.",
+      ],
+    ]);
+    expect(words(".starts-told")[0]).toMatch(/^Read what changed/);
+  });
+
+  it("say why a skill can't be read, and offer to try again", async () => {
+    await open({
+      show: { of: "skill", name: "ask" },
+      skills: { "/v1/skills/ask": refused },
+    });
+    expect(document.body.textContent).toContain("Couldn't read this text: It broke.");
+    expect(words(".starts-text button")).toEqual(["Retry"]);
   });
 });
