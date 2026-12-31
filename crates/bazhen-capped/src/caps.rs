@@ -52,10 +52,11 @@ pub fn clamp_memory(bytes: u64, total: u64, cgroup: Option<u64>) -> u64 {
     whole_mib(bytes.min(total / 2).min(cgroup))
 }
 
-/// What all capped runs together may use: most of the machine, never all of it.
+/// What all capped runs together may use: half the machine. The other half is for what runs beside
+/// them, such as an editor, a browser and agents. A run's own cap may be as large.
 #[must_use]
 pub fn slice_memory(total: u64) -> u64 {
-    whole_mib(share(total, 6, 10))
+    whole_mib(total / 2)
 }
 
 /// A `memory.max` that is a limit: a whole number above 0, not `max`.
@@ -226,7 +227,7 @@ mod tests {
 
     #[test]
     fn holds_every_run_together_below_the_whole_machine_in_whole_pages() {
-        assert_eq!(slice_memory(10 * GIB), 6 * GIB);
+        assert_eq!(slice_memory(10 * GIB), 5 * GIB);
         assert_eq!(slice_memory(10 * GIB + 12_345) % MIB, 0);
         assert_eq!(clamp_memory(10 * GIB, 7 * GIB + 3, None) % MIB, 0);
     }
