@@ -1,0 +1,60 @@
+[package]
+name = "bazhen-agents"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[features]
+# The agents a test of a crate above launches on terminals in memory (src/testing.rs). On in this
+# crate's own tests, through its dev-dependency on itself; off as it ships.
+testing = ["dep:tracing-subscriber"]
+
+[dependencies]
+axum = { workspace = true }
+bazhen-access = { workspace = true }
+bazhen-answers = { workspace = true }
+bazhen-channel = { workspace = true }
+bazhen-client = { workspace = true }
+bazhen-config = { workspace = true }
+bazhen-core = { workspace = true }
+bazhen-folders = { workspace = true }
+bazhen-harness = { workspace = true }
+bazhen-host-guard = { workspace = true, features = ["holders"] }
+bazhen-json = { workspace = true }
+bazhen-peer = { workspace = true }
+bazhen-protocol = { workspace = true }
+bazhen-secret = { workspace = true }
+bazhen-store = { workspace = true }
+bazhen-terminals = { workspace = true }
+bazhen-worktrees = { workspace = true }
+jiff = { workspace = true }
+rusqlite = { workspace = true }
+rustix = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tokio-util = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true, optional = true }
+unicode-segmentation = { workspace = true }
+
+[dev-dependencies]
+bazhen-access = { workspace = true, features = ["testing"] }
+bazhen-agents = { workspace = true, features = ["testing"] }
+bazhen-channel = { workspace = true, features = ["testing"] }
+bazhen-config = { workspace = true, features = ["testing"] }
+bazhen-holder-proto = { workspace = true }
+bazhen-store = { workspace = true, features = ["testing"] }
+bazhen-terminals = { workspace = true, features = ["testing"] }
+bazhen-test-signal = { workspace = true }
+futures-util = { workspace = true }
+proptest = { workspace = true }
+tokio = { workspace = true, features = ["test-util"] }
+tower = { workspace = true }
+
+[lints]
+workspace = true

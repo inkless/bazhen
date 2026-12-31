@@ -216,6 +216,7 @@ async fn looked_at(git: &Git, asked: Vec<(Place, Vec<String>, Whose)>) -> Vec<Li
 
 #[cfg(test)]
 pub(crate) mod tests {
+    use crate::testing::agents::Asked as _;
     use bazhen_worktrees::real;
 
     use super::*;
@@ -223,7 +224,7 @@ pub(crate) mod tests {
     use crate::testing::agents::{Fixture, Setup, launched_in_worktree, request, setup_with};
     use crate::testing::runtime;
     use crate::worktrees::go_with;
-    use crate::worktrees::held::{Slow, git, repository};
+    use bazhen_agents::testing::{Slow, try_git, try_repository};
     use std::path::Path;
 
     /// A daemon with an agent the human launched in the worktree LK-1 of `~/repo`.
@@ -257,7 +258,7 @@ pub(crate) mod tests {
 
         fn with(setup: Setup, closing: &'static [Layer]) -> Self {
             let f = setup_with(setup);
-            repository(&Path::new(&f.home).join("repo"));
+            try_repository(&Path::new(&f.home).join("repo")).unwrap();
             let launched = runtime()
                 .block_on(launched_in_worktree(&f.agents, &request("k-1")))
                 .unwrap();
@@ -302,11 +303,12 @@ pub(crate) mod tests {
             let folder = format!("{}/worktrees/LK-1/shop", self.home());
             let shop = Path::new(&self.home()).join("shop");
             std::fs::create_dir(&shop).unwrap();
-            repository(&shop);
-            git(
+            try_repository(&shop).unwrap();
+            try_git(
                 &shop,
                 &["worktree", "add", "--quiet", "-b", "LK-1", &folder],
-            );
+            )
+            .unwrap();
             folder
         }
 
@@ -484,7 +486,7 @@ pub(crate) mod tests {
     fn a_worktree_of_a_repository_with_a_setting_it_doesnt_know_stays_with_what_to_run_for_it() {
         let there = There::new();
         let repo = Path::new(&there.home()).join("repo");
-        git(&repo, &["config", "lark.song", "1"]);
+        try_git(&repo, &["config", "lark.song", "1"]).unwrap();
         there.set("state", "closed");
         let folder = there.folder();
         let shared = format!("{}/.git", repo.display());
@@ -501,7 +503,7 @@ pub(crate) mod tests {
         for body in ["{}", r#"{"force":true}"#] {
             assert_eq!(there.remove(None, "LK-1", body), one("kept", &stays));
         }
-        git(Path::new(&shared), &["worktree", "remove", &folder]);
+        try_git(Path::new(&shared), &["worktree", "remove", &folder]).unwrap();
         assert_eq!(there.listed(), []);
     }
 
@@ -570,7 +572,7 @@ pub(crate) mod tests {
         let names = ["LK-1", "LK-2", "LK-3", "LK-4", "LK-5", "LK-6"];
         for name in &names[1..] {
             let folder = format!("{}/worktrees/{name}/repo", there.home());
-            git(&repo, &["worktree", "add", "--quiet", "-b", name, &folder]);
+            try_git(&repo, &["worktree", "add", "--quiet", "-b", name, &folder]).unwrap();
         }
         let slow = Slow::new("LK-1/");
         let git = slow.git(&there.home());

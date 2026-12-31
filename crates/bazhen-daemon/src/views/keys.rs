@@ -96,6 +96,7 @@ fn row_text(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use crate::testing::Made as _;
     use std::sync::Arc;
 
     use bazhen_protocol::keys::{ACTION_CHORDS_MAX, ACTION_NAME_MAX, TERMINAL_TEXT_MAX};

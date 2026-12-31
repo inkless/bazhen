@@ -17,15 +17,15 @@ mod own;
 mod views_read;
 mod views_socket;
 
+pub use bazhen_access::testing::{Browser, caller};
 #[cfg(test)]
-pub(crate) use crate::agents_testing::own::*;
-#[cfg(test)]
-pub(crate) use crate::agents_testing::stub_harness;
-pub use crate::agents_testing::{
-    Failed, HeldCreates, Runtime, Store, StubHarness, TempDir, caller, pull, taking, try_paused,
+pub(crate) use bazhen_agents::testing::stub_harness;
+pub use bazhen_agents::testing::{
+    Failed, HeldCreates, Runtime, Store, StubHarness, TempDir, pull, taking, try_paused,
     try_runtime,
 };
-pub use bazhen_access::testing::Browser;
+#[cfg(test)]
+pub(crate) use bazhen_agents::testing::{Said, a_key, waits};
 #[cfg(test)]
 pub(crate) use bazhen_config::testing::Echo;
 pub use daemon::Daemon;

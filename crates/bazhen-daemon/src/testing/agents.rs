@@ -1,6 +1,7 @@
 //! The agents that the tests of what is served over them launch, each failure a panic.
 
 use bazhen_protocol::ids::AgentId;
+use serde_json::Value;
 
 pub(crate) use crate::agents::testing::{
     Fixture, Setup, gateway, launched_in_worktree, name_defaults, request,
@@ -37,4 +38,49 @@ pub(crate) fn exited(stub: &StubHarness) -> (Fixture, AgentId, u64) {
 /// The same, but its terminal has since been lost.
 pub(crate) fn lost(stub: &StubHarness) -> (Fixture, AgentId, u64) {
     try_lost(stub).unwrap()
+}
+
+/// What a test asks of the agents it launched, or panics.
+pub(crate) trait Asked {
+    /// An agent `by` launched, or the human for none.
+    fn launched_by(&self, by: Option<&AgentId>, key: &str) -> AgentId;
+    /// The token of an agent started once.
+    fn token_of(&self, agent: &AgentId) -> String;
+    /// The agent's current terminal.
+    fn terminal_of(&self, agent: &str) -> String;
+    /// The prompt files the agents' starts left.
+    fn prompt_files(&self) -> Vec<String>;
+    /// The type of each event recorded, oldest first.
+    fn types(&self) -> Vec<String>;
+    /// The payload of the last event of `kind`, where one was recorded.
+    fn last_of(&self, kind: &str) -> Option<Value>;
+}
+
+impl Asked for Fixture {
+    fn launched_by(&self, by: Option<&AgentId>, key: &str) -> AgentId {
+        self.try_launched_by(by, key).unwrap()
+    }
+
+    fn token_of(&self, agent: &AgentId) -> String {
+        self.try_token_of(agent).unwrap()
+    }
+
+    fn terminal_of(&self, agent: &str) -> String {
+        self.try_terminal_of(agent).unwrap()
+    }
+
+    fn prompt_files(&self) -> Vec<String> {
+        self.try_files_in("prompts").unwrap()
+    }
+
+    fn types(&self) -> Vec<String> {
+        let events = self.try_events().unwrap();
+        events.into_iter().map(|(kind, _)| kind).collect()
+    }
+
+    fn last_of(&self, kind: &str) -> Option<Value> {
+        let events = self.try_events().unwrap();
+        let of_kind = events.into_iter().rev().find(|(k, _)| k == kind);
+        of_kind.map(|(_, payload)| payload)
+    }
 }

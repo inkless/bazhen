@@ -98,6 +98,7 @@ fn same_bytes(one: &Path, other: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::Made as _;
     use crate::testing::TempDir;
     use std::ffi::OsString;
     use std::os::unix::fs::{PermissionsExt as _, symlink};

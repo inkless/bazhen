@@ -258,7 +258,7 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 [NOT_DECODERS]
 "crates/bazhen-daemon/src/agent_cli.rs::same_bytes" = """\
   compares the bytes of two programs with each other and reads nothing in them"""
-"crates/bazhen-daemon/src/agents/elsewhere.rs::Agents::held" = """\
+"crates/bazhen-agents/src/agents/elsewhere.rs::Agents::held" = """\
   reads which agent is on each session of a list the server_says target has read, and nothing of \
   what those say"""
 "crates/bazhen-daemon/src/paired.rs::from_store" = """\
@@ -526,11 +526,11 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   hands its body to command; decodes nothing itself"""
 "crates/bazhen-daemon/src/agent_routes.rs::relaunch" = """\
   hands its body to command; decodes nothing itself"""
-"crates/bazhen-daemon/src/agents/transcript.rs::TranscriptReader::holds" = """\
+"crates/bazhen-agents/src/agents/transcript.rs::TranscriptReader::holds" = """\
   splits a file's bytes into lines at each newline, up to a fixed limit, and hands each as lossy \
   UTF-8 to the harness's is_conversation_entry, whose Js::parse is listed; a proptest holds the \
   lines it hands on to a whole split of the same bytes, for any chunk size and limit"""
-"crates/bazhen-daemon/src/agents/transcript.rs::TranscriptReader::back" = """\
+"crates/bazhen-agents/src/agents/transcript.rs::TranscriptReader::back" = """\
   splits the last bytes of a file into lines at each newline, up to a fixed limit, and hands each \
   as lossy UTF-8 to the harness's context::read, whose Js::parse is listed; a proptest holds the \
   lines it hands on to a whole split of the same bytes, for any chunk size and limit"""
@@ -546,16 +546,16 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-daemon/src/waits/condition.rs::wait" = """\
   hands its body to edge::edge for WaitRequest, which the protocol's edge target fuzzes; reads no \
   path"""
-"crates/bazhen-daemon/src/attention.rs::answer" = """\
+"crates/bazhen-agents/src/attention.rs::answer" = """\
   hands its body to edge::edge for AnswerAttentionRequest, which the protocol's edge target \
   fuzzes; reads the path only as the item's id, for the store to look up"""
-"crates/bazhen-daemon/src/attention.rs::reply" = """\
+"crates/bazhen-agents/src/attention.rs::reply" = """\
   hands its body to edge::edge for ReplyAttentionRequest, which the protocol's edge target fuzzes; \
   reads the path only as the item's id, for the store to look up"""
-"crates/bazhen-daemon/src/attention.rs::dismiss" = """\
+"crates/bazhen-agents/src/attention.rs::dismiss" = """\
   hands its body to edge::edge for DismissAttentionRequest, which the protocol's edge target \
   fuzzes; reads the path only as the item's id, for the store to look up"""
-"crates/bazhen-daemon/src/attention.rs::resend" = """\
+"crates/bazhen-agents/src/attention.rs::resend" = """\
   hands its body to edge::edge for ResendAttentionRequest, which the protocol's edge target \
   fuzzes; reads the path only as the item's id, for the store to look up"""
 "crates/bazhen-work/src/presets.rs::launch" = """\
@@ -613,23 +613,27 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-work/src/task_verbs/escalate.rs::withdrawn" = """\
   withdraw's body, handed to edge::edge for DismissAttentionRequest, which the protocol's edge target \
   fuzzes; reads the path only as the question's id, for the store to look up"""
-"crates/bazhen-daemon/src/hooks.rs::hook" = """\
+"crates/bazhen-agents/src/hooks.rs::hook" = """\
   hands its body to edge::edge for HookRequest, which the protocol's edge target fuzzes; decodes \
   nothing itself"""
-"crates/bazhen-daemon/src/hooks.rs::ack" = """\
+"crates/bazhen-agents/src/hooks.rs::ack" = """\
   hands its body to edge::edge for HookAck, which the protocol's edge target fuzzes; decodes \
   nothing itself"""
-"crates/bazhen-daemon/src/hooks.rs::peer_of" = "reads the peer through Peers::read; parses no bytes"
+"crates/bazhen-agents/src/hooks.rs::peer_of" = "reads the peer through Peers::read; parses no bytes"
 "crates/bazhen-daemon/src/harnesses.rs::served" = """\
   hands the environment the daemon captured to production as lookups by name; parses nothing"""
 "crates/bazhen-daemon/src/testing/daemon.rs::Daemon::try_edge_disagreements" = """\
-  a test seam, built only under the daemon's `testing` feature, which the leak gate keeps out of \
+  a test seam, built only under the crate's `testing` feature, which the leak gate keeps out of \
   every shipped build: it reads the corpus the schema's xtask writes through serde_json's derive, \
   and sends each case's body to a layer's route, whose own decoding it compares with the edge's"""
-"crates/bazhen-daemon/src/agents_testing/daemon.rs::send" = """\
+"crates/bazhen-agents/src/testing/daemon.rs::send" = """\
   a test's helper: hands its body to edge::edge for SendMessageRequest, as the route it stands for"""
-"crates/bazhen-daemon/src/agents_testing/stub_harness.rs::StubHarness::ingest" = """\
-  the test stub's Harness::ingest, built only under the daemon's `testing` feature, which the \
+"crates/bazhen-agents/src/testing/parts.rs::Said::write" = """\
+  a test's log: keeps the lines the crates' own code logs, as text; parses nothing"""
+"crates/bazhen-agents/src/agents/testing.rs::Fixture::try_token_of" = """\
+  a test's helper: reads the token file the daemon wrote for an agent, as text; parses nothing"""
+"crates/bazhen-agents/src/testing/stub_harness.rs::StubHarness::ingest" = """\
+  the test stub's Harness::ingest, built only under the crate's `testing` feature, which the \
   leak gate keeps out of every shipped build: it reads nothing of the report and answers that \
   nothing was ingested"""
 "crates/bazhen-daemon/src/events.rs::stream" = """\
@@ -1993,7 +1997,7 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   hands out the HolderRuntime it keeps, for views to stream from; reads no bytes"""
 "crates/bazhen-access/src/peer.rs::Peers::read" = """\
   hands a connection's fd to bazhen_peer::of, which asks the kernel for the peer; reads no bytes"""
-"crates/bazhen-daemon/src/readiness.rs::StoreSource::read" = """\
+"crates/bazhen-agents/src/readiness.rs::StoreSource::read" = """\
   opens the store's reader connection and runs the query it is given; reads no bytes"""
 "crates/bazhen-pid/src/listener.rs::unix_socket" = """\
   reached only through reply, which the unix_diag target fuzzes"""

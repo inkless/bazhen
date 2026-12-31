@@ -91,9 +91,10 @@ reaches, so it needs an entry of its own: the daemon's crates go there, and the 
 **A crate split from the daemon stays apart.** `CRATE_DEPS` in `standards/crates.toml` names each
 workspace crate it takes, and each of `HEAVY_CRATES`, with the line it never crosses. `make check`
 holds the manifest to exactly that, so code that needs more goes in a crate above it. An entry may
-also name, in `taken_by`, the only crates that take it, their tests aside: `bazhen-access`,
-`bazhen-channel`, `bazhen-folders`, `bazhen-plugins` and `bazhen-terminals` are the daemon's alone,
-and `bazhen-config`, which holds the person's environment, theirs and the daemon's program's alone.
+also name, in `taken_by`, the only crates that take it, their tests aside: `bazhen-agents` and
+`bazhen-plugins` are the daemon's alone; `bazhen-access`, `bazhen-channel`, `bazhen-folders` and
+`bazhen-terminals` the daemon's and `bazhen-agents`'; and `bazhen-config`, which holds the person's
+environment, theirs and the daemon's program's alone.
 
 **A crate stays small enough for one compiler.** Each crate has at most `CRATE_LINES_DEFAULT` lines of
 Rust in its `src` directory, tests and all, unless `CRATE_LINES_MAX` gives it a number of its own or
@@ -174,7 +175,10 @@ The crates this gives, by what builds them:
   `bazhen-folders`, the folder whose files the daemon serves: what is in it, listed and read, and the
   part of it each project's agents may use. It knows no route, no caller, no database and no agent's
   life. `bazhen-plugins`, the plugins a person confirmed: how their folders are read, and the daemon's
-  own copies that run. It knows no route, no caller, no terminal and no agent.
+  own copies that run. It knows no route, no caller, no terminal and no agent. `bazhen-agents`, the
+  agents and what serves them: how one is launched, watched, started again and closed, its hooks,
+  mail and channel, the worktree it works in, and what waits for the human. It is told who called a
+  route, and never decides who may.
   `bazhen-core`, what Bazhen decides about agents, mail, tasks and presets,
   without I/O. `bazhen-store`, the home's SQLite database and the thread that writes it. `bazhen-harness`, the harness adapters,
   one crate until their dependencies differ. `bazhen-runtime-holder`, the daemon's side of its

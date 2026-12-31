@@ -195,6 +195,47 @@ dependencies = [
 ]
 
 [[package]]
+name = "bazhen-agents"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "bazhen-access",
+ "bazhen-agents",
+ "bazhen-answers",
+ "bazhen-channel",
+ "bazhen-client",
+ "bazhen-config",
+ "bazhen-core",
+ "bazhen-folders",
+ "bazhen-harness",
+ "bazhen-holder-proto",
+ "bazhen-host-guard",
+ "bazhen-json",
+ "bazhen-peer",
+ "bazhen-protocol",
+ "bazhen-secret",
+ "bazhen-store",
+ "bazhen-terminals",
+ "bazhen-test-signal",
+ "bazhen-worktrees",
+ "futures-util",
+ "jiff",
+ "proptest",
+ "rusqlite",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror",
+ "tokio",
+ "tokio-util",
+ "tower",
+ "tracing",
+ "tracing-subscriber",
+ "unicode-segmentation",
+]
+
+[[package]]
 name = "bazhen-answers"
 version = "0.1.0"
 dependencies = [
@@ -300,6 +341,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "bazhen-access",
+ "bazhen-agents",
  "bazhen-answers",
  "bazhen-channel",
  "bazhen-client",
@@ -350,6 +392,7 @@ name = "bazhen-daemon-bin"
 version = "0.1.0-dev"
 dependencies = [
  "bazhen-access",
+ "bazhen-agents",
  "bazhen-channel",
  "bazhen-client",
  "bazhen-config",
@@ -867,8 +910,10 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "bazhen-access",
+ "bazhen-agents",
  "bazhen-channel",
  "bazhen-client",
+ "bazhen-config",
  "bazhen-core",
  "bazhen-daemon",
  "bazhen-harness",

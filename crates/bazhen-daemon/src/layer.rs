@@ -72,7 +72,7 @@ pub use crate::promised::{
     PlaceReads, Reminder, Reminds, StartHook, StartTx, Told, ToldNow, Undelivered, WordMail,
     Worktree,
 };
-use crate::promised::{Hooked, OnClose, OnItem, hook_failed};
+use crate::promised::{Hooked, OnClose, OnItem, hook_failed, layer_tx, start_tx};
 pub use crate::routes::PathId;
 use crate::routes::{Shared, Stop, http_router_with, socket_router_with};
 pub use crate::routes::{fail, fail_fields, internal};
@@ -667,7 +667,7 @@ impl Handle {
             .run(move |store| {
                 let queued = RefCell::new(Vec::new());
                 let out = store.write(|w| {
-                    job(&LayerTx::opened(
+                    job(&layer_tx(
                         w,
                         (owner, layer),
                         actor,
@@ -763,7 +763,7 @@ impl Handle {
         let mailer = Arc::clone(&agents);
         let naming = move |w: &bazhen_store::Writer<'_>, project: &str| {
             let queued = RefCell::new(Vec::new());
-            let tx = LayerTx::opened(
+            let tx = layer_tx(
                 w,
                 (owner, layer),
                 actor.clone(),
@@ -773,7 +773,7 @@ impl Handle {
             );
             let named = naming(&tx, project)?;
             let also = move |w: &bazhen_store::Writer<'_>, agent: &AgentId| {
-                let tx = LayerTx::opened(
+                let tx = layer_tx(
                     w,
                     (owner, layer),
                     actor,
@@ -1821,7 +1821,7 @@ pub(crate) async fn at_start(
             agents: Arc::clone(&launcher),
         };
         match handle
-            .write(LayerActor::System, move |tx| hook(&StartTx(tx)))
+            .write(LayerActor::System, move |tx| hook(&start_tx(tx)))
             .await
         {
             Ok(Ok(())) => {}
@@ -1866,6 +1866,8 @@ pub(crate) fn start(
 
 #[cfg(test)]
 mod tests {
+    use crate::testing::Made as _;
+    use crate::testing::agents::Asked as _;
     use axum::Extension;
     use axum::body::{Body, Bytes, to_bytes};
     use axum::extract::{Request, State};

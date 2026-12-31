@@ -2,6 +2,7 @@
 //! serves its own (`crates/bazhen-daemon-bin/tests/api/shell_integration.rs`): each runs real zsh,
 //! bash and fish, and starts and closes holders, so each runs only in the sandbox.
 
+use crate::testing::Made as _;
 use std::collections::BTreeMap;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};

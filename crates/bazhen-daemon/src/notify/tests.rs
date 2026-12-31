@@ -1,3 +1,4 @@
+use crate::testing::Made as _;
 use std::collections::VecDeque;
 use std::sync::Mutex;
 use std::time::Duration;

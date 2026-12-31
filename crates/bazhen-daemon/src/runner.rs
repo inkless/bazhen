@@ -176,6 +176,7 @@ pub(crate) async fn holders(startup: &Startup) -> Result<Runner, Refused> {
 
 #[cfg(test)]
 mod tests {
+    use crate::testing::Made as _;
     use std::sync::mpsc;
     use std::time::{Duration, Instant};
 

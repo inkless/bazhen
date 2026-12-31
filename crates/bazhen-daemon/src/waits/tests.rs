@@ -1,3 +1,4 @@
+use crate::testing::Made as _;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use bazhen_protocol::mail_events::{MailUndeliverable, UndeliverableReason};

@@ -360,6 +360,7 @@ fn tail(text: &str, lines: usize) -> String {
 
 #[cfg(test)]
 mod tests {
+    use crate::testing::Made as _;
     use std::process::Stdio;
 
     use rustix::process::{Pid, getsid};

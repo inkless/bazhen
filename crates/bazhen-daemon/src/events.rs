@@ -327,6 +327,7 @@ async fn follow<E>(
 #[cfg(test)]
 mod tests {
     use crate::redaction::hides_the_secret;
+    use crate::testing::Made as _;
     use bazhen_protocol::events::DevicePaired;
     use bazhen_protocol::ids::DeviceId;
     use bazhen_store::{NewEvent, Store};

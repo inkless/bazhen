@@ -111,6 +111,7 @@ fn healthy(response: &[u8]) -> Option<serde_json::Value> {
 
 #[cfg(test)]
 mod tests {
+    use crate::testing::Made as _;
     use std::io;
     use std::os::unix::net::UnixListener;
 

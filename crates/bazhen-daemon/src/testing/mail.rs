@@ -37,6 +37,20 @@ impl Daemon {
         self.try_send(caller, to, key, body).unwrap()
     }
 
+    /// Delivers what the agents' writes have handed over so far, and waits for the pushes that
+    /// starts; answers what it delivered.
+    pub(crate) fn hand_over(&self) -> Vec<Queued> {
+        let handed = self.deliver_handed();
+        self.settle();
+        handed
+    }
+
+    /// The bodies of the mail handed to the stub to push, in order.
+    pub(crate) fn pushed(&self) -> Vec<String> {
+        let pushes = self.stub.pushes.lock().unwrap();
+        pushes.iter().map(|push| push.body.clone()).collect()
+    }
+
     /// Commits mail without handing it over, as if the daemon stopped after the write.
     pub(crate) fn queue_only(&self, agent: &AgentId, body: &'static str) -> Queued {
         let agent = agent.clone();

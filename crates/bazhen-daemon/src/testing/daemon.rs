@@ -9,9 +9,9 @@ use bazhen_protocol::ids::AgentId;
 use serde_json::{Value, json};
 
 use super::{Failed, StubHarness, TempDir};
-use crate::agents_testing::{self as below, Promised};
 use crate::layer::{ActingCore, Launcher, RouteCore, WorkCore};
 use crate::routes::{PathId, Shared};
+use bazhen_agents::testing::{self as below, Promised};
 
 /// The daemon, two agents launched on the fake runtime and running: `to`, and `peer`. It lends all
 /// that the agents' own tests ask of theirs.

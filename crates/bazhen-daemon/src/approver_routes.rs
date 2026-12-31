@@ -74,6 +74,7 @@ pub(crate) async fn switch(
 mod tests {
     use super::*;
     use crate::routes::Stop;
+    use crate::testing::Made as _;
     use crate::testing::{TempDir, try_runtime};
     use bazhen_store::{NewDevice, Store};
 
