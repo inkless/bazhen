@@ -317,12 +317,14 @@ fn an_offer_names_eight_of_what_is_left_out_and_counts_the_rest() {
     assert_eq!((offer.passed_over, offer.passed_over_more), (names, 3));
 }
 
-/// What changes of the plugin, what the view calls that, and how.
 /// The pages that count of the confirmed plugin `p`.
 fn pages_in_force(w: &Fixture) -> Vec<String> {
     let parts = w.rt.block_on(w.plugins.with_part(&w.store, "links"));
     let mut parts = parts.unwrap().into_iter();
-    parts.next().map_or_else(Vec::new, |part| part.pages)
+    parts.next().map_or_else(Vec::new, |part| {
+        let pages = part.pages.into_iter();
+        pages.map(|page| page.page).collect()
+    })
 }
 
 #[test]
@@ -336,6 +338,42 @@ fn a_changed_page_counts_once_confirmed() {
     let changed = pages_in_force(&w);
     w.confirm_what_is_shown("p");
     assert_eq!([changed, pages_in_force(&w)], [["a.html"], ["b.html"]]);
+}
+
+#[test]
+fn one_kept_without_where_its_pages_lead_is_confirmed_again_and_the_others_run_on() {
+    let w = Fixture::new("plugin-pages-unplaced", &["p", "q"]);
+    also_links(&w.folder("p"));
+    also_links(&w.folder("q"));
+    w.name_p(None, &["a.html"]);
+    for name in ["p", "q"] {
+        w.confirm_what_is_shown(name);
+    }
+    w.sql("UPDATE plugin_confirmations SET pages = '[\"a.html\"]' WHERE name = 'p'");
+    w.read();
+    let runs = || {
+        let parts = w.rt.block_on(w.plugins.with_part(&w.store, "links"));
+        let names = parts.unwrap().into_iter().map(|part| part.plugin);
+        names.collect::<Vec<_>>()
+    };
+    let before = (runs(), w.row("p").wont_run.is_some());
+    w.confirm_what_is_shown("p");
+    assert_eq!(before, (vec!["q".to_owned()], true));
+    assert_eq!(runs(), ["p", "q"]);
+}
+
+#[test]
+fn what_is_confirmed_says_where_each_page_leads() {
+    let w = Fixture::new("plugin-pages-shown", &["p"]);
+    also_links(&w.folder("p"));
+    w.name_p(None, &["a.html"]);
+    w.confirm_what_is_shown("p");
+    let offer = w.offer("p").unwrap();
+    let shown = ["a.html, which leads to a.html"];
+    assert_eq!(
+        [offer.now, offer.confirmed.unwrap()].map(|plugin| plugin.pages),
+        [shown; 2]
+    );
 }
 
 #[test]
@@ -353,6 +391,7 @@ fn a_confirming_is_told_to_who_makes_what_plugins_make_and_a_refused_one_isn_t()
     assert_eq!(told, (Asked::Confirmed("p".to_owned()), true));
 }
 
+/// What changes of the plugin, what the view calls that, and how.
 type Change = (&'static str, PluginChanged, fn(&Fixture));
 
 #[test]

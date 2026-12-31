@@ -69,7 +69,7 @@ pub struct PluginContents {
     /// Where the folder leads, where that isn't the folder itself.
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
     pub leads_to: Option<String>,
-    /// The files it makes, as `config.toml` names them.
+    /// The files it makes, each as `config.toml` names it and with where that leads.
     pub pages: Vec<String>,
     /// What it does; none where this Bazhen can't read its `plugin.toml`.
     pub parts: Vec<PluginPart>,

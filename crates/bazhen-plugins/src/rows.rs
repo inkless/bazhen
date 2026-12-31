@@ -113,7 +113,9 @@ impl Known {
                 .or_else(|| Some(newest?.folder.clone())),
             leads_to: whole.and_then(|whole| whole.leads_to.clone()),
             beside_unused: entry.is_some_and(|entry| entry.beside),
-            pages: whole.map_or_else(Vec::new, |whole| whole.pages.clone()),
+            pages: whole.map_or_else(Vec::new, |whole| {
+                whole.pages.iter().map(|page| page.page.clone()).collect()
+            }),
             parts: parts
                 .iter()
                 .map(|part| PluginPartRow {

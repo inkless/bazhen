@@ -42,17 +42,22 @@ impl Fixture {
             daemon,
             website: String::new(),
         };
-        this.website = this.change(ProjectChange::Create {
-            name: "website".to_owned(),
-            folder: "/tmp".to_owned(),
-            prefix: None,
-            worktrees: false,
-        });
+        this.website = this.create("website");
         fs::create_dir_all(this.path("projects/website")).unwrap();
         for name in ["board", "status"] {
             this.plugin(name, "echo '<p>new</p>'");
         }
         this
+    }
+
+    /// Makes the project `name`, and answers its id.
+    fn create(&self, name: &str) -> String {
+        self.change(ProjectChange::Create {
+            name: name.to_owned(),
+            folder: "/tmp".to_owned(),
+            prefix: None,
+            worktrees: false,
+        })
     }
 
     /// Makes `change` to the projects, and answers the id of the one it is of.
@@ -213,6 +218,39 @@ fn a_plugin_stopped_or_confirmed_with_other_pages_since_its_run_writes_nothing()
             "{what}"
         );
         assert_eq!(f.read(STATUS).as_deref(), Some("before"), "{what}");
+    }
+}
+
+#[test]
+fn a_page_that_leads_elsewhere_than_was_confirmed_is_made_once_that_is_confirmed() {
+    type Happens = (&'static str, fn(&Fixture));
+    let cases: [Happens; 2] = [
+        ("website/tasks/WEB-1/status.html", |f| {
+            f.create("website/tasks");
+        }),
+        ("website/status.html", |f| {
+            f.change(ProjectChange::Forget {
+                project: f.website.clone(),
+            });
+            f.create("Website");
+        }),
+    ];
+    for (page, happens) in cases {
+        let f = Fixture::new();
+        f.confirm(&[("status", &[page])]);
+        f.settle();
+        let before = f.pages().pop().unwrap();
+        f.end(&before, Ok(None));
+        happens(&f);
+        assert_eq!(f.pages(), [], "{page}");
+        let begun = f.daemon.runtime.block_on(begin(&f.core, &before));
+        let took = f.take(&before, &printed("<p>late</p>"));
+        assert_eq!((begun, took), (Ok(None), Ok(false)), "{page}");
+        assert_eq!(f.stands(&before.of), MadePage::default(), "{page}");
+        f.confirm(&[("status", &[page])]);
+        let after = f.pages().pop().unwrap();
+        assert_ne!(after.of, before.of, "{page}");
+        assert_eq!(f.settle(), [format!("status: {}", after.of)], "{page}");
     }
 }
 

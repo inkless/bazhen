@@ -38,14 +38,14 @@ struct Page {
 
 /// Each page that `parts`, those of the confirmed plugins by name, make in `projects`: of two that lead
 /// to one file the first alone, also where only capitals tell them apart, as a disk may take those for
-/// the same. One in no project is left out.
+/// the same. One that leads elsewhere than it did when it was confirmed is left out.
 fn pages(projects: &[Named], parts: &[ConfirmedPart]) -> Vec<Page> {
     let mut taken = BTreeSet::new();
     let of = |part: &ConfirmedPart| {
         let led = part.pages.iter().filter_map(|page| {
-            let (project, at) = named(projects, page).ok()?;
+            let (project, at) = named(projects, &page.page).ok()?;
             let of = at.display().to_string();
-            Some((project.name.clone(), at, of))
+            (of == page.leads_to).then(|| (project.name.clone(), at, of))
         });
         led.collect::<Vec<_>>()
     };

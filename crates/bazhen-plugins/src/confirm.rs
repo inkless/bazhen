@@ -10,7 +10,7 @@ use bazhen_protocol::plugins::{
 };
 use bazhen_store::{ConfirmedPlugin, WholePlugin};
 
-use super::folder::Plugin;
+use super::folder::{Plugin, placed};
 use super::toml::Part;
 use super::{Held, Plugins, WontRun, aside};
 use crate::own_copy::{CopyFile, Meant, Ready};
@@ -63,7 +63,7 @@ fn contents(plugin: WholePlugin, parts: &[Part]) -> PluginContents {
     PluginContents {
         folder: plugin.folder,
         leads_to: plugin.leads_to,
-        pages: plugin.pages,
+        pages: plugin.pages.iter().map(placed).collect(),
         parts: parts
             .iter()
             .map(|part| PluginPart {
@@ -194,7 +194,6 @@ impl Plugins {
                 // the view.
                 plugins.copy(&confirmed)?;
                 let held = Held::of(confirmed.clone(), &plugins.world.parts);
-                let held = held.placed(&plugins.world);
                 plugins.known().held.insert(shown, held);
                 Ok(confirmed)
             })

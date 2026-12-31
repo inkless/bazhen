@@ -340,11 +340,24 @@ fn the_fingerprint_of_a_plugin_stays_what_it_was_when_it_was_confirmed() {
             (ABOUT.to_owned(), file(about, false)),
         ]
         .into(),
-        pages: vec!["notes".to_owned(), "work".to_owned()],
+        pages: ["notes", "work"]
+            .map(|page| PluginPage {
+                page: page.to_owned(),
+                leads_to: format!("in/{page}"),
+            })
+            .into(),
     };
     assert_eq!(
         fingerprint(&plugin),
-        "dcb5b70d60a5f94ecc5caa33d047ceb03a3eddceeacc96aa46f9e4651a8f727c"
+        "5515ebb28b4070eb014910c926e0237c6df6f3fb76ed292b4fbc68641f231835"
+    );
+    let without = WholePlugin {
+        pages: Vec::new(),
+        ..plugin
+    };
+    assert_eq!(
+        fingerprint(&without),
+        "81490064c3e766130399f68659606fb33b25f354d42b07e41fa687b1215b97a4"
     );
 }
 

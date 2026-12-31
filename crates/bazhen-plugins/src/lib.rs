@@ -23,7 +23,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use bazhen_client::errno_name;
 use bazhen_protocol::plugins::{PLUGIN_NAME_MAX, PLUGINS_WAITING_MAX, is_plugin_name};
 use bazhen_protocol::views::PluginRun;
-use bazhen_store::ConfirmedPlugin;
+use bazhen_store::{ConfirmedPlugin, PluginPage};
 use tokio::sync::{Notify, oneshot};
 use tokio_util::sync::CancellationToken;
 
@@ -212,8 +212,6 @@ struct Held {
     confirmed: ConfirmedPlugin,
     /// Its title and its parts, or why it doesn't run.
     read: Result<(String, Vec<Part>), WontRun>,
-    /// Where its pages lead, of those that can be used, as they did when it was read last.
-    places: Vec<String>,
 }
 
 /// Why a confirmed plugin doesn't run.
@@ -239,34 +237,20 @@ impl Held {
         } else {
             Err(WontRun::Altered)
         };
-        Self {
-            confirmed,
-            read,
-            places: Vec::new(),
-        }
-    }
-
-    /// The same, with where its pages lead looked up by `world`, which reads the disk.
-    fn placed(mut self, world: &World) -> Self {
-        let has = |maker: &&PluginPart| self.parts().iter().any(|part| part.name == maker.name);
-        let makers = world.parts.iter().filter(|part| part.leads_to.is_some());
-        if let Some(maker) = makers.clone().find(has) {
-            let pages = self.confirmed.plugin.pages.iter();
-            self.places = pages
-                .filter_map(|page| world.place(maker, page).ok())
-                .collect();
-        }
-        self
+        Self { confirmed, read }
     }
 
     /// Whether a page of it leads where one of `other` does: a disk may take capitals and small letters
     /// for the same.
     fn shares_a_page(&self, other: &Self) -> bool {
-        let same = |one: &String| {
-            let one = one.to_lowercase();
-            other.places.iter().any(|other| other.to_lowercase() == one)
+        let places = |held: &Self| {
+            let pages = held.confirmed.plugin.pages.iter();
+            pages
+                .map(|page| page.leads_to.to_lowercase())
+                .collect::<Vec<_>>()
         };
-        self.places.iter().any(same)
+        let others = places(other);
+        places(self).iter().any(|place| others.contains(place))
     }
 
     fn is_altered(&self) -> bool {
@@ -303,8 +287,8 @@ pub struct ConfirmedPart {
     pub fingerprint: String,
     /// The part's table in the `plugin.toml` that was confirmed.
     pub table: ::toml::Table,
-    /// The pages the plugin was confirmed with, as `config.toml` had them.
-    pub pages: Vec<String>,
+    /// The pages the plugin was confirmed with, each with where it led then.
+    pub pages: Vec<PluginPage>,
 }
 
 /// What the store has of all plugins.
@@ -480,20 +464,12 @@ impl Plugins {
             .is_ok()
     }
 
-    /// Reads what a device decided of each plugin, and what is confirmed, with where its pages lead now.
+    /// Reads what a device decided of each plugin, and what is confirmed.
     ///
     /// # Errors
     ///
     /// Why the store wasn't read.
     pub fn stored(&self, store: &Writer) -> rusqlite::Result<Stored> {
-        let Stored { decided, held } = self.read(store)?;
-        let held = held.into_iter().map(|held| held.placed(&self.world));
-        let held = held.collect();
-        Ok(Stored { decided, held })
-    }
-
-    /// The same, without where the pages lead.
-    fn read(&self, store: &Writer) -> rusqlite::Result<Stored> {
         let reader = store.reader()?;
         let mut decided = Decided::new();
         let mut held = Vec::new();
@@ -520,7 +496,7 @@ impl Plugins {
     ) -> Result<Vec<ConfirmedPart>, PluginError> {
         let store = store.clone();
         self.aside(move |plugins| {
-            let held = plugins.read(&store).map_err(confirm::internal)?.held;
+            let held = plugins.stored(&store).map_err(confirm::internal)?.held;
             Ok(held.iter().filter_map(|held| held.part(part)).collect())
         })
         .await
