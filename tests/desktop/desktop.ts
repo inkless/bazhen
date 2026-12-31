@@ -524,13 +524,24 @@ export async function boxes(app: ElectronApplication) {
 /** What the bar that finds words in a page is called, in the app and to whoever can't see it. */
 export const BAR = "Find in this page";
 
-/** Where the bar is in the window, wherever among its views; null while it is in none. */
-const barAt = ({ app }: Desktop) =>
+interface BarAt {
+  /** Which page of the app's it is. */
+  id: number;
+  place: Electron.Rectangle;
+}
+/**
+ * Where the bar is in the window, wherever among its views; null while it is in none. It isn't looked
+ * for among all pages of the app: a test asks main by a debugger, which can come in while Electron
+ * makes a page, and one half made ends the app as it is asked for its title.
+ */
+export const barAt = ({ app }: Desktop) =>
   app.evaluate(({ BaseWindow, WebContentsView }, title) => {
-    const within = (view: Electron.View, left: number, top: number): Electron.Rectangle | null => {
+    const within = (view: Electron.View, left: number, top: number): BarAt | null => {
       const { x, y, width, height } = view.getBounds();
       const at = { x: left + x, y: top + y, width, height };
-      if (view instanceof WebContentsView && view.webContents.getTitle() === title) return at;
+      if (view instanceof WebContentsView && view.webContents.getTitle() === title) {
+        return { id: view.webContents.id, place: at };
+      }
       for (const child of view.children) {
         const found = within(child, at.x, at.y);
         if (found !== null) return found;
@@ -553,9 +564,9 @@ export async function barInSight(running: Desktop): Promise<number> {
   const at = await barAt(running);
   if (at === null) return 0;
   return running.app.evaluate(
-    async ({ BaseWindow, desktopCapturer, screen, webContents }, { place, title }) => {
+    async ({ BaseWindow, desktopCapturer, screen, webContents }, { id, place }) => {
       const window = BaseWindow.getAllWindows()[0];
-      const bar = webContents.getAllWebContents().find((one) => one.getTitle() === title);
+      const bar = webContents.fromId(id);
       if (window === undefined || bar === undefined) return 0;
       const { x, y } = window.getContentBounds();
       const [shown] = await desktopCapturer.getSources({
@@ -579,7 +590,7 @@ export async function barInSight(running: Desktop): Promise<number> {
       }
       return marks === 0 ? 0 : there / marks;
     },
-    { place: at, title: BAR },
+    at,
   );
 }
 

@@ -17,6 +17,7 @@ import {
   BAR,
   type Desktop,
   type Launcher,
+  barAt,
   barInSight,
   hasBar,
   expect,
@@ -326,13 +327,17 @@ const FILES: Readonly<Record<string, string>> = {
  * is held goes down first, as the app then asks the page which keys it takes.
  */
 async function keyed(desktop: Desktop, to: "page" | "bar", keyCode: string, ...held: Held[]) {
+  const id = to === "page" ? 1 : (await barAt(desktop))?.id;
+  if (id === undefined) throw new Error("there is no bar to press a key in");
   const sends = (type: "keyDown" | "char" | "keyUp", code: string, modifiers: Held[]) =>
     desktop.app.evaluate(
-      ({ webContents }, { title, sent }) => {
-        const named = webContents.getAllWebContents().find((one) => one.getTitle() === title);
-        (title === null ? webContents.fromId(1) : named)?.sendInputEvent(sent);
+      ({ webContents }, sent) => webContents.fromId(sent.id)?.sendInputEvent(sent),
+      {
+        id,
+        type,
+        keyCode: code,
+        modifiers,
       },
-      { title: to === "bar" ? BAR : null, sent: { type, keyCode: code, modifiers } },
     );
   for (const [at, one] of held.entries()) await sends("keyDown", one, held.slice(0, at + 1));
   await sends("keyDown", keyCode, held);
