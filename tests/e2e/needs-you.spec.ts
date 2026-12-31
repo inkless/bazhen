@@ -496,9 +496,9 @@ for (const size of SIZES) {
     // The list is long enough to scroll at all: its last row starts out of view.
     await expect(rows.last()).not.toBeInViewport();
 
-    // Alt+F6, to the centre from anywhere, lands on the list, and Page Down scrolls it with no Tab.
+    // Alt+F6, to the centre from anywhere, lands on the first card, and Page Down scrolls its list with no Tab.
     await page.keyboard.press("Alt+F6");
-    await expect(pane).toBeFocused();
+    await expect(rows.first().locator(":focus")).toHaveCount(1);
     await page.keyboard.press("PageDown");
     await expect.poll(() => pane.evaluate((list) => list.scrollTop)).toBeGreaterThan(0);
 
