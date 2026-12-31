@@ -100,6 +100,9 @@ async function answer(page: Page) {
   const made = page.frameLocator("iframe");
   await made.getByRole("link", { name: "Pick After a day" }).click(SOON);
   await expect(beside.getByRole("radio", { name: /^After a day/ })).toBeChecked();
+  // Its ground says so too, and not the pointer's, which is on the page.
+  const picked = beside.locator("label").filter({ hasText: "After a day" });
+  await expect(picked).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   await lineOf(page, "Who hears of it?").click();
   await beside.getByRole("radio", { name: /^Support/ }).check();
   // Nothing is open any more, so none is at hand.

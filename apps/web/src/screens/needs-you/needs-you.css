@@ -182,7 +182,8 @@
   }
 }
 
-/* While a cursor shows, the grey is its own: what is picked says so by its radio. */
+/* While a cursor shows, the grey is its own: what is picked says so by its radio. Beside a page there is
+   no such cursor. */
 .needs-you:not(
     :has(
       .need:focus-visible,
@@ -192,6 +193,7 @@
     )
   )
   .need-choice:has(:checked),
+.answers-one .need-choice:has(:checked),
 .need-choice:has(:focus-visible) {
   background: var(--selection-ground);
 }
