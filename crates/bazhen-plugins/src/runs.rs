@@ -72,10 +72,16 @@ impl Plugins {
         self.world.nudge.nudge();
     }
 
-    /// Asks for a run of `wanted`, unless one waits or is under way already, or `is_due`, given how the
-    /// last one ended, says no. Answers how it stands then.
+    /// Asks for a run of `wanted`, unless `is_due`, given how the last one ended, says no. One that waits
+    /// or is under way already is that one. Answers how it stands then.
     pub fn ask(&self, wanted: &Wanted, is_due: impl FnOnce(Option<&Ended>) -> bool) -> Stands {
         self.asks.ask(wanted, is_due)
+    }
+
+    /// Asks for a run of `wanted` only for there to be what it makes: until somebody asks for a new one,
+    /// it is a first run, which is to replace nothing.
+    pub fn ask_first(&self, wanted: &Wanted) {
+        self.asks.ask_first(wanted);
     }
 
     /// Whether a run of `wanted` waits or is under way, and how the last one ended.
@@ -92,7 +98,8 @@ impl Plugins {
     /// what `begin` then answers, and `take` is given what it printed, the first `kept` bytes of it, where
     /// it ended well. Why either says no is how the run failed, for Settings and for who asks. Where
     /// nobody wants it any more, `begin` answers nothing and it runs nothing, or `take` answers false:
-    /// then nothing is said of it. Dropping this ends the run.
+    /// then nothing is said of it, nor of a failure once the plugin is stopped or was confirmed anew.
+    /// Dropping this ends the run.
     pub async fn run_asked(
         self: &Arc<Self>,
         store: &Writer,
@@ -108,12 +115,7 @@ impl Plugins {
                 return Ok(false);
             };
             let ran = self.run_unsaid(store, name, part, input.as_bytes(), kept);
-            let ended = match ran.await {
-                Ok(ended) => ended,
-                // It was stopped, or confirmed without this part.
-                Err(PluginError::NotConfirmed(_) | PluginError::NoPart { .. }) => return Ok(false),
-                Err(err) => return Err(err.to_string()),
-            };
+            let ended = ran.await.map_err(|err| err.to_string())?;
             match problem(&ended) {
                 Some(problem) => Err(problem),
                 None => take(&ended).await.map_err(|how| why(&how, &ended)),
@@ -121,12 +123,24 @@ impl Plugins {
         };
         let ended = match went.await {
             Ok(true) => Some(now(None)),
-            Ok(false) => None,
-            Err(how) => Some(now(Some(printable_lines(&how)))),
+            Err(how) if self.is_in_force(store, wanted).await => {
+                Some(now(Some(printable_lines(&how))))
+            }
+            Ok(false) | Err(_) => None,
         };
         if let Some(run) = self.asks.ended(wanted, ended) {
             self.say(name, part, run);
         }
+    }
+
+    /// Whether the plugin of `wanted` is still confirmed as it was. One that can't be looked up is.
+    async fn is_in_force(self: &Arc<Self>, store: &Writer, wanted: &Wanted) -> bool {
+        let (store, name) = (store.clone(), wanted.plugin.clone());
+        let held = self.aside(move |plugins| plugins.held(&store, &name)).await;
+        held.is_err()
+            || held.is_ok_and(|held| {
+                held.is_some_and(|held| held.confirmed.fingerprint == wanted.fingerprint)
+            })
     }
 
     /// Runs it without keeping how it ended.

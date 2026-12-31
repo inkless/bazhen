@@ -106,7 +106,8 @@ fn run_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
 
 /// A page as it was found on the disk.
 struct Looked {
-    made: Option<SystemTime>,
+    /// None where there is none; an error where it is there and that can't be told.
+    made: Result<Option<SystemTime>, ()>,
     /// When it was looked at, before the disk was.
     at: Instant,
 }
@@ -115,13 +116,17 @@ struct Looked {
 /// given how its last run ended.
 fn is_due(looked: &Looked, now: (SystemTime, Instant), last: Option<&Ended>) -> bool {
     let (time, now) = now;
+    // Only who presses the button has a page replaced that can't be looked at.
+    let Ok(made) = looked.made else {
+        return false;
+    };
     let settled = last.is_some_and(|last| {
         // One that ended since the page was looked at has made it, or has just failed.
         last.when >= looked.at
             || (last.run.problem.is_some() && now.duration_since(last.when) < FRESH)
     });
     // A time in the future says nothing of when it was made.
-    let age = looked.made.and_then(|made| time.duration_since(made).ok());
+    let age = made.and_then(|made| time.duration_since(made).ok());
     !settled && age.is_none_or(|age| age > FRESH)
 }
 
@@ -148,7 +153,7 @@ fn said(page: Page, looked: &Looked, stands: Stands) -> MadePage {
     };
     MadePage {
         plugin: Some(page.wanted.plugin),
-        made_at: looked.made.and_then(time),
+        made_at: looked.made.ok().flatten().and_then(time),
         making: stands.is_under_way,
         last_run: Some(run),
     }
@@ -168,7 +173,10 @@ async fn found(core: &RouteCore, at: PathBuf) -> Result<Option<(Page, Looked)>, 
     };
     let (folders, looked) = (core.folders(), Instant::now());
     // What is no file, or behind a link, is no page: the run that is to make it says so.
-    let made = move || Way::to(&folders, &at).ok()?.made();
+    let made = move || match Way::to(&folders, &at) {
+        Ok(way) => way.made().map_err(drop),
+        Err(_) => Ok(None),
+    };
     let made = core.blocking(made).await?;
     Ok(Some((page, Looked { made, at: looked })))
 }

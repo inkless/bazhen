@@ -9,7 +9,7 @@ const MINUTE: Duration = Duration::from_mins(1);
 fn due(age: Option<Duration>, ended: Option<(Duration, bool)>) -> bool {
     let (time, now) = (SystemTime::now(), Instant::now() + 60 * MINUTE);
     let looked = Looked {
-        made: age.map(|age| time - age),
+        made: Ok(age.map(|age| time - age)),
         at: now,
     };
     let last = ended.map(|(ago, well)| Ended {
@@ -43,10 +43,20 @@ fn a_failed_page_waits_ten_minutes() {
 fn a_time_in_the_future_is_old() {
     let (time, now) = (SystemTime::now(), Instant::now());
     let looked = Looked {
-        made: Some(time + MINUTE),
+        made: Ok(Some(time + MINUTE)),
         at: now,
     };
     assert!(is_due(&looked, (time, now), None));
+}
+
+#[test]
+fn a_page_that_can_t_be_looked_at_isn_t_replaced_as_it_is_opened() {
+    let (time, now) = (SystemTime::now(), Instant::now());
+    let looked = Looked {
+        made: Err(()),
+        at: now,
+    };
+    assert!(!is_due(&looked, (time, now), None));
 }
 
 /// The second device looked at the page as it was before the run that the first one asked for ended.

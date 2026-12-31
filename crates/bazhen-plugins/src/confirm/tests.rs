@@ -383,12 +383,14 @@ fn a_confirming_is_told_to_who_makes_what_plugins_make_and_a_refused_one_isn_t()
     w.confirm_what_is_shown("p");
     w.confirm_what_is_shown("p");
     let told = w.rt.block_on(async {
-        let first = w.plugins.next_asked().await;
-        let second = tokio::time::timeout(Duration::ZERO, w.plugins.next_asked()).await;
-        (first, second.is_err())
+        let next = async || {
+            let next = w.plugins.next_asked();
+            tokio::time::timeout(Duration::ZERO, next).await.ok()
+        };
+        (next().await, next().await)
     });
     assert!(refused.is_err());
-    assert_eq!(told, (Asked::Confirmed("p".to_owned()), true));
+    assert_eq!(told, (Some(Asked::Confirmed("p".to_owned())), None));
 }
 
 /// What changes of the plugin, what the view calls that, and how.

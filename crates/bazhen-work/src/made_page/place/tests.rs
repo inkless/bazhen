@@ -69,9 +69,18 @@ fn a_page_that_can_t_be_made_says_what_is_wrong_with_it() {
             "\"website/node_modules/a.html\" is in a folder that tools fill, which no list shows: \
              name another",
         ),
+        (
+            "website/a\\b.html",
+            "\"website/a\\\\b.html\" can't be a page: it has a backslash in it",
+        ),
     ] {
         assert_eq!(at(page), Err(why.to_owned()), "{page}");
     }
+    let named = |name: usize| at(&format!("website/x/{}.html", "é".repeat(name)));
+    assert!(named(122).is_ok());
+    let long = named(123).unwrap_err();
+    let why = "can't be a page: the name of its file is longer than 250 bytes";
+    assert!(long.ends_with(why), "{long}");
 }
 
 /// A notebook with the folder of a project, and what finds folders in it.
@@ -123,10 +132,10 @@ fn writes_nothing_where_a_folder_swapped_for_a_link_leads() {
 fn a_page_is_made_in_place_of_the_one_before_and_no_folder_is_made_for_it() {
     let notebook = Notebook::new("page-put");
     let way = notebook.way(STATUS).unwrap();
-    let none = way.made();
+    let none = way.made().unwrap();
     way.put("<p>one</p>").unwrap();
     way.put("<p>two</p>").unwrap();
-    assert!(none.is_none() && way.made().is_some());
+    assert!(none.is_none() && way.made().unwrap().is_some());
     assert_eq!(fs::read_to_string(way.whole()).unwrap(), "<p>two</p>");
     let gone = notebook.way("projects/website/later/a.html").unwrap();
     assert_eq!(

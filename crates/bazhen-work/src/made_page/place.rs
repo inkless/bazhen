@@ -15,6 +15,10 @@ use crate::notebook::folder;
 use crate::notes_folder::{Unfit, in_project, unfit};
 use crate::store::projects::{Named, all};
 
+/// The most bytes in the name of a page's file: `put_beneath` writes it first under a name that is 5
+/// longer, and a disk takes 255.
+const NAME_MAX: usize = 250;
+
 /// The project that `page` is in, one of `projects`, and the page's path in the notebook.
 ///
 /// # Errors
@@ -41,12 +45,23 @@ pub(super) fn named<'a>(
                 "{written} can't be a page: no name in it may be empty or start with a dot"
             ));
         }
+        None if below.contains('\\') => {
+            return Err(format!(
+                "{written} can't be a page: it has a backslash in it"
+            ));
+        }
         Some(Unfit::Filled) => {
             return Err(format!(
                 "{written} is in a folder that tools fill, which no list shows: name another"
             ));
         }
         None => {}
+    }
+    let file = below.rsplit('/').next().unwrap_or(below);
+    if file.len() > NAME_MAX {
+        return Err(format!(
+            "{written} can't be a page: the name of its file is longer than {NAME_MAX} bytes"
+        ));
     }
     if Path::new(below)
         .extension()
@@ -118,11 +133,21 @@ impl Way {
         }
     }
 
-    /// When the page that is there was made, by the file's own time; none where there is none, or only
-    /// through a link.
-    pub(super) fn made(&self) -> Option<SystemTime> {
-        let found = open_beneath(&self.root, &self.at).ok()?.metadata().ok()?;
-        found.is_file().then(|| found.modified().ok())?
+    /// When the page that is there was made, by the file's own time; none where there is none.
+    ///
+    /// # Errors
+    ///
+    /// Why that can't be told of what is there.
+    pub(super) fn made(&self) -> Result<Option<SystemTime>, String> {
+        let found = open_beneath(&self.root, &self.at).and_then(|found| found.metadata());
+        match found.and_then(|found| found.modified()) {
+            Ok(made) => Ok(Some(made)),
+            Err(err) if err.kind() == ErrorKind::NotFound => Ok(None),
+            Err(err) => {
+                let shown = literal(&self.at.display().to_string());
+                Err(format!("{shown} is there and can't be read: {err}"))
+            }
+        }
     }
 
     /// Puts `html` in the page's place, whole or not at all, following no link, also one put on the way

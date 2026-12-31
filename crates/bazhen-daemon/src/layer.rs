@@ -931,8 +931,8 @@ impl RouteCore {
         plugins.map_or_else(Stands::default, |plugins| plugins.stands(wanted))
     }
 
-    /// Asks what the layer runs beside the daemon for a run of `wanted`, unless one waits or is under way
-    /// already, or `is_due`, given how the last one ended, says no. Answers how it stands then.
+    /// Asks what the layer runs beside the daemon for a run of `wanted`, unless `is_due`, given how the last
+    /// one ended, says no. One that waits or is under way already is that one. Answers how it stands then.
     pub fn ask(&self, wanted: &Wanted, is_due: impl FnOnce(Option<&Ended>) -> bool) -> Stands {
         let plugins = self.handle.agents.plugins.get();
         plugins.map_or_else(Stands::default, |plugins| plugins.ask(wanted, is_due))
@@ -1213,9 +1213,16 @@ impl WorkCore {
         self.1.next_asked().await
     }
 
-    /// Asks for a run of `wanted`, as [`RouteCore::ask`] does.
-    pub fn ask(&self, wanted: &Wanted, is_due: impl FnOnce(Option<&Ended>) -> bool) -> Stands {
-        self.1.ask(wanted, is_due)
+    /// Asks for a run of `wanted` only for there to be what it makes: until a route asks for a new one, it
+    /// is a first run, which is to replace nothing.
+    pub fn ask_first(&self, wanted: &Wanted) {
+        self.1.ask_first(wanted);
+    }
+
+    /// How a run of `wanted` stands, as [`RouteCore::stands`] says it.
+    #[must_use]
+    pub fn stands(&self, wanted: &Wanted) -> Stands {
+        self.1.stands(wanted)
     }
 
     /// Runs `wanted`, which was asked for, with what `begin` answers on its stdin once it is its turn, and

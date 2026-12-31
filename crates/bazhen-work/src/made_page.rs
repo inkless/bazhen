@@ -104,19 +104,29 @@ struct Given<'a> {
     page: &'a str,
 }
 
-/// What the script that makes `wanted` is given; none where nobody wants it any more.
+/// What the script that makes `wanted` is given; none where nobody wants it any more, as a first page once
+/// a file is there.
 async fn begin(core: &WorkCore, wanted: &Wanted) -> Result<Option<String>, String> {
     let Some(page) = still(core, wanted).await? else {
         return Ok(None);
     };
-    let whole = on_disk(core.folders(), &page, |way| {
+    let is_first = core.stands(wanted).is_first;
+    let whole = on_disk(core.folders(), &page, move |way| {
         way.has_folder()?;
+        if is_first && way.made()?.is_some() {
+            return Ok(None);
+        }
         let whole = way.whole().into_os_string().into_string();
-        whole.map_err(|_| "its path isn't UTF-8".to_owned())
+        whole
+            .map(Some)
+            .map_err(|_| "its path isn't UTF-8".to_owned())
     });
+    let Some(whole) = whole.await? else {
+        return Ok(None);
+    };
     let given = Given {
         project: &page.project,
-        page: &whole.await?,
+        page: &whole,
     };
     let line = serde_json::to_string(&given).map_err(|err| err.to_string())?;
     Ok(Some(line + "\n"))
@@ -128,14 +138,16 @@ fn most() -> usize {
 }
 
 /// Puts what the script that makes `wanted` printed in the page's place. False where nobody wants it
-/// any more.
+/// any more, or it is a first page and a file came meanwhile.
 async fn take(core: &WorkCore, wanted: &Wanted, ran: &Outcome) -> Result<bool, String> {
-    // What isn't UTF-8 is longer as text than it was printed.
-    if ran.cut || ran.stdout.len() > most() {
+    if ran.cut {
         let most = PAGE_MAX_BYTES >> 20;
         return Err(format!(
             "it printed more than {most} MiB, the most a page may have"
         ));
+    }
+    if !ran.is_text {
+        return Err("what it printed isn't UTF-8".to_owned());
     }
     if ran.stdout.trim().is_empty() {
         return Err("it printed no page".to_owned());
@@ -143,9 +155,15 @@ async fn take(core: &WorkCore, wanted: &Wanted, ran: &Outcome) -> Result<bool, S
     let Some(page) = still(core, wanted).await? else {
         return Ok(false);
     };
-    let html = ran.stdout.clone();
-    on_disk(core.folders(), &page, move |way| way.put(&html)).await?;
-    Ok(true)
+    let (html, is_first) = (ran.stdout.clone(), core.stands(wanted).is_first);
+    let put = on_disk(core.folders(), &page, move |way| {
+        let is_to = !is_first || way.made()?.is_none();
+        if is_to {
+            way.put(&html)?;
+        }
+        Ok(is_to)
+    });
+    put.await
 }
 
 /// Asks for each page of the plugin `name`, just confirmed, that isn't there yet.
@@ -158,10 +176,10 @@ async fn first(core: &WorkCore, name: &str) {
         }
     };
     for page in pages.iter().filter(|page| page.wanted.plugin == name) {
-        let made = on_disk(core.folders(), page, |way| Ok(way.made()));
-        // One whose way can't be used is asked for too: that run says why.
+        let made = on_disk(core.folders(), page, |way| way.made());
+        // One whose way or file can't be used is asked for too: that run says why.
         if !matches!(made.await, Ok(Some(_))) {
-            core.ask(&page.wanted, |_| true);
+            core.ask_first(&page.wanted);
         }
     }
 }

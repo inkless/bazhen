@@ -43,6 +43,9 @@ pub struct Ended {
 pub struct Stands {
     /// Whether it waits for its turn or runs.
     pub is_under_way: bool,
+    /// Whether that is only for there to be what it makes, as nobody has asked for a new one since: it
+    /// replaces nothing.
+    pub is_first: bool,
     /// How the last one ended; none where none did since the daemon started, or since the plugin was
     /// confirmed last.
     pub last: Option<Ended>,
@@ -89,8 +92,8 @@ impl Asks {
         self.known().stands.get(wanted).cloned().unwrap_or_default()
     }
 
-    /// Asks for `wanted`, unless it is under way already or `is_due`, given how its last run ended,
-    /// says no. Answers how it stands then.
+    /// Asks for `wanted`, unless `is_due`, given how its last run ended, says no. One under way already
+    /// is that one, and is a first one no more. Answers how it stands then.
     pub(crate) fn ask(
         &self,
         wanted: &Wanted,
@@ -98,15 +101,29 @@ impl Asks {
     ) -> Stands {
         let mut known = self.known();
         let stands = known.stands.get(wanted).cloned().unwrap_or_default();
-        if stands.is_under_way || !is_due(stands.last.as_ref()) {
+        if stands.is_under_way && !stands.is_first || !is_due(stands.last.as_ref()) {
             return stands;
         }
-        let stands = Stands {
-            is_under_way: true,
-            ..stands
-        };
-        known.stands.insert(wanted.clone(), stands.clone());
-        self.add(&mut known, Asked::Run(wanted.clone()));
+        self.begin(&mut known, wanted, false)
+    }
+
+    /// Asks for `wanted` only for there to be what it makes, unless it is under way already.
+    pub(crate) fn ask_first(&self, wanted: &Wanted) {
+        let mut known = self.known();
+        let stands = known.stands.get(wanted);
+        if !stands.is_some_and(|stands| stands.is_under_way) {
+            self.begin(&mut known, wanted, true);
+        }
+    }
+
+    fn begin(&self, known: &mut Known, wanted: &Wanted, is_first: bool) -> Stands {
+        let stands = known.stands.entry(wanted.clone()).or_default();
+        let was_under_way = std::mem::replace(&mut stands.is_under_way, true);
+        stands.is_first = is_first;
+        let stands = stands.clone();
+        if !was_under_way {
+            self.add(known, Asked::Run(wanted.clone()));
+        }
         stands
     }
 
@@ -127,7 +144,7 @@ impl Asks {
     pub(crate) fn ended(&self, wanted: &Wanted, ended: Option<PluginRun>) -> Option<PluginRun> {
         let mut known = self.known();
         let stands = known.stands.get_mut(wanted)?;
-        stands.is_under_way = false;
+        (stands.is_under_way, stands.is_first) = (false, false);
         let run = ended?;
         stands.last = Some(Ended {
             run: run.clone(),

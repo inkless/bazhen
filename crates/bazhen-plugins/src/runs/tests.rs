@@ -319,6 +319,42 @@ fn one_asked_for_that_can_t_begin_runs_nothing_and_says_why() {
     assert_eq!(under_way, [false, false]);
 }
 
+/// The first is stopped, and the second mended, while its run is under way, and the third between that
+/// and the start of its script.
+#[test]
+fn a_run_of_what_is_no_longer_confirmed_ends_unsaid() {
+    let w = Fixture::new("plugin-asked-outrun", &["p"]);
+    let said = |page: &Wanted| {
+        w.read();
+        (failed(&w, page), last(&w, "p", "links"))
+    };
+    let failed_as = |happens: &dyn Fn()| {
+        confirmed(&w, "p", "true", "true");
+        let page = asked_of_p(&w, "page");
+        happens();
+        let begin = async || Err("it exited with 1".to_owned());
+        let never = async |_: &Outcome| panic!("nothing ran");
+        let ran = w.plugins.run_asked(&w.store, &page, KEPT, begin, never);
+        w.rt.block_on(ran);
+        said(&page)
+    };
+    let unsaid = || (None, "never".to_owned());
+    assert_eq!(failed_as(&|| w.stop("p").unwrap()), unsaid(), "stopped");
+    let mended = failed_as(&|| confirmed(&w, "p", "true", "echo mended"));
+    assert_eq!(mended, unsaid(), "mended");
+    confirmed(&w, "p", "true", "true");
+    let page = asked_of_p(&w, "page");
+    let begin = async || {
+        w.stop_now("p").await.unwrap();
+        Ok(Some(String::new()))
+    };
+    let never = async |_: &Outcome| panic!("nothing ran");
+    let ran = w.plugins.run_asked(&w.store, &page, KEPT, begin, never);
+    w.rt.block_on(ran);
+    assert_eq!(said(&page), unsaid(), "stopped before it starts");
+    assert!(!w.plugins.stands(&page).is_under_way);
+}
+
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn what_takes_an_asked_run_s_words_sees_if_they_were_cut_and_can_say_it_failed() {
@@ -334,9 +370,9 @@ fn what_takes_an_asked_run_s_words_sees_if_they_were_cut_and_can_say_it_failed()
         let wanted = asked_of_p(&w, of);
         let seen = RefCell::new(None);
         w.rt.block_on(async {
-            let begin = async || Ok(Some("words\n".to_owned()));
+            let begin = async || Ok(Some("wordé\n".to_owned()));
             let take = async |ran: &Outcome| {
-                *seen.borrow_mut() = Some((ran.stdout.clone(), ran.cut));
+                *seen.borrow_mut() = Some((ran.stdout.clone(), ran.cut, ran.is_text));
                 answer
             };
             let plugins = &w.plugins;
@@ -348,15 +384,17 @@ fn what_takes_an_asked_run_s_words_sees_if_they_were_cut_and_can_say_it_failed()
     };
     assert_eq!(
         [
-            taken("whole", 5, Ok(true)),
+            taken("whole", 6, Ok(true)),
             taken("cut", 4, Ok(true)),
-            taken("refused", 5, Err("it printed nothing".to_owned())),
+            taken("cut in a letter", 5, Ok(true)),
+            taken("refused", 6, Err("it printed nothing".to_owned())),
         ],
         [
-            (("words".to_owned(), false), None),
-            (("word".to_owned(), true), None),
+            (("wordé".to_owned(), false, true), None),
+            (("word".to_owned(), true, true), None),
+            (("word\u{fffd}".to_owned(), true, false), None),
             (
-                ("words".to_owned(), false),
+                ("wordé".to_owned(), false, true),
                 Some("it printed nothing\nwhy".to_owned())
             ),
         ]

@@ -75,6 +75,10 @@ fn one_that_isn_t_due_isn_t_asked_for_and_says_how_the_last_ended() {
 fn a_page_that_failed_is_said_though_another_went_well_since() {
     let asks = Asks::default();
     let (one, other, elses) = (wanted("p", "one"), wanted("p", "other"), wanted("q", "it"));
+    let anew = Wanted {
+        fingerprint: "p-2".to_owned(),
+        ..wanted("p", "other")
+    };
     for page in [&one, &other, &elses] {
         asks.ask(page, |_| true);
     }
@@ -83,8 +87,29 @@ fn a_page_that_failed_is_said_though_another_went_well_since() {
     assert_eq!(said(&one, Some("it exited with 1")), failed);
     assert_eq!(said(&other, None), failed);
     assert_eq!(said(&elses, None), None, "another plugin's");
+    asks.ask(&anew, |_| true);
+    assert_eq!(said(&anew, None), None, "of what was confirmed before");
     asks.ask(&one, |_| true);
     assert_eq!(said(&one, None), None);
+}
+
+#[test]
+fn a_first_run_is_one_until_a_new_one_is_asked_for() {
+    let asks = Asks::default();
+    let page = wanted("p", "one");
+    let is_first = || asks.stands(&page).is_first;
+    asks.ask_first(&page);
+    asks.ask(&page, |_| false);
+    let before = is_first();
+    asks.ask(&page, |_| true);
+    // Asked for by both, it is what the second wants.
+    asks.ask_first(&page);
+    assert_eq!((before, is_first()), (true, false));
+    assert_eq!(all(&asks), [Asked::Run(page.clone())]);
+    asks.ended(&page, None);
+    asks.ask_first(&page);
+    asks.ended(&page, None);
+    assert_eq!(asks.stands(&page), Stands::default());
 }
 
 #[test]

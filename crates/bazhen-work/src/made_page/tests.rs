@@ -1,5 +1,5 @@
 use std::fs;
-use std::os::unix::fs::PermissionsExt as _;
+use std::os::unix::fs::{PermissionsExt as _, symlink};
 use std::time::{Duration, SystemTime};
 
 use bazhen_daemon::layer::RouteCore;
@@ -29,6 +29,7 @@ fn printed(stdout: &str) -> Outcome {
         problem: None,
         stdout: stdout.to_owned(),
         cut: false,
+        is_text: true,
         stderr: String::new(),
     }
 }
@@ -164,13 +165,11 @@ fn takes_ten_mebibytes_and_not_a_byte_more() {
     assert_eq!(f.take(&wanted, &printed(&whole)), Ok(true));
     assert_eq!(f.read(STATUS).unwrap().len(), whole.len());
     let why = Err("it printed more than 10 MiB, the most a page may have".to_owned());
-    // As it is cut to what is kept, and as text that is longer than what was printed.
     let cut = Outcome {
         cut: true,
         ..printed(&whole)
     };
     assert_eq!(f.take(&wanted, &cut), why);
-    assert_eq!(f.take(&wanted, &printed(&format!("{whole}y"))), why);
     assert_eq!(f.read(STATUS).unwrap().len(), whole.len());
 }
 
@@ -186,14 +185,32 @@ fn an_empty_answer_leaves_the_page_from_before() {
     assert_eq!(f.read(STATUS).as_deref(), Some("<p>before</p>"));
 }
 
+#[test]
+fn what_isn_t_utf_8_leaves_the_page_from_before() {
+    let f = Fixture::new();
+    let wanted = f.status();
+    fs::write(f.path(STATUS), "before").unwrap();
+    let latin = Outcome {
+        is_text: false,
+        ..printed("<p>caf\u{fffd}</p>")
+    };
+    let why = Err("what it printed isn't UTF-8".to_owned());
+    assert_eq!(f.take(&wanted, &latin), why);
+    assert_eq!(f.read(STATUS).as_deref(), Some("before"));
+}
+
 /// Each happens after the script has ended and before its page is written.
 #[test]
 fn a_plugin_stopped_or_confirmed_with_other_pages_since_its_run_writes_nothing() {
     type Happens = (&'static str, fn(&Fixture));
-    let cases: [Happens; 4] = [
+    let cases: [Happens; 5] = [
         ("stopped", |f| f.daemon.try_decide("status", false).unwrap()),
         ("other pages", |f| {
             f.confirm(&[("status", &["website/other.html"])]);
+        }),
+        ("another script", |f| {
+            f.plugin("status", "echo '<p>mended</p>'");
+            f.confirm(&[("status", &["website/status.html"])]);
         }),
         ("another first", |f| {
             f.confirm(&[
@@ -212,6 +229,8 @@ fn a_plugin_stopped_or_confirmed_with_other_pages_since_its_run_writes_nothing()
         let wanted = f.status();
         fs::write(f.path(STATUS), "before").unwrap();
         happens(&f);
+        let begun = f.daemon.runtime.block_on(begin(&f.core, &wanted));
+        assert_eq!(begun, Ok(None), "{what}");
         assert_eq!(
             f.take(&wanted, &printed("<p>late</p>")),
             Ok(false),
@@ -312,6 +331,60 @@ fn confirming_asks_for_each_page_that_isn_t_there_and_that_no_other_plugin_makes
     let run = |plugin: &str, page: &str| format!("{plugin}: projects/website/{page}.html");
     assert_eq!(board, [run("board", "shared")]);
     assert_eq!(f.settle(), [run("status", "one"), run("status", "two")]);
+}
+
+/// Confirming asks for a page only for there to be one: a file that comes before it is written stays,
+/// unless a new page was asked for since.
+#[test]
+fn a_first_page_replaces_no_file_that_came_meanwhile() {
+    for (pressed, begins, left) in [(false, false, "mine"), (true, true, "<p>page</p>")] {
+        let f = Fixture::new();
+        f.confirm(&[("status", &["website/status.html"])]);
+        f.settle();
+        let wanted = f.pages().pop().unwrap();
+        let begun = || f.daemon.runtime.block_on(begin(&f.core, &wanted)).unwrap();
+        assert!(begun().is_some());
+        fs::write(f.path(STATUS), "mine").unwrap();
+        if pressed {
+            assert!(f.ask(STATUS, true).unwrap().making);
+        }
+        assert_eq!(begun().is_some(), begins);
+        assert_eq!(f.take(&wanted, &printed("<p>page</p>")), Ok(pressed));
+        assert_eq!(f.read(STATUS).as_deref(), Some(left));
+    }
+}
+
+#[test]
+fn a_file_that_can_t_be_read_isn_t_replaced_by_a_first_page_which_says_so() {
+    let f = Fixture::new();
+    fs::write(f.path(STATUS), "mine").unwrap();
+    let mode = |mode| fs::set_permissions(f.path(STATUS), fs::Permissions::from_mode(mode));
+    mode(0o200).unwrap();
+    f.confirm(&[("status", &["website/status.html"])]);
+    assert_eq!(f.settle(), [format!("status: {STATUS}")]);
+    let wanted = f.pages().pop().unwrap();
+    let why = f.daemon.runtime.block_on(begin(&f.core, &wanted));
+    let why = why.unwrap_err();
+    let is = format!("\"{STATUS}\" is there and can't be read: ");
+    assert!(why.starts_with(&is), "{why}");
+    assert!(f.take(&wanted, &printed("<p>page</p>")).is_err());
+    f.end(&wanted, Err(why));
+    assert!(!f.ask(STATUS, false).unwrap().making);
+    mode(0o600).unwrap();
+    assert_eq!(f.read(STATUS).as_deref(), Some("mine"));
+}
+
+#[test]
+fn a_page_whose_way_can_t_be_used_since_it_was_confirmed_is_asked_for_and_says_why() {
+    let f = Fixture::new();
+    f.confirm(&[("status", &["website/status.html"])]);
+    fs::rename(f.path("projects/website"), f.path("projects/moved")).unwrap();
+    symlink(f.path("projects/moved"), f.path("projects/website")).unwrap();
+    assert_eq!(f.settle(), [format!("status: {STATUS}")]);
+    let wanted = f.pages().pop().unwrap();
+    let why = f.daemon.runtime.block_on(begin(&f.core, &wanted));
+    let is = format!("a part of the path of \"{STATUS}\" is a link or a file: name another");
+    assert_eq!(why, Err(is));
 }
 
 #[test]
@@ -474,12 +547,40 @@ fn a_page_that_hangs_holds_up_no_other_plugin_s() {
     bazhen_test_signal::require_sandbox().unwrap();
     let f = Fixture::new();
     f.plugin("board", "sleep 60");
+    let about = f.daemon.config().join("plugins/board/plugin.toml");
+    let limited = fs::read_to_string(&about).unwrap() + "time_limit_seconds = 6\n";
+    fs::write(about, limited).unwrap();
     f.confirm(&[
-        ("board", &["website/board.html", "website/next.html"]),
+        ("board", &["website/board.html"]),
         ("status", &["website/status.html"]),
     ]);
     let made = f.path(STATUS);
     works_until(&f, async || made.exists());
-    let making = |page: &str| f.stands(&format!("projects/website/{page}.html")).making;
-    assert_eq!([making("board"), making("next")], [true; 2]);
+    assert!(f.stands("projects/website/board.html").making);
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_script_prints_ten_mebibytes_and_not_a_byte_more() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let f = Fixture::new();
+    let most = 10 << 20;
+    let prints = |bytes: usize| format!("head -c {bytes} /dev/zero | tr '\\0' x");
+    f.plugin("board", &prints(most));
+    f.plugin("status", &prints(most + 1));
+    f.confirm(&[
+        ("board", &["website/board.html"]),
+        ("status", &["website/status.html"]),
+    ]);
+    let board = "projects/website/board.html";
+    let ended = async |at: &str| {
+        let page = stands(&f.routes, at.into()).await.unwrap();
+        page.last_run.is_some_and(|run| run.at.is_some())
+    };
+    works_until(&f, async || ended(board).await && ended(STATUS).await);
+    assert_eq!(f.read(board).map(|page| page.len()), Some(most));
+    let why = "it printed more than 10 MiB, the most a page may have";
+    let said = f.stands(STATUS).last_run.unwrap().why.unwrap();
+    assert!(said.starts_with(why), "{said}");
+    assert_eq!(f.read(STATUS), None);
 }
