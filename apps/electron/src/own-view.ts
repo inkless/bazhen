@@ -25,7 +25,8 @@ export function ownView(page: string, hears: (what: string, fields: URLSearchPar
     const asked = askedBy(event.url);
     if (asked !== null) hears(asked.what, asked.fields);
   });
-  let held = "";
+  /** What main put in it; null while it has what it was made with. */
+  let held: string | null = null;
   let rules = "";
   const run = (script: string) => {
     webContents.executeJavaScript(script).catch((error: unknown) => {
@@ -51,7 +52,7 @@ export function ownView(page: string, hears: (what: string, fields: URLSearchPar
   webContents.on("did-finish-load", () => {
     isLoaded = true;
     dress();
-    put();
+    if (held !== null) put();
   });
   webContents.loadURL(page).catch(() => undefined);
   return {
@@ -66,6 +67,10 @@ export function ownView(page: string, hears: (what: string, fields: URLSearchPar
       rules = next;
       if (isLoaded) dress();
     },
+    /** Runs `script` in it, once it is loaded. */
+    run,
+    /** As `run`, and answers what it gives. */
+    ask: async (script: string): Promise<unknown> => webContents.executeJavaScript(script),
     /** Has nothing in it focused, so that no key does anything there. */
     blur: () => run("document.activeElement?.blur()"),
     /** Whether it is before the person, as Chromium tells every page. */

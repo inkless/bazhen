@@ -2,6 +2,7 @@ import { fileURLToPath } from "node:url";
 import { type Session, WebContentsView, app, shell } from "electron";
 import { type Asks, type Bridge, bridgeTo } from "./bridge.ts";
 import { type Home, findPage } from "./find.ts";
+import { findInPage } from "./find-in-page.ts";
 import { follow } from "./follow.ts";
 import { ASK, frameKeys } from "./frame-keys.ts";
 import { keysOf } from "./keys.ts";
@@ -114,6 +115,7 @@ export function pageView(side: Side, tells: Tells) {
     // It fails for a page that is gone, which has no use for it.
     give: (event) => void page.mainFrame.executeJavaScript(event).catch(() => undefined),
   });
+  const finder = findInPage(view);
   const outside = (url: string) => {
     if (side.mayOpenOutside()) openOutside(url);
   };
@@ -199,7 +201,9 @@ export function pageView(side: Side, tells: Tells) {
     const level = zoomedBy(press, page.getZoomLevel(), mac, keys.given(origin));
     if (level !== null) page.setZoomLevel(level);
     const isInFrame = page.focusedFrame !== null && page.focusedFrame !== page.mainFrame;
-    if (level !== null || (isInFrame && inFrame.takes(press))) event.preventDefault();
+    // The page hears of a press in the bar that finds words as little as of one in a frame.
+    const isUnheard = isInFrame || finder.hasKeyboard();
+    if (level !== null || (isUnheard && inFrame.takes(press))) event.preventDefault();
   });
   // The page asks before it unloads so that a tab's Ctrl+W can't close a terminal by mistake.
   // This window has no such key, and Electron would refuse the close without asking.
@@ -210,11 +214,16 @@ export function pageView(side: Side, tells: Tells) {
   };
   const coloured = newest(CLOCK, (colour: string | null) => tells.coloured(colour), floods);
   const titled = newest(CLOCK, (title: string) => tells.titled(title), floods);
-  page.on("did-change-theme-color", (_event, colour) => coloured(colour));
+  page.on("did-change-theme-color", (_event, colour) => {
+    finder.coloured(colour);
+    coloured(colour);
+  });
   page.on("page-title-updated", (_event, title) => titled(title));
 
   return {
     view,
+    /** Gives it the keyboard, or the bar that finds words in it, where that had it last. */
+    focus: () => finder.focus(),
     /** Whether Bazhen's page is in the view, or on its way there, and no page of the app's own. */
     hasPage: () => origin !== NOWHERE,
     /** Where Bazhen's page is; empty while the view holds a page of the app's own. */
@@ -243,6 +252,7 @@ export interface HomeTells extends Omit<Tells, "asked"> {
 /** This computer's page, and the bridge to it. */
 export interface HomePage extends Pick<Bridge, "tell" | "open" | "drop"> {
   readonly view: WebContentsView;
+  readonly focus: () => void;
   /**
    * Turns messages with the computer `daemonId` off in Bazhen here, where they are on. Where it can't
    * be done, the page goes on showing that computer with its switch on, for the person to do it.
@@ -286,7 +296,7 @@ export function openHome(
     () => socket,
     () => performance.now(),
   );
-  const { view, open, say, origin, hasPage } = pageView(
+  const { view, focus, open, say, origin, hasPage } = pageView(
     {
       session: null,
       spellcheck,
@@ -378,6 +388,7 @@ export function openHome(
   void look();
   return {
     view,
+    focus,
     // Before the first look there is neither.
     notice: () => (hasPage() ? null : (said?.says ?? noticeSays("absent"))),
     again: () => void look(),

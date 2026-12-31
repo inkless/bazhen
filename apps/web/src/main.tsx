@@ -11,6 +11,7 @@ import { type Company, company } from "./client/reach.ts";
 import { browserHost } from "./host/host.ts";
 import { MeansContext } from "./screens/task-files/charts/charts.ts";
 import { meansOf } from "./screens/task-files/charts/frame.ts";
+import { followFinds } from "./shell/find-in-page.ts";
 import { followOpenFiles } from "./shell/open-files.ts";
 import { followSteps } from "./shell/router.tsx";
 import { followPresses } from "./shell/terminal-focus.ts";
@@ -67,6 +68,7 @@ followPresses();
 followVisits();
 followOpenFiles();
 followSteps();
+followFinds();
 
 const bare = { ...browserEnv(), ...company() };
 const env = { ...bare, ...showingPass(bare, browserKeys()) };

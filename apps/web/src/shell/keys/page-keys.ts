@@ -1,3 +1,4 @@
+import { inTerminal } from "../../terminal/focus.ts";
 import type { AppKeyPage } from "./listen.ts";
 import type { Step } from "../steps.ts";
 import { type AppKeyEvent, type Focused, typesText } from "./match.ts";
@@ -43,6 +44,26 @@ export function listenForSteps(page: AppKeyPage, step: (by: Step) => void): () =
     if (by === undefined || typesText(page.activeElement())) return;
     event.preventDefault();
     step(by);
+  };
+  page.window.addEventListener("keydown", down);
+  return () => page.window.removeEventListener("keydown", down);
+}
+
+/** The press `listenForCtrlF` takes, as the desktop app is told of it. */
+export const CTRL_F_PRESSES = ["ctrl+KeyF"] as const;
+
+/**
+ * Has Ctrl+F do `find`, beside the key that config.toml moves, and returns the stop, for the desktop
+ * window off a Mac, where people know it from every other app. In a terminal it stays the shell's.
+ */
+export function listenForCtrlF(page: AppKeyPage, find: () => void): () => void {
+  const down = (event: Event) => {
+    if (!isPress(event) || event.defaultPrevented || page.modalOpen()) return;
+    const { code, ctrlKey, altKey, shiftKey, metaKey } = event;
+    const isCtrlF = code === "KeyF" && ctrlKey && !altKey && !shiftKey && !metaKey;
+    if (!isCtrlF || inTerminal(page.activeElement())) return;
+    event.preventDefault();
+    if (!event.repeat) find();
   };
   page.window.addEventListener("keydown", down);
   return () => page.window.removeEventListener("keydown", down);

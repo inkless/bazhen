@@ -51,10 +51,16 @@ A terminal's text is at most 256 bytes. At most 200 actions and 200 terminal cho
 | `spending`, no key by default                     | Opens what your agents spent                                              |
 | `config.reload`, no key by default                | Reloads config.toml and shows in Settings what came of it                 |
 | `agent.start`, `shell.close`                      | In the [desktop app](desktop-app.md) only                                 |
+| `page.find`                                       | Finds words in the file that is open. In the desktop app only             |
 
 Back is ⌘[ on a Mac and Ctrl+Shift+[ elsewhere, and Forward has the other bracket. They work on every
 page, from a terminal too, and go to the page before: a jump inside a notebook's web page is passed
 over.
+
+**Finding words in a page.** In the desktop app ⌘F, or Ctrl+Shift+F on Linux, opens a bar over the file
+that is open, in the Notebook or in Details. It searches that file alone. Enter goes to the next match,
+Shift+Enter to the one before, and Escape closes the bar. On Linux Ctrl+F opens it too, but in a
+terminal, where that key stays the shell's. In a browser the key is the browser's own.
 
 To go from shell to shell by a key, give the two one, as with ⌘⌥ and the arrows on a Mac:
 

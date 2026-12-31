@@ -2,7 +2,7 @@ import { isApple } from "@bazhen/web-ui/keys.ts";
 import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
 import { isDesktop } from "../../host/host.ts";
 import { useBackToTerminal } from "./back-to-terminal.ts";
-import { type AppKeyPage, behindModal } from "./listen.ts";
+import { type AppKeyPage, PAGE } from "./listen.ts";
 import { isAnyOver, useIsAnyOver } from "../router.tsx";
 import { step } from "../steps.ts";
 import { useAppKey } from "./AppKeys.tsx";
@@ -15,12 +15,6 @@ export interface PageKeysProps {
   /** Given what goes back to the terminal, for the drawer that does it as it closes. */
   readonly backRef: RefObject<() => boolean>;
 }
-
-const PAGE: AppKeyPage = {
-  window,
-  activeElement: () => document.activeElement,
-  modalOpen: () => behindModal(document.getElementById("root")),
-};
 
 /** The page, whose modals but a picture or a chart hold it where it is: a step back closes that one. */
 const STEPPED: AppKeyPage = {

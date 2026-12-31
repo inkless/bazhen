@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from "vitest";
 import type { Focused } from "./match.ts";
-import { listenForPageKeys, listenForSteps } from "./page-keys.ts";
+import { listenForCtrlF, listenForPageKeys, listenForSteps } from "./page-keys.ts";
 
 interface Held {
   readonly shiftKey?: boolean;
@@ -157,5 +157,39 @@ describe("listenForSteps", () => {
     const inModal = steps(null, true);
     pressAt("ArrowLeft", { altKey: true });
     expect([typing, inModal]).toEqual([[], []]);
+  });
+});
+
+/** What Ctrl+F does with `focused` having the focus, as often as it does it. */
+function finds(focused: Focused | null = null, isModal = false) {
+  const done: string[] = [];
+  const page = { window, activeElement: () => focused, modalOpen: () => isModal };
+  stops.push(listenForCtrlF(page, () => done.push("find")));
+  return done;
+}
+
+describe("listenForCtrlF", () => {
+  it("finds on Ctrl+F alone, also from a field, once for a held key", () => {
+    const done = finds(field);
+    const taken = [
+      pressAt("KeyF", { ctrlKey: true }),
+      pressAt("KeyF", { ctrlKey: true, repeat: true }),
+      pressAt("KeyF", {}),
+      pressAt("KeyF", { ctrlKey: true, shiftKey: true }),
+      pressAt("KeyF", { ctrlKey: true, altKey: true }),
+      pressAt("KeyF", { metaKey: true }),
+    ];
+    expect([done, taken]).toEqual([["find"], [true, true, false, false, false, false]]);
+  });
+
+  it("leaves Ctrl+F to the shell in a terminal, and to an open modal", () => {
+    const host = document.createElement("div");
+    host.className = "terminal-host";
+    const input = document.createElement("textarea");
+    input.className = "xterm-helper-textarea";
+    host.append(input);
+    const done = [finds(input), finds(null, true)];
+    const isTaken = pressAt("KeyF", { ctrlKey: true });
+    expect([done, isTaken]).toEqual([[[], []], false]);
   });
 });

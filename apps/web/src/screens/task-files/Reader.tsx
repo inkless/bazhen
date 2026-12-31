@@ -27,6 +27,7 @@ import {
   useRecalled,
 } from "../../shell/router.tsx";
 import type { Route } from "../../shell/routes.ts";
+import { useFindable } from "../../shell/find-in-page.ts";
 import { useAppKey } from "../../shell/keys/AppKeys.tsx";
 import type { SizeClass } from "../../shell/Shell.tsx";
 import { ScrollPane, scrollPaneIn } from "../../shell/ScrollPane.tsx";
@@ -268,6 +269,7 @@ export function Reader(props: ReaderProps) {
   }, [isDrawn, place, backAt]);
   const isTaken = useLinksTaken();
   const over = useOver();
+  useFindable(article, text === undefined || over !== undefined ? null : shownAt);
   /** Opens a picture that what is read links to over it, and keeps its place as another link leads on. */
   const take = (to: Route, going: Going) => {
     if (going === "into" && to.name === "notebook-file" && isPicture(to.path)) {

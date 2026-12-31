@@ -36,6 +36,7 @@ export type AppAction =
   | "dock.toggle"
   | "changes.toggle"
   | "page.focus"
+  | "page.find"
   | "page.reload"
   | "config.reload";
 
@@ -61,7 +62,7 @@ export interface AppKeyRow {
   readonly chords: readonly string[];
   /** Its default keys on Apple's platforms, in place of `chords`. */
   readonly appleChords?: readonly string[];
-  /** Its default keys in the desktop window alone, before the others, as a browser keeps them. */
+  /** Its default keys in the desktop window alone, before the others: a browser has its own on them. */
   readonly desktopChords?: readonly string[];
   /** As `desktopChords`, off Apple's platforms alone, before them: a Mac's Option types with them. */
   readonly offAppleDesktopChords?: readonly string[];
@@ -295,6 +296,14 @@ export const APP_KEY_TABLE: readonly AppKeyRow[] = [
     group: "View",
     chords: [],
     boundWhile: "while a page of the Notebook is shown",
+  },
+  {
+    action: "page.find",
+    label: "Find in this page",
+    group: "View",
+    chords: [],
+    desktopChords: ["mod+f"],
+    boundWhile: "while a file is open, in the Notebook or in Details",
   },
   // Last, as Go to lists only the first few until something is typed.
   {

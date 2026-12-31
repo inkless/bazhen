@@ -169,6 +169,7 @@ export async function openOther(
   return {
     /** The view its page is in now. */
     view: () => current.view,
+    focus: () => current.focus(),
     hasPage: () => current.hasPage(),
     computer: () => computer,
     show(isSeen: boolean) {

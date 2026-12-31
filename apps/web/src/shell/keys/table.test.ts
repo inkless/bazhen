@@ -59,10 +59,14 @@ describe("the app keys table", () => {
     expect([kept(true), kept(false)]).toEqual([[], []]);
   });
 
-  it("keeps for the desktop window only what a browser would take, on a Mac and elsewhere", () => {
+  it("keeps for the desktop window only what a browser would take, and the search it has itself", () => {
     const alone = APP_KEY_TABLE.flatMap(({ desktopChords = [] }) => desktopChords);
     const reaches = (apple: boolean) => alone.filter((chord) => !browserKeeps(chord, apple));
-    expect([alone, reaches(true), reaches(false)]).toEqual([["mod+n", "mod+t", "mod+w"], [], []]);
+    expect([alone, reaches(true), reaches(false)]).toEqual([
+      ["mod+n", "mod+t", "mod+w", "mod+f"],
+      ["mod+f"],
+      ["mod+f"],
+    ]);
   });
 
   it("switches projects on Alt and the digit in the desktop window off Apple alone", () => {
