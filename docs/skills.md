@@ -22,6 +22,7 @@ This one is `~/.config/bazhen/skills/release-note/SKILL.md`:
     useful first. Leave out what only the code's authors would see.
 
 - `name` is the name of its folder: at most 64 lowercase letters, digits and single `-` between them.
+  It can't be `example` or `list`, which are words of the command.
 - `description` says what it is for and when to use it, in at most 1,024 characters. Put it in quotes if
   it has a colon in it. The agent chooses by it, but for Codex, which shows its model the name alone: so
   give a skill a name that says what it is for.

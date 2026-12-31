@@ -15,8 +15,9 @@ pub(crate) const SKILLS_USAGE: &str = "usage:
 A skill is a text of yours that an agent reads when a task calls for it, given to each as a skill of its
 own program. Each is a folder with a SKILL.md in it, as ~/.config/bazhen/skills/release-note/SKILL.md, or
 in $BAZHEN_HOME/config with BAZHEN_HOME set. skills lists them with what each is for, and what is wrong
-with one that can't be used. With a name it prints that one, and the folder it is in. example writes one to begin from into your skills, never over one
-that is there, and needs no running daemon: question-plan, which has an agent question you about a plan.
+with one that can't be used. With a name it prints that one, and the folder it is in. example writes one
+to begin from into your skills, never over one that is there, and needs no running daemon: question-plan,
+which has an agent question you about a plan.
 An agent runs example only when the person asks for it, as every agent gets the skill from then on.
 bazhen docs skills says how to write one.";
 

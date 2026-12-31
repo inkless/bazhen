@@ -17,6 +17,9 @@ use crate::yaml::{self, Refused, Value};
 pub const SKILLS: &str = "skills";
 const FILE: &str = "SKILL.md";
 
+/// What `bazhen skills` takes for a word of its own, so that it could print no skill of that name.
+const COMMANDS: [&str; 2] = ["example", "list"];
+
 /// The longest a skill's name and its description may be, in characters: the format's own limits,
 /// past which a harness leaves the skill out and says nothing.
 const NAME_MAX: usize = 64;
@@ -104,6 +107,12 @@ fn skill(name: &str, folder: PathBuf) -> Result<Skill, String> {
         return Err(format!(
             "its folder's name is the skill's: at most {NAME_MAX} lowercase letters, digits and \
              single - between them"
+        ));
+    }
+    if COMMANDS.contains(&name) {
+        let words = COMMANDS.join(" or ");
+        return Err(format!(
+            "no skill can be called {words}, which are words of bazhen skills"
         ));
     }
     let bytes =
@@ -294,6 +303,11 @@ mod tests {
                 "g",
                 &format!("---\nname: g\ndescription: {long}\n---\nx"),
                 "line 3: its description is over 1024 characters",
+            ),
+            (
+                "list",
+                "---\nname: list\ndescription: x\n---\nx",
+                "no skill can be called example or list, which are words of bazhen skills",
             ),
         ];
         for (name, text, _) in &cases {

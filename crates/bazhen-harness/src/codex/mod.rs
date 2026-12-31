@@ -664,12 +664,12 @@ impl Harness for Codex {
         agent.bound && !agent.held
     }
 
-    /// Codex's one sign it is up is the title, and a build that ignores the setting never gives it.
-    /// None are needed: its command starts only the server, and the daemon the TUI on it.
     fn skills_refused(&self) -> Option<&'static str> {
         self.skills.now()
     }
 
+    /// Codex's one sign it is up is the title, and a build that ignores the setting never gives it.
+    /// None are needed: its command starts only the server, and the daemon the TUI on it.
     fn launcher_files(&self) -> Option<Vec<LauncherFile>> {
         Some(Vec::new())
     }
