@@ -30,17 +30,23 @@ name='' team='' doing="starting" is_said='' is_done='' signed=0
 say() {
   printf '%s\n' "$*" >&3
 }
-# What Apple wrote, cut short, and so that GitHub takes no line of it for a command. Not where it has a
-# part of the name, or letters by which a name could be written in another way.
+# What Apple wrote, cut short, and so that GitHub takes no line of it for a command. Not where it may have
+# a part of the name: a part of one or two letters counts as a word of its own, as else it is in every
+# line. With a letter in either that has no place in ASCII, a name can be written in many ways, so then
+# no line is shown.
 quote() {
   is_shown=yes
   line=$(printf '%s' "$1" | tr '\n' ' ')
-  if printf '%s' "$line" | LC_ALL=C grep -q '[^ -~]'; then is_shown=; fi
-  for part in $name $team; do
-    if printf '%s' "$line" | grep -qiF -e "$part"; then is_shown=; fi
+  if printf '%s' "$name$line" | LC_ALL=C grep -q '[^ -~]'; then is_shown=; fi
+  for part in $(printf '%s' "$name" | tr "'-" '  ') "$(printf '%s' "$name" | tr -d " '-")" "$team"; do
+    case "$part" in
+      ???*) how=-qiF ;;
+      *) how=-qiwF ;;
+    esac
+    if printf '%s' "$line" | grep "$how" -e "$part"; then is_shown=; fi
   done
   if [ -n "$is_shown" ]; then
-    say "  $(printf '%s' "$line" | cut -c 1-300 | sed 's/::/: :/g; s/##/# #/g')"
+    say "  $(printf '%s' "$line" | cut -c 1-300 | sed 's/::/: :/g; s/::/: :/g; s/#/# /g')"
   else
     say "  (A line isn't shown, as it may name somebody.)"
   fi
@@ -209,7 +215,8 @@ asks() {
       exit 75
       ;;
     *)
-      notary log "$id" "$work/answer"
+      notary log "$id" "$work/reasons"
+      mv "$work/reasons" "$work/answer"
       say "Apple said no to the $2:"
       at=0
       while why=$(answer "issues.$at.message"); do

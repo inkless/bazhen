@@ -18,12 +18,11 @@ ok() {
 }
 
 name="Zoë Quarrystone" team=MADEUP4242
-password="six random words of a person"
-subject="/CN=Developer ID Application: $name ($team)/OU=$team/O=$name/C=US"
-# `certificate <file> <openssl> <option>...`: makes a .p12 as Keychain Access exports one, in base64.
+password="six random words of a person" key=key-of-the-trial key_id=ID-OF-THE-KEY issuer=ISSUER-OF-THE-KEY
+# `certificate <file> <name> <openssl> <option>...`: makes a .p12 as Keychain Access exports one, in base64.
 certificate() {
-  to=$1 openssl=$2
-  shift 2
+  to=$1 subject="/CN=Developer ID Application: $2 ($team)/OU=$team/O=$2/C=US" openssl=$3
+  shift 3
   "$openssl" req -x509 -newkey rsa:2048 -nodes -utf8 -subj "$subject" -keyout "$work/key" \
     -out "$work/cert" -config "$work/config" -extensions signs "$@" 2>"$work/openssl"
   /usr/bin/openssl pkcs12 -export -inkey "$work/key" -in "$work/cert" -passout "pass:$password" -out "$work/p12"
@@ -38,9 +37,9 @@ basicConstraints = critical, CA:false
 keyUsage = critical, digitalSignature
 extendedKeyUsage = critical, codeSigning
 END
-certificate "$work/good" /usr/bin/openssl -days 365
-certificate "$work/soon" /usr/bin/openssl -days 30
-certificate "$work/ended" "$(brew --prefix openssl@3)/bin/openssl" \
+certificate "$work/good" "$name" /usr/bin/openssl -days 365
+certificate "$work/soon" "$name" /usr/bin/openssl -days 30
+certificate "$work/ended" "$name" "$(brew --prefix openssl@3)/bin/openssl" \
   -not_before 20250101000000Z -not_after 20260101000000Z
 
 # The stand-in for Apple takes any option. The real tool has to know those the script gives it.
@@ -71,10 +70,12 @@ keychains() {
 }
 before=$(keychains)
 
-# What a log may not have: the name, its parts, the team, and the name or the .p12 as base64.
+# What a log may not have: the name, its parts, the team, the name or the .p12 as base64, and the other
+# secrets.
 names_in() {
   LC_ALL=C grep -aiF -e Quarrystone -e "$team" -e "$(printf '%s' "$name" | base64)" \
-    -e "$(head -c 40 "$work/good")" "$1" || LC_ALL=C grep -aiE 'zo.{1,3} ' "$1"
+    -e "$(head -c 40 "$work/good")" -e "$password" -e "$key" -e "$key_id" -e "$issuer" "$1" ||
+    LC_ALL=C grep -aiE 'zo([^ -~]|e( |$))' "$1"
 }
 
 # `runs <exit> <what it says> [VAR=value]...`: the script, with the good secrets but for those given. It
@@ -88,14 +89,14 @@ runs() {
   : >"$work/summary"
   touch "$work/started"
   code=0
-  env CSC_LINK="$(cat "$work/good")" CSC_KEY_PASSWORD="$password" APPLE_API_KEY_P8=key-of-the-trial \
-    APPLE_API_KEY_ID=ID-OF-THE-KEY APPLE_API_ISSUER=ISSUER-OF-THE-KEY \
+  env CSC_LINK="$(cat "$work/good")" CSC_KEY_PASSWORD="$password" APPLE_API_KEY_P8="$key" \
+    APPLE_API_KEY_ID="$key_id" APPLE_API_ISSUER="$issuer" \
     GITHUB_STEP_SUMMARY="$work/summary" "$@" \
     "$sign" "$dmg" "$sum" "$folder" >"$work/log" 2>&1 || code=$?
   # The log, the run's summary and the files' names are what anyone gets to see.
   if [ -e "$folder" ]; then find "$folder" >>"$work/summary"; fi
   for public in log summary; do
-    if names_in "$work/$public" >/dev/null; then fail "the name is in the $public"; fi
+    if names_in "$work/$public" >/dev/null; then fail "the name or a secret is in the $public"; fi
   done
   sed 's/^/    /' "$work/log"
   # The certificate is made up, so what the tools said may be seen here.
@@ -104,7 +105,7 @@ runs() {
     fail "it ended with $code, not $due"
   fi
   grep -qF -e "$says" "$work/log" || fail "it doesn't say: $says"
-  if grep -qF -e "$password" -e key-of-the-trial -e "$(head -c 40 "$work/good")" "$APPLE_HEARD.env"; then
+  if grep -qF -e "$password" -e "$key" -e "$(head -c 40 "$work/good")" "$APPLE_HEARD.env"; then
     fail "a program it started had a secret in its environment"
   fi
   [ "$(keychains)" = "$before" ] || fail "a keychain is left: $(keychains)"
@@ -146,22 +147,40 @@ grep -q "Apple hasn't answered about the app yet. Nothing is wrong. Its ticket w
 [ ! -e "$folder" ] || fail "it handed on something that Apple hasn't checked"
 ok "a slow answer is no fault"
 
-anew
+# `refused <name> <what Apple writes of it>`: a no, for a certificate with that name.
 echo no >"$APPLE_SAYS"
-runs 1 "Bazhen.app/one: The signature of the binary is invalid."
-grep -q "A line isn't shown" "$work/log" || fail "it doesn't say that it left out a line"
-grep -q "Bazhen.app/three: : :error: :This" "$work/log" || fail "GitHub would take a line for a command"
+refused() {
+  certificate "$work/other" "$1" /usr/bin/openssl -days 365
+  export APPLE_WRITES="$2"
+  anew
+  runs 1 "A line isn't shown, as it may name somebody." CSC_LINK="$(cat "$work/other")"
+  if grep -qF -e "$2" "$work/log"; then fail "it shows the name as Apple writes it: $2"; fi
+}
+refused "Zoë Müller" "Signed by Zoe Mueller."
+refused "Eva Quarry-Stone" "Signed by Quarry Stone, E."
+refused "Xi O'Wu" "Signed by xiowu."
+refused "Eva A Quarrystone" "Signed by QUARRYSTONE."
+grep -q "Bazhen.app/one: The signature of the binary is invalid." "$work/log" || fail "it hides a reason that names nobody"
+grep -q "Bazhen.app/three: : : :error: :This" "$work/log" || fail "it doesn't show the third reason"
+if grep -qE '::|##' "$work/log"; then fail "GitHub would take a line for a command"; fi
 ok "a no is shown with its reasons, but not the one with the name"
 
 anew
 echo yes >"$APPLE_SAYS"
 line_end="
 "
-runs 0 "Signed, and checked by Apple" CSC_KEY_PASSWORD="$password$line_end" APPLE_API_KEY_ID="ID-OF-THE-KEY$line_end"
-grep -q -e "--key-id ID-OF-THE-KEY --issuer ISSUER-OF-THE-KEY" "$APPLE_HEARD" || fail "the key's id came with the end of a line"
+runs 0 "Signed, and checked by Apple" CSC_KEY_PASSWORD="$password$line_end" APPLE_API_KEY_ID="$key_id$line_end"
+grep -q -e "--key-id $key_id --issuer $issuer" "$APPLE_HEARD" || fail "the key's id came with the end of a line"
 grep -q "^The Mac's certificate ends on " "$work/summary" || fail "the summary doesn't say when it ends"
 tests/signed/look.sh "$folder/${dmg##*/}"
 ok "signed whole"
+cat >"$work/halfway" <<'END'
+s/^count=0$/: "${nothing:?}"/
+END
+sed -f "$work/halfway" tests/signed/look.sh >"$work/look.sh"
+if sh "$work/look.sh" "$folder/${dmg##*/}" >"$work/looked" 2>&1; then fail "a look that stopped halfway ends well"; fi
+grep -q "FAILED: it stopped halfway" "$work/looked" || fail "it doesn't say that the look stopped: $(cat "$work/looked")"
+ok "a look that stops halfway fails"
 
 # `breaks_line`: puts the second line of its input for the first in the script.
 cp "$sign" "$work/whole"
@@ -253,8 +272,9 @@ grep -q "only where there is no terminal" "$work/typed" || fail "it runs in a te
 ok "it doesn't run in a terminal"
 
 # That the look for the name finds one: each way to write it, and a tool's words let into the log.
-for one in "$name" "by zoë q" "QUARRYSTONE" "($team)" "$(printf '%s' "$name" | base64)" "$(head -c 60 "$work/good")"; do
-  echo "x $one x" >"$work/log"
+for one in "$name" "by zoë q" "by Zoë" "by Zoe" "QUARRYSTONE" "($team)" "$(printf '%s' "$name" | base64)" \
+  "$(head -c 60 "$work/good")" "$password" "$key" "$key_id" "$issuer"; do
+  echo "x $one" >"$work/log"
   names_in "$work/log" >/dev/null || fail "this isn't found in a log: $one"
 done
 breaks_line <<'END'
@@ -266,7 +286,7 @@ breaks_line <<'END'
 doing="packing the app"
 codesign -d -vvv "$app"
 END
-env CSC_LINK="$(cat "$work/good")" CSC_KEY_PASSWORD="$password" APPLE_API_KEY_P8=k APPLE_API_KEY_ID=i \
-  APPLE_API_ISSUER=i "$sign" "$dmg" "$sum" "$folder" >"$work/log" 2>&1 || true
+env CSC_LINK="$(cat "$work/good")" CSC_KEY_PASSWORD="$password" APPLE_API_KEY_P8="$key" \
+  APPLE_API_KEY_ID="$key_id" APPLE_API_ISSUER="$issuer" "$sign" "$dmg" "$sum" "$folder" >"$work/log" 2>&1 || true
 names_in "$work/log" >/dev/null || fail "the name isn't found where it is"
-ok "a name in the log would be found"
+ok "a name or a secret in the log would be found"

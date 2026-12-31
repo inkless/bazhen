@@ -11,9 +11,14 @@ fi
 [ "$#" -eq 1 ] || { echo "usage: tests/signed/look.sh [--by-apple] <.dmg>" >&2; exit 2; }
 work=$(mktemp -d "${RUNNER_TEMP:-/tmp}/look.XXXXXX")
 exec 3>&1 >"$work/said" 2>&1
-mount=$work/mount
+mount=$work/mount is_done=
 finish() {
   code=$?
+  # After a fault of the shell's own a Mac's sh comes here with 0.
+  if [ "$code" -eq 0 ] && [ -z "$is_done" ]; then
+    echo "FAILED: it stopped halfway" >&3
+    code=1
+  fi
   hdiutil detach "$mount" -force || true
   exit "$code"
 }
@@ -56,7 +61,10 @@ done <"$work/files"
 [ "$count" -ge 8 ] || fail "there are only $count programs"
 ok "$count programs have the signature, hardened runtime, a timestamp and what they may do, and no more"
 
-[ -n "$by_apple" ] || exit 0
+if [ -z "$by_apple" ]; then
+  is_done=yes
+  exit 0
+fi
 for one in "$1" "$app"; do
   xcrun stapler validate "$one" || fail "${one##*/} has no ticket of Apple's"
 done
@@ -71,3 +79,4 @@ ok "a Mac takes both as checked by Apple"
 said=$("$app/Contents/MacOS/Bazhen") || fail "the app's program doesn't start"
 [ "$said" = loaded ] || fail "the app's program doesn't load its framework"
 ok "the app starts, and loads its own framework"
+is_done=yes

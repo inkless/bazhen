@@ -1,6 +1,6 @@
 #!/bin/sh
 # Stands in for Apple in tests/signed/try.sh: takes what scripts/sign-mac.sh asks of `xcrun`, and answers
-# as $APPLE_SAYS has it: yes, no or later. $APPLE_HEARD gets each question, and what else was handed over.
+# as $APPLE_SAYS has it: yes, no or later. A no has $APPLE_WRITES among its reasons. $APPLE_HEARD gets each question, and what else was handed over.
 set -eu
 echo "$*" >>"$APPLE_HEARD"
 env >>"$APPLE_HEARD.env"
@@ -17,9 +17,10 @@ case "$1 $2" in
     esac
     ;;
   "notarytool log")
+    [ ! -e "$4" ] || exit 1
     echo '{"issues": [
       {"path": "Bazhen.app/one", "message": "The signature of the binary is invalid."},
-      {"path": "Bazhen.app/two", "message": "Signed by QUARRYSTONE."},
-      {"path": "Bazhen.app/three", "message": "::error::This is no command."}]}' >"$4"
+      {"path": "Bazhen.app/two", "message": "'"$APPLE_WRITES"'"},
+      {"path": "Bazhen.app/three", "message": ":::error::This is no command, ###[error]nor is this."}]}' >"$4"
     ;;
 esac
