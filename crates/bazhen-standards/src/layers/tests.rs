@@ -1,11 +1,11 @@
 use super::*;
-use crate::lists::{Renamed, WorkflowNamed, WorkflowTable};
+use crate::lists::{CrateDeps, Renamed, WorkflowNamed, WorkflowTable};
 use crate::metadata::tests::{dep, meta, pkg};
 use crate::test_code::test_only_files;
 use crate::tree::MemTree;
 
-/// Lists with `core` the core, the words `task` and `role`, and `named`, `free`, `renamed`
-/// and `tables` as given.
+/// Lists with `core` the core, the words `task` and `role`, and `named`, `free`, `renamed`,
+/// `tables` and `taken_by` as given.
 #[derive(Default)]
 struct Given<'a> {
     core: &'a [&'a str],
@@ -14,6 +14,7 @@ struct Given<'a> {
     free: &'a [(&'a str, &'a str)],
     renamed: &'a [(&'a str, &'a str, &'a str)],
     tables: &'a [(&'a str, &'a [&'a str])],
+    taken_by: &'a [(&'a str, &'a str)],
 }
 
 fn reasons<'a>(keys: impl IntoIterator<Item = &'a str>) -> Reasons {
@@ -54,7 +55,18 @@ fn crates(given: &Given<'_>) -> Crates {
         harness_named: BTreeMap::new(),
         core_crates: reasons(given.core.iter().copied()),
         outside_core: reasons(given.outside.iter().copied()),
-        crate_deps: BTreeMap::new(),
+        crate_deps: given
+            .taken_by
+            .iter()
+            .map(|&(c, by)| {
+                let entry = CrateDeps {
+                    deps: Vec::new(),
+                    taken_by: Some(vec![by.to_owned()]),
+                    never: "anything".to_owned(),
+                };
+                (c.to_owned(), entry)
+            })
+            .collect(),
         crate_lines_default: usize::MAX,
         crate_lines_max: BTreeMap::new(),
         workflow_words: reasons(["task", "role"]),
@@ -555,6 +567,42 @@ tasks = { columns = ["task_id"], why = "why" }
     fn takes_a_name_that_moves_to_another_crate_of_the_core() {
         let moved = across(&[("a", &["Task", "bank_dir"]), ("b", &["bank"])]);
         assert_eq!(found(Ok(BASE), &moved), Vec::<String>::new());
+    }
+
+    /// Main's lists, which place the crates a, b and c.
+    fn placed() -> String {
+        format!("{BASE}\n[CORE_CRATES]\na = \"why\"\nb = \"why\"\n[OUTSIDE_CORE]\nc = \"why\"\n")
+    }
+
+    /// a, which keeps every name main lists for it, beside `to`, which lists `name` and which
+    /// `by` takes; d is new.
+    fn beside_a(to: &str, name: &str, by: &str) -> Vec<String> {
+        let names = [name];
+        let mut lists = across(&[("a", &["Task", "bank", "bank_dir"]), (to, &names)]);
+        let taken_by = [(to, by)];
+        lists.core = &["a", "b", "c", "d"];
+        lists.taken_by = &taken_by;
+        found(Ok(&placed()), &lists)
+    }
+
+    #[test]
+    fn takes_a_name_that_a_new_crate_shares_with_the_one_it_was_cut_from() {
+        assert_eq!(beside_a("d", "bank", "a"), Vec::<String>::new());
+    }
+
+    #[test]
+    fn refuses_a_new_crate_a_name_its_taker_never_held_and_an_older_crate_any() {
+        for (to, name, by) in [
+            ("d", "TaskId", "a"),
+            ("d", "bank", "b"),
+            ("b", "bank", "a"),
+            ("c", "bank", "a"),
+        ] {
+            let found = beside_a(to, name, by);
+            let adds = format!("WORKFLOW_NAMED adds {name} to {to}, which");
+            assert_eq!(found.len(), 1, "{to} {name} {by}: {found:#?}");
+            assert!(found[0].contains(&adds), "{found:#?}");
+        }
     }
 
     #[test]

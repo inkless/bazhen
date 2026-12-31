@@ -124,18 +124,21 @@ says otherwise. The workflow the core still holds is listed so it can only leave
 
 `make check` holds both lists to the merge base with main: they lose entries and never gain one,
 and they end empty. A name that moves with its code from one core crate to another moves in the
-list too, one gain for one loss. `WORKFLOW_FREE` takes an item whose name only looks like workflow, such as a
-tokio `tasks` field, with why. It is keyed by the item (`Type.field`, `Enum::Variant`), never by
-a word, and it may grow; the check prints each entry main doesn't hold, for review.
-`WORKFLOW_RENAMED` exists for renames only: it lets a new name take the place of an old one that
-main's list holds, one new name for one old. Once the rename is on main, its entry has landed.
-It allows nothing then, and it passes while the table is the same as main's, so merging a rename
-fails neither main nor the branches after it. The check prints it among the entries to drop. A
-change that edits the table in any way (adds, changes or removes an entry) fails on each landed
-entry until it drops them, so they go the next time anyone touches the table. A change that drops
-a renamed name from `WORKFLOW_NAMED` drops its entry with it.
-Function names, locals, macro-made items and the text of strings aren't read. A core field that
-means something to only one workflow becomes a label or an event instead, which review checks.
+list too, one gain for one loss. A crate that main doesn't have yet may keep a name that main lists
+for a core crate its `taken_by` names, as a crate cut in two can leave fields of one name on both
+sides. A renamed crate, several new ones at once and a taker new to the core pass by that too:
+whoever reviews the line the list gains judges them. `WORKFLOW_FREE` takes an item whose name only
+looks like workflow, such as a tokio `tasks` field, with why. It is keyed by the item (`Type.field`,
+`Enum::Variant`), never by a word, and it may grow; the check prints each entry main doesn't hold,
+for review. `WORKFLOW_RENAMED` exists for renames only: it lets a new name take the place of an old
+one that main's list holds, one new name for one old. Once the rename is on main, its entry has
+landed. It allows nothing then, and it passes while the table is the same as main's, so merging a
+rename fails neither main nor the branches after it. The check prints it among the entries to drop.
+A change that edits the table in any way (adds, changes or removes an entry) fails on each landed
+entry until it drops them, so they go the next time anyone touches the table. A change that drops a
+renamed name from `WORKFLOW_NAMED` drops its entry with it. Function names, locals, macro-made items
+and the text of strings aren't read. A core field that means something to only one workflow becomes
+a label or an event instead, which review checks.
 
 The crates this gives, by what builds them:
 

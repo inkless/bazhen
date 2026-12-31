@@ -660,8 +660,8 @@ fleet = "the fleet: its prompt, and agents seen as a team on tasks"
 
 # The names in each core crate's product code that hold a WORKFLOW_WORDS word: the AI workflow
 # the core still holds, which moves to the work layer. Each entry only loses names, but for one
-# that moves with its code from another core crate's entry, and the table ends empty
-# (docs/standards/rust.md § Crates).
+# that moves with its code from another core crate's entry, or that a new crate keeps from one
+# that takes it, and the table ends empty (docs/standards/rust.md § Crates).
 [WORKFLOW_NAMED]
 "bazhen-client".names = ["bazhen_notebook", "config_notebook", "notebook"]
 "bazhen-client".why = """\
