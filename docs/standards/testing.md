@@ -916,7 +916,7 @@ of its own, and a runaway dies alone.
   the slice holds the two together: it is for a run the enclosing command waits on. falsify runs
   each run of the Rust tests so, since a test ended at its time limit dies before its holders are
   stopped; it fails on what a run with no mutant left, unless a test of that run was ended so. The
-  slice holds all capped runs together to 60% of the machine. GitHub's ubuntu-latest runners have
+  slice holds all capped runs together to half the machine. GitHub's ubuntu-latest runners have
   such a user manager, so CI's jobs there run in scopes. A run also marks itself, and so all it
   starts, for the kernel to end first where the whole machine runs out of memory
   (`crates/bazhen-capped/src/first.rs`, Linux alone): a build is run again, an agent or an editor
