@@ -1,6 +1,7 @@
 import { type FocusEvent, type RefObject, useLayoutEffect, useRef } from "react";
 import { type NeedRow, useDraft } from "../../subjects/needs-you.ts";
 import { isBox } from "./card-stops.ts";
+import { isWindowLeft } from "./left-focus.ts";
 
 /**
  * What focus coming to `card` and leaving it means for the words in its box, and where focus goes as
@@ -24,9 +25,9 @@ export function useBoxFocus(
     holdsFocus.current = true;
     if (isBox(target)) drafts.enter(row);
   };
-  // The window losing focus leaves the element its own, to have back with the window's.
-  const onBlur = ({ target, relatedTarget: next }: FocusEvent) => {
-    if (document.activeElement === target) return;
+  const onBlur = (event: FocusEvent) => {
+    if (isWindowLeft(event)) return;
+    const { relatedTarget: next } = event;
     holdsFocus.current = false;
     // A closed card with an empty box goes as focus leaves it, but not under a press of a button
     // of its own, which would then do nothing.

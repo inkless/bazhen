@@ -2600,6 +2600,21 @@ describe("the shell's focus", () => {
     expect(seen).toEqual(["pane", "pane", "A card's"]);
   });
 
+  it("brings focus to the list of Needs you by its key from what has it there unseen", () => {
+    resize(1280, 800);
+    const button = createElement("button", { type: "button" }, "A card's");
+    const { container } = openShell(
+      "/needs-you",
+      everywhere({ centre: () => createElement(ScrollPane, { label: "List" }, button) }),
+    );
+    act(() => container.querySelector<HTMLElement>("main button")?.focus());
+    for (const pane of container.querySelectorAll("main .bz-scroll-pane")) {
+      vi.spyOn(pane, "querySelector").mockReturnValue(null);
+    }
+    chord("KeyI", "I");
+    expect(focused()).toBe("pane");
+  });
+
   it("brings focus to the list of Needs you by its key from a control the page before had too", () => {
     resize(1280, 800);
     const { container } = openShell("/tasks", PANED);

@@ -725,9 +725,10 @@ function Frame({
   };
   useAppKey("needs-you", () => {
     flushSync(() => navigate(HOME));
-    // From wherever on the page it is, also on what the page before had too.
+    // The cursor stays where it is seen in the list, as in a box, which the browser alone can say. From
+    // all else, as a card only clicked, it comes to the list anew, which has it go on to its first card.
     const list = centreRef.current && scrollPaneIn(centreRef.current);
-    if (list?.contains(document.activeElement) !== true) landOn(centreRef);
+    if (!list?.querySelector(":focus-visible")) landOn(centreRef);
   });
   useAppKey("tasks", () => {
     navigate({ name: "tasks" });

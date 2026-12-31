@@ -5,7 +5,7 @@ import { lastPress } from "../../shell/terminal-focus.ts";
 import type { NamedTask } from "../../subjects/tasks.ts";
 import { beginOn } from "./cursor.ts";
 import type { DrawnRow } from "./drawn-rows.ts";
-import { useLeftFocus } from "./left-focus.ts";
+import { isWindowLeft, useLeftFocus } from "./left-focus.ts";
 import { useMovedRows } from "./moved-rows.ts";
 
 /** Whether something the page is used by can point without a press, as a mouse or a trackpad does. */
@@ -22,31 +22,33 @@ export function useKeptFocus(
   tasks: ReadonlyMap<string, NamedTask>,
 ) {
   const screen = useRef<HTMLElement>(null);
-  const isFilled = useRef(false);
+  /** Whether somebody at the keys has come to the pane, and is to go on once there is a row. */
+  const isComing = useRef(false);
+  /** What has focus back as the window does, while the person is away from it. */
+  const away = useRef<EventTarget>(null);
   const move = useMove();
   const moved = useRef(move);
 
   /**
-   * Goes on from the pane to where the first row begins, for a person at the keys: after a click or a
-   * tap the cursor would mark an answer as if it were picked. On a page just loaded nothing was pressed
-   * yet, and only where there is a mouse is there surely a keyboard.
+   * Goes on from the pane to where the first row begins, at once or as it comes, for a person at the
+   * keys: after a click or a tap the cursor would mark an answer as if it were picked. On a page just
+   * loaded nothing was pressed yet, and only where there is a mouse is there surely a keyboard.
    */
   const enter = useCallback(() => {
     const first = screen.current?.querySelector<HTMLElement>("[data-need]");
     const last = lastPress();
-    if (first && (last === "key" || (last === null && hasMouse()))) beginOn(first);
+    const isAtKeys = last === "key" || (last === null && hasMouse());
+    isComing.current = isAtKeys && !first;
+    if (isAtKeys && first) beginOn(first);
   }, []);
 
   useLayoutEffect(() => {
     if (rows === undefined || screen.current === null) return;
-    const wasFilled = isFilled.current;
-    isFilled.current = rows.length > 0;
     const isAsked = moved.current !== move;
     moved.current = move;
-    // The shell puts focus on the pane as the screen opens, which may be before there is a row. Asked
-    // for again, as by its key, the screen may have it there already.
+    // Asked for again, as by its key, the screen may have focus on the pane already.
     const isOnPane = document.activeElement === scrollPaneIn(screen.current);
-    if ((!wasFilled || isAsked) && isFilled.current && isOnPane) enter();
+    if (isOnPane && (isAsked || isComing.current)) enter();
   }, [rows, move, enter]);
 
   const goOn = useCallback((to: HTMLElement | undefined) => {
@@ -63,10 +65,15 @@ export function useKeptFocus(
       ref: screen,
       onFocus: (event: FocusEvent) => {
         left.onFocus(event);
-        const isFromElsewhere = screen.current?.contains(event.relatedTarget) !== true;
-        if (isFromElsewhere && event.target.matches(".bz-scroll-pane")) enter();
+        // Focus back with the window is no coming to the pane, whatever key the person left by.
+        const isBack = away.current === event.target;
+        away.current = null;
+        if (!isBack && event.target.matches(".bz-scroll-pane")) enter();
       },
-      onBlur: left.onBlur,
+      onBlur: (event: FocusEvent) => {
+        left.onBlur(event);
+        away.current = isWindowLeft(event) ? event.target : null;
+      },
     },
   };
 }

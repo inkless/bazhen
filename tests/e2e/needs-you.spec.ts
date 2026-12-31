@@ -81,7 +81,10 @@ test("reaches a row by J from the page's own focus, and its agent's terminal by 
   const rows = page.getByRole("list", { name: "Open" }).getByRole("listitem");
   const asked = rows.filter({ hasText: "Which colour?" });
   await expect(asked).toBeVisible();
-  await page.getByRole("region", { name: "Open and closed needs" }).focus();
+  // Its bare ground clicked, the list has focus with no card marked.
+  const list = page.getByRole("region", { name: "Open and closed needs" });
+  await list.click({ position: { x: 4, y: 4 } });
+  await expect(list).toBeFocused();
   // J goes on from there to the first card, and then through what each offers.
   await page.keyboard.press("j");
   await expect(rows.first().locator(":focus")).toHaveCount(1);
@@ -135,6 +138,43 @@ test("puts the cursor on the first card by its key, from a terminal typed in or 
   const on = await first.locator(":focus").textContent();
   await page.keyboard.press("ArrowDown");
   await expect(first.locator(":focus")).not.toHaveText(on ?? "");
+});
+
+test("brings the cursor to the first card by its key from a card or an answer only clicked, and leaves the pick, and words with the caret in them", async ({
+  page,
+}) => {
+  const home = daemonHome();
+  const agentId = await launch(page, uniqueName("needs"));
+  await raiseApproval(home, agentId, "ship release-one");
+  const { id } = await escalate(home, agentId, "Ship it on Monday?", ["Yes", "Not yet"]);
+  await page.goto(appPage("/needs-you"));
+  const list = page.getByRole("list", { name: "Open" });
+  const first = list.getByRole("listitem").first();
+  const card = page.locator(`[data-need="${id}"]`);
+  const answer = card.getByRole("radio", { name: "Not yet" });
+  const clicked = {
+    "the first card's text": first.getByText("ship release-one"),
+    "another card's text": card.getByText("Ship it on Monday?"),
+    "an answer": card.getByText("Not yet"),
+  };
+  const marked: Record<string, number[]> = {};
+  for (const [what, place] of Object.entries(clicked)) {
+    await place.click();
+    const before = await list.locator(":focus-visible").count();
+    await page.keyboard.press("Control+Shift+KeyI");
+    marked[what] = [before, await first.locator(":focus-visible").count()];
+  }
+  expect(marked).toEqual(Object.fromEntries(Object.keys(clicked).map((what) => [what, [0, 1]])));
+  await expect(answer).toBeChecked();
+  await card.getByRole("textbox").click();
+  await page.keyboard.type("later");
+  await page.keyboard.press("Control+Shift+KeyI");
+  await page.keyboard.type(" on");
+  await expect(card.getByRole("textbox")).toHaveValue("later on");
+  await expect(answer).toBeChecked();
+  // Sent, as one left open would stand in the next test's list.
+  await card.getByRole("button", { name: "Send" }).click();
+  await expect(card).toHaveCount(0);
 });
 
 test("puts the cursor on the first card by its key where the list comes only after the page", async ({

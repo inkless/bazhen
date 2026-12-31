@@ -4,6 +4,9 @@ import type { DrawnRow } from "./drawn-rows.ts";
 const idOf = (element: Element) =>
   element.closest("[data-need]")?.getAttribute("data-need") ?? undefined;
 
+/** Whether focus goes with the window alone: what had it keeps it, and has it back with the window's. */
+export const isWindowLeft = ({ target }: FocusEvent): boolean => document.activeElement === target;
+
 /**
  * Has `goOn` put focus somewhere as the row holding it leaves `rows`: it is given the row that
  * followed, else the one before, else nothing. Focus that has gone elsewhere is left there. The
@@ -37,9 +40,8 @@ export function useLeftFocus(
     onFocus: ({ target }: FocusEvent) => {
       held.current = idOf(target);
     },
-    // The window losing focus leaves the element its own, to have back with the window's.
-    onBlur: ({ target }: FocusEvent) => {
-      if (document.activeElement !== target) held.current = undefined;
+    onBlur: (event: FocusEvent) => {
+      if (!isWindowLeft(event)) held.current = undefined;
     },
   };
 }

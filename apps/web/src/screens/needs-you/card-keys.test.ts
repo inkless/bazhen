@@ -171,6 +171,13 @@ function comeTo(element: HTMLElement) {
   return at();
 }
 
+/** Has the window left with focus on `element`, and come back to. */
+function comeBack(element: HTMLElement) {
+  for (const told of ["focusout", "focusin"]) {
+    act(() => void element.dispatchEvent(new FocusEvent(told, { bubbles: true })));
+  }
+}
+
 /** Asks for the page where it is open already, as its key and its link do. */
 function askAgain() {
   act(() => navigate({ name: "needs-you" }));
@@ -331,6 +338,49 @@ describe("the cursor", () => {
     const byKey = askAgain();
     stop();
     expect([byClick, byKey]).toEqual(["nowhere", "a Allow"]);
+  });
+
+  it("begins on no card as the window comes back to a list that was clicked, whatever key it was left by", async () => {
+    window.history.replaceState(null, "", "/needs-you");
+    const stop = followPresses();
+    const { element } = screen([approval("a")]);
+    tap();
+    comeTo(element);
+    await press("ctrl+c", "Control");
+    comeBack(paneOf(element));
+    const back = at();
+    const byKey = askAgain();
+    stop();
+    expect([back, byKey]).toEqual(["nowhere", "a Allow"]);
+  });
+
+  it("begins on the first card to come for who came to the empty list by a key, and not by a click", async () => {
+    const stop = followPresses();
+    const { element, show } = screen([]);
+    await press("ctrl+i");
+    comeTo(element);
+    show([approval("a")]);
+    const byKey = at();
+    show([]);
+    tap();
+    comeTo(element);
+    await press("ctrl+c");
+    show([approval("b")]);
+    stop();
+    expect([byKey, at()]).toEqual(["a Allow", "nowhere"]);
+  });
+
+  it("begins on the first card as focus comes to the list from another card or from above it", async () => {
+    const stop = followPresses();
+    const { element } = screen([approval("a"), approval("b")], "default");
+    await press("ctrl+i");
+    const from = ['[data-need="b"]', '[data-stop="notify"]'].map((selector) => {
+      act(() => element.querySelector<HTMLElement>(selector)?.focus());
+      act(() => paneOf(element).focus());
+      return at();
+    });
+    stop();
+    expect(from).toEqual(["a Allow", "a Allow"]);
   });
 
   it("begins on Send where a card has words not sent", async () => {
